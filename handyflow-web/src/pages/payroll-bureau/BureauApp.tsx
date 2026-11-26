@@ -1,12 +1,13 @@
-// The Payroll Bureau application: a menu inside the page and the five bureau views.
+// The Payroll Bureau application: a menu inside the page and the bureau views.
 import { useSearchParams } from "react-router-dom"
 import { PayrollBureauPage } from "./PayrollBureauPage"
+import { BureauWorkloadPage } from "./Operations"
 import { BureauDashboard, type BureauView } from "./BureauDashboard"
 import { BureauRunsPage, BureauCompliancePage, BureauBillingPage } from "./BureauPages"
 import { BORDER, MUTED, NAVY, NAVY_TEXT } from "./uiStyles"
 
 const MENU: [BureauView, string][] = [
-  ["dashboard", "Dashboard"], ["clients", "Clients"], ["runs", "Payroll runs"], ["compliance", "Compliance"], ["billing", "Billing"],
+  ["dashboard", "Dashboard"], ["clients", "Clients"], ["runs", "Payroll runs"], ["compliance", "Compliance"], ["billing", "Billing"], ["workload", "Workload"],
 ]
 const VIEWS = new Set<string>(MENU.map(m => m[0]))
 
@@ -42,6 +43,7 @@ export function BureauApp() {
       {view === "runs" && <BureauRunsPage go={go} />}
       {view === "compliance" && <BureauCompliancePage go={go} />}
       {view === "billing" && <BureauBillingPage go={go} />}
+      {view === "workload" && <BureauWorkloadPage go={go} />}
     </div>
   )
 }

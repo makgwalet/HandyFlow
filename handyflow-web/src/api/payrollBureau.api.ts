@@ -15,6 +15,7 @@ import type {
   PayRunReview, BankFile, PayGroup, NextPeriod, PayComponent, EmployeeComponent, RunItem,
   Emp201, Emp501, PayPricing, PayCharge, Profitability,
   BureauDashboard, BureauRunRow, BureauDeadlineRow, BureauFeeNoteRow,
+  BureauStaff, ServiceTerms, OnboardingStatus, ClientSla, BureauWorkload,
 } from "../types/payrollBureau.types"
 
 interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
@@ -203,6 +204,17 @@ export const payrollBureauApi = {
     apiClient.put(`/api/v1/payroll-bureau/cost-per-payslip`, { costPerPayslip }).then(r => r.data as { costPerPayslip: number }),
   getProfitability: (from: string, to: string) =>
     apiClient.get(`/api/v1/payroll-bureau/profitability?from=${from}&to=${to}`).then(r => r.data as Profitability),
+  getStaff: () => apiClient.get(`/api/v1/payroll-bureau/staff`).then(r => r.data as BureauStaff[]),
+  getServiceTerms: (clientId: string) => apiClient.get(`/api/v1/payroll-bureau/clients/${clientId}/service`).then(r => r.data as ServiceTerms),
+  assignClient: (clientId: string, consultantUserId: string | null, reviewerUserId: string | null) =>
+    apiClient.put(`/api/v1/payroll-bureau/clients/${clientId}/assignment`, { consultantUserId, reviewerUserId }).then(r => r.data as ServiceTerms),
+  setClientSla: (clientId: string, body: { servicePackage: string | null; inputsDays: number | null; reviewDays: number | null; approvalDays: number | null }) =>
+    apiClient.put(`/api/v1/payroll-bureau/clients/${clientId}/sla`, body).then(r => r.data as ServiceTerms),
+  getClientSla: (clientId: string) => apiClient.get(`/api/v1/payroll-bureau/clients/${clientId}/sla`).then(r => r.data as ClientSla),
+  getOnboarding: (clientId: string) => apiClient.get(`/api/v1/payroll-bureau/clients/${clientId}/onboarding`).then(r => r.data as OnboardingStatus),
+  activateClient: (clientId: string, acknowledgeIncomplete: boolean, note: string | null) =>
+    apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/activate`, { acknowledgeIncomplete, note }).then(r => r.data as OnboardingStatus),
+  getWorkload: () => apiClient.get(`/api/v1/payroll-bureau/workload`).then(r => r.data as BureauWorkload),
   getDashboard: () =>
     apiClient.get(`/api/v1/payroll-bureau/dashboard`).then(r => r.data as BureauDashboard),
   getBureauRuns: (from: string, to: string, status?: string) =>

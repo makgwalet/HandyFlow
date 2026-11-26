@@ -55,4 +55,16 @@ public interface PayEmployeeRepository extends JpaRepository<PayEmployee, UUID> 
     /** Active employees per client for the whole bureau: rows of [clientId, count]. */
     @Query("SELECT e.payClientId, COUNT(e) FROM PayEmployee e WHERE e.tenantId = :tenantId AND e.status = 'ACTIVE' AND e.deletedAt IS NULL GROUP BY e.payClientId")
     List<Object[]> countActiveByClient(@Param("tenantId") UUID tenantId);
+
+    /** Active employees of one client with no tax number or incomplete bank details. */
+    @Query("""
+        SELECT COUNT(e) FROM PayEmployee e
+        WHERE e.payClientId = :payClientId AND e.status = 'ACTIVE' AND e.deletedAt IS NULL
+        AND (e.taxNumber IS NULL OR e.taxNumber = '' OR e.bankName IS NULL OR e.bankName = ''
+             OR e.bankAccountNumber IS NULL OR e.bankAccountNumber = '' OR e.bankBranchCode IS NULL OR e.bankBranchCode = '')
+    """)
+    long countMissingDetailsByClient(@Param("payClientId") UUID payClientId);
+
+    @Query("SELECT COUNT(e) FROM PayEmployee e WHERE e.payClientId = :payClientId AND e.status = 'ACTIVE' AND e.deletedAt IS NULL")
+    long countActiveForClient(@Param("payClientId") UUID payClientId);
 }

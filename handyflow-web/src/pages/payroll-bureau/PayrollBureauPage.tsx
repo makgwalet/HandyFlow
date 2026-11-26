@@ -8,6 +8,7 @@
 // NOT the Evidence-backed upload system built for PayClient earlier —
 // two different, coexisting mechanisms, matching what's real rather
 // than silently unifying them.
+import { ServiceTab } from "./Operations"
 import { useEffect, useState } from "react"
 import { payrollBureauApi } from "../../api/payrollBureau.api"
 import { PricingSection, CancelFeeNoteModal } from "./Pricing"
@@ -19,7 +20,7 @@ import { required, validateSaId, validateTaxNumber, validateEmail, validatePhone
 import { StatusBadge, Table, Empty, Modal, Field, FieldError, ErrorBox, ModalActions } from "./ui"
 import { fmtR, fmtD, NAVY, NAVY_TEXT, BORDER, CANVAS, INK, MUTED, FAINT, inputStyle, errorInputStyle, btnPrimary, btnPrimarySmall, btnSecondary, btnLink, rowStyle, cellStyle, card, pageTitle } from "./uiStyles"
 
-type Tab = "employees" | "groups" | "components" | "payruns" | "sars" | "deadlines" | "feenotes" | "portal"
+type Tab = "service" | "employees" | "groups" | "components" | "payruns" | "sars" | "deadlines" | "feenotes" | "portal"
 
 // Authenticated logo image — a plain <img src=...> can't work here, the
 // logo download endpoint requires a Bearer token and browsers send no
@@ -119,7 +120,7 @@ function BureauProfileModal({ onClose }: { onClose: () => void }) {
   )
 }
 
-const TABS = ["employees", "groups", "components", "payruns", "sars", "deadlines", "feenotes", "portal"]
+const TABS = ["service", "employees", "groups", "components", "payruns", "sars", "deadlines", "feenotes", "portal"]
 
 export function PayrollBureauPage({ initialClientId, initialTab, onOpenClient }: { initialClientId?: string | null; initialTab?: string; onOpenClient?: (id: string | null) => void }) {
   const [clients, setClients] = useState<PayClient[]>([])
@@ -186,18 +187,19 @@ export function PayrollBureauPage({ initialClientId, initialTab, onOpenClient }:
           {clientsLoading ? <Empty text="Loading…" /> : visibleClients.length === 0 ? (
             <Empty text={clients.length === 0 ? "No clients yet. Add your first one." : `No clients match "${search}"`} />
           ) : (
-            <Table headers={["Client", "Employees", "Pays", "Fee", "Last run", "Health", "Status", ""]}>
+            <Table headers={["Client", "Consultant", "Employees", "Pays", "Fee", "Last run", "Health", "Status", ""]}>
               {visibleClients.map(c => {
                 const r = rows[c.id]
                 return (
                   <tr key={c.id} style={{ ...rowStyle, opacity: c.status === "OFFBOARDED" ? 0.55 : 1 }}>
                     <td style={{ ...cellStyle, fontWeight: 700 }}>{c.tradingName}</td>
+                    <td style={cellStyle}>{c.consultantName ?? <span style={{ color: FAINT }}>Unassigned</span>}</td>
                     <td style={cellStyle}>{r ? r.employees : "—"}</td>
                     <td style={cellStyle}>{c.payFrequency.charAt(0) + c.payFrequency.slice(1).toLowerCase()}</td>
                     <td style={cellStyle}>{fmtR(c.perEmployeeFee)}<span style={{ color: FAINT }}> / employee</span></td>
                     <td style={cellStyle}>{r?.lastPayDate ? <>{fmtD(r.lastPayDate)} {r.lastRunStatus && <StatusBadge status={r.lastRunStatus} />}</> : <span style={{ color: FAINT }}>No runs yet</span>}</td>
                     <td style={cellStyle}>{r && c.status !== "OFFBOARDED" ? <StatusBadge status={r.health} /> : <span style={{ color: FAINT }}>—</span>}</td>
-                    <td style={cellStyle}><StatusBadge status={c.status} /></td>
+                    <td style={cellStyle}><StatusBadge status={c.onboarding && c.status !== "OFFBOARDED" ? "ONBOARDING" : c.status} /></td>
                     <td style={cellStyle}><button onClick={() => openClient(c)} style={btnLink}>Open</button></td>
                   </tr>
                 )
@@ -240,7 +242,7 @@ export function PayrollBureauPage({ initialClientId, initialTab, onOpenClient }:
 
           <div style={{ display: "flex", gap: 4, borderBottom: `1px solid ${BORDER}`, marginBottom: 20, overflowX: "auto" as const }}>
             {([
-              ["employees", "Employees"], ["groups", "Pay Groups"], ["components", "Pay Items"], ["payruns", "Pay Runs"], ["sars", "SARS"], ["deadlines", "Deadlines"],
+              ["service", "Service"], ["employees", "Employees"], ["groups", "Pay Groups"], ["components", "Pay Items"], ["payruns", "Pay Runs"], ["sars", "SARS"], ["deadlines", "Deadlines"],
               ["feenotes", "Invoices"], ["portal", "Portal Access"],
             ] as [Tab, string][]).map(([id, label]) => (
               <button key={id} onClick={() => setTab(id)} style={{
@@ -251,6 +253,7 @@ export function PayrollBureauPage({ initialClientId, initialTab, onOpenClient }:
             ))}
           </div>
 
+          {tab === "service" && <ServiceTab client={selected} onChanged={refetchClients} />}
           {tab === "employees" && <EmployeesTab client={selected} />}
           {tab === "groups" && <PayGroupsTab client={selected} />}
           {tab === "components" && <ComponentsTab />}

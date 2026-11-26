@@ -21,6 +21,10 @@ export interface PayClient {
   etiClaimableNote?: string | null
   clientApprovalRequired?: boolean
   minimumFeePerRun?: number
+  consultantName?: string | null
+  reviewerName?: string | null
+  servicePackage?: string | null
+  onboarding?: boolean
 }
 
 export interface EmailResult {
@@ -281,3 +285,30 @@ export interface BureauDashboard {
 }
 export interface BureauRunRow { id: string; clientId: string; clientName: string; runNumber: string; periodStart: string; periodEnd: string; payDate: string; status: string; employees: number; gross: number | null; net: number | null; billed: boolean }
 export interface BureauFeeNoteRow { id: string; clientId: string; clientName: string; invoiceNumber: string; invoiceDate: string; dueDate: string; total: number; balance: number; status: string; overdue: boolean }
+
+export interface BureauStaff { userId: string; name: string; email: string | null }
+export interface ServiceTerms {
+  clientId: string; consultantUserId: string | null; consultantName: string | null
+  reviewerUserId: string | null; reviewerName: string | null; servicePackage: string | null
+  inputsDays: number | null; reviewDays: number | null; approvalDays: number | null
+  status: string; onboarding: boolean; activatedAt: string | null; onboardingNote: string | null
+}
+export interface OnboardingStep { key: string; label: string; required: boolean; done: boolean; hint: string }
+export interface OnboardingStatus { clientId: string; onboarding: boolean; complete: boolean; summary: string; steps: OnboardingStep[] }
+export type SlaState = "NOT_SET" | "NOT_TRACKED" | "NOT_APPLICABLE" | "MET" | "BREACHED" | "DUE_SOON" | "PENDING"
+export interface RunSla {
+  runId: string; runNumber: string; payDate: string; runStatus: string
+  inputs: SlaState; review: SlaState; approval: SlaState; reviewCutoff: string | null; approvalCutoff: string | null
+}
+export interface ClientSla { clientId: string; clientName: string; servicePackage: string | null; runs: RunSla[] }
+export interface SlaBreach {
+  clientId: string; clientName: string; consultantName: string | null; runId: string; runNumber: string
+  payDate: string; step: string; cutoff: string | null
+}
+export interface ConsultantLoad {
+  userId: string; name: string; clients: number; employees: number; openRuns: number
+  slaBreaches: number; overdueDeadlines: number; onboardingClients: number
+}
+export interface BureauWorkload {
+  today: string; consultants: ConsultantLoad[]; breaches: SlaBreach[]; unassignedClients: number; onboardingClients: number
+}

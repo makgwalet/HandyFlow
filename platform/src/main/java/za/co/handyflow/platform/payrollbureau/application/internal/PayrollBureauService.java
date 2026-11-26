@@ -1142,7 +1142,8 @@ public class PayrollBureauService {
                 c.getContactPhone(), c.getOnboardedAt(), c.getStatus(), c.getNotes(),
                 c.getAddress(), c.getLogoEvidenceId() != null, c.getCreatedAt(),
                 c.isEtiClaimable(), c.getEtiClaimableNote(), c.isClientApprovalRequired(),
-                c.getPerEmployeeFee(), c.getMinimumFeePerRun());
+                c.getPerEmployeeFee(), c.getMinimumFeePerRun(),
+                c.getConsultantName(), c.getReviewerName(), c.getServicePackage(), c.isOnboarding());
     }
 
     private void requireClientOwnership(TenantId tenantId, UUID payClientId) {

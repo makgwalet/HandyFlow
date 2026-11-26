@@ -26,5 +26,9 @@ public record PayClientResponse(
         String etiClaimableNote,
         boolean clientApprovalRequired,
         java.math.BigDecimal perEmployeeFee,
-        java.math.BigDecimal minimumFeePerRun
+        java.math.BigDecimal minimumFeePerRun,
+        String consultantName,
+        String reviewerName,
+        String servicePackage,
+        boolean onboarding
 ) {}

@@ -46,6 +46,7 @@ public class PayrollBureauController {
     private final PayrollBureauService bureauService;
     private final za.co.handyflow.platform.payrollbureau.application.internal.PayBureauDashboardService dashboardService;
     private final za.co.handyflow.platform.payrollbureau.application.internal.PayPricingService pricingService;
+    private final za.co.handyflow.platform.payrollbureau.application.internal.PayOperationsService operationsService;
     private final FeatureGuard featureGuard;
     private final PayEmployeeChangeService changeService;
     private final PayGroupService groupService;
@@ -830,4 +831,79 @@ public class PayrollBureauController {
     }
 
     public record ClientApprovalRequest(boolean required) {}
+
+    // ── Operations: staff, assignment, service levels, onboarding, workload ───
+
+    private static final String READ_ANY = "hasAnyAuthority('PAYROLLBUREAU_READ','PAYROLLBUREAU_MANAGE','PAYROLLBUREAU_ADMIN')";
+    private static final String MANAGE_ANY = "hasAnyAuthority('PAYROLLBUREAU_MANAGE','PAYROLLBUREAU_ADMIN')";
+
+    @GetMapping("/staff")
+    @PreAuthorize(READ_ANY)
+    @Operation(summary = "Active users of the bureau who can be assigned as consultant or reviewer")
+    public ResponseEntity<ApiResponse<java.util.List<za.co.handyflow.platform.payrollbureau.dto.PayOperationsDtos.Staff>>> staff() {
+        featureGuard.requireModule("payrollbureau");
+        return ResponseEntity.ok(ApiResponse.success(operationsService.staff(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/clients/{id}/service")
+    @PreAuthorize(READ_ANY)
+    @Operation(summary = "Consultant, reviewer, service package and SLA cut-offs for a client")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.payrollbureau.dto.PayOperationsDtos.ServiceTerms>> service(@PathVariable UUID id) {
+        featureGuard.requireModule("payrollbureau");
+        return ResponseEntity.ok(ApiResponse.success(operationsService.service(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PutMapping("/clients/{id}/assignment")
+    @PreAuthorize(MANAGE_ANY)
+    @Operation(summary = "Assign the consultant and the reviewer (they must be different people)")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.payrollbureau.dto.PayOperationsDtos.ServiceTerms>> assign(
+            @PathVariable UUID id, @RequestBody za.co.handyflow.platform.payrollbureau.dto.PayOperationsDtos.AssignmentRequest req) {
+        featureGuard.requireModule("payrollbureau");
+        return ResponseEntity.ok(ApiResponse.success(operationsService.assign(TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
+    @PutMapping("/clients/{id}/sla")
+    @PreAuthorize(MANAGE_ANY)
+    @Operation(summary = "Set the service package and the SLA cut-off days before pay date")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.payrollbureau.dto.PayOperationsDtos.ServiceTerms>> setSla(
+            @PathVariable UUID id, @jakarta.validation.Valid @RequestBody za.co.handyflow.platform.payrollbureau.dto.PayOperationsDtos.SlaRequest req) {
+        featureGuard.requireModule("payrollbureau");
+        return ResponseEntity.ok(ApiResponse.success(operationsService.setSla(TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
+    @GetMapping("/clients/{id}/sla")
+    @PreAuthorize(READ_ANY)
+    @Operation(summary = "SLA status of this client's open and recent runs")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.payrollbureau.dto.PayOperationsDtos.ClientSla>> clientSla(@PathVariable UUID id) {
+        featureGuard.requireModule("payrollbureau");
+        return ResponseEntity.ok(ApiResponse.success(operationsService.clientSla(TenantContext.getTenantIdAsObject(), id, java.time.LocalDate.now())));
+    }
+
+    @GetMapping("/clients/{id}/onboarding")
+    @PreAuthorize(READ_ANY)
+    @Operation(summary = "Onboarding checklist, worked out from the client's data")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.payrollbureau.dto.PayOperationsDtos.Onboarding>> onboarding(@PathVariable UUID id) {
+        featureGuard.requireModule("payrollbureau");
+        return ResponseEntity.ok(ApiResponse.success(operationsService.onboarding(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/clients/{id}/activate")
+    @PreAuthorize(MANAGE_ANY)
+    @Operation(summary = "Finish onboarding. Incomplete onboarding needs an acknowledgement and an administrator")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.payrollbureau.dto.PayOperationsDtos.Onboarding>> activate(
+            @PathVariable UUID id, @jakarta.validation.Valid @RequestBody za.co.handyflow.platform.payrollbureau.dto.PayOperationsDtos.ActivateRequest req) {
+        featureGuard.requireModule("payrollbureau");
+        boolean admin = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication()
+                .getAuthorities().stream().anyMatch(a -> "PAYROLLBUREAU_ADMIN".equals(a.getAuthority()));
+        return ResponseEntity.ok(ApiResponse.success(operationsService.activate(
+                TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), admin, req)));
+    }
+
+    @GetMapping("/workload")
+    @PreAuthorize(READ_ANY)
+    @Operation(summary = "Workload per consultant and the SLA breaches behind it")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.payrollbureau.dto.PayOperationsDtos.Workload>> workload() {
+        featureGuard.requireModule("payrollbureau");
+        return ResponseEntity.ok(ApiResponse.success(operationsService.workload(TenantContext.getTenantIdAsObject(), java.time.LocalDate.now())));
+    }
 }

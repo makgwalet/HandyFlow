@@ -104,6 +104,18 @@ public class PayClient {
         this.perEmployeeFee = perEmployeeFee; this.minimumFeePerRun = minimumFeePerRun; this.updatedAt = Instant.now();
     }
 
+    @Column(name = "consultant_user_id") private UUID consultantUserId;
+    @Column(name = "consultant_name") private String consultantName;
+    @Column(name = "reviewer_user_id") private UUID reviewerUserId;
+    @Column(name = "reviewer_name") private String reviewerName;
+    @Column(name = "service_package") private String servicePackage;
+    @Column(name = "sla_inputs_days") private Integer slaInputsDays;
+    @Column(name = "sla_review_days") private Integer slaReviewDays;
+    @Column(name = "sla_approval_days") private Integer slaApprovalDays;
+    @Column(name = "activated_at") private Instant activatedAt;
+    @Column(name = "activated_by") private UUID activatedBy;
+    @Column(name = "onboarding_note") private String onboardingNote;
+
     @Column(name = "client_approval_required", nullable = false) private boolean clientApprovalRequired;
 
     public void setClientApprovalRequired(boolean v) { this.clientApprovalRequired = v; this.updatedAt = Instant.now(); }
@@ -168,6 +180,25 @@ public class PayClient {
 
     public void setAddress(String address) { this.address = address; this.updatedAt = java.time.Instant.now(); }
     public String getAddress() { return this.address; }
+
+    public void assign(UUID consultantId, String consultantName, UUID reviewerId, String reviewerName) {
+        this.consultantUserId = consultantId; this.consultantName = consultantName;
+        this.reviewerUserId = reviewerId; this.reviewerName = reviewerName;
+        this.updatedAt = Instant.now();
+    }
+
+    public void setSla(String servicePackage, Integer inputsDays, Integer reviewDays, Integer approvalDays) {
+        this.servicePackage = servicePackage;
+        this.slaInputsDays = inputsDays; this.slaReviewDays = reviewDays; this.slaApprovalDays = approvalDays;
+        this.updatedAt = Instant.now();
+    }
+
+    public void activate(UUID by, String note) {
+        this.activatedAt = Instant.now(); this.activatedBy = by; this.onboardingNote = note;
+        this.updatedAt = Instant.now();
+    }
+
+    public boolean isOnboarding() { return activatedAt == null && !"OFFBOARDED".equals(status); }
 
     public void offboard() {
         this.status = "OFFBOARDED";
