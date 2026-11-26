@@ -9,6 +9,7 @@
 // name or a JSON body alongside the file part, this will 400 and need
 // adjusting against the real CreatePayEmployeeDocumentRequest.
 import { apiClient } from "./client"
+import type { Correction, CandidateRun, RaiseCorrection } from "../types/payCorrections.types"
 import type { PaymentOverview, RunPayments, PaymentReturn } from "../types/payPayments.types"
 import type { ExceptionItem, ExceptionWorkspace } from "../types/payExceptions.types"
 import type { InputPeriod, InputPeriodDetail, InputQueueRow, ImportPreview } from "../types/payInputs.types"
@@ -227,6 +228,14 @@ export const payrollBureauApi = {
   reopenInputPeriod: (periodId: string) => apiClient.post(`/api/v1/payroll-bureau/input-periods/${periodId}/reopen`).then(r => r.data as InputPeriodDetail),
   closeInputPeriod: (periodId: string) => apiClient.post(`/api/v1/payroll-bureau/input-periods/${periodId}/close`).then(r => r.data as InputPeriodDetail),
   extendInputCutoff: (periodId: string, cutoffDate: string) => apiClient.put(`/api/v1/payroll-bureau/input-periods/${periodId}/cutoff`, { cutoffDate }).then(r => r.data as InputPeriodDetail),
+  getCorrections: () => apiClient.get(`/api/v1/payroll-bureau/corrections`).then(r => r.data as Correction[]),
+  raiseCorrection: (clientId: string, body: RaiseCorrection) => apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/corrections`, body).then(r => r.data as Correction),
+  approveCorrection: (id: string, note?: string) => apiClient.post(`/api/v1/payroll-bureau/corrections/${id}/approve`, { note }).then(r => r.data as Correction),
+  rejectCorrection: (id: string, note: string) => apiClient.post(`/api/v1/payroll-bureau/corrections/${id}/reject`, { note }).then(r => r.data as Correction),
+  cancelCorrection: (id: string, note: string) => apiClient.post(`/api/v1/payroll-bureau/corrections/${id}/cancel`, { note }).then(r => r.data as Correction),
+  getCorrectionRuns: (id: string) => apiClient.get(`/api/v1/payroll-bureau/corrections/${id}/runs`).then(r => r.data as CandidateRun[]),
+  applyInstalment: (id: string, runId: string) => apiClient.post(`/api/v1/payroll-bureau/correction-instalments/${id}/apply`, { runId }).then(r => r.data as Correction),
+  unapplyInstalment: (id: string) => apiClient.post(`/api/v1/payroll-bureau/correction-instalments/${id}/unapply`).then(r => r.data as Correction),
   getPayments: () => apiClient.get(`/api/v1/payroll-bureau/payments`).then(r => r.data as PaymentOverview),
   getRunPayments: (runId: string) => apiClient.get(`/api/v1/payroll-bureau/pay-runs/${runId}/payments`).then(r => r.data as RunPayments),
   markFileSent: (fileId: string) => apiClient.post(`/api/v1/payroll-bureau/bank-files/${fileId}/sent`).then(() => undefined),

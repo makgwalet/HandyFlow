@@ -22,4 +22,7 @@ public interface PayComponentRepository extends JpaRepository<PayComponent, UUID
 
     @Query("SELECT COUNT(c) > 0 FROM PayComponent c WHERE c.tenantId = :tenantId AND UPPER(c.code) = UPPER(:code)")
     boolean existsByCode(@Param("tenantId") UUID tenantId, @Param("code") String code);
+
+    @Query("SELECT c FROM PayComponent c WHERE c.tenantId = :tenantId AND UPPER(c.code) = UPPER(:code)")
+    Optional<PayComponent> findByCode(@Param("tenantId") UUID tenantId, @Param("code") String code);
 }
