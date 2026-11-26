@@ -9,6 +9,7 @@
 // two different, coexisting mechanisms, matching what's real rather
 // than silently unifying them.
 import { ServiceTab } from "./Operations"
+import { InputsTab } from "./Inputs"
 import { useEffect, useState } from "react"
 import { payrollBureauApi } from "../../api/payrollBureau.api"
 import { PricingSection, CancelFeeNoteModal } from "./Pricing"
@@ -20,7 +21,7 @@ import { required, validateSaId, validateTaxNumber, validateEmail, validatePhone
 import { StatusBadge, Table, Empty, Modal, Field, FieldError, ErrorBox, ModalActions } from "./ui"
 import { fmtR, fmtD, NAVY, NAVY_TEXT, BORDER, CANVAS, INK, MUTED, FAINT, inputStyle, errorInputStyle, btnPrimary, btnPrimarySmall, btnSecondary, btnLink, rowStyle, cellStyle, card, pageTitle } from "./uiStyles"
 
-type Tab = "service" | "employees" | "groups" | "components" | "payruns" | "sars" | "deadlines" | "feenotes" | "portal"
+type Tab = "service" | "inputs" | "employees" | "groups" | "components" | "payruns" | "sars" | "deadlines" | "feenotes" | "portal"
 
 // Authenticated logo image — a plain <img src=...> can't work here, the
 // logo download endpoint requires a Bearer token and browsers send no
@@ -120,7 +121,7 @@ function BureauProfileModal({ onClose }: { onClose: () => void }) {
   )
 }
 
-const TABS = ["service", "employees", "groups", "components", "payruns", "sars", "deadlines", "feenotes", "portal"]
+const TABS = ["service", "inputs", "employees", "groups", "components", "payruns", "sars", "deadlines", "feenotes", "portal"]
 
 export function PayrollBureauPage({ initialClientId, initialTab, onOpenClient }: { initialClientId?: string | null; initialTab?: string; onOpenClient?: (id: string | null) => void }) {
   const [clients, setClients] = useState<PayClient[]>([])
@@ -242,7 +243,7 @@ export function PayrollBureauPage({ initialClientId, initialTab, onOpenClient }:
 
           <div style={{ display: "flex", gap: 4, borderBottom: `1px solid ${BORDER}`, marginBottom: 20, overflowX: "auto" as const }}>
             {([
-              ["service", "Service"], ["employees", "Employees"], ["groups", "Pay Groups"], ["components", "Pay Items"], ["payruns", "Pay Runs"], ["sars", "SARS"], ["deadlines", "Deadlines"],
+              ["service", "Service"], ["inputs", "Inputs"], ["employees", "Employees"], ["groups", "Pay Groups"], ["components", "Pay Items"], ["payruns", "Pay Runs"], ["sars", "SARS"], ["deadlines", "Deadlines"],
               ["feenotes", "Invoices"], ["portal", "Portal Access"],
             ] as [Tab, string][]).map(([id, label]) => (
               <button key={id} onClick={() => setTab(id)} style={{
@@ -253,6 +254,7 @@ export function PayrollBureauPage({ initialClientId, initialTab, onOpenClient }:
             ))}
           </div>
 
+          {tab === "inputs" && <InputsTab client={selected} />}
           {tab === "service" && <ServiceTab client={selected} onChanged={refetchClients} />}
           {tab === "employees" && <EmployeesTab client={selected} />}
           {tab === "groups" && <PayGroupsTab client={selected} />}

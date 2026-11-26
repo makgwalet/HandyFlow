@@ -80,4 +80,9 @@ public interface PayRunRepository extends JpaRepository<PayRun, UUID> {
     /** Runs still being worked on, whatever their pay date. */
     @Query("SELECT r FROM PayRun r WHERE r.tenantId = :tenantId AND r.status IN ('DRAFT','CALCULATED','APPROVED','AWAITING_CLIENT','CLIENT_APPROVED') ORDER BY r.payDate ASC")
     List<PayRun> findOpen(@Param("tenantId") UUID tenantId);
+
+    /** Draft runs of one client for exactly this period (several when the client has pay groups). */
+    @Query("SELECT r FROM PayRun r WHERE r.tenantId = :tenantId AND r.payClientId = :payClientId AND r.periodStart = :start AND r.periodEnd = :end AND r.status = 'DRAFT'")
+    List<PayRun> findDraftForPeriod(@Param("tenantId") UUID tenantId, @Param("payClientId") UUID payClientId,
+                                    @Param("start") java.time.LocalDate start, @Param("end") java.time.LocalDate end);
 }

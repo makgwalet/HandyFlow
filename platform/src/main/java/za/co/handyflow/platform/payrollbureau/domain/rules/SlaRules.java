@@ -5,7 +5,7 @@ import java.time.temporal.ChronoUnit;
 
 /**
  * Service-level check for one pay run. Each cut-off is a number of days before the pay date.
- * Inputs from the client are not tracked yet (the input portal is a later feature), so that step reports NOT_TRACKED.
+ * Inputs received is tracked once the bureau has opened an input period for the run's dates; until then it reports NOT_TRACKED.
  */
 public final class SlaRules {
     private SlaRules() {}
@@ -44,9 +44,16 @@ public final class SlaRules {
 
     public static Result evaluate(LocalDate payDate, Targets t, LocalDate today, LocalDate reviewDoneOn,
                                   boolean clientApprovalRequired, LocalDate clientApprovedOn) {
+        return evaluate(payDate, t, today, reviewDoneOn, clientApprovalRequired, clientApprovedOn, false, null);
+    }
+
+    /** With input tracking: {@code inputsTracked} is true when an input period exists for the run; {@code inputsDoneOn} is the date it was submitted. */
+    public static Result evaluate(LocalDate payDate, Targets t, LocalDate today, LocalDate reviewDoneOn,
+                                  boolean clientApprovalRequired, LocalDate clientApprovedOn,
+                                  boolean inputsTracked, LocalDate inputsDoneOn) {
         LocalDate reviewCut = cutoff(payDate, t.reviewDays());
         LocalDate approvalCut = cutoff(payDate, t.approvalDays());
-        String inputs = t.inputsDays() == null ? NOT_SET : NOT_TRACKED;
+        String inputs = t.inputsDays() == null ? NOT_SET : !inputsTracked ? NOT_TRACKED : step(cutoff(payDate, t.inputsDays()), inputsDoneOn, today);
         String review = step(reviewCut, reviewDoneOn, today);
         String approval = !clientApprovalRequired ? NOT_APPLICABLE : step(approvalCut, clientApprovedOn, today);
         return new Result(inputs, review, approval, reviewCut, approvalCut);

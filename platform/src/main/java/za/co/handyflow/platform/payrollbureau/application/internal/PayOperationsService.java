@@ -11,6 +11,8 @@ import za.co.handyflow.platform.payrollbureau.domain.model.PayRun;
 import za.co.handyflow.platform.payrollbureau.domain.repository.PayClientRepository;
 import za.co.handyflow.platform.payrollbureau.domain.repository.PayDeadlineRepository;
 import za.co.handyflow.platform.payrollbureau.domain.repository.PayEmployeeRepository;
+import za.co.handyflow.platform.payrollbureau.domain.repository.PayInputPeriodRepository;
+import za.co.handyflow.platform.payrollbureau.domain.model.PayInputPeriod;
 import za.co.handyflow.platform.payrollbureau.domain.repository.PayRunRepository;
 import za.co.handyflow.platform.payrollbureau.domain.rules.DashboardRules;
 import za.co.handyflow.platform.payrollbureau.domain.rules.OnboardingRules;
@@ -38,6 +40,7 @@ public class PayOperationsService {
     private final PayRunRepository runRepo;
     private final PayDeadlineRepository deadlineRepo;
     private final PayStaffDirectory staffDirectory;
+    private final PayInputPeriodRepository inputPeriodRepo;
 
     public List<Staff> staff(TenantId tenantId) { return staffDirectory.activeStaff(tenantId.getValue()); }
 
@@ -98,8 +101,9 @@ public class PayOperationsService {
     public ClientSla clientSla(TenantId tenantId, UUID clientId, LocalDate today) {
         PayClient c = client(tenantId, clientId);
         List<RunSla> out = new ArrayList<>();
+        Map<String, PayInputPeriod> inputPeriods = inputPeriods(tenantId.getValue(), today);
         for (PayRun r : runsFor(tenantId.getValue(), today)) {
-            if (r.getPayClientId().equals(clientId)) out.add(runSla(c, r, today));
+            if (r.getPayClientId().equals(clientId)) out.add(runSla(c, r, today, inputPeriods));
         }
         return new ClientSla(c.getId(), c.getTradingName(), c.getServicePackage(), out);
     }
@@ -120,11 +124,12 @@ public class PayOperationsService {
         Map<UUID, Integer> openRuns = new HashMap<>();
         Map<UUID, Integer> breachesByClient = new HashMap<>();
         List<Breach> breaches = new ArrayList<>();
+        Map<String, PayInputPeriod> inputPeriods = inputPeriods(tid, today);
         for (PayRun r : runsFor(tid, today)) {
             PayClient c = byId.get(r.getPayClientId());
             if (c == null) continue;
             if (DashboardRules.isOpen(r.getStatus())) openRuns.merge(c.getId(), 1, Integer::sum);
-            RunSla s = runSla(c, r, today);
+            RunSla s = runSla(c, r, today, inputPeriods);
             addBreach(breaches, breachesByClient, c, r, "Inputs received", s.inputs(), s.reviewCutoff());
             addBreach(breaches, breachesByClient, c, r, "Bureau review", s.review(), s.reviewCutoff());
             addBreach(breaches, breachesByClient, c, r, "Client approval", s.approval(), s.approvalCutoff());
@@ -165,9 +170,19 @@ public class PayOperationsService {
         return new ArrayList<>(all.values());
     }
 
-    private RunSla runSla(PayClient c, PayRun r, LocalDate today) {
+    private Map<String, PayInputPeriod> inputPeriods(UUID tid, LocalDate today) {
+        Map<String, PayInputPeriod> out = new HashMap<>();
+        for (PayInputPeriod p : inputPeriodRepo.findPayDateFrom(tid, today.minusDays(RECENT_RUN_DAYS + 60L))) {
+            out.put(p.getPayClientId() + "|" + p.getPeriodStart() + "|" + p.getPeriodEnd(), p);
+        }
+        return out;
+    }
+
+    private RunSla runSla(PayClient c, PayRun r, LocalDate today, Map<String, PayInputPeriod> inputPeriods) {
+        PayInputPeriod ip = inputPeriods.get(c.getId() + "|" + r.getPeriodStart() + "|" + r.getPeriodEnd());
         SlaRules.Result res = SlaRules.evaluate(r.getPayDate(), new SlaRules.Targets(c.getSlaInputsDays(), c.getSlaReviewDays(), c.getSlaApprovalDays()),
-                today, toDate(r.getApprovedAt()), c.isClientApprovalRequired(), toDate(r.getClientApprovedAt()));
+                today, toDate(r.getApprovedAt()), c.isClientApprovalRequired(), toDate(r.getClientApprovedAt()),
+                ip != null, ip == null ? null : toDate(ip.getSubmittedAt()));
         return new RunSla(r.getId(), r.getPayRunNumber(), r.getPayDate(), r.getStatus(),
                 res.inputs(), res.review(), res.approval(), res.reviewCutoff(), res.approvalCutoff());
     }

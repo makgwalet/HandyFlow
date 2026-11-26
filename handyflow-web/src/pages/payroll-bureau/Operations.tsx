@@ -5,6 +5,7 @@ import type { PayClient, BureauStaff, ServiceTerms, OnboardingStatus, ClientSla,
 import { Table, Empty, ErrorBox, Field } from "./ui"
 import { fmtD, INK, MUTED, FAINT, NAVY_TEXT, inputStyle, btnPrimary, btnSecondary, btnLink, rowStyle, cellStyle, card, pageTitle } from "./uiStyles"
 import type { BureauView } from "./BureauDashboard"
+import { InputQueue } from "./Inputs"
 
 const message = (e: unknown, fallback: string) =>
   (e as { response?: { data?: { message?: string } } }).response?.data?.message ?? fallback
@@ -222,6 +223,8 @@ export function BureauWorkloadPage({ go }: { go: (view: BureauView, clientId?: s
               ))}
             </Table>
           )}
+          <h2 style={{ margin: "22px 0 8px", fontSize: 16, color: INK }}>Client inputs waiting</h2>
+          <InputQueue onOpen={id => go("clients", id, "inputs")} />
           <h2 style={{ margin: "22px 0 8px", fontSize: 16, color: INK }}>Missed cut-offs</h2>
           {w.breaches.length === 0 ? <Empty text="No missed cut-offs on open runs or runs from the last five weeks." /> : (
             <Table headers={["Client", "Consultant", "Run", "Pay date", "Step", "Cut-off", ""]}>

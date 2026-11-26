@@ -9,6 +9,7 @@
 // name or a JSON body alongside the file part, this will 400 and need
 // adjusting against the real CreatePayEmployeeDocumentRequest.
 import { apiClient } from "./client"
+import type { InputPeriod, InputPeriodDetail, InputQueueRow } from "../types/payInputs.types"
 import type {
   PayEmployeeChange, EmailResult,
   PayClient, PayEmployee, PayRun, Payslip, PayDeadline, PayFeeNote, PortalAccessGrant,
@@ -215,6 +216,16 @@ export const payrollBureauApi = {
   activateClient: (clientId: string, acknowledgeIncomplete: boolean, note: string | null) =>
     apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/activate`, { acknowledgeIncomplete, note }).then(r => r.data as OnboardingStatus),
   getWorkload: () => apiClient.get(`/api/v1/payroll-bureau/workload`).then(r => r.data as BureauWorkload),
+  getInputPeriods: (clientId: string) => apiClient.get(`/api/v1/payroll-bureau/clients/${clientId}/input-periods`).then(r => r.data as InputPeriod[]),
+  openInputPeriod: (clientId: string, body: { periodStart: string; periodEnd: string; payDate: string }) =>
+    apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/input-periods`, body).then(r => r.data as InputPeriod),
+  getInputPeriod: (periodId: string) => apiClient.get(`/api/v1/payroll-bureau/input-periods/${periodId}`).then(r => r.data as InputPeriodDetail),
+  acceptInputLine: (lineId: string) => apiClient.post(`/api/v1/payroll-bureau/input-lines/${lineId}/accept`).then(r => r.data as InputPeriodDetail),
+  rejectInputLine: (lineId: string, reason: string) => apiClient.post(`/api/v1/payroll-bureau/input-lines/${lineId}/reject`, { reason }).then(r => r.data as InputPeriodDetail),
+  reopenInputPeriod: (periodId: string) => apiClient.post(`/api/v1/payroll-bureau/input-periods/${periodId}/reopen`).then(r => r.data as InputPeriodDetail),
+  closeInputPeriod: (periodId: string) => apiClient.post(`/api/v1/payroll-bureau/input-periods/${periodId}/close`).then(r => r.data as InputPeriodDetail),
+  extendInputCutoff: (periodId: string, cutoffDate: string) => apiClient.put(`/api/v1/payroll-bureau/input-periods/${periodId}/cutoff`, { cutoffDate }).then(r => r.data as InputPeriodDetail),
+  getInputQueue: () => apiClient.get(`/api/v1/payroll-bureau/inputs/queue`).then(r => r.data as InputQueueRow[]),
   getDashboard: () =>
     apiClient.get(`/api/v1/payroll-bureau/dashboard`).then(r => r.data as BureauDashboard),
   getBureauRuns: (from: string, to: string, status?: string) =>

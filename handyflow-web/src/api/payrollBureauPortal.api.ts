@@ -1,5 +1,6 @@
 // src/api/payrollBureauPortal.api.ts
 import { payrollBureauPortalApiClient as apiClient} from "./payrollBureauPortal.client"
+import type { InputPeriod, InputPeriodDetail, InputOptions, AddInputLine } from "../types/payInputs.types"
 import type { PortalClientSummary, PortalFeeNote, PortalDeadline, PortalPayRun, PortalPayRunDetail } from "../types/payrollBureauPortal.types"
 
 interface PortalAuthResponse { token: string; portalUserId: string; email: string; fullName: string }
@@ -36,4 +37,21 @@ export const payrollBureauPortalApi = {
     apiClient.post(`/api/v1/payroll-bureau/portal/clients/${clientId}/pay-runs/${runId}/approve`).then(res => res.data as PortalPayRun),
   declinePayRun: (clientId: string, runId: string, reason: string) =>
     apiClient.post(`/api/v1/payroll-bureau/portal/clients/${clientId}/pay-runs/${runId}/decline`, { reason }).then(res => res.data as PortalPayRun),
+
+  getInputPeriods: (clientId: string) =>
+    apiClient.get(`/api/v1/payroll-bureau/portal/clients/${clientId}/input-periods`).then(res => res.data as InputPeriod[]),
+  getInputOptions: (clientId: string) =>
+    apiClient.get(`/api/v1/payroll-bureau/portal/clients/${clientId}/input-options`).then(res => res.data as InputOptions),
+  getInputPeriod: (clientId: string, periodId: string) =>
+    apiClient.get(`/api/v1/payroll-bureau/portal/clients/${clientId}/input-periods/${periodId}`).then(res => res.data as InputPeriodDetail),
+  addInputLine: (clientId: string, periodId: string, body: AddInputLine) =>
+    apiClient.post(`/api/v1/payroll-bureau/portal/clients/${clientId}/input-periods/${periodId}/lines`, body).then(res => res.data as InputPeriodDetail),
+  removeInputLine: (clientId: string, periodId: string, lineId: string) =>
+    apiClient.delete(`/api/v1/payroll-bureau/portal/clients/${clientId}/input-periods/${periodId}/lines/${lineId}`).then(res => res.data as InputPeriodDetail),
+  setInputNotes: (clientId: string, periodId: string, notes: string) =>
+    apiClient.put(`/api/v1/payroll-bureau/portal/clients/${clientId}/input-periods/${periodId}/notes`, { notes }).then(res => res.data as InputPeriodDetail),
+  submitInputs: (clientId: string, periodId: string) =>
+    apiClient.post(`/api/v1/payroll-bureau/portal/clients/${clientId}/input-periods/${periodId}/submit`).then(res => res.data as InputPeriodDetail),
+  reopenInputs: (clientId: string, periodId: string) =>
+    apiClient.post(`/api/v1/payroll-bureau/portal/clients/${clientId}/input-periods/${periodId}/reopen`).then(res => res.data as InputPeriodDetail),
 }

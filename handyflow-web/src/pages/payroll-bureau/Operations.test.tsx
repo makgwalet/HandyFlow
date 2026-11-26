@@ -3,13 +3,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react"
 
 const getStaff = vi.fn(), getServiceTerms = vi.fn(), getOnboarding = vi.fn(), getClientSla = vi.fn()
+const getInputQueue = vi.fn().mockResolvedValue([])
 const assignClient = vi.fn(), setClientSla = vi.fn(), activateClient = vi.fn(), getWorkload = vi.fn()
 vi.mock("../../api/payrollBureau.api", () => ({
   payrollBureauApi: {
     getStaff: (...a: unknown[]) => getStaff(...a), getServiceTerms: (...a: unknown[]) => getServiceTerms(...a),
     getOnboarding: (...a: unknown[]) => getOnboarding(...a), getClientSla: (...a: unknown[]) => getClientSla(...a),
     assignClient: (...a: unknown[]) => assignClient(...a), setClientSla: (...a: unknown[]) => setClientSla(...a),
-    activateClient: (...a: unknown[]) => activateClient(...a), getWorkload: (...a: unknown[]) => getWorkload(...a),
+    activateClient: (...a: unknown[]) => activateClient(...a), getInputQueue: () => getInputQueue(), getWorkload: (...a: unknown[]) => getWorkload(...a),
   },
 }))
 import { ServiceTab, BureauWorkloadPage } from "./Operations"

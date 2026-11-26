@@ -65,4 +65,13 @@ class OnboardingAndSlaRulesTest {
         assertFalse(r.breached());
         assertFalse(new SlaRules.Targets(null, null, null).any());
     }
+    @Test void inputsAreTrackedOnceAnInputPeriodExists() {
+        SlaRules.Targets t = new SlaRules.Targets(5, null, null);
+        LocalDate cut = PAY.minusDays(5);
+        assertEquals(SlaRules.NOT_TRACKED, SlaRules.evaluate(PAY, t, cut, null, false, null).inputs());
+        assertEquals(SlaRules.MET, SlaRules.evaluate(PAY, t, cut.plusDays(3), null, false, null, true, cut.minusDays(1)).inputs());
+        assertEquals(SlaRules.BREACHED, SlaRules.evaluate(PAY, t, cut.plusDays(3), null, false, null, true, cut.plusDays(1)).inputs());
+        assertEquals(SlaRules.BREACHED, SlaRules.evaluate(PAY, t, cut.plusDays(1), null, false, null, true, null).inputs());
+        assertEquals(SlaRules.PENDING, SlaRules.evaluate(PAY, t, cut.minusDays(4), null, false, null, true, null).inputs());
+    }
 }
