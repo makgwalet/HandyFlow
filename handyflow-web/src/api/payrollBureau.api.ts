@@ -9,7 +9,7 @@
 // name or a JSON body alongside the file part, this will 400 and need
 // adjusting against the real CreatePayEmployeeDocumentRequest.
 import { apiClient } from "./client"
-import type { InputPeriod, InputPeriodDetail, InputQueueRow } from "../types/payInputs.types"
+import type { InputPeriod, InputPeriodDetail, InputQueueRow, ImportPreview } from "../types/payInputs.types"
 import type {
   PayEmployeeChange, EmailResult,
   PayClient, PayEmployee, PayRun, Payslip, PayDeadline, PayFeeNote, PortalAccessGrant,
@@ -226,6 +226,10 @@ export const payrollBureauApi = {
   closeInputPeriod: (periodId: string) => apiClient.post(`/api/v1/payroll-bureau/input-periods/${periodId}/close`).then(r => r.data as InputPeriodDetail),
   extendInputCutoff: (periodId: string, cutoffDate: string) => apiClient.put(`/api/v1/payroll-bureau/input-periods/${periodId}/cutoff`, { cutoffDate }).then(r => r.data as InputPeriodDetail),
   getInputQueue: () => apiClient.get(`/api/v1/payroll-bureau/inputs/queue`).then(r => r.data as InputQueueRow[]),
+  importEmployees: (clientId: string, file: File, commit: boolean) => {
+    const form = new FormData(); form.append("file", file)
+    return apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/import/employees?commit=${commit}`, form).then(r => r.data as ImportPreview)
+  },
   getDashboard: () =>
     apiClient.get(`/api/v1/payroll-bureau/dashboard`).then(r => r.data as BureauDashboard),
   getBureauRuns: (from: string, to: string, status?: string) =>

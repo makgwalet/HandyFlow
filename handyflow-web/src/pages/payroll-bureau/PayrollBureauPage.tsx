@@ -10,6 +10,7 @@
 // than silently unifying them.
 import { ServiceTab } from "./Operations"
 import { InputsTab } from "./Inputs"
+import { ImportEmployees } from "./ImportEmployees"
 import { useEffect, useState } from "react"
 import { payrollBureauApi } from "../../api/payrollBureau.api"
 import { PricingSection, CancelFeeNoteModal } from "./Pricing"
@@ -477,6 +478,7 @@ function EmployeesTab({ client }: { client: PayClient }) {
   const [employees, setEmployees] = useState<PayEmployee[]>([])
   const [loading, setLoading] = useState(true)
   const [showNew, setShowNew] = useState(false)
+  const [showImport, setShowImport] = useState(false)
   const [editing, setEditing] = useState<PayEmployee | null>(null)
   const [docsFor, setDocsFor] = useState<PayEmployee | null>(null)
   const [itemsFor, setItemsFor] = useState<PayEmployee | null>(null)
@@ -492,9 +494,11 @@ function EmployeesTab({ client }: { client: PayClient }) {
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 12 }}>
+        <button onClick={() => setShowImport(v => !v)} style={btnSecondary}>Import</button>
         <button onClick={() => setShowNew(true)} style={btnPrimary}>+ Add Employee</button>
       </div>
+      {showImport && <ImportEmployees client={client} onClose={() => setShowImport(false)} onImported={refetch} />}
       {loading ? <Empty text="Loading…" /> : employees.length === 0 ? <Empty text="No employees added yet." /> : (
         <Table headers={["Employee #", "Name", "Email", "Gross Salary", "Pay group", "Status", ""]}>
           {employees.map(e => (

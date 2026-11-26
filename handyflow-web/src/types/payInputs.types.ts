@@ -25,3 +25,13 @@ export interface InputQueueRow {
   periodId: string; clientId: string; clientName: string; consultantName: string | null; periodStart: string; periodEnd: string
   payDate: string; cutoffDate: string | null; submittedAt: string | null; pendingLines: number
 }
+
+export interface ImportRow {
+  rowNumber: number; status: "VALID" | "DUPLICATE" | "ERROR" | "IMPORTED"; problems: string[]; warnings: string[]
+  firstName: string | null; lastName: string | null; idNumber: string | null; startDate: string | null; grossSalary: number | null
+  payGroup: string | null; employeeNumber: string | null
+}
+export interface ImportPreview {
+  fileName: string; committed: boolean; missingColumns: string[]; ignoredColumns: string[]
+  total: number; valid: number; duplicates: number; errors: number; imported: number; rows: ImportRow[]
+}

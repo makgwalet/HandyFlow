@@ -7,7 +7,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.payrollbureau.application.internal.PayEmployeeImportService;
 import za.co.handyflow.platform.payrollbureau.application.internal.PayInputService;
+import org.springframework.web.multipart.MultipartFile;
 import za.co.handyflow.platform.payrollbureau.dto.PayInputDtos.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -27,6 +29,7 @@ public class PayInputController {
     private static final String MANAGE_ANY = "hasAnyAuthority('PAYROLLBUREAU_MANAGE','PAYROLLBUREAU_ADMIN')";
 
     private final PayInputService inputService;
+    private final PayEmployeeImportService importService;
     private final FeatureGuard featureGuard;
 
     @GetMapping("/clients/{clientId}/input-periods")
@@ -101,5 +104,14 @@ public class PayInputController {
     public ResponseEntity<ApiResponse<List<QueueRow>>> queue() {
         featureGuard.requireModule("payrollbureau");
         return ResponseEntity.ok(ApiResponse.success(inputService.queue(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PostMapping(value = "/clients/{clientId}/import/employees", consumes = "multipart/form-data")
+    @PreAuthorize(MANAGE_ANY)
+    @Operation(summary = "Check an employee file (commit=false) or import its valid rows (commit=true). Existing ID numbers are skipped")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.payrollbureau.dto.PayImportDtos.Preview>> importEmployees(
+            @PathVariable UUID clientId, @RequestParam("file") MultipartFile file, @RequestParam(value = "commit", defaultValue = "false") boolean commit) {
+        featureGuard.requireModule("payrollbureau");
+        return ResponseEntity.ok(ApiResponse.success(importService.run(TenantContext.getTenantIdAsObject(), clientId, file, commit)));
     }
 }
