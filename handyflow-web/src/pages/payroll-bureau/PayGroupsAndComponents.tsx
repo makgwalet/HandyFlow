@@ -119,7 +119,7 @@ export function PayGroupSelect({ clientId, employee, groups, onChanged }:
     catch (e: unknown) { alert(message(e, "Failed to move the employee")) }
   }
   return (
-    <select value={employee.payGroupId ?? ""} onChange={e => change(e.target.value)} style={{ ...inputStyle, padding: "4px 6px", fontSize: 12 }}>
+    <select value={employee.payGroupId ?? ""} onChange={e => change(e.target.value)} style={{ ...inputStyle, padding: "4px 6px", fontSize: 12, minWidth: 150 }}>
       <option value="">Default (monthly)</option>
       {groups.filter(g => g.status === "ACTIVE" || g.id === employee.payGroupId).map(g => (
         <option key={g.id} value={g.id}>{g.name} ({FREQUENCY_LABEL[g.frequency]})</option>

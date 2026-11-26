@@ -19,6 +19,7 @@ import za.co.handyflow.platform.payrollbureau.dto.PayComponentDtos.*;
 import za.co.handyflow.platform.payrollbureau.dto.PayBankFileDtos.*;
 import za.co.handyflow.platform.payrollbureau.dto.PayEmp201Dtos.*;
 import za.co.handyflow.platform.payrollbureau.dto.PayPricingDtos.*;
+import za.co.handyflow.platform.payrollbureau.dto.PayBureauDashboardDtos.*;
 import za.co.handyflow.platform.payrollbureau.dto.PayEmp501Dtos.*;
 import za.co.handyflow.platform.payrollbureau.application.internal.PayrollBureauService;
 import za.co.handyflow.platform.payrollbureau.dto.*;
@@ -43,6 +44,7 @@ import java.util.UUID;
 public class PayrollBureauController {
 
     private final PayrollBureauService bureauService;
+    private final za.co.handyflow.platform.payrollbureau.application.internal.PayBureauDashboardService dashboardService;
     private final za.co.handyflow.platform.payrollbureau.application.internal.PayPricingService pricingService;
     private final FeatureGuard featureGuard;
     private final PayEmployeeChangeService changeService;
@@ -562,6 +564,41 @@ public class PayrollBureauController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Payment recorded",
                 bureauService.recordPayment(TenantContext.getTenantIdAsObject(), id, req,
                         TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @GetMapping("/dashboard")
+    @PreAuthorize("hasAnyAuthority('PAYROLLBUREAU_READ','PAYROLLBUREAU_MANAGE','PAYROLLBUREAU_ADMIN')")
+    @Operation(summary = "Bureau dashboard: totals, run status, deadlines, revenue and profit by month, client table")
+    public ResponseEntity<ApiResponse<Dashboard>> dashboard() {
+        featureGuard.requireModule("payrollbureau");
+        return ResponseEntity.ok(ApiResponse.success(dashboardService.dashboard(TenantContext.getTenantIdAsObject(), java.time.LocalDate.now())));
+    }
+
+    @GetMapping("/runs")
+    @PreAuthorize("hasAnyAuthority('PAYROLLBUREAU_READ','PAYROLLBUREAU_MANAGE','PAYROLLBUREAU_ADMIN')")
+    @Operation(summary = "Pay runs of every client with a pay date in the period")
+    public ResponseEntity<ApiResponse<List<RunRow>>> bureauRuns(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from, @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to, @RequestParam(required = false) String status) {
+        featureGuard.requireModule("payrollbureau");
+        return ResponseEntity.ok(ApiResponse.success(dashboardService.runs(TenantContext.getTenantIdAsObject(), from, to, status)));
+    }
+
+    @GetMapping("/deadlines")
+    @PreAuthorize("hasAnyAuthority('PAYROLLBUREAU_READ','PAYROLLBUREAU_MANAGE','PAYROLLBUREAU_ADMIN')")
+    @Operation(summary = "Deadlines of every client due in the period")
+    public ResponseEntity<ApiResponse<List<DeadlineRow>>> bureauDeadlines(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from, @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        featureGuard.requireModule("payrollbureau");
+        return ResponseEntity.ok(ApiResponse.success(dashboardService.deadlines(TenantContext.getTenantIdAsObject(), from, to, java.time.LocalDate.now())));
+    }
+
+    @GetMapping("/fee-notes")
+    @PreAuthorize("hasAnyAuthority('PAYROLLBUREAU_READ','PAYROLLBUREAU_MANAGE','PAYROLLBUREAU_ADMIN')")
+    @Operation(summary = "Fee notes of every client invoiced in the period")
+    public ResponseEntity<ApiResponse<List<FeeNoteRow>>> bureauFeeNotes(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from, @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        featureGuard.requireModule("payrollbureau");
+        return ResponseEntity.ok(ApiResponse.success(dashboardService.feeNotes(TenantContext.getTenantIdAsObject(), from, to, java.time.LocalDate.now())));
     }
 
     @PostMapping("/fee-notes/{id}/cancel")

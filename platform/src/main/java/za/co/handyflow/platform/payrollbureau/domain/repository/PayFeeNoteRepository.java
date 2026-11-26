@@ -30,4 +30,12 @@ public interface PayFeeNoteRepository extends JpaRepository<PayFeeNote, UUID> {
 
     @Query("SELECT f.payRunId FROM PayFeeNote f WHERE f.tenantId = :tenantId AND f.status <> 'CANCELLED' AND f.payRunId IN :runIds")
     java.util.List<UUID> findBilledRunIds(@Param("tenantId") UUID tenantId, @Param("runIds") java.util.Collection<UUID> runIds);
+
+    /** Fee notes that still carry a balance (sent or part-paid), oldest due first. */
+    @Query("SELECT f FROM PayFeeNote f WHERE f.tenantId = :tenantId AND f.status IN ('SENT','PARTIAL','OVERDUE') ORDER BY f.dueDate ASC")
+    java.util.List<PayFeeNote> findOutstanding(@Param("tenantId") UUID tenantId);
+
+    /** Fee notes of every client invoiced in the range, newest first (cancelled ones included). */
+    @Query("SELECT f FROM PayFeeNote f WHERE f.tenantId = :tenantId AND f.invoiceDate >= :from AND f.invoiceDate <= :to ORDER BY f.invoiceDate DESC, f.invoiceNumber DESC")
+    java.util.List<PayFeeNote> findInvoicedBetween(@Param("tenantId") UUID tenantId, @Param("from") java.time.LocalDate from, @Param("to") java.time.LocalDate to);
 }

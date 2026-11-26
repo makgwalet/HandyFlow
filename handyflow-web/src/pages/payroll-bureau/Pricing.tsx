@@ -114,7 +114,7 @@ export function CancelFeeNoteModal({ feeNote, onClose, onCancelled }: { feeNote:
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 
-export function ProfitabilityModal({ onClose }: { onClose: () => void }) {
+export function ProfitabilityPanel() {
   const now = new Date()
   const [from, setFrom] = useState(iso(new Date(now.getFullYear(), now.getMonth(), 1)))
   const [to, setTo] = useState(iso(new Date(now.getFullYear(), now.getMonth() + 1, 0)))
@@ -138,8 +138,8 @@ export function ProfitabilityModal({ onClose }: { onClose: () => void }) {
   const pct = (v: number | null) => (v == null ? "—" : `${v}%`)
 
   return (
-    <Modal title="Client profitability" onClose={onClose}>
-      <div style={{ width: 620, maxWidth: "100%" }}>
+    <div style={{ maxWidth: 820 }}>
+      <div>
         {error && <ErrorBox text={error} />}
         <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
           <Field label="From"><input aria-label="From date" type="date" value={from} onChange={e => setFrom(e.target.value)} style={inputStyle} /></Field>
@@ -179,8 +179,16 @@ export function ProfitabilityModal({ onClose }: { onClose: () => void }) {
             )}
           </>
         ))}
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}><button onClick={onClose} style={btnSecondary}>Close</button></div>
       </div>
+    </div>
+  )
+}
+
+export function ProfitabilityModal({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal title="Client profitability" onClose={onClose}>
+      <ProfitabilityPanel />
+      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}><button onClick={onClose} style={btnSecondary}>Close</button></div>
     </Modal>
   )
 }

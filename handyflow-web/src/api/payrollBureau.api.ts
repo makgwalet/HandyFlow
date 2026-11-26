@@ -14,6 +14,7 @@ import type {
   PayClient, PayEmployee, PayRun, Payslip, PayDeadline, PayFeeNote, PortalAccessGrant,
   PayRunReview, BankFile, PayGroup, NextPeriod, PayComponent, EmployeeComponent, RunItem,
   Emp201, Emp501, PayPricing, PayCharge, Profitability,
+  BureauDashboard, BureauRunRow, BureauDeadlineRow, BureauFeeNoteRow,
 } from "../types/payrollBureau.types"
 
 interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
@@ -202,4 +203,12 @@ export const payrollBureauApi = {
     apiClient.put(`/api/v1/payroll-bureau/cost-per-payslip`, { costPerPayslip }).then(r => r.data as { costPerPayslip: number }),
   getProfitability: (from: string, to: string) =>
     apiClient.get(`/api/v1/payroll-bureau/profitability?from=${from}&to=${to}`).then(r => r.data as Profitability),
+  getDashboard: () =>
+    apiClient.get(`/api/v1/payroll-bureau/dashboard`).then(r => r.data as BureauDashboard),
+  getBureauRuns: (from: string, to: string, status?: string) =>
+    apiClient.get(`/api/v1/payroll-bureau/runs?from=${from}&to=${to}${status ? `&status=${status}` : ""}`).then(r => r.data as BureauRunRow[]),
+  getBureauDeadlines: (from: string, to: string) =>
+    apiClient.get(`/api/v1/payroll-bureau/deadlines?from=${from}&to=${to}`).then(r => r.data as BureauDeadlineRow[]),
+  getBureauFeeNotes: (from: string, to: string) =>
+    apiClient.get(`/api/v1/payroll-bureau/fee-notes?from=${from}&to=${to}`).then(r => r.data as BureauFeeNoteRow[]),
 }

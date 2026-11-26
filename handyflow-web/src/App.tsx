@@ -87,7 +87,7 @@ import { CreateRetainerPage }           from "./pages/invoicing/CreateRetainerPa
 import { SupplyChainPage }              from "./pages/supply-chain/SupplyChainPage"
 
 // ── Payroll Bureau module ─────────────────────────────────────────────────────
-import { PayrollBureauPage }                    from "./pages/payroll-bureau/PayrollBureauPage"
+import { BureauApp }                           from "./pages/payroll-bureau/BureauApp"
 import { PayrollBureauPortalLoginPage }         from "./pages/payroll-bureau-portal/PayrollBureauPortalLoginPage"
 import { PayrollBureauPortalAcceptInvitePage }  from "./pages/payroll-bureau-portal/PayrollBureauPortalAcceptInvitePage"
 import { PayrollBureauPortalHomePage }          from "./pages/payroll-bureau-portal/PayrollBureauPortalHomePage"
@@ -457,7 +457,7 @@ export default function App() {
             <Route path="/accountant/:section?" element={<AccountantPage />} />
             <Route path="/ap/:section?" element={<AccountsPayablePage />} />
             <Route path="/booking-agency"       element={<BookingAgencyPage />} />
-            <Route path="/payroll-bureau"         element={<PayrollBureauPage />} />
+            <Route path="/payroll-bureau"         element={<BureauApp />} />
             <Route path="/profile"                element={<ProfilePage />} />
             <Route path="/invoices/retainer/new"  element={<CreateRetainerPage />} />
             <Route path="/recurring/variable-hours/new" element={<CreateVariableHoursContractPage />} />

@@ -20,4 +20,8 @@ export const btnPrimary: React.CSSProperties = { padding: "7px 14px", background
 export const btnPrimarySmall: React.CSSProperties = { ...btnPrimary, padding: "4px 10px", fontSize: 11.5 }
 export const btnSecondary: React.CSSProperties = { padding: "6px 12px", background: "var(--hf-surface)", color: NAVY_TEXT, border: `1px solid ${NAVY}`, borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer" }
 export const rowStyle: React.CSSProperties = { borderTop: `1px solid ${BORDER}` }
-export const cellStyle: React.CSSProperties = { padding: "8px 12px", fontSize: 12.5, color: INK }
+export const cellStyle: React.CSSProperties = { padding: "10px 14px", fontSize: 13, color: INK }
+/** Quiet text-style action, for the several actions on a table row. */
+export const btnLink: React.CSSProperties = { padding: "2px 6px", background: "none", border: "none", color: NAVY_TEXT, fontSize: 12.5, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }
+export const card: React.CSSProperties = { background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 12, padding: 18 }
+export const pageTitle: React.CSSProperties = { fontSize: 22, fontWeight: 800, color: INK, margin: 0 }

@@ -20,4 +20,12 @@ public interface PayDeadlineRepository extends JpaRepository<PayDeadline, UUID> 
     """)
     boolean existsForPeriod(@Param("clientId") UUID clientId, @Param("type") String type,
                             @Param("year") int year, @Param("month") Integer month);
+
+    /** Every client's deadlines due in the range (by adjusted due date), soonest first. */
+    @Query("SELECT d FROM PayDeadline d WHERE d.tenantId = :tenantId AND d.adjustedDueDate >= :from AND d.adjustedDueDate <= :to ORDER BY d.adjustedDueDate ASC")
+    List<PayDeadline> findDueBetween(@Param("tenantId") UUID tenantId, @Param("from") java.time.LocalDate from, @Param("to") java.time.LocalDate to);
+
+    /** Deadlines not yet filed that fall due on or before the date (overdue ones included). */
+    @Query("SELECT d FROM PayDeadline d WHERE d.tenantId = :tenantId AND d.status <> 'FILED' AND d.adjustedDueDate <= :until ORDER BY d.adjustedDueDate ASC")
+    List<PayDeadline> findUnfiledDueBy(@Param("tenantId") UUID tenantId, @Param("until") java.time.LocalDate until);
 }

@@ -267,3 +267,17 @@ export interface Profitability {
   from: string; to: string; costPerPayslip: number; totalRevenue: number; totalCost: number; totalMargin: number
   totalMarginPercent: number | null; totalUnbilledRuns: number; totalUnbilledEstimate: number; clients: ProfitabilityClient[]
 }
+
+export interface BureauAttention { runsAwaitingClient: number; runsOpenPastPayDate: number; unbilledRuns: number; overdueFeeNotes: number; overdueFeeNotesAmount: number; overdueDeadlines: number }
+export interface BureauDeadlineRow { id: string; clientId: string; clientName: string; type: string; periodYear: number; periodMonth: number | null; dueDate: string; status: string; daysLeft: number }
+export interface BureauMonthRow { month: string; revenue: number; cost: number; profit: number }
+export interface BureauClientRow { clientId: string; clientName: string; payFrequency: string; employees: number; lastPayDate: string | null; lastRunStatus: string | null; revenueLast12Months: number; health: "ON_TRACK" | "ATTENTION" }
+export interface BureauDashboard {
+  today: string; activeClients: number; newClientsThisMonth: number; employees: number
+  payrollThisMonth: number; payrollLastMonth: number; payrollChangePercent: number | null
+  runsCompleted: number; runsInProgress: number; clientsWithoutRun: number
+  complianceRate: number | null; deadlinesChecked: number
+  attention: BureauAttention; upcomingDeadlines: BureauDeadlineRow[]; months: BureauMonthRow[]; clients: BureauClientRow[]
+}
+export interface BureauRunRow { id: string; clientId: string; clientName: string; runNumber: string; periodStart: string; periodEnd: string; payDate: string; status: string; employees: number; gross: number | null; net: number | null; billed: boolean }
+export interface BureauFeeNoteRow { id: string; clientId: string; clientName: string; invoiceNumber: string; invoiceDate: string; dueDate: string; total: number; balance: number; status: string; overdue: boolean }

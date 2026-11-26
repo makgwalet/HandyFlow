@@ -10,14 +10,14 @@
 // than silently unifying them.
 import { useEffect, useState } from "react"
 import { payrollBureauApi } from "../../api/payrollBureau.api"
-import { PricingSection, CancelFeeNoteModal, ProfitabilityModal } from "./Pricing"
-import type { PayGroup, PayClient, PayEmployee, PayRun, Payslip, PayDeadline, PayFeeNote, PortalAccessGrant, PayEmployeeChange, EmailResult, PayRunReview } from "../../types/payrollBureau.types"
+import { PricingSection, CancelFeeNoteModal } from "./Pricing"
+import type { PayGroup, PayClient, PayEmployee, PayRun, Payslip, PayDeadline, PayFeeNote, BureauClientRow, PortalAccessGrant, PayEmployeeChange, EmailResult, PayRunReview } from "../../types/payrollBureau.types"
 import { SarsTab, EmployeeEtiModal } from "./SarsFiling"
 import { PayGroupsTab, ComponentsTab, EmployeeComponentsModal, RunItemsModal, PayGroupSelect, GroupPeriodPicker } from "./PayGroupsAndComponents"
 import { required, validateSaId, validateTaxNumber, validateEmail, validatePhone,
   validatePositiveNumber, validateDayOfMonth, type FieldErrors } from "./validation"
 import { StatusBadge, Table, Empty, Modal, Field, FieldError, ErrorBox, ModalActions } from "./ui"
-import { fmtR, fmtD, NAVY, NAVY_TEXT, BORDER, CANVAS, INK, MUTED, FAINT, inputStyle, errorInputStyle, btnPrimary, btnPrimarySmall, btnSecondary, rowStyle, cellStyle } from "./uiStyles"
+import { fmtR, fmtD, NAVY, NAVY_TEXT, BORDER, CANVAS, INK, MUTED, FAINT, inputStyle, errorInputStyle, btnPrimary, btnPrimarySmall, btnSecondary, btnLink, rowStyle, cellStyle, card, pageTitle } from "./uiStyles"
 
 type Tab = "employees" | "groups" | "components" | "payruns" | "sars" | "deadlines" | "feenotes" | "portal"
 
@@ -119,14 +119,16 @@ function BureauProfileModal({ onClose }: { onClose: () => void }) {
   )
 }
 
-export function PayrollBureauPage() {
+const TABS = ["employees", "groups", "components", "payruns", "sars", "deadlines", "feenotes", "portal"]
+
+export function PayrollBureauPage({ initialClientId, initialTab, onOpenClient }: { initialClientId?: string | null; initialTab?: string; onOpenClient?: (id: string | null) => void }) {
   const [clients, setClients] = useState<PayClient[]>([])
   const [clientsLoading, setClientsLoading] = useState(true)
+  const [rows, setRows] = useState<Record<string, BureauClientRow>>({})
   const [selected, setSelected] = useState<PayClient | null>(null)
   const [showNewClient, setShowNewClient] = useState(false)
   const [showEditClient, setShowEditClient] = useState(false)
   const [showBureauProfile, setShowBureauProfile] = useState(false)
-  const [showProfit, setShowProfit] = useState(false)
   const [archiving, setArchiving] = useState(false)
   const [tab, setTab] = useState<Tab>("employees")
   const [search, setSearch] = useState("")
@@ -134,12 +136,25 @@ export function PayrollBureauPage() {
   const refetchClients = () => {
     setClientsLoading(true)
     payrollBureauApi.getClients().then(res => setClients(res.content)).finally(() => setClientsLoading(false))
+    // Employee counts, last run and health come from the dashboard; the list still works without them.
+    payrollBureauApi.getDashboard().then(d => setRows(Object.fromEntries(d.clients.map(r => [r.clientId, r])))).catch(() => setRows({}))
   }
 
   useEffect(() => { refetchClients() }, [])
 
+  // The open client follows the address (so the dashboard can link straight to one).
+  useEffect(() => {
+    if (!initialClientId) { setSelected(null); return }
+    const found = clients.find(c => c.id === initialClientId)
+    if (found) setSelected(found)
+  }, [initialClientId, clients])
+  useEffect(() => { if (initialTab && TABS.includes(initialTab)) setTab(initialTab as Tab) }, [initialTab, initialClientId])
+
   const visibleClients = clients.filter(c =>
     !search || c.tradingName.toLowerCase().includes(search.toLowerCase()))
+
+  const openClient = (c: PayClient) => { setSelected(c); setTab("employees"); onOpenClient?.(c.id) }
+  const closeClient = () => { setSelected(null); onOpenClient?.(null) }
 
   const toggleArchive = async () => {
     if (!selected) return
@@ -154,60 +169,65 @@ export function PayrollBureauPage() {
   }
 
   return (
-    <div style={{ display: "flex", height: "calc(100vh - var(--hf-topbar-h) - 64px)", fontFamily: "'Inter', system-ui, sans-serif" }}>
-      <div style={{ width: 300, borderRight: `1px solid ${BORDER}`, background: "var(--hf-surface)", display: "flex", flexDirection: "column" }}>
-        <div style={{ padding: 16, borderBottom: `1px solid ${BORDER}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 style={{ fontSize: 15, fontWeight: 800, color: INK, margin: 0 }}>Payroll Clients</h2>
-          <div style={{ display: "flex", gap: 6 }}>
-            <button onClick={() => setShowProfit(true)} style={btnSecondary}>Profitability</button>
-            <button onClick={() => setShowBureauProfile(true)} style={btnSecondary}>Bureau Profile</button>
-            <button onClick={() => setShowNewClient(true)}
-              style={{ padding: "5px 10px", background: NAVY, color: "var(--hf-text-on-solid)", border: "none", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
-              + New
-            </button>
-          </div>
-        </div>
-        <div style={{ padding: "10px 16px", borderBottom: `1px solid ${BORDER}` }}>
-          <input placeholder="Search clients…" value={search} onChange={e => setSearch(e.target.value)}
-            style={{ ...inputStyle, fontSize: 12.5 }} />
-        </div>
-        <div style={{ flex: 1, overflowY: "auto" as const }}>
-          {clientsLoading ? (
-            <div style={{ padding: 20, color: FAINT, fontSize: 13 }}>Loading…</div>
-          ) : visibleClients.length === 0 ? (
-            <div style={{ padding: 20, color: FAINT, fontSize: 13 }}>
-              {clients.length === 0 ? "No clients yet — add your first one." : `No clients match "${search}"`}
+    <div style={{ fontFamily: "'Inter', system-ui, sans-serif" }}>
+      {!selected ? (
+        <div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 16, flexWrap: "wrap" as const, marginBottom: 18 }}>
+            <div>
+              <h1 style={pageTitle}>Clients</h1>
+              <p style={{ margin: "4px 0 0", fontSize: 13, color: MUTED }}>Your payroll clients, their people and where each one stands.</p>
             </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <input aria-label="Search clients" placeholder="Search clients…" value={search} onChange={e => setSearch(e.target.value)} style={{ ...inputStyle, width: 240 }} />
+              <button onClick={() => setShowBureauProfile(true)} style={btnSecondary}>Bureau profile</button>
+              <button onClick={() => setShowNewClient(true)} style={btnPrimary}>+ Add client</button>
+            </div>
+          </div>
+          {clientsLoading ? <Empty text="Loading…" /> : visibleClients.length === 0 ? (
+            <Empty text={clients.length === 0 ? "No clients yet. Add your first one." : `No clients match "${search}"`} />
           ) : (
-            visibleClients.map(c => (
-              <button key={c.id} onClick={() => { setSelected(c); setTab("employees") }}
-                style={{ display: "block", width: "100%", textAlign: "left" as const, padding: "12px 16px",
-                  background: selected?.id === c.id ? "var(--hf-info-soft)" : "none", border: "none",
-                  borderBottom: `1px solid ${BORDER}`, cursor: "pointer",
-                  opacity: c.status === "OFFBOARDED" ? 0.55 : 1 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>{c.tradingName}</div>
-                <div style={{ fontSize: 11.5, color: FAINT, marginTop: 2 }}>
-                  {c.status === "OFFBOARDED" ? "Offboarded" : `R${c.perEmployeeFee}/employee · ${c.payFrequency}`}
-                </div>
-              </button>
-            ))
+            <Table headers={["Client", "Employees", "Pays", "Fee", "Last run", "Health", "Status", ""]}>
+              {visibleClients.map(c => {
+                const r = rows[c.id]
+                return (
+                  <tr key={c.id} style={{ ...rowStyle, opacity: c.status === "OFFBOARDED" ? 0.55 : 1 }}>
+                    <td style={{ ...cellStyle, fontWeight: 700 }}>{c.tradingName}</td>
+                    <td style={cellStyle}>{r ? r.employees : "—"}</td>
+                    <td style={cellStyle}>{c.payFrequency.charAt(0) + c.payFrequency.slice(1).toLowerCase()}</td>
+                    <td style={cellStyle}>{fmtR(c.perEmployeeFee)}<span style={{ color: FAINT }}> / employee</span></td>
+                    <td style={cellStyle}>{r?.lastPayDate ? <>{fmtD(r.lastPayDate)} {r.lastRunStatus && <StatusBadge status={r.lastRunStatus} />}</> : <span style={{ color: FAINT }}>No runs yet</span>}</td>
+                    <td style={cellStyle}>{r && c.status !== "OFFBOARDED" ? <StatusBadge status={r.health} /> : <span style={{ color: FAINT }}>—</span>}</td>
+                    <td style={cellStyle}><StatusBadge status={c.status} /></td>
+                    <td style={cellStyle}><button onClick={() => openClient(c)} style={btnLink}>Open</button></td>
+                  </tr>
+                )
+              })}
+            </Table>
           )}
         </div>
-      </div>
-
-      <div style={{ flex: 1, overflowY: "auto" as const, background: CANVAS }}>
-        {!selected ? (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", color: FAINT, fontSize: 14 }}>
-            Select a client, or add a new one
-          </div>
-        ) : (
-          <div style={{ padding: "24px 32px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 4 }}>
+      ) : (
+        <div>
+          <button onClick={closeClient} style={{ ...btnLink, padding: 0, marginBottom: 10 }}>← All clients</button>
+          <div style={{ ...card, marginBottom: 18 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                {(selected as any).hasLogo && <LogoImage clientId={selected.id} maxHeight={36} />}
-                <h1 style={{ fontSize: 20, fontWeight: 800, color: INK, margin: 0 }}>{selected.tradingName}</h1>
+                {(selected as any).hasLogo && <LogoImage clientId={selected.id} maxHeight={40} />}
+                <div>
+                  <h1 style={{ ...pageTitle, fontSize: 20 }}>{selected.tradingName}</h1>
+                  <div style={{ fontSize: 12.5, color: MUTED, marginTop: 4, display: "flex", gap: 14, flexWrap: "wrap" as const }}>
+                    <span>PAYE {selected.payeReference ?? "—"}</span>
+                    <span>UIF {selected.uifReference ?? "—"}</span>
+                    <span>SDL {selected.sdlReference ?? "exempt"}</span>
+                    <span>{selected.payFrequency.charAt(0) + selected.payFrequency.slice(1).toLowerCase()}{(selected as any).payDay ? `, pay day ${(selected as any).payDay}` : ""}</span>
+                  </div>
+                  <div style={{ fontSize: 12.5, color: MUTED, marginTop: 2 }}>
+                    {[(selected as any).contactName, selected.contactEmail, (selected as any).contactPhone].filter(Boolean).join(" · ")}
+                  </div>
+                  {(selected as any).address && <div style={{ fontSize: 12.5, color: FAINT, marginTop: 2, whiteSpace: "pre-wrap" as const }}>{(selected as any).address}</div>}
+                </div>
               </div>
-              <div style={{ display: "flex", gap: 8 }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <StatusBadge status={selected.status} />
                 <button onClick={() => setShowEditClient(true)} style={btnSecondary}>Edit</button>
                 <button onClick={toggleArchive} disabled={archiving}
                   style={{ ...btnSecondary, color: selected.status === "OFFBOARDED" ? "var(--hf-success-text-strong)" : "var(--hf-danger-text)",
@@ -216,46 +236,31 @@ export function PayrollBureauPage() {
                 </button>
               </div>
             </div>
-            <p style={{ fontSize: 12.5, color: MUTED, marginBottom: 4 }}>
-              PAYE {selected.payeReference ?? "—"} · UIF {selected.uifReference ?? "—"} · SDL {selected.sdlReference ?? "exempt"}
-            </p>
-            <p style={{ fontSize: 12.5, color: MUTED, marginBottom: 4 }}>
-              {(selected as any).contactName && `${(selected as any).contactName} · `}
-              {selected.contactEmail}
-              {(selected as any).contactPhone && ` · ${(selected as any).contactPhone}`}
-              {(selected as any).payDay && ` · Pays on day ${(selected as any).payDay} of the month`}
-            </p>
-            {(selected as any).address && (
-              <p style={{ fontSize: 12.5, color: MUTED, marginBottom: 20, whiteSpace: "pre-wrap" as const }}>
-                {(selected as any).address}
-              </p>
-            )}
-            {!(selected as any).address && <div style={{ marginBottom: 20 }} />}
-
-            <div style={{ display: "flex", gap: 4, borderBottom: `1px solid ${BORDER}`, marginBottom: 20 }}>
-              {([
-                ["employees", "Employees"], ["groups", "Pay Groups"], ["components", "Pay Items"], ["payruns", "Pay Runs"], ["sars", "SARS"], ["deadlines", "Deadlines"],
-                ["feenotes", "Invoices"], ["portal", "Portal Access"],
-              ] as [Tab, string][]).map(([id, label]) => (
-                <button key={id} onClick={() => setTab(id)} style={{
-                  padding: "8px 14px", background: "none", border: "none",
-                  borderBottom: tab === id ? `2px solid ${NAVY}` : "2px solid transparent",
-                  color: tab === id ? NAVY_TEXT : MUTED, fontWeight: tab === id ? 700 : 500, fontSize: 13, cursor: "pointer", marginBottom: -1,
-                }}>{label}</button>
-              ))}
-            </div>
-
-            {tab === "employees" && <EmployeesTab client={selected} />}
-            {tab === "groups" && <PayGroupsTab client={selected} />}
-            {tab === "components" && <ComponentsTab />}
-            {tab === "payruns" && <PayRunsTab client={selected} />}
-            {tab === "sars" && <SarsTab client={selected} />}
-            {tab === "deadlines" && <DeadlinesTab client={selected} />}
-            {tab === "feenotes" && <FeeNotesTab client={selected} />}
-            {tab === "portal" && <PortalAccessTab client={selected} />}
           </div>
-        )}
-      </div>
+
+          <div style={{ display: "flex", gap: 4, borderBottom: `1px solid ${BORDER}`, marginBottom: 20, overflowX: "auto" as const }}>
+            {([
+              ["employees", "Employees"], ["groups", "Pay Groups"], ["components", "Pay Items"], ["payruns", "Pay Runs"], ["sars", "SARS"], ["deadlines", "Deadlines"],
+              ["feenotes", "Invoices"], ["portal", "Portal Access"],
+            ] as [Tab, string][]).map(([id, label]) => (
+              <button key={id} onClick={() => setTab(id)} style={{
+                padding: "9px 14px", background: "none", border: "none", whiteSpace: "nowrap" as const,
+                borderBottom: tab === id ? `2px solid ${NAVY}` : "2px solid transparent",
+                color: tab === id ? NAVY_TEXT : MUTED, fontWeight: tab === id ? 700 : 500, fontSize: 13, cursor: "pointer", marginBottom: -1,
+              }}>{label}</button>
+            ))}
+          </div>
+
+          {tab === "employees" && <EmployeesTab client={selected} />}
+          {tab === "groups" && <PayGroupsTab client={selected} />}
+          {tab === "components" && <ComponentsTab />}
+          {tab === "payruns" && <PayRunsTab client={selected} />}
+          {tab === "sars" && <SarsTab client={selected} />}
+          {tab === "deadlines" && <DeadlinesTab client={selected} />}
+          {tab === "feenotes" && <FeeNotesTab client={selected} />}
+          {tab === "portal" && <PortalAccessTab client={selected} />}
+        </div>
+      )}
 
       {showNewClient && (
         <NewClientModal onClose={() => setShowNewClient(false)}
@@ -265,7 +270,6 @@ export function PayrollBureauPage() {
         <EditClientModal client={selected} onClose={() => setShowEditClient(false)}
           onSaved={updated => { setShowEditClient(false); setSelected(updated); refetchClients() }} />
       )}
-      {showProfit && <ProfitabilityModal onClose={() => setShowProfit(false)} />}
       {showBureauProfile && (
         <BureauProfileModal onClose={() => setShowBureauProfile(false)} />
       )}
@@ -497,11 +501,11 @@ function EmployeesTab({ client }: { client: PayClient }) {
               <td style={cellStyle}><PayGroupSelect clientId={client.id} employee={e} groups={groups} onChanged={refetch} /></td>
               <td style={cellStyle}><StatusBadge status={e.status} />{e.changePending && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: "var(--hf-warning-text, #92400e)" }}>Change awaiting approval</span>}</td>
               <td style={cellStyle}>
-                <div style={{ display: "flex", gap: 6 }}>
-                  <button onClick={() => setEditing(e)} style={btnSecondary}>Edit</button>
-                  <button onClick={() => setItemsFor(e)} style={btnSecondary}>Pay items</button>
-                  <button onClick={() => setEtiFor(e)} style={btnSecondary}>ETI</button>
-                  <button onClick={() => setDocsFor(e)} style={btnSecondary}>Documents</button>
+                <div style={{ display: "flex", gap: 2, whiteSpace: "nowrap" as const }}>
+                  <button onClick={() => setEditing(e)} style={btnLink}>Edit</button>
+                  <button onClick={() => setItemsFor(e)} style={btnLink}>Pay items</button>
+                  <button onClick={() => setEtiFor(e)} style={btnLink}>ETI</button>
+                  <button onClick={() => setDocsFor(e)} style={btnLink}>Documents</button>
                 </div>
               </td>
             </tr>

@@ -72,4 +72,12 @@ public interface PayRunRepository extends JpaRepository<PayRun, UUID> {
       AND r.payslipsAutoSentAt IS NULL
     """)
     List<PayRun> findDueForAutoSend(@Param("today") java.time.LocalDate today);
+
+    /** Runs of every client whose pay date is in the range, any status, newest first. */
+    @Query("SELECT r FROM PayRun r WHERE r.tenantId = :tenantId AND r.payDate >= :from AND r.payDate <= :to ORDER BY r.payDate DESC, r.payRunNumber DESC")
+    List<PayRun> findByPayDateRange(@Param("tenantId") UUID tenantId, @Param("from") java.time.LocalDate from, @Param("to") java.time.LocalDate to);
+
+    /** Runs still being worked on, whatever their pay date. */
+    @Query("SELECT r FROM PayRun r WHERE r.tenantId = :tenantId AND r.status IN ('DRAFT','CALCULATED','APPROVED','AWAITING_CLIENT','CLIENT_APPROVED') ORDER BY r.payDate ASC")
+    List<PayRun> findOpen(@Param("tenantId") UUID tenantId);
 }

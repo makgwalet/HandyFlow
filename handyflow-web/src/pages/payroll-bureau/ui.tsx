@@ -11,22 +11,25 @@ export function StatusBadge({ status }: { status: string }) {
     SENT: { c: "var(--hf-info-text)", bg: "var(--hf-info-soft)" }, PARTIAL: { c: "var(--hf-info-text)", bg: "var(--hf-info-soft)" },
     OVERDUE: { c: "var(--hf-danger-text)", bg: "var(--hf-danger-soft)" }, OFFBOARDED: { c: "var(--hf-text-muted)", bg: "var(--hf-surface-sunken)" },
     CANCELLED: { c: "var(--hf-text-muted)", bg: "var(--hf-surface-sunken)" },
+    ON_TRACK: { c: "var(--hf-success-text-strong)", bg: "var(--hf-success-soft-strong)" }, ATTENTION: { c: "var(--hf-warning-text)", bg: "var(--hf-warning-soft)" },
     TERMINATED: { c: "var(--hf-text-muted)", bg: "var(--hf-surface-sunken)" }, REVOKED: { c: "var(--hf-danger-text)", bg: "var(--hf-danger-soft)" },
   }
   const t = tones[status] ?? tones.DRAFT
-  return <span style={{ background: t.bg, color: t.c, padding: "2px 8px", borderRadius: 20, fontSize: 10.5, fontWeight: 700 }}>{status}</span>
+  return <span style={{ background: t.bg, color: t.c, padding: "2px 8px", borderRadius: 20, fontSize: 10.5, fontWeight: 700 }}>{status.replace(/_/g, " ")}</span>
 }
 
 export function Table({ headers, children }: { headers: string[]; children: React.ReactNode }) {
   return (
-    <table style={{ width: "100%", borderCollapse: "collapse" as const, background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, overflow: "hidden" }}>
+    <div style={{ overflowX: "auto" as const, border: `1px solid ${BORDER}`, borderRadius: 10, background: "var(--hf-surface)" }}>
+    <table style={{ width: "100%", borderCollapse: "collapse" as const }}>
       <thead>
         <tr style={{ background: CANVAS }}>
-          {headers.map(h => <th key={h} style={{ textAlign: "left" as const, padding: "8px 12px", fontSize: 11, fontWeight: 600, color: MUTED, textTransform: "uppercase" as const, letterSpacing: "0.03em" }}>{h}</th>)}
+          {headers.map(h => <th key={h} style={{ textAlign: "left" as const, padding: "10px 14px", fontSize: 11, fontWeight: 600, color: MUTED, textTransform: "uppercase" as const, letterSpacing: "0.03em" }}>{h}</th>)}
         </tr>
       </thead>
       <tbody>{children}</tbody>
     </table>
+    </div>
   )
 }
 

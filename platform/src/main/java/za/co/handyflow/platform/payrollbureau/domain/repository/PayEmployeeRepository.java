@@ -51,4 +51,8 @@ public interface PayEmployeeRepository extends JpaRepository<PayEmployee, UUID> 
         WHERE e.payClientId = :payClientId AND e.status = 'ACTIVE' AND e.deletedAt IS NULL
     """)
     BigDecimal sumMonthlyGrossByClient(@Param("payClientId") UUID payClientId);
+
+    /** Active employees per client for the whole bureau: rows of [clientId, count]. */
+    @Query("SELECT e.payClientId, COUNT(e) FROM PayEmployee e WHERE e.tenantId = :tenantId AND e.status = 'ACTIVE' AND e.deletedAt IS NULL GROUP BY e.payClientId")
+    List<Object[]> countActiveByClient(@Param("tenantId") UUID tenantId);
 }
