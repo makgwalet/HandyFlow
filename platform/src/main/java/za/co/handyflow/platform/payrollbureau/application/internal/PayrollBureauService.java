@@ -439,6 +439,12 @@ public class PayrollBureauService {
         requireTransition(run, RunLifecycleRules.APPROVED);
         String problem = RunLifecycleRules.approvalProblem(run.getCalculatedBy(), TenantContext.getCurrentUserId());
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.FORBIDDEN, "SELF_APPROVAL");
+        UUID reviewerId = clientRepo.findActiveById(tenantId.getValue(), run.getPayClientId()).map(PayClient::getReviewerUserId).orElse(null);
+        boolean admin = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication() != null
+                && org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+                        .anyMatch(a -> "PAYROLLBUREAU_ADMIN".equals(a.getAuthority()));
+        String notReviewer = za.co.handyflow.platform.payrollbureau.domain.rules.ReviewerRules.approvalProblem(reviewerId, TenantContext.getCurrentUserId(), admin);
+        if (notReviewer != null) throw new HandyFlowException(notReviewer, HttpStatus.FORBIDDEN, "NOT_ASSIGNED_REVIEWER");
         run.approve(TenantContext.getCurrentUserId());
         payRunRepo.save(run);
         log.info("Payroll bureau pay run approved run={} by={}", run.getPayRunNumber(), TenantContext.getCurrentUserId());
