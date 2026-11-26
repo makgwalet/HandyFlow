@@ -9,6 +9,7 @@
 // name or a JSON body alongside the file part, this will 400 and need
 // adjusting against the real CreatePayEmployeeDocumentRequest.
 import { apiClient } from "./client"
+import type { ExceptionItem, ExceptionWorkspace } from "../types/payExceptions.types"
 import type { InputPeriod, InputPeriodDetail, InputQueueRow, ImportPreview } from "../types/payInputs.types"
 import type {
   PayEmployeeChange, EmailResult,
@@ -225,6 +226,10 @@ export const payrollBureauApi = {
   reopenInputPeriod: (periodId: string) => apiClient.post(`/api/v1/payroll-bureau/input-periods/${periodId}/reopen`).then(r => r.data as InputPeriodDetail),
   closeInputPeriod: (periodId: string) => apiClient.post(`/api/v1/payroll-bureau/input-periods/${periodId}/close`).then(r => r.data as InputPeriodDetail),
   extendInputCutoff: (periodId: string, cutoffDate: string) => apiClient.put(`/api/v1/payroll-bureau/input-periods/${periodId}/cutoff`, { cutoffDate }).then(r => r.data as InputPeriodDetail),
+  getExceptions: () => apiClient.get(`/api/v1/payroll-bureau/exceptions`).then(r => r.data as ExceptionWorkspace),
+  getRunExceptions: (runId: string) => apiClient.get(`/api/v1/payroll-bureau/pay-runs/${runId}/exceptions`).then(r => r.data as ExceptionItem[]),
+  explainException: (id: string, note: string) => apiClient.post(`/api/v1/payroll-bureau/exceptions/${id}/explain`, { note }).then(r => r.data as ExceptionItem),
+  reopenException: (id: string) => apiClient.post(`/api/v1/payroll-bureau/exceptions/${id}/reopen`).then(r => r.data as ExceptionItem),
   getInputQueue: () => apiClient.get(`/api/v1/payroll-bureau/inputs/queue`).then(r => r.data as InputQueueRow[]),
   importEmployees: (clientId: string, file: File, commit: boolean) => {
     const form = new FormData(); form.append("file", file)

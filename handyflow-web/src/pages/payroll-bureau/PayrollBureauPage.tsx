@@ -14,6 +14,7 @@ import { ImportEmployees } from "./ImportEmployees"
 import { useEffect, useState } from "react"
 import { payrollBureauApi } from "../../api/payrollBureau.api"
 import { PricingSection, CancelFeeNoteModal } from "./Pricing"
+import type { ExceptionItem } from "../../types/payExceptions.types"
 import type { PayGroup, PayClient, PayEmployee, PayRun, Payslip, PayDeadline, PayFeeNote, BureauClientRow, PortalAccessGrant, PayEmployeeChange, EmailResult, PayRunReview } from "../../types/payrollBureau.types"
 import { SarsTab, EmployeeEtiModal } from "./SarsFiling"
 import { PayGroupsTab, ComponentsTab, EmployeeComponentsModal, RunItemsModal, PayGroupSelect, GroupPeriodPicker } from "./PayGroupsAndComponents"
@@ -850,6 +851,7 @@ function PayRunsTab({ client }: { client: PayClient }) {
   const [emailingRunId, setEmailingRunId] = useState<string | null>(null)
   const [emailResult, setEmailResult] = useState<EmailResult | null>(null)
   const [review, setReview] = useState<PayRunReview | null>(null)
+  const [explained, setExplained] = useState<ExceptionItem[]>([])
   const [itemsRun, setItemsRun] = useState<PayRun | null>(null)
   const [itemsEmployees, setItemsEmployees] = useState<PayEmployee[]>([])
   const [runGroups, setRunGroups] = useState<PayGroup[]>([])
@@ -864,7 +866,12 @@ function PayRunsTab({ client }: { client: PayClient }) {
     catch { alert("Failed to load the employees") }
   }
   const handleReview = async (id: string) => {
-    try { setReview(await payrollBureauApi.getPayRunReview(id)) }
+    try {
+      const r = await payrollBureauApi.getPayRunReview(id)
+      // The reasons given for warnings, so the reviewer can see them. A failure here must not hide the checks.
+      setExplained(await payrollBureauApi.getRunExceptions(id).then(x => x.filter(e => e.status === "EXPLAINED")).catch(() => []))
+      setReview(r)
+    }
     catch { alert("Failed to load the checks for this pay run") }
   }
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
@@ -1094,6 +1101,16 @@ function PayRunsTab({ client }: { client: PayClient }) {
                 </li>
               ))}
             </ul>
+          )}
+          {explained.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: MUTED, textTransform: "uppercase" as const }}>Explained by the consultant</div>
+              <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 13, color: INK, display: "flex", flexDirection: "column", gap: 6 }}>
+                {explained.map(e => (
+                  <li key={e.id}>{e.message}<div style={{ fontSize: 12, color: MUTED }}>{e.explainedByName ? `${e.explainedByName}: ` : ""}{e.note}</div></li>
+                ))}
+              </ul>
+            </div>
           )}
         </Modal>
       )}
