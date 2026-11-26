@@ -53,6 +53,16 @@ public class PayBankFile {
     @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
     private String content;
 
+    @Column(name = "payment_status", nullable = false)
+    private String paymentStatus = "MADE"; // MADE | SENT | PAID
+
+    @Column(name = "sent_at") private Instant sentAt;
+    @Column(name = "sent_by") private UUID sentBy;
+    @Column(name = "paid_at") private Instant paidAt;
+    @Column(name = "paid_by") private UUID paidBy;
+    @Column(name = "paid_on") private java.time.LocalDate paidOn;
+    @Column(name = "bank_reference") private String bankReference;
+
     @Version
     private Long version;
 
@@ -72,4 +82,12 @@ public class PayBankFile {
     }
 
     public void supersede() { this.status = "SUPERSEDED"; }
+
+    public void markSent(UUID by) { paymentStatus = "SENT"; sentAt = Instant.now(); sentBy = by; }
+
+    public void unsend() { paymentStatus = "MADE"; sentAt = null; sentBy = null; }
+
+    public void markPaid(UUID by, java.time.LocalDate on, String reference) {
+        paymentStatus = "PAID"; paidAt = Instant.now(); paidBy = by; paidOn = on; bankReference = reference.trim();
+    }
 }

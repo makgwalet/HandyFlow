@@ -9,6 +9,7 @@
 // name or a JSON body alongside the file part, this will 400 and need
 // adjusting against the real CreatePayEmployeeDocumentRequest.
 import { apiClient } from "./client"
+import type { PaymentOverview, RunPayments, PaymentReturn } from "../types/payPayments.types"
 import type { ExceptionItem, ExceptionWorkspace } from "../types/payExceptions.types"
 import type { InputPeriod, InputPeriodDetail, InputQueueRow, ImportPreview } from "../types/payInputs.types"
 import type {
@@ -226,6 +227,13 @@ export const payrollBureauApi = {
   reopenInputPeriod: (periodId: string) => apiClient.post(`/api/v1/payroll-bureau/input-periods/${periodId}/reopen`).then(r => r.data as InputPeriodDetail),
   closeInputPeriod: (periodId: string) => apiClient.post(`/api/v1/payroll-bureau/input-periods/${periodId}/close`).then(r => r.data as InputPeriodDetail),
   extendInputCutoff: (periodId: string, cutoffDate: string) => apiClient.put(`/api/v1/payroll-bureau/input-periods/${periodId}/cutoff`, { cutoffDate }).then(r => r.data as InputPeriodDetail),
+  getPayments: () => apiClient.get(`/api/v1/payroll-bureau/payments`).then(r => r.data as PaymentOverview),
+  getRunPayments: (runId: string) => apiClient.get(`/api/v1/payroll-bureau/pay-runs/${runId}/payments`).then(r => r.data as RunPayments),
+  markFileSent: (fileId: string) => apiClient.post(`/api/v1/payroll-bureau/bank-files/${fileId}/sent`).then(() => undefined),
+  markFilePaid: (fileId: string, paidOn: string, reference: string) => apiClient.post(`/api/v1/payroll-bureau/bank-files/${fileId}/paid`, { paidOn, reference }).then(() => undefined),
+  unsendFile: (fileId: string, reason: string) => apiClient.post(`/api/v1/payroll-bureau/bank-files/${fileId}/unsend`, { reason }).then(() => undefined),
+  recordPaymentReturn: (runId: string, employeeId: string, reason: string) => apiClient.post(`/api/v1/payroll-bureau/pay-runs/${runId}/payment-returns`, { employeeId, reason }).then(r => r.data as PaymentReturn),
+  repayReturn: (id: string, repaidOn: string, reference: string) => apiClient.post(`/api/v1/payroll-bureau/payment-returns/${id}/repaid`, { repaidOn, reference }).then(r => r.data as PaymentReturn),
   getExceptions: () => apiClient.get(`/api/v1/payroll-bureau/exceptions`).then(r => r.data as ExceptionWorkspace),
   getRunExceptions: (runId: string) => apiClient.get(`/api/v1/payroll-bureau/pay-runs/${runId}/exceptions`).then(r => r.data as ExceptionItem[]),
   explainException: (id: string, note: string) => apiClient.post(`/api/v1/payroll-bureau/exceptions/${id}/explain`, { note }).then(r => r.data as ExceptionItem),

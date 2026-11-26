@@ -4,12 +4,13 @@ import { PayrollBureauPage } from "./PayrollBureauPage"
 import { BureauWorkloadPage } from "./Operations"
 import { BureauRolesPage } from "./Roles"
 import { BureauExceptionsPage } from "./Exceptions"
+import { BureauPaymentsPage } from "./Payments"
 import { BureauDashboard, type BureauView } from "./BureauDashboard"
 import { BureauRunsPage, BureauCompliancePage, BureauBillingPage } from "./BureauPages"
 import { BORDER, MUTED, NAVY, NAVY_TEXT } from "./uiStyles"
 
 const MENU: [BureauView, string][] = [
-  ["dashboard", "Dashboard"], ["clients", "Clients"], ["runs", "Payroll runs"], ["compliance", "Compliance"], ["billing", "Billing"], ["workload", "Workload"], ["exceptions", "Exceptions"], ["roles", "Roles"],
+  ["dashboard", "Dashboard"], ["clients", "Clients"], ["runs", "Payroll runs"], ["compliance", "Compliance"], ["billing", "Billing"], ["workload", "Workload"], ["exceptions", "Exceptions"], ["payments", "Payments"], ["roles", "Roles"],
 ]
 const VIEWS = new Set<string>(MENU.map(m => m[0]))
 
@@ -47,6 +48,7 @@ export function BureauApp() {
       {view === "billing" && <BureauBillingPage go={go} />}
       {view === "workload" && <BureauWorkloadPage go={go} />}
       {view === "exceptions" && <BureauExceptionsPage go={go} />}
+      {view === "payments" && <BureauPaymentsPage go={go} />}
       {view === "roles" && <BureauRolesPage />}
     </div>
   )

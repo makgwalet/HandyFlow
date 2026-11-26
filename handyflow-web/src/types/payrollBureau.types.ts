@@ -180,6 +180,10 @@ export interface BankFile {
   reason: string | null
   createdAt: string
   downloads: number
+  paymentStatus?: "MADE" | "SENT" | "PAID"
+  sentAt?: string | null
+  paidOn?: string | null
+  bankReference?: string | null
 }
 
 export interface Payslip {

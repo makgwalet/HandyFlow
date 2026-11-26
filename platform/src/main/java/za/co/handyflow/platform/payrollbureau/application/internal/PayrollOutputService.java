@@ -59,6 +59,10 @@ public class PayrollOutputService {
         }
         List<PayBankFile> existing = bankFileRepo.findByRun(tenantId.getValue(), runId);
         Optional<PayBankFile> active = existing.stream().filter(f -> "ACTIVE".equals(f.getStatus())).findFirst();
+        if (active.isPresent()) {
+            String sent = za.co.handyflow.platform.payrollbureau.domain.rules.PaymentRules.replaceProblem(active.get().getPaymentStatus());
+            if (sent != null) throw new HandyFlowException(sent, HttpStatus.CONFLICT, "BANK_FILE_ALREADY_SENT");
+        }
         String problem = BankFileRules.supersedeProblem(active.isPresent(), reason);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "REASON_REQUIRED");
 
@@ -105,7 +109,8 @@ public class PayrollOutputService {
     private BankFileResponse toResponse(TenantId tenantId, PayBankFile f) {
         List<String> excluded = f.getExcludedNote() == null ? List.of() : Arrays.asList(f.getExcludedNote().split("\n"));
         return new BankFileResponse(f.getId(), f.getFileNumber(), f.getStatus(), f.getPaymentCount(), f.getTotalAmount(), excluded,
-                f.getReason(), f.getCreatedAt(), downloadRepo.countForFile(tenantId.getValue(), f.getId()));
+                f.getReason(), f.getCreatedAt(), downloadRepo.countForFile(tenantId.getValue(), f.getId()),
+                f.getPaymentStatus(), f.getSentAt(), f.getPaidOn(), f.getBankReference());
     }
 
     // ── journal ────────────────────────────────────────────────────────────────

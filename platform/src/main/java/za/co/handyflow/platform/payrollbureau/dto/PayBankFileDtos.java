@@ -12,7 +12,8 @@ public final class PayBankFileDtos {
     public record CreateBankFileRequest(String reason) {}
 
     public record BankFileResponse(UUID id, int fileNumber, String status, int paymentCount, BigDecimal totalAmount,
-                                   List<String> excluded, String reason, Instant createdAt, long downloads) {}
+                                   List<String> excluded, String reason, Instant createdAt, long downloads,
+                                   String paymentStatus, Instant sentAt, java.time.LocalDate paidOn, String bankReference) {}
 
     /** A generated file and the name to save it under. */
     public record GeneratedFile(String fileName, byte[] content) {}
