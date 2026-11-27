@@ -1,5 +1,6 @@
 // src/api/payrollBureauPortal.api.ts
 import { payrollBureauPortalApiClient as apiClient} from "./payrollBureauPortal.client"
+import type { ClientLeave, LeaveRequest, CreateLeaveRequest } from "../types/payLeave.types"
 import type { InputPeriod, InputPeriodDetail, InputOptions, AddInputLine } from "../types/payInputs.types"
 import type { PortalClientSummary, PortalFeeNote, PortalDeadline, PortalPayRun, PortalPayRunDetail } from "../types/payrollBureauPortal.types"
 
@@ -28,6 +29,13 @@ export const payrollBureauPortalApi = {
   
   getMyDeadlines: (clientId: string) =>
     apiClient.get(`/api/v1/payroll-bureau/portal/clients/${clientId}/deadlines`).then(res => res.data as PortalDeadline[]),
+
+  getMyLeave: (clientId: string) =>
+    apiClient.get(`/api/v1/payroll-bureau/portal/clients/${clientId}/leave`).then(res => res.data as ClientLeave),
+  requestLeave: (clientId: string, body: CreateLeaveRequest) =>
+    apiClient.post(`/api/v1/payroll-bureau/portal/clients/${clientId}/leave/requests`, body).then(res => res.data as LeaveRequest),
+  withdrawLeave: (clientId: string, id: string) =>
+    apiClient.post(`/api/v1/payroll-bureau/portal/clients/${clientId}/leave/requests/${id}/withdraw`).then(res => res.data as LeaveRequest),
 
   getMyPayRuns: (clientId: string) =>
     apiClient.get(`/api/v1/payroll-bureau/portal/clients/${clientId}/pay-runs`).then(res => res.data as PortalPayRun[]),

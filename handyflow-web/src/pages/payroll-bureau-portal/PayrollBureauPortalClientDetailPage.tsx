@@ -5,13 +5,14 @@ import { payrollBureauPortalApi } from "../../api/payrollBureauPortal.api"
 import type { PortalFeeNote, PortalDeadline, PortalClientSummary } from "../../types/payrollBureauPortal.types"
 import { PortalPayRuns } from "./PortalPayRuns"
 import { PortalInputs } from "./PortalInputs"
+import { PortalLeave } from "./PortalLeave"
 import { PortalShell } from "../accountant-portal/PortalShell"
 import { color, radius, space, statusTone } from "../accountant-portal/portal-theme"
 
 const fmtR = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
 const fmtD = (d: any) => (d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—")
 
-type TabId = "inputs" | "payruns" | "invoices" | "deadlines"
+type TabId = "inputs" | "leave" | "payruns" | "invoices" | "deadlines"
 
 export function PayrollBureauPortalClientDetailPage() {
   const { clientId } = useParams<{ clientId: string }>()
@@ -32,7 +33,7 @@ export function PayrollBureauPortalClientDetailPage() {
     payrollBureauPortalApi.getMyDeadlines(clientId).then(setDeadlines).finally(() => setDeadlinesLoading(false))
   }, [clientId])
 
-  const tabs: { id: TabId; label: string }[] = [{ id: "inputs", label: "Send changes" }, { id: "payruns", label: "Pay Runs" }, { id: "invoices", label: "Invoices" }, { id: "deadlines", label: "SARS Deadlines" }]
+  const tabs: { id: TabId; label: string }[] = [{ id: "inputs", label: "Send changes" }, { id: "leave", label: "Leave" }, { id: "payruns", label: "Pay Runs" }, { id: "invoices", label: "Invoices" }, { id: "deadlines", label: "SARS Deadlines" }]
 
   return (
     <PortalShell backTo="/payroll-bureau/portal">
@@ -48,6 +49,7 @@ export function PayrollBureauPortalClientDetailPage() {
         </div>
 
         {tab === "inputs" && clientId && <PortalInputs clientId={clientId} />}
+        {tab === "leave" && clientId && <PortalLeave clientId={clientId} />}
         {tab === "payruns" && clientId && <PortalPayRuns clientId={clientId} />}
 
         {tab === "invoices" && (

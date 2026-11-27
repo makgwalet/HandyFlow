@@ -11,6 +11,7 @@
 import { apiClient } from "./client"
 import type { FilingOverview, EvidenceFile, EvidenceKind, EvidenceOutcome } from "../types/payFilingEvidence.types"
 import type { Correction, CandidateRun, RaiseCorrection } from "../types/payCorrections.types"
+import type { ClientLeave, LeaveRequest, LeaveType, CreateLeaveRequest, SaveLeaveType, AdjustLeave } from "../types/payLeave.types"
 import type { PaymentOverview, RunPayments, PaymentReturn } from "../types/payPayments.types"
 import type { ExceptionItem, ExceptionWorkspace } from "../types/payExceptions.types"
 import type { InputPeriod, InputPeriodDetail, InputQueueRow, ImportPreview } from "../types/payInputs.types"
@@ -245,6 +246,14 @@ export const payrollBureauApi = {
   rejectCorrection: (id: string, note: string) => apiClient.post(`/api/v1/payroll-bureau/corrections/${id}/reject`, { note }).then(r => r.data as Correction),
   cancelCorrection: (id: string, note: string) => apiClient.post(`/api/v1/payroll-bureau/corrections/${id}/cancel`, { note }).then(r => r.data as Correction),
   getCorrectionRuns: (id: string) => apiClient.get(`/api/v1/payroll-bureau/corrections/${id}/runs`).then(r => r.data as CandidateRun[]),
+  getLeaveRequests: () => apiClient.get(`/api/v1/payroll-bureau/leave/requests`).then(r => r.data as LeaveRequest[]),
+  getClientLeave: (clientId: string) => apiClient.get(`/api/v1/payroll-bureau/clients/${clientId}/leave`).then(r => r.data as ClientLeave),
+  saveLeaveType: (clientId: string, body: SaveLeaveType) => apiClient.put(`/api/v1/payroll-bureau/clients/${clientId}/leave/types`, body).then(r => r.data as LeaveType),
+  createLeaveRequest: (clientId: string, body: CreateLeaveRequest) => apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/leave/requests`, body).then(r => r.data as LeaveRequest),
+  approveLeave: (id: string, note?: string) => apiClient.post(`/api/v1/payroll-bureau/leave/requests/${id}/approve`, { note }).then(r => r.data as LeaveRequest),
+  rejectLeave: (id: string, note: string) => apiClient.post(`/api/v1/payroll-bureau/leave/requests/${id}/reject`, { note }).then(r => r.data as LeaveRequest),
+  cancelLeave: (id: string, note: string) => apiClient.post(`/api/v1/payroll-bureau/leave/requests/${id}/cancel`, { note }).then(r => r.data as LeaveRequest),
+  adjustLeave: (clientId: string, body: AdjustLeave) => apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/leave/adjustments`, body).then(r => r.data as ClientLeave),
   applyInstalment: (id: string, runId: string) => apiClient.post(`/api/v1/payroll-bureau/correction-instalments/${id}/apply`, { runId }).then(r => r.data as Correction),
   unapplyInstalment: (id: string) => apiClient.post(`/api/v1/payroll-bureau/correction-instalments/${id}/unapply`).then(r => r.data as Correction),
   getPayments: () => apiClient.get(`/api/v1/payroll-bureau/payments`).then(r => r.data as PaymentOverview),
