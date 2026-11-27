@@ -2,6 +2,7 @@ package za.co.handyflow.platform.payrollbureau.application.internal;
 
 import lombok.RequiredArgsConstructor;
 import za.co.handyflow.platform.payrollbureau.domain.rules.NotificationRules;
+import za.co.handyflow.platform.payrollbureau.domain.rules.PayeAveragingRules;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -318,6 +319,8 @@ public class PayrollBureauService {
                 gid -> periodsByGroup.computeIfAbsent(gid, id -> za.co.handyflow.platform.payrollbureau.domain.rules.PayPeriodRules
                         .periodsPerYear(groupService.load(tenantId, id).getFrequency())), recurringTaxable);
         java.time.LocalDate monthStart = run.getPayDate().withDayOfMonth(1);
+        boolean averaging = clientRepo.findActiveById(tenantId.getValue(), run.getPayClientId())
+                .map(c -> PayeAveragingRules.AVERAGING.equals(c.getPayeMethod())).orElse(false);
 
         java.math.BigDecimal runGross = java.math.BigDecimal.ZERO, runPaye = java.math.BigDecimal.ZERO,
                 runUif = java.math.BigDecimal.ZERO, runSdl = java.math.BigDecimal.ZERO, runNet = java.math.BigDecimal.ZERO;
@@ -328,13 +331,28 @@ public class PayrollBureauService {
             List<PayComponentService.PayLine> lines = componentLines.getOrDefault(emp.getId(), List.of());
             PayComponentRules.Totals extras = PayComponentRules.summarise(lines.stream()
                     .map(l -> new PayComponentRules.Line(l.component().getRole(), l.amount())).toList());
-            PayrollBureauEngine.PayrollResult result = engine.calculate(emp, rules, annualPayroll, periodsPerYear, uifEarlier, extras);
+            PayrollBureauEngine.Prior prior = null;
+            if (averaging) {
+                long missing = payslipRepo.countWithoutRegular(tenantId.getValue(), emp.getId(), run.getTaxYear(), run.getId(), run.getPayDate());
+                if (missing > 0) {
+                    // Payslips from before averaging existed carry no year-to-date figures; averaging on a partial year would under-tax.
+                    log.warn("PAYE averaging skipped for employee={} run={}: {} earlier payslips this tax year have no year-to-date figures", emp.getId(), run.getPayRunNumber(), missing);
+                } else {
+                    prior = new PayrollBureauEngine.Prior(
+                            payslipRepo.sumRegularTaxable(tenantId.getValue(), emp.getId(), run.getTaxYear(), run.getId(), run.getPayDate()),
+                            payslipRepo.sumRegularPaye(tenantId.getValue(), emp.getId(), run.getTaxYear(), run.getId(), run.getPayDate()),
+                            PayeAveragingRules.periodsElapsed(rules.effectiveFrom(), emp.getStartDate(), run.getPayDate(), periodsPerYear));
+                }
+            }
+            PayrollBureauEngine.Calc calc = engine.calculate(emp, rules, annualPayroll, periodsPerYear, uifEarlier, extras, prior);
+            PayrollBureauEngine.PayrollResult result = calc.result();
 
             Payslip slip = Payslip.create(tenantId.getValue(), run.getId(), emp.getId(),
                     result.monthlySalary(), result.travelAllowance(), result.payeAmount(),
                     result.uifEmployee(), result.uifEmployer(), result.sdlAmount(),
                     result.medicalAid(), result.pension(), result.taxableIncome(), result.taxYear());
             engine.freeze(slip, emp, rules, annualPayroll, periodsPerYear, uifEarlier, extras);
+            slip.recordRegular(calc.regularTaxable(), calc.regularPaye(), calc.periodicPaye());
             payslipRepo.save(slip);
             for (PayComponentService.PayLine l : lines) {
                 payslipLineRepo.save(PayslipLine.of(tenantId.getValue(), slip.getId(), l.component(), l.source(), l.amount(), l.note()));
@@ -481,6 +499,20 @@ public class PayrollBureauService {
                 "A pay run is waiting for your approval",
                 "Pay run " + run.getPayRunNumber() + " for " + run.getPeriodStart() + " to " + run.getPeriodEnd() + " (pay day " + run.getPayDate() + ") is ready. Please check it and approve or decline it in your portal.");
         return toPayRunResponse(run);
+    }
+
+    /** How PAYE on regular pay is worked out for this client. Applies to runs processed from now on; payslips already made are not touched. */
+    @Transactional
+    public PayClientResponse setPayeMethod(TenantId tenantId, UUID clientId, String method) {
+        if (!PayeAveragingRules.valid(method)) {
+            throw new HandyFlowException("The method must be PERIODIC or AVERAGING.", HttpStatus.BAD_REQUEST, "INVALID_PAYE_METHOD");
+        }
+        PayClient c = clientRepo.findActiveById(tenantId.getValue(), clientId)
+                .orElseThrow(() -> new ResourceNotFoundException("PayClient", clientId.toString()));
+        c.setPayeMethod(method);
+        clientRepo.save(c);
+        log.info("Payroll bureau PAYE method client={} method={} by={}", clientId, method, TenantContext.getCurrentUserId());
+        return toClientResponse(c);
     }
 
     @Transactional
@@ -1173,7 +1205,7 @@ public class PayrollBureauService {
                 c.getAddress(), c.getLogoEvidenceId() != null, c.getCreatedAt(),
                 c.isEtiClaimable(), c.getEtiClaimableNote(), c.isClientApprovalRequired(),
                 c.getPerEmployeeFee(), c.getMinimumFeePerRun(),
-                c.getConsultantName(), c.getReviewerName(), c.getServicePackage(), c.isOnboarding());
+                c.getConsultantName(), c.getReviewerName(), c.getServicePackage(), c.isOnboarding(), c.getPayeMethod());
     }
 
     private void requireClientOwnership(TenantId tenantId, UUID payClientId) {

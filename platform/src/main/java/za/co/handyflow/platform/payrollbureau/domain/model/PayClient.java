@@ -118,6 +118,10 @@ public class PayClient {
 
     @Column(name = "client_approval_required", nullable = false) private boolean clientApprovalRequired;
 
+    @Column(name = "paye_method", nullable = false) private String payeMethod = "PERIODIC";
+
+    public void setPayeMethod(String method) { this.payeMethod = method; this.updatedAt = Instant.now(); }
+
     public void setClientApprovalRequired(boolean v) { this.clientApprovalRequired = v; this.updatedAt = Instant.now(); }
 
     @Column(name = "eti_claimable", nullable = false) private boolean etiClaimable;

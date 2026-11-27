@@ -832,6 +832,16 @@ public class PayrollBureauController {
 
     public record ClientApprovalRequest(boolean required) {}
 
+    public record PayeMethodRequest(String method) {}
+
+    @PutMapping("/clients/{clientId}/paye-method")
+    @PreAuthorize("hasAuthority('PAYROLLBUREAU_APPROVE')")
+    @Operation(summary = "Choose how PAYE on regular pay is worked out for the client: PERIODIC or year-to-date AVERAGING")
+    public ResponseEntity<ApiResponse<PayClientResponse>> setPayeMethod(@PathVariable UUID clientId, @RequestBody PayeMethodRequest req) {
+        featureGuard.requireModule("payrollbureau");
+        return ResponseEntity.ok(ApiResponse.success(bureauService.setPayeMethod(TenantContext.getTenantIdAsObject(), clientId, req == null ? null : req.method())));
+    }
+
     // ── Operations: staff, assignment, service levels, onboarding, workload ───
 
     private static final String READ_ANY = "hasAnyAuthority('PAYROLLBUREAU_READ','PAYROLLBUREAU_MANAGE','PAYROLLBUREAU_ADMIN')";

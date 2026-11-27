@@ -30,5 +30,6 @@ public record PayClientResponse(
         String consultantName,
         String reviewerName,
         String servicePackage,
-        boolean onboarding
+        boolean onboarding,
+        String payeMethod
 ) {}

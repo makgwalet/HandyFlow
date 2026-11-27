@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.payrollbureau.domain.model.PayEmployee;
 import za.co.handyflow.platform.payrollbureau.domain.model.Payslip;
 import za.co.handyflow.platform.payrollbureau.domain.rules.PayComponentRules;
+import za.co.handyflow.platform.payrollbureau.domain.rules.PayeAveragingRules;
 import za.co.handyflow.platform.payrollbureau.domain.rules.RulesFingerprint;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.SarsPayeCalculator;
@@ -128,13 +129,7 @@ public class PayrollBureauEngine {
      */
     public PayrollResult calculate(PayEmployee employee, StatutoryYearRules rules, BigDecimal annualPayroll,
                                    int periodsPerYear, BigDecimal uifBaseEarlierThisMonth, PayComponentRules.Totals extras) {
-        int medicalMembers = medicalMembers(employee);
-        // Taxable extras join the period's regular pay (annualised, liable for UIF and SDL); a bonus is taxed by the bonus method.
-        // Non-taxable earnings and after-tax deductions do not touch the tax calculation; the payslip applies them to net pay.
-        SarsPayrollResult r = SarsPayeCalculator.calculate(new SarsPayeCalculator.Inputs(
-                employee.getGrossSalary().add(extras.taxable()), employee.getTravelAllowance(), employee.getPensionContribution(),
-                employee.getMedicalAidContribution(), employee.getDateOfBirth(), medicalMembers, annualPayroll,
-                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, extras.bonus()),
+        SarsPayrollResult r = SarsPayeCalculator.calculate(inputs(employee, annualPayroll, extras, extras.bonus()),
                 rules, periodsPerYear, uifBaseEarlierThisMonth);
 
         log.debug("Payroll bureau employee={} year={} taxable={} paye={} uif={} sdl={}",
@@ -144,5 +139,44 @@ public class PayrollBureauEngine {
                 employee.getGrossSalary(), r.travelAllowance(), r.medicalAid(), r.pension(),
                 r.payeAmount(), r.uifEmployee(), r.uifEmployer(), r.sdlAmount(),
                 r.taxableIncome(), r.taxYear());
+    }
+
+    /** Taxable extras join the period's regular pay (annualised, liable for UIF and SDL); a bonus is taxed by the bonus method. */
+    private SarsPayeCalculator.Inputs inputs(PayEmployee employee, BigDecimal annualPayroll, PayComponentRules.Totals extras, BigDecimal irregular) {
+        return new SarsPayeCalculator.Inputs(
+                employee.getGrossSalary().add(extras.taxable()), employee.getTravelAllowance(), employee.getPensionContribution(),
+                employee.getMedicalAidContribution(), employee.getDateOfBirth(), medicalMembers(employee), annualPayroll,
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, irregular);
+    }
+
+    /** The year to date before this period, for the averaging method: regular taxable pay and PAYE so far, and the periods this period makes. */
+    public record Prior(BigDecimal taxable, BigDecimal paye, int periods) {}
+
+    /**
+     * @param regularTaxable this period's regular taxable pay, kept on the payslip for the next period's year to date
+     * @param regularPaye    the PAYE on regular pay this period, as the method used worked it
+     * @param periodicPaye   what the periodic method gives for regular pay, to show the difference
+     */
+    public record Calc(PayrollResult result, BigDecimal regularTaxable, BigDecimal regularPaye, BigDecimal periodicPaye) {}
+
+    /**
+     * As {@link #calculate(PayEmployee, StatutoryYearRules, BigDecimal, int, BigDecimal, PayComponentRules.Totals)}, and with a {@code prior}
+     * also replaces the PAYE on regular pay by the year-to-date averaging method. The tax on a bonus is the extra tax the year bears either way.
+     */
+    public Calc calculate(PayEmployee employee, StatutoryYearRules rules, BigDecimal annualPayroll, int periodsPerYear,
+                          BigDecimal uifBaseEarlierThisMonth, PayComponentRules.Totals extras, Prior prior) {
+        PayrollResult full = calculate(employee, rules, annualPayroll, periodsPerYear, uifBaseEarlierThisMonth, extras);
+        SarsPayrollResult regular = SarsPayeCalculator.calculate(inputs(employee, annualPayroll, extras, BigDecimal.ZERO), rules, periodsPerYear, uifBaseEarlierThisMonth);
+        BigDecimal periodTaxable = regular.taxableIncome().divide(BigDecimal.valueOf(periodsPerYear), 2, java.math.RoundingMode.HALF_UP);
+        BigDecimal periodic = regular.payeAmount();
+        if (prior == null) return new Calc(full, periodTaxable, periodic, periodic);
+
+        java.util.function.UnaryOperator<BigDecimal> annualTax = annual -> SarsPayeCalculator.annualPaye(annual,
+                regular.primaryRebate(), regular.secondaryRebate(), regular.tertiaryRebate(), regular.medicalTaxCredit(), rules);
+        BigDecimal averaged = PayeAveragingRules.paye(periodTaxable, prior.taxable(), prior.paye(), prior.periods(), periodsPerYear, annualTax);
+        BigDecimal bonusTax = PayeAveragingRules.annualPaymentTax(periodTaxable, prior.taxable(), prior.periods(), periodsPerYear, extras.bonus(), annualTax);
+        PayrollResult result = new PayrollResult(full.monthlySalary(), full.travelAllowance(), full.medicalAid(), full.pension(),
+                averaged.add(bonusTax), full.uifEmployee(), full.uifEmployer(), full.sdlAmount(), full.taxableIncome(), full.taxYear());
+        return new Calc(result, periodTaxable, averaged, periodic);
     }
 }

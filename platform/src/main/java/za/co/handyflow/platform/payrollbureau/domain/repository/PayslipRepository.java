@@ -41,4 +41,31 @@ public interface PayslipRepository extends JpaRepository<Payslip, UUID> {
         ORDER BY r.payDate DESC
     """)
     List<Object[]> findFinalisedForEmployee(@Param("tenantId") UUID tenantId, @Param("employeeId") UUID employeeId);
+
+    /** Regular taxable pay (per period) of an employee's earlier payslips this tax year, from runs still standing. */
+    @Query("""
+        SELECT COALESCE(SUM(p.regularTaxable), 0) FROM Payslip p, PayRun r
+        WHERE p.payRunId = r.id AND p.tenantId = :tenantId AND p.payEmployeeId = :employeeId AND p.taxYear = :taxYear
+          AND r.status IN ('CALCULATED','APPROVED','AWAITING_CLIENT','CLIENT_APPROVED','FINALISED') AND r.id <> :excludeRunId AND r.payDate <= :runPayDate
+    """)
+    java.math.BigDecimal sumRegularTaxable(@Param("tenantId") UUID tenantId, @Param("employeeId") UUID employeeId, @Param("taxYear") int taxYear,
+                                           @Param("excludeRunId") UUID excludeRunId, @Param("runPayDate") java.time.LocalDate runPayDate);
+
+    @Query("""
+        SELECT COALESCE(SUM(p.payeRegular), 0) FROM Payslip p, PayRun r
+        WHERE p.payRunId = r.id AND p.tenantId = :tenantId AND p.payEmployeeId = :employeeId AND p.taxYear = :taxYear
+          AND r.status IN ('CALCULATED','APPROVED','AWAITING_CLIENT','CLIENT_APPROVED','FINALISED') AND r.id <> :excludeRunId AND r.payDate <= :runPayDate
+    """)
+    java.math.BigDecimal sumRegularPaye(@Param("tenantId") UUID tenantId, @Param("employeeId") UUID employeeId, @Param("taxYear") int taxYear,
+                                        @Param("excludeRunId") UUID excludeRunId, @Param("runPayDate") java.time.LocalDate runPayDate);
+
+    /** Earlier payslips this tax year that carry no year-to-date figures, because they were made before averaging existed. */
+    @Query("""
+        SELECT COUNT(p) FROM Payslip p, PayRun r
+        WHERE p.payRunId = r.id AND p.tenantId = :tenantId AND p.payEmployeeId = :employeeId AND p.taxYear = :taxYear
+          AND r.status IN ('CALCULATED','APPROVED','AWAITING_CLIENT','CLIENT_APPROVED','FINALISED') AND r.id <> :excludeRunId AND r.payDate <= :runPayDate
+          AND p.regularTaxable IS NULL
+    """)
+    long countWithoutRegular(@Param("tenantId") UUID tenantId, @Param("employeeId") UUID employeeId, @Param("taxYear") int taxYear,
+                             @Param("excludeRunId") UUID excludeRunId, @Param("runPayDate") java.time.LocalDate runPayDate);
 }

@@ -8,6 +8,7 @@
 // NOT the Evidence-backed upload system built for PayClient earlier —
 // two different, coexisting mechanisms, matching what's real rather
 // than silently unifying them.
+import { PayeMethodToggle } from "./PayeMethodToggle"
 import { ServiceTab } from "./Operations"
 import { InputsTab } from "./Inputs"
 import { ImportEmployees } from "./ImportEmployees"
@@ -982,6 +983,7 @@ function PayRunsTab({ client }: { client: PayClient }) {
         </label>
         <button onClick={() => setShowNew(true)} style={btnPrimary}>+ New Pay Run</button>
       </div>
+      <PayeMethodToggle clientId={client.id} initial={client.payeMethod} />
       {loading ? <Empty text="Loading…" /> : payRuns.length === 0 ? <Empty text="No pay runs yet." /> : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {payRuns.map(r => (

@@ -20,6 +20,7 @@ export interface PayClient {
   etiClaimable?: boolean
   etiClaimableNote?: string | null
   clientApprovalRequired?: boolean
+  payeMethod?: "PERIODIC" | "AVERAGING"
   minimumFeePerRun?: number
   consultantName?: string | null
   reviewerName?: string | null

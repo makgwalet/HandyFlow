@@ -138,4 +138,15 @@ public class Payslip {
         this.inputPeriodsPerYear = periodsPerYear;
         this.uifBase = uifBase;
     }
+
+    @Column(name = "regular_taxable", precision = 15, scale = 2) private BigDecimal regularTaxable;
+    @Column(name = "paye_regular", precision = 15, scale = 2) private BigDecimal payeRegular;
+    @Column(name = "paye_periodic", precision = 15, scale = 2) private BigDecimal payePeriodic;
+
+    /** What the next period's year to date takes from this payslip, and what the periodic method would have charged on regular pay. */
+    public void recordRegular(BigDecimal regularTaxable, BigDecimal payeRegular, BigDecimal payePeriodic) {
+        this.regularTaxable = regularTaxable;
+        this.payeRegular = payeRegular;
+        this.payePeriodic = payePeriodic;
+    }
 }
