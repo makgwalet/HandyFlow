@@ -53,6 +53,12 @@ public class PayLeaveService {
         return build(tid, clientId, LocalDate.now());
     }
 
+    /** Every balance for a client's active employees, for reports. */
+    @Transactional
+    public List<Balance> balancesFor(TenantId tenantId, UUID clientId) {
+        return build(tenantId.getValue(), clientId, LocalDate.now()).balances();
+    }
+
     @Transactional
     public LeaveType saveType(TenantId tenantId, UUID clientId, TypeRequest req) {
         UUID tid = tenantId.getValue();

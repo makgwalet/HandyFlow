@@ -11,6 +11,7 @@
 import { apiClient } from "./client"
 import type { FilingOverview, EvidenceFile, EvidenceKind, EvidenceOutcome } from "../types/payFilingEvidence.types"
 import type { Correction, CandidateRun, RaiseCorrection } from "../types/payCorrections.types"
+import type { ReportInfo, Report, ReportParams } from "../types/payReports.types"
 import type { ClientLeave, LeaveRequest, LeaveType, CreateLeaveRequest, SaveLeaveType, AdjustLeave } from "../types/payLeave.types"
 import type { PaymentOverview, RunPayments, PaymentReturn } from "../types/payPayments.types"
 import type { ExceptionItem, ExceptionWorkspace } from "../types/payExceptions.types"
@@ -246,6 +247,10 @@ export const payrollBureauApi = {
   rejectCorrection: (id: string, note: string) => apiClient.post(`/api/v1/payroll-bureau/corrections/${id}/reject`, { note }).then(r => r.data as Correction),
   cancelCorrection: (id: string, note: string) => apiClient.post(`/api/v1/payroll-bureau/corrections/${id}/cancel`, { note }).then(r => r.data as Correction),
   getCorrectionRuns: (id: string) => apiClient.get(`/api/v1/payroll-bureau/corrections/${id}/runs`).then(r => r.data as CandidateRun[]),
+  getReportCatalogue: () => apiClient.get(`/api/v1/payroll-bureau/reports`).then(r => r.data as ReportInfo[]),
+  runReport: (key: string, params: ReportParams) => apiClient.get(`/api/v1/payroll-bureau/reports/${key}`, { params }).then(r => r.data as Report),
+  downloadReport: (key: string, format: "csv" | "pdf", params: ReportParams) =>
+    apiClient.get(`/api/v1/payroll-bureau/reports/${key}/download`, { params: { ...params, format }, responseType: "blob" }).then(r => r.data as Blob),
   getLeaveRequests: () => apiClient.get(`/api/v1/payroll-bureau/leave/requests`).then(r => r.data as LeaveRequest[]),
   getClientLeave: (clientId: string) => apiClient.get(`/api/v1/payroll-bureau/clients/${clientId}/leave`).then(r => r.data as ClientLeave),
   saveLeaveType: (clientId: string, body: SaveLeaveType) => apiClient.put(`/api/v1/payroll-bureau/clients/${clientId}/leave/types`, body).then(r => r.data as LeaveType),
