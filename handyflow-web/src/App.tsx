@@ -90,6 +90,8 @@ import { SupplyChainPage }              from "./pages/supply-chain/SupplyChainPa
 import { BureauApp }                           from "./pages/payroll-bureau/BureauApp"
 import { PayrollBureauPortalLoginPage }         from "./pages/payroll-bureau-portal/PayrollBureauPortalLoginPage"
 import { PayrollBureauPortalAcceptInvitePage }  from "./pages/payroll-bureau-portal/PayrollBureauPortalAcceptInvitePage"
+import { PayrollBureauPortalEmployeeAcceptInvitePage } from "./pages/payroll-bureau-portal/PayrollBureauPortalEmployeeAcceptInvitePage"
+import { PayrollBureauPortalEmployeePage }  from "./pages/payroll-bureau-portal/PayrollBureauPortalEmployeePage"
 import { PayrollBureauPortalHomePage }          from "./pages/payroll-bureau-portal/PayrollBureauPortalHomePage"
 import { PayrollBureauPortalClientDetailPage }  from "./pages/payroll-bureau-portal/PayrollBureauPortalClientDetailPage"
 
@@ -338,6 +340,8 @@ export default function App() {
 
           <Route path="/payroll-bureau/portal/login"              element={<PayrollBureauPortalLoginPage />} />
           <Route path="/payroll-bureau/portal/auth/accept-invite" element={<PayrollBureauPortalAcceptInvitePage />} />
+          <Route path="/payroll-bureau/portal/employee/accept-invite" element={<PayrollBureauPortalEmployeeAcceptInvitePage />} />
+          <Route path="/payroll-bureau/portal/employee" element={<PayrollBureauPortalProtectedRoute><PayrollBureauPortalEmployeePage /></PayrollBureauPortalProtectedRoute>} />
           <Route path="/payroll-bureau/portal" element={<PayrollBureauPortalProtectedRoute><PayrollBureauPortalHomePage /></PayrollBureauPortalProtectedRoute>} />
           <Route path="/payroll-bureau/portal/clients/:clientId" element={<PayrollBureauPortalProtectedRoute><PayrollBureauPortalClientDetailPage /></PayrollBureauPortalProtectedRoute>} />
 

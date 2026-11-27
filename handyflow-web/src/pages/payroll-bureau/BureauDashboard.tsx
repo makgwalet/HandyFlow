@@ -6,7 +6,7 @@ import { Table, Empty, StatusBadge, ErrorBox } from "./ui"
 import { fmtR, fmtD, BORDER, INK, MUTED, FAINT, NAVY, NAVY_TEXT, btnLink, btnPrimary, btnSecondary, rowStyle, cellStyle, card, pageTitle } from "./uiStyles"
 import { monthName, daysLabel, deadlineLabel, shortMoney } from "./bureauHelpers"
 
-export type BureauView = "dashboard" | "clients" | "runs" | "compliance" | "billing" | "workload" | "exceptions" | "payments" | "corrections" | "leave" | "reports" | "design" | "evidence" | "roles"
+export type BureauView = "dashboard" | "clients" | "runs" | "compliance" | "billing" | "workload" | "exceptions" | "payments" | "corrections" | "leave" | "reports" | "design" | "selfservice" | "evidence" | "roles"
 
 const message = (e: unknown, fallback: string) =>
   (e as { response?: { data?: { message?: string } } }).response?.data?.message ?? fallback

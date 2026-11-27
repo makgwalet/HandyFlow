@@ -8,7 +8,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.payrollbureau.application.internal.PayEmployeeAccessService;
 import za.co.handyflow.platform.payrollbureau.application.internal.PayrollBureauPortalAuthService;
+import za.co.handyflow.platform.payrollbureau.dto.PayEmployeeAccessDtos;
 import za.co.handyflow.platform.payrollbureau.dto.PortalAuthResponse;
 import za.co.handyflow.platform.payrollbureau.dto.PortalLoginRequest;
 import za.co.handyflow.platform.payrollbureau.dto.PortalRegisterRequest;
@@ -30,6 +32,14 @@ import za.co.handyflow.platform.shared.ApiResponse;
 public class PayrollBureauPortalAuthController {
 
     private final PayrollBureauPortalAuthService portalAuthService;
+    private final PayEmployeeAccessService employeeAccessService;
+
+    @PostMapping("/auth/employee-register")
+    @Operation(summary = "An employee sets up their sign-in from an emailed invite, confirming the last four characters of their ID or passport number")
+    public ResponseEntity<ApiResponse<PayEmployeeAccessDtos.RegisterResponse>> employeeRegister(@Valid @RequestBody PayEmployeeAccessDtos.RegisterRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Account created",
+                employeeAccessService.register(req.inviteToken(), req.idLast4(), req.password())));
+    }
 
     @PostMapping("/auth/register")
     @Operation(summary = "Register a portal account via an invite token")

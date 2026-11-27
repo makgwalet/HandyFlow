@@ -9,7 +9,7 @@ export interface LeaveBalance {
 
 export interface LeaveRequest {
   id: string; clientId: string; clientName: string; employeeId: string; employeeName: string; leaveTypeId: string; leaveTypeName: string
-  startDate: string; endDate: string; days: number; status: LeaveStatus; source: "BUREAU" | "PORTAL"; note?: string | null; overBalance: boolean
+  startDate: string; endDate: string; days: number; status: LeaveStatus; source: "BUREAU" | "PORTAL" | "EMPLOYEE"; note?: string | null; overBalance: boolean
   requestedByName?: string | null; requestedAt: string; decidedByName?: string | null; decidedAt?: string | null; decisionNote?: string | null
 }
 

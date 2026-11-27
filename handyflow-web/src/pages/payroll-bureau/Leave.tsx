@@ -68,7 +68,7 @@ export function BureauLeavePage() {
                   <td style={cellStyle}>
                     <StatusBadge status={badge(r.status)} /> <span style={{ fontSize: 12 }}>{LEAVE_STATUS_LABEL[r.status]}</span>
                     <div style={{ fontSize: 11.5, color: MUTED }}>
-                      {r.source === "PORTAL" ? "Asked by the client" : `Entered by ${r.requestedByName ?? "the bureau"}`}
+                      {r.source === "PORTAL" ? "Asked by the client" : r.source === "EMPLOYEE" ? "Asked by the employee" : `Entered by ${r.requestedByName ?? "the bureau"}`}
                       {r.decidedAt ? ` · ${r.decidedByName ?? ""} ${fmtD(r.decidedAt)}${r.decisionNote ? `: ${r.decisionNote}` : ""}` : ""}
                     </div>
                     {r.note && <div style={{ fontSize: 11.5, color: MUTED }}>{r.note}</div>}

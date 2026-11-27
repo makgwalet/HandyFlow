@@ -14,7 +14,12 @@ export function PayrollBureauPortalHomePage() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-     payrollBureauPortalApi.getMyClients().then(res => {
+     payrollBureauPortalApi.getMyClients().then(async res => {
+       // Someone who is only an employee has no clients: take them to their own payslips.
+       if (res.length === 0) {
+         const mine = await payrollBureauPortalApi.getMyAccesses().catch(() => [])
+         if (mine.length > 0) { navigate("/payroll-bureau/portal/employee", { replace: true }); return }
+       }
        // Skip the list entirely when there's only one client to show —
        // "You have access to 1 client" is access-control phrasing, not
        // a landing page. Genuinely a full page of nothing but a link

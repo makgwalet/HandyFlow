@@ -1088,7 +1088,22 @@ public class EmailTemplates {
                 expiryDate, daysUntilExpiry));
     }
 
-    /**
+        /** Invite for an employee to see their own payslips, leave and tax certificates. The link alone is not enough: they also confirm part of their ID number. */
+    public static String employeeInvite(String employeeName, String employerName, String acceptUrl) {
+        return wrap("""
+            <p>Dear <strong>%s</strong>,</p>
+            <p><strong>%s</strong> has set you up to see your own payslips, leave balance and tax certificates online.</p>
+            <p style="text-align:center;margin:24px 0;">
+              <a href="%s" class="btn">Set Up Your Account</a>
+            </p>
+            <p>You will be asked for the last four characters of your ID or passport number, and to choose a password.</p>
+            <p style="color:#94A3B8;font-size:13px;">This link expires in 7 days and can be used once.
+               If you weren't expecting this email, you can safely ignore it.</p>
+            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(employeeName),
+                org.springframework.web.util.HtmlUtils.htmlEscape(employerName), org.springframework.web.util.HtmlUtils.htmlEscape(acceptUrl)));
+    }
+
+/**
      * NEW: client portal invite — closes the "client portal" gap. This
      * is genuinely a link to a page that doesn't exist yet (the portal
      * frontend is still being built) — unlike quoteSentToClient()'s own

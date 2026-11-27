@@ -2,6 +2,7 @@
 import { payrollBureauPortalApiClient as apiClient} from "./payrollBureauPortal.client"
 import type { ClientLeave, LeaveRequest, CreateLeaveRequest } from "../types/payLeave.types"
 import type { InputPeriod, InputPeriodDetail, InputOptions, AddInputLine } from "../types/payInputs.types"
+import type { MyAccess, MyPayslip, MyCertificate, MyBank, BankChangeRequest, LeaveAsk, RegisterEmployee, RegisterEmployeeResponse } from "../types/payEmployeeAccess.types"
 import type { PortalClientSummary, PortalFeeNote, PortalDeadline, PortalPayRun, PortalPayRunDetail } from "../types/payrollBureauPortal.types"
 
 interface PortalAuthResponse { token: string; portalUserId: string; email: string; fullName: string }
@@ -62,4 +63,30 @@ export const payrollBureauPortalApi = {
     apiClient.post(`/api/v1/payroll-bureau/portal/clients/${clientId}/input-periods/${periodId}/submit`).then(res => res.data as InputPeriodDetail),
   reopenInputs: (clientId: string, periodId: string) =>
     apiClient.post(`/api/v1/payroll-bureau/portal/clients/${clientId}/input-periods/${periodId}/reopen`).then(res => res.data as InputPeriodDetail),
+
+  // ---- an employee's own self-service ----
+  registerEmployee: (body: RegisterEmployee) =>
+    apiClient.post("/api/v1/payroll-bureau/portal/auth/employee-register", body).then(res => res.data as RegisterEmployeeResponse),
+  getMyAccesses: () =>
+    apiClient.get("/api/v1/payroll-bureau/portal/me").then(res => res.data as MyAccess[]),
+  linkEmployeeInvite: (body: { inviteToken: string; idLast4: string }) =>
+    apiClient.post("/api/v1/payroll-bureau/portal/me/link", body).then(res => res.data as MyAccess),
+  getMyPayslips: (accessId: string) =>
+    apiClient.get(`/api/v1/payroll-bureau/portal/me/${accessId}/payslips`).then(res => res.data as MyPayslip[]),
+  downloadMyPayslip: (accessId: string, payslipId: string) =>
+    apiClient.get(`/api/v1/payroll-bureau/portal/me/${accessId}/payslips/${payslipId}/pdf`, { responseType: "blob" }).then(res => res.data as Blob),
+  getMyCertificates: (accessId: string) =>
+    apiClient.get(`/api/v1/payroll-bureau/portal/me/${accessId}/certificates`).then(res => res.data as MyCertificate[]),
+  downloadMyCertificate: (accessId: string, period: string, taxYear: number) =>
+    apiClient.get(`/api/v1/payroll-bureau/portal/me/${accessId}/certificates/pdf`, { params: { period, taxYear }, responseType: "blob" }).then(res => res.data as Blob),
+  getMyOwnLeave: (accessId: string) =>
+    apiClient.get(`/api/v1/payroll-bureau/portal/me/${accessId}/leave`).then(res => res.data as ClientLeave),
+  askMyLeave: (accessId: string, body: LeaveAsk) =>
+    apiClient.post(`/api/v1/payroll-bureau/portal/me/${accessId}/leave/requests`, body).then(res => res.data as LeaveRequest),
+  withdrawMyLeave: (accessId: string, id: string) =>
+    apiClient.post(`/api/v1/payroll-bureau/portal/me/${accessId}/leave/requests/${id}/withdraw`).then(res => res.data as LeaveRequest),
+  getMyBank: (accessId: string) =>
+    apiClient.get(`/api/v1/payroll-bureau/portal/me/${accessId}/bank`).then(res => res.data as MyBank),
+  askMyBankChange: (accessId: string, body: BankChangeRequest) =>
+    apiClient.post(`/api/v1/payroll-bureau/portal/me/${accessId}/bank`, body).then(res => res.data as MyBank),
 }

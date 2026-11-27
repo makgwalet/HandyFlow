@@ -33,4 +33,12 @@ public interface PayslipRepository extends JpaRepository<Payslip, UUID> {
 
     @Query("SELECT p FROM Payslip p WHERE p.tenantId = :tenantId AND p.payRunId = :payRunId")
     List<Payslip> findByPayRun(@Param("tenantId") UUID tenantId, @Param("payRunId") UUID payRunId);
+
+    /** An employee's payslips from finalised runs, newest pay date first. Each row is the payslip then its run. */
+    @Query("""
+        SELECT p, r FROM Payslip p, PayRun r
+        WHERE p.payRunId = r.id AND p.tenantId = :tenantId AND p.payEmployeeId = :employeeId AND r.status = 'FINALISED'
+        ORDER BY r.payDate DESC
+    """)
+    List<Object[]> findFinalisedForEmployee(@Param("tenantId") UUID tenantId, @Param("employeeId") UUID employeeId);
 }

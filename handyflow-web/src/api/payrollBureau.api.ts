@@ -9,6 +9,7 @@
 // name or a JSON body alongside the file part, this will 400 and need
 // adjusting against the real CreatePayEmployeeDocumentRequest.
 import { apiClient } from "./client"
+import type { AccessRow, CertificateRelease, ReleaseRequest } from "../types/payEmployeeAccess.types"
 import type { FilingOverview, EvidenceFile, EvidenceKind, EvidenceOutcome } from "../types/payFilingEvidence.types"
 import type { Correction, CandidateRun, RaiseCorrection } from "../types/payCorrections.types"
 import type { DesignResponse, DesignSettings } from "../types/payDesign.types"
@@ -292,4 +293,18 @@ export const payrollBureauApi = {
     apiClient.get(`/api/v1/payroll-bureau/deadlines?from=${from}&to=${to}`).then(r => r.data as BureauDeadlineRow[]),
   getBureauFeeNotes: (from: string, to: string) =>
     apiClient.get(`/api/v1/payroll-bureau/fee-notes?from=${from}&to=${to}`).then(r => r.data as BureauFeeNoteRow[]),
+
+  // ---- employee self-service (bureau side) ----
+  getSelfService: (clientId: string) =>
+    apiClient.get(`/api/v1/payroll-bureau/clients/${clientId}/self-service`).then(r => r.data as AccessRow[]),
+  inviteEmployee: (clientId: string, employeeId: string) =>
+    apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/self-service/employees/${employeeId}/invite`).then(r => r.data as AccessRow),
+  revokeEmployeeAccess: (clientId: string, accessId: string) =>
+    apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/self-service/access/${accessId}/revoke`).then(r => r.data),
+  getCertificateReleases: (clientId: string) =>
+    apiClient.get(`/api/v1/payroll-bureau/clients/${clientId}/self-service/releases`).then(r => r.data as CertificateRelease[]),
+  releaseCertificates: (clientId: string, body: ReleaseRequest) =>
+    apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/self-service/releases`, body).then(r => r.data as CertificateRelease),
+  unreleaseCertificates: (clientId: string, period: string, taxYear: number) =>
+    apiClient.delete(`/api/v1/payroll-bureau/clients/${clientId}/self-service/releases`, { params: { period, taxYear } }).then(r => r.data),
 }

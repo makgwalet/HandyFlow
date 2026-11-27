@@ -161,6 +161,33 @@ public class PayLeaveService {
         return toDto(r, new HashMap<>(), clientName(g.getTenantId(), clientId, new HashMap<>()));
     }
 
+    // ---- employee self-service side: always one employee, taken from their access, never from the request ----
+
+    @Transactional
+    public ClientLeave forEmployee(UUID tid, UUID clientId, UUID employeeId) {
+        ClientLeave all = build(tid, clientId, LocalDate.now());
+        return new ClientLeave(all.employees().stream().filter(e -> e.id().equals(employeeId)).toList(), all.types(),
+                all.balances().stream().filter(b -> b.employeeId().equals(employeeId)).toList(),
+                all.requests().stream().filter(r -> r.employeeId().equals(employeeId)).toList());
+    }
+
+    @Transactional
+    public LeaveRequest employeeRequest(UUID tid, UUID clientId, UUID employeeId, UUID portalUserId, UUID leaveTypeId, LocalDate start, LocalDate end, String note) {
+        PayLeaveRequest r = create(tid, clientId, portalUserId, "EMPLOYEE", new CreateRequest(employeeId, leaveTypeId, start, end, note));
+        return toDto(r, new HashMap<>(), clientName(tid, clientId, new HashMap<>()));
+    }
+
+    @Transactional
+    public LeaveRequest employeeWithdraw(UUID tid, UUID clientId, UUID employeeId, UUID portalUserId, UUID id) {
+        PayLeaveRequest r = request(tid, id);
+        if (!r.getPayClientId().equals(clientId) || !r.getPayEmployeeId().equals(employeeId)) throw new ResourceNotFoundException("PayLeaveRequest", id.toString());
+        if (!LeaveRules.REQUESTED.equals(r.getStatus())) {
+            throw new HandyFlowException("This request has been decided. Ask your employer to change it.", HttpStatus.BAD_REQUEST, "CANNOT_CANCEL_LEAVE");
+        }
+        r.cancel(portalUserId, "Withdrawn by the employee");
+        return toDto(r, new HashMap<>(), clientName(tid, clientId, new HashMap<>()));
+    }
+
     // ---- internals ----
 
     private PayLeaveRequest create(UUID tid, UUID clientId, UUID userId, String source, CreateRequest req) {
@@ -279,7 +306,7 @@ public class PayLeaveService {
     private LeaveType toDto(PayLeaveType t) { return new LeaveType(t.getId(), t.getCode(), t.getName(), t.getDaysPerYear(), t.isPaid()); }
 
     private LeaveRequest toDto(PayLeaveRequest r, Map<UUID, String> staff, String clientName) {
-        String by = "PORTAL".equals(r.getSource()) ? "Client" : (r.getRequestedBy() == null ? null : staff.get(r.getRequestedBy()));
+        String by = "EMPLOYEE".equals(r.getSource()) ? "Employee" : "PORTAL".equals(r.getSource()) ? "Client" : (r.getRequestedBy() == null ? null : staff.get(r.getRequestedBy()));
         return new LeaveRequest(r.getId(), r.getPayClientId(), clientName, r.getPayEmployeeId(), r.getEmployeeName(), r.getLeaveTypeId(), r.getLeaveTypeName(),
                 r.getStartDate(), r.getEndDate(), r.getDays(), r.getStatus(), r.getSource(), r.getNote(), r.isOverBalance(), by, r.getRequestedAt(),
                 r.getDecidedBy() == null ? null : staff.getOrDefault(r.getDecidedBy(), "Client"), r.getDecidedAt(), r.getDecisionNote());
