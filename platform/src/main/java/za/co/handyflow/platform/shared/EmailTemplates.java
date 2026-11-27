@@ -1088,6 +1088,19 @@ public class EmailTemplates {
                 expiryDate, daysUntilExpiry));
     }
 
+    /** A notice to a payroll bureau client's portal users. All text is escaped; the button opens the client's page in the portal. */
+    public static String payrollClientNotice(String personName, String headline, String detail, String portalUrl) {
+        return wrap("""
+            <p>Dear <strong>%s</strong>,</p>
+            <p><strong>%s</strong></p>
+            <p>%s</p>
+            <p style="text-align:center;margin:24px 0;">
+              <a href="%s" class="btn">Open Your Portal</a>
+            </p>
+            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(personName), org.springframework.web.util.HtmlUtils.htmlEscape(headline),
+                org.springframework.web.util.HtmlUtils.htmlEscape(detail), org.springframework.web.util.HtmlUtils.htmlEscape(portalUrl)));
+    }
+
         /** Invite for an employee to see their own payslips, leave and tax certificates. The link alone is not enough: they also confirm part of their ID number. */
     public static String employeeInvite(String employeeName, String employerName, String acceptUrl) {
         return wrap("""

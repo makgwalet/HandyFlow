@@ -31,4 +31,8 @@ public interface PayDeadlineRepository extends JpaRepository<PayDeadline, UUID> 
 
     @Query("SELECT d FROM PayDeadline d WHERE d.tenantId = :tenantId AND d.id = :id")
     java.util.Optional<PayDeadline> findByTenantAndId(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
+
+    /** Every tenant's unfiled deadlines falling due from today to the date. For the daily reminder job, which runs outside any tenant. */
+    @Query("SELECT d FROM PayDeadline d WHERE d.status <> 'FILED' AND d.adjustedDueDate >= :from AND d.adjustedDueDate <= :to")
+    List<PayDeadline> findAllUnfiledDueBetween(@Param("from") java.time.LocalDate from, @Param("to") java.time.LocalDate to);
 }

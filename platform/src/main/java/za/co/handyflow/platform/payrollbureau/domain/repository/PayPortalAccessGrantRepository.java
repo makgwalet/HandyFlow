@@ -33,4 +33,7 @@ public interface PayPortalAccessGrantRepository extends JpaRepository<PayPortalA
     """)
     List<PayPortalAccessGrant> findByTenantAndClient(@Param("tenantId") UUID tenantId,
                                                      @Param("clientId") UUID clientId);
+
+    @Query("SELECT g FROM PayrollBureauPortalAccessGrant g WHERE g.tenantId = :tenantId AND g.payClientId = :clientId AND g.status = 'ACTIVE'")
+    List<PayPortalAccessGrant> findActiveForClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId);
 }

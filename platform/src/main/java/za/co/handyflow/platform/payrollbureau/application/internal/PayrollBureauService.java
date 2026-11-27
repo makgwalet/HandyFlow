@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.payrollbureau.application.internal;
 
 import lombok.RequiredArgsConstructor;
+import za.co.handyflow.platform.payrollbureau.domain.rules.NotificationRules;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -72,6 +73,7 @@ public class PayrollBureauService {
     private final PayBureauPayslipPdfGenerator payslipPdfGenerator;
     private final PayDesignService designService;
     private final PayLeaveService leaveService;
+    private final PayClientNotificationService clientNotices;
     private final za.co.handyflow.platform.evidence.application.EvidenceFacade evidenceFacade;
     private final AccountingFacade accountingFacade;
     // FIX (VAT sweep, module 2): replaces a hardcoded
@@ -474,6 +476,10 @@ public class PayrollBureauService {
         run.sendToClient(TenantContext.getCurrentUserId());
         payRunRepo.save(run);
         log.info("Payroll bureau pay run sent to client run={} by={}", run.getPayRunNumber(), TenantContext.getCurrentUserId());
+        clientNotices.notify(client, NotificationRules.RUN_AWAITING, run.getId().toString(),
+                "Pay run " + run.getPayRunNumber() + " needs your approval",
+                "A pay run is waiting for your approval",
+                "Pay run " + run.getPayRunNumber() + " for " + run.getPeriodStart() + " to " + run.getPeriodEnd() + " (pay day " + run.getPayDate() + ") is ready. Please check it and approve or decline it in your portal.");
         return toPayRunResponse(run);
     }
 
@@ -498,6 +504,11 @@ public class PayrollBureauService {
         run.finalise(TenantContext.getCurrentUserId());
         payRunRepo.save(run);
         log.info("Payroll bureau pay run finalised run={} by={}", run.getPayRunNumber(), TenantContext.getCurrentUserId());
+        clientRepo.findActiveById(tenantId.getValue(), run.getPayClientId()).ifPresent(c ->
+                clientNotices.notify(c, NotificationRules.RUN_FINALISED, run.getId().toString(),
+                        "Pay run " + run.getPayRunNumber() + " is final",
+                        "Your pay run is final",
+                        "Pay run " + run.getPayRunNumber() + " for " + run.getPeriodStart() + " to " + run.getPeriodEnd() + " is final. You can see the figures and download payslips in your portal."));
         return toPayRunResponse(run);
     }
 
