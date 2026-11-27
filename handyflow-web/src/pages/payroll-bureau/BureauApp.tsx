@@ -6,12 +6,13 @@ import { BureauRolesPage } from "./Roles"
 import { BureauExceptionsPage } from "./Exceptions"
 import { BureauPaymentsPage } from "./Payments"
 import { BureauCorrectionsPage } from "./Corrections"
+import { BureauFilingEvidencePage } from "./FilingEvidence"
 import { BureauDashboard, type BureauView } from "./BureauDashboard"
 import { BureauRunsPage, BureauCompliancePage, BureauBillingPage } from "./BureauPages"
 import { BORDER, MUTED, NAVY, NAVY_TEXT } from "./uiStyles"
 
 const MENU: [BureauView, string][] = [
-  ["dashboard", "Dashboard"], ["clients", "Clients"], ["runs", "Payroll runs"], ["compliance", "Compliance"], ["billing", "Billing"], ["workload", "Workload"], ["exceptions", "Exceptions"], ["payments", "Payments"], ["corrections", "Corrections"], ["roles", "Roles"],
+  ["dashboard", "Dashboard"], ["clients", "Clients"], ["runs", "Payroll runs"], ["compliance", "Compliance"], ["billing", "Billing"], ["workload", "Workload"], ["exceptions", "Exceptions"], ["payments", "Payments"], ["corrections", "Corrections"], ["evidence", "Filing evidence"], ["roles", "Roles"],
 ]
 const VIEWS = new Set<string>(MENU.map(m => m[0]))
 
@@ -51,6 +52,7 @@ export function BureauApp() {
       {view === "exceptions" && <BureauExceptionsPage go={go} />}
       {view === "payments" && <BureauPaymentsPage go={go} />}
       {view === "corrections" && <BureauCorrectionsPage />}
+      {view === "evidence" && <BureauFilingEvidencePage />}
       {view === "roles" && <BureauRolesPage />}
     </div>
   )

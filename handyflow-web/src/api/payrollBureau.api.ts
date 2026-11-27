@@ -9,6 +9,7 @@
 // name or a JSON body alongside the file part, this will 400 and need
 // adjusting against the real CreatePayEmployeeDocumentRequest.
 import { apiClient } from "./client"
+import type { FilingOverview, EvidenceFile, EvidenceKind, EvidenceOutcome } from "../types/payFilingEvidence.types"
 import type { Correction, CandidateRun, RaiseCorrection } from "../types/payCorrections.types"
 import type { PaymentOverview, RunPayments, PaymentReturn } from "../types/payPayments.types"
 import type { ExceptionItem, ExceptionWorkspace } from "../types/payExceptions.types"
@@ -228,6 +229,16 @@ export const payrollBureauApi = {
   reopenInputPeriod: (periodId: string) => apiClient.post(`/api/v1/payroll-bureau/input-periods/${periodId}/reopen`).then(r => r.data as InputPeriodDetail),
   closeInputPeriod: (periodId: string) => apiClient.post(`/api/v1/payroll-bureau/input-periods/${periodId}/close`).then(r => r.data as InputPeriodDetail),
   extendInputCutoff: (periodId: string, cutoffDate: string) => apiClient.put(`/api/v1/payroll-bureau/input-periods/${periodId}/cutoff`, { cutoffDate }).then(r => r.data as InputPeriodDetail),
+  getFilingEvidence: () => apiClient.get(`/api/v1/payroll-bureau/filing-evidence`).then(r => r.data as FilingOverview),
+  generateFilingDeadlines: (year: number) => apiClient.post(`/api/v1/payroll-bureau/filing-evidence/generate?year=${year}`).then(r => r.data as { clients: number }),
+  recordFiling: (deadlineId: string, reference: string, filedOn: string) => apiClient.post(`/api/v1/payroll-bureau/filing-evidence/${deadlineId}/filing`, { reference, filedOn }).then(() => undefined),
+  recordSarsPayment: (deadlineId: string, amount: number, paidOn: string, reference: string) => apiClient.post(`/api/v1/payroll-bureau/filing-evidence/${deadlineId}/payment`, { amount, paidOn, reference }).then(() => undefined),
+  recordSarsOutcome: (deadlineId: string, outcome: EvidenceOutcome, note: string) => apiClient.post(`/api/v1/payroll-bureau/filing-evidence/${deadlineId}/outcome`, { outcome, note }).then(() => undefined),
+  uploadEvidence: (deadlineId: string, kind: EvidenceKind, file: File) => {
+    const form = new FormData(); form.append("file", file); form.append("kind", kind)
+    return apiClient.post(`/api/v1/payroll-bureau/filing-evidence/${deadlineId}/files`, form).then(r => r.data as EvidenceFile)
+  },
+  downloadEvidence: (fileId: string) => apiClient.get(`/api/v1/payroll-bureau/filing-evidence/files/${fileId}/download`, { responseType: "blob" }).then(r => r.data as Blob),
   getCorrections: () => apiClient.get(`/api/v1/payroll-bureau/corrections`).then(r => r.data as Correction[]),
   raiseCorrection: (clientId: string, body: RaiseCorrection) => apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/corrections`, body).then(r => r.data as Correction),
   approveCorrection: (id: string, note?: string) => apiClient.post(`/api/v1/payroll-bureau/corrections/${id}/approve`, { note }).then(r => r.data as Correction),

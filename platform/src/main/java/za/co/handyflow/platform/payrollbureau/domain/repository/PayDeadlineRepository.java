@@ -28,4 +28,7 @@ public interface PayDeadlineRepository extends JpaRepository<PayDeadline, UUID> 
     /** Deadlines not yet filed that fall due on or before the date (overdue ones included). */
     @Query("SELECT d FROM PayDeadline d WHERE d.tenantId = :tenantId AND d.status <> 'FILED' AND d.adjustedDueDate <= :until ORDER BY d.adjustedDueDate ASC")
     List<PayDeadline> findUnfiledDueBy(@Param("tenantId") UUID tenantId, @Param("until") java.time.LocalDate until);
+
+    @Query("SELECT d FROM PayDeadline d WHERE d.tenantId = :tenantId AND d.id = :id")
+    java.util.Optional<PayDeadline> findByTenantAndId(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 }
