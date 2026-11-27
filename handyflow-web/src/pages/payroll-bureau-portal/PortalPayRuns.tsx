@@ -83,13 +83,20 @@ function RunDetail({ clientId, runId, onChanged }: { clientId: string; runId: st
       )}
       <table style={{ width: "100%", borderCollapse: "collapse" as const, marginBottom: space(4) }}>
         <thead><tr style={{ textAlign: "left" as const, color: color.muted, fontSize: 11 }}>
-          <th>Employee</th><th>Earnings</th><th>PAYE</th><th>UIF</th><th>Deductions</th><th>Net pay</th>
+          <th>Employee</th><th>Earnings</th><th>PAYE</th><th>UIF</th><th>Deductions</th><th>Net pay</th><th></th>
         </tr></thead>
         <tbody>
           {payslips.map(p => (
             <tr key={p.id} style={{ borderTop: `1px solid ${color.border}` }}>
               <td style={{ padding: "6px 0" }}>{p.employeeName}</td><td>{fmtR(p.totalEarnings)}</td><td>{fmtR(p.payeAmount)}</td>
               <td>{fmtR(p.uifEmployee)}</td><td>{fmtR(p.totalDeductions)}</td><td style={{ fontWeight: 700 }}>{fmtR(p.netPay)}</td>
+              <td><button style={{ background: "none", border: "none", color: color.navyText, fontWeight: 600, cursor: "pointer", fontSize: 12.5 }} onClick={async () => {
+                setError("")
+                try {
+                  const url = window.URL.createObjectURL(await payrollBureauPortalApi.downloadPayslip(clientId, runId, p.id))
+                  const a = document.createElement("a"); a.href = url; a.download = `payslip-${p.employeeName}.pdf`; a.click(); window.URL.revokeObjectURL(url)
+                } catch (e) { setError(message(e, "Could not download the payslip")) }
+              }}>Payslip</button></td>
             </tr>
           ))}
         </tbody>

@@ -2,11 +2,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react"
 
-const getMyPayRuns = vi.fn(); const getMyPayRun = vi.fn(); const approvePayRun = vi.fn(); const declinePayRun = vi.fn()
+const downloadPayslip = vi.fn(); const getMyPayRuns = vi.fn(); const getMyPayRun = vi.fn(); const approvePayRun = vi.fn(); const declinePayRun = vi.fn()
 vi.mock("../../api/payrollBureauPortal.api", () => ({
   payrollBureauPortalApi: {
     getMyPayRuns: (...a: unknown[]) => getMyPayRuns(...a), getMyPayRun: (...a: unknown[]) => getMyPayRun(...a),
-    approvePayRun: (...a: unknown[]) => approvePayRun(...a), declinePayRun: (...a: unknown[]) => declinePayRun(...a),
+    downloadPayslip: (...a: unknown[]) => downloadPayslip(...a), approvePayRun: (...a: unknown[]) => approvePayRun(...a), declinePayRun: (...a: unknown[]) => declinePayRun(...a),
   },
 }))
 import { PortalPayRuns } from "./PortalPayRuns"
@@ -18,7 +18,7 @@ const detail = (status = "AWAITING_CLIENT") => ({ run: run({ status }),
   payslips: [{ id: "p1", employeeName: "Ann Dube", employeeNumber: "E1", totalEarnings: 20000, payeAmount: 3000, uifEmployee: 178, totalDeductions: 3178, netPay: 16822 }],
   review: { previousRunNumber: "PR-000", blocking: 0, warnings: 1, findings: [{ severity: "WARN", code: "NET_CHANGE", employeeName: "Ann Dube", message: "Ann's net pay moved by 25%" }] } })
 
-beforeEach(() => { [getMyPayRuns, getMyPayRun, approvePayRun, declinePayRun].forEach(f => f.mockReset()) })
+beforeEach(() => { [getMyPayRuns, getMyPayRun, approvePayRun, declinePayRun, downloadPayslip].forEach(f => f.mockReset()); Object.assign(window.URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() }) })
 afterEach(cleanup)
 
 describe("client pay runs", () => {
@@ -58,5 +58,22 @@ describe("client pay runs", () => {
     fireEvent.click(await screen.findByText("PR-001"))
     await screen.findByText("Ann Dube")
     expect(screen.queryByText("Approve this pay run")).toBeNull()
+  })
+
+  it("downloads one employee's payslip", async () => {
+    getMyPayRuns.mockResolvedValue([run({ status: "FINALISED" })]); getMyPayRun.mockResolvedValue(detail("FINALISED"))
+    downloadPayslip.mockResolvedValue(new Blob(["pdf"]))
+    render(<PortalPayRuns clientId="c1" />)
+    fireEvent.click(await screen.findByText("PR-001"))
+    fireEvent.click(await screen.findByRole("button", { name: "Payslip" }))
+    await waitFor(() => expect(downloadPayslip).toHaveBeenCalledWith("c1", "r1", "p1"))
+  })
+  it("says so when the payslip cannot be downloaded", async () => {
+    getMyPayRuns.mockResolvedValue([run({ status: "FINALISED" })]); getMyPayRun.mockResolvedValue(detail("FINALISED"))
+    downloadPayslip.mockRejectedValue({ response: { data: { message: "Pay run not found" } } })
+    render(<PortalPayRuns clientId="c1" />)
+    fireEvent.click(await screen.findByText("PR-001"))
+    fireEvent.click(await screen.findByRole("button", { name: "Payslip" }))
+    expect(await screen.findByText("Pay run not found")).toBeTruthy()
   })
 })

@@ -94,6 +94,14 @@ public class PayrollBureauPortalDataService {
                 bureauService.reviewPayRun(tenant, payRunId));
     }
 
+    /** One payslip as a PDF, for a run the client can see. The run must belong to the client and the payslip to the run. */
+    @Transactional(readOnly = true)
+    public byte[] getMyPayslipPdf(UUID portalUserId, UUID clientId, UUID payRunId, UUID payslipId) {
+        PayPortalAccessGrant grant = requireAccess(portalUserId, clientId);
+        loadVisibleRun(grant, clientId, payRunId);
+        return bureauService.generatePayslipPdf(TenantId.of(grant.getTenantId()), payRunId, payslipId);
+    }
+
     @Transactional
     public PortalPayRunDtos.PortalPayRun approveMyPayRun(UUID portalUserId, UUID clientId, UUID payRunId) {
         PayPortalAccessGrant grant = requireAccess(portalUserId, clientId);

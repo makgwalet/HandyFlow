@@ -68,6 +68,17 @@ public class PayrollBureauPortalDataController {
         return ResponseEntity.ok(ApiResponse.success(portalDataService.getMyPayRun(getPortalUserId(), clientId, payRunId)));
     }
 
+    @GetMapping("/clients/{clientId}/pay-runs/{payRunId}/payslips/{payslipId}/pdf")
+    @Operation(summary = "Download one employee's payslip from a pay run the client can see")
+    public ResponseEntity<byte[]> getMyPayslipPdf(@PathVariable UUID clientId, @PathVariable UUID payRunId, @PathVariable UUID payslipId) {
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"payslip.pdf\"")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Cache-Control", "no-store")
+                .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                .body(portalDataService.getMyPayslipPdf(getPortalUserId(), clientId, payRunId, payslipId));
+    }
+
     @PostMapping("/clients/{clientId}/pay-runs/{payRunId}/approve")
     @Operation(summary = "Approve a pay run that was sent to this client")
     public ResponseEntity<ApiResponse<PortalPayRunDtos.PortalPayRun>> approveMyPayRun(@PathVariable UUID clientId, @PathVariable UUID payRunId) {
