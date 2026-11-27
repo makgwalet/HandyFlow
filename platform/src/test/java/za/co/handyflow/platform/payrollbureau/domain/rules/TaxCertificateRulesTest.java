@@ -39,10 +39,10 @@ class TaxCertificateRulesTest {
     }
 
     @Test
-    void code3605IsBlockedForTheYear() {
+    void code3605IsWarnedNotBlocked() {
         Certificate c = TaxCertificateRules.build(in(List.of(a("3601", "20000"), a("3605", "5000")), "0123456789", "1000"));
-        assertTrue(c.blocked());
-        assertTrue(has(c, "CODE_NOT_VALID"));
+        assertFalse(c.blocked());
+        assertTrue(has(c, "CODE_VALIDITY_UNCLEAR"));
     }
 
     @Test
@@ -60,11 +60,11 @@ class TaxCertificateRulesTest {
     }
 
     @Test
-    void pensionAndMedicalAreReportedWithAnUncheckedWarning() {
+    void pensionAndMedicalAreReportedWithAFundTypeWarning() {
         Input i = new Input("Ann", "8001015009087", "0123456789", List.of(a("3601", "20000")), d("1000"), d("1500"), d("2000"), d("0"), d("0"));
         Certificate c = TaxCertificateRules.build(i);
         assertEquals(2, c.deductions().size());
-        assertTrue(has(c, "DEDUCTION_CODES_UNCHECKED"));
+        assertTrue(has(c, "DEDUCTION_FUND_TYPE_UNRECORDED"));
     }
 
     private static Certificate cert(String paye, String uif, String sdl) {

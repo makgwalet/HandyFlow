@@ -12,7 +12,7 @@ import java.util.*;
  *
  * <p>Code facts below were read from SARS's 2027 code guides (PAYE-AE-06-G06, G07) and the employer reconciliation guide
  * (EMP-GEN-02-G01) on 2026-11-26: 3601 salary and wages, 3602 non-taxable income, 3606 commission, 3607 overtime (valid
- * from 2020), 3701 travel allowance, 3605 not valid for the 2027 year, 3696 total non-taxable, 3699 gross taxable, 4102 PAYE,
+ * from 2020), 3701 travel allowance, 3605 (see VALIDITY_UNCLEAR), 3696 total non-taxable, 3699 gross taxable, 4102 PAYE,
  * 4141 UIF (employee and employer), 4142 SDL, 4149 sum of 4101, 4102, 4115, 4141, 4142; IRP5 when 4101, 4102 or 4115 is above
  * zero, otherwise IT3(a) with a reason in 4150. Codes not in that list are accepted but flagged as unchecked.
  */
@@ -25,9 +25,14 @@ public final class TaxCertificateRules {
     public static final Set<String> CONFIRMED_INCOME = Set.of("3601", "3602", "3606", "3607", "3701");
     /** Income codes that go into the non-taxable total 3696. */
     public static final Set<String> NON_TAXABLE = Set.of("3602", "3652");
-    /** Codes SARS's 2027 list says are not valid for the year. */
-    public static final Map<String, String> NOT_VALID_2027 = Map.of("3605", "SARS's 2027 code list says 3605 applied from 2003 to 2018 only");
-    /** Deduction codes used for the pension and medical amounts the bureau records. From memory of SARS's list; not confirmed in this build. */
+    /**
+     * Codes whose validity SARS's published material contradicts itself on. The 2026 and 2027 code guides carry the note "applicable from
+     * 2003 to 2018 years of assessment" on 3605, while SARS's FAQ on annual payments (read 2026-11-27) says an annual bonus, incentive bonus,
+     * merit award or leave pay on resignation is reported under 3605, and payroll vendors still use it. It is therefore warned, not blocked:
+     * ask SARS or the bureau's accountant which code a bonus takes on the certificate before filing.
+     */
+    public static final Map<String, String> VALIDITY_UNCLEAR = Map.of("3605", "SARS's code guide says 3605 applied from 2003 to 2018, but SARS's FAQ says annual payments such as bonuses are reported under it");
+    /** Deduction codes for the pension and medical amounts the bureau records. 4001 pension fund and 4005 medical scheme contributions are confirmed by SARS's FAQ and payroll vendors; the fund type (pension, provident, retirement annuity) is not recorded. */
     public static final String PENSION_CODE = "4001";
     public static final String MEDICAL_CODE = "4005";
 
@@ -64,9 +69,9 @@ public final class TaxCertificateRules {
         for (var e : byCode.entrySet()) {
             income.add(new Line(e.getKey(), money(e.getValue())));
             if (NON_TAXABLE.contains(e.getKey())) nonTaxable = nonTaxable.add(e.getValue()); else taxable = taxable.add(e.getValue());
-            if (NOT_VALID_2027.containsKey(e.getKey())) {
-                findings.add(new Finding(BLOCK, "CODE_NOT_VALID", "Code " + e.getKey() + " cannot be used on a 2027 certificate: " + NOT_VALID_2027.get(e.getKey())
-                        + ". Change the pay item's SARS code."));
+            if (VALIDITY_UNCLEAR.containsKey(e.getKey())) {
+                findings.add(new Finding(WARN, "CODE_VALIDITY_UNCLEAR", "Code " + e.getKey() + ": " + VALIDITY_UNCLEAR.get(e.getKey())
+                        + ". Confirm with SARS or your accountant before filing."));
             } else if (!CONFIRMED_INCOME.contains(e.getKey())) {
                 findings.add(new Finding(WARN, "CODE_UNCHECKED", "Code " + e.getKey() + " was not checked against SARS's 2027 code list."));
             }
@@ -77,8 +82,8 @@ public final class TaxCertificateRules {
         if (z(in.pension()).signum() > 0) deductions.add(new Line(PENSION_CODE, money(in.pension())));
         if (z(in.medical()).signum() > 0) deductions.add(new Line(MEDICAL_CODE, money(in.medical())));
         if (!deductions.isEmpty()) {
-            findings.add(new Finding(WARN, "DEDUCTION_CODES_UNCHECKED",
-                    "Pension (" + PENSION_CODE + ") and medical aid (" + MEDICAL_CODE + ") codes were not checked against SARS's list, and the fund type is not recorded."));
+            findings.add(new Finding(WARN, "DEDUCTION_FUND_TYPE_UNRECORDED",
+                    "Pension (" + PENSION_CODE + ") and medical aid (" + MEDICAL_CODE + ") are the right codes for a pension fund and a medical scheme. The fund type is not recorded, so a provident fund (4003) or retirement annuity (4006) would be reported wrongly."));
         }
 
         BigDecimal paye = money(z(in.paye())), uif = money(z(in.uifTotal())), sdl = money(z(in.sdl()));
