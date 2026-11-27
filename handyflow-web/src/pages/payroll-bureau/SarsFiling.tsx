@@ -4,7 +4,7 @@ import { payrollBureauApi } from "../../api/payrollBureau.api"
 import type { PayClient, PayEmployee, Emp201, Emp501, SarsFinding } from "../../types/payrollBureau.types"
 import { Table, Empty, Modal, Field, ErrorBox, ModalActions, StatusBadge } from "./ui"
 import { currentTaxYear, monthsOfTaxYear, monthLabel } from "./sarsHelpers"
-import { fmtR, fmtD, MUTED, FAINT, INK, inputStyle, btnPrimary, btnSecondary, rowStyle, cellStyle } from "./uiStyles"
+import { fmtR, fmtD, MUTED, FAINT, INK, inputStyle, btnPrimary, btnSecondary, btnLink, rowStyle, cellStyle } from "./uiStyles"
 
 const message = (e: unknown, fallback: string) =>
   (e as { response?: { data?: { message?: string } } }).response?.data?.message ?? fallback
@@ -226,6 +226,12 @@ function Emp501Section({ client, taxYear }: { client: PayClient; taxYear: number
     catch (e: unknown) { setError(message(e, "Failed to download")) }
   }
 
+  const copy = async (employeeId: string, name: string) => {
+    setError("")
+    try { saveBlob(await payrollBureauApi.downloadCertificateCopy(client.id, employeeId, period, taxYear), `tax-certificate-${name.replace(/\s+/g, "-").toLowerCase()}.pdf`) }
+    catch (e: unknown) { setError(message(e, "Could not make the employee copy")) }
+  }
+
   return (
     <div style={{ marginTop: 24 }}>
       <h4 style={{ fontSize: 13, fontWeight: 800, color: INK, margin: "0 0 4px" }}>EMP501 reconciliation and tax certificates</h4>
@@ -267,7 +273,9 @@ function Emp501Section({ client, taxYear }: { client: PayClient; taxYear: number
                 <td style={cellStyle}>{c.type}</td>
                 <td style={cellStyle}>{fmtR(c.grossTaxable3699)}</td><td style={cellStyle}>{fmtR(c.nonTaxable3696)}</td>
                 <td style={cellStyle}>{fmtR(c.paye4102)}</td><td style={cellStyle}>{fmtR(c.uif4141)}</td><td style={cellStyle}>{fmtR(c.sdl4142)}</td>
-                <td style={cellStyle}>{c.blocked && <StatusBadge status="REVERSED" />}</td>
+                <td style={cellStyle}>
+                  {c.blocked ? <StatusBadge status="REVERSED" /> : <button style={btnLink} onClick={() => copy(c.employeeId, c.employeeName)}>Employee copy</button>}
+                </td>
               </tr>
             ))}
           </Table>

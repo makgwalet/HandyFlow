@@ -11,6 +11,7 @@
 import { apiClient } from "./client"
 import type { FilingOverview, EvidenceFile, EvidenceKind, EvidenceOutcome } from "../types/payFilingEvidence.types"
 import type { Correction, CandidateRun, RaiseCorrection } from "../types/payCorrections.types"
+import type { DesignResponse, DesignSettings } from "../types/payDesign.types"
 import type { ReportInfo, Report, ReportParams } from "../types/payReports.types"
 import type { ClientLeave, LeaveRequest, LeaveType, CreateLeaveRequest, SaveLeaveType, AdjustLeave } from "../types/payLeave.types"
 import type { PaymentOverview, RunPayments, PaymentReturn } from "../types/payPayments.types"
@@ -247,6 +248,12 @@ export const payrollBureauApi = {
   rejectCorrection: (id: string, note: string) => apiClient.post(`/api/v1/payroll-bureau/corrections/${id}/reject`, { note }).then(r => r.data as Correction),
   cancelCorrection: (id: string, note: string) => apiClient.post(`/api/v1/payroll-bureau/corrections/${id}/cancel`, { note }).then(r => r.data as Correction),
   getCorrectionRuns: (id: string) => apiClient.get(`/api/v1/payroll-bureau/corrections/${id}/runs`).then(r => r.data as CandidateRun[]),
+  getDesign: (clientId: string) => apiClient.get(`/api/v1/payroll-bureau/clients/${clientId}/design`).then(r => r.data as DesignResponse),
+  saveDesign: (clientId: string, body: DesignSettings) => apiClient.put(`/api/v1/payroll-bureau/clients/${clientId}/design`, body).then(r => r.data as DesignResponse),
+  previewDesign: (clientId: string, document: "PAYSLIP" | "CERTIFICATE", body: DesignSettings) =>
+    apiClient.post(`/api/v1/payroll-bureau/clients/${clientId}/design/preview`, body, { params: { document }, responseType: "blob" }).then(r => r.data as Blob),
+  downloadCertificateCopy: (clientId: string, employeeId: string, period: string, taxYear: number) =>
+    apiClient.get(`/api/v1/payroll-bureau/clients/${clientId}/emp501/certificates/${employeeId}/pdf`, { params: { period, taxYear }, responseType: "blob" }).then(r => r.data as Blob),
   getReportCatalogue: () => apiClient.get(`/api/v1/payroll-bureau/reports`).then(r => r.data as ReportInfo[]),
   runReport: (key: string, params: ReportParams) => apiClient.get(`/api/v1/payroll-bureau/reports/${key}`, { params }).then(r => r.data as Report),
   downloadReport: (key: string, format: "csv" | "pdf", params: ReportParams) =>

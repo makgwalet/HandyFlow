@@ -70,6 +70,8 @@ public class PayrollBureauService {
     private final za.co.handyflow.platform.shared.EmailService emailService;
     private final PayPortalAccessGrantRepository portalGrantRepo;
     private final PayBureauPayslipPdfGenerator payslipPdfGenerator;
+    private final PayDesignService designService;
+    private final PayLeaveService leaveService;
     private final za.co.handyflow.platform.evidence.application.EvidenceFacade evidenceFacade;
     private final AccountingFacade accountingFacade;
     // FIX (VAT sweep, module 2): replaces a hardcoded
@@ -972,8 +974,19 @@ public class PayrollBureauService {
                 .orElseThrow(() -> new ResourceNotFoundException("Payslip", payslipId.toString()));
         PayEmployee emp = employeeRepo.findActiveById(tenantId.getValue(), payslip.getPayEmployeeId())
                 .orElseThrow(() -> new ResourceNotFoundException("PayEmployee", payslip.getPayEmployeeId().toString()));
-        return payslipPdfGenerator.generate(payslip, emp, run, client, tryLoadLogoBytes(tenantId, client),
-                payslipLineRepo.findByPayslip(tenantId.getValue(), payslip.getId()));
+        return designedPayslip(tenantId, payslip, emp, run, client, tryLoadLogoBytes(tenantId, client),
+                designService.designFor(tenantId.getValue(), client.getId()));
+    }
+
+    /** The payslip PDF in the client's saved design, with leave balances when the design asks for them. */
+    private byte[] designedPayslip(TenantId tenantId, Payslip payslip, PayEmployee emp, PayRun run, PayClient client, byte[] logoBytes,
+                                   za.co.handyflow.platform.payrollbureau.domain.rules.DesignRules.Design design) {
+        List<String> leaveLines = design.leaveBalances()
+                ? leaveService.existingBalancesFor(tenantId.getValue(), client.getId(), emp.getId()).stream()
+                    .map(b -> b.leaveTypeName() + ": " + b.balance().stripTrailingZeros().toPlainString() + " days").toList()
+                : List.of();
+        return payslipPdfGenerator.generate(payslip, emp, run, client, logoBytes,
+                payslipLineRepo.findByPayslip(tenantId.getValue(), payslip.getId()), design, leaveLines);
     }
 
     public record PayslipDeliveryResult(int sent, int skippedNoEmail, List<String> skippedEmployeeNames,
@@ -1001,6 +1014,7 @@ public class PayrollBureauService {
         }
         PayClient client = findActiveClient(tenantId, run.getPayClientId());
         byte[] logoBytes = tryLoadLogoBytes(tenantId, client);
+        var design = designService.designFor(tenantId.getValue(), client.getId());
         List<Payslip> payslips = payslipRepo.findByPayRun(tenantId.getValue(), payRunId);
         java.util.Map<UUID, PayslipDelivery> records = new java.util.HashMap<>();
         for (PayslipDelivery d : deliveryRepo.findByRun(tenantId.getValue(), payRunId)) records.put(d.getPayslipId(), d);
@@ -1025,8 +1039,7 @@ public class PayrollBureauService {
                 continue;
             }
             try {
-                byte[] pdf = payslipPdfGenerator.generate(p, emp, run, client, logoBytes,
-                        payslipLineRepo.findByPayslip(tenantId.getValue(), p.getId()));
+                byte[] pdf = designedPayslip(tenantId, p, emp, run, client, logoBytes, design);
                 String subject = "Payslip — " + run.getPayRunNumber();
                 String body = "Dear " + emp.getFirstName() + ",\n\nPlease find your payslip for "
                         + run.getPeriodStart() + " to " + run.getPeriodEnd() + " attached.\n\n"

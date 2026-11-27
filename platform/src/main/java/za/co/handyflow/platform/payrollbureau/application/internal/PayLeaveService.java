@@ -53,6 +53,16 @@ public class PayLeaveService {
         return build(tid, clientId, LocalDate.now());
     }
 
+    /**
+     * One employee's balances for the payslip. Never creates anything, so it is safe inside a read-only transaction:
+     * a client that has never opened leave has no types and so no lines.
+     */
+    @Transactional(readOnly = true)
+    public List<Balance> existingBalancesFor(UUID tenantId, UUID clientId, UUID employeeId) {
+        if (typeRepo.findByClient(tenantId, clientId).isEmpty()) return List.of();
+        return build(tenantId, clientId, LocalDate.now(), false).balances().stream().filter(b -> b.employeeId().equals(employeeId)).toList();
+    }
+
     /** Every balance for a client's active employees, for reports. */
     @Transactional
     public List<Balance> balancesFor(TenantId tenantId, UUID clientId) {
@@ -186,8 +196,10 @@ public class PayLeaveService {
         return LeaveRules.balance(LeaveRules.accrued(type.getDaysPerYear(), emp.getStartDate(), asOf), adj, taken);
     }
 
-    private ClientLeave build(UUID tid, UUID clientId, LocalDate asOf) {
-        List<PayLeaveType> types = types(tid, clientId);
+    private ClientLeave build(UUID tid, UUID clientId, LocalDate asOf) { return build(tid, clientId, asOf, true); }
+
+    private ClientLeave build(UUID tid, UUID clientId, LocalDate asOf, boolean createDefaults) {
+        List<PayLeaveType> types = createDefaults ? types(tid, clientId) : typeRepo.findByClient(tid, clientId);
         List<PayEmployee> employees = employeeRepo.findActiveByClient(clientId);
         List<PayLeaveAdjustment> adjustments = adjustmentRepo.findByClient(tid, clientId);
         List<PayLeaveRequest> requests = requestRepo.findByClient(tid, clientId);

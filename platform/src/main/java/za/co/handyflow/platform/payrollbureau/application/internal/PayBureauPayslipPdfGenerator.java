@@ -11,6 +11,8 @@ import za.co.handyflow.platform.payrollbureau.domain.model.PayClient;
 import za.co.handyflow.platform.payrollbureau.domain.model.PayEmployee;
 import za.co.handyflow.platform.payrollbureau.domain.model.PayRun;
 import za.co.handyflow.platform.payrollbureau.domain.model.Payslip;
+import za.co.handyflow.platform.payrollbureau.domain.rules.DesignRules;
+import za.co.handyflow.platform.payrollbureau.domain.rules.DesignRules.Design;
 
 import java.awt.*;
 import java.io.ByteArrayOutputStream;
@@ -42,95 +44,91 @@ import com.lowagie.text.Image;
 @Component
 public class PayBureauPayslipPdfGenerator {
 
-    private static final Font TITLE_FONT = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16);
-    private static final Font HEADER_FONT = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11);
-    private static final Font LABEL_FONT = FontFactory.getFont(FontFactory.HELVETICA, 10, Color.DARK_GRAY);
-    private static final Font VALUE_FONT = FontFactory.getFont(FontFactory.HELVETICA, 10);
-    private static final Font TOTAL_FONT = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12);
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy");
 
+    /** The look every client has until a design is saved. */
     public byte[] generate(Payslip payslip, PayEmployee employee, PayRun payRun, PayClient client, byte[] logoBytes) {
         return generate(payslip, employee, payRun, client, logoBytes, java.util.List.of());
     }
 
-    /** Component lines (overtime, bonus, reimbursements, loan repayments) are printed under earnings and deductions. */
     public byte[] generate(Payslip payslip, PayEmployee employee, PayRun payRun, PayClient client, byte[] logoBytes,
                            java.util.List<za.co.handyflow.platform.payrollbureau.domain.model.PayslipLine> lines) {
-        Document doc = new Document(PageSize.A4, 40, 40, 50, 50);
+        return generate(payslip, employee, payRun, client, logoBytes, lines, DesignRules.defaults(), java.util.List.of());
+    }
+
+    /**
+     * Component lines (overtime, bonus, reimbursements, loan repayments) are printed under earnings and deductions.
+     * The design changes the look and the optional sections only; earnings, deductions and net pay always print.
+     *
+     * @param leaveLines one text line per kind of leave, such as "Annual leave: 5.5 days"; printed only when the design asks for leave balances
+     */
+    public byte[] generate(Payslip payslip, PayEmployee employee, PayRun payRun, PayClient client, byte[] logoBytes,
+                           java.util.List<za.co.handyflow.platform.payrollbureau.domain.model.PayslipLine> lines,
+                           Design design, java.util.List<String> leaveLines) {
+        Styles st = new Styles(design);
+        Document doc = new Document(st.page(), 40, 40, 50, 50);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try {
             PdfWriter.getInstance(doc, out);
             doc.open();
 
-            // Logo — genuinely optional. A bad/corrupt image degrades to
-            // the text-only header below rather than throwing and
-            // blocking the whole payslip from generating.
-            if (logoBytes != null && logoBytes.length > 0) {
-                try {
-                    Image logo = Image.getInstance(logoBytes);
-                    logo.scaleToFit(140, 60);
-                    logo.setAlignment(Element.ALIGN_LEFT);
-                    doc.add(logo);
-                } catch (Exception e) {
-                    // Not a valid/supported image format — fall through
-                    // to the text-only title below, same as if no logo
-                    // had ever been attached.
-                }
-            }
+            // Logo is genuinely optional. A bad or unsupported image degrades to the text-only header rather than blocking the payslip.
+            addLogo(doc, logoBytes);
 
-            doc.add(new Paragraph(client.getTradingName(), TITLE_FONT));
+            doc.add(new Paragraph(client.getTradingName(), st.title));
             if (client.getAddress() != null && !client.getAddress().isBlank()) {
-                doc.add(new Paragraph(client.getAddress(), LABEL_FONT));
+                doc.add(new Paragraph(client.getAddress(), st.label));
             }
-            doc.add(new Paragraph("PAYSLIP", HEADER_FONT));
+            doc.add(new Paragraph("PAYSLIP", st.header));
             doc.add(new Paragraph(" "));
 
-            // Reference details
             PdfPTable refTable = new PdfPTable(2);
             refTable.setWidthPercentage(100);
-            addRow(refTable, "Employee", employee.getFirstName() + " " + employee.getLastName());
-            addRow(refTable, "Employee Number", employee.getEmployeeNumber());
-            addRow(refTable, "Pay Period", payRun.getPeriodStart().format(DATE_FMT) + " – " + payRun.getPeriodEnd().format(DATE_FMT));
-            addRow(refTable, "Pay Date", payRun.getPayDate().format(DATE_FMT));
-            addRow(refTable, "Tax Year", String.valueOf(payslip.getTaxYear()));
+            addRow(refTable, st, "Employee", employee.getFirstName() + " " + employee.getLastName());
+            addRow(refTable, st, "Employee Number", employee.getEmployeeNumber());
+            addRow(refTable, st, "Pay Period", payRun.getPeriodStart().format(DATE_FMT) + " – " + payRun.getPeriodEnd().format(DATE_FMT));
+            addRow(refTable, st, "Pay Date", payRun.getPayDate().format(DATE_FMT));
+            addRow(refTable, st, "Tax Year", String.valueOf(payslip.getTaxYear()));
+            if (design.bankDetails()) {
+                String masked = DesignRules.maskAccount(employee.getBankAccountNumber());
+                if (masked != null) addRow(refTable, st, "Paid into", (employee.getBankName() != null ? employee.getBankName() + " " : "") + masked);
+            }
             doc.add(refTable);
             doc.add(new Paragraph(" "));
 
-            // Earnings
-            doc.add(new Paragraph("Earnings", HEADER_FONT));
+            doc.add(new Paragraph("Earnings", st.header));
             PdfPTable earnings = new PdfPTable(2);
             earnings.setWidthPercentage(100);
-            addAmountRow(earnings, "Gross Salary", payslip.getGrossSalary());
-            addAmountRow(earnings, "Travel Allowance", payslip.getTravelAllowance());
+            addAmountRow(earnings, st, "Gross Salary", payslip.getGrossSalary());
+            addAmountRow(earnings, st, "Travel Allowance", payslip.getTravelAllowance());
             for (var l : lines) {
-                if (!"DEDUCTION".equals(l.getRole())) addAmountRow(earnings, l.getName(), l.getAmount());
+                if (!"DEDUCTION".equals(l.getRole())) addAmountRow(earnings, st, l.getName(), l.getAmount());
             }
-            addAmountRow(earnings, "Total Earnings", payslip.getTotalEarnings());
+            addAmountRow(earnings, st, "Total Earnings", payslip.getTotalEarnings());
             doc.add(earnings);
             doc.add(new Paragraph(" "));
 
-            // Deductions
-            doc.add(new Paragraph("Deductions", HEADER_FONT));
+            doc.add(new Paragraph("Deductions", st.header));
             PdfPTable deductions = new PdfPTable(2);
             deductions.setWidthPercentage(100);
-            addAmountRow(deductions, "PAYE", payslip.getPayeAmount());
-            addAmountRow(deductions, "UIF (Employee)", payslip.getUifEmployee());
-            addAmountRow(deductions, "Medical Aid", payslip.getMedicalAid());
-            addAmountRow(deductions, "Pension", payslip.getPension());
+            addAmountRow(deductions, st, "PAYE", payslip.getPayeAmount());
+            addAmountRow(deductions, st, "UIF (Employee)", payslip.getUifEmployee());
+            addAmountRow(deductions, st, "Medical Aid", payslip.getMedicalAid());
+            addAmountRow(deductions, st, "Pension", payslip.getPension());
             for (var l : lines) {
-                if ("DEDUCTION".equals(l.getRole())) addAmountRow(deductions, l.getName(), l.getAmount());
+                if ("DEDUCTION".equals(l.getRole())) addAmountRow(deductions, st, l.getName(), l.getAmount());
             }
-            addAmountRow(deductions, "Total Deductions", payslip.getTotalDeductions());
+            addAmountRow(deductions, st, "Total Deductions", payslip.getTotalDeductions());
             doc.add(deductions);
             doc.add(new Paragraph(" "));
 
-            // Net pay — the one figure that matters most, largest and bold
+            // Net pay is the one figure that matters most: largest and bold
             PdfPTable netTable = new PdfPTable(2);
             netTable.setWidthPercentage(100);
-            PdfPCell netLabel = new PdfPCell(new Phrase("NET PAY", TOTAL_FONT));
+            PdfPCell netLabel = new PdfPCell(new Phrase("NET PAY", st.total));
             netLabel.setBorder(Rectangle.TOP);
             netLabel.setPaddingTop(8);
-            PdfPCell netValue = new PdfPCell(new Phrase(formatCurrency(payslip.getNetPay()), TOTAL_FONT));
+            PdfPCell netValue = new PdfPCell(new Phrase(formatCurrency(payslip.getNetPay()), st.total));
             netValue.setBorder(Rectangle.TOP);
             netValue.setPaddingTop(8);
             netValue.setHorizontalAlignment(Element.ALIGN_RIGHT);
@@ -139,20 +137,36 @@ public class PayBureauPayslipPdfGenerator {
             doc.add(netTable);
             doc.add(new Paragraph(" "));
 
-            // Employer contributions — informational, not part of the employee's own deductions
-            doc.add(new Paragraph("Employer Contributions (informational — not deducted from your pay)", LABEL_FONT));
-            PdfPTable employerTable = new PdfPTable(2);
-            employerTable.setWidthPercentage(100);
-            addAmountRow(employerTable, "UIF (Employer)", payslip.getUifEmployer());
-            addAmountRow(employerTable, "SDL", payslip.getSdlAmount());
-            doc.add(employerTable);
+            if (design.employerContributions()) {
+                doc.add(new Paragraph("Employer Contributions (informational — not deducted from your pay)", st.label));
+                PdfPTable employerTable = new PdfPTable(2);
+                employerTable.setWidthPercentage(100);
+                addAmountRow(employerTable, st, "UIF (Employer)", payslip.getUifEmployer());
+                addAmountRow(employerTable, st, "SDL", payslip.getSdlAmount());
+                doc.add(employerTable);
+                doc.add(new Paragraph(" "));
+            }
 
-            doc.add(new Paragraph(" "));
+            if (design.leaveBalances() && !leaveLines.isEmpty()) {
+                doc.add(new Paragraph("Leave balances", st.header));
+                PdfPTable leave = new PdfPTable(1);
+                leave.setWidthPercentage(100);
+                for (String line : leaveLines) {
+                    PdfPCell c = new PdfPCell(new Phrase(line, st.value));
+                    c.setBorder(Rectangle.NO_BORDER);
+                    leave.addCell(c);
+                }
+                doc.add(leave);
+                doc.add(new Paragraph(" "));
+            }
+
             doc.add(new Paragraph(
-                    "Payroll processed by " + client.getTradingName() + "'s payroll bureau via HandyFlow. "
-                            + "PAYE Ref: " + (client.getPayeReference() != null ? client.getPayeReference() : "—")
-                            + " · UIF Ref: " + (client.getUifReference() != null ? client.getUifReference() : "—"),
-                    LABEL_FONT));
+                    "Payroll processed by " + client.getTradingName() + "'s payroll bureau via HandyFlow."
+                            + (design.taxReferences()
+                            ? " PAYE Ref: " + (client.getPayeReference() != null ? client.getPayeReference() : "—")
+                            + " · UIF Ref: " + (client.getUifReference() != null ? client.getUifReference() : "—") : ""),
+                    st.label));
+            if (design.footer() != null) doc.add(new Paragraph(design.footer(), st.label));
 
             doc.close();
             return out.toByteArray();
@@ -161,21 +175,52 @@ public class PayBureauPayslipPdfGenerator {
         }
     }
 
-    private void addRow(PdfPTable table, String label, String value) {
-        PdfPCell labelCell = new PdfPCell(new Phrase(label, LABEL_FONT));
+    static void addLogo(Document doc, byte[] logoBytes) {
+        if (logoBytes == null || logoBytes.length == 0) return;
+        try {
+            Image logo = Image.getInstance(logoBytes);
+            logo.scaleToFit(140, 60);
+            logo.setAlignment(Element.ALIGN_LEFT);
+            doc.add(logo);
+        } catch (Exception e) {
+            // Not a valid or supported image: carry on as if no logo had been attached.
+        }
+    }
+
+    /** Fonts and page size for one design. The accent colours the title and section headings. */
+    static final class Styles {
+        final Font title, header, label, value, total;
+        private final Design design;
+
+        Styles(Design design) {
+            this.design = design;
+            float base = DesignRules.baseSize(design.fontSize());
+            Color accent = Color.decode(design.accent());
+            title = FontFactory.getFont(FontFactory.HELVETICA_BOLD, base + 6, accent);
+            header = FontFactory.getFont(FontFactory.HELVETICA_BOLD, base + 1, accent);
+            label = FontFactory.getFont(FontFactory.HELVETICA, base, Color.DARK_GRAY);
+            value = FontFactory.getFont(FontFactory.HELVETICA, base);
+            total = FontFactory.getFont(FontFactory.HELVETICA_BOLD, base + 2);
+        }
+
+        com.lowagie.text.Rectangle page() { return DesignRules.A5.equals(design.paper()) ? PageSize.A5 : PageSize.A4; }
+    }
+
+    private void addRow(PdfPTable table, Styles st, String label, String value) {
+        PdfPCell labelCell = new PdfPCell(new Phrase(label, st.label));
         labelCell.setBorder(Rectangle.NO_BORDER);
-        PdfPCell valueCell = new PdfPCell(new Phrase(value != null ? value : "—", VALUE_FONT));
+        PdfPCell valueCell = new PdfPCell(new Phrase(value != null ? value : "—", st.value));
         valueCell.setBorder(Rectangle.NO_BORDER);
         valueCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
         table.addCell(labelCell);
         table.addCell(valueCell);
     }
 
-    private void addAmountRow(PdfPTable table, String label, BigDecimal amount) {
-        addRow(table, label, formatCurrency(amount));
+    private void addAmountRow(PdfPTable table, Styles st, String label, BigDecimal amount) {
+        addRow(table, st, label, formatCurrency(amount));
     }
 
-    private String formatCurrency(BigDecimal amount) {
+    static String formatCurrency(BigDecimal amount) {
         if (amount == null) amount = BigDecimal.ZERO;
         return "R " + amount.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
     }
