@@ -24,6 +24,14 @@ public class AccVatPeriod {
     @Column(name = "output_vat")   BigDecimal outputVat  = BigDecimal.ZERO;
     @Column(name = "input_vat")    BigDecimal inputVat   = BigDecimal.ZERO;
     @Column(name = "submitted_at") Instant submittedAt;
+    // Set when a VAT201 is attached; cleared when the entries change or the period is reopened (it must be attached again).
+    @Column(name = "vat201_attached_at") Instant vat201AttachedAt;
+    // Set when the period is closed under the rules that require an attached VAT201 (a period is locked only then).
+    @Column(name = "closed_at")    Instant closedAt;
+    @Column(name = "closed_by")    UUID closedBy;
+    @Column(name = "reopened_at")  Instant reopenedAt;
+    @Column(name = "reopened_by")  UUID reopenedBy;
+    @Column(name = "reopen_reason") String reopenReason;
     @Column(name = "created_at")   Instant createdAt;
     @Column(name = "updated_at")   Instant updatedAt;
 
@@ -73,6 +81,29 @@ public class AccVatPeriod {
     }
 
     public void close()  { this.status = "CLOSED"; this.updatedAt = Instant.now(); }
+
+    /** Closes the period and records who did it: from now the ledger takes nothing dated inside it. */
+    public void close(UUID by) {
+        this.status    = "CLOSED";
+        this.closedAt  = Instant.now();
+        this.closedBy  = by;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Opens a closed period again, with the reason. The VAT201 must be attached afresh before it can be closed. */
+    public void reopen(UUID by, String reason) {
+        this.status           = "OPEN";
+        this.closedAt         = null;
+        this.closedBy         = null;
+        this.vat201AttachedAt = null;
+        this.reopenedAt       = Instant.now();
+        this.reopenedBy       = by;
+        this.reopenReason     = reason;
+        this.updatedAt        = Instant.now();
+    }
+
+    public void markAttached()     { this.vat201AttachedAt = Instant.now(); this.updatedAt = Instant.now(); }
+    public void clearAttachment()  { this.vat201AttachedAt = null; this.updatedAt = Instant.now(); }
     public void submit() {
         this.status      = "SUBMITTED";
         this.submittedAt = Instant.now();

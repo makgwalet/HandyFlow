@@ -20,15 +20,23 @@ export const useInvoices = () => useQuery<Loaded<Invoice>>({ queryKey: ["invoice
 export const useSchedules = () => useQuery<Loaded<RecurringSchedule>>({ queryKey: ["recurring-schedules"], queryFn: () => loadPage<RecurringSchedule>("/api/v1/invoicing/recurring-schedules") })
 export const useAllCreditNotes = () => useQuery<Loaded<CreditNote>>({ queryKey: ["credit-notes-all"], queryFn: () => loadPage<CreditNote>("/api/v1/invoicing/credit-notes") })
 
+const MAX_NAME_PAGES = 20
+
 /** id -> name for the customers of this tenant, so lists show names, never ids. */
 export function useCustomerNames() {
   const q = useQuery<Record<string, string>>({
     queryKey: ["customers-map"],
     staleTime: 60_000,
     queryFn: async () => {
-      const p = unwrap(await apiClient.get("/api/v1/crm/customers?size=500"))
-      const rows: { id: string; name: string }[] = p?.content ?? (Array.isArray(p) ? p : [])
-      return Object.fromEntries(rows.map(c => [c.id, c.name]))
+      // Every page, not just the first 500: a company with more customers must still see names, not ids.
+      const names: Record<string, string> = {}
+      for (let page = 0; page < MAX_NAME_PAGES; page++) {
+        const p = unwrap(await apiClient.get(`/api/v1/crm/customers?size=500&page=${page}`))
+        const rows: { id: string; name: string }[] = p?.content ?? (Array.isArray(p) ? p : [])
+        for (const c of rows) names[c.id] = c.name
+        if (rows.length < 500 || !p?.totalPages || page + 1 >= p.totalPages) break
+      }
+      return names
     },
   })
   return q.data ?? {}
@@ -55,4 +63,9 @@ export function apiMessage(e: any, fallback: string): string {
     if (first) return `${first[0]}: ${first[1]}`
   }
   return d?.message ?? fallback
+}
+
+export const refreshWriteOffs = (qc: import("@tanstack/react-query").QueryClient, invoiceId?: string) => {
+  qc.invalidateQueries({ queryKey: ["write-offs"] }); qc.invalidateQueries({ queryKey: ["invoices"] }); qc.invalidateQueries({ queryKey: ["customer-account"] })
+  if (invoiceId) { qc.invalidateQueries({ queryKey: ["invoice", invoiceId] }); qc.invalidateQueries({ queryKey: ["write-offs", invoiceId] }) }
 }

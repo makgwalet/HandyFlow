@@ -7,11 +7,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { type FormLine, type ScheduleForm, emptyForm, emptyLine, formProblem, FREQ_LABEL, KIND_LABEL, lineTotals, nextText, STATUS_LABEL, toRequest } from "./recurring.logic"
+import { todayLocal } from "./pdfDownload"
 
 interface Account { id: string; accountCode: string; accountName: string }
 const unwrap = (r: any) => r.data?.data ?? r.data
 const errorOf = (e: any) => e?.response?.data?.message ?? "Something went wrong. Please try again."
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayLocal()
 const card: React.CSSProperties = { background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 16, marginBottom: 12 }
 const btn: React.CSSProperties = { padding: "7px 13px", borderRadius: 8, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", fontWeight: 600, fontSize: 12, cursor: "pointer" }
 const input: React.CSSProperties = { width: "100%", padding: "7px 9px", border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 12, boxSizing: "border-box", background: "var(--hf-surface)", color: "var(--hf-text)" }

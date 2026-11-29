@@ -136,4 +136,10 @@ public final class ApPaymentRules {
         return "These bills now owe less than the batch will pay: " + String.join(", ", changed)
                 + ". Cancel the batch and make it again";
     }
+
+    /** The latest day that could be "today" for any company right now (UTC+14). A cross-company query fetches from the edges, then judges each row on its own company's day. */
+    public static java.time.LocalDate widestToday(java.time.Instant now) { return now.atZone(java.time.ZoneOffset.ofHours(14)).toLocalDate(); }
+
+    /** The earliest day that could be "today" for any company right now (UTC-12). */
+    public static java.time.LocalDate earliestToday(java.time.Instant now) { return now.atZone(java.time.ZoneOffset.ofHours(-12)).toLocalDate(); }
 }

@@ -31,6 +31,19 @@ import java.util.UUID;
 @RequiredArgsConstructor
 class InvoicingScheduler {
 
+    /** The company's calendar; field-injected so the constructor stays as it was (absent only in a hand-built service). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    // VAT is due at the rate in force on the issue day, so stored schedule lines are re-rated when the invoice is issued.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private VatRerate vatRerate;
+
+    /** The company's business day today, never the server's. */
+    private LocalDate today(TenantId tenantId) {
+        return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId);
+    }
+
     private static final int[] OVERDUE_ESCALATION_THRESHOLDS = {1, 3, 7, 14, 30};
 
     private final QuoteRepository              quoteRepository;
@@ -59,10 +72,24 @@ class InvoicingScheduler {
     private int maxDelayDays;
 
     private static final java.time.ZoneId SA = java.time.ZoneId.of("Africa/Johannesburg");
+    private static final java.time.Duration LEASE_MAX_HOLD = java.time.Duration.ofMinutes(30);
+
+    // With several application instances each nightly sweep must run on exactly one (a second recurring-invoice sweep
+    // would issue the same invoices twice). Field-injected so hand-built schedulers in tests still construct.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
+    private void exclusively(String lockName, Runnable task) {
+        if (lease == null) task.run();
+        else lease.runExclusively(lockName, LEASE_MAX_HOLD, task);
+    }
 
     @Scheduled(cron = "0 30 2 * * *")
-    @Transactional
     void expireOverdueQuotes() {
+        exclusively("inv-expire-quotes", () -> tx.executeWithoutResult(st -> expireOverdueQuotesNow()));
+    }
+
+    private void expireOverdueQuotesNow() {
         var expired = quoteRepository.findExpiredQuotes(Instant.now());
         expired.forEach(quote -> {
             quote.expire();
@@ -76,6 +103,10 @@ class InvoicingScheduler {
 
     @Scheduled(cron = "0 35 2 * * *")
     void sendQuoteExpiryReminders() {
+        exclusively("inv-quote-expiry-reminders", this::sendQuoteExpiryRemindersNow);
+    }
+
+    private void sendQuoteExpiryRemindersNow() {
         Instant now = Instant.now();
         Instant warningThreshold = now.plus(3, ChronoUnit.DAYS);
         List<Quote> needingReminder = quoteRepository.findQuotesNeedingExpiryReminder(warningThreshold, now);
@@ -85,13 +116,18 @@ class InvoicingScheduler {
 
     @Scheduled(cron = "0 40 2 * * *")
     void detectOverdueInvoices() {
-        LocalDate today = LocalDate.now();
-        var overdue = invoiceRepository.findOverdueInvoices(today);
+        exclusively("inv-detect-overdue", this::detectOverdueInvoicesNow);
+    }
+
+    private void detectOverdueInvoicesNow() {
+        // Fetch with the widest possible day, then judge each invoice on its own company's business day.
+        var overdue = invoiceRepository.findOverdueInvoices(RecurringQueueRules.latestPossibleToday(Instant.now())).stream()
+                .filter(i -> i.getDueDate().isBefore(today(i.getTenantId()))).toList();
         log.info("Overdue invoice detection: {} invoice(s) currently overdue", overdue.size());
 
         for (var invoice : overdue) {
             try {
-                markOverdueAndMaybeEscalate(invoice, today);
+                markOverdueAndMaybeEscalate(invoice, today(invoice.getTenantId()));
             } catch (Exception e) {
                 log.error("Failed to process overdue invoice={}: {}", invoice.getId(), e.getMessage(), e);
             }
@@ -168,6 +204,10 @@ class InvoicingScheduler {
 
     @Scheduled(cron = "0 45 2 * * *")
     void fireRecurringSchedules() {
+        exclusively("inv-recurring-schedules", this::fireRecurringSchedulesNow);
+    }
+
+    private void fireRecurringSchedulesNow() {
         var due = scheduleRepository.findDueSchedules(Instant.now());
         log.info("Recurring scheduler: {} schedule(s) due", due.size());
 
@@ -257,12 +297,15 @@ class InvoicingScheduler {
 
     /** Tells the administrators, once, about an occurrence that has waited longer than the configured limit. */
     private void escalateOverdue() {
-        for (var e : delayQueue.needingEscalation(LocalDate.now(SA), maxDelayDays)) {
+        for (var e : delayQueue.needingEscalation(RecurringQueueRules.latestPossibleToday(Instant.now()), maxDelayDays)) {
+            TenantId owner = TenantId.of(e.tenantId());
+            LocalDate companyToday = today(owner);
+            if (!RecurringQueueRules.overdue(e.scheduledFor(), companyToday, maxDelayDays)) continue;
             try {
-                staffNotifier.notify(TenantId.of(e.tenantId()), NotificationType.RECURRING_INVOICE_DELAY_ESCALATED,
+                staffNotifier.notify(owner, NotificationType.RECURRING_INVOICE_DELAY_ESCALATED,
                         "Recurring invoice still waiting: " + e.scheduleTitle(),
                         "The invoice for \"" + e.scheduleTitle() + "\" due on " + e.scheduledFor() + " (service period " + e.periodStart() + " to "
-                                + e.periodEnd() + ") has been waiting " + RecurringQueueRules.daysDelayed(e.scheduledFor(), LocalDate.now(SA))
+                                + e.periodEnd() + ") has been waiting " + RecurringQueueRules.daysDelayed(e.scheduledFor(), companyToday)
                                 + " days, more than the " + maxDelayDays + "-day limit. It cannot be issued until your plan has room: upgrade your plan or wait for the new month.",
                         "/recurring", e.scheduleId().toString());
                 delayQueue.escalated(e.id());
@@ -293,19 +336,21 @@ class InvoicingScheduler {
                 schedule.getWalkinClientPhone()
         );
 
+        LocalDate issueDay = today(tenantId);
         schedule.getLineItems().forEach(sli -> {
             var ili = InvoiceLineItem.create(
                     invoice, tenantId,
                     sli.getCatalogueItemId(), sli.getDescription(),
                     sli.getUnit(), sli.getQuantity(), sli.getUnitPrice(),
-                    sli.getVatRate(), sli.getSortOrder()
+                    vatRerate == null ? sli.getVatRate() : vatRerate.rate(tenantId, sli.getVatRate(), schedule.getCreatedAt(), issueDay),
+                    sli.getSortOrder()
             );
             invoice.addLineItem(ili);
         });
 
         invoice.recalculateTotals();
         invoiceRepository.save(invoice);
-        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, LocalDate.now());
+        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, today(tenantId));
         invoice.markIssued(dueDate);
         // INV-01: this path used to issue the invoice without telling the ledger. The posting is once per invoice, so
         // it is safe if anything else also announces it.
@@ -365,6 +410,17 @@ class InvoicingScheduler {
             }
         } catch (Exception e) {
             log.warn("Recurring invoice email not sent for invoice={}: {}", invoice.getId(), e.getMessage());
+        }
+
+        // A period that started under a different VAT rate is flagged for a person to check (VAT Act s67A); nothing is split automatically.
+        if (vatRerate != null) {
+            LocalDate periodStart = delayed != null ? delayed.periodStart()
+                    : schedule.getLastRunAt() == null ? null : schedule.getLastRunAt().atZone(za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId)).toLocalDate();
+            String review = vatRerate.reviewNote(tenantId, invoiceNumber, periodStart, issueDay);
+            if (review != null) {
+                log.warn("VAT-RATE-SPAN tenant={} invoice={}", tenantId, invoiceNumber);
+                staffNotifier.notify(tenantId, NotificationType.INVOICE_ISSUED, "Check the VAT on " + invoiceNumber, review, "/invoices", invoice.getId().toString());
+            }
         }
 
         staffNotifier.notify(tenantId, NotificationType.INVOICE_ISSUED,

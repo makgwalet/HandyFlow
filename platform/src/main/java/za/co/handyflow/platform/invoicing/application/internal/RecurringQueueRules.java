@@ -35,4 +35,12 @@ public final class RecurringQueueRules {
     public static String delayedTitle(String title, LocalDate periodStart, LocalDate periodEnd) {
         return title + " (service period " + periodStart + " to " + periodEnd + ")";
     }
+
+    /**
+     * The latest calendar day that could be "today" for any company right now (the day in UTC+14). A cross-company query
+     * fetches with this bound, then each row is checked against its own company's day, so nobody is swept early or late.
+     */
+    public static LocalDate latestPossibleToday(java.time.Instant now) {
+        return now.atZone(java.time.ZoneOffset.ofHours(14)).toLocalDate();
+    }
 }

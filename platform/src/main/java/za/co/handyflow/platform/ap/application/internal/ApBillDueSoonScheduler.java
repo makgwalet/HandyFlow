@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.ap.domain.ApPaymentRules;
 import za.co.handyflow.platform.ap.domain.model.ApBill;
 import za.co.handyflow.platform.ap.domain.repository.ApBillRepository;
 import za.co.handyflow.platform.notifications.application.NotificationRequest;
@@ -46,6 +47,12 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ApBillDueSoonScheduler {
 
+    // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    private LocalDate today(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId); }
+
     private final ApBillRepository      billRepo;
     private final NotificationService   notificationService;
     private final TenantAdminRecipients tenantAdminRecipients;
@@ -56,9 +63,14 @@ public class ApBillDueSoonScheduler {
     @Scheduled(cron = "0 0 7 * * *") // once daily, 07:00
     @Transactional
     public void sendDueSoonReminders() {
-        LocalDate today = LocalDate.now();
-        LocalDate windowEnd = today.plusDays(daysBefore);
-        List<ApBill> due = billRepo.findDueSoonAcrossTenants(today, windowEnd);
+        // Fetch across every company's possible "today", then keep each bill that is in its own company's window.
+        java.time.Instant now = java.time.Instant.now();
+        List<ApBill> due = billRepo.findDueSoonAcrossTenants(
+                        ApPaymentRules.earliestToday(now), ApPaymentRules.widestToday(now).plusDays(daysBefore)).stream()
+                .filter(b -> {
+                    LocalDate today = today(b.getTenantId());
+                    return !b.getDueDate().isBefore(today) && !b.getDueDate().isAfter(today.plusDays(daysBefore));
+                }).toList();
 
         for (ApBill bill : due) {
             try {

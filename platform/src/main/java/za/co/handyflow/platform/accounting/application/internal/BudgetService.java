@@ -18,9 +18,11 @@ import java.util.*;
 public class BudgetService {
 
     private final JdbcTemplate jdbc;
+    private final AccountingClock acctClock;
 
-    public BudgetService(JdbcTemplate jdbc) {
+    public BudgetService(JdbcTemplate jdbc, AccountingClock acctClock) {
         this.jdbc = jdbc;
+        this.acctClock = acctClock;
     }
 
     private static HandyFlowException bad(String m) { return new HandyFlowException(m, HttpStatus.BAD_REQUEST, "BUDGET_REFUSED"); }
@@ -193,7 +195,7 @@ public class BudgetService {
     public VarianceReport vsActual(TenantId tenantId, UUID id, LocalDate asOf) {
         BudgetSummary s = one(tenantId, id);
         if ("DRAFT".equals(s.status())) throw bad("Activate the budget before comparing it with actuals.");
-        LocalDate today = asOf == null ? LocalDate.now() : asOf;
+        LocalDate today = asOf == null ? acctClock.today(tenantId) : asOf;
         int counted = 0;
         for (LocalDate m : BudgetRules.months(s.startDate())) if (!m.isAfter(today)) counted++;
         if (counted == 0) throw bad("This budget has not started yet.");

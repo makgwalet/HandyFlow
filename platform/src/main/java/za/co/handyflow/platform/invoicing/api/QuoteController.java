@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.invoicing.application.internal.QuoteComposeService;
 import za.co.handyflow.platform.invoicing.application.internal.QuoteService;
 import za.co.handyflow.platform.invoicing.application.internal.QuotePdfService;
 import org.springframework.http.HttpHeaders;
@@ -33,6 +34,7 @@ import java.util.UUID;
 public class QuoteController {
 
     private final QuoteService quoteService;
+    private final QuoteComposeService quoteComposeService;
     private final QuotePdfService quotePdfService;
     private final FeatureGuard featureGuard;
 
@@ -68,9 +70,21 @@ public class QuoteController {
     ) {
         featureGuard.requireModule("invoicing");
         var tenantId = TenantContext.getTenantIdAsObject();
-        var quote = quoteService.createQuote(tenantId, request);
+        var quote = quoteComposeService.create(tenantId, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Quote created", quote));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('INVOICE_CREATE')")
+    @Operation(summary = "Replace a draft quote's details and line items in one save")
+    public ResponseEntity<ApiResponse<QuoteResponse>> updateDraft(
+            @PathVariable UUID id,
+            @Valid @RequestBody CreateQuoteRequest request
+    ) {
+        featureGuard.requireModule("invoicing");
+        var tenantId = TenantContext.getTenantIdAsObject();
+        return ResponseEntity.ok(ApiResponse.success("Quote updated", quoteComposeService.update(tenantId, id, request)));
     }
 
     @PostMapping("/{id}/line-items")

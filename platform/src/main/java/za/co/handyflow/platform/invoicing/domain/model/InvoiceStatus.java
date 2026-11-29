@@ -7,5 +7,6 @@ public enum InvoiceStatus {
     PAID,
     OVERPAID,
     OVERDUE,
-    CANCELLED
+    CANCELLED,
+    WRITTEN_OFF
 }

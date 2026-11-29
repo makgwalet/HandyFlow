@@ -10,6 +10,7 @@ import { AlertCircle, CheckCircle } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { ageText, describeRule, ruleFormProblem, STALE_DAYS } from "./bankRecon.logic"
+import { todayLocal } from "./pdfDownload"
 
 interface BankAccount { id: string; bankName: string; accountName: string; active: boolean }
 interface Account { id: string; accountCode: string; accountName: string }
@@ -29,7 +30,7 @@ interface Suggestion { transactionId: string; date: string; description: string;
 
 const fmtR = (n: number) => `${n < 0 ? "-" : ""}R ${Math.abs(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const fmtDay = (d: string | null) => d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-ZA") : "—"
-const today = () => new Date().toISOString().split("T")[0]
+const today = () => todayLocal()
 const errorOf = (e: any, fallback: string) => e?.response?.data?.message ?? fallback
 const unwrap = (r: any) => r.data?.data ?? r.data
 

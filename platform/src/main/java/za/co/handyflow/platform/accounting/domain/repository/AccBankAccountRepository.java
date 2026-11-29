@@ -14,6 +14,9 @@ public interface AccBankAccountRepository extends JpaRepository<AccBankAccount, 
     @Query("SELECT b FROM AccBankAccount b WHERE b.tenantId = :#{#tenantId.value} AND b.active = true AND b.deletedAt IS NULL ORDER BY b.bankName")
     List<AccBankAccount> findAllActive(TenantId tenantId);
 
+    @Query("SELECT b FROM AccBankAccount b WHERE b.tenantId = :#{#tenantId.value} AND b.deletedAt IS NULL ORDER BY b.active DESC, b.bankName")
+    List<AccBankAccount> findAllIncludingClosed(TenantId tenantId);
+
     @Query("SELECT b FROM AccBankAccount b WHERE b.tenantId = :#{#tenantId.value} AND b.id = :id AND b.deletedAt IS NULL")
     Optional<AccBankAccount> findActiveById(TenantId tenantId, UUID id);
 

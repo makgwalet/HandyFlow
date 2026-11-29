@@ -2,6 +2,7 @@ package za.co.handyflow.platform.accounting.application.internal;
 
 import java.time.Instant;
 import za.co.handyflow.platform.shared.BusinessCalendar;
+import za.co.handyflow.platform.accounting.domain.rules.BankAccountRules;
 import za.co.handyflow.platform.accounting.domain.rules.PostingDateRules;
 import org.springframework.beans.factory.annotation.Autowired;
 import lombok.extern.slf4j.Slf4j;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.accounting.application.PostingKeys;
 import za.co.handyflow.platform.accounting.dto.CreateJournalEntryRequest;
 import za.co.handyflow.platform.accounting.domain.repository.AccAccountRepository;
+import za.co.handyflow.platform.accounting.domain.rules.CreditMirrorRules;
 import za.co.handyflow.platform.accounting.domain.repository.AccBankAccountRepository;
 import za.co.handyflow.platform.invoicing.CreditNoteIssuedEvent;
 import za.co.handyflow.platform.invoicing.InvoiceIssuedEvent;
@@ -22,6 +24,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -66,6 +69,14 @@ class InvoicingAccountingEventHandler {
     // Dates journals in the company's own zone. Optional so the three-argument constructor (and its tests) still work;
     // without it the default business zone is used. Never the server's zone.
     private final BusinessCalendar         calendar;
+
+    /** Splits revenue over the income accounts by kind of sale. Optional so the older constructors (and their tests) still work: without it, all revenue goes to 4000. */
+    @Autowired(required = false)
+    private InvoiceRevenueSplitter revenueSplitter;
+
+    /** Reads the journal an invoice was posted with, so a credit note can mirror it. Optional like the splitter: without it the older split-by-invoice-lines path is used. */
+    @Autowired(required = false)
+    private za.co.handyflow.platform.accounting.domain.repository.AccJournalEntryRepository journalRepo;
 
     @Autowired
     InvoicingAccountingEventHandler(AccAccountRepository accountRepo, AccBankAccountRepository bankAccountRepo,
@@ -115,8 +126,12 @@ class InvoicingAccountingEventHandler {
             List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
             lines.add(new CreateJournalEntryRequest.JournalLineRequest(
                     arAccountId, "Invoice issued — " + event.invoiceNumber(), event.total(), null));
-            lines.add(new CreateJournalEntryRequest.JournalLineRequest(
-                    revenueAccountId, "Revenue — " + event.invoiceNumber(), null, event.subtotal()));
+            // Goods, services and hire go to their own income accounts when the lines explain the subtotal; else 4000.
+            Map<UUID, BigDecimal> revenue = revenueSplitter != null
+                    ? revenueSplitter.forInvoice(event.tenantId(), event.invoiceId(), event.subtotal(), revenueAccountId)
+                    : Map.of(revenueAccountId, event.subtotal());
+            revenue.forEach((accountId, amount) -> lines.add(new CreateJournalEntryRequest.JournalLineRequest(
+                    accountId, "Revenue — " + event.invoiceNumber(), null, amount)));
             if (hasVat) {
                 lines.add(new CreateJournalEntryRequest.JournalLineRequest(
                         vatAccountId, "VAT output — " + event.invoiceNumber(), null, event.vatTotal()));
@@ -124,7 +139,7 @@ class InvoicingAccountingEventHandler {
 
             CreateJournalEntryRequest req = new CreateJournalEntryRequest(
                     documentDate(event.tenantId(), event.occurredOn()), "Invoice issued: " + event.invoiceNumber(),
-                    event.invoiceNumber(), "MANUAL", lines);
+                    event.invoiceNumber(), "INVOICE", lines);
 
             // Finance patch F3/F4: once per invoice, in its own transaction; a failure is queued.
             ledgerPosting.postOnceOrRecord(event.tenantId(), key, req);
@@ -165,9 +180,10 @@ class InvoicingAccountingEventHandler {
             }
 
             var bankAccount = bankAccountRepo.findActiveById(event.tenantId(), event.bankAccountId()).orElse(null);
-            if (bankAccount == null || bankAccount.getAccountId() == null) {
-                ledgerPosting.recordFailure(event.tenantId(), key, summary,
-                        "The bank account that received the payment is missing or not linked to a ledger account");
+            String bankProblem = BankAccountRules.postingTargetProblem(bankAccount != null,
+                    bankAccount != null && bankAccount.isActive(), bankAccount != null && bankAccount.getAccountId() != null, "that received the payment");
+            if (bankProblem != null) {
+                ledgerPosting.recordFailure(event.tenantId(), key, summary, bankProblem);
                 return;
             }
 
@@ -219,9 +235,10 @@ class InvoicingAccountingEventHandler {
                 return;
             }
             var bankAccount = bankAccountRepo.findActiveById(event.tenantId(), event.bankAccountId()).orElse(null);
-            if (bankAccount == null || bankAccount.getAccountId() == null) {
-                ledgerPosting.recordFailure(event.tenantId(), key, summary,
-                        "The bank account that received the payment is missing or not linked to a ledger account");
+            String bankProblem = BankAccountRules.postingTargetProblem(bankAccount != null,
+                    bankAccount != null && bankAccount.isActive(), bankAccount != null && bankAccount.getAccountId() != null, "that received the payment");
+            if (bankProblem != null) {
+                ledgerPosting.recordFailure(event.tenantId(), key, summary, bankProblem);
                 return;
             }
             UUID arAccountId = findAccountByCode(event.tenantId().getValue(), AR_ACCOUNT_CODE);
@@ -254,10 +271,12 @@ class InvoicingAccountingEventHandler {
         try {
             var bankAccount = bankAccountRepo.findActiveById(event.tenantId(), event.bankAccountId()).orElse(null);
             UUID arAccountId = findAccountByCode(event.tenantId().getValue(), AR_ACCOUNT_CODE);
-            if (bankAccount == null || bankAccount.getAccountId() == null || arAccountId == null) {
+            String bankProblem = BankAccountRules.postingTargetProblem(bankAccount != null,
+                    bankAccount != null && bankAccount.isActive(), bankAccount != null && bankAccount.getAccountId() != null, "the refund was paid from");
+            if (arAccountId == null || bankProblem != null) {
                 ledgerPosting.recordFailure(event.tenantId(), key, summary, arAccountId == null
                         ? "The chart of accounts has no Accounts Receivable (" + AR_ACCOUNT_CODE + ") account"
-                        : "The bank account the refund was paid from is missing or not linked to a ledger account");
+                        : bankProblem);
                 return;
             }
             String memo = "Refund " + event.refundNumber() + " of credit " + event.receiptNumber();
@@ -287,6 +306,44 @@ class InvoicingAccountingEventHandler {
         String summary = "Credit note issued: " + event.creditNoteNumber();
         try {
             UUID tenant = event.tenantId().getValue();
+
+            // A credit note reverses what was actually posted when the invoice was issued, whatever the invoice says now
+            // (repairs, re-rating and account changes can make them differ). Nothing is guessed: with no readable original
+            // the credit note waits in Posting problems until the invoice is repaired.
+            if (journalRepo != null && event.invoiceId() != null) {
+                String issueKey = PostingKeys.of("invoicing", "invoice-issued", event.invoiceId());
+                var original = journalRepo.findLiveBySourceKey(event.tenantId(), issueKey).orElse(null);
+                String invoiceLabel = event.invoiceNumber() != null ? event.invoiceNumber() : "this invoice";
+                if (original == null) {
+                    ledgerPosting.recordFailure(event.tenantId(), key, summary,
+                            "Invoice " + invoiceLabel + " has no posting in the ledger to reverse. A credit note mirrors what was posted, so nothing is guessed: "
+                                    + "repair the invoice under Invoice ledger repair, then post this credit note again");
+                    return;
+                }
+                var mirrored = CreditMirrorRules.mirror(
+                        original.getLines().stream().map(l -> new CreditMirrorRules.Posted(l.getAccountId(), l.getDebitAmount(), l.getCreditAmount())).toList(),
+                        findAccountByCode(tenant, VAT_OUTPUT_ACCOUNT_CODE), event.subtotal(), event.vatTotal(), event.total());
+                if (!mirrored.ok()) {
+                    ledgerPosting.recordFailure(event.tenantId(), key, summary,
+                            "Credit note " + event.creditNoteNumber() + " cannot be mirrored on the posting of " + invoiceLabel + ": " + mirrored.problem());
+                    return;
+                }
+                String mref = event.creditNoteNumber() + (event.invoiceNumber() != null ? " (" + event.invoiceNumber() + ")" : "");
+                List<CreateJournalEntryRequest.JournalLineRequest> mlines = new ArrayList<>();
+                for (var o : mirrored.lines()) {
+                    String text = switch (o.kind()) {
+                        case REVENUE -> "Revenue reversed — " + mref;
+                        case VAT -> "VAT output reversed — " + mref;
+                        case RECEIVABLE -> "Credit note — " + mref;
+                    };
+                    mlines.add(new CreateJournalEntryRequest.JournalLineRequest(o.accountId(), text, o.debit(), o.credit()));
+                }
+                ledgerPosting.postOnceOrRecord(event.tenantId(), key, new CreateJournalEntryRequest(
+                        documentDate(event.tenantId(), event.occurredOn()), "Credit note issued: " + mref, event.creditNoteNumber(), "INVOICE", mlines));
+                log.info("[Accounting] Posted credit note journal (mirrored on the invoice posting) for credit note={} tenant={}", event.creditNoteNumber(), event.tenantId());
+                return;
+            }
+
             UUID arAccountId = findAccountByCode(tenant, AR_ACCOUNT_CODE);
             UUID revenueAccountId = findAccountByCode(tenant, REVENUE_ACCOUNT_CODE);
             if (arAccountId == null || revenueAccountId == null) {
@@ -308,8 +365,11 @@ class InvoicingAccountingEventHandler {
 
             String ref = event.creditNoteNumber() + (event.invoiceNumber() != null ? " (" + event.invoiceNumber() + ")" : "");
             List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
-            lines.add(new CreateJournalEntryRequest.JournalLineRequest(
-                    revenueAccountId, "Revenue reversed — " + ref, event.subtotal(), null));
+            Map<UUID, BigDecimal> revenue = revenueSplitter != null
+                    ? revenueSplitter.forCreditNote(event.tenantId(), event.invoiceId(), event.subtotal(), revenueAccountId)
+                    : Map.of(revenueAccountId, event.subtotal());
+            revenue.forEach((accountId, amount) -> lines.add(new CreateJournalEntryRequest.JournalLineRequest(
+                    accountId, "Revenue reversed — " + ref, amount, null)));
             if (hasVat) {
                 lines.add(new CreateJournalEntryRequest.JournalLineRequest(
                         vatAccountId, "VAT output reversed — " + ref, event.vatTotal(), null));

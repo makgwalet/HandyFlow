@@ -9,6 +9,7 @@ import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { labelOf, type CostCentre } from "./costCentre.logic"
 import { ENTRY_TYPES, ruleProblem, ruleSummary, yearStart, type ApplyResult, type TagRule } from "./profitability.logic"
+import { todayLocal } from "./pdfDownload"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const errorOf = (e: any) => e?.response?.data?.message ?? "Something went wrong. Please try again."
@@ -23,7 +24,7 @@ export default function TagRulesTab() {
   const [name, setName] = useState(""), [account, setAccount] = useState(""), [text, setText] = useState(""), [type, setType] = useState(""), [centre, setCentre] = useState(""), [priority, setPriority] = useState("100")
   const [error, setError] = useState<string | null>(null)
   const today = new Date()
-  const [from, setFrom] = useState(yearStart(today)), [to, setTo] = useState(today.toISOString().slice(0, 10))
+  const [from, setFrom] = useState(yearStart(today)), [to, setTo] = useState(todayLocal(today))
   const [result, setResult] = useState<ApplyResult | null>(null)
 
   const { data: rules = [] } = useQuery<TagRule[]>({ queryKey: ["acc-tag-rules"], queryFn: async () => unwrap(await apiClient.get("/api/v1/accounting/tag-rules")) ?? [] })

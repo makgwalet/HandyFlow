@@ -48,4 +48,17 @@ public final class JournalInputRules {
         return "Journal " + entryNumber + " was made by the system for a business event and cannot be discarded. "
                 + "Post it, or fix what stopped it posting.";
     }
+
+    /**
+     * Why a journal cannot be edited, or null. Only a draft a person made can be changed: a system draft is the record of a
+     * business event (fix the cause and post it), and a reversal draft must stay equal and opposite to what it reverses.
+     * Whoever saves the change becomes its maker, so they cannot also post it.
+     */
+    public static String editProblem(String status, String sourceKey, java.util.UUID reversesEntryId, String entryNumber) {
+        if (!"DRAFT".equals(status)) return "Journal " + entryNumber + " is " + (status == null ? "not a draft" : status.toLowerCase()) + ". Only a draft can be edited; reverse a posted journal instead";
+        if (sourceKey != null && !sourceKey.isBlank())
+            return "Journal " + entryNumber + " was made by the system for a business event and cannot be edited. Post it, or fix what stopped it posting.";
+        if (reversesEntryId != null) return "Journal " + entryNumber + " is the reversal of another journal and cannot be edited. Discard it and draft the reversal again.";
+        return null;
+    }
 }

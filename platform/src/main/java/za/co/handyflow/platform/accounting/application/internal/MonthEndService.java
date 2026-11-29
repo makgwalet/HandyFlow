@@ -30,6 +30,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class MonthEndService {
 
+    private final AccountingClock acctClock;
     private final JdbcTemplate jdbc;
     private final PeriodLockService periodLock;
 
@@ -82,7 +83,7 @@ public class MonthEndService {
         }
         items.add(MonthEndRules.lockItem(periodEnd, locked));
 
-        String problem = MonthEndRules.closeProblem(periodEnd, LocalDate.now(), locked, items);
+        String problem = MonthEndRules.closeProblem(periodEnd, acctClock.today(tenantId), locked, items);
         List<MonthEndChecklistResponse.Item> out = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
             MonthEndRules.Item it = items.get(i);

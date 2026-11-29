@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.accounting.api;
 
+import za.co.handyflow.platform.accounting.application.internal.AccountingClock;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -11,7 +12,6 @@ import za.co.handyflow.platform.accounting.dto.RecurringJournalDtos.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,6 +22,7 @@ import java.util.UUID;
 @Tag(name = "Recurring journals")
 public class RecurringJournalController {
 
+    private final AccountingClock acctClock;
     private final RecurringJournalService service;
 
     @GetMapping
@@ -61,6 +62,6 @@ public class RecurringJournalController {
     @PreAuthorize("hasAuthority('ACCOUNTING_MANAGE')")
     @Operation(summary = "Make the draft journals due today, without waiting for the daily job")
     public ResponseEntity<ApiResponse<RunResult>> runNow(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.success("Done", service.runDue(TenantContext.getTenantIdAsObject(), id, LocalDate.now())));
+        return ResponseEntity.ok(ApiResponse.success("Done", service.runDue(TenantContext.getTenantIdAsObject(), id, acctClock.today(TenantContext.getTenantIdAsObject()))));
     }
 }

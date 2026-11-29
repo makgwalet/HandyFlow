@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { KINDS } from "./costCentre.logic"
 import { cell, lossMakers, marginText, money, monthLabel, split, subtypeLabel, yearStart, type Row, type Trend, type View } from "./profitability.logic"
+import { todayLocal } from "./pdfDownload"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const card: React.CSSProperties = { background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 16, marginBottom: 14, overflowX: "auto" }
@@ -18,7 +19,7 @@ const DEFAULT_DIRECT = ["COS", "PAYROLL"]
 export default function ProfitabilityTab() {
   const today = new Date()
   const [from, setFrom] = useState(yearStart(today))
-  const [to, setTo] = useState(today.toISOString().slice(0, 10))
+  const [to, setTo] = useState(todayLocal(today))
   const [kind, setKind] = useState("SITE")
   const [rollUp, setRollUp] = useState(false)
   const [picked, setPicked] = useState<Set<string> | null>(null)

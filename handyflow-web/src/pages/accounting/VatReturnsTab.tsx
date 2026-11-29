@@ -2,9 +2,11 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Plus, X, CheckCircle } from "lucide-react"
 import { apiClient } from "../../api/client"
+import Vat201Panel from "./Vat201Panel"
 
 interface VatPeriod { id: string; periodStart: string; periodEnd: string; status: string
-  outputVat: number; inputVat: number; vatPayable: number }
+  outputVat: number; inputVat: number; vatPayable: number
+  vat201AttachedAt?: string | null; closedAt?: string | null }
 interface Vat201 { from: string; to: string; invoiceCount: number; totalSales: number
   outputVat: number; inputVat: number; netVatPayable: number }
 
@@ -29,6 +31,7 @@ export default function VatReturnsTab() {
   const [vatFrom, setVatFrom] = useState("")
   const [vatTo,   setVatTo]   = useState("")
   const [error, setError] = useState("")
+  const [returnId, setReturnId] = useState<string | null>(null)
 
   const { data: periods = [], isLoading } = useQuery<VatPeriod[]>({
     queryKey: ["vat-periods"],
@@ -53,9 +56,21 @@ export default function VatReturnsTab() {
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to create VAT period"),
   })
 
+  // Closing a VAT period is a one-way step, so it asks first and says out loud when it works or fails (it used to do neither).
+  const [closeTarget, setClosingTarget] = useState<VatPeriod | null>(null)
+  const [closeNotice, setCloseNotice] = useState("")
+  const [closeError, setCloseError] = useState("")
   const close = useMutation({
     mutationFn: (id: string) => apiClient.post(`/api/v1/accounting/vat-periods/${id}/close`),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["vat-periods"] }); setSelectedPeriod(null) },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["vat-periods"] }); setSelectedPeriod(null)
+      setCloseError(""); setCloseNotice(closeTarget ? `The VAT period ${fmtDt(closeTarget.periodStart)} – ${fmtDt(closeTarget.periodEnd)} is closed.` : "The VAT period is closed.")
+      setClosingTarget(null)
+    },
+    onError: (e: unknown) => {
+      setCloseNotice(""); setClosingTarget(null)
+      setCloseError((e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "The VAT period could not be closed.")
+    },
   })
 
   const attach = useMutation({
@@ -82,6 +97,35 @@ export default function VatReturnsTab() {
           <Plus size={14} /> New VAT Period
         </button>
       </div>
+
+      {closeNotice && (
+        <div role="status" style={{ padding: "10px 12px", marginBottom: 16, borderRadius: 8, background: "var(--hf-success-soft)",
+          border: "1px solid var(--hf-success-border-subtle)", fontSize: 13, color: "var(--hf-success-text-strong)" }}>{closeNotice}</div>
+      )}
+      {closeError && (
+        <div role="alert" style={{ padding: "10px 12px", marginBottom: 16, borderRadius: 8, background: "var(--hf-danger-soft)",
+          border: "1px solid var(--hf-danger-border)", fontSize: 13, color: "var(--hf-danger-text)" }}>{closeError}</div>
+      )}
+      {closeTarget && (
+        <div role="alertdialog" aria-label="Confirm closing the VAT period" style={{ padding: "14px 16px", marginBottom: 16, borderRadius: 10,
+          background: "var(--hf-warning-soft)", border: "1px solid var(--hf-warning-border-strong)", fontSize: 13, color: "var(--hf-warning-text-deep)" }}>
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>Close {fmtDt(closeTarget.periodStart)} – {fmtDt(closeTarget.periodEnd)}?</div>
+          <div style={{ marginBottom: 10 }}>
+            Output VAT {fmtR(closeTarget.outputVat)}, input VAT {fmtR(closeTarget.inputVat)}, VAT payable {fmtR(closeTarget.vatPayable)}.
+            Check these against your VAT201 before you close.
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button disabled={close.isPending} onClick={() => close.mutate(closeTarget.id)}
+              style={{ padding: "7px 14px", border: "none", borderRadius: 7, fontSize: 12, fontWeight: 700, cursor: "pointer",
+                background: "var(--hf-warning)", color: "var(--hf-text-on-solid)" }}>
+              {close.isPending ? "Closing..." : "Close period"}
+            </button>
+            <button disabled={close.isPending} onClick={() => setClosingTarget(null)}
+              style={{ padding: "7px 14px", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 12, cursor: "pointer",
+                background: "var(--hf-surface)", color: "var(--hf-text-secondary)" }}>Cancel</button>
+          </div>
+        </div>
+      )}
 
       {/* VAT201 Calculator */}
       <div style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-violet-border)", borderRadius: 12,
@@ -194,14 +238,21 @@ export default function VatReturnsTab() {
                         fontWeight: 700, padding: "3px 10px", borderRadius: 10 }}>{p.status}</span>
                     </td>
                     <td style={{ padding: "12px 16px" }}>
+                      <div style={{ display: "flex", gap: 6 }}>
+                      <button onClick={() => setReturnId(returnId === p.id ? null : p.id)}
+                        style={{ padding: "5px 10px", background: "var(--hf-violet-soft)", color: "var(--hf-violet-text)",
+                          border: "1px solid var(--hf-violet-border)", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
+                        VAT201 return
+                      </button>
                       {p.status === "OPEN" && (
-                        <button onClick={() => close.mutate(p.id)}
+                        <button onClick={() => { setCloseNotice(""); setCloseError(""); setClosingTarget(p) }}
                           style={{ display: "flex", alignItems: "center", gap: 4, padding: "5px 10px",
                             background: "var(--hf-success-soft)", color: "var(--hf-success-text-strong)", border: "1px solid var(--hf-success-border-subtle)",
                             borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
                           <CheckCircle size={11} /> Close Period
                         </button>
                       )}
+                      </div>
                     </td>
                   </tr>
                 )
@@ -210,6 +261,13 @@ export default function VatReturnsTab() {
           </table>
         )}
       </div>
+
+      {returnId && periods.find(p => p.id === returnId) && (
+        <Vat201Panel key={returnId} period={periods.find(p => p.id === returnId)!}
+          onRequestClose={() => { setCloseNotice(""); setCloseError(""); setClosingTarget(periods.find(p => p.id === returnId) ?? null) }}
+          onDismiss={() => setReturnId(null)}
+          onChanged={() => qc.invalidateQueries({ queryKey: ["vat-periods"] })} />
+      )}
 
       {/* Create VAT Period Modal */}
       {showCreate && (

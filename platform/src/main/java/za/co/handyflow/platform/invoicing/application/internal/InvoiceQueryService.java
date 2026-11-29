@@ -7,7 +7,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.invoicing.domain.model.Invoice;
-import za.co.handyflow.platform.invoicing.domain.model.InvoiceLineItem;
 import za.co.handyflow.platform.invoicing.domain.repository.InvoiceRepository;
 import za.co.handyflow.platform.invoicing.dto.InvoiceResponse;
 import za.co.handyflow.platform.invoicing.dto.LineItemResponse;
@@ -82,7 +81,8 @@ public class InvoiceQueryService {
                 inv.getWalkinClientEmail(),
                 inv.getWalkinClientPhone(),
                 inv.getCreditedAmount(),
-                inv.getBalanceDue()
+                inv.getBalanceDue(),
+                inv.getNotes()
         );
     }
 }

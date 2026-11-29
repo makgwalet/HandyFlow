@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.accounting.application.internal;
 
+import za.co.handyflow.platform.shared.SchedulerLease;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,12 +22,17 @@ import java.util.UUID;
 @RequiredArgsConstructor
 class LedgerReconciliationJob {
 
+    private final SchedulerLease lease;
     private final JdbcTemplate jdbc;
 
     record Gap(UUID tenantId, long missing, long queued, BigDecimal total) { }
 
     @Scheduled(cron = "0 30 2 * * *", zone = "Africa/Johannesburg")
     void run() {
+        lease.runExclusively("acc-ledger-reconcile", java.time.Duration.ofMinutes(20), this::check);
+    }
+
+    private void check() {
         List<Gap> gaps = gaps();
         if (gaps.isEmpty()) {
             log.info("LEDGER-RECONCILE every issued invoice has its issuance journal");

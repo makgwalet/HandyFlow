@@ -29,7 +29,6 @@ import za.co.handyflow.platform.shared.TenantId;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.net.URL;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.UUID;
@@ -46,6 +45,12 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 public class CreditNotePdfService {
+
+    // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    private java.time.ZoneId zone(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId); }
 
     private static final DeviceRgb BRAND_DARK = new DeviceRgb(15, 76, 92);
     private static final DeviceRgb BRAND_RED  = new DeviceRgb(180, 60, 50);
@@ -139,9 +144,9 @@ public class CreditNotePdfService {
         DateTimeFormatter dateFmt = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
         // Finance patch F14: a credit note waiting for approval has no issue date yet (this used to throw).
         String issuedDateStr = creditNote.getIssuedAt() != null
-                ? creditNote.getIssuedAt().atZone(ZoneId.systemDefault()).format(dateFmt) : "not yet issued";
+                ? creditNote.getIssuedAt().atZone(zone(tenantId)).format(dateFmt) : "not yet issued";
         String invoiceDateStr = invoice.getIssuedAt() != null
-                ? invoice.getIssuedAt().atZone(ZoneId.systemDefault()).format(dateFmt) : "";
+                ? invoice.getIssuedAt().atZone(zone(tenantId)).format(dateFmt) : "";
 
         Table infoTable = new Table(UnitValue.createPercentArray(new float[]{1, 1})).useAllAvailableWidth()
                 .setMarginBottom(16);

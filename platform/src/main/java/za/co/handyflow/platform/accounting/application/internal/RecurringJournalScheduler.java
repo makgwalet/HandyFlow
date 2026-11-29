@@ -5,7 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.shared.SchedulerLease;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -15,11 +17,17 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class RecurringJournalScheduler {
 
+    private final SchedulerLease lease;
+    private final AccountingClock acctClock;
     private final RecurringJournalService service;
 
-    @Scheduled(cron = "0 30 4 * * *")   // 04:30 UTC = 06:30 SAST, before the working day
+    @Scheduled(cron = "0 30 6 * * *", zone = "Africa/Johannesburg")   // 06:30 SAST, before the working day
     public void makeDueJournals() {
-        LocalDate today = LocalDate.now();
+        lease.runExclusively("acc-recurring-journals", Duration.ofMinutes(30), this::makeJournals);
+    }
+
+    private void makeJournals() {
+        LocalDate today = acctClock.platformToday();
         for (UUID[] due : service.dueSchedules(today)) {
             try {
                 var result = service.runDue(TenantId.of(due[0]), due[1], today);

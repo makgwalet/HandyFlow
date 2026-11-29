@@ -9,6 +9,7 @@ import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { emptyForm, formOf, formProblem, lifeText, METHOD_LABEL, money, suggestAccount, toRequest, type Account, type Asset, type FormState } from "./fixedAsset.logic"
 import { labelOf, type CostCentre } from "./costCentre.logic"
+import { todayLocal } from "./pdfDownload"
 
 interface Recon { accountId: string; code: string; name: string; role: string; ledger: number; register: number; difference: number }
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -144,7 +145,7 @@ export default function FixedAssetsTab() {
 }
 
 function Dispose({ asset, accounts, onClose, onDone }: { asset: Asset; accounts: Account[]; onClose: () => void; onDone: (msg: string) => void }) {
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(todayLocal())
   const [proceeds, setProceeds] = useState("0")
   const [proceedsAccount, setProceedsAccount] = useState("")
   const [gainLossAccount, setGainLossAccount] = useState("")

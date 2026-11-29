@@ -38,9 +38,14 @@ class PositionReportWiringTest {
     @Test void thePositionReadsEveryJournalUpToTheDateAndEveryAccount() throws IOException {
         String s = read("application/internal/AccountingService.java");
         String body = method(s, "private PositionReportRules.Position position(");
-        assertTrue(body.contains("journalRepo.findPostedUpTo(tenantId, to)"));
+        // Added up in the database since chunk 9: one total per account and side of the year start, nothing after the date.
+        assertTrue(body.contains("aggregates().positionGroups(tenantId.getValue(), from, to)"));
         assertTrue(body.contains("accountRepo.findAllIncludingInactive(tenantId)"));
         assertFalse(body.contains("findAllActive"));
+        String q = read("application/internal/LedgerAggregates.java");
+        String sql = q.substring(q.indexOf("POSITION_GROUPS"), q.indexOf("static final String MONTHLY"));
+        assertTrue(sql.contains("e.entry_date <= ?"), "everything up to the date");
+        assertFalse(sql.contains("BETWEEN"), "no start date: the whole history is the base of the position");
     }
 
     @Test void theUpToQueryHasNoStartDateAndKeepsReversedJournals() throws IOException {
@@ -56,8 +61,10 @@ class PositionReportWiringTest {
 
     @Test void balanceSheetDrillDownUsesTheSameCumulativeSourceButIncomeAndExpenseStayInThePeriod() throws IOException {
         String body = method(read("application/internal/AccountingService.java"), "public AccountDrillDownResponse getAccountDrillDown(");
-        assertTrue(body.contains("journalRepo.findPostedUpTo(tenantId, to)"));
-        assertTrue(body.contains("journalRepo.findPostedInRange(tenantId, from, to)"));
+        // Since chunk 9 one query serves both: a start date for income/expense, none (null) for balance-sheet accounts.
+        assertTrue(body.contains("aggregates().accountLines("));
+        assertTrue(body.contains("periodOnly ? from : null, to)"));
+        assertFalse(body.contains("journalRepo."), "no journals loaded into memory");
         assertTrue(body.contains("\"INCOME\".equals(account.getAccountType())"));
         assertTrue(body.contains("\"EXPENSE\".equals(account.getAccountType())"));
     }

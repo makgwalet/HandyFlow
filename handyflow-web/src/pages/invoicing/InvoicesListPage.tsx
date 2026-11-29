@@ -15,7 +15,7 @@ import { ReceivePaymentDialog, RecordPaymentDialog } from "./dialogs"
 import { apiMessage, downloadPdf, useCustomerNames, useInvoices } from "./queries"
 import { BillingNav, Btn, FilterPills, Kpis, Loading, LoadError, Notice, Pager, SearchBox, StateBox, TableShell, Th, td, trStyle } from "./ui"
 
-const STATUSES = ["ALL", "OPEN", "DRAFT", "ISSUED", "PARTIALLY_PAID", "OVERDUE", "PAID", "CANCELLED"]
+const STATUSES = ["ALL", "OPEN", "DRAFT", "ISSUED", "PARTIALLY_PAID", "OVERDUE", "PAID", "WRITTEN_OFF", "CANCELLED"]
 const TYPES = ["ALL", "STANDARD", "RECURRING_INSTANCE", "RETAINER"]
 
 export default function InvoicesListPage() {
@@ -65,7 +65,8 @@ export default function InvoicesListPage() {
       <PageHeader title="Invoices" icon={Receipt} subtitle="Quotes, invoices, recurring billing and retainers"
         action={<>
           {canPay && <Btn variant="success" icon={Wallet} onClick={() => setReceiving(true)}>Receive payment</Btn>}
-          {canCreate && <Btn variant="primary" icon={Plus} onClick={() => navigate("/invoices/retainer/new")}>Retainer invoice</Btn>}
+          {canCreate && <Btn variant="primary" icon={Plus} onClick={() => navigate("/invoices/new")}>New invoice</Btn>}
+          {canCreate && <Btn icon={Plus} onClick={() => navigate("/invoices/retainer/new")}>Retainer invoice</Btn>}
         </>} />
       <BillingNav />
 
@@ -90,7 +91,7 @@ export default function InvoicesListPage() {
       {isLoading ? <Loading text="Loading invoices..." /> : isError ? <LoadError onRetry={() => refetch()} /> :
         view.total === 0 ? (
           <StateBox icon={Receipt} title={invoices.length === 0 ? "No invoices yet" : "No invoices match"}
-            text={invoices.length === 0 ? "Convert an accepted quote, create a retainer, or let a recurring schedule run." : "Try a different search, status or type."} />
+            text={invoices.length === 0 ? "Create an invoice, convert an accepted quote, set up a retainer, or let a recurring schedule run." : "Try a different search, status or type."} />
         ) : (
           <>
             <TableShell>

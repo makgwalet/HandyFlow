@@ -49,7 +49,10 @@ public record InvoiceResponse(
         /** Credit notes applied to this invoice. */
         BigDecimal creditedAmount,
         /** What is still owed: total - amountPaid - creditedAmount. */
-        BigDecimal balanceDue
+        BigDecimal balanceDue,
+
+        /** The invoice's notes (payment terms and the like); needed to edit a draft without losing them. */
+        String notes
 ) {
     /** Convenience: how many hours remain before the retainer is exhausted. */
     public BigDecimal remainingHours() {

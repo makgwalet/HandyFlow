@@ -14,6 +14,7 @@ import za.co.handyflow.platform.accounting.domain.model.AccBankReconciliation;
 import za.co.handyflow.platform.accounting.domain.model.AccBankRule;
 import za.co.handyflow.platform.accounting.domain.model.AccBankTransaction;
 import za.co.handyflow.platform.accounting.domain.repository.AccBankAccountRepository;
+import za.co.handyflow.platform.accounting.domain.rules.BankStatementRules;
 import za.co.handyflow.platform.accounting.domain.repository.AccBankReconciliationRepository;
 import za.co.handyflow.platform.accounting.domain.repository.AccBankRuleRepository;
 import za.co.handyflow.platform.accounting.domain.repository.AccBankTransactionRepository;
@@ -39,6 +40,7 @@ public class BankReconciliationService {
     private static final String SIGNOFF = "ACCOUNTING_RECON_SIGNOFF";
     private static final int MAX_APPLY = 200;
 
+    private final AccountingClock acctClock;
     private final AccBankAccountRepository        bankAccountRepo;
     private final AccBankTransactionRepository    txRepo;
     private final AccBankRuleRepository           ruleRepo;
@@ -52,18 +54,22 @@ public class BankReconciliationService {
     @Transactional(readOnly = true)
     public BankReconciliationReport report(TenantId tenantId, UUID bankAccountId, LocalDate asAt) {
         AccBankAccount bank = bank(tenantId, bankAccountId);
-        LocalDate date = asAt != null ? asAt : LocalDate.now();
+        LocalDate date = asAt != null ? asAt : acctClock.today(tenantId);
         return build(tenantId, bank, date, null);
     }
 
     private BankReconciliationReport build(TenantId tenantId, AccBankAccount bank, LocalDate asAt, UUID signer) {
         UUID glId = linkedAccount(bank);
         UUID bankAccountId = bank.getId();
-        LocalDate today = LocalDate.now();
+        LocalDate today = acctClock.today(tenantId);
 
         List<AccBankTransaction> latest = txRepo.findLatestUpTo(tenantId, bankAccountId, asAt, PageRequest.of(0, 1));
-        BigDecimal statementBalance = latest.isEmpty() || latest.get(0).getBalanceAfter() == null
-                ? BigDecimal.ZERO : latest.get(0).getBalanceAfter();
+        // With no statement line yet, the statement showed what it showed when the books started (audit finding 1.5).
+        BigDecimal opening = bank.getOpeningBalance() != null && (bank.getOpeningBalanceDate() == null
+                || !asAt.isBefore(bank.getOpeningBalanceDate())) ? bank.getOpeningBalance() : BigDecimal.ZERO;
+        // The bank's own balance when the import carried one (audit decision: a Balance column in the file is the statement balance).
+        BigDecimal statementBalance = latest.isEmpty() ? opening
+                : BankStatementRules.statementBalance(latest.get(0).getBankBalance(), latest.get(0).getBalanceAfter());
 
         BigDecimal bookBalance = jdbc.queryForObject("""
                 SELECT COALESCE(SUM(l.debit_amount - l.credit_amount), 0)
@@ -138,7 +144,7 @@ public class BankReconciliationService {
     public BankReconciliationResponse signOff(TenantId tenantId, UUID bankAccountId, LocalDate periodEnd, String note, UUID signer) {
         AccBankAccount bank = bank(tenantId, bankAccountId);
         LocalDate signedThrough = recRepo.signedOffThrough(tenantId, bankAccountId);
-        String period = BankReconRules.periodProblem(periodEnd, LocalDate.now(), signedThrough);
+        String period = BankReconRules.periodProblem(periodEnd, acctClock.today(tenantId), signedThrough);
         if (period != null) throw new HandyFlowException(period, HttpStatus.BAD_REQUEST, "RECON_PERIOD_INVALID");
 
         BankReconciliationReport r = build(tenantId, bank, periodEnd, signer);
@@ -234,7 +240,7 @@ public class BankReconciliationService {
         List<Rule> rules = activeRules(tenantId);
         Map<UUID, String> names = new HashMap<>();
         List<RuleSuggestionResponse> out = new ArrayList<>();
-        for (AccBankTransaction t : txRepo.findUnreconciledUpTo(tenantId, bankAccountId, LocalDate.now())) {
+        for (AccBankTransaction t : txRepo.findUnreconciledUpTo(tenantId, bankAccountId, acctClock.today(tenantId))) {
             Rule rule = BankReconRules.firstMatch(rules, lineOf(t));
             if (rule == null) continue;
             String other = names.computeIfAbsent(rule.otherAccountId(), a -> accountName(tenantId, a));

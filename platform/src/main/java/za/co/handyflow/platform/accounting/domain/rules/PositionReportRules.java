@@ -51,7 +51,7 @@ public final class PositionReportRules {
         return "ASSET".equals(type) || "LIABILITY".equals(type) || "EQUITY".equals(type);
     }
 
-    private static boolean isProfitAndLoss(String type) {
+    public static boolean isProfitAndLoss(String type) {
         return "INCOME".equals(type) || "EXPENSE".equals(type);
     }
 

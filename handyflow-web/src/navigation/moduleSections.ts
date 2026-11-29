@@ -381,11 +381,15 @@ export const ACCOUNTING_SECTIONS: ModuleSections = {
         { id: 'assets', label: 'Fixed assets', icon: Package, permission: 'ACCOUNTING_READ' },
         { id: 'depreciation', label: 'Depreciation', icon: CalendarClock, permission: 'ACCOUNTING_READ' },
         { id: 'journal', label: 'Journal Entries', icon: JournalIcon },
+        // Audit finding 1.5: financial year, opening balances, bank statement opening balances.
+        { id: 'opening', label: 'Opening balances', icon: Flag, permission: 'ACCOUNTING_READ' },
         { id: 'bank', label: 'Bank Accounts', icon: Landmark },
         // Finance patch F12: reconcile to the statement, sign off, matching rules.
         { id: 'reconcile', label: 'Bank reconciliation', icon: CheckSquare, permission: 'ACCOUNTING_READ' },
         // Finance patch F4: postings that failed, to retry or dismiss.
         { id: 'posting', label: 'Posting problems', icon: AlertTriangle, liveBadge: 'posting-failures', permission: 'ACCOUNTING_READ' },
+        // INV-01: issued invoices that never reached the ledger, signed off and posted by two administrators.
+        { id: 'invrepair', label: 'Invoice ledger repair', icon: Wrench, permission: 'ACCOUNTING_READ' },
         // Finance patch F5: the lock date that closes the books.
         { id: 'lock', label: 'Period lock', icon: Lock, permission: 'ACCOUNTING_READ' },
         // Finance patch F13: month-end checklist that ends by closing the books.
@@ -398,6 +402,9 @@ export const ACCOUNTING_SECTIONS: ModuleSections = {
       label: 'Reporting',
       sections: [
         { id: 'reports', label: 'Reports', icon: BarChart2 },
+        { id: 'ledger', label: 'General ledger', icon: BookOpen },
+        // Reproducible schedules for an external audit; the server needs ACCOUNTING_READ and AUDIT_ADMIN.
+        { id: 'auditpack', label: 'Audit pack', icon: Archive, permission: 'AUDIT_ADMIN' },
         // Finance patch F13
         { id: 'cashflow', label: 'Cash flow', icon: TrendingUp, permission: 'ACCOUNTING_READ' },
         // Finance patch F21: yearly budgets against actual, and 13 weeks of expected cash.

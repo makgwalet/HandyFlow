@@ -57,7 +57,7 @@ public class AccJournalEntry {
     @Column(name = "deleted_at")   Instant deletedAt;
     @Version long version;
 
-    @OneToMany(mappedBy = "journalEntry", cascade = CascadeType.ALL, fetch = FetchType.EAGER)
+    @OneToMany(mappedBy = "journalEntry", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @OrderBy("sortOrder ASC")
     List<AccJournalLine> lines = new ArrayList<>();
 
@@ -98,6 +98,23 @@ public class AccJournalEntry {
         totalDebit  = totalDebit.add(line.getDebitAmount());
         totalCredit = totalCredit.add(line.getCreditAmount());
         updatedAt   = Instant.now();
+    }
+
+    /**
+     * Replaces the content of a draft. The lines are removed (and deleted) and must be added again with {@link #addLine}.
+     * {@code editedBy} becomes the maker, so the person who last changed it cannot also post it.
+     */
+    public void replaceContent(LocalDate entryDate, String description, String reference, String entryType, UUID editedBy) {
+        if (!"DRAFT".equals(status)) throw new IllegalStateException("Only a draft can be edited");
+        this.entryDate   = entryDate;
+        this.description = description;
+        this.reference   = reference;
+        this.entryType   = entryType != null ? entryType : "MANUAL";
+        this.createdBy   = editedBy;
+        this.lines.clear();
+        this.totalDebit  = BigDecimal.ZERO;
+        this.totalCredit = BigDecimal.ZERO;
+        this.updatedAt   = Instant.now();
     }
 
     public void post() {

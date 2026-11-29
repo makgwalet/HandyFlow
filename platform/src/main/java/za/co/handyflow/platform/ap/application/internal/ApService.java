@@ -49,6 +49,12 @@ import java.util.*;
 @RequiredArgsConstructor
 public class ApService {
 
+    // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    private LocalDate today(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId); }
+
     private final ApBillRepository      billRepo;
     private final ApEftBatchRepository  batchRepo;
     private final ApBatchItemRepository batchItemRepo;
@@ -415,7 +421,7 @@ public class ApService {
     /** Saves the payment, posts it once, and settles the bill. A failed posting stops the payment (the caller's transaction rolls back). */
     private void recordPayment(TenantId tenantId, ApBill bill, BigDecimal amount, UUID bankAccountId,
                                String ref, UUID batchId, UUID paidBy) {
-        ApBillPayment payment = ApBillPayment.of(tenantId, bill.getId(), amount, bankAccountId, ref, batchId, paidBy);
+        ApBillPayment payment = ApBillPayment.of(tenantId, bill.getId(), amount, bankAccountId, ref, batchId, paidBy, today(tenantId));
         paymentRepo.save(payment);
         UUID journalId = postPaymentJournal(tenantId, bill, payment, bankAccountId, ref);
         payment.postedAs(journalId);
@@ -484,7 +490,7 @@ public class ApService {
 
     @Transactional(readOnly = true)
     public ApSummaryResponse getSummary(TenantId tenantId) {
-        LocalDate today     = LocalDate.now();
+        LocalDate today     = today(tenantId);
         LocalDate weekEnd   = today.plusDays(7);
         LocalDate monthEnd  = today.plusDays(30);
 
@@ -518,7 +524,7 @@ public class ApService {
      */
     @Transactional(readOnly = true)
     public ApAgingReportResponse getAgingReport(TenantId tenantId) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = today(tenantId);
         List<ApBill> bills = billRepo.findAllOutstanding(tenantId);
 
         List<ApAgingReportResponse.AgingLine> lines = new ArrayList<>();
@@ -691,9 +697,12 @@ public class ApService {
 
     @Transactional
     public void markOverdueBills() {
-        List<ApBill> overdue = billRepo.findAllOverdueAcrossTenants(LocalDate.now());
+        // Fetch with the widest possible day (UTC+14), then judge each bill on its own company's business day.
+        LocalDate widest = ApPaymentRules.widestToday(java.time.Instant.now());
+        List<ApBill> overdue = billRepo.findAllOverdueAcrossTenants(widest).stream()
+                .filter(b -> b.getDueDate().isBefore(today(b.getTenantId()))).toList();
         overdue.forEach(bill -> {
-            bill.markOverdue();
+            bill.markOverdue(today(bill.getTenantId()));
             billRepo.save(bill);
         });
         if (!overdue.isEmpty()) {
@@ -842,10 +851,10 @@ public class ApService {
                     "A bank account is required to record this payment — cannot post a balanced payment journal without one",
                     HttpStatus.BAD_REQUEST, "BANK_ACCOUNT_REQUIRED");
         }
-        UUID bankAccountGL = findBankAccountGL(bankAccountId);
+        UUID bankAccountGL = findBankAccountGL(tenantId, bankAccountId);
         if (bankAccountGL == null) {
             throw new HandyFlowException(
-                    "Bank account " + bankAccountId + " does not resolve to a Chart of Accounts entry — cannot post a balanced payment journal",
+                    "Bank account " + bankAccountId + " is closed, not yours, or does not resolve to a Chart of Accounts entry — cannot post a balanced payment journal",
                     HttpStatus.BAD_REQUEST, "BANK_ACCOUNT_NOT_LINKED");
         }
         UUID apAccountId = findAccountByCode(tenantId, "2010");
@@ -862,7 +871,7 @@ public class ApService {
                         bankAccountGL, "Payment ref: " + ref, null, payment.getAmount()));
 
         CreateJournalEntryRequest req = new CreateJournalEntryRequest(
-                LocalDate.now(), "Payment: " + bill.getBillNumber() + " ref:" + ref,
+                payment.getPaidOn(), "Payment: " + bill.getBillNumber() + " ref:" + ref,
                 ref, "PAYMENT", lines);
 
         // Finance patch F3/F10: posted once per payment (each payment has its own id), so a retry cannot pay twice.
@@ -879,12 +888,13 @@ public class ApService {
         } catch (Exception e) { return null; }
     }
 
-    private UUID findBankAccountGL(UUID bankAccountId) {
+    /** The ledger account of one of this company's open bank accounts; null for another company's, a closed or a deleted one. */
+    private UUID findBankAccountGL(TenantId tenantId, UUID bankAccountId) {
         if (bankAccountId == null) return null;
         try {
             return jdbc.queryForObject(
-                    "SELECT account_id FROM acc_bank_accounts WHERE id = ?",
-                    UUID.class, bankAccountId);
+                    "SELECT account_id FROM acc_bank_accounts WHERE id = ? AND tenant_id = ? AND active = true AND deleted_at IS NULL",
+                    UUID.class, bankAccountId, tenantId.getValue());
         } catch (Exception e) { return null; }
     }
 
@@ -949,7 +959,7 @@ public class ApService {
                 b.getBillNumber(), b.getBillDate(), b.getDueDate(),
                 b.getCategory(), b.getDescription(),
                 b.getAmount(), b.getVatAmount(), b.getTotalAmount(), b.getCurrency(),
-                b.getStatus(), b.isOverdue(), b.daysUntilDue(),
+                b.getStatus(), b.isOverdue(today(b.getTenantId())), b.daysUntilDue(today(b.getTenantId())),
                 b.getAttachmentUrl() != null, b.getPopUrl() != null,
                 b.getPaymentRef(), b.getBatchId(), b.getNotes(),
                 b.getJournalEntryId(), b.getPaymentJournalId(),

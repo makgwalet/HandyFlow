@@ -207,6 +207,25 @@ public class Quote {
         recalculateTotals();
     }
 
+    /**
+     * Rewrites a draft's header and takes every line off, so the caller can add the new set and save once. Only a draft can
+     * be edited: a sent quote is what the client was shown.
+     */
+    public void editDraft(UUID customerId, String title, String notes,
+                          String walkinClientName, String walkinClientEmail, String walkinClientPhone) {
+        if (status != QuoteStatus.DRAFT) {
+            throw new IllegalStateException("Only a draft quote can be edited");
+        }
+        this.customerId = customerId;
+        this.title = title;
+        this.notes = notes;
+        this.walkinClientName = customerId == null ? walkinClientName : null;
+        this.walkinClientEmail = customerId == null ? walkinClientEmail : null;
+        this.walkinClientPhone = customerId == null ? walkinClientPhone : null;
+        this.lineItems.clear();
+        recalculateTotals();
+    }
+
     public void recalculateTotals() {
         this.subtotal = lineItems.stream()
                 .map(QuoteLineItem::getLineTotal)

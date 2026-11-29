@@ -1,16 +1,24 @@
 package za.co.handyflow.platform.accounting.application.internal;
 
+import za.co.handyflow.platform.accounting.domain.rules.AccountRules;
+import za.co.handyflow.platform.accounting.domain.rules.AggregateRules;
+import za.co.handyflow.platform.accounting.domain.rules.BankLineRules;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.accounting.domain.model.*;
 import za.co.handyflow.platform.accounting.domain.repository.*;
 import za.co.handyflow.platform.accounting.domain.rules.BankMatchRules;
+import za.co.handyflow.platform.accounting.domain.rules.BankStatementRules;
 import za.co.handyflow.platform.accounting.domain.rules.JournalInputRules;
+import za.co.handyflow.platform.accounting.domain.rules.ListFilterRules;
 import za.co.handyflow.platform.accounting.domain.rules.PositionReportRules;
+import za.co.handyflow.platform.accounting.domain.rules.ReportPeriodRules;
 import za.co.handyflow.platform.accounting.domain.rules.VatReturnRules;
 import za.co.handyflow.platform.accounting.dto.*;
 import za.co.handyflow.platform.crm.CrmFacade;
@@ -59,6 +67,35 @@ public class AccountingService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.shared.BusinessCalendar calendar;
 
+    // The ledger added up in the database (audit section 6, item 9). Without it (a plain `new`) no report can be run.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LedgerAggregates aggregates;
+
+    // The running balance on statement lines, kept in date order (audit section 2). Without it (a plain `new`) a line gets
+    // the balance after the last one entered.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private BankBalances bankBalances;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.audittrail.application.AuditTrailFacade auditTrail;
+
+    private LedgerAggregates aggregates() {
+        if (aggregates == null) throw new IllegalStateException("The ledger totals are not available");
+        return aggregates;
+    }
+
+    // Where the financial year starts (audit finding 1.5). Without it (a plain `new`) the year starts in January.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AccountingSettings settings;
+
+    /** The start of the financial year for a report as at {@code to}, when the caller did not give one. */
+    private LocalDate financialYearStart(TenantId tenantId, LocalDate from, LocalDate to) {
+        if (from != null) return from;
+        int month = settings != null ? settings.financialYearStartMonth(tenantId)
+                : za.co.handyflow.platform.accounting.domain.rules.FinancialYearRules.DEFAULT_START_MONTH;
+        return za.co.handyflow.platform.accounting.domain.rules.FinancialYearRules.startOf(to, month);
+    }
+
     /** The company's business day today (its own time zone, not the server's). */
     private LocalDate today(TenantId tenantId) {
         return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId);
@@ -88,17 +125,22 @@ public class AccountingService {
             throw new IllegalArgumentException(
                     "accountType must be one of " + VALID_ACCOUNT_TYPES);
         }
-        boolean codeExists = accountRepo.findAllActive(tenantId).stream()
-                .anyMatch(a -> a.getAccountCode().equals(req.accountCode()));
+        String codeProblem = AccountRules.codeProblem(req.accountCode());
+        if (codeProblem == null) codeProblem = AccountRules.nameProblem(req.accountName());
+        if (codeProblem != null) throw new IllegalArgumentException(codeProblem);
+        // Switched-off accounts count too: the code is unique for the company whether the account is on or off.
+        String newCode = AccountRules.normaliseCode(req.accountCode());
+        boolean codeExists = accountRepo.findAllIncludingInactive(tenantId).stream()
+                .anyMatch(a -> a.getAccountCode().equals(newCode));
         if (codeExists) {
-            throw new IllegalArgumentException("Account code '" + req.accountCode() + "' already exists");
+            throw new IllegalArgumentException("Account code '" + newCode + "' already exists");
         }
 
         // isSystem=false — distinguishes custom accounts from the 47
         // seeded ones, in case future logic ever needs to (e.g. blocking
         // edits/deletes on seeded accounts but allowing them on custom
         // ones — not built here, just kept possible).
-        AccAccount account = AccAccount.create(tenantId, req.accountCode(), req.accountName(),
+        AccAccount account = AccAccount.create(tenantId, newCode, req.accountName().trim(),
                 req.accountType(), req.accountSubtype(), false, req.description());
         accountRepo.save(account);
         log.info("Created custom account={} code={} tenant={}", account.getId(), req.accountCode(), tenantId);
@@ -110,9 +152,28 @@ public class AccountingService {
     @Transactional(readOnly = true)
     public Page<JournalEntryResponse> getJournalEntries(TenantId tenantId,
                                                         String status, Pageable pageable) {
-        Map<UUID, AccAccount> accountMap = accountRepo.findAllActive(tenantId)
+        Map<UUID, AccAccount> accountMap = accountRepo.findAllIncludingInactive(tenantId)
                 .stream().collect(Collectors.toMap(AccAccount::getId, a -> a));
         return journalRepo.findAllActive(tenantId, status, pageable)
+                .map(e -> toJournalResponse(e, accountMap));
+    }
+
+    /**
+     * The journal list with search and filters (audit finding 1.9): by status, date range, text in the number,
+     * description or reference, and the account a journal touches. Newest first; the page size is capped.
+     */
+    @Transactional(readOnly = true)
+    public Page<JournalEntryResponse> searchJournalEntries(TenantId tenantId, String status, LocalDate from, LocalDate to,
+                                                           String q, UUID accountId, int page, int size) {
+        String dateProblem = ListFilterRules.dateProblem(from, to);
+        if (dateProblem != null) throw new IllegalArgumentException(dateProblem);
+        Map<UUID, AccAccount> accountMap = accountRepo.findAllIncludingInactive(tenantId)
+                .stream().collect(Collectors.toMap(AccAccount::getId, a -> a));
+        Pageable pageable = PageRequest.of(ListFilterRules.pageIndex(page), ListFilterRules.pageSize(size),
+                Sort.by(Sort.Direction.DESC, "entryDate").and(Sort.by(Sort.Direction.DESC, "createdAt")));
+        return journalRepo.findFiltered(tenantId, ListFilterRules.journalStatus(status),
+                        ListFilterRules.fromOrMin(from), ListFilterRules.toOrMax(to), ListFilterRules.likePattern(q),
+                        accountId == null, accountId != null ? accountId : ListFilterRules.NO_ACCOUNT, pageable)
                 .map(e -> toJournalResponse(e, accountMap));
     }
 
@@ -151,8 +212,8 @@ public class AccountingService {
         return out;
     }
 
-    private JournalEntryResponse createJournalEntry(TenantId tenantId, CreateJournalEntryRequest req,
-                                                    UUID createdBy, String sourceKey) {
+    /** Everything that must be true of a journal request before it is saved, new or edited. Returns the cost centre for each line. */
+    private List<UUID> checkJournalRequest(TenantId tenantId, CreateJournalEntryRequest req) {
         coaSeeder.seedForTenant(tenantId);
         periodLock.requireOpen(tenantId, req.entryDate());
 
@@ -196,8 +257,57 @@ public class AccountingService {
         // F28: a line the poster left untagged takes the first matching rule's cost centre (income and expense lines only).
         List<UUID> centreFor = autoTag(tenantId, req);
         costCentres.requireUsable(tenantId, centreFor);
+        return centreFor;
+    }
 
-        String entryNumber = numberGen.next(tenantId);
+    /**
+     * Edits a draft journal a person made: new date, description, reference, type and lines, checked exactly like a new journal.
+     * The editor becomes its maker, so they cannot also post it. System drafts and drafted reversals are refused.
+     */
+    @Transactional
+    public JournalEntryResponse updateDraft(TenantId tenantId, UUID id, CreateJournalEntryRequest req, UUID editedBy) {
+        AccJournalEntry entry = journalRepo.findActiveById(tenantId, id)
+                .orElseThrow(() -> new ResourceNotFoundException("JournalEntry", id.toString()));
+        String problem = JournalInputRules.editProblem(entry.getStatus(), entry.getSourceKey(), entry.getReversesEntryId(), entry.getEntryNumber());
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "NOT_EDITABLE");
+        periodLock.requireOpen(tenantId, entry.getEntryDate());
+        List<UUID> centreFor = checkJournalRequest(tenantId, req);
+        Map<String, Object> before = new java.util.LinkedHashMap<>();
+        before.put("entryDate", String.valueOf(entry.getEntryDate())); before.put("description", entry.getDescription());
+        before.put("totalDebit", String.valueOf(entry.getTotalDebit())); before.put("lines", entry.getLines().size());
+
+        entry.replaceContent(req.entryDate(), req.description(), req.reference(), req.entryType(), editedBy);
+        int i = 0;
+        for (var lr : req.lines()) {
+            BigDecimal debit  = lr.debitAmount()  != null ? lr.debitAmount()  : BigDecimal.ZERO;
+            BigDecimal credit = lr.creditAmount() != null ? lr.creditAmount() : BigDecimal.ZERO;
+            AccJournalLine line = debit.compareTo(BigDecimal.ZERO) > 0
+                    ? AccJournalLine.debit(tenantId.getValue(),  entry.getId(), lr.accountId(), debit,  lr.description(), i)
+                    : AccJournalLine.credit(tenantId.getValue(), entry.getId(), lr.accountId(), credit, lr.description(), i);
+            line.withCostCentre(centreFor.get(i));
+            entry.addLine(line);
+            i++;
+        }
+        if (!entry.isBalanced())
+            throw new IllegalArgumentException("Journal does not balance — debits R" + entry.getTotalDebit() + " ≠ credits R" + entry.getTotalCredit());
+        journalRepo.save(entry);
+        log.info("Edited draft journal entry={} tenant={} by={}", entry.getEntryNumber(), tenantId, editedBy);
+        if (auditTrail != null) {
+            Map<String, Object> after = new java.util.LinkedHashMap<>();
+            after.put("entryDate", String.valueOf(entry.getEntryDate())); after.put("description", entry.getDescription());
+            after.put("totalDebit", String.valueOf(entry.getTotalDebit())); after.put("lines", entry.getLines().size());
+            auditTrail.record(tenantId, "JOURNAL_DRAFT_EDITED", "JOURNAL_ENTRY", entry.getId(), before, after);
+        }
+        Map<UUID, AccAccount> accountMap = accountRepo.findAllIncludingInactive(tenantId)
+                .stream().collect(Collectors.toMap(AccAccount::getId, a -> a));
+        return toJournalResponse(entry, accountMap);
+    }
+
+    private JournalEntryResponse createJournalEntry(TenantId tenantId, CreateJournalEntryRequest req,
+                                                    UUID createdBy, String sourceKey) {
+        List<UUID> centreFor = checkJournalRequest(tenantId, req);
+
+        String entryNumber = numberGen.next(tenantId, req.entryDate());
         AccJournalEntry entry = AccJournalEntry.create(
                 tenantId, entryNumber, req.entryDate(),
                 req.description(), req.reference(), req.entryType(), createdBy);
@@ -224,7 +334,7 @@ public class AccountingService {
         journalRepo.save(entry);
         log.info("Created journal entry={} tenant={} createdBy={}", entryNumber, tenantId, createdBy);
 
-        Map<UUID, AccAccount> accountMap = accountRepo.findAllActive(tenantId)
+        Map<UUID, AccAccount> accountMap = accountRepo.findAllIncludingInactive(tenantId)
                 .stream().collect(Collectors.toMap(AccAccount::getId, a -> a));
         return toJournalResponse(entry, accountMap);
     }
@@ -261,7 +371,7 @@ public class AccountingService {
                 return doPost(tenantId, existing, null);
             }
             log.info("Already posted source={} as entry={} tenant={} — not posted again", key, existing.getEntryNumber(), tenantId);
-            Map<UUID, AccAccount> accountMap = accountRepo.findAllActive(tenantId)
+            Map<UUID, AccAccount> accountMap = accountRepo.findAllIncludingInactive(tenantId)
                     .stream().collect(Collectors.toMap(AccAccount::getId, a -> a));
             return toJournalResponse(existing, accountMap);
         }
@@ -323,14 +433,16 @@ public class AccountingService {
         } else {
             log.info("Posted journal entry={} by={}", entry.getEntryNumber(), postedBy);
         }
-        Map<UUID, AccAccount> accountMap = accountRepo.findAllActive(tenantId)
+        Map<UUID, AccAccount> accountMap = accountRepo.findAllIncludingInactive(tenantId)
                 .stream().collect(Collectors.toMap(AccAccount::getId, a -> a));
         return toJournalResponse(entry, accountMap);
     }
 
     @Transactional(readOnly = true)
     public java.util.Optional<java.util.UUID> resolveBankAccountGL(TenantId tenantId, java.util.UUID bankAccountId) {
+        // A closed bank account takes no new postings from other modules.
         return bankAccountRepo.findActiveById(tenantId, bankAccountId)
+                .filter(AccBankAccount::isActive)
                 .map(AccBankAccount::getAccountId);
     }
 
@@ -350,7 +462,7 @@ public class AccountingService {
 
         LocalDate date = reversalDate != null ? reversalDate : today(tenantId);
         periodLock.requireOpen(tenantId, date);
-        String reversalNumber = numberGen.next(tenantId);
+        String reversalNumber = numberGen.next(tenantId, date);
 
         AccJournalEntry reversal = AccJournalEntry.create(
                 tenantId, reversalNumber, date,
@@ -378,7 +490,7 @@ public class AccountingService {
         journalRepo.save(reversal);
 
         log.info("Drafted reversal={} of entry={} by={}", reversalNumber, original.getEntryNumber(), requestedBy);
-        Map<UUID, AccAccount> accountMap = accountRepo.findAllActive(tenantId)
+        Map<UUID, AccAccount> accountMap = accountRepo.findAllIncludingInactive(tenantId)
                 .stream().collect(Collectors.toMap(AccAccount::getId, a -> a));
         return toJournalResponse(reversal, accountMap);
     }
@@ -436,26 +548,74 @@ public class AccountingService {
     @Transactional
     public BankAccountResponse addTransaction(TenantId tenantId, UUID bankAccountId,
                                               AddBankTransactionRequest req) {
-        if (req.amount() == null || req.amount().compareTo(BigDecimal.ZERO) <= 0)
-            throw new IllegalArgumentException("Transaction amount must be positive");
+        // The type must be CREDIT or DEBIT (anything else used to be booked as money out), in whole cents.
+        String lineProblem = BankLineRules.addProblem(req.transactionType(), req.amount());
+        if (lineProblem != null) throw new IllegalArgumentException(lineProblem);
+        String type = BankLineRules.normaliseType(req.transactionType());
 
         AccBankAccount bank = bankAccountRepo.findActiveById(tenantId, bankAccountId)
                 .orElseThrow(() -> new ResourceNotFoundException("BankAccount", bankAccountId.toString()));
+        if (!bank.isActive()) throw new IllegalStateException("This bank account is closed. Reopen it to add statement lines");
         String signedOff = BankReconRules.signedOffLineProblem(req.transactionDate(), bankRecRepo.signedOffThrough(tenantId, bankAccountId));
         if (signedOff != null) throw new HandyFlowException(signedOff, HttpStatus.CONFLICT, "BANK_SIGNED_OFF");
 
-        BigDecimal newBalance = "CREDIT".equals(req.transactionType())
-                ? bank.getCurrentBalance().add(req.amount())
-                : bank.getCurrentBalance().subtract(req.amount());
-
+        BigDecimal provisional = bank.getCurrentBalance().add(BankLineRules.signed(type, req.amount()));
         AccBankTransaction tx = AccBankTransaction.create(tenantId, bankAccountId,
                 req.transactionDate(), req.description(), req.reference(),
-                req.amount(), req.transactionType(), newBalance);
+                req.amount(), type, provisional);
         bankTxRepo.save(tx);
-        bank.updateBalance(newBalance);
+        BigDecimal newBalance = restateBalances(tenantId, bank, provisional);
         bankAccountRepo.save(bank); // same @Transactional — both flush together, atomically
-        log.info("Added {} tx bank={} amount={} newBalance={}",
-                req.transactionType(), bankAccountId, req.amount(), newBalance);
+        log.info("Added {} tx bank={} amount={} newBalance={}", type, bankAccountId, req.amount(), newBalance);
+        return toBankAccountResponse(bank);
+    }
+
+    /**
+     * Puts the account's running balances in date order and sets the account's balance to the closing figure (opening
+     * plus every line). {@code fallback} is used only when there is no database helper (a plain {@code new}).
+     */
+    private BigDecimal restateBalances(TenantId tenantId, AccBankAccount bank, BigDecimal fallback) {
+        BigDecimal closing = fallback;
+        if (bankBalances != null) {
+            bankTxRepo.flush();
+            closing = bankBalances.recompute(tenantId.getValue(), bank.getId(), bank.getOpeningBalance());
+        }
+        bank.updateBalance(closing);
+        return closing;
+    }
+
+    /**
+     * Deletes a statement line that should never have been there (for example a line imported into the wrong account).
+     * Not allowed while the line is matched to a journal, nor in a signed-off period. The balances after it are put right,
+     * and who deleted what is written to the audit trail.
+     */
+    @Transactional
+    public BankAccountResponse deleteBankTransaction(TenantId tenantId, UUID bankAccountId, UUID transactionId, UUID userId) {
+        AccBankAccount bank = bankAccountRepo.findActiveById(tenantId, bankAccountId)
+                .orElseThrow(() -> new ResourceNotFoundException("BankAccount", bankAccountId.toString()));
+        AccBankTransaction tx = bankTxRepo.findById(transactionId)
+                .filter(t -> t.getBankAccountId().equals(bankAccountId))
+                .orElseThrow(() -> new ResourceNotFoundException("BankTransaction", transactionId.toString()));
+        boolean journalReversed = "REVERSED".equals(linkedJournalStatus(tenantId, tx));
+        String problem = BankLineRules.deleteProblem(tx.isReconciled(), tx.getReconcileKind(), journalReversed,
+                tx.getTransactionDate(), bankRecRepo.signedOffThrough(tenantId, bankAccountId));
+        if (problem != null) throw new IllegalStateException(problem);
+
+        Map<String, Object> before = new LinkedHashMap<>();
+        before.put("bankAccountId", bankAccountId.toString());
+        before.put("transactionDate", String.valueOf(tx.getTransactionDate()));
+        before.put("description", tx.getDescription());
+        before.put("reference", tx.getReference());
+        before.put("amount", String.valueOf(tx.getAmount()));
+        before.put("transactionType", tx.getTransactionType());
+        before.put("deletedBy", String.valueOf(userId));
+
+        bankTxRepo.delete(tx);
+        BigDecimal newBalance = restateBalances(tenantId, bank,
+                bank.getCurrentBalance().subtract(BankLineRules.signed(tx.getTransactionType(), tx.getAmount())));
+        bankAccountRepo.save(bank);
+        if (auditTrail != null) auditTrail.record(tenantId, "BANK_LINE_DELETED", "BANK_TRANSACTION", transactionId, before, null);
+        log.info("Deleted bank transaction={} bank={} by={} newBalance={}", transactionId, bankAccountId, userId, newBalance);
         return toBankAccountResponse(bank);
     }
 
@@ -465,6 +625,22 @@ public class AccountingService {
         bankAccountRepo.findActiveById(tenantId, bankAccountId)
                 .orElseThrow(() -> new ResourceNotFoundException("BankAccount", bankAccountId.toString()));
         return bankTxRepo.findByBankAccount(tenantId, bankAccountId, pageable)
+                .map(this::toBankTransactionResponse);
+    }
+
+    /** A bank account's statement lines with search and filters (audit finding 1.9). Newest first; the page size is capped. */
+    @Transactional(readOnly = true)
+    public Page<BankTransactionResponse> searchBankTransactions(TenantId tenantId, UUID bankAccountId, LocalDate from,
+                                                                LocalDate to, String q, String reconciled, int page, int size) {
+        bankAccountRepo.findActiveById(tenantId, bankAccountId)
+                .orElseThrow(() -> new ResourceNotFoundException("BankAccount", bankAccountId.toString()));
+        String dateProblem = ListFilterRules.dateProblem(from, to);
+        if (dateProblem != null) throw new IllegalArgumentException(dateProblem);
+        Boolean state = ListFilterRules.reconciledFilter(reconciled);
+        Pageable pageable = PageRequest.of(ListFilterRules.pageIndex(page), ListFilterRules.pageSize(size),
+                Sort.by(Sort.Direction.DESC, "transactionDate").and(Sort.by(Sort.Direction.DESC, "createdAt")));
+        return bankTxRepo.findFiltered(tenantId, bankAccountId, ListFilterRules.fromOrMin(from), ListFilterRules.toOrMax(to),
+                        ListFilterRules.likePattern(q), state == null, state != null && state, pageable)
                 .map(this::toBankTransactionResponse);
     }
 
@@ -488,6 +664,7 @@ public class AccountingService {
                                                                  ImportBankTransactionsRequest req) {
         AccBankAccount bank = bankAccountRepo.findActiveById(tenantId, bankAccountId)
                 .orElseThrow(() -> new ResourceNotFoundException("BankAccount", bankAccountId.toString()));
+        if (!bank.isActive()) throw new IllegalStateException("This bank account is closed. Reopen it to import a statement");
 
         String csv;
         try {
@@ -499,7 +676,12 @@ public class AccountingService {
         String[] rawLines = csv.split("\r?\n");
         int imported = 0, skipped = 0, failed = 0;
         List<String> errors = new ArrayList<>();
-        BigDecimal runningBalance = bank.getCurrentBalance();
+        // Optional fifth column: the bank's own balance after the line. Checked against the books once all lines are in.
+        Map<UUID, BigDecimal> statementBalances = new LinkedHashMap<>();
+        Map<UUID, Integer> statementRows = new LinkedHashMap<>();
+        List<String> warnings = new ArrayList<>();
+        List<BankStatementRules.ChainRow> chain = new ArrayList<>();
+        BigDecimal runningBalance = bank.getCurrentBalance(); // provisional: restated in date order after the loop
         LocalDate signedThrough = bankRecRepo.signedOffThrough(tenantId, bankAccountId);
 
         // Row 0 assumed to be a header — skipped unconditionally, matching
@@ -523,10 +705,24 @@ public class AccountingService {
 
                 String transactionType = signedAmount.compareTo(BigDecimal.ZERO) >= 0 ? "CREDIT" : "DEBIT";
                 BigDecimal amount = signedAmount.abs();
+                String amountProblem = BankLineRules.amountProblem(amount);
+                if (amountProblem != null) throw new IllegalArgumentException(amountProblem);
 
                 // Finance patch F12: a period that has been signed off takes no new lines.
                 String signedOff = BankReconRules.signedOffLineProblem(date, signedThrough);
                 if (signedOff != null) throw new IllegalStateException(signedOff);
+
+                // The bank's own balance after this line, when the file has one. Read before the duplicate check so a skipped
+                // line still counts in the chain: the statement's balances run straight through it.
+                BigDecimal bankBalance = null;
+                if (cols.size() > 4) {
+                    BankStatementRules.Cell balance = BankStatementRules.parseBalance(cols.get(4));
+                    if (balance.problem() != null) warnings.add("Row " + (i + 1) + ": " + balance.problem() + ", so it was not checked");
+                    else if (balance.value() != null) {
+                        bankBalance = balance.value();
+                        chain.add(new BankStatementRules.ChainRow(i + 1, signedAmount, bankBalance));
+                    }
+                }
 
                 if (bankTxRepo.existsDuplicate(tenantId, bankAccountId, date, amount, description)) {
                     skipped++;
@@ -539,21 +735,39 @@ public class AccountingService {
 
                 AccBankTransaction tx = AccBankTransaction.create(tenantId, bankAccountId,
                         date, description, reference, amount, transactionType, runningBalance);
+                tx.setBankBalance(bankBalance);
                 bankTxRepo.save(tx);
                 imported++;
+                if (bankBalance != null) { statementBalances.put(tx.getId(), bankBalance); statementRows.put(tx.getId(), i + 1); }
             } catch (Exception e) {
                 failed++;
                 errors.add("Row " + (i + 1) + ": " + e.getMessage());
             }
         }
 
-        bank.updateBalance(runningBalance);
+        // One pass for the whole file: every line, old and new, gets its balance in date order.
+        runningBalance = restateBalances(tenantId, bank, runningBalance);
         bankAccountRepo.save(bank);
+
+        // The statement's balance after a line must equal the books' balance after it. A difference means a line is missing,
+        // doubled or wrong, or the opening balance is not the bank's: worth knowing now, not at month end.
+        if (bankBalances != null && !statementBalances.isEmpty()) {
+            Map<UUID, BigDecimal> books = bankBalances.balancesAfter(tenantId.getValue(), bankAccountId, statementBalances.keySet());
+            List<String> differences = new ArrayList<>();
+            statementBalances.forEach((id, statement) -> {
+                String d = BankStatementRules.mismatch(statementRows.get(id), statement, books.get(id));
+                if (d != null) differences.add(d);
+            });
+            warnings.addAll(BankStatementRules.listed(differences));
+        }
+
+        // Each balance in the file should follow from the one before it. Shown, never a reason to reject the file.
+        warnings.addAll(BankStatementRules.listed(BankStatementRules.continuityBreaks(chain)));
 
         log.info("Imported {} bank transactions ({} skipped duplicates, {} failed) bankAccount={} newBalance={}",
                 imported, skipped, failed, bankAccountId, runningBalance);
 
-        return new ImportBankTransactionsResponse(imported, skipped, failed, errors, runningBalance);
+        return new ImportBankTransactionsResponse(imported, skipped, failed, errors, runningBalance, warnings);
     }
 
     // Basic quote-aware CSV split — handles "field, with a comma" but not
@@ -706,13 +920,58 @@ public class AccountingService {
         AccBankTransaction tx = bankTxRepo.findById(transactionId)
                 .filter(t -> t.getBankAccountId().equals(bankAccountId))
                 .orElseThrow(() -> new ResourceNotFoundException("BankTransaction", transactionId.toString()));
-        String problem = BankMatchRules.unmatchProblem(tx.isReconciled(), tx.getReconcileKind(), tx.getTransactionDate(),
+        String problem = BankMatchRules.unmatchProblem(tx.isReconciled(), tx.getReconcileKind(),
+                "REVERSED".equals(linkedJournalStatus(tenantId, tx)), tx.getTransactionDate(),
                 bankRecRepo.signedOffThrough(tenantId, bankAccountId));
         if (problem != null) throw new IllegalStateException(problem);
         tx.unreconcile();
         bankTxRepo.save(tx);
         log.info("Un-matched bank transaction={} by={}", transactionId, userId);
         return toBankTransactionResponse(tx);
+    }
+
+    /** The status of the journal a statement line is linked to, or null when it is not linked or cannot be found. */
+    private String linkedJournalStatus(TenantId tenantId, AccBankTransaction tx) {
+        if (tx.getJournalLineId() == null) return null;
+        return journalRepo.findByLineId(tenantId, tx.getJournalLineId()).map(AccJournalEntry::getStatus).orElse(null);
+    }
+
+    /**
+     * Undoes a line that was booked by creating a journal for it (audit 1.7 follow-up). Two presses, because the reversal is
+     * drafted by one person and posted by another (finance patch F2): while the journal is posted this drafts its reversal;
+     * once the reversal is posted, it removes the match so the line can be booked again or deleted.
+     */
+    @Transactional
+    public UndoBookingResponse undoBooking(TenantId tenantId, UUID bankAccountId, UUID transactionId, UUID userId) {
+        bankAccountRepo.findActiveById(tenantId, bankAccountId)
+                .orElseThrow(() -> new ResourceNotFoundException("BankAccount", bankAccountId.toString()));
+        AccBankTransaction tx = bankTxRepo.findById(transactionId)
+                .filter(t -> t.getBankAccountId().equals(bankAccountId))
+                .orElseThrow(() -> new ResourceNotFoundException("BankTransaction", transactionId.toString()));
+        AccJournalEntry journal = tx.getJournalLineId() == null ? null
+                : journalRepo.findByLineId(tenantId, tx.getJournalLineId()).orElse(null);
+        BankMatchRules.Undo undo = BankMatchRules.undoBooking(tx.isReconciled(), tx.getReconcileKind(),
+                journal == null ? null : journal.getStatus(), tx.getTransactionDate(), bankRecRepo.signedOffThrough(tenantId, bankAccountId));
+        if (undo.problem() != null) throw new IllegalStateException(undo.problem());
+
+        if (undo.step() == BankMatchRules.UndoStep.DRAFT_REVERSAL) {
+            JournalEntryResponse draft = reverseJournalEntry(tenantId, journal.getId(), null, userId);
+            log.info("Drafted reversal={} to undo the booking of bank transaction={}", draft.entryNumber(), transactionId);
+            return new UndoBookingResponse("REVERSAL_DRAFTED",
+                    "Reversal " + draft.entryNumber() + " is drafted. Once someone else posts it, press Undo booking again to free this line.",
+                    draft.entryNumber(), toBankTransactionResponse(tx));
+        }
+        tx.unreconcile();
+        bankTxRepo.save(tx);
+        if (auditTrail != null) {
+            Map<String, Object> after = new LinkedHashMap<>();
+            after.put("journal", journal.getEntryNumber());
+            after.put("undoneBy", String.valueOf(userId));
+            auditTrail.record(tenantId, "BANK_BOOKING_UNDONE", "BANK_TRANSACTION", transactionId, null, after);
+        }
+        log.info("Un-matched bank transaction={} after its journal={} was reversed, by={}", transactionId, journal.getEntryNumber(), userId);
+        return new UndoBookingResponse("UNMATCHED", "The line is free again: book it to the right account, or delete it.", null,
+                toBankTransactionResponse(tx));
     }
 
     /**
@@ -770,16 +1029,11 @@ public class AccountingService {
                 new CreateJournalEntryRequest.JournalLineRequest(req.otherAccountId(), description, tx.getAmount(), null),
                 new CreateJournalEntryRequest.JournalLineRequest(bank.getAccountId(), description, null, tx.getAmount()));
 
-        // entryType: "MANUAL", not "BANK_RECONCILIATION" as originally
-        // written here — that value hit a real acc_journal_entries_
-        // entry_type_check constraint violation. "MANUAL" is used
-        // deliberately instead: it's AccJournalEntry.create()'s own
-        // null-fallback default, and it's the exact value AP's
-        // postApprovalJournal() already posts successfully via
-        // AccountingFacade, confirmed against real data earlier this
-        // session — not a second guess at an unverified constraint.
+        // A journal booked from a statement line is typed BANK (audit section 2: it used to be MANUAL, so a tag rule on
+        // journal type could not tell it from a journal a person keyed in). "BANK_RECONCILIATION" is not a valid type:
+        // the allowed ones are in JournalInputRules.ENTRY_TYPES.
         CreateJournalEntryRequest createReq = new CreateJournalEntryRequest(
-                tx.getTransactionDate(), description, tx.getReference(), "MANUAL", lines);
+                tx.getTransactionDate(), description, tx.getReference(), "BANK", lines);
 
         JournalEntryResponse created = createJournalEntry(tenantId, createReq, userId);
         AccJournalEntry createdEntry = journalRepo.findActiveById(tenantId, created.id())
@@ -820,43 +1074,8 @@ public class AccountingService {
         return toVatPeriodResponse(period);
     }
 
-    @Transactional
-    public VatPeriodResponse closeVatPeriod(TenantId tenantId, UUID periodId) {
-        AccVatPeriod period = vatPeriodRepo.findByTenantAndId(tenantId, periodId)
-                .orElseThrow(() -> new ResourceNotFoundException("VatPeriod", periodId.toString()));
-        if (!"OPEN".equals(period.getStatus()))
-            throw new IllegalStateException("VAT period is not OPEN");
-        period.close();
-        vatPeriodRepo.save(period);
-        return toVatPeriodResponse(period);
-    }
-
-    /**
-     * Attach a freshly-calculated VAT201 result to a period — the exact
-     * gap the original audit named: "no button to attach a calculated
-     * VAT201 result to a specific period before closing it. An
-     * accountant has to manually copy numbers across." Recomputes using
-     * the PERIOD's own periodStart/periodEnd, not whatever from/to the
-     * calculator currently happens to show — so the attached figures
-     * always genuinely correspond to that period's real boundaries.
-     * Safe to call more than once (e.g. after a late invoice is added):
-     * see AccVatPeriod.attachVat201Result()'s own comment for why that's
-     * a replace, not an accumulate.
-     */
-    @Transactional
-    public VatPeriodResponse attachVat201ToPeriod(TenantId tenantId, UUID periodId) {
-        AccVatPeriod period = vatPeriodRepo.findByTenantAndId(tenantId, periodId)
-                .orElseThrow(() -> new ResourceNotFoundException("VatPeriod", periodId.toString()));
-        if (!"OPEN".equals(period.getStatus()))
-            throw new IllegalStateException("Only OPEN periods can have a VAT201 result attached");
-
-        Vat201Response vat201 = getVat201(tenantId, period.getPeriodStart(), period.getPeriodEnd());
-        period.attachVat201Result(vat201.outputVat(), vat201.inputVat());
-        vatPeriodRepo.save(period);
-        log.info("Attached VAT201 result to period={} outputVat={} inputVat={}",
-                periodId, vat201.outputVat(), vat201.inputVat());
-        return toVatPeriodResponse(period);
-    }
+    // Closing, attaching and reopening a VAT period, and the VAT201 boxes, live in VatReturnService: a period is closed only
+    // with a VAT201 attached that agrees with the ledger, and a closed period takes no journals dated inside it.
 
     /**
      * VAT201 figures from the ledger: output VAT is what the books owe (VAT Output 2100, credits less debits, so credit
@@ -870,12 +1089,7 @@ public class AccountingService {
         List<VatReturnRules.Acct> accounts = accountRepo.findAllIncludingInactive(tenantId).stream()
                 .map(a -> new VatReturnRules.Acct(a.getId(), a.getAccountCode(), a.getAccountType(), a.getAccountSubtype()))
                 .toList();
-        List<VatReturnRules.Line> lines = new ArrayList<>();
-        for (AccJournalEntry e : journalRepo.findPostedInRange(tenantId, from, to)) {
-            for (AccJournalLine l : e.getLines()) {
-                lines.add(new VatReturnRules.Line(l.getAccountId(), l.getDebitAmount(), l.getCreditAmount()));
-            }
-        }
+        List<VatReturnRules.Line> lines = AggregateRules.vatLines(aggregates().sumsByAccount(tenantId.getValue(), from, to));
         VatReturnRules.Result vat = VatReturnRules.compute(accounts, lines);
 
         return new Vat201Response(from, to, vatSummary.invoiceCount(), vatSummary.totalSubtotal(), vat.outputVat(),
@@ -893,6 +1107,7 @@ public class AccountingService {
         BigDecimal current = BigDecimal.ZERO, days30 = BigDecimal.ZERO,
                 days60 = BigDecimal.ZERO, days90 = BigDecimal.ZERO, over90 = BigDecimal.ZERO;
         List<AgingReportResponse.AgingLine> lines = new ArrayList<>();
+        Map<UUID, String> customerNames = new HashMap<>();
 
         for (InvoicingFacade.OutstandingInvoiceSummary inv : outstanding) {
             BigDecimal balance = inv.total().subtract(inv.settled());   // finance patch F8: credit notes count
@@ -908,10 +1123,11 @@ public class AccountingService {
             else if (daysOverdue <= 90) { bucket = "61-90";   days90  = days90.add(balance);  }
             else                        { bucket = "90+";     over90  = over90.add(balance);  }
 
+            // One CRM lookup per customer, not per invoice: a customer with many open invoices is looked up once.
             String customerName = inv.customerId() != null
-                    ? crmFacade.findCustomerById(tenantId, inv.customerId())
-                    .map(c -> c.name())
-                    .orElse("Customer " + inv.customerId().toString().substring(0, 8))
+                    ? customerNames.computeIfAbsent(inv.customerId(), id -> crmFacade.findCustomerById(tenantId, id)
+                            .map(c -> c.name())
+                            .orElse("Customer " + id.toString().substring(0, 8)))
                     : inv.walkinClientName();
             lines.add(new AgingReportResponse.AgingLine(
                     inv.id(), inv.invoiceNumber(),
@@ -931,10 +1147,12 @@ public class AccountingService {
     public FinancialReportResponse getProfitAndLoss(TenantId tenantId,
                                                     LocalDate from, LocalDate to) {
         coaSeeder.seedForTenant(tenantId);
-        List<AccJournalEntry> entries = journalRepo.findPostedInRange(tenantId, from, to);
-        Map<UUID, AccAccount> accounts = accountRepo.findAllActive(tenantId)
+        Map<UUID, AccAccount> accounts = accountRepo.findAllIncludingInactive(tenantId)
                 .stream().collect(Collectors.toMap(AccAccount::getId, a -> a));
-        Map<UUID, BigDecimal> balances = computeBalancesWithOpeningBalances(entries, accounts);
+        Map<UUID, BigDecimal> openings = new HashMap<>();
+        accounts.values().forEach(a -> openings.put(a.getId(), a.getOpeningBalance()));
+        Map<UUID, BigDecimal> balances = AggregateRules.balances(openings,
+                aggregates().sumsByAccount(tenantId.getValue(), from, to));
 
         var incomeLines  = buildLines(accounts, balances, "INCOME",  true);
         var expenseLines = buildLines(accounts, balances, "EXPENSE", false);
@@ -948,6 +1166,18 @@ public class AccountingService {
     }
 
     /**
+     * The Profit & Loss for a period beside the same report for an earlier one: the period before it, or the same dates a
+     * year earlier ({@link ReportPeriodRules}). Both are the ordinary P&L, so they agree with the single report.
+     */
+    @Transactional(readOnly = true)
+    public ComparativeReportResponse getProfitAndLossComparative(TenantId tenantId, LocalDate from, LocalDate to, String compare) {
+        String problem = ReportPeriodRules.comparisonProblem(from, to, compare);
+        if (problem != null) throw new IllegalArgumentException(problem);
+        LocalDate[] before = ReportPeriodRules.previous(from, to, compare);
+        return new ComparativeReportResponse(compare, getProfitAndLoss(tenantId, from, to), getProfitAndLoss(tenantId, before[0], before[1]));
+    }
+
+    /**
      * Trial balance as at {@code to}. Balance-sheet accounts are cumulative; income and expense cover {@code from}
      * (the start of the financial year) to {@code to}, with earlier years rolled into Retained Earnings.
      */
@@ -955,6 +1185,7 @@ public class AccountingService {
     public FinancialReportResponse getTrialBalance(TenantId tenantId,
                                                    LocalDate from, LocalDate to) {
         coaSeeder.seedForTenant(tenantId);
+        from = financialYearStart(tenantId, from, to);
         PositionReportRules.Position position = position(tenantId, from, to);
 
         List<FinancialReportResponse.ReportLine> lines = new ArrayList<>();
@@ -978,6 +1209,7 @@ public class AccountingService {
     @Transactional(readOnly = true)
     public FinancialReportResponse getBalanceSheet(TenantId tenantId, LocalDate from, LocalDate to) {
         coaSeeder.seedForTenant(tenantId);
+        from = financialYearStart(tenantId, from, to);
         PositionReportRules.Sheet sheet = PositionReportRules.balanceSheet(position(tenantId, from, to));
 
         return new FinancialReportResponse("BALANCE_SHEET", from, to,
@@ -992,13 +1224,8 @@ public class AccountingService {
                 .map(a -> new PositionReportRules.Acct(a.getId(), a.getAccountCode(), a.getAccountName(),
                         a.getAccountType(), a.getOpeningBalance()))
                 .toList();
-        List<PositionReportRules.Move> moves = new ArrayList<>();
-        for (AccJournalEntry e : journalRepo.findPostedUpTo(tenantId, to)) {
-            for (AccJournalLine l : e.getLines()) {
-                moves.add(new PositionReportRules.Move(l.getAccountId(), e.getEntryDate(),
-                        l.getDebitAmount(), l.getCreditAmount()));
-            }
-        }
+        List<PositionReportRules.Move> moves = AggregateRules.positionMoves(
+                aggregates().positionGroups(tenantId.getValue(), from, to), from);
         return PositionReportRules.compute(accounts, moves, from, to);
     }
 
@@ -1025,24 +1252,13 @@ public class AccountingService {
         // Income and expense lines are those of the period; balance-sheet accounts carry everything up to the date,
         // which is what the Balance Sheet and Trial Balance show for them.
         boolean periodOnly = "INCOME".equals(account.getAccountType()) || "EXPENSE".equals(account.getAccountType());
-        List<AccJournalEntry> entries = periodOnly
-                ? journalRepo.findPostedInRange(tenantId, from, to)
-                : journalRepo.findPostedUpTo(tenantId, to);
-
-        List<AccountDrillDownResponse.DrillDownLine> lines = new ArrayList<>();
+        List<AccountDrillDownResponse.DrillDownLine> lines = aggregates().accountLines(
+                tenantId.getValue(), account.getId(), periodOnly ? from : null, to);
         BigDecimal totalDebit = BigDecimal.ZERO, totalCredit = BigDecimal.ZERO;
-        for (AccJournalEntry entry : entries) {
-            for (AccJournalLine line : entry.getLines()) {
-                if (!account.getId().equals(line.getAccountId())) continue;
-                lines.add(new AccountDrillDownResponse.DrillDownLine(
-                        entry.getId(), entry.getEntryNumber(), entry.getEntryDate(),
-                        entry.getDescription(), line.getDescription(),
-                        line.getDebitAmount(), line.getCreditAmount()));
-                totalDebit  = totalDebit.add(line.getDebitAmount());
-                totalCredit = totalCredit.add(line.getCreditAmount());
-            }
+        for (AccountDrillDownResponse.DrillDownLine l : lines) {
+            totalDebit  = totalDebit.add(l.debitAmount());
+            totalCredit = totalCredit.add(l.creditAmount());
         }
-        lines.sort(Comparator.comparing(AccountDrillDownResponse.DrillDownLine::entryDate));
 
         return new AccountDrillDownResponse(account.getAccountCode(), account.getAccountName(),
                 account.getOpeningBalance(), lines, totalDebit, totalCredit,
@@ -1050,23 +1266,6 @@ public class AccountingService {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
-
-    private Map<UUID, BigDecimal> computeBalancesWithOpeningBalances(
-            List<AccJournalEntry> entries, Map<UUID, AccAccount> accounts) {
-        Map<UUID, BigDecimal> balances = new HashMap<>();
-        for (AccAccount acc : accounts.values()) {
-            BigDecimal ob = acc.getOpeningBalance();
-            if (ob != null && ob.compareTo(BigDecimal.ZERO) != 0)
-                balances.put(acc.getId(), ob);
-        }
-        for (AccJournalEntry entry : entries) {
-            for (AccJournalLine line : entry.getLines()) {
-                BigDecimal net = line.getDebitAmount().subtract(line.getCreditAmount());
-                balances.merge(line.getAccountId(), net, BigDecimal::add);
-            }
-        }
-        return balances;
-    }
 
     private List<FinancialReportResponse.ReportLine> buildLines(
             Map<UUID, AccAccount> accounts, Map<UUID, BigDecimal> balances,
@@ -1124,52 +1323,39 @@ public class AccountingService {
                 t.getTransactionDate(), t.getDescription(), t.getReference(),
                 t.getAmount(), t.getTransactionType(), t.getBalanceAfter(),
                 t.isReconciled(), t.getCreatedAt(),
-                t.getJournalLineId(), t.getReconciledAt());
+                t.getJournalLineId(), t.getReconciledAt(), t.getReconcileKind());
     }
 
     private VatPeriodResponse toVatPeriodResponse(AccVatPeriod v) {
         return new VatPeriodResponse(v.getId(), v.getPeriodStart(), v.getPeriodEnd(),
-                v.getStatus(), v.getOutputVat(), v.getInputVat(), v.getVatPayable());
+                v.getStatus(), v.getOutputVat(), v.getInputVat(), v.getVatPayable(), v.getVat201AttachedAt(), v.getClosedAt());
     }
 
     // ── Monthly summary for dashboard charts ──────────────────────────────────
 
     @Transactional(readOnly = true)
     public List<MonthlySummaryResponse> getMonthlySummary(TenantId tenantId, int months) {
+        String monthsProblem = ReportPeriodRules.summaryMonthsProblem(months);
+        if (monthsProblem != null) throw new IllegalArgumentException(monthsProblem);
         List<MonthlySummaryResponse> result = new ArrayList<>();
         YearMonth current = YearMonth.from(today(tenantId));
+        if (months <= 0) return result;
+
+        // One query for the whole window instead of one per month, and the chart of accounts read once.
+        Map<UUID, String> typeById = new HashMap<>();
+        accountRepo.findAllIncludingInactive(tenantId).forEach(a -> typeById.put(a.getId(), a.getAccountType()));
+        Map<YearMonth, Map<UUID, AggregateRules.Sums>> byMonth = aggregates().monthly(tenantId.getValue(),
+                current.minusMonths(months - 1L).atDay(1), current.atEndOfMonth());
 
         for (int i = months - 1; i >= 0; i--) {
-            YearMonth ym   = current.minusMonths(i);
-            LocalDate from = ym.atDay(1);
-            LocalDate to   = ym.atEndOfMonth();
-
-            List<AccJournalEntry> entries = journalRepo.findPostedInRange(tenantId, from, to);
-            Map<UUID, AccAccount> accounts = accountRepo.findAllActive(tenantId)
-                    .stream().collect(Collectors.toMap(AccAccount::getId, a -> a));
-
-            BigDecimal revenue  = BigDecimal.ZERO;
-            BigDecimal expenses = BigDecimal.ZERO;
-
-            for (AccJournalEntry je : entries) {
-                for (var line : je.getLines()) {
-                    AccAccount acc = accounts.get(line.getAccountId());
-                    if (acc == null) continue;
-                    switch (acc.getAccountType()) {
-                        case "INCOME"  -> revenue  = revenue.add(line.getCreditAmount()
-                                .subtract(line.getDebitAmount()));
-                        case "EXPENSE" -> expenses = expenses.add(line.getDebitAmount()
-                                .subtract(line.getCreditAmount()));
-                    }
-                }
-            }
-
+            YearMonth ym = current.minusMonths(i);
+            var figures = AggregateRules.revenueAndExpenses(byMonth.getOrDefault(ym, Map.of()), typeById);
             result.add(new MonthlySummaryResponse(
                     ym.getYear(), ym.getMonthValue(),
                     ym.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH),
-                    revenue.max(BigDecimal.ZERO),
-                    expenses.max(BigDecimal.ZERO),
-                    revenue.subtract(expenses)
+                    figures.revenue(),
+                    figures.expenses(),
+                    figures.revenue().subtract(figures.expenses())
             ));
         }
         return result;

@@ -26,6 +26,8 @@ public class AccBankAccount {
     String currency = "ZAR";
     @Column(name = "current_balance") BigDecimal currentBalance = BigDecimal.ZERO;
     @Column(name = "low_balance_threshold") BigDecimal lowBalanceThreshold;
+    @Column(name = "opening_balance") BigDecimal openingBalance = BigDecimal.ZERO;
+    @Column(name = "opening_balance_date") java.time.LocalDate openingBalanceDate;
     boolean active = true;
     @Column(name = "created_at") Instant createdAt;
     @Column(name = "updated_at") Instant updatedAt;
@@ -49,6 +51,20 @@ public class AccBankAccount {
         b.createdAt     = Instant.now();
         b.updatedAt     = Instant.now();
         return b;
+    }
+
+    public void editDetails(String bankName, String accountName, String accountNumber, String branchCode, String accountType) {
+        this.bankName      = bankName;
+        this.accountName   = accountName;
+        this.accountNumber = accountNumber;
+        this.branchCode    = branchCode;
+        if (accountType != null) this.accountType = accountType;
+        this.updatedAt     = Instant.now();
+    }
+
+    public void setActive(boolean on) {
+        this.active    = on;
+        this.updatedAt = Instant.now();
     }
 
     public void updateBalance(BigDecimal newBalance) {
@@ -75,5 +91,16 @@ public class AccBankAccount {
     public void setLowBalanceThreshold(BigDecimal threshold) {
         this.lowBalanceThreshold = threshold;
         this.updatedAt = Instant.now();
+    }
+
+    /**
+     * The balance the bank statement showed when the books start (audit finding 1.5). Only valid before any statement
+     * line exists (the caller checks), so the running balance simply starts from it.
+     */
+    public void setOpening(BigDecimal amount, java.time.LocalDate asAt) {
+        this.openingBalance     = amount;
+        this.openingBalanceDate = asAt;
+        this.currentBalance     = amount;
+        this.updatedAt          = Instant.now();
     }
 }

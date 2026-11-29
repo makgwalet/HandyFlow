@@ -46,6 +46,25 @@ class InvoicingFacadeImpl implements InvoicingFacade {
     private final InvoiceNumberGenerator invoiceNumberGenerator;
     private final VatSettingService vatSettings;
 
+    /** Field-injected so the constructor stays as it was; without it every line is reported with no item type. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.catalogue.CatalogueFacade catalogueFacade;
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public List<RevenueLine> revenueLines(TenantId tenantId, UUID invoiceId) {
+        var invoice = invoiceRepo.findActiveByIdWithLineItems(tenantId, invoiceId).orElse(null);
+        if (invoice == null) return List.of();
+        java.util.Map<UUID, String> types = new java.util.HashMap<>();
+        return invoice.getLineItems().stream().map(li -> {
+            String type = null;
+            if (li.getCatalogueItemId() != null && catalogueFacade != null)
+                type = types.computeIfAbsent(li.getCatalogueItemId(), id ->
+                        catalogueFacade.findItemById(tenantId, id).map(za.co.handyflow.platform.catalogue.CatalogueItemSummary::itemType).orElse(""));
+            return new RevenueLine(type == null || type.isEmpty() ? null : type, li.getLineTotal());
+        }).toList();
+    }
+
     @Override
     public VatSummary getVatSummary(TenantId tenantId, LocalDate from, LocalDate to) {
         List<Invoice> invoices = invoiceRepo.findAllForVat(tenantId.getValue().toString(), from, to);
@@ -74,7 +93,7 @@ class InvoicingFacadeImpl implements InvoicingFacade {
                         inv.getDueDate(),
                         inv.getTotal(),
                         inv.getAmountPaid(),
-                        inv.getCreditedAmount()))
+                        inv.getCreditedAmount().add(inv.getWrittenOffAmount())))
                 .toList();
     }
 
@@ -188,7 +207,7 @@ class InvoicingFacadeImpl implements InvoicingFacade {
         for (UUID id : new java.util.LinkedHashSet<>(invoiceIds)) {
             if (out.size() >= MAX_INVOICES) break;
             invoiceRepo.findActiveByIdWithLineItems(tenantId, id).ifPresent(i -> out.add(new InvoiceSummary(
-                    i.getId(), i.getInvoiceNumber(), i.getStatus().name(), i.getIssuedAt(), i.getTotal(), i.getAmountPaid(), i.getCreditedAmount())));
+                    i.getId(), i.getInvoiceNumber(), i.getStatus().name(), i.getIssuedAt(), i.getTotal(), i.getAmountPaid(), i.getCreditedAmount().add(i.getWrittenOffAmount()))));
         }
         return out;
     }

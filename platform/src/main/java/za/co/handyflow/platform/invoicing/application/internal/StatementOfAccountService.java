@@ -13,7 +13,6 @@ import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +38,13 @@ public class StatementOfAccountService {
     private final CrmFacade crmFacade;
     private final InvoicePaymentTermsResolver paymentTermsResolver;
 
-    private static final ZoneId SAST = ZoneId.of("Africa/Johannesburg");
+    // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    private LocalDate today(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId); }
+
+
 
     public record InvoiceStatementLine(
             String invoiceNumber, LocalDate issuedDate, LocalDate dueDate, boolean dueDateEstimated,
@@ -64,12 +69,12 @@ public class StatementOfAccountService {
         List<Invoice> invoices = invoiceRepo.findByCustomer(tenantId, customerId).stream()
                 .filter(i -> i.getIssuedAt() != null)
                 .filter(i -> {
-                    LocalDate issuedDate = i.getIssuedAt().atZone(SAST).toLocalDate();
+                    LocalDate issuedDate = i.getIssuedAt().atZone(za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId)).toLocalDate();
                     return (from == null || !issuedDate.isBefore(from)) && (to == null || !issuedDate.isAfter(to));
                 })
                 .toList();
 
-        LocalDate today = LocalDate.now(SAST);
+        LocalDate today = today(tenantId);
         BigDecimal current = BigDecimal.ZERO, d30 = BigDecimal.ZERO, d60 = BigDecimal.ZERO,
                 d90 = BigDecimal.ZERO, d90p = BigDecimal.ZERO;
         BigDecimal totalBilled = BigDecimal.ZERO, totalPaid = BigDecimal.ZERO, totalCredited = BigDecimal.ZERO;
@@ -80,7 +85,7 @@ public class StatementOfAccountService {
                     .map(CreditNote::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
             BigDecimal balance = inv.getBalanceDue();   // finance patch F8: the same balance everywhere
 
-            LocalDate issuedDate = inv.getIssuedAt().atZone(SAST).toLocalDate();
+            LocalDate issuedDate = inv.getIssuedAt().atZone(za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId)).toLocalDate();
             // FIX: invoices with no explicit dueDate previously always
             // landed in "Current" regardless of age — confirmed via real
             // testing (several invoices showing "Due: —" on a statement,

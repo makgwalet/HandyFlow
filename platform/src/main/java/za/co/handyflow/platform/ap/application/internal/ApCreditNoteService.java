@@ -27,6 +27,7 @@ import za.co.handyflow.platform.approvals.dto.ApprovalStepResponse;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
+import java.time.LocalDate;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -45,6 +46,12 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class ApCreditNoteService {
+
+    // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    private LocalDate today(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId); }
 
     private static final String MODULE = "ap", ENTITY = "CREDIT_NOTE";
     private static final String VAT_INPUT_ACCOUNT_CODE = "1300";
@@ -101,7 +108,7 @@ public class ApCreditNoteService {
 
         ApCreditNote cn = ApCreditNote.create(tenantId, req.creditNoteNumber().trim(),
                 bill != null ? bill.getSupplierId() : null, supplierName, bill != null ? bill.getId() : null,
-                category, req.creditDate(), req.reason().trim(), req.amount(), req.vatAmount(), createdBy);
+                category, req.creditDate() != null ? req.creditDate() : today(tenantId), req.reason().trim(), req.amount(), req.vatAmount(), createdBy);
 
         if (bill != null) {
             BigDecimal already = creditRepo.findLiveByBill(tenantId, bill.getId()).stream()

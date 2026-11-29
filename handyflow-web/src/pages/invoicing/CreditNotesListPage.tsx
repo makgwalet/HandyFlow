@@ -9,6 +9,7 @@ import { PageHeader } from "../../components/ui/PageHeader"
 import { fmtDate, fmtR, fmtRShort, isTruncated, LIST_LIMIT, matches, paginate, sortBy, type CreditNote, type SortDir } from "./billing.logic"
 import { downloadPdf, useAllCreditNotes } from "./queries"
 import RefundApprovals from "./RefundApprovals"
+import { WriteOffApprovals, WriteOffSettingsPanel } from "./WriteOffApprovals"
 import { BillingNav, Btn, Kpis, Loading, LoadError, Notice, Pager, SearchBox, StateBox, TableShell, Th, td, trStyle } from "./ui"
 
 export default function CreditNotesListPage() {
@@ -37,6 +38,7 @@ export default function CreditNotesListPage() {
       <PageHeader title="Credit notes" icon={FileMinus} subtitle="Quotes, invoices, recurring billing and retainers" />
       <BillingNav />
       <RefundApprovals />
+      <WriteOffApprovals />
       <Kpis items={[
         { label: "Credit notes issued", value: notes.length, icon: FileMinus, tone: "neutral" },
         { label: "Total credited", value: fmtRShort(notes.reduce((s, n) => s + Number(n.total || 0), 0)), hint: "including VAT", icon: FileMinus, tone: "warn" },
@@ -76,6 +78,7 @@ export default function CreditNotesListPage() {
             <Pager {...view} onPage={setPage} />
           </>
         )}
+      <WriteOffSettingsPanel />
     </div>
   )
 }

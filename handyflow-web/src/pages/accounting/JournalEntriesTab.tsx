@@ -3,9 +3,15 @@ import { Fragment, useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Plus, ChevronDown, ChevronUp, CheckCircle, RotateCcw, AlertCircle, X, Trash2 } from "lucide-react"
 import { apiClient } from "../../api/client"
+import { FilterBar, Pager } from "./ListControls"
+import { PAGE_SIZE, anyFilter, buildQuery, rangeProblem } from "./listFilters.logic"
+import { useDebouncedValue } from "./useDebouncedValue"
 import { useAuth } from "../../hooks/useAuth"
 import { usePermission } from "../../hooks/usePermission"
 import { labelOf, treeOrder, type CostCentre } from "./costCentre.logic"
+import { todayLocal } from "./pdfDownload"
+import { isEditable, toForm } from "./journalEdit.logic"
+import JournalAttachments from "./JournalAttachments"
 
 interface Account { id: string; accountCode: string; accountName: string; accountType: string }
 interface JournalLine { id: string; accountId: string; accountCode: string; accountName: string
@@ -34,9 +40,17 @@ export default function JournalEntriesTab() {
   const qc = useQueryClient()
   const [expanded, setExpanded] = useState<string | null>(null)
   const [showCreate, setShowCreate] = useState(false)
+  // A draft being edited in the same form as a new journal; null when making a new one.
+  const [editTarget, setEditTarget] = useState<Journal | null>(null)
   const [statusFilter, setStatusFilter] = useState("ALL")
+  const [search, setSearch] = useState("")
+  const [fromDate, setFromDate] = useState("")
+  const [toDate, setToDate] = useState("")
+  const [accountFilter, setAccountFilter] = useState("")
+  const [page, setPage] = useState(0)
+  const q = useDebouncedValue(search.trim())
   const [reverseTarget, setReverseTarget] = useState<Journal | null>(null)
-  const [reversalDate, setReversalDate] = useState(new Date().toISOString().split("T")[0])
+  const [reversalDate, setReversalDate] = useState(todayLocal())
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   // Finance patch F2: whoever made a journal (including a drafted reversal) cannot post it.
@@ -47,7 +61,7 @@ export default function JournalEntriesTab() {
 
   // Form state
   const [form, setForm] = useState({
-    entryDate: new Date().toISOString().split("T")[0],
+    entryDate: todayLocal(),
     description: "", reference: "", entryType: "MANUAL",
   })
   const [lines, setLines] = useState<DraftLine[]>([
@@ -75,11 +89,14 @@ export default function JournalEntriesTab() {
   const hasCentres = centres.length > 0
   const lineCols = hasCentres ? "3fr 2fr 2fr 1fr 1fr 32px" : "3fr 2fr 1fr 1fr 32px"
 
+  const rangeBad = rangeProblem(fromDate, toDate) !== null
   const { data, isLoading } = useQuery({
-    queryKey: ["journals", statusFilter],
+    queryKey: ["journals", statusFilter, fromDate, toDate, q, accountFilter, page],
+    enabled: !rangeBad,
+    placeholderData: prev => prev,
     queryFn: async () => {
-      const qs = statusFilter !== "ALL" ? `&status=${statusFilter}` : ""
-      const res = await apiClient.get(`/api/v1/accounting/journal-entries?size=50&sort=entryDate,desc${qs}`)
+      const qs = buildQuery({ status: statusFilter !== "ALL" ? statusFilter : null, from: fromDate, to: toDate, q, accountId: accountFilter, page, size: PAGE_SIZE })
+      const res = await apiClient.get(`/api/v1/accounting/journal-entries${qs}`)
       const payload = res.data?.data ?? res.data
       return payload as { content: Journal[]; totalElements: number }
     },
@@ -99,28 +116,43 @@ export default function JournalEntriesTab() {
   const balanced    = Math.abs(totalDebit - totalCredit) < 0.01 && totalDebit > 0 && mixedLines.length === 0
 
   const create = useMutation({
-    mutationFn: () => apiClient.post("/api/v1/accounting/journal-entries", {
-      entryDate: form.entryDate, description: form.description,
-      reference: form.reference || undefined, entryType: form.entryType,
-      lines: lines.filter(l => l.accountId).map(l => ({
-        accountId: l.accountId, description: l.description || undefined,
-        debitAmount:  parseFloat(l.debit)  || 0,
-        creditAmount: parseFloat(l.credit) || 0,
-        costCentreId: l.costCentreId || undefined,
-      })),
-    }),
+    mutationFn: () => {
+      const body = {
+        entryDate: form.entryDate, description: form.description,
+        reference: form.reference || undefined, entryType: form.entryType,
+        lines: lines.filter(l => l.accountId).map(l => ({
+          accountId: l.accountId, description: l.description || undefined,
+          debitAmount:  parseFloat(l.debit)  || 0,
+          creditAmount: parseFloat(l.credit) || 0,
+          costCentreId: l.costCentreId || undefined,
+        })),
+      }
+      return editTarget
+        ? apiClient.put(`/api/v1/accounting/journal-entries/${editTarget.id}`, body)
+        : apiClient.post("/api/v1/accounting/journal-entries", body)
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["journals"] })
-      setShowCreate(false)
-      setError("")
-      setForm({ entryDate: new Date().toISOString().split("T")[0], description: "", reference: "", entryType: "MANUAL" })
-      setLines([
-        { tempId: "1", accountId: "", description: "", debit: "", credit: "" },
-        { tempId: "2", accountId: "", description: "", debit: "", credit: "" },
-      ])
+      if (editTarget) setNotice(`${editTarget.entryNumber} updated. A different person must post it.`)
+      closeModal()
     },
-    onError: (e: any) => setError(e.response?.data?.message ?? "Failed to create journal entry"),
+    onError: (e: any) => setError(e.response?.data?.message ?? (editTarget ? "Failed to update journal entry" : "Failed to create journal entry")),
   })
+
+  const closeModal = () => {
+    setShowCreate(false)
+    setEditTarget(null)
+    setError("")
+    setForm({ entryDate: todayLocal(), description: "", reference: "", entryType: "MANUAL" })
+    setLines([
+      { tempId: "1", accountId: "", description: "", debit: "", credit: "" },
+      { tempId: "2", accountId: "", description: "", debit: "", credit: "" },
+    ])
+  }
+  const openEdit = (j: Journal) => {
+    const f = toForm(j)
+    setForm(f.form); setLines(f.lines); setEditTarget(j); setError(""); setNotice(""); setShowCreate(true)
+  }
 
   const post = useMutation({
     mutationFn: (id: string) => apiClient.post(`/api/v1/accounting/journal-entries/${id}/post`),
@@ -171,7 +203,7 @@ export default function JournalEntriesTab() {
       {/* Status filter */}
       <div style={{ display: "flex", gap: 6, marginBottom: 16 }}>
         {["ALL", "DRAFT", "POSTED", "REVERSED"].map(s => (
-          <button key={s} onClick={() => setStatusFilter(s)}
+          <button key={s} onClick={() => { setStatusFilter(s); setPage(0) }}
             style={{ padding: "5px 12px", borderRadius: 20, fontSize: 12, fontWeight: 600,
               cursor: "pointer", border: "none",
               background: statusFilter === s ? "var(--hf-primary)" : "var(--hf-surface-sunken)",
@@ -180,6 +212,22 @@ export default function JournalEntriesTab() {
           </button>
         ))}
       </div>
+
+      <FilterBar q={search} from={fromDate} to={toDate} searchPlaceholder="Search number, description or reference"
+        onChange={p => {
+          if (p.q !== undefined) setSearch(p.q)
+          if (p.from !== undefined) setFromDate(p.from)
+          if (p.to !== undefined) setToDate(p.to)
+          setPage(0)
+        }}
+        onClear={() => { setSearch(""); setFromDate(""); setToDate(""); setAccountFilter(""); setStatusFilter("ALL"); setPage(0) }}
+        active={anyFilter([search, fromDate, toDate, accountFilter, statusFilter])}>
+        <select aria-label="Account" value={accountFilter} onChange={e => { setAccountFilter(e.target.value); setPage(0) }}
+          style={{ padding: "7px 10px", border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 12, background: "var(--hf-surface)", color: "var(--hf-text)", maxWidth: 240 }}>
+          <option value="">Any account</option>
+          {accounts.map(a => <option key={a.id} value={a.id}>{a.accountCode} · {a.accountName}</option>)}
+        </select>
+      </FilterBar>
 
       {/* Table-level error — Post is clicked directly from a row, not
           from within a modal, so it needs its own visible error area
@@ -207,7 +255,9 @@ export default function JournalEntriesTab() {
           <div style={{ padding: 60, textAlign: "center", color: "var(--hf-text-faint)" }}>Loading journal entries...</div>
         ) : journals.length === 0 ? (
           <div style={{ padding: 60, textAlign: "center", color: "var(--hf-text-faint)" }}>
-            No journal entries yet — create your first entry above.
+            {anyFilter([search, fromDate, toDate, accountFilter, statusFilter])
+              ? "No journal entries match these filters."
+              : "No journal entries yet — create your first entry above."}
           </div>
         ) : (
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -265,6 +315,15 @@ export default function JournalEntriesTab() {
                                 background: "var(--hf-success-soft)", color: "var(--hf-success-text-strong)", border: "1px solid var(--hf-success-border-subtle)",
                                 borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
                               <CheckCircle size={11} /> Post
+                            </button>
+                          )}
+                          {canDraft && isEditable(j) && (
+                            <button aria-label={`Edit draft ${j.entryNumber}`} title="Edit this draft"
+                              onClick={() => openEdit(j)}
+                              style={{ display: "flex", alignItems: "center", gap: 4, padding: "5px 10px",
+                                background: "var(--hf-surface)", color: "var(--hf-text-secondary)", border: "1px solid var(--hf-border)",
+                                borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
+                              Edit
                             </button>
                           )}
                           {j.status === "DRAFT" && canDraft && (
@@ -334,6 +393,7 @@ export default function JournalEntriesTab() {
                                 </tr>
                               </tfoot>
                             </table>
+                            <JournalAttachments journalId={j.id} status={j.status} canManage={canDraft} />
                           </div>
                         </td>
                       </tr>
@@ -345,6 +405,7 @@ export default function JournalEntriesTab() {
           </table>
         )}
       </div>
+      <Pager page={page} size={PAGE_SIZE} total={data?.totalElements ?? 0} onPage={setPage} />
 
       {/* Create Journal Modal */}
       {showCreate && (
@@ -353,8 +414,8 @@ export default function JournalEntriesTab() {
           <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 700, maxHeight: "90vh",
             overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>New Journal Entry</h3>
-              <button onClick={() => setShowCreate(false)}
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>{editTarget ? `Edit ${editTarget.entryNumber}` : "New Journal Entry"}</h3>
+              <button onClick={closeModal}
                 style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)" }}>
                 <X size={20} />
               </button>
@@ -470,7 +531,7 @@ export default function JournalEntriesTab() {
             )}
 
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-              <button onClick={() => setShowCreate(false)}
+              <button onClick={closeModal}
                 style={{ padding: "9px 18px", border: "1px solid var(--hf-border)", borderRadius: 9,
                   background: "var(--hf-surface)", fontSize: 13, cursor: "pointer", color: "var(--hf-text-secondary)" }}>
                 Cancel
@@ -481,7 +542,7 @@ export default function JournalEntriesTab() {
                   background: balanced && form.description ? "var(--hf-primary)" : "var(--hf-surface-strong)",
                   color: balanced && form.description ? "var(--hf-text-on-solid)" : "var(--hf-text-faint)",
                   cursor: balanced && form.description ? "pointer" : "not-allowed" }}>
-                {create.isPending ? "Creating..." : "Create Journal Entry"}
+                {create.isPending ? (editTarget ? "Saving..." : "Creating...") : editTarget ? "Save changes" : "Create Journal Entry"}
               </button>
             </div>
           </div>

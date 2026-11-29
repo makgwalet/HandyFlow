@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.accounting.domain.rules.JournalNumberRules;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.LocalDate;
@@ -23,19 +24,35 @@ import java.time.LocalDate;
  * block until the first transaction commits, guaranteeing strictly incrementing
  * sequence numbers with no gaps and no duplicates.
  *
- * REQUIRES migration V74__journal_sequences.sql (provided separately).
+ * NUMBERS THAT ARE NOT USED ARE GIVEN BACK (audit section 2).
+ * The counter used to be taken in a transaction of its own ({@code REQUIRES_NEW}), so it was committed even when the
+ * journal was then refused (unbalanced, a locked period, a failed post) and every refusal left a hole in the numbering.
+ * It now joins the transaction that makes the journal: if the journal is rolled back, so is the counter. The price is
+ * that the counter row stays locked until that transaction ends, so two journals for the same company and year are made
+ * one after the other. Journal posting transactions are short, so this is a small cost for numbers with no gaps.
+ *
+ * The number belongs to the year of the journal's own date, not the year it was keyed in.
+ *
+ * REQUIRES migration V74__journal_sequences.sql.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class JournalNumberGenerator {
 
+    private final AccountingClock acctClock;
     private final JdbcTemplate jdbc;
 
-    // Format: JE-2026-00001
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    /** For a journal dated today. Prefer {@link #next(TenantId, LocalDate)}. */
+    @Transactional(propagation = Propagation.REQUIRED)
     public String next(TenantId tenantId) {
-        int year = LocalDate.now().getYear();
+        return next(tenantId, acctClock.today(tenantId));
+    }
+
+    // Format: JE-2026-00001
+    @Transactional(propagation = Propagation.REQUIRED)
+    public String next(TenantId tenantId, LocalDate entryDate) {
+        int year = JournalNumberRules.yearOf(entryDate);
 
         // FIX: was tenantId.getValue().toString() — bound as a plain
         // String, which Postgres rejected against the uuid-typed
@@ -62,7 +79,7 @@ public class JournalNumberGenerator {
             RETURNING last_seq
             """, Integer.class, tenantId.getValue(), year);
 
-        String number = String.format("JE-%d-%05d", year, seq != null ? seq : 1);
+        String number = JournalNumberRules.format(year, seq != null ? seq : 1);
         log.debug("Generated journal number={} tenant={}", number, tenantId);
         return number;
     }

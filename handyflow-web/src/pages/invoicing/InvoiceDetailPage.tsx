@@ -4,7 +4,7 @@
 // actions that apply to its status. Works for standard, recurring-instance and retainer invoices.
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { AlertTriangle, CheckCircle, Download, FileMinus, FileText, Receipt, Send, Timer, Wallet } from "lucide-react"
+import { AlertTriangle, CheckCircle, Download, FileMinus, FileText, Mail, Pencil, Receipt, Send, Timer, Wallet } from "lucide-react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { PageHeader } from "../../components/ui/PageHeader"
@@ -14,9 +14,11 @@ import {
   INVOICE_LABEL, INVOICE_TONE, OPEN_INVOICE_STATUSES, TYPE_LABEL, balanceOf, dueLabel, fmtDate, fmtR, label, retainerBarColour, retainerUse, num, isIssuedCredit,
   type CreditNote, type Invoice,
 } from "./billing.logic"
+import { canEditDraft, canEmailInvoice } from "./document.logic"
 import { CreditNoteDialog, LogHoursDialog, RecordPaymentDialog, RefundDialog, useCustomerAccount, type CreditSource } from "./dialogs"
 import { apiMessage, downloadPdf } from "./queries"
 import TaxCheckNotice from "./TaxCheckNotice"
+import WriteOffPanel from "./WriteOffPanel"
 import { Btn, Facts, Loading, Meter, Notice, StateBox, Totals, panel, sectionTitle, td } from "./ui"
 
 interface CustomerLite { name: string; email?: string; phone?: string; taxNumber?: string }
@@ -26,6 +28,7 @@ export default function InvoiceDetailPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const canCreate = usePermission("INVOICE_CREATE")
+  const canSend = usePermission("INVOICE_SEND")
   // Finance patch F8: payments and credit notes have their own permissions; customer credit can settle this invoice.
   const canPay = usePermission("INVOICE_PAYMENT")
   const canCredit = usePermission("CREDIT_NOTE_ISSUE")
@@ -35,6 +38,7 @@ export default function InvoiceDetailPage() {
   const [refunding, setRefunding] = useState(false)
   const [dialog, setDialog] = useState<"pay" | "hours" | "credit" | null>(null)
   const [msg, setMsg] = useState("")
+  const [sentNote, setSentNote] = useState("")
 
   const { data: inv, isLoading, isError } = useQuery<Invoice>({
     queryKey: ["invoice", id], enabled: !!id,
@@ -86,6 +90,12 @@ export default function InvoiceDetailPage() {
     onError: (e: any) => setMsg(apiMessage(e, "The invoice could not be issued.")),
   })
 
+  const emailInvoice = useMutation({
+    mutationFn: async () => { const r = await apiClient.post(`/api/v1/invoicing/invoices/${id}/send`); return (r.data?.data ?? r.data) as { sentTo: string } },
+    onSuccess: r => { setMsg(""); setSentNote(`Invoice emailed to ${r.sentTo}.`) },
+    onError: (e: unknown) => { setSentNote(""); setMsg(apiMessage(e, "The invoice could not be emailed.")) },
+  })
+
   if (isLoading) return <Loading text="Loading invoice..." />
   if (isError || !inv) return <StateBox icon={Receipt} tone="bad" title="Invoice not found" text="It may have been removed, or you may not have access." action={<Btn onClick={() => navigate("/invoices")}>Back to invoices</Btn>} />
 
@@ -122,6 +132,8 @@ export default function InvoiceDetailPage() {
         action={<>
           <Btn icon={Download} onClick={async () => setMsg((await downloadPdf(`/api/v1/invoicing/invoices/${inv.id}/pdf`, `${inv.invoiceNumber}.pdf`)) ?? "")}>Download PDF</Btn>
           {inv.customerId && <Btn icon={FileText} onClick={async () => setMsg((await downloadPdf(`/api/v1/invoicing/customers/${inv.customerId}/statement`, `statement-${name ?? "customer"}.pdf`)) ?? "")}>Statement</Btn>}
+          {canCreate && canEditDraft(inv.status) && inv.invoiceType === "STANDARD" && <Btn icon={Pencil} onClick={() => navigate(`/invoices/${inv.id}/edit`)}>Edit draft</Btn>}
+          {canSend && canEmailInvoice(inv.status) && <Btn icon={Mail} onClick={() => { setSentNote(""); emailInvoice.mutate() }} disabled={emailInvoice.isPending}>{emailInvoice.isPending ? "Emailing..." : "Email invoice"}</Btn>}
           {canCreate && inv.status === "DRAFT" && <Btn variant="primary" icon={Send} onClick={() => issue.mutate()} disabled={issue.isPending || inv.lineItems.length === 0}>{issue.isPending ? "Issuing..." : "Issue invoice"}</Btn>}
           {canPay && open && <Btn variant="success" icon={CheckCircle} onClick={() => setDialog("pay")}>Record payment</Btn>}
           {canRefund && refundableTotal > 0 && <Btn icon={Wallet} onClick={() => setRefunding(true)}>Refund credit ({fmtR(refundableTotal)})</Btn>}
@@ -134,6 +146,7 @@ export default function InvoiceDetailPage() {
           {canCredit && inv.status !== "DRAFT" && inv.status !== "CANCELLED" && <Btn icon={FileMinus} onClick={() => setDialog("credit")}>Credit note</Btn>}
         </>} />
       {msg && <div style={{ marginBottom: 14 }}><Notice tone="bad">{msg}</Notice></div>}
+      {sentNote && <div style={{ marginBottom: 14 }}><Notice tone="ok">{sentNote}</Notice></div>}
       {inv.status !== "DRAFT" && inv.status !== "CANCELLED" && <TaxCheckNotice invoiceId={inv.id} />}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
@@ -244,6 +257,7 @@ export default function InvoiceDetailPage() {
         </aside>
       </div>
 
+      {inv.status !== "DRAFT" && inv.status !== "CANCELLED" && <WriteOffPanel invoiceId={inv.id} status={inv.status} balance={balance} />}
       {dialog === "pay" && <RecordPaymentDialog invoice={inv} onClose={() => setDialog(null)} />}
       {dialog === "hours" && <LogHoursDialog invoice={inv} onClose={() => setDialog(null)} />}
       {dialog === "credit" && <CreditNoteDialog invoice={inv} onClose={() => setDialog(null)} />}

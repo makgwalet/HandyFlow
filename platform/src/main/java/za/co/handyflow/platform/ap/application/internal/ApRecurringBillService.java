@@ -41,6 +41,12 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ApRecurringBillService {
 
+    // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    private LocalDate today(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId); }
+
     private final ApRecurringBillTemplateRepository templateRepo;
     private final ApBillRepository                  billRepo;
     private final NotificationService                notificationService;
@@ -57,7 +63,7 @@ public class ApRecurringBillService {
         ApRecurringBillTemplate t = ApRecurringBillTemplate.create(
                 tenantId, req.supplierId(), req.supplierName(), req.category(), req.description(),
                 req.amount(), req.vatAmount(), req.dayOfMonth(), req.leadDays(),
-                req.notes(), createdBy);
+                req.notes(), createdBy, today(tenantId));
         templateRepo.save(t);
         log.info("Created recurring bill template={} supplier={} amount={} nextDue={}",
                 t.getId(), req.supplierName(), req.amount(), t.getNextDueDate());
@@ -116,12 +122,12 @@ public class ApRecurringBillService {
      */
     @Transactional
     public void generateDueBills() {
-        LocalDate today = LocalDate.now();
         List<ApRecurringBillTemplate> candidates = templateRepo.findAllActiveAcrossTenants();
 
         int generated = 0;
         for (ApRecurringBillTemplate t : candidates) {
-            if (t.getNextDueDate().isAfter(today.plusDays(t.getLeadDays()))) continue;
+            // Each template is judged on its own company's business day.
+            if (t.getNextDueDate().isAfter(today(t.getTenantId()).plusDays(t.getLeadDays()))) continue;
             try {
                 generateBill(t);
                 generated++;
@@ -220,7 +226,7 @@ public class ApRecurringBillService {
                 b.getBillNumber(), b.getBillDate(), b.getDueDate(),
                 b.getCategory(), b.getDescription(),
                 b.getAmount(), b.getVatAmount(), b.getTotalAmount(), b.getCurrency(),
-                b.getStatus(), b.isOverdue(), b.daysUntilDue(),
+                b.getStatus(), b.isOverdue(today(b.getTenantId())), b.daysUntilDue(today(b.getTenantId())),
                 b.getAttachmentUrl() != null, b.getPopUrl() != null,
                 b.getPaymentRef(), b.getBatchId(), b.getNotes(),
                 b.getJournalEntryId(), b.getPaymentJournalId(),

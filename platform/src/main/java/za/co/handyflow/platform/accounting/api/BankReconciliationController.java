@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.accounting.api;
 
+import za.co.handyflow.platform.accounting.application.internal.AccountingClock;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -27,6 +28,7 @@ import java.util.UUID;
 @Tag(name = "Bank reconciliation")
 public class BankReconciliationController {
 
+    private final AccountingClock acctClock;
     private final BankReconciliationService service;
 
     @GetMapping("/bank-accounts/{id}/reconciliation")
@@ -36,7 +38,7 @@ public class BankReconciliationController {
             @PathVariable UUID id,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asAt) {
         return ResponseEntity.ok(ApiResponse.success("Success",
-                service.report(TenantContext.getTenantIdAsObject(), id, asAt != null ? asAt : LocalDate.now())));
+                service.report(TenantContext.getTenantIdAsObject(), id, asAt != null ? asAt : acctClock.today(TenantContext.getTenantIdAsObject()))));
     }
 
     @GetMapping("/bank-accounts/{id}/reconciliations")

@@ -26,5 +26,7 @@ public record BankTransactionResponse(
         boolean    reconciled,
         Instant    createdAt,
         UUID       journalLineId,
-        Instant    reconciledAt
+        Instant    reconciledAt,
+        // MATCHED (to an existing journal line), NEW_JOURNAL or RULE: only MATCHED can be un-matched. Null when not reconciled.
+        String     reconcileKind
 ) {}

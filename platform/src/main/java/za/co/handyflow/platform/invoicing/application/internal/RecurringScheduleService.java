@@ -65,7 +65,7 @@ public class RecurringScheduleService {
     /** Recurring invoices held back by the hard invoice cap (waiting, and issued in the last 30 days), oldest first. */
     @Transactional(readOnly = true)
     public DelayedRecurringInvoices delayedInvoices(TenantId tenantId) {
-        var rows = delayQueue.list(tenantId, LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")), maxDelayDays);
+        var rows = delayQueue.list(tenantId, today(tenantId), maxDelayDays);
         return new DelayedRecurringInvoices(maxDelayDays, rows.stream().filter(r -> "QUEUED".equals(r.entry().status())).count(),
                 rows.stream().filter(RecurringInvoiceQueue.View::overdue).count(), rows);
     }
@@ -124,7 +124,7 @@ public class RecurringScheduleService {
                                                  AddLineItemRequest req) {
         var schedule = findActive(tenantId, scheduleId);
 
-        BigDecimal vatRate = req.vatRate() != null ? req.vatRate() : vatRateProvider.ratePercent();
+        BigDecimal vatRate = lineVatRate(tenantId, req);
 
         var li = RecurringLineItem.create(
                 schedule, tenantId,
@@ -248,7 +248,7 @@ public class RecurringScheduleService {
                 // unresolved to RecurringSchedule's hardcoded fallback —
                 // a live, reachable gap, same shape as the earlier
                 // PosPurchaseOrderItem/CreditNote findings. Resolved here.
-                req.hoursVatRate() != null ? req.hoursVatRate() : vatRateProvider.ratePercent(),
+                hoursVatRate(tenantId, req),
                 req.contractStartDate(),
                 req.contractEndDate(),
                 req.contractedTotalHours(),
@@ -292,8 +292,13 @@ public class RecurringScheduleService {
 
         BigDecimal lineTotal = billed.multiply(schedule.getRatePerHour())
                 .setScale(2, java.math.RoundingMode.HALF_UP);
-        BigDecimal vatRate   = schedule.getHoursVatRate() != null
-                ? schedule.getHoursVatRate() : vatRateProvider.ratePercent();
+        // The rate in force today for this company (not the platform default), re-rated like any stored schedule rate.
+        LocalDate issueDay = today(tenantId);
+        BigDecimal vatRate   = vatRerate == null
+                ? (schedule.getHoursVatRate() != null ? schedule.getHoursVatRate() : vatRateProvider.ratePercent())
+                : schedule.getHoursVatRate() != null
+                        ? vatRerate.rate(tenantId, schedule.getHoursVatRate(), schedule.getCreatedAt(), issueDay)
+                        : vatRerate.standardRate(tenantId, issueDay);
         BigDecimal vatAmount = lineTotal.multiply(vatRate)
                 .divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
         BigDecimal total     = lineTotal.add(vatAmount);
@@ -331,7 +336,7 @@ public class RecurringScheduleService {
         // InvoicePaymentTermsResolver). Every other invoice-issuing path
         // (InvoiceService, InvoicingScheduler) already resolves the due date
         // through the tenant's payment terms; this path needed the same fix.
-        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, LocalDate.now());
+        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, today(tenantId));
         invoice.markIssued(dueDate);
         // INV-01: this path used to issue the invoice without telling the ledger. The posting is once per invoice, so
         // it is safe if anything else also announces it.
@@ -361,6 +366,35 @@ public class RecurringScheduleService {
         }
 
         return invoiceQueryService.getInvoice(tenantId, invoice.getId());
+    }
+
+    /** The company's calendar; field-injected so the constructor stays as it was (absent only in a hand-built service). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    /** The company's business day today, never the server's. */
+    private LocalDate today(TenantId tenantId) {
+        return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId);
+    }
+
+    /** Field-injected so the constructor stays as it was; absent only in a hand-built service (tests). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DocumentVatPolicy vatPolicy;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private VatRerate vatRerate;
+
+    /** The company's VAT status decides the rate of a line, not the request. Without the policy (hand-built service) the old rule. */
+    private BigDecimal lineVatRate(TenantId tenantId, za.co.handyflow.platform.invoicing.dto.AddLineItemRequest req) {
+        if (vatPolicy == null) return req.vatRate() != null ? req.vatRate() : vatRateProvider.ratePercent();
+        return vatPolicy.rateFor(tenantId, req);
+    }
+
+    /** The hourly rate of a variable-hours contract, resolved the same way. */
+    private BigDecimal hoursVatRate(TenantId tenantId, CreateVariableHoursContractRequest req) {
+        if (vatPolicy == null) return req.hoursVatRate() != null ? req.hoursVatRate() : vatRateProvider.ratePercent();
+        return vatPolicy.rateFor(tenantId, new za.co.handyflow.platform.invoicing.dto.AddLineItemRequest(
+                null, "Hours", "hours", java.math.BigDecimal.ONE, req.ratePerHour(), req.hoursVatRate()));
     }
 
     private RecurringSchedule findActive(TenantId tenantId, UUID id) {

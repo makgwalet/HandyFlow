@@ -34,7 +34,7 @@ class VatReturnWiringTest {
 
     @Test void theLedgerIsReadForThePeriodWithEveryAccount() throws IOException {
         String body = vatMethod();
-        assertTrue(body.contains("journalRepo.findPostedInRange(tenantId, from, to)"));
+        assertTrue(body.contains("aggregates().sumsByAccount(tenantId.getValue(), from, to)"));
         assertTrue(body.contains("accountRepo.findAllIncludingInactive(tenantId)"));
     }
 

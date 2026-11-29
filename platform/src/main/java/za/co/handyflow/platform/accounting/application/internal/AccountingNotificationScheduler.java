@@ -12,6 +12,7 @@ import za.co.handyflow.platform.accounting.dto.AgingReportResponse;
 import za.co.handyflow.platform.identity.TenantDetails;
 import za.co.handyflow.platform.identity.TenantFacade;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.shared.SchedulerLease;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -36,6 +37,13 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AccountingNotificationScheduler {
 
+    /** The zone every sweep's wall-clock time is stated in. */
+    static final String SAST = "Africa/Johannesburg";
+    /** Long enough for the slowest sweep (PDF and email per company); short enough that a dead instance is replaced the same morning. */
+    private static final java.time.Duration LEASE_MAX_HOLD = java.time.Duration.ofMinutes(45);
+
+    private final SchedulerLease lease;
+    private final AccountingClock acctClock;
     private final AccVatPeriodRepository vatPeriodRepo;
     private final AccBankAccountRepository bankAccountRepo;
     private final AccountingService      accountingService;
@@ -46,9 +54,13 @@ public class AccountingNotificationScheduler {
      * VAT period closing reminder — fires 7 days before and 1 day before period end.
      * Finds all OPEN VAT periods across all tenants closing within 7 days.
      */
-    @Scheduled(cron = "0 0 6 * * *")   // 06:00 UTC = 08:00 SAST
+    @Scheduled(cron = "0 0 8 * * *", zone = SAST)
     public void sendVatPeriodReminders() {
-        LocalDate today   = LocalDate.now();
+        lease.runExclusively("acc-vat-reminders", LEASE_MAX_HOLD, this::vatPeriodReminders);
+    }
+
+    private void vatPeriodReminders() {
+        LocalDate today   = acctClock.platformToday();
         LocalDate in7days = today.plusDays(7);
 
         log.info("Running VAT period reminder check — today={}", today);
@@ -91,8 +103,12 @@ public class AccountingNotificationScheduler {
      * Sends alert only when there are invoices overdue > 30 days.
      * Skips tenants with no overdue invoices to avoid noise.
      */
-    @Scheduled(cron = "0 0 6 * * *")   // 06:00 UTC = 08:00 SAST
+    @Scheduled(cron = "0 0 8 * * *", zone = SAST)
     public void sendOverdueArAlerts() {
+        lease.runExclusively("acc-overdue-ar-alerts", LEASE_MAX_HOLD, this::overdueArAlerts);
+    }
+
+    private void overdueArAlerts() {
         log.info("Running overdue AR alert check");
 
         // Get all tenants that have accounting active
@@ -142,8 +158,12 @@ public class AccountingNotificationScheduler {
      * threshold, same as sendOverdueArAlerts() above being a persistent
      * check rather than a one-shot reminder.
      */
-    @Scheduled(cron = "0 15 6 * * *")   // 06:15 UTC = 08:15 SAST
+    @Scheduled(cron = "0 15 8 * * *", zone = SAST)
     public void sendLowBalanceAlerts() {
+        lease.runExclusively("acc-low-balance-alerts", LEASE_MAX_HOLD, this::lowBalanceAlerts);
+    }
+
+    private void lowBalanceAlerts() {
         log.info("Running low balance alert check");
 
         List<AccBankAccount> lowAccounts = bankAccountRepo.findAllAccountsBelowThreshold();
@@ -181,9 +201,13 @@ public class AccountingNotificationScheduler {
      * a missed SARS deadline is an active, worsening compliance risk,
      * not something that should go quiet after one email.
      */
-    @Scheduled(cron = "0 30 6 * * *")   // 06:30 UTC = 08:30 SAST
+    @Scheduled(cron = "0 30 8 * * *", zone = SAST)
     public void sendVatOverdueEscalations() {
-        LocalDate today = LocalDate.now();
+        lease.runExclusively("acc-vat-overdue-escalations", LEASE_MAX_HOLD, this::vatOverdueEscalations);
+    }
+
+    private void vatOverdueEscalations() {
+        LocalDate today = acctClock.platformToday();
         log.info("Running VAT period overdue escalation check — today={}", today);
 
         List<AccVatPeriod> overdue = vatPeriodRepo.findOpenPeriodsOverdue(today);

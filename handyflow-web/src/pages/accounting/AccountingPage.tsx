@@ -6,11 +6,15 @@ import ChartOfAccountsTab from "./ChartOfAccountsTab"
 import JournalEntriesTab from "./JournalEntriesTab"
 import BankAccountsTab from "./BankAccountsTab"
 import ReportsTab from "./ReportsTab"
+import GeneralLedgerTab from "./GeneralLedgerTab"
 import VatReturnsTab from "./VatReturnsTab"
 import AgingTab from "./AgingTab"
 import DashboardTab from "./AccountingDashboard"
 import PostingProblemsTab from "./PostingProblemsTab"
+import InvoiceRepairTab from "./InvoiceRepairTab"
+import AuditPackTab from "./AuditPackTab"
 import PeriodLockTab from "./PeriodLockTab"
+import OpeningBalancesTab from "./OpeningBalancesTab"
 import BankReconciliationTab from "./BankReconciliationTab"
 import MonthEndCloseTab from "./MonthEndCloseTab"
 import CashFlowTab from "./CashFlowTab"
@@ -38,7 +42,10 @@ export function AccountingPage() {
         case "bank":      return <BankAccountsTab />
         case "reconcile": return <BankReconciliationTab />
         case "posting":   return <PostingProblemsTab />
+        case "invrepair": return <InvoiceRepairTab />
+        case "auditpack": return <AuditPackTab />
         case "lock":      return <PeriodLockTab />
+        case "opening":   return <OpeningBalancesTab />
         case "recurring": return <RecurringJournalsTab />
         case "close":     return <MonthEndCloseTab />
         case "cashflow":  return <CashFlowTab />
@@ -53,6 +60,7 @@ export function AccountingPage() {
         case "profitability": return <ProfitabilityTab />
         case "tagrules":  return <TagRulesTab />
         case "reports":   return <ReportsTab />
+        case "ledger":    return <GeneralLedgerTab />
         case "vat":       return <VatReturnsTab />
         case "aging":     return <AgingTab />
         default:          return null

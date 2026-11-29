@@ -145,4 +145,12 @@ class MonitoringRulesTest {
         var second = MonitoringRules.run(p, List.of(b, a), List.of(), List.of()).get(0).fingerprint();
         assertEquals(first, second);
     }
+    // Decision: a journal booked from a bank statement line is made and posted by one person in one step; the statement
+    // line is its evidence and the bank reconciliation sign-off is its review. It must not feed the manual-journal checks.
+    @Test void bankJournalsAreNotCheckedAsManualJournals() {
+        var bank = j("B1", "2026-10-10", sat, "Rent", "R1", "BANK", "50000.00", ann, ann);
+        assertTrue(MonitoringRules.run(p, List.of(bank), List.of(), List.of()).isEmpty());
+        var manual = j("M1", "2026-10-10", sat, "Rent", "R1", "MANUAL", "50000.00", ann, ann);
+        assertEquals(List.of("ROUND_MANUAL_JOURNAL", "SAME_MAKER_AND_POSTER", "WEEKEND_POSTING"), rules(MonitoringRules.run(p, List.of(manual), List.of(), List.of())));
+    }
 }

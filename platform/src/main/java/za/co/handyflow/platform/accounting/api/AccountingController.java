@@ -1,11 +1,11 @@
 package za.co.handyflow.platform.accounting.api;
 
+import za.co.handyflow.platform.accounting.application.internal.AccountingClock;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -16,6 +16,7 @@ import za.co.handyflow.platform.accounting.application.internal.AccountingReport
 import za.co.handyflow.platform.accounting.application.internal.AccountingService;
 import za.co.handyflow.platform.accounting.application.internal.LedgerPostingService;
 import za.co.handyflow.platform.accounting.application.internal.PeriodLockService;
+import za.co.handyflow.platform.accounting.domain.rules.Vat201Rules;
 import za.co.handyflow.platform.accounting.dto.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -63,11 +64,19 @@ import java.util.UUID;
 @Tag(name = "Accounting", description = "Chart of accounts, journals, bank accounts, VAT, reports")
 public class AccountingController {
 
+    private final AccountingClock acctClock;
     private final AccountingService accountingService;
     private final AccountingReportPdfService reportPdfService;
     private final LedgerPostingService ledgerPosting;
     private final PeriodLockService periodLock;
+    private final za.co.handyflow.platform.accounting.application.internal.JournalAttachmentService journalAttachments;
     private final za.co.handyflow.platform.accounting.application.internal.InvoiceLedgerRepairService invoiceRepair;
+    private final za.co.handyflow.platform.accounting.application.internal.VatReturnService vatReturns;
+    private final za.co.handyflow.platform.accounting.application.internal.AccountAdminService accountAdmin;
+    private final za.co.handyflow.platform.accounting.application.internal.GeneralLedgerService generalLedger;
+    private final za.co.handyflow.platform.accounting.application.internal.DashboardService dashboard;
+    private final za.co.handyflow.platform.accounting.application.internal.BankAccountAdminService bankAdmin;
+    private final za.co.handyflow.platform.accounting.application.internal.SubLedgerService subLedger;
 
     // ── Chart of Accounts ─────────────────────────────────────────────────────
 
@@ -88,6 +97,39 @@ public class AccountingController {
                 accountingService.getAccountsByType(TenantContext.getTenantIdAsObject(), type)));
     }
 
+    @GetMapping("/accounts/balances")
+    @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
+    @Operation(summary = "Every account, switched-off ones too, with debits, credits and balance as at a date (today when not given)")
+    public ResponseEntity<ApiResponse<List<AccountBalanceResponse>>> getAccountBalances(
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate asAt) {
+        return ResponseEntity.ok(ApiResponse.success("Success",
+                accountAdmin.balances(TenantContext.getTenantIdAsObject(), asAt)));
+    }
+
+    @PutMapping("/accounts/{id}")
+    @PreAuthorize("hasAuthority('ACCOUNTING_ADMIN')")
+    @Operation(summary = "Edit an account. A standard account keeps its code and type; an account with journals or an opening balance keeps its type")
+    public ResponseEntity<ApiResponse<AccountResponse>> updateAccount(@PathVariable UUID id, @Valid @RequestBody UpdateAccountRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Account updated",
+                accountAdmin.update(TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
+    @PostMapping("/accounts/{id}/deactivate")
+    @PreAuthorize("hasAuthority('ACCOUNTING_ADMIN')")
+    @Operation(summary = "Switch an account off. Refused for a standard account, one with a balance, draft journal lines, or a bank account on it")
+    public ResponseEntity<ApiResponse<AccountResponse>> deactivateAccount(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Account switched off",
+                accountAdmin.deactivate(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/accounts/{id}/activate")
+    @PreAuthorize("hasAuthority('ACCOUNTING_ADMIN')")
+    @Operation(summary = "Switch a switched-off account back on")
+    public ResponseEntity<ApiResponse<AccountResponse>> activateAccount(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Account switched on",
+                accountAdmin.activate(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @PostMapping("/accounts")
     @PreAuthorize("hasAuthority('ACCOUNTING_MANAGE')")
     @Operation(summary = "Create a custom account — the 47 seeded accounts cover most cases, this is for the one or two a real business always ends up needing")
@@ -101,11 +143,17 @@ public class AccountingController {
 
     @GetMapping("/journal-entries")
     @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
-    @Operation(summary = "List journal entries (optionally filter by status: DRAFT | POSTED | REVERSED)")
+    @Operation(summary = "List journal entries, newest first, paged (size up to 200). Filters: status (DRAFT | POSTED | REVERSED), from/to entry date, q (text in number, description or reference), accountId (journals that touch it)")
     public ResponseEntity<ApiResponse<Page<JournalEntryResponse>>> getJournalEntries(
-            @RequestParam(required = false) String status, Pageable pageable) {
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) UUID accountId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size) {
         return ResponseEntity.ok(ApiResponse.success("Success",
-                accountingService.getJournalEntries(TenantContext.getTenantIdAsObject(), status, pageable)));
+                accountingService.searchJournalEntries(TenantContext.getTenantIdAsObject(), status, from, to, q, accountId, page, size)));
     }
 
     @PostMapping("/journal-entries")
@@ -116,6 +164,15 @@ public class AccountingController {
         return ResponseEntity.status(201).body(ApiResponse.success("Journal entry created",
                 accountingService.createJournalEntry(TenantContext.getTenantIdAsObject(), req,
                         TenantContext.getCurrentUserId())));
+    }
+
+    @PutMapping("/journal-entries/{id}")
+    @PreAuthorize("hasAuthority('ACCOUNTING_MANAGE')")
+    @Operation(summary = "Edit a DRAFT journal entry a person made (date, description, reference, type and lines). The editor becomes its maker, so a different person must post it. System drafts and drafted reversals cannot be edited.")
+    public ResponseEntity<ApiResponse<JournalEntryResponse>> updateJournalEntry(
+            @PathVariable UUID id, @Valid @RequestBody CreateJournalEntryRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Journal entry updated",
+                accountingService.updateDraft(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/journal-entries/{id}/post")
@@ -146,6 +203,42 @@ public class AccountingController {
     public ResponseEntity<ApiResponse<Void>> discardJournalEntry(@PathVariable UUID id) {
         accountingService.discardDraft(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId());
         return ResponseEntity.ok(ApiResponse.success("Draft journal discarded", null));
+    }
+
+    @GetMapping("/journal-entries/{id}/attachments")
+    @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
+    @Operation(summary = "The supporting documents attached to a journal entry")
+    public ResponseEntity<ApiResponse<List<JournalAttachmentResponse>>> listJournalAttachments(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Success", journalAttachments.list(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping(value = "/journal-entries/{id}/attachments", consumes = "multipart/form-data")
+    @PreAuthorize("hasAuthority('ACCOUNTING_MANAGE')")
+    @Operation(summary = "Attach a supporting document (PDF, PNG, JPEG, CSV or .xlsx, up to 5 MB, at most 10 per journal). Allowed on posted journals too.")
+    public ResponseEntity<ApiResponse<JournalAttachmentResponse>> addJournalAttachment(
+            @PathVariable UUID id, @RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+        return ResponseEntity.ok(ApiResponse.success("Attachment added",
+                journalAttachments.add(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), file)));
+    }
+
+    @GetMapping("/journal-entries/{id}/attachments/{attachmentId}/download")
+    @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
+    @Operation(summary = "Download an attached document")
+    public ResponseEntity<byte[]> downloadJournalAttachment(@PathVariable UUID id, @PathVariable UUID attachmentId) {
+        var d = journalAttachments.download(TenantContext.getTenantIdAsObject(), id, attachmentId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + d.fileName() + "\"")
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(MediaType.parseMediaType(d.contentType()))
+                .body(d.content());
+    }
+
+    @DeleteMapping("/journal-entries/{id}/attachments/{attachmentId}")
+    @PreAuthorize("hasAuthority('ACCOUNTING_MANAGE')")
+    @Operation(summary = "Remove an attachment from a DRAFT journal. Attachments on a posted journal stay.")
+    public ResponseEntity<ApiResponse<Void>> removeJournalAttachment(@PathVariable UUID id, @PathVariable UUID attachmentId) {
+        journalAttachments.remove(TenantContext.getTenantIdAsObject(), id, attachmentId);
+        return ResponseEntity.ok(ApiResponse.success("Attachment removed", null));
     }
 
     // ── Period lock (finance patch F5) ────────────────────────────────────────
@@ -250,9 +343,11 @@ public class AccountingController {
     // AP pays from these accounts, so its payment screens may list them (names and balances only, no transactions).
     @PreAuthorize("hasAnyAuthority('ACCOUNTING_READ','AP_READ','AP_MANAGE','BILLING_READ','EXPENSES_ADMIN','INVOICE_PAYMENT','INVOICE_REFUND')")
     @Operation(summary = "List bank accounts")
-    public ResponseEntity<ApiResponse<List<BankAccountResponse>>> getBankAccounts() {
-        return ResponseEntity.ok(ApiResponse.success("Success",
-                accountingService.getBankAccounts(TenantContext.getTenantIdAsObject())));
+    public ResponseEntity<ApiResponse<List<BankAccountResponse>>> getBankAccounts(
+            @RequestParam(defaultValue = "false") boolean includeClosed) {
+        return ResponseEntity.ok(ApiResponse.success("Success", includeClosed
+                ? bankAdmin.listIncludingClosed(TenantContext.getTenantIdAsObject())
+                : accountingService.getBankAccounts(TenantContext.getTenantIdAsObject())));
     }
 
     @PostMapping("/bank-accounts")
@@ -262,6 +357,28 @@ public class AccountingController {
             @Valid @RequestBody CreateBankAccountRequest req) {
         return ResponseEntity.status(201).body(ApiResponse.success("Bank account added",
                 accountingService.createBankAccount(TenantContext.getTenantIdAsObject(), req)));
+    }
+
+    @PutMapping("/bank-accounts/{id}")
+    @PreAuthorize("hasAuthority('ACCOUNTING_MANAGE')")
+    @Operation(summary = "Correct a bank account's name, number, branch code or type")
+    public ResponseEntity<ApiResponse<BankAccountResponse>> updateBankAccount(
+            @PathVariable UUID id, @Valid @RequestBody UpdateBankAccountRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Bank account updated", bankAdmin.update(TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
+    @PostMapping("/bank-accounts/{id}/close")
+    @PreAuthorize("hasAuthority('ACCOUNTING_MANAGE')")
+    @Operation(summary = "Close a bank account: refused while statement lines are unreconciled or the statement balance is not zero")
+    public ResponseEntity<ApiResponse<BankAccountResponse>> closeBankAccount(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Bank account closed", bankAdmin.close(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/bank-accounts/{id}/reopen")
+    @PreAuthorize("hasAuthority('ACCOUNTING_MANAGE')")
+    @Operation(summary = "Reopen a closed bank account")
+    public ResponseEntity<ApiResponse<BankAccountResponse>> reopenBankAccount(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Bank account reopened", bankAdmin.reopen(TenantContext.getTenantIdAsObject(), id)));
     }
 
     @PutMapping("/bank-accounts/{id}/link-account")
@@ -286,11 +403,17 @@ public class AccountingController {
 
     @GetMapping("/bank-accounts/{id}/transactions")
     @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
-    @Operation(summary = "List transactions for a bank account (paginated, newest first)")
+    @Operation(summary = "List a bank account's statement lines, newest first, paged (size up to 200). Filters: from/to date, q (description, reference or amount), reconciled (ALL | RECONCILED | UNRECONCILED)")
     public ResponseEntity<ApiResponse<Page<BankTransactionResponse>>> getBankTransactions(
-            @PathVariable UUID id, Pageable pageable) {
+            @PathVariable UUID id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String reconciled,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size) {
         return ResponseEntity.ok(ApiResponse.success("Success",
-                accountingService.getBankTransactions(TenantContext.getTenantIdAsObject(), id, pageable)));
+                accountingService.searchBankTransactions(TenantContext.getTenantIdAsObject(), id, from, to, q, reconciled, page, size)));
     }
 
     @PostMapping("/bank-accounts/{id}/transactions")
@@ -343,6 +466,25 @@ public class AccountingController {
                         TenantContext.getCurrentUserId())));
     }
 
+    @PostMapping("/bank-accounts/{id}/transactions/{txId}/undo-booking")
+    @PreAuthorize("hasAuthority('ACCOUNTING_MANAGE')")
+    @Operation(summary = "Undo a line that was booked by creating a journal: drafts the journal's reversal (a second person posts it), then, once it is reversed, frees the line")
+    public ResponseEntity<ApiResponse<UndoBookingResponse>> undoBooking(@PathVariable UUID id, @PathVariable UUID txId) {
+        UndoBookingResponse r = accountingService.undoBooking(TenantContext.getTenantIdAsObject(), id, txId,
+                TenantContext.getCurrentUserId());
+        return ResponseEntity.ok(ApiResponse.success(r.message(), r));
+    }
+
+    @DeleteMapping("/bank-accounts/{id}/transactions/{txId}")
+    @PreAuthorize("hasAuthority('ACCOUNTING_MANAGE')")
+    @Operation(summary = "Delete a wrongly imported statement line. Refused while the line is matched to a journal, and in a signed-off period. Returns the account with its restated balance.")
+    public ResponseEntity<ApiResponse<BankAccountResponse>> deleteBankTransaction(
+            @PathVariable UUID id, @PathVariable UUID txId) {
+        return ResponseEntity.ok(ApiResponse.success("Statement line deleted",
+                accountingService.deleteBankTransaction(TenantContext.getTenantIdAsObject(), id, txId,
+                        TenantContext.getCurrentUserId())));
+    }
+
     @PostMapping("/bank-accounts/{id}/transactions/{txId}/reconcile-new")
     @PreAuthorize("hasAuthority('ACCOUNTING_MANAGE')")
     @Operation(summary = "Reconcile a bank transaction by creating a new journal entry for it (no existing match — bank fees, direct debits, etc.)")
@@ -374,21 +516,50 @@ public class AccountingController {
                         req.periodStart(), req.periodEnd())));
     }
 
-    @PostMapping("/vat-periods/{id}/close")
-    @PreAuthorize("hasAuthority('ACCOUNTING_ADMIN')")
-    @Operation(summary = "Close an open VAT period")
-    public ResponseEntity<ApiResponse<VatPeriodResponse>> closeVatPeriod(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.success("VAT period closed",
-                accountingService.closeVatPeriod(TenantContext.getTenantIdAsObject(), id)));
+    @GetMapping("/vat-periods/{id}/vat201")
+    @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
+    @Operation(summary = "The VAT201 return for a period: VAT from the ledger, the entries made, every SARS box, and what stops it being attached or the period closed")
+    public ResponseEntity<ApiResponse<Vat201ReturnResponse>> getVat201Return(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Success",
+                vatReturns.get(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PutMapping("/vat-periods/{id}/vat201-entries")
+    @PreAuthorize("hasAuthority('ACCOUNTING_MANAGE')")
+    @Operation(summary = "Save the entries for the VAT201 boxes the ledger cannot supply. Open periods only. Takes the attachment off: attach again before closing.")
+    public ResponseEntity<ApiResponse<Vat201ReturnResponse>> saveVat201Entries(
+            @PathVariable UUID id, @RequestBody Vat201Rules.Entries entries) {
+        return ResponseEntity.ok(ApiResponse.success("VAT201 entries saved",
+                vatReturns.saveEntries(TenantContext.getTenantIdAsObject(), id, entries)));
     }
 
     @PostMapping("/vat-periods/{id}/attach-vat201")
     @PreAuthorize("hasAuthority('ACCOUNTING_MANAGE')")
-    @Operation(summary = "Attach a freshly-calculated VAT201 result to this period, using the period's own date range. Safe to call more than once — replaces, not accumulates.")
+    @Operation(summary = "Work out the VAT201 from the ledger and the saved entries and attach it to this period, using the period's own date range. Safe to call more than once — replaces, not accumulates. Refused while the return has problems.")
     public ResponseEntity<ApiResponse<VatPeriodResponse>> attachVat201ToPeriod(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("VAT201 result attached",
-                accountingService.attachVat201ToPeriod(TenantContext.getTenantIdAsObject(), id)));
+                vatReturns.attach(TenantContext.getTenantIdAsObject(), id)));
     }
+
+    @PostMapping("/vat-periods/{id}/close")
+    @PreAuthorize("hasAuthority('ACCOUNTING_ADMIN')")
+    @Operation(summary = "Close a VAT period. Needs the period to have ended, a VAT201 attached that still agrees with the ledger, and no draft journals dated in it. A closed period takes no journals dated inside it.")
+    public ResponseEntity<ApiResponse<VatPeriodResponse>> closeVatPeriod(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("VAT period closed",
+                vatReturns.close(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
+    }
+
+    @PostMapping("/vat-periods/{id}/reopen")
+    @PreAuthorize("hasAuthority('ACCOUNTING_PERIOD_REOPEN')")
+    @Operation(summary = "Reopen a closed VAT period so a correction can be made, with the reason. The VAT201 must be attached again before it is closed again.")
+    public ResponseEntity<ApiResponse<VatPeriodResponse>> reopenVatPeriod(
+            @PathVariable UUID id, @RequestBody ReopenVatPeriodRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("VAT period reopened",
+                vatReturns.reopen(TenantContext.getTenantIdAsObject(), id, req != null ? req.reason() : null,
+                        TenantContext.getCurrentUserId())));
+    }
+
+    public record ReopenVatPeriodRequest(String reason) {}
 
     @GetMapping("/reports/vat201")
     @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
@@ -412,11 +583,33 @@ public class AccountingController {
                 accountingService.getProfitAndLoss(TenantContext.getTenantIdAsObject(), from, to)));
     }
 
+    @GetMapping("/reports/profit-and-loss/comparative")
+    @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
+    @Operation(summary = "Profit & Loss for a period beside the previous period (PRIOR_PERIOD) or the same dates a year earlier (PRIOR_YEAR)")
+    public ResponseEntity<ApiResponse<ComparativeReportResponse>> getProfitAndLossComparative(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam String compare) {
+        return ResponseEntity.ok(ApiResponse.success("Success",
+                accountingService.getProfitAndLossComparative(TenantContext.getTenantIdAsObject(), from, to, compare)));
+    }
+
+    @GetMapping("/reports/general-ledger")
+    @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
+    @Operation(summary = "General ledger of one account: brought forward, each posting with a running balance, and the closing balance. Switched-off accounts too; at most 5000 postings")
+    public ResponseEntity<ApiResponse<GeneralLedgerResponse>> getGeneralLedger(
+            @RequestParam String accountCode,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ResponseEntity.ok(ApiResponse.success("Success",
+                generalLedger.report(TenantContext.getTenantIdAsObject(), accountCode, from, to)));
+    }
+
     @GetMapping("/reports/trial-balance")
     @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
     @Operation(summary = "Trial balance as at a date. 'from' is the start of the financial year; balance-sheet accounts are cumulative to 'to'")
     public ResponseEntity<ApiResponse<FinancialReportResponse>> getTrialBalance(
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return ResponseEntity.ok(ApiResponse.success("Success",
                 accountingService.getTrialBalance(TenantContext.getTenantIdAsObject(), from, to)));
@@ -426,7 +619,7 @@ public class AccountingController {
     @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
     @Operation(summary = "Balance sheet as at 'to' (every posted journal up to it, plus opening balances). 'from' is the start of the financial year: earlier profit goes to Retained Earnings")
     public ResponseEntity<ApiResponse<FinancialReportResponse>> getBalanceSheet(
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return ResponseEntity.ok(ApiResponse.success("Success",
                 accountingService.getBalanceSheet(TenantContext.getTenantIdAsObject(), from, to)));
@@ -499,8 +692,9 @@ public class AccountingController {
     @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
     @Operation(summary = "Download AR aging report as PDF — no date range, always as-at-today like the JSON version")
     public ResponseEntity<byte[]> getArAgingPdf() {
-        byte[] pdf = reportPdfService.generateArAging(TenantContext.getTenantIdAsObject());
-        return pdfResponse(pdf, "ar-aging-" + LocalDate.now() + ".pdf");
+        var tenantId = TenantContext.getTenantIdAsObject();
+        byte[] pdf = reportPdfService.generateArAging(tenantId);
+        return pdfResponse(pdf, "ar-aging-" + acctClock.today(tenantId) + ".pdf");
     }
 
     // ── Chart data endpoints ──────────────────────────────────────────────────
@@ -512,6 +706,27 @@ public class AccountingController {
             @RequestParam(defaultValue = "6") int months) {
         return ResponseEntity.ok(ApiResponse.success("Success",
                 accountingService.getMonthlySummary(TenantContext.getTenantIdAsObject(), months)));
+    }
+
+    @GetMapping("/reports/ar-reconciliation/unposted")
+    @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
+    @Operation(summary = "Issued invoices with no journal in the ledger (up to 50, with the full count and total)")
+    public ResponseEntity<ApiResponse<UnpostedInvoiceResponse>> getUnpostedInvoices() {
+        return ResponseEntity.ok(ApiResponse.success("Success", subLedger.unpostedInvoices(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/reports/ar-reconciliation")
+    @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
+    @Operation(summary = "Accounts Receivable (1100) in the ledger against the open invoice balances, with the difference and likely causes")
+    public ResponseEntity<ApiResponse<ArReconciliationResponse>> getArReconciliation() {
+        return ResponseEntity.ok(ApiResponse.success("Success", subLedger.arReconciliation(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/dashboard/position")
+    @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
+    @Operation(summary = "Dashboard figures from the posted ledger: year-to-date profit, receivable, VAT payable, bank balances, drafts awaiting posting, failed postings")
+    public ResponseEntity<ApiResponse<DashboardPositionResponse>> getDashboardPosition() {
+        return ResponseEntity.ok(ApiResponse.success("Success", dashboard.position(TenantContext.getTenantIdAsObject())));
     }
 
     // ── Helper ────────────────────────────────────────────────────────────────

@@ -112,7 +112,9 @@ public final class MonitoringRules {
             List<UUID> one = List.of(j.id());
             List<UUID> people = java.util.stream.Stream.of(j.createdBy(), j.postedBy()).filter(Objects::nonNull).distinct().toList();
             // The same person made and posted a journal: the system is meant to stop this, so seeing it means a control did not work.
-            if (j.createdBy() != null && j.createdBy().equals(j.postedBy()))
+            // Not for a journal booked from a bank statement line: one person makes and posts those in one step by design, and
+            // the statement line plus the reconciliation sign-off are the review.
+            if (j.createdBy() != null && j.createdBy().equals(j.postedBy()) && !"BANK".equals(j.entryType()))
                 out.add(new Candidate("SAME_MAKER_AND_POSTER", "HIGH", "JOURNAL", one, people, "SAME_MAKER_AND_POSTER:" + j.id(),
                         "Journal " + j.number() + " was made and posted by the same person", "Amount " + money(j.total()) + ".", j.total(), j.entryDate()));
             if (!j.manual()) continue;

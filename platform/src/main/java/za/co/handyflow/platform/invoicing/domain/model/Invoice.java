@@ -129,6 +129,14 @@ public class Invoice {
     @Column(name = "credited_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal creditedAmount = BigDecimal.ZERO;
 
+    /** Bad debt written off (VAT inclusive); balance = total - amountPaid - creditedAmount - writtenOffAmount. */
+    @Column(name = "written_off_amount", nullable = false, precision = 15, scale = 2)
+    private BigDecimal writtenOffAmount = BigDecimal.ZERO;
+
+    /** Money recovered on what was written off. Does not reopen the invoice: it is income, tracked on the write-off. */
+    @Column(name = "written_off_recovered", nullable = false, precision = 15, scale = 2)
+    private BigDecimal writtenOffRecovered = BigDecimal.ZERO;
+
     @Column(name = "overdue_reminder_stage")
     private Integer overdueReminderStage;
 
@@ -186,7 +194,45 @@ public class Invoice {
 
     /** What is still owed (finance patch F8): total less payments allocated and credit notes applied; never below zero. */
     public BigDecimal getBalanceDue() {
-        return za.co.handyflow.platform.invoicing.application.internal.ReceiptRules.balance(total, amountPaid, creditedAmount);
+        return za.co.handyflow.platform.invoicing.application.internal.WriteOffRules.outstanding(total, amountPaid, creditedAmount, writtenOffAmount);
+    }
+
+    public BigDecimal getWrittenOffAmount() { return writtenOffAmount != null ? writtenOffAmount : BigDecimal.ZERO; }
+
+    public BigDecimal getWrittenOffRecovered() { return writtenOffRecovered != null ? writtenOffRecovered : BigDecimal.ZERO; }
+
+    /** An approved write-off: what is owed goes down; with nothing left the invoice is WRITTEN_OFF. */
+    public void applyWriteOff(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) return;
+        this.writtenOffAmount = getWrittenOffAmount().add(amount);
+        resettleWithWriteOff();
+    }
+
+    /** A write-off undone (only while its VAT period is open): the debt is owed again and the status is worked out again. */
+    public void undoWriteOff(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) return;
+        this.writtenOffAmount = getWrittenOffAmount().subtract(amount).max(BigDecimal.ZERO);
+        if (status == InvoiceStatus.WRITTEN_OFF) {
+            // Back to what the payments and credits alone say, else issued (the overdue sweep puts OVERDUE back).
+            String settled = za.co.handyflow.platform.invoicing.application.internal.ReceiptRules.settledStatus(total, amountPaid, creditedAmount);
+            this.status = settled != null ? InvoiceStatus.valueOf(settled) : InvoiceStatus.ISSUED;
+        }
+        resettleWithWriteOff();
+    }
+
+    /** Money recovered on a written-off debt. */
+    public void recordWriteOffRecovery(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) return;
+        this.writtenOffRecovered = getWrittenOffRecovered().add(amount);
+        this.updatedAt = Instant.now();
+    }
+
+    private void resettleWithWriteOff() {
+        if (status != InvoiceStatus.CANCELLED && status != InvoiceStatus.DRAFT) {
+            String after = za.co.handyflow.platform.invoicing.application.internal.WriteOffRules.statusAfter(status.name(), getBalanceDue(), getWrittenOffAmount());
+            this.status = InvoiceStatus.valueOf(after);
+        }
+        this.updatedAt = Instant.now();
     }
 
     /**
@@ -216,6 +262,11 @@ public class Invoice {
         if (settled != null && status != InvoiceStatus.CANCELLED && status != InvoiceStatus.DRAFT) {
             this.status = InvoiceStatus.valueOf(settled);
             this.creditAmount = BigDecimal.ZERO;
+        }
+        if (getWrittenOffAmount().signum() > 0) {
+            // Part written off and the rest paid or credited: nothing owed, and the invoice stays WRITTEN_OFF.
+            this.status = InvoiceStatus.valueOf(za.co.handyflow.platform.invoicing.application.internal.WriteOffRules.statusAfter(
+                    status.name(), getBalanceDue(), getWrittenOffAmount()));
         }
         this.updatedAt = Instant.now();
     }
@@ -387,6 +438,26 @@ public class Invoice {
     }
 
     // ── Totals recalculation ──────────────────────────────────────────────────
+
+    /**
+     * Rewrites a draft's header and takes every line off, so the caller can add the new set and save once. Only a draft can
+     * be edited: once issued the invoice is a tax document and changes go through a credit note.
+     */
+    public void editDraft(UUID customerId, String title, String notes,
+                          String walkinClientName, String walkinClientEmail, String walkinClientPhone) {
+        if (status != InvoiceStatus.DRAFT) {
+            throw new IllegalStateException("Only a draft invoice can be edited");
+        }
+        this.customerId = customerId;
+        this.title = title;
+        this.notes = notes;
+        this.walkinClientName = customerId == null ? walkinClientName : null;
+        this.walkinClientEmail = customerId == null ? walkinClientEmail : null;
+        this.walkinClientPhone = customerId == null ? walkinClientPhone : null;
+        this.lineItems.clear();
+        recalculateTotals();
+        this.updatedAt = java.time.Instant.now();
+    }
 
     /**
      * Recomputes subtotal, vatTotal, and total from the current line items.

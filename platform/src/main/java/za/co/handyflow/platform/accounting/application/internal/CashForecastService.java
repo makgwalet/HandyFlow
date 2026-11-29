@@ -26,9 +26,11 @@ import java.util.UUID;
 public class CashForecastService {
 
     private final JdbcTemplate jdbc;
+    private final AccountingClock acctClock;
 
-    public CashForecastService(JdbcTemplate jdbc) {
+    public CashForecastService(JdbcTemplate jdbc, AccountingClock acctClock) {
         this.jdbc = jdbc;
+        this.acctClock = acctClock;
     }
 
     private static HandyFlowException bad(String m) { return new HandyFlowException(m, HttpStatus.BAD_REQUEST, "FORECAST_REFUSED"); }
@@ -38,7 +40,7 @@ public class CashForecastService {
         String problem = CashForecastRules.assumptionsProblem(a);
         if (problem != null) throw bad(problem);
         UUID t = tenantId.getValue();
-        LocalDate today = LocalDate.now();
+        LocalDate today = acctClock.today(tenantId);
         BigDecimal opening = jdbc.queryForObject("""
                 SELECT COALESCE((SELECT SUM(x.opening_balance) FROM acc_accounts x
                                   WHERE x.tenant_id = ? AND x.account_type = 'ASSET' AND x.account_subtype IN ('CASH', 'BANK')), 0)
@@ -55,10 +57,10 @@ public class CashForecastService {
 
         // Customers: issued, part-paid or overdue invoices with something still owing.
         var inv = jdbc.queryForList("""
-                SELECT invoice_number, due_date, total - amount_paid - credited_amount AS balance
+                SELECT invoice_number, due_date, total - amount_paid - credited_amount - written_off_amount AS balance
                   FROM invoices
                  WHERE tenant_id = ? AND deleted_at IS NULL AND status IN ('ISSUED', 'PARTIALLY_PAID', 'OVERDUE')
-                   AND total - amount_paid - credited_amount > 0""", t);
+                   AND total - amount_paid - credited_amount - written_off_amount > 0""", t);
         for (var r : inv) {
             BigDecimal bal = (BigDecimal) r.get("balance");
             receivables = receivables.add(bal);

@@ -6,6 +6,7 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { KINDS, marginPercent, money, yearStart } from "./costCentre.logic"
+import { todayLocal } from "./pdfDownload"
 
 interface Column { id: string | null; code: string; name: string; kind: string | null }
 interface Row { accountId: string; code: string; name: string; type: string; amounts: number[]; total: number }
@@ -24,7 +25,7 @@ const num: React.CSSProperties = { textAlign: "right", whiteSpace: "nowrap", pad
 export default function ByCostCentreTab() {
   const today = new Date()
   const [from, setFrom] = useState(yearStart(today))
-  const [to, setTo] = useState(today.toISOString().slice(0, 10))
+  const [to, setTo] = useState(todayLocal(today))
   const [rollUp, setRollUp] = useState(true)
   const [kind, setKind] = useState("")
   const [open, setOpen] = useState<string | null>(null)

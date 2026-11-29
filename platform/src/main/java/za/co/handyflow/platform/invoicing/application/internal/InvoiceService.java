@@ -20,10 +20,8 @@ import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 import org.springframework.context.ApplicationEventPublisher;
 import za.co.handyflow.platform.invoicing.InvoiceIssuedEvent;
-import za.co.handyflow.platform.invoicing.InvoicePaymentRecordedEvent;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -77,7 +75,7 @@ public class InvoiceService {
         // one — recording payment implies it was already sent.
         if (invoice.getIssuedAt() == null) {
             usageCap.requireCapacity(tenantId);
-            LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, LocalDate.now());
+            LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, today(tenantId));
             invoice.markIssued(dueDate);
             invoiceRepo.save(invoice);
             // Finance patch F8: issuing here used to skip the ledger; the invoice's revenue now posts like any issue.
@@ -149,7 +147,7 @@ public class InvoiceService {
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice", id.toString()));
         if (invoice.getIssuedAt() == null) usageCap.requireCapacity(tenantId);
         // FIXED: now sets a real due date instead of no-arg markIssued().
-        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, LocalDate.now());
+        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, today(tenantId));
         invoice.markIssued(dueDate);
         invoiceRepo.save(invoice);
         log.info("Issued invoice={} dueDate={}", invoice.getInvoiceNumber(), dueDate);
@@ -164,6 +162,26 @@ public class InvoiceService {
                 invoice.getSubtotal(), invoice.getVatTotal(), invoice.getTotal()));
 
         return queryService.getInvoice(tenantId, id);
+    }
+
+    /** The company's calendar; field-injected so the constructor stays as it was (absent only in a hand-built service). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    /** The company's business day today, never the server's. */
+    private LocalDate today(TenantId tenantId) {
+        return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId);
+    }
+
+    /** Field-injected so the constructor stays as it was; absent only in a hand-built service (tests). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DocumentVatPolicy vatPolicy;
+
+    /** The company's VAT status decides the rate, not the request. */
+    private BigDecimal retainerVatRate(TenantId tenantId, CreateRetainerInvoiceRequest req) {
+        if (vatPolicy == null) return req.vatRate();
+        return vatPolicy.rateFor(tenantId, new za.co.handyflow.platform.invoicing.dto.AddLineItemRequest(
+                null, "Retainer", "hours", req.committedHours(), req.ratePerHour(), req.vatRate()));
     }
 
     @Transactional
@@ -201,7 +219,7 @@ public class InvoiceService {
                 "hours",
                 req.committedHours(),
                 req.ratePerHour(),
-                req.vatRate(),
+                retainerVatRate(tenantId, req),
                 0
         );
         invoice.addLineItem(li);

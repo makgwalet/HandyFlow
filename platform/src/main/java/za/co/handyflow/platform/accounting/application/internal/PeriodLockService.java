@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.accounting.domain.rules.VatClosingRules;
 import za.co.handyflow.platform.accounting.dto.PeriodLockResponse;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
@@ -25,6 +26,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class PeriodLockService {
 
+    private final AccountingClock acctClock;
     private final JdbcTemplate jdbc;
 
     public LocalDate lockedThrough(TenantId tenantId) {
@@ -36,10 +38,31 @@ public class PeriodLockService {
                 .stream().findFirst().orElse(null);
     }
 
-    /** Refuses (409 PERIOD_LOCKED) a journal dated on or before the lock date. */
+    /**
+     * Refuses (409 PERIOD_LOCKED) a journal dated on or before the lock date, and (409 VAT_PERIOD_CLOSED) one dated inside a
+     * VAT period that has been closed: the return for it has been worked out, so the ledger for it no longer moves.
+     */
     public void requireOpen(TenantId tenantId, LocalDate entryDate) {
         String problem = PeriodLockRules.postProblem(entryDate, lockedThrough(tenantId));
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "PERIOD_LOCKED");
+        if (entryDate == null) return;
+        LocalDate[] closed = closedVatPeriod(tenantId, entryDate);
+        String vatProblem = closed == null ? null : VatClosingRules.postProblem(entryDate, closed[0], closed[1]);
+        if (vatProblem != null) throw new HandyFlowException(vatProblem, HttpStatus.CONFLICT, "VAT_PERIOD_CLOSED");
+    }
+
+    /** The start and end of the closed VAT period that holds {@code date}, or null. Periods closed under the old rules do not lock. */
+    static final String CLOSED_VAT_PERIOD = """
+            SELECT period_start, period_end FROM acc_vat_periods
+             WHERE tenant_id = ? AND status IN ('CLOSED', 'SUBMITTED') AND closed_at IS NOT NULL
+               AND ? BETWEEN period_start AND period_end
+             ORDER BY period_start LIMIT 1""";
+
+    LocalDate[] closedVatPeriod(TenantId tenantId, LocalDate date) {
+        return jdbc.query(CLOSED_VAT_PERIOD,
+                        (rs, n) -> new LocalDate[] { rs.getDate(1).toLocalDate(), rs.getDate(2).toLocalDate() },
+                        tenantId.getValue(), Date.valueOf(date))
+                .stream().findFirst().orElse(null);
     }
 
     @Transactional(readOnly = true)
@@ -66,7 +89,7 @@ public class PeriodLockService {
                 SELECT count(*) FROM acc_journal_entries
                  WHERE tenant_id = ? AND status = 'DRAFT' AND deleted_at IS NULL AND entry_date <= ?""",
                 Long.class, tenantId.getValue(), Date.valueOf(newDate));
-        String problem = PeriodLockRules.lockProblem(newDate, current, LocalDate.now(), drafts != null ? drafts : 0);
+        String problem = PeriodLockRules.lockProblem(newDate, current, acctClock.today(tenantId), drafts != null ? drafts : 0);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "LOCK_REFUSED");
         save(tenantId, newDate, by);
         event(tenantId, "LOCK", current, newDate, trimmed(note), by);

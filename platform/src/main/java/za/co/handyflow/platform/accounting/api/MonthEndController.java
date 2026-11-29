@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.accounting.api;
 
+import za.co.handyflow.platform.accounting.application.internal.AccountingClock;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +23,7 @@ import java.time.LocalDate;
 @Tag(name = "Month-end close")
 public class MonthEndController {
 
+    private final AccountingClock acctClock;
     private final MonthEndService service;
 
     @GetMapping("/month-end")
@@ -29,7 +31,7 @@ public class MonthEndController {
     @Operation(summary = "Close checklist for a month end (defaults to last month)")
     public ResponseEntity<ApiResponse<MonthEndChecklistResponse>> checklist(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodEnd) {
-        LocalDate end = periodEnd != null ? periodEnd : MonthEndRules.defaultPeriodEnd(LocalDate.now());
+        LocalDate end = periodEnd != null ? periodEnd : MonthEndRules.defaultPeriodEnd(acctClock.today(TenantContext.getTenantIdAsObject()));
         return ResponseEntity.ok(ApiResponse.success("Success", service.checklist(TenantContext.getTenantIdAsObject(), end)));
     }
 

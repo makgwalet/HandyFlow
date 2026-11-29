@@ -1,8 +1,10 @@
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { BarChart2, TrendingUp, Scale, X, ChevronRight } from "lucide-react"
+import { BarChart2, TrendingUp, Scale, X, ChevronRight, Download } from "lucide-react"
 import { apiClient } from "../../api/client"
-import { fromLabel, reportHint, toLabel } from "./reports.logic"
+import { COMPARE_LABEL, comparativeCsvRows, compareSections, fromLabel, reportCsvRows, reportFileBase, reportHint, toLabel, type CompareWith } from "./reports.logic"
+import { downloadCsv } from "./csvExport"
+import { downloadPdf, todayLocal } from "./pdfDownload"
 
 type ReportType = "profit-and-loss" | "balance-sheet" | "trial-balance"
 
@@ -30,19 +32,30 @@ const REPORT_CONFIG = {
 
 const now = new Date()
 const DEFAULT_FROM = `${now.getFullYear()}-01-01`
-const DEFAULT_TO   = now.toISOString().split("T")[0]
+const DEFAULT_TO   = todayLocal(now)
 
 export default function ReportsTab() {
   const [reportType, setReportType] = useState<ReportType>("profit-and-loss")
-  const [from, setFrom] = useState(DEFAULT_FROM)
+  // The financial year start comes from the company's set-up (audit finding 1.5); January until it loads or when it cannot.
+  const { data: setup } = useQuery<{ currentFinancialYearStart?: string }>({
+    queryKey: ["acc-setup"],
+    queryFn: async () => (await apiClient.get("/api/v1/accounting/setup")).data?.data,
+    retry: false,
+  })
+  const [fromEdited, setFromEdited] = useState<string | null>(null)
+  const from = fromEdited ?? setup?.currentFinancialYearStart ?? DEFAULT_FROM
+  const setFrom = (v: string) => setFromEdited(v)
   const [to,   setTo]   = useState(DEFAULT_TO)
   const [run,  setRun]  = useState(false)
 
   const [report, setReport] = useState<Report | null>(null)
+  const [compare, setCompare] = useState<CompareWith>("")
+  const [previous, setPrevious] = useState<Report | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [isError, setIsError] = useState(false)
 
   const [drillCode, setDrillCode] = useState<string | null>(null)
+  const [exportError, setExportError] = useState("")
 
   const { data: drillDown, isLoading: drillLoading, isError: drillError } = useQuery<DrillDown>({
     queryKey: ["drill-down", drillCode, report?.fromDate, report?.toDate],
@@ -59,11 +72,20 @@ export default function ReportsTab() {
     setIsError(false)
     setRun(true)
     try {
-      const res = await apiClient.get(`/api/v1/accounting/reports/${reportType}?from=${from}&to=${to}`)
-      setReport((res.data?.data ?? res.data) as Report)
+      if (reportType === "profit-and-loss" && compare) {
+        const res = await apiClient.get(`/api/v1/accounting/reports/profit-and-loss/comparative?from=${from}&to=${to}&compare=${compare}`)
+        const body = (res.data?.data ?? res.data) as { current: Report; previous: Report }
+        setReport(body.current)
+        setPrevious(body.previous)
+      } else {
+        const res = await apiClient.get(`/api/v1/accounting/reports/${reportType}?from=${from}&to=${to}`)
+        setReport((res.data?.data ?? res.data) as Report)
+        setPrevious(null)
+      }
     } catch {
       setIsError(true)
       setReport(null)
+      setPrevious(null)
     } finally {
       setIsLoading(false)
     }
@@ -104,6 +126,16 @@ export default function ReportsTab() {
           <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "var(--hf-text-secondary)", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" }}>{toLabel(reportType)}</label>
           <input type="date" value={to} onChange={e => { setTo(e.target.value); setRun(false) }} style={inp} />
         </div>
+        {reportType === "profit-and-loss" && (
+          <div>
+            <label htmlFor="rep-compare" style={{ display: "block", fontSize: 11, fontWeight: 700, color: "var(--hf-text-secondary)", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" }}>Compare with</label>
+            <select id="rep-compare" value={compare} onChange={e => { setCompare(e.target.value as CompareWith); setRun(false) }} style={inp}>
+              <option value="">No comparison</option>
+              <option value="PRIOR_PERIOD">{COMPARE_LABEL.PRIOR_PERIOD}</option>
+              <option value="PRIOR_YEAR">{COMPARE_LABEL.PRIOR_YEAR}</option>
+            </select>
+          </div>
+        )}
         <button onClick={handleRun}
           style={{ padding: "8px 20px", background: config.color, color: "var(--hf-text-on-solid)", border: "none",
             borderRadius: 9, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
@@ -117,6 +149,8 @@ export default function ReportsTab() {
 
       {isLoading && <div style={{ padding: 60, textAlign: "center", color: "var(--hf-text-faint)" }}>Generating report...</div>}
       {isError   && <div style={{ padding: 60, textAlign: "center", color: "var(--hf-danger-text)" }}>Failed to load report — check your date range.</div>}
+
+      {exportError && <div role="alert" style={{ marginBottom: 12, fontSize: 13, color: "var(--hf-danger-text)" }}>{exportError}</div>}
 
       {report && !isLoading && (
         <div style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, overflow: "hidden" }}>
@@ -133,6 +167,23 @@ export default function ReportsTab() {
               </div>
             </div>
             <div style={{ textAlign: "right" }}>
+              <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginBottom: 10 }}>
+                <button onClick={() => { setExportError(""); downloadCsv(reportFileBase(reportType, report.fromDate, report.toDate), previous && compare ? comparativeCsvRows(compare, report, previous) : reportCsvRows(reportType, report)) }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "5px 10px", borderRadius: 7, border: "1px solid rgba(255,255,255,0.4)",
+                    background: "transparent", color: "var(--hf-text-on-solid)", fontSize: 11, fontWeight: 700, cursor: "pointer" }}>
+                  <Download size={11} aria-hidden="true" />CSV
+                </button>
+                <button onClick={async () => {
+                    setExportError("")
+                    const problem = await downloadPdf(`/api/v1/accounting/reports/${config.path}/pdf?from=${report.fromDate}&to=${report.toDate}`,
+                      `${reportFileBase(reportType, report.fromDate, report.toDate)}.pdf`)
+                    if (problem) setExportError(problem)
+                  }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "5px 10px", borderRadius: 7, border: "1px solid rgba(255,255,255,0.4)",
+                    background: "transparent", color: "var(--hf-text-on-solid)", fontSize: 11, fontWeight: 700, cursor: "pointer" }}>
+                  <Download size={11} aria-hidden="true" />PDF
+                </button>
+              </div>
               <div style={{ fontSize: 11, color: "rgba(255,255,255,0.7)", marginBottom: 2 }}>
                 {reportType === "profit-and-loss" ? "Net Profit" : reportType === "trial-balance" ? "Net Difference" : "Liabilities + Equity"}
               </div>
@@ -142,8 +193,12 @@ export default function ReportsTab() {
             </div>
           </div>
 
+          {previous && compare && (
+            <ComparativeTable current={report} previous={previous} />
+          )}
+
           {/* Sections */}
-          {report.sections.map(section => (
+          {!(previous && compare) && report.sections.map(section => (
             <div key={section.title}>
               <div style={{ padding: "14px 28px 8px", background: "var(--hf-surface-muted)",
                 borderBottom: "1px solid var(--hf-border-subtle)", borderTop: "1px solid var(--hf-border-subtle)" }}>
@@ -331,5 +386,46 @@ export default function ReportsTab() {
         </div>
       )}
     </div>
+  )
+}
+
+function ComparativeTable({ current, previous }: { current: Report; previous: Report }) {
+  const c = compareSections(current, previous)
+  const pct = (p: number | null) => p === null ? "—" : `${p > 0 ? "+" : ""}${p.toFixed(1)}%`
+  const th: React.CSSProperties = { padding: "8px 16px", fontSize: 11, fontWeight: 700, color: "var(--hf-text-faint)", textAlign: "right" }
+  const td: React.CSSProperties = { padding: "9px 16px", fontSize: 13, textAlign: "right" }
+  return (
+    <table aria-label="Profit and Loss comparison" style={{ width: "100%", borderCollapse: "collapse" }}>
+      <thead>
+        <tr style={{ background: "var(--hf-surface-muted)" }}>
+          <th style={{ ...th, textAlign: "left", padding: "8px 28px" }}>Account</th>
+          <th style={th}>{new Date(current.fromDate).toLocaleDateString("en-ZA")} – {new Date(current.toDate).toLocaleDateString("en-ZA")}</th>
+          <th style={th}>{new Date(previous.fromDate).toLocaleDateString("en-ZA")} – {new Date(previous.toDate).toLocaleDateString("en-ZA")}</th>
+          <th style={th}>Change</th>
+          <th style={th}>%</th>
+        </tr>
+      </thead>
+      {c.sections.map(s => (
+        <tbody key={s.title}>
+          <tr><td colSpan={5} style={{ padding: "10px 28px", fontSize: 12, fontWeight: 700, background: "var(--hf-surface-muted)", textTransform: "uppercase" }}>{s.title}</td></tr>
+          {s.rows.map(r => (
+            <tr key={r.accountCode} style={{ borderBottom: "1px solid var(--hf-border-subtle)" }}>
+              <td style={{ ...td, textAlign: "left", padding: "9px 28px" }}><span style={{ fontFamily: "monospace", fontSize: 12, color: "var(--hf-text-faint)", marginRight: 10 }}>{r.accountCode}</span>{r.accountName}</td>
+              <td style={td}>{fmtR(r.current)}</td><td style={td}>{fmtR(r.previous)}</td><td style={td}>{fmtR(r.change)}</td><td style={td}>{pct(r.percent)}</td>
+            </tr>
+          ))}
+          <tr style={{ borderTop: "2px solid var(--hf-border)", fontWeight: 700 }}>
+            <td style={{ ...td, textAlign: "left", padding: "10px 28px" }}>Total {s.title}</td>
+            <td style={td}>{fmtR(s.current)}</td><td style={td}>{fmtR(s.previous)}</td><td style={td}>{fmtR(s.change)}</td><td style={td}>{pct(s.percent)}</td>
+          </tr>
+        </tbody>
+      ))}
+      <tfoot>
+        <tr style={{ borderTop: "2px solid var(--hf-border)", fontWeight: 800, background: "var(--hf-surface-muted)" }}>
+          <td style={{ ...td, textAlign: "left", padding: "12px 28px" }}>Net profit</td>
+          <td style={td}>{fmtR(c.currentNet)}</td><td style={td}>{fmtR(c.previousNet)}</td><td style={td}>{fmtR(c.netChange)}</td><td style={td}>{pct(c.netPercent)}</td>
+        </tr>
+      </tfoot>
+    </table>
   )
 }

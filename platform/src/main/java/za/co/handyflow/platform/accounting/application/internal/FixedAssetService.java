@@ -43,10 +43,12 @@ public class FixedAssetService {
 
     private final JdbcTemplate jdbc;
     private final AccountingService accounting;
+    private final AccountingClock acctClock;
 
-    public FixedAssetService(JdbcTemplate jdbc, AccountingService accounting) {
+    public FixedAssetService(JdbcTemplate jdbc, AccountingService accounting, AccountingClock acctClock) {
         this.jdbc = jdbc;
         this.accounting = accounting;
+        this.acctClock = acctClock;
     }
 
     private static HandyFlowException bad(String m) { return new HandyFlowException(m, HttpStatus.BAD_REQUEST, "FIXED_ASSET_REFUSED"); }
@@ -93,7 +95,7 @@ public class FixedAssetService {
     @Transactional
     public Asset create(TenantId tenantId, Save req, UUID by) {
         String problem = FixedAssetRules.saveProblem(req.name(), req.acquiredOn(), req.cost(), req.residualValue(), req.method(),
-                req.lifeMonths(), req.ratePercent(), LocalDate.now());
+                req.lifeMonths(), req.ratePercent(), acctClock.today(tenantId));
         if (problem != null) throw bad(problem);
         requireAccounts(tenantId, req);
         requireCentre(tenantId, req.costCentreId());
@@ -124,7 +126,7 @@ public class FixedAssetService {
         Asset cur = one(tenantId, id);
         if (!"ACTIVE".equals(cur.status())) throw bad("A disposed asset cannot be changed.");
         String problem = FixedAssetRules.saveProblem(req.name(), req.acquiredOn(), req.cost(), req.residualValue(), req.method(),
-                req.lifeMonths(), req.ratePercent(), LocalDate.now());
+                req.lifeMonths(), req.ratePercent(), acctClock.today(tenantId));
         if (problem != null) throw bad(problem);
         requireAccounts(tenantId, req);
         requireCentre(tenantId, req.costCentreId());
@@ -189,10 +191,10 @@ public class FixedAssetService {
         purgeVoidRuns(tenantId);
         LocalDate last = lastRunPeriod(tenantId);
         LocalDate earliest = list(tenantId).stream().filter(a -> "ACTIVE".equals(a.status())).map(Asset::acquiredOn).min(Comparator.naturalOrder()).orElse(null);
-        LocalDate next = FixedAssetRules.nextPeriod(last, earliest, LocalDate.now());
+        LocalDate next = FixedAssetRules.nextPeriod(last, earliest, acctClock.today(tenantId));
         LocalDate chosen = period != null ? period : next;
         if (chosen == null) return new Preview(null, last, null, List.of(), BigDecimal.ZERO, "Depreciation is up to date.");
-        String problem = FixedAssetRules.runProblem(chosen, LocalDate.now(), last);
+        String problem = FixedAssetRules.runProblem(chosen, acctClock.today(tenantId), last);
         List<Planned> planned = problem == null ? plan(tenantId, chosen) : List.of();
         List<PreviewLine> lines = planned.stream().map(p -> new PreviewLine(p.asset().id(), p.asset().assetNumber(), p.asset().name(), p.charge(),
                 p.asset().accumulated().add(p.charge()), p.asset().cost().subtract(p.asset().accumulated()).subtract(p.charge()))).toList();
@@ -204,7 +206,7 @@ public class FixedAssetService {
     @Transactional
     public Run run(TenantId tenantId, LocalDate period, UUID by) {
         purgeVoidRuns(tenantId);
-        String problem = FixedAssetRules.runProblem(period, LocalDate.now(), lastRunPeriod(tenantId));
+        String problem = FixedAssetRules.runProblem(period, acctClock.today(tenantId), lastRunPeriod(tenantId));
         if (problem != null) throw bad(problem);
         List<Planned> planned = plan(tenantId, period);
         if (planned.isEmpty()) throw bad("Nothing to depreciate for that month.");
@@ -259,7 +261,7 @@ public class FixedAssetService {
             if (owed.signum() == 0) effectiveLast = needed;
         }
         String problem = FixedAssetRules.disposalProblem(a.status(), a.acquiredOn(), req.disposedOn(), proceeds, req.proceedsAccountId(),
-                req.gainLossAccountId(), effectiveLast, LocalDate.now());
+                req.gainLossAccountId(), effectiveLast, acctClock.today(tenantId));
         if (problem != null) throw bad(problem);
         requireDisposalAccounts(tenantId, req, proceeds);
         String label = a.assetNumber();

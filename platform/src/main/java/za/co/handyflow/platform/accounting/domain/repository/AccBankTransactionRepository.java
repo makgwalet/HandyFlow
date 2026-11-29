@@ -50,10 +50,26 @@ public interface AccBankTransactionRepository extends JpaRepository<AccBankTrans
     @Query("SELECT t FROM AccBankTransaction t WHERE t.tenantId = :#{#tenantId.value} AND t.bankAccountId = :bankAccountId AND t.reconciled = false AND t.transactionDate <= :asAt ORDER BY t.transactionDate, t.createdAt")
     java.util.List<AccBankTransaction> findUnreconciledUpTo(TenantId tenantId, UUID bankAccountId, java.time.LocalDate asAt);
 
-    @Query("SELECT t FROM AccBankTransaction t WHERE t.tenantId = :#{#tenantId.value} AND t.bankAccountId = :bankAccountId AND t.transactionDate <= :asAt ORDER BY t.transactionDate DESC, t.createdAt DESC")
+    @Query("SELECT t FROM AccBankTransaction t WHERE t.tenantId = :#{#tenantId.value} AND t.bankAccountId = :bankAccountId AND t.transactionDate <= :asAt ORDER BY t.transactionDate DESC, t.createdAt DESC, t.lineSeq DESC")
     java.util.List<AccBankTransaction> findLatestUpTo(TenantId tenantId, UUID bankAccountId, java.time.LocalDate asAt, Pageable pageable);
 
     /** Lines booked by a new journal or a rule between two dates: what a reviewer checks before signing off. */
     @Query("SELECT t FROM AccBankTransaction t WHERE t.tenantId = :#{#tenantId.value} AND t.bankAccountId = :bankAccountId AND t.reconcileKind IN ('NEW_JOURNAL', 'RULE') AND t.transactionDate > :after AND t.transactionDate <= :asAt ORDER BY t.transactionDate, t.createdAt")
     java.util.List<AccBankTransaction> findBookedFromLines(TenantId tenantId, UUID bankAccountId, java.time.LocalDate after, java.time.LocalDate asAt);
+
+    /** How many statement lines a bank account has: the opening balance can only be set while there are none. */
+    @Query("SELECT COUNT(t) FROM AccBankTransaction t WHERE t.tenantId = :#{#tenantId.value} AND t.bankAccountId = :bankAccountId")
+    long countByBankAccount(TenantId tenantId, UUID bankAccountId);
+
+    /** A bank account's statement lines with the filters of audit finding 1.9. Nothing here is null: see ListFilterRules. */
+    @Query("""
+        SELECT t FROM AccBankTransaction t
+        WHERE t.tenantId = :#{#tenantId.value} AND t.bankAccountId = :bankAccountId
+        AND t.transactionDate >= :from AND t.transactionDate <= :to
+        AND (:anyState = true OR t.reconciled = :reconciled)
+        AND (LOWER(COALESCE(t.description, '')) LIKE :q ESCAPE '!' OR LOWER(COALESCE(t.reference, '')) LIKE :q ESCAPE '!'
+             OR CAST(t.amount AS string) LIKE :q ESCAPE '!')
+        """)
+    Page<AccBankTransaction> findFiltered(TenantId tenantId, UUID bankAccountId, java.time.LocalDate from, java.time.LocalDate to,
+                                          String q, boolean anyState, boolean reconciled, Pageable pageable);
 }

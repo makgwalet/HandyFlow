@@ -32,6 +32,7 @@ public class InvoiceLedgerRepairService {
     private static final String AR = "1100", REVENUE = "4000", VAT_OUTPUT = "2100";
     static final String PERMISSION = "ACCOUNTING_ADMIN";
 
+    private final AccountingClock acctClock;
     private final JdbcTemplate jdbc;
     private final AccAccountRepository accountRepo;
     private final PeriodLockService periodLock;
@@ -52,7 +53,7 @@ public class InvoiceLedgerRepairService {
 
     @Transactional(readOnly = true)
     public Preview preview(TenantId tenantId) {
-        LocalDate locked = periodLock.lockedThrough(tenantId), today = LocalDate.now();
+        LocalDate locked = periodLock.lockedThrough(tenantId), today = acctClock.today(tenantId);
         List<Item> items = new ArrayList<>();
         int o = 0, p = 0, u = 0;
         for (Missing m : missing(tenantId)) {
@@ -109,7 +110,7 @@ public class InvoiceLedgerRepairService {
         UUID ar = account(tenantId, AR), revenue = account(tenantId, REVENUE), vat = account(tenantId, VAT_OUTPUT);
         if (ar == null || revenue == null)
             throw new HandyFlowException("The chart of accounts has no Accounts Receivable (" + AR + ") or Revenue (" + REVENUE + ") account.", HttpStatus.CONFLICT, "NO_ACCOUNTS");
-        LocalDate locked = periodLock.lockedThrough(tenantId), today = LocalDate.now();
+        LocalDate locked = periodLock.lockedThrough(tenantId), today = acctClock.today(tenantId);
         Instant repairedAt = Instant.now();
         String reason = String.valueOf(a.get("reason"));
         int posted = 0, skipped = 0;

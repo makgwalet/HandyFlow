@@ -4,7 +4,7 @@
 // that apply to its status. Sending needs INVOICE_SEND; accepting, rejecting and converting need INVOICE_CREATE.
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { CheckCircle, Download, Eye, FileCheck, FileText, Send, XCircle } from "lucide-react"
+import { CheckCircle, Download, Eye, FileCheck, FileText, Pencil, Send, XCircle } from "lucide-react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { PageHeader } from "../../components/ui/PageHeader"
@@ -77,6 +77,7 @@ export function QuoteDetailPage() {
           <Chip tone={QUOTE_TONE[quote.status] ?? "neutral"}>{label(QUOTE_LABEL, quote.status)}</Chip>{isWalkin && <Chip tone="warn">Walk-in</Chip>}<span>{quote.title}</span></span>}
         action={<>
           <Btn icon={Download} onClick={async () => setMsg((await downloadPdf(`/api/v1/invoicing/quotes/${quote.id}/pdf`, `${quote.quoteNumber}.pdf`)) ?? "")}>Download PDF</Btn>
+          {quote.status === "DRAFT" && canCreate && <Btn icon={Pencil} onClick={() => navigate(`/quotes/${quote.id}/edit`)}>Edit draft</Btn>}
           {quote.status === "DRAFT" && canSend && <Btn variant="primary" icon={Send} onClick={() => send.mutate()} disabled={send.isPending || lines.length === 0}>{send.isPending ? "Sending..." : "Send quote"}</Btn>}
           {quote.status === "SENT" && canCreate && <>
             <Btn variant="success" icon={CheckCircle} onClick={() => accept.mutate()} disabled={accept.isPending}>Mark accepted</Btn>

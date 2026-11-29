@@ -56,4 +56,19 @@ public class AccAccount {
         a.updatedAt      = Instant.now();
         return a;
     }
+
+    /** Changes what a person may change; the caller (AccountRules) has already decided it is allowed. */
+    public void edit(String code, String name, String type, String subtype, String description) {
+        this.accountCode = code;
+        this.accountName = name;
+        this.accountType = type;
+        this.accountSubtype = subtype;
+        this.description = description;
+        this.updatedAt = Instant.now();
+    }
+
+    public void setActive(boolean on) {
+        this.active = on;
+        this.updatedAt = Instant.now();
+    }
 }

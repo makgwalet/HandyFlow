@@ -25,6 +25,8 @@ public class AccBankTransaction {
     BigDecimal amount;
     @Column(name = "transaction_type") String transactionType;
     @Column(name = "balance_after")    BigDecimal balanceAfter;
+    /** The bank's own balance after this line, as given in the imported file; null when the file had none. */
+    @Column(name = "bank_balance")     BigDecimal bankBalance;
     boolean reconciled = false;
     @Column(name = "reconciled_at")    Instant reconciledAt;
     @Column(name = "journal_line_id")  UUID journalLineId;
@@ -32,6 +34,8 @@ public class AccBankTransaction {
     @Column(name = "reconciled_by")    UUID reconciledBy;
     @Column(name = "reconcile_kind")   String reconcileKind;
     @Column(name = "rule_id")          UUID ruleId;
+    // Numbered by the database as lines are entered: the last tie-break for lines on the same date (read only).
+    @Column(name = "line_seq", insertable = false, updatable = false) Long lineSeq;
     @Column(name = "created_at")       Instant createdAt;
     @Column(name = "updated_at")       Instant updatedAt;
 
@@ -54,6 +58,8 @@ public class AccBankTransaction {
         t.updatedAt       = Instant.now();
         return t;
     }
+
+    public void setBankBalance(BigDecimal bankBalance) { this.bankBalance = bankBalance; }
 
     /** Finance patch F12: reconciles and records who did it and how. */
     public void reconcile(UUID journalLineId, UUID by, String kind, UUID ruleId) {

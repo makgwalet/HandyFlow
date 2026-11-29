@@ -58,6 +58,12 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ApPdfGenerator {
 
+    // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    private java.time.LocalDate today(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId); }
+
     private static final Color BRAND_NAVY  = new Color(27, 58, 107);
     private static final Color MID_GRAY    = new Color(100, 116, 139);
     private static final Color BORDER_GRAY = new Color(226, 232, 240);
@@ -300,7 +306,7 @@ public class ApPdfGenerator {
             doc.add(outstandingP);
 
             Paragraph asAt = new Paragraph(
-                    "As at " + DATE_FMT.format(java.time.LocalDate.now()) + ". Outstanding balance is what approved, overdue and part-paid bills still owe, less credit held with the supplier.",
+                    "As at " + DATE_FMT.format(today(tenantId)) + ". Outstanding balance is what approved, overdue and part-paid bills still owe, less credit held with the supplier.",
                     META_FONT);
             asAt.setSpacingBefore(6);
             doc.add(asAt);

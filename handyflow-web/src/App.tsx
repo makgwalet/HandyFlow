@@ -12,7 +12,7 @@ import RecurringListPage               from "./pages/invoicing/RecurringListPage
 import RecurringDetailPage             from "./pages/invoicing/RecurringDetailPage"
 import RetainersListPage               from "./pages/invoicing/RetainersListPage"
 import CreditNotesListPage             from "./pages/invoicing/CreditNotesListPage"
-import { CreateQuotePage }              from "./pages/invoicing/CreateQuotePage"
+import { CreateQuotePage, CreateInvoicePage, EditInvoicePage, EditQuotePage } from "./pages/invoicing/CreateQuotePage"
 import { QuoteDetailPage }              from "./pages/quotes/QuoteDetailPage"
 import { CataloguePage }                from "./pages/catalogue/CataloguePage"
 import { BillingPage }                  from "./pages/billing/BillingPage"
@@ -416,10 +416,13 @@ export default function App() {
             <Route path="/customers/:section?" element={<CrmPage />} />
             <Route path="/quotes"      element={<QuotesListPage />} />
             <Route path="/invoices"    element={<InvoicesListPage />} />
+            <Route path="/invoices/new" element={<CreateInvoicePage />} />
+            <Route path="/invoices/:id/edit" element={<EditInvoicePage />} />
             <Route path="/invoices/:id" element={<InvoiceDetailPage />} />
             <Route path="/retainers"   element={<RetainersListPage />} />
             <Route path="/credit-notes" element={<CreditNotesListPage />} />
             <Route path="/quotes/new"  element={<CreateQuotePage />} />
+            <Route path="/quotes/:id/edit" element={<EditQuotePage />} />
             <Route path="/quotes/:id"  element={<QuoteDetailPage />} />
             <Route path="/catalogue/:section?" element={<CataloguePage />} />
             <Route path="/billing"     element={<BillingPage />} />

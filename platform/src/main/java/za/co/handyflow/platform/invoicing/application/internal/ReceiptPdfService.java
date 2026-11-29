@@ -27,7 +27,6 @@ import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.net.URL;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.UUID;
@@ -50,6 +49,12 @@ import com.itextpdf.layout.element.Div;
 @Component
 @RequiredArgsConstructor
 public class ReceiptPdfService {
+
+    // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    private java.time.ZoneId zone(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId); }
 
     private static final DeviceRgb BRAND_DARK  = new DeviceRgb(15, 76, 92);
     private static final DeviceRgb BRAND_GREEN = new DeviceRgb(16, 122, 87);
@@ -93,7 +98,7 @@ public class ReceiptPdfService {
             PdfFont bold    = PdfFontFactory.createFont(StandardFonts.HELVETICA_BOLD);
 
             addHeader(document, companyName, logoUrl, bold, regular);
-            addReceiptDetails(document, invoice, amountPaid, paidAt,
+            addReceiptDetails(document, invoice, tenantId, amountPaid, paidAt,
                     paymentMethod, reference, bold, regular);
             addFooter(document, regular);
 
@@ -142,7 +147,7 @@ public class ReceiptPdfService {
                 .setMarginTop(10).setMarginBottom(14).setFontColor(BRAND_GREEN));
     }
 
-    private void addReceiptDetails(Document document, Invoice invoice,
+    private void addReceiptDetails(Document document, Invoice invoice, TenantId tenantId,
                                    BigDecimal amountPaid, Instant paidAt,
                                    String paymentMethod, String reference,
                                    PdfFont bold, PdfFont regular) {
@@ -151,7 +156,7 @@ public class ReceiptPdfService {
                 ? invoice.getWalkinClientName() : "Customer";
 
         DateTimeFormatter dateFmt = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
-        String paidDateStr = paidAt.atZone(ZoneId.systemDefault()).format(dateFmt);
+        String paidDateStr = paidAt.atZone(zone(tenantId)).format(dateFmt);
 
         Table infoTable = new Table(UnitValue.createPercentArray(new float[]{1, 1})).useAllAvailableWidth()
                 .setMarginBottom(16);

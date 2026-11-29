@@ -36,11 +36,17 @@ public class ApBillPayment {
 
     public static ApBillPayment of(TenantId tenantId, UUID billId, BigDecimal amount, UUID bankAccountId,
                                    String reference, UUID batchId, UUID paidBy) {
+        return of(tenantId, billId, amount, bankAccountId, reference, batchId, paidBy, LocalDate.now());
+    }
+
+    /** {@code paidOn} is the company's business day, which is not always the server's. */
+    public static ApBillPayment of(TenantId tenantId, UUID billId, BigDecimal amount, UUID bankAccountId,
+                                   String reference, UUID batchId, UUID paidBy, LocalDate paidOn) {
         ApBillPayment p = new ApBillPayment();
         p.tenantId = tenantId;
         p.billId = billId;
         p.amount = amount;
-        p.paidOn = LocalDate.now();
+        p.paidOn = paidOn != null ? paidOn : LocalDate.now();
         p.bankAccountId = bankAccountId;
         p.reference = reference;
         p.batchId = batchId;

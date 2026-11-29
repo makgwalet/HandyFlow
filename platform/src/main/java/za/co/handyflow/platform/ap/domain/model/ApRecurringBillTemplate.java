@@ -69,6 +69,15 @@ public class ApRecurringBillTemplate {
                                                  BigDecimal amount, BigDecimal vatAmount,
                                                  int dayOfMonth, Integer leadDays,
                                                  String notes, UUID createdBy) {
+        return create(tenantId, supplierId, supplierName, category, description, amount, vatAmount, dayOfMonth, leadDays, notes, createdBy, LocalDate.now());
+    }
+
+    /** {@code today} is the company's business day, which is not always the server's. */
+    public static ApRecurringBillTemplate create(TenantId tenantId, UUID supplierId, String supplierName,
+                                                 String category, String description,
+                                                 BigDecimal amount, BigDecimal vatAmount,
+                                                 int dayOfMonth, Integer leadDays,
+                                                 String notes, UUID createdBy, LocalDate today) {
         if (dayOfMonth < 1 || dayOfMonth > 28)
             throw new IllegalArgumentException(
                     "Day of month must be between 1 and 28 — capped there so it stays valid every month, including February");
@@ -87,7 +96,7 @@ public class ApRecurringBillTemplate {
         t.active       = true;
         t.notes        = notes;
         t.createdBy    = createdBy;
-        t.nextDueDate  = computeInitialDueDate(LocalDate.now(), dayOfMonth);
+        t.nextDueDate  = computeInitialDueDate(today != null ? today : LocalDate.now(), dayOfMonth);
         t.createdAt    = Instant.now();
         t.updatedAt    = Instant.now();
         return t;

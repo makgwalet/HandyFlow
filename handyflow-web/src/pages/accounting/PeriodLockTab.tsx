@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AlertCircle, CheckCircle, Lock, Unlock } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
+import { todayLocal } from "./pdfDownload"
 
 interface LockEvent { action: "LOCK" | "REOPEN"; fromDate: string | null; toDate: string | null; note: string | null; byUser: string | null; at: string }
 interface PeriodLock { lockedThrough: string | null; updatedAt: string | null; history: LockEvent[] }
@@ -93,7 +94,7 @@ export default function PeriodLockTab() {
           <h3 style={{ margin: "0 0 10px", fontSize: 15, fontWeight: 700, color: "var(--hf-text)" }}>Close the books</h3>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
             <label style={{ ...label, flex: "0 1 200px" }}>Close up to and including
-              <input type="date" value={closeTo} max={new Date().toISOString().slice(0, 10)} onChange={e => setCloseTo(e.target.value)} style={input} />
+              <input type="date" value={closeTo} max={todayLocal()} onChange={e => setCloseTo(e.target.value)} style={input} />
             </label>
             <label style={{ ...label, flex: "1 1 240px" }}>Note (optional)
               <input value={closeNote} onChange={e => setCloseNote(e.target.value)} placeholder="For example: September VAT submitted" style={input} />

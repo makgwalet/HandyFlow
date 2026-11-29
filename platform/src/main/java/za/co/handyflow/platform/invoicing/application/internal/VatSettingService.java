@@ -17,7 +17,6 @@ import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.shared.VatRateProvider;
 
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,23 +30,25 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class VatSettingService {
 
-    private static final ZoneId ZONE = ZoneId.of("Africa/Johannesburg");
-
     private final VatSettingRepository settings;
     private final TenantFacade tenants;
     private final VatRateProvider platformRate;
     private final AuditTrailFacade trail;
 
-    static LocalDate today() { return LocalDate.now(ZONE); }
+    // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    private LocalDate today(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId); }
 
     @Transactional(readOnly = true)
     public VatRules.Treatment treatment(TenantId tenantId, LocalDate on) {
-        return VatRules.on(rows(tenantId), on == null ? today() : on, platformRate.ratePercent());
+        return VatRules.on(rows(tenantId), on == null ? today(tenantId) : on, platformRate.ratePercent());
     }
 
     @Transactional(readOnly = true)
     public VatSettingsOverview overview(TenantId tenantId) {
-        LocalDate today = today();
+        LocalDate today = today(tenantId);
         List<VatSetting> live = settings.findLive(tenantId);
         VatRules.Treatment now = VatRules.on(live.stream().map(VatSetting::toRow).toList(), today, platformRate.ratePercent());
         List<VatSettingResponse> upcoming = live.stream().filter(v -> v.getEffectiveFrom().isAfter(today)).map(VatSettingService::toResponse).toList();
@@ -59,7 +60,7 @@ public class VatSettingService {
     public VatSettingsOverview set(TenantId tenantId, VatSettingRequest req, UUID actor) {
         List<VatSetting> live = settings.findLive(tenantId);
         List<VatRules.Row> rows = live.stream().map(VatSetting::toRow).toList();
-        var rate = VatRules.check(req.vatRegistered(), req.standardRate(), req.effectiveFrom(), today(), vatNumberOnFile(tenantId), rows, platformRate.ratePercent());
+        var rate = VatRules.check(req.vatRegistered(), req.standardRate(), req.effectiveFrom(), today(tenantId), vatNumberOnFile(tenantId), rows, platformRate.ratePercent());
         String reason = req.reason() == null ? null : req.reason().trim();
         if (reason != null && reason.length() > 300) throw new IllegalArgumentException("Keep the reason to 300 characters.");
         VatRules.Treatment before = VatRules.on(rows, req.effectiveFrom(), platformRate.ratePercent());
@@ -80,7 +81,7 @@ public class VatSettingService {
     public VatSettingsOverview cancel(TenantId tenantId, UUID id, UUID actor) {
         VatSetting v = settings.findOwned(tenantId, id).orElseThrow(() -> new ResourceNotFoundException("VAT setting", id.toString()));
         if (v.getCancelledAt() != null) throw new IllegalStateException("This VAT change was already cancelled.");
-        VatRules.checkCancel(v.getEffectiveFrom(), today());
+        VatRules.checkCancel(v.getEffectiveFrom(), today(tenantId));
         v.cancel();
         settings.save(v);
         trail.record(tenantId, "VAT_SETTING_CANCELLED", "VAT_SETTING", v.getId(),

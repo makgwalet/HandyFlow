@@ -1,8 +1,9 @@
 // src/pages/accounting/DashboardTab.tsx
 // NO external chart library — pure CSS bars and SVG donut to avoid disk space issues
 import { useState, useEffect } from "react"
-import { TrendingUp, TrendingDown, DollarSign, AlertTriangle, Download } from "lucide-react"
+import { TrendingUp, TrendingDown, DollarSign, AlertTriangle, Download, Landmark, Receipt, FileEdit, ShieldAlert } from "lucide-react"
 import { apiClient } from "../../api/client"
+import { downloadPdf, todayLocal } from "./pdfDownload"
 
 interface MonthlySummary {
   year: number; month: number; monthLabel: string
@@ -14,6 +15,12 @@ interface AgingReport {
   lines: { invoiceNumber: string; customerName: string; balance: number; bucket: string }[]
 }
 
+interface Position {
+  asAt: string; yearStart: string; netProfitYearToDate: number; receivable: number; vatPayable: number
+  bankTotal: number; banks: { bankAccountId: string; name: string; ledgerBalance: number }[]
+  draftJournals: number; openPostingProblems: number
+}
+
 const fmtR = (n: number) => `R ${(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
 const fmtRFull = (n: number) => `R ${(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
 // Theme tokens (light values unchanged). Used for text, bars and chart
@@ -21,18 +28,6 @@ const fmtRFull = (n: number) => `R ${(n ?? 0).toLocaleString("en-ZA", { minimumF
 // SVG usage goes through style={{ fill/stroke }}, where CSS variables resolve.
 const TEAL = "var(--hf-accent-text)"; const NAVY = "var(--hf-primary-text)"; const RED = "var(--hf-danger-text)"
 const GREEN = "var(--hf-success-text-strong)"; const AMBER = "var(--hf-warning-text)"; const PURPLE = "var(--hf-violet-text)"
-
-const downloadPdf = async (url: string, filename: string) => {
-  try {
-    const res = await apiClient.get(url, { responseType: "blob" })
-    const blob = new Blob([res.data], { type: "application/pdf" })
-    const link = document.createElement("a")
-    link.href = URL.createObjectURL(blob)
-    link.download = filename
-    link.click()
-    URL.revokeObjectURL(link.href)
-  } catch (e) { console.error("PDF download failed", e) }
-}
 
 // ── Pure CSS grouped bar chart ────────────────────────────────────────────────
 function BarChartCss({ data }: { data: MonthlySummary[] }) {
@@ -131,19 +126,29 @@ function DonutChart({ revenue, expenses }: { revenue: number; expenses: number }
 export default function DashboardTab() {
   const [monthly, setMonthly] = useState<MonthlySummary[]>([])
   const [aging, setAging]     = useState<AgingReport | null>(null)
+  // From the ledger; when it cannot be read the cards fall back to the older invoice and monthly figures.
+  const [position, setPosition] = useState<Position | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [pdfError, setPdfError] = useState("")
+  // The financial year starts where the company's set-up says (audit finding 1.5); January if that cannot be read.
+  const [fyStart, setFyStart] = useState<string | null>(null)
 
-  const today     = new Date().toISOString().split("T")[0]
-  const yearStart = `${new Date().getFullYear()}-01-01`
+  const today     = todayLocal()
+  const yearStart = fyStart ?? `${today.slice(0, 4)}-01-01`
 
   useEffect(() => {
     Promise.all([
       apiClient.get("/api/v1/accounting/reports/monthly-summary?months=6"),
       apiClient.get("/api/v1/accounting/reports/ar-aging"),
-    ]).then(([mRes, aRes]) => {
+      apiClient.get("/api/v1/accounting/setup").catch(() => null),
+      apiClient.get("/api/v1/accounting/dashboard/position").catch(() => null),
+    ]).then(([mRes, aRes, sRes, pRes]) => {
+      setPosition(pRes ? ((pRes.data?.data ?? pRes.data) as Position) : null)
       setMonthly((mRes.data?.data ?? mRes.data) as MonthlySummary[])
       setAging((aRes.data?.data ?? aRes.data) as AgingReport)
-    }).catch(console.error).finally(() => setLoading(false))
+      setFyStart(sRes?.data?.data?.currentFinancialYearStart ?? null)
+    }).catch(() => setLoadError(true)).finally(() => setLoading(false))
   }, [])
 
   if (loading) return (
@@ -152,8 +157,16 @@ export default function DashboardTab() {
 
   const totalRevenue  = monthly.reduce((s, m) => s + m.revenue, 0)
   const totalExpenses = monthly.reduce((s, m) => s + m.expenses, 0)
-  const netProfit     = totalRevenue - totalExpenses
-  const margin        = totalRevenue > 0 ? ((netProfit / totalRevenue) * 100).toFixed(1) : "0"
+  // The margin and the charts are about the six months shown; the headline profit card is the ledger's year to date.
+  const sixMonthProfit = totalRevenue - totalExpenses
+  const netProfit     = position ? position.netProfitYearToDate : sixMonthProfit
+  const margin        = totalRevenue > 0 ? ((sixMonthProfit / totalRevenue) * 100).toFixed(1) : "0"
+
+  if (loadError) return (
+    <div role="alert" style={{ padding: 60, textAlign: "center", color: "var(--hf-danger-text)" }}>
+      The dashboard could not be loaded. Check your connection and refresh the page.
+    </div>
+  )
 
   return (
     <div>
@@ -162,8 +175,8 @@ export default function DashboardTab() {
         {[
           { label: "Revenue (6 months)",    value: fmtR(totalRevenue),       sub: "Total income posted",       color: TEAL,  icon: <TrendingUp size={18} /> },
           { label: "Expenses (6 months)",   value: fmtR(totalExpenses),      sub: "Total costs posted",        color: RED,   icon: <TrendingDown size={18} /> },
-          { label: "Net Profit",            value: fmtR(netProfit),          sub: `${margin}% margin`,         color: netProfit >= 0 ? GREEN : RED, icon: <DollarSign size={18} /> },
-          { label: "Outstanding AR",        value: fmtR(aging?.total ?? 0),  sub: `${aging?.lines?.length ?? 0} invoices`, color: AMBER, icon: <AlertTriangle size={18} /> },
+          { label: position ? "Net Profit (year to date)" : "Net Profit", value: fmtR(netProfit), sub: position ? `Since ${position.yearStart}` : `${margin}% margin`,         color: netProfit >= 0 ? GREEN : RED, icon: <DollarSign size={18} /> },
+          { label: "Outstanding AR",        value: fmtR(position ? position.receivable : aging?.total ?? 0),  sub: position ? "Per the ledger" : `${aging?.lines?.length ?? 0} invoices`, color: AMBER, icon: <AlertTriangle size={18} /> },
         ].map(k => (
           <div key={k.label} style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 18 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
@@ -175,6 +188,26 @@ export default function DashboardTab() {
           </div>
         ))}
       </div>
+
+      {position && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginBottom: 24 }}>
+          {[
+            { label: "Bank balances", value: fmtR(position.bankTotal), sub: `${position.banks.length} account${position.banks.length === 1 ? "" : "s"}, per the ledger`, color: NAVY, icon: <Landmark size={18} /> },
+            { label: position.vatPayable < 0 ? "VAT refund due" : "VAT payable", value: fmtR(Math.abs(position.vatPayable)), sub: "Output less input VAT", color: PURPLE, icon: <Receipt size={18} /> },
+            { label: "Drafts awaiting posting", value: String(position.draftJournals), sub: "Journals not yet posted", color: position.draftJournals > 0 ? AMBER : GREEN, icon: <FileEdit size={18} /> },
+            { label: "Posting problems", value: String(position.openPostingProblems), sub: position.openPostingProblems > 0 ? "Need fixing" : "None open", color: position.openPostingProblems > 0 ? RED : GREEN, icon: <ShieldAlert size={18} /> },
+          ].map(k => (
+            <div key={k.label} style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 18 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "var(--hf-text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{k.label}</div>
+                <div style={{ color: k.color, opacity: 0.6 }}>{k.icon}</div>
+              </div>
+              <div style={{ fontSize: 20, fontWeight: 800, color: k.color, marginBottom: 3 }}>{k.value}</div>
+              <div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{k.sub}</div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Charts row */}
       <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 16, marginBottom: 24 }}>
@@ -202,8 +235,8 @@ export default function DashboardTab() {
           {monthly.length > 0 && (
             <div style={{ marginTop: 8, display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--hf-text-muted)" }}>
               <span>Last: {fmtR(monthly[monthly.length - 1]?.netProfit ?? 0)}</span>
-              <span style={{ color: netProfit >= 0 ? GREEN : RED, fontWeight: 700 }}>
-                {netProfit >= 0 ? "↑" : "↓"} {margin}% margin
+              <span style={{ color: sixMonthProfit >= 0 ? GREEN : RED, fontWeight: 700 }}>
+                {sixMonthProfit >= 0 ? "↑" : "↓"} {margin}% margin
               </span>
             </div>
           )}
@@ -235,7 +268,7 @@ export default function DashboardTab() {
               ))}
               <div style={{ marginTop: 4, paddingTop: 10, borderTop: "1px solid var(--hf-border-subtle)" }}>
                 <div style={{ fontSize: 11, color: "var(--hf-text-muted)" }}>Profit Margin</div>
-                <div style={{ fontSize: 16, fontWeight: 800, color: netProfit >= 0 ? GREEN : RED }}>{margin}%</div>
+                <div style={{ fontSize: 16, fontWeight: 800, color: sixMonthProfit >= 0 ? GREEN : RED }}>{margin}%</div>
               </div>
             </div>
           </div>
@@ -245,6 +278,7 @@ export default function DashboardTab() {
         <div style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 20 }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: "var(--hf-text)", marginBottom: 4 }}>Download Reports</div>
           <div style={{ fontSize: 12, color: "var(--hf-text-faint)", marginBottom: 16 }}>Year to date: {yearStart} to {today}</div>
+          {pdfError && <div role="alert" style={{ marginBottom: 12, fontSize: 12, color: "var(--hf-danger-text)" }}>{pdfError}</div>}
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {[
               { label: "Profit & Loss",  url: `/api/v1/accounting/reports/profit-and-loss/pdf?from=${yearStart}&to=${today}`,  file: `PL-${yearStart}-to-${today}.pdf`,          color: TEAL   },
@@ -261,7 +295,7 @@ export default function DashboardTab() {
               { label: "AR Aging",       url: `/api/v1/accounting/reports/ar-aging/pdf`,                                    file: `AR-Aging-${today}.pdf`,                     color: GREEN  },
             ].map(r => (
               <button key={r.label}
-                onClick={() => downloadPdf(r.url, r.file)}
+                onClick={async () => { setPdfError(""); const problem = await downloadPdf(r.url, r.file); if (problem) setPdfError(`${r.label}: ${problem}`) }}
                 style={{ display: "flex", alignItems: "center", justifyContent: "space-between",
                   padding: "10px 14px", background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)",
                   borderRadius: 8, cursor: "pointer" }}

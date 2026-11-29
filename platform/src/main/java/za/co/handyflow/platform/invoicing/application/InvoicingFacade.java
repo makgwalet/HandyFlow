@@ -132,6 +132,15 @@ public interface InvoicingFacade {
      */
     List<SaleLine> searchSaleLines(TenantId tenantId, Instant from, Instant to, Collection<String> statuses, int maxInvoices);
 
+    /** One invoice line's revenue, VAT-exclusive, with the kind of catalogue item it was sold from (null for a typed-in line). */
+    record RevenueLine(String itemType, BigDecimal amount) {}
+
+    /**
+     * The revenue lines of an invoice, so accounting can post each kind of sale to its own income account. Empty when the
+     * invoice is not found; the default exists so other implementations (tests) need not provide it.
+     */
+    default List<RevenueLine> revenueLines(TenantId tenantId, UUID invoiceId) { return List.of(); }
+
     // ---- Draft invoices raised by other modules (Earthmoving hire charges) ----
 
     /** One line of a draft invoice. {@code vatRate} is a percentage, for example 15.00. */

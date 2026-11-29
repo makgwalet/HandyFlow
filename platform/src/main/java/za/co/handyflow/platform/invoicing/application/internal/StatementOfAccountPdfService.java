@@ -41,6 +41,14 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class StatementOfAccountPdfService {
 
+    // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    private java.time.ZoneId zone(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId); }
+
+    private LocalDate today(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId); }
+
     private final StatementOfAccountService statementService;
     private final TenantFacade tenantFacade;
 
@@ -67,7 +75,7 @@ public class StatementOfAccountPdfService {
             PdfFont regular = PdfFontFactory.createFont(StandardFonts.HELVETICA);
             PdfFont bold    = PdfFontFactory.createFont(StandardFonts.HELVETICA_BOLD);
 
-            addHeader(document, companyName, statement, bold, regular);
+            addHeader(document, companyName, statement, tenantId, bold, regular);
             addAgingSummary(document, statement, bold, regular);
             addInvoiceTable(document, statement, bold, regular);
             addFooter(document, regular);
@@ -80,7 +88,7 @@ public class StatementOfAccountPdfService {
         }
     }
 
-    private void addHeader(Document doc, String companyName, StatementOfAccountService.CustomerStatement s,
+    private void addHeader(Document doc, String companyName, StatementOfAccountService.CustomerStatement s, TenantId tenantId,
                            PdfFont bold, PdfFont regular) {
         Table header = new Table(UnitValue.createPercentArray(new float[]{1, 1})).useAllAvailableWidth();
         header.addCell(cellOf(new Paragraph(companyName).setFont(bold).setFontSize(14)));
@@ -91,7 +99,7 @@ public class StatementOfAccountPdfService {
 
         Table info = new Table(UnitValue.createPercentArray(new float[]{1, 1})).useAllAvailableWidth().setMarginBottom(16);
         info.addCell(cellOf(new Paragraph("Customer: " + s.customerName()).setFont(regular).setFontSize(10)));
-        info.addCell(cellOf(new Paragraph("Generated: " + LocalDate.now().format(DATE_FMT))
+        info.addCell(cellOf(new Paragraph("Generated: " + today(tenantId).format(DATE_FMT))
                 .setFont(regular).setFontSize(10).setTextAlignment(TextAlignment.RIGHT)));
         String periodStr = (s.periodFrom() != null ? s.periodFrom().format(SHORT_FMT) : "All time")
                 + " – " + (s.periodTo() != null ? s.periodTo().format(SHORT_FMT) : "present");

@@ -19,10 +19,8 @@ import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
 import java.sql.Date;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -44,6 +42,13 @@ public class ReceiptService {
     private final ApplicationEventPublisher events;
     private final SeparationOfDutiesChecker duties;
 
+    // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    private LocalDate today(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId); }
+
+
     /** Whoever holds this can ask for a refund and can approve one a colleague asked for. */
     static final String REFUND_PERMISSION = "INVOICE_REFUND";
 
@@ -55,7 +60,7 @@ public class ReceiptService {
         if (req == null || req.customerId() == null)
             throw bad("Choose the customer the money came from", "CUSTOMER_REQUIRED");
         BigDecimal amount = positive(req.amount());
-        LocalDate on = receivedOn(req.receivedOn());
+        LocalDate on = receivedOn(tenantId, req.receivedOn());
         List<Invoice> open = invoiceRepo.findOpenForCustomer(tenantId, req.customerId());
         List<ReceiptRules.Allocation> allocations = req.allocations() != null && !req.allocations().isEmpty()
                 ? toAllocations(req.allocations())
@@ -83,7 +88,7 @@ public class ReceiptService {
         if (invoice.getCustomerId() == null && amount.compareTo(owed.add(new BigDecimal("0.005"))) > 0)
             throw bad("That is more than the R " + owed + " still owing, and a walk-in client has no account to hold the rest",
                     "MORE_THAN_OWING");
-        LocalDate on = paidAt != null ? paidAt.atZone(ZoneId.systemDefault()).toLocalDate() : LocalDate.now();
+        LocalDate on = paidAt != null ? paidAt.atZone(za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId)).toLocalDate() : today(tenantId);
         UUID id = insert(tenantId, invoice.getCustomerId(), "PAYMENT", null, amount, on, method, reference, bankAccountId, null, by);
         BigDecimal toInvoice = ReceiptRules.money(amount.min(owed));
         String applied = "";
@@ -106,7 +111,7 @@ public class ReceiptService {
         if (allocations.isEmpty()) throw bad("Say which invoices to settle and how much", "NOTHING_TO_ALLOCATE");
         List<Invoice> open = invoiceRepo.findOpenForCustomer(tenantId, r.customerId);
         requireAllocatable(allocations, r.amount.subtract(r.allocated), open);
-        apply(tenantId, receiptId, allocations, open, LocalDate.now(), by);
+        apply(tenantId, receiptId, allocations, open, today(tenantId), by);
         log.info("[Invoicing] Receipt {} allocated to {} invoice(s) by={}", r.number, allocations.size(), by);
         return get(tenantId, receiptId);
     }
@@ -117,7 +122,7 @@ public class ReceiptService {
                                      BigDecimal amount, UUID by) {
         // Finance patch F9: a walk-in client's credit (no customer) is kept too, against the credit note, to be refunded.
         if (amount == null || amount.signum() <= 0) return null;
-        return insert(tenantId, customerId, "CREDIT_NOTE", creditNoteId, ReceiptRules.money(amount), LocalDate.now(), null,
+        return insert(tenantId, customerId, "CREDIT_NOTE", creditNoteId, ReceiptRules.money(amount), today(tenantId), null,
                 creditNoteNumber, null, "From credit note " + creditNoteNumber, by);
     }
 
@@ -154,7 +159,7 @@ public class ReceiptService {
         String problem = ReceiptRules.refundProblem(req != null ? req.amount() : null, available,
                 req != null && req.bankAccountId() != null, req != null ? req.reason() : null);
         if (problem != null) throw bad(problem, "REFUND_REFUSED");
-        LocalDate on = receivedOn(req.refundedOn());
+        LocalDate on = receivedOn(tenantId, req.refundedOn());
         BigDecimal amount = ReceiptRules.money(req.amount());
         UUID id = UUID.randomUUID();
         String number = numbering.next(tenantId, "REFUND", "RF");
@@ -310,7 +315,7 @@ public class ReceiptService {
                          LocalDate on, UUID by) {
         Map<UUID, Invoice> byId = open.stream().collect(Collectors.toMap(Invoice::getId, i -> i, (a, b) -> a));
         List<String> numbers = new ArrayList<>();
-        Instant at = on.atStartOfDay(ZoneId.systemDefault()).toInstant();
+        Instant at = on.atStartOfDay(za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId)).toInstant();
         for (ReceiptRules.Allocation a : allocations) {
             Invoice inv = byId.get(a.invoiceId());
             inv.allocatePayment(ReceiptRules.money(a.amount()), at);
@@ -379,9 +384,10 @@ public class ReceiptService {
         return ReceiptRules.money(amount);
     }
 
-    private static LocalDate receivedOn(LocalDate d) {
-        LocalDate on = d != null ? d : LocalDate.now();
-        if (on.isAfter(LocalDate.now())) throw bad("The date received cannot be in the future", "FUTURE_DATE");
+    private LocalDate receivedOn(TenantId tenantId, LocalDate d) {
+        LocalDate today = today(tenantId);
+        LocalDate on = d != null ? d : today;
+        if (on.isAfter(today)) throw bad("The date received cannot be in the future", "FUTURE_DATE");
         return on;
     }
 

@@ -10,7 +10,7 @@ export type QuoteStatus = "DRAFT" | "SENT" | "ACCEPTED" | "REJECTED" | "EXPIRED"
 export type RecurringStatus = "ACTIVE" | "PAUSED" | "CANCELLED" | "COMPLETED"
 export type InvoiceType = "STANDARD" | "RECURRING_INSTANCE" | "RETAINER"
 
-export interface LineItem { id?: string; description: string; unit?: string; quantity: number; unitPrice: number; vatRate?: number; lineTotal: number }
+export interface LineItem { id?: string; catalogueItemId?: string | null; description: string; unit?: string; quantity: number; unitPrice: number; vatRate?: number; lineTotal: number }
 export interface Quote {
   id: string; quoteNumber: string; title: string; status: QuoteStatus; total: number; subtotal?: number; vatTotal?: number
   expiresAt: string | null; createdAt: string; sentAt?: string | null; acceptedAt?: string | null; customerId: string | null
@@ -25,6 +25,7 @@ export interface Invoice {
   walkinClientName: string | null; walkinClientEmail?: string | null; walkinClientPhone?: string | null
   /** Finance patch F8: credit notes applied, and what is still owed (total - paid - credited). */
   creditedAmount?: number | null; balanceDue?: number | null
+  notes?: string | null
 }
 export interface CreditNote {
   id: string; creditNoteNumber: string; invoiceId: string; invoiceNumber: string; reason: string; description: string | null
@@ -49,8 +50,8 @@ export interface RecurringSchedule {
 // ── Wording and tones ─────────────────────────────────────────────────────────
 export const QUOTE_LABEL: Record<string, string> = { DRAFT: "Draft", SENT: "Sent", ACCEPTED: "Accepted", REJECTED: "Rejected", EXPIRED: "Expired", INVOICED: "Invoiced" }
 export const QUOTE_TONE: Record<string, ChipTone> = { DRAFT: "neutral", SENT: "info", ACCEPTED: "ok", REJECTED: "bad", EXPIRED: "warn", INVOICED: "accent" }
-export const INVOICE_LABEL: Record<string, string> = { DRAFT: "Draft", ISSUED: "Issued", PARTIALLY_PAID: "Part paid", PAID: "Paid", OVERDUE: "Overdue", CANCELLED: "Cancelled" }
-export const INVOICE_TONE: Record<string, ChipTone> = { DRAFT: "neutral", ISSUED: "info", PARTIALLY_PAID: "warn", PAID: "ok", OVERDUE: "bad", CANCELLED: "neutral" }
+export const INVOICE_LABEL: Record<string, string> = { DRAFT: "Draft", ISSUED: "Issued", PARTIALLY_PAID: "Part paid", PAID: "Paid", OVERDUE: "Overdue", CANCELLED: "Cancelled", WRITTEN_OFF: "Written off" }
+export const INVOICE_TONE: Record<string, ChipTone> = { DRAFT: "neutral", ISSUED: "info", PARTIALLY_PAID: "warn", PAID: "ok", OVERDUE: "bad", CANCELLED: "neutral", WRITTEN_OFF: "neutral" }
 export const RECURRING_LABEL: Record<string, string> = { ACTIVE: "Active", PAUSED: "Paused", CANCELLED: "Cancelled", COMPLETED: "Completed" }
 export const RECURRING_TONE: Record<string, ChipTone> = { ACTIVE: "ok", PAUSED: "warn", CANCELLED: "bad", COMPLETED: "accent" }
 export const TYPE_LABEL: Record<string, string> = { STANDARD: "Standard", RECURRING_INSTANCE: "Recurring", RETAINER: "Retainer" }

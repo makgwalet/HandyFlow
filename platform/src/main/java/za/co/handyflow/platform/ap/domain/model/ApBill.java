@@ -280,8 +280,11 @@ public class ApBill {
     // not a small gap. Fixing this properly needs the two concerns
     // (overdue-ness, approval-stage) to stop being conflated into one
     // status field, which is a bigger change than this pass.
-    public void markOverdue() {
-        if ("APPROVED".equals(status) && LocalDate.now().isAfter(dueDate)) {
+    public void markOverdue() { markOverdue(LocalDate.now()); }
+
+    /** {@code today} is the company's business day. */
+    public void markOverdue(LocalDate today) {
+        if ("APPROVED".equals(status) && today.isAfter(dueDate)) {
             this.status    = "OVERDUE";
             this.updatedAt = Instant.now();
         }
@@ -324,13 +327,17 @@ public class ApBill {
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    public boolean isOverdue() {
+    public boolean isOverdue() { return isOverdue(LocalDate.now()); }
+
+    public boolean isOverdue(LocalDate today) {
         return !"PAID".equals(status) && !"CANCELLED".equals(status)
-                && dueDate != null && LocalDate.now().isAfter(dueDate);
+                && dueDate != null && today.isAfter(dueDate);
     }
 
-    public int daysUntilDue() {
+    public int daysUntilDue() { return daysUntilDue(LocalDate.now()); }
+
+    public int daysUntilDue(LocalDate today) {
         if (dueDate == null) return 0;
-        return (int) java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), dueDate);
+        return (int) java.time.temporal.ChronoUnit.DAYS.between(today, dueDate);
     }
 }

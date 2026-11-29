@@ -34,7 +34,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URL;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.UUID;
@@ -43,6 +42,14 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class InvoicePdfService {
+
+    // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    private java.time.ZoneId zone(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId); }
+
+    private LocalDate today(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId); }
 
     private final InvoiceRepository invoiceRepository;
     private final TenantFacade      tenantFacade;
@@ -104,7 +111,7 @@ public class InvoicePdfService {
                 ).readAllBytes(),
                 PdfEncodings.WINANSI, EmbeddingStrategy.FORCE_EMBEDDED);
 
-        addHeader(doc, invoice, tenant, regular, bold);
+        addHeader(doc, invoice, tenant, tenantId, regular, bold);
         addAddressBlock(doc, invoice, tenant, tenantId, regular, bold);
         addLineItemsTable(doc, invoice, regular, bold);
         addTotalsBlock(doc, invoice, regular, bold);
@@ -119,7 +126,7 @@ public class InvoicePdfService {
     // Left: logo or company name — Right: TAX INVOICE label + number + date
     // A full-bleed accent bar runs across the top.
 
-    private void addHeader(Document doc, Invoice invoice, TenantDetails tenant,
+    private void addHeader(Document doc, Invoice invoice, TenantDetails tenant, TenantId tenantId,
                            PdfFont regular, PdfFont bold) {
 
         // ── Top accent bar ────────────────────────────────────────────────────
@@ -189,8 +196,8 @@ public class InvoicePdfService {
                 .setFont(bold).setFontSize(13).setFontColor(TEXT_DARK).setMarginBottom(3));
 
         String invoiceDate = invoice.getIssuedAt() != null
-                ? invoice.getIssuedAt().atZone(ZoneId.systemDefault()).toLocalDate().format(DATE_FMT)
-                : LocalDate.now().format(DATE_FMT);
+                ? invoice.getIssuedAt().atZone(zone(tenantId)).toLocalDate().format(DATE_FMT)
+                : today(tenantId).format(DATE_FMT);
         right.add(new Paragraph(invoiceDate)
                 .setFont(regular).setFontSize(9).setFontColor(TEXT_GRAY).setMarginBottom(2));
 
@@ -198,8 +205,8 @@ public class InvoicePdfService {
         LocalDate due = invoice.getDueDate() != null
                 ? invoice.getDueDate()
                 : (invoice.getIssuedAt() != null
-                ? invoice.getIssuedAt().atZone(ZoneId.systemDefault()).toLocalDate().plusDays(30)
-                : LocalDate.now().plusDays(30));
+                ? invoice.getIssuedAt().atZone(zone(tenantId)).toLocalDate().plusDays(30)
+                : today(tenantId).plusDays(30));
         right.add(new Paragraph("Due: " + due.format(DATE_FMT))
                 .setFont(bold).setFontSize(9).setFontColor(NAVY).setMarginBottom(2));
 
@@ -283,13 +290,13 @@ public class InvoicePdfService {
         details.add(sectionLabel("INVOICE DETAILS", bold));
 
         String invoiceDate = invoice.getIssuedAt() != null
-                ? invoice.getIssuedAt().atZone(ZoneId.systemDefault()).toLocalDate().format(DATE_FMT)
-                : LocalDate.now().format(DATE_FMT);
+                ? invoice.getIssuedAt().atZone(zone(tenantId)).toLocalDate().format(DATE_FMT)
+                : today(tenantId).format(DATE_FMT);
         LocalDate due = invoice.getDueDate() != null
                 ? invoice.getDueDate()
                 : (invoice.getIssuedAt() != null
-                ? invoice.getIssuedAt().atZone(ZoneId.systemDefault()).toLocalDate().plusDays(30)
-                : LocalDate.now().plusDays(30));
+                ? invoice.getIssuedAt().atZone(zone(tenantId)).toLocalDate().plusDays(30)
+                : today(tenantId).plusDays(30));
 
         details.add(metaLine("Invoice number:", invoice.getInvoiceNumber(), regular, bold));
         details.add(metaLine("Invoice date:",   invoiceDate,                 regular, bold));

@@ -82,7 +82,9 @@ public class CreditNoteService {
         }
 
         String number = numberGenerator.next(tenantId);
-        BigDecimal vatRate = req.vatRate() != null ? req.vatRate() : vatRateProvider.ratePercent();
+        // The VAT Act requires the adjustment at the rate the invoice was charged at, so the rate comes from the invoice.
+        BigDecimal vatRate = CreditNoteVatRules.rate(req.vatRate(), invoice.getSubtotal(), invoice.getVatTotal(),
+                invoice.getLineItems().stream().map(li -> new CreditNoteVatRules.Line(li.getVatRate(), li.getLineTotal())).toList());
         CreditNote creditNote = CreditNote.create(
                 tenantId, invoiceId, number, req.reason(), req.description(),
                 req.amount(), vatRate, invoice.getCurrency());

@@ -6,6 +6,7 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { cellText, linesOf, money, SECTIONS, yearStart, type GroupInfo, type Report } from "./group.logic"
+import { todayLocal } from "./pdfDownload"
 
 // "No group" comes back as data: null, so a null payload must stay null instead of falling back to the whole response.
 const unwrap = (r: any) => (r.data && typeof r.data === "object" && "data" in r.data ? r.data.data : r.data)
@@ -16,7 +17,7 @@ const num: React.CSSProperties = { textAlign: "right", whiteSpace: "nowrap", pad
 export default function ConsolidationTab() {
   const today = new Date()
   const [from, setFrom] = useState(yearStart(today))
-  const [to, setTo] = useState(today.toISOString().slice(0, 10))
+  const [to, setTo] = useState(todayLocal(today))
 
   const { data: group, isLoading: loadingGroup } = useQuery<GroupInfo | null>({
     queryKey: ["acc-group"], queryFn: async () => unwrap(await apiClient.get("/api/v1/accounting/group")) ?? null,

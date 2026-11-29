@@ -58,6 +58,17 @@ public class QuoteService {
     private final InvoicePdfService invoicePdfService;
     private final QuotePdfService quotePdfService;
     private final InvoicePaymentTermsResolver paymentTermsResolver;
+
+    // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    // A quote is not a supply: its lines are re-rated to the VAT rate in force on the day the invoice is issued.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private VatRerate vatRerate;
+
+    private LocalDate today(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId); }
+
     private final StaffNotifier staffNotifier;
     // FIX (VAT sweep, module 2): replaces two independent
     // new BigDecimal("15.00") fallbacks below — see VatRateProvider's own
@@ -67,6 +78,10 @@ public class QuoteService {
 
     @Value("${app.frontend.url:http://localhost:5173}")
     private String frontendUrl;
+
+    /** Field-injected so the constructor stays as it was; absent only in a hand-built service (tests). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DocumentVatPolicy vatPolicy;
 
     @Transactional(readOnly = true)
     public Page<QuoteResponse> getQuotes(TenantId tenantId, Pageable pageable) {
@@ -130,14 +145,18 @@ public class QuoteService {
                                      AddLineItemRequest request) {
         Quote quote = findActiveQuote(tenantId, quoteId);
 
-        BigDecimal vatRate = request.vatRate();
-        if (request.catalogueItemId() != null && vatRate == null) {
-            vatRate = catalogueFacade
-                    .findItemById(tenantId, request.catalogueItemId())
-                    .map(item -> item.vatRate())
-                    .orElse(vatRateProvider.ratePercent());
+        // The company's VAT status decides the rate, not the request (a company that is not registered must not charge VAT).
+        BigDecimal vatRate;
+        if (vatPolicy != null) {
+            vatRate = vatPolicy.rateFor(tenantId, request);
+        } else {
+            vatRate = request.vatRate();
+            if (request.catalogueItemId() != null && vatRate == null) {
+                vatRate = catalogueFacade.findItemById(tenantId, request.catalogueItemId())
+                        .map(item -> item.vatRate()).orElse(vatRateProvider.ratePercent());
+            }
+            if (vatRate == null) vatRate = vatRateProvider.ratePercent();
         }
-        if (vatRate == null) vatRate = vatRateProvider.ratePercent();
 
         QuoteLineItem lineItem = QuoteLineItem.create(
                 quote, tenantId,
@@ -271,18 +290,22 @@ public class QuoteService {
                 quote.getWalkinClientEmail(),
                 quote.getWalkinClientPhone()
         );
+        LocalDate issueDay = today(tenantId);
         quote.getLineItems().forEach(qli -> {
             InvoiceLineItem ili = InvoiceLineItem.create(
                     invoice, tenantId,
                     qli.getCatalogueItemId(), qli.getDescription(),
                     qli.getUnit(), qli.getQuantity(), qli.getUnitPrice(),
-                    qli.getVatRate(), qli.getSortOrder()
+                    vatRerate == null ? qli.getVatRate() : vatRerate.rate(tenantId, qli.getVatRate(), quote.getCreatedAt(), issueDay),
+                    qli.getSortOrder()
             );
             invoice.addLineItem(ili);
         });
+        // The totals follow the lines as issued, not the quote's, because the VAT may have been re-rated.
+        invoice.recalculateTotals();
 
         invoiceRepository.save(invoice);
-        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, LocalDate.now());
+        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, today(tenantId));
         invoice.markIssued(dueDate);
         // INV-01: this path used to issue the invoice without telling the ledger. The posting is once per invoice, so
         // it is safe if anything else also announces it.

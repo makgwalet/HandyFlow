@@ -33,7 +33,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URL;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.UUID;
@@ -42,6 +41,14 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class QuotePdfService {
+
+    // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.BusinessCalendar calendar;
+
+    private java.time.ZoneId zone(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId); }
+
+    private LocalDate today(TenantId tenantId) { return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId); }
 
     private final QuoteRepository quoteRepository;
     private final TenantFacade    tenantFacade;
@@ -99,7 +106,7 @@ public class QuotePdfService {
                 ).readAllBytes(),
                 PdfEncodings.WINANSI, EmbeddingStrategy.FORCE_EMBEDDED);
 
-        addHeader(doc, quote, tenant, regular, bold);
+        addHeader(doc, quote, tenant, tenantId, regular, bold);
         addAddressBlock(doc, quote, tenant, tenantId, regular, bold);
         addLineItemsTable(doc, quote, regular, bold);
         addTotalsBlock(doc, quote, regular, bold);
@@ -110,7 +117,7 @@ public class QuotePdfService {
         return baos.toByteArray();
     }
 
-    private void addHeader(Document doc, Quote quote, TenantDetails tenant,
+    private void addHeader(Document doc, Quote quote, TenantDetails tenant, TenantId tenantId,
                            PdfFont regular, PdfFont bold) {
         // Amber accent bar
         Table bar = new Table(new float[]{1})
@@ -161,11 +168,11 @@ public class QuotePdfService {
                 .setFont(bold).setFontSize(13).setFontColor(TEXT_DARK).setMarginBottom(3));
 
         String quoteDate = quote.getCreatedAt() != null
-                ? quote.getCreatedAt().atZone(ZoneId.systemDefault()).toLocalDate().format(DATE_FMT)
-                : LocalDate.now().format(DATE_FMT);
+                ? quote.getCreatedAt().atZone(zone(tenantId)).toLocalDate().format(DATE_FMT)
+                : today(tenantId).format(DATE_FMT);
         LocalDate expiry = quote.getCreatedAt() != null
-                ? quote.getCreatedAt().atZone(ZoneId.systemDefault()).toLocalDate().plusDays(30)
-                : LocalDate.now().plusDays(30);
+                ? quote.getCreatedAt().atZone(zone(tenantId)).toLocalDate().plusDays(30)
+                : today(tenantId).plusDays(30);
 
         right.add(new Paragraph(quoteDate)
                 .setFont(regular).setFontSize(9).setFontColor(TEXT_GRAY).setMarginBottom(2));
@@ -244,11 +251,11 @@ public class QuotePdfService {
         details.add(sectionLabel("QUOTE DETAILS", bold));
 
         String quoteDate = quote.getCreatedAt() != null
-                ? quote.getCreatedAt().atZone(ZoneId.systemDefault()).toLocalDate().format(DATE_FMT)
-                : LocalDate.now().format(DATE_FMT);
+                ? quote.getCreatedAt().atZone(zone(tenantId)).toLocalDate().format(DATE_FMT)
+                : today(tenantId).format(DATE_FMT);
         LocalDate expiry = quote.getCreatedAt() != null
-                ? quote.getCreatedAt().atZone(ZoneId.systemDefault()).toLocalDate().plusDays(30)
-                : LocalDate.now().plusDays(30);
+                ? quote.getCreatedAt().atZone(zone(tenantId)).toLocalDate().plusDays(30)
+                : today(tenantId).plusDays(30);
 
         details.add(metaLine("Quote number:", quote.getQuoteNumber(), regular, bold));
         details.add(metaLine("Quote date:",   quoteDate,              regular, bold));
