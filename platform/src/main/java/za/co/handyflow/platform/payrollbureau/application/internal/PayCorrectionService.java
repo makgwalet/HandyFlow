@@ -18,7 +18,7 @@ import java.math.BigDecimal;
 import java.util.*;
 
 /** Arrears and overpayment recoveries, approved by the client's reviewer and applied as pay items on draft runs. */
-@Service
+@Service("payBureauCorrectionService")
 @RequiredArgsConstructor
 public class PayCorrectionService {
 
