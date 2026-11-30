@@ -25,4 +25,9 @@ public interface CataloguePriceListRepository extends JpaRepository<CataloguePri
 
     @Query("SELECT COUNT(l) > 0 FROM CataloguePriceList l WHERE l.tenantId = :tenantId AND l.deletedAt IS NULL AND LOWER(l.name) = LOWER(:name) AND l.id <> :excludeId")
     boolean nameTaken(TenantId tenantId, String name, UUID excludeId);
+
+    /** Creates the tenant's Retail list unless one exists. Safe when two requests arrive at once (the loser inserts nothing). */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query(value = "INSERT INTO catalogue_price_lists (tenant_id, code, name, is_default, sort_order) VALUES (:tenantId, 'RETAIL', 'Retail', TRUE, 0) ON CONFLICT DO NOTHING", nativeQuery = true)
+    void seedDefault(@org.springframework.data.repository.query.Param("tenantId") UUID tenantId);
 }

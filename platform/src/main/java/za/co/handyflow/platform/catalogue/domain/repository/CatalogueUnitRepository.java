@@ -26,4 +26,11 @@ public interface CatalogueUnitRepository extends JpaRepository<CatalogueUnit, UU
     /** How many live items carry this unit code (any status). */
     @Query("SELECT COUNT(i) FROM CatalogueItem i WHERE i.tenantId = :tenantId AND i.deletedAt IS NULL AND LOWER(i.unit) = LOWER(:code)")
     long countItemsUsing(TenantId tenantId, String code);
+
+    /** Adds one standard unit unless the code exists. Safe when two requests arrive at once. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query(value = "INSERT INTO catalogue_units (tenant_id, code, name, kind, decimals) VALUES (:tenantId, :code, :name, :kind, :decimals) ON CONFLICT DO NOTHING", nativeQuery = true)
+    void seedUnit(@org.springframework.data.repository.query.Param("tenantId") UUID tenantId, @org.springframework.data.repository.query.Param("code") String code,
+                  @org.springframework.data.repository.query.Param("name") String name, @org.springframework.data.repository.query.Param("kind") String kind,
+                  @org.springframework.data.repository.query.Param("decimals") int decimals);
 }

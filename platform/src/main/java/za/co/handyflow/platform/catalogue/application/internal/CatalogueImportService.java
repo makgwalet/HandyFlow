@@ -35,6 +35,10 @@ public class CatalogueImportService {
     private final CatalogueImportJobRepository jobRepository;
     private final CatalogueService catalogueService;
     private final CataloguePricingService pricing;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.catalogue.domain.repository.CatalogueAuditEventRepository exportAudit;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CatalogueNotifier importNotifier;
 
     /** The loaded state a plan is built against. */
     private record Context(List<Existing> existing, Map<String, UUID> categoryIds, List<String> categoryPaths, Map<UUID, CatalogueItem> itemsById) {}
@@ -122,6 +126,7 @@ public class CatalogueImportService {
         }
         var job = jobRepository.save(CatalogueImportJob.of(tenantId, r.fileName(), r.mode(), plan.rows().size(), created, updated, unchanged, skipped, failed,
                 String.join("\n", problems.size() > KEPT_PROBLEMS ? problems.subList(0, KEPT_PROBLEMS) : problems), caller.userId()));
+        if (importNotifier != null) importNotifier.importFinished(tenantId, caller.userId(), r.fileName(), created, updated, skipped, failed);
         log.info("Catalogue import tenant={} rows={} created={} updated={} skipped={} failed={}", tenantId, plan.rows().size(), created, updated, skipped, failed);
         return new ImportResultResponse(job.getId(), plan.rows().size(), created, updated, unchanged, skipped, failed,
                 problems.size() > KEPT_PROBLEMS ? problems.subList(0, KEPT_PROBLEMS) : problems);
@@ -190,6 +195,17 @@ public class CatalogueImportService {
 
     // ── Export, history ───────────────────────────────────────────────────────
 
+    /** Who took a copy of the catalogue, and when: an export is a data leaving the business, so it is in the audit trail. */
+    private void recordExport(TenantId tenantId, Caller caller, int rows) {
+        if (exportAudit == null) return;
+        try {
+            exportAudit.save(CatalogueAuditEvent.of(tenantId, "SETTING", tenantId.getValue(), "Catalogue export",
+                    CatalogueAuditAction.EXPORTED, "Exported " + rows + " items" + (caller.canSeePrices() ? " with cost prices" : ""), caller.userId()));
+        } catch (RuntimeException ex) {
+            log.warn("Could not record the catalogue export in the audit trail: {}", ex.getMessage());
+        }
+    }
+
     /** Every item that is not archived, in the template's columns. Cost goes out only to people allowed to see it. */
     public String export(TenantId tenantId, Caller caller) {
         Context ctx = context(tenantId);
@@ -197,6 +213,7 @@ public class CatalogueImportService {
         ctx.existing().forEach(e -> pathById.put(e.id(), e.categoryPath()));
         List<String> header = new ArrayList<>(ImportRules.COLUMNS);
         StringBuilder out = new StringBuilder(ImportRules.csvLine(header, Set.of())).append("\r\n");
+        recordExport(tenantId, caller, ctx.existing().size());
         for (Existing e : ctx.existing()) {
             if (e.status() == CatalogueItemStatus.ARCHIVED) continue;
             List<String> cells = List.of(nz(e.sku()), e.name(), nz(e.description()), nz(e.categoryPath()), nz(e.unit()), nz(e.brand()), nz(e.barcode()),

@@ -16,6 +16,10 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class CatalogueFacadeImpl implements CatalogueFacade {
+    /** Optional so the constructor other code and tests use is unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.catalogue.domain.repository.CatalogueItemPackRepository packs;
+
     private final CatalogueItemRepository itemRepository;
     /** Optional so the constructor other code and tests use is unchanged. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -27,9 +31,10 @@ public class CatalogueFacadeImpl implements CatalogueFacade {
     @Override
     @Transactional(readOnly = true)
     public List<CatalogueItemSummary> searchItems(TenantId tenantId, String query) {
+        var page = org.springframework.data.domain.PageRequest.of(0, za.co.handyflow.platform.catalogue.domain.model.SearchRules.PICKER_LIMIT);
         List<CatalogueItem> items = (query == null || query.isBlank())
-                ? itemRepository.findAllSellable(tenantId)
-                : itemRepository.searchSellable(tenantId, query.trim());
+                ? itemRepository.findAllSellable(tenantId, page)
+                : itemRepository.searchSellable(tenantId, za.co.handyflow.platform.catalogue.domain.model.SearchRules.escapeLike(query.trim()), query.trim(), page);
         return items.stream().map(CatalogueFacadeImpl::toSummary).toList();
     }
 
@@ -61,6 +66,24 @@ public class CatalogueFacadeImpl implements CatalogueFacade {
     public java.util.Map<UUID, java.math.BigDecimal> pricesOnList(TenantId tenantId, UUID priceListId, java.util.Collection<UUID> itemIds) {
         if (pricingService == null || itemIds == null || itemIds.isEmpty()) return java.util.Map.of();
         return pricingService.pricesOnList(tenantId, priceListId, itemRepository.findLiveByIds(tenantId, itemIds));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<za.co.handyflow.platform.catalogue.SaleTerms> saleTerms(TenantId tenantId, UUID itemId) {
+        if (itemId == null) return Optional.empty();
+        return itemRepository.findActiveById(tenantId, itemId)
+                .map(i -> new za.co.handyflow.platform.catalogue.SaleTerms(i.getName(), i.getStatus().name(), i.getMinPrice()));
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public java.util.List<za.co.handyflow.platform.catalogue.PackInfo> packsOf(TenantId tenantId, UUID itemId) {
+        if (itemId == null || packs == null) return java.util.List.of();
+        var item = itemRepository.findActiveById(tenantId, itemId).orElse(null);
+        if (item == null) return java.util.List.of();
+        return packs.forItem(tenantId, itemId).stream().map(p -> new za.co.handyflow.platform.catalogue.PackInfo(p.getId(), p.getName(), p.getQuantity(),
+                za.co.handyflow.platform.catalogue.domain.model.PackRules.packPrice(item.getDefaultPrice(), p.getQuantity(), p.getPrice()))).toList();
     }
 
     static CatalogueItemSummary toSummary(CatalogueItem item) {

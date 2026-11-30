@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.catalogue.application.internal;
 
+import za.co.handyflow.platform.catalogue.domain.model.EntitlementRules.Feature;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
@@ -24,12 +25,16 @@ import java.util.*;
 @RequiredArgsConstructor
 public class CatalogueBulkService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CatalogueEntitlements entitlements;
+
     private final CatalogueItemRepository itemRepository;
     private final CatalogueCategoryRepository categoryRepository;
     private final CatalogueService catalogueService;
     private final CataloguePricingService pricing;
 
     public BulkResponse run(TenantId tenantId, BulkRequest r, Caller caller) {
+        if (entitlements != null) entitlements.requireFeature(tenantId, Feature.BULK_CHANGE);
         List<UUID> ids = r.ids().stream().distinct().toList();
         BulkRules.checkCount(ids.size());
         String action = r.action().trim().toUpperCase(Locale.ROOT);

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!--
+  Customer price list. Filled by Thymeleaf from CataloguePriceSheetService.SheetView ("doc") and DocumentBranding ("brand").
+  Text goes in with th:text, which escapes it. Only brand.css() is written unescaped, and it is validated hex.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.companyName()} + ' price list'">Price list</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style>
+  .group-head { margin-top: 14pt; font-size: 11pt; font-weight: 700; padding-bottom: 3pt; border-bottom: 1.2pt solid #111827; page-break-after: avoid; }
+  .plist td { padding: 4pt 6pt; border-bottom: 0.6pt solid #E5E7EB; }
+  .plist tr { page-break-inside: avoid; }
+  .plist .sku { color: #6B7280; font-size: 8pt; width: 22%; }
+  .plist .unit { width: 12%; color: #6B7280; }
+  .plist .price { width: 20%; text-align: right; white-space: nowrap; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div id="footer" th:text="${doc.footerLine()}">Company · VAT number</div>
+
+<div class="bar accent-bg"></div>
+
+<table>
+  <tr>
+    <td style="width:60%">
+      <img th:if="${brand.hasLogo()}" class="logo" th:src="${brand.logoDataUri()}" alt=""/>
+      <div th:unless="${brand.hasLogo()}" class="company-big accent-text" th:text="${doc.companyName()}">Company</div>
+      <div th:if="${brand.hasLogo()}" class="company" th:text="${doc.companyName()}">Company</div>
+    </td>
+    <td class="right">
+      <div class="doc-title accent-text" th:text="${doc.title()}">Price list</div>
+      <div class="doc-no" th:if="${doc.listName() != null}" th:text="${doc.listName()}">Retail</div>
+    </td>
+  </tr>
+</table>
+
+<table class="meta">
+  <tr>
+    <td><div class="label">Valid from</div><div class="v" th:text="${doc.validFromText()}">1 January 2026</div></td>
+    <td th:if="${doc.hasValidUntil()}"><div class="label">Valid until</div><div class="v" th:text="${doc.validUntilText()}">31 January 2026</div></td>
+    <td style="border-right:none"><div class="label">Prices</div><div class="v" th:text="${doc.vatNote() == '' ? 'In rand' : doc.vatNote()}">All prices exclude VAT.</div></td>
+  </tr>
+</table>
+
+<p class="muted" th:if="${doc.empty()}" style="margin-top:14pt">There are no priced, active items to list.</p>
+
+<div th:each="g : ${doc.groups()}">
+  <div class="group-head accent-text" th:text="${g.heading()}">Category</div>
+  <table class="plist">
+    <tr th:each="l : ${g.lines()}">
+      <td><b th:text="${l.name()}">Item</b></td>
+      <td class="sku" th:text="${l.hasSku() ? l.sku() : ''}">SKU</td>
+      <td class="unit" th:text="${l.unit()}">each</td>
+      <td class="price" th:text="${l.priceText()}">R 0.00</td>
+    </tr>
+  </table>
+</div>
+
+</body>
+</html>

@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.catalogue.application.internal;
 
+import za.co.handyflow.platform.catalogue.domain.model.EntitlementRules.Feature;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,9 @@ import java.util.*;
 @RequiredArgsConstructor
 public class CatalogueVariantService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CatalogueEntitlements entitlements;
+
     private static final UUID NO_ID = new UUID(0L, 0L);
 
     private final CatalogueItemRepository itemRepository;
@@ -52,6 +56,10 @@ public class CatalogueVariantService {
         if (parent.getStatus() == CatalogueItemStatus.ARCHIVED) throw new IllegalArgumentException("An archived item cannot get variants. Restore it to a draft first.");
         if (r == null || r.options() == null) throw new IllegalArgumentException("Add at least one option, for example Size.");
         if (r.variants() == null || r.variants().isEmpty()) throw new IllegalArgumentException("Choose at least one variant to create.");
+        if (entitlements != null) {
+            entitlements.requireFeature(tenantId, Feature.VARIANTS);
+            entitlements.requireSkus(tenantId, r.variants().size());
+        }
 
         List<String> names = VariantRules.optionNames(r.options().stream().map(VariantOptionDto::name).toList());
         List<List<String>> values = new ArrayList<>();
@@ -75,6 +83,7 @@ public class CatalogueVariantService {
         existing.forEach(v -> keys.add(v.getVariantKey()));
         Set<String> skus = new HashSet<>(), barcodes = new HashSet<>();
         var status = parent.getStatus() == CatalogueItemStatus.ACTIVE ? CatalogueItemStatus.ACTIVE : CatalogueItemStatus.DRAFT;
+        boolean priceApproval = catalogueService.priceApprovalRequired(tenantId);
         var created = new ArrayList<CatalogueItem>();
         for (var row : r.variants()) {
             List<String> picked = pick(names, values, row.values());
@@ -86,6 +95,7 @@ public class CatalogueVariantService {
             if (sku != null && (!skus.add(sku) || itemRepository.skuTaken(tenantId, sku, NO_ID))) throw new ConflictException("Another item already uses the SKU '" + sku + "'.");
             if (barcode != null && (!barcodes.add(barcode.toLowerCase(Locale.ROOT)) || itemRepository.barcodeTaken(tenantId, barcode, NO_ID))) throw new ConflictException("Another item already uses the barcode '" + barcode + "'.");
             if (itemRepository.nameTaken(tenantId, name, NO_ID)) throw new ConflictException("An item named '" + name + "' already exists.");
+            NewPriceRules.checkNewVariant(priceApproval, caller.canWritePrices(), row.defaultPrice(), parent.getDefaultPrice());
             BigDecimal price = CatalogueRules.checkMoney("The price", row.defaultPrice() != null ? row.defaultPrice() : parent.getDefaultPrice());
             BigDecimal cost = caller.canWritePrices() ? CatalogueRules.checkMoney("The cost price", row.costPrice()) : null;
             var details = new CatalogueItem.Details(name, parent.getDescription(), sku, barcode, parent.getBrand(), parent.getItemType(),

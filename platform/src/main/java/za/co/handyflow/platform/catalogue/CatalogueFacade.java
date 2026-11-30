@@ -49,4 +49,13 @@ public interface CatalogueFacade {
      * price are left out.
      */
     default java.util.Map<UUID, java.math.BigDecimal> pricesOnList(TenantId tenantId, UUID priceListId, java.util.Collection<UUID> itemIds) { return java.util.Map.of(); }
+
+    /**
+     * Whether, and at what lowest price, an item may be put on a new document line. Empty when the item does not exist or is deleted.
+     * Other modules use it so a suspended, discontinued or archived item, or a price under the item's minimum, is not sold.
+     */
+    default Optional<SaleTerms> saleTerms(TenantId tenantId, UUID itemId) { return Optional.empty(); }
+
+    /** The pack sizes of an item (box of 12, case of 48): how many of its own unit each holds and what one pack sells for. Empty when none. */
+    default java.util.List<PackInfo> packsOf(TenantId tenantId, UUID itemId) { return java.util.List.of(); }
 }

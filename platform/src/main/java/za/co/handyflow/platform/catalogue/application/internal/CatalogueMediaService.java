@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.catalogue.application.internal;
 
+import za.co.handyflow.platform.catalogue.domain.model.ThumbnailRules;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -121,6 +122,45 @@ public class CatalogueMediaService {
             return new Download(m.getFileName(), m.getContentType(), m.getSizeBytes(), storage.retrieve(m.getStorageKey()));
         } catch (IOException e) {
             throw new IllegalStateException("The stored file could not be read.", e);
+        }
+    }
+
+    /**
+     * The file for an item, shrunk to a thumbnail when it is a PNG or JPEG that is big enough to need it. Anything else
+     * (documents, pictures that cannot be read, pictures that are too large to open safely) is returned as it is.
+     */
+    @Transactional(readOnly = true)
+    public Download thumbnail(TenantId tenantId, UUID itemId, UUID mediaId, Integer requestedSize) {
+        Download original = download(tenantId, itemId, mediaId);
+        if (!ThumbnailRules.isPicture(original.contentType())) return original;
+        int size = ThumbnailRules.size(requestedSize);
+        try (var in = javax.imageio.ImageIO.createImageInputStream(new java.io.ByteArrayInputStream(original.bytes()))) {
+            var readers = javax.imageio.ImageIO.getImageReaders(in);
+            if (!readers.hasNext()) return original;
+            var reader = readers.next();
+            try {
+                reader.setInput(in);
+                int w = reader.getWidth(0), h = reader.getHeight(0);
+                if (!ThumbnailRules.worthScaling(w, h, size)) return original;
+                java.awt.image.BufferedImage src = reader.read(0);
+                int[] t = ThumbnailRules.scaled(w, h, size);
+                String format = ThumbnailRules.format(original.contentType());
+                int type = "png".equals(format) ? java.awt.image.BufferedImage.TYPE_INT_ARGB : java.awt.image.BufferedImage.TYPE_INT_RGB;
+                java.awt.image.BufferedImage out = new java.awt.image.BufferedImage(t[0], t[1], type);
+                java.awt.Graphics2D g = out.createGraphics();
+                try {
+                    if (type == java.awt.image.BufferedImage.TYPE_INT_RGB) { g.setColor(java.awt.Color.WHITE); g.fillRect(0, 0, t[0], t[1]); }
+                    g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                    g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
+                    g.drawImage(src, 0, 0, t[0], t[1], null);
+                } finally { g.dispose(); }
+                var bytes = new java.io.ByteArrayOutputStream();
+                if (!javax.imageio.ImageIO.write(out, format, bytes)) return original;
+                return new Download(original.fileName(), "png".equals(format) ? "image/png" : "image/jpeg", bytes.size(), bytes.toByteArray());
+            } finally { reader.dispose(); }
+        } catch (IOException | RuntimeException e) {
+            log.warn("Could not make a thumbnail, sending the original item={} media={}: {}", itemId, mediaId, e.toString());
+            return original;
         }
     }
 

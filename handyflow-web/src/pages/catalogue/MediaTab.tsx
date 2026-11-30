@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { ErrorBanner } from "./CatalogueKit"
 import { linkBtn } from "./catalogue.styles"
-import { errorMessage, fileSizeText, mediaProblem, type MediaFile } from "./catalogue.logic"
+import { errorMessage, fileSizeText, mediaProblem, thumbUrl, type MediaFile } from "./catalogue.logic"
 
 const inner = <T,>(r: { data: unknown }): T => { const d = r.data as { data?: T } | null; return (d && typeof d === "object" && "data" in d ? d.data : r.data) as T }
 const muted: React.CSSProperties = { fontSize: 13, color: "var(--hf-text-muted)" }
@@ -16,7 +16,7 @@ function Thumb({ file }: { file: MediaFile }) {
     let url: string | null = null
     let live = true
     if (typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return
-    apiClient.get(file.url, { responseType: "blob" }).then(r => { if (live) { url = URL.createObjectURL(r.data as Blob); setSrc(url) } }).catch(() => undefined)
+    apiClient.get(thumbUrl(file.url), { responseType: "blob" }).then(r => { if (live) { url = URL.createObjectURL(r.data as Blob); setSrc(url) } }).catch(() => undefined)
     return () => { live = false; if (url) URL.revokeObjectURL(url) }
   }, [file.url])
   return (

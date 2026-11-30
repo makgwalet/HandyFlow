@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<!--
+  Product sheet. Filled by Thymeleaf from CatalogueProductSheetService.SheetView ("doc") and DocumentBranding ("brand").
+  Text goes in with th:text, which escapes it. Only brand.css() is written unescaped, and it is validated hex.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.name()}">Product sheet</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style>
+  .hero td { vertical-align: top; }
+  .photo { max-width: 200pt; max-height: 200pt; }
+  .pname { font-size: 18pt; font-weight: 700; margin: 0 0 4pt; }
+  .price-big { font-size: 20pt; font-weight: 700; margin-top: 8pt; }
+  .section { margin-top: 14pt; font-size: 10.5pt; font-weight: 700; padding-bottom: 3pt; border-bottom: 1.2pt solid #111827; page-break-after: avoid; }
+  .grid td { padding: 3.5pt 6pt; border-bottom: 0.6pt solid #E5E7EB; }
+  .grid td.k { color: #6B7280; width: 32%; }
+  .grid tr { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<div id="footer" th:text="${doc.footerLine()}">Company · VAT number</div>
+
+<div class="bar accent-bg"></div>
+
+<table>
+  <tr>
+    <td style="width:60%">
+      <img th:if="${brand.hasLogo()}" class="logo" th:src="${brand.logoDataUri()}" alt=""/>
+      <div th:unless="${brand.hasLogo()}" class="company-big accent-text" th:text="${doc.companyName()}">Company</div>
+    </td>
+    <td class="right">
+      <div class="doc-title accent-text">Product sheet</div>
+      <div class="muted" th:text="${doc.dateText()}">1 January 2026</div>
+    </td>
+  </tr>
+</table>
+
+<table class="hero" style="margin-top:14pt">
+  <tr>
+    <td th:if="${doc.hasImage()}" style="width:210pt; padding-right:14pt"><img class="photo" th:src="${doc.imageUri()}" alt=""/></td>
+    <td>
+      <div class="pname" th:text="${doc.name()}">Product</div>
+      <div class="muted" th:if="${doc.category() != null}" th:text="${doc.category()}">Category</div>
+      <p th:if="${doc.hasDescription()}" th:text="${doc.description()}">Description</p>
+      <div class="price-big accent-text" th:if="${doc.hasPrice()}" th:text="${doc.priceText()}">R 0.00</div>
+      <div class="muted" th:if="${doc.hasPrice() and doc.vatNote() != ''}" th:text="${doc.vatNote()} + ' Per ' + ${doc.unit()} + '.'">Prices exclude VAT.</div>
+    </td>
+  </tr>
+</table>
+
+<div class="section">Details</div>
+<table class="grid">
+  <tr th:if="${doc.sku() != null}"><td class="k">SKU</td><td th:text="${doc.sku()}">SKU</td></tr>
+  <tr th:if="${doc.barcode() != null}"><td class="k">Barcode</td><td th:text="${doc.barcode()}">123</td></tr>
+  <tr th:if="${doc.brand() != null}"><td class="k">Brand</td><td th:text="${doc.brand()}">Brand</td></tr>
+  <tr><td class="k">Unit</td><td th:text="${doc.unit()}">each</td></tr>
+  <tr th:each="a : ${doc.attributes()}"><td class="k" th:text="${a.label()}">Attribute</td><td th:text="${a.value()}">Value</td></tr>
+</table>
+
+<div th:if="${!doc.variants().isEmpty()}">
+  <div class="section">Options</div>
+  <table class="grid">
+    <tr th:each="v : ${doc.variants()}"><td th:text="${v.name()}">Option</td><td class="muted" th:text="${v.detail()}">SKU</td><td class="num" th:text="${v.priceText()}">R 0.00</td></tr>
+  </table>
+</div>
+
+<div th:if="${!doc.parts().isEmpty()}">
+  <div class="section">What is in the package</div>
+  <table class="grid"><tr th:each="p : ${doc.parts()}"><td th:text="${p}">1 x Part</td></tr></table>
+</div>
+
+<div th:if="${!doc.packs().isEmpty()}">
+  <div class="section">Pack sizes</div>
+  <table class="grid">
+    <tr th:each="p : ${doc.packs()}"><td th:text="${p.name()}">Box</td><td class="muted" th:text="${p.detail()}">12 each</td><td class="num" th:text="${p.priceText()}">R 0.00</td></tr>
+  </table>
+</div>
+
+<div th:if="${!doc.documents().isEmpty()}">
+  <div class="section">Documents available on request</div>
+  <table class="grid"><tr th:each="d : ${doc.documents()}"><td th:text="${d}">Spec sheet</td></tr></table>
+</div>
+
+</body>
+</html>

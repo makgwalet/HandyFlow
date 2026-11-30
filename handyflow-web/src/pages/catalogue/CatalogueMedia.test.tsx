@@ -3,7 +3,7 @@ import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import MediaTab from "./MediaTab"
 import PackageTab, { UsedInList } from "./PackageTab"
-import { bundleBody, bundleProblem, fileSizeText, mediaProblem, savingText, type BundleView, type MediaFile } from "./catalogue.logic"
+import { bundleBody, bundleProblem, fileSizeText, mediaProblem, savingText, thumbUrl, type BundleView, type MediaFile } from "./catalogue.logic"
 
 const get = vi.fn(), post = vi.fn(), put = vi.fn(), del = vi.fn()
 vi.mock("../../api/client", () => ({ apiClient: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), put: (...a: unknown[]) => put(...a), delete: (...a: unknown[]) => del(...a) } }))
@@ -133,5 +133,18 @@ describe("UsedInList", () => {
     const { container } = wrap(<UsedInList itemId="t1" />)
     await waitFor(() => expect(get).toHaveBeenCalled())
     expect(container.textContent).toBe("")
+  })
+  it("asks for the small version of a picture and the full file only on download", async () => {
+    const make = vi.fn(() => "blob:x"), revoke = vi.fn()
+    Object.assign(URL, { createObjectURL: make, revokeObjectURL: revoke })
+    get.mockImplementation((url: string) => url.endsWith("/media") ? ok([file()]) : Promise.resolve({ data: new Blob(["x"]) }))
+    wrap(<MediaTab itemId="i1" canWrite={false} />)
+    expect(await screen.findByText("Front")).toBeTruthy()
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/catalogue/items/i1/media/m1/file?thumb=192", { responseType: "blob" }))
+    expect(get).not.toHaveBeenCalledWith("/api/v1/catalogue/items/i1/media/m1/file", expect.anything())
+  })
+  it("builds the thumbnail address with the right separator", () => {
+    expect(thumbUrl("/a/file")).toBe("/a/file?thumb=192")
+    expect(thumbUrl("/a/file?x=1")).toBe("/a/file?x=1&thumb=192")
   })
 })

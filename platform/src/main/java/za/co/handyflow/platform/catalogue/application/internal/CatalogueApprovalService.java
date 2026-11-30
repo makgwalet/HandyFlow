@@ -28,6 +28,10 @@ import java.util.*;
 @RequiredArgsConstructor
 public class CatalogueApprovalService {
 
+    /** Optional so the constructor other code and tests use is unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CatalogueNotifier notifier;
+
     private final CatalogueItemApprovalRepository approvalRepository;
     private final CatalogueItemRepository itemRepository;
     private final CatalogueAuditEventRepository auditRepository;
@@ -44,6 +48,7 @@ public class CatalogueApprovalService {
         if (approvalRepository.pendingFor(tenantId, itemId).isPresent()) throw new ConflictException("This item is already waiting for approval.");
         var a = approvalRepository.save(CatalogueItemApproval.request(tenantId, itemId, note, caller.userId()));
         audit(tenantId, item, CatalogueAuditAction.APPROVAL_REQUESTED, a.getNote() == null ? "Submitted for approval" : "Submitted for approval: " + a.getNote(), caller);
+        if (notifier != null) notifier.itemWaiting(tenantId, item.getId(), caller.userId(), item.getName(), a.getNote());
         return toResponse(a, item);
     }
 
@@ -59,6 +64,7 @@ public class CatalogueApprovalService {
         catalogueService.changeStatus(tenantId, item.getId(), new ItemStatusRequest(CatalogueItemStatus.ACTIVE, null, null), caller);
         approvalRepository.save(a);
         audit(tenantId, item, CatalogueAuditAction.ITEM_APPROVED, a.getDecisionNote() == null ? "Approved and activated" : "Approved and activated: " + a.getDecisionNote(), caller);
+        if (notifier != null) notifier.itemDecided(tenantId, item.getId(), a.getRequestedBy(), true, item.getName(), a.getDecisionNote(), caller.userId());
         log.info("Catalogue item approved item={} by={}", item.getId(), caller.userId());
         return toResponse(a, item);
     }
@@ -71,6 +77,7 @@ public class CatalogueApprovalService {
         a.reject(caller.userId(), note);
         approvalRepository.save(a);
         audit(tenantId, item, CatalogueAuditAction.ITEM_REJECTED, "Rejected: " + a.getDecisionNote(), caller);
+        if (notifier != null) notifier.itemDecided(tenantId, item.getId(), a.getRequestedBy(), false, item.getName(), a.getDecisionNote(), caller.userId());
         return toResponse(a, item);
     }
 

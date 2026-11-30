@@ -103,4 +103,13 @@ public final class PricingRules {
                 + (pct == null ? "" : " (" + (pct.signum() >= 0 ? "+" : "") + pct.toPlainString() + "%)")
                 + ", from " + from;
     }
+
+    /**
+     * A scheduled change was worked out against the price the item had when it was scheduled. If the price has been edited
+     * since, applying it would silently undo that edit, so it is not applied. Null when it is safe to apply.
+     */
+    public static String stalePriceProblem(BigDecimal priceWhenScheduled, BigDecimal priceNow) {
+        if (priceWhenScheduled == null || priceNow == null || priceWhenScheduled.compareTo(priceNow) == 0) return null;
+        return "Not applied: the price changed from " + money(priceWhenScheduled) + " to " + money(priceNow) + " after this was scheduled. Propose it again.";
+    }
 }

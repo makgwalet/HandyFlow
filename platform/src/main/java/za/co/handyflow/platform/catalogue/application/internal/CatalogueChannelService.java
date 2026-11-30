@@ -27,6 +27,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CatalogueChannelService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CatalogueEntitlements entitlements;
+
     private final CatalogueChannelRepository channelRepository;
     private final CatalogueItemChannelRepository publicationRepository;
     private final CatalogueItemRepository itemRepository;
@@ -51,6 +54,7 @@ public class CatalogueChannelService {
         String code = ChannelRules.code(r.code());
         String name = ChannelRules.name(r.name());
         ChannelKind kind = ChannelRules.kind(r.kind());
+        if (entitlements != null) entitlements.requireChannel(tenantId, channelRepository.countForTenant(tenantId));
         if (channelRepository.countForTenant(tenantId) >= ChannelRules.MAX_CHANNELS) throw new IllegalArgumentException("You can have at most " + ChannelRules.MAX_CHANNELS + " channels.");
         if (channelRepository.findByCode(tenantId, code).isPresent()) throw new ConflictException("A channel with the code '" + code + "' already exists.");
         checkList(tenantId, r.priceListId());

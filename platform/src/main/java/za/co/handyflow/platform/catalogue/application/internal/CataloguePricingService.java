@@ -31,7 +31,14 @@ import java.util.*;
 @RequiredArgsConstructor
 public class CataloguePricingService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CatalogueEntitlements entitlements;
+
     public static final ZoneId ZONE = ZoneId.of("Africa/Johannesburg");
+
+    /** Optional so the constructor other code and tests use is unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CatalogueNotifier notifier;
 
     private final CatalogueItemRepository itemRepository;
     private final CataloguePriceListRepository listRepository;
@@ -104,6 +111,7 @@ public class CataloguePricingService {
     @Transactional
     public CataloguePriceListResponse createList(TenantId tenantId, CataloguePriceListRequest r, Caller caller) {
         ensureDefaultList(tenantId);
+        if (entitlements != null) entitlements.requirePriceList(tenantId, listRepository.findAllLive(tenantId).size());
         String code = PricingRules.listCode(r.code());
         String name = PricingRules.listName(r.name());
         if (listRepository.codeTaken(tenantId, code)) throw new ConflictException("A price list with the code '" + code + "' already exists.");
@@ -155,10 +163,10 @@ public class CataloguePricingService {
             BigDecimal price = current.get(l.getId());
             rows.add(new ItemPricingResponse.ListPrice(l.getId(), l.getCode(), l.getName(), l.isDefaultList(), price,
                     PricingRules.withVat(price, item.getVatRate(), item.isVatExempt()),
-                    PricingRules.marginPercent(price, item.getCostPrice()),
+                    caller.canSeePrices() ? PricingRules.marginPercent(price, item.getCostPrice()) : null,
                     open.getOrDefault(l.getId(), List.of()).stream().map(c -> toResponse(c, item.getName(), names.get(c.getPriceListId()), caller)).toList()));
         }
-        return new ItemPricingResponse(item.getId(), item.getName(), item.getUnit(), item.getMinPrice(), item.getCostPrice(),
+        return new ItemPricingResponse(item.getId(), item.getName(), item.getUnit(), item.getMinPrice(), caller.canSeePrices() ? item.getCostPrice() : null,
                 item.getVatRate(), item.isVatExempt(), approvalRequired(tenantId), rows);
     }
 
@@ -211,6 +219,7 @@ public class CataloguePricingService {
         if (needsApproval) {
             changeRepository.save(change);
             audit(tenantId, item, CatalogueAuditAction.PRICE_PROPOSED, line + (reason == null ? "" : ". " + reason), caller.userId());
+            if (notifier != null) notifier.priceWaiting(tenantId, item.getId(), caller.userId(), item.getName(), line);
         } else {
             change.approve(caller.userId(), "No approval needed", today());
             changeRepository.save(change);
@@ -235,6 +244,8 @@ public class CataloguePricingService {
         change.approve(caller.userId(), PricingRules.note(r == null ? null : r.note(), false), today);
         changeRepository.save(change);
         audit(tenantId, item, CatalogueAuditAction.PRICE_APPROVED, PricingRules.describe(list.getName(), change.getOldPrice(), change.getNewPrice(), change.getEffectiveFrom()), caller.userId());
+        if (notifier != null) notifier.priceDecided(tenantId, item.getId(), change.getProposedBy(), true, item.getName(),
+                PricingRules.describe(list.getName(), change.getOldPrice(), change.getNewPrice(), change.getEffectiveFrom()), r == null ? null : r.note(), caller.userId());
         if (change.getStatus() == PriceChangeStatus.APPLIED) applyToItem(item, list, change, caller.userId());
         return toResponse(change, item.getName(), list.getName(), caller);
     }
@@ -251,6 +262,8 @@ public class CataloguePricingService {
         changeRepository.save(change);
         String listName = listNames(tenantId).get(change.getPriceListId());
         audit(tenantId, item, CatalogueAuditAction.PRICE_REJECTED, PricingRules.describe(listName, change.getOldPrice(), change.getNewPrice(), change.getEffectiveFrom()) + ". " + note, caller.userId());
+        if (notifier != null) notifier.priceDecided(tenantId, item.getId(), change.getProposedBy(), false, item.getName(),
+                PricingRules.describe(listName, change.getOldPrice(), change.getNewPrice(), change.getEffectiveFrom()), note, caller.userId());
         return toResponse(change, item.getName(), listName, caller);
     }
 
@@ -310,28 +323,59 @@ public class CataloguePricingService {
     public int applyDue() {
         LocalDate today = today();
         int applied = 0;
-        for (var change : changeRepository.due(today)) {
-            var item = itemRepository.findActiveById(change.getTenantId(), change.getItemId()).orElse(null);
-            var list = listRepository.findLiveById(change.getTenantId(), change.getPriceListId()).orElse(null);
-            if (item == null || list == null) {
-                change.cancel(null, "Not applied: the item or price list no longer exists");
-                changeRepository.save(change);
-                continue;
-            }
-            if (item.getMinPrice() != null && change.getNewPrice().compareTo(item.getMinPrice()) < 0) {
-                change.cancel(null, "Not applied: below the minimum price of " + PricingRules.money(item.getMinPrice()));
-                changeRepository.save(change);
-                audit(change.getTenantId(), item, CatalogueAuditAction.PRICE_CANCELLED,
-                        PricingRules.describe(list.getName(), change.getOldPrice(), change.getNewPrice(), change.getEffectiveFrom()) + ". Not applied: below the minimum price", null);
-                continue;
-            }
-            change.markApplied();
-            changeRepository.save(change);
-            applyToItem(item, list, change, null);
-            applied++;
-        }
+        for (var change : changeRepository.due(today)) if (applyChange(change) != null) applied++;
         if (applied > 0) log.info("Applied {} scheduled catalogue price change(s) for {}", applied, today);
         return applied;
+    }
+
+    /** The ids of the scheduled changes whose day has come, so the nightly job can apply each in its own transaction. */
+    @Transactional(readOnly = true)
+    public List<UUID> dueChangeIds() {
+        return changeRepository.due(today()).stream().map(CataloguePriceChange::getId).toList();
+    }
+
+    /** Applies one due change on its own, so one bad row cannot hold back any other. True when it took effect. */
+    @Transactional
+    public boolean applyOne(UUID changeId) { return applyOneLine(changeId) != null; }
+
+    /** What one applied change did, for the nightly digest. */
+    public record Applied(TenantId tenantId, String line) {}
+
+    /** Like {@link #applyOne}, but says what was applied (null when nothing was). */
+    @Transactional
+    public Applied applyOneLine(UUID changeId) {
+        var change = changeRepository.findById(changeId).orElse(null);
+        if (change == null || change.getStatus() != PriceChangeStatus.SCHEDULED || change.getEffectiveFrom().isAfter(today())) return null;
+        return applyChange(change);
+    }
+
+    private Applied applyChange(CataloguePriceChange change) {
+        var item = itemRepository.findActiveById(change.getTenantId(), change.getItemId()).orElse(null);
+        var list = listRepository.findLiveById(change.getTenantId(), change.getPriceListId()).orElse(null);
+        if (item == null || list == null) {
+            change.cancel(null, "Not applied: the item or price list no longer exists");
+            changeRepository.save(change);
+            return null;
+        }
+        String line = PricingRules.describe(list.getName(), change.getOldPrice(), change.getNewPrice(), change.getEffectiveFrom());
+        if (item.getMinPrice() != null && change.getNewPrice().compareTo(item.getMinPrice()) < 0) {
+            change.cancel(null, "Not applied: below the minimum price of " + PricingRules.money(item.getMinPrice()));
+            changeRepository.save(change);
+            audit(change.getTenantId(), item, CatalogueAuditAction.PRICE_CANCELLED, line + ". Not applied: below the minimum price", null);
+            return null;
+        }
+        String stale = list.isDefaultList() ? PricingRules.stalePriceProblem(change.getOldPrice(), item.getDefaultPrice()) : null;
+        if (stale != null) {
+            change.cancel(null, stale);
+            changeRepository.save(change);
+            audit(change.getTenantId(), item, CatalogueAuditAction.PRICE_CANCELLED, line + ". " + stale, null);
+            if (notifier != null) notifier.priceDecided(change.getTenantId(), item.getId(), change.getProposedBy(), false, item.getName(), line, stale, null);
+            return null;
+        }
+        change.markApplied();
+        changeRepository.save(change);
+        applyToItem(item, list, change, null);
+        return new Applied(change.getTenantId(), item.getName() + ": " + line);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -351,7 +395,10 @@ public class CataloguePricingService {
     public UUID defaultListId(TenantId tenantId) { return ensureDefaultList(tenantId).getId(); }
 
     private CataloguePriceList ensureDefaultList(TenantId tenantId) {
-        return listRepository.findDefault(tenantId).orElseGet(() -> listRepository.save(CataloguePriceList.create(tenantId, "RETAIL", "Retail", true, 0)));
+        return listRepository.findDefault(tenantId).orElseGet(() -> {
+            listRepository.seedDefault(tenantId.getValue());
+            return listRepository.findDefault(tenantId).orElseThrow(() -> new IllegalStateException("The default price list could not be created."));
+        });
     }
 
     private BigDecimal currentPrice(TenantId tenantId, CatalogueItem item, CataloguePriceList list) {

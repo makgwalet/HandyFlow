@@ -44,13 +44,18 @@ public class CatalogueStructureService {
     // ── Units ─────────────────────────────────────────────────────────────────
 
     /** Lists the tenant's units; a tenant with none yet gets the standard set first. */
+    /** Gives a tenant with no units the standard set. Safe to call twice or from two requests at once. */
+    @Transactional
+    public void seedStandardUnits(TenantId tenantId) {
+        if (unitRepository.countLive(tenantId) > 0) return;
+        for (Object[] u : STANDARD_UNITS)
+            unitRepository.seedUnit(tenantId.getValue(), (String) u[0], (String) u[1], ((UnitKind) u[2]).name(), (Integer) u[3]);
+        log.info("Seeded standard catalogue units tenant={}", tenantId);
+    }
+
     @Transactional
     public List<CatalogueUnitResponse> listUnits(TenantId tenantId) {
-        if (unitRepository.countLive(tenantId) == 0) {
-            for (Object[] u : STANDARD_UNITS)
-                unitRepository.save(CatalogueUnit.create(tenantId, (String) u[0], (String) u[1], (UnitKind) u[2], (Integer) u[3]));
-            log.info("Seeded standard catalogue units tenant={}", tenantId);
-        }
+        seedStandardUnits(tenantId);
         return unitRepository.findAllLive(tenantId).stream()
                 .map(u -> toResponse(u, unitRepository.countItemsUsing(tenantId, u.getCode()))).toList();
     }

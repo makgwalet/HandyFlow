@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -323,6 +322,18 @@ class CataloguePricingServiceTest {
         assertThat(service.applyDue()).isEqualTo(0);
         assertThat(due.getStatus()).isEqualTo(PriceChangeStatus.CANCELLED);
         assertThat(item.getDefaultPrice()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void aScheduledChangeIsNotAppliedOverALaterManualEdit() {
+        var due = scheduled("120", TODAY.plusDays(1));
+        item.changeDefaultPrice(new BigDecimal("110.00"));
+        service.useClock(Clock.fixed(TODAY.plusDays(1).atTime(0, 5).atZone(CataloguePricingService.ZONE).toInstant(), CataloguePricingService.ZONE));
+        when(changes.due(TODAY.plusDays(1))).thenReturn(List.of(due));
+        when(items.findActiveById(TENANT, item.getId())).thenReturn(Optional.of(item));
+        assertThat(service.applyDue()).isEqualTo(0);
+        assertThat(due.getStatus()).isEqualTo(PriceChangeStatus.CANCELLED);
+        assertThat(item.getDefaultPrice()).isEqualByComparingTo("110.00");
     }
 
     @Test

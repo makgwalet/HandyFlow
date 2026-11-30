@@ -32,6 +32,9 @@ public class QuoteComposeService {
     private final DocumentVatPolicy vatPolicy;
     private final QuoteService quoteService;
 
+    /** Optional so the constructor other code and tests use is unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CatalogueSaleCheck saleCheck;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private BranchService branchService;
 
@@ -81,6 +84,7 @@ public class QuoteComposeService {
         if (problem == null) problem = DocumentRules.clientProblem(req.customerId(), req.walkinClientName());
         if (problem == null) problem = DocumentRules.linesProblem(DocumentVatPolicy.asLines(req.lines()), false);
         if (problem == null) problem = CurrencyRules.problem(req.currency(), req.exchangeRate());
+        if (problem == null && saleCheck != null) problem = saleCheck.problem(tenantId, req.lines(), !CurrencyRules.isBase(req.currency()));
         if (problem != null) throw new IllegalArgumentException(problem);
         if (req.customerId() != null && !crmFacade.customerExists(tenantId, req.customerId())) {
             throw new ResourceNotFoundException("Customer", req.customerId().toString());

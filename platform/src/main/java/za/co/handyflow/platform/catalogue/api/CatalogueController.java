@@ -61,9 +61,11 @@ import java.util.stream.Collectors;
 @Tag(name = "Product Catalogue", description = "Manage your product and service catalogue")
 public class CatalogueController {
 
-    private static final String PICK = "hasAnyAuthority('INVOICE_CREATE','POS_READ','POS_MANAGE','POS_SELL','CATALOGUE_READ','CATALOGUE_WRITE','SETTINGS_MANAGE')";
+    private static final String PICK = "hasAnyAuthority('INVOICE_CREATE','POS_READ','POS_MANAGE','POS_SELL','CATALOGUE_READ','CATALOGUE_WRITE','SETTINGS_MANAGE',"
+            + CataloguePermissions.ANY_CATALOGUE_ROLE + ")";
     // Anyone who could see items before (invoicing, POS) can still see the list, even if their role predates CATALOGUE_READ.
-    private static final String READ = "hasAnyAuthority('CATALOGUE_READ','CATALOGUE_WRITE','SETTINGS_MANAGE','INVOICE_CREATE','POS_READ','POS_MANAGE')";
+    private static final String READ = "hasAnyAuthority('CATALOGUE_READ','CATALOGUE_WRITE','SETTINGS_MANAGE','INVOICE_CREATE','POS_READ','POS_MANAGE',"
+            + CataloguePermissions.ANY_CATALOGUE_ROLE + ")";
     private static final String WRITE = "hasAnyAuthority('CATALOGUE_WRITE','SETTINGS_MANAGE')";
     private static final String ARCHIVE = "hasAnyAuthority('CATALOGUE_ARCHIVE','SETTINGS_MANAGE')";
 
@@ -75,7 +77,6 @@ public class CatalogueController {
     private static final String APPROVAL_VIEW = "hasAnyAuthority('CATALOGUE_APPROVE','CATALOGUE_WRITE','SETTINGS_MANAGE')";
 
     private static final String ADMIN = "hasAuthority('CATALOGUE_ADMIN')";
-    private static final String PRICE_READ = "hasAuthority('CATALOGUE_PRICE_READ')";
     private static final String PRICE_WRITE = "hasAuthority('CATALOGUE_PRICE_WRITE')";
     private static final String PRICE_DECIDE = "hasAuthority('CATALOGUE_PRICE_APPROVE')";
     private static final String PRICE_QUEUE = "hasAnyAuthority('CATALOGUE_PRICE_APPROVE','CATALOGUE_PRICE_READ','CATALOGUE_PRICE_WRITE')";
@@ -86,6 +87,12 @@ public class CatalogueController {
     private final CatalogueVariantService variantService;
     private final CatalogueDashboardService dashboardService;
     private final CatalogueImportService importService;
+    private final za.co.handyflow.platform.catalogue.application.internal.CataloguePriceSheetService priceSheetService;
+    private final za.co.handyflow.platform.catalogue.application.internal.CatalogueLabelService labelService;
+    private final za.co.handyflow.platform.catalogue.application.internal.CatalogueBarcodeService barcodeService;
+    private final za.co.handyflow.platform.catalogue.application.internal.CataloguePackService packService;
+    private final za.co.handyflow.platform.catalogue.application.internal.CatalogueProductSheetService productSheetService;
+    private final za.co.handyflow.platform.catalogue.application.internal.CatalogueEntitlements entitlementService;
     private final CatalogueBulkService bulkService;
     private final CatalogueApprovalService approvalService;
     private final CatalogueQualityService qualityService;
@@ -186,6 +193,82 @@ public class CatalogueController {
     public ResponseEntity<ApiResponse<Void>> deleteItem(@PathVariable UUID id, Authentication auth) {
         catalogueService.softDeleteItem(TenantContext.getTenantIdAsObject(), id, caller(auth));
         return ResponseEntity.ok(ApiResponse.success("Item deleted", null));
+    }
+
+    @GetMapping("/items/deleted")
+    @PreAuthorize(ARCHIVE)
+    @Operation(summary = "Deleted items that can be restored (newest first, up to 200)")
+    public ResponseEntity<ApiResponse<java.util.List<za.co.handyflow.platform.catalogue.dto.DeletedItemResponse>>> deletedItems() {
+        return ResponseEntity.ok(ApiResponse.success(catalogueService.deletedItems(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping(value = "/items/{id}/sheet.pdf", produces = "application/pdf")
+    @PreAuthorize(READ)
+    @Operation(summary = "A sales sheet for one item as a PDF", description = "Picture, description, attributes, options, package parts and pack sizes. vat=incl adds VAT (VAT-registered companies only). Never includes cost.")
+    public ResponseEntity<byte[]> productSheet(@PathVariable UUID id, @RequestParam(defaultValue = "excl") String vat) {
+        byte[] pdf = productSheetService.pdf(TenantContext.getTenantIdAsObject(), id, "incl".equalsIgnoreCase(vat));
+        return ResponseEntity.ok().header("Content-Disposition", "attachment; filename=\"product-sheet.pdf\"")
+                .header("Content-Type", "application/pdf").body(pdf);
+    }
+
+    @GetMapping("/items/{id}/barcodes")
+    @PreAuthorize(READ)
+    @Operation(summary = "An item's extra barcodes")
+    public ResponseEntity<ApiResponse<java.util.List<za.co.handyflow.platform.catalogue.dto.ItemBarcodeResponse>>> barcodes(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(barcodeService.list(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/items/{id}/barcodes")
+    @PreAuthorize(WRITE)
+    @Operation(summary = "Add an extra barcode, or make an in-store one (generate=true)")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.catalogue.dto.ItemBarcodeResponse>> addBarcode(@PathVariable UUID id,
+            @Valid @RequestBody za.co.handyflow.platform.catalogue.dto.ItemBarcodeRequest request, Authentication auth) {
+        return ResponseEntity.ok(ApiResponse.success("Barcode added", barcodeService.add(TenantContext.getTenantIdAsObject(), id, request, caller(auth))));
+    }
+
+    @DeleteMapping("/items/{id}/barcodes/{barcodeId}")
+    @PreAuthorize(WRITE)
+    @Operation(summary = "Remove an extra barcode")
+    public ResponseEntity<ApiResponse<Void>> removeBarcode(@PathVariable UUID id, @PathVariable UUID barcodeId, Authentication auth) {
+        barcodeService.remove(TenantContext.getTenantIdAsObject(), id, barcodeId, caller(auth));
+        return ResponseEntity.ok(ApiResponse.success("Barcode removed", null));
+    }
+
+    @GetMapping("/plan")
+    @PreAuthorize(READ)
+    @Operation(summary = "The Catalogue plan: tier, item count against the cap, and what it includes")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.catalogue.application.internal.CatalogueEntitlements.Status>> plan() {
+        return ResponseEntity.ok(ApiResponse.success(entitlementService.status(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/items/{id}/packs")
+    @PreAuthorize(READ)
+    @Operation(summary = "An item's pack sizes (box of 12, case of 48)")
+    public ResponseEntity<ApiResponse<java.util.List<za.co.handyflow.platform.catalogue.dto.ItemPackResponse>>> packs(@PathVariable UUID id, Authentication auth) {
+        return ResponseEntity.ok(ApiResponse.success(packService.list(TenantContext.getTenantIdAsObject(), id, caller(auth))));
+    }
+
+    @PostMapping("/items/{id}/packs")
+    @PreAuthorize(WRITE)
+    @Operation(summary = "Add a pack size; a pack price needs the price permission")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.catalogue.dto.ItemPackResponse>> addPack(@PathVariable UUID id,
+            @Valid @RequestBody za.co.handyflow.platform.catalogue.dto.ItemPackRequest request, Authentication auth) {
+        return ResponseEntity.ok(ApiResponse.success("Pack added", packService.add(TenantContext.getTenantIdAsObject(), id, request, caller(auth))));
+    }
+
+    @DeleteMapping("/items/{id}/packs/{packId}")
+    @PreAuthorize(WRITE)
+    @Operation(summary = "Remove a pack size")
+    public ResponseEntity<ApiResponse<Void>> removePack(@PathVariable UUID id, @PathVariable UUID packId, Authentication auth) {
+        packService.remove(TenantContext.getTenantIdAsObject(), id, packId, caller(auth));
+        return ResponseEntity.ok(ApiResponse.success("Pack removed", null));
+    }
+
+    @PostMapping("/items/{id}/restore")
+    @PreAuthorize(ARCHIVE)
+    @Operation(summary = "Restore a deleted item as a draft")
+    public ResponseEntity<ApiResponse<CatalogueItemResponse>> restoreItem(@PathVariable UUID id, Authentication auth) {
+        return ResponseEntity.ok(ApiResponse.success("Item restored", catalogueService.restoreItem(TenantContext.getTenantIdAsObject(), id, caller(auth))));
     }
 
     // ── Categories ───────────────────────────────────────────────────────────
@@ -341,14 +424,14 @@ public class CatalogueController {
     }
 
     @GetMapping("/items/{id}/pricing")
-    @PreAuthorize(PRICE_READ)
+    @PreAuthorize(PRICE_QUEUE)
     @Operation(summary = "Prices of one item on every list, with cost, margin and open changes")
     public ResponseEntity<ApiResponse<ItemPricingResponse>> itemPricing(@PathVariable UUID id, Authentication auth) {
         return ResponseEntity.ok(ApiResponse.success(pricingService.pricing(TenantContext.getTenantIdAsObject(), id, caller(auth))));
     }
 
     @GetMapping("/items/{id}/price-changes")
-    @PreAuthorize(PRICE_READ)
+    @PreAuthorize(PRICE_QUEUE)
     @Operation(summary = "Price history of one item")
     public ResponseEntity<ApiResponse<List<PriceChangeResponse>>> priceHistory(@PathVariable UUID id, @RequestParam(defaultValue = "50") int size, Authentication auth) {
         return ResponseEntity.ok(ApiResponse.success(pricingService.itemHistory(TenantContext.getTenantIdAsObject(), id, size, caller(auth))));
@@ -458,13 +541,16 @@ public class CatalogueController {
 
     @GetMapping("/items/{id}/media/{mediaId}/file")
     @PreAuthorize(READ)
-    @Operation(summary = "Download a file")
-    public ResponseEntity<byte[]> mediaFile(@PathVariable UUID id, @PathVariable UUID mediaId) {
-        var dl = mediaService.download(TenantContext.getTenantIdAsObject(), id, mediaId);
+    @Operation(summary = "Download a file; add ?thumb=240 for a smaller picture")
+    public ResponseEntity<byte[]> mediaFile(@PathVariable UUID id, @PathVariable UUID mediaId,
+            @RequestParam(required = false) Integer thumb) {
+        var tenantId = TenantContext.getTenantIdAsObject();
+        var dl = thumb == null ? mediaService.download(tenantId, id, mediaId) : mediaService.thumbnail(tenantId, id, mediaId, thumb);
         // Always a download plus nosniff: uploaded content is never shown inline in our own origin.
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(dl.fileName(), StandardCharsets.UTF_8).build().toString())
                 .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CACHE_CONTROL, thumb == null ? "private, no-cache" : "private, max-age=3600")
                 .contentType(MediaType.parseMediaType(dl.contentType()))
                 .contentLength(dl.sizeBytes())
                 .body(dl.bytes());
@@ -664,6 +750,26 @@ public class CatalogueController {
     @Operation(summary = "Export the catalogue as CSV", description = "Cost is included only for users who may see prices.")
     public ResponseEntity<String> export(Authentication auth) {
         return csv(importService.export(TenantContext.getTenantIdAsObject(), caller(auth)), "catalogue.csv");
+    }
+
+    @GetMapping(value = "/price-list.pdf", produces = "application/pdf")
+    @PreAuthorize(EXPORT)
+    @Operation(summary = "The customer price list as a PDF", description = "Active priced items under category headings. vat=incl adds VAT (VAT-registered companies only). Never includes cost.")
+    public ResponseEntity<byte[]> priceListPdf(@RequestParam(required = false) UUID listId,
+                                               @RequestParam(defaultValue = "excl") String vat,
+                                               @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate validUntil) {
+        byte[] pdf = priceSheetService.pdf(TenantContext.getTenantIdAsObject(), listId, "incl".equalsIgnoreCase(vat), validUntil);
+        return ResponseEntity.ok().header("Content-Disposition", "attachment; filename=\"price-list.pdf\"")
+                .header("Content-Type", "application/pdf").body(pdf);
+    }
+
+    @PostMapping(value = "/labels.pdf", produces = "application/pdf")
+    @PreAuthorize(EXPORT)
+    @Operation(summary = "Barcode and shelf labels on an A4 sticker sheet", description = "EAN-13, EAN-8 or Code 128 (the SKU when there is no barcode). Never includes cost.")
+    public ResponseEntity<byte[]> labelsPdf(@Valid @RequestBody za.co.handyflow.platform.catalogue.dto.LabelRequest request) {
+        byte[] pdf = labelService.pdf(TenantContext.getTenantIdAsObject(), request);
+        return ResponseEntity.ok().header("Content-Disposition", "attachment; filename=\"labels.pdf\"")
+                .header("Content-Type", "application/pdf").body(pdf);
     }
 
     @PostMapping("/items/bulk")

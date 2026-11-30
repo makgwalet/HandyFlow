@@ -60,6 +60,9 @@ public class QuoteService {
     private final InvoicePaymentTermsResolver paymentTermsResolver;
 
     // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
+    /** Optional so the constructor other code and tests use is unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CatalogueSaleCheck saleCheck;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.shared.BusinessCalendar calendar;
 
@@ -162,6 +165,10 @@ public class QuoteService {
     public QuoteResponse addLineItem(TenantId tenantId, UUID quoteId,
                                      AddLineItemRequest request) {
         Quote quote = findActiveQuote(tenantId, quoteId);
+        if (saleCheck != null) {
+            String saleProblem = saleCheck.problem(tenantId, java.util.List.of(request), false);
+            if (saleProblem != null) throw new IllegalArgumentException(saleProblem);
+        }
 
         // The company's VAT status decides the rate, not the request (a company that is not registered must not charge VAT).
         BigDecimal vatRate;

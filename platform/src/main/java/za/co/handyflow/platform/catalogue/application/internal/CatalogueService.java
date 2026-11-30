@@ -40,8 +40,26 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CatalogueService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CatalogueEntitlements entitlements;
+
     /** Matches no real row; used as "exclude nothing" in duplicate checks. */
     private static final UUID NO_ID = new UUID(0L, 0L);
+
+    /** Optional so the constructor other code and tests use is unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.notifications.application.TenantAdminRecipients staffDirectory;
+
+    /** Optional, like staffDirectory: used to see what still uses an item before it is deleted. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.catalogue.domain.repository.CatalogueBundleComponentRepository bundleUses;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.catalogue.domain.repository.CatalogueItemChannelRepository channelLinks;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private List<za.co.handyflow.platform.catalogue.CatalogueUsage> otherUsages;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.catalogue.domain.repository.CatalogueChannelRepository channelDirectory;
 
     private final CatalogueItemRepository itemRepository;
     private final CatalogueCategoryRepository categoryRepository;
@@ -68,9 +86,10 @@ public class CatalogueService {
     /** Pickers (quotes, POS, supply chain): sellable items only. */
     @Transactional(readOnly = true)
     public java.util.List<CatalogueItemSummary> searchItems(TenantId tenantId, String query) {
+        var page = PageRequest.of(0, SearchRules.PICKER_LIMIT);
         var items = (query == null || query.isBlank())
-                ? itemRepository.findAllSellable(tenantId)
-                : itemRepository.searchSellable(tenantId, query.trim());
+                ? itemRepository.findAllSellable(tenantId, page)
+                : itemRepository.searchSellable(tenantId, SearchRules.escapeLike(query.trim()), query.trim(), page);
         return items.stream().map(CatalogueFacadeImpl::toSummary).toList();
     }
 
@@ -113,22 +132,45 @@ public class CatalogueService {
 
     @Transactional(readOnly = true)
     public Page<CatalogueHistoryResponse> history(TenantId tenantId, UUID entityId, int page, int size, Caller caller) {
-        return auditRepository.history(tenantId, entityId, PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100)))
-                .map(e -> new CatalogueHistoryResponse(e.getId(), e.getAction().name(), HistoryRules.redact(e.getAction(), e.getDetail(), caller.canSeePrices()), e.getActorId(), e.getCreatedAt()));
+        var lines = auditRepository.history(tenantId, entityId, PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100)));
+        Map<UUID, String> names = actorNames(tenantId, lines.getContent().stream().map(e -> e.getActorId()).filter(java.util.Objects::nonNull).distinct().toList());
+        return lines.map(e -> new CatalogueHistoryResponse(e.getId(), e.getAction().name(), HistoryRules.redact(e.getAction(), e.getDetail(), caller.canSeePrices()),
+                e.getActorId(), e.getCreatedAt(), e.getActorId() == null ? null : names.get(e.getActorId())));
+    }
+
+    /** The names of the people behind history lines. Anyone who cannot be found (left the company, system job) simply has no name. */
+    private Map<UUID, String> actorNames(TenantId tenantId, List<UUID> ids) {
+        if (staffDirectory == null || ids.isEmpty()) return Map.of();
+        try {
+            Map<UUID, String> out = new HashMap<>();
+            staffDirectory.resolveUsers(tenantId, ids).forEach(r -> { if (r.userId() != null && r.displayName() != null && !r.displayName().isBlank()) out.put(r.userId(), r.displayName()); });
+            return out;
+        } catch (RuntimeException e) {
+            log.warn("Could not look up history names tenant={}: {}", tenantId, e.getMessage());
+            return Map.of();
+        }
     }
 
     // ── Item writes ───────────────────────────────────────────────────────────
 
+    /** Whether prices on this account change only through approved requests. */
+    @Transactional(readOnly = true)
+    public boolean priceApprovalRequired(TenantId tenantId) { return pricing.approvalRequired(tenantId); }
+
     @Transactional
     public CatalogueItemResponse createItem(TenantId tenantId, CreateItemRequest r, Caller caller) {
+        if (entitlements != null) entitlements.requireSkus(tenantId, 1);
         // When the tenant approves items before they go live, someone who cannot approve creates drafts.
         boolean mustBeApproved = !caller.canApproveItems() && pricing.itemApprovalRequired(tenantId);
-        CatalogueItemStatus status = r.status() == null ? (mustBeApproved ? CatalogueItemStatus.DRAFT : CatalogueItemStatus.ACTIVE) : r.status();
+        boolean priceHeld = NewPriceRules.held(pricing.approvalRequired(tenantId), caller.canWritePrices());
+        CatalogueItemStatus status = r.status() == null ? (mustBeApproved || priceHeld ? CatalogueItemStatus.DRAFT : CatalogueItemStatus.ACTIVE) : r.status();
         if (status != CatalogueItemStatus.ACTIVE && status != CatalogueItemStatus.DRAFT)
             throw new IllegalArgumentException("A new item can only start as a draft or active.");
         if (status == CatalogueItemStatus.ACTIVE && mustBeApproved)
             throw new IllegalArgumentException("New items need approval before they go live. Save it as a draft and submit it for approval.");
+        if (status == CatalogueItemStatus.ACTIVE && priceHeld) throw new IllegalArgumentException(NewPriceRules.ACTIVATE_MESSAGE);
         if (r.costPrice() != null && !caller.canWritePrices()) throw new AccessDeniedException("You are not allowed to set the cost price.");
+        NewPriceRules.checkNewItem(pricing.approvalRequired(tenantId), caller.canWritePrices(), r.defaultPrice());
 
         CatalogueCategory category = category(tenantId, r.categoryId());
         var details = details(tenantId, r, null, caller);
@@ -188,6 +230,7 @@ public class CatalogueService {
         if (from == CatalogueItemStatus.DRAFT && r.status() == CatalogueItemStatus.ACTIVE && !caller.canApproveItems() && pricing.itemApprovalRequired(tenantId))
             throw new IllegalArgumentException("This draft needs approval before it goes live. Submit it for approval.");
         String reason = CatalogueRules.checkTransition(from, r.status(), r.reason());
+        if (r.status() == CatalogueItemStatus.ACTIVE) NewPriceRules.checkActivation(pricing.approvalRequired(tenantId), caller.canWritePrices(), item.getDefaultPrice());
         if (r.status() == CatalogueItemStatus.ACTIVE && (item.getUnit() == null || item.getDefaultPrice() == null))
             throw new IllegalArgumentException("The item needs a unit and a price before it can be activated.");
         if (r.status() == CatalogueItemStatus.ACTIVE)
@@ -201,6 +244,7 @@ public class CatalogueService {
         audit(tenantId, item, CatalogueAuditAction.STATUS_CHANGED,
                 CatalogueRules.label(from) + " -> " + CatalogueRules.label(r.status()) + (reason != null ? ": " + reason : ""), caller);
         if (!item.isVariant() && r.status() != CatalogueItemStatus.ACTIVE) cascadeStatus(tenantId, item, r.status(), reason, caller);
+        if (!item.isVariant() && r.status() == CatalogueItemStatus.ACTIVE) resumeVariants(tenantId, item, from, caller);
         return toResponse(item, caller);
     }
 
@@ -208,6 +252,8 @@ public class CatalogueService {
     public void softDeleteItem(TenantId tenantId, UUID itemId, Caller caller) {
         CatalogueItem item = load(tenantId, itemId);
         var variants = itemRepository.findVariants(tenantId, itemId);
+        String blocker = deleteBlocker(tenantId, item, variants);
+        if (blocker != null) throw new ConflictException(blocker);
         item.softDelete(caller.userId());
         itemRepository.save(item);
         audit(tenantId, item, CatalogueAuditAction.DELETED, variants.isEmpty() ? "Deleted" : "Deleted with its " + variants.size() + (variants.size() == 1 ? " variant" : " variants"), caller);
@@ -215,6 +261,82 @@ public class CatalogueService {
             v.softDelete(caller.userId());
             itemRepository.save(v);
             audit(tenantId, v, CatalogueAuditAction.DELETED, "Deleted with " + item.getName(), caller);
+        }
+    }
+
+    /** Deleted items, newest first, for the restore list. */
+    @Transactional(readOnly = true)
+    public List<DeletedItemResponse> deletedItems(TenantId tenantId) {
+        return itemRepository.findDeleted(tenantId, PageRequest.of(0, 200)).stream()
+                .map(i -> new DeletedItemResponse(i.getId(), i.getName(), i.getSku(), i.isVariant(), i.getDeletedAt())).toList();
+    }
+
+    /** Brings a deleted item back as a draft, with the variants that were deleted along with it. */
+    @Transactional
+    public CatalogueItemResponse restoreItem(TenantId tenantId, UUID itemId, Caller caller) {
+        CatalogueItem item = itemRepository.findDeletedById(tenantId, itemId)
+                .orElseThrow(() -> new ResourceNotFoundException("CatalogueItem", itemId.toString()));
+        boolean parentLive = item.isVariant() && itemRepository.findActiveById(tenantId, item.getParentId()).isPresent();
+        String problem = RestoreRules.problem(item.getName(), item.getSku(), item.getBarcode(),
+                itemRepository.nameTaken(tenantId, item.getName(), item.getId()),
+                item.getSku() != null && itemRepository.skuTaken(tenantId, item.getSku(), item.getId()),
+                item.getBarcode() != null && itemRepository.barcodeTaken(tenantId, item.getBarcode(), item.getId()),
+                item.isVariant(), parentLive);
+        if (problem != null) throw new ConflictException(problem);
+        var deletedAt = item.getDeletedAt();
+        item.restore();
+        itemRepository.save(item);
+        audit(tenantId, item, CatalogueAuditAction.RESTORED, "Restored as a draft", caller);
+        if (!item.isVariant()) {
+            for (var v : itemRepository.findDeletedVariants(tenantId, itemId)) {
+                if (!RestoreRules.deletedTogether(deletedAt, v.getDeletedAt())) continue;
+                if (itemRepository.nameTaken(tenantId, v.getName(), v.getId())
+                        || (v.getSku() != null && itemRepository.skuTaken(tenantId, v.getSku(), v.getId()))
+                        || (v.getBarcode() != null && itemRepository.barcodeTaken(tenantId, v.getBarcode(), v.getId()))) continue;
+                v.restore();
+                itemRepository.save(v);
+                audit(tenantId, v, CatalogueAuditAction.RESTORED, "Restored with " + item.getName(), caller);
+            }
+        }
+        return toResponse(item, caller);
+    }
+
+    /** What still uses this item (or one of its variants) in a package or on a channel, as an error message; null when nothing does. */
+    private String deleteBlocker(TenantId tenantId, CatalogueItem item, List<CatalogueItem> variants) {
+        List<UUID> ids = new java.util.ArrayList<>();
+        ids.add(item.getId());
+        variants.forEach(v -> ids.add(v.getId()));
+        java.util.Set<String> packages = new java.util.TreeSet<>(), channels = new java.util.TreeSet<>();
+        if (bundleUses != null) {
+            java.util.Set<UUID> bundleIds = new java.util.HashSet<>();
+            for (UUID id : ids) bundleUses.usedBy(tenantId, id).forEach(c -> bundleIds.add(c.getBundleItemId()));
+            bundleIds.removeAll(ids);
+            if (!bundleIds.isEmpty()) itemRepository.findLiveByIds(tenantId, bundleIds).forEach(b -> packages.add(b.getName()));
+        }
+        if (channelLinks != null && channelDirectory != null) {
+            Map<UUID, String> names = new HashMap<>();
+            channelDirectory.forTenant(tenantId).forEach(c -> names.put(c.getId(), c.getName()));
+            for (UUID id : ids) channelLinks.forItem(tenantId, id).forEach(l -> { if (names.containsKey(l.getChannelId())) channels.add(names.get(l.getChannelId())); });
+        }
+        java.util.Set<String> others = new java.util.TreeSet<>();
+        if (otherUsages != null) for (var u : otherUsages) for (UUID id : ids) others.addAll(u.openUses(tenantId, id));
+        return LifecycleRules.deleteBlocker(item.getName(), new java.util.ArrayList<>(packages), new java.util.ArrayList<>(channels), new java.util.ArrayList<>(others));
+    }
+
+    /** A parent that comes back takes back the variants that went down with it; the rest are left as they are. */
+    private void resumeVariants(TenantId tenantId, CatalogueItem parent, CatalogueItemStatus parentWas, Caller caller) {
+        for (var v : itemRepository.findVariants(tenantId, parent.getId())) {
+            if (!LifecycleRules.resumesWithParent(v.getStatus(), parentWas)) continue;
+            try {
+                if (v.getUnit() == null || v.getDefaultPrice() == null) continue;
+                NewPriceRules.checkActivation(pricing.approvalRequired(tenantId), caller.canWritePrices(), v.getDefaultPrice());
+                var from = v.getStatus();
+                v.changeStatus(CatalogueItemStatus.ACTIVE, null);
+                itemRepository.save(v);
+                audit(tenantId, v, CatalogueAuditAction.STATUS_CHANGED, CatalogueRules.label(from) + " -> active with " + parent.getName(), caller);
+            } catch (IllegalArgumentException skipped) {
+                // This variant cannot go live yet (for example its price is still 0 for a person who needs approval); it stays as it is.
+            }
         }
     }
 
@@ -262,8 +384,10 @@ public class CatalogueService {
         Map<UUID, UUID> parents = new HashMap<>();
         Map<UUID, String> names = new HashMap<>();
         all.forEach(c -> { parents.put(c.getId(), c.getParentId()); names.put(c.getId(), c.getName()); });
+        Map<UUID, Long> counts = new HashMap<>();
+        itemRepository.countLiveByCategory(tenantId).forEach(row -> counts.put((UUID) row[0], ((Number) row[1]).longValue()));
         return all.stream()
-                .map(c -> response(c, parents, names, itemRepository.countLiveInCategory(tenantId, c)))
+                .map(c -> response(c, parents, names, counts.getOrDefault(c.getId(), 0L)))
                 .sorted(java.util.Comparator.comparing(CategoryResponse::path, String.CASE_INSENSITIVE_ORDER))
                 .toList();
     }
@@ -394,8 +518,10 @@ public class CatalogueService {
 
     /** Cleans and checks the request. When the caller may not write prices, the existing cost is kept. */
     private CatalogueItem.Details details(TenantId tenantId, CreateItemRequest r, CatalogueItem existing, Caller caller) {
-        boolean exempt = Boolean.TRUE.equals(r.vatExempt());
-        BigDecimal vat = r.vatRate() != null ? r.vatRate() : vatRateProvider.ratePercent();
+        var tax = TaxClassRules.resolve(r.vatRate(), Boolean.TRUE.equals(r.vatExempt()), vatRateProvider.ratePercent(),
+                existing == null ? null : existing.getVatRate());
+        boolean exempt = tax.exempt();
+        BigDecimal vat = tax.rate();
         BigDecimal cost = caller.canWritePrices() ? CatalogueRules.checkMoney("The cost price", r.costPrice())
                 : existing != null ? existing.getCostPrice() : null;
         if (r.unit() == null || r.unit().isBlank()) throw new IllegalArgumentException("Unit is required.");

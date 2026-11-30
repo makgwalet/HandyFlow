@@ -40,7 +40,9 @@ export interface CatalogueItem {
   parentId?: string | null; variantLabel?: string | null; variantCount?: number
 }
 export interface PageOf<T> { content: T[]; totalElements: number; totalPages: number; number: number; size: number }
-export interface HistoryLine { id: string; action: string; detail: string | null; actorId: string | null; at: string }
+export interface HistoryLine { id: string; action: string; detail: string | null; actorId: string | null; at: string; actorName?: string | null }
+/** "by Thandi Dlamini", or nothing when the person is unknown. */
+export const byLine = (l: Pick<HistoryLine, "actorName">) => l.actorName && l.actorName.trim() ? `by ${l.actorName.trim()}` : ""
 
 /** The moves the server allows from each state (mirrors the backend rules). */
 export const STATUS_MOVES: Record<ItemStatus, ItemStatus[]> = {
@@ -72,7 +74,7 @@ export interface ItemForm {
 }
 export const EMPTY_ITEM_FORM: ItemForm = {
   name: "", description: "", sku: "", barcode: "", brand: "", itemType: "PRODUCT", categoryId: "", unit: "Each",
-  defaultPrice: "", costPrice: "", vatRate: "15", vatExempt: false, draft: false, attributes: {},
+  defaultPrice: "", costPrice: "", vatRate: "", vatExempt: false, draft: false, attributes: {},
 }
 export const toItemForm = (i: CatalogueItem): ItemForm => ({
   name: i.name, description: i.description ?? "", sku: i.sku ?? "", barcode: i.barcode ?? "", brand: i.brand ?? "", itemType: i.itemType, categoryId: i.categoryId ?? "",
@@ -105,9 +107,10 @@ export function itemProblems(f: ItemForm, showCost: boolean): Record<string, str
   const bc = f.barcode.trim()
   if (bc) { if (bc.length > 100) e.barcode = "The barcode can be at most 100 characters"; else if (!BARCODE_RE.test(bc)) e.barcode = "The barcode can only use letters, numbers and . _ / - (no spaces)" }
   if (f.brand.trim().length > 100) e.brand = "The brand can be at most 100 characters"
-  if (!f.vatExempt) {
+  // An empty rate means "the company's standard rate", worked out on the server.
+  if (!f.vatExempt && f.vatRate.trim() !== "") {
     const v = Number(f.vatRate)
-    if (f.vatRate.trim() === "" || !Number.isFinite(v) || v < 0 || v > 100) e.vatRate = "VAT must be between 0 and 100"
+    if (!Number.isFinite(v) || v < 0 || v > 100) e.vatRate = "VAT must be between 0 and 100"
   }
   return e
 }
@@ -120,7 +123,7 @@ export function itemBody(f: ItemForm, opts: { canWriteCost: boolean; version?: n
     categoryId: f.categoryId || undefined,
     unit: f.unit.trim(),
     defaultPrice: Number(f.defaultPrice.trim().replace(/\s/g, "")),
-    vatRate: f.vatExempt ? 0 : Number(f.vatRate),
+    vatRate: f.vatExempt ? 0 : f.vatRate.trim() === "" ? undefined : Number(f.vatRate),
     vatExempt: f.vatExempt,
     sku: f.sku.trim().toUpperCase() || undefined,
     barcode: f.barcode.trim() || undefined,
@@ -527,7 +530,7 @@ export const actionText = (a: string) => ({
   PRICE_PROPOSED: "Price change proposed", PRICE_APPROVED: "Price change approved", PRICE_REJECTED: "Price change rejected", PRICE_CANCELLED: "Price change cancelled", SETTING_CHANGED: "Setting changed",
   APPROVAL_REQUESTED: "Submitted for approval", ITEM_APPROVED: "Approved", ITEM_REJECTED: "Rejected", APPROVAL_WITHDRAWN: "Request withdrawn",
   MEDIA_ADDED: "File added", MEDIA_CHANGED: "File changed", MEDIA_REMOVED: "File removed", BUNDLE_CHANGED: "Package parts changed",
-  PUBLISHED: "Published", UNPUBLISHED: "Taken off a channel", CHANNEL_CHANGED: "Channel changed",
+  PUBLISHED: "Published", UNPUBLISHED: "Taken off a channel", CHANNEL_CHANGED: "Channel changed", EXPORTED: "Catalogue exported", RESTORED: "Restored", BARCODE_CHANGED: "Barcode changed", PACKS_CHANGED: "Pack sizes changed",
 }[a] ?? a)
 
 /** Share of the largest value, 0–100, for the plain bar charts. */
@@ -596,6 +599,90 @@ export const bulkSummary = (r: BulkResult) =>
   `${r.dryRun ? "Would change" : "Changed"} ${r.ok}` + (r.unchanged ? `, ${r.unchanged} already as asked` : "") + (r.refused ? `, ${r.refused} refused` : "") + "."
 
 /** Hands text to the browser as a file download. Does nothing where downloads are not possible. */
+/** The query for the customer price list PDF; blank fields are left out. */
+export function priceSheetParams(listId: string, vat: "incl" | "excl", validUntil: string): Record<string, string> {
+  const out: Record<string, string> = { vat }
+  if (listId) out.listId = listId
+  if (/^\d{4}-\d{2}-\d{2}$/.test(validUntil)) out.validUntil = validUntil
+  return out
+}
+
+export interface ItemPack { id: string; name: string; quantity: number | string; price: number | string | null; ownPrice: boolean }
+
+/** The same checks the server makes, so the person sees what is wrong before sending. */
+export function packProblem(name: string, qty: string, price: string): string | null {
+  if (!name.trim()) return "Give the pack a name, for example Box or Case of 12."
+  if (name.trim().length > 40) return "A pack name can be at most 40 characters."
+  const q = Number(qty.replace(",", "."))
+  if (!qty.trim() || !Number.isFinite(q) || q <= 0) return "The quantity in a pack must be more than 0."
+  if (q > 1_000_000) return "The quantity in a pack is too large."
+  if (!/^\d+([.,]\d{1,3})?$/.test(qty.trim())) return "The quantity in a pack can have at most 3 decimals."
+  if (price.trim()) {
+    const p = Number(price.replace(",", "."))
+    if (!Number.isFinite(p) || p < 0) return "The pack price cannot be negative."
+    if (!/^\d+([.,]\d{1,2})?$/.test(price.trim())) return "The pack price can have at most 2 decimals."
+  }
+  return null
+}
+
+export function packBody(name: string, qty: string, price: string) {
+  return { name: name.trim(), quantity: Number(qty.replace(",", ".")), price: price.trim() ? Number(price.replace(",", ".")) : undefined }
+}
+
+export interface ItemBarcode { id: string; barcode: string; note: string | null }
+
+/** The same check the server makes, so the person sees it before sending: 3 to 40 characters, no spaces, and a right check digit on product numbers. */
+export function barcodeProblem(raw: string): string | null {
+  const c = raw.trim()
+  if (c.length < 3) return "A barcode needs at least 3 characters."
+  if (c.length > 40) return "A barcode can be at most 40 characters."
+  if (/\s/.test(c)) return "A barcode can only use letters, digits and common symbols, without spaces."
+  if (/^\d+$/.test(c) && [8, 12, 13, 14].includes(c.length)) {
+    let sum = 0
+    for (let i = c.length - 2, w = 3; i >= 0; i--, w = w === 3 ? 1 : 3) sum += Number(c[i]) * w
+    if ((10 - (sum % 10)) % 10 !== Number(c[c.length - 1])) return `That looks like a ${c.length}-digit product barcode, but its check digit is wrong. Check the number.`
+  }
+  return null
+}
+
+export interface DeletedItem { id: string; name: string; sku: string | null; variant: boolean; deletedAt: string }
+
+export const LABEL_SHEETS: { id: string; label: string; perSheet: number }[] = [
+  { id: "L7160", label: "63.5 x 38.1 mm, 21 per sheet (L7160)", perSheet: 21 },
+  { id: "L7159", label: "63.5 x 33.9 mm, 24 per sheet (L7159)", perSheet: 24 },
+  { id: "L7163", label: "99.1 x 38.1 mm, 14 per sheet (L7163)", perSheet: 14 },
+  { id: "L7651", label: "38.1 x 21.2 mm, 65 per sheet (L7651)", perSheet: 65 },
+  { id: "PLAIN_3X8", label: "70 x 37.1 mm, 24 per sheet, plain paper", perSheet: 24 },
+]
+
+export interface LabelForm { sheet: string; copies: string; startAt: string; showPrice: boolean; vatInclusive: boolean }
+export const EMPTY_LABEL_FORM: LabelForm = { sheet: "L7160", copies: "1", startAt: "1", showPrice: true, vatInclusive: false }
+
+/** What is wrong with the label form, or null. */
+export function labelProblem(f: LabelForm, itemCount: number): string | null {
+  const sheet = LABEL_SHEETS.find(s => s.id === f.sheet)
+  if (!sheet) return "Choose a label sheet."
+  const copies = Number(f.copies), start = Number(f.startAt)
+  if (!Number.isInteger(copies) || copies < 1 || copies > 100) return "Copies must be a whole number from 1 to 100."
+  if (!Number.isInteger(start) || start < 1 || start > sheet.perSheet) return `The first label must be from 1 to ${sheet.perSheet}.`
+  if (copies * itemCount > 1000) return "That is more than 1000 labels. Choose fewer items or copies."
+  return null
+}
+
+export function labelBody(ids: string[], f: LabelForm) {
+  return { items: ids.map(itemId => ({ itemId, copies: Number(f.copies) })), sheet: f.sheet, showPrice: f.showPrice, vatInclusive: f.showPrice && f.vatInclusive, startAt: Number(f.startAt) }
+}
+
+export function savePdf(fileName: string, data: Blob): void {
+  try {
+    const url = URL.createObjectURL(data)
+    const a = document.createElement("a")
+    a.href = url; a.download = fileName
+    document.body.appendChild(a); a.click(); a.remove()
+    URL.revokeObjectURL(url)
+  } catch { /* no download support, e.g. in tests */ }
+}
+
 export function saveText(fileName: string, text: string): void {
   try {
     const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }))
@@ -758,3 +845,17 @@ export const confidenceText = (c: number) => (c >= 85 ? "Very likely" : c >= 70 
 export const enrichmentText = (e: Enrichment) =>
   e.itemsWithSuggestions === 0 ? `Nothing to suggest across ${e.scanned} item${e.scanned === 1 ? "" : "s"}.`
     : `${e.itemsWithSuggestions} item${e.itemsWithSuggestions === 1 ? "" : "s"} with suggestions across ${e.scanned} item${e.scanned === 1 ? "" : "s"}.`
+
+export type TaxClass = "STANDARD" | "ZERO_RATED" | "EXEMPT"
+export const TAX_CLASS_LABEL: Record<TaxClass, string> = { STANDARD: "Standard (company VAT rate)", ZERO_RATED: "Zero-rated (0%)", EXEMPT: "Exempt" }
+/** The tax class a form stands for: exempt, a zero rate, or anything else as standard. */
+export const taxClassOfForm = (f: Pick<ItemForm, "vatRate" | "vatExempt">): TaxClass =>
+  f.vatExempt ? "EXEMPT" : f.vatRate.trim() !== "" && Number(f.vatRate) === 0 ? "ZERO_RATED" : "STANDARD"
+/** Sets the form for a chosen class. Standard clears the rate so the server uses the company's rate. */
+export const withTaxClass = (f: ItemForm, c: TaxClass): ItemForm =>
+  c === "EXEMPT" ? { ...f, vatExempt: true, vatRate: "0" } : c === "ZERO_RATED" ? { ...f, vatExempt: false, vatRate: "0" } : { ...f, vatExempt: false, vatRate: "" }
+/** What a list row shows for VAT. */
+export const taxText = (i: { vatRate: number; vatExempt: boolean }) => i.vatExempt ? "Exempt" : i.vatRate === 0 ? "0% (zero-rated)" : `${i.vatRate}%`
+
+/** The small version of a picture (96px box, so 192 for sharp screens). Other files come back as they are. */
+export const thumbUrl = (url: string) => `${url}${url.includes("?") ? "&" : "?"}thumb=192`

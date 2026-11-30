@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<!--
+  Barcode and shelf labels on A4 sticker sheets. Filled by Thymeleaf from CatalogueLabelService pages.
+  Text goes in with th:text, which escapes it. The only styles written from the model are numbers made by the service.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Labels</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Liberation Sans', sans-serif; color: #000000; }
+  .page { position: relative; width: 210mm; height: 296mm; page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  .label { position: absolute; overflow: hidden; padding: 2mm 2.5mm; }
+  .outline { border: 0.3pt solid #9CA3AF; }
+  .name { font-weight: 700; line-height: 1.15; height: 2.35em; overflow: hidden; }
+  .sku { font-size: 6.5pt; color: #4B5563; }
+  .price { font-weight: 700; line-height: 1.1; }
+  .bars { display: block; width: 100%; margin-top: 0.8mm; }
+  .code { font-size: 6.5pt; text-align: center; letter-spacing: .05em; }
+</style>
+</head>
+<body>
+<div class="page" th:each="pg : ${pages}">
+  <div class="label" th:each="c : ${pg.cells()}" th:classappend="${outline} ? 'outline'" th:style="${c.box()}">
+    <div class="name" th:style="${c.nameStyle()}" th:text="${c.name()}">Item name</div>
+    <div class="sku" th:if="${c.hasSku()}" th:text="${c.sku()}">SKU</div>
+    <div class="price" th:if="${c.hasPrice()}" th:style="${c.priceStyle()}" th:text="${c.priceText()}">R 0.00</div>
+    <img class="bars" th:if="${c.hasBarcode()}" th:src="${c.barcodeUri()}" th:style="${c.barcodeStyle()}" alt=""/>
+    <div class="code" th:if="${c.codeText() != null}" th:text="${c.codeText()}">123</div>
+  </div>
+</div>
+</body>
+</html>

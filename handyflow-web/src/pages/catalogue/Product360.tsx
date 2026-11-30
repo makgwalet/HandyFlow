@@ -9,12 +9,14 @@ import { linkBtn, primaryBtn } from "./catalogue.styles"
 import { DecisionModal } from "./ItemApprovalsPanel"
 import ChannelsTab from "./ChannelsTab"
 import MediaTab from "./MediaTab"
+import BarcodesTab from "./BarcodesTab"
+import PacksTab from "./PacksTab"
 import PackageTab, { UsedInList } from "./PackageTab"
 import { ItemSuggestions } from "./SuggestionsPanel"
 import PricingModal from "./PricingModal"
 import VariantsModal from "./VariantsModal"
 import {
-  APPROVAL_LABEL, actionText, errorMessage, marginText, outstanding, rand, ringTone, typeLabel,
+  APPROVAL_LABEL, actionText, byLine, errorMessage, marginText, outstanding, rand, ringTone, savePdf, typeLabel,
   type HistoryLine, type ItemApproval, type ItemOverview, type ItemPricing, type PageOf, type VariantsView,
 } from "./catalogue.logic"
 
@@ -24,7 +26,7 @@ const td: React.CSSProperties = { padding: "8px 10px", fontSize: 13, color: "var
 const muted: React.CSSProperties = { fontSize: 13, color: "var(--hf-text-muted)" }
 const banner: React.CSSProperties = { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "10px 14px", marginBottom: 14, background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border-subtle)", borderRadius: 10, fontSize: 13 }
 
-type Tab = "overview" | "attributes" | "media" | "package" | "channels" | "variants" | "pricing" | "history"
+type Tab = "overview" | "attributes" | "media" | "barcodes" | "packs" | "package" | "channels" | "variants" | "pricing" | "history"
 
 export function CompletenessRing({ score }: { score: number }) {
   const r = 30, c = 2 * Math.PI * r
@@ -53,8 +55,14 @@ export default function Product360({ itemId, onClose, onChanged }: { itemId: str
   const o = ov.data
   const item = o?.item
   const hasVariants = (item?.variantCount ?? 0) > 0
+  const downloadSheet = async (vat: "incl" | "excl") => {
+    try {
+      const r = await apiClient.get(`/api/v1/catalogue/items/${itemId}/sheet.pdf`, { params: { vat }, responseType: "blob" })
+      savePdf(`${(item?.sku || item?.name || "product").replace(/[^A-Za-z0-9._-]+/g, "-")}.pdf`, r.data as Blob)
+    } catch (e) { setError(errorMessage(e, "Couldn't make the product sheet.")) }
+  }
   const tabs: { id: Tab; label: string }[] = [
-    { id: "overview", label: "Overview" }, { id: "attributes", label: "Attributes" }, { id: "media", label: "Media" },
+    { id: "overview", label: "Overview" }, { id: "attributes", label: "Attributes" }, { id: "media", label: "Media" }, { id: "barcodes", label: "Barcodes" }, { id: "packs", label: "Pack sizes" },
     ...(item?.itemType === "PACKAGE" ? [{ id: "package" as Tab, label: "Package" }] : []),
     ...(!item?.parentId ? [{ id: "variants" as Tab, label: "Variants" }, { id: "channels" as Tab, label: "Channels" }] : []),
     ...(canSeeCost ? [{ id: "pricing" as Tab, label: "Pricing" }] : []),
@@ -89,6 +97,10 @@ export default function Product360({ itemId, onClose, onChanged }: { itemId: str
                 {item.parentId && o.parentName ? `Variant of ${o.parentName} · ${item.variantLabel ?? ""}` : o.categoryPath ?? "No category"}
               </div>
               <div style={{ ...muted, marginTop: 4 }}>Approval: {APPROVAL_LABEL[o.approvalState]}</div>
+              <div style={{ marginTop: 6, display: "flex", gap: 8, alignItems: "center" }}>
+                <button type="button" style={linkBtn} onClick={() => downloadSheet("excl")}>Product sheet (PDF)</button>
+                <button type="button" style={linkBtn} onClick={() => downloadSheet("incl")}>With VAT</button>
+              </div>
             </div>
           </div>
 
@@ -118,6 +130,8 @@ export default function Product360({ itemId, onClose, onChanged }: { itemId: str
           {tab === "overview" && <><OverviewTab o={o} />{item.itemType !== "PACKAGE" && <UsedInList itemId={itemId} />}{!item.parentId && item.status !== "ARCHIVED" && <ItemSuggestions itemId={itemId} canWrite={canWrite} onApplied={changed} />}</>}
           {tab === "attributes" && <AttributesTab o={o} />}
           {tab === "media" && <MediaTab itemId={itemId} canWrite={canWrite} />}
+          {tab === "barcodes" && <BarcodesTab itemId={itemId} canWrite={canWrite} />}
+          {tab === "packs" && <PacksTab itemId={itemId} unit={item.unit} canWrite={canWrite} canPrice={canWriteCost} />}
           {tab === "channels" && <ChannelsTab itemId={itemId} canPublish={canPublish} />}
           {tab === "package" && <PackageTab itemId={itemId} canWrite={canWrite} onChanged={changed} />}
           {tab === "variants" && <VariantsTab itemId={itemId} canWrite={canWrite} hasVariants={hasVariants} onManage={() => setDialog("variants")} />}
@@ -228,7 +242,7 @@ function HistoryTab({ itemId }: { itemId: string }) {
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {h.data.content.map(l => (
             <li key={l.id} style={{ padding: "8px 0", borderTop: "1px solid var(--hf-border-subtle)", fontSize: 13 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><strong>{actionText(l.action)}</strong><span style={{ color: "var(--hf-text-faint)" }}>{new Date(l.at).toLocaleString("en-ZA")}</span></div>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><strong>{actionText(l.action)}{byLine(l) && <span style={{ fontWeight: 400, color: "var(--hf-text-muted)" }}> {byLine(l)}</span>}</strong><span style={{ color: "var(--hf-text-faint)" }}>{new Date(l.at).toLocaleString("en-ZA")}</span></div>
               {l.detail && <div style={muted}>{l.detail}</div>}
             </li>
           ))}

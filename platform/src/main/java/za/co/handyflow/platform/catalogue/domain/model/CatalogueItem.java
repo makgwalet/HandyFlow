@@ -180,6 +180,17 @@ public class CatalogueItem {
         this.updatedAt = this.deletedAt;
     }
 
+    /** Brings a deleted item back as a draft, so it must be checked and activated again. */
+    public void restore() {
+        this.deletedAt = null;
+        this.deletedBy = null;
+        this.status = CatalogueItemStatus.DRAFT;
+        this.statusReason = "Restored";
+        this.statusChangedAt = Instant.now();
+        this.active = false;
+        this.updatedAt = this.statusChangedAt;
+    }
+
     public boolean isDeleted() { return deletedAt != null; }
 
     public CatalogueRules.Snapshot snapshot() {

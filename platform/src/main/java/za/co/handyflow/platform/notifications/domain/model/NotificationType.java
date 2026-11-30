@@ -515,6 +515,14 @@ public enum NotificationType {
     AUDIT_ACTION_OVERDUE(WARNING, Set.of(IN_APP, EMAIL)),
     AUDIT_ACTION_ESCALATED(CRITICAL, Set.of(IN_APP, EMAIL)),
 
+    // ── Catalogue approvals ──────────────────────────────────────────────────────
+    CATALOGUE_PRICE_PENDING(INFO, Set.of(IN_APP, EMAIL)),
+    CATALOGUE_PRICE_DECIDED(INFO, Set.of(IN_APP, EMAIL)),
+    CATALOGUE_ITEM_PENDING(INFO, Set.of(IN_APP, EMAIL)),
+    CATALOGUE_ITEM_DECIDED(INFO, Set.of(IN_APP, EMAIL)),
+    CATALOGUE_PRICES_APPLIED(INFO, Set.of(IN_APP, EMAIL)),
+    CATALOGUE_IMPORT_DONE(INFO, Set.of(IN_APP, EMAIL)),
+
     // ── Projects (patch 0571). Email is decided per person by the Projects module (see projects PmEvent). ──
     PM_TASK_ASSIGNED(INFO, Set.of(IN_APP, EMAIL)),
     PM_TASK_REVIEW_REQUESTED(INFO, Set.of(IN_APP, EMAIL)),

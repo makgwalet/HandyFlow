@@ -267,6 +267,16 @@ public class ModuleTierService {
         return ids.isEmpty() ? null : ids.get(0);
     }
 
+    /** The tier code the tenant is on today for the module, or null when none is assigned (a cancelled one still counts until its end date). */
+    public String currentTierCode(UUID tenantId, String moduleKey) {
+        List<String> r = jdbc.query("""
+            SELECT tier_code FROM tenant_module_subscriptions
+            WHERE tenant_id = ? AND module_key = ? AND effective_from <= CURRENT_DATE
+              AND (effective_to IS NULL OR effective_to > CURRENT_DATE)
+            ORDER BY effective_from DESC LIMIT 1""", (rs, i) -> rs.getString(1), tenantId, moduleKey);
+        return r.isEmpty() ? null : r.get(0);
+    }
+
     private Map<String, Object> openRow(UUID tenantId, String moduleKey) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
             SELECT id, tier_code, billing_period, effective_from, price_snapshot FROM tenant_module_subscriptions

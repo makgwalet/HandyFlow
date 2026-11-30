@@ -102,6 +102,16 @@ describe("Product360", () => {
     if (url.endsWith("/pricing")) return ok({ itemId: "i1", itemName: "Cement 50kg", unit: "each", minPrice: null, costPrice: 40, vatRate: 15, vatExempt: false, approvalRequired: false, lists: [{ priceListId: "p1", code: "RETAIL", name: "Retail", defaultList: true, price: 100, priceInclVat: 115, marginPercent: 60, open: [] }] })
     return ok([])
   })
+  it("asks for the product sheet PDF with or without VAT", async () => {
+    serve()
+    const base = get.getMockImplementation() as (url: string) => unknown // the helper above answers by url only
+    get.mockImplementation((url: string) => url.endsWith("/sheet.pdf") ? Promise.resolve({ data: new Blob(["%PDF"]) }) : base(url))
+    wrap(<Product360 itemId="i1" onClose={() => {}} onChanged={() => {}} />)
+    fireEvent.click(await screen.findByText("With VAT"))
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/catalogue/items/i1/sheet.pdf", { params: { vat: "incl" }, responseType: "blob" }))
+    fireEvent.click(screen.getByText("Product sheet (PDF)"))
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/catalogue/items/i1/sheet.pdf", { params: { vat: "excl" }, responseType: "blob" }))
+  })
   it("shows the score, the header and what is outstanding", async () => {
     serve(); wrap(<Product360 itemId="i1" onClose={() => {}} onChanged={() => {}} />)
     expect(await screen.findByRole("img", { name: "Completeness 60 percent" })).toBeTruthy()

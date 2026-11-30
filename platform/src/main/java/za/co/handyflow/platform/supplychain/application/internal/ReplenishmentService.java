@@ -80,6 +80,7 @@ public class ReplenishmentService {
                   JOIN sc_stock_locations loc ON loc.id = i.location_id AND NOT loc.is_quarantine
                   LEFT JOIN catalogue_items ci ON ci.id = i.catalogue_item_id
                  WHERE i.tenant_id = ?
+                   AND (ci.id IS NULL OR (ci.deleted_at IS NULL AND ci.status NOT IN ('DISCONTINUED', 'ARCHIVED')))
                  GROUP BY i.tenant_id, i.catalogue_item_id, ci.name
                  ORDER BY ci.name""", rs -> {
             UUID item = (UUID) rs.getObject("catalogue_item_id");

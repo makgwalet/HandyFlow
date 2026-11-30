@@ -6,7 +6,7 @@ import { usePermissions } from "../../hooks/usePermission"
 import { ErrorBanner, Field } from "./CatalogueKit"
 import { inp, linkBtn, primaryBtn, sel, td, th } from "./catalogue.styles"
 import {
-  IMPORT_MODES, MAX_IMPORT_CHARS, ROW_ACTION_LABEL, errorMessage, importCount, importSummaryText, resultText, saveText,
+  IMPORT_MODES, MAX_IMPORT_CHARS, ROW_ACTION_LABEL, errorMessage, importCount, importSummaryText, priceSheetParams, resultText, saveText, savePdf,
   type ImportJob, type ImportMode, type ImportPreview, type ImportResult,
 } from "./catalogue.logic"
 
@@ -45,6 +45,16 @@ export default function ImportPanel() {
     try { saveText(name, String((await apiClient.get(url, { responseType: "text" })).data)) }
     catch (e) { setError(errorMessage(e, "Couldn't download the file.")) }
   }
+  const lists = useQuery<{ id: string; name: string }[]>({ queryKey: ["catalogue", "price-lists"], enabled: canExport, queryFn: async () => inner<{ id: string; name: string }[]>(await apiClient.get("/api/v1/catalogue/price-lists")) ?? [] })
+  const [sheetList, setSheetList] = useState("")
+  const [sheetVat, setSheetVat] = useState<"incl" | "excl">("excl")
+  const [sheetUntil, setSheetUntil] = useState("")
+  const downloadSheet = async () => {
+    try {
+      const r = await apiClient.get("/api/v1/catalogue/price-list.pdf", { params: priceSheetParams(sheetList, sheetVat, sheetUntil), responseType: "blob" })
+      savePdf("price-list.pdf", r.data as Blob)
+    } catch (e) { setError(errorMessage(e, "Couldn't create the price list.")) }
+  }
   const pick = async (f: File | undefined) => {
     setPreview(null); setResult(null); setError("")
     if (!f) { setFile(null); return }
@@ -64,6 +74,29 @@ export default function ImportPanel() {
           {canExport && <button type="button" style={linkBtn} onClick={() => download("/api/v1/catalogue/export", "catalogue.csv")}>Export catalogue</button>}
         </div>
       </section>
+
+      {canExport && (
+        <section style={card} aria-label="Price list PDF">
+          <h4 style={{ margin: "0 0 8px", fontSize: 14, color: "var(--hf-text)" }}>Customer price list (PDF)</h4>
+          <p style={{ ...muted, margin: "0 0 12px" }}>Active items with prices, grouped by category, with your logo. Cost is never shown. "Including VAT" applies if your company is VAT registered.</p>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <Field label="Price list" id="sheet-list">
+              <select id="sheet-list" style={sel} value={sheetList} onChange={e => setSheetList(e.target.value)}>
+                <option value="">Standard (retail)</option>
+                {(lists.data ?? []).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Prices" id="sheet-vat">
+              <select id="sheet-vat" style={sel} value={sheetVat} onChange={e => setSheetVat(e.target.value as "incl" | "excl")}>
+                <option value="excl">Excluding VAT</option>
+                <option value="incl">Including VAT</option>
+              </select>
+            </Field>
+            <Field label="Valid until (optional)" id="sheet-until"><input id="sheet-until" type="date" style={inp} value={sheetUntil} onChange={e => setSheetUntil(e.target.value)} /></Field>
+            <button type="button" style={primaryBtn} onClick={downloadSheet}>Download price list</button>
+          </div>
+        </section>
+      )}
 
       {canImport && (
         <section style={card} aria-label="Import">

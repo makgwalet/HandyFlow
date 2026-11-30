@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.catalogue.application.internal;
 
+import za.co.handyflow.platform.catalogue.domain.model.EntitlementRules.Feature;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -9,7 +10,6 @@ import za.co.handyflow.platform.catalogue.domain.model.BundleRules.Component;
 import za.co.handyflow.platform.catalogue.domain.repository.CatalogueAuditEventRepository;
 import za.co.handyflow.platform.catalogue.domain.repository.CatalogueBundleComponentRepository;
 import za.co.handyflow.platform.catalogue.domain.repository.CatalogueItemRepository;
-import za.co.handyflow.platform.catalogue.dto.BundleLineRequest;
 import za.co.handyflow.platform.catalogue.dto.BundleRequest;
 import za.co.handyflow.platform.catalogue.dto.BundleResponse;
 import za.co.handyflow.platform.catalogue.dto.UsedInResponse;
@@ -31,6 +31,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CatalogueBundleService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CatalogueEntitlements entitlements;
+
     private final CatalogueBundleComponentRepository componentRepository;
     private final CatalogueItemRepository itemRepository;
     private final CatalogueAuditEventRepository auditRepository;
@@ -43,6 +46,7 @@ public class CatalogueBundleService {
     /** Replaces the package's parts with exactly the list given. Nothing is saved if any line is refused. */
     @Transactional
     public BundleResponse replace(TenantId tenantId, UUID bundleId, BundleRequest r, Caller caller) {
+        if (entitlements != null) entitlements.requireFeature(tenantId, Feature.BUNDLES);
         var bundle = bundle(tenantId, bundleId);
         if (r == null || r.components() == null) throw new IllegalArgumentException("Add at least one component.");
         List<BundleRules.Line> asked = r.components().stream()

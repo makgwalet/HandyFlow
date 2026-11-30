@@ -75,7 +75,7 @@ describe("catalogue logic", () => {
   })
   it("builds the request body", () => {
     const f = { ...good, name: " Cement ", sku: " cem-1 ", barcode: " 600 ".trim(), costPrice: "6.5", description: " ", draft: true }
-    expect(itemBody(f, { canWriteCost: true, version: 3, creating: true })).toMatchObject({ name: "Cement", sku: "CEM-1", barcode: "600", costPrice: 6.5, defaultPrice: 10, vatRate: 15, vatExempt: false, status: "DRAFT", version: 3, description: undefined })
+    expect(itemBody(f, { canWriteCost: true, version: 3, creating: true })).toMatchObject({ name: "Cement", sku: "CEM-1", barcode: "600", costPrice: 6.5, defaultPrice: 10, vatRate: undefined, vatExempt: false, status: "DRAFT", version: 3, description: undefined })
     expect(itemBody(f, { canWriteCost: false, creating: false }).costPrice).toBeUndefined()
     expect(itemBody(f, { canWriteCost: false, creating: false }).status).toBeUndefined()
     expect(itemBody({ ...f, vatExempt: true }, { canWriteCost: true }).vatRate).toBe(0)
@@ -209,7 +209,7 @@ describe("catalogue structure logic", () => {
     const names = (perms: string[]) => visibleGroups(CATALOGUE_SECTIONS, perms).flatMap(g => g.sections.map(s => s.id))
     expect(names([])).toEqual(["dashboard", "items", "categories"])
     expect(names(["SETTINGS_MANAGE"])).toEqual(["dashboard", "items", "categories", "approvals", "channels", "quality", "suggestions", "reports", "import"])
-    expect(names(["CATALOGUE_ADMIN"])).toEqual(["dashboard", "items", "categories", "approvals", "pricelists", "channels", "quality", "suggestions", "reports", "units", "attributes"])
+    expect(names(["CATALOGUE_ADMIN"])).toEqual(["dashboard", "items", "categories", "pricelists", "channels", "quality", "reports", "units", "attributes"])
   })
 })
 
@@ -301,7 +301,8 @@ describe("items panel", () => {
     fireEvent.click(dlg.getByRole("button", { name: "Create item" }))
     await waitFor(() => expect(post).toHaveBeenCalled())
     expect(post.mock.calls[0][0]).toBe("/api/v1/catalogue/items")
-    expect(post.mock.calls[0][1]).toMatchObject({ name: "Paint 5L", sku: "PNT-5L", defaultPrice: 249.9, costPrice: 150, status: "DRAFT", vatRate: 15, itemType: "PRODUCT" })
+    expect(post.mock.calls[0][1]).toMatchObject({ name: "Paint 5L", sku: "PNT-5L", defaultPrice: 249.9, costPrice: 150, status: "DRAFT", itemType: "PRODUCT" })
+    expect((post.mock.calls[0][1] as { vatRate?: number }).vatRate).toBeUndefined()
   })
   it("blocks an invalid form and shows each message", async () => {
     serve({ page: pageOf([]) })

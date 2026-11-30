@@ -10,10 +10,12 @@ import PricingModal from "./PricingModal"
 import VariantsModal from "./VariantsModal"
 import Product360 from "./Product360"
 import BulkModal from "./BulkModal"
+import LabelsModal from "./LabelsModal"
+import DeletedItemsModal from "./DeletedItemsModal"
 import {
   EMPTY_FILTERS, EMPTY_ITEM_FORM, applicableAttributes, attributeProblems, indented, matchUnit, ITEM_STATUSES, ITEM_TYPES, STATUS_LABEL, allowedMoves, duplicateField, errorMessage, fieldErrors, hasFilters, itemBody, itemProblems,
-  actionText, listParams, marginText, moveLabel, moveNeedsReason, rand, rangeText, statusProblem, toItemForm, typeLabel,
-  type AttributeDef, type CatalogueItem, type Category, type Unit, type Filters, type HistoryLine, type ItemForm, type ItemStatus, type PageOf,
+  actionText, byLine, listParams, marginText, moveLabel, moveNeedsReason, rand, rangeText, statusProblem, toItemForm, typeLabel, TAX_CLASS_LABEL, taxClassOfForm, taxText, withTaxClass,
+  type AttributeDef, type CatalogueItem, type Category, type TaxClass, type Unit, type Filters, type HistoryLine, type ItemForm, type ItemStatus, type PageOf,
 } from "./catalogue.logic"
 
 const inner = <T,>(r: { data: unknown }): T => { const d = r.data as { data?: T } | null; return (d && typeof d === "object" && "data" in d ? d.data : r.data) as T }
@@ -38,6 +40,9 @@ export default function ItemsPanel() {
   const [openId, setOpenId] = useState<string | null>(() => { try { return new URLSearchParams(window.location.search).get("item") } catch { return null } })
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [bulk, setBulk] = useState(false)
+  const [labels, setLabels] = useState(false)
+  const [deleted, setDeleted] = useState(false)
+  const canExport = usePermissions(["SETTINGS_MANAGE", "CATALOGUE_EXPORT"])
   const [deleting, setDeleting] = useState<CatalogueItem | null>(null)
   const [deleteError, setDeleteError] = useState("")
 
@@ -90,7 +95,8 @@ export default function ItemsPanel() {
           {ITEM_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
         </select>
         {hasFilters(filters) && <button type="button" style={ghost} onClick={() => { setQInput(""); setFilters(EMPTY_FILTERS) }}>Clear filters</button>}
-        {canWrite && <button type="button" style={{ ...primary, marginLeft: "auto" }} onClick={() => setEditing("new")}><Plus size={15} /> Add item</button>}
+        {canArchive && <button type="button" style={{ ...ghost, marginLeft: "auto" }} onClick={() => setDeleted(true)}>Deleted items</button>}
+        {canWrite && <button type="button" style={{ ...primary, marginLeft: canArchive ? 0 : "auto" }} onClick={() => setEditing("new")}><Plus size={15} /> Add item</button>}
       </div>
 
       {list.isLoading && <p role="status">Loading…</p>}
@@ -109,6 +115,7 @@ export default function ItemsPanel() {
         <div role="region" aria-label="Selected items" style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 14px", marginBottom: 10, background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border-subtle)", borderRadius: 10, fontSize: 13 }}>
           <strong>{picked.size} selected</strong>
           <button type="button" style={ghost} onClick={() => setBulk(true)}>Change selected…</button>
+          {canExport && <button type="button" style={ghost} onClick={() => setLabels(true)}>Print labels…</button>}
           <button type="button" style={ghost} onClick={() => setPicked(new Set())}>Clear selection</button>
         </div>
       )}
@@ -141,7 +148,7 @@ export default function ItemsPanel() {
                     <td style={{ padding: "12px 14px", fontSize: 13, color: "var(--hf-text-muted)" }}>{i.unit}</td>
                     <td style={{ padding: "12px 14px", fontSize: 14, fontWeight: 700, color: "var(--hf-text)", whiteSpace: "nowrap" }}>{rand(i.defaultPrice)}</td>
                     {canSeeCost && <td style={{ padding: "12px 14px", fontSize: 13, color: i.marginPercent != null && i.marginPercent < 0 ? "var(--hf-danger-text)" : "var(--hf-text-muted)" }} title={i.costPrice != null ? `Cost ${rand(i.costPrice)}` : "No cost recorded"}>{marginText(i.marginPercent)}</td>}
-                    <td style={{ padding: "12px 14px", fontSize: 13, color: "var(--hf-text-muted)" }}>{i.vatExempt ? "Exempt" : `${i.vatRate}%`}</td>
+                    <td style={{ padding: "12px 14px", fontSize: 13, color: "var(--hf-text-muted)" }}>{taxText(i)}</td>
                     <td style={{ padding: "12px 14px" }}><StatusBadge status={i.status} /></td>
                     <td style={{ padding: "12px 14px" }}>
                       <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
@@ -175,6 +182,8 @@ export default function ItemsPanel() {
       {statusFor && <StatusDialog item={statusFor} canArchive={canArchive} onClose={() => setStatusFor(null)} onDone={() => { refresh(); setStatusFor(null) }} onStale={refresh} />}
       {variantsFor && <VariantsModal item={variantsFor} canWrite={canWrite} canSeeCost={canSeeCost} canWriteCost={canWriteCost} onClose={() => setVariantsFor(null)} onChanged={refresh} />}
       {pricingFor && <PricingModal item={pricingFor} canWrite={canWriteCost} onClose={() => setPricingFor(null)} onChanged={refresh} />}
+      {deleted && <DeletedItemsModal onClose={() => setDeleted(false)} onRestored={refresh} />}
+      {labels && <LabelsModal ids={[...picked]} onClose={() => setLabels(false)} />}
       {bulk && <BulkModal ids={[...picked]} categories={categories.data ?? []} canArchive={canArchive} canPrice={canWriteCost} onClose={() => setBulk(false)} onDone={() => { setPicked(new Set()); refresh() }} />}
       {openId && <Product360 itemId={openId} onClose={() => setOpenId(null)} onChanged={refresh} />}
       {historyFor && <HistoryModal item={historyFor} onClose={() => setHistoryFor(null)} />}
@@ -198,7 +207,10 @@ function ItemFormModal({ item, categories, canSeeCost, canWriteCost, onClose, on
   const full = useQuery<CatalogueItem>({ queryKey: ["catalogue", "item", item?.id], enabled: !!item, queryFn: async () => inner<CatalogueItem>(await apiClient.get(`/api/v1/catalogue/items/${item!.id}`)) })
   const settings = useQuery<{ priceApprovalRequired: boolean }>({ queryKey: ["catalogue", "settings"], queryFn: async () => inner<{ priceApprovalRequired: boolean }>(await apiClient.get("/api/v1/catalogue/settings")) })
   // When price changes need approval, an existing item's price changes through Pricing, not through this form.
-  const priceLocked = !!item && settings.data?.priceApprovalRequired === true
+  // A new item from someone who may not change prices is saved at 0.00 as a draft; a price manager sets the price.
+  const approvalOn = settings.data?.priceApprovalRequired === true
+  const priceLocked = approvalOn && (!!item || !canWriteCost)
+  useEffect(() => { if (priceLocked && !item) setForm(f => (f.defaultPrice === "0.00" ? f : { ...f, defaultPrice: "0.00", draft: true })) }, [priceLocked, item])
   const loadedAttrs = useRef(false)
   useEffect(() => {
     const a = full.data?.attributes
@@ -271,8 +283,8 @@ function ItemFormModal({ item, categories, canSeeCost, canWriteCost, onClose, on
         </Field>
         <Field label="Default price (R)" required error={errors.defaultPrice} id="cat-price">
           <input id="cat-price" style={s("defaultPrice")} value={form.defaultPrice} onChange={e => set("defaultPrice", e.target.value)} placeholder="0.00" inputMode="decimal"
-            readOnly={priceLocked} title={priceLocked ? "Price changes need approval. Use Pricing on the item." : undefined} />
-          {priceLocked && <span style={{ display: "block", fontSize: 12, color: "var(--hf-text-muted)", marginTop: 4 }}>Price changes need approval. Use Pricing on the item.</span>}
+            readOnly={priceLocked} title={priceLocked ? lockedPriceNote(!!item) : undefined} />
+          {priceLocked && <span style={{ display: "block", fontSize: 12, color: "var(--hf-text-muted)", marginTop: 4 }}>{lockedPriceNote(!!item)}</span>}
         </Field>
         {canSeeCost && (
           <Field label="Cost price (R)" error={errors.costPrice} id="cat-cost">
@@ -281,15 +293,11 @@ function ItemFormModal({ item, categories, canSeeCost, canWriteCost, onClose, on
         )}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, alignItems: "end" }}>
-        <Field label="VAT rate (%)" error={errors.vatRate} id="cat-vat">
-          <select id="cat-vat" style={sel} value={form.vatExempt ? "0" : form.vatRate} disabled={form.vatExempt} onChange={e => set("vatRate", e.target.value)}>
-            <option value="15">15% (Standard)</option>
-            <option value="0">0% (Zero-rated)</option>
+        <Field label="Tax class" error={errors.vatRate} id="cat-vat">
+          <select id="cat-vat" style={sel} value={taxClassOfForm(form)} onChange={e => setForm(f => withTaxClass(f, e.target.value as TaxClass))}>
+            {(Object.keys(TAX_CLASS_LABEL) as TaxClass[]).map(k => <option key={k} value={k}>{TAX_CLASS_LABEL[k]}</option>)}
           </select>
         </Field>
-        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, marginBottom: 16 }}>
-          <input type="checkbox" checked={form.vatExempt} onChange={e => set("vatExempt", e.target.checked)} /> VAT exempt
-        </label>
       </div>
       <Field label="Description (optional)" id="cat-desc">
         <input id="cat-desc" style={inp} value={form.description} onChange={e => set("description", e.target.value)} placeholder="Brief description" />
@@ -387,7 +395,7 @@ function HistoryModal({ item, onClose }: { item: CatalogueItem; onClose: () => v
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {h.data.content.map(l => (
             <li key={l.id} style={{ padding: "8px 0", borderTop: "1px solid var(--hf-border-subtle)", fontSize: 13 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><strong>{actionText(l.action)}</strong><span style={{ color: "var(--hf-text-faint)" }}>{new Date(l.at).toLocaleString("en-ZA")}</span></div>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><strong>{actionText(l.action)}{byLine(l) && <span style={{ fontWeight: 400, color: "var(--hf-text-muted)" }}> {byLine(l)}</span>}</strong><span style={{ color: "var(--hf-text-faint)" }}>{new Date(l.at).toLocaleString("en-ZA")}</span></div>
               {l.detail && <div style={{ color: "var(--hf-text-muted)" }}>{l.detail}</div>}
             </li>
           ))}
@@ -396,3 +404,6 @@ function HistoryModal({ item, onClose }: { item: CatalogueItem; onClose: () => v
     </Modal>
   )
 }
+
+export const lockedPriceNote = (existing: boolean) =>
+  existing ? "Price changes need approval. Use Pricing on the item." : "Prices need approval. Save the item at 0.00; someone who may change prices will set it."
