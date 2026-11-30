@@ -73,6 +73,22 @@ class TenantNumberingEngine implements TenantNumberingFacade {
     private final TenantDocumentCodeResolver documentCodeResolver;
 
     @Override
+    public String next(TenantId tenantId, String documentType, String defaultTypeCode, String seriesCode) {
+        if (seriesCode == null || seriesCode.isBlank()) return next(tenantId, documentType, defaultTypeCode);
+        long seq = sequenceService.nextValue(tenantId, documentType + "@" + seriesCode);
+        String tenantCode = documentCodeResolver.resolveDocumentCode(tenantId);
+        var config = configRepository.findByTenantIdAndDocumentType(tenantId.getValue(), documentType).orElse(null);
+        String typeCode = (config != null && config.getTypeCode() != null)
+                ? config.getTypeCode()
+                : DEFAULT_TYPE_CODES.getOrDefault(documentType, defaultTypeCode);
+        int padding = (config != null) ? config.getPadding() : 5;
+        boolean includeYear = (config != null) && config.isIncludeYear();
+        String prefix = tenantCode + "-" + seriesCode + "-" + typeCode;
+        String seqPart = String.format("%0" + padding + "d", seq);
+        return includeYear ? prefix + "-" + Year.now().getValue() + "-" + seqPart : prefix + "-" + seqPart;
+    }
+
+    @Override
     public String next(TenantId tenantId, String documentType, String defaultTypeCode) {
         long seq = sequenceService.nextValue(tenantId, documentType);
 

@@ -54,6 +54,7 @@ class InvoicingSchedulerDelayTest {
     @Mock StaffNotifier notifier;
     @Mock QuoteService quoteService;
     @Mock EmailService email;
+    @Mock CustomerMailer mailer;
     @Mock CrmFacade crm;
     @Mock InvoicePdfService pdf;
     @Mock TenantFacade tenants;
@@ -69,7 +70,7 @@ class InvoicingSchedulerDelayTest {
     @BeforeEach
     void setUp() {
         scheduler = new InvoicingScheduler(quotes, events, schedules, invoices, numbers, terms, notifier, quoteService, email, crm, pdf, tenants,
-                cap, queue, new TransactionTemplate(txManager));
+                cap, queue, new TransactionTemplate(txManager), mailer);
         ReflectionTestUtils.setField(scheduler, "maxDelayDays", 7);
         scheduledFor = Instant.now().minus(1, ChronoUnit.HOURS);
         schedule = RecurringSchedule.create(tenant, null, "Monthly site security", null, RecurringFrequency.MONTHLY, null, null, scheduledFor, null,
@@ -78,7 +79,7 @@ class InvoicingSchedulerDelayTest {
         when(schedules.findById(schedule.getId())).thenReturn(Optional.of(schedule));
         when(queue.queuedIds()).thenReturn(List.of());
         when(numbers.next(tenant)).thenReturn("INV-0099");
-        when(terms.resolveDueDate(any(), any(LocalDate.class))).thenReturn(LocalDate.now().plusDays(30));
+        when(terms.resolveDueDate(any(), any(), any(LocalDate.class))).thenReturn(LocalDate.now().plusDays(30));
         when(queue.needingEscalation(any(LocalDate.class), anyInt())).thenReturn(List.of());
     }
 

@@ -21,5 +21,13 @@ public record PublicQuoteView(
         String currency,
         Instant expiresAt,
         List<LineItemResponse> lineItems,
-        boolean actionable   // false once expired/already actioned — frontend disables the buttons
+        boolean actionable,  // false once expired/already actioned — frontend disables the buttons
+        String clientName,
+        String notes,
+        String contactEmail,
+        String contactPhone,
+        String acceptedByName,
+        Instant acceptedAt,
+        Instant rejectedAt,
+        String rejectionReason
 ) {}

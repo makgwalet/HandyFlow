@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.invoicing.application.internal;
 
+import org.springframework.http.HttpStatus;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -15,7 +17,6 @@ import za.co.handyflow.platform.invoicing.dto.LogHoursRequest;
 import za.co.handyflow.platform.invoicing.dto.RecordPaymentRequest;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
 import za.co.handyflow.platform.shared.EmailService;
-import za.co.handyflow.platform.shared.EmailTemplates;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 import org.springframework.context.ApplicationEventPublisher;
@@ -50,6 +51,7 @@ public class InvoiceService {
     // direct AccountingFacade call.
     private final ApplicationEventPublisher eventPublisher;
     private final ReceiptService receiptService;
+    private final CustomerMailer mailer;
 
     @Transactional
     public InvoiceResponse recordPayment(TenantId tenantId, UUID id,
@@ -75,7 +77,7 @@ public class InvoiceService {
         // one — recording payment implies it was already sent.
         if (invoice.getIssuedAt() == null) {
             usageCap.requireCapacity(tenantId);
-            LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, today(tenantId));
+            LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, invoice.getCustomerId(), today(tenantId));
             invoice.markIssued(dueDate);
             invoiceRepo.save(invoice);
             // Finance patch F8: issuing here used to skip the ledger; the invoice's revenue now posts like any issue.
@@ -89,10 +91,7 @@ public class InvoiceService {
         log.info("Payment recorded invoice={} amount={} status={}",
                 invoice.getInvoiceNumber(), req.amountPaid(), invoice.getStatus());
 
-        // NEW: payment receipt to client. No PDF yet — see EmailTemplates.paymentReceipt
-        // Javadoc, a receipt PDF generator doesn't exist (flagged separately).
-        // NEW: was a plain HTML email with no attachment. Now generates and
-        // attaches a proper receipt PDF, same pattern as invoice/quote PDFs.
+        // Payment receipt to the client, with the receipt PDF attached, in the company's own branded email (InvoiceEmails).
         try {
             String clientEmail = resolveClientEmail(invoice, tenantId);
             if (clientEmail != null && !clientEmail.isBlank()) {
@@ -105,15 +104,16 @@ public class InvoiceService {
                         invoice.getId(), tenantId, req.amountPaid(), paidAt,
                         req.paymentMethod(), req.reference());
 
-                emailService.sendWithAttachment(
-                        clientEmail,
-                        "Payment received — Invoice " + invoice.getInvoiceNumber(),
-                        EmailTemplates.paymentReceipt(
-                                clientName, invoice.getInvoiceNumber(), amountPaidStr, totalPaidStr, totalStr,
-                                req.paymentMethod(), req.reference()),
-                        "Receipt-" + invoice.getInvoiceNumber() + ".pdf",
-                        receiptBytes
-                );
+                String company = mailer.companyName(tenantId).orElse(null);
+                if (company != null) {
+                    java.math.BigDecimal owing = invoice.getBalanceDue() == null ? java.math.BigDecimal.ZERO : invoice.getBalanceDue();
+                    mailer.send(tenantId, EmailOutboxService.DocRef.invoice(invoice.getId(), "RECEIPT"), clientEmail,
+                            "Payment received for invoice " + invoice.getInvoiceNumber(),
+                            InvoiceEmails.paymentReceipt(company, clientName, invoice.getInvoiceNumber(), amountPaidStr, totalPaidStr, totalStr,
+                                    "R " + String.format(java.util.Locale.US, "%,.2f", owing), owing.signum() <= 0,
+                                    req.paymentMethod(), req.reference()),
+                            java.util.List.of(new EmailService.Attachment("Receipt-" + invoice.getInvoiceNumber() + ".pdf", receiptBytes, "application/pdf")));
+                }
             }
         } catch (Exception e) {
             log.warn("Payment receipt email not sent for invoice={}: {}", id, e.getMessage());
@@ -141,13 +141,21 @@ public class InvoiceService {
         return queryService.getInvoice(tenantId, id);
     }
 
+    /** The invoice as it stands, for answers that do not change it. */
+    @Transactional(readOnly = true)
+    public InvoiceResponse issueInvoiceView(TenantId tenantId, UUID id) { return queryService.getInvoice(tenantId, id); }
+
     @Transactional
     public InvoiceResponse issueInvoice(TenantId tenantId, UUID id) {
         Invoice invoice = invoiceRepo.findActiveByIdWithLineItems(tenantId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice", id.toString()));
         if (invoice.getIssuedAt() == null) usageCap.requireCapacity(tenantId);
+        if (invoice.getStatus() == za.co.handyflow.platform.invoicing.domain.model.InvoiceStatus.DRAFT && taxCheck != null) {
+            String why = taxCheck.issueProblem(tenantId, id);
+            if (why != null) throw new HandyFlowException(why, HttpStatus.UNPROCESSABLE_ENTITY, "TAX_DOCUMENT_INCOMPLETE");
+        }
         // FIXED: now sets a real due date instead of no-arg markIssued().
-        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, today(tenantId));
+        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, invoice.getCustomerId(), today(tenantId));
         invoice.markIssued(dueDate);
         invoiceRepo.save(invoice);
         log.info("Issued invoice={} dueDate={}", invoice.getInvoiceNumber(), dueDate);
@@ -163,6 +171,10 @@ public class InvoiceService {
 
         return queryService.getInvoice(tenantId, id);
     }
+
+    /** The tax-invoice check that stops an incomplete tax invoice being issued (field-injected so the constructor stays as it was). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TaxDocumentCheckService taxCheck;
 
     /** The company's calendar; field-injected so the constructor stays as it was (absent only in a hand-built service). */
     @org.springframework.beans.factory.annotation.Autowired(required = false)

@@ -2,6 +2,8 @@
 //
 // One editor for writing a quote or an invoice, new or a draft being changed. The header and every line are saved together
 // in one request, and the VAT on each line follows the company's VAT setting (see document.logic.ts).
+import { readBranches, usable, type Branch } from './branches.logic'
+import { moneyIn, randOf, rateOfText, readCurrencies, readView, suggestedRate, type CurrencyList } from './currency.logic'
 import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -12,6 +14,7 @@ import {
 import { apiClient } from '../../api/client'
 import { apiMessage } from './queries'
 import { moreText, pickerPath, withSelected } from './customerPicker.logic'
+import { priceFor, readAssignment, readPrices } from './customerPrices.logic'
 import {
   DEFAULT_TREATMENT, blankLine, documentTotals, emptyForm, formErrors, formFromDocument, lineTotalOf, newLineKey, toPayload, vatForCatalogue,
   type DocumentForm, type DocumentKind, type EditorLine, type LineVat, type SavedDocument, type VatTreatment,
@@ -70,10 +73,19 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
   const listPath = kind === 'quote' ? '/quotes' : '/invoices'
   const editing = !!editId
   const vat = useVatTreatment()
+  const { data: branchList } = useQuery<Branch[]>({
+    queryKey: ['branches'], enabled: !editId, staleTime: 60_000, retry: false,
+    queryFn: async () => { const r = await apiClient.get('/api/v1/invoicing/branches'); return readBranches(r?.data?.data ?? r?.data) },
+  })
+  const branchChoices = usable(branchList ?? [])
+  const { data: currencyList } = useQuery<CurrencyList>({
+    queryKey: ['currencies'], staleTime: 60_000, retry: false,
+    queryFn: async () => { const r = await apiClient.get('/api/v1/invoicing/currencies'); return readCurrencies(r?.data?.data ?? r?.data) },
+  })
 
   const [form, setForm] = useState<DocumentForm>(initial)
   const patch = (p: Partial<DocumentForm>) => setForm(f => ({ ...f, ...p }))
-  const { clientType, customerId, walkinName, walkinEmail, walkinPhone, title, notes } = form
+  const { clientType, customerId, walkinName, walkinEmail, walkinPhone, walkinAddress, title, notes, customerReference } = form
   const lineItems = form.lines
   const setClientType = (v: 'existing' | 'walkin') => patch({ clientType: v })
   const setCustomerId = (v: string) => patch({ customerId: v })
@@ -81,7 +93,20 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
   const setWalkinEmail = (v: string) => patch({ walkinEmail: v })
   const setWalkinPhone = (v: string) => patch({ walkinPhone: v })
   const setTitle = (v: string) => patch({ title: v })
-  const setNotes = (v: string) => patch({ notes: v })
+  const notesTouched = useRef(false)
+  const setNotes = (v: string) => { notesTouched.current = true; patch({ notes: v }) }
+
+  // A NEW document starts with the company's default notes (Settings). The person can change or clear them; once they have touched the
+  // notes, or the document is an existing one, the default is never put back.
+  const { data: defaults } = useQuery<{ invoiceNotes: string | null; quoteNotes: string | null } | null>({
+    queryKey: ['document-defaults'], enabled: !editing, staleTime: 30_000, retry: false,
+    queryFn: async () => { const r = await apiClient.get('/api/v1/invoicing/settings/documents'); const b = r?.data?.data ?? r?.data; return b && typeof b === 'object' && !Array.isArray(b) ? b : null },
+  })
+  useEffect(() => {
+    if (editing || !defaults || notesTouched.current) return
+    const d = kind === 'quote' ? defaults.quoteNotes : defaults.invoiceNotes
+    if (d) setForm(f => (f.notes.trim() === '' ? { ...f, notes: d } : f))
+  }, [defaults, editing, kind])
 
   const [itemSearch, setItemSearch]   = useState('')
   const [showCatalog, setShowCatalog] = useState(false)
@@ -131,6 +156,12 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
   const customers = withSelected(found.rows, chosen)
   const customersCut = moreText(found.rows.length, found.total)
 
+  // A customer on a price list is shown, and charged, that list's prices; everyone else, and any failure, gets the normal ones.
+  const priceCustomer = clientType === 'existing' && customerId ? customerId : ''
+  const { data: assigned } = useQuery({
+    queryKey: ['customer-price-list', priceCustomer], enabled: !!priceCustomer,
+    queryFn: async () => { const b = (await apiClient.get(`/api/v1/invoicing/customers/${priceCustomer}/price-list`)).data; return readAssignment(b?.data ?? b) },
+  })
   const { data: catalogueItems = [] } = useQuery<CatalogueItem[]>({
     queryKey: ['catalogue-search', itemSearch],
     queryFn: async () => {
@@ -139,9 +170,15 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
     },
   })
 
+  const itemIds = catalogueItems.map(i => i.id)
+  const { data: customerPrices = {} } = useQuery({
+    queryKey: ['customer-item-prices', priceCustomer, itemIds.join(',')], enabled: !!assigned && itemIds.length > 0,
+    queryFn: async () => { const b = (await apiClient.post(`/api/v1/invoicing/customers/${priceCustomer}/item-prices`, { itemIds })).data; return readPrices(b?.data ?? b) },
+  })
+
   const save = useMutation({
     mutationFn: async () => {
-      const body = toPayload(form, vat)
+      const body = toPayload(form, vat, kind)
       const res = editing ? await apiClient.put(`${base}/${editId}`, body) : await apiClient.post(base, body)
       return (res.data?.data ?? res.data)?.id as string
     },
@@ -165,10 +202,13 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
 
   const clearLinesError = () => setFieldErrors(e => { const n = { ...e }; delete n.lines; return n })
 
+  // Catalogue prices are in rand; on a foreign document the line starts at the rand price divided by the rate.
+  const priceText = (rand: number) => (fxRate ? (Math.round((rand / fxRate) * 100) / 100).toFixed(2) : String(rand))
+
   const addFromCatalogue = (item: CatalogueItem) => {
     setForm(f => ({ ...f, lines: [...f.lines, {
       key: newLineKey(), catalogueItemId: item.id, description: item.name, unit: item.unit,
-      quantity: '1', unitPrice: String(item.defaultPrice), vat: vatForCatalogue(item.vatRate),
+      quantity: '1', unitPrice: priceText(priceFor(item, assigned ? customerPrices : {})), vat: vatForCatalogue(item.vatRate),
     }] }))
     setShowCatalog(false); setItemSearch('')
     clearLinesError()
@@ -176,13 +216,16 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
 
   const addBlankLine = () => { setForm(f => ({ ...f, lines: [...f.lines, blankLine()] })); clearLinesError() }
 
-  const updateLine = (key: string, field: 'description' | 'unit' | 'quantity' | 'unitPrice' | 'vat', value: string) =>
+  const updateLine = (key: string, field: 'description' | 'unit' | 'quantity' | 'unitPrice' | 'discount' | 'vat', value: string) =>
     setForm(f => ({ ...f, lines: f.lines.map(l => l.key === key ? { ...l, [field]: value } as EditorLine : l) }))
 
   const removeLine = (key: string) => setForm(f => ({ ...f, lines: f.lines.filter(l => l.key !== key) }))
 
   const totals = documentTotals(lineItems, vat)
   const subtotal = totals.subtotal, vatTotal = totals.vat, total = totals.total
+  const fxCode = form.currency || ''
+  const fxRate = fxCode ? rateOfText(form.exchangeRate) : null
+  const show = (n: number) => (fxCode ? moneyIn(fxCode, n) : money(n))
   const saving = save.isPending
 
   return (
@@ -222,7 +265,7 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--hf-text-secondary)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Client type</label>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
-                  onClick={() => { setClientType('existing'); setWalkinName(''); setWalkinEmail(''); setWalkinPhone('') }}
+                  onClick={() => { setClientType('existing'); setWalkinName(''); setWalkinEmail(''); setWalkinPhone(''); patch({ walkinAddress: '' }) }}
                   style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '10px', borderRadius: 10, border: clientType === 'existing' ? '2px solid var(--hf-primary)' : '1.5px solid var(--hf-border)', background: clientType === 'existing' ? 'var(--hf-info-soft)' : 'var(--hf-surface)', color: clientType === 'existing' ? 'var(--hf-primary-text)' : 'var(--hf-text-muted)', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>
                   <Users size={15} /> Saved customer
                 </button>
@@ -278,6 +321,13 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
                         placeholder="+27 82 000 0000" />
                     </Field>
                 </div>
+                {kind === 'invoice' && (
+                  <Field label="Address (optional)" hint="One line per row. A tax invoice above R 5,000 must show the customer's address." error={fieldErrors.walkinAddress}>
+                    <textarea style={{ ...(fieldErrors.walkinAddress ? inpErr : inp), resize: 'vertical', fontFamily: 'inherit' }} rows={3} maxLength={500} value={walkinAddress}
+                      onChange={e => { patch({ walkinAddress: e.target.value }); setFieldErrors(f => { const n = { ...f }; delete n.walkinAddress; return n }) }}
+                      placeholder={'12 Main Road\nSandton\n2196'} />
+                  </Field>
+                )}
                 <p style={{ fontSize: 12, color: 'var(--hf-text-faint)', margin: 0 }}>
                   Walk-in documents are not linked to a CRM record. You can save the client later if needed.
                 </p>
@@ -289,6 +339,38 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
                 onChange={e => { setTitle(e.target.value); setFieldErrors(f => { const n = { ...f }; delete n.title; return n }) }}
                 placeholder={kind === 'quote' ? 'e.g. Dozer hire for Johannesburg site' : 'e.g. Gate repair at the Pretoria depot'} />
             </Field>
+
+            {!editing && branchChoices.length > 0 && (
+              <Field label="Branch" hint="The document is numbered in the branch's own series. Leave on Main series if you do not use branches for this one.">
+                <select style={inp} value={form.branchId ?? ''} aria-label="Branch" onChange={e => patch({ branchId: e.target.value })}>
+                  <option value="">Main series</option>
+                  {branchChoices.map(b => <option key={b.id} value={b.id}>{b.code} · {b.name}</option>)}
+                </select>
+              </Field>
+            )}
+
+            {(currencyList?.supported.length ?? 0) > 0 && (
+              <Field label="Currency" hint={fxCode ? `Unit prices on this ${noun.toLowerCase()} are in ${fxCode}. Payments, the ledger and reports stay in rand at the rate below.` : 'Leave on Rand (ZAR) unless you are pricing in a foreign currency.'} error={fieldErrors.currency}>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <select style={inp} value={fxCode} aria-label="Currency"
+                    onChange={e => { const c = e.target.value; patch({ currency: c || undefined, exchangeRate: c ? (suggestedRate(currencyList, c) || form.exchangeRate || '') : undefined }); setFieldErrors(f => { const n = { ...f }; delete n.currency; return n }) }}>
+                    <option value="">Rand (ZAR)</option>
+                    {currencyList!.supported.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  {fxCode && (
+                    <input style={fieldErrors.currency ? inpErr : inp} value={form.exchangeRate ?? ''} inputMode="decimal" aria-label="Exchange rate"
+                      placeholder={`Rand per 1 ${fxCode}`} onChange={e => patch({ exchangeRate: e.target.value })} />
+                  )}
+                </div>
+              </Field>
+            )}
+
+            {kind === 'invoice' && (
+              <Field label="Customer reference (optional)" hint="Their purchase order number, printed on the invoice as Your reference." error={fieldErrors.customerReference}>
+                <input style={fieldErrors.customerReference ? inpErr : inp} value={customerReference} maxLength={100}
+                  onChange={e => patch({ customerReference: e.target.value })} placeholder="PO 4500123" />
+              </Field>
+            )}
 
             <Field label="Notes (optional)" hint="Payment terms, delivery conditions, etc.">
               <textarea style={{ ...inp, minHeight: 80, resize: 'vertical' as const }}
@@ -362,7 +444,8 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
                               </p>
                             </div>
                             <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--hf-primary-text)', margin: 0, flexShrink: 0, marginLeft: 12 }}>
-                              R {Number(item.defaultPrice).toLocaleString('en-ZA', { minimumFractionDigits: 2 })}
+                              R {priceFor(item, assigned ? customerPrices : {}).toLocaleString('en-ZA', { minimumFractionDigits: 2 })}
+                              {assigned && customerPrices[item.id]?.onList && <span style={{ display: 'block', fontSize: 10, fontWeight: 600, color: 'var(--hf-text-faint)' }}>{assigned.name} price</span>}
                             </p>
                           </div>
                         ))}
@@ -385,14 +468,14 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
               </div>
             ) : (
               <div>
-                <div style={{ display: 'grid', gridTemplateColumns: '3fr 80px 100px 70px 110px 100px 32px', gap: 8, padding: '10px 20px', background: 'var(--hf-surface-muted)', borderBottom: '1px solid var(--hf-border-subtle)' }}>
-                  {['Description', 'Unit', 'Unit price', 'Qty', 'VAT', 'Total', ''].map(h => (
+                <div style={{ display: 'grid', gridTemplateColumns: '3fr 80px 100px 70px 70px 110px 100px 32px', gap: 8, padding: '10px 20px', background: 'var(--hf-surface-muted)', borderBottom: '1px solid var(--hf-border-subtle)' }}>
+                  {['Description', 'Unit', fxCode ? `Unit price (${fxCode})` : 'Unit price', 'Qty', 'Disc %', 'VAT', 'Total', ''].map(h => (
                     <p key={h} style={{ fontSize: 11, fontWeight: 700, color: 'var(--hf-text-faint)', margin: 0, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{h}</p>
                   ))}
                 </div>
                 {lineItems.map((li, i) => (
                   <div key={li.key}
-                    style={{ display: 'grid', gridTemplateColumns: '3fr 80px 100px 70px 110px 100px 32px', gap: 8, padding: '10px 20px', borderTop: i === 0 ? 'none' : '1px solid var(--hf-border-subtle)', alignItems: 'center' }}>
+                    style={{ display: 'grid', gridTemplateColumns: '3fr 80px 100px 70px 70px 110px 100px 32px', gap: 8, padding: '10px 20px', borderTop: i === 0 ? 'none' : '1px solid var(--hf-border-subtle)', alignItems: 'center' }}>
                     <input value={li.description} onChange={e => updateLine(li.key, 'description', e.target.value)}
                       placeholder="Item description" aria-label={`Line ${i + 1} description`}
                       style={{ ...inp, fontSize: 13, padding: '7px 10px', borderColor: !li.description.trim() && !!fieldErrors.lines ? 'var(--hf-danger)' : 'var(--hf-border)' }} />
@@ -404,6 +487,9 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
                     <input inputMode="decimal" value={li.quantity} aria-label={`Line ${i + 1} quantity`}
                       onChange={e => updateLine(li.key, 'quantity', e.target.value)}
                       style={{ ...inp, fontSize: 13, padding: '7px 10px' }} />
+                    <input inputMode="decimal" value={li.discount ?? ''} placeholder="0" aria-label={`Line ${i + 1} discount percent`}
+                      onChange={e => updateLine(li.key, 'discount', e.target.value)}
+                      style={{ ...inp, fontSize: 13, padding: '7px 10px' }} />
                     {vat.registered ? (
                       <select value={li.vat} aria-label={`Line ${i + 1} VAT`} onChange={e => updateLine(li.key, 'vat', e.target.value as LineVat)}
                         style={{ ...inp, fontSize: 13, padding: '7px 8px' }}>
@@ -414,7 +500,7 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
                       <span style={{ fontSize: 12, color: 'var(--hf-text-faint)' }}>No VAT</span>
                     )}
                     <span aria-label={`Line ${i + 1} total`} style={{ fontSize: 13, fontWeight: 600, color: 'var(--hf-text)', textAlign: 'right' }}>
-                      {lineTotalOf(li) == null ? '—' : money(lineTotalOf(li) as number)}
+                      {lineTotalOf(li) == null ? '—' : show(lineTotalOf(li) as number)}
                     </span>
                     <button onClick={() => removeLine(li.key)} aria-label={`Remove line ${i + 1}`}
                       style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'color-mix(in srgb, var(--hf-danger-text) 50%, var(--hf-surface))', padding: 4, borderRadius: 6, display: 'flex' }}>
@@ -437,7 +523,7 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
                 <div key={l as string} style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ fontSize: 13, color: 'var(--hf-text-muted)' }}>{l as string}</span>
                   <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--hf-text)' }}>
-                    {money(v as number)}
+                    {show(v as number)}
                   </span>
                 </div>
               ))}
@@ -445,9 +531,14 @@ function Editor({ kind, editId, initial }: { kind: DocumentKind; editId?: string
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--hf-text)' }}>Total</span>
                 <span style={{ fontSize: 20, fontWeight: 800, color: 'var(--hf-primary-text)' }}>
-                  {money(total)}
+                  {show(total)}
                 </span>
               </div>
+              {fxCode && (
+                <p style={{ fontSize: 12, color: 'var(--hf-text-muted)', margin: 0, textAlign: 'right' }}>
+                  {fxRate ? `About ${money(randOf(total, fxRate))} at R ${fxRate} per ${fxCode}` : 'Enter the exchange rate to see the rand amount'}
+                </p>
+              )}
             </div>
 
             {/* Line item count */}
@@ -495,13 +586,20 @@ export function DocumentEditor({ kind, editId }: { kind: DocumentKind; editId?: 
       return (res.data?.data ?? res.data) as SavedDocument & { status: string }
     },
   })
+  const fx = useQuery({
+    queryKey: ['document-draft-currency', kind, editId], enabled: !!editId, gcTime: 0, retry: false,
+    queryFn: async () => {
+      try { const r = await apiClient.get(`/api/v1/invoicing/${kind === 'quote' ? 'quotes' : 'invoices'}/${editId}/currency`); return readView(r?.data?.data ?? r?.data) }
+      catch { return null }
+    },
+  })
   if (!editId) return <Editor kind={kind} initial={emptyForm()} />
   if (existing.isError) {
     return <div role="alert" style={{ padding: 24, color: 'var(--hf-danger-text)' }}>This {noun} could not be loaded. <Link to={listPath}>Back to the list</Link></div>
   }
-  if (!existing.data) return <div style={{ padding: 24, color: 'var(--hf-text-muted)' }}>Loading {noun}...</div>
+  if (!existing.data || fx.isLoading) return <div style={{ padding: 24, color: 'var(--hf-text-muted)' }}>Loading {noun}...</div>
   if (existing.data.status !== 'DRAFT') {
     return <div role="alert" style={{ padding: 24, color: 'var(--hf-danger-text)' }}>Only a draft {noun} can be edited. <Link to={`${listPath}/${editId}`}>View it instead</Link></div>
   }
-  return <Editor kind={kind} editId={editId} initial={formFromDocument(existing.data)} />
+  return <Editor kind={kind} editId={editId} initial={formFromDocument(existing.data, fx.data)} />
 }

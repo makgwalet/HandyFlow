@@ -30,5 +30,16 @@ public record CreateRecurringScheduleRequest(
         // Walk-in fields
         @Size(max = 255) String walkinClientName,
         String walkinClientEmail,
-        @Size(max = 50)  String walkinClientPhone
-) {}
+        @Size(max = 50)  String walkinClientPhone,
+
+        // true = each invoice is left as a draft for review instead of being issued and emailed; null = false
+        Boolean reviewBeforeIssue
+) {
+    /** The request as it was before the review option. */
+    public CreateRecurringScheduleRequest(UUID customerId, String title, String notes, String frequency, Integer frequencyDay,
+                                          Integer customIntervalDays, Instant startDate, Instant endDate,
+                                          String walkinClientName, String walkinClientEmail, String walkinClientPhone) {
+        this(customerId, title, notes, frequency, frequencyDay, customIntervalDays, startDate, endDate,
+                walkinClientName, walkinClientEmail, walkinClientPhone, null);
+    }
+}

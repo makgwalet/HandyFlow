@@ -35,5 +35,8 @@ public record RecurringScheduleResponse(
         Instant contractEndDate,
         BigDecimal contractedTotalHours,
         BigDecimal totalHoursBilled,
-        int remainingCycles
+        int remainingCycles,
+        boolean reviewBeforeIssue,
+        BigDecimal escalationPercent,
+        java.time.LocalDate nextEscalationOn
 ) {}

@@ -39,4 +39,14 @@ public interface CatalogueFacade {
      * underlying TODO; just to stop letting callers reach past it directly.
      */
     Optional<CatalogueItemSummary> findItemByBarcode(TenantId tenantId, String barcode);
+
+    /** The live price lists of the company, the default (Retail) one first. */
+    default List<PriceListSummary> priceLists(TenantId tenantId) { return List.of(); }
+
+    /**
+     * The price of each item on one price list. The default list, or a list with no price for an item, gives the item's own
+     * selling price only for the default list; other lists have a price only where one has been applied. Items with no
+     * price are left out.
+     */
+    default java.util.Map<UUID, java.math.BigDecimal> pricesOnList(TenantId tenantId, UUID priceListId, java.util.Collection<UUID> itemIds) { return java.util.Map.of(); }
 }

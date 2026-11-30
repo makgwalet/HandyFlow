@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<!-- Payment receipt. Filled by Thymeleaf from ReceiptDocumentModel ("doc") and DocumentBranding ("brand"). -->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.heading()} + ' ' + ${doc.invoiceNumber()}">Receipt</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+
+<div id="footer" th:text="${doc.footerLine()}">Company · VAT number · address</div>
+
+<div class="bar accent-bg"></div>
+
+<table>
+  <tr>
+    <td style="width:60%">
+      <img th:if="${brand.hasLogo()}" class="logo" th:src="${brand.logoDataUri()}" alt=""/>
+      <div th:unless="${brand.hasLogo()}" class="company-big accent-text" th:text="${doc.supplier().name()}">Company</div>
+      <div th:if="${brand.hasLogo()}" class="company" th:text="${doc.supplier().name()}">Company</div>
+      <div class="muted" th:each="l : ${doc.supplier().lines()}" th:text="${l}">Address</div>
+    </td>
+    <td class="right">
+      <div class="doc-title accent-text" th:text="${doc.heading()}">PAYMENT RECEIPT</div>
+      <div class="doc-no" th:text="${doc.dateText()}">1 January 2026</div>
+    </td>
+  </tr>
+</table>
+
+<table class="parties">
+  <tr>
+    <td>
+      <div class="label">Received from</div>
+      <div class="party-name" th:text="${doc.customer().name()}">Customer</div>
+      <div class="muted" th:each="l : ${doc.customer().lines()}" th:text="${l}">Address</div>
+    </td>
+    <td>
+      <table class="kv">
+        <tr th:each="r : ${doc.detailRows()}"><td class="k" th:text="${r.label()}">Invoice</td><td class="v" th:text="${r.value()}">INV-1</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<table class="meta">
+  <tr>
+    <td style="border-right:none"><div class="label">Amount received</div><div class="v accent-text" style="font-size:18pt" th:text="${doc.amountReceived()}">R 0.00</div></td>
+  </tr>
+</table>
+
+<table class="totals-wrap">
+  <tr>
+    <td style="width:56%"></td>
+    <td>
+      <table class="totals">
+        <tr th:each="r : ${doc.summaryRows()}"><td class="muted" th:text="${r.label()}">Invoice total</td><td class="num" th:text="${r.value()}">R 0.00</td></tr>
+        <tr class="grand"><td>Balance remaining</td><td class="num" th:text="${doc.balanceText()}">R 0.00</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<table class="notes">
+  <tr><td><p class="muted" th:text="${doc.closingNote()}">Note</p></td></tr>
+</table>
+
+</body>
+</html>

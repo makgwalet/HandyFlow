@@ -8,15 +8,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AlertTriangle } from "lucide-react"
 import { apiClient } from "../../api/client"
 import {
-  CREDIT_NOTE_APPROVAL_LIMIT, allocateOldestFirst, allocationError, balanceOf, billableHours, creditNoteError, creditNoteTotals, cycleHoursError, fmtR, hoursError, num, paymentError, retainerUse, wouldExceed,
+  CREDIT_NOTE_APPROVAL_LIMIT, allocateOldestFirst, allocationError, balanceOf, billableHours, creditableQty, creditLinesError, creditLinesTotals, creditNoteError, creditNoteTotals, pickedLines, remainingByLine, cycleHoursError, fmtR, hoursError, num, paymentError, retainerUse, wouldExceed,
   type Invoice, type RecurringSchedule,
 } from "./billing.logic"
 import { apiMessage, useCustomerNames } from "./queries"
 import { Btn, Dialog, Field, Notice, fieldStyle } from "./ui"
+import { voidReasonError, voidWarning } from "./voidInvoice.logic"
 
 const refreshInvoices = (qc: ReturnType<typeof useQueryClient>, id?: string) => {
   qc.invalidateQueries({ queryKey: ["invoices"] })
-  if (id) { qc.invalidateQueries({ queryKey: ["invoice", id] }); qc.invalidateQueries({ queryKey: ["credit-notes", id] }) }
+  if (id) { qc.invalidateQueries({ queryKey: ["invoice", id] }); qc.invalidateQueries({ queryKey: ["credit-notes", id] }); qc.invalidateQueries({ queryKey: ["credit-lines", id] }) }
   qc.invalidateQueries({ queryKey: ["credit-notes-all"] })
 }
 
@@ -86,6 +87,42 @@ export function RecordPaymentDialog({ invoice, onClose, onDone }: { invoice: Inv
   )
 }
 
+/** The document as it will print, drawn from the server's HTML in a sandboxed frame (no scripts, no outside requests). */
+export function DocumentPreviewDialog({ title, path, onClose }: { title: string; path: string; onClose: () => void }) {
+  const { data, isLoading, isError } = useQuery<string>({
+    queryKey: ["document-preview", path],
+    queryFn: async () => (await apiClient.get(path, { responseType: "text", transformResponse: r => r })).data as string,
+    staleTime: 0, gcTime: 0, retry: false,
+  })
+  return (
+    <Dialog wide title={title} subtitle="This is how the document will look. Use Download PDF for the file." onClose={onClose} footer={<Btn onClick={onClose}>Close</Btn>}>
+      {isLoading && <Notice tone="info">Loading the preview...</Notice>}
+      {isError && <Notice tone="bad">The preview could not be loaded.</Notice>}
+      {data && <iframe title={`${title} preview`} sandbox="" srcDoc={data} style={{ width: "100%", height: "65vh", border: "1px solid var(--hf-border)", borderRadius: 8, background: "#fff" }} />}
+    </Dialog>
+  )
+}
+
+export function VoidInvoiceDialog({ invoice, onClose, onDone }: { invoice: Invoice; onClose: () => void; onDone?: () => void }) {
+  const qc = useQueryClient()
+  const [reason, setReason] = useState("")
+  const [err, setErr] = useState("")
+  const save = useMutation({
+    mutationFn: () => apiClient.post(`/api/v1/invoicing/invoices/${invoice.id}/void`, { reason: reason.replace(/\s+/g, " ").trim() }),
+    onSuccess: () => { refreshInvoices(qc, invoice.id); onDone?.(); onClose() },
+    onError: (e: any) => setErr(apiMessage(e, "The invoice could not be voided.")),
+  })
+  const submit = () => { const m = voidReasonError(reason); if (m) setErr(m); else { setErr(""); save.mutate() } }
+  return (
+    <Dialog title="Void invoice" onClose={onClose} subtitle={`${invoice.invoiceNumber} · ${fmtR(invoice.total)}`}
+      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="danger" onClick={submit} disabled={save.isPending}>{save.isPending ? "Voiding..." : "Void invoice"}</Btn></>}>
+      <Notice tone="warn">{voidWarning(invoice.status)}</Notice>
+      <Field label="Reason">{id => <input id={id} value={reason} onChange={e => setReason(e.target.value)} style={fieldStyle} placeholder="e.g. Issued to the wrong customer" />}</Field>
+      {err && <Notice tone="bad">{err}</Notice>}
+    </Dialog>
+  )
+}
+
 export function LogHoursDialog({ invoice, onClose, onDone }: { invoice: Invoice; onClose: () => void; onDone?: () => void }) {
   const qc = useQueryClient()
   const [f, setF] = useState({ hours: "", note: "" })
@@ -111,24 +148,51 @@ export function LogHoursDialog({ invoice, onClose, onDone }: { invoice: Invoice;
 
 export function CreditNoteDialog({ invoice, onClose, onDone }: { invoice: Invoice; onClose: () => void; onDone?: () => void }) {
   const qc = useQueryClient()
+  const lines = (invoice.lineItems ?? []).filter(l => !!l.id)
+  const [mode, setMode] = useState<"amount" | "lines">("amount")
   const [f, setF] = useState({ reason: "", description: "", amount: "", vatRate: "15" })
+  const [qty, setQty] = useState<Record<string, string>>({})
   const [err, setErr] = useState("")
+  const { data: creditRows } = useQuery({
+    queryKey: ["credit-lines", invoice.id], enabled: lines.length > 0,
+    queryFn: async () => { const r = await apiClient.get(`/api/v1/invoicing/invoices/${invoice.id}/credit-lines`); return r.data?.data ?? r.data },
+  })
+  const left = remainingByLine(creditRows)
   const save = useMutation({
-    mutationFn: () => apiClient.post(`/api/v1/invoicing/invoices/${invoice.id}/credit-notes`, {
-      reason: f.reason.trim(), description: f.description.trim() || undefined, amount: Number(f.amount), vatRate: Number(f.vatRate || 15) }),
+    mutationFn: () => apiClient.post(`/api/v1/invoicing/invoices/${invoice.id}/credit-notes`, mode === "lines"
+      ? { reason: f.reason.trim(), description: f.description.trim() || undefined, lines: pickedLines(lines, qty) }
+      : { reason: f.reason.trim(), description: f.description.trim() || undefined, amount: Number(f.amount), vatRate: Number(f.vatRate || 15) }),
     onSuccess: () => { refreshInvoices(qc, invoice.id); onDone?.(); onClose() },
     onError: (e: any) => setErr(apiMessage(e, "The credit note could not be issued.")),
   })
-  const t = creditNoteTotals(f.amount, f.vatRate)
-  const submit = () => { const m = creditNoteError(f.reason, f.amount, f.vatRate); if (m) setErr(m); else { setErr(""); save.mutate() } }
+  const t = mode === "lines" ? creditLinesTotals(lines, qty) : creditNoteTotals(f.amount, f.vatRate)
+  const submit = () => {
+    const m = mode === "lines" ? creditLinesError(f.reason, lines, qty, left) : creditNoteError(f.reason, f.amount, f.vatRate)
+    if (m) setErr(m); else { setErr(""); save.mutate() }
+  }
   return (
     <Dialog title="Issue credit note" onClose={onClose} subtitle={`${invoice.invoiceNumber} · invoice total ${fmtR(invoice.total)}`}
       footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="danger" onClick={submit} disabled={save.isPending}>{save.isPending ? "Issuing..." : "Issue credit note"}</Btn></>}>
       <Field label="Reason">{id => <input id={id} value={f.reason} onChange={e => setF({ ...f, reason: e.target.value })} style={fieldStyle} placeholder="e.g. Overcharged for materials" />}</Field>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        <Field label="Amount (R, excluding VAT)">{id => <input id={id} type="number" min="0.01" step="0.01" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} style={fieldStyle} />}</Field>
-        <Field label="VAT rate (%)">{id => <input id={id} type="number" min="0" max="100" step="0.5" value={f.vatRate} onChange={e => setF({ ...f, vatRate: e.target.value })} style={fieldStyle} />}</Field>
-      </div>
+      {lines.length > 0 && (
+        <div role="group" aria-label="What to credit" style={{ display: "flex", gap: 8 }}>
+          <Btn small variant={mode === "amount" ? "primary" : undefined} onClick={() => { setMode("amount"); setErr("") }}>An amount</Btn>
+          <Btn small variant={mode === "lines" ? "primary" : undefined} onClick={() => { setMode("lines"); setErr("") }}>Invoice lines</Btn>
+        </div>)}
+      {mode === "amount" ? (
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <Field label="Amount (R, excluding VAT)">{id => <input id={id} type="number" min="0.01" step="0.01" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} style={fieldStyle} />}</Field>
+          <Field label="VAT rate (%)">{id => <input id={id} type="number" min="0" max="100" step="0.5" value={f.vatRate} onChange={e => setF({ ...f, vatRate: e.target.value })} style={fieldStyle} />}</Field>
+        </div>
+      ) : (
+        <div style={{ display: "grid", gap: 8 }}>
+          {lines.map(l => (
+            <div key={l.id} style={{ display: "grid", gridTemplateColumns: "1fr 110px", gap: 10, alignItems: "center" }}>
+              <div style={{ fontSize: 13, overflowWrap: "anywhere" }}>{l.description} <span style={{ color: "var(--hf-text-muted)" }}>· invoiced {num(l.quantity)} · {fmtR(l.lineTotal)}{creditableQty(l, left) < num(l.quantity) && ` · ${creditableQty(l, left) <= 0 ? "already credited in full" : `${creditableQty(l, left)} left to credit`}`}</span></div>
+              <input type="number" min="0" max={creditableQty(l, left)} disabled={creditableQty(l, left) <= 0} step="any" value={qty[l.id!] ?? ""} aria-label={`Quantity to credit: ${l.description}`}
+                onChange={e => setQty({ ...qty, [l.id!]: e.target.value })} style={fieldStyle} />
+            </div>))}
+        </div>)}
       <Field label="Description (optional)">{id => <input id={id} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} style={fieldStyle} />}</Field>
       {t.subtotal > 0 && <Notice tone="info">Credit of {fmtR(t.subtotal)} plus {fmtR(t.vat)} VAT: {fmtR(t.total)} in total.</Notice>}
       {t.total >= CREDIT_NOTE_APPROVAL_LIMIT && <Notice tone="warn">Credit notes of {fmtR(CREDIT_NOTE_APPROVAL_LIMIT)} or more wait for someone else to approve them before they take effect.</Notice>}

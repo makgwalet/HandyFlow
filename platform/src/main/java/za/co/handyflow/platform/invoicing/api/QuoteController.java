@@ -38,6 +38,9 @@ public class QuoteController {
     private final QuotePdfService quotePdfService;
     private final FeatureGuard featureGuard;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.invoicing.application.internal.BranchService branchService;
+
     @GetMapping
     @PreAuthorize("hasAuthority('INVOICE_READ')")
     @Operation(summary = "List all quotes")
@@ -46,8 +49,9 @@ public class QuoteController {
     ) {
         featureGuard.requireModule("invoicing");
         var tenantId = TenantContext.getTenantIdAsObject();
+        var allowed = branchService == null ? java.util.List.<UUID>of() : branchService.allowedBranchIds(tenantId, TenantContext.getCurrentUserId());
         return ResponseEntity.ok(ApiResponse.success(
-                quoteService.getQuotes(tenantId, pageable)
+                allowed.isEmpty() ? quoteService.getQuotes(tenantId, pageable) : quoteService.getQuotesInBranches(tenantId, allowed, pageable)
         ));
     }
 
@@ -57,6 +61,7 @@ public class QuoteController {
     public ResponseEntity<ApiResponse<QuoteResponse>> getQuote(@PathVariable UUID id) {
         featureGuard.requireModule("invoicing");
         var tenantId = TenantContext.getTenantIdAsObject();
+        if (branchService != null) branchService.requireAccess(tenantId, TenantContext.getCurrentUserId(), "quotes", id, "Quote");
         return ResponseEntity.ok(ApiResponse.success(
                 quoteService.getQuote(tenantId, id)
         ));
@@ -132,12 +137,23 @@ public class QuoteController {
     @PostMapping("/{id}/convert-to-invoice")
     @PreAuthorize("hasAuthority('INVOICE_CREATE')")
     @Operation(summary = "Convert accepted quote to invoice")
-    public ResponseEntity<ApiResponse<UUID>> convertToInvoice(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<UUID>> convertToInvoice(@PathVariable UUID id, @RequestBody(required = false) PortionBody body) {
         featureGuard.requireModule("invoicing");
         var tenantId = TenantContext.getTenantIdAsObject();
-        var invoiceId = quoteService.convertToInvoice(tenantId, id);
+        var invoiceId = quoteService.convertToInvoice(tenantId, id, body == null ? null : body.percent());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Invoice created", invoiceId));
+    }
+
+    /** Leave the body out to invoice the whole quote; send a percentage to invoice a deposit or a part. */
+    public record PortionBody(java.math.BigDecimal percent) {}
+
+    @GetMapping("/{id}/billing")
+    @PreAuthorize("hasAuthority('INVOICE_READ')")
+    @Operation(summary = "How much of a quote has been invoiced, and the invoices made from it")
+    public ResponseEntity<ApiResponse<QuoteService.QuoteBilling>> billing(@PathVariable UUID id) {
+        featureGuard.requireModule("invoicing");
+        return ResponseEntity.ok(ApiResponse.success(quoteService.billing(TenantContext.getTenantIdAsObject(), id)));
     }
 
     @GetMapping("/{id}/pdf")
@@ -155,6 +171,14 @@ public class QuoteController {
                 .contentType(MediaType.APPLICATION_PDF)
                 .contentLength(pdf.length)
                 .body(pdf);
+    }
+
+    @GetMapping(value = "/{id}/preview", produces = "text/html;charset=UTF-8")
+    @PreAuthorize("hasAuthority('INVOICE_READ')")
+    @Operation(summary = "The quote page as HTML, for the preview pane")
+    public ResponseEntity<String> preview(@PathVariable UUID id) {
+        featureGuard.requireModule("invoicing");
+        return DocumentHtmlResponse.of(quotePdfService.generateQuoteHtml(id, TenantContext.getTenantIdAsObject()));
     }
 
     @DeleteMapping("/{id}")

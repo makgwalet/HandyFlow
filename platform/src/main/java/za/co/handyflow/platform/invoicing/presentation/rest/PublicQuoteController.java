@@ -36,13 +36,30 @@ public class PublicQuoteController {
         return ResponseEntity.ok(ApiResponse.success("Quote", publicAccessService.getByToken(token)));
     }
 
+    /** The client types their name; that is the acceptance. */
+    public record AcceptRequest(String name) {}
+
+    /** Why the client is declining; optional. */
+    public record RejectRequest(String reason) {}
+
     @PostMapping("/{token}/accept")
-    public ResponseEntity<ApiResponse<?>> accept(@PathVariable UUID token) {
-        return ResponseEntity.ok(ApiResponse.success("Quote accepted", publicAccessService.acceptByToken(token)));
+    public ResponseEntity<ApiResponse<?>> accept(@PathVariable UUID token, @RequestBody AcceptRequest body) {
+        return ResponseEntity.ok(ApiResponse.success("Quote accepted", publicAccessService.acceptByToken(token, body.name())));
     }
 
     @PostMapping("/{token}/reject")
-    public ResponseEntity<ApiResponse<?>> reject(@PathVariable UUID token) {
-        return ResponseEntity.ok(ApiResponse.success("Quote rejected", publicAccessService.rejectByToken(token)));
+    public ResponseEntity<ApiResponse<?>> reject(@PathVariable UUID token, @RequestBody(required = false) RejectRequest body) {
+        return ResponseEntity.ok(ApiResponse.success("Quote declined",
+                publicAccessService.rejectByToken(token, body == null ? null : body.reason())));
+    }
+
+    @GetMapping("/{token}/pdf")
+    public ResponseEntity<byte[]> pdf(@PathVariable UUID token) {
+        var file = publicAccessService.pdfByToken(token);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "inline; filename=\"" + file.filename().replaceAll("[^A-Za-z0-9._-]", "_") + "\"")
+                .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                .body(file.bytes());
     }
 }

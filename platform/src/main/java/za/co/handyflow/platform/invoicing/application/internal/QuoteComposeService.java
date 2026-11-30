@@ -32,13 +32,24 @@ public class QuoteComposeService {
     private final DocumentVatPolicy vatPolicy;
     private final QuoteService quoteService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private BranchService branchService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CurrencyService currencyService;
+
     @Transactional
     public QuoteResponse create(TenantId tenantId, CreateQuoteRequest req) {
         check(tenantId, req);
-        Quote quote = Quote.create(tenantId, req.customerId(), quoteNumberGenerator.next(tenantId), req.title().trim(),
+        BranchService.Picked branch = branchService == null ? null
+                : branchService.resolveForCreate(tenantId, za.co.handyflow.platform.shared.TenantContext.getCurrentUserId(), req.branchId());
+        Quote quote = Quote.create(tenantId, req.customerId(),
+                branch == null ? quoteNumberGenerator.next(tenantId) : quoteNumberGenerator.next(tenantId, branch.code()), req.title().trim(),
                 null, null, null);
         fill(quote, tenantId, req);
         quoteRepository.save(quote);
+        if (branch != null) branchService.stamp("quotes", quote.getId(), tenantId, branch.id());
+        if (currencyService != null) currencyService.stamp("quotes", quote.getId(), tenantId, req.currency(), req.exchangeRate());
         if (req.customerId() != null) {
             try {
                 crmFacade.notifyQuoteLinked(tenantId, req.customerId(), quote.getId(), null);
@@ -60,6 +71,7 @@ public class QuoteComposeService {
         check(tenantId, req);
         fill(quote, tenantId, req);
         quoteRepository.save(quote);
+        if (currencyService != null) currencyService.stamp("quotes", quote.getId(), tenantId, req.currency(), req.exchangeRate());
         log.info("Edited draft quote={} lines={}", quote.getQuoteNumber(), quote.getLineItems().size());
         return quoteService.getQuote(tenantId, id);
     }
@@ -68,6 +80,7 @@ public class QuoteComposeService {
         String problem = DocumentRules.titleProblem(req.title());
         if (problem == null) problem = DocumentRules.clientProblem(req.customerId(), req.walkinClientName());
         if (problem == null) problem = DocumentRules.linesProblem(DocumentVatPolicy.asLines(req.lines()), false);
+        if (problem == null) problem = CurrencyRules.problem(req.currency(), req.exchangeRate());
         if (problem != null) throw new IllegalArgumentException(problem);
         if (req.customerId() != null && !crmFacade.customerExists(tenantId, req.customerId())) {
             throw new ResourceNotFoundException("Customer", req.customerId().toString());
@@ -80,8 +93,11 @@ public class QuoteComposeService {
         List<AddLineItemRequest> lines = req.lines() == null ? List.of() : req.lines();
         for (int i = 0; i < lines.size(); i++) {
             AddLineItemRequest l = lines.get(i);
-            quote.addLineItem(QuoteLineItem.create(quote, tenantId, l.catalogueItemId(), l.description().trim(), l.unit().trim(),
-                    l.quantity(), l.unitPrice(), vatPolicy.rateFor(tenantId, l), i));
+            quote.addLineItem(CurrencyRules.isBase(req.currency())
+                    ? QuoteLineItem.create(quote, tenantId, l.catalogueItemId(), l.description().trim(), l.unit().trim(),
+                            l.quantity(), l.unitPrice(), vatPolicy.rateFor(tenantId, l), i, l.discountPercent())
+                    : QuoteLineItem.createForeign(quote, tenantId, l.catalogueItemId(), l.description().trim(), l.unit().trim(),
+                            l.quantity(), l.unitPrice(), vatPolicy.rateFor(tenantId, l), i, l.discountPercent(), req.exchangeRate()));
         }
     }
 

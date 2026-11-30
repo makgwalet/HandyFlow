@@ -7,6 +7,7 @@ import {
   Search, Plus, Trash2, FileText, RefreshCw,
 } from 'lucide-react'
 import { apiClient } from '../../api/client'
+import { newSchedulePayload } from './recurringEdit.logic'
 
 interface Customer { id: string; name: string; email: string }
 interface CatalogueItem { id: string; name: string; unit: string; defaultPrice: number; vatRate: number; categoryName: string | null }
@@ -55,6 +56,7 @@ export function CreateRecurringSchedulePage() {
   const [walkinPhone, setWalkinPhone] = useState('')
   const [title, setTitle]             = useState('')
   const [notes, setNotes]             = useState('')
+  const [review, setReview]           = useState(false)
   const [frequency, setFrequency]     = useState('MONTHLY')
   const [customDays, setCustomDays]   = useState('')
   const [startDate, setStartDate]     = useState(() => {
@@ -135,20 +137,7 @@ export function CreateRecurringSchedulePage() {
 
   const create = useMutation({
     mutationFn: async () => {
-      const body: any = {
-        title, notes: notes || undefined,
-        frequency,
-        customIntervalDays: frequency === 'CUSTOM' ? parseInt(customDays) : undefined,
-        startDate: new Date(startDate).toISOString(),
-        endDate:   endDate ? new Date(endDate).toISOString() : undefined,
-      }
-      if (clientType === 'existing') {
-        body.customerId = customerId
-      } else {
-        body.walkinClientName  = walkinName
-        body.walkinClientEmail = walkinEmail || undefined
-        body.walkinClientPhone = walkinPhone || undefined
-      }
+      const body = newSchedulePayload({ title, notes, frequency, customDays, startDate, endDate, review, clientType, customerId, walkinName, walkinEmail, walkinPhone })
       const schedRes = await apiClient.post('/api/v1/invoicing/recurring-schedules', body)
       const schedId  = schedRes.data?.data?.id ?? schedRes.data?.id
 
@@ -261,6 +250,12 @@ export function CreateRecurringSchedulePage() {
                 value={notes} onChange={e => setNotes(e.target.value)}
                 placeholder="Payment terms, service details, etc." />
             </Field>
+
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, color: 'var(--hf-text)' }}>
+              <input type="checkbox" aria-label="Review each invoice before it is issued" checked={review} onChange={e => setReview(e.target.checked)} style={{ marginTop: 3 }} />
+              <span>Review each invoice before it is issued<br />
+                <span style={{ fontSize: 12, color: 'var(--hf-text-faint)' }}>Each invoice is made as a draft and you are told it is ready. Nothing is issued or emailed until you do it.</span></span>
+            </label>
           </div>
 
           {/* Cadence card */}

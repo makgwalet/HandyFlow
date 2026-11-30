@@ -66,6 +66,13 @@ public class CreditNoteController {
 
     public record RejectCreditNoteRequest(String reason) {}
 
+    @GetMapping("/invoices/{invoiceId}/credit-lines")
+    @PreAuthorize("hasAuthority('INVOICE_READ')")
+    @Operation(summary = "Each line of an invoice with how much is already credited and how much is left to credit")
+    public ResponseEntity<ApiResponse<java.util.List<CreditNoteService.LineCredit>>> creditLines(@PathVariable UUID invoiceId) {
+        return ResponseEntity.ok(ApiResponse.success(creditNoteService.lineCredits(TenantContext.getTenantIdAsObject(), invoiceId)));
+    }
+
     @GetMapping("/invoices/{invoiceId}/credit-notes")
     @PreAuthorize("hasAuthority('INVOICE_READ')")
     @Operation(summary = "List credit notes issued against an invoice")
@@ -101,5 +108,16 @@ public class CreditNoteController {
                 .contentType(MediaType.APPLICATION_PDF)
                 .contentLength(pdf.length)
                 .body(pdf);
+    }
+
+    @GetMapping(value = "/credit-notes/{id}/preview", produces = "text/html;charset=UTF-8")
+    @PreAuthorize("hasAuthority('INVOICE_READ')")
+    @Operation(summary = "The credit note page as HTML, for the preview pane")
+    public ResponseEntity<String> preview(@PathVariable UUID id) {
+        var tenantId = TenantContext.getTenantIdAsObject();
+        if (!"ISSUED".equals(creditNoteService.getCreditNote(tenantId, id).status()))
+            throw new za.co.handyflow.platform.shared.HandyFlowException(
+                    "This credit note has not been issued", org.springframework.http.HttpStatus.CONFLICT, "NOT_ISSUED");
+        return DocumentHtmlResponse.of(creditNotePdfService.generateCreditNoteHtml(id, tenantId));
     }
 }

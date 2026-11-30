@@ -53,8 +53,8 @@ class RecurringVatDateWiringTest {
             assertFalse(s.contains("resolveDueDate(tenantId, LocalDate.now())"), f + " uses the server's day");
             assertTrue(s.contains("BusinessCalendar.todayOf(calendar, tenantId)"), f);
         }
-        assertEquals(2, count(read("InvoiceService.java"), "resolveDueDate(tenantId, today(tenantId))"), "issueInvoice and the auto-issue on payment");
-        assertEquals(1, count(read("RecurringScheduleService.java"), "resolveDueDate(tenantId, today(tenantId))"));
-        assertEquals(1, count(read("InvoicingScheduler.java"), "resolveDueDate(tenantId, today(tenantId))"));
+        assertEquals(2, count(read("InvoiceService.java"), "resolveDueDate(tenantId, invoice.getCustomerId(), today(tenantId))"), "issueInvoice and the auto-issue on payment");
+        assertEquals(1, count(read("RecurringScheduleService.java"), "resolveDueDate(tenantId, invoice.getCustomerId(), today(tenantId))"));
+        assertEquals(1, count(read("InvoicingScheduler.java"), "resolveDueDate(tenantId, invoice.getCustomerId(), today(tenantId))"));
     }
 }

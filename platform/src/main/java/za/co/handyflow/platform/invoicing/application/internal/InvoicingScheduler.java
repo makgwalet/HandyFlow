@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.crm.CrmFacade;
 import za.co.handyflow.platform.identity.TenantFacade;
+import za.co.handyflow.platform.invoicing.domain.model.ReminderRules;
 import za.co.handyflow.platform.invoicing.domain.model.Invoice;
 import za.co.handyflow.platform.invoicing.domain.model.InvoiceLineItem;
 import za.co.handyflow.platform.invoicing.domain.model.Quote;
@@ -17,7 +18,6 @@ import za.co.handyflow.platform.invoicing.domain.repository.QuoteRepository;
 import za.co.handyflow.platform.invoicing.domain.repository.RecurringScheduleRepository;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
 import za.co.handyflow.platform.shared.EmailService;
-import za.co.handyflow.platform.shared.EmailTemplates;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.Instant;
@@ -44,7 +44,13 @@ class InvoicingScheduler {
         return za.co.handyflow.platform.shared.BusinessCalendar.todayOf(calendar, tenantId);
     }
 
-    private static final int[] OVERDUE_ESCALATION_THRESHOLDS = {1, 3, 7, 14, 30};
+    /** The company's reminder settings (field-injected so the constructor stays as it was; absent only in a hand-built service). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ReminderSettingsService reminderSettings;
+
+    /** SMS reminders on the same ladder as the email (field-injected; off unless the company switches them on). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SmsReminderService smsReminders;
 
     private final QuoteRepository              quoteRepository;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
@@ -66,6 +72,7 @@ class InvoicingScheduler {
     private final za.co.handyflow.platform.usage.UsageCapFacade usageCap;
     private final RecurringInvoiceQueue        delayQueue;
     private final org.springframework.transaction.support.TransactionTemplate tx;
+    private final CustomerMailer               mailer;
 
     /** How long a delayed recurring invoice may wait, from its original billing date, before the administrators are escalated to. */
     @org.springframework.beans.factory.annotation.Value("${handyflow.invoicing.recurring-max-delay-days:7}")
@@ -140,17 +147,23 @@ class InvoicingScheduler {
         invoiceRepository.save(invoice);
 
         int daysOverdue = (int) ChronoUnit.DAYS.between(invoice.getDueDate(), today);
-        Integer threshold = invoice.nextOverdueReminderThreshold(daysOverdue, OVERDUE_ESCALATION_THRESHOLDS);
+        var tenantId = invoice.getTenantId();
+        var settings = reminderSettings == null ? ReminderRules.Settings.DEFAULT : reminderSettings.get(tenantId);
+        Integer threshold = invoice.nextOverdueReminderThreshold(daysOverdue, settings.ladderArray());
 
         if (threshold == null) {
             return;
         }
 
-        String urgencyLabel = urgencyLabelFor(threshold);
+        String urgencyLabel = ReminderRules.label(settings.ladder().indexOf(threshold), settings.ladder().size());
+        // The customer is emailed only if the company chases at all and has not asked us to leave this customer alone. Staff are alerted either way.
+        boolean mayEmail = settings.enabled() && !(reminderSettings != null && reminderSettings.optedOut(tenantId, invoice.getCustomerId()));
 
         try {
             String clientEmail = resolveClientEmail(invoice);
-            if (clientEmail != null && !clientEmail.isBlank()) {
+            if (!mayEmail) {
+                log.info("Invoice={} reminder step {}d not emailed: reminders are off for this company or customer", invoice.getInvoiceNumber(), threshold);
+            } else if (clientEmail != null && !clientEmail.isBlank()) {
                 String clientName = resolveClientName(invoice);
                 String amount = "R " + String.format(java.util.Locale.US, "%,.2f",
                         invoice.getBalanceDue());   // finance patch F8: credit notes count
@@ -163,21 +176,34 @@ class InvoicingScheduler {
                 // was already injected into this exact class for the
                 // recurring-invoice-generated email below — reused here.
                 byte[] pdfBytes = invoicePdfService.generateInvoicePdf(invoice.getId(), invoice.getTenantId());
-                emailService.sendWithAttachment(
-                        clientEmail,
-                        urgencyLabel + ": Invoice " + invoice.getInvoiceNumber() + " is overdue",
-                        EmailTemplates.invoiceOverdueReminderEscalating(
-                                clientName, invoice.getInvoiceNumber(), amount, daysOverdue,
-                                "Your supplier", urgencyLabel),
-                        invoice.getInvoiceNumber() + ".pdf",
-                        pdfBytes
-                );
+                String company = mailer.companyName(invoice.getTenantId()).orElse(null);
+                if (company != null) {
+                    mailer.send(invoice.getTenantId(), EmailOutboxService.DocRef.invoice(invoice.getId(), "REMINDER").notBefore(
+                                    ReminderRules.notBefore(Instant.now(), za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId), settings.sendHour(), settings.weekdaysOnly())), clientEmail,
+                            urgencyLabel + ": Invoice " + invoice.getInvoiceNumber() + " is overdue",
+                            InvoiceEmails.overdueReminder(company, clientName, invoice.getInvoiceNumber(), amount, daysOverdue, urgencyLabel),
+                            java.util.List.of(new EmailService.Attachment(invoice.getInvoiceNumber() + ".pdf", pdfBytes, "application/pdf")));
+                }
             } else {
                 log.warn("Invoice={} overdue threshold={}d reached but no client email on file — reminder not sent",
                         invoice.getInvoiceNumber(), threshold);
             }
         } catch (Exception e) {
             log.warn("Overdue reminder email not sent for invoice={}: {}", invoice.getId(), e.getMessage());
+        }
+
+        // The same step is also texted when the company has SMS reminders on and the customer has not asked to be left alone.
+        if (smsReminders != null && mayEmail) {
+            try {
+                String company = mailer.companyName(tenantId).orElse(null);
+                if (company != null) {
+                    smsReminders.queue(tenantId, invoice.getId(), invoice.getCustomerId(), company, invoice.getInvoiceNumber(), invoice.getBalanceDue(), daysOverdue,
+                            resolveClientPhone(invoice),
+                            ReminderRules.notBefore(Instant.now(), za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId), settings.sendHour(), settings.weekdaysOnly()));
+                }
+            } catch (Exception e) {
+                log.warn("SMS reminder not queued for invoice={}: {}", invoice.getId(), e.getMessage());
+            }
         }
 
         staffNotifier.notify(invoice.getTenantId(), NotificationType.INVOICE_OVERDUE,
@@ -190,16 +216,6 @@ class InvoicingScheduler {
 
         log.info("Overdue reminder sent invoice={} threshold={}d actualDaysOverdue={}",
                 invoice.getInvoiceNumber(), threshold, daysOverdue);
-    }
-
-    private String urgencyLabelFor(int thresholdDays) {
-        return switch (thresholdDays) {
-            case 1  -> "Payment reminder";
-            case 3  -> "Second reminder";
-            case 7  -> "Overdue notice";
-            case 14 -> "Urgent: payment required";
-            default -> "Final notice";
-        };
     }
 
     @Scheduled(cron = "0 45 2 * * *")
@@ -234,12 +250,27 @@ class InvoicingScheduler {
         var schedule = scheduleRepository.findById(scheduleId).orElse(null);
         if (schedule == null || schedule.getStatus() != RecurringScheduleStatus.ACTIVE || schedule.getNextRunAt().isAfter(Instant.now())) return;
         var tenantId = schedule.getTenantId();
+        // The yearly price increase, when due, goes on before this occurrence is made or delayed, in the same transaction.
+        applyYearlyIncrease(schedule);
         var cap = usageCap.checkAndLock(tenantId);
         if (RecurringQueueRules.shouldQueue(cap.enforced(), cap.allowed(), delayQueue.hasQueued(tenantId))) {
             delay(schedule, cap);
             return;
         }
         spawnInvoiceForSchedule(schedule, null);
+    }
+
+    /** Field-injected so the constructor stays as it was; absent only in a hand-built scheduler (tests). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RecurringEscalationService escalation;
+
+    private void applyYearlyIncrease(RecurringSchedule schedule) {
+        if (escalation == null) return;
+        var applied = escalation.applyIfDue(schedule, schedule.getNextRunAt().atZone(SA).toLocalDate());
+        if (applied == null) return;
+        staffNotifier.notify(schedule.getTenantId(), NotificationType.RECURRING_PRICE_INCREASED,
+                RecurringEscalationNotice.title(applied.title()), RecurringEscalationNotice.message(applied.title(), applied.percent(), applied.totalBefore(), applied.totalAfter(), applied.appliedOn(), applied.nextOn()),
+                "/recurring", schedule.getId().toString());
     }
 
     /** The occurrence waits with its original billing date and the period it covers; the schedule moves on to the next one. */
@@ -350,13 +381,17 @@ class InvoicingScheduler {
 
         invoice.recalculateTotals();
         invoiceRepository.save(invoice);
-        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, today(tenantId));
-        invoice.markIssued(dueDate);
-        // INV-01: this path used to issue the invoice without telling the ledger. The posting is once per invoice, so
-        // it is safe if anything else also announces it.
-        eventPublisher.publishEvent(za.co.handyflow.platform.invoicing.InvoiceIssuedEvent.of(
-                tenantId, invoice.getId(), invoice.getInvoiceNumber(), invoice.getCustomerId(),
-                invoice.getSubtotal(), invoice.getVatTotal(), invoice.getTotal()));
+        // A schedule set to be reviewed leaves the invoice as a draft: not issued, not posted, not emailed. A person checks it and issues it.
+        boolean draftForReview = RecurringReviewRules.leaveAsDraft(schedule.isReviewBeforeIssue(), schedule.isVariableHours());
+        if (!draftForReview) {
+            LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, invoice.getCustomerId(), today(tenantId));
+            invoice.markIssued(dueDate);
+            // INV-01: this path used to issue the invoice without telling the ledger. The posting is once per invoice, so
+            // it is safe if anything else also announces it.
+            eventPublisher.publishEvent(za.co.handyflow.platform.invoicing.InvoiceIssuedEvent.of(
+                    tenantId, invoice.getId(), invoice.getInvoiceNumber(), invoice.getCustomerId(),
+                    invoice.getSubtotal(), invoice.getVatTotal(), invoice.getTotal()));
+        }
         if (schedule.getCustomerId() != null) {
             // On the customer's timeline. A timeline failure must not fail the invoice.
             try {
@@ -383,7 +418,7 @@ class InvoicingScheduler {
         // QuoteService.convertToInvoice's exact pattern — generate the PDF,
         // email it with attachment, and never let an SMTP failure roll back
         // the invoice that's already correctly saved and issued above.
-        try {
+        if (!draftForReview) try {
             String clientEmail = resolveClientEmail(invoice);
             if (clientEmail != null && !clientEmail.isBlank()) {
                 String clientName = resolveClientName(invoice);
@@ -395,14 +430,10 @@ class InvoicingScheduler {
                     // wrong for a recurring/scheduled invoice, which has no
                     // quote involved. Now uses a dedicated template with
                     // correct wording and a reference to the schedule name.
-                    emailService.sendWithAttachment(
-                            clientEmail,
-                            "Invoice " + invoiceNumber + " — " + clientName,
-                            EmailTemplates.recurringInvoiceGeneratedWithPdf(
-                                    tenant.companyName(), invoiceNumber, clientName, amount, schedule.getTitle()),
-                            invoiceNumber + ".pdf",
-                            pdfBytes
-                    );
+                    mailer.send(tenantId, EmailOutboxService.DocRef.invoice(invoice.getId(), "RECURRING"), clientEmail,
+                            "Invoice " + invoiceNumber + " from " + tenant.companyName(),
+                            InvoiceEmails.recurringInvoice(tenant.companyName(), clientName, invoiceNumber, amount, schedule.getTitle()),
+                            java.util.List.of(new EmailService.Attachment(invoiceNumber + ".pdf", pdfBytes, "application/pdf")));
                 });
             } else {
                 log.warn("Recurring invoice={} has no resolvable client email (schedule={}) — not emailed",
@@ -423,6 +454,12 @@ class InvoicingScheduler {
             }
         }
 
+        if (draftForReview) {
+            staffNotifier.notify(tenantId, NotificationType.RECURRING_INVOICE_READY,
+                    RecurringReviewRules.readyTitle(schedule.getTitle()), RecurringReviewRules.readyMessage(schedule.getTitle(), invoiceNumber),
+                    "/invoices", invoice.getId().toString());
+            return;
+        }
         staffNotifier.notify(tenantId, NotificationType.INVOICE_ISSUED,
                 "Recurring invoice generated: " + invoiceNumber,
                 "Schedule \"" + schedule.getTitle() + "\" generated invoice " + invoiceNumber + ".",
@@ -440,6 +477,14 @@ class InvoicingScheduler {
                     .orElse(null);
         }
         return invoice.getWalkinClientEmail();
+    }
+
+    private String resolveClientPhone(Invoice invoice) {
+        UUID customerId = invoice.getCustomerId();
+        if (customerId != null) {
+            return crmFacade.findCustomerById(invoice.getTenantId(), customerId).map(c -> c.phone()).orElse(null);
+        }
+        return invoice.getWalkinClientPhone();
     }
 
     private String resolveClientName(Invoice invoice) {

@@ -54,6 +54,14 @@ public class QuoteLineItem {
     @Column(name = "sort_order")
     private Integer sortOrder = 0;
 
+    @Column(name = "discount_percent", nullable = false, precision = 5, scale = 2)
+    private BigDecimal discountPercent = BigDecimal.ZERO;
+
+    /** The unit price in the document's foreign currency, when it has one; the stored prices and totals are rand. */
+    @Column(name = "foreign_unit_price", precision = 15, scale = 2)
+    private BigDecimal foreignUnitPrice;
+
+    /** Without a discount. */
     public static QuoteLineItem create(Quote quote, TenantId tenantId,
                                        UUID catalogueItemId,
                                        String description, String unit,
@@ -61,6 +69,17 @@ public class QuoteLineItem {
                                        BigDecimal unitPrice,
                                        BigDecimal vatRate,
                                        int sortOrder) {
+        return create(quote, tenantId, catalogueItemId, description, unit, quantity, unitPrice, vatRate, sortOrder, BigDecimal.ZERO);
+    }
+
+    /** With a percentage discount off quantity x unit price; VAT is worked out on the discounted total. */
+    public static QuoteLineItem create(Quote quote, TenantId tenantId,
+                                       UUID catalogueItemId,
+                                       String description, String unit,
+                                       BigDecimal quantity,
+                                       BigDecimal unitPrice,
+                                       BigDecimal vatRate,
+                                       int sortOrder, BigDecimal discountPercent) {
         QuoteLineItem item = new QuoteLineItem();
         item.quote = quote;
         item.tenantId = tenantId;
@@ -71,8 +90,25 @@ public class QuoteLineItem {
         item.unitPrice = unitPrice;
         item.vatRate = vatRate;
         item.sortOrder = sortOrder;
-        item.lineTotal = quantity.multiply(unitPrice)
+        item.discountPercent = za.co.handyflow.platform.invoicing.application.internal.DiscountRules.normalise(discountPercent);
+        item.lineTotal = za.co.handyflow.platform.invoicing.application.internal.DiscountRules.lineTotal(quantity, unitPrice, discountPercent);
+        item.vatAmount = item.lineTotal
+                .multiply(vatRate.divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP))
                 .setScale(2, RoundingMode.HALF_UP);
+        return item;
+    }
+
+    /**
+     * A line priced in a foreign currency: {@code foreignUnitPrice} is in that currency. The stored line total (rand) is the foreign line total
+     * converted once at the rate, so it matches what the document shows. The stored unit price is the converted price, for display only.
+     */
+    public static QuoteLineItem createForeign(Quote quote, TenantId tenantId, UUID catalogueItemId, String description, String unit,
+                                        BigDecimal quantity, BigDecimal foreignUnitPrice, BigDecimal vatRate, int sortOrder,
+                                        BigDecimal discountPercent, BigDecimal rate) {
+        QuoteLineItem item = create(quote, tenantId, catalogueItemId, description, unit, quantity,
+                za.co.handyflow.platform.invoicing.application.internal.CurrencyRules.toBase(foreignUnitPrice, rate), vatRate, sortOrder, discountPercent);
+        item.foreignUnitPrice = foreignUnitPrice;
+        item.lineTotal = za.co.handyflow.platform.invoicing.application.internal.CurrencyRules.baseLine(quantity, foreignUnitPrice, discountPercent, rate);
         item.vatAmount = item.lineTotal
                 .multiply(vatRate.divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP))
                 .setScale(2, RoundingMode.HALF_UP);

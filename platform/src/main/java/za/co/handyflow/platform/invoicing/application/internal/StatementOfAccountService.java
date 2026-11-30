@@ -1,11 +1,14 @@
 package za.co.handyflow.platform.invoicing.application.internal;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.crm.CrmFacade;
 import za.co.handyflow.platform.invoicing.domain.model.CreditNote;
 import za.co.handyflow.platform.invoicing.domain.model.Invoice;
+import za.co.handyflow.platform.invoicing.domain.model.InvoiceStatus;
+import za.co.handyflow.platform.invoicing.domain.repository.InvoiceWriteOffRepository;
 import za.co.handyflow.platform.invoicing.domain.repository.CreditNoteRepository;
 import za.co.handyflow.platform.invoicing.domain.repository.InvoiceRepository;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
@@ -29,6 +32,7 @@ import java.util.UUID;
  * computation "to callers/reporting" rather than baking it into Invoice
  * itself. This is that caller.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class StatementOfAccountService {
@@ -37,6 +41,8 @@ public class StatementOfAccountService {
     private final CreditNoteRepository creditNoteRepo;
     private final CrmFacade crmFacade;
     private final InvoicePaymentTermsResolver paymentTermsResolver;
+    private final InvoiceWriteOffRepository writeOffRepo;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     // The company's own calendar (field-injected so hand-built services in tests keep their constructors).
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -57,7 +63,11 @@ public class StatementOfAccountService {
             LocalDate periodFrom, LocalDate periodTo,
             List<InvoiceStatementLine> lines,
             BigDecimal totalBilled, BigDecimal totalPaid, BigDecimal totalCredited, BigDecimal totalOutstanding,
-            BigDecimal current, BigDecimal days1to30, BigDecimal days31to60, BigDecimal days61to90, BigDecimal days90plus
+            BigDecimal current, BigDecimal days1to30, BigDecimal days31to60, BigDecimal days61to90, BigDecimal days90plus,
+            /** The dated account activity with a running balance. */
+            StatementLedger.Result ledger,
+            /** True/false when checked against the invoices; null when the period does not reach today so it cannot be checked. */
+            Boolean ledgerReconciles
     ) {}
 
     @Transactional(readOnly = true)
@@ -68,6 +78,7 @@ public class StatementOfAccountService {
         // Only issued invoices belong on a statement — a DRAFT was never sent, so it's not "owed" yet.
         List<Invoice> invoices = invoiceRepo.findByCustomer(tenantId, customerId).stream()
                 .filter(i -> i.getIssuedAt() != null)
+                .filter(i -> i.getStatus() != InvoiceStatus.CANCELLED)   // a voided invoice is not owed
                 .filter(i -> {
                     LocalDate issuedDate = i.getIssuedAt().atZone(za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId)).toLocalDate();
                     return (from == null || !issuedDate.isBefore(from)) && (to == null || !issuedDate.isAfter(to));
@@ -99,7 +110,7 @@ public class StatementOfAccountService {
             // derived.
             boolean dueDateEstimated = inv.getDueDate() == null;
             LocalDate dueDate = dueDateEstimated
-                    ? paymentTermsResolver.resolveDueDate(tenantId, issuedDate)
+                    ? paymentTermsResolver.resolveDueDate(tenantId, inv.getCustomerId(), issuedDate)
                     : inv.getDueDate();
             int daysOverdue = balance.compareTo(BigDecimal.ZERO) > 0
                     ? (int) Math.max(0, ChronoUnit.DAYS.between(dueDate, today))
@@ -123,9 +134,66 @@ public class StatementOfAccountService {
 
         BigDecimal totalOutstanding = totalBilled.subtract(totalPaid).subtract(totalCredited).max(BigDecimal.ZERO);
 
+        List<Invoice> everyIssued = invoiceRepo.findByCustomer(tenantId, customerId).stream().filter(i -> i.getIssuedAt() != null).toList();
+        StatementLedger.Result ledger = StatementLedger.build(ledgerTxns(tenantId, customerId, everyIssued), from, to);
+        Boolean reconciles = to == null || !to.isBefore(today) ? checkLedger(tenantId, customerId, everyIssued, ledger) : null;
+        if (Boolean.FALSE.equals(reconciles)) {
+            log.warn("Statement ledger for customer={} tenant={} does not agree with the invoice balances", customerId, tenantId);
+        }
+
         return new CustomerStatement(
                 customer.name(), customer.email(), from, to, lines,
                 totalBilled, totalPaid, totalCredited, totalOutstanding,
-                current, d30, d60, d90, d90p);
+                current, d30, d60, d90, d90p, ledger, reconciles);
+    }
+
+    /** The ledger's closing balance against the invoices' open balances less the customer's unused credit. */
+    private Boolean checkLedger(TenantId tenantId, UUID customerId, List<Invoice> issued, StatementLedger.Result all) {
+        BigDecimal open = issued.stream().filter(i -> i.getStatus() != InvoiceStatus.CANCELLED && i.getStatus() != InvoiceStatus.DRAFT)
+                .map(Invoice::getBalanceDue).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal unused = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(amount - allocated), 0) FROM customer_receipts
+                 WHERE tenant_id = ? AND customer_id = ? AND kind IN ('PAYMENT', 'CREDIT_NOTE')""", BigDecimal.class, tenantId.getValue(), customerId);
+        BigDecimal pendingRefunds = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(amount), 0) FROM customer_refunds WHERE tenant_id = ? AND customer_id = ? AND status = 'PENDING'""",
+                BigDecimal.class, tenantId.getValue(), customerId);
+        return StatementLedger.reconciles(all.closing(), open, unused.add(pendingRefunds));
+    }
+
+    /** Every dated movement on the customer's account, all time (the ledger folds what is before the period into the opening balance). */
+    private List<StatementLedger.Txn> ledgerTxns(TenantId tenantId, UUID customerId, List<Invoice> issued) {
+        java.time.ZoneId zone = za.co.handyflow.platform.shared.BusinessCalendar.zoneOf(calendar, tenantId);
+        List<StatementLedger.Txn> t = new ArrayList<>();
+        for (Invoice inv : issued) {
+            if (inv.getStatus() == InvoiceStatus.DRAFT) continue;
+            String n = inv.getInvoiceNumber();
+            t.add(new StatementLedger.Txn(inv.getIssuedAt().atZone(zone).toLocalDate(), StatementLedger.Kind.INVOICE, n,
+                    inv.getTitle() == null || inv.getTitle().isBlank() ? "Invoice " + n : inv.getTitle().trim(), inv.getTotal(), null));
+            if (inv.getStatus() == InvoiceStatus.CANCELLED && inv.getVoidedAt() != null) {
+                t.add(new StatementLedger.Txn(inv.getVoidedAt().atZone(zone).toLocalDate(), StatementLedger.Kind.VOID, n, "Invoice " + n + " voided", null, inv.getTotal()));
+            }
+            for (CreditNote cn : creditNoteRepo.findByInvoice(tenantId, inv.getId())) {
+                if (!cn.isIssued() || cn.getIssuedAt() == null) continue;
+                t.add(new StatementLedger.Txn(cn.getIssuedAt().atZone(zone).toLocalDate(), StatementLedger.Kind.CREDIT_NOTE, cn.getCreditNoteNumber(),
+                        "Credit note against " + n, null, cn.getTotal()));
+            }
+            for (var w : writeOffRepo.findForInvoice(tenantId.getValue(), inv.getId())) {
+                if (!"APPROVED".equals(w.getStatus()) || w.getWrittenOffOn() == null) continue;
+                t.add(new StatementLedger.Txn(w.getWrittenOffOn(), StatementLedger.Kind.WRITE_OFF, n, "Written off as bad debt: " + n, null, w.getAmount()));
+            }
+        }
+        jdbc.query("""
+                SELECT receipt_number, received_on, amount, method, reference FROM customer_receipts
+                 WHERE tenant_id = ? AND customer_id = ? AND kind = 'PAYMENT'""", rs -> {
+            String method = rs.getString(4), ref = rs.getString(5);
+            String d = "Payment received" + (method == null || method.isBlank() ? "" : " (" + method.trim() + ")") + (ref == null || ref.isBlank() ? "" : " ref " + ref.trim());
+            t.add(new StatementLedger.Txn(rs.getDate(2).toLocalDate(), StatementLedger.Kind.PAYMENT, rs.getString(1), d, null, rs.getBigDecimal(3)));
+        }, tenantId.getValue(), customerId);
+        jdbc.query("""
+                SELECT refund_number, refunded_on, amount FROM customer_refunds
+                 WHERE tenant_id = ? AND customer_id = ? AND status = 'ISSUED'""", rs -> {
+            t.add(new StatementLedger.Txn(rs.getDate(2).toLocalDate(), StatementLedger.Kind.REFUND, rs.getString(1), "Refund paid to customer", rs.getBigDecimal(3), null));
+        }, tenantId.getValue(), customerId);
+        return t;
     }
 }

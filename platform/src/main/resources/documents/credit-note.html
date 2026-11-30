@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<!-- Credit note. Filled by Thymeleaf from CreditNoteDocumentModel ("doc") and DocumentBranding ("brand"). -->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.heading()} + ' ' + ${doc.number()}">Credit note</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+
+<div id="footer" th:text="${doc.footerLine()}">Company · VAT number · address</div>
+
+<div class="bar accent-bg"></div>
+
+<table>
+  <tr>
+    <td style="width:60%">
+      <img th:if="${brand.hasLogo()}" class="logo" th:src="${brand.logoDataUri()}" alt=""/>
+      <div th:unless="${brand.hasLogo()}" class="company-big accent-text" th:text="${doc.supplier().name()}">Company</div>
+      <div th:if="${brand.hasLogo()}" class="company" th:text="${doc.supplier().name()}">Company</div>
+      <div class="muted" th:each="l : ${doc.supplier().lines()}" th:text="${l}">Address</div>
+      <div class="muted" th:if="${doc.supplier().hasTaxLine()}" th:text="${doc.supplier().taxLine()}">VAT No.</div>
+    </td>
+    <td class="right">
+      <div class="doc-title accent-text" th:text="${doc.heading()}">CREDIT NOTE</div>
+      <div class="doc-no" th:text="${doc.number()}">CN-00001</div>
+    </td>
+  </tr>
+</table>
+
+<table class="meta">
+  <tr>
+    <td><div class="label">Credit note date</div><div class="v" th:text="${doc.dateText()}">1 January 2026</div></td>
+    <td><div class="label">Against invoice</div><div class="v" th:text="${doc.invoiceRef()}">INV-00001</div></td>
+    <td style="border-right:none"><div class="label">Credit amount</div><div class="v" th:text="${doc.creditAmount()}">R 0.00</div></td>
+  </tr>
+</table>
+
+<table class="parties">
+  <tr>
+    <td>
+      <div class="label">Issued to</div>
+      <div class="party-name" th:text="${doc.customer().name()}">Customer</div>
+      <div class="muted" th:each="l : ${doc.customer().lines()}" th:text="${l}">Address</div>
+      <div class="muted" th:if="${doc.customer().hasTaxLine()}" th:text="${doc.customer().taxLine()}">VAT No.</div>
+    </td>
+    <td>
+      <div th:if="${doc.hasReason()}">
+        <div class="label">Reason</div>
+        <div class="party-name" th:text="${doc.reason()}">Reason</div>
+      </div>
+      <div class="muted" th:if="${doc.hasDescription()}" th:text="${doc.description()}">Description</div>
+    </td>
+  </tr>
+</table>
+
+<table class="totals-wrap">
+  <tr>
+    <td style="width:56%"></td>
+    <td>
+      <table class="totals">
+        <tr th:each="r : ${doc.rows()}"><td class="muted" th:text="${r.label()}">Subtotal</td><td class="num" th:text="${r.value()}">R 0.00</td></tr>
+      </table>
+      <table class="due-box accent-bg"><tr><td>Total credited</td><td class="amt" th:text="${doc.creditAmount()}">R 0.00</td></tr></table>
+    </td>
+  </tr>
+</table>
+
+<table class="notes">
+  <tr><td><p class="muted" th:text="${doc.closingNote()}">Note</p></td></tr>
+</table>
+
+</body>
+</html>

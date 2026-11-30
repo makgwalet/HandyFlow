@@ -35,6 +35,8 @@ public class QuotePublicAccessService {
     private final QuoteRepository quoteRepository;
     private final TenantFacade tenantFacade;
     private final StaffNotifier staffNotifier;
+    private final za.co.handyflow.platform.crm.CrmFacade crmFacade;
+    private final QuotePdfService quotePdfService;
 
     /**
      * FIX: "no quote view-tracking" gap — this was the read-only entry
@@ -64,42 +66,55 @@ public class QuotePublicAccessService {
     }
 
     @Transactional
-    public PublicQuoteView acceptByToken(UUID token) {
+    public PublicQuoteView acceptByToken(UUID token, String name) {
+        String signedBy = PublicQuoteRules.cleanName(name);
         Quote quote = findByToken(token);
         if (!quote.isPubliclyActionable()) {
             throw new IllegalStateException("This quote can no longer be actioned online.");
         }
-        quote.accept();
+        quote.acceptAs(signedBy);
         quoteRepository.save(quote);
         log.info("Quote={} accepted via public link", quote.getId());
 
         staffNotifier.notify(quote.getTenantId(),
                 NotificationType.QUOTE_ACCEPTED,
                 "Quote accepted online: " + quote.getQuoteNumber(),
-                "The client accepted quote " + quote.getQuoteNumber() + " via the emailed link.",
+                signedBy + " accepted quote " + quote.getQuoteNumber() + " via the emailed link.",
                 "/quotes/" + quote.getId(), quote.getId().toString());
 
         return toView(quote);
     }
 
     @Transactional
-    public PublicQuoteView rejectByToken(UUID token) {
+    public PublicQuoteView rejectByToken(UUID token, String reason) {
+        String why = PublicQuoteRules.cleanReason(reason);
         Quote quote = findByToken(token);
         if (!quote.isPubliclyActionable()) {
             throw new IllegalStateException("This quote can no longer be actioned online.");
         }
-        quote.reject();
+        quote.rejectWithReason(why);
         quoteRepository.save(quote);
         log.info("Quote={} rejected via public link", quote.getId());
 
         staffNotifier.notify(quote.getTenantId(),
                 NotificationType.QUOTE_REJECTED,
                 "Quote rejected online: " + quote.getQuoteNumber(),
-                "The client rejected quote " + quote.getQuoteNumber() + " via the emailed link.",
+                "The client declined quote " + quote.getQuoteNumber() + " via the emailed link."
+                        + (why == null ? "" : " Reason: " + why),
                 "/quotes/" + quote.getId(), quote.getId().toString());
 
         return toView(quote);
     }
+
+    /** The quote's PDF for the person holding the link. Viewing it does not count as opening the quote page. */
+    @Transactional(readOnly = true)
+    public PdfFile pdfByToken(UUID token) {
+        Quote quote = findByToken(token);
+        return new PdfFile(quote.getQuoteNumber() + ".pdf",
+                quotePdfService.generateQuotePdf(quote.getId(), quote.getTenantId()));
+    }
+
+    public record PdfFile(String filename, byte[] bytes) {}
 
     private Quote findByToken(UUID token) {
         return quoteRepository.findByPublicAccessToken(token)
@@ -112,16 +127,29 @@ public class QuotePublicAccessService {
                         li.getId(), li.getCatalogueItemId(),
                         li.getDescription(), li.getUnit(),
                         li.getQuantity(), li.getUnitPrice(),
-                        li.getVatRate(), li.getLineTotal(), li.getVatAmount()
+                        li.getVatRate(), li.getLineTotal(), li.getVatAmount(), li.getDiscountPercent()
                 )).toList();
 
-        String companyName = tenantFacade.findTenantDetails(q.getTenantId())
-                .map(t -> t.companyName()).orElse("");
+        var tenant = tenantFacade.findTenantDetails(q.getTenantId());
+        String companyName = tenant.map(t -> t.companyName()).orElse("");
+
+        String clientName = q.getWalkinClientName();
+        if (q.getCustomerId() != null) {
+            try {
+                clientName = crmFacade.findCustomerById(q.getTenantId(), q.getCustomerId())
+                        .map(c -> c.name()).orElse(clientName);
+            } catch (Exception e) {
+                log.warn("Customer lookup failed for public quote {}: {}", q.getId(), e.getMessage());
+            }
+        }
 
         return new PublicQuoteView(
                 q.getQuoteNumber(), q.getStatus().name(), companyName, q.getTitle(),
                 q.getSubtotal(), q.getVatTotal(), q.getTotal(), q.getCurrency(),
-                q.getExpiresAt(), lineItems, q.isPubliclyActionable()
+                q.getExpiresAt(), lineItems, q.isPubliclyActionable(),
+                clientName, q.getNotes(),
+                tenant.map(t -> t.email()).orElse(null), tenant.map(t -> t.phone()).orElse(null),
+                q.getAcceptedByName(), q.getAcceptedAt(), q.getRejectedAt(), q.getRejectionReason()
         );
     }
 }

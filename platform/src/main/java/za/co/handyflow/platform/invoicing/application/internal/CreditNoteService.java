@@ -56,6 +56,7 @@ public class CreditNoteService {
     // Finance patch F9: credit notes above the approval limit wait for approval.
     private final ApprovalFacade approvalFacade;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final CustomerMailer mailer;
     private static final String MODULE = "invoicing", ENTITY = "CREDIT_NOTE";
 
     /** @deprecated finance patch F9: pass who raises it. */
@@ -81,21 +82,41 @@ public class CreditNoteService {
                     "Cannot issue a credit note against a draft invoice — issue the invoice first");
         }
 
-        String number = numberGenerator.next(tenantId);
-        // The VAT Act requires the adjustment at the rate the invoice was charged at, so the rate comes from the invoice.
-        BigDecimal vatRate = CreditNoteVatRules.rate(req.vatRate(), invoice.getSubtotal(), invoice.getVatTotal(),
-                invoice.getLineItems().stream().map(li -> new CreditNoteVatRules.Line(li.getVatRate(), li.getLineTotal())).toList());
-        CreditNote creditNote = CreditNote.create(
-                tenantId, invoiceId, number, req.reason(), req.description(),
-                req.amount(), vatRate, invoice.getCurrency());
-        creditNote.raisedBy(raisedBy);
-
+        // Work out and check the credit before taking a number, so a refused credit note leaves no gap in the series.
+        BigDecimal subtotal, vatTotal;
+        String description = req.description();
+        boolean byLines = req.lines() != null && !req.lines().isEmpty();
+        if (byLines) lockInvoice(tenantId, invoiceId);   // two people crediting the same line at once wait their turn
+        if (byLines) {
+            var picked = CreditNoteLineRules.fromLines(
+                    invoice.getLineItems().stream().map(li -> new CreditNoteLineRules.Line(li.getId(), li.getDescription(), li.getQuantity(),
+                            li.getLineTotal(), li.getVatAmount())).toList(),
+                    req.lines().stream().map(l -> new CreditNoteLineRules.Pick(l.lineItemId(), l.quantity())).toList(),
+                    creditedByLine(tenantId, invoiceId));
+            subtotal = picked.subtotal();
+            vatTotal = picked.vat();
+            description = description == null || description.isBlank() ? picked.text() : description.trim() + " (" + picked.text() + ")";
+        } else {
+            if (req.amount() == null) throw new IllegalArgumentException("Say how much to credit, or pick the lines to credit");
+            // The VAT Act requires the adjustment at the rate the invoice was charged at, so the rate comes from the invoice.
+            BigDecimal vatRate = CreditNoteVatRules.rate(req.vatRate(), invoice.getSubtotal(), invoice.getVatTotal(),
+                    invoice.getLineItems().stream().map(li -> new CreditNoteVatRules.Line(li.getVatRate(), li.getLineTotal())).toList());
+            BigDecimal[] amounts = CreditNote.amounts(req.amount(), vatRate);
+            subtotal = amounts[0];
+            vatTotal = amounts[1];
+        }
         BigDecimal alreadyCredited = creditNoteRepo.findByInvoice(tenantId, invoiceId).stream()
                 .filter(cn -> !"REJECTED".equals(cn.getStatus()))
                 .map(CreditNote::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
-        String tooMuch = ReceiptRules.creditNoteProblem(invoice.getTotal(), alreadyCredited, creditNote.getTotal());
+        String tooMuch = ReceiptRules.creditNoteProblem(invoice.getTotal(), alreadyCredited, subtotal.add(vatTotal));
         if (tooMuch != null) throw new IllegalStateException(tooMuch);
+
+        String number = numberGenerator.next(tenantId);
+        CreditNote creditNote = CreditNote.createWithVat(
+                tenantId, invoiceId, number, req.reason(), description, subtotal, vatTotal, invoice.getCurrency());
+        creditNote.raisedBy(raisedBy);
         creditNoteRepo.save(creditNote);
+        if (byLines) recordLines(tenantId, creditNote.getId(), invoiceId, req.lines());
 
         Map<String, Object> metadata = new HashMap<>();
         metadata.put("totalAmount", creditNote.getTotal());
@@ -111,6 +132,41 @@ public class CreditNoteService {
         }
         return toResponse(creditNote, invoice.getInvoiceNumber());
     }
+
+    private void lockInvoice(TenantId tenantId, UUID invoiceId) {
+        if (jdbc != null) jdbc.query("SELECT id FROM invoices WHERE id = ? AND tenant_id = ? FOR UPDATE", rs -> {}, invoiceId, tenantId.getValue());
+    }
+
+    /** Quantity already credited per line by credit notes that are waiting or issued (rejected ones free it again). */
+    Map<UUID, BigDecimal> creditedByLine(TenantId tenantId, UUID invoiceId) {
+        Map<UUID, BigDecimal> m = new HashMap<>();
+        if (jdbc == null) return m;
+        jdbc.query("SELECT l.line_item_id, SUM(l.quantity) q FROM inv_credit_note_lines l JOIN credit_notes c ON c.id = l.credit_note_id "
+                + "WHERE l.tenant_id = ? AND l.invoice_id = ? AND c.status <> 'REJECTED' GROUP BY l.line_item_id",
+                rs -> { m.put(rs.getObject(1, UUID.class), rs.getBigDecimal(2)); }, tenantId.getValue(), invoiceId);
+        return m;
+    }
+
+    private void recordLines(TenantId tenantId, UUID creditNoteId, UUID invoiceId, List<CreateCreditNoteRequest.LineRef> lines) {
+        if (jdbc == null) return;
+        for (var l : lines)
+            jdbc.update("INSERT INTO inv_credit_note_lines (tenant_id, credit_note_id, invoice_id, line_item_id, quantity) VALUES (?,?,?,?,?)",
+                    tenantId.getValue(), creditNoteId, invoiceId, l.lineItemId(), l.quantity());
+    }
+
+    /** Each invoice line with what was invoiced, what is already credited and what is left to credit. */
+    @Transactional(readOnly = true)
+    public List<LineCredit> lineCredits(TenantId tenantId, UUID invoiceId) {
+        Invoice invoice = invoiceRepo.findActiveByIdWithLineItems(tenantId, invoiceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice", invoiceId.toString()));
+        Map<UUID, BigDecimal> done = creditedByLine(tenantId, invoiceId);
+        return invoice.getLineItems().stream().map(li -> {
+            BigDecimal c = done.getOrDefault(li.getId(), BigDecimal.ZERO);
+            return new LineCredit(li.getId(), li.getDescription(), li.getQuantity(), c, CreditNoteLineRules.remaining(li.getQuantity(), c));
+        }).toList();
+    }
+
+    public record LineCredit(UUID lineItemId, String description, BigDecimal invoiced, BigDecimal credited, BigDecimal remaining) {}
 
     /** Gives this person's approval; the credit note is issued when the last step is done (finance patch F9). */
     @Transactional
@@ -179,16 +235,13 @@ public class CreditNoteService {
                 String clientName = resolveClientName(invoice, tenantId);
                 byte[] pdfBytes = pdfService.generateCreditNotePdf(creditNote.getId(), tenantId);
                 String amountStr = "R " + String.format(Locale.US, "%,.2f", creditNote.getTotal());
-                emailService.sendWithAttachment(
-                        clientEmail,
-                        "Credit note " + number + " — " + invoice.getInvoiceNumber(),
-                        "<p>Dear " + clientName + ",</p>"
-                                + "<p>A credit note has been issued against invoice " + invoice.getInvoiceNumber() + ".</p>"
-                                + "<p>Amount: " + amountStr + "</p>"
-                                + "<p>Reason: " + (creditNote.getReason() != null ? creditNote.getReason() : "—") + "</p>",
-                        number + ".pdf",
-                        pdfBytes
-                );
+                String company = mailer.companyName(tenantId).orElse(null);
+                if (company != null) {
+                    mailer.send(tenantId, EmailOutboxService.DocRef.creditNote(creditNote.getId(), "CREDIT_NOTE"), clientEmail,
+                            "Credit note " + number + " from " + company,
+                            InvoiceEmails.creditNote(company, clientName, number, invoice.getInvoiceNumber(), amountStr, creditNote.getReason()),
+                            List.of(new EmailService.Attachment(number + ".pdf", pdfBytes, "application/pdf")));
+                }
             } else {
                 log.warn("Credit note={} has no resolvable client email (invoice={}) — not emailed", number, invoice.getId());
             }

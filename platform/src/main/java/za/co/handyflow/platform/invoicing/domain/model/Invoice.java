@@ -137,6 +137,25 @@ public class Invoice {
     @Column(name = "written_off_recovered", nullable = false, precision = 15, scale = 2)
     private BigDecimal writtenOffRecovered = BigDecimal.ZERO;
 
+    /** The customer's own reference for this invoice (their purchase order number); printed as "Your reference". */
+    @Column(name = "customer_reference", length = 100)
+    private String customerReference;
+
+    @Column(name = "walkin_client_address", length = 500)
+    private String walkinClientAddress;
+
+    @Column(name = "walkin_client_vat_number", length = 20)
+    private String walkinClientVatNumber;
+
+    @Column(name = "voided_at")
+    private Instant voidedAt;
+
+    @Column(name = "voided_by")
+    private UUID voidedBy;
+
+    @Column(name = "void_reason", length = 500)
+    private String voidReason;
+
     @Column(name = "overdue_reminder_stage")
     private Integer overdueReminderStage;
 
@@ -195,6 +214,15 @@ public class Invoice {
     /** What is still owed (finance patch F8): total less payments allocated and credit notes applied; never below zero. */
     public BigDecimal getBalanceDue() {
         return za.co.handyflow.platform.invoicing.application.internal.WriteOffRules.outstanding(total, amountPaid, creditedAmount, writtenOffAmount);
+    }
+
+    /** Takes the invoice back as if it had not been issued. It keeps its number; the rules in VoidRules say when this is allowed. */
+    public void voidInvoice(UUID by, String reason) {
+        this.status = InvoiceStatus.CANCELLED;
+        this.voidedAt = Instant.now();
+        this.voidedBy = by;
+        this.voidReason = reason;
+        this.updatedAt = Instant.now();
     }
 
     public BigDecimal getWrittenOffAmount() { return writtenOffAmount != null ? writtenOffAmount : BigDecimal.ZERO; }
@@ -443,6 +471,36 @@ public class Invoice {
      * Rewrites a draft's header and takes every line off, so the caller can add the new set and save once. Only a draft can
      * be edited: once issued the invoice is a tax document and changes go through a credit note.
      */
+    /** Sets the customer's reference; allowed only while the invoice is a draft. Blank clears it. */
+    public void setCustomerReference(String reference) {
+        if (status != InvoiceStatus.DRAFT) throw new IllegalStateException("Only a draft invoice can be edited");
+        String r = reference == null ? "" : reference.replaceAll("\\s+", " ").trim();
+        this.customerReference = r.isEmpty() ? null : r;
+        this.updatedAt = java.time.Instant.now();
+    }
+
+    /**
+     * Sets a walk-in customer's address and VAT number. Unlike the other fields this is allowed after the invoice is issued: it changes who the
+     * document is addressed to, not what is owed. Blank clears a value. Only for a walk-in, and not for a cancelled invoice.
+     */
+    public void updateClientDetails(String address, String vatNumber) {
+        if (customerId != null) throw new IllegalStateException("This invoice is for a customer record; change the details on the customer");
+        if (status == InvoiceStatus.CANCELLED) throw new IllegalStateException("A cancelled invoice cannot be changed");
+        String a = address == null ? "" : address.replaceAll("[ \\t]+", " ").replaceAll("\\s*\\R\\s*", "\n").trim();
+        String v = vatNumber == null ? "" : vatNumber.replace(" ", "").trim();
+        this.walkinClientAddress = a.isEmpty() ? null : a;
+        this.walkinClientVatNumber = v.isEmpty() ? null : v;
+        this.updatedAt = java.time.Instant.now();
+    }
+
+    /** Sets a walk-in customer's address; allowed only while the invoice is a draft, and only for a walk-in. Blank clears it. */
+    public void setWalkinClientAddress(String address) {
+        if (status != InvoiceStatus.DRAFT) throw new IllegalStateException("Only a draft invoice can be edited");
+        String a = address == null || customerId != null ? "" : address.replaceAll("[ \\t]+", " ").replaceAll("\\s*\\R\\s*", "\n").trim();
+        this.walkinClientAddress = a.isEmpty() ? null : a;
+        this.updatedAt = java.time.Instant.now();
+    }
+
     public void editDraft(UUID customerId, String title, String notes,
                           String walkinClientName, String walkinClientEmail, String walkinClientPhone) {
         if (status != InvoiceStatus.DRAFT) {

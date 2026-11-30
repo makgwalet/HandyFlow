@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<!--
+  HandyFlow's own subscription tax invoice to a company. Filled by Thymeleaf from PlatformInvoiceModel ("doc") and DocumentBranding ("brand").
+  Text goes in with th:text, which escapes it. Only brand.css() is written unescaped, and it is validated hex.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.heading()} + ' ' + ${doc.number()}">Tax invoice</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+
+<div id="footer" th:text="${doc.legalText()}">Legal line</div>
+
+<div class="bar accent-bg"></div>
+
+<table>
+  <tr>
+    <td style="width:55%">
+      <div class="company-big accent-text" th:text="${doc.sellerName()}">HandyFlow</div>
+      <div class="muted" th:each="l : ${doc.sellerLines()}" th:text="${l}">VAT Reg</div>
+    </td>
+    <td class="right">
+      <div class="doc-title accent-text" th:text="${doc.heading()}">TAX INVOICE</div>
+      <div class="doc-no" th:text="${doc.number()}">HF-INV-2026-0001</div>
+      <div class="muted" th:text="${doc.periodText()}">Period</div>
+      <div class="muted" th:text="${doc.issuedText()}">Issued</div>
+      <div class="doc-no" th:text="${doc.dueText()}">Due</div>
+    </td>
+  </tr>
+</table>
+
+<table class="parties">
+  <tr>
+    <td>
+      <div class="label">Bill to</div>
+      <div class="party-name" th:text="${doc.customerName()}">Company</div>
+      <div class="muted" th:if="${doc.hasCustomerEmail()}" th:text="${doc.customerEmail()}">email</div>
+    </td>
+  </tr>
+</table>
+
+<table class="lines">
+  <thead>
+    <tr>
+      <th style="width:60%">Module</th>
+      <th style="width:16%">Status</th>
+      <th class="num" style="width:24%">Monthly price</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr th:each="l : ${doc.lines()}">
+      <td class="desc" th:text="${l.name()}">Module</td>
+      <td th:text="${l.status()}" th:classappend="${l.trial()} ? 'warn' : ''">Active</td>
+      <td class="num" th:text="${l.price()}">R 0.00</td>
+    </tr>
+  </tbody>
+</table>
+
+<table class="totals-wrap">
+  <tr>
+    <td style="width:56%; padding-right:16pt">
+      <table class="pay"><tr><td class="bank accent-soft accent-line">
+        <div class="label">How to pay</div>
+        <table class="kv">
+          <tr th:each="r : ${doc.bankRows()}"><td class="k" th:text="${r.label()}">Bank</td><td class="v" th:text="${r.value()}">Bank name</td></tr>
+        </table>
+      </td></tr></table>
+    </td>
+    <td>
+      <table class="totals">
+        <tr th:each="r : ${doc.totalRows()}"><td class="muted" th:text="${r.label()}">Subtotal</td><td class="num" th:text="${r.value()}">R 0.00</td></tr>
+        <tr class="grand"><td>Total due</td><td class="num" th:text="${doc.totalText()}">R 0.00</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+</body>
+</html>

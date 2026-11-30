@@ -11,7 +11,7 @@ import type { SortDir } from "./billing.logic"
 
 export const SECTIONS = [
   { to: "/quotes", label: "Quotes" }, { to: "/invoices", label: "Invoices" }, { to: "/recurring", label: "Recurring" },
-  { to: "/retainers", label: "Retainers" }, { to: "/credit-notes", label: "Credit notes" },
+  { to: "/retainers", label: "Retainers" }, { to: "/credit-notes", label: "Credit notes" }, { to: "/receipts", label: "Receipts" }, { to: "/billing/debtors", label: "Debtors" }, { to: "/billing/sales", label: "Sales" },
 ]
 
 /** The tab strip across the top of every billing screen. Each tab is its own route, so each can be linked to. */
@@ -165,7 +165,7 @@ export function Btn({ variant = "secondary", icon: Icon, children, small, ...res
 }
 
 /** A modal dialog: labelled, closes on Escape or the backdrop, and puts focus inside when it opens. */
-export function Dialog({ title, subtitle, onClose, children, footer }: { title: string; subtitle?: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
+export function Dialog({ title, subtitle, onClose, children, footer, wide }: { title: string; subtitle?: string; onClose: () => void; children: ReactNode; footer: ReactNode; wide?: boolean }) {
   const id = useId()
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -179,7 +179,7 @@ export function Dialog({ title, subtitle, onClose, children, footer }: { title: 
     <div onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}
       style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 16 }}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id}
-        style={{ background: "var(--hf-surface)", borderRadius: 14, padding: 24, width: "100%", maxWidth: 460, boxShadow: "0 20px 60px rgba(0,0,0,0.25)", maxHeight: "90vh", overflowY: "auto" }}>
+        style={{ background: "var(--hf-surface)", borderRadius: 14, padding: 24, width: "100%", maxWidth: wide ? 900 : 460, boxShadow: "0 20px 60px rgba(0,0,0,0.25)", maxHeight: "90vh", overflowY: "auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16, gap: 8 }}>
           <div>
             <h2 id={id} style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "var(--hf-text-primary)" }}>{title}</h2>

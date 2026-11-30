@@ -1,3 +1,4 @@
+import { currencyError, rateOfText, type CurrencyView } from "./currency.logic"
 // src/pages/invoicing/document.logic.ts
 //
 // Pure rules for writing a quote or an invoice: what a line and the document add up to, which VAT a line can carry, what must be
@@ -16,6 +17,8 @@ export interface EditorLine {
   /** Typed text, so "1." and "" are possible while typing. */
   quantity: string
   unitPrice: string
+  /** Percent off quantity x unit price, as typed. Empty means none. */
+  discount?: string
   vat: LineVat
 }
 
@@ -29,15 +32,27 @@ export interface DocumentForm {
   walkinName: string
   walkinEmail: string
   walkinPhone: string
+  /** A walk-in customer's address, one line per row; invoices only. */
+  walkinAddress: string
   title: string
   notes: string
+  /** The customer's own reference (their purchase order number); invoices only. */
+  customerReference: string
+  /** The branch whose number series the new document uses; empty is the main series. */
+  branchId?: string
+  /** A foreign currency code (USD); empty is rand. When set, the unit prices on the lines are in that currency. */
+  currency?: string
+  /** Rand per one unit of the currency, as typed. */
+  exchangeRate?: string
   lines: EditorLine[]
 }
 
+export const MAX_ADDRESS = 500
 export const MAX_LINES = 200
 export const MAX_DESCRIPTION = 500
 export const MAX_UNIT = 50
 export const MAX_TITLE = 255
+export const MAX_REFERENCE = 100
 
 const MONEY = /^\d+(\.\d{1,2})?$/
 
@@ -48,7 +63,18 @@ export function toCents(text: string): number | null {
 }
 
 /** Quantity x price in cents (both given in cents), rounded half up: the server's line total. */
-export const lineCentsOf = (qtyCents: number, priceCents: number) => Math.floor((qtyCents * priceCents + 50) / 100)
+export const lineCentsOf = (qtyCents: number, priceCents: number, discountPercent = 0) =>
+  discountPercent === 0 ? Math.floor((qtyCents * priceCents + 50) / 100)
+    : Math.floor((qtyCents * priceCents * (10000 - Math.round(discountPercent * 100)) + 500000) / 1000000)
+
+/** The discount as a number of percent, 0 when empty, or null when it is not a number from 0 to 100 with at most two decimals. */
+export function discountOf(text: string | undefined): number | null {
+  const t = (text ?? "").trim()
+  if (t === "") return 0
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(t)) return null
+  const n = Number(t)
+  return n >= 0 && n <= 100 ? n : null
+}
 /** VAT on a line total (cents) at a rate in percent with up to two decimals, rounded half up. */
 export const vatCentsOf = (lineCents: number, ratePercent: number) => Math.floor((lineCents * Math.round(ratePercent * 100) + 5000) / 10000)
 
@@ -58,12 +84,13 @@ export const rateOf = (line: Pick<EditorLine, "vat">, t: VatTreatment) => (!t.re
 export interface Totals { subtotal: number; vat: number; total: number }
 
 /** Document totals in rand. A line that cannot be read yet counts as nothing. */
-export function documentTotals(lines: Pick<EditorLine, "quantity" | "unitPrice" | "vat">[], t: VatTreatment): Totals {
+export function documentTotals(lines: Pick<EditorLine, "quantity" | "unitPrice" | "vat" | "discount">[], t: VatTreatment): Totals {
   let sub = 0, vat = 0
   for (const l of lines) {
     const q = toCents(l.quantity), p = toCents(l.unitPrice)
-    if (q == null || p == null) continue
-    const lt = lineCentsOf(q, p)
+    const d = discountOf(l.discount)
+    if (q == null || p == null || d == null) continue
+    const lt = lineCentsOf(q, p, d)
     sub += lt
     vat += vatCentsOf(lt, rateOf(l, t))
   }
@@ -71,9 +98,9 @@ export function documentTotals(lines: Pick<EditorLine, "quantity" | "unitPrice" 
 }
 
 /** One line's total in rand, or null while it cannot be read. */
-export function lineTotalOf(l: Pick<EditorLine, "quantity" | "unitPrice">): number | null {
-  const q = toCents(l.quantity), p = toCents(l.unitPrice)
-  return q == null || p == null ? null : lineCentsOf(q, p) / 100
+export function lineTotalOf(l: Pick<EditorLine, "quantity" | "unitPrice" | "discount">): number | null {
+  const q = toCents(l.quantity), p = toCents(l.unitPrice), d = discountOf(l.discount)
+  return q == null || p == null || d == null ? null : lineCentsOf(q, p, d) / 100
 }
 
 export function lineError(l: EditorLine, index: number): string | null {
@@ -86,6 +113,7 @@ export function lineError(l: EditorLine, index: number): string | null {
   if (q == null) return `Line ${n} needs a quantity with at most two decimal places`
   if (q <= 0) return `Line ${n} needs a quantity above zero`
   if (toCents(l.unitPrice) == null) return `Line ${n} needs a unit price of zero or more, with at most two decimal places`
+  if (discountOf(l.discount) == null) return `Line ${n} needs a discount from 0 to 100 percent, with at most two decimal places`
   return null
 }
 
@@ -101,9 +129,13 @@ export function formErrors(kind: DocumentKind, f: DocumentForm): Record<string, 
     if (!f.walkinName.trim()) e.walkinName = "Walk-in client name is required"
     if (f.walkinEmail.trim() && !EMAIL.test(f.walkinEmail.trim())) e.walkinEmail = "Please enter a valid email address"
     if (f.walkinPhone.trim() && !PHONE.test(f.walkinPhone.trim())) e.walkinPhone = "Phone must start with + or 0 and contain only numbers"
+    if (kind === "invoice" && f.walkinAddress.trim().length > MAX_ADDRESS) e.walkinAddress = `The address can be at most ${MAX_ADDRESS} characters`
   }
   if (!f.title.trim()) e.title = `${noun} title is required`
   else if (f.title.trim().length > MAX_TITLE) e.title = `The title can be at most ${MAX_TITLE} characters`
+  const cur = currencyError(f.currency, f.exchangeRate)
+  if (cur) e.currency = cur
+  if (f.customerReference.trim().length > MAX_REFERENCE) e.customerReference = `The reference can be at most ${MAX_REFERENCE} characters`
   if (f.lines.length === 0) e.lines = "Add at least one line item"
   else if (f.lines.length > MAX_LINES) e.lines = `A document can have at most ${MAX_LINES} lines`
   else {
@@ -116,15 +148,20 @@ export function formErrors(kind: DocumentKind, f: DocumentForm): Record<string, 
 }
 
 /** The body for POST (create) and PUT (replace a draft). The rate sent is the one the screen showed; the server has the last word. */
-export function toPayload(f: DocumentForm, t: VatTreatment) {
+export function toPayload(f: DocumentForm, t: VatTreatment, kind: DocumentKind = "invoice") {
   const walkin = f.clientType === "walkin"
   return {
     customerId: walkin ? undefined : f.customerId,
     title: f.title.trim(),
     notes: f.notes.trim(),
+    customerReference: f.customerReference.trim() || undefined,
+    branchId: f.branchId || undefined,
+    currency: f.currency || undefined,
+    exchangeRate: f.currency ? rateOfText(f.exchangeRate) ?? undefined : undefined,
     walkinClientName: walkin ? f.walkinName.trim() : undefined,
     walkinClientEmail: walkin && f.walkinEmail.trim() ? f.walkinEmail.trim() : undefined,
     walkinClientPhone: walkin && f.walkinPhone.trim() ? f.walkinPhone.trim() : undefined,
+    walkinClientAddress: walkin && kind === "invoice" && f.walkinAddress.trim() ? f.walkinAddress.trim() : undefined,
     lines: f.lines.map(l => ({
       catalogueItemId: l.catalogueItemId,
       description: l.description.trim(),
@@ -132,15 +169,16 @@ export function toPayload(f: DocumentForm, t: VatTreatment) {
       quantity: Number(l.quantity),
       unitPrice: Number(l.unitPrice),
       vatRate: rateOf(l, t),
+      discountPercent: discountOf(l.discount) || undefined,
     })),
   }
 }
 
 export interface SavedDocument {
   customerId: string | null
-  walkinClientName?: string | null; walkinClientEmail?: string | null; walkinClientPhone?: string | null
-  title?: string | null; notes?: string | null
-  lineItems?: { catalogueItemId?: string | null; description: string; unit?: string; quantity: number; unitPrice: number; vatRate?: number }[]
+  walkinClientName?: string | null; walkinClientEmail?: string | null; walkinClientPhone?: string | null; walkinClientAddress?: string | null
+  title?: string | null; notes?: string | null; customerReference?: string | null
+  lineItems?: { catalogueItemId?: string | null; description: string; unit?: string; quantity: number; unitPrice: number; vatRate?: number; discountPercent?: number }[]
 }
 
 let counter = 0
@@ -149,20 +187,21 @@ export const newLineKey = () => `l${Date.now().toString(36)}${(counter++).toStri
 export const blankLine = (): EditorLine => ({ key: newLineKey(), description: "", unit: "Each", quantity: "1", unitPrice: "0", vat: "standard" })
 
 export const emptyForm = (): DocumentForm => ({
-  clientType: "existing", customerId: "", walkinName: "", walkinEmail: "", walkinPhone: "", title: "", notes: "", lines: [],
+  clientType: "existing", customerId: "", walkinName: "", walkinEmail: "", walkinPhone: "", walkinAddress: "", title: "", notes: "", customerReference: "", lines: [],
 })
 
 /** The editor's starting point for a saved draft. */
-export function formFromDocument(d: SavedDocument): DocumentForm {
+export function formFromDocument(d: SavedDocument, fx?: CurrencyView | null): DocumentForm {
   const walkin = !d.customerId
   return {
+    currency: fx?.currency, exchangeRate: fx ? String(fx.rate) : undefined,
     clientType: walkin ? "walkin" : "existing",
     customerId: d.customerId ?? "",
-    walkinName: d.walkinClientName ?? "", walkinEmail: d.walkinClientEmail ?? "", walkinPhone: d.walkinClientPhone ?? "",
-    title: d.title ?? "", notes: d.notes ?? "",
-    lines: (d.lineItems ?? []).map(li => ({
+    walkinName: d.walkinClientName ?? "", walkinEmail: d.walkinClientEmail ?? "", walkinPhone: d.walkinClientPhone ?? "", walkinAddress: d.walkinClientAddress ?? "",
+    title: d.title ?? "", notes: d.notes ?? "", customerReference: d.customerReference ?? "",
+    lines: (d.lineItems ?? []).map((li, i) => ({
       key: newLineKey(), catalogueItemId: li.catalogueItemId ?? undefined, description: li.description, unit: li.unit ?? "Each",
-      quantity: String(li.quantity), unitPrice: String(li.unitPrice), vat: Number(li.vatRate ?? 0) === 0 ? "zero" : "standard",
+      quantity: String(li.quantity), unitPrice: String(fx?.lines[i]?.foreignUnitPrice ?? li.unitPrice), discount: Number(li.discountPercent ?? 0) > 0 ? String(li.discountPercent) : "", vat: Number(li.vatRate ?? 0) === 0 ? "zero" : "standard",
     })),
   }
 }

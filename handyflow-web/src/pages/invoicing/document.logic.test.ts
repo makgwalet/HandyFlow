@@ -60,6 +60,8 @@ describe("line and form problems", () => {
     expect(formErrors("quote", form())).toEqual({})
     expect(formErrors("quote", form({ customerId: "" })).customerId).toBeDefined()
     expect(formErrors("invoice", form({ title: " " })).title).toBe("Invoice title is required")
+    expect(formErrors("invoice", form({ customerReference: "x".repeat(101) })).customerReference).toBeDefined()
+    expect(formErrors("invoice", form({ customerReference: "PO 1" })).customerReference).toBeUndefined()
     expect(formErrors("quote", form({ title: "t".repeat(256) })).title).toContain("255")
     expect(formErrors("quote", form({ lines: [] })).lines).toBe("Add at least one line item")
     expect(formErrors("quote", form({ lines: [line("1", "1"), line("x", "1")] })).lines).toContain("Line 2")
@@ -75,8 +77,8 @@ describe("line and form problems", () => {
 
 describe("the body sent to the server", () => {
   it("sends the header and every line in one body", () => {
-    const body = toPayload(form({ notes: " Pay in 30 days ", lines: [line("2", "10.50"), line("1", "5", "zero")] }), T)
-    expect(body).toMatchObject({ customerId: "c1", title: "Job", notes: "Pay in 30 days" })
+    const body = toPayload(form({ notes: " Pay in 30 days ", customerReference: " PO 1 ", lines: [line("2", "10.50"), line("1", "5", "zero")] }), T)
+    expect(body).toMatchObject({ customerId: "c1", title: "Job", notes: "Pay in 30 days", customerReference: "PO 1" })
     expect(body.lines).toEqual([
       { catalogueItemId: undefined, description: "Item", unit: "Each", quantity: 2, unitPrice: 10.5, vatRate: 15 },
       { catalogueItemId: undefined, description: "Item", unit: "Each", quantity: 1, unitPrice: 5, vatRate: 0 },
@@ -90,6 +92,24 @@ describe("the body sent to the server", () => {
     expect(body.customerId).toBeUndefined()
     expect(body).toMatchObject({ walkinClientName: "Joe", walkinClientPhone: "+27 82 000 0000" })
     expect(body.walkinClientEmail).toBeUndefined()
+    expect(body.walkinClientAddress).toBeUndefined()
+  })
+  it("sends a walk-in's address on an invoice, trimmed, and never on a quote or for an existing customer", () => {
+    const walkin = form({ clientType: "walkin", walkinName: "Joe", walkinAddress: " 12 Main Road\nSandton " })
+    expect(toPayload(walkin, T).walkinClientAddress).toBe("12 Main Road\nSandton")
+    expect(toPayload(walkin, T, "invoice").walkinClientAddress).toBe("12 Main Road\nSandton")
+    expect(toPayload(walkin, T, "quote").walkinClientAddress).toBeUndefined()
+    expect(toPayload(form({ walkinAddress: "x" }), T).walkinClientAddress).toBeUndefined()
+  })
+  it("refuses an address that is too long", () => {
+    const f = form({ clientType: "walkin", walkinName: "Joe", walkinAddress: "x".repeat(501) })
+    expect(formErrors("invoice", f).walkinAddress).toBeDefined()
+    expect(formErrors("quote", f).walkinAddress).toBeUndefined()
+    expect(formErrors("invoice", { ...f, walkinAddress: "x".repeat(500) }).walkinAddress).toBeUndefined()
+  })
+  it("loads a saved walk-in address into the form", () => {
+    expect(formFromDocument({ customerId: null, walkinClientName: "Joe", walkinClientAddress: "12 Main Road", lineItems: [] }).walkinAddress).toBe("12 Main Road")
+    expect(formFromDocument({ customerId: null, walkinClientName: "Joe", lineItems: [] }).walkinAddress).toBe("")
   })
 })
 

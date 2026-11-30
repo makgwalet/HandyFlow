@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.identity.TenantDetails;
 import za.co.handyflow.platform.identity.TenantFacade;
 import za.co.handyflow.platform.identity.domain.repository.TenantRepository;
+import za.co.handyflow.platform.identity.domain.repository.TenantUiPreferencesRepository;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.Optional;
 class TenantFacadeImpl implements TenantFacade {
 
     private final TenantRepository tenantRepository;
+    private final TenantUiPreferencesRepository uiPreferencesRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -38,6 +40,13 @@ class TenantFacadeImpl implements TenantFacade {
                         t.getBillingContactName(),
                         t.getBillingPhone()
                 ));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> findBrandColor(TenantId tenantId) {
+        return uiPreferencesRepository.findById(tenantId.getValue())
+                .map(p -> p.getBrandColor().name());
     }
 
     @Override

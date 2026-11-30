@@ -4,6 +4,15 @@ import { apiClient } from "../../api/client"
 import { Building2, Upload, Save, CreditCard, MapPin, Phone, X, Check, Users, Receipt, Archive } from "lucide-react"
 import TeamTab from "./TeamTab"
 import VatSettingsSection from "./VatSettingsSection"
+import ReminderSettingsSection from "./ReminderSettingsSection"
+import ApprovalSection from "./ApprovalSection"
+import OpeningDebtorsSection from "./OpeningDebtorsSection"
+import BranchesSection from "./BranchesSection"
+import CustomFieldsSection from "./CustomFieldsSection"
+import AccountingExportSection from "./AccountingExportSection"
+import SmsRemindersSection from "./SmsRemindersSection"
+import DocumentDefaultsSection from "./DocumentDefaultsSection"
+import NumberingSection from "./NumberingSection"
 import RecordsRetentionTab from "./RecordsRetentionTab"
 import { usePermission } from "../../hooks/usePermission"
 
@@ -338,6 +347,42 @@ export function SettingsPage() {
 
           <Section title="VAT" icon={Receipt}>
             <VatSettingsSection />
+          </Section>
+
+          <Section title="Overdue reminders" icon={Receipt}>
+            <ReminderSettingsSection />
+          </Section>
+
+          <Section title="Default notes on new invoices and quotes" icon={Receipt}>
+            <DocumentDefaultsSection />
+          </Section>
+
+          <Section title="Approval of large invoices" icon={Receipt}>
+            <ApprovalSection />
+          </Section>
+
+          <Section title="Custom fields on quotes and invoices" icon={Receipt}>
+            <CustomFieldsSection />
+          </Section>
+
+          <Section title="Branches and number series" icon={Receipt}>
+            <BranchesSection />
+          </Section>
+
+          <Section title="SMS payment reminders" icon={Receipt}>
+            <SmsRemindersSection />
+          </Section>
+
+          <Section title="Export to Xero or Sage" icon={Receipt}>
+            <AccountingExportSection />
+          </Section>
+
+          <Section title="Opening debtors" icon={Receipt}>
+            <OpeningDebtorsSection />
+          </Section>
+
+          <Section title="Invoice, quote and credit note numbers" icon={Receipt}>
+            <NumberingSection />
           </Section>
 
           {error && <div style={{ padding: "10px 14px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, color: "var(--hf-danger-text)", fontSize: 13 }}>{error}</div>}

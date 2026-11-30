@@ -66,6 +66,15 @@ public class EmailTemplates {
             """.formatted(content);
     }
 
+    /** The in-app notifications, sent by email in the same layout as the other emails. {@code url} must be absolute, or null for no button. */
+    public static String notification(String title, String message, String url) {
+        String t = org.springframework.web.util.HtmlUtils.htmlEscape(title == null ? "" : title);
+        String m = org.springframework.web.util.HtmlUtils.htmlEscape(message == null ? "" : message).replace("\n", "<br>");
+        String button = url == null || url.isBlank() ? ""
+                : "<p><a href=\"" + org.springframework.web.util.HtmlUtils.htmlEscape(url) + "\" class=\"btn\">View details</a></p>";
+        return wrap("<h2 style=\"margin:0 0 16px;color:#0F172A;font-size:18px;\">" + t + "</h2><p>" + m + "</p>" + button);
+    }
+
     // ── Existing templates (unchanged) ────────────────────────────────────────
 
     /**

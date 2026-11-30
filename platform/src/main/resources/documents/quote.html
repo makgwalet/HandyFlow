@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<!--
+  Quotation. Filled by Thymeleaf from QuoteDocumentModel ("doc") and DocumentBranding ("brand").
+  Text goes in with th:text, which escapes it. Only brand.css() is written unescaped, and it is validated hex.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.heading()} + ' ' + ${doc.number()}">Quotation</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+
+<div id="footer" th:text="${doc.footerLine()}">Company · VAT number · address</div>
+
+<div class="bar accent-bg"></div>
+
+<table>
+  <tr>
+    <td style="width:60%">
+      <img th:if="${brand.hasLogo()}" class="logo" th:src="${brand.logoDataUri()}" alt=""/>
+      <div th:unless="${brand.hasLogo()}" class="company-big accent-text" th:text="${doc.supplier().name()}">Company</div>
+      <div th:if="${brand.hasLogo()}" class="company" th:text="${doc.supplier().name()}">Company</div>
+      <div class="muted" th:each="l : ${doc.supplier().lines()}" th:text="${l}">Address</div>
+      <div class="muted" th:if="${doc.supplier().hasTaxLine()}" th:text="${doc.supplier().taxLine()}">VAT No.</div>
+    </td>
+    <td class="right">
+      <div class="doc-title accent-text" th:text="${doc.heading()}">QUOTATION</div>
+      <div class="doc-no" th:text="${doc.number()}">Q-00001</div>
+    </td>
+  </tr>
+</table>
+
+<table class="meta">
+  <tr>
+    <td><div class="label">Quote date</div><div class="v" th:text="${doc.dateText()}">1 January 2026</div></td>
+    <td><div class="label">Valid until</div><div class="v" th:text="${doc.validUntilText()}">31 January 2026</div></td>
+    <td style="border-right:none"><div class="label">Quote total</div><div class="v" th:text="${doc.totalText()}">R 0.00</div></td>
+  </tr>
+</table>
+
+<table class="parties">
+  <tr>
+    <td>
+      <div class="label">Quoted to</div>
+      <div class="party-name" th:text="${doc.customer().name()}">Customer</div>
+      <div class="muted" th:each="l : ${doc.customer().lines()}" th:text="${l}">Address</div>
+      <div class="muted" th:if="${doc.customer().hasTaxLine()}" th:text="${doc.customer().taxLine()}">VAT No.</div>
+    </td>
+    <td>
+      <div th:if="${doc.hasTitle()}">
+        <div class="label">Description</div>
+        <div class="party-name" th:text="${doc.title()}">Job title</div>
+      </div>
+    </td>
+  </tr>
+</table>
+
+<table class="lines">
+  <thead>
+    <tr>
+      <th style="width:46%">Description</th>
+      <th class="num" style="width:9%">Qty</th>
+      <th style="width:9%">Unit</th>
+      <th class="num" style="width:16%">Unit price</th>
+      <th class="num" style="width:8%" th:if="${doc.showVat()}">VAT</th>
+      <th class="num" style="width:16%">Amount</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr th:each="l : ${doc.lines()}">
+      <td><div class="desc" th:text="${l.description()}">Item</div><div class="sub" th:if="${l.hasSub()}" th:text="${l.sub()}">detail</div></td>
+      <td class="num" th:text="${l.qty()}">1</td>
+      <td th:text="${l.unit()}">each</td>
+      <td class="num" th:text="${l.unitPrice()}">0.00</td>
+      <td class="num" th:if="${doc.showVat()}" th:text="${l.vat()}">15%</td>
+      <td class="num" th:text="${l.amount()}">0.00</td>
+    </tr>
+  </tbody>
+</table>
+
+<table class="totals-wrap">
+  <tr>
+    <td style="width:56%; padding-right:16pt">
+      <table class="pay"><tr><td class="bank accent-soft accent-line">
+        <div class="label">To accept this quote</div>
+        <p class="muted" th:text="${doc.acceptText()}">Reply to this quote</p>
+        <div th:if="${doc.hasContactEmail()}"><b class="accent-text" th:text="${doc.contactEmail()}">email</b></div>
+      </td></tr></table>
+    </td>
+    <td>
+      <table class="totals">
+        <tr th:each="r : ${doc.totalRows()}"><td class="muted" th:text="${r.label()}">Subtotal</td><td class="num" th:text="${r.value()}">R 0.00</td></tr>
+      </table>
+      <table class="due-box accent-bg"><tr><td>Quote total (ZAR)</td><td class="amt" th:text="${doc.totalText()}">R 0.00</td></tr></table>
+    </td>
+  </tr>
+</table>
+
+<table class="notes" th:if="${doc.hasNotes() or doc.hasTerms()}">
+  <tr>
+    <td style="width:54%; padding-right:16pt">
+      <div th:if="${doc.hasNotes()}">
+        <div class="label">Notes</div>
+        <p th:text="${doc.notes()}">Notes</p>
+      </div>
+    </td>
+    <td>
+      <div th:if="${doc.hasTerms()}">
+        <div class="label">Terms</div>
+        <p class="muted" th:text="${doc.terms()}">Terms</p>
+      </div>
+    </td>
+  </tr>
+</table>
+
+</body>
+</html>

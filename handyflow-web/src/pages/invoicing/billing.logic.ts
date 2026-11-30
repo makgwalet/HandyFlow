@@ -10,11 +10,13 @@ export type QuoteStatus = "DRAFT" | "SENT" | "ACCEPTED" | "REJECTED" | "EXPIRED"
 export type RecurringStatus = "ACTIVE" | "PAUSED" | "CANCELLED" | "COMPLETED"
 export type InvoiceType = "STANDARD" | "RECURRING_INSTANCE" | "RETAINER"
 
-export interface LineItem { id?: string; catalogueItemId?: string | null; description: string; unit?: string; quantity: number; unitPrice: number; vatRate?: number; lineTotal: number }
+export interface LineItem { id?: string; catalogueItemId?: string | null; description: string; unit?: string; quantity: number; unitPrice: number; discountPercent?: number; vatRate?: number; lineTotal: number }
 export interface Quote {
   id: string; quoteNumber: string; title: string; status: QuoteStatus; total: number; subtotal?: number; vatTotal?: number
   expiresAt: string | null; createdAt: string; sentAt?: string | null; acceptedAt?: string | null; customerId: string | null
   walkinClientName?: string | null; walkinClientEmail?: string | null; walkinClientPhone?: string | null; firstViewedAt?: string | null; lastViewedAt?: string | null; viewCount?: number
+  /** From the client's answer on the public link. */
+  acceptedByName?: string | null; rejectedAt?: string | null; rejectionReason?: string | null
   notes?: string | null; lineItems?: LineItem[]
 }
 export interface Invoice {
@@ -22,10 +24,14 @@ export interface Invoice {
   issuedAt: string | null; dueDate: string | null; subtotal: number; vatTotal: number; total: number; amountPaid: number
   lineItems: LineItem[]; createdAt: string; invoiceType: InvoiceType; recurringScheduleId: string | null
   committedHours: number | null; ratePerHour: number | null; hoursConsumed: number | null; creditAmount?: number | null
-  walkinClientName: string | null; walkinClientEmail?: string | null; walkinClientPhone?: string | null
+  walkinClientName: string | null; walkinClientEmail?: string | null; walkinClientPhone?: string | null; walkinClientAddress?: string | null
   /** Finance patch F8: credit notes applied, and what is still owed (total - paid - credited). */
   creditedAmount?: number | null; balanceDue?: number | null
   notes?: string | null
+  /** Set when the invoice was voided. */
+  voidedAt?: string | null; voidReason?: string | null
+  /** The customer's own reference (their purchase order number). */
+  customerReference?: string | null
 }
 export interface CreditNote {
   id: string; creditNoteNumber: string; invoiceId: string; invoiceNumber: string; reason: string; description: string | null
@@ -45,12 +51,15 @@ export interface RecurringSchedule {
   variableHours: boolean; ratePerHour: number | null; minimumHoursPerCycle: number | null; hoursVatRate: number | null
   contractStartDate: string | null; contractEndDate: string | null; contractedTotalHours: number | null
   totalHoursBilled: number; remainingCycles: number
+  notes?: string | null; startDate?: string | null; endDate?: string | null; walkinClientEmail?: string | null; walkinClientPhone?: string | null
+  reviewBeforeIssue?: boolean
+  escalationPercent?: number | null; nextEscalationOn?: string | null
 }
 
 // ── Wording and tones ─────────────────────────────────────────────────────────
 export const QUOTE_LABEL: Record<string, string> = { DRAFT: "Draft", SENT: "Sent", ACCEPTED: "Accepted", REJECTED: "Rejected", EXPIRED: "Expired", INVOICED: "Invoiced" }
 export const QUOTE_TONE: Record<string, ChipTone> = { DRAFT: "neutral", SENT: "info", ACCEPTED: "ok", REJECTED: "bad", EXPIRED: "warn", INVOICED: "accent" }
-export const INVOICE_LABEL: Record<string, string> = { DRAFT: "Draft", ISSUED: "Issued", PARTIALLY_PAID: "Part paid", PAID: "Paid", OVERDUE: "Overdue", CANCELLED: "Cancelled", WRITTEN_OFF: "Written off" }
+export const INVOICE_LABEL: Record<string, string> = { DRAFT: "Draft", ISSUED: "Issued", PARTIALLY_PAID: "Part paid", PAID: "Paid", OVERDUE: "Overdue", CANCELLED: "Voided", WRITTEN_OFF: "Written off" }
 export const INVOICE_TONE: Record<string, ChipTone> = { DRAFT: "neutral", ISSUED: "info", PARTIALLY_PAID: "warn", PAID: "ok", OVERDUE: "bad", CANCELLED: "neutral", WRITTEN_OFF: "neutral" }
 export const RECURRING_LABEL: Record<string, string> = { ACTIVE: "Active", PAUSED: "Paused", CANCELLED: "Cancelled", COMPLETED: "Completed" }
 export const RECURRING_TONE: Record<string, ChipTone> = { ACTIVE: "ok", PAUSED: "warn", CANCELLED: "bad", COMPLETED: "accent" }
@@ -159,6 +168,48 @@ export function creditNoteError(reason: string, amount: string, vatRate: string)
   return null
 }
 
+/** The lines (with quantities typed by the person) that make up a credit note, ignoring blanks and zeros. */
+export function pickedLines(lines: LineItem[], qty: Record<string, string>): { lineItemId: string; quantity: number }[] {
+  return lines.flatMap(l => { const q = Number(qty[l.id ?? ""]); return l.id && q > 0 ? [{ lineItemId: l.id, quantity: q }] : [] })
+}
+/** What crediting those quantities comes to, in proportion to each line and at its own VAT rate (the server works out the final figures). */
+export function creditLinesTotals(lines: LineItem[], qty: Record<string, string>): { subtotal: number; vat: number; total: number } {
+  let sub = 0, vat = 0
+  for (const p of pickedLines(lines, qty)) {
+    const l = lines.find(x => x.id === p.lineItemId)!
+    const share = num(l.quantity) > 0 ? Math.min(p.quantity, num(l.quantity)) / num(l.quantity) : 0
+    const s = Math.round(num(l.lineTotal) * share * 100) / 100
+    sub += s; vat += Math.round(s * num(l.vatRate)) / 100
+  }
+  sub = Math.round(sub * 100) / 100; vat = Math.round(vat * 100) / 100
+  return { subtotal: sub, vat, total: Math.round((sub + vat) * 100) / 100 }
+}
+export interface LineCredit { lineItemId: string; credited: number; remaining: number }
+/** Quantity left to credit per line, from the server's list. Anything unexpected means "no tracking": every line is credited up to what was invoiced. */
+export function remainingByLine(rows: unknown): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (!Array.isArray(rows)) return out
+  for (const r of rows as LineCredit[]) if (r && typeof r.lineItemId === "string" && Number.isFinite(Number(r.remaining))) out[r.lineItemId] = Number(r.remaining)
+  return out
+}
+/** What can still be credited on a line: what the server says is left, or the invoiced quantity when it says nothing. */
+export const creditableQty = (l: LineItem, left?: Record<string, number>) => (l.id && left && l.id in left ? left[l.id] : num(l.quantity))
+export function creditLinesError(reason: string, lines: LineItem[], qty: Record<string, string>, left?: Record<string, number>): string | null {
+  if (!reason.trim()) return "Give a reason for the credit note."
+  for (const l of lines) {
+    const q = Number(qty[l.id ?? ""])
+    if (!qty[l.id ?? ""]) continue
+    const can = creditableQty(l, left)
+    if (q > can) {
+      return can < num(l.quantity)
+        ? (can <= 0 ? `"${l.description}" has already been credited in full.` : `"${l.description}" was invoiced for ${num(l.quantity)} and only ${can} is left to credit, so you cannot credit ${q}.`)
+        : `"${l.description}" was invoiced for ${num(l.quantity)}, so you cannot credit ${q}.`
+    }
+  }
+  if (pickedLines(lines, qty).length === 0) return "Enter the quantity to credit on at least one line."
+  return null
+}
+
 // ── Retainers ─────────────────────────────────────────────────────────────────
 export interface RetainerUse { committed: number; consumed: number; remaining: number; percent: number; overage: boolean; overBy: number; level: "ok" | "low" | "over" }
 /** Hours used against the commitment. `low` is 80% and above, `over` is past the commitment. */
@@ -242,6 +293,22 @@ export function invoiceStats(invoices: Invoice[]) {
     paidCount: invoices.filter(i => i.status === "PAID").length,
   }
 }
+/** The headline figures of the whole invoice list as the server adds them up (every invoice, not only the ones the screen loaded). */
+export interface InvoiceSummary {
+  total: number; drafts: number; outstanding: number; outstandingCount: number; overdueValue: number; overdueCount: number
+  collected: number; billed: number; paidCount: number; byStatus: Record<string, number>
+}
+
+export function isInvoiceSummary(x: unknown): x is InvoiceSummary {
+  const s = x as Partial<InvoiceSummary> | null | undefined
+  return !!s && typeof s.total === "number" && typeof s.outstanding === "number" && typeof s.overdueValue === "number" && typeof s.byStatus === "object" && s.byStatus !== null
+}
+
+/** The count behind each status pill: a status's own count, "Open" for everything still owing, "All" for every invoice. */
+export function summaryCounts(s: InvoiceSummary): Record<string, number> {
+  return { ...s.byStatus, OPEN: s.outstandingCount, ALL: s.total }
+}
+
 export function recurringStats(schedules: RecurringSchedule[]) {
   const active = schedules.filter(s => s.status === "ACTIVE")
   return {

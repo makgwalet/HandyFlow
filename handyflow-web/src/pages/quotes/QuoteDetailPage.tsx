@@ -12,6 +12,11 @@ import Chip from "../../components/ui/Chip"
 import { usePermission } from "../../hooks/usePermission"
 import { QUOTE_LABEL, QUOTE_TONE, fmtDate, fmtR, label, quoteExpiryLabel, type Quote } from "../invoicing/billing.logic"
 import { apiMessage, downloadPdf, useInvoices } from "../invoicing/queries"
+import DocumentExtras from "../invoicing/DocumentExtras"
+import { ForeignCurrencyNote } from "../invoicing/ForeignCurrencyNote"
+import EmailHistoryPanel from "../invoicing/EmailHistoryPanel"
+import { InvoicePartDialog, QuoteBillingPanel } from "../invoicing/QuoteBillingPanel"
+import { isPartlyInvoiced, readBilling } from "../invoicing/quoteBilling.logic"
 import { Btn, Dialog, Facts, Loading, Notice, StateBox, Totals, panel, sectionTitle, td } from "../invoicing/ui"
 
 interface CustomerLite { name: string; email?: string; phone?: string; taxNumber?: string; address?: Record<string, string | undefined> }
@@ -23,6 +28,7 @@ export function QuoteDetailPage() {
   const canCreate = usePermission("INVOICE_CREATE")
   const canSend = usePermission("INVOICE_SEND")
   const [rejecting, setRejecting] = useState(false)
+  const [partOpen, setPartOpen] = useState(false)
   const [msg, setMsg] = useState("")
 
   const { data: quote, isLoading, isError } = useQuery<Quote>({
@@ -33,11 +39,16 @@ export function QuoteDetailPage() {
     queryKey: ["customer", quote?.customerId], enabled: !!quote?.customerId,
     queryFn: async () => { const r = await apiClient.get(`/api/v1/crm/customers/${quote!.customerId}`); return r.data?.data ?? r.data },
   })
+  const { data: billingRaw } = useQuery({
+    queryKey: ["quote-billing", id], enabled: !!id && (quote?.status === "ACCEPTED" || quote?.status === "INVOICED"),
+    queryFn: async () => { const r = await apiClient.get(`/api/v1/invoicing/quotes/${id}/billing`); return r.data?.data ?? r.data },
+  })
+  const billing = readBilling(billingRaw)
   // The invoice a quote became is the one that points back at it.
   const { data: invoices } = useInvoices()
   const invoice = quote?.status === "INVOICED" ? invoices?.rows.find(i => i.quoteId === quote.id) : undefined
 
-  const after = () => { setMsg(""); qc.invalidateQueries({ queryKey: ["quote", id] }); qc.invalidateQueries({ queryKey: ["quotes"] }) }
+  const after = () => { setMsg(""); qc.invalidateQueries({ queryKey: ["quote-billing", id] }); qc.invalidateQueries({ queryKey: ["quote", id] }); qc.invalidateQueries({ queryKey: ["quotes"] }) }
   const post = (action: string, fallback: string, onOk?: (res: any) => void) => useMutation({ // eslint-disable-line react-hooks/rules-of-hooks
     mutationFn: () => apiClient.post(`/api/v1/invoicing/quotes/${id}/${action}`),
     onSuccess: res => { after(); onOk?.(res) },
@@ -66,7 +77,7 @@ export function QuoteDetailPage() {
     { label: "Created", at: quote.createdAt, done: true },
     { label: "Sent to client", at: quote.sentAt, done: !!quote.sentAt },
     { label: quote.firstViewedAt ? `Viewed${(quote.viewCount ?? 0) > 1 ? ` (${quote.viewCount} times)` : ""}` : "Viewed by client", at: quote.firstViewedAt, done: !!quote.firstViewedAt },
-    { label: "Accepted", at: quote.acceptedAt, done: !!quote.acceptedAt || quote.status === "INVOICED" },
+    { label: quote.acceptedByName ? `Accepted by ${quote.acceptedByName}` : "Accepted", at: quote.acceptedAt, done: !!quote.acceptedAt || quote.status === "INVOICED" },
     { label: "Invoiced", at: invoice?.createdAt, done: quote.status === "INVOICED" },
   ]
 
@@ -83,16 +94,18 @@ export function QuoteDetailPage() {
             <Btn variant="success" icon={CheckCircle} onClick={() => accept.mutate()} disabled={accept.isPending}>Mark accepted</Btn>
             <Btn icon={XCircle} onClick={() => setRejecting(true)}>Mark rejected</Btn>
           </>}
-          {quote.status === "ACCEPTED" && canCreate && <Btn variant="primary" icon={FileCheck} onClick={() => convert.mutate()} disabled={convert.isPending}>{convert.isPending ? "Converting..." : "Convert to invoice"}</Btn>}
+          {quote.status === "ACCEPTED" && canCreate && !isPartlyInvoiced(billing) && <Btn variant="primary" icon={FileCheck} onClick={() => convert.mutate()} disabled={convert.isPending}>{convert.isPending ? "Converting..." : "Convert to invoice"}</Btn>}
+          {quote.status === "ACCEPTED" && canCreate && <Btn icon={FileCheck} onClick={() => setPartOpen(true)}>{isPartlyInvoiced(billing) ? "Invoice a part" : "Invoice a deposit"}</Btn>}
           {quote.status === "INVOICED" && <Btn icon={FileCheck} onClick={() => navigate(invoice ? `/invoices/${invoice.id}` : "/invoices")}>View invoice</Btn>}
         </>} />
       {msg && <div style={{ marginBottom: 14 }}><Notice tone="bad">{msg}</Notice></div>}
       {quote.status === "DRAFT" && lines.length === 0 && <div style={{ marginBottom: 14 }}><Notice tone="info">Add at least one line item before this quote can be sent.</Notice></div>}
       {expiry && <div style={{ marginBottom: 14 }}><Notice tone={expiry.startsWith("Lapsed") ? "bad" : "warn"}>{expiry}{quote.expiresAt ? `. Valid until ${fmtDate(quote.expiresAt)}.` : ""}</Notice></div>}
-      {quote.status === "ACCEPTED" && <div style={{ marginBottom: 14 }}><Notice tone="ok"><CheckCircle size={14} aria-hidden="true" /> Accepted. Convert it to an invoice when you are ready to bill.</Notice></div>}
+      {quote.status === "ACCEPTED" && <div style={{ marginBottom: 14 }}><Notice tone="ok"><CheckCircle size={14} aria-hidden="true" /> Accepted. {isPartlyInvoiced(billing) ? `${billing.billedPercent}% has been invoiced so far.` : "Convert it to an invoice when you are ready to bill, or invoice a deposit first."}</Notice></div>}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
         <div style={{ display: "grid", gap: 16, flex: "2 1 480px", minWidth: 0 }}>
+          <QuoteBillingPanel billing={billing} />
           <section style={{ ...panel, padding: 18 }} aria-label="Bill to">
             <p style={sectionTitle}>Bill to</p>
             <div style={{ fontSize: 15, fontWeight: 700, color: "var(--hf-text-primary)" }}>{name ?? (isWalkin ? "Walk-in client" : "Loading customer...")}</div>
@@ -113,7 +126,7 @@ export function QuoteDetailPage() {
                   {lines.length === 0 ? <tr><td colSpan={5} style={{ ...td, textAlign: "center", color: "var(--hf-text-faint)", padding: 24 }}>No line items on this quote yet.</td></tr> :
                     lines.map((li, i) => (
                       <tr key={li.id ?? i} style={{ borderTop: "1px solid var(--hf-border-subtle)" }}>
-                        <td style={td}>{li.description}{li.unit && <span style={{ color: "var(--hf-text-faint)" }}> · per {li.unit}</span>}</td>
+                        <td style={td}>{li.description}{li.unit && <span style={{ color: "var(--hf-text-faint)" }}> · per {li.unit}</span>}{Number(li.discountPercent ?? 0) > 0 && <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>Discount {Number(li.discountPercent)}%</div>}</td>
                         <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{li.quantity}</td><td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{fmtR(li.unitPrice)}</td>
                         <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{li.vatRate ?? 15}%</td><td style={{ ...td, textAlign: "right", whiteSpace: "nowrap", fontWeight: 700, color: "var(--hf-text-primary)" }}>{fmtR(li.lineTotal)}</td>
                       </tr>))}
@@ -125,6 +138,7 @@ export function QuoteDetailPage() {
             </div>
             {quote.notes && <div style={{ padding: "14px 18px", borderTop: "1px solid var(--hf-border-subtle)", background: "var(--hf-surface-muted)" }}><p style={sectionTitle}>Notes</p><div style={{ fontSize: 13, color: "var(--hf-text-tertiary)", lineHeight: 1.6 }}>{quote.notes}</div></div>}
           </section>
+          {quote.status !== "DRAFT" && <EmailHistoryPanel docType="quotes" docId={quote.id} canRetryEmails={canSend} />}
         </div>
 
         <aside style={{ display: "grid", gap: 16, flex: "1 1 260px", minWidth: 0 }}>
@@ -132,6 +146,8 @@ export function QuoteDetailPage() {
             <p style={sectionTitle}>Details</p>
             <Facts rows={[["Created", fmtDate(quote.createdAt)], ["Sent", fmtDate(quote.sentAt)], ["Expires", fmtDate(quote.expiresAt)], ["Total", fmtR(quote.total)]]} />
           </section>
+          <ForeignCurrencyNote kind="quotes" id={quote.id} />
+          <DocumentExtras kind="quotes" id={quote.id} canEdit={canCreate} />
           <section style={{ ...panel, padding: 18 }} aria-label="Timeline">
             <p style={sectionTitle}>Timeline</p>
             <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
@@ -141,12 +157,15 @@ export function QuoteDetailPage() {
                   <span style={{ fontSize: 13, fontWeight: 600, color: s.done ? "var(--hf-text-primary)" : "var(--hf-text-faint)" }}>{s.label}{s.at ? ` · ${fmtDate(s.at)}` : ""}</span>
                 </li>))}
             </ol>
+            {quote.rejectedAt && <div style={{ fontSize: 13, color: "var(--hf-text-secondary)", marginTop: 10 }}>Declined by the client{quote.rejectionReason ? `: ${quote.rejectionReason}` : "."}</div>}
             {quote.status === "SENT" && !quote.firstViewedAt && <div style={{ fontSize: 12, color: "var(--hf-text-faint)", marginTop: 10, display: "flex", gap: 5, alignItems: "center" }}><Eye size={12} aria-hidden="true" /> The client has not opened it yet.</div>}
           </section>
           {!isWalkin && <section style={{ ...panel, padding: 18 }} aria-label="Customer"><p style={sectionTitle}>Customer</p><div style={{ fontSize: 14, fontWeight: 700 }}>{customer?.name ?? "…"}</div><div style={{ marginTop: 6, fontSize: 13 }}><Link to="/customers">View in CRM</Link></div></section>}
         </aside>
       </div>
 
+      {partOpen && <InvoicePartDialog quoteId={quote.id} quoteNumber={quote.quoteNumber} quoteTotal={quote.total} billing={billing} onClose={() => setPartOpen(false)}
+        onDone={invoiceId => { setPartOpen(false); after(); qc.invalidateQueries({ queryKey: ["invoices"] }); if (invoiceId) navigate(`/invoices/${invoiceId}`) }} />}
       {rejecting && (
         <Dialog title="Mark this quote as rejected?" subtitle={quote.quoteNumber} onClose={() => setRejecting(false)}
           footer={<><Btn onClick={() => setRejecting(false)}>Keep it</Btn><Btn variant="danger" onClick={() => reject.mutate()} disabled={reject.isPending}>{reject.isPending ? "Rejecting..." : "Mark rejected"}</Btn></>}>

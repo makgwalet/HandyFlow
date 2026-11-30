@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<!-- Statement of account. Filled by Thymeleaf from StatementDocumentModel ("doc") and DocumentBranding ("brand"). -->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.heading()}">Statement of account</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+
+<div id="footer" th:text="${doc.footerLine()}">Company · VAT number · address</div>
+
+<div class="bar accent-bg"></div>
+
+<table>
+  <tr>
+    <td style="width:60%">
+      <img th:if="${brand.hasLogo()}" class="logo" th:src="${brand.logoDataUri()}" alt=""/>
+      <div th:unless="${brand.hasLogo()}" class="company-big accent-text" th:text="${doc.supplier().name()}">Company</div>
+      <div th:if="${brand.hasLogo()}" class="company" th:text="${doc.supplier().name()}">Company</div>
+      <div class="muted" th:each="l : ${doc.supplier().lines()}" th:text="${l}">Address</div>
+      <div class="muted" th:if="${doc.supplier().hasTaxLine()}" th:text="${doc.supplier().taxLine()}">VAT No.</div>
+    </td>
+    <td class="right">
+      <div class="doc-title accent-text" style="font-size:15pt" th:text="${doc.heading()}">STATEMENT OF ACCOUNT</div>
+      <div class="doc-no" th:text="${doc.generatedText()}">1 January 2026</div>
+    </td>
+  </tr>
+</table>
+
+<table class="meta">
+  <tr>
+    <td><div class="label">Customer</div><div class="v" th:text="${doc.customer().name()}">Customer</div></td>
+    <td><div class="label">Period</div><div class="v" th:text="${doc.periodText()}">All time – present</div></td>
+    <td style="border-right:none"><div class="label">Total outstanding</div><div class="v" th:text="${doc.totalOutstanding()}">R 0.00</div></td>
+  </tr>
+</table>
+
+<table class="parties">
+  <tr>
+    <td>
+      <div class="muted" th:each="l : ${doc.customer().lines()}" th:text="${l}">Email</div>
+    </td>
+    <td></td>
+  </tr>
+</table>
+
+<div class="label" style="margin-top:12pt">Ageing</div>
+<table class="ageing">
+  <tr>
+    <td th:each="b : ${doc.buckets()}" style="width:20%">
+      <div class="muted" style="font-size:8pt" th:text="${b.label()}">Current</div>
+      <div style="font-weight:700; font-size:11pt" th:classappend="${b.warn()} ? 'warn' : ''" th:text="${b.amount()}">R 0.00</div>
+    </td>
+  </tr>
+</table>
+
+<table class="lines">
+  <thead>
+    <tr>
+      <th style="width:20%">Invoice</th>
+      <th style="width:12%">Issued</th>
+      <th style="width:16%">Due</th>
+      <th class="num" style="width:13%">Total</th>
+      <th class="num" style="width:13%">Paid</th>
+      <th class="num" style="width:13%">Credited</th>
+      <th class="num" style="width:13%">Balance</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr th:each="e : ${doc.entries()}">
+      <td class="desc" th:text="${e.number()}">INV-1</td>
+      <td th:text="${e.issued()}">1 Jan 2026</td>
+      <td th:text="${e.due()}">31 Jan 2026</td>
+      <td class="num" th:text="${e.total()}">R 0.00</td>
+      <td class="num" th:text="${e.paid()}">R 0.00</td>
+      <td class="num" th:text="${e.credited()}">R 0.00</td>
+      <td class="num desc" th:classappend="${e.warn()} ? 'warn' : ''" th:text="${e.balance()}">R 0.00</td>
+    </tr>
+  </tbody>
+</table>
+<p class="muted" th:unless="${doc.hasEntries()}">No issued invoices for this customer in this period.</p>
+
+<div class="doc-heading" th:if="${doc.hasActivity()}">Account activity</div>
+<table class="lines" th:if="${doc.hasActivity()}">
+  <thead>
+    <tr>
+      <th style="width:12%">Date</th>
+      <th style="width:12%">Type</th>
+      <th style="width:16%">Reference</th>
+      <th>Description</th>
+      <th class="num" style="width:13%">Debit</th>
+      <th class="num" style="width:13%">Credit</th>
+      <th class="num" style="width:14%">Balance</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr th:if="${doc.hasLedgerOpening()}">
+      <td colspan="6" class="muted">Balance brought forward</td>
+      <td class="num desc" th:text="${doc.ledgerOpening()}">R 0.00</td>
+    </tr>
+    <tr th:each="a : ${doc.activity()}">
+      <td th:text="${a.date()}">1 Jan 2026</td>
+      <td th:text="${a.type()}">Invoice</td>
+      <td th:text="${a.ref()}">INV-1</td>
+      <td th:text="${a.description()}">Description</td>
+      <td class="num" th:text="${a.debit()}">R 0.00</td>
+      <td class="num" th:text="${a.credit()}">R 0.00</td>
+      <td class="num desc" th:text="${a.balance()}">R 0.00</td>
+    </tr>
+    <tr>
+      <td colspan="6" class="desc">Closing balance</td>
+      <td class="num desc" th:text="${doc.ledgerClosing()}">R 0.00</td>
+    </tr>
+  </tbody>
+</table>
+<p class="muted" th:if="${doc.hasLedgerNote()}" th:text="${doc.ledgerNote()}">Note</p>
+
+<table class="totals-wrap">
+  <tr>
+    <td style="width:56%"></td>
+    <td>
+      <table class="totals">
+        <tr th:each="r : ${doc.totalRows()}"><td class="muted" th:text="${r.label()}">Total billed</td><td class="num" th:text="${r.value()}">R 0.00</td></tr>
+        <tr class="grand"><td>Total outstanding</td><td class="num" th:text="${doc.totalOutstanding()}">R 0.00</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<table class="notes">
+  <tr><td>
+    <p class="muted" th:if="${doc.anyEstimatedDueDate()}">(est.) No due date was set on this invoice; the date shown comes from the account's payment terms and is used for ageing.</p>
+    <p class="muted" th:text="${doc.closingNote()}">Note</p>
+  </td></tr>
+</table>
+
+</body>
+</html>

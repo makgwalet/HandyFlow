@@ -16,6 +16,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.invoicing.application.internal.InvoiceComposeService;
+import za.co.handyflow.platform.invoicing.application.internal.InvoiceListRules;
+import za.co.handyflow.platform.invoicing.application.internal.InvoiceListService;
 import za.co.handyflow.platform.invoicing.application.internal.InvoicePdfService;
 import za.co.handyflow.platform.invoicing.application.internal.InvoiceQueryService;
 import za.co.handyflow.platform.invoicing.application.internal.InvoiceService;
@@ -38,17 +40,40 @@ public class InvoiceController {
     private final InvoicePdfService   invoicePdfService;
     private final InvoiceService invoiceService;
     private final InvoiceComposeService invoiceComposeService;
+    private final InvoiceListService invoiceListService;
+    private final za.co.handyflow.platform.invoicing.application.internal.InvoiceApprovalService invoiceApprovalService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.invoicing.application.internal.BranchService branchService;
 
     @GetMapping
     @PreAuthorize("hasAuthority('INVOICE_READ')")
-    @Operation(summary = "List all invoices")
+    @Operation(summary = "List invoices, optionally narrowed by status (a status name, OPEN or ALL), customer, dates (issue date, or created date for a draft) or text (number, title, reference, walk-in name)")
     public ResponseEntity<ApiResponse<Page<InvoiceResponse>>> getInvoices(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) java.util.UUID customerId,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to,
+            @RequestParam(required = false) String q,
             @PageableDefault(size = 20) Pageable pageable
     ) {
         var tenantId = TenantContext.getTenantIdAsObject();
-        return ResponseEntity.ok(ApiResponse.success(
-                invoiceQueryService.getInvoices(tenantId, pageable)
-        ));
+        var allowed = branchService == null ? java.util.List.<UUID>of() : branchService.allowedBranchIds(tenantId, TenantContext.getCurrentUserId());
+        var filter = new InvoiceListRules.Filter(status, customerId, from, to, q, allowed.isEmpty() ? null : allowed);
+        try {
+            return ResponseEntity.ok(ApiResponse.success(filter.isEmpty()
+                    ? invoiceQueryService.getInvoices(tenantId, pageable)
+                    : invoiceListService.list(tenantId, filter, pageable)));
+        } catch (IllegalArgumentException e) {
+            throw new za.co.handyflow.platform.shared.HandyFlowException(e.getMessage(), HttpStatus.BAD_REQUEST, "INVALID_FILTER");
+        }
+    }
+
+    @GetMapping("/summary")
+    @PreAuthorize("hasAuthority('INVOICE_READ')")
+    @Operation(summary = "Headline totals over every invoice: counts per status, outstanding, overdue, collected and billed")
+    public ResponseEntity<ApiResponse<InvoiceListRules.Summary>> summary() {
+        return ResponseEntity.ok(ApiResponse.success(invoiceListService.summary(TenantContext.getTenantIdAsObject())));
     }
 
     @PostMapping
@@ -83,6 +108,7 @@ public class InvoiceController {
             @PathVariable UUID id
     ) {
         var tenantId = TenantContext.getTenantIdAsObject();
+        if (branchService != null) branchService.requireAccess(tenantId, TenantContext.getCurrentUserId(), "invoices", id, "Invoice");
         return ResponseEntity.ok(ApiResponse.success(
                 invoiceQueryService.getInvoice(tenantId, id)
         ));
@@ -107,13 +133,20 @@ public class InvoiceController {
                 .body(pdf);
     }
 
+    @GetMapping(value = "/{id}/preview", produces = "text/html;charset=UTF-8")
+    @PreAuthorize("hasAuthority('INVOICE_READ')")
+    @Operation(summary = "The invoice page as HTML, for the preview pane")
+    public ResponseEntity<String> preview(@PathVariable UUID id) {
+        return DocumentHtmlResponse.of(invoicePdfService.generateInvoiceHtml(id, TenantContext.getTenantIdAsObject()));
+    }
+
     @PostMapping("/{id}/issue")
     @PreAuthorize("hasAuthority('INVOICE_CREATE')")
     @Operation(summary = "Mark a draft invoice as issued — sets issuedAt timestamp")
     public ResponseEntity<ApiResponse<InvoiceResponse>> issueInvoice(
             @PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.success("Invoice issued",
-                invoiceService.issueInvoice(TenantContext.getTenantIdAsObject(), id)));
+        var outcome = invoiceApprovalService.issue(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId());
+        return ResponseEntity.ok(ApiResponse.success(outcome.message(), outcome.invoice()));
     }
 
     @PostMapping("/{id}/payments")

@@ -118,6 +118,11 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
 
             // Security audit 1.5: the key's branch limit was never enforced anywhere, so a branch-limited key silently saw every branch. Refuse it
             // (fail closed) until the security endpoints filter by branch.
+            if (!ApiKeyAccess.methodAllowed(request.getRequestURI(), request.getMethod())) {
+                sendError(response, HttpServletResponse.SC_FORBIDDEN, "API keys can only read invoicing data (GET)");
+                return;
+            }
+
             if (apiKey.getBranchId() != null) {
                 log.warn("[ApiKeyAuthFilter] Key '{}' is limited to a branch, which is not enforced yet: refused", apiKey.getName());
                 sendError(response, HttpServletResponse.SC_FORBIDDEN, ApiKeyAccess.BRANCH_UNSUPPORTED);
@@ -156,7 +161,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
             // Security authorities only (audit 1.5). USER_READ/USER_UPDATE used to be granted here: no security endpoint accepts them, yet they opened the
             // identity user, tenant and HR employee endpoints.
             Set<SimpleGrantedAuthority> authorities = new HashSet<>();
-            for (String a : ApiKeyAccess.authorities(apiKey.isReadOnly())) authorities.add(new SimpleGrantedAuthority(a));
+            for (String a : ApiKeyAccess.authoritiesFor(request.getRequestURI(), apiKey.isReadOnly())) authorities.add(new SimpleGrantedAuthority(a));
 
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(

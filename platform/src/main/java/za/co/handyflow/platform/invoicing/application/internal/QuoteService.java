@@ -20,7 +20,6 @@ import org.springframework.beans.factory.annotation.Value;
 import za.co.handyflow.platform.identity.TenantEmailBrandingFacade;
 import za.co.handyflow.platform.identity.TenantFacade;
 import za.co.handyflow.platform.shared.EmailService;
-import za.co.handyflow.platform.shared.EmailTemplates;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -55,6 +54,7 @@ public class QuoteService {
     private final TenantFacade tenantFacade;
     private final TenantEmailBrandingFacade tenantEmailBrandingFacade;
     private final EmailService emailService;
+    private final CustomerMailer mailer;
     private final InvoicePdfService invoicePdfService;
     private final QuotePdfService quotePdfService;
     private final InvoicePaymentTermsResolver paymentTermsResolver;
@@ -82,6 +82,24 @@ public class QuoteService {
     /** Field-injected so the constructor stays as it was; absent only in a hand-built service (tests). */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private DocumentVatPolicy vatPolicy;
+
+    /** The quotes of the given branches only (a person limited to those branches), newest first. */
+    @Transactional(readOnly = true)
+    public Page<QuoteResponse> getQuotesInBranches(TenantId tenantId, java.util.List<UUID> branchIds, Pageable pageable) {
+        String in = String.join(",", java.util.Collections.nCopies(branchIds.size(), "?"));
+        java.util.List<Object> p = new java.util.ArrayList<>();
+        p.add(tenantId.getValue());
+        p.addAll(branchIds);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM quotes WHERE tenant_id = ? AND deleted_at IS NULL AND branch_id IN (" + in + ")", Long.class, p.toArray());
+        int size = Math.max(1, Math.min(pageable.getPageSize(), 200));
+        p.add(size);
+        p.add(pageable.getPageNumber() * (long) size);
+        java.util.List<UUID> ids = jdbc.queryForList("SELECT id FROM quotes WHERE tenant_id = ? AND deleted_at IS NULL AND branch_id IN (" + in
+                + ") ORDER BY created_at DESC LIMIT ? OFFSET ?", UUID.class, p.toArray());
+        java.util.List<QuoteResponse> rows = new java.util.ArrayList<>();
+        for (UUID id : ids) quoteRepository.findActiveById(tenantId, id).ifPresent(q -> rows.add(toResponse(q)));
+        return new org.springframework.data.domain.PageImpl<>(rows, pageable, total == null ? 0 : total);
+    }
 
     @Transactional(readOnly = true)
     public Page<QuoteResponse> getQuotes(TenantId tenantId, Pageable pageable) {
@@ -197,16 +215,10 @@ public class QuoteService {
                     byte[] pdfBytes = quotePdfService.generateQuotePdf(quote.getId(), tenantId);
                     String amount = "R " + String.format(java.util.Locale.US, "%,.2f", quote.getTotal());
                     String acceptUrl = frontendUrl + "/q/" + quote.getPublicAccessToken();
-                    String signatureHtml = tenantEmailBrandingFacade.renderSignatureHtml(tenantId);
-                    emailService.sendWithAttachment(
-                            clientEmail,
+                    mailer.send(tenantId, EmailOutboxService.DocRef.quote(quote.getId(), "QUOTE"), clientEmail,
                             "Quote " + quote.getQuoteNumber() + " from " + tenant.companyName(),
-                            EmailTemplates.quoteSentToClient(
-                                    clientName, quote.getQuoteNumber(), tenant.companyName(), amount, acceptUrl,
-                                    signatureHtml),
-                            quote.getQuoteNumber() + ".pdf",
-                            pdfBytes
-                    );
+                            InvoiceEmails.quoteSent(tenant.companyName(), clientName, quote.getQuoteNumber(), amount, acceptUrl),
+                            java.util.List.of(new EmailService.Attachment(quote.getQuoteNumber() + ".pdf", pdfBytes, "application/pdf")));
                     // FIX: backlog 4.6 (Piece A) — corrected: the previous
                     // version of this call referenced invoiceNumber/
                     // customerName, neither of which exist in this
@@ -270,8 +282,53 @@ public class QuoteService {
     }
 
     @Transactional
-    public UUID convertToInvoice(TenantId tenantId, UUID quoteId) {
+    public UUID convertToInvoice(TenantId tenantId, UUID quoteId) { return convertToInvoice(tenantId, quoteId, null); }
+
+    /** Optional so existing constructors and tests are unaffected; without it a quote can only be invoiced whole. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private BranchService branchService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CurrencyService currencyService;
+
+    /** Percent of the quote invoiced so far by invoices that have not been voided. */
+    BigDecimal billedPercent(TenantId tenantId, UUID quoteId) {
+        if (jdbc == null) return BigDecimal.ZERO;
+        BigDecimal v = jdbc.queryForObject("SELECT COALESCE(SUM(b.percent), 0) FROM inv_quote_billing b JOIN invoices i ON i.id = b.invoice_id "
+                + "WHERE b.tenant_id = ? AND b.quote_id = ? AND i.status <> 'CANCELLED'", BigDecimal.class, tenantId.getValue(), quoteId);
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    /** What earlier invoices took of each quote line, by sort order. */
+    private java.util.Map<Integer, BigDecimal> billedNetBySortOrder(TenantId tenantId, UUID quoteId) {
+        java.util.Map<Integer, BigDecimal> m = new java.util.HashMap<>();
+        if (jdbc == null) return m;
+        jdbc.query("SELECT li.sort_order, SUM(li.line_total) FROM invoice_line_items li JOIN inv_quote_billing b ON b.invoice_id = li.invoice_id "
+                + "JOIN invoices i ON i.id = b.invoice_id WHERE b.tenant_id = ? AND b.quote_id = ? AND i.status <> 'CANCELLED' GROUP BY li.sort_order",
+                rs -> { m.put(rs.getInt(1), rs.getBigDecimal(2)); }, tenantId.getValue(), quoteId);
+        return m;
+    }
+
+    /**
+     * Invoices the quote whole ({@code percent} null) or a part of it: a deposit, then later parts, the last taking what is
+     * left of every line. A quote stays accepted until its last part is invoiced.
+     */
+    @Transactional
+    public UUID convertToInvoice(TenantId tenantId, UUID quoteId, BigDecimal percent) {
         Quote quote = findActiveQuote(tenantId, quoteId);
+        if (jdbc != null) jdbc.query("SELECT id FROM quotes WHERE id = ? AND tenant_id = ? FOR UPDATE", rs -> {}, quoteId, tenantId.getValue());
+        BigDecimal billed = billedPercent(tenantId, quoteId);
+        if (percent == null && billed.signum() > 0)
+            throw new IllegalStateException("Part of this quote has already been invoiced. Invoice the balance instead.");
+        if (percent != null) {
+            if (jdbc == null) throw new IllegalStateException("Invoicing a quote in parts is not available");
+            String why = QuoteBillingRules.problem(percent, billed, quote.getStatus().name());
+            if (why != null) throw new IllegalStateException(why);
+        }
+        boolean wholeQuote = percent == null || QuoteBillingRules.isFinal(percent, billed);
 
         if (quote.getStatus() != QuoteStatus.ACCEPTED) {
             throw new IllegalStateException(
@@ -280,7 +337,13 @@ public class QuoteService {
         }
 
         usageCap.requireCapacity(tenantId);   // hard invoice cap: the quote stays accepted and can be converted when there is room
-        String invoiceNumber = invoiceNumberGenerator.next(tenantId);
+        String quoteCurrency = currencyService == null ? null : currencyService.currencyOf("quotes", quoteId, tenantId);
+        java.math.BigDecimal quoteRate = quoteCurrency == null ? null : currencyService.rateOf("quotes", quoteId, tenantId);
+        if (quoteCurrency != null && percent != null)
+            throw new IllegalStateException("A quote in " + quoteCurrency + " is invoiced in full. Invoicing it in parts is not available for foreign currencies.");
+        UUID quoteBranch = branchService == null ? null : branchService.branchOf("quotes", quoteId, tenantId);
+        String branchCode = branchService == null ? null : branchService.codeOf(tenantId, quoteBranch);
+        String invoiceNumber = branchCode == null ? invoiceNumberGenerator.next(tenantId) : invoiceNumberGenerator.next(tenantId, branchCode);
 
         Invoice invoice = Invoice.createFromQuote(
                 tenantId, quote.getCustomerId(),
@@ -291,13 +354,27 @@ public class QuoteService {
                 quote.getWalkinClientPhone()
         );
         LocalDate issueDay = today(tenantId);
+        java.util.Map<Integer, QuoteBillingRules.Piece> pieces = new java.util.HashMap<>();
+        if (percent != null) {
+            QuoteBillingRules.pieces(quote.getLineItems().stream()
+                            .map(q -> new QuoteBillingRules.QuoteLine(q.getSortOrder(), q.getDescription(), q.getLineTotal())).toList(),
+                    percent, billed, billedNetBySortOrder(tenantId, quoteId)).forEach(pc -> pieces.put(pc.sortOrder(), pc));
+        }
         quote.getLineItems().forEach(qli -> {
-            InvoiceLineItem ili = InvoiceLineItem.create(
+            QuoteBillingRules.Piece pc = pieces.get(qli.getSortOrder());
+            if (percent != null && pc == null) return;   // nothing left of this line to invoice
+            InvoiceLineItem ili = quoteCurrency != null && qli.getForeignUnitPrice() != null
+                    ? InvoiceLineItem.createForeign(invoice, tenantId, qli.getCatalogueItemId(), qli.getDescription(), qli.getUnit(), qli.getQuantity(),
+                            qli.getForeignUnitPrice(), vatRerate == null ? qli.getVatRate() : vatRerate.rate(tenantId, qli.getVatRate(), quote.getCreatedAt(), issueDay),
+                            qli.getSortOrder(), qli.getDiscountPercent(), quoteRate)
+                    : InvoiceLineItem.create(
                     invoice, tenantId,
-                    qli.getCatalogueItemId(), qli.getDescription(),
-                    qli.getUnit(), qli.getQuantity(), qli.getUnitPrice(),
+                    qli.getCatalogueItemId(), percent == null ? qli.getDescription() : pc.description(),
+                    percent == null ? qli.getUnit() : "item", percent == null ? qli.getQuantity() : BigDecimal.ONE,
+                    percent == null ? qli.getUnitPrice() : pc.net(),
                     vatRerate == null ? qli.getVatRate() : vatRerate.rate(tenantId, qli.getVatRate(), quote.getCreatedAt(), issueDay),
-                    qli.getSortOrder()
+                    qli.getSortOrder(),
+                    percent == null ? qli.getDiscountPercent() : java.math.BigDecimal.ZERO
             );
             invoice.addLineItem(ili);
         });
@@ -305,15 +382,22 @@ public class QuoteService {
         invoice.recalculateTotals();
 
         invoiceRepository.save(invoice);
-        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, today(tenantId));
+        if (quoteBranch != null) branchService.stamp("invoices", invoice.getId(), tenantId, quoteBranch);
+        if (quoteCurrency != null) currencyService.stamp("invoices", invoice.getId(), tenantId, quoteCurrency, quoteRate);
+        if (percent != null)
+            jdbc.update("INSERT INTO inv_quote_billing (tenant_id, quote_id, invoice_id, percent, is_final) VALUES (?,?,?,?,?)",
+                    tenantId.getValue(), quoteId, invoice.getId(), percent, wholeQuote);
+        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, invoice.getCustomerId(), today(tenantId));
         invoice.markIssued(dueDate);
         // INV-01: this path used to issue the invoice without telling the ledger. The posting is once per invoice, so
         // it is safe if anything else also announces it.
         eventPublisher.publishEvent(za.co.handyflow.platform.invoicing.InvoiceIssuedEvent.of(
                 tenantId, invoice.getId(), invoice.getInvoiceNumber(), invoice.getCustomerId(),
                 invoice.getSubtotal(), invoice.getVatTotal(), invoice.getTotal()));
-        quote.markInvoiced();
-        quoteRepository.save(quote);
+        if (wholeQuote) {
+            quote.markInvoiced();
+            quoteRepository.save(quote);
+        }
 
         if (quote.getCustomerId() != null) {
             try {
@@ -345,16 +429,10 @@ public class QuoteService {
                     byte[] pdfBytes = invoicePdfService.generateInvoicePdf(
                             invoice.getId(), tenantId);
 
-                    emailService.sendWithAttachment(
-                            clientEmail,
-                            "Invoice " + invoiceNumber + " — " + customerName,
-                            EmailTemplates.invoiceGeneratedWithPdf(
-                                    tenant.companyName(), invoiceNumber,
-                                    customerName, amount
-                            ),
-                            invoiceNumber + ".pdf",
-                            pdfBytes
-                    );
+                    mailer.send(tenantId, EmailOutboxService.DocRef.invoice(invoice.getId(), "INVOICE"), clientEmail,
+                            "Invoice " + invoiceNumber + " from " + tenant.companyName(),
+                            InvoiceEmails.invoiceFromQuote(tenant.companyName(), customerName, invoiceNumber, amount),
+                            java.util.List.of(new EmailService.Attachment(invoiceNumber + ".pdf", pdfBytes, "application/pdf")));
 
                     // FIX: backlog 4.6 (Piece A) — was never actually
                     // added here (only a broken copy ended up in
@@ -390,6 +468,24 @@ public class QuoteService {
         quoteRepository.save(quote);
     }
 
+    /** How much of a quote has been invoiced and by which invoices. */
+    @Transactional(readOnly = true)
+    public QuoteBilling billing(TenantId tenantId, UUID quoteId) {
+        findActiveQuote(tenantId, quoteId);
+        BigDecimal billed = billedPercent(tenantId, quoteId);
+        java.util.List<QuoteBilling.Part> parts = new java.util.ArrayList<>();
+        if (jdbc != null)
+            jdbc.query("SELECT b.invoice_id, i.invoice_number, b.percent, i.total, i.status FROM inv_quote_billing b JOIN invoices i ON i.id = b.invoice_id "
+                    + "WHERE b.tenant_id = ? AND b.quote_id = ? ORDER BY b.created_at",
+                    rs -> { parts.add(new QuoteBilling.Part(rs.getObject(1, UUID.class), rs.getString(2), rs.getBigDecimal(3), rs.getBigDecimal(4), rs.getString(5))); },
+                    tenantId.getValue(), quoteId);
+        return new QuoteBilling(billed, BigDecimal.valueOf(100).subtract(billed).max(BigDecimal.ZERO), parts);
+    }
+
+    public record QuoteBilling(BigDecimal billedPercent, BigDecimal remainingPercent, java.util.List<Part> invoices) {
+        public record Part(UUID invoiceId, String invoiceNumber, BigDecimal percent, BigDecimal total, String status) {}
+    }
+
     /** Called by InvoicingScheduler's expiry-reminder job. */
     @Transactional
     void sendExpiryReminder(Quote quote) {
@@ -403,13 +499,10 @@ public class QuoteService {
                     String clientName = resolveClientName(quote, quote.getTenantId());
                     String amount = "R " + String.format(java.util.Locale.US, "%,.2f", quote.getTotal());
                     String acceptUrl = frontendUrl + "/q/" + quote.getPublicAccessToken();
-                    emailService.send(
-                            clientEmail,
-                            "Quote " + quote.getQuoteNumber() + " is expiring soon",
-                            EmailTemplates.quoteExpiringSoon(
-                                    clientName, quote.getQuoteNumber(), tenant.companyName(),
-                                    amount, (int) daysRemaining, acceptUrl)
-                    );
+                    mailer.send(quote.getTenantId(), EmailOutboxService.DocRef.quote(quote.getId(), "QUOTE_EXPIRING"), clientEmail,
+                            "Quote " + quote.getQuoteNumber() + " from " + tenant.companyName() + " is expiring soon",
+                            InvoiceEmails.quoteExpiring(tenant.companyName(), clientName, quote.getQuoteNumber(), amount, (int) daysRemaining, acceptUrl),
+                            java.util.List.of());
                 });
             }
 
@@ -455,7 +548,7 @@ public class QuoteService {
                         li.getId(), li.getCatalogueItemId(),
                         li.getDescription(), li.getUnit(),
                         li.getQuantity(), li.getUnitPrice(),
-                        li.getVatRate(), li.getLineTotal(), li.getVatAmount()
+                        li.getVatRate(), li.getLineTotal(), li.getVatAmount(), li.getDiscountPercent()
                 )).toList();
 
         return new QuoteResponse(
@@ -469,7 +562,10 @@ public class QuoteService {
                 q.getWalkinClientPhone(),
                 q.getFirstViewedAt(),
                 q.getLastViewedAt(),
-                q.getViewCount()
+                q.getViewCount(),
+                q.getAcceptedByName(),
+                q.getRejectedAt(),
+                q.getRejectionReason()
         );
     }
 }

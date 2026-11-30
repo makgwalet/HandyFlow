@@ -76,9 +76,30 @@ public class CreditNote {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** Subtotal and VAT of a credit for this amount (ex VAT) at this rate; the same sums {@link #create} uses. */
+    public static BigDecimal[] amounts(BigDecimal amountExVat, BigDecimal vatRate) {
+        BigDecimal subtotal = amountExVat.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal rate = vatRate != null ? vatRate : new BigDecimal("15.00");
+        BigDecimal vat = subtotal.multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        return new BigDecimal[]{subtotal, vat};
+    }
+
     public static CreditNote create(TenantId tenantId, UUID invoiceId, String creditNoteNumber,
                                     String reason, String description,
                                     BigDecimal amountExVat, BigDecimal vatRate, String currency) {
+        BigDecimal[] a = amounts(amountExVat, vatRate);
+        return build(tenantId, invoiceId, creditNoteNumber, reason, description, a[0], a[1], currency);
+    }
+
+    /** A credit note whose VAT is already worked out (credit for chosen invoice lines, which may carry different rates). */
+    public static CreditNote createWithVat(TenantId tenantId, UUID invoiceId, String creditNoteNumber,
+                                           String reason, String description,
+                                           BigDecimal subtotal, BigDecimal vatTotal, String currency) {
+        return build(tenantId, invoiceId, creditNoteNumber, reason, description, subtotal, vatTotal, currency);
+    }
+
+    private static CreditNote build(TenantId tenantId, UUID invoiceId, String creditNoteNumber, String reason, String description,
+                                    BigDecimal subtotal, BigDecimal vatTotal, String currency) {
         CreditNote cn = new CreditNote();
         cn.id = UUID.randomUUID();
         cn.tenantId = tenantId;
@@ -86,19 +107,8 @@ public class CreditNote {
         cn.creditNoteNumber = creditNoteNumber;
         cn.reason = reason;
         cn.description = description;
-        cn.subtotal = amountExVat.setScale(2, RoundingMode.HALF_UP);
-        // FIX (VAT sweep, module 2): CreditNoteService is this factory's
-        // only real caller (confirmed by search) and now always resolves
-        // a concrete default via VatRateProvider before calling here, so
-        // this fallback is no longer reachable through the actual
-        // application flow — left in place as a defensive backstop
-        // rather than wired to VatRateProvider directly, since a domain
-        // entity's static factory shouldn't reach into Spring-managed
-        // config (matches the convention already established for
-        // CatalogueItem's/PosTransactionItem's own equivalent fallbacks).
-        BigDecimal rate = vatRate != null ? vatRate : new BigDecimal("15.00");
-        cn.vatTotal = cn.subtotal.multiply(rate)
-                .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        cn.subtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
+        cn.vatTotal = vatTotal.setScale(2, RoundingMode.HALF_UP);
         cn.total = cn.subtotal.add(cn.vatTotal);
         cn.currency = currency != null ? currency : "ZAR";
         cn.issuedAt = null;

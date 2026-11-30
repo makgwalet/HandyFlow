@@ -12,8 +12,13 @@ import RecurringListPage               from "./pages/invoicing/RecurringListPage
 import RecurringDetailPage             from "./pages/invoicing/RecurringDetailPage"
 import RetainersListPage               from "./pages/invoicing/RetainersListPage"
 import CreditNotesListPage             from "./pages/invoicing/CreditNotesListPage"
+import ReceiptsListPage                from "./pages/invoicing/ReceiptsListPage"
+import DebtorsPage                     from "./pages/invoicing/DebtorsPage"
+import SalesReportPage                 from "./pages/invoicing/SalesReportPage"
+import CustomerAccountPage             from "./pages/invoicing/CustomerAccountPage"
 import { CreateQuotePage, CreateInvoicePage, EditInvoicePage, EditQuotePage } from "./pages/invoicing/CreateQuotePage"
 import { QuoteDetailPage }              from "./pages/quotes/QuoteDetailPage"
+import { PublicQuotePage }              from "./pages/quotes-public/PublicQuotePage"
 import { CataloguePage }                from "./pages/catalogue/CataloguePage"
 import { BillingPage }                  from "./pages/billing/BillingPage"
 import { SecurityPage }                 from "./pages/security/SecurityPage"
@@ -400,6 +405,7 @@ export default function App() {
           <Route path="/auditor/portal" element={<AuditorPortalProtectedRoute><AuditorPortalHomePage /></AuditorPortalProtectedRoute>} />
           <Route path="/auditor/portal/tenants/:tenantId" element={<AuditorPortalProtectedRoute><AuditorPortalTenantDetailPage /></AuditorPortalProtectedRoute>} />
 
+          <Route path="/q/:token"                      element={<PublicQuotePage />} />
           <Route path="/sign/:token"                   element={<SigningPage />} />
           <Route path="/negotiate/:token"              element={<NegotiationPage />} />
           <Route path="/creative/approve/:token"       element={<CreativeApprovePage />} />
@@ -421,6 +427,10 @@ export default function App() {
             <Route path="/invoices/:id" element={<InvoiceDetailPage />} />
             <Route path="/retainers"   element={<RetainersListPage />} />
             <Route path="/credit-notes" element={<CreditNotesListPage />} />
+            <Route path="/receipts" element={<ReceiptsListPage />} />
+            <Route path="/billing/debtors" element={<DebtorsPage />} />
+            <Route path="/billing/sales" element={<SalesReportPage />} />
+            <Route path="/billing/accounts/:customerId" element={<CustomerAccountPage />} />
             <Route path="/quotes/new"  element={<CreateQuotePage />} />
             <Route path="/quotes/:id/edit" element={<EditQuotePage />} />
             <Route path="/quotes/:id"  element={<QuoteDetailPage />} />

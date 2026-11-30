@@ -34,4 +34,9 @@ public class InvoiceNumberGenerator {
     public String next(TenantId tenantId) {
         return numberingFacade.next(tenantId, SEQUENCE_NAME, "INV");
     }
+
+    /** The next number in a branch's own series ({@code branchCode} blank or null: the company's main series). */
+    public String next(TenantId tenantId, String branchCode) {
+        return numberingFacade.next(tenantId, SEQUENCE_NAME, "INV", branchCode);
+    }
 }

@@ -16,7 +16,6 @@ import za.co.handyflow.platform.invoicing.dto.InvoiceDocumentRequest;
 import za.co.handyflow.platform.invoicing.dto.InvoiceResponse;
 import za.co.handyflow.platform.invoicing.dto.InvoiceSentResponse;
 import za.co.handyflow.platform.shared.EmailService;
-import za.co.handyflow.platform.shared.EmailTemplates;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
@@ -42,14 +41,26 @@ public class InvoiceComposeService {
     private final EmailService emailService;
     private final InvoicePdfService invoicePdfService;
     private final DocumentVatPolicy vatPolicy;
+    private final CustomerMailer mailer;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private BranchService branchService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CurrencyService currencyService;
 
     @Transactional
     public InvoiceResponse create(TenantId tenantId, InvoiceDocumentRequest req) {
         check(tenantId, req);
-        Invoice invoice = Invoice.createDraft(tenantId, req.customerId(), invoiceNumberGenerator.next(tenantId),
+        BranchService.Picked branch = branchService == null ? null
+                : branchService.resolveForCreate(tenantId, za.co.handyflow.platform.shared.TenantContext.getCurrentUserId(), req.branchId());
+        Invoice invoice = Invoice.createDraft(tenantId, req.customerId(),
+                branch == null ? invoiceNumberGenerator.next(tenantId) : invoiceNumberGenerator.next(tenantId, branch.code()),
                 req.title().trim(), null, null);
         fill(invoice, tenantId, req);
         invoiceRepo.save(invoice);
+        if (branch != null) branchService.stamp("invoices", invoice.getId(), tenantId, branch.id());
+        if (currencyService != null) currencyService.stamp("invoices", invoice.getId(), tenantId, req.currency(), req.exchangeRate());
         if (req.customerId() != null) {
             try {
                 crmFacade.notifyInvoiceLinked(tenantId, req.customerId(), invoice.getId(), null);
@@ -74,6 +85,7 @@ public class InvoiceComposeService {
         check(tenantId, req);
         fill(invoice, tenantId, req);
         invoiceRepo.save(invoice);
+        if (currencyService != null) currencyService.stamp("invoices", invoice.getId(), tenantId, req.currency(), req.exchangeRate());
         log.info("Edited draft invoice={} lines={}", invoice.getInvoiceNumber(), invoice.getLineItems().size());
         return queryService.getInvoice(tenantId, id);
     }
@@ -90,14 +102,14 @@ public class InvoiceComposeService {
         String problem = DocumentRules.sendProblem(invoice.getStatus().name(), email);
         if (problem != null) throw new IllegalArgumentException(problem);
         String clientName = clientName(invoice, tenantId);
-        String company = tenantFacade.findTenantDetails(tenantId).map(t -> t.companyName()).orElse("Your supplier");
+        String company = mailer.companyName(tenantId).orElseThrow(() -> new ResourceNotFoundException("Tenant", tenantId.toString()));
         byte[] pdf = invoicePdfService.generateInvoicePdf(invoice.getId(), tenantId);
+        String due = invoice.getDueDate() == null ? "On receipt" : invoice.getDueDate().format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH));
         try {
-            emailService.sendNow(email.trim(),
+            mailer.sendNow(tenantId, EmailOutboxService.DocRef.invoice(invoice.getId(), "INVOICE"), email,
                     "Invoice " + invoice.getInvoiceNumber() + " from " + company,
-                    EmailTemplates.invoiceGeneratedWithPdf(company, invoice.getInvoiceNumber(), clientName,
-                            DocumentRules.money(invoice.getTotal())),
-                    invoice.getInvoiceNumber() + ".pdf", pdf);
+                    InvoiceEmails.invoiceSent(company, clientName, invoice.getInvoiceNumber(), DocumentRules.money(invoice.getTotal()), due),
+                    List.of(new EmailService.Attachment(invoice.getInvoiceNumber() + ".pdf", pdf, "application/pdf")));
         } catch (Exception e) {
             log.error("Could not email invoice={} to={}: {}", invoice.getInvoiceNumber(), email, e.getMessage());
             throw new HandyFlowException("The email could not be sent. Check the address and try again, or download the PDF.",
@@ -118,6 +130,7 @@ public class InvoiceComposeService {
         String problem = DocumentRules.titleProblem(req.title());
         if (problem == null) problem = DocumentRules.clientProblem(req.customerId(), req.walkinClientName());
         if (problem == null) problem = DocumentRules.linesProblem(DocumentVatPolicy.asLines(req.lines()), true);
+        if (problem == null) problem = CurrencyRules.problem(req.currency(), req.exchangeRate());
         if (problem != null) throw new IllegalArgumentException(problem);
         if (req.customerId() != null && !crmFacade.customerExists(tenantId, req.customerId())) {
             throw new ResourceNotFoundException("Customer", req.customerId().toString());
@@ -127,11 +140,16 @@ public class InvoiceComposeService {
     private void fill(Invoice invoice, TenantId tenantId, InvoiceDocumentRequest req) {
         invoice.editDraft(req.customerId(), req.title().trim(), blankToNull(req.notes()),
                 blankToNull(req.walkinClientName()), blankToNull(req.walkinClientEmail()), blankToNull(req.walkinClientPhone()));
+        invoice.setCustomerReference(req.customerReference());
+        invoice.setWalkinClientAddress(req.walkinClientAddress());
         List<AddLineItemRequest> lines = req.lines();
         for (int i = 0; i < lines.size(); i++) {
             AddLineItemRequest l = lines.get(i);
-            invoice.addLineItem(InvoiceLineItem.create(invoice, tenantId, l.catalogueItemId(), l.description().trim(), l.unit().trim(),
-                    l.quantity(), l.unitPrice(), vatPolicy.rateFor(tenantId, l), i));
+            invoice.addLineItem(CurrencyRules.isBase(req.currency())
+                    ? InvoiceLineItem.create(invoice, tenantId, l.catalogueItemId(), l.description().trim(), l.unit().trim(),
+                            l.quantity(), l.unitPrice(), vatPolicy.rateFor(tenantId, l), i, l.discountPercent())
+                    : InvoiceLineItem.createForeign(invoice, tenantId, l.catalogueItemId(), l.description().trim(), l.unit().trim(),
+                            l.quantity(), l.unitPrice(), vatPolicy.rateFor(tenantId, l), i, l.discountPercent(), req.exchangeRate()));
         }
         invoice.recalculateTotals();
     }

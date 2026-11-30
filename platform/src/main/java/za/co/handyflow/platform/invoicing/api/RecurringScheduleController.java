@@ -29,6 +29,7 @@ public class RecurringScheduleController {
     private final RecurringScheduleService scheduleService;
     private final InvoiceService           invoiceService;
     private final FeatureGuard             featureGuard;
+    private final za.co.handyflow.platform.invoicing.application.internal.RecurringEscalationService escalationService;
 
     // ── Recurring schedules ───────────────────────────────────────────────────
 
@@ -79,6 +80,54 @@ public class RecurringScheduleController {
         featureGuard.requireModule("invoicing");
         var result = scheduleService.addLineItem(TenantContext.getTenantIdAsObject(), id, req);
         return ResponseEntity.ok(ApiResponse.success("Line item added", result));
+    }
+
+    @PutMapping("/recurring-schedules/{id}")
+    @PreAuthorize("hasAuthority('INVOICE_CREATE')")
+    @Operation(summary = "Change a running schedule's title, notes, end date or walk-in details. Invoices already created are not touched")
+    public ResponseEntity<ApiResponse<RecurringScheduleResponse>> update(
+            @PathVariable UUID id,
+            @Valid @RequestBody za.co.handyflow.platform.invoicing.dto.UpdateRecurringScheduleRequest req) {
+        featureGuard.requireModule("invoicing");
+        return ResponseEntity.ok(ApiResponse.success("Schedule updated", scheduleService.updateSchedule(TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
+    public record EscalationBody(java.math.BigDecimal percent,
+            @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate firstOn) {}
+
+    @PutMapping("/recurring-schedules/{id}/escalation")
+    @PreAuthorize("hasAuthority('INVOICE_CREATE')")
+    @Operation(summary = "Set the yearly price increase of a schedule (a percentage and the date of the first one), or clear it with both empty")
+    public ResponseEntity<ApiResponse<RecurringScheduleResponse>> setEscalation(@PathVariable UUID id, @RequestBody EscalationBody b) {
+        featureGuard.requireModule("invoicing");
+        return ResponseEntity.ok(ApiResponse.success("Yearly increase saved",
+                escalationService.set(TenantContext.getTenantIdAsObject(), id, b.percent(), b.firstOn())));
+    }
+
+    @GetMapping("/recurring-schedules/{id}/escalations")
+    @PreAuthorize("hasAuthority('INVOICE_READ')")
+    @Operation(summary = "The yearly price increases already applied to a schedule, newest first")
+    public ResponseEntity<ApiResponse<java.util.List<za.co.handyflow.platform.invoicing.application.internal.RecurringEscalationService.HistoryRow>>> escalations(@PathVariable UUID id) {
+        featureGuard.requireModule("invoicing");
+        return ResponseEntity.ok(ApiResponse.success(escalationService.history(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PutMapping("/recurring-schedules/{id}/line-items/{lineId}")
+    @PreAuthorize("hasAuthority('INVOICE_CREATE')")
+    @Operation(summary = "Change a line of a running schedule: its wording, quantity or price. Future invoices carry it")
+    public ResponseEntity<ApiResponse<RecurringScheduleResponse>> updateLineItem(
+            @PathVariable UUID id, @PathVariable UUID lineId,
+            @Valid @RequestBody AddLineItemRequest req) {
+        featureGuard.requireModule("invoicing");
+        return ResponseEntity.ok(ApiResponse.success("Line updated", scheduleService.updateLineItem(TenantContext.getTenantIdAsObject(), id, lineId, req)));
+    }
+
+    @DeleteMapping("/recurring-schedules/{id}/line-items/{lineId}")
+    @PreAuthorize("hasAuthority('INVOICE_CREATE')")
+    @Operation(summary = "Remove a line from a running schedule (it must keep at least one)")
+    public ResponseEntity<ApiResponse<RecurringScheduleResponse>> removeLineItem(@PathVariable UUID id, @PathVariable UUID lineId) {
+        featureGuard.requireModule("invoicing");
+        return ResponseEntity.ok(ApiResponse.success("Line removed", scheduleService.removeLineItem(TenantContext.getTenantIdAsObject(), id, lineId)));
     }
 
     @PostMapping("/recurring-schedules/{id}/pause")

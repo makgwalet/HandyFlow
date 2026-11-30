@@ -7,6 +7,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.invoicing.application.internal.ReceiptListRules;
+import za.co.handyflow.platform.invoicing.application.internal.ReceiptListService;
 import za.co.handyflow.platform.invoicing.application.internal.ReceiptService;
 import za.co.handyflow.platform.invoicing.dto.ReceiptDtos.*;
 import za.co.handyflow.platform.shared.ApiResponse;
@@ -23,6 +25,7 @@ import java.util.UUID;
 public class ReceiptController {
 
     private final ReceiptService receiptService;
+    private final ReceiptListService receiptListService;
 
     @PostMapping("/receipts")
     @PreAuthorize("hasAuthority('INVOICE_PAYMENT')")
@@ -78,6 +81,20 @@ public class ReceiptController {
     public ResponseEntity<ApiResponse<List<ReceiptResponse>>> creditFromInvoice(@PathVariable UUID invoiceId) {
         return ResponseEntity.ok(ApiResponse.success("Success",
                 receiptService.creditFromInvoice(TenantContext.getTenantIdAsObject(), invoiceId)));
+    }
+
+    @GetMapping("/receipts")
+    @PreAuthorize("hasAuthority('INVOICE_READ')")
+    @Operation(summary = "Every receipt, newest first, narrowed by kind, customer, dates or text, with totals over all that match")
+    public ResponseEntity<ApiResponse<ReceiptListService.Page>> list(
+            @RequestParam(required = false) String kind, @RequestParam(required = false) UUID customerId,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to,
+            @RequestParam(required = false) String q, @RequestParam(defaultValue = "false") boolean unusedOnly,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size,
+            @RequestParam(required = false) String sort, @RequestParam(defaultValue = "false") boolean asc) {
+        return ResponseEntity.ok(ApiResponse.success("Success", receiptListService.list(TenantContext.getTenantIdAsObject(),
+                new ReceiptListRules.Filter(kind, customerId, from, to, q, unusedOnly), page, size, sort, asc)));
     }
 
     @GetMapping("/receipts/{id}")

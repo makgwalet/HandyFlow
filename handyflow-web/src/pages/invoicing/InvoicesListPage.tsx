@@ -5,14 +5,15 @@ import { AlertTriangle, CheckCircle, Download, Plus, Receipt, Send, Wallet } fro
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { PageHeader } from "../../components/ui/PageHeader"
+import BillingRunPanel from "./BillingRunPanel"
 import Chip from "../../components/ui/Chip"
 import { usePermission } from "../../hooks/usePermission"
 import {
-  INVOICE_LABEL, INVOICE_TONE, OPEN_INVOICE_STATUSES, TYPE_LABEL, balanceOf, countBy, dueLabel, fmtDate, fmtR, fmtRShort, invoiceStats, isTruncated, label, LIST_LIMIT,
+  INVOICE_LABEL, INVOICE_TONE, OPEN_INVOICE_STATUSES, TYPE_LABEL, balanceOf, countBy, dueLabel, fmtDate, fmtR, fmtRShort, invoiceStats, isTruncated, summaryCounts, label, LIST_LIMIT,
   matches, paginate, partyName, sortBy, type Invoice, type SortDir,
 } from "./billing.logic"
 import { ReceivePaymentDialog, RecordPaymentDialog } from "./dialogs"
-import { apiMessage, downloadPdf, useCustomerNames, useInvoices } from "./queries"
+import { apiMessage, downloadPdf, useCustomerNames, useInvoiceSummary, useInvoices } from "./queries"
 import { BillingNav, Btn, FilterPills, Kpis, Loading, LoadError, Notice, Pager, SearchBox, StateBox, TableShell, Th, td, trStyle } from "./ui"
 
 const STATUSES = ["ALL", "OPEN", "DRAFT", "ISSUED", "PARTIALLY_PAID", "OVERDUE", "PAID", "WRITTEN_OFF", "CANCELLED"]
@@ -25,9 +26,10 @@ export default function InvoicesListPage() {
   // Finance patch F8: recording customer payments has its own permission.
   const canPay = usePermission("INVOICE_PAYMENT")
   const [receiving, setReceiving] = useState(false)
-  const { data, isLoading, isError, refetch } = useInvoices()
-  const names = useCustomerNames()
   const [status, setStatus] = useState("ALL")
+  const { data, isLoading, isError, refetch } = useInvoices(status)
+  const summary = useInvoiceSummary().data
+  const names = useCustomerNames()
   const [type, setType] = useState("ALL")
   const [search, setSearch] = useState("")
   const [sort, setSort] = useState<{ key: string; dir: SortDir }>({ key: "createdAt", dir: "desc" })
@@ -36,8 +38,10 @@ export default function InvoicesListPage() {
   const [msg, setMsg] = useState("")
 
   const invoices = data?.rows ?? []
-  const stats = useMemo(() => invoiceStats(invoices), [invoices])
-  const counts = useMemo(() => ({ ...countBy(invoices, i => i.status), OPEN: invoices.filter(i => OPEN_INVOICE_STATUSES.includes(i.status)).length }), [invoices])
+  // The headline figures and pill counts come from the server, which adds up every invoice; if it cannot, the loaded rows are used.
+  const stats = useMemo(() => summary ?? invoiceStats(invoices), [summary, invoices])
+  const counts = useMemo(() => summary ? summaryCounts(summary)
+    : ({ ...countBy(invoices, i => i.status), OPEN: invoices.filter(i => OPEN_INVOICE_STATUSES.includes(i.status)).length, ALL: invoices.length }), [summary, invoices])
 
   const issue = useMutation({
     mutationFn: (id: string) => apiClient.post(`/api/v1/invoicing/invoices/${id}/issue`),
@@ -69,6 +73,7 @@ export default function InvoicesListPage() {
           {canCreate && <Btn icon={Plus} onClick={() => navigate("/invoices/retainer/new")}>Retainer invoice</Btn>}
         </>} />
       <BillingNav />
+      {canCreate && <BillingRunPanel />}
 
       <Kpis items={[
         { label: "Outstanding", value: fmtRShort(stats.outstanding), hint: `${stats.outstandingCount} open invoice${stats.outstandingCount === 1 ? "" : "s"}`, icon: Wallet, tone: "info", onClick: () => setStatus("OPEN") },
@@ -83,7 +88,7 @@ export default function InvoicesListPage() {
           <FilterPills label="Invoice type" value={type} onChange={v => { setType(v); setPage(0) }} options={TYPES.map(t => ({ value: t, label: t === "ALL" ? "All types" : label(TYPE_LABEL, t) }))} />
         </div>
         <FilterPills label="Invoice status" value={status} onChange={v => { setStatus(v); setPage(0) }}
-          options={STATUSES.map(s => ({ value: s, label: s === "ALL" ? "All" : s === "OPEN" ? "Open" : label(INVOICE_LABEL, s), count: s === "ALL" ? invoices.length : (counts as Record<string, number>)[s] ?? 0 }))} />
+          options={STATUSES.map(s => ({ value: s, label: s === "ALL" ? "All" : s === "OPEN" ? "Open" : label(INVOICE_LABEL, s), count: (counts as Record<string, number>)[s] ?? 0 }))} />
       </div>
       {msg && <div style={{ marginBottom: 12 }}><Notice tone="bad">{msg}</Notice></div>}
       {isTruncated(data?.total, invoices.length) && <div style={{ marginBottom: 12 }}><Notice tone="info">Showing the newest {LIST_LIMIT} of {data?.total} invoices. Search and filters cover these.</Notice></div>}

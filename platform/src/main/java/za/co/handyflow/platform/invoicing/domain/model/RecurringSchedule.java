@@ -112,6 +112,38 @@ public class RecurringSchedule {
     @Column(name = "variable_hours", nullable = false)
     private boolean variableHours = false;
 
+    /**
+     * When true, each invoice this schedule makes is left as a DRAFT for a person to check and issue, and is not emailed. Staff are told
+     * it is ready. Variable-hours contracts already wait for a person, so this does not apply to them.
+     */
+    @Column(name = "review_before_issue", nullable = false)
+    private boolean reviewBeforeIssue = false;
+
+    public void changeReviewBeforeIssue(boolean review) { this.reviewBeforeIssue = review; }
+
+    /** The yearly price increase: a percentage, and the date of the next one. Both null = no increase. */
+    @Column(name = "escalation_percent", precision = 5, scale = 2)
+    private BigDecimal escalationPercent;
+
+    @Column(name = "next_escalation_on")
+    private java.time.LocalDate nextEscalationOn;
+
+    public void setEscalation(BigDecimal percent, java.time.LocalDate firstOn) {
+        this.escalationPercent = percent;
+        this.nextEscalationOn = percent == null ? null : firstOn;
+    }
+
+    /**
+     * Raises every line's price by the schedule's percentage and moves the next increase on a year. The caller checks it is due.
+     * @return the total (with VAT) before and after
+     */
+    public BigDecimal[] applyEscalation(java.time.LocalDate occurrenceDay) {
+        BigDecimal before = getTotal();
+        for (RecurringLineItem l : lineItems) l.raisePriceTo(RecurringEscalationRules.raise(l.getUnitPrice(), escalationPercent));
+        this.nextEscalationOn = RecurringEscalationRules.nextAfter(nextEscalationOn, occurrenceDay);
+        return new BigDecimal[]{before, getTotal()};
+    }
+
     /** Rate per hour — used when variableHours = true. */
     @Column(name = "rate_per_hour", precision = 12, scale = 2)
     private BigDecimal ratePerHour;
@@ -187,6 +219,27 @@ public class RecurringSchedule {
 
     public void addLineItem(RecurringLineItem item) {
         lineItems.add(item);
+    }
+
+    /** Changes what future invoices say and who they go to. Invoices already created are not touched. */
+    public void updateDetails(String title, String notes, Instant endDate, String walkinName, String walkinEmail, String walkinPhone) {
+        this.title = title.trim();
+        this.notes = notes;
+        this.endDate = endDate;
+        if (this.customerId == null) {
+            this.walkinClientName = walkinName == null ? null : walkinName.trim();
+            this.walkinClientEmail = walkinEmail == null || walkinEmail.isBlank() ? null : walkinEmail.trim();
+            this.walkinClientPhone = walkinPhone;
+        }
+    }
+
+    public java.util.Optional<RecurringLineItem> findLine(UUID lineId) {
+        return lineItems.stream().filter(l -> l.getId().equals(lineId)).findFirst();
+    }
+
+    /** @return true when the line was on the schedule and is now gone. */
+    public boolean removeLineItem(UUID lineId) {
+        return lineItems.removeIf(l -> l.getId().equals(lineId));
     }
 
     public void pause()  { this.status = RecurringScheduleStatus.PAUSED;    }

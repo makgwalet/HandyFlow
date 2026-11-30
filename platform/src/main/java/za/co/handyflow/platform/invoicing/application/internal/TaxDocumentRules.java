@@ -108,6 +108,18 @@ public final class TaxDocumentRules {
         return out;
     }
 
+    /**
+     * Why a draft cannot be issued yet, or null. Only a VAT vendor is held to the tax-invoice requirements: for one, every ERROR the check finds
+     * (no business name or address, or a customer name and address missing above R 5,000) stops the invoice being issued, because an invoice
+     * issued without them is not a valid tax invoice and cannot be reissued. Warnings and notes never block.
+     */
+    public static String issueProblem(boolean vendor, List<Issue> issues) {
+        if (!vendor || issues == null) return null;
+        List<String> errors = new ArrayList<>();
+        for (Issue i : issues) if ("ERROR".equals(i.severity())) errors.add(i.message());
+        return errors.isEmpty() ? null : "This tax invoice cannot be issued yet. " + String.join(" ", errors);
+    }
+
     /** Null when a credit note carries what the law asks for, otherwise what is missing. */
     public static String creditNoteProblem(String reason) {
         if (reason == null || reason.trim().length() < 3)

@@ -29,6 +29,15 @@ public class InvoiceQueryService {
                 .map(this::toResponse);
     }
 
+    /** These invoices of the company, in the order of the ids given (ids that are not found are left out). */
+    @Transactional(readOnly = true)
+    public List<InvoiceResponse> getInvoicesByIds(TenantId tenantId, List<UUID> ids) {
+        if (ids.isEmpty()) return List.of();
+        java.util.Map<UUID, Invoice> found = new java.util.HashMap<>();
+        for (Invoice i : invoiceRepository.findAllById(ids)) if (tenantId.equals(i.getTenantId()) && i.getDeletedAt() == null) found.put(i.getId(), i);
+        return ids.stream().map(found::get).filter(java.util.Objects::nonNull).map(this::toResponse).toList();
+    }
+
     @Transactional(readOnly = true)
     public InvoiceResponse getInvoice(TenantId tenantId, UUID id) {
         return invoiceRepository
@@ -43,7 +52,7 @@ public class InvoiceQueryService {
                         li.getId(), li.getCatalogueItemId(),
                         li.getDescription(), li.getUnit(),
                         li.getQuantity(), li.getUnitPrice(),
-                        li.getVatRate(), li.getLineTotal(), li.getVatAmount()
+                        li.getVatRate(), li.getLineTotal(), li.getVatAmount(), li.getDiscountPercent()
                 )).toList();
 
         return new InvoiceResponse(
@@ -82,7 +91,11 @@ public class InvoiceQueryService {
                 inv.getWalkinClientPhone(),
                 inv.getCreditedAmount(),
                 inv.getBalanceDue(),
-                inv.getNotes()
+                inv.getNotes(),
+                inv.getVoidedAt(),
+                inv.getVoidReason(),
+                inv.getCustomerReference(),
+                inv.getWalkinClientAddress()
         );
     }
 }

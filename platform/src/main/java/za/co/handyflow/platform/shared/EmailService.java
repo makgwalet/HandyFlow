@@ -133,4 +133,49 @@ public class EmailService {
         mailSender.send(message);
         log.info("Email sent to={} subject={}", to, subject);
     }
+
+    /** An image shown inside the email body, referred to as {@code cid:<cid>}. */
+    public record InlineImage(String cid, byte[] content, String contentType) {}
+
+    /**
+     * A finished customer email: HTML and a plain-text alternative, the sender name shown, where replies go, files and inline images.
+     * {@code fromName} and {@code replyTo} may be null (the platform defaults apply).
+     */
+    public record Outgoing(String to, String subject, String html, String text, String fromName, String replyTo,
+                           java.util.List<Attachment> attachments, java.util.List<InlineImage> inline) {
+        public Outgoing {
+            attachments = attachments == null ? java.util.List.of() : java.util.List.copyOf(attachments);
+            inline = inline == null ? java.util.List.of() : java.util.List.copyOf(inline);
+        }
+    }
+
+    private MimeMessage build(Outgoing o) throws Exception {
+        MimeMessage message = mailSender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+        helper.setFrom(fromAddress, o.fromName() == null || o.fromName().isBlank() ? fromName : o.fromName());
+        if (o.replyTo() != null && !o.replyTo().isBlank()) helper.setReplyTo(o.replyTo());
+        helper.setTo(o.to());
+        helper.setSubject(o.subject());
+        if (o.text() != null && !o.text().isBlank()) helper.setText(o.text(), o.html()); else helper.setText(o.html(), true);
+        for (InlineImage i : o.inline()) helper.addInline(i.cid(), new ByteArrayResource(i.content()), i.contentType());
+        for (Attachment a : o.attachments()) helper.addAttachment(a.name(), new ByteArrayResource(a.content()), a.contentType());
+        return message;
+    }
+
+    /** Sends a finished customer email in the background; a failure is logged (the caller has already saved its own work). */
+    @Async("notificationExecutor")
+    public void sendMessage(Outgoing o) {
+        try {
+            mailSender.send(build(o));
+            log.info("Email sent to={} subject={}", o.to(), o.subject());
+        } catch (Exception e) {
+            log.error("Failed to send email to={} subject={}: {}", o.to(), o.subject(), e.getMessage());
+        }
+    }
+
+    /** Sends a finished customer email now and throws if it fails, for the person who pressed "Email". */
+    public void sendMessageNow(Outgoing o) throws Exception {
+        mailSender.send(build(o));
+        log.info("Email sent to={} subject={}", o.to(), o.subject());
+    }
 }

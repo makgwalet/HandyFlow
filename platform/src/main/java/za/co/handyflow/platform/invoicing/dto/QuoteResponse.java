@@ -30,5 +30,10 @@ public record QuoteResponse(
         // FIX: "no quote view-tracking" gap
         Instant firstViewedAt,
         Instant lastViewedAt,
-        int viewCount
+        int viewCount,
+
+        // Online response from the public link
+        String acceptedByName,
+        Instant rejectedAt,
+        String rejectionReason
 ) {}

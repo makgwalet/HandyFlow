@@ -52,7 +52,17 @@ public record InvoiceResponse(
         BigDecimal balanceDue,
 
         /** The invoice's notes (payment terms and the like); needed to edit a draft without losing them. */
-        String notes
+        String notes,
+
+        /** Set when the invoice was voided: when, and the reason given. */
+        Instant voidedAt,
+        String voidReason,
+
+        /** The customer's own reference (their purchase order number), if given. */
+        String customerReference,
+
+        /** A walk-in customer's address, if given. */
+        String walkinClientAddress
 ) {
     /** Convenience: how many hours remain before the retainer is exhausted. */
     public BigDecimal remainingHours() {

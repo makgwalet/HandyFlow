@@ -27,7 +27,6 @@ class PdfBusinessDayWiringTest {
         for (String f : new String[]{"InvoicePdfService.java", "QuotePdfService.java"}) {
             String s = Files.readString(Path.of(DIR + f));
             assertTrue(s.contains(".atZone(zone(tenantId))"), f);
-            assertTrue(s.contains("addHeader(doc,") && s.contains("tenant, tenantId, regular, bold);"), f);
         }
     }
 
@@ -40,7 +39,7 @@ class PdfBusinessDayWiringTest {
 
     @Test void statementGeneratedDateUsesTheCompanyDay() throws IOException {
         String s = Files.readString(Path.of(DIR + "StatementOfAccountPdfService.java"));
-        assertTrue(s.contains("\"Generated: \" + today(tenantId).format(DATE_FMT)"));
+        assertTrue(s.contains("StatementDocumentModel.build(facts, tenant, today(tenantId))"));
     }
 
     @Test void creditNoteAndReceiptPdfsConvertTimestampsInTheCompanyZone() throws IOException {
@@ -50,7 +49,7 @@ class PdfBusinessDayWiringTest {
             assertTrue(s.contains(".atZone(zone(tenantId))"), f);
             assertTrue(s.contains("@org.springframework.beans.factory.annotation.Autowired(required = false)\n    private za.co.handyflow.platform.shared.BusinessCalendar calendar;"), f);
         }
-        assertTrue(Files.readString(Path.of(DIR + "ReceiptPdfService.java")).contains("addReceiptDetails(document, invoice, tenantId, amountPaid, paidAt,"));
+        assertTrue(Files.readString(Path.of(DIR + "ReceiptPdfService.java")).contains("paidAt.atZone(zone(tenantId)).toLocalDate()"));
     }
 
     @Test void supplierStatementAndNewRecurringBillTemplatesUseTheCompanyDay() throws IOException {

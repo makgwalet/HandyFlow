@@ -29,11 +29,30 @@ public record CreateQuoteRequest(
         String walkinClientPhone,
         @Valid
         @Size(max = 200, message = "A document can have at most 200 lines")
-        List<AddLineItemRequest> lines
+        List<AddLineItemRequest> lines,
+        /** The branch whose number series and access apply; empty is the company's main series. */
+        UUID branchId,
+        /** A foreign currency code (such as USD) when the line prices are in that currency; empty or ZAR is rand. */
+        @Size(max = 3)
+        String currency,
+        /** Rand per one unit of the foreign currency; needed with a foreign currency. */
+        java.math.BigDecimal exchangeRate
 ) {
+    /** The shape before currencies. */
+    public CreateQuoteRequest(UUID customerId, String title, String notes, String walkinClientName, String walkinClientEmail,
+                              String walkinClientPhone, List<AddLineItemRequest> lines, UUID branchId) {
+        this(customerId, title, notes, walkinClientName, walkinClientEmail, walkinClientPhone, lines, branchId, null, null);
+    }
+
+    /** The shape before branches. */
+    public CreateQuoteRequest(UUID customerId, String title, String notes, String walkinClientName, String walkinClientEmail,
+                              String walkinClientPhone, List<AddLineItemRequest> lines) {
+        this(customerId, title, notes, walkinClientName, walkinClientEmail, walkinClientPhone, lines, null, null, null);
+    }
+
     /** The shape before lines were accepted: callers that build a header only keep compiling. */
     public CreateQuoteRequest(UUID customerId, String title, String notes,
                               String walkinClientName, String walkinClientEmail, String walkinClientPhone) {
-        this(customerId, title, notes, walkinClientName, walkinClientEmail, walkinClientPhone, null);
+        this(customerId, title, notes, walkinClientName, walkinClientEmail, walkinClientPhone, null, null, null, null);
     }
 }

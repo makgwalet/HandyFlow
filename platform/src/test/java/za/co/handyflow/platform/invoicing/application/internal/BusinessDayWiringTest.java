@@ -27,12 +27,12 @@ class BusinessDayWiringTest {
         String s = read("StatementOfAccountService.java");
         assertTrue(s.contains("LocalDate today = today(tenantId);"));
         assertFalse(s.contains("SAST"));
-        assertEquals(2, s.split("BusinessCalendar.zoneOf\\(calendar, tenantId\\)", -1).length - 1);
+        assertEquals(3, s.split("BusinessCalendar.zoneOf\\(calendar, tenantId\\)", -1).length - 1);
     }
 
     @Test void convertingAQuoteDuesTheInvoiceFromTheCompanysToday() throws IOException {
         String s = read("QuoteService.java");
-        assertTrue(s.contains("paymentTermsResolver.resolveDueDate(tenantId, today(tenantId))"));
+        assertTrue(s.contains("paymentTermsResolver.resolveDueDate(tenantId, invoice.getCustomerId(), today(tenantId))"));
         assertFalse(s.contains("LocalDate.now()"));
     }
 

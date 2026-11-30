@@ -125,6 +125,64 @@ describe('writing a quote', () => {
   })
 })
 
+describe('the customer reference', () => {
+  it('is offered on an invoice and sent with it, but not on a quote', async () => {
+    route({ '/crm/customers': customers, '/vat-settings': registered })
+    api.post.mockResolvedValue(one({ id: 'i-9' }))
+    renderAt('/invoices/new', '/invoices/new', <CreateInvoicePage />)
+    await fillBasics()
+    fireEvent.change(screen.getByPlaceholderText('PO 4500123'), { target: { value: ' PO 4500123 ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create invoice' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(api.post.mock.calls[0][1]).toMatchObject({ customerReference: 'PO 4500123' })
+    cleanup()
+    route({ '/crm/customers': customers, '/vat-settings': registered })
+    renderAt('/quotes/new', '/quotes/new', <CreateQuotePage />)
+    await screen.findByPlaceholderText(/Additional notes/)
+    expect(screen.queryByPlaceholderText('PO 4500123')).toBeNull()
+  })
+  it('is loaded back when a draft is edited', async () => {
+    route({ '/crm/customers': customers, '/vat-settings': registered, '/invoices/i1': one({ id: 'i1', status: 'DRAFT', customerId: 'c1', title: 'T', notes: '', customerReference: 'PO 77', lineItems: [] }) })
+    renderAt('/invoices/i1/edit', '/invoices/:id/edit', <EditInvoicePage />)
+    expect(await screen.findByDisplayValue('PO 77')).toBeTruthy()
+  })
+})
+
+describe('a walk-in customer\'s address', () => {
+  async function walkinInvoice() {
+    route({ '/crm/customers': customers, '/vat-settings': registered })
+    api.post.mockResolvedValue(one({ id: 'i-9' }))
+    renderAt('/invoices/new', '/invoices/new', <CreateInvoicePage />)
+    await screen.findByText('Acme Mining')
+    fireEvent.click(screen.getByRole('button', { name: /Walk-in client/ }))
+    fireEvent.change(screen.getByPlaceholderText('e.g. John Smith'), { target: { value: 'Wendy' } })
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Gate repair/), { target: { value: 'Gate repair' } })
+    fireEvent.click(screen.getByRole('button', { name: /Add blank/ }))
+    fireEvent.change(screen.getByLabelText('Line 1 description'), { target: { value: 'Labour' } })
+    fireEvent.change(screen.getByLabelText('Line 1 unit price'), { target: { value: '100' } })
+  }
+  it('is asked for on an invoice and sent with it', async () => {
+    await walkinInvoice()
+    fireEvent.change(screen.getByPlaceholderText(/12 Main Road/), { target: { value: ' 12 Main Road\nSandton ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create invoice' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(api.post.mock.calls[0][1]).toMatchObject({ walkinClientName: 'Wendy', walkinClientAddress: '12 Main Road\nSandton' })
+  })
+  it('is not asked for on a quote', async () => {
+    route({ '/crm/customers': customers, '/vat-settings': registered })
+    renderAt('/quotes/new', '/quotes/new', <CreateQuotePage />)
+    await screen.findByText('Acme Mining')
+    fireEvent.click(screen.getByRole('button', { name: /Walk-in client/ }))
+    await screen.findByPlaceholderText('e.g. John Smith')
+    expect(screen.queryByPlaceholderText(/12 Main Road/)).toBeNull()
+  })
+  it('is loaded back when a walk-in draft is edited', async () => {
+    route({ '/crm/customers': customers, '/vat-settings': registered, '/invoices/i1': one({ id: 'i1', status: 'DRAFT', customerId: null, walkinClientName: 'Wendy', walkinClientAddress: '12 Main Road', title: 'T', notes: '', lineItems: [] }) })
+    renderAt('/invoices/i1/edit', '/invoices/:id/edit', <EditInvoicePage />)
+    expect(await screen.findByDisplayValue('12 Main Road')).toBeTruthy()
+  })
+})
+
 describe('changing a draft', () => {
   const draftInvoice = { id: 'i1', status: 'DRAFT', customerId: 'c1', title: 'Old title', notes: 'Pay in 30 days',
     lineItems: [{ catalogueItemId: null, description: 'Labour', unit: 'hr', quantity: 2, unitPrice: 100, vatRate: 15 }] }
@@ -194,5 +252,55 @@ describe('choosing a customer in a large company', () => {
     renderAt('/invoices/i1/edit', '/invoices/:id/edit', <EditInvoicePage />)
     expect(await screen.findByText('Zulu Traders')).toBeTruthy()
     expect((screen.getAllByRole('combobox')[0] as HTMLSelectElement).value).toBe('c9')
+  })
+})
+
+describe('the company\'s default notes', () => {
+  const defaults = one({ invoiceNotes: 'Pay by EFT within 30 days.', quoteNotes: 'Valid for 30 days.' })
+  const notes = () => screen.getByPlaceholderText(/Additional notes/) as HTMLTextAreaElement
+
+  it('start a new invoice and a new quote with their own wording', async () => {
+    route({ '/crm/customers': customers, '/vat-settings': registered, '/settings/documents': defaults })
+    renderAt('/invoices/new', '/invoices/new', <CreateInvoicePage />)
+    await waitFor(() => expect(notes().value).toBe('Pay by EFT within 30 days.'))
+    cleanup()
+    renderAt('/quotes/new', '/quotes/new', <CreateQuotePage />)
+    await waitFor(() => expect(notes().value).toBe('Valid for 30 days.'))
+  })
+
+  it('are sent with the document, and the person can clear them first', async () => {
+    route({ '/crm/customers': customers, '/vat-settings': registered, '/settings/documents': defaults })
+    api.post.mockResolvedValue(one({ id: 'new-9' }))
+    renderAt('/invoices/new', '/invoices/new', <CreateInvoicePage />)
+    await waitFor(() => expect(notes().value).toBe('Pay by EFT within 30 days.'))
+    await fillBasics()
+    fireEvent.change(notes(), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create invoice' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(api.post.mock.calls[0][1].notes ?? '').toBe('')
+  })
+
+  it('never replace notes the person has already typed', async () => {
+    let release: (v: unknown) => void = () => {}
+    api.get.mockImplementation((url: string) => {
+      if (url.includes('/settings/documents')) return new Promise(r => { release = r })
+      if (url.includes('/vat-settings')) return Promise.resolve(registered)
+      if (url.includes('/crm/customers')) return Promise.resolve(customers)
+      return Promise.resolve(one([]))
+    })
+    renderAt('/invoices/new', '/invoices/new', <CreateInvoicePage />)
+    fireEvent.change(await screen.findByPlaceholderText(/Additional notes/), { target: { value: 'My own note' } })
+    release(defaults)
+    await new Promise(r => setTimeout(r, 50))
+    expect(notes().value).toBe('My own note')
+  })
+
+  it('are not put on a draft that is being changed', async () => {
+    route({ '/crm/customers': customers, '/vat-settings': registered, '/settings/documents': defaults,
+      '/invoices/d1': one({ id: 'd1', status: 'DRAFT', title: 'T', notes: '', customerId: 'c1', lineItems: [] }) })
+    renderAt('/invoices/d1/edit', '/invoices/:id/edit', <EditInvoicePage />)
+    await screen.findByDisplayValue('T')
+    await new Promise(r => setTimeout(r, 50))
+    expect(notes().value).toBe('')
   })
 })

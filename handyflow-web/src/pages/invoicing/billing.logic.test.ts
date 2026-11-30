@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  allocateOldestFirst, allocationError, balanceOf, billableHours, creditNoteError, creditNoteTotals, cycleHoursError, daysUntil, dueLabel, frequencyLabel, hoursError,
-  invoiceStats, isTruncated, matches, monthlyValue, nextRunLabel, paginate, partyName, paymentError, quoteExpiryLabel, quoteStats,
+  allocateOldestFirst, allocationError, balanceOf, billableHours, creditLinesError, creditLinesTotals, creditNoteError, creditNoteTotals, pickedLines, cycleHoursError, daysUntil, dueLabel, frequencyLabel, hoursError,
+  invoiceStats, isInvoiceSummary, isTruncated, matches, summaryCounts, monthlyValue, nextRunLabel, paginate, partyName, paymentError, quoteExpiryLabel, quoteStats,
   recurringStats, retainerStats, retainerUse, sortBy, countBy, wouldExceed, fmtR, label, INVOICE_LABEL,
   type Invoice, type Quote, type RecurringSchedule,
 } from './billing.logic'
@@ -17,6 +17,20 @@ const sched = (o: Partial<RecurringSchedule> = {}): RecurringSchedule => ({ id: 
   nextRunAt: iso(2026, 10, 10), lastRunAt: null, total: 1000, subtotal: 870, vatTotal: 130, customerId: 'c', lineItems: [], walkinClientName: null, createdAt: '',
   variableHours: false, ratePerHour: null, minimumHoursPerCycle: null, hoursVatRate: null, contractStartDate: null, contractEndDate: null,
   contractedTotalHours: null, totalHoursBilled: 0, remainingCycles: 0, ...o })
+
+describe("invoice summary from the server", () => {
+  const ok = { total: 5, drafts: 1, outstanding: 100, outstandingCount: 2, overdueValue: 40, overdueCount: 1, collected: 10, billed: 200, paidCount: 1, byStatus: { DRAFT: 1, ISSUED: 1, OVERDUE: 1, PAID: 1, PARTIALLY_PAID: 1 } }
+  it("recognises a real summary and nothing else", () => {
+    expect(isInvoiceSummary(ok)).toBe(true)
+    expect(isInvoiceSummary(null)).toBe(false)
+    expect(isInvoiceSummary({ content: [] })).toBe(false)
+    expect(isInvoiceSummary({ ...ok, byStatus: null })).toBe(false)
+    expect(isInvoiceSummary({ ...ok, outstanding: "100" })).toBe(false)
+  })
+  it("gives each status pill its count, with Open and All", () => {
+    expect(summaryCounts(ok)).toEqual({ DRAFT: 1, ISSUED: 1, OVERDUE: 1, PAID: 1, PARTIALLY_PAID: 1, OPEN: 2, ALL: 5 })
+  })
+})
 
 describe('wording and money', () => {
   it('formats rand and falls back for unknown statuses', () => {
@@ -84,6 +98,18 @@ describe('payments and credit notes', () => {
     expect(paymentError('100.01', i)).toMatch(/more than/i)
     expect(paymentError('100', i)).toBeNull()
     expect(paymentError('40.5', i)).toBeNull()
+  })
+  it('works out a credit note from chosen lines', () => {
+    const lines = [
+      { id: 'a', description: 'Paint', quantity: 4, unitPrice: 100, vatRate: 15, lineTotal: 400 },
+      { id: 'b', description: 'Export', quantity: 1, unitPrice: 100, vatRate: 0, lineTotal: 100 }]
+    expect(pickedLines(lines, { a: '1', b: '', x: '3' })).toEqual([{ lineItemId: 'a', quantity: 1 }])
+    expect(creditLinesTotals(lines, { a: '2', b: '1' })).toEqual({ subtotal: 300, vat: 30, total: 330 })
+    expect(creditLinesTotals(lines, {}).total).toBe(0)
+    expect(creditLinesError('', lines, { a: '1' })).toMatch(/reason/i)
+    expect(creditLinesError('x', lines, {})).toMatch(/at least one line/i)
+    expect(creditLinesError('x', lines, { a: '5' })).toMatch(/invoiced for 4/)
+    expect(creditLinesError('x', lines, { a: '4' })).toBeNull()
   })
   it('adds VAT to a credit note and validates it', () => {
     expect(creditNoteTotals('500', '15')).toEqual({ subtotal: 500, vat: 75, total: 575 })

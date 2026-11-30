@@ -4,22 +4,33 @@
 // actions that apply to its status. Works for standard, recurring-instance and retainer invoices.
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { AlertTriangle, CheckCircle, Download, FileMinus, FileText, Mail, Pencil, Receipt, Send, Timer, Wallet } from "lucide-react"
+import { AlertTriangle, Ban, CheckCircle, Download, Eye, FileMinus, FileText, Mail, Pencil, Receipt, Send, Timer, Wallet } from "lucide-react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { PageHeader } from "../../components/ui/PageHeader"
 import Chip from "../../components/ui/Chip"
 import { usePermission } from "../../hooks/usePermission"
+import { approvalBanner, canDecide, readApproval, rejectReasonError } from "./invoiceApproval.logic"
 import {
   INVOICE_LABEL, INVOICE_TONE, OPEN_INVOICE_STATUSES, TYPE_LABEL, balanceOf, dueLabel, fmtDate, fmtR, label, retainerBarColour, retainerUse, num, isIssuedCredit,
   type CreditNote, type Invoice,
 } from "./billing.logic"
 import { canEditDraft, canEmailInvoice } from "./document.logic"
-import { CreditNoteDialog, LogHoursDialog, RecordPaymentDialog, RefundDialog, useCustomerAccount, type CreditSource } from "./dialogs"
+import { canOfferVoid, voidedBanner } from "./voidInvoice.logic"
+import { CreditNoteDialog, LogHoursDialog, RecordPaymentDialog, RefundDialog, VoidInvoiceDialog, DocumentPreviewDialog, useCustomerAccount, type CreditSource } from "./dialogs"
 import { apiMessage, downloadPdf } from "./queries"
+import CustomerReminderToggle from "./CustomerReminderToggle"
+import CustomerTermsField from "./CustomerTermsField"
+import ActivityTimeline from "./ActivityTimeline"
+import EmailHistoryPanel from "./EmailHistoryPanel"
+import RetainerOveragePanel from "./RetainerOveragePanel"
 import TaxCheckNotice from "./TaxCheckNotice"
+import ClientDetailsDialog from "./ClientDetailsDialog"
+import DocumentExtras from "./DocumentExtras"
+import { ForeignCurrencyNote } from "./ForeignCurrencyNote"
+import { canEditDetails, readClientDetails, type ClientDetails } from "./clientDetails.logic"
 import WriteOffPanel from "./WriteOffPanel"
-import { Btn, Facts, Loading, Meter, Notice, StateBox, Totals, panel, sectionTitle, td } from "./ui"
+import { Btn, Dialog, Facts, Field, Loading, Meter, Notice, StateBox, Totals, fieldStyle, panel, sectionTitle, td } from "./ui"
 
 interface CustomerLite { name: string; email?: string; phone?: string; taxNumber?: string }
 
@@ -36,9 +47,14 @@ export default function InvoiceDetailPage() {
   const canApproveCredit = usePermission("CREDIT_NOTE_APPROVE")
   const canRefund = usePermission("INVOICE_REFUND")
   const [refunding, setRefunding] = useState(false)
-  const [dialog, setDialog] = useState<"pay" | "hours" | "credit" | null>(null)
+  const [dialog, setDialog] = useState<"pay" | "hours" | "credit" | "void" | "preview" | "details" | null>(null)
   const [msg, setMsg] = useState("")
   const [sentNote, setSentNote] = useState("")
+  const [note, setNote] = useState("")
+  const [rejectOpen, setRejectOpen] = useState(false)
+  const [rejectReason, setRejectReason] = useState("")
+  const [rejectErr, setRejectErr] = useState("")
+  const canApproveInvoice = usePermission("INVOICE_APPROVE")
 
   const { data: inv, isLoading, isError } = useQuery<Invoice>({
     queryKey: ["invoice", id], enabled: !!id,
@@ -86,14 +102,33 @@ export default function InvoiceDetailPage() {
   })
   const issue = useMutation({
     mutationFn: () => apiClient.post(`/api/v1/invoicing/invoices/${id}/issue`),
-    onSuccess: () => { setMsg(""); qc.invalidateQueries({ queryKey: ["invoice", id] }); qc.invalidateQueries({ queryKey: ["invoices"] }) },
+    onSuccess: (r: any) => {
+      const issued = (r?.data?.data ?? r?.data)?.status
+      setMsg(""); setNote(issued === "DRAFT" ? (r?.data?.message ?? "Sent for approval.") : "")
+      qc.invalidateQueries({ queryKey: ["invoice", id] }); qc.invalidateQueries({ queryKey: ["invoices"] }); qc.invalidateQueries({ queryKey: ["invoice-approval", id] })
+    },
     onError: (e: any) => setMsg(apiMessage(e, "The invoice could not be issued.")),
+  })
+  const { data: approvalRaw } = useQuery({
+    queryKey: ["invoice-approval", id], enabled: !!id && inv?.status === "DRAFT",
+    queryFn: async () => { const r = await apiClient.get(`/api/v1/invoicing/invoices/${id}/approval`); return r.data?.data ?? r.data },
+  })
+  const approval = readApproval(approvalRaw)
+  const decide = useMutation({
+    mutationFn: (p: { approve: boolean; reason?: string }) => apiClient.post(`/api/v1/invoicing/invoices/${id}/approval/${p.approve ? "approve" : "reject"}`, p.approve ? {} : { reason: p.reason }),
+    onSuccess: () => { setMsg(""); setNote(""); setRejectOpen(false); qc.invalidateQueries({ queryKey: ["invoice", id] }); qc.invalidateQueries({ queryKey: ["invoices"] }); qc.invalidateQueries({ queryKey: ["invoice-approval", id] }) },
+    onError: (e: any) => setMsg(apiMessage(e, "The decision could not be saved.")),
   })
 
   const emailInvoice = useMutation({
     mutationFn: async () => { const r = await apiClient.post(`/api/v1/invoicing/invoices/${id}/send`); return (r.data?.data ?? r.data) as { sentTo: string } },
     onSuccess: r => { setMsg(""); setSentNote(`Invoice emailed to ${r.sentTo}.`) },
     onError: (e: unknown) => { setSentNote(""); setMsg(apiMessage(e, "The invoice could not be emailed.")) },
+  })
+
+  const clientDetails = useQuery<ClientDetails | null>({
+    queryKey: ["client-details", id], enabled: !!inv && !inv.customerId, staleTime: 15_000, retry: false,
+    queryFn: async () => { const r = await apiClient.get(`/api/v1/invoicing/invoices/${id}/client-details`); return readClientDetails(r.data?.data ?? r.data) },
   })
 
   if (isLoading) return <Loading text="Loading invoice..." />
@@ -130,6 +165,7 @@ export default function InvoiceDetailPage() {
           {inv.title && <span>{inv.title}</span>}
         </span>}
         action={<>
+          <Btn icon={Eye} onClick={() => setDialog("preview")}>Preview</Btn>
           <Btn icon={Download} onClick={async () => setMsg((await downloadPdf(`/api/v1/invoicing/invoices/${inv.id}/pdf`, `${inv.invoiceNumber}.pdf`)) ?? "")}>Download PDF</Btn>
           {inv.customerId && <Btn icon={FileText} onClick={async () => setMsg((await downloadPdf(`/api/v1/invoicing/customers/${inv.customerId}/statement`, `statement-${name ?? "customer"}.pdf`)) ?? "")}>Statement</Btn>}
           {canCreate && canEditDraft(inv.status) && inv.invoiceType === "STANDARD" && <Btn icon={Pencil} onClick={() => navigate(`/invoices/${inv.id}/edit`)}>Edit draft</Btn>}
@@ -144,9 +180,27 @@ export default function InvoiceDetailPage() {
           )}
           {canCreate && use && ["ISSUED", "PARTIALLY_PAID", "PAID"].includes(inv.status) && <Btn icon={Timer} onClick={() => setDialog("hours")}>Log hours</Btn>}
           {canCredit && inv.status !== "DRAFT" && inv.status !== "CANCELLED" && <Btn icon={FileMinus} onClick={() => setDialog("credit")}>Credit note</Btn>}
+          {canApproveCredit && canOfferVoid(inv) && <Btn variant="danger" icon={Ban} onClick={() => setDialog("void")}>Void invoice</Btn>}
         </>} />
       {msg && <div style={{ marginBottom: 14 }}><Notice tone="bad">{msg}</Notice></div>}
       {sentNote && <div style={{ marginBottom: 14 }}><Notice tone="ok">{sentNote}</Notice></div>}
+      {inv.status === "DRAFT" && (() => {
+        const b = approvalBanner(approval, num(inv.total))
+        const text = b?.text ?? (note || "")
+        if (!text) return null
+        return (
+          <div style={{ marginBottom: 14 }}>
+            <Notice tone={b?.tone ?? "info"}>{text}</Notice>
+            {canApproveInvoice && canDecide(approval, num(inv.total)) && (
+              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                <Btn variant="success" onClick={() => decide.mutate({ approve: true })} disabled={decide.isPending}>Approve and issue</Btn>
+                <Btn onClick={() => { setRejectReason(""); setRejectErr(""); setRejectOpen(true) }} disabled={decide.isPending}>Do not approve</Btn>
+              </div>)}
+          </div>)
+      })()}
+      {voidedBanner(inv, fmtDate) && <div style={{ marginBottom: 14 }}><Notice tone="warn">{voidedBanner(inv, fmtDate)}</Notice></div>}
+      {inv.status === "DRAFT" && inv.invoiceType === "RECURRING_INSTANCE" && (
+        <div style={{ marginBottom: 14 }}><Notice tone="info">A recurring schedule made this invoice and is waiting for you to check it. It has not been issued or sent. Issue it to bill the customer, then email it, or void it.</Notice></div>)}
       {inv.status !== "DRAFT" && inv.status !== "CANCELLED" && <TaxCheckNotice invoiceId={inv.id} />}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
@@ -156,7 +210,11 @@ export default function InvoiceDetailPage() {
             <div style={{ fontSize: 15, fontWeight: 700, color: "var(--hf-text-primary)" }}>{name ?? (isWalkin ? "Walk-in client" : "Loading customer...")}</div>
             {isWalkin && <div style={{ marginTop: 4 }}><Chip tone="warn">Walk-in client</Chip></div>}
             {email && <div style={{ fontSize: 13, color: "var(--hf-text-muted)", marginTop: 4 }}>{email}</div>}
+            {isWalkin && inv.walkinClientAddress && <div style={{ fontSize: 13, color: "var(--hf-text-muted)", whiteSpace: "pre-line" }}>{inv.walkinClientAddress}</div>}
             {phone && <div style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>{phone}</div>}
+            {isWalkin && clientDetails.data?.vatNumber && <div style={{ fontSize: 12, color: "var(--hf-text-faint)", marginTop: 4 }}>VAT {clientDetails.data.vatNumber}</div>}
+            {canCreate && canEditDetails(inv.customerId, inv.status) && (
+              <div style={{ marginTop: 10 }}><Btn small icon={Pencil} onClick={() => setDialog("details")}>{inv.walkinClientAddress || clientDetails.data?.vatNumber ? "Edit customer details" : "Add address or VAT number"}</Btn></div>)}
             {customer?.taxNumber && <div style={{ fontSize: 12, color: "var(--hf-text-faint)", marginTop: 4 }}>VAT {customer.taxNumber}</div>}
           </section>
 
@@ -169,8 +227,9 @@ export default function InvoiceDetailPage() {
                 ))}
               </div>
               <Meter percent={use.percent} colour={retainerBarColour(use.level)} label="Hours used" />
-              {use.level === "over" && <div style={{ marginTop: 10 }}><Notice tone="bad"><AlertTriangle size={14} aria-hidden="true" /> {use.overBy}h over the commitment. Consider a reconciliation invoice.</Notice></div>}
+              {use.level === "over" && <div style={{ marginTop: 10 }}><Notice tone="bad"><AlertTriangle size={14} aria-hidden="true" /> {use.overBy}h over the commitment. Bill the extra hours below.</Notice></div>}
               {use.level === "low" && <div style={{ marginTop: 10 }}><Notice tone="warn"><AlertTriangle size={14} aria-hidden="true" /> {Math.round(use.percent)}% of the committed hours are used. Let the client know before they run out.</Notice></div>}
+              {inv.status !== "CANCELLED" && <RetainerOveragePanel invoiceId={inv.id} />}
             </section>
           )}
 
@@ -185,7 +244,7 @@ export default function InvoiceDetailPage() {
                   {inv.lineItems.length === 0 ? <tr><td colSpan={5} style={{ ...td, textAlign: "center", color: "var(--hf-text-faint)", padding: 24 }}>No line items.</td></tr> :
                     inv.lineItems.map((li, i) => (
                       <tr key={li.id ?? i} style={{ borderTop: "1px solid var(--hf-border-subtle)" }}>
-                        <td style={td}>{li.description}</td><td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{li.quantity}</td><td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{fmtR(li.unitPrice)}</td>
+                        <td style={td}>{li.description}{Number(li.discountPercent ?? 0) > 0 && <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>Discount {Number(li.discountPercent)}%</div>}</td><td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{li.quantity}</td><td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{fmtR(li.unitPrice)}</td>
                         <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{li.vatRate ?? 15}%</td><td style={{ ...td, textAlign: "right", whiteSpace: "nowrap", fontWeight: 700, color: "var(--hf-text-primary)" }}>{fmtR(li.lineTotal)}</td>
                       </tr>))}
                 </tbody>
@@ -196,6 +255,9 @@ export default function InvoiceDetailPage() {
                 total={inv.status === "DRAFT" ? fmtR(inv.total) : fmtR(balance)} totalLabel={inv.status === "DRAFT" ? "Total" : "Balance due"} />
             </div>
           </section>
+
+          <ForeignCurrencyNote kind="invoices" id={inv.id} />
+          {inv.status !== "CANCELLED" && <DocumentExtras kind="invoices" id={inv.id} canEdit={canCreate} />}
 
           {inv.status !== "DRAFT" && (
             <section style={{ ...panel, padding: 18 }} aria-label="Credit notes">
@@ -217,6 +279,7 @@ export default function InvoiceDetailPage() {
                 </div>)}
             </section>
           )}
+          {inv.status !== "DRAFT" && <EmailHistoryPanel docType="invoices" docId={inv.id} canRetryEmails={canSend} />}
         </div>
 
         <aside style={{ display: "grid", gap: 16, flex: "1 1 260px", minWidth: 0 }}>
@@ -230,37 +293,53 @@ export default function InvoiceDetailPage() {
             <div style={{ marginTop: 12 }}>
               <Facts rows={[["Total", fmtR(inv.total)], ["Paid", fmtR(inv.amountPaid)],
                 ...(num(inv.creditedAmount ?? 0) > 0 ? [["Credited", fmtR(inv.creditedAmount)] as [string, string]] : []),
-                ["Due date", fmtDate(inv.dueDate)], ...(due ? [["", due] as [string, string]] : [])]} />
+                ["Due date", fmtDate(inv.dueDate)], ...(due ? [["", due] as [string, string]] : []),
+                ...(inv.customerReference ? [["Your reference", inv.customerReference] as [string, string]] : [])]} />
             </div>
           </section>
 
-          <section style={{ ...panel, padding: 18 }} aria-label="Timeline">
-            <p style={sectionTitle}>Timeline</p>
-            <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
-              {timeline.map(s => (
-                <li key={s.label} style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                  <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: "50%", flexShrink: 0, background: s.done ? "var(--hf-success)" : "var(--hf-surface-sunken)", border: `2px solid ${s.done ? "var(--hf-success)" : "var(--hf-border)"}` }} />
-                  <span style={{ fontSize: 13, fontWeight: 600, color: s.done ? "var(--hf-text-primary)" : "var(--hf-text-faint)" }}>{s.label}{s.at ? ` · ${s.at}` : ""}</span>
-                </li>))}
-            </ol>
-          </section>
+          <ActivityTimeline invoiceId={inv.id} fallback={(
+            <section style={{ ...panel, padding: 18 }} aria-label="Timeline">
+              <p style={sectionTitle}>Timeline</p>
+              <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
+                {timeline.map(s => (
+                  <li key={s.label} style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                    <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: "50%", flexShrink: 0, background: s.done ? "var(--hf-success)" : "var(--hf-surface-sunken)", border: `2px solid ${s.done ? "var(--hf-success)" : "var(--hf-border)"}` }} />
+                    <span style={{ fontSize: 13, fontWeight: 600, color: s.done ? "var(--hf-text-primary)" : "var(--hf-text-faint)" }}>{s.label}{s.at ? ` · ${s.at}` : ""}</span>
+                  </li>))}
+              </ol>
+            </section>
+          )} />
 
-          {(inv.quoteId || inv.recurringScheduleId) && (
+          {(inv.quoteId || inv.recurringScheduleId || inv.customerId) && (
             <section style={{ ...panel, padding: 18 }} aria-label="Related">
               <p style={sectionTitle}>Related</p>
               <div style={{ display: "grid", gap: 6, fontSize: 13 }}>
+                {inv.customerId && <Link to={`/billing/accounts/${inv.customerId}`}>The customer's account</Link>}
                 {inv.quoteId && <Link to={`/quotes/${inv.quoteId}`}>The quote this came from</Link>}
                 {inv.recurringScheduleId && <Link to={`/recurring/${inv.recurringScheduleId}`}>The recurring schedule that created it</Link>}
               </div>
             </section>
           )}
+          {inv.customerId && open && <CustomerReminderToggle customerId={inv.customerId} canChange={canSend} />}
+          {inv.customerId && open && <CustomerTermsField customerId={inv.customerId} canChange={canSend} />}
         </aside>
       </div>
 
       {inv.status !== "DRAFT" && inv.status !== "CANCELLED" && <WriteOffPanel invoiceId={inv.id} status={inv.status} balance={balance} />}
       {dialog === "pay" && <RecordPaymentDialog invoice={inv} onClose={() => setDialog(null)} />}
+      {dialog === "details" && <ClientDetailsDialog invoiceId={inv.id} invoiceNumber={inv.invoiceNumber} current={clientDetails.data ?? null} onClose={() => setDialog(null)} />}
       {dialog === "hours" && <LogHoursDialog invoice={inv} onClose={() => setDialog(null)} />}
+      {rejectOpen && (
+        <Dialog title="Do not approve this invoice?" subtitle={inv.invoiceNumber} onClose={() => setRejectOpen(false)}
+          footer={<><Btn onClick={() => setRejectOpen(false)}>Cancel</Btn><Btn variant="danger" disabled={decide.isPending} onClick={() => {
+            const m = rejectReasonError(rejectReason); if (m) setRejectErr(m); else { setRejectErr(""); decide.mutate({ approve: false, reason: rejectReason.trim() }) } }}>Do not approve</Btn></>}>
+          <Field label="Reason">{fid => <input id={fid} value={rejectReason} maxLength={500} onChange={e => setRejectReason(e.target.value)} style={fieldStyle} />}</Field>
+          {rejectErr && <Notice tone="bad">{rejectErr}</Notice>}
+        </Dialog>)}
       {dialog === "credit" && <CreditNoteDialog invoice={inv} onClose={() => setDialog(null)} />}
+      {dialog === "preview" && <DocumentPreviewDialog title={inv.invoiceNumber} path={`/api/v1/invoicing/invoices/${inv.id}/preview`} onClose={() => setDialog(null)} />}
+      {dialog === "void" && <VoidInvoiceDialog invoice={inv} onClose={() => setDialog(null)} />}
       {refunding && <RefundDialog credits={refundable} onClose={() => setRefunding(false)} />}
     </div>
   )

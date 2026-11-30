@@ -15,6 +15,10 @@ import {
   type RecurringSchedule,
 } from "./billing.logic"
 import { CycleHoursDialog } from "./dialogs"
+import EscalationPanel from "./EscalationPanel"
+import RecurringEditDialog from "./RecurringEditDialog"
+import RecurringLinesEditor from "./RecurringLinesEditor"
+import { canEditLines } from "./recurringEdit.logic"
 import { apiMessage, useCustomerNames, useInvoices } from "./queries"
 import { Btn, Facts, Loading, Notice, StateBox, Totals, panel, sectionTitle, td } from "./ui"
 
@@ -26,6 +30,8 @@ export default function RecurringDetailPage() {
   const canDelete = usePermission("INVOICE_DELETE")
   const names = useCustomerNames()
   const [logging, setLogging] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [editingLines, setEditingLines] = useState(false)
   const [msg, setMsg] = useState("")
 
   const { data: s, isLoading, isError } = useQuery<RecurringSchedule>({
@@ -58,9 +64,12 @@ export default function RecurringDetailPage() {
         subtitle={<span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <Chip tone={RECURRING_TONE[s.status] ?? "neutral"}>{label(RECURRING_LABEL, s.status)}</Chip>
           {s.variableHours && <Chip tone="warn" icon={<Gauge size={10} />}>Variable hours</Chip>}
+          {s.reviewBeforeIssue && !s.variableHours && <Chip tone="info">Drafts for review</Chip>}
           <span>{customer} · {frequencyLabel(s)}</span>
         </span>}
         action={canCreate && <>
+          {live && <Btn onClick={() => setEditing(true)}>Edit</Btn>}
+          {canEditLines(s) && <Btn onClick={() => setEditingLines(true)}>Edit lines</Btn>}
           {s.status === "ACTIVE" && <Btn icon={Pause} onClick={() => pause.mutate()} disabled={pause.isPending}>Pause</Btn>}
           {s.status === "PAUSED" && <Btn variant="success" icon={Play} onClick={() => resume.mutate()} disabled={resume.isPending}>Resume</Btn>}
           {s.variableHours && s.status === "ACTIVE" && <Btn variant="primary" icon={Timer} onClick={() => setLogging(true)}>Log cycle hours</Btn>}
@@ -84,6 +93,8 @@ export default function RecurringDetailPage() {
                 {s.contractStartDate && ` · started ${fmtDate(s.contractStartDate)}`}{s.contractEndDate && ` · ends ${fmtDate(s.contractEndDate)}`}
               </div>
             </section>
+          ) : editingLines && canEditLines(s) ? (
+            <RecurringLinesEditor scheduleId={s.id} lines={s.lineItems} onChanged={refresh} onClose={() => setEditingLines(false)} />
           ) : (
             <section style={{ ...panel, overflow: "hidden" }} aria-label="Template line items">
               <p style={{ ...sectionTitle, padding: "16px 18px 0", margin: "0 0 10px" }}>Line items on each invoice</p>
@@ -107,6 +118,8 @@ export default function RecurringDetailPage() {
               </div>
             </section>
           )}
+
+          <EscalationPanel key={`${s.escalationPercent}-${s.nextEscalationOn}`} schedule={s} canEdit={canCreate} onChanged={() => { refresh(); qc.invalidateQueries({ queryKey: ["recurring-escalations", s.id] }) }} />
 
           <section style={{ ...panel, overflow: "hidden" }} aria-label="Invoices created">
             <p style={{ ...sectionTitle, padding: "16px 18px 0", margin: "0 0 10px" }}>Invoices created · {generated.length}</p>
@@ -151,6 +164,7 @@ export default function RecurringDetailPage() {
           </section>
         </aside>
       </div>
+      {editing && <RecurringEditDialog schedule={s} onClose={() => setEditing(false)} onDone={refresh} />}
       {logging && <CycleHoursDialog schedule={s} onClose={() => setLogging(false)} onDone={refresh} />}
     </div>
   )

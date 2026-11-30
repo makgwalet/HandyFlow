@@ -255,6 +255,12 @@ public enum NotificationType {
     // A recurring invoice waiting because the business is at its hard invoice cap, and the same one waiting too long.
     RECURRING_INVOICE_DELAYED(WARNING, Set.of(IN_APP, EMAIL)),
     RECURRING_INVOICE_DELAY_ESCALATED(CRITICAL, Set.of(IN_APP, EMAIL)),
+    // A recurring invoice made as a draft because its schedule is set to be reviewed before it is issued.
+    RECURRING_INVOICE_READY(INFO, Set.of(IN_APP)),
+    // A recurring schedule's yearly price increase has just been applied.
+    RECURRING_PRICE_INCREASED(INFO, Set.of(IN_APP, EMAIL)),
+    INVOICE_APPROVAL_NEEDED(INFO, Set.of(IN_APP, EMAIL)),
+    INVOICE_APPROVAL_DECIDED(INFO, Set.of(IN_APP, EMAIL)),
     // ── Marketing ────────────────────────────────────────────────────────────
     CAMPAIGN_LAUNCHED(INFO, Set.of(IN_APP)),
     CAMPAIGN_COMPLETED(INFO, Set.of(IN_APP)),

@@ -96,6 +96,36 @@ describe('QuotesListPage', () => {
   })
 })
 
+describe('InvoicesListPage totals from the server', () => {
+  const rows = () => page([invoice(), invoice({ id: 'i2', invoiceNumber: 'INV-0002', status: 'OVERDUE', dueDate: day(-3), total: 230, amountPaid: 30 })])
+  const summary = { data: { data: { total: 612, drafts: 7, outstanding: 48000, outstandingCount: 90, overdueValue: 12500, overdueCount: 31, collected: 90000, billed: 150000, paidCount: 400,
+    byStatus: { DRAFT: 7, ISSUED: 50, OVERDUE: 31, PAID: 400, PARTIALLY_PAID: 9 } } } }
+
+  it('shows the figures for every invoice, not only the ones loaded', async () => {
+    route({ '/invoices/summary': summary, '/invoices': rows(), '/crm/customers': customers })
+    renderAt('/invoices', '/invoices', <InvoicesListPage />)
+    expect(await screen.findByRole('button', { name: /^Outstanding: R 48\s000$/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Overdue: R 12\s500$/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Overdue\s*31$/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^All\s*612$/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Open\s*90$/ })).toBeTruthy()
+  })
+
+  it('asks the server for the chosen status', async () => {
+    route({ '/invoices/summary': summary, '/invoices': rows(), '/crm/customers': customers })
+    renderAt('/invoices', '/invoices', <InvoicesListPage />)
+    await screen.findByText('INV-0002')
+    fireEvent.click(await screen.findByRole('button', { name: /^Overdue\s*31$/ }))
+    await waitFor(() => expect(api.get.mock.calls.some(c => String(c[0]).includes('/api/v1/invoicing/invoices?status=OVERDUE'))).toBe(true))
+  })
+
+  it('adds up the loaded rows when the summary cannot be read', async () => {
+    route({ '/invoices/summary': new Error('down'), '/invoices': rows(), '/crm/customers': customers })
+    renderAt('/invoices', '/invoices', <InvoicesListPage />)
+    expect(await screen.findByRole('button', { name: /^Outstanding: R 315$/ })).toBeTruthy()
+  })
+})
+
 describe('InvoicesListPage', () => {
   const rows = () => page([
     invoice(), invoice({ id: 'i2', invoiceNumber: 'INV-0002', status: 'OVERDUE', dueDate: day(-3), total: 230, amountPaid: 30 }),
@@ -157,7 +187,7 @@ describe('InvoicesListPage', () => {
     route({ '/invoices': page([invoice({ status: 'DRAFT' })]), '/crm/customers': customers })
     api.post.mockResolvedValue({ data: {} })
     const first = renderAt('/invoices', '/invoices', <InvoicesListPage />)
-    await screen.findByText('INV-0001')
+    await screen.findAllByText('INV-0001')
     expect(screen.queryByRole('button', { name: 'Issue' })).toBeNull()
     first.unmount(); perms.add('INVOICE_CREATE')
     renderAt('/invoices', '/invoices', <InvoicesListPage />)
@@ -279,10 +309,79 @@ describe('InvoiceDetailPage', () => {
     fireEvent.click(within(d).getByRole('button', { name: 'Issue credit note' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/v1/invoicing/invoices/i1/credit-notes', { reason: 'Overcharged', description: undefined, amount: 500, vatRate: 15 }))
   })
-  it('has no actions for a cancelled invoice, and a clear message when it is not found', async () => {
+  it('credits chosen lines and quantities instead of an amount', async () => {
+    perms.add('CREDIT_NOTE_ISSUE')
+    api.post.mockResolvedValue({ data: {} })
+    open(invoice({ lineItems: [
+      { id: 'l1', description: 'Paint', quantity: 4, unitPrice: 100, vatRate: 15, lineTotal: 400 },
+      { id: 'l2', description: 'Labour', quantity: 2, unitPrice: 50, vatRate: 15, lineTotal: 100 }] }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Credit note' }))
+    const d = screen.getByRole('dialog')
+    fireEvent.click(within(d).getByRole('button', { name: 'Invoice lines' }))
+    fireEvent.change(within(d).getByLabelText('Reason'), { target: { value: 'Returned' } })
+    fireEvent.click(within(d).getByRole('button', { name: 'Issue credit note' }))
+    expect((await within(d).findByRole('alert')).textContent).toMatch(/at least one line/i)
+    fireEvent.change(within(d).getByLabelText('Quantity to credit: Paint'), { target: { value: '1' } })
+    expect(within(d).getByText(/R 100,00 plus R 15,00 VAT/)).toBeTruthy()
+    fireEvent.click(within(d).getByRole('button', { name: 'Issue credit note' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/v1/invoicing/invoices/i1/credit-notes',
+      { reason: 'Returned', description: undefined, lines: [{ lineItemId: 'l1', quantity: 1 }] }))
+  })
+  it('voids an invoice after asking why, for someone who can approve', async () => {
+    perms.add('CREDIT_NOTE_APPROVE')
+    api.post.mockResolvedValue({ data: {} })
+    open(invoice())
+    fireEvent.click(await screen.findByRole('button', { name: 'Void invoice' }))
+    const d = screen.getByRole('dialog')
+    fireEvent.click(within(d).getByRole('button', { name: 'Void invoice' }))
+    expect((await within(d).findByRole('alert')).textContent).toMatch(/why/i)
+    expect(api.post).not.toHaveBeenCalled()
+    fireEvent.change(within(d).getByLabelText('Reason'), { target: { value: 'Issued to the wrong customer' } })
+    fireEvent.click(within(d).getByRole('button', { name: 'Void invoice' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/v1/invoicing/invoices/i1/void', { reason: 'Issued to the wrong customer' }))
+  })
+  it('does not offer void without the permission, or once the invoice has a payment', async () => {
+    open(invoice())
+    await screen.findAllByText('INV-0001')
+    expect(screen.queryByRole('button', { name: 'Void invoice' })).toBeNull()
+    cleanup(); perms.add('CREDIT_NOTE_APPROVE')
+    open(invoice({ amountPaid: 50, status: 'PARTIALLY_PAID' }))
+    await screen.findAllByText('INV-0001')
+    expect(screen.queryByRole('button', { name: 'Void invoice' })).toBeNull()
+  })
+  it('shows why a voided invoice was voided', async () => {
+    open(invoice({ status: 'CANCELLED', voidedAt: day(-1), voidReason: 'Issued to the wrong customer' }))
+    expect(await screen.findByText(/voided on .*: Issued to the wrong customer/)).toBeTruthy()
+  })
+  it('previews the invoice in a sandboxed frame', async () => {
+    open(invoice(), { '/preview': { data: '<html><body>INV preview</body></html>' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview' }))
+    const frame = await screen.findByTitle('INV-0001 preview') as HTMLIFrameElement
+    expect(frame.getAttribute('sandbox')).toBe('')
+    expect(frame.getAttribute('srcdoc')).toContain('INV preview')
+  })
+  it('shows a walk-in customer\'s address', async () => {
+    open(invoice({ customerId: null, walkinClientName: 'Wendy Dlamini', walkinClientAddress: '12 Main Road\nSandton' }))
+    const address = await screen.findByText(/12 Main Road/)
+    expect(address.textContent).toBe('12 Main Road\nSandton')
+  })
+  it('tells the user why an incomplete tax invoice cannot be issued', async () => {
+    perms.add('INVOICE_CREATE')
+    open(invoice({ status: 'DRAFT' }))
+    api.post.mockRejectedValue({ response: { data: { message: "This tax invoice cannot be issued yet. An invoice above R 5,000 must show the customer's address." } } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Issue invoice' }))
+    expect(await screen.findByText(/cannot be issued yet/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Issue invoice' })).toBeTruthy()
+  })
+  it('shows the customer reference when there is one', async () => {
+    open(invoice({ customerReference: 'PO 4500123' }))
+    expect(await screen.findByText('PO 4500123')).toBeTruthy()
+    expect(screen.getByText('Your reference')).toBeTruthy()
+  })
+  it('has no actions for a voided invoice, and a clear message when it is not found', async () => {
     perms.add('INVOICE_CREATE')
     open(invoice({ status: 'CANCELLED' }))
-    await screen.findByText('Cancelled')
+    await screen.findByText('Voided')
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Credit note' })).toBeNull()
     cleanup()

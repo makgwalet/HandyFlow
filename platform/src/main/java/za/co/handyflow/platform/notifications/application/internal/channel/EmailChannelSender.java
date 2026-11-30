@@ -15,6 +15,9 @@ public class EmailChannelSender {
 
     private final EmailService emailService;
 
+    @org.springframework.beans.factory.annotation.Value("${app.frontend.url:http://localhost:5173}")
+    private String frontendUrl;
+
     /**
      * {@code @Async} here (in addition to the {@code @Async} inside
      * EmailService.send itself) is deliberate belt-and-braces: this class is
@@ -44,16 +47,7 @@ public class EmailChannelSender {
     }
 
     private String buildHtmlBody(NotificationRequest request) {
-        StringBuilder html = new StringBuilder();
-        html.append("<h2>").append(escape(request.title())).append("</h2>");
-        html.append("<p>").append(escape(request.message())).append("</p>");
-        if (request.actionUrl() != null) {
-            html.append("<p><a href=\"").append(request.actionUrl()).append("\">View details</a></p>");
-        }
-        return html.toString();
-    }
-
-    private String escape(String s) {
-        return s == null ? "" : s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        return za.co.handyflow.platform.shared.EmailTemplates.notification(
+                request.title(), request.message(), EmailLinkRules.absoluteUrl(frontendUrl, request.actionUrl()));
     }
 }

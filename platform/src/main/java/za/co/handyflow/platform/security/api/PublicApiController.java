@@ -78,6 +78,13 @@ public class PublicApiController {
 
     // ── Webhooks ───────────────────────────────────────────────────────────────
 
+    @GetMapping("/webhooks/invoicing-events")
+    @PreAuthorize("hasAuthority('SECURITY_READ')")
+    @Operation(summary = "The invoicing events a webhook can subscribe to (put them in eventTypesJson)")
+    public ResponseEntity<ApiResponse<List<String>>> invoicingEvents() {
+        return ResponseEntity.ok(ApiResponse.success(za.co.handyflow.platform.security.application.internal.InvoicingWebhookRules.EVENTS));
+    }
+
     @GetMapping("/webhooks")
     @PreAuthorize("hasAuthority('SECURITY_READ')")
     @Operation(summary = "List all webhook subscriptions")

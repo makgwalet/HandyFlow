@@ -1,13 +1,5 @@
 package za.co.handyflow.platform.admin.application.internal;
 
-import com.itextpdf.kernel.colors.DeviceRgb;
-import com.itextpdf.kernel.geom.PageSize;
-import com.itextpdf.kernel.pdf.PdfDocument;
-import com.itextpdf.kernel.pdf.PdfWriter;
-import com.itextpdf.layout.Document;
-import com.itextpdf.layout.element.*;
-import com.itextpdf.layout.properties.TextAlignment;
-import com.itextpdf.layout.properties.UnitValue;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -21,7 +13,9 @@ import za.co.handyflow.platform.shared.EmailService;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.VatRateProvider;
 
-import java.io.ByteArrayOutputStream;
+import za.co.handyflow.platform.shared.document.DocumentBranding;
+import za.co.handyflow.platform.shared.document.DocumentRenderer;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.NumberFormat;
@@ -36,7 +30,7 @@ import java.util.List;
  *
  * Responsibilities:
  *  - Generate a structured tax invoice for any tenant for any billing period.
- *  - Render a professional PDF using iText (same library as PayslipPdfGenerator).
+ *  - Render a professional PDF from an HTML template (DocumentRenderer).
  *  - Send the invoice by email via EmailService.
  *  - Persist every invoice to admin_tenant_invoices for history and resend.
  *  - Mark invoices as PAID (resolves PAST_DUE subscription status).
@@ -62,16 +56,12 @@ public class AdminInvoiceService {
     // is what PosService/CatalogueService use instead — same underlying
     // value, two representations, no call site had to change shape.
     private final VatRateProvider           vatRateProvider;
+    private final DocumentRenderer          renderer;
     // Tier subscriptions (generic price book). Optional so older wiring and tests keep working; when absent every
     // module bills at the flat catalogue price as before.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ModuleTierService               moduleTierService;
 
-    private static final DeviceRgb  NAVY       = new DeviceRgb(27,  58,  107);
-    private static final DeviceRgb  TEAL       = new DeviceRgb(13,  148, 136);
-    private static final DeviceRgb  LIGHT_GRAY = new DeviceRgb(248, 250, 252);
-    private static final DeviceRgb  MID_GRAY   = new DeviceRgb(100, 116, 139);
-    private static final DeviceRgb  DARK       = new DeviceRgb(15,  23,  42);
     private static final NumberFormat ZAR;
 
     static {
@@ -401,181 +391,23 @@ public class AdminInvoiceService {
         log.info("[BILLING-SCHEDULER] Completed: {} generated, {} failed", generated, failed);
     }
 
-    // ── PDF generation (iText 7) ──────────────────────────────────────────────
+    // ── PDF generation (HTML template, see resources/documents/platform-invoice.html) ──────────────
 
     private byte[] generatePdf(String invoiceNumber, String tenantName, String tenantEmail,
                                String periodLabel, LocalDate dueDate,
                                List<Map<String, Object>> modules,
                                BigDecimal subtotal, BigDecimal vat, BigDecimal total) {
-        try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            PdfDocument pdf = new PdfDocument(new PdfWriter(baos));
-            Document    doc = new Document(pdf, PageSize.A4);
-            doc.setMargins(50, 50, 50, 50);
-
-            // ── Header ────────────────────────────────────────────────────────
-            Table header = new Table(UnitValue.createPercentArray(new float[]{1, 1}))
-                    .setWidth(UnitValue.createPercentValue(100));
-
-            // Left: HandyFlow branding
-            Cell left = new Cell().setBorder(null)
-                    .add(new Paragraph("HandyFlow")
-                            .setFontSize(22).setBold().setFontColor(NAVY))
-                    .add(new Paragraph("Tax Invoice")
-                            .setFontSize(12).setFontColor(TEAL))
-                    .add(new Paragraph("VAT Reg: 4560000001")
-                            .setFontSize(9).setFontColor(MID_GRAY))
-                    .add(new Paragraph("handyflow.co.za")
-                            .setFontSize(9).setFontColor(MID_GRAY));
-
-            // Right: Invoice metadata
-            String issued = LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy"));
-            String due    = dueDate.format(DateTimeFormatter.ofPattern("dd MMM yyyy"));
-            Cell right = new Cell().setBorder(null).setTextAlignment(TextAlignment.RIGHT)
-                    .add(new Paragraph(invoiceNumber).setFontSize(16).setBold().setFontColor(NAVY))
-                    .add(new Paragraph("Period: " + periodLabel).setFontSize(10).setFontColor(MID_GRAY))
-                    .add(new Paragraph("Issued: " + issued).setFontSize(10).setFontColor(MID_GRAY))
-                    .add(new Paragraph("Due: " + due).setFontSize(10).setBold().setFontColor(DARK));
-
-            header.addCell(left).addCell(right);
-            doc.add(header);
-
-            // ── Divider ────────────────────────────────────────────────────────
-            doc.add(new LineSeparator(
-                    new com.itextpdf.kernel.pdf.canvas.draw.SolidLine(1f))
-                    .setMarginTop(10).setMarginBottom(16));
-
-            // ── Bill to ───────────────────────────────────────────────────────
-            doc.add(new Paragraph("BILL TO").setFontSize(8).setBold()
-                    .setFontColor(MID_GRAY).setCharacterSpacing(1));
-            doc.add(new Paragraph(tenantName).setFontSize(13).setBold().setFontColor(DARK)
-                    .setMarginTop(4));
-            doc.add(new Paragraph(tenantEmail).setFontSize(10).setFontColor(MID_GRAY)
-                    .setMarginBottom(20));
-
-            // ── Line items table ──────────────────────────────────────────────
-            Table table = new Table(UnitValue.createPercentArray(new float[]{4, 1.5f, 1.5f}))
-                    .setWidth(UnitValue.createPercentValue(100))
-                    .setMarginBottom(8);
-
-            // Table header
-            for (String h : new String[]{"Module", "Status", "Monthly Price"}) {
-                table.addHeaderCell(new Cell()
-                        .setBackgroundColor(NAVY)
-                        .add(new Paragraph(h).setFontSize(10).setBold()
-                                .setFontColor(com.itextpdf.kernel.colors.ColorConstants.WHITE))
-                        .setPadding(8));
-            }
-
-            // Module rows
-            for (int i = 0; i < modules.size(); i++) {
-                Map<String, Object> m = modules.get(i);
-                boolean isActive = "ACTIVE".equals(m.get("status"));
-                BigDecimal price = isActive ? (BigDecimal) m.get("monthly_price") : BigDecimal.ZERO;
-                DeviceRgb rowBg  = i % 2 == 0
-                        ? new DeviceRgb(255, 255, 255)
-                        : new DeviceRgb(248, 250, 252);
-
-                table.addCell(new Cell().setBackgroundColor(rowBg)
-                        .add(new Paragraph((String) m.get("name"))
-                                .setFontSize(10).setFontColor(DARK)).setPadding(7));
-
-                String statusLabel = isActive ? "Active" : "Trial";
-                DeviceRgb statusColor = isActive ? TEAL : new DeviceRgb(217, 119, 6);
-                table.addCell(new Cell().setBackgroundColor(rowBg)
-                        .add(new Paragraph(statusLabel)
-                                .setFontSize(10).setFontColor(statusColor)).setPadding(7));
-
-                table.addCell(new Cell().setBackgroundColor(rowBg)
-                        .setTextAlignment(TextAlignment.RIGHT)
-                        .add(new Paragraph(isActive ? "R " + ZAR.format(price) : "FREE (Trial)")
-                                .setFontSize(10).setFontColor(isActive ? DARK : MID_GRAY))
-                        .setPadding(7));
-            }
-
-            doc.add(table);
-
-            // ── Totals ────────────────────────────────────────────────────────
-            Table totals = new Table(UnitValue.createPercentArray(new float[]{3, 1.5f}))
-                    .setWidth(UnitValue.createPercentValue(50))
-                    .setHorizontalAlignment(com.itextpdf.layout.properties.HorizontalAlignment.RIGHT)
-                    .setMarginTop(8);
-
-            addTotalRow(totals, "Subtotal (excl. VAT)", "R " + ZAR.format(subtotal), false);
-            // FIX (VAT consolidation pass): this label was a separate
-            // hardcoded "VAT (15%)" string, entirely disconnected from
-            // the VAT_RATE value actually used to compute `vat` above —
-            // changing the rate would have silently made this label
-            // wrong while the real amount stayed correct. Now built
-            // from the same VatRateProvider the calculation itself uses.
-            addTotalRow(totals, "VAT (" + vatRateProvider.ratePercent().stripTrailingZeros().toPlainString() + "%)",
-                    "R " + ZAR.format(vat), false);
-
-            // Total row — navy background
-            Cell totalLbl = new Cell().setBackgroundColor(NAVY).setPadding(8)
-                    .add(new Paragraph("TOTAL DUE")
-                            .setFontSize(11).setBold()
-                            .setFontColor(com.itextpdf.kernel.colors.ColorConstants.WHITE));
-            Cell totalVal = new Cell().setBackgroundColor(NAVY).setPadding(8)
-                    .setTextAlignment(TextAlignment.RIGHT)
-                    .add(new Paragraph("R " + ZAR.format(total))
-                            .setFontSize(11).setBold()
-                            .setFontColor(com.itextpdf.kernel.colors.ColorConstants.WHITE));
-            totals.addCell(totalLbl).addCell(totalVal);
-            doc.add(totals);
-
-            // ── Payment details ───────────────────────────────────────────────
-            doc.add(new Paragraph("\nPayment Details").setFontSize(10).setBold()
-                    .setFontColor(NAVY).setMarginTop(24));
-            doc.add(new LineSeparator(
-                    new com.itextpdf.kernel.pdf.canvas.draw.SolidLine(0.5f))
-                    .setMarginBottom(8));
-
-            String[][] banking = {
-                    {"Bank", "First National Bank"},
-                    {"Account name", "HandyFlow (Pty) Ltd"},
-                    {"Account number", "62012345678"},
-                    {"Branch code", "250655"},
-                    {"Reference", invoiceNumber},
-            };
-            Table bankTable = new Table(UnitValue.createPercentArray(new float[]{1, 2}))
-                    .setWidth(UnitValue.createPercentValue(60));
-            for (String[] row : banking) {
-                bankTable.addCell(new Cell().setBorder(null)
-                        .add(new Paragraph(row[0]).setFontSize(9)
-                                .setFontColor(MID_GRAY).setBold()));
-                bankTable.addCell(new Cell().setBorder(null)
-                        .add(new Paragraph(row[1]).setFontSize(9).setFontColor(DARK)));
-            }
-            doc.add(bankTable);
-
-            // ── Legal footer ──────────────────────────────────────────────────
-            doc.add(new Paragraph(
-                    "\nThis is a tax invoice issued in accordance with South African VAT Act No. 89 of 1991. " +
-                            "HandyFlow (Pty) Ltd — Reg No. 2024/000001/07 — VAT Reg No. 4560000001. " +
-                            "Payment due within 30 days of invoice date. Queries: billing@handyflow.co.za")
-                    .setFontSize(8).setFontColor(MID_GRAY).setMarginTop(24));
-
-            doc.close();
-            return baos.toByteArray();
-
+        List<PlatformInvoiceModel.Module> billed = modules.stream()
+                .map(m -> new PlatformInvoiceModel.Module((String) m.get("name"), "ACTIVE".equals(m.get("status")), (BigDecimal) m.get("monthly_price")))
+                .toList();
+        PlatformInvoiceModel doc = PlatformInvoiceModel.build(invoiceNumber, tenantName, tenantEmail, periodLabel,
+                LocalDate.now(), dueDate, billed, subtotal, vat, vatRateProvider.ratePercent(), total);
+        try {
+            return renderer.pdf("platform-invoice", Map.of("doc", doc, "brand", DocumentBranding.of("HandyFlow", "NAVY", null, "", false)));
         } catch (Exception e) {
             log.error("PDF generation failed for invoice: {}", e.getMessage(), e);
             throw new HandyFlowException("PDF generation failed", HttpStatus.INTERNAL_SERVER_ERROR, "PDF_ERROR");
         }
-    }
-
-    private void addTotalRow(Table t, String label, String value, boolean bold) {
-        // iText 7: setBold() takes no arguments — apply conditionally
-        Paragraph lp = new Paragraph(label).setFontSize(10).setFontColor(MID_GRAY);
-        Paragraph vp = new Paragraph(value).setFontSize(10).setFontColor(DARK);
-        if (bold) { lp.setBold(); vp.setBold(); }
-
-        Cell lCell = new Cell().setBorderLeft(null).setBorderRight(null)
-                .add(lp).setPadding(6);
-        Cell vCell = new Cell().setBorderLeft(null).setBorderRight(null)
-                .setTextAlignment(TextAlignment.RIGHT)
-                .add(vp).setPadding(6);
-        t.addCell(lCell).addCell(vCell);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

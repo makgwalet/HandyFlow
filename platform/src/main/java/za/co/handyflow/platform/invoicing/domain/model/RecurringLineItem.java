@@ -74,6 +74,18 @@ public class RecurringLineItem {
         return li;
     }
 
+    /** Changes what future invoices carry for this line. */
+    public void change(String description, String unit, BigDecimal quantity, BigDecimal unitPrice, BigDecimal vatRate) {
+        this.description = description.trim();
+        this.unit = unit.trim();
+        this.quantity = quantity;
+        this.unitPrice = unitPrice;
+        this.vatRate = vatRate;
+    }
+
+    /** The price after a yearly increase. */
+    public void raisePriceTo(BigDecimal newUnitPrice) { this.unitPrice = newUnitPrice; }
+
     public BigDecimal getLineTotal() {
         return quantity.multiply(unitPrice).setScale(2, RoundingMode.HALF_UP);
     }

@@ -63,6 +63,14 @@ public class Quote {
     @Column(name = "rejected_at")
     private Instant rejectedAt;
 
+    /** Who accepted online (typed by the client on the public page); null when staff marked it accepted. */
+    @Column(name = "accepted_by_name", length = 200)
+    private String acceptedByName;
+
+    /** Why the client declined online; optional. */
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
+
     @Column(name = "expiry_reminder_sent_at")
     private Instant expiryReminderSentAt;
 
@@ -122,6 +130,7 @@ public class Quote {
         q.walkinClientEmail = walkinClientEmail;
         q.walkinClientPhone = walkinClientPhone;
         q.status = QuoteStatus.DRAFT;
+        q.assignPublicAccessToken();
         q.createdAt = Instant.now();
         q.updatedAt = Instant.now();
         return q;
@@ -173,6 +182,18 @@ public class Quote {
         this.status = QuoteStatus.REJECTED;
         this.rejectedAt = Instant.now();
         this.updatedAt = Instant.now();
+    }
+
+    /** Accepted by the client on the public page, who typed their name as the acceptance. */
+    public void acceptAs(String name) {
+        accept();
+        this.acceptedByName = name;
+    }
+
+    /** Declined by the client on the public page, with an optional reason. */
+    public void rejectWithReason(String reason) {
+        reject();
+        this.rejectionReason = reason;
     }
 
     public void expire() {

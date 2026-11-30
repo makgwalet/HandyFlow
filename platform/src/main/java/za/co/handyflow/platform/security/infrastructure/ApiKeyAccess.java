@@ -23,6 +23,14 @@ public final class ApiKeyAccess {
     /** Shown to the person creating a key and returned to a key that cannot be used. */
     public static final String BRANCH_UNSUPPORTED = "Branch-limited API keys are not supported yet (the security endpoints do not filter by branch). Create the key without a branch.";
 
+    /**
+     * Invoicing, read only (chunk 94). A key reaches these only when its scope names one of them on purpose: a key with no scope still means "all security
+     * endpoints" and nothing else. Settings, branches, custom fields, key and webhook management and every write stay out of reach.
+     */
+    public static final String INVOICING_ROOT = "/api/v1/invoicing/";
+    private static final List<String> INVOICING_READABLE = List.of(
+            INVOICING_ROOT + "invoices", INVOICING_ROOT + "quotes", INVOICING_ROOT + "receipts", INVOICING_ROOT + "credit-notes", INVOICING_ROOT + "export");
+
     private static final Pattern GUARD_CREDENTIALS = Pattern.compile("^/api/v1/security/guards/[^/]+/(enrol|initiate-device-replacement|revoke-tokens|reveal|face)(/.*)?$");
     private static final List<String> BLOCKED_PREFIXES = List.of(SECURITY_ROOT + "public-api", SECURITY_ROOT + "payroll");
 
@@ -30,6 +38,24 @@ public final class ApiKeyAccess {
 
     public static Set<String> authorities(boolean readOnly) {
         return readOnly ? Set.of("SECURITY_READ") : Set.of("SECURITY_READ", "SECURITY_MANAGE");
+    }
+
+    /** True for a path under one of the invoicing areas an API key may read. */
+    public static boolean invoicingReadable(String uri) {
+        if (uri == null || uri.contains("..") || uri.contains("//")) return false;
+        for (String r : INVOICING_READABLE) if (uri.equals(r) || uri.startsWith(r + "/")) return true;
+        return false;
+    }
+
+    /** What a key holds on this path: INVOICE_READ on invoicing, the security authorities elsewhere. */
+    public static Set<String> authoritiesFor(String uri, boolean readOnly) {
+        return invoicingReadable(uri) ? Set.of("INVOICE_READ") : authorities(readOnly);
+    }
+
+    /** Invoicing is read only for every key, however it was created. */
+    public static boolean methodAllowed(String uri, String method) {
+        if (!invoicingReadable(uri)) return true;
+        return "GET".equals(method) || "HEAD".equals(method);
     }
 
     /** Paths no API key may call, whatever its scope. */
@@ -41,6 +67,11 @@ public final class ApiKeyAccess {
 
     /** prefixes null or empty means "all security endpoints". Anything outside /api/v1/security/ or on the blocked list is out, even if a prefix names it. */
     public static boolean inScope(String uri, List<String> prefixes) {
+        if (invoicingReadable(uri)) {
+            if (prefixes == null) return false;
+            for (String p : prefixes) if (p != null && p.startsWith(INVOICING_ROOT) && !p.contains("..") && uri.startsWith(p)) return true;
+            return false;
+        }
         if (uri == null || !uri.startsWith(SECURITY_ROOT) || blocked(uri)) return false;
         if (prefixes == null || prefixes.isEmpty()) return true;
         for (String p : prefixes) if (p != null && !p.isBlank() && uri.startsWith(p)) return true;
@@ -51,7 +82,11 @@ public final class ApiKeyAccess {
     public static String scopeProblem(List<String> prefixes) {
         if (prefixes == null) return null;
         for (String p : prefixes) {
-            if (p == null || !p.startsWith(SECURITY_ROOT)) return "Every scope prefix must start with " + SECURITY_ROOT + " (API keys only reach the security module)";
+            if (p != null && p.startsWith(INVOICING_ROOT)) {
+                if (!invoicingReadable(p)) return "Invoicing scope prefixes must be under invoices, quotes, receipts, credit-notes or export, for example " + INVOICING_ROOT + "invoices";
+                continue;
+            }
+            if (p == null || !p.startsWith(SECURITY_ROOT)) return "Every scope prefix must start with " + SECURITY_ROOT + " (or " + INVOICING_ROOT + "invoices and the other read-only invoicing areas)";
         }
         return null;
     }

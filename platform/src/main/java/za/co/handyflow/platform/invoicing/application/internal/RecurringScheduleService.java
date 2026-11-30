@@ -113,6 +113,7 @@ public class RecurringScheduleService {
                 req.walkinClientEmail(),
                 req.walkinClientPhone()
         );
+        schedule.changeReviewBeforeIssue(Boolean.TRUE.equals(req.reviewBeforeIssue()));
 
         scheduleRepo.save(schedule);
         log.info("Created recurring schedule={} tenant={} freq={}", schedule.getId(), tenantId, freq);
@@ -136,6 +137,50 @@ public class RecurringScheduleService {
         schedule.addLineItem(li);
         scheduleRepo.save(schedule);
         return toResponse(schedule);
+    }
+
+    /** Changes the title, notes, end date and walk-in details of a running schedule. Invoices already created are not touched. */
+    @Transactional
+    public RecurringScheduleResponse updateSchedule(TenantId tenantId, UUID id, UpdateRecurringScheduleRequest req) {
+        var schedule = findActive(tenantId, id);
+        refuse(RecurringEditRules.statusProblem(schedule.getStatus().name()));
+        refuse(RecurringEditRules.detailsProblem(req.title(), schedule.getStartDate(), req.endDate(), schedule.getCustomerId() != null,
+                req.walkinClientName(), req.walkinClientEmail()));
+        schedule.updateDetails(req.title(), req.notes(), req.endDate(), req.walkinClientName(), req.walkinClientEmail(), req.walkinClientPhone());
+        if (req.reviewBeforeIssue() != null) schedule.changeReviewBeforeIssue(req.reviewBeforeIssue());
+        scheduleRepo.save(schedule);
+        log.info("Updated recurring schedule={}", id);
+        return toResponse(schedule);
+    }
+
+    /** Changes one line's wording, quantity or price. Future invoices carry it; invoices already created do not change. */
+    @Transactional
+    public RecurringScheduleResponse updateLineItem(TenantId tenantId, UUID scheduleId, UUID lineId, AddLineItemRequest req) {
+        var schedule = findActive(tenantId, scheduleId);
+        refuse(RecurringEditRules.statusProblem(schedule.getStatus().name()));
+        refuse(RecurringEditRules.lineEditProblem(schedule.isVariableHours()));
+        refuse(RecurringEditRules.lineProblem(req.description(), req.unit(), req.quantity(), req.unitPrice()));
+        var line = schedule.findLine(lineId).orElseThrow(() -> new ResourceNotFoundException("RecurringLineItem", lineId.toString()));
+        line.change(req.description(), req.unit(), req.quantity(), req.unitPrice(), lineVatRate(tenantId, req));
+        scheduleRepo.save(schedule);
+        log.info("Updated line={} of recurring schedule={}", lineId, scheduleId);
+        return toResponse(schedule);
+    }
+
+    @Transactional
+    public RecurringScheduleResponse removeLineItem(TenantId tenantId, UUID scheduleId, UUID lineId) {
+        var schedule = findActive(tenantId, scheduleId);
+        refuse(RecurringEditRules.statusProblem(schedule.getStatus().name()));
+        refuse(RecurringEditRules.lineEditProblem(schedule.isVariableHours()));
+        refuse(RecurringEditRules.removeProblem(schedule.getLineItems().size()));
+        if (!schedule.removeLineItem(lineId)) throw new ResourceNotFoundException("RecurringLineItem", lineId.toString());
+        scheduleRepo.save(schedule);
+        log.info("Removed line={} from recurring schedule={}", lineId, scheduleId);
+        return toResponse(schedule);
+    }
+
+    private static void refuse(String problem) {
+        if (problem != null) throw new IllegalArgumentException(problem);
     }
 
     @Transactional
@@ -217,7 +262,10 @@ public class RecurringScheduleService {
                 s.getContractEndDate(),
                 s.getContractedTotalHours(),
                 s.getTotalHoursBilled() != null ? s.getTotalHoursBilled() : java.math.BigDecimal.ZERO,
-                s.remainingCycles()
+                s.remainingCycles(),
+                s.isReviewBeforeIssue(),
+                s.getEscalationPercent(),
+                s.getNextEscalationOn()
         );
     }
 
@@ -336,7 +384,7 @@ public class RecurringScheduleService {
         // InvoicePaymentTermsResolver). Every other invoice-issuing path
         // (InvoiceService, InvoicingScheduler) already resolves the due date
         // through the tenant's payment terms; this path needed the same fix.
-        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, today(tenantId));
+        LocalDate dueDate = paymentTermsResolver.resolveDueDate(tenantId, invoice.getCustomerId(), today(tenantId));
         invoice.markIssued(dueDate);
         // INV-01: this path used to issue the invoice without telling the ledger. The posting is once per invoice, so
         // it is safe if anything else also announces it.

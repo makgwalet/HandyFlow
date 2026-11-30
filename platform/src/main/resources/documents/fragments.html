@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<!--
+  Shared parts for every HandyFlow document. Written for OpenHTMLtoPDF: table layout, CSS 2.1,
+  no flexbox/grid, no CSS variables. The tenant's accent colour comes from the model (brand.css()),
+  which fills the accent-* classes below.
+-->
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"/>
+<style th:fragment="styles">
+  @page {
+    size: A4;
+    margin: 16mm 16mm 22mm 16mm;
+    @bottom-left  { content: element(footer); }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages);
+                    font-family: 'Liberation Sans', sans-serif; font-size: 7.5pt; color: #6B7280; }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: 'Liberation Sans', sans-serif; font-size: 9pt; color: #111827; margin: 0; line-height: 1.45; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { vertical-align: top; padding: 0; }
+  .muted { color: #6B7280; }
+  .label { font-size: 7pt; letter-spacing: .08em; text-transform: uppercase; color: #6B7280; font-weight: 700; margin-bottom: 3pt; }
+  .right { text-align: right; }
+  .num { text-align: right; white-space: nowrap; }
+  .bar { height: 4pt; margin-bottom: 10pt; }
+  .logo { height: 46pt; }
+  .company { font-size: 10pt; font-weight: 700; margin-top: 4pt; }
+  .company-big { font-size: 20pt; font-weight: 700; }
+  .doc-title { font-size: 20pt; font-weight: 700; letter-spacing: .02em; }
+  .doc-no { font-size: 10.5pt; font-weight: 700; margin-top: 2pt; }
+  .meta { margin-top: 10pt; background: #F3F6FA; }
+  .meta td { padding: 8pt 10pt; border-right: 1pt solid #FFFFFF; }
+  .meta .v { font-weight: 700; font-size: 9.5pt; }
+  .parties { margin-top: 10pt; }
+  .parties td { width: 50%; padding-right: 14pt; }
+  .party-name { font-weight: 700; font-size: 10pt; }
+  .lines { margin-top: 12pt; -fs-table-paginate: paginate; }
+  .lines th { font-size: 7pt; letter-spacing: .06em; text-transform: uppercase; color: #6B7280; font-weight: 700;
+              padding: 6pt 6pt; border-bottom: 1.2pt solid #111827; text-align: left; }
+  .lines td { padding: 5pt 6pt; border-bottom: 0.6pt solid #E5E7EB; }
+  .lines tr { page-break-inside: avoid; }
+  .lines .desc { font-weight: 700; }
+  .lines .sub { color: #6B7280; font-size: 8pt; }
+  .totals-wrap { margin-top: 10pt; page-break-inside: avoid; }
+  .totals td { padding: 2.5pt 6pt; }
+  .totals .grand td { border-top: 1.2pt solid #111827; padding-top: 6pt; font-size: 11pt; font-weight: 700; }
+  .due-box { margin-top: 8pt; }
+  .due-box td { padding: 7pt 10pt; }
+  .due-box .amt { font-size: 14pt; font-weight: 700; text-align: right; white-space: nowrap; }
+  .pay { page-break-inside: avoid; }
+  .pay td.bank { padding: 9pt 10pt; border-left: 3pt solid #0F5E9C; }
+  .kv td { padding: 1.5pt 0; }
+  .kv td.k { color: #6B7280; width: 34%; white-space: nowrap; padding-right: 8pt; }
+  .kv td.v { font-weight: 700; }
+  .notes { margin-top: 10pt; page-break-inside: avoid; }
+  .notes p { margin: 0 0 4pt; }
+  .doc-heading { margin-top: 10pt; font-size: 11pt; font-weight: 700; }
+  .ageing { margin-top: 4pt; }
+  .ageing td { padding: 6pt 8pt; border: 0.6pt solid #E2E8F0; }
+  .warn { color: #B43C32; }
+  #footer { position: running(footer); font-size: 7.5pt; color: #6B7280; }
+</style>
+</head>
+<body></body>
+</html>

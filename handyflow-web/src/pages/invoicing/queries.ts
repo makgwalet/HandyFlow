@@ -4,7 +4,7 @@
 // ('quotes', 'invoices', 'recurring-schedules'), so a new quote, retainer or schedule appears without a reload.
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { LIST_LIMIT, type CreditNote, type Invoice, type Quote, type RecurringSchedule } from "./billing.logic"
+import { LIST_LIMIT, isInvoiceSummary, type CreditNote, type Invoice, type InvoiceSummary, type Quote, type RecurringSchedule } from "./billing.logic"
 
 export interface Loaded<T> { rows: T[]; total: number }
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -16,7 +16,19 @@ async function loadPage<T>(path: string): Promise<Loaded<T>> {
 }
 
 export const useQuotes = () => useQuery<Loaded<Quote>>({ queryKey: ["quotes"], queryFn: () => loadPage<Quote>("/api/v1/invoicing/quotes") })
-export const useInvoices = () => useQuery<Loaded<Invoice>>({ queryKey: ["invoices"], queryFn: () => loadPage<Invoice>("/api/v1/invoicing/invoices") })
+/** The newest invoices, optionally only those in one status (a status name or OPEN). The server filters, so it covers every invoice. */
+export const useInvoices = (status?: string) => useQuery<Loaded<Invoice>>({
+  queryKey: status && status !== "ALL" ? ["invoices", "status", status] : ["invoices"],
+  queryFn: () => loadPage<Invoice>(`/api/v1/invoicing/invoices${status && status !== "ALL" ? `?status=${encodeURIComponent(status)}` : ""}`),
+  // Changing the status keeps the old rows on screen until the filtered ones arrive, instead of flashing a loading state.
+  placeholderData: previous => previous,
+})
+
+/** Totals over every invoice. Null when the server's answer is not understood, so a screen can fall back to adding up what it has. */
+export const useInvoiceSummary = () => useQuery<InvoiceSummary | null>({
+  queryKey: ["invoices", "summary"],
+  queryFn: async () => { const s = unwrap(await apiClient.get("/api/v1/invoicing/invoices/summary")); return isInvoiceSummary(s) ? s : null },
+})
 export const useSchedules = () => useQuery<Loaded<RecurringSchedule>>({ queryKey: ["recurring-schedules"], queryFn: () => loadPage<RecurringSchedule>("/api/v1/invoicing/recurring-schedules") })
 export const useAllCreditNotes = () => useQuery<Loaded<CreditNote>>({ queryKey: ["credit-notes-all"], queryFn: () => loadPage<CreditNote>("/api/v1/invoicing/credit-notes") })
 

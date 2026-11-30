@@ -45,4 +45,13 @@ public interface TenantNumberingFacade {
      *                       format is unchanged on first migration.
      */
     String next(TenantId tenantId, String documentType, String defaultTypeCode);
+
+    /**
+     * The next number in a separate series, such as a branch's: its own counter, and the series code in the number
+     * ("{tenant code}-{series code}-{type code}-{number}"). A blank series code is the company's main series.
+     */
+    default String next(TenantId tenantId, String documentType, String defaultTypeCode, String seriesCode) {
+        if (seriesCode == null || seriesCode.isBlank()) return next(tenantId, documentType, defaultTypeCode);
+        throw new UnsupportedOperationException("This numbering engine has no separate series");
+    }
 }
