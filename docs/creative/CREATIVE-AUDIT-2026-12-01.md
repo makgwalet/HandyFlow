@@ -201,3 +201,14 @@ Decision taken on the plan's default (decision 1): Creative owns a small plan mo
 - A "Plan" tab on the job shows progress, milestones with their tasks, and a form to add tasks with an assignee from the company's users.
 
 Limits: the assignee's user id is not checked against the company's users (the screen only offers the company's own users); no drag-to-reorder (tasks and milestones keep creation order); no templates, dependencies or reminders; the existing Tasks module and its CREATIVE_JOB link are not used. Time entries and budget against actual cost are the next patch.
+
+## 16. Phase 3, patch 2 (0253): time, costs and margin
+
+- Tables `cre_time_entries` and `cre_job_costs`, plus `cre_jobs.default_hourly_rate` (migration `V1033__creative_time_and_costs.sql`). Time is 0.01 to 24 hours a row, with an optional task, person and hourly cost rate. A cost is a description, an optional supplier, an amount excluding VAT and a date.
+- Rate rules: an entry with no rate takes the job's default rate when it is logged. An edit that names no rate keeps the rate the entry already had, so changing the default later does not rewrite old entries. With no rate at all, the hours count but the cost does not, and the screen says so.
+- Money rules (`CreCostingRules`, pure, all excluding VAT): revenue is the job's quoted amount; total cost is time cost plus other costs; margin is revenue less total cost; margin percent is of revenue; budget used is total cost over the internal budget. With no quote or no budget the related figures are empty, not zero. Cost exactly on budget is not over budget.
+- Time and costs can be changed until the job is cancelled or invoiced; after that the API answers 409 `CREATIVE_COSTING_CLOSED` and the tab is read-only. A task from another job, or another job's entry, is not found.
+- API under `/api/v1/creative/jobs/{jobId}/costing`: `GET`, `PUT /rate`, `POST/PUT/DELETE /time[/{id}]`, `POST/PUT/DELETE /costs[/{id}]`. Every method calls `FeatureGuard.requireModule("creative")`. Reading needs CREATIVE_READ; changing needs CREATIVE_MANAGE. Every change is audited.
+- A "Costing" tab shows quoted, cost, margin, budget and hours cards, a default-rate control, and forms and lists for time and costs.
+
+Limits: the person and task ids are not checked against the company's users on the server (a task is checked against the job); no timer, no weekly timesheet and no approval of time; no cross-job profitability, per-client or per-service reports (Phase 5); the quote is used as revenue, not what was finally invoiced.

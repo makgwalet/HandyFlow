@@ -1,0 +1,55 @@
+package za.co.handyflow.platform.creative.application.internal;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+
+/** Money maths for a job: what it has cost, what is left of the budget, and the margin on what was quoted. Pure. All money is excluding VAT. */
+public final class CreCostingRules {
+
+    private CreCostingRules() {}
+
+    private static final BigDecimal HUNDRED = new BigDecimal("100");
+
+    /** One time entry as costing sees it. A null rate means no rate was known: the hours count, the cost does not. */
+    public record Entry(BigDecimal hours, BigDecimal rate) {}
+
+    /**
+     * @param revenue          what the job was quoted at, excluding VAT; null when there is no quote
+     * @param budget           the internal budget; null when none was set
+     * @param marginPercent    margin as a percentage of revenue, one decimal; null when there is no revenue
+     * @param budgetUsedPercent total cost as a percentage of the budget, one decimal; null when there is no budget
+     * @param remainingBudget  budget less total cost (negative when over); null when there is no budget
+     * @param unratedHours     hours logged with no rate, whose cost is therefore missing from the total
+     */
+    public record Summary(BigDecimal revenue, BigDecimal budget, BigDecimal loggedHours, BigDecimal estimatedHours, BigDecimal unratedHours,
+                          BigDecimal timeCost, BigDecimal otherCost, BigDecimal totalCost, BigDecimal margin, BigDecimal marginPercent,
+                          BigDecimal budgetUsedPercent, BigDecimal remainingBudget, boolean overBudget) {}
+
+    public static Summary summarise(BigDecimal revenue, BigDecimal budget, BigDecimal estimatedHours, List<Entry> entries, List<BigDecimal> otherCosts) {
+        BigDecimal hours = BigDecimal.ZERO, unrated = BigDecimal.ZERO, timeCost = BigDecimal.ZERO, other = BigDecimal.ZERO;
+        for (Entry e : entries) {
+            hours = hours.add(e.hours());
+            if (e.rate() == null) unrated = unrated.add(e.hours());
+            else timeCost = timeCost.add(e.hours().multiply(e.rate()));
+        }
+        for (BigDecimal c : otherCosts) other = other.add(c);
+        timeCost = money(timeCost);
+        other = money(other);
+        BigDecimal total = timeCost.add(other);
+        BigDecimal margin = revenue == null ? null : money(revenue.subtract(total));
+        BigDecimal marginPct = revenue != null && revenue.signum() > 0 ? margin.multiply(HUNDRED).divide(revenue, 1, RoundingMode.HALF_UP) : null;
+        BigDecimal usedPct = budget != null && budget.signum() > 0 ? total.multiply(HUNDRED).divide(budget, 1, RoundingMode.HALF_UP) : null;
+        BigDecimal remaining = budget == null ? null : money(budget.subtract(total));
+        boolean over = budget != null && total.compareTo(budget) > 0;
+        return new Summary(revenue, budget, hours, estimatedHours == null ? BigDecimal.ZERO : estimatedHours, unrated,
+                timeCost, other, total, margin, marginPct, usedPct, remaining, over);
+    }
+
+    private static BigDecimal money(BigDecimal v) { return v.setScale(2, RoundingMode.HALF_UP); }
+
+    /** Time can be logged and costs added until the job is cancelled or invoiced. */
+    public static boolean costingOpen(String jobStatus) {
+        return !"CANCELLED".equals(jobStatus) && !"INVOICED".equals(jobStatus);
+    }
+}

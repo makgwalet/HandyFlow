@@ -9,6 +9,7 @@ import { CREATIVE_SECTIONS } from '../../navigation/moduleSections'
 import { CreativeBriefForm } from './CreativeBriefForm'
 import { CreativeEnquiriesPanel } from './CreativeEnquiriesPanel'
 import { CreativePlanPanel } from './CreativePlanPanel'
+import { CreativeCostingPanel } from './CreativeCostingPanel'
 import CustomerPicker from '../debtcollection/CustomerPicker'
 import type { Customer } from '../debtcollection/collections.logic'
 
@@ -221,7 +222,7 @@ function ProofFilePreview({ jobId, proofId, fileType, maxHeight = 400, onVideoRe
 
 function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => void; onRefresh: () => void }) {
   const qc = useQueryClient()
-  const [tab, setTab]               = useState<'details'|'plan'|'proofs'|'deliverables'|'brief'>('details')
+  const [tab, setTab]               = useState<'details'|'plan'|'costing'|'proofs'|'deliverables'|'brief'>('details')
   const [showUploadProof, setShowUploadProof] = useState(false)
   const [showCompare, setShowCompare] = useState(false)
   const [expandedPreview, setExpandedPreview] = useState<string | null>(null)
@@ -380,7 +381,7 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
 
   const sc = STATUS[job.status] ?? STATUS.BRIEFING
   const overdue = isOverdue(job.dueDate, job.status)
-  const TABS = ['details','plan','proofs','brief','deliverables'] as const
+  const TABS = ['details','plan','costing','proofs','brief','deliverables'] as const
 
   const ACTIONS: Record<string, { label: string; action: string; color: string; bg: string; next: string }[]> = {
     BRIEFING:          [{ label: 'Start work', action: 'START', color: 'var(--hf-warning-text)', bg: 'var(--hf-warning-soft)', next: 'IN_PROGRESS' }],
@@ -548,6 +549,7 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
           )}
 
           {tab === 'plan' && <CreativePlanPanel jobId={job.id} />}
+          {tab === 'costing' && <CreativeCostingPanel jobId={job.id} />}
 
           {tab === 'brief' && (
             <div>

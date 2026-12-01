@@ -41,6 +41,9 @@ public class CreJob {
 
     private String notes;
 
+    /** What an hour of the team's time costs on this job, used when a time entry names no rate. */
+    @Column(name = "default_hourly_rate", precision = 10, scale = 2) private BigDecimal defaultHourlyRate;
+
     /** The draft quote raised in Invoicing for this job, and the scope it promises. */
     @Column(name = "quote_id")           private UUID    quoteId;
     @Column(name = "quote_number")       private String  quoteNumber;
@@ -117,6 +120,8 @@ public class CreJob {
         this.invoiceId = invoiceId;
         touch();
     }
+
+    public void setDefaultHourlyRate(BigDecimal rate) { this.defaultHourlyRate = rate; touch(); }
 
     public void markOverdueAlertSent() { this.overdueAlertSentAt = Instant.now(); }
 
