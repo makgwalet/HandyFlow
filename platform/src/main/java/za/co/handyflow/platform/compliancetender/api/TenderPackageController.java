@@ -52,7 +52,7 @@ public class TenderPackageController {
     }
 
     @PostMapping("/tenders/{id}/packages")
-    @PreAuthorize("hasAnyAuthority('COMPLIANCE_READ','COMPLIANCE_MANAGE','COMPLIANCE_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('COMPLIANCE_MANAGE','COMPLIANCE_ADMIN')")
     @Operation(summary = "Build a new package version (merged PDF plus originals, with manifest and hash)")
     public ResponseEntity<ApiResponse<TenderPackagePlanResponse>> build(@PathVariable UUID id, @Valid @RequestBody BuildTenderPackageRequest request) {
         featureGuard.requireModule("compliancetender");
@@ -82,7 +82,7 @@ public class TenderPackageController {
     }
 
     @PutMapping("/tenders/{id}/package-draft")
-    @PreAuthorize("hasAnyAuthority('COMPLIANCE_READ','COMPLIANCE_MANAGE','COMPLIANCE_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('COMPLIANCE_MANAGE','COMPLIANCE_ADMIN')")
     @Operation(summary = "Save the choices on the package screen (last save wins)")
     public ResponseEntity<ApiResponse<TenderPackageDraftResponse>> saveDraft(@PathVariable UUID id, @Valid @RequestBody SaveTenderPackageDraftRequest request) {
         featureGuard.requireModule("compliancetender");
@@ -91,7 +91,7 @@ public class TenderPackageController {
     }
 
     @DeleteMapping("/tenders/{id}/package-draft")
-    @PreAuthorize("hasAnyAuthority('COMPLIANCE_READ','COMPLIANCE_MANAGE','COMPLIANCE_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('COMPLIANCE_MANAGE','COMPLIANCE_ADMIN')")
     @Operation(summary = "Throw away the saved choices and start again")
     public ResponseEntity<Void> discardDraft(@PathVariable UUID id) {
         featureGuard.requireModule("compliancetender");

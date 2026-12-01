@@ -78,14 +78,14 @@ export default function TenderPackagePage() {
   }, [saved.isLoading, saved.data, hydrated])
   const settled = useDebounced(draft, 1000)
   useEffect(() => {
-    if (!hydrated || !id) return
+    if (!hydrated || !id || !mayPrice) return // saving and building need manage permission; a read-only user only looks
     const key = draftKey(settled)
     if (key === lastSaved.current) return
     setSaveState({ kind: "saving" })
     savePackageDraft(id, settled)
       .then(r => { lastSaved.current = key; setSaveState({ kind: "saved", at: r.updatedAt, by: r.updatedByName }) })
       .catch(e => setSaveState({ kind: "error", error: apiMessage(e) }))
-  }, [settled, hydrated, id])
+  }, [settled, hydrated, id, mayPrice])
   async function startOver() {
     if (!id || !confirm("Throw away the saved choices on this screen and start again?")) return
     try { await discardPackageDraft(id) } catch (e) { setSaveState({ kind: "error", error: apiMessage(e) }); return }
@@ -134,7 +134,7 @@ export default function TenderPackagePage() {
           <p role="status" aria-live="polite" style={{ margin: "4px 0 0", fontSize: 12, color: saveState.kind === "error" ? "var(--hf-danger-text)" : "var(--hf-text-faint)" }}>
             {saveStateText(saveState)}
             {hydrated && draftKey(draft) !== draftKey(INITIAL_DRAFT) && (
-              <> · <button type="button" onClick={startOver} style={{ background: "none", border: "none", padding: 0, textDecoration: "underline", cursor: "pointer", color: "inherit", fontSize: "inherit" }}>Start over</button></>
+              <>{mayPrice && <> · <button type="button" onClick={startOver} style={{ background: "none", border: "none", padding: 0, textDecoration: "underline", cursor: "pointer", color: "inherit", fontSize: "inherit" }}>Start over</button></>}</>
             )}
           </p>
         </div>
@@ -156,7 +156,7 @@ export default function TenderPackagePage() {
       {!parsed.ok && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)", margin: "0 0 12px" }}>{parsed.error}</p>}
       {preview.isError && !plan && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)", margin: "0 0 12px" }}>We couldn't check the package. {apiMessage(preview.error)}</p>}
 
-      {plan && <StatusBanner plan={plan} building={build.isPending} canBuild={!locked && parsed.ok && plan.canBuild} onBuild={runBuild} />}
+      {plan && <StatusBanner plan={plan} building={build.isPending} canBuild={mayPrice && !locked && parsed.ok && plan.canBuild} onBuild={runBuild} />}
       {buildError && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)", margin: "0 0 12px" }}>{buildError}</p>}
       {justBuilt && (
         <p role="status" style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 14px", padding: "10px 14px", background: "var(--hf-success-soft)", border: "1px solid var(--hf-success-border-subtle)", borderRadius: 10, fontSize: 13, color: "var(--hf-success-text-strong)" }}>
