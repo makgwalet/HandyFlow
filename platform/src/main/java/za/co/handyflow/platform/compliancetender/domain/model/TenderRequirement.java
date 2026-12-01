@@ -50,6 +50,14 @@ public class TenderRequirement {
     @Column(nullable = false)
     private String status = "PENDING_REVIEW"; // MET, MISSING, NOT_APPLICABLE, PENDING_REVIEW
 
+    /** Must be satisfied before the package passes validation and before submission. True unless someone with a reason says otherwise. */
+    @Column(nullable = false)
+    private boolean mandatory = true;
+
+    /** Unmet means the bid is ineligible. Separate from mandatory: a line can be one, both or neither. */
+    @Column(nullable = false)
+    private boolean disqualifying = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -83,6 +91,16 @@ public class TenderRequirement {
         this.updatedAt = Instant.now();
         this.updatedBy = updatedBy;
     }
+
+    public void setFlags(boolean mandatory, boolean disqualifying, UUID updatedBy) {
+        this.mandatory = mandatory;
+        this.disqualifying = disqualifying;
+        this.updatedAt = Instant.now();
+        this.updatedBy = updatedBy;
+    }
+
+    /** Not satisfied yet: missing, or nobody has reviewed it. NOT_APPLICABLE counts as settled. */
+    public boolean isOpen() { return "MISSING".equals(status) || "PENDING_REVIEW".equals(status); }
 
     public void setStatus(String status, UUID updatedBy) {
         this.status = status;

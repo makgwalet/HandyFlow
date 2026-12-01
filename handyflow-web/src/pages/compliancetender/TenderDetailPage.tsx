@@ -26,7 +26,7 @@ import {
   Pencil,
 } from "lucide-react"
 import EditTenderModal from "./EditTenderModal"
-import { canEditDetails, canEditMatrix, EXTERNAL_TYPES, hasOverrideReason, OVERRIDE_MIN, personTypeLabel, personnelBody, personnelProblem, submitWarnings } from "./tender.logic"
+import { canEditDetails, canEditMatrix, EXTERNAL_TYPES, hasOverrideReason, OVERRIDE_MIN, personTypeLabel, personnelBody, personnelProblem, isRequirementDowngrade, submitBlockers, submitNotes, submitWarnings } from "./tender.logic"
 import { usePackages } from "./package.api"
 import LookupInput from "../../components/ui/LookupInput"
 import Chip from "../../components/ui/Chip"
@@ -41,7 +41,7 @@ interface Tender {
   requiredClassOfWork: string | null; status: string; outcomeReason: string | null
   awardedValue: number | null; submittedAt: string | null
 }
-interface Requirement { id: string; description: string; source: string; status: string; complianceRequirementId: string | null }
+interface Requirement { id: string; description: string; source: string; status: string; complianceRequirementId: string | null; mandatory: boolean; disqualifying: boolean }
 interface TrackedRequirement { id: string; code: string; name: string; evidenceType: string | null }
 interface Personnel { id: string; employeeId: string | null; role: string; employeeFound: boolean; employeeFullName: string | null; employeeNumber: string | null; personType?: string; externalOrganisation?: string | null }
 interface Snapshot { id: string; snapshotNumber: number; submittedAt: string; data: any }
@@ -108,6 +108,10 @@ export default function TenderDetailPage() {
   const [extName, setExtName] = useState("")
   const [extOrg, setExtOrg] = useState("")
   const [confirmSubmit, setConfirmSubmit] = useState<string[] | null>(null)
+  const [blockedSubmit, setBlockedSubmit] = useState<string[] | null>(null)
+  const [newMandatory, setNewMandatory] = useState(true)
+  const [newDisqualifying, setNewDisqualifying] = useState(false)
+  const [flagEdit, setFlagEdit] = useState<{ id: string; mandatory: boolean; disqualifying: boolean; reason: string } | null>(null)
   const [overrideReason, setOverrideReason] = useState("")
   const [personnelRole, setPersonnelRole] = useState("")
   const [snapshotsOpen, setSnapshotsOpen] = useState(false)
@@ -170,9 +174,9 @@ export default function TenderDetailPage() {
   const addRequirement = useMutation({
     mutationFn: () => apiClient.post(`/api/v1/compliance/tenders/${id}/requirements`, {
       description: newRequirement, source: newRequirementSource,
-      complianceRequirementId: pickedRequirementId || null,
+      complianceRequirementId: pickedRequirementId || null, mandatory: newMandatory, disqualifying: newDisqualifying,
     }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["ct-tender-requirements", id] }); qc.invalidateQueries({ queryKey: ["readiness"] }); setNewRequirement(""); setPickedRequirementId(""); setNewRequirementSource("MANUAL"); setApiError("") },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["ct-tender-requirements", id] }); qc.invalidateQueries({ queryKey: ["readiness"] }); setNewRequirement(""); setPickedRequirementId(""); setNewRequirementSource("MANUAL"); setNewMandatory(true); setNewDisqualifying(false); setApiError("") },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     onError: (e: any) => setApiError(e.response?.data?.message ?? "The requirement could not be added"),
   })
@@ -189,6 +193,12 @@ export default function TenderDetailPage() {
   const renameRequirement = useMutation({
     mutationFn: ({ reqId, description }: { reqId: string; description: string }) => apiClient.put(`/api/v1/compliance/tenders/requirements/${reqId}`, { description }),
     onSuccess: () => { afterMatrixChange(); setEditingReq(null) }, onError: matrixError("The requirement could not be changed"),
+  })
+
+  const updateRequirementFlags = useMutation({
+    mutationFn: ({ reqId, mandatory, disqualifying, reason }: { reqId: string; mandatory: boolean; disqualifying: boolean; reason: string }) =>
+      apiClient.put(`/api/v1/compliance/tenders/requirements/${reqId}/flags`, { mandatory, disqualifying, reason: reason.trim() || null }),
+    onSuccess: () => { afterMatrixChange(); setFlagEdit(null) }, onError: matrixError("The requirement could not be changed"),
   })
 
   const updateRequirementStatus = useMutation({
@@ -291,7 +301,12 @@ export default function TenderDetailPage() {
             return (
               <button key={s} onClick={() => {
                 if (isOutcome) return setShowOutcome(s)
-                if (s === "SUBMITTED") { const w = submitWarnings(packages.data ?? [], requirements); if (w.length > 0) { setOverrideReason(""); return setConfirmSubmit(w) } }
+                if (s === "SUBMITTED") {
+                  const blockers = submitBlockers(requirements)
+                  if (blockers.length > 0) { setConfirmSubmit(null); return setBlockedSubmit(blockers) }
+                  setBlockedSubmit(null)
+                  const w = submitWarnings(packages.data ?? []); if (w.length > 0) { setOverrideReason(""); return setConfirmSubmit(w) }
+                }
                 transition.mutate({ newStatus: s })
               }}
                 disabled={transition.isPending}
@@ -300,6 +315,14 @@ export default function TenderDetailPage() {
               </button>
             )
           })}
+        </div>
+      )}
+      {blockedSubmit && (
+        <div role="alertdialog" aria-label="This tender cannot be submitted yet" style={{ marginBottom: 16, padding: "12px 16px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 10, fontSize: 13, color: "var(--hf-danger-text)" }}>
+          <strong>This tender cannot be submitted yet:</strong>
+          <ul style={{ margin: "6px 0 10px", paddingLeft: 18 }}>{blockedSubmit.map(w => <li key={w}>{w}</li>)}</ul>
+          <div style={{ fontSize: 12.5, marginBottom: 10 }}>Settle these in the requirement matrix. They cannot be overridden.{submitNotes(requirements).length > 0 ? ` ${submitNotes(requirements)[0]}` : ""}</div>
+          <button onClick={() => setBlockedSubmit(null)} style={{ padding: "6px 12px", borderRadius: 8, border: "none", background: "none", fontSize: 12.5, cursor: "pointer", color: "var(--hf-danger-text)" }}>Close</button>
         </div>
       )}
       {confirmSubmit && (
@@ -369,7 +392,23 @@ export default function TenderDetailPage() {
                       </div>
                     ) : (<>
                       <div style={{ fontSize: 13, fontWeight: 600, color: "var(--hf-text)" }}>{r.description}</div>
-                      <div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{r.source}{r.complianceRequirementId ? " · from your tracked requirements" : ""}</div>
+                      <div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{r.source}{r.complianceRequirementId ? " · from your tracked requirements" : ""} · {r.mandatory ? "Mandatory" : "Optional"}{r.disqualifying ? " · Disqualifying if unmet" : ""}</div>
+                      {flagEdit?.id === r.id && (
+                        <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5 }}>
+                          <label><input type="checkbox" checked={flagEdit.mandatory} onChange={e => setFlagEdit({ ...flagEdit, mandatory: e.target.checked })} /> Mandatory: must be settled before the package passes and before submission</label>
+                          <label><input type="checkbox" checked={flagEdit.disqualifying} onChange={e => setFlagEdit({ ...flagEdit, disqualifying: e.target.checked })} /> Disqualifying: the bid is ineligible if this is unmet</label>
+                          {isRequirementDowngrade(r, flagEdit) && (
+                            <textarea aria-label="Reason for making this requirement less strict" rows={2} value={flagEdit.reason} onChange={e => setFlagEdit({ ...flagEdit, reason: e.target.value })}
+                              placeholder={`Why is this being made less strict? Kept in the audit trail. (at least ${OVERRIDE_MIN} characters)`} style={{ ...inp, fontFamily: "inherit" }} />
+                          )}
+                          <div style={{ display: "flex", gap: 6 }}>
+                            <button disabled={updateRequirementFlags.isPending || (flagEdit.mandatory === r.mandatory && flagEdit.disqualifying === r.disqualifying) || (isRequirementDowngrade(r, flagEdit) && !hasOverrideReason(flagEdit.reason))}
+                              onClick={() => updateRequirementFlags.mutate({ reqId: r.id, mandatory: flagEdit.mandatory, disqualifying: flagEdit.disqualifying, reason: flagEdit.reason })}
+                              style={{ padding: "6px 12px", borderRadius: 6, border: "none", background: "var(--hf-sky-solid-strong)", color: "var(--hf-text-on-solid)", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>Save</button>
+                            <button onClick={() => setFlagEdit(null)} style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text)", fontSize: 12, cursor: "pointer" }}>Cancel</button>
+                          </div>
+                        </div>
+                      )}
                     </>)}
                   </div>
                   {canManage ? (
@@ -382,6 +421,8 @@ export default function TenderDetailPage() {
                   )}
                   {canManage && canEditMatrix(tender.status) && !editing && (
                     <div style={{ display: "flex", gap: 4 }}>
+                      <button onClick={() => setFlagEdit({ id: r.id, mandatory: r.mandatory, disqualifying: r.disqualifying, reason: "" })} title="Mandatory and disqualifying settings" aria-label={`Settings of ${r.description}`}
+                        style={{ background: "var(--hf-surface-sunken)", border: "none", borderRadius: 6, padding: "6px 8px", cursor: "pointer", color: "var(--hf-text-muted)", fontSize: 11, fontWeight: 700 }}>Rules</button>
                       {!r.complianceRequirementId && (
                         <button onClick={() => setEditingReq({ id: r.id, text: r.description })} title="Reword" aria-label={`Reword ${r.description}`}
                           style={{ background: "var(--hf-surface-sunken)", border: "none", borderRadius: 6, padding: "6px 8px", cursor: "pointer", color: "var(--hf-text-muted)" }}><Pencil size={13} /></button>
@@ -422,6 +463,10 @@ export default function TenderDetailPage() {
                 style={{ display: "flex", alignItems: "center", gap: 5, padding: "9px 14px", background: !newRequirement.trim() ? "var(--hf-border-strong)" : "var(--hf-sky-solid-strong)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: !newRequirement.trim() ? "not-allowed" : "pointer" }}>
                 <Plus size={13} /> Add
               </button>
+            </div>
+            <div style={{ display: "flex", gap: 16, marginTop: 6, fontSize: 12.5, color: "var(--hf-text-secondary)" }}>
+              <label><input type="checkbox" checked={newMandatory} onChange={e => setNewMandatory(e.target.checked)} /> Mandatory</label>
+              <label><input type="checkbox" checked={newDisqualifying} onChange={e => setNewDisqualifying(e.target.checked)} /> Disqualifying if unmet</label>
             </div>
             {pickedRequirementId && <div style={{ fontSize: 11, color: "var(--hf-text-faint)", marginTop: 4 }}>Linked to the tracked requirement — clearing the text above will unlink it.</div>}
           </div>

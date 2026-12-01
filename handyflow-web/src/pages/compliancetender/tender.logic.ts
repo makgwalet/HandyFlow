@@ -77,25 +77,49 @@ export function personnelBody(d: PersonnelDraft) {
 export const OVERRIDE_MIN = 10
 export const hasOverrideReason = (r: string) => r.trim().length >= OVERRIDE_MIN
 
+export interface RequirementLike { description?: string; status: string; mandatory?: boolean; disqualifying?: boolean }
+const isOpen = (r: RequirementLike) => r.status === "MISSING" || r.status === "PENDING_REVIEW"
+
 /**
- * What stands in the way of marking the tender Submitted (mirrors SubmissionGateRules on the server, which makes the final decision).
- * Every requirement line counts for now: there is no "mandatory" flag yet. The newest package is the one that counts.
+ * What cannot be overridden (mirrors SubmissionGateRules on the server, which makes the final decision): a disqualifying requirement that is not met, and a
+ * mandatory one that is Missing or not yet reviewed. A line with no flags counts as mandatory.
  */
+export function submitBlockers(requirements: RequirementLike[] = []): string[] {
+  const out: string[] = []
+  const dq = requirements.filter(r => r.disqualifying && isOpen(r))
+  if (dq.length > 0) {
+    const names = dq.slice(0, 3).map(r => (r.description ?? "unnamed").trim()).join("; ") + (dq.length > 3 ? `; and ${dq.length - 3} more` : "")
+    out.push(`${dq.length === 1 ? "1 disqualifying requirement is not met" : `${dq.length} disqualifying requirements are not met`} (${names}), so the bid would be ineligible.`)
+  }
+  const mandatory = requirements.filter(r => r.mandatory !== false && !r.disqualifying && isOpen(r))
+  const missing = mandatory.filter(r => r.status === "MISSING").length
+  const pending = mandatory.length - missing
+  if (missing > 0) out.push(missing === 1 ? "1 mandatory requirement is marked Missing." : `${missing} mandatory requirements are marked Missing.`)
+  if (pending > 0) out.push(pending === 1 ? "1 mandatory requirement has not been reviewed yet." : `${pending} mandatory requirements have not been reviewed yet.`)
+  return out
+}
+
+/** Optional requirements still open: worth knowing, never a reason to stop. */
+export function submitNotes(requirements: RequirementLike[] = []): string[] {
+  const n = requirements.filter(r => r.mandatory === false && !r.disqualifying && isOpen(r)).length
+  return n === 0 ? [] : [n === 1 ? "1 optional requirement is still open." : `${n} optional requirements are still open.`]
+}
+
+/** What can be gone ahead with a written reason: the newest package is missing, a draft or out of date. */
 export function submitWarnings(
   packages: { versionNo: number; submissionReady: boolean; stale?: boolean; staleReasons?: string[] }[],
-  requirements: { status: string }[] = [],
 ): string[] {
   const out: string[] = []
-  const missing = requirements.filter(r => r.status === "MISSING").length
-  const pending = requirements.filter(r => r.status === "PENDING_REVIEW").length
-  if (missing > 0) out.push(missing === 1 ? "1 requirement is marked Missing." : `${missing} requirements are marked Missing.`)
-  if (pending > 0) out.push(pending === 1 ? "1 requirement has not been reviewed yet." : `${pending} requirements have not been reviewed yet.`)
   if (packages.length === 0) { out.push("No submission package has been built for this tender."); return out }
   const latest = packages.reduce((a, b) => (b.versionNo > a.versionNo ? b : a))
   if (!latest.submissionReady) out.push(`The newest package (version ${latest.versionNo}) is a draft and is not marked ready to submit.`)
   if (latest.stale) out.push(`The newest package (version ${latest.versionNo}) is out of date. ${(latest.staleReasons ?? []).join(". ")}.`)
   return out
 }
+
+/** Reason needed to make a mandatory or disqualifying line less strict (mirrors RequirementFlagRules). */
+export const isRequirementDowngrade = (was: { mandatory: boolean; disqualifying: boolean }, now: { mandatory: boolean; disqualifying: boolean }) =>
+  (was.mandatory && !now.mandatory) || (was.disqualifying && !now.disqualifying)
 
 /** True when the server refused a submission because requirements are still open and a reason is needed to go ahead (HTTP 409 with this opening). */
 export const isSubmissionBlocked = (message: string | undefined | null): boolean => !!message && message.startsWith("This tender is not ready to submit")

@@ -63,7 +63,10 @@ public record TenderSnapshotData(
     public record CompanyReference(String companyName, List<String> contactLines) {}
 
     /** description/source/status copied as they were at capture time — NOT a live reference. */
-    public record RequirementSnapshot(String description, String source, String status) {}
+    public record RequirementSnapshot(String description, String source, String status, boolean mandatory, boolean disqualifying) {
+        /** Snapshots stored before the flags existed were all mandatory, and none disqualifying. */
+        public RequirementSnapshot(String description, String source, String status) { this(description, source, status, true, false); }
+    }
 
     /**
      * employeeFullName/employeeNumber are baked in here, unlike

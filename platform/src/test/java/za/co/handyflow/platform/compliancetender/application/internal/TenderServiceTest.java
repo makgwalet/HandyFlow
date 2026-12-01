@@ -135,7 +135,7 @@ class TenderServiceTest {
     void transition_toSubmitted_withIssuesAndNoReason_isBlocked() {
         UUID tenderId = UUID.randomUUID();
         Tender tender = readyTender(tenderId);
-        when(submissionGate.issues(TENANT, tender)).thenReturn(List.of("1 requirement is marked Missing."));
+        when(submissionGate.assess(TENANT, tender)).thenReturn(SubmissionGateRules.Assessment.overridable("1 requirement is marked Missing."));
 
         assertThatThrownBy(() -> service().transition(TENANT, tenderId, new TransitionTenderRequest("SUBMITTED"), USER))
                 .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class)
@@ -146,11 +146,99 @@ class TenderServiceTest {
     }
 
     @Test
+    @DisplayName("a mandatory requirement that is not met blocks submission, and a written reason does not unlock it")
+    void transition_toSubmitted_mandatoryBlocker_cannotBeOverridden() {
+        UUID tenderId = UUID.randomUUID();
+        Tender tender = readyTender(tenderId);
+        when(submissionGate.assess(TENANT, tender)).thenReturn(SubmissionGateRules.Assessment.blocked("1 mandatory requirement is marked Missing."));
+
+        assertThatThrownBy(() -> service().transition(TENANT, tenderId, new TransitionTenderRequest("SUBMITTED", "The authority said it is fine by phone"), USER))
+                .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class)
+                .hasMessageContaining("cannot be submitted").hasMessageContaining("cannot be overridden");
+
+        assertThat(tender.getStatus()).isEqualTo("READY_TO_SUBMIT");
+        verifyNoInteractions(snapshotService);
+        verifyNoInteractions(trail);
+    }
+
+    @Test
+    @DisplayName("a requirement is mandatory and not disqualifying unless said otherwise")
+    void addRequirement_defaultsToMandatory() {
+        UUID tenderId = existingTender();
+        var response = service().addRequirement(TENANT, tenderId, new CreateTenderRequirementRequest(null, "Valid CSD registration", "MANUAL"), USER);
+        assertThat(response.mandatory()).isTrue();
+        assertThat(response.disqualifying()).isFalse();
+    }
+
+    @Test
+    @DisplayName("a requirement can be added as optional, or as disqualifying")
+    void addRequirement_withFlags() {
+        UUID tenderId = existingTender();
+        var optional = service().addRequirement(TENANT, tenderId, new CreateTenderRequirementRequest(null, "Nice-to-have reference letter", "MANUAL", false, false), USER);
+        var dq = service().addRequirement(TENANT, tenderId, new CreateTenderRequirementRequest(null, "Valid tax clearance", "MANUAL", true, true), USER);
+        assertThat(optional.mandatory()).isFalse();
+        assertThat(dq.mandatory()).isTrue();
+        assertThat(dq.disqualifying()).isTrue();
+    }
+
+    @Test
+    @DisplayName("making a mandatory requirement optional needs a reason, which is audited with the before and after")
+    void updateRequirementFlags_downgradeNeedsReasonAndIsAudited() {
+        UUID tenderId = UUID.randomUUID();
+        Tender tender = Tender.create(TENANT, "TND-00001", "Test Tender", null, null, null, null, null, null, null, null, USER);
+        TenderRequirement r = TenderRequirement.create(TENANT, tenderId, null, "Reference letter", "MANUAL", USER);
+        when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(tender));
+        when(requirementRepository.findByIdForTenant(TENANT, r.getId())).thenReturn(Optional.of(r));
+
+        assertThatThrownBy(() -> service().updateRequirementFlags(TENANT, r.getId(), new UpdateTenderRequirementFlagsRequest(false, false, "meh"), USER))
+                .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class);
+        assertThat(r.isMandatory()).isTrue();
+        verifyNoInteractions(trail);
+
+        var response = service().updateRequirementFlags(TENANT, r.getId(), new UpdateTenderRequirementFlagsRequest(false, false, "Authority confirmed it is optional"), USER);
+
+        assertThat(response.mandatory()).isFalse();
+        verify(trail).record(TENANT, "TENDER_REQUIREMENT_FLAGS_CHANGED", "TENDER", r.getTenderId(),
+                java.util.Map.of("requirementId", r.getId().toString(), "mandatory", true, "disqualifying", false),
+                java.util.Map.of("requirementId", r.getId().toString(), "mandatory", false, "disqualifying", false, "reason", "Authority confirmed it is optional"));
+    }
+
+    @Test
+    @DisplayName("tightening a requirement needs no reason")
+    void updateRequirementFlags_tighteningNeedsNoReason() {
+        UUID tenderId = UUID.randomUUID();
+        Tender tender = Tender.create(TENANT, "TND-00001", "Test Tender", null, null, null, null, null, null, null, null, USER);
+        TenderRequirement r = TenderRequirement.create(TENANT, tenderId, null, "Reference letter", "MANUAL", USER);
+        when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(tender));
+        when(requirementRepository.findByIdForTenant(TENANT, r.getId())).thenReturn(Optional.of(r));
+
+        var response = service().updateRequirementFlags(TENANT, r.getId(), new UpdateTenderRequirementFlagsRequest(true, true, null), USER);
+        assertThat(response.disqualifying()).isTrue();
+    }
+
+    @Test
+    @DisplayName("flags cannot be changed once the tender has been submitted")
+    void updateRequirementFlags_afterSubmission_refused() {
+        UUID tenderId = UUID.randomUUID();
+        Tender tender = Tender.create(TENANT, "TND-00001", "Test Tender", null, null, null, null, null, null, null, null, USER);
+        tender.transitionTo("IN_PREPARATION", USER);
+        tender.transitionTo("INTERNAL_REVIEW", USER);
+        tender.transitionTo("READY_TO_SUBMIT", USER);
+        tender.transitionTo("SUBMITTED", USER);
+        TenderRequirement r = TenderRequirement.create(TENANT, tenderId, null, "Reference letter", "MANUAL", USER);
+        when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(tender));
+        when(requirementRepository.findByIdForTenant(TENANT, r.getId())).thenReturn(Optional.of(r));
+
+        assertThatThrownBy(() -> service().updateRequirementFlags(TENANT, r.getId(), new UpdateTenderRequirementFlagsRequest(false, false, "Authority confirmed it is optional"), USER))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     @DisplayName("a too-short reason does not unlock the submission")
     void transition_toSubmitted_withShortReason_isBlocked() {
         UUID tenderId = UUID.randomUUID();
         Tender tender = readyTender(tenderId);
-        when(submissionGate.issues(TENANT, tender)).thenReturn(List.of("No submission package has been built for this tender."));
+        when(submissionGate.assess(TENANT, tender)).thenReturn(SubmissionGateRules.Assessment.overridable("No submission package has been built for this tender."));
 
         assertThatThrownBy(() -> service().transition(TENANT, tenderId, new TransitionTenderRequest("SUBMITTED", "ok"), USER))
                 .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class);
@@ -162,7 +250,7 @@ class TenderServiceTest {
     void transition_toSubmitted_withReason_goesAheadAndKeepsReason() {
         UUID tenderId = UUID.randomUUID();
         Tender tender = readyTender(tenderId);
-        when(submissionGate.issues(TENANT, tender)).thenReturn(List.of("1 requirement is marked Missing."));
+        when(submissionGate.assess(TENANT, tender)).thenReturn(SubmissionGateRules.Assessment.overridable("1 requirement is marked Missing."));
 
         service().transition(TENANT, tenderId, new TransitionTenderRequest("SUBMITTED", "  Authority accepted the late letter by email  "), USER);
 
@@ -175,7 +263,7 @@ class TenderServiceTest {
     void transition_isAudited() {
         UUID tenderId = UUID.randomUUID();
         Tender tender = readyTender(tenderId);
-        when(submissionGate.issues(TENANT, tender)).thenReturn(List.of("1 requirement is marked Missing."));
+        when(submissionGate.assess(TENANT, tender)).thenReturn(SubmissionGateRules.Assessment.overridable("1 requirement is marked Missing."));
 
         service().transition(TENANT, tenderId, new TransitionTenderRequest("SUBMITTED", "Authority accepted the late letter"), USER);
 

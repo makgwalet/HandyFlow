@@ -155,6 +155,17 @@ public class TenderController {
                         TenantContext.getCurrentUserId())));
     }
 
+    @PutMapping("/requirements/{requirementId}/flags")
+    @PreAuthorize("hasAnyAuthority('COMPLIANCE_MANAGE','COMPLIANCE_ADMIN')")
+    @Operation(summary = "Make a requirement mandatory or optional, and say whether failing it disqualifies the bid",
+            description = "Making a mandatory or disqualifying line less strict needs a written reason; every change is written to the audit trail.")
+    public ResponseEntity<ApiResponse<TenderRequirementResponse>> updateRequirementFlags(
+            @PathVariable UUID requirementId, @Valid @RequestBody UpdateTenderRequirementFlagsRequest request) {
+        featureGuard.requireModule("compliancetender");
+        return ResponseEntity.ok(ApiResponse.success("Requirement updated",
+                tenderService.updateRequirementFlags(TenantContext.getTenantIdAsObject(), requirementId, request, TenantContext.getCurrentUserId())));
+    }
+
     // ── Personnel — referenced from HR, not copied ──────────────────────────
 
     @GetMapping("/{id}/personnel")

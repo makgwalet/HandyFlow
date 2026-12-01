@@ -3,12 +3,13 @@ package za.co.handyflow.platform.compliancetender.application.internal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.compliancetender.application.internal.SubmissionGateRules.Assessment;
 import za.co.handyflow.platform.compliancetender.application.internal.SubmissionGateRules.PackageFacts;
+import za.co.handyflow.platform.compliancetender.application.internal.SubmissionGateRules.RequirementFacts;
 import za.co.handyflow.platform.compliancetender.application.internal.submission.PackageInputs;
 import za.co.handyflow.platform.compliancetender.application.internal.submission.PackageInputsProvider;
 import za.co.handyflow.platform.compliancetender.domain.model.Tender;
 import za.co.handyflow.platform.compliancetender.domain.model.TenderPackage;
-import za.co.handyflow.platform.compliancetender.domain.model.TenderRequirement;
 import za.co.handyflow.platform.compliancetender.domain.repository.TenderPackageRepository;
 import za.co.handyflow.platform.compliancetender.domain.repository.TenderRequirementRepository;
 import za.co.handyflow.platform.shared.TenantId;
@@ -24,12 +25,13 @@ public class TenderSubmissionGate {
     private final TenderPackageRepository packageRepository;
     private final PackageInputsProvider packageInputs;
 
-    /** What stands in the way of submitting this tender, in words; empty when nothing does. */
+    /** What stands in the way of submitting this tender, split into what cannot be overridden, what can, and what is only worth knowing. */
     @Transactional(readOnly = true)
-    public List<String> issues(TenantId tenantId, Tender tender) {
-        List<String> statuses = requirementRepository.findByTender(tenantId, tender.getId()).stream().map(TenderRequirement::getStatus).toList();
+    public Assessment assess(TenantId tenantId, Tender tender) {
+        List<RequirementFacts> requirements = requirementRepository.findByTender(tenantId, tender.getId()).stream()
+                .map(r -> new RequirementFacts(r.getDescription(), r.getStatus(), r.isMandatory(), r.isDisqualifying())).toList();
         PackageFacts latest = packageRepository.findByTender(tenantId, tender.getId()).stream().findFirst().map(pkg -> toFacts(tenantId, tender, pkg)).orElse(null);
-        return SubmissionGateRules.issues(statuses, latest);
+        return SubmissionGateRules.assess(requirements, latest);
     }
 
     private PackageFacts toFacts(TenantId tenantId, Tender tender, TenderPackage pkg) {

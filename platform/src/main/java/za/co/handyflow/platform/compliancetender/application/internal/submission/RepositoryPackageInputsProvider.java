@@ -12,6 +12,7 @@ import za.co.handyflow.platform.shared.TenantId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
@@ -23,6 +24,11 @@ class RepositoryPackageInputsProvider implements PackageInputsProvider {
     private final TenderPersonnelRepository personnel;
 
     @Override
+    public int openMandatoryRequirements(TenantId tenantId, UUID tenderId) {
+        return (int) requirements.findByTender(tenantId, tenderId).stream().filter(r -> (r.isMandatory() || r.isDisqualifying()) && r.isOpen()).count();
+    }
+
+    @Override
     public PackageInputs current(TenantId tenantId, Tender t) {
         String details = PackageInputs.hashOf(List.of(
                 Objects.toString(t.getName()), Objects.toString(t.getTenderAuthority()), Objects.toString(t.getAuthorityReferenceNumber()),
@@ -30,7 +36,7 @@ class RepositoryPackageInputsProvider implements PackageInputsProvider {
                 Objects.toString(t.getEstimatedValue()), Objects.toString(t.getIndustry()), Objects.toString(t.getRequiredClassOfWork()),
                 "requiresPricing=" + t.isRequiresPricing()));
         List<String> reqs = requirements.findByTender(tenantId, t.getId()).stream()
-                .map(r -> r.getId() + "|" + r.getDescription() + "|" + r.getStatus()).toList();
+                .map(r -> r.getId() + "|" + r.getDescription() + "|" + r.getStatus() + (r.isMandatory() ? "" : "|optional") + (r.isDisqualifying() ? "|disqualifying" : "")).toList();
         List<String> price = new ArrayList<>();
         pricing.findByTender(tenantId, t.getId()).ifPresent(p -> price.add("header|" + p.getUpdatedAt() + "|" + p.getCreatedAt()));
         pricingLines.findByTender(tenantId, t.getId()).forEach(l -> price.add(l.getId() + "|" + l.getUpdatedAt() + "|" + l.getCreatedAt()));

@@ -143,7 +143,7 @@ public class TenderSnapshotService {
     }
 
     private TenderSnapshotData.RequirementSnapshot toRequirementSnapshot(TenderRequirement r) {
-        return new TenderSnapshotData.RequirementSnapshot(r.getDescription(), r.getSource(), r.getStatus());
+        return new TenderSnapshotData.RequirementSnapshot(r.getDescription(), r.getSource(), r.getStatus(), r.isMandatory(), r.isDisqualifying());
     }
 
     // Baking in the employee's current name/number here, at capture time,

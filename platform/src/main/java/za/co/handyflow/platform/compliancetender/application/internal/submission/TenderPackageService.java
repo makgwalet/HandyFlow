@@ -276,7 +276,17 @@ public class TenderPackageService {
         SubmissionProfile override = overrideOf(request.limits());
         SubmissionProfileResolver.Effective effective = SubmissionProfileResolver.resolve(null, saved, override, systemMaxFileBytes, systemMaxTotalBytes);
         PackagePlan plan = PackagePlanner.plan(planned, effective.profile(), tender.isRequiresPricing() || request.pricingRequired());
+        plan = withRequirementCheck(plan, inputs.openMandatoryRequirements(tenantId, tenderId));
         return new Prepared(tender, planned, generated, plan, effective);
+    }
+
+    /** A package can be built while mandatory requirements are open, but it is a draft until they are settled. */
+    static PackagePlan withRequirementCheck(PackagePlan plan, int openMandatory) {
+        if (openMandatory <= 0) return plan;
+        List<PackageIssue> issues = new ArrayList<>(plan.issues());
+        issues.add(new PackageIssue(PackageIssue.Severity.WARNING, "MANDATORY_REQUIREMENTS_OPEN",
+                (openMandatory == 1 ? "1 mandatory requirement is" : openMandatory + " mandatory requirements are") + " still Missing or not reviewed, so this package cannot be marked ready to submit.", null));
+        return new PackagePlan(plan.sections(), plan.files(), issues, plan.canBuild(), false);
     }
 
     private static SubmissionProfile overrideOf(SubmissionProfileRequest r) {

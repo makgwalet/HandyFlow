@@ -144,3 +144,20 @@ The practice side now has the same safeguards as the company side, where they ap
 - **Audit trail:** client tender create, status and outcome changes, requirement add and status change, personnel add and remove, and pricing settings and lines are written through `ClientTenderAuditLog`, filed against the client tender. Document actions already have their own event log.
 - **Not applicable:** the package lock (no packages) and the pricing lock (the client pricing service already refused edits after submission).
 - A small `AuditDetails` helper moved to `shared`, and `TenderAuditLog.details` now delegates to it.
+
+
+### Decisions received 2026-12-01 (recorded)
+1. Client-side tender entities stay parallel to the company side; shared capabilities (business profile, readiness, evidence) are reused, no shared BusinessSubject now.
+2. Tender requirements get `mandatory` (default true) and a separate `disqualifying` flag.
+3. Pricing approval (Commercial Manager) is separate from final package approval (Authorised Final Approver); the preparer cannot approve their own pricing; client approval is required before submission.
+4. Package merging moves from iText (AGPL) to Apache PDFBox.
+5. First-slice sections stay numbered 1, 2, 4, 6, 7 (Company Profile, Supplier Registrations, Technical Proposal, Personnel, Equipment and Resources); 3 and 5 are deferred; pricing is a separately approved component, not a section.
+
+### Patch 0236 note (mandatory and disqualifying requirements, decision 2)
+- **Migration V1025** adds `mandatory` (default true, so every existing line stays mandatory) and `disqualifying` (default false) to `tender_requirements`. Check the number against any newer migration on your side.
+- **Submission gate, changed from 0224:** a mandatory line that is Missing or unreviewed, or a disqualifying line that is unmet, now **blocks** submission and cannot be overridden with a reason. Package problems (none built, draft, out of date) stay overridable with a written reason. Open optional lines only produce a note.
+- **Package validation:** a package built while mandatory or disqualifying lines are open is a draft and is never marked submission-ready; the plan shows a warning saying why.
+- **Not downgraded silently:** `PUT /api/v1/compliance/tenders/requirements/{id}/flags` needs a reason of 10+ characters to make a mandatory or disqualifying line less strict; every change is written to the audit trail (`TENDER_REQUIREMENT_FLAGS_CHANGED`, with before, after and reason). Changes are refused once the tender is submitted.
+- **Snapshots and staleness:** the submission snapshot records both flags. The package fingerprint includes them only when they differ from the defaults, so existing packages do not suddenly look out of date.
+- **Screen:** badges on each requirement, a "Rules" editor, checkboxes when adding a line, and a red "cannot be submitted yet" box listing what blocks.
+- **Not done:** the same flags on the client-side requirements (`complianceservices`), the final-approval step that also depends on them (comes with the approvals work), and who may relax a flag beyond the existing manage permission.

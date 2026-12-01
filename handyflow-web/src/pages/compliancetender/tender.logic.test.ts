@@ -1,18 +1,40 @@
 import { describe, expect, it } from "vitest"
-import { hasOverrideReason, isSubmissionBlocked, submitWarnings } from "./tender.logic"
+import { hasOverrideReason, isRequirementDowngrade, isSubmissionBlocked, submitBlockers, submitNotes, submitWarnings } from "./tender.logic"
 
-const ready = { versionNo: 3, submissionReady: true }
+describe("submitBlockers", () => {
+  it("is empty when everything mandatory is settled", () => {
+    expect(submitBlockers([{ status: "MET" }, { status: "NOT_APPLICABLE", mandatory: true }])).toEqual([])
+  })
+  it("counts mandatory lines that are missing or unreviewed, treating an unflagged line as mandatory", () => {
+    expect(submitBlockers([{ status: "MISSING" }, { status: "PENDING_REVIEW", mandatory: true }, { status: "PENDING_REVIEW" }]))
+      .toEqual(["1 mandatory requirement is marked Missing.", "2 mandatory requirements have not been reviewed yet."])
+  })
+  it("ignores optional lines", () => {
+    expect(submitBlockers([{ status: "MISSING", mandatory: false }])).toEqual([])
+  })
+  it("names a disqualifying requirement that is not met, and does not also count it as mandatory", () => {
+    expect(submitBlockers([{ description: "Valid tax clearance", status: "MISSING", mandatory: true, disqualifying: true }]))
+      .toEqual(["1 disqualifying requirement is not met (Valid tax clearance), so the bid would be ineligible."])
+  })
+  it("a disqualifying line blocks even when marked optional", () => {
+    expect(submitBlockers([{ description: "CIDB grade", status: "PENDING_REVIEW", mandatory: false, disqualifying: true }])).toHaveLength(1)
+  })
+})
+
+describe("submitNotes", () => {
+  it("only mentions optional lines that are still open", () => {
+    expect(submitNotes([{ status: "MISSING", mandatory: false }, { status: "PENDING_REVIEW", mandatory: false }, { status: "MISSING" }])).toEqual(["2 optional requirements are still open."])
+    expect(submitNotes([{ status: "MET", mandatory: false }])).toEqual([])
+  })
+})
 
 describe("submitWarnings", () => {
-  it("is empty when requirements are settled and the newest package is ready and current", () => {
-    expect(submitWarnings([ready], [{ status: "MET" }, { status: "NOT_APPLICABLE" }])).toEqual([])
-  })
-  it("counts missing and unreviewed requirements, singular and plural", () => {
-    expect(submitWarnings([ready], [{ status: "MISSING" }, { status: "PENDING_REVIEW" }, { status: "PENDING_REVIEW" }]))
-      .toEqual(["1 requirement is marked Missing.", "2 requirements have not been reviewed yet."])
+  const ready = { versionNo: 3, submissionReady: true }
+  it("is empty when the newest package is ready and current", () => {
+    expect(submitWarnings([ready])).toEqual([])
   })
   it("says so when there is no package", () => {
-    expect(submitWarnings([], [])).toEqual(["No submission package has been built for this tender."])
+    expect(submitWarnings([])).toEqual(["No submission package has been built for this tender."])
   })
   it("judges only the newest package: draft and out of date", () => {
     const w = submitWarnings([{ versionNo: 1, submissionReady: true }, { versionNo: 2, submissionReady: false, stale: true, staleReasons: ["The pricing changed"] }])
@@ -20,6 +42,14 @@ describe("submitWarnings", () => {
       "The newest package (version 2) is a draft and is not marked ready to submit.",
       "The newest package (version 2) is out of date. The pricing changed.",
     ])
+  })
+})
+
+describe("isRequirementDowngrade", () => {
+  it("is true only when a line becomes less strict", () => {
+    expect(isRequirementDowngrade({ mandatory: true, disqualifying: false }, { mandatory: false, disqualifying: false })).toBe(true)
+    expect(isRequirementDowngrade({ mandatory: true, disqualifying: true }, { mandatory: true, disqualifying: false })).toBe(true)
+    expect(isRequirementDowngrade({ mandatory: false, disqualifying: false }, { mandatory: true, disqualifying: true })).toBe(false)
   })
 })
 

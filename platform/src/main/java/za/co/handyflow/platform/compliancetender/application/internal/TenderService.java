@@ -83,7 +83,13 @@ public class TenderService {
         if (submitting && "READY_TO_SUBMIT".equals(tender.getStatus())) {
             // the server decides, not the screen: open requirements and a missing, draft or out-of-date package stop the submission unless the person
             // says why they are going ahead. The reason is kept in the snapshot. Checked only from READY_TO_SUBMIT so an invalid jump still reports its own error.
-            List<String> issues = submissionGate.issues(tenantId, tender);
+            SubmissionGateRules.Assessment assessment = submissionGate.assess(tenantId, tender);
+            if (!assessment.blockers().isEmpty()) {
+                // a mandatory or disqualifying requirement that is not met cannot be talked past
+                throw new HandyFlowException("This tender cannot be submitted: " + String.join(" ", assessment.blockers())
+                        + " These must be settled first; they cannot be overridden.", HttpStatus.CONFLICT, "SUBMISSION_BLOCKED");
+            }
+            List<String> issues = assessment.overridable();
             if (!issues.isEmpty()) {
                 if (!SubmissionGateRules.hasReason(req.overrideReason())) {
                     throw new HandyFlowException("This tender is not ready to submit: " + String.join(" ", issues)
@@ -148,8 +154,26 @@ public class TenderService {
         }
         TenderRequirement requirement = TenderRequirement.create(tenantId, tenderId, req.complianceRequirementId(),
                 req.description(), req.source(), createdBy);
+        if (req.mandatory() != null || req.disqualifying() != null) {
+            requirement.setFlags(req.mandatory() == null || req.mandatory(), req.disqualifying() != null && req.disqualifying(), createdBy);
+        }
         requirementRepository.save(requirement);
-        audit.tender(tenantId, "TENDER_REQUIREMENT_ADDED", tenderId, null, TenderAuditLog.details("requirementId", requirement.getId(), "description", requirement.getDescription()));
+        audit.tender(tenantId, "TENDER_REQUIREMENT_ADDED", tenderId, null, TenderAuditLog.details("requirementId", requirement.getId(), "description", requirement.getDescription(), "mandatory", requirement.isMandatory(), "disqualifying", requirement.isDisqualifying()));
+        return toResponse(requirement);
+    }
+
+    /** Make a line mandatory or optional, and say whether failing it disqualifies the bid. Relaxing a line needs a reason, and every change is audited. */
+    @Transactional
+    public TenderRequirementResponse updateRequirementFlags(TenantId tenantId, UUID requirementId, UpdateTenderRequirementFlagsRequest req, UUID updatedBy) {
+        TenderRequirement requirement = requirementFor(tenantId, requirementId);
+        String problem = RequirementFlagRules.problem(requirement.isMandatory(), requirement.isDisqualifying(), req.mandatory(), req.disqualifying(), req.reason());
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "REQUIREMENT_FLAGS");
+        Map<String, Object> before = TenderAuditLog.details("requirementId", requirement.getId(), "mandatory", requirement.isMandatory(), "disqualifying", requirement.isDisqualifying());
+        requirement.setFlags(req.mandatory(), req.disqualifying(), updatedBy);
+        requirementRepository.save(requirement);
+        audit.tender(tenantId, "TENDER_REQUIREMENT_FLAGS_CHANGED", requirement.getTenderId(), before,
+                TenderAuditLog.details("requirementId", requirement.getId(), "mandatory", requirement.isMandatory(), "disqualifying", requirement.isDisqualifying(),
+                        "reason", req.reason() == null || req.reason().isBlank() ? null : req.reason().trim()));
         return toResponse(requirement);
     }
 
@@ -223,6 +247,6 @@ public class TenderService {
 
     private TenderRequirementResponse toResponse(TenderRequirement r) {
         return new TenderRequirementResponse(r.getId(), r.getTenderId(), r.getComplianceRequirementId(),
-                r.getDescription(), r.getSource(), r.getStatus());
+                r.getDescription(), r.getSource(), r.getStatus(), r.isMandatory(), r.isDisqualifying());
     }
 }
