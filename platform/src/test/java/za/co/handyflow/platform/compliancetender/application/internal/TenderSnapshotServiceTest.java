@@ -52,12 +52,14 @@ class TenderSnapshotServiceTest {
     @Mock private TenderReadinessService readinessService;
     @Mock private za.co.handyflow.platform.compliancetender.domain.repository.TenderPackageRepository packageRepository;
     @Mock private za.co.handyflow.platform.compliancetender.application.internal.submission.PackageInputsProvider packageInputs;
+    @Mock private za.co.handyflow.platform.compliancetender.domain.repository.TenderPackageFileRepository packageFileRepository;
+    @Mock private za.co.handyflow.platform.compliancetender.application.internal.submission.LetterheadProvider letterheads;
 
     private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
 
     private TenderSnapshotService service() {
         return new TenderSnapshotService(tenderRepository, requirementRepository, personnelRepository,
-                snapshotRepository, hrFacade, pricingService, packageRepository, packageInputs, readinessService, objectMapper);
+                snapshotRepository, hrFacade, pricingService, packageRepository, packageFileRepository, letterheads, packageInputs, readinessService, objectMapper);
     }
 
     private static final TenantId TENANT = TenantId.generate();
@@ -311,5 +313,40 @@ class TenderSnapshotServiceTest {
         assertThat(service().captureSnapshot(TENANT, tenderId, USER, "  Authority accepted the late letter  ").data().submissionOverrideReason())
                 .isEqualTo("Authority accepted the late letter");
         assertThat(service().captureSnapshot(TENANT, tenderId, USER).data().submissionOverrideReason()).isNull();
+    }
+
+    @Test
+    @DisplayName("the snapshot freezes the company letterhead details and lists every package file with its hash and evidence document")
+    void captureSnapshot_freezesCompanyAndPackageFiles() {
+        UUID tenderId = UUID.randomUUID();
+        Tender tender = Tender.create(TENANT, "TND-00001", "Test Tender", null, null, null, null, null, null, null, null, USER);
+        var built = new za.co.handyflow.platform.compliancetender.application.internal.submission.PackageInputs("d0", "r", "p", "k");
+        var pkg = za.co.handyflow.platform.compliancetender.domain.model.TenderPackage.create(UUID.randomUUID(), TENANT, tenderId, 1, true, false,
+                null, "{}", "[]", "a".repeat(64), "TND-00001-v1.pdf", "b".repeat(64), "application/pdf", 8, 1, "key", USER, "Sam");
+        pkg.recordInputs(built.encode());
+        UUID evidenceId = UUID.randomUUID();
+        var file = za.co.handyflow.platform.compliancetender.domain.model.TenderPackageFile.create(TENANT, pkg.getId(), 2, "SUPPORTING_DOCUMENTS", "02-CSD-report.pdf",
+                za.co.handyflow.platform.compliancetender.domain.model.TenderPackageFile.Source.ATTACHED, 1234L, "e".repeat(64), 3, evidenceId);
+
+        when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(tender));
+        when(requirementRepository.findByTender(TENANT, tenderId)).thenReturn(List.of());
+        when(personnelRepository.findByTender(TENANT, tenderId)).thenReturn(List.of());
+        when(snapshotRepository.countByTender(TENANT, tenderId)).thenReturn(0L);
+        when(packageRepository.findByTender(TENANT, tenderId)).thenReturn(List.of(pkg));
+        when(packageInputs.current(TENANT, tender)).thenReturn(built);
+        when(packageFileRepository.findByPackage(TENANT, pkg.getId())).thenReturn(List.of(file));
+        when(letterheads.forTender(TENANT, tender)).thenReturn(new za.co.handyflow.platform.compliancetender.application.internal.submission.Letterhead(
+                "Blue Ndlovu (Pty) Ltd", List.of("12 Main Road", "VAT 4123456789"), null, "TND-00001", "Test Tender", null, null, null));
+
+        var data = service().captureSnapshot(TENANT, tenderId, USER).data();
+
+        assertThat(data.company().companyName()).isEqualTo("Blue Ndlovu (Pty) Ltd");
+        assertThat(data.company().contactLines()).containsExactly("12 Main Road", "VAT 4123456789");
+        assertThat(data.submittedPackage().files()).hasSize(1);
+        var f = data.submittedPackage().files().get(0);
+        assertThat(f.sectionKey()).isEqualTo("SUPPORTING_DOCUMENTS");
+        assertThat(f.source()).isEqualTo("ATTACHED");
+        assertThat(f.sha256()).isEqualTo("e".repeat(64));
+        assertThat(f.evidenceId()).isEqualTo(evidenceId);
     }
 }

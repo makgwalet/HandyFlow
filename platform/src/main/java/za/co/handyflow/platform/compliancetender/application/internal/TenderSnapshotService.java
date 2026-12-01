@@ -14,6 +14,9 @@ import za.co.handyflow.platform.compliancetender.domain.model.TenderRequirement;
 import za.co.handyflow.platform.compliancetender.domain.model.TenderSubmissionSnapshot;
 import za.co.handyflow.platform.compliancetender.application.internal.submission.PackageInputs;
 import za.co.handyflow.platform.compliancetender.application.internal.submission.PackageInputsProvider;
+import za.co.handyflow.platform.compliancetender.application.internal.submission.Letterhead;
+import za.co.handyflow.platform.compliancetender.application.internal.submission.LetterheadProvider;
+import za.co.handyflow.platform.compliancetender.domain.repository.TenderPackageFileRepository;
 import za.co.handyflow.platform.compliancetender.domain.repository.TenderPackageRepository;
 import za.co.handyflow.platform.compliancetender.domain.repository.TenderPersonnelRepository;
 import za.co.handyflow.platform.compliancetender.domain.repository.TenderRepository;
@@ -51,6 +54,8 @@ public class TenderSnapshotService {
     private final HrFacade hrFacade;
     private final TenderPricingService pricingService;
     private final TenderPackageRepository packageRepository;
+    private final TenderPackageFileRepository packageFileRepository;
+    private final LetterheadProvider letterheads;
     private final PackageInputsProvider packageInputs;
     private final TenderReadinessService readinessService;
     private final ObjectMapper objectMapper;
@@ -80,7 +85,8 @@ public class TenderSnapshotService {
                 tender.getIndustry(), tender.getRequiredClassOfWork(), tender.getStatus(),
                 requirements, personnel, Instant.now(), pricingService.snapshotOf(tenantId, tenderId),
                 packageReference(tenantId, tenderId, tender), readinessService.assess(tenantId, tenderId),
-                submissionOverrideReason == null || submissionOverrideReason.isBlank() ? null : submissionOverrideReason.trim());
+                submissionOverrideReason == null || submissionOverrideReason.isBlank() ? null : submissionOverrideReason.trim(),
+                companyReference(tenantId, tender));
 
         String json = serialize(data);
         int snapshotNumber = (int) snapshotRepository.countByTender(tenantId, tenderId) + 1;
@@ -121,9 +127,19 @@ public class TenderSnapshotService {
     private TenderSnapshotData.PackageReference packageReference(TenantId tenantId, UUID tenderId, Tender tender) {
         return packageRepository.findByTender(tenantId, tenderId).stream().findFirst().map(pkg -> {
             List<String> reasons = PackageInputs.changes(PackageInputs.parse(pkg.getInputsFingerprint()), packageInputs.current(tenantId, tender));
+            List<TenderSnapshotData.FileReference> files = packageFileRepository.findByPackage(tenantId, pkg.getId()).stream()
+                    .map(f -> new TenderSnapshotData.FileReference(f.getSequenceNo(), f.getSectionKey(), f.getFileName(), f.getSourceType() == null ? null : f.getSourceType().name(),
+                            f.getSizeBytes(), f.getSha256(), f.getEvidenceId()))
+                    .toList();
             return new TenderSnapshotData.PackageReference(pkg.getId(), pkg.getVersionNo(), pkg.getFileName(), pkg.getPackageHash(),
-                    pkg.isSubmissionReady(), pkg.getCreatedAt(), !reasons.isEmpty(), reasons);
+                    pkg.isSubmissionReady(), pkg.getCreatedAt(), !reasons.isEmpty(), reasons, files);
         }).orElse(null);
+    }
+
+    /** The business details as the package letterhead shows them now; null when the tenant has none recorded. The logo is not copied. */
+    private TenderSnapshotData.CompanyReference companyReference(TenantId tenantId, Tender tender) {
+        Letterhead lh = letterheads.forTender(tenantId, tender);
+        return lh == null || !lh.hasCompany() ? null : new TenderSnapshotData.CompanyReference(lh.companyName(), lh.contactLines());
     }
 
     private TenderSnapshotData.RequirementSnapshot toRequirementSnapshot(TenderRequirement r) {
