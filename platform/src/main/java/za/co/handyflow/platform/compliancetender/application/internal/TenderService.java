@@ -1,6 +1,8 @@
 package za.co.handyflow.platform.compliancetender.application.internal;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -34,6 +36,7 @@ public class TenderService {
     private final TenantNumberingFacade numberingFacade;
     private final TenderSnapshotService snapshotService;
     private final ComplianceRequirementRepository catalogueRepository;
+    private final TenderSubmissionGate submissionGate;
 
     @Transactional(readOnly = true)
     public Page<TenderResponse> getTenders(TenantId tenantId, String status, Pageable pageable) {
@@ -70,6 +73,22 @@ public class TenderService {
     @Transactional
     public TenderResponse transition(TenantId tenantId, UUID id, TransitionTenderRequest req, UUID updatedBy) {
         Tender tender = find(tenantId, id);
+        boolean submitting = "SUBMITTED".equals(req.newStatus());
+        String override = null;
+        if (submitting && "READY_TO_SUBMIT".equals(tender.getStatus())) {
+            // the server decides, not the screen: open requirements and a missing, draft or out-of-date package stop the submission unless the person
+            // says why they are going ahead. The reason is kept in the snapshot. Checked only from READY_TO_SUBMIT so an invalid jump still reports its own error.
+            List<String> issues = submissionGate.issues(tenantId, tender);
+            if (!issues.isEmpty()) {
+                if (!SubmissionGateRules.hasReason(req.overrideReason())) {
+                    throw new HandyFlowException("This tender is not ready to submit: " + String.join(" ", issues)
+                            + " To submit anyway, give a reason of at least " + SubmissionGateRules.MIN_REASON_LENGTH + " characters.",
+                            HttpStatus.CONFLICT, "SUBMISSION_BLOCKED");
+                }
+                override = req.overrideReason().trim();
+                log.warn("Tender submitted despite open issues id={} user={} reason={} issues={} tenant={}", id, updatedBy, override, issues, tenantId);
+            }
+        }
         tender.transitionTo(req.newStatus(), updatedBy);
         tenderRepository.save(tender);
         log.info("Tender transitioned id={} newStatus={} tenant={}", id, req.newStatus(), tenantId);
@@ -78,8 +97,9 @@ public class TenderService {
         // caller could forget — "submitted with no record of what was
         // submitted" would defeat the entire reason TenderSnapshotService
         // exists. See TenderSubmissionSnapshot's own Javadoc.
-        if ("SUBMITTED".equals(req.newStatus())) {
-            snapshotService.captureSnapshot(tenantId, id, updatedBy);
+        if (submitting) {
+            if (override == null) snapshotService.captureSnapshot(tenantId, id, updatedBy);
+            else snapshotService.captureSnapshot(tenantId, id, updatedBy, override);
         }
 
         return toResponse(tender);

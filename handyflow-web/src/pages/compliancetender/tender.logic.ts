@@ -73,11 +73,25 @@ export function personnelBody(d: PersonnelDraft) {
   return { role: d.role.trim(), personType: d.type, externalName: d.name.trim(), externalOrganisation: d.organisation.trim() || null }
 }
 
-/** Things worth knowing before the tender is marked Submitted. The newest package is the one that counts. */
-export function submitWarnings(packages: { versionNo: number; submissionReady: boolean; stale?: boolean; staleReasons?: string[] }[]): string[] {
-  if (packages.length === 0) return ["No submission package has been built for this tender."]
-  const latest = packages.reduce((a, b) => (b.versionNo > a.versionNo ? b : a))
+/** Shortest reason the server accepts for submitting despite open issues (mirrors SubmissionGateRules.MIN_REASON_LENGTH). */
+export const OVERRIDE_MIN = 10
+export const hasOverrideReason = (r: string) => r.trim().length >= OVERRIDE_MIN
+
+/**
+ * What stands in the way of marking the tender Submitted (mirrors SubmissionGateRules on the server, which makes the final decision).
+ * Every requirement line counts for now: there is no "mandatory" flag yet. The newest package is the one that counts.
+ */
+export function submitWarnings(
+  packages: { versionNo: number; submissionReady: boolean; stale?: boolean; staleReasons?: string[] }[],
+  requirements: { status: string }[] = [],
+): string[] {
   const out: string[] = []
+  const missing = requirements.filter(r => r.status === "MISSING").length
+  const pending = requirements.filter(r => r.status === "PENDING_REVIEW").length
+  if (missing > 0) out.push(missing === 1 ? "1 requirement is marked Missing." : `${missing} requirements are marked Missing.`)
+  if (pending > 0) out.push(pending === 1 ? "1 requirement has not been reviewed yet." : `${pending} requirements have not been reviewed yet.`)
+  if (packages.length === 0) { out.push("No submission package has been built for this tender."); return out }
+  const latest = packages.reduce((a, b) => (b.versionNo > a.versionNo ? b : a))
   if (!latest.submissionReady) out.push(`The newest package (version ${latest.versionNo}) is a draft and is not marked ready to submit.`)
   if (latest.stale) out.push(`The newest package (version ${latest.versionNo}) is out of date. ${(latest.staleReasons ?? []).join(". ")}.`)
   return out

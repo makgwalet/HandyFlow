@@ -10,6 +10,7 @@ import java.util.UUID;
 
 /**
  * {@code pricing} is the price schedule exactly as it stood at submission: null for a tender never priced, and for snapshots taken before pricing existed.
+ * {@code submissionOverrideReason} is why the tender was submitted although the submission checks found issues: null when it was not needed, and for older snapshots.
  * {@code readiness} is the evidence check as it stood at submission, judged against the closing date: null for snapshots taken before it was stored.
  * The actual frozen shape captured into TenderSubmissionSnapshot.snapshotJson.
  * A plain data record, not a JPA entity — it only ever exists in memory
@@ -22,12 +23,22 @@ public record TenderSnapshotData(
         List<RequirementSnapshot> requirements, List<PersonnelSnapshot> personnel, Instant capturedAt,
         TenderPricingResponse pricing,
         PackageReference submittedPackage,
-        ReadinessAssessment readiness
+        ReadinessAssessment readiness,
+        String submissionOverrideReason
 ) {
+    /** Snapshots written before the submission check existed, and tests, have no override reason. */
+    public TenderSnapshotData(UUID tenderId, String tenderNumber, String name, String tenderAuthority, String authorityReferenceNumber, LocalDate closingDate,
+                              BigDecimal estimatedValue, String industry, String requiredClassOfWork, String status, List<RequirementSnapshot> requirements,
+                              List<PersonnelSnapshot> personnel, Instant capturedAt, TenderPricingResponse pricing, PackageReference submittedPackage,
+                              ReadinessAssessment readiness) {
+        this(tenderId, tenderNumber, name, tenderAuthority, authorityReferenceNumber, closingDate, estimatedValue, industry, requiredClassOfWork, status,
+                requirements, personnel, capturedAt, pricing, submittedPackage, readiness, null);
+    }
+
     /** The same record with the price schedule left out, for people who may read tenders but not their pricing. */
     public TenderSnapshotData withoutPricing() {
         return new TenderSnapshotData(tenderId, tenderNumber, name, tenderAuthority, authorityReferenceNumber, closingDate, estimatedValue, industry, requiredClassOfWork,
-                status, requirements, personnel, capturedAt, null, submittedPackage, readiness);
+                status, requirements, personnel, capturedAt, null, submittedPackage, readiness, submissionOverrideReason);
     }
 
     /**

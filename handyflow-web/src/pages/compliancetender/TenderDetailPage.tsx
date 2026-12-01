@@ -24,7 +24,7 @@ import {
   Pencil,
 } from "lucide-react"
 import EditTenderModal from "./EditTenderModal"
-import { canEditDetails, canEditMatrix, EXTERNAL_TYPES, personTypeLabel, personnelBody, personnelProblem, submitWarnings } from "./tender.logic"
+import { canEditDetails, canEditMatrix, EXTERNAL_TYPES, hasOverrideReason, OVERRIDE_MIN, personTypeLabel, personnelBody, personnelProblem, submitWarnings } from "./tender.logic"
 import { usePackages } from "./package.api"
 import LookupInput from "../../components/ui/LookupInput"
 import Chip from "../../components/ui/Chip"
@@ -106,6 +106,7 @@ export default function TenderDetailPage() {
   const [extName, setExtName] = useState("")
   const [extOrg, setExtOrg] = useState("")
   const [confirmSubmit, setConfirmSubmit] = useState<string[] | null>(null)
+  const [overrideReason, setOverrideReason] = useState("")
   const [personnelRole, setPersonnelRole] = useState("")
   const [snapshotsOpen, setSnapshotsOpen] = useState(false)
   const [expandedSnapshot, setExpandedSnapshot] = useState<string | null>(null)
@@ -150,7 +151,7 @@ export default function TenderDetailPage() {
   const invalidateTender = () => qc.invalidateQueries({ queryKey: ["ct-tender", id] })
 
   const transition = useMutation({
-    mutationFn: (newStatus: string) => apiClient.post(`/api/v1/compliance/tenders/${id}/transition`, { newStatus }),
+    mutationFn: (v: { newStatus: string; overrideReason?: string }) => apiClient.post(`/api/v1/compliance/tenders/${id}/transition`, v),
     onSuccess: () => { invalidateTender(); qc.invalidateQueries({ queryKey: ["ct-tender-snapshots", id] }); setApiError("") },
     onError: (e: any) => setApiError(e.response?.data?.message ?? "Transition failed"),
   })
@@ -288,8 +289,8 @@ export default function TenderDetailPage() {
             return (
               <button key={s} onClick={() => {
                 if (isOutcome) return setShowOutcome(s)
-                if (s === "SUBMITTED") { const w = submitWarnings(packages.data ?? []); if (w.length > 0) return setConfirmSubmit(w) }
-                transition.mutate(s)
+                if (s === "SUBMITTED") { const w = submitWarnings(packages.data ?? [], requirements); if (w.length > 0) { setOverrideReason(""); return setConfirmSubmit(w) } }
+                transition.mutate({ newStatus: s })
               }}
                 disabled={transition.isPending}
                 style={{ padding: "8px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer", border: `1.5px solid color-mix(in srgb, ${scfg.color} 20%, transparent)`, background: scfg.bg, color: scfg.color }}>
@@ -303,9 +304,14 @@ export default function TenderDetailPage() {
         <div role="alertdialog" aria-label="Before you submit" style={{ marginBottom: 16, padding: "12px 16px", background: "var(--hf-warning-soft)", border: "1px solid var(--hf-warning-border)", borderRadius: 10, fontSize: 13, color: "var(--hf-warning-text)" }}>
           <strong>Before you mark this tender as submitted:</strong>
           <ul style={{ margin: "6px 0 10px", paddingLeft: 18 }}>{confirmSubmit.map(w => <li key={w}>{w}</li>)}</ul>
+          <label style={{ display: "block", fontSize: 12.5, marginBottom: 10 }}>
+            Why are you submitting anyway? This is kept with the submission record. (at least {OVERRIDE_MIN} characters)
+            <textarea aria-label="Reason for submitting anyway" value={overrideReason} onChange={e => setOverrideReason(e.target.value)} rows={2}
+              style={{ display: "block", width: "100%", marginTop: 4, padding: "6px 8px", borderRadius: 8, border: "1px solid var(--hf-border)", fontSize: 13, fontFamily: "inherit", background: "var(--hf-surface)", color: "var(--hf-text)", boxSizing: "border-box" }} />
+          </label>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button onClick={() => nav(`/compliancetender/tenders/${id}/package`)} style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", fontSize: 12.5, fontWeight: 600, cursor: "pointer", color: "var(--hf-text)" }}>Go to the package</button>
-            <button onClick={() => { setConfirmSubmit(null); transition.mutate("SUBMITTED") }} style={{ padding: "6px 12px", borderRadius: 8, border: "none", background: "var(--hf-warning-text)", color: "var(--hf-surface)", fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}>Submit anyway</button>
+            <button disabled={!hasOverrideReason(overrideReason)} onClick={() => { setConfirmSubmit(null); transition.mutate({ newStatus: "SUBMITTED", overrideReason: overrideReason.trim() }) }} style={{ padding: "6px 12px", borderRadius: 8, border: "none", background: "var(--hf-warning-text)", color: "var(--hf-surface)", fontSize: 12.5, fontWeight: 600, cursor: hasOverrideReason(overrideReason) ? "pointer" : "not-allowed", opacity: hasOverrideReason(overrideReason) ? 1 : 0.55 }}>Submit anyway</button>
             <button onClick={() => setConfirmSubmit(null)} style={{ padding: "6px 12px", borderRadius: 8, border: "none", background: "none", fontSize: 12.5, cursor: "pointer", color: "var(--hf-warning-text)" }}>Cancel</button>
           </div>
         </div>

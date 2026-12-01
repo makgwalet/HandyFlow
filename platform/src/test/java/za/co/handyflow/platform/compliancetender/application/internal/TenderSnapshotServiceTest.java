@@ -297,4 +297,19 @@ class TenderSnapshotServiceTest {
 
         assertThat(service().captureSnapshot(TENANT, tenderId, USER).data().submittedPackage()).isNull();
     }
+
+    @Test
+    @DisplayName("a reason for submitting despite open issues is frozen in the snapshot; without one the field is empty")
+    void captureSnapshot_keepsSubmissionOverrideReason() {
+        UUID tenderId = UUID.randomUUID();
+        Tender tender = Tender.create(TENANT, "TND-00001", "Test Tender", null, null, null, null, null, null, null, null, USER);
+        when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(tender));
+        when(requirementRepository.findByTender(TENANT, tenderId)).thenReturn(List.of());
+        when(personnelRepository.findByTender(TENANT, tenderId)).thenReturn(List.of());
+        when(snapshotRepository.countByTender(TENANT, tenderId)).thenReturn(0L);
+
+        assertThat(service().captureSnapshot(TENANT, tenderId, USER, "  Authority accepted the late letter  ").data().submissionOverrideReason())
+                .isEqualTo("Authority accepted the late letter");
+        assertThat(service().captureSnapshot(TENANT, tenderId, USER).data().submissionOverrideReason()).isNull();
+    }
 }

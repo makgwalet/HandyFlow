@@ -55,8 +55,12 @@ public class TenderSnapshotService {
     private final TenderReadinessService readinessService;
     private final ObjectMapper objectMapper;
 
-    @Transactional
     public TenderSnapshotResponse captureSnapshot(TenantId tenantId, UUID tenderId, UUID submittedBy) {
+        return captureSnapshot(tenantId, tenderId, submittedBy, null);
+    }
+
+    @Transactional
+    public TenderSnapshotResponse captureSnapshot(TenantId tenantId, UUID tenderId, UUID submittedBy, String submissionOverrideReason) {
         Tender tender = tenderRepository.findByIdForTenant(tenantId, tenderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tender", tenderId.toString()));
 
@@ -75,7 +79,8 @@ public class TenderSnapshotService {
                 tender.getAuthorityReferenceNumber(), tender.getClosingDate(), tender.getEstimatedValue(),
                 tender.getIndustry(), tender.getRequiredClassOfWork(), tender.getStatus(),
                 requirements, personnel, Instant.now(), pricingService.snapshotOf(tenantId, tenderId),
-                packageReference(tenantId, tenderId, tender), readinessService.assess(tenantId, tenderId));
+                packageReference(tenantId, tenderId, tender), readinessService.assess(tenantId, tenderId),
+                submissionOverrideReason == null || submissionOverrideReason.isBlank() ? null : submissionOverrideReason.trim());
 
         String json = serialize(data);
         int snapshotNumber = (int) snapshotRepository.countByTender(tenantId, tenderId) + 1;

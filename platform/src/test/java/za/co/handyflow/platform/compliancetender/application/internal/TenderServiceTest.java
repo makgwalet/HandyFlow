@@ -40,9 +40,10 @@ class TenderServiceTest {
     @Mock private TenantNumberingFacade numberingFacade;
     @Mock private TenderSnapshotService snapshotService;
     @Mock private ComplianceRequirementRepository catalogueRepository;
+    @Mock private TenderSubmissionGate submissionGate;
 
     private TenderService service() {
-        return new TenderService(tenderRepository, requirementRepository, numberingFacade, snapshotService, catalogueRepository);
+        return new TenderService(tenderRepository, requirementRepository, numberingFacade, snapshotService, catalogueRepository, submissionGate);
     }
 
     private static final TenantId TENANT = TenantId.generate();
@@ -116,6 +117,55 @@ class TenderServiceTest {
         service().transition(TENANT, tenderId, new TransitionTenderRequest("IN_PREPARATION"), USER);
 
         org.mockito.Mockito.verifyNoInteractions(snapshotService);
+    }
+
+    private Tender readyTender(UUID tenderId) {
+        Tender tender = Tender.create(TENANT, "TND-00001", "Test Tender", null, null, null, null, null, null, null, null, USER);
+        tender.transitionTo("IN_PREPARATION", USER);
+        tender.transitionTo("INTERNAL_REVIEW", USER);
+        tender.transitionTo("READY_TO_SUBMIT", USER);
+        when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(tender));
+        return tender;
+    }
+
+    @Test
+    @DisplayName("submitting with open issues and no reason is refused as a conflict, and nothing changes or is snapshotted")
+    void transition_toSubmitted_withIssuesAndNoReason_isBlocked() {
+        UUID tenderId = UUID.randomUUID();
+        Tender tender = readyTender(tenderId);
+        when(submissionGate.issues(TENANT, tender)).thenReturn(List.of("1 requirement is marked Missing."));
+
+        assertThatThrownBy(() -> service().transition(TENANT, tenderId, new TransitionTenderRequest("SUBMITTED"), USER))
+                .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class)
+                .hasMessageContaining("1 requirement is marked Missing.");
+
+        assertThat(tender.getStatus()).isEqualTo("READY_TO_SUBMIT");
+        verifyNoInteractions(snapshotService);
+    }
+
+    @Test
+    @DisplayName("a too-short reason does not unlock the submission")
+    void transition_toSubmitted_withShortReason_isBlocked() {
+        UUID tenderId = UUID.randomUUID();
+        Tender tender = readyTender(tenderId);
+        when(submissionGate.issues(TENANT, tender)).thenReturn(List.of("No submission package has been built for this tender."));
+
+        assertThatThrownBy(() -> service().transition(TENANT, tenderId, new TransitionTenderRequest("SUBMITTED", "ok"), USER))
+                .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class);
+        assertThat(tender.getStatus()).isEqualTo("READY_TO_SUBMIT");
+    }
+
+    @Test
+    @DisplayName("submitting with open issues and a written reason goes ahead, and the reason is kept in the snapshot")
+    void transition_toSubmitted_withReason_goesAheadAndKeepsReason() {
+        UUID tenderId = UUID.randomUUID();
+        Tender tender = readyTender(tenderId);
+        when(submissionGate.issues(TENANT, tender)).thenReturn(List.of("1 requirement is marked Missing."));
+
+        service().transition(TENANT, tenderId, new TransitionTenderRequest("SUBMITTED", "  Authority accepted the late letter by email  "), USER);
+
+        assertThat(tender.getStatus()).isEqualTo("SUBMITTED");
+        verify(snapshotService).captureSnapshot(TENANT, tenderId, USER, "Authority accepted the late letter by email");
     }
 
     // ---- the requirement reference must be one of THIS tenant's own tracked requirements -------------------------------------
