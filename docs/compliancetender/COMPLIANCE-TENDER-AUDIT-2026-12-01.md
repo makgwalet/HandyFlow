@@ -119,3 +119,7 @@ Actions are written through `TenderAuditLog` to the shared append-only trail, in
 
 ### Patch 0230 note (preference points)
 Added `PreferencePointRules` (80/20 up to R50m, 90/10 above, none under R30 000; B-BBEE levels 1-8; price points never below zero) and a stateless `POST /api/v1/compliance/preference-points` calculator. Nothing is stored. The thresholds and tables follow the PPPFA 2022 Regulations as I understand them and are not verified against the gazette; check them before relying on the figures. Specific-goals scoring is supported by passing the points directly. No screen yet.
+
+
+### Patch 0231 note (tender date alerts)
+`TenderDateAlertScheduler` runs at 07:15 daily and sends one message per company to its admins: closing dates at 7, 3, 1 and 0 days (and once the day after a missed closing), briefings and site inspections at 3, 1 and 0 days, for tenders still being prepared. It keeps no state: it fires only on those exact days, so nothing is sent twice. Two new notification types, `TENDER_DATE_APPROACHING` and `TENDER_DATE_CRITICAL`. Alerts go to company admins only, not the tender's own team, and a changed date is picked up automatically. Same single-instance caveat as the expiry scheduler (use a JDBC job store if several instances run).

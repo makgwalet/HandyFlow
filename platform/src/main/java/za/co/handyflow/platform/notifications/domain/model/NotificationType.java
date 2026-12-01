@@ -508,6 +508,9 @@ public enum NotificationType {
     COMPLIANCE_REGISTRATION_EXPIRING(WARNING, Set.of(IN_APP, EMAIL)),
     COMPLIANCE_REGISTRATION_EXPIRED(CRITICAL, Set.of(IN_APP, EMAIL)),
     COMPLIANCE_DEADLINE_DUE(WARNING, Set.of(IN_APP, EMAIL)),
+    // Tender dates (7/3/1/0 days before closing, 3/1/0 before a briefing or site inspection; CRITICAL on the day and the day after a missed closing).
+    TENDER_DATE_APPROACHING(WARNING, Set.of(IN_APP, EMAIL)),
+    TENDER_DATE_CRITICAL(CRITICAL, Set.of(IN_APP, EMAIL)),
 
     // ── Internal audit reports and follow-up (A18) ───────────────────────────
     AUDIT_REPORT_REVIEW_REQUESTED(INFO, Set.of(IN_APP, EMAIL)),
