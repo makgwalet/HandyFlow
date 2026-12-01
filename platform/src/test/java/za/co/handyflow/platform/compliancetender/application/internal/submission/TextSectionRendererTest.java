@@ -1,8 +1,8 @@
 package za.co.handyflow.platform.compliancetender.application.internal.submission;
 
-import com.itextpdf.kernel.pdf.PdfDocument;
-import com.itextpdf.kernel.pdf.PdfReader;
-import com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -17,10 +17,8 @@ class TextSectionRendererTest {
             "ZETA-TND-00001", "Routine Road Maintenance of National Route R555", "Elias Motsoaledi Municipality", "X.002-246-2026/1", "21 December 2026");
 
     private static String textOf(byte[] pdf) throws Exception {
-        try (PdfDocument doc = new PdfDocument(new PdfReader(new ByteArrayInputStream(pdf)))) {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 1; i <= doc.getNumberOfPages(); i++) sb.append(PdfTextExtractor.getTextFromPage(doc.getPage(i))).append('\n');
-            return sb.toString();
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
+            return new PDFTextStripper().getText(doc);
         }
     }
 

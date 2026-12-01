@@ -161,3 +161,19 @@ The practice side now has the same safeguards as the company side, where they ap
 - **Snapshots and staleness:** the submission snapshot records both flags. The package fingerprint includes them only when they differ from the defaults, so existing packages do not suddenly look out of date.
 - **Screen:** badges on each requirement, a "Rules" editor, checkboxes when adding a line, and a red "cannot be submitted yet" box listing what blocks.
 - **Not done:** the same flags on the client-side requirements (`complianceservices`), the final-approval step that also depends on them (comes with the approvals work), and who may relax a flag beyond the existing manage permission.
+
+## Patch 0237: package merging moves from iText to Apache PDFBox 3 (decision 4)
+
+**Done**
+- `PdfPackageMerger` (inspect, merge, image pages, "Page X of N") now uses PDFBox 3 (Apache-2.0). No iText import is left in the merge path. The storage, manifest and SHA-256 design is untouched; callers and the `Inspection`, `Merged`, `Options` records are unchanged.
+- Limits (`PdfPackageMerger.Limits`, defaults 100 MB per file, 2,000 pages per file, 5,000 pages per package, 100 megapixels per image). Over a limit the file is refused by name; an oversized or too-long PDF inspects as UNREADABLE.
+- Encrypted PDFs: a password to open is refused as ENCRYPTED. A PDF with only an owner password opens, and is merged only if its permissions allow assembly; otherwise it is refused as ENCRYPTED. We do not strip a restriction its owner set.
+- Page size, crop box and rotation are copied per page. Page numbers are drawn along the visible bottom edge, including on rotated pages.
+- Metadata: the combined file records HandyFlow as producer and creator with a creation date. Titles and authors of the inputs are not copied; they would describe the wrong document. Digital signatures on an input do not survive a merge.
+- `pdfbox.version` (3.0.5) is declared in `pom.xml`. `itext7-core` stays: about 24 other files across other modules still use it.
+- Tests rewritten on PDFBox with a shared `PdfTestFiles` helper: mixed page sizes, rotation, many files, a 1,000-page package, empty, corrupt and truncated files, no-page PDFs, encrypted and owner-only PDFs, size, page and pixel limits, and image pages.
+
+**Not done, and why**
+- `TextSectionRenderer` (draws text sections as designed pages) still uses iText layout. PDFBox has no layout engine, so moving it means rendering HTML with openhtmltopdf, which is already a dependency. That is a separate change and visual output needs a look. Until then the compliance tender module still has iText in the build; the AGPL concern is not closed for it. `TenderPdfService` is the same.
+- Nothing was compiled or run. Maven Central was unreachable here, so the code follows the PDFBox 3.0 API from its documentation. The first Maven run is the check; expect small API fixes.
+- Dependency tree and licence check must be run on your machine: `mvn dependency:tree -Dincludes=org.apache.pdfbox,com.itextpdf` and confirm pdfbox, fontbox and xmpbox resolve to one 3.x version. If openhtmltopdf brings a different 3.x, change `pdfbox.version` to match.

@@ -20,6 +20,7 @@
     <description>Modular Multi-Tenant SaaS Business Operating System</description>
 
     <properties>
+        <pdfbox.version>3.0.5</pdfbox.version>
         <java.version>21</java.version>
         <jjwt.version>0.12.6</jjwt.version>
         <mapstruct.version>1.6.2</mapstruct.version>
@@ -210,6 +211,14 @@
             <groupId>io.github.openhtmltopdf</groupId>
             <artifactId>openhtmltopdf-pdfbox</artifactId>
             <version>1.1.37</version>
+        </dependency>
+        <!-- Apache PDFBox 3 (Apache-2.0): package merging in compliancetender. Declared explicitly so the merger does not
+             depend on a transitive version. openhtmltopdf-pdfbox 1.1.37 is built for PDFBox 3; check that both resolve
+             to one version with: mvn dependency:tree -Dincludes=org.apache.pdfbox  (align this property if they differ). -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>${pdfbox.version}</version>
         </dependency>
 
         <!-- ZXing — QR code generation (used later for Security module) -->

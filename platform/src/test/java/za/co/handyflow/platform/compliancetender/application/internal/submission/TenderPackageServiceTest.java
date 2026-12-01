@@ -1,11 +1,5 @@
 package za.co.handyflow.platform.compliancetender.application.internal.submission;
 
-import com.itextpdf.kernel.pdf.EncryptionConstants;
-import com.itextpdf.kernel.pdf.PdfDocument;
-import com.itextpdf.kernel.pdf.PdfWriter;
-import com.itextpdf.kernel.pdf.WriterProperties;
-import com.itextpdf.layout.Document;
-import com.itextpdf.layout.element.Paragraph;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -58,17 +52,7 @@ class TenderPackageServiceTest {
     private byte[] attachedPdf;
     private TenderPackageService service;
 
-    private static byte[] pdf(int pages, WriterProperties props) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        PdfWriter writer = props == null ? new PdfWriter(out) : new PdfWriter(out, props);
-        try (PdfDocument doc = new PdfDocument(writer); Document layout = new Document(doc)) {
-            for (int i = 1; i <= pages; i++) {
-                layout.add(new Paragraph("Page " + i));
-                if (i < pages) layout.add(new com.itextpdf.layout.element.AreaBreak());
-            }
-        }
-        return out.toByteArray();
-    }
+    private static byte[] pdf(int pages) { return PdfTestFiles.plain(pages); }
 
     private SectionSource textSource(SectionType type, String text) {
         return new SectionSource() {
@@ -105,7 +89,7 @@ class TenderPackageServiceTest {
 
     @BeforeEach
     void setUp() {
-        attachedPdf = pdf(2, null);
+        attachedPdf = pdf(2);
         when(tender.getStatus()).thenReturn("IN_PREPARATION");
         when(tender.getName()).thenReturn("Road upgrade");
         when(tender.getTenderNumber()).thenReturn("TND-0042");
@@ -202,8 +186,7 @@ class TenderPackageServiceTest {
     @Test
     @DisplayName("a password-protected document blocks the build: nothing is stored and the reason names the file")
     void blockedByEncryptedPdf() {
-        byte[] locked = pdf(1, new WriterProperties().setStandardEncryption("secret".getBytes(StandardCharsets.UTF_8), "owner".getBytes(StandardCharsets.UTF_8),
-                EncryptionConstants.ALLOW_PRINTING, EncryptionConstants.ENCRYPTION_AES_128));
+        byte[] locked = PdfTestFiles.userPassword(1);
         TenderPackageService blocked = serviceWith(documentSource("locked.pdf", locked));
 
         TenderPackagePlanResponse r = blocked.build(tenant, tenderId, true, request(List.of("SUPPORTING_DOCUMENTS"), false), userId, "Sam");
