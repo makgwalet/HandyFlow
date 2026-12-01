@@ -75,11 +75,33 @@ final class WebhookRules {
         }
     }
 
+    /**
+     * The newer signature: HMAC-SHA256 of "timestamp.body". The timestamp (seconds since 1970) travels in X-HandyFlow-Timestamp, so a
+     * receiver can refuse a message older than a few minutes and a captured message cannot be replayed later.
+     */
+    static String signWithTimestamp(String secret, long timestampSeconds, String body) {
+        return sign(secret, timestampSeconds + "." + body);
+    }
+
     static String joinEvents(List<WebhookEvent> events) { return String.join(",", events.stream().distinct().map(Enum::name).toList()); }
 
     static List<WebhookEvent> parseEvents(String stored) {
         if (stored == null || stored.isBlank()) return List.of();
         return java.util.Arrays.stream(stored.split(",")).map(String::strip).filter(s -> !s.isEmpty()).map(WebhookEvent::valueOf).toList();
+    }
+
+    /** A message is tried this many times in all. */
+    static final int MAX_ATTEMPTS = 3;
+
+    /** Whether a failed attempt is worth repeating: the receiver was busy, down or too slow. A refusal, a redirect or a blocked address is not. */
+    static boolean retryable(Integer statusCode, String detail) {
+        if (statusCode != null) return statusCode == 408 || statusCode == 425 || statusCode == 429 || statusCode >= 500;
+        return detail != null && (detail.startsWith("The receiver did not answer") || detail.startsWith("Could not reach"));
+    }
+
+    /** Wait before the next attempt, after attempt number {@code attemptJustMade} (1-based): 30 seconds, then 5 minutes. */
+    static java.time.Duration retryDelay(int attemptJustMade) {
+        return attemptJustMade <= 1 ? java.time.Duration.ofSeconds(30) : java.time.Duration.ofMinutes(5);
     }
 
     /** What a person reads in the log for an answer from the receiver. */

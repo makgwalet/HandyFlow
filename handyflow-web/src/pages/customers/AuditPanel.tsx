@@ -4,7 +4,9 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { unwrapList } from "./crmApi"
-import { ENTITY_CHOICES, NO_AUDIT_FILTER, auditParams, auditSentence, filterProblem, pageText, type AuditEntity, type AuditFilter, type AuditPage } from "./audit.logic"
+import { errorMessage } from "./apiError"
+import { downloadCsv } from "./csvDownload"
+import { ENTITY_CHOICES, NO_AUDIT_FILTER, auditExport, auditParams, auditSentence, filterProblem, pageText, type AuditEntity, type AuditFilter, type AuditPage } from "./audit.logic"
 import { Loading } from "./CrmKit"
 
 const field: React.CSSProperties = { padding: "6px 9px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", color: "var(--hf-text)", fontSize: 13 }
@@ -25,6 +27,12 @@ export default function AuditPanel() {
   const names = new Map((users.data ?? []).map(u => [u.id, userName(u)]))
   const set = (patch: Partial<AuditFilter>) => { setFilter({ ...filter, ...patch }); setPage(0) }
   const data = log.data, rows = data?.content ?? []
+  const [exporting, setExporting] = useState(false), [exportError, setExportError] = useState<string | null>(null)
+  const exportCsv = async () => {
+    const x = auditExport(filter, new Date().toLocaleDateString("en-CA"))
+    setExporting(true); setExportError(null)
+    try { await downloadCsv("/api/v1/crm/audit/csv", x.params, x.filename) } catch (e) { setExportError(errorMessage(e) ?? "Export failed. Try again.") } finally { setExporting(false) }
+  }
 
   return (
     <div style={{ display: "grid", gap: 12, fontSize: 13 }}>
@@ -39,6 +47,8 @@ export default function AuditPanel() {
           <label>From <input aria-label="From date" type="date" style={field} value={filter.from} onChange={e => set({ from: e.target.value })} /></label>
           <label>To <input aria-label="To date" type="date" style={field} value={filter.to} onChange={e => set({ to: e.target.value })} /></label>
           <button type="button" style={ghost} onClick={() => { setFilter(NO_AUDIT_FILTER); setPage(0) }}>Clear</button>
+          <button type="button" style={ghost} disabled={!!problem || exporting} onClick={exportCsv}>{exporting ? "Exporting…" : "Export CSV"}</button>
+          {exportError && <span role="alert" style={{ color: "var(--hf-danger-text)" }}>{exportError}</span>}
         </div>
         {problem && <div role="alert" style={{ color: "var(--hf-danger-text)", marginTop: 6 }}>{problem}</div>}
         {log.isLoading && <Loading />}

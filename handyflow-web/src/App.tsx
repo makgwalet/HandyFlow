@@ -5,6 +5,7 @@ import { LoginPage }                    from "./pages/auth/LoginPage"
 import { RegisterPage }                 from "./pages/auth/RegisterPage"
 import { DashboardPage }                from "./pages/dashboard/DashboardPage"
 import { CrmPage }                      from "./pages/customers/CrmPage"
+import CustomerRecordPage            from "./pages/customers/CustomerRecordPage"
 import QuotesListPage                  from "./pages/invoicing/QuotesListPage"
 import InvoicesListPage                from "./pages/invoicing/InvoicesListPage"
 import InvoiceDetailPage               from "./pages/invoicing/InvoiceDetailPage"
@@ -419,6 +420,7 @@ export default function App() {
 
           {/* All module pages — inside AppShell (sidebar + top bar) */}
           <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
+            <Route path="/customers/customers/:id/:tab?" element={<CustomerRecordPage />} />
             <Route path="/customers/:section?" element={<CrmPage />} />
             <Route path="/quotes"      element={<QuotesListPage />} />
             <Route path="/invoices"    element={<InvoicesListPage />} />

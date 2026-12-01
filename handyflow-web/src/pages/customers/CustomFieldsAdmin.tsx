@@ -13,7 +13,7 @@ const field: React.CSSProperties = { padding: "6px 9px", border: "1px solid var(
 const small: React.CSSProperties = { ...field, cursor: "pointer", padding: "3px 8px", fontSize: 12 }
 
 export default function CustomFieldsAdmin() {
-  const qc = useQueryClient(), canEdit = usePermission("CUSTOMER_UPDATE")
+  const qc = useQueryClient(), canEdit = usePermission("CRM_ADMIN")
   const [label, setLabel] = useState(""), [type, setType] = useState<CustomFieldType | "">(""), [options, setOptions] = useState(""), [required, setRequired] = useState(false), [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null), [editLabel, setEditLabel] = useState(""), [editOptions, setEditOptions] = useState("")
   const { data, isLoading, isError } = useQuery<CustomField[]>({ queryKey: ["crm", "custom-fields", "all"], queryFn: async () => { const d = inner(await apiClient.get("/api/v1/crm/custom-fields", { params: { includeInactive: true } })); return Array.isArray(d) ? (d as CustomField[]) : [] } })

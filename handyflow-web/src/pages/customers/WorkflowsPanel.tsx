@@ -17,7 +17,7 @@ const userName = (u: UserRow) => [u.firstName, u.lastName].filter(Boolean).join(
 const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("en-ZA", { dateStyle: "medium", timeStyle: "short" }) }
 
 export default function WorkflowsPanel() {
-  const qc = useQueryClient(), canEdit = usePermission("CUSTOMER_UPDATE")
+  const qc = useQueryClient(), canEdit = usePermission("CRM_ADMIN")
   const [error, setError] = useState<string | null>(null)
   const [edit, setEdit] = useState<string | "new" | null>(null), [form, setForm] = useState<WorkflowForm>(EMPTY_WORKFLOW)
   const flows = useQuery({ queryKey: ["crm", "workflows"], queryFn: async () => unwrapList<Workflow>(await apiClient.get("/api/v1/crm/workflows")) })

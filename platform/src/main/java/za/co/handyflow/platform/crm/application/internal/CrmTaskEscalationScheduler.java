@@ -28,6 +28,10 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 public class CrmTaskEscalationScheduler {
+    /** Optional, so constructors and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
 
     /** Matches ESCALATE_AFTER_DAYS in the task queue screen. */
     public static final int ESCALATE_AFTER_DAYS = 3;
@@ -37,12 +41,19 @@ public class CrmTaskEscalationScheduler {
     private final TenantAdminRecipients      tenantAdminRecipients;
     private final NotificationService        notificationService;
 
-    @Scheduled(cron = "0 30 7 * * *")  // 7:30 AM daily, after the 7:00 reminders
+    @Scheduled(cron = "0 30 7 * * *", zone = "Africa/Johannesburg")  // 7:30 AM daily, after the 7:00 reminders
     public void sweep() {
+        // One server runs it. Without the lease bean (a test) it just runs.
+        if (lease == null) { sweepNow(); return; }
+        lease.runExclusively("crm-task-escalation", java.time.Duration.ofMinutes(30), this::sweepNow);
+    }
+
+    /** The work itself, without the lease. */
+    public void sweepNow() {
         int total = 0;
         for (UUID tenantId : customerRepository.findDistinctActiveTenantIds()) {
             try {
-                total += escalateForTenant(TenantId.of(tenantId), LocalDate.now());
+                total += escalateForTenant(TenantId.of(tenantId), LocalDate.now(za.co.handyflow.platform.shared.BusinessTime.DEFAULT_ZONE));
             } catch (Exception ex) {
                 log.error("[CRM] Task escalation failed for tenant={}: {}", tenantId, ex.getMessage(), ex);
             }
@@ -78,7 +89,7 @@ public class CrmTaskEscalationScheduler {
                     .type(NotificationType.CRM_TASK_ESCALATED)
                     .title(EscalationDigest.title(items.size()))
                     .message(EscalationDigest.message(items, today))
-                    .actionUrl("/crm")
+                    .actionUrl(CrmLinks.section("tasks"))
                     .sourceModule("crm")
                     .sourceEntityId(tenantId.toString())
                     .recipients(recipients)

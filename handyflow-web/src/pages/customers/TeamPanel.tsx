@@ -2,6 +2,7 @@
 // How each salesperson is doing: open deals and forecast, wins, win rate, late deals and late tasks, and this month's target.
 // Built from the pipeline, the task queue and the monthly targets.
 import { useState } from "react"
+import { TableExportButton } from "./TableExportButton"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
@@ -19,7 +20,7 @@ const field: React.CSSProperties = { padding: "4px 8px", border: "1px solid var(
 const small: React.CSSProperties = { ...field, cursor: "pointer", fontSize: 12 }
 
 export default function TeamPanel() {
-  const qc = useQueryClient(), canEdit = usePermission("CUSTOMER_UPDATE"), me = useAuthStore(s => s.user?.userId ?? null), today = localToday()
+  const qc = useQueryClient(), canEdit = usePermission("CRM_TARGETS_MANAGE"), me = useAuthStore(s => s.user?.userId ?? null), today = localToday()
   const [month, setMonth] = useState(monthOfDate(today)), [editing, setEditing] = useState<string | null>(null), [text, setText] = useState(""), [error, setError] = useState<string | null>(null)
   const leads = useQuery<PipelineLead[]>({ queryKey: ["crm", "pipeline"], queryFn: async () => list<PipelineLead>(await apiClient.get("/api/v1/crm/customers/pipeline")) })
   // Own key: the task queue caches the same URL as { tasks, truncated } under ["crm", "tasks", "open"], and sharing it crashed this tab.
@@ -45,6 +46,7 @@ export default function TeamPanel() {
       </div>
       {targets.isError && <p role="status" style={{ fontSize: 12.5, color: "var(--hf-warning-text)" }}>Couldn't load the targets for this month.</p>}
       {error && <p role="alert" style={{ color: "var(--hf-danger-text)", fontSize: 13 }}>{error}</p>}
+      <div style={{ textAlign: "right", marginBottom: 6 }}><TableExportButton tableLabel="Team performance" fileBase="crm-team-performance" /></div>
       <table aria-label="Team performance" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
         <thead><tr style={{ textAlign: "left", color: "var(--hf-text-muted)" }}><th>Owner</th><th>Open deals</th><th>Open value</th><th>Weighted</th><th>Won (all time)</th><th>Win rate</th><th>Late deals</th><th>Open tasks</th><th>Late tasks</th><th>Target</th><th>Won this month</th><th>Of target</th></tr></thead>
         <tbody>{rows.map(r => {

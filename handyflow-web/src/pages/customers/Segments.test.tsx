@@ -107,3 +107,14 @@ describe("SegmentsPanel", () => {
     expect(screen.queryByText("New segment")).toBeNull(); expect(screen.queryByText("Edit")).toBeNull(); expect(screen.queryByText("Delete")).toBeNull()
   })
 })
+
+import { segmentExportFile, segmentExportUrl } from "./segments.logic"
+
+describe("segment export", () => {
+  it("names the file like the server does", () => {
+    expect(segmentExportFile("Gauteng VIPs (2026)", "2026-11-30")).toBe("segment-gauteng-vips-2026-2026-11-30.csv")
+    expect(segmentExportFile("  !!  ", "2026-11-30")).toBe("segment-export-2026-11-30.csv")
+    expect(segmentExportFile("x".repeat(100), "2026-11-30")).toBe(`segment-${"x".repeat(40)}-2026-11-30.csv`)
+  })
+  it("has one address per segment", () => { expect(segmentExportUrl("abc")).toBe("/api/v1/crm/segments/abc/export/csv") })
+})

@@ -32,7 +32,7 @@ public class CrmTargetController {
     }
 
     @PutMapping
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_TARGETS_MANAGE')")
     @Operation(summary = "Set or replace one salesperson's target for a month")
     public ResponseEntity<ApiResponse<Void>> set(@Valid @RequestBody SetTargetRequest request) {
         targetService.set(TenantContext.getTenantIdAsObject(), request);
@@ -40,7 +40,7 @@ public class CrmTargetController {
     }
 
     @DeleteMapping
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_TARGETS_MANAGE')")
     @Operation(summary = "Remove one salesperson's target for a month")
     public ResponseEntity<ApiResponse<Void>> clear(@RequestParam UUID ownerId, @RequestParam String period) {
         targetService.clear(TenantContext.getTenantIdAsObject(), ownerId, period);

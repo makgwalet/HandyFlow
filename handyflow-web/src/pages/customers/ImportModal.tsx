@@ -14,6 +14,7 @@ import { useState, useRef, useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Upload, X, FileText, CheckCircle2, AlertCircle, Download, RefreshCw } from 'lucide-react'
 import { apiClient } from '../../api/client'
+import { importFileAllowed, IMPORT_FILE_PROBLEM, errorReportCsv, ERROR_REPORT_FILE, templateCsv } from './import.logic'
 import styles from './CustomersPage.module.css'
 
 /**
@@ -62,8 +63,8 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
   }
 
   const handleFile = (f: File) => {
-    if (!f.name.toLowerCase().endsWith('.csv')) {
-      setErrorMsg('Only .csv files are supported'); return
+    if (!importFileAllowed(f.name)) {
+      setErrorMsg(IMPORT_FILE_PROBLEM); return
     }
     if (f.size > 5 * 1024 * 1024) {
       setErrorMsg('File must be under 5 MB'); return
@@ -123,13 +124,17 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
     throw new Error('Import is taking longer than expected. Check back in a moment.')
   }
 
+  const downloadErrors = () => {
+    if (!result) return
+    const blob = new Blob(['\uFEFF' + errorReportCsv(result.rowErrors)], { type: 'text/csv;charset=utf-8;' })
+    const url  = URL.createObjectURL(blob)
+    const a    = document.createElement('a')
+    a.href = url; a.download = ERROR_REPORT_FILE
+    a.click(); URL.revokeObjectURL(url)
+  }
+
   const downloadTemplate = () => {
-    const rows = [
-      'name,email,phone,customerType,taxNumber,notes,street,suburb,city,province,postalCode',
-      'Tau Mining (Pty) Ltd,accounts@taumining.co.za,+27112345678,CUSTOMER,4820156789,Key account,45 Mine Road,Carletonville,Merafong,Gauteng,2499',
-      'Cape Harvest Wines CC,orders@capeharvest.co.za,+27218873344,CUSTOMER,,Seasonal orders,12 Winery Road,Franschhoek,Franschhoek,Western Cape,7690',
-      'New Lead Corp,,082 000 1111,LEAD,,,,,Durban,KwaZulu-Natal,4001',
-    ].join('\r\n')
+    const rows = templateCsv()
     const blob = new Blob(['\uFEFF' + rows], { type: 'text/csv;charset=utf-8;' })
     const url  = URL.createObjectURL(blob)
     const a    = document.createElement('a')
@@ -145,7 +150,7 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
         <div className={styles.modalHeader}>
           <div>
             <h3 className={styles.modalTitle}>Import Customers</h3>
-            <p className={styles.modalSubtitle}>Upload a CSV to bulk-add customers — max 2,000 rows</p>
+            <p className={styles.modalSubtitle}>Upload a CSV or Excel file to bulk-add customers — max 2,000 rows</p>
           </div>
           <button onClick={onClose} className={styles.closeBtn} aria-label="Close"><X size={20} /></button>
         </div>
@@ -170,16 +175,16 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
             role="button"
             tabIndex={0}
             onKeyDown={e => { if (e.key === 'Enter') fileRef.current?.click() }}
-            aria-label="Drop CSV file here or click to browse">
+            aria-label="Drop CSV or Excel file here or click to browse">
             <Upload size={28} style={{ color: 'var(--hf-text-faint)', marginBottom: 10 }} />
             <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--hf-text-secondary)' }}>
-              {file ? file.name : 'Drop your CSV here or click to browse'}
+              {file ? file.name : 'Drop your CSV or Excel file here or click to browse'}
             </div>
             <div style={{ fontSize: 12, color: 'var(--hf-text-faint)', marginTop: 4 }}>
-              UTF-8 or Excel-saved CSV · max 2,000 rows · 5 MB
+              CSV or Excel (.xlsx, first sheet) · max 2,000 rows · 5 MB
             </div>
             <input
-              ref={fileRef} type="file" accept=".csv" style={{ display: 'none' }}
+              ref={fileRef} type="file" accept=".csv,.xlsx" style={{ display: 'none' }}
               onChange={e => { if (e.target.files?.[0]) handleFile(e.target.files[0]) }}
             />
           </div>
@@ -204,6 +209,16 @@ export function ImportModal({ onClose }: { onClose: () => void }) {
               <ResultStat icon={<AlertCircle  size={16} style={{ color: 'var(--hf-orange-text)' }} />} value={result.skippedCount} label="Skipped"   bg="var(--hf-orange-soft)" bd="var(--hf-orange-border)" />
               <ResultStat icon={<FileText     size={16} style={{ color: 'var(--hf-text-faint)' }} />} value={result.totalRows}    label="Total rows" bg="var(--hf-surface-muted)" bd="var(--hf-border)" />
             </div>
+
+            {result.rowErrors.length > 0 && (
+              <button onClick={downloadErrors} style={{
+                display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8,
+                fontSize: 13, color: 'var(--hf-info-text)', background: 'none',
+                border: 'none', cursor: 'pointer', padding: 0,
+              }}>
+                <Download size={13} /> Download skipped rows (CSV)
+              </button>
+            )}
 
             {result.rowErrors.length > 0 && (
               <div style={{ maxHeight: 240, overflowY: 'auto', border: '1px solid var(--hf-border)', borderRadius: 10, marginBottom: 12 }}>

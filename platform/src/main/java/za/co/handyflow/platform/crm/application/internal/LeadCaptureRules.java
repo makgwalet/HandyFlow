@@ -35,6 +35,35 @@ final class LeadCaptureRules {
         return new Clean(c != null ? c : n, e == null ? null : e.toLowerCase(), p, notes.toString(), sourceOf(source, keyDefault));
     }
 
+    static final int ATTRIBUTION_MAX = 100;
+    static final int URL_MAX = 300;
+
+    /**
+     * Where the lead came from, as note lines ("" when nothing was sent). Values are cut to a sane length and control characters are
+     * dropped; the page address is kept only when it is a plain http(s) address.
+     */
+    static String attribution(String utmSource, String utmMedium, String utmCampaign, String pageUrl) {
+        StringBuilder sb = new StringBuilder();
+        line(sb, "Campaign source", utmSource, ATTRIBUTION_MAX);
+        line(sb, "Campaign medium", utmMedium, ATTRIBUTION_MAX);
+        line(sb, "Campaign", utmCampaign, ATTRIBUTION_MAX);
+        String u = trim(pageUrl);
+        if (u != null && u.matches("(?i)https?://\\S+")) line(sb, "Page", u, URL_MAX);
+        return sb.toString();
+    }
+
+    private static void line(StringBuilder sb, String label, String value, int max) {
+        String v = trim(value);
+        if (v == null) return;
+        v = v.replaceAll("[\\p{Cntrl}]", " ").strip();
+        if (v.isEmpty()) return;
+        if (v.length() > max) v = v.substring(0, max);
+        sb.append("\n").append(label).append(": ").append(v);
+    }
+
+    /** True only for an explicit true: a missing or false tick-box is never treated as consent. */
+    static boolean consented(Boolean consent) { return Boolean.TRUE.equals(consent); }
+
     /** The sender's source if it is a real one, else the key's default. */
     static LeadSource sourceOf(String given, LeadSource keyDefault) {
         String g = trim(given);

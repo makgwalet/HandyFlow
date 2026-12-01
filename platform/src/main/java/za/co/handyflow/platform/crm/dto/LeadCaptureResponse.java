@@ -1,4 +1,4 @@
 package za.co.handyflow.platform.crm.dto;
 
-/** status is CREATED, DUPLICATE (already known, nothing added) or IGNORED. */
+/** status is CREATED, ATTACHED (an existing customer's record got the enquiry), DUPLICATE (the same new email arrived twice at once) or IGNORED. */
 public record LeadCaptureResponse(String status) {}

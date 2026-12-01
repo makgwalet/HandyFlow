@@ -68,4 +68,12 @@ public interface CustomerConsentRepository extends JpaRepository<CustomerConsent
             @Param("now")        Instant now,
             @Param("threshold")  Instant threshold
     );
+
+    /** One consent record, only if it belongs to this tenant. */
+    @Query("""
+            SELECT c FROM CustomerConsent c
+            WHERE c.tenantId = :tenantId
+              AND c.id = :id
+            """)
+    Optional<CustomerConsent> findByIdAndTenant(@Param("tenantId") TenantId tenantId, @Param("id") UUID id);
 }

@@ -43,14 +43,29 @@ import java.util.stream.Collectors;
 @Component
 @RequiredArgsConstructor
 public class CustomerFollowUpReminderScheduler {
+    /** The site address, so email buttons are absolute links. */
+    @org.springframework.beans.factory.annotation.Value("${app.frontend.url:http://localhost:5173}")
+    private String frontendUrl;
+
+    /** Optional, so constructors and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
 
     private final CustomerFollowUpRepository followUpRepository;
     private final CustomerRepository         customerRepository;
     private final EmailService               emailService;
     private final JdbcTemplate               jdbc;
 
-    @Scheduled(cron = "0 0 7 * * *")  // 7:00 AM daily
+    @Scheduled(cron = "0 0 7 * * *", zone = "Africa/Johannesburg")  // 7:00 AM daily
     public void sendDueReminders() {
+        // One server runs it. Without the lease bean (a test) it just runs.
+        if (lease == null) { sendDueRemindersNow(); return; }
+        lease.runExclusively("crm-followup-reminders", java.time.Duration.ofMinutes(30), this::sendDueRemindersNow);
+    }
+
+    /** The work itself, without the lease. */
+    public void sendDueRemindersNow() {
         log.info("[CRM] Follow-up reminder sweep starting");
 
         var tenantIds = customerRepository.findDistinctActiveTenantIds();
@@ -70,7 +85,7 @@ public class CustomerFollowUpReminderScheduler {
 
     @Transactional
     public int sendRemindersForTenant(TenantId tenantId) {
-        var due = followUpRepository.findDueForReminder(tenantId, LocalDate.now());
+        var due = followUpRepository.findDueForReminder(tenantId, LocalDate.now(za.co.handyflow.platform.shared.BusinessTime.DEFAULT_ZONE));
         if (due.isEmpty()) return 0;
 
         // Mark-before-send for every item up front — same idempotency
@@ -108,7 +123,7 @@ public class CustomerFollowUpReminderScheduler {
             if (email == null || email.isBlank()) return;
 
             var dateFmt = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH).withZone(ZoneId.of("Africa/Johannesburg"));
-            LocalDate today = LocalDate.now();
+            LocalDate today = LocalDate.now(za.co.handyflow.platform.shared.BusinessTime.DEFAULT_ZONE);
 
             StringBuilder rows = new StringBuilder();
             for (CustomerFollowUp f : items) {
@@ -131,7 +146,7 @@ public class CustomerFollowUpReminderScheduler {
                     ? "1 follow-up due"
                     : items.size() + " follow-ups due";
             String greetingName = firstName != null ? firstName : "there";
-            String html = "<p>Dear " + greetingName + ",</p>"
+            String html = "<p>Dear " + escapeHtml(greetingName) + ",</p>"
                     + "<p>You have " + items.size() + " customer follow-up" + (items.size() == 1 ? "" : "s") + " due:</p>"
                     + "<table style=\"border-collapse:collapse;width:100%;max-width:600px;\">"
                     + "<tr><th style=\"text-align:left;padding:6px 10px;border-bottom:2px solid #1B3A6B;\">Customer</th>"
@@ -141,7 +156,7 @@ public class CustomerFollowUpReminderScheduler {
                     + "</table>"
                     + "<p>Open each customer's record in the CRM to mark these done.</p>";
 
-            emailService.send(email, subject, html);
+            emailService.send(email, subject, CrmMail.layout(frontendUrl, subject, html, "Open follow-ups", "tasks"));
             log.info("[CRM] Sent follow-up reminder digest to={} count={} tenant={}", email, items.size(), tenantId);
         } catch (Exception e) {
             // Same principle as every other notification hookup in this

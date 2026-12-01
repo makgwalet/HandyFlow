@@ -2,13 +2,18 @@
 import type { LeadSource } from "./pipeline.logic"
 
 export interface CaptureKey { id: string; name: string; keyPrefix: string; defaultSource: LeadSource; createdAt: string; lastUsedAt: string | null; active: boolean }
-export type WebhookEvent = "LEAD_CREATED" | "STAGE_CHANGED" | "OPPORTUNITY_WON" | "LEAD_CONVERTED"
+export type WebhookEvent = "LEAD_CREATED" | "STAGE_CHANGED" | "OPPORTUNITY_WON" | "LEAD_CONVERTED" | "CUSTOMER_UPDATED" | "CUSTOMER_DELETED" | "OPPORTUNITY_CREATED" | "OPPORTUNITY_LOST"
 export const WEBHOOK_EVENTS: { id: WebhookEvent; label: string }[] = [
   { id: "LEAD_CREATED", label: "A lead is added" }, { id: "STAGE_CHANGED", label: "A lead changes stage" }, { id: "OPPORTUNITY_WON", label: "An opportunity is won" }, { id: "LEAD_CONVERTED", label: "A lead becomes a customer" },
+  { id: "CUSTOMER_UPDATED", label: "A customer or lead is edited" }, { id: "CUSTOMER_DELETED", label: "A customer or lead is deleted" },
+  { id: "OPPORTUNITY_CREATED", label: "An opportunity is added" }, { id: "OPPORTUNITY_LOST", label: "An opportunity is lost" },
 ]
 export const eventLabel = (e: string) => WEBHOOK_EVENTS.find(x => x.id === e)?.label ?? (e === "PING" ? "Test message" : e)
 export interface Webhook { id: string; name: string; url: string; events: WebhookEvent[]; active: boolean; suspended: boolean; consecutiveFailures: number; lastDeliveryAt: string | null }
 export interface WebhookDelivery { id: string; webhookId: string; webhookName: string; event: string; outcome: "DONE" | "FAILED"; statusCode: number | null; detail: string | null; sentAt: string }
+/** A message that did not get through, or is waiting for another try. */
+export interface WebhookMessage { id: string; webhookId: string; webhookName: string; event: string; status: "DEAD" | "RETRY"; statusLabel: string; attempts: number; lastStatusCode: number | null; lastDetail: string | null; createdAt: string; canResend: boolean }
+export const messageLine = (m: WebhookMessage) => `${m.statusLabel}${m.lastDetail ? `: ${m.lastDetail}` : ""}${m.attempts > 0 ? ` (${m.attempts} ${m.attempts === 1 ? "attempt" : "attempts"})` : ""}`
 export interface WebhookForm { name: string; url: string; events: WebhookEvent[]; active: boolean }
 export const EMPTY_WEBHOOK: WebhookForm = { name: "", url: "", events: ["LEAD_CREATED"], active: true }
 export const toWebhookForm = (w: Webhook): WebhookForm => ({ name: w.name, url: w.url, events: w.events, active: w.active })

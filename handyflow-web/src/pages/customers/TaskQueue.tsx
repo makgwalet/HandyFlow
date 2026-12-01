@@ -6,7 +6,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { useAuthStore } from "../../store/auth.store"
-import { DEFAULT_FILTER, ESCALATE_AFTER_DAYS, OUTCOME_LABEL, PRIORITIES, PRIORITY_LABEL, SECTION_LABEL, SNOOZE_LABEL, assigneeText, dueText, groupTasks, isEscalated, newTaskBody, newTaskProblem, snoozeDate, taskTotals, filterTasks,
+import { saveCsv, csvFileName, tableCsv } from "./tableCsv"
+import { TASK_CSV_HEADERS, taskCsvRows, DEFAULT_FILTER, ESCALATE_AFTER_DAYS, OUTCOME_LABEL, PRIORITIES, PRIORITY_LABEL, SECTION_LABEL, SNOOZE_LABEL, assigneeText, dueText, groupTasks, isEscalated, newTaskBody, newTaskProblem, snoozeDate, taskTotals, filterTasks,
   type NewTask, type Outcome, type Priority, type Scope, type Snooze, type Task, type TaskFilter, type TaskList } from "./tasks.logic"
 import { localToday } from "./pipeline.logic"
 import { Loading, ErrorNote } from "./CrmKit"
@@ -25,7 +26,7 @@ export default function TaskQueue() {
   const qc = useQueryClient(), canEdit = usePermission("CUSTOMER_UPDATE"), me = useAuthStore(s => s.user?.userId ?? null), today = localToday()
   const [tab, setTab] = useState<"open" | "done">("open"), [filter, setFilter] = useState<TaskFilter>(DEFAULT_FILTER), [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false), [confirmDelete, setConfirmDelete] = useState<string | null>(null), [pickDate, setPickDate] = useState<string | null>(null)
-  const { data, isLoading, isError } = useQuery<TaskList>({ queryKey: ["crm", "tasks", tab], queryFn: async () => asList(await apiClient.get("/api/v1/crm/tasks", { params: { done: tab === "done" } })) })
+  const { data, isLoading, isError } = useQuery<TaskList>({ queryKey: ["crm", "tasks", tab, filter.scope], queryFn: async () => asList(await apiClient.get("/api/v1/crm/tasks", { params: { done: tab === "done", mine: filter.scope === "mine" } })), placeholderData: prev => prev })
   const { data: users = [] } = useQuery<UserRow[]>({ queryKey: ["crm", "task-users"], retry: false, queryFn: async () => pageRows<UserRow>(await apiClient.get("/api/v1/identity/users", { params: { size: 200 } })) })
   const names = Object.fromEntries(users.map(u => [u.id, [u.firstName, u.lastName].filter(Boolean).join(" ") || u.email || "Colleague"]))
   const refresh = () => { setError(null); qc.invalidateQueries({ queryKey: ["crm", "tasks"] }) }
@@ -56,7 +57,8 @@ export default function TaskQueue() {
         <select aria-label="Whose tasks" style={field} value={filter.scope} onChange={e => setFilter({ ...filter, scope: e.target.value as Scope })}><option value="mine">My tasks</option><option value="all">Everyone's tasks</option></select>
         <select aria-label="Priority filter" style={field} value={filter.priority} onChange={e => setFilter({ ...filter, priority: e.target.value as Priority | "" })}><option value="">Any priority</option>{PRIORITIES.map(p => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}</select>
         <input aria-label="Search tasks" placeholder="Search customer or note" style={{ ...field, minWidth: 220 }} value={filter.search} onChange={e => setFilter({ ...filter, search: e.target.value })} />
-        {canEdit && tab === "open" && <button type="button" style={{ ...ghost, fontWeight: 700, marginLeft: "auto" }} onClick={() => setAdding(!adding)}>{adding ? "Close" : "New task"}</button>}
+        <button type="button" style={{ ...ghost, marginLeft: "auto" }} disabled={shown.length === 0} onClick={() => saveCsv(tableCsv(TASK_CSV_HEADERS, taskCsvRows(shown, me, names, today)), csvFileName(tab === "open" ? "crm-open-tasks" : "crm-done-tasks", today))}>Export CSV</button>
+        {canEdit && tab === "open" && <button type="button" style={{ ...ghost, fontWeight: 700 }} onClick={() => setAdding(!adding)}>{adding ? "Close" : "New task"}</button>}
       </div>
       {adding && canEdit && <NewTaskForm me={me} users={users} today={today} onDone={() => { setAdding(false); refresh() }} />}
       {error && <div role="alert" style={{ fontSize: 12.5, color: "var(--hf-danger-text)", marginBottom: 8 }}>{error}</div>}

@@ -15,6 +15,10 @@ import za.co.handyflow.platform.shared.TenantId;
 @Component
 @RequiredArgsConstructor
 public class CrmJourneyScheduler {
+    /** Optional, so constructors and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
     private static final ZoneId ZONE = ZoneId.of("Africa/Johannesburg");
 
     private final CustomerRepository customerRepository;
@@ -22,6 +26,13 @@ public class CrmJourneyScheduler {
 
     @Scheduled(cron = "0 45 6 * * *", zone = "Africa/Johannesburg")
     public void sweep() {
+        // One server runs it. Without the lease bean (a test) it just runs.
+        if (lease == null) { sweepNow(); return; }
+        lease.runExclusively("crm-journey-sweep", java.time.Duration.ofMinutes(60), this::sweepNow);
+    }
+
+    /** The work itself, without the lease. */
+    public void sweepNow() {
         LocalDate today = LocalDate.now(ZONE);
         int total = 0;
         for (UUID tenantId : customerRepository.findDistinctActiveTenantIds()) {

@@ -100,9 +100,40 @@ public class WorkflowService {
                 customerNames.getOrDefault(r.getCustomerId(), "Deleted customer"), r.getOutcome(), r.getDetail(), r.getRanAt())).toList();
     }
 
-    /** Runs every active workflow that fits this event. Never throws. */
-    @Transactional
+    /** Optional, so constructors and tests are unchanged. Without it (a unit test) workflows run straight away. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    /**
+     * Asks for every active workflow that fits this event to run. They run after the caller's transaction commits,
+     * each in a transaction of its own, so a failing workflow can no longer mark the lead save rollback-only
+     * and a workflow never sees a lead that was later rolled back. Never throws.
+     */
     public void fire(TenantId tenantId, WorkflowTrigger event, Customer lead, LeadStage stageMovedTo) {
+        if (events == null) { fireNow(tenantId, event, lead, stageMovedTo); return; }
+        try {
+            events.publishEvent(new WorkflowEvent(tenantId, event, lead.getId(), stageMovedTo));
+        } catch (Exception e) {
+            log.warn("[CRM] Workflows for {} on lead={} tenant={} could not be queued: {}", event, lead.getId(), tenantId, e.getMessage());
+        }
+    }
+
+    /** Runs after the caller commits (or straight away when there is no transaction). */
+    @org.springframework.transaction.event.TransactionalEventListener(
+            phase = org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void onWorkflowEvent(WorkflowEvent e) {
+        try {
+            var lead = customerRepository.findActiveById(e.tenantId(), e.leadId());
+            if (lead.isEmpty()) return;
+            fireNow(e.tenantId(), e.trigger(), lead.get(), e.stageMovedTo());
+        } catch (Exception ex) {
+            log.warn("[CRM] Workflows for {} on lead={} tenant={} could not run: {}", e.trigger(), e.leadId(), e.tenantId(), ex.getMessage());
+        }
+    }
+
+    /** Runs every active workflow that fits this event. Never throws. */
+    void fireNow(TenantId tenantId, WorkflowTrigger event, Customer lead, LeadStage stageMovedTo) {
         try {
             var facts = LeadFacts.of(lead);
             int ran = 0;
@@ -158,8 +189,9 @@ public class WorkflowService {
         if (to.isEmpty()) to = tenantAdminRecipients.resolveTenantAdmins(tenantId);
         if (to.isEmpty()) throw new IllegalStateException("Nobody could be found to tell");
         notificationService.send(NotificationRequest.builder()
-                .tenantId(tenantId).type(NotificationType.CRM_WORKFLOW_MESSAGE).title(lead.getName()).message(text)
-                .actionUrl("/crm").sourceModule("crm").sourceEntityId(lead.getId().toString()).recipients(to).build());
+                .tenantId(tenantId).type(NotificationType.CRM_WORKFLOW_MESSAGE).title(WorkflowMessageRules.title(lead.getName()))
+                .message(WorkflowMessageRules.message(text, lead.getPipelineStage(), lead.getDealValue()))
+                .actionUrl(CrmLinks.customer(lead.getId())).sourceModule("crm").sourceEntityId(lead.getId().toString()).recipients(to).build());
         return "Message sent";
     }
 

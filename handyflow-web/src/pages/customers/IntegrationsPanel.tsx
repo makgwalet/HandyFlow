@@ -8,7 +8,7 @@ import { errorMessage, unwrapList } from "./crmApi"
 import { LEAD_SOURCES, type LeadSource } from "./pipeline.logic"
 import {
   EMPTY_WEBHOOK, MAX_KEYS, MAX_WEBHOOKS, WEBHOOK_EVENTS, captureExample, eventLabel, keyProblem, keyStatus, toWebhookForm, toggledEvent, webhookBody, webhookProblem, webhookStatus,
-  type CaptureKey, type Webhook, type WebhookDelivery, type WebhookEvent, type WebhookForm,
+  type CaptureKey, type Webhook, type WebhookDelivery, type WebhookEvent, type WebhookForm, type WebhookMessage, messageLine,
 } from "./integrations.logic"
 import { Loading, ErrorNote } from "./CrmKit"
 
@@ -21,7 +21,7 @@ const unwrap = <T,>(r: unknown): T => ((r as { data?: { data?: T } })?.data?.dat
 interface Secret { what: "key" | "secret"; name: string; value: string }
 
 export default function IntegrationsPanel() {
-  const qc = useQueryClient(), canEdit = usePermission("CUSTOMER_UPDATE")
+  const qc = useQueryClient(), canEdit = usePermission("CRM_INTEGRATIONS")
   const [error, setError] = useState<string | null>(null), [secret, setSecret] = useState<Secret | null>(null), [note, setNote] = useState<string | null>(null), [copied, setCopied] = useState(false)
   const [keyName, setKeyName] = useState(""), [keySource, setKeySource] = useState<LeadSource>("WEBSITE"), [addingKey, setAddingKey] = useState(false), [revoking, setRevoking] = useState<string | null>(null)
   const [edit, setEdit] = useState<string | "new" | null>(null), [form, setForm] = useState<WebhookForm>(EMPTY_WEBHOOK)
@@ -29,7 +29,10 @@ export default function IntegrationsPanel() {
   const hooks = useQuery({ queryKey: ["crm", "webhooks"], queryFn: async () => unwrapList<Webhook>(await apiClient.get("/api/v1/crm/integrations/webhooks")) })
   const log = useQuery({ queryKey: ["crm", "webhook-deliveries"], retry: false, queryFn: async () => unwrapList<WebhookDelivery>(await apiClient.get("/api/v1/crm/integrations/webhooks/deliveries", { params: { limit: 50 } })) })
   const fail = (e: unknown) => { setNote(null); setError(errorMessage(e, "Something went wrong. Try again.")) }
-  const reload = () => { setError(null); qc.invalidateQueries({ queryKey: ["crm", "capture-keys"] }); qc.invalidateQueries({ queryKey: ["crm", "webhooks"] }); qc.invalidateQueries({ queryKey: ["crm", "webhook-deliveries"] }) }
+  const reload = () => { setError(null); qc.invalidateQueries({ queryKey: ["crm", "capture-keys"] }); qc.invalidateQueries({ queryKey: ["crm", "webhooks"] }); qc.invalidateQueries({ queryKey: ["crm", "webhook-deliveries"] }); qc.invalidateQueries({ queryKey: ["crm", "webhook-failed"] }) }
+  const failed = useQuery({ queryKey: ["crm", "webhook-failed"], retry: false, queryFn: async () => unwrapList<WebhookMessage>(await apiClient.get("/api/v1/crm/integrations/webhooks/messages/failed")) })
+  const resend = useMutation({ mutationFn: (id: string) => apiClient.post(`/api/v1/crm/integrations/webhooks/messages/${id}/resend`),
+    onSuccess: () => { setNote("The message is queued to be sent again."); reload() }, onError: fail })
 
   const makeKey = useMutation({ mutationFn: async () => unwrap<{ key: CaptureKey; apiKey: string }>(await apiClient.post("/api/v1/crm/integrations/keys", { name: keyName.trim(), defaultSource: keySource })),
     onSuccess: r => { setSecret({ what: "key", name: r.key.name, value: r.apiKey }); setCopied(false); setAddingKey(false); setKeyName(""); reload() }, onError: fail })
@@ -40,11 +43,14 @@ export default function IntegrationsPanel() {
     onSuccess: r => { if (r) { setSecret({ what: "secret", name: r.webhook.name, value: r.secret }); setCopied(false) } setEdit(null); reload() }, onError: fail })
   const toggleHook = useMutation({ mutationFn: (w: Webhook) => apiClient.put(`/api/v1/crm/integrations/webhooks/${w.id}`, webhookBody({ ...toWebhookForm(w), active: !w.active })), onSuccess: reload, onError: fail })
   const delHook = useMutation({ mutationFn: (id: string) => apiClient.delete(`/api/v1/crm/integrations/webhooks/${id}`), onSuccess: reload, onError: fail })
+  const [rotating, setRotating] = useState<string | null>(null)
+  const rotate = useMutation({ mutationFn: async (id: string) => unwrap<{ webhook: Webhook; secret: string }>(await apiClient.post(`/api/v1/crm/integrations/webhooks/${id}/rotate-secret`)),
+    onSuccess: r => { setRotating(null); setSecret({ what: "secret", name: r.webhook.name, value: r.secret }); setCopied(false); reload() }, onError: e => { setRotating(null); fail(e) } })
   const test = useMutation({ mutationFn: async (id: string) => unwrap<WebhookDelivery>(await apiClient.post(`/api/v1/crm/integrations/webhooks/${id}/test`)),
     onSuccess: d => { setError(null); setNote(`Test ${d.outcome === "DONE" ? "worked" : "failed"}: ${d.detail ?? ""}`); reload() }, onError: fail })
 
   const keyRows = keys.data ?? [], hookRows = hooks.data ?? [], kProblem = addingKey ? keyProblem(keyName) : null, hProblem = edit ? webhookProblem(form) : null
-  const busy = makeKey.isPending || revoke.isPending || saveHook.isPending || toggleHook.isPending || delHook.isPending || test.isPending
+  const busy = makeKey.isPending || revoke.isPending || saveHook.isPending || toggleHook.isPending || delHook.isPending || test.isPending || rotate.isPending
   const copy = async (text: string) => { try { await navigator.clipboard.writeText(text); setCopied(true) } catch { setCopied(false) } }
   const origin = typeof window !== "undefined" ? window.location.origin : "https://your-handyflow-address"
 
@@ -85,13 +91,13 @@ export default function IntegrationsPanel() {
           </form>)}
         <details style={{ marginTop: 8 }}><summary style={{ cursor: "pointer" }}>How a developer sends a lead</summary>
           <pre aria-label="Example call" style={{ ...box, overflowX: "auto", whiteSpace: "pre-wrap" }}>{captureExample(origin)}</pre>
-          <p style={{ color: "var(--hf-text-muted)" }}>Only <code>name</code> or <code>company</code> is needed. Add a hidden <code>website</code> field to your form: people leave it empty, and leads that fill it in are quietly ignored. Calls from a browser on another site may be blocked by your browser's cross-site rules, so send from your server.</p>
+          <p style={{ color: "var(--hf-text-muted)" }}>Only <code>name</code> or <code>company</code> is needed. Add a hidden <code>website</code> field to your form: people leave it empty, and leads that fill it in are quietly ignored. Calls from a browser on another site may be blocked by your browser's cross-site rules, so send from your server. Optional: <code>utmSource</code>, <code>utmMedium</code>, <code>utmCampaign</code> and <code>pageUrl</code> are kept on the lead; <code>consent</code> must be <code>true</code> only when the person ticked your marketing box themselves (it is recorded as consent given on a web form, and only when an email is sent).</p>
         </details>
       </section>
 
       <section aria-label="Webhooks">
         <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>Tell your systems</h3>
-        <p style={{ margin: "0 0 8px", color: "var(--hf-text-muted)" }}>A webhook sends a signed message to an address you choose when something happens. Only https addresses on the public internet are allowed. Each message has an <code>X-HandyFlow-Signature</code> header (sha256 HMAC of the body, using the secret) so you can check it came from us.</p>
+        <p style={{ margin: "0 0 8px", color: "var(--hf-text-muted)" }}>A webhook sends a signed message to an address you choose when something happens. Only https addresses on the public internet are allowed. Each message has an <code>X-HandyFlow-Signature</code> header (sha256 HMAC of the body, using the secret) so you can check it came from us. It also carries <code>X-HandyFlow-Timestamp</code> and <code>X-HandyFlow-Signature-V2</code> (HMAC of “timestamp.body”): check it and refuse messages older than a few minutes so a copied message cannot be replayed.</p>
         {hooks.isLoading && <Loading />}{hooks.isError && <ErrorNote>Couldn't load the webhooks.</ErrorNote>}
         {hooks.data && hookRows.length === 0 && <p style={{ color: "var(--hf-text-muted)" }}>No webhooks yet.</p>}
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
@@ -103,8 +109,15 @@ export default function IntegrationsPanel() {
                   <button type="button" style={small} aria-label={`Test ${w.name}`} disabled={busy} onClick={() => { setNote(null); test.mutate(w.id) }}>Send test</button>
                   <button type="button" style={small} aria-label={`Edit ${w.name}`} onClick={() => { setForm(toWebhookForm(w)); setEdit(w.id); setError(null) }}>Edit</button>
                   <button type="button" style={small} aria-label={`${w.active ? "Turn off" : "Turn on"} ${w.name}`} disabled={busy} onClick={() => toggleHook.mutate(w)}>{w.active ? "Turn off" : "Turn on"}</button>
+                  <button type="button" style={small} aria-label={`New secret for ${w.name}`} disabled={busy} onClick={() => setRotating(w.id)}>New secret</button>
                   <button type="button" style={small} aria-label={`Delete ${w.name}`} disabled={busy} onClick={() => delHook.mutate(w.id)}>Delete</button></span>}
               </div>
+              {rotating === w.id && (
+                <div role="alert" style={{ ...box, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <span>Replace the signing secret for “{w.name}”? The old one stops working at once, so update the receiving system straight after.</span>
+                  <button type="button" style={{ ...small, fontWeight: 700 }} disabled={busy} onClick={() => rotate.mutate(w.id)}>Replace secret</button>
+                  <button type="button" style={small} onClick={() => setRotating(null)}>Cancel</button>
+                </div>)}
               <span style={{ color: w.suspended ? "var(--hf-danger-text)" : "var(--hf-text-muted)" }}>{w.events.map(eventLabel).join(", ")} · {webhookStatus(w)}</span>
             </li>))}
         </ul>
@@ -120,6 +133,20 @@ export default function IntegrationsPanel() {
             <div style={{ display: "flex", gap: 6 }}><button type="submit" style={{ ...ghost, fontWeight: 700 }} disabled={!!hProblem || busy}>{saveHook.isPending ? "Saving…" : "Save webhook"}</button><button type="button" style={ghost} onClick={() => { setEdit(null); setError(null) }}>Cancel</button></div>
           </form>)}
       </section>
+
+      {(failed.data ?? []).length > 0 && (
+        <section aria-label="Messages that did not get through">
+          <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>Messages that did not get through</h3>
+          <p style={{ margin: "0 0 6px", fontSize: 12.5, color: "var(--hf-text-muted)" }}>Kept for 30 days. Sending again gives it a fresh set of attempts and the same delivery id, so your system can tell it is a repeat.</p>
+          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
+            {(failed.data ?? []).map(m => (
+              <li key={m.id} aria-label={`Failed message ${m.id}`} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                <span style={{ color: "var(--hf-text-muted)", minWidth: 140 }}>{when(m.createdAt)}</span><strong>{m.webhookName}</strong><span>{eventLabel(m.event)}</span>
+                <span style={{ color: m.status === "DEAD" ? "var(--hf-danger-text)" : "var(--hf-text-muted)" }}>{messageLine(m)}</span>
+                {m.canResend && <button type="button" style={small} aria-label={`Send ${m.id} again`} disabled={resend.isPending} onClick={() => { setNote(null); resend.mutate(m.id) }}>Send again</button>}
+              </li>))}
+          </ul>
+        </section>)}
 
       <section aria-label="Webhook log">
         <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>Recent messages</h3>

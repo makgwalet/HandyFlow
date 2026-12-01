@@ -26,9 +26,18 @@ public class CrmTaskController {
 
     @GetMapping
     @PreAuthorize("hasAuthority('CUSTOMER_READ')")
-    @Operation(summary = "The task queue: open tasks (default) or tasks finished in the last 30 days (done=true)")
-    public ResponseEntity<ApiResponse<TaskListResponse>> list(@RequestParam(defaultValue = "false") boolean done) {
-        return ResponseEntity.ok(ApiResponse.success(taskService.list(TenantContext.getTenantIdAsObject(), done)));
+    @Operation(summary = "The task queue: open tasks (default) or tasks finished in the last 30 days (done=true). mine=true limits it to tasks assigned to you")
+    public ResponseEntity<ApiResponse<TaskListResponse>> list(@RequestParam(defaultValue = "false") boolean done,
+                                                              @RequestParam(defaultValue = "false") boolean mine) {
+        UUID me = mine ? currentUserId() : null;
+        if (mine && me == null) throw new IllegalArgumentException("Cannot tell who you are, so \"my tasks\" is not available.");
+        return ResponseEntity.ok(ApiResponse.success(taskService.list(TenantContext.getTenantIdAsObject(), done, me)));
+    }
+
+    private static UUID currentUserId() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) return null;
+        try { return UUID.fromString(auth.getName()); } catch (Exception e) { return null; }
     }
 
     @PatchMapping("/{id}")

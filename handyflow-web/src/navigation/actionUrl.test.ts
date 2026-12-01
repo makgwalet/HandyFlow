@@ -38,3 +38,20 @@ describe('resolveSafeActionUrl for agriculture links', () => {
     expect(resolveSafeActionUrl(`/agriculture/farms?farm=${farm}#x`)).toBe('/agriculture')
   })
 })
+
+describe('resolveSafeActionUrl for CRM links', () => {
+  const id = '33333333-3333-3333-3333-333333333333'
+  it('keeps a section and a customer record link', () => {
+    for (const url of ['/customers/tasks', '/customers/dashboard', `/customers/customers?open=${id}`])
+      expect(resolveSafeActionUrl(url)).toBe(url)
+  })
+  it('sends anything else under customers to the module page', () => {
+    expect(resolveSafeActionUrl('/customers/customers?open=x&next=https://evil.example')).toBe('/customers')
+    expect(resolveSafeActionUrl(`/customers/customers?open=${id}#x`)).toBe('/customers')
+    expect(resolveSafeActionUrl('/customers/a/b')).toBe('/customers')
+  })
+  it('still drops the old /crm links, which have no route', () => {
+    expect(resolveSafeActionUrl('/crm/customers/abc')).toBeNull()
+    expect(resolveSafeActionUrl('/crm')).toBeNull()
+  })
+})

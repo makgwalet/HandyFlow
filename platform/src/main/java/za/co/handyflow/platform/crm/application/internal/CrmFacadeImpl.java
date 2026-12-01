@@ -105,7 +105,8 @@ class CrmFacadeImpl implements CrmFacade {
     @Override
     @Transactional(readOnly = true)
     public List<CustomerSummary> findActiveCustomersWithEmail(TenantId tenantId) {
-        return customerRepository.findAllActiveWithEmail(tenantId).stream()
+        // Left out: anyone who withdrew consent and has none active (POPIA); everyone else stays.
+        return customerRepository.findAllActiveWithEmailNotWithdrawn(tenantId).stream()
                 .map(c -> new CustomerSummary(
                         c.getId(),
                         c.getName(),

@@ -139,6 +139,7 @@ public class InvoiceComposeService {
         if (req.customerId() != null && !crmFacade.customerExists(tenantId, req.customerId())) {
             throw new ResourceNotFoundException("Customer", req.customerId().toString());
         }
+        za.co.handyflow.platform.crm.CustomerGate.requireNotBlocked(crmFacade, tenantId, req.customerId());
     }
 
     private void fill(Invoice invoice, TenantId tenantId, InvoiceDocumentRequest req) {

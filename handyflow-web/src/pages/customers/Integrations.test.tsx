@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, cleanup, within, fireEvent, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import IntegrationsPanel from "./IntegrationsPanel"
-import { EMPTY_WEBHOOK, captureExample, eventLabel, keyProblem, keyStatus, toggledEvent, urlProblem, webhookBody, webhookProblem, webhookStatus, type CaptureKey, type Webhook, type WebhookDelivery } from "./integrations.logic"
+import { EMPTY_WEBHOOK, captureExample, eventLabel, keyProblem, keyStatus, toggledEvent, urlProblem, webhookBody, webhookProblem, webhookStatus, type CaptureKey, type Webhook, type WebhookDelivery, type WebhookMessage, messageLine } from "./integrations.logic"
 
 const get = vi.fn(), post = vi.fn(), put = vi.fn(), del = vi.fn()
 let perms = new Set<string>()
@@ -10,13 +10,14 @@ vi.mock("../../api/client", () => ({ apiClient: { get: (...a: unknown[]) => get(
 vi.mock("../../hooks/usePermission", () => ({ usePermission: (p: string) => perms.has(p) }))
 const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>)
 const ok = (d: unknown) => Promise.resolve({ data: { data: d } })
-beforeEach(() => { perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE"]); for (const m of [get, post, put, del]) m.mockReset(); for (const m of [post, put, del]) m.mockResolvedValue({ data: { data: {} } }) })
+beforeEach(() => { perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE", "CRM_INTEGRATIONS"]); for (const m of [get, post, put, del]) m.mockReset(); for (const m of [post, put, del]) m.mockResolvedValue({ data: { data: {} } }) })
 afterEach(cleanup)
 
 const key = (over: Partial<CaptureKey> = {}): CaptureKey => ({ id: "k1", name: "Website form", keyPrefix: "hf_crm_Ab12", defaultSource: "WEBSITE", createdAt: "2026-10-01T08:00:00Z", lastUsedAt: null, active: true, ...over })
 const hook = (over: Partial<Webhook> = {}): Webhook => ({ id: "w1", name: "ERP sync", url: "https://erp.example.com/hook", events: ["LEAD_CREATED", "OPPORTUNITY_WON"], active: true, suspended: false, consecutiveFailures: 0, lastDeliveryAt: null, ...over })
 const delivery = (over: Partial<WebhookDelivery> = {}): WebhookDelivery => ({ id: "d1", webhookId: "w1", webhookName: "ERP sync", event: "LEAD_CREATED", outcome: "DONE", statusCode: 200, detail: "Delivered (200)", sentAt: "2026-10-21T10:00:00Z", ...over })
-const serve = (k: CaptureKey[], h: Webhook[], d: WebhookDelivery[]) => get.mockImplementation((url: string) => ok(url.includes("deliveries") ? d : url.includes("webhooks") ? h : k))
+const message = (over: Partial<WebhookMessage> = {}): WebhookMessage => ({ id: "m1", webhookId: "w1", webhookName: "ERP sync", event: "LEAD_CREATED", status: "DEAD", statusLabel: "Failed", attempts: 3, lastStatusCode: 503, lastDetail: "The receiver had an error (503)", createdAt: "2026-10-21T09:00:00Z", canResend: true, ...over })
+const serve = (k: CaptureKey[], h: Webhook[], d: WebhookDelivery[], m: WebhookMessage[] = []) => get.mockImplementation((url: string) => ok(url.includes("messages") ? m : url.includes("deliveries") ? d : url.includes("webhooks") ? h : k))
 
 describe("integration logic", () => {
   it("checks key names and addresses", () => {
@@ -37,7 +38,7 @@ describe("integration logic", () => {
     expect(webhookStatus(hook())).toBe("On"); expect(webhookStatus(hook({ active: false }))).toBe("Off"); expect(webhookStatus(hook({ consecutiveFailures: 1 }))).toBe("On, but the last 1 attempt failed")
     expect(webhookStatus(hook({ suspended: true, consecutiveFailures: 10 }))).toBe("Stopped after 10 failures in a row. Save it again to switch it back on.")
     expect(keyStatus(key())).toBe("Not used yet"); expect(keyStatus(key({ active: false }))).toBe("Revoked"); expect(keyStatus(key({ lastUsedAt: "2026-10-19T08:00:00Z" }))).toMatch(/^Last used /)
-    expect(eventLabel("OPPORTUNITY_WON")).toBe("An opportunity is won"); expect(eventLabel("PING")).toBe("Test message")
+    expect(eventLabel("OPPORTUNITY_WON")).toBe("An opportunity is won"); expect(eventLabel("PING")).toBe("Test message"); expect(eventLabel("OPPORTUNITY_LOST")).toBe("An opportunity is lost"); expect(eventLabel("CUSTOMER_UPDATED")).toBe("A customer or lead is edited")
     expect(captureExample("https://app.example.com")).toContain("https://app.example.com/api/v1/public/crm/leads")
   })
 })
@@ -95,13 +96,47 @@ describe("IntegrationsPanel", () => {
     await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/crm/integrations/webhooks/w1", expect.objectContaining({ url: "https://new.example.com/h" })))
     fireEvent.click(screen.getByLabelText("Delete ERP sync")); await waitFor(() => expect(del).toHaveBeenCalledWith("/api/v1/crm/integrations/webhooks/w1"))
   })
+  it("replaces a webhook's signing secret only after asking, and shows the new one once", async () => {
+    serve([], [hook()], [])
+    post.mockResolvedValue({ data: { data: { webhook: hook(), secret: "whsec_NEWONE" } } })
+    wrap(<IntegrationsPanel />)
+    fireEvent.click(await screen.findByLabelText("New secret for ERP sync"))
+    expect(post).not.toHaveBeenCalled()
+    expect(screen.getByRole("alert").textContent).toContain("The old one stops working at once")
+    fireEvent.click(screen.getByText("Replace secret"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/crm/integrations/webhooks/w1/rotate-secret"))
+    expect((await screen.findByLabelText("New secret")).textContent).toContain("whsec_NEWONE")
+  })
   it("hides editing without permission and shows a server refusal", async () => {
     perms = new Set(["CUSTOMER_READ"]); serve([key()], [hook()], [])
     wrap(<IntegrationsPanel />)
     await screen.findByLabelText("Webhook ERP sync"); expect(screen.queryByText("Add key")).toBeNull(); expect(screen.queryByText("Add webhook")).toBeNull(); expect(screen.queryByLabelText("Test ERP sync")).toBeNull()
-    cleanup(); perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE"]); serve([], [hook()], [])
+    cleanup(); perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE", "CRM_INTEGRATIONS"]); serve([], [hook()], [])
     post.mockRejectedValue({ response: { data: { message: "That address points inside a private network" } } })
     wrap(<IntegrationsPanel />)
     fireEvent.click(await screen.findByLabelText("Test ERP sync")); expect((await screen.findByRole("alert")).textContent).toContain("private network")
+  })
+})
+
+describe("messages that did not get through", () => {
+  it("words a message line", () => {
+    expect(messageLine(message())).toBe("Failed: The receiver had an error (503) (3 attempts)")
+    expect(messageLine(message({ status: "RETRY", statusLabel: "Will try again", attempts: 1, lastDetail: null }))).toBe("Will try again (1 attempt)")
+  })
+  it("shows nothing when every message got through", async () => {
+    serve([], [hook()], [delivery()], [])
+    wrap(<IntegrationsPanel />)
+    await screen.findByLabelText("Webhook log")
+    expect(screen.queryByLabelText("Messages that did not get through")).toBeNull()
+  })
+  it("lists failed messages and sends one again", async () => {
+    serve([], [hook()], [delivery()], [message(), message({ id: "m2", status: "RETRY", statusLabel: "Will try again", attempts: 1, canResend: false })])
+    wrap(<IntegrationsPanel />)
+    const section = await screen.findByLabelText("Messages that did not get through")
+    expect(within(section).getByText(/Failed: The receiver had an error \(503\) \(3 attempts\)/)).toBeTruthy()
+    expect(within(section).queryByLabelText("Send m2 again")).toBeNull()
+    fireEvent.click(within(section).getByLabelText("Send m1 again"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/crm/integrations/webhooks/messages/m1/resend"))
+    expect(await screen.findByText("The message is queued to be sent again.")).toBeTruthy()
   })
 })

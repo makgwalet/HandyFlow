@@ -5,6 +5,8 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
+import { OpportunityExport } from "./OpportunityExport"
+import { TableExportButton } from "./TableExportButton"
 import { localToday, money, reasonLabel } from "./pipeline.logic"
 import { errorMessage, fetchAllPages } from "./crmApi"
 import { CompanyPicker } from "./CompanyPicker"
@@ -20,7 +22,7 @@ const small: React.CSSProperties = { ...ghost, padding: "3px 8px", fontSize: 12 
 const TONE = { overdue: "var(--hf-danger-text)", soon: "var(--hf-warning-text)", later: "var(--hf-text-muted)", none: "var(--hf-text-faint)" }
 
 export default function OpportunitiesPanel({ customerId }: { customerId?: string }) {
-  const qc = useQueryClient(), canEdit = usePermission("CUSTOMER_UPDATE"), today = localToday()
+  const qc = useQueryClient(), canEdit = usePermission("CUSTOMER_UPDATE"), canExport = usePermission("CUSTOMER_EXPORT"), today = localToday()
   const key = ["crm", "opportunities", customerId ?? "all"]
   const [filter, setFilter] = useState(NO_OPP_FILTER), [view, setView] = useState<"board" | "list">("board"), [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | "new" | null>(null), [form, setForm] = useState<OppForm>(EMPTY_OPP), [losing, setLosing] = useState<string | null>(null), [deleting, setDeleting] = useState<string | null>(null)
@@ -76,6 +78,7 @@ export default function OpportunitiesPanel({ customerId }: { customerId?: string
           {(["board", "list"] as const).map(v => <button key={v} type="button" aria-pressed={view === v} style={{ ...ghost, fontWeight: view === v ? 700 : 500 }} onClick={() => setView(v)}>{v === "board" ? "Board" : "List"}</button>)}
         </div>
         {canEdit && <button type="button" style={{ ...ghost, fontWeight: 700 }} onClick={() => open("new")}>New opportunity</button>}
+        {canExport && !customerId && <OpportunityExport />}
       </div>
       <div aria-label="Opportunity totals" style={{ display: "flex", gap: 18, flexWrap: "wrap", fontSize: 13, marginBottom: 10 }}>
         <span><strong>{totals.openCount}</strong> open</span>
@@ -110,6 +113,8 @@ export default function OpportunitiesPanel({ customerId }: { customerId?: string
             </section>))}
         </div>)}
       {shown.length > 0 && view === "list" && (
+        <>
+        <div style={{ textAlign: "right", marginBottom: 6 }}><TableExportButton tableLabel="Opportunities" fileBase="crm-opportunities-shown" /></div>
         <table aria-label="Opportunities" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
           <thead><tr style={{ textAlign: "left", color: "var(--hf-text-muted)" }}><th>Opportunity</th>{!customerId && <th>Company</th>}<th>Stage</th><th style={{ textAlign: "right" }}>Amount</th><th style={{ textAlign: "right" }}>Weighted</th><th>Close</th></tr></thead>
           <tbody>{[...shown].sort((a, b) => (a.expectedCloseDate ?? "9999").localeCompare(b.expectedCloseDate ?? "9999") || a.name.localeCompare(b.name)).map(o => (
@@ -117,7 +122,8 @@ export default function OpportunitiesPanel({ customerId }: { customerId?: string
               <td style={{ padding: "6px 4px" }}>{o.name}</td>{!customerId && <td>{o.customerName ?? ""}</td>}<td>{OPP_LABEL[o.stage]}</td>
               <td style={{ textAlign: "right" }}>{money(o.amount)}</td><td style={{ textAlign: "right" }}>{money(o.weightedAmount)}</td><td style={{ color: TONE[oppCloseState(o, today)] }}>{oppCloseText(o, today)}</td>
             </tr>))}</tbody>
-        </table>)}
+        </table>
+        </>)}
     </div>
   )
 }

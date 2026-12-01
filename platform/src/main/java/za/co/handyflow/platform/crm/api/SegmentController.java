@@ -23,6 +23,7 @@ import java.util.UUID;
 public class SegmentController {
 
     private final SegmentService service;
+    private final za.co.handyflow.platform.crm.application.internal.SegmentExportService exportService;
 
     @GetMapping
     @PreAuthorize("hasAuthority('CUSTOMER_READ')")
@@ -65,5 +66,18 @@ public class SegmentController {
     @Operation(summary = "The customers in a segment (first 200, plus the total)")
     public ResponseEntity<ApiResponse<SegmentMembersResponse>> members(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(service.members(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @GetMapping("/{id}/export/csv")
+    @PreAuthorize("hasAuthority('CUSTOMER_EXPORT')")
+    @Operation(summary = "Every customer in a segment as CSV (UTF-8 with BOM for Excel; at most 50,000)")
+    public void exportCsv(@PathVariable UUID id, jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
+        var tenantId = TenantContext.getTenantIdAsObject();
+        String name = exportService.nameOf(tenantId, id);
+        response.setContentType("text/csv; charset=UTF-8");
+        response.setHeader("Content-Disposition", "attachment; filename=\""
+                + za.co.handyflow.platform.crm.application.internal.SegmentCsvRules.filename(name, java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg"))) + "\"");
+        response.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+        exportService.exportCsv(tenantId, id, response.getWriter());
     }
 }

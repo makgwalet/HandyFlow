@@ -87,6 +87,7 @@ public class RecurringScheduleService {
         if (hasCustomer && !crmFacade.customerExists(tenantId, req.customerId())) {
             throw new ResourceNotFoundException("Customer", req.customerId().toString());
         }
+        if (hasCustomer) za.co.handyflow.platform.crm.CustomerGate.requireNotBlocked(crmFacade, tenantId, req.customerId());
 
         RecurringFrequency freq;
         try {

@@ -168,6 +168,8 @@ public class Customer {
      * Linked = predictable order (insertion order), which matters
      * for UI display and test assertions.
      */
+    // Batch: reading tags for a whole list (segments, export, import) takes one query per 200 customers, not one per customer.
+    @org.hibernate.annotations.BatchSize(size = 200)
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "customer_tags", joinColumns = @JoinColumn(name = "customer_id"))
     @Column(name = "tag", length = 50)
@@ -196,6 +198,10 @@ public class Customer {
 
     @Column(name = "deleted_by")
     private UUID deletedBy;
+
+    /** Set when the record was erased under POPIA. An erased customer is deleted for good: it cannot be restored. */
+    @Column(name = "anonymised_at")
+    private Instant anonymisedAt;
 
     /**
      * @Version wires Hibernate optimistic locking to the version column.
@@ -324,6 +330,12 @@ public class Customer {
         recordChange(changes, "phone",     this.phone,     phone);
         recordChange(changes, "taxNumber", this.taxNumber, taxNumber);
         recordChange(changes, "notes",     this.notes,     notes);
+        // The address is one JSON map; the timeline shows it as one readable line, and only when it really changed.
+        var newAddress = address != null ? Map.copyOf(address) : null;
+        if (!Objects.equals(this.address, newAddress)) {
+            changes.put("address", Map.of("from", String.valueOf(za.co.handyflow.platform.crm.application.internal.CustomerUpdateRules.addressText(this.address)),
+                    "to", String.valueOf(za.co.handyflow.platform.crm.application.internal.CustomerUpdateRules.addressText(newAddress))));
+        }
 
         this.name      = name != null ? name.strip() : this.name;
         this.email     = normalizeEmail(email);
@@ -348,6 +360,24 @@ public class Customer {
      * orphaned foreign keys (broken).  Soft-delete keeps the record for
      * audit/compliance while removing it from normal queries.
      */
+    public boolean isAnonymised() { return anonymisedAt != null; }
+
+    /** POPIA erasure: wipes every personal field and deletes the record. The rows stay so invoices and bookings still point at something. */
+    public void anonymise(UUID by) {
+        this.name = "Erased customer";
+        this.email = null;
+        this.phone = null;
+        this.address = null;
+        this.taxNumber = null;
+        this.notes = null;
+        this.customValues = null;
+        this.lostNote = null;
+        this.tags.clear();
+        this.anonymisedAt = Instant.now();
+        if (this.deletedAt == null) { this.deletedAt = this.anonymisedAt; this.deletedBy = by; }
+        this.updatedAt = this.anonymisedAt;
+    }
+
     public void softDelete(UUID deletedBy) {
         if (this.deletedAt != null) {
             throw new IllegalStateException("Customer is already deleted");
@@ -513,8 +543,7 @@ public class Customer {
     }
 
     public void addTag(String tag, UUID addedBy) {
-        Objects.requireNonNull(tag);
-        var normalised = tag.strip().toLowerCase();
+        var normalised = za.co.handyflow.platform.crm.application.internal.TagRules.clean(tag);
         if (tags.add(normalised)) {
             addActivity(CustomerActivity.of(this, ActivityType.TAG_ADDED,
                     Map.of("tag", normalised), null, addedBy));

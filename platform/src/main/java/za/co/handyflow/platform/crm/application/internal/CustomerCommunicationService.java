@@ -44,11 +44,24 @@ public class CustomerCommunicationService {
                 .toList();
     }
 
+    /** Optional, so the constructor and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CrmAuditService audit;
+
+    /** Deletes a logged communication that belongs to this customer, and records who removed what on the audit trail. */
     @Transactional
-    public void delete(TenantId tenantId, UUID communicationId) {
+    public void delete(TenantId tenantId, UUID customerId, UUID communicationId) {
         var communication = communicationRepository.findByIdAndTenant(tenantId, communicationId)
+                .filter(c -> customerId == null || customerId.equals(c.getCustomerId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Communication", communicationId.toString()));
         communicationRepository.delete(communication);
+        if (audit != null) {
+            String name = customerRepository.findActiveById(tenantId, communication.getCustomerId()).map(c -> c.getName()).orElse("Customer");
+            audit.record(tenantId, za.co.handyflow.platform.crm.domain.model.AuditEntity.CUSTOMER, communication.getCustomerId(), name,
+                    za.co.handyflow.platform.crm.domain.model.AuditAction.DELETED,
+                    "Deleted a logged " + communication.getType().name().toLowerCase() + " (" + communication.getDirection().name().toLowerCase()
+                            + ", " + communication.getOccurredAt() + ")");
+        }
     }
 
     private CommunicationResponse toResponse(CustomerCommunication c) {

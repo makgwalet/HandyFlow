@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { STAGE_LABEL, barShare, biggestDropOff, daysText, money, percent, reasonLabel, type Funnel, type LostReasonRow, sourceLabel, type SourceRow } from "./pipeline.logic"
 import { Loading, ErrorNote } from "./CrmKit"
+import { TableExportButton } from "./TableExportButton"
 
 const unwrap = (r: { data: unknown }): Funnel | null => { const o = r.data as { data?: unknown } | null; return ((o && typeof o === "object" && "data" in o ? o.data : r.data) as Funnel | null) ?? null }
 
@@ -22,6 +23,7 @@ export default function FunnelReport() {
         {tile("Total leads", String(data.totalLeads))}{tile("Still open", String(data.totalStillOpen))}{tile("Won", String(data.totalWon))}{tile("Lost", String(data.totalLost))}{tile("Win rate", percent(data.overallConversionRate))}
       </div>
       {drop && <p role="note" style={{ fontSize: 13, margin: "0 0 10px" }}>Most leads stop between <strong>{STAGE_LABEL[drop.from]}</strong> and <strong>{STAGE_LABEL[drop.to]}</strong>: {drop.lost} {drop.lost === 1 ? "lead" : "leads"} did not make that step.</p>}
+      <div style={{ textAlign: "right", marginBottom: 6 }}><TableExportButton tableLabel="Funnel by stage" fileBase="crm-funnel" /></div>
       <table aria-label="Funnel by stage" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
         <thead><tr style={{ textAlign: "left", color: "var(--hf-text-muted)" }}><th>Stage</th><th style={{ width: "40%" }}>Leads that reached it</th><th>Moved on from previous</th><th>Average time in stage</th></tr></thead>
         <tbody>{data.stages.map(s => (
@@ -31,13 +33,13 @@ export default function FunnelReport() {
             <td>{percent(s.conversionFromPreviousStage)}</td><td>{daysText(s.avgDaysInStage)}</td>
           </tr>))}</tbody>
       </table>
-      <h4 style={{ margin: "16px 0 6px" }}>Why leads were lost</h4>
+      <h4 style={{ margin: "16px 0 6px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>Why leads were lost{(lost.data ?? []).length > 0 && <TableExportButton tableLabel="Lost reasons" fileBase="crm-lost-reasons" />}</h4>
       {lost.isError ? <ErrorNote>Couldn't load the lost-deal reasons.</ErrorNote>
         : (lost.data ?? []).length === 0 ? <p style={{ fontSize: 13, color: "var(--hf-text-muted)", margin: 0 }}>No lost leads yet.</p>
         : <table aria-label="Lost reasons" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
           <thead><tr style={{ textAlign: "left", color: "var(--hf-text-muted)" }}><th>Reason</th><th>Leads</th><th>Deal value lost</th></tr></thead>
           <tbody>{(lost.data ?? []).map((r, i) => <tr key={i} aria-label={reasonLabel(r.reason)} style={{ borderTop: "1px solid var(--hf-border-subtle)" }}><td style={{ padding: "6px 0" }}>{reasonLabel(r.reason)}</td><td>{r.count}</td><td>{money(r.dealValue ?? 0)}</td></tr>)}</tbody></table>}
-      <h4 style={{ margin: "16px 0 6px" }}>Where leads came from</h4>
+      <h4 style={{ margin: "16px 0 6px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>Where leads came from{(sources.data ?? []).length > 0 && <TableExportButton tableLabel="Lead sources" fileBase="crm-lead-sources" />}</h4>
       {sources.isError ? <ErrorNote>Couldn't load the lead sources.</ErrorNote>
         : (sources.data ?? []).length === 0 ? <p style={{ fontSize: 13, color: "var(--hf-text-muted)", margin: 0 }}>No leads yet.</p>
         : <table aria-label="Lead sources" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>

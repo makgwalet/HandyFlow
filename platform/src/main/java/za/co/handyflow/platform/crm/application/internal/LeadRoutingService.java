@@ -85,7 +85,7 @@ public class LeadRoutingService {
     /** Gives every open lead that has no owner to the first rule that fits. */
     @Transactional
     public RouteRunResponse routeUnassigned(TenantId tenantId) {
-        var rules = ruleRepository.findAllActive(tenantId).stream().filter(RoutingRule::isActive).toList();
+        var rules = ruleRepository.findAllActiveForUpdate(tenantId).stream().filter(RoutingRule::isActive).toList();
         int routed = 0, left = 0;
         for (Customer c : customerRepository.findAllActiveLeads(tenantId)) {
             if (c.getOwnerId() != null || c.getCustomerType() != CustomerType.LEAD || isClosed(c)) continue;
@@ -103,7 +103,7 @@ public class LeadRoutingService {
     public void routeNewLead(TenantId tenantId, Customer lead) {
         try {
             if (lead.getOwnerId() != null || lead.getCustomerType() != CustomerType.LEAD) return;
-            assign(tenantId, lead, ruleRepository.findAllActive(tenantId).stream().filter(RoutingRule::isActive).toList());
+            assign(tenantId, lead, ruleRepository.findAllActiveForUpdate(tenantId).stream().filter(RoutingRule::isActive).toList());
         } catch (Exception e) {
             log.warn("[CRM] Could not route new lead={} tenant={}: {}", lead.getId(), tenantId, e.getMessage());
         }

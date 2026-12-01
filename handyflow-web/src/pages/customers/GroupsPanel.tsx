@@ -6,6 +6,7 @@ import { localToday, money } from "./pipeline.logic"
 import { fetchAllPages, unwrapList } from "./crmApi"
 import { buildTree, type GroupNode, type Opportunity } from "./opportunities.logic"
 import { Loading, ErrorNote } from "./CrmKit"
+import { TableExportButton } from "./TableExportButton"
 
 export default function GroupsPanel() {
   const today = localToday()
@@ -16,6 +17,8 @@ export default function GroupsPanel() {
   const rows = buildTree(nodes.data ?? [], opps.data?.items ?? [], today)
   if (rows.length === 0) return <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No company groups yet. Open a company, choose the Group tab and set its parent company.</p>
   return (
+    <>
+      <div style={{ textAlign: "right", marginBottom: 6 }}><TableExportButton tableLabel="Company groups" fileBase="crm-company-groups" /></div>
     <table aria-label="Company groups" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
       <thead><tr style={{ textAlign: "left", color: "var(--hf-text-muted)" }}><th>Company</th><th style={{ textAlign: "right" }}>Open</th><th style={{ textAlign: "right" }}>Open value</th><th style={{ textAlign: "right" }}>Weighted</th><th style={{ textAlign: "right" }}>Won</th></tr></thead>
       <tbody>{rows.map(r => (
@@ -24,5 +27,6 @@ export default function GroupsPanel() {
           <td style={{ textAlign: "right" }}>{r.group.openCount}</td><td style={{ textAlign: "right" }}>{money(r.group.openValue)}</td><td style={{ textAlign: "right" }}>{money(r.group.weighted)}</td><td style={{ textAlign: "right" }}>{money(r.group.wonValue)}</td>
         </tr>))}</tbody>
     </table>
+    </>
   )
 }

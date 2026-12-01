@@ -1341,8 +1341,8 @@ export const CRM_SECTIONS: ModuleSections = {
     ] },
     { label: 'Setup', sections: [
       { id: 'fields', label: 'Custom fields', icon: SlidersHorizontal },
-      { id: 'integrations', label: 'Integrations', icon: Plug },
-      { id: 'audit', label: 'Audit log', icon: History },
+      { id: 'integrations', label: 'Integrations', icon: Plug, permission: 'CRM_INTEGRATIONS' },
+      { id: 'audit', label: 'Audit log', icon: History, permission: 'CRM_AUDIT_READ' },
     ] },
   ],
 }

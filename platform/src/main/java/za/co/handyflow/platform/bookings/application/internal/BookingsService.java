@@ -19,10 +19,8 @@ import za.co.handyflow.platform.shared.EmailTemplates;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 /**
@@ -351,6 +349,9 @@ public class BookingsService {
                         "This time slot is no longer available. Please choose another slot.");
             }
         }
+
+        // A blocked customer cannot book (staff or online).
+        za.co.handyflow.platform.crm.CustomerGate.requireNotBlocked(crmFacade, tenantId, req.customerId());
 
         // ── Create the booking ────────────────────────────────────────────────
         String number = numberGen.next(tenantId);

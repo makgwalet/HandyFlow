@@ -112,3 +112,12 @@ export function describe(c: Condition, owners: Record<string, string> = {}, defs
   return `${d.label} ${op} ${c.field === "DEAL_VALUE" ? `R ${Number(c.value).toLocaleString("en-ZA")}` : shown}`
 }
 export const countText = (n: number) => `${n} ${n === 1 ? "customer" : "customers"}`
+
+/** The file name for a segment export, made the same way the server makes it: letters and digits only, at most 40 characters of name. */
+export function segmentExportFile(segmentName: string, today: string): string {
+  let slug = (segmentName ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  if (slug.length > 40) slug = slug.slice(0, 40).replace(/-+$/, '')
+  return `segment-${slug || 'export'}-${today}.csv`
+}
+
+export const segmentExportUrl = (id: string) => `/api/v1/crm/segments/${id}/export/csv`

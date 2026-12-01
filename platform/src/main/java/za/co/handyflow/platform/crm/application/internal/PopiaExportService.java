@@ -7,7 +7,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.crm.domain.repository.ContactRepository;
 import za.co.handyflow.platform.crm.domain.repository.CustomerActivityRepository;
+import za.co.handyflow.platform.crm.domain.repository.CustomerCommunicationRepository;
+import za.co.handyflow.platform.crm.domain.repository.CustomerConsentRepository;
+import za.co.handyflow.platform.crm.domain.repository.CustomerFollowUpRepository;
+import za.co.handyflow.platform.crm.domain.repository.OpportunityRepository;
 import za.co.handyflow.platform.crm.domain.repository.CustomerRepository;
 import za.co.handyflow.platform.crm.dto.PopiaExportDto;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
@@ -16,6 +21,9 @@ import za.co.handyflow.platform.shared.TenantId;
 import java.io.IOException;
 import java.io.Writer;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -31,9 +39,10 @@ import java.util.UUID;
  *
  * WHAT THIS EXPORTS:
  * 1. All personal information on the Customer record
- * 2. All Contacts linked to this customer
- * 3. The complete activity timeline (who changed what, when)
- * 4. Export metadata (when the export was generated, by whom)
+ * 2. The contacts (people) at this customer, communications, consent records, follow-ups, opportunities and custom field values
+ * 3. Owner and lead source, and a reference/status/amount line for every quote, invoice and booking
+ * 4. The complete activity timeline (who changed what, when)
+ * 5. Export metadata (when the export was generated, by whom)
  *
  * WHY JSON as the primary format?
  * JSON is machine-readable, self-documenting, and can be validated by
@@ -61,6 +70,12 @@ public class PopiaExportService {
 
     private final CustomerRepository         customerRepository;
     private final CustomerActivityRepository activityRepository;
+    private final ContactRepository          contactRepository;
+    private final CustomerCommunicationRepository communicationRepository;
+    private final CustomerConsentRepository  consentRepository;
+    private final CustomerFollowUpRepository followUpRepository;
+    private final OpportunityRepository      opportunityRepository;
+    private final PopiaLinkedRecords         linkedRecords;
     private final ObjectMapper               objectMapper = buildMapper();
 
     /**
@@ -106,7 +121,31 @@ public class PopiaExportService {
                         a.getNote(),
                         a.getPerformedBy(),
                         a.getCreatedAt()
-                )).toList()
+                )).toList(),
+                new PopiaExportDto.Origin(customer.getOwnerId(),
+                        customer.getLeadSource() == null ? null : customer.getLeadSource().name(),
+                        customer.getPipelineStage() == null ? null : customer.getPipelineStage().name()),
+                contactRepository.findActiveByCustomer(tenantId, customerId).stream().map(c -> new PopiaExportDto.ContactEntry(
+                        c.getId(), c.getFirstName(), c.getLastName(), c.getEmail(), c.getPhone(), c.getJobTitle(),
+                        c.isPrimary(), c.getNotes(), c.getCreatedAt(), c.getDeletedAt())).toList(),
+                communicationRepository.findByCustomer(tenantId, customerId).stream().map(c -> new PopiaExportDto.CommunicationEntry(
+                        c.getId(), c.getType().name(), c.getDirection().name(), c.getSummary(), c.getOccurredAt(), c.getLoggedBy())).toList(),
+                consentRepository.findAllByCustomer(tenantId, customerId).stream().map(c -> new PopiaExportDto.ConsentEntry(
+                        c.getId(), c.getLawfulBasis() == null ? null : c.getLawfulBasis().name(),
+                        c.getPurposes() == null ? List.<String>of() : Arrays.asList(c.getPurposes()),
+                        c.getConsentedAt(), c.getConsentSource() == null ? null : c.getConsentSource().name(), c.getConsentEvidence(),
+                        c.getWithdrawnAt(), c.getWithdrawalReason(), c.getRetentionExpiresAt(), c.getLastReviewedAt())).toList(),
+                followUpRepository.findByCustomer(tenantId, customerId).stream().map(f -> new PopiaExportDto.FollowUpEntry(
+                        f.getId(), String.valueOf(f.getDueDate()), f.getNote(), f.getAssignedTo(), f.getCompletedAt(),
+                        f.getOutcome() == null ? null : f.getOutcome().name(), f.getPriority() == null ? null : f.getPriority().name(),
+                        f.getCreatedAt())).toList(),
+                opportunityRepository.findActiveForCustomers(tenantId, List.of(customerId)).stream().map(o -> new PopiaExportDto.OpportunityEntry(
+                        o.getId(), o.getName(), o.getStage() == null ? null : o.getStage().name(), o.getAmount(),
+                        o.getExpectedCloseDate() == null ? null : o.getExpectedCloseDate().toString(),
+                        o.getLostReason() == null ? null : o.getLostReason().name(), o.getLostNote(), o.getNotes(),
+                        o.getClosedAt(), o.getCreatedAt())).toList(),
+                customer.getCustomValues() == null ? Map.<String, String>of() : new java.util.LinkedHashMap<>(customer.getCustomValues()),
+                linkedRecords.forCustomer(tenantId, customerId)
         );
 
         // Log the export itself as an activity — POPIA audit trail

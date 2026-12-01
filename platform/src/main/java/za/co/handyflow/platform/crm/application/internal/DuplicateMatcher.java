@@ -32,8 +32,11 @@ public final class DuplicateMatcher {
 
     /** A number or name shared by more than this many customers is a switchboard or a generic name, not evidence of a duplicate. */
     static final int MAX_SHARED = 20;
-    /** Comparing every pair of names is quadratic, so very large tenants skip the "very similar" check. */
-    public static final int MAX_FUZZY = 2000;
+    /**
+     * Comparing every pair of names is quadratic, so the "very similar" check works within groups of names that start with the same two
+     * letters, and skips a group bigger than this. (It used to switch off for the whole tenant above 2,000 customers.)
+     */
+    public static final int MAX_FUZZY_BUCKET = 1500;
 
     private static final Set<String> NAME_NOISE = Set.of("pty", "ltd", "limited", "cc", "inc", "incorporated", "proprietary", "co", "company", "the", "and");
 
@@ -47,13 +50,14 @@ public final class DuplicateMatcher {
         bucket(candidates, c -> normaliseTax(c.taxNumber()), SAME_TAX, edgeReasons, edgeIds);
         bucket(candidates, c -> { String n = normaliseName(c.name()); return n.length() >= 3 ? n : null; }, SAME_NAME, edgeReasons, edgeIds);
 
-        if (candidates.size() <= MAX_FUZZY) {
+        {
             Map<String, List<Candidate>> byStart = new HashMap<>();
             for (Candidate c : candidates) {
                 String n = normaliseName(c.name());
                 if (n.length() >= 5) byStart.computeIfAbsent(n.substring(0, 2), k -> new ArrayList<>()).add(c);
             }
             for (List<Candidate> list : byStart.values()) {
+                if (list.size() > MAX_FUZZY_BUCKET) continue;
                 for (int i = 0; i < list.size(); i++) {
                     for (int j = i + 1; j < list.size(); j++) {
                         String a = normaliseName(list.get(i).name()), b = normaliseName(list.get(j).name());

@@ -36,3 +36,14 @@ export function auditSentence(e: AuditEvent, actor: string | null): string {
   return `${who} ${ACTION_LABEL[e.action] ?? e.action.toLowerCase()} ${what}`
 }
 export const pageText = (p: AuditPage) => (p.totalElements === 0 ? "No events" : `Page ${p.number + 1} of ${Math.max(p.totalPages, 1)} (${p.totalElements} ${p.totalElements === 1 ? "event" : "events"})`)
+
+/** The export of what the screen shows: the same filters, without a page. The file name carries the dates chosen. */
+export function auditExport(f: AuditFilter, today: string): { params: Record<string, string>; filename: string } {
+  const params: Record<string, string> = {}
+  if (f.entityType) params.entityType = f.entityType
+  if (f.actorId) params.actorId = f.actorId
+  if (f.from) params.from = f.from
+  if (f.to) params.to = f.to
+  const filename = !f.from && !f.to ? `crm-audit-${today}.csv` : `crm-audit-${f.from || 'start'}-to-${f.to || today}.csv`
+  return { params, filename }
+}

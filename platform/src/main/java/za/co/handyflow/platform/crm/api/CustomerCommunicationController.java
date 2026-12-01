@@ -61,7 +61,7 @@ public class CustomerCommunicationController {
             @PathVariable UUID customerId,
             @PathVariable UUID id) {
         var tenantId = TenantContext.getTenantIdAsObject();
-        communicationService.delete(tenantId, id);
+        communicationService.delete(tenantId, customerId, id);
         return ResponseEntity.ok(ApiResponse.success("Communication deleted", null));
     }
 

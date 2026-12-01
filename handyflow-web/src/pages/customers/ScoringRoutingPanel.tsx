@@ -19,7 +19,7 @@ interface UserRow { id: string; firstName?: string; lastName?: string; email?: s
 const userName = (u: UserRow) => [u.firstName, u.lastName].filter(Boolean).join(" ") || u.email || "User"
 
 export default function ScoringRoutingPanel() {
-  const qc = useQueryClient(), canEdit = usePermission("CUSTOMER_UPDATE")
+  const qc = useQueryClient(), canEdit = usePermission("CRM_ADMIN")
   const [error, setError] = useState<string | null>(null), [note, setNote] = useState<string | null>(null)
   const [sEdit, setSEdit] = useState<string | "new" | null>(null), [sForm, setSForm] = useState<ScoringForm>(EMPTY_SCORING)
   const [rEdit, setREdit] = useState<string | "new" | null>(null), [rForm, setRForm] = useState<RoutingForm>(EMPTY_ROUTING)

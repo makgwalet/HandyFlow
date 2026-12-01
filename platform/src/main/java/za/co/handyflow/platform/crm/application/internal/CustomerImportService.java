@@ -16,10 +16,10 @@ import za.co.handyflow.platform.crm.dto.ImportJobResult;
 import za.co.handyflow.platform.crm.dto.ImportJobResult.RowError;
 import za.co.handyflow.platform.shared.EmailService;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
+import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
@@ -54,16 +54,39 @@ public class CustomerImportService {
     private final EmailService        emailService;
     private final JdbcTemplate        jdbc;
 
+    /** The site address, so email buttons are absolute links. */
+    @org.springframework.beans.factory.annotation.Value("${app.frontend.url:http://localhost:5173}")
+    private String frontendUrl;
+
+    /**
+     * The service's own proxy. Calling processAsync on {@code this} skipped @Async, so the whole file ran inside the HTTP
+     * request. Field-injected and lazy so the constructor (and any test that builds this class) is unchanged.
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private CustomerImportService self;
+
     // ── Public API ────────────────────────────────────────────────────────────
 
-    @Transactional
+    /**
+     * Saves the job, hands the file to the background pool and returns at once.
+     *
+     * Not @Transactional on purpose: the job row must be committed before the background thread looks for it, and the
+     * upload (a request-scoped temp file) is read into memory here because it is gone when the request ends.
+     */
     public UUID startImport(TenantId tenantId, MultipartFile file, UUID initiatedBy) {
+        if (file == null || file.isEmpty()) throw new IllegalArgumentException("Choose a CSV or Excel (.xlsx) file to import");
         if (file.getSize() > MAX_FILE_SIZE_BYTES) {
             throw new IllegalArgumentException("File exceeds maximum size of 5 MB");
         }
-        var job = ImportJob.create(tenantId, file.getOriginalFilename(), initiatedBy);
-        importJobRepository.save(job);
-        processAsync(tenantId, file, job.getId(), initiatedBy);
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException e) {
+            throw new IllegalArgumentException("The file could not be read: " + e.getMessage());
+        }
+        var job = importJobRepository.save(ImportJob.create(tenantId, file.getOriginalFilename(), initiatedBy));
+        self.processAsync(tenantId, bytes, job.getId(), initiatedBy);
         return job.getId();
     }
 
@@ -77,7 +100,18 @@ public class CustomerImportService {
     // ── Async processing ──────────────────────────────────────────────────────
 
     @Async("crmTaskExecutor")
-    public void processAsync(TenantId tenantId, MultipartFile file, UUID jobId, UUID initiatedBy) {
+    public void processAsync(TenantId tenantId, byte[] content, UUID jobId, UUID initiatedBy) {
+        // The pool thread has no request, so it has no tenant: set it for the work and clear it after.
+        String previous = TenantContext.getTenantId();
+        TenantContext.setTenantId(tenantId.getValue().toString());
+        try {
+            run(tenantId, content, jobId, initiatedBy);
+        } finally {
+            if (previous == null) TenantContext.clear(); else TenantContext.setTenantId(previous);
+        }
+    }
+
+    private void run(TenantId tenantId, byte[] content, UUID jobId, UUID initiatedBy) {
         var job = importJobRepository.findById(jobId).orElseThrow();
         job.markProcessing();
         importJobRepository.save(job);
@@ -87,44 +121,45 @@ public class CustomerImportService {
         int skipped = 0;
         int rowNum  = 0;
 
-        try (var reader = new BufferedReader(
-                new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
+        try {
+            // Read MAX_ROWS + 2 rows at most: the header, the allowed rows, and one more so the "too many rows" message still appears
+            var records = ImportFile.isXlsx(content)
+                    ? XlsxRows.read(content, MAX_ROWS + 2)
+                    : CsvParser.parse(new String(content, StandardCharsets.UTF_8));
+            if (records.isEmpty()) throw new IllegalArgumentException("The file is empty");
+            String[] headers = records.get(0);
+            if (!Arrays.stream(headers).anyMatch(h -> "name".equalsIgnoreCase(h.strip()))) {
+                throw new IllegalArgumentException("The first row must be a header with a 'name' column");
+            }
 
             var existing = customerRepository.findAllActiveForExport(tenantId);
             Set<String> emailSet = buildEmailSet(existing);
             Set<String> phoneSet = buildPhoneSet(existing);
             var nameList         = buildNameList(existing);
 
-            String   line;
-            boolean  firstLine = true;
-            String[] headers   = null;
-
-            while ((line = reader.readLine()) != null) {
-                rowNum++;
-                if (rowNum > MAX_ROWS + 1) {
-                    errors.add(new RowError(rowNum, "", "File exceeds " + MAX_ROWS + " row limit"));
+            for (int r = 1; r < records.size(); r++) {
+                rowNum = r + 1;   // the row as a person sees it in the spreadsheet: the header is row 1
+                if (r > MAX_ROWS) {
+                    errors.add(new RowError(rowNum, "", "File exceeds " + MAX_ROWS + " row limit; the rest were not imported"));
                     break;
                 }
 
-                if (firstLine) {
-                    line      = stripBom(line);
-                    headers   = parseCsvRow(line);
-                    firstLine = false;
-                    continue;
-                }
-
-                var fields  = parseCsvRow(line);
-                var rowData = mapRow(headers, fields);
+                var rowData = mapRow(headers, records.get(r));
 
                 var name = rowData.getOrDefault("name", "").strip();
-                if (name.isBlank()) {
-                    errors.add(new RowError(rowNum, name, "Name is required"));
+                var email = normaliseEmail(rowData.get("email"));
+                var phone = normalisePhone(rowData.get("phone"));
+
+                // The same checks as the add-customer form: name, email, phone and VAT number formats, notes length
+                String problem = ImportRowRules.problem(name, rowData.get("email"), rowData.get("phone"), rowData.get("taxnumber"), rowData.get("notes"));
+                if (problem == null && ImportRowRules.unknownSource(rowData.get("leadsource"))) {
+                    problem = "Unknown lead source '" + rowData.get("leadsource").strip() + "'. Use one of " + Arrays.toString(za.co.handyflow.platform.crm.domain.model.LeadSource.values());
+                }
+                if (problem != null) {
+                    errors.add(new RowError(rowNum, name, problem));
                     skipped++;
                     continue;
                 }
-
-                var email = normaliseEmail(rowData.get("email"));
-                var phone = normalisePhone(rowData.get("phone"));
 
                 // Level 1: exact email
                 if (email != null && emailSet.contains(email)) {
@@ -157,7 +192,8 @@ public class CustomerImportService {
                             rowData.get("notes"),
                             parseType(rowData.get("customertype")),
                             initiatedBy
-                    );
+                    ).withInitialSource(ImportRowRules.source(rowData.get("leadsource")));
+                    ImportRowRules.tags(rowData.get("tags")).forEach(t -> customer.addTag(t, initiatedBy));
                     customerRepository.save(customer);
 
                     // Update in-memory sets so within-file duplicates are caught
@@ -173,7 +209,7 @@ public class CustomerImportService {
                 }
             }
 
-            job.markDone(rowNum - 1, created, skipped, errors);
+            job.markDone(Math.max(rowNum - 1, 0), created, skipped, errors);
 
         } catch (Exception e) {
             log.error("[CRM] Import job {} failed: {}", jobId, e.getMessage(), e);
@@ -226,14 +262,14 @@ public class CustomerImportService {
             if (failed) {
                 String reason = (job.getRowErrors() != null && !job.getRowErrors().isEmpty())
                         ? job.getRowErrors().get(0).reason() : "Unknown error";
-                html = "<p>Dear " + greetingName + ",</p>"
-                        + "<p>Your customer import" + (job.getFilename() != null ? " of <b>" + job.getFilename() + "</b>" : "")
+                html = "<p>Dear " + escapeHtml(greetingName) + ",</p>"
+                        + "<p>Your customer import" + (job.getFilename() != null ? " of <b>" + escapeHtml(job.getFilename()) + "</b>" : "")
                         + " failed to complete.</p>"
                         + "<p><b>Reason:</b> " + escapeHtml(reason) + "</p>"
                         + "<p>Please check the file and try again.</p>";
             } else {
-                html = "<p>Dear " + greetingName + ",</p>"
-                        + "<p>Your customer import" + (job.getFilename() != null ? " of <b>" + job.getFilename() + "</b>" : "")
+                html = "<p>Dear " + escapeHtml(greetingName) + ",</p>"
+                        + "<p>Your customer import" + (job.getFilename() != null ? " of <b>" + escapeHtml(job.getFilename()) + "</b>" : "")
                         + " has finished processing.</p>"
                         + "<p><b>" + job.getCreatedCount() + "</b> customer" + (job.getCreatedCount() == 1 ? "" : "s") + " created<br/>"
                         + "<b>" + job.getSkippedCount() + "</b> row" + (job.getSkippedCount() == 1 ? "" : "s") + " skipped<br/>"
@@ -244,7 +280,7 @@ public class CustomerImportService {
                         : "");
             }
 
-            emailService.send(email, subject, html);
+            emailService.send(email, subject, CrmMail.layout(frontendUrl, subject, html, "Open customers", "customers"));
             log.info("[CRM] Sent import completion email job={} to={}", job.getId(), email);
         } catch (Exception e) {
             // Same principle as every other notification hookup in this
@@ -374,28 +410,7 @@ public class CustomerImportService {
         return raw.strip().toLowerCase();
     }
 
-    // ── CSV parsing (RFC 4180) ────────────────────────────────────────────────
-
-    static String[] parseCsvRow(String line) {
-        var fields  = new ArrayList<String>();
-        var sb      = new StringBuilder();
-        boolean inQ = false;
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
-            if (inQ) {
-                if (c == '"') {
-                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') { sb.append('"'); i++; }
-                    else inQ = false;
-                } else sb.append(c);
-            } else {
-                if      (c == '"') inQ = true;
-                else if (c == ',') { fields.add(sb.toString().strip()); sb.setLength(0); }
-                else               sb.append(c);
-            }
-        }
-        fields.add(sb.toString().strip());
-        return fields.toArray(String[]::new);
-    }
+    // ── CSV parsing lives in CsvParser (quoted line breaks, comma / semicolon / tab) ──
 
     private static Map<String, String> mapRow(String[] headers, String[] fields) {
         var map = new LinkedHashMap<String, String>();
@@ -421,10 +436,6 @@ public class CustomerImportService {
 
     private static CustomerType parseType(String raw) {
         return "LEAD".equalsIgnoreCase(raw) ? CustomerType.LEAD : CustomerType.CUSTOMER;
-    }
-
-    private static String stripBom(String line) {
-        return line.startsWith("\uFEFF") ? line.substring(1) : line;
     }
 
     private ImportJobResult toResult(ImportJob job) {

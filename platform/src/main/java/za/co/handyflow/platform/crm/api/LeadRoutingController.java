@@ -31,21 +31,21 @@ public class LeadRoutingController {
     }
 
     @PostMapping("/rules")
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_ADMIN')")
     @Operation(summary = "Add a routing rule (goes last)")
     public ResponseEntity<ApiResponse<RoutingRuleResponse>> create(@RequestBody RoutingRuleRequest request) {
         return ResponseEntity.ok(ApiResponse.success(service.create(TenantContext.getTenantIdAsObject(), request)));
     }
 
     @PutMapping("/rules/{id}")
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_ADMIN')")
     @Operation(summary = "Change a routing rule")
     public ResponseEntity<ApiResponse<RoutingRuleResponse>> update(@PathVariable UUID id, @RequestBody RoutingRuleRequest request) {
         return ResponseEntity.ok(ApiResponse.success(service.update(TenantContext.getTenantIdAsObject(), id, request)));
     }
 
     @DeleteMapping("/rules/{id}")
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_ADMIN')")
     @Operation(summary = "Delete a routing rule")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable UUID id) {
         service.delete(TenantContext.getTenantIdAsObject(), id);
@@ -53,14 +53,14 @@ public class LeadRoutingController {
     }
 
     @PutMapping("/order")
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_ADMIN')")
     @Operation(summary = "Set the order the rules are tried in")
     public ResponseEntity<ApiResponse<List<RoutingRuleResponse>>> order(@RequestBody RoutingOrderRequest request) {
         return ResponseEntity.ok(ApiResponse.success(service.reorder(TenantContext.getTenantIdAsObject(), request.ids())));
     }
 
     @PostMapping("/run")
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_ADMIN')")
     @Operation(summary = "Give every open lead without an owner to the first rule that fits")
     public ResponseEntity<ApiResponse<RouteRunResponse>> run() {
         return ResponseEntity.ok(ApiResponse.success(service.routeUnassigned(TenantContext.getTenantIdAsObject())));

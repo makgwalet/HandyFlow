@@ -29,7 +29,7 @@ public class CustomerMergeController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CUSTOMER_MERGE')")
     @Operation(summary = "Merge the second customer into the first and remove it")
     public ResponseEntity<ApiResponse<MergeResultResponse>> merge(@RequestBody MergeRequest request) {
         return ResponseEntity.ok(ApiResponse.success(service.merge(TenantContext.getTenantIdAsObject(), request)));

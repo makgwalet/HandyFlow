@@ -65,6 +65,10 @@ public class Opportunity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** Optimistic lock: two people saving the same record no longer silently overwrite each other (V1019). */
+    @jakarta.persistence.Version
+    private Long version;
+
     @Column(name = "deleted_at")
     private Instant deletedAt;
 

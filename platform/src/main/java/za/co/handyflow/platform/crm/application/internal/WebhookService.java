@@ -2,25 +2,14 @@ package za.co.handyflow.platform.crm.application.internal;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.annotation.PreDestroy;
-import java.net.InetAddress;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
-import java.time.Duration;
 import java.time.Instant;
+import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -32,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import za.co.handyflow.platform.crm.domain.model.AuditAction;
 import za.co.handyflow.platform.crm.domain.model.AuditEntity;
 import za.co.handyflow.platform.crm.domain.model.Customer;
+import za.co.handyflow.platform.crm.domain.model.Opportunity;
 import za.co.handyflow.platform.crm.domain.model.Webhook;
 import za.co.handyflow.platform.crm.domain.model.CrmWebhookDelivery;
 import za.co.handyflow.platform.crm.domain.model.WebhookEvent;
@@ -45,38 +35,35 @@ import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
 /**
- * Outgoing webhooks. publish() is called next to the change it reports; it waits for the change to commit (so a rolled-back change tells
- * nobody), hands the message to a small background pool, and never throws. The receiver has 5 seconds, redirects are not followed, and
- * addresses that point inside a network are refused both when saved and again when sent. After 10 failures in a row a webhook is suspended.
+ * Outgoing webhooks. publish() is called next to the change it reports; it writes the message to the outbox (in the change's own transaction,
+ * so a rolled-back change tells nobody and a saved one is not lost to a restart), wakes the sender once the change commits, and never throws.
+ * The sending, the retries and the log are in {@link WebhookDispatcher} and {@link WebhookSender}. After 10 failures in a row a webhook is suspended.
  */
 @Slf4j
 @Service("crmWebhookService")
 public class WebhookService {
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
     private final WebhookRepository webhookRepository;
     private final CrmWebhookDeliveryRepository deliveryRepository;
     private final CrmAuditService audit;
     private final ObjectMapper mapper;
     private final TransactionTemplate tx;
-    private final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(TIMEOUT).build();
-    private final ThreadPoolExecutor pool = new ThreadPoolExecutor(2, 4, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(500), r -> {
-        Thread t = new Thread(r, "crm-webhooks");
-        t.setDaemon(true);
-        return t;
-    }, new ThreadPoolExecutor.AbortPolicy());
+    private final WebhookSender sender;
+    private final WebhookOutbox outbox;
+    private final WebhookDispatcher dispatcher;
 
-    public WebhookService(WebhookRepository webhookRepository, CrmWebhookDeliveryRepository deliveryRepository, CrmAuditService audit, ObjectMapper mapper, PlatformTransactionManager txManager) {
+    public WebhookService(WebhookRepository webhookRepository, CrmWebhookDeliveryRepository deliveryRepository, CrmAuditService audit, ObjectMapper mapper,
+                          PlatformTransactionManager txManager, WebhookSender sender, WebhookOutbox outbox, WebhookDispatcher dispatcher) {
         this.webhookRepository = webhookRepository;
         this.deliveryRepository = deliveryRepository;
         this.audit = audit;
         this.mapper = mapper;
         this.tx = new TransactionTemplate(txManager);
+        this.sender = sender;
+        this.outbox = outbox;
+        this.dispatcher = dispatcher;
     }
-
-    @PreDestroy
-    void stop() { pool.shutdown(); }
 
     // ── admin ───────────────────────────────────────────────────────────────
 
@@ -89,11 +76,26 @@ public class WebhookService {
     public CreatedWebhookResponse create(TenantId tenantId, WebhookRequest req) {
         WebhookRules.check(req.name(), req.url(), req.events());
         if (webhookRepository.findAllActive(tenantId).size() >= WebhookRules.MAX_WEBHOOKS) throw new IllegalArgumentException("At most " + WebhookRules.MAX_WEBHOOKS + " webhooks");
-        byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
-        String secret = "whsec_" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String secret = newSecret();
         var w = webhookRepository.save(Webhook.create(tenantId, req.name(), req.url(), secret, WebhookRules.joinEvents(req.events()), req.active() == null || req.active()));
         audit.record(tenantId, AuditEntity.INTEGRATION, w.getId(), w.getName(), AuditAction.CREATED, "Webhook to " + hostOf(w.getUrl()));
+        return new CreatedWebhookResponse(toResponse(w), secret);
+    }
+
+    private static String newSecret() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return "whsec_" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    /** Gives the webhook a new signing secret, shown once. The old secret stops working immediately, so the receiver must be updated. */
+    @Transactional
+    public CreatedWebhookResponse rotateSecret(TenantId tenantId, UUID id) {
+        var w = require(tenantId, id);
+        String secret = newSecret();
+        w.rotateSecret(secret);
+        webhookRepository.save(w);
+        audit.record(tenantId, AuditEntity.INTEGRATION, id, w.getName(), AuditAction.KEY_CREATED, "Signing secret replaced");
         return new CreatedWebhookResponse(toResponse(w), secret);
     }
 
@@ -126,8 +128,8 @@ public class WebhookService {
     public WebhookDeliveryResponse test(TenantId tenantId, UUID id) {
         Webhook w = tx.execute(s -> require(tenantId, id));
         String body = body(WebhookEvent.PING, Map.of("message", "This is a test from HandyFlow."));
-        CrmWebhookDelivery d = send(w, WebhookEvent.PING, body);
-        record(w.getId(), tenantId, d, true);
+        CrmWebhookDelivery d = sender.send(w, WebhookEvent.PING, body, UUID.randomUUID().toString());
+        sender.record(w.getId(), tenantId, d, true);
         return new WebhookDeliveryResponse(d.getId(), w.getId(), w.getName(), d.getEvent(), d.getOutcome(), d.getStatusCode(), d.getDetail(), d.getSentAt());
     }
 
@@ -135,76 +137,31 @@ public class WebhookService {
 
     /** Tells every active webhook that listens for this event. Never throws. */
     public void publish(TenantId tenantId, WebhookEvent event, Customer lead) {
+        publishData(tenantId, event, lead.getId(), () -> customerData(lead));
+    }
+
+    /** The same for an opportunity: its own fields, and the customer's name and id. Never throws. */
+    public void publishOpportunity(TenantId tenantId, WebhookEvent event, Opportunity o, String customerName) {
+        publishData(tenantId, event, o.getId(), () -> opportunityData(o, customerName));
+    }
+
+    private void publishData(TenantId tenantId, WebhookEvent event, UUID subjectId, java.util.function.Supplier<Map<String, Object>> data) {
         try {
-            List<Webhook> hooks = webhookRepository.findAllActive(tenantId).stream()
-                    .filter(w -> w.isActive() && !w.isSuspended() && WebhookRules.parseEvents(w.getEvents()).contains(event)).toList();
+            List<UUID> hooks = webhookRepository.findAllActive(tenantId).stream()
+                    .filter(w -> w.isActive() && !w.isSuspended() && WebhookRules.parseEvents(w.getEvents()).contains(event)).map(Webhook::getId).toList();
             if (hooks.isEmpty()) return;
-            String body = body(event, customerData(lead));
-            Runnable send = () -> hooks.forEach(w -> submit(tenantId, w, event, body));
+            // Written in the caller's own transaction when there is one: a change that is rolled back leaves no message, and a saved change keeps its message through a restart.
+            outbox.enqueue(tenantId, hooks, event, body(event, data.get()));
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override public void afterCommit() { send.run(); }
+                    @Override public void afterCommit() { dispatcher.wake(); }
                 });
             } else {
-                send.run();
+                dispatcher.wake();
             }
         } catch (Exception e) {
-            log.warn("[CRM] Webhooks for {} on lead={} tenant={} could not be queued: {}", event, lead.getId(), tenantId, e.getMessage());
+            log.warn("[CRM] Webhooks for {} on {} tenant={} could not be queued: {}", event, subjectId, tenantId, e.getMessage());
         }
-    }
-
-    private void submit(TenantId tenantId, Webhook w, WebhookEvent event, String body) {
-        try {
-            pool.execute(() -> {
-                try {
-                    CrmWebhookDelivery d = send(w, event, body);
-                    record(w.getId(), tenantId, d, false);
-                } catch (Exception e) {
-                    log.warn("[CRM] Webhook {} delivery could not be recorded tenant={}: {}", w.getId(), tenantId, e.getMessage());
-                }
-            });
-        } catch (RejectedExecutionException e) {
-            log.warn("[CRM] Webhook queue is full; {} for webhook {} dropped tenant={}", event, w.getId(), tenantId);
-        }
-    }
-
-    /** Makes the call. Never throws: every problem becomes a failed delivery with a readable detail. */
-    private CrmWebhookDelivery send(Webhook w, WebhookEvent event, String body) {
-        try {
-            WebhookRules.checkUrl(w.getUrl());
-            URI uri = URI.create(w.getUrl());
-            for (InetAddress a : InetAddress.getAllByName(uri.getHost())) {
-                if (WebhookRules.isBlocked(a)) return CrmWebhookDelivery.of(w.getTenantId(), w.getId(), event, false, null, "The address points inside a private network, so it was not called");
-            }
-            HttpRequest req = HttpRequest.newBuilder(uri).timeout(TIMEOUT)
-                    .header("Content-Type", "application/json").header("User-Agent", "HandyFlow-Webhooks/1")
-                    .header("X-HandyFlow-Event", event.name()).header("X-HandyFlow-Delivery", UUID.randomUUID().toString())
-                    .header("X-HandyFlow-Signature", WebhookRules.sign(w.getSecret(), body))
-                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build();
-            int code = http.send(req, HttpResponse.BodyHandlers.discarding()).statusCode();
-            return CrmWebhookDelivery.of(w.getTenantId(), w.getId(), event, code >= 200 && code < 300, code, WebhookRules.statusText(code));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return CrmWebhookDelivery.of(w.getTenantId(), w.getId(), event, false, null, "Interrupted");
-        } catch (java.net.http.HttpTimeoutException e) {
-            return CrmWebhookDelivery.of(w.getTenantId(), w.getId(), event, false, null, "The receiver did not answer within 5 seconds");
-        } catch (Exception e) {
-            return CrmWebhookDelivery.of(w.getTenantId(), w.getId(), event, false, null, "Could not reach the address: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
-        }
-    }
-
-    /** Saves the attempt, updates the webhook's failure count (a test does not count against it) and trims old log lines. */
-    private void record(UUID webhookId, TenantId tenantId, CrmWebhookDelivery d, boolean isTest) {
-        tx.executeWithoutResult(s -> {
-            deliveryRepository.save(d);
-            deliveryRepository.deleteOlderThan(webhookId, Instant.now().minus(Duration.ofDays(30)));
-            webhookRepository.findActiveById(tenantId, webhookId).ifPresent(w -> {
-                boolean wasSuspended = w.isSuspended();
-                if (!isTest) w.recordResult("DONE".equals(d.getOutcome()));
-                webhookRepository.save(w);
-                if (!wasSuspended && w.isSuspended()) audit.record(tenantId, AuditEntity.INTEGRATION, w.getId(), w.getName(), AuditAction.STOPPED, "Suspended after " + Webhook.SUSPEND_AFTER + " failures in a row");
-            });
-        });
     }
 
     private String body(WebhookEvent event, Map<String, Object> data) {
@@ -230,6 +187,20 @@ public class WebhookService {
         d.put("source", c.getLeadSource() == null ? null : c.getLeadSource().name());
         d.put("dealValue", c.getDealValue());
         d.put("ownerId", c.getOwnerId());
+        return d;
+    }
+
+    private static Map<String, Object> opportunityData(Opportunity o, String customerName) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("id", o.getId());
+        d.put("name", o.getName());
+        d.put("customerId", o.getCustomerId());
+        d.put("customerName", customerName);
+        d.put("stage", o.getStage() == null ? null : o.getStage().name());
+        d.put("amount", o.getAmount());
+        d.put("expectedCloseDate", o.getExpectedCloseDate());
+        d.put("ownerId", o.getOwnerId());
+        d.put("lostReason", o.getLostReason() == null ? null : o.getLostReason().name());
         return d;
     }
 

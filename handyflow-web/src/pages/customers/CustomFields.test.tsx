@@ -12,7 +12,7 @@ vi.mock("../../hooks/usePermission", () => ({ usePermission: (p: string) => perm
 const fld = (key: string, type: CustomField["type"], o: Partial<CustomField> = {}): CustomField => ({ id: `id-${key}`, key, label: key.toUpperCase(), type, required: false, options: [], sortOrder: 0, active: true, ...o })
 const fields = [fld("size", "NUMBER", { required: true }), fld("since", "DATE"), fld("region", "CHOICE", { options: ["North", "South"] }), fld("vip", "YES_NO"), fld("note", "TEXT", { active: false })]
 const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>)
-beforeEach(() => { perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE"]); get.mockReset(); post.mockReset(); put.mockReset(); post.mockResolvedValue({ data: {} }); put.mockResolvedValue({ data: {} }) })
+beforeEach(() => { perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE", "CRM_ADMIN"]); get.mockReset(); post.mockReset(); put.mockReset(); post.mockResolvedValue({ data: {} }); put.mockResolvedValue({ data: {} }) })
 afterEach(cleanup)
 
 describe("custom field rules", () => {

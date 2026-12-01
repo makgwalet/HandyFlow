@@ -94,7 +94,7 @@ public class CustomerConsentService {
 
     @Transactional
     public void recordReview(TenantId tenantId, UUID consentId, UUID reviewedBy) {
-        var consent = consentRepository.findById(consentId)
+        var consent = consentRepository.findByIdAndTenant(tenantId, consentId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Consent", consentId.toString()));
         consent.recordReview(reviewedBy);

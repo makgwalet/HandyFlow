@@ -29,7 +29,9 @@ public class Webhook {
     @Column(name = "url", nullable = false, length = 500)
     private String url;
 
-    @Column(name = "secret", nullable = false, length = 80)
+    /** Encrypted at rest (AES-256-GCM, same converter as the payroll bureau fields). A secret saved before this is read as it is and encrypted the next time it is written. */
+    @Convert(converter = za.co.handyflow.platform.shared.EncryptedStringConverter.class)
+    @Column(name = "secret", nullable = false, columnDefinition = "TEXT")
     private String secret;
 
     @Column(name = "events", nullable = false, length = 200)
@@ -53,6 +55,10 @@ public class Webhook {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** Optimistic lock: two people saving the same record no longer silently overwrite each other (V1019). */
+    @jakarta.persistence.Version
+    private Long version;
+
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
@@ -66,6 +72,11 @@ public class Webhook {
     }
 
     /** Saving a webhook again is how a person says "try again": it clears the failure count and any suspension. */
+    /** Replaces the signing secret. The old one stops working at once. */
+    public void rotateSecret(String newSecret) {
+        this.secret = newSecret;
+    }
+
     public void change(String name, String url, String events, boolean active) {
         this.name = name.strip();
         this.url = url.strip();

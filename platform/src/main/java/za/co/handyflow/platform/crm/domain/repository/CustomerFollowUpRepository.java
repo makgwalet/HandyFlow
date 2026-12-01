@@ -89,4 +89,26 @@ public interface CustomerFollowUpRepository extends JpaRepository<CustomerFollow
     List<CustomerFollowUp> findCompletedSince(@Param("tenantId") TenantId tenantId,
                                               @Param("since") java.time.Instant since,
                                               Pageable pageable);
+
+    /** One person's unfinished tasks, soonest first. */
+    @Query("""
+            SELECT f FROM CustomerFollowUp f
+            WHERE f.tenantId = :tenantId
+              AND f.assignedTo = :userId
+              AND f.completedAt IS NULL
+            ORDER BY f.dueDate ASC, f.createdAt ASC
+            """)
+    List<CustomerFollowUp> findOpenAssignedTo(@Param("tenantId") TenantId tenantId, @Param("userId") java.util.UUID userId, Pageable pageable);
+
+    /** One person's tasks finished since the given moment, most recent first. */
+    @Query("""
+            SELECT f FROM CustomerFollowUp f
+            WHERE f.tenantId = :tenantId
+              AND f.assignedTo = :userId
+              AND f.completedAt IS NOT NULL
+              AND f.completedAt >= :since
+            ORDER BY f.completedAt DESC
+            """)
+    List<CustomerFollowUp> findCompletedSinceAssignedTo(@Param("tenantId") TenantId tenantId, @Param("userId") java.util.UUID userId,
+                                                        @Param("since") java.time.Instant since, Pageable pageable);
 }

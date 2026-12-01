@@ -43,9 +43,52 @@ public record PopiaExportDto(
 
         PersonalData personalData,
 
-        List<ActivityEntry> processingHistory
+        List<ActivityEntry> processingHistory,
+
+        /** Who owns the record and where it came from. */
+        Origin origin,
+
+        /** The people at this customer (contact persons), including their own contact details. */
+        List<ContactEntry> contacts,
+
+        /** Calls, emails, meetings and messages logged against the customer. */
+        List<CommunicationEntry> communications,
+
+        /** Consent and lawful-basis records, including withdrawals. */
+        List<ConsentEntry> consents,
+
+        /** Follow-up tasks about the customer. */
+        List<FollowUpEntry> followUps,
+
+        /** Deals recorded against the customer. */
+        List<OpportunityEntry> opportunities,
+
+        /** Values of the tenant's own custom fields, field key to value. */
+        Map<String, String> customFields,
+
+        /** Quotes, invoices and bookings held for the customer (reference, status, amount, date). */
+        List<LinkedRecord> linkedRecords
 
 ) {
+
+    public record Origin(UUID ownerId, String leadSource, String leadStage) {}
+
+    public record ContactEntry(UUID id, String firstName, String lastName, String email, String phone, String jobTitle,
+                               boolean primary, String notes, Instant createdAt, Instant deletedAt) {}
+
+    public record CommunicationEntry(UUID id, String type, String direction, String summary, Instant occurredAt, UUID loggedBy) {}
+
+    public record ConsentEntry(UUID id, String lawfulBasis, List<String> purposes, Instant consentedAt, String source, String evidence,
+                               Instant withdrawnAt, String withdrawalReason, Instant retentionExpiresAt, Instant lastReviewedAt) {}
+
+    public record FollowUpEntry(UUID id, String dueDate, String note, UUID assignedTo, Instant completedAt, String outcome, String priority, Instant createdAt) {}
+
+    public record OpportunityEntry(UUID id, String name, String stage, java.math.BigDecimal amount, String expectedCloseDate,
+                                   String lostReason, String lostNote, String notes, Instant closedAt, Instant createdAt) {}
+
+    /** kind is QUOTE, INVOICE or BOOKING. */
+    public record LinkedRecord(String kind, String reference, String status, java.math.BigDecimal total, Instant date) {}
+
 
     /**
      * PersonalData — every personal information field held on the customer.

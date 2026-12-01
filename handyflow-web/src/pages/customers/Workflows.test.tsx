@@ -10,7 +10,7 @@ vi.mock("../../api/client", () => ({ apiClient: { get: (...a: unknown[]) => get(
 vi.mock("../../hooks/usePermission", () => ({ usePermission: (p: string) => perms.has(p) }))
 const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>)
 const ok = (d: unknown) => Promise.resolve({ data: { data: d } })
-beforeEach(() => { perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE"]); for (const m of [get, post, put, del]) m.mockReset(); for (const m of [post, put, del]) m.mockResolvedValue({ data: { data: {} } }) })
+beforeEach(() => { perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE", "CRM_ADMIN"]); for (const m of [get, post, put, del]) m.mockReset(); for (const m of [post, put, del]) m.mockResolvedValue({ data: { data: {} } }) })
 afterEach(cleanup)
 
 const wf = (over: Partial<Workflow> = {}): Workflow => ({ id: "w1", name: "Proposal task", trigger: "STAGE_CHANGED", triggerStage: "QUALIFIED", condField: null, condOp: null, condValue: null, action: "CREATE_TASK", actionText: "Send proposal", actionDays: 2, actionUser: null, active: true, description: "When a lead moves to qualified, add a task \"Send proposal\" due in 2 days", ...over })
@@ -117,7 +117,7 @@ describe("WorkflowsPanel", () => {
     wrap(<WorkflowsPanel />)
     await screen.findByLabelText("Proposal task")
     expect(screen.queryByText("Add workflow")).toBeNull(); expect(screen.queryByLabelText("Delete Proposal task")).toBeNull()
-    cleanup(); perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE"]); serve([wf()], [])
+    cleanup(); perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE", "CRM_ADMIN"]); serve([wf()], [])
     put.mockRejectedValue({ response: { data: { message: "At most 30 workflows" } } })
     wrap(<WorkflowsPanel />)
     fireEvent.click(await screen.findByLabelText("Turn off Proposal task"))

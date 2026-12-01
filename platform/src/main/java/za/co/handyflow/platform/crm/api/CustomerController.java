@@ -14,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.crm.application.internal.Customer360Service;
+import za.co.handyflow.platform.crm.application.internal.CustomerBulkService;
 import za.co.handyflow.platform.crm.application.internal.CustomerDuplicateService;
 import za.co.handyflow.platform.crm.application.internal.CustomerService;
 import za.co.handyflow.platform.crm.domain.repository.Customer360Repository.Customer360Summary;
@@ -57,6 +58,7 @@ public class CustomerController {
     private final CustomerService   customerService;
     private final Customer360Service customer360Service;
     private final CustomerDuplicateService duplicateService;
+    private final CustomerBulkService bulkService;
     private final FeatureGuard      featureGuard;
 
     /**
@@ -83,11 +85,57 @@ public class CustomerController {
             @RequestParam(required = false) String search,
             @Parameter(description = "If true, only customers owned by the current user, or unowned — the \"my leads\" filter")
             @RequestParam(required = false) Boolean mine,
+            @RequestParam(required = false) za.co.handyflow.platform.crm.domain.model.CustomerType type,
+            @RequestParam(required = false) za.co.handyflow.platform.crm.domain.model.CustomerStatus status,
+            @RequestParam(required = false) UUID ownerId,
+            @RequestParam(required = false) Boolean unowned,
+            @RequestParam(required = false) za.co.handyflow.platform.crm.domain.model.LeadSource source,
+            @RequestParam(required = false) String tag,
             @PageableDefault(size = 10, sort = "name") Pageable pageable
     ) {
         var tenantId  = TenantContext.getTenantIdAsObject();
-        var customers = customerService.getCustomers(tenantId, search, mine, pageable);
+        var filter = new za.co.handyflow.platform.crm.application.internal.CustomerFilter(type, status, ownerId, Boolean.TRUE.equals(unowned), source, tag);
+        var customers = customerService.getCustomers(tenantId, search, mine, filter, pageable);
         return ResponseEntity.ok(ApiResponse.success(customers));
+    }
+
+    @PostMapping("/bulk")
+    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @Operation(summary = "Add or remove a tag, or set the owner, on up to 200 customers; says which ones could not be changed")
+    public ResponseEntity<ApiResponse<BulkCustomerResponse>> bulk(@RequestBody BulkCustomerRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(bulkService.run(TenantContext.getTenantIdAsObject(), request)));
+    }
+
+    @GetMapping("/matching-ids")
+    @PreAuthorize("hasAuthority('CUSTOMER_READ')")
+    @Operation(summary = "The ids of everything the list shows for this search and filters (at most 2000), for select-all-matching")
+    public ResponseEntity<ApiResponse<MatchingIdsResponse>> matchingIds(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Boolean mine,
+            @RequestParam(required = false) za.co.handyflow.platform.crm.domain.model.CustomerType type,
+            @RequestParam(required = false) za.co.handyflow.platform.crm.domain.model.CustomerStatus status,
+            @RequestParam(required = false) UUID ownerId,
+            @RequestParam(required = false) Boolean unowned,
+            @RequestParam(required = false) za.co.handyflow.platform.crm.domain.model.LeadSource source,
+            @RequestParam(required = false) String tag) {
+        var filter = new za.co.handyflow.platform.crm.application.internal.CustomerFilter(type, status, ownerId, Boolean.TRUE.equals(unowned), source, tag);
+        return ResponseEntity.ok(ApiResponse.success(customerService.matchingIds(TenantContext.getTenantIdAsObject(), search, mine, filter)));
+    }
+
+    public record BulkDeleteRequest(java.util.List<UUID> ids) {}
+
+    @PostMapping("/bulk/delete")
+    @PreAuthorize("hasAuthority('CUSTOMER_DELETE')")
+    @Operation(summary = "Delete up to 200 customers (restorable); says which ones were refused and why")
+    public ResponseEntity<ApiResponse<BulkCustomerResponse>> bulkDelete(@RequestBody BulkDeleteRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(bulkService.delete(TenantContext.getTenantIdAsObject(), request.ids())));
+    }
+
+    @GetMapping("/tags")
+    @PreAuthorize("hasAuthority('CUSTOMER_READ')")
+    @Operation(summary = "The tags this account uses, with how many customers carry each (most used first, at most 200)")
+    public ResponseEntity<ApiResponse<java.util.List<java.util.Map<String, Object>>>> tags() {
+        return ResponseEntity.ok(ApiResponse.success(customerService.tagUsage(TenantContext.getTenantIdAsObject())));
     }
 
     @GetMapping("/duplicates")
@@ -144,10 +192,12 @@ public class CustomerController {
     @PreAuthorize("hasAuthority('CUSTOMER_CREATE')")
     @Operation(summary = "Create a new customer or lead")
     public ResponseEntity<ApiResponse<CustomerResponse>> createCustomer(
-            @Valid @RequestBody CreateCustomerRequest request
+            @Valid @RequestBody CreateCustomerRequest request,
+            @Parameter(description = "True after the person has seen the similar-name warning and chose Create anyway")
+            @RequestParam(defaultValue = "false") boolean confirmDuplicate
     ) {
         var tenantId = TenantContext.getTenantIdAsObject();
-        var customer = customerService.createCustomer(tenantId, request);
+        var customer = customerService.createCustomer(tenantId, request, confirmDuplicate);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Customer created", customer));
     }

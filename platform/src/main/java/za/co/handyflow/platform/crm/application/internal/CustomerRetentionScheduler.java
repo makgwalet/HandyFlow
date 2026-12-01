@@ -42,6 +42,14 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 public class CustomerRetentionScheduler {
+    /** The site address, so email buttons are absolute links. */
+    @org.springframework.beans.factory.annotation.Value("${app.frontend.url:http://localhost:5173}")
+    private String frontendUrl;
+
+    /** Optional, so constructors and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
 
     /** How far ahead of retentionExpiresAt to send the proactive reminder. */
     private static final int EXPIRY_WARNING_DAYS = 30;
@@ -52,8 +60,15 @@ public class CustomerRetentionScheduler {
     private final EmailService               emailService;
     private final TenantAdminRecipients      tenantAdminRecipients;
 
-    @Scheduled(cron = "0 0 3 * * *")  // 3:00 AM daily
+    @Scheduled(cron = "0 0 3 * * *", zone = "Africa/Johannesburg")  // 3:00 AM daily
     public void reviewExpiredRetentionRecords() {
+        // One server runs it. Without the lease bean (a test) it just runs.
+        if (lease == null) { reviewExpiredRetentionRecordsNow(); return; }
+        lease.runExclusively("crm-retention-review", java.time.Duration.ofMinutes(30), this::reviewExpiredRetentionRecordsNow);
+    }
+
+    /** The work itself, without the lease. */
+    public void reviewExpiredRetentionRecordsNow() {
         log.info("[CRM] Retention review starting");
 
         var tenantIds  = customerRepository.findDistinctActiveTenantIds();
@@ -98,7 +113,7 @@ public class CustomerRetentionScheduler {
                             tenantId,
                             consent.getCustomerId(),
                             za.co.handyflow.platform.crm.domain.model.ActivityType.RETENTION_REVIEW_REQUIRED,
-                            "Retention period expired. Review required: extend retention or delete customer record."
+                            RetentionWording.TIMELINE_EXPIRED
                     );
             activityRepository.save(activity);
             count++;
@@ -135,8 +150,15 @@ public class CustomerRetentionScheduler {
      * (expiryReminderSentAt) as everywhere else this pattern is used in
      * this codebase.
      */
-    @Scheduled(cron = "0 30 3 * * *")  // 3:30 AM daily — right after reviewExpiredRetentionRecords
+    @Scheduled(cron = "0 30 3 * * *", zone = "Africa/Johannesburg")  // 3:30 AM daily — right after reviewExpiredRetentionRecords
     public void sendExpiringSoonReminders() {
+        // One server runs it. Without the lease bean (a test) it just runs.
+        if (lease == null) { sendExpiringSoonRemindersNow(); return; }
+        lease.runExclusively("crm-consent-expiry-reminders", java.time.Duration.ofMinutes(30), this::sendExpiringSoonRemindersNow);
+    }
+
+    /** The work itself, without the lease. */
+    public void sendExpiringSoonRemindersNow() {
         log.info("[CRM] Consent expiry reminder sweep starting");
 
         var tenantIds = customerRepository.findDistinctActiveTenantIds();
@@ -200,7 +222,7 @@ public class CustomerRetentionScheduler {
             for (Recipient admin : admins) {
                 if (admin.email() == null || admin.email().isBlank()) continue;
                 try {
-                    emailService.send(admin.email(), subject, html);
+                    emailService.send(admin.email(), subject, CrmMail.layout(frontendUrl, subject, html, "Open customers", "customers"));
                 } catch (Exception e) {
                     log.warn("[CRM] {} digest not sent to={} tenant={}: {}",
                             digestKind, admin.email(), tenantId, e.getMessage());
@@ -217,12 +239,9 @@ public class CustomerRetentionScheduler {
 
     private String buildExpiredDigestHtml(List<ReviewItem> items) {
         String rows = buildTableRows(items, "Retention expired");
-        return "<p>" + items.size() + " customer" + (items.size() == 1 ? "" : "s")
-                + " " + (items.size() == 1 ? "has" : "have") + " passed their POPIA data retention period "
-                + "and need review — extend retention (e.g. an outstanding invoice makes continued retention "
-                + "legally necessary) or delete the record.</p>"
+        return "<p>" + RetentionWording.expiredIntro(items.size()) + "</p>"
                 + rows
-                + "<p>Open each customer's record in the CRM to mark it reviewed and decide next steps.</p>";
+                + "<p>" + RetentionWording.EXPIRED_CLOSING + "</p>";
     }
 
     private String buildExpiringSoonDigestHtml(List<ReviewItem> items) {

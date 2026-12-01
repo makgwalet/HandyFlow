@@ -6,8 +6,9 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { useAuthStore } from "../../store/auth.store"
+import { useIsNarrow } from "../../hooks/useIsNarrow"
 import { BAND_LABEL, BAND_TONE, scoreMap, type LeadScore } from "./rules.logic"
-import { UNDO_REASON_MAX, undoBody, undoReasonProblem, LOST_REASONS, NO_FILTER, PIPELINE_LIMIT, STAGE_LABEL, allowedMoves, canConvert, isConverted, lostProblem, reasonLabel, stageBody, closeState, closeText, columns, dealBody, dealProblem, filterLeads, localToday, money, ownerText, pipelineTotals, type LeadFilter, type LostReason, type OwnerFilter, type PipelineLead, type Stage } from "./pipeline.logic"
+import { UNDO_REASON_MAX, undoBody, undoReasonProblem, LOST_REASONS, NO_FILTER, CLOSED_DAYS, CLOSED_LIMIT, OPEN_LIMIT, STAGE_LABEL, isCut, allowedMoves, canConvert, isConverted, dropResult, visibleColumns, lostProblem, reasonLabel, stageBody, closeState, closeText, columns, dealBody, dealProblem, filterLeads, localToday, money, ownerText, pipelineTotals, type LeadFilter, type LostReason, type OwnerFilter, type PipelineLead, type Stage } from "./pipeline.logic"
 import { Loading, ErrorNote } from "./CrmKit"
 
 const unwrapList = (r: { data: unknown }): PipelineLead[] => { const o = r.data as { data?: unknown } | null; const p = o && !Array.isArray(o) && typeof o === "object" && "data" in o ? o.data : r.data; return Array.isArray(p) ? (p as PipelineLead[]) : [] }
@@ -21,6 +22,8 @@ export default function PipelineBoard() {
   const [filter, setFilter] = useState<LeadFilter>(NO_FILTER), [error, setError] = useState<string | null>(null), [editing, setEditing] = useState<string | null>(null), [losing, setLosing] = useState<string | null>(null), [converting, setConverting] = useState<string | null>(null)
   const today = localToday()
   const [undoing, setUndoing] = useState<string | null>(null), [undoReason, setUndoReason] = useState("")
+  const narrow = useIsNarrow(), [mobileStage, setMobileStage] = useState<Stage>("NEW")
+  const [dragId, setDragId] = useState<string | null>(null), [overStage, setOverStage] = useState<Stage | null>(null)
   const { data: leads = [], isLoading, isError } = useQuery<PipelineLead[]>({ queryKey: ["crm", "pipeline"], queryFn: async () => unwrapList(await apiClient.get("/api/v1/crm/customers/pipeline")) })
   const scores = useQuery<LeadScore[]>({ queryKey: ["crm", "scores"], retry: false, queryFn: async () => unwrapList(await apiClient.get("/api/v1/crm/scoring/scores")) as unknown as LeadScore[] })
   const scoreOf = scoreMap(scores.data ?? [])
@@ -32,6 +35,15 @@ export default function PipelineBoard() {
   const deal = useMutation({ mutationFn: (v: { id: string; value: string; date: string }) => apiClient.patch(`/api/v1/crm/customers/${v.id}/deal`, dealBody(v.value, v.date)), onSuccess: () => { setEditing(null); done() }, onError: e => setError(errorText(e)) })
 
   const shown = filterLeads(leads, filter, me, today), cols = columns(shown), totals = pipelineTotals(leads, today)
+  const drop = (stage: Stage) => {
+    const l = leads.find(x => x.id === dragId)
+    setDragId(null); setOverStage(null)
+    if (!l || !canEdit || busy) return
+    const r = dropResult(l, stage)
+    if (r.kind === "refused") setError(r.message)
+    else if (r.kind === "lost") { setLosing(l.id); setEditing(null); setError(null) }
+    else if (r.kind === "move") { setError(null); move.mutate({ id: l.id, stage: r.stage }) }
+  }
   const busy = move.isPending || owner.isPending || deal.isPending || convert.isPending || undo.isPending
 
   return (
@@ -51,21 +63,29 @@ export default function PipelineBoard() {
         {totals.overdue > 0 && <span style={{ color: TONE.overdue }}><strong>{totals.overdue}</strong> past their close date</span>}
         {totals.noValue > 0 && <span style={{ color: "var(--hf-text-muted)" }}>{totals.noValue} open without a deal value</span>}
       </div>
-      {leads.length >= PIPELINE_LIMIT && <div role="status" style={{ fontSize: 12.5, color: "var(--hf-warning-text)", marginBottom: 8 }}>Showing the newest {PIPELINE_LIMIT} leads. Older leads are not on this board.</div>}
+      {isCut(leads) && <div role="status" style={{ fontSize: 12.5, color: "var(--hf-warning-text)", marginBottom: 8 }}>The board shows up to {OPEN_LIMIT} open leads (newest first) and the latest {CLOSED_LIMIT} won and {CLOSED_LIMIT} lost from the last {CLOSED_DAYS} days. Some leads are not on this board.</div>}
       {error && <div role="alert" style={{ fontSize: 12.5, color: "var(--hf-danger-text)", marginBottom: 8 }}>{error}</div>}
       {isLoading && <Loading />}
       {isError && <ErrorNote>Couldn't load the pipeline.</ErrorNote>}
       {!isLoading && !isError && leads.length === 0 && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No leads yet. Add a customer as a lead, or import a list, and it will appear here.</p>}
       {leads.length > 0 && shown.length === 0 && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No leads match these filters.</p>}
-      {leads.length > 0 && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(210px, 1fr))", gap: 10, overflowX: "auto", alignItems: "start" }}>
+      {leads.length > 0 && narrow && (
+        <div role="tablist" aria-label="Pipeline stages" style={{ display: "flex", gap: 6, overflowX: "auto", marginBottom: 8 }}>
           {cols.map(col => (
-            <section key={col.stage} aria-label={`${STAGE_LABEL[col.stage]} column`} style={{ background: "var(--hf-surface-muted)", borderRadius: 10, padding: 8, minHeight: 80 }}>
+            <button key={col.stage} type="button" role="tab" aria-selected={mobileStage === col.stage} onClick={() => setMobileStage(col.stage)}
+              style={{ ...ghost, whiteSpace: "nowrap", fontWeight: mobileStage === col.stage ? 700 : 500, borderColor: mobileStage === col.stage ? "var(--hf-primary, #1B3A6B)" : undefined }}>
+              {STAGE_LABEL[col.stage]} ({col.count})
+            </button>))}
+        </div>)}
+      {leads.length > 0 && (
+        <div style={{ display: "grid", gridTemplateColumns: narrow ? "1fr" : "repeat(5, minmax(210px, 1fr))", gap: 10, overflowX: "auto", alignItems: "start" }}>
+          {visibleColumns(cols, narrow, mobileStage).map(col => (
+            <section key={col.stage} aria-label={`${STAGE_LABEL[col.stage]} column`} onDragOver={e => { if (dragId) { e.preventDefault(); if (overStage !== col.stage) setOverStage(col.stage) } }} onDragLeave={() => { if (overStage === col.stage) setOverStage(null) }} onDrop={e => { e.preventDefault(); drop(col.stage) }} style={{ background: "var(--hf-surface-muted)", borderRadius: 10, padding: 8, minHeight: 80, outline: dragId && overStage === col.stage ? "2px dashed var(--hf-primary, #1B3A6B)" : "none" }}>
               <h4 style={{ margin: "2px 4px 8px", fontSize: 13, display: "flex", justifyContent: "space-between" }}><span>{STAGE_LABEL[col.stage]} ({col.count})</span><span style={{ fontWeight: 500, color: "var(--hf-text-muted)" }}>{money(col.value)}</span></h4>
               {col.leads.map(l => {
                 const state = closeState(l, today), isEditing = editing === l.id
                 return (
-                  <article key={l.id} aria-label={l.name} style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 8, padding: 9, marginBottom: 8, fontSize: 12.5 }}>
+                  <article key={l.id} aria-label={l.name} draggable={canEdit && !isConverted(l) && !busy} onDragStart={e => { setDragId(l.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", l.id) }} onDragEnd={() => { setDragId(null); setOverStage(null) }} style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 8, padding: 9, marginBottom: 8, fontSize: 12.5, opacity: dragId === l.id ? 0.5 : 1, cursor: canEdit && !isConverted(l) ? "grab" : "default" }}>
                     <strong style={{ fontSize: 13 }}>{l.name}</strong>{scoreOf.get(l.id) && <span title={scoreOf.get(l.id)!.reasons.join(", ") || "No scoring rule matched"} aria-label={`Score for ${l.name}`} style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: BAND_TONE[scoreOf.get(l.id)!.band] }}>{BAND_LABEL[scoreOf.get(l.id)!.band]} {scoreOf.get(l.id)!.score}</span>}{isConverted(l) && <span style={{ marginLeft: 6, fontSize: 11, color: "var(--hf-success-text)" }}>Customer</span>}
                     <div style={{ color: "var(--hf-text-muted)" }}>{[l.email, l.phone].filter(Boolean).join(" · ") || "No contact details"}</div>
                     <div style={{ marginTop: 4 }}>{money(l.dealValue)} · <span style={{ color: TONE[state] }}>{closeText(l, today)}</span></div>

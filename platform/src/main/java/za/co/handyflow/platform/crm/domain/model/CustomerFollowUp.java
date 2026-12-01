@@ -129,7 +129,7 @@ public class CustomerFollowUp {
     }
 
     public boolean isCompleted() { return completedAt != null; }
-    public boolean isOverdue()   { return !isCompleted() && dueDate.isBefore(LocalDate.now()); }
+    public boolean isOverdue()   { return !isCompleted() && dueDate.isBefore(LocalDate.now(za.co.handyflow.platform.shared.BusinessTime.DEFAULT_ZONE)); }
 
     /** FIX: completion now requires an outcome — see the Outcome enum's own doc comment for why. */
     public void complete(Outcome outcome, UUID completedByUserId) {

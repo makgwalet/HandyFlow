@@ -59,7 +59,9 @@ describe("task queue", () => {
   it("shows my tasks in sections, flags the escalated one, and everyone's on request", async () => {
     wrap(); const overdue = await screen.findByLabelText("Overdue tasks"); expect(within(overdue).getByLabelText("Acme Mining: Call Acme Mining").textContent).toContain("ESCALATED"); expect(within(overdue).getByLabelText("Bravo Foods: Call Bravo Foods").textContent).not.toContain("ESCALATED")
     expect(screen.queryByLabelText("Delta Haulage: Call Delta Haulage")).toBeNull(); expect(screen.getByLabelText("Task totals").textContent).toMatch(/2\s*overdue/)
-    fireEvent.change(screen.getByLabelText("Whose tasks"), { target: { value: "all" } }); expect(screen.getByLabelText("Delta Haulage: Call Delta Haulage").textContent).toContain("Olive Other")
+    expect(get).toHaveBeenCalledWith("/api/v1/crm/tasks", { params: { done: false, mine: true } })
+    fireEvent.change(screen.getByLabelText("Whose tasks"), { target: { value: "all" } }); expect((await screen.findByLabelText("Delta Haulage: Call Delta Haulage")).textContent).toContain("Olive Other")
+    expect(get).toHaveBeenCalledWith("/api/v1/crm/tasks", { params: { done: false, mine: false } })
   })
   it("finishes a task through the follow-up endpoint, with its outcome", async () => {
     wrap(); fireEvent.click(await screen.findByLabelText("Done: Acme Mining")); await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/crm/customers/c-a/followups/a/complete", { outcome: "COMPLETED" }))

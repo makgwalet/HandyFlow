@@ -78,3 +78,12 @@ export function newTaskProblem(t: NewTask, today: string): string | null {
 }
 export const newTaskBody = (t: NewTask) => ({ dueDate: t.dueDate, note: t.note.trim(), priority: t.priority, assignedTo: t.assignedTo })
 export const MAX_TASKS_SHOWN = 1000
+
+/** The tasks on screen as table rows for a CSV file: customer, task, due date, how late or soon, priority, who has it, and how it ended (done tasks). */
+export const TASK_CSV_HEADERS = ["Customer", "Task", "Due date", "Status", "Priority", "Assigned to", "Outcome", "Completed on"]
+export function taskCsvRows(tasks: Task[], me: string | null, names: Record<string, string>, today: string): string[][] {
+  return tasks.map(t => [
+    t.customerName, t.note, t.dueDate, t.completed ? "Done" : dueText(t, today), PRIORITY_LABEL[t.priority],
+    assigneeText(t.assignedTo, me, names).replace(/^You$/, "Me"), t.outcome ? OUTCOME_LABEL[t.outcome] : "", t.completedAt ? t.completedAt.slice(0, 10) : "",
+  ])
+}

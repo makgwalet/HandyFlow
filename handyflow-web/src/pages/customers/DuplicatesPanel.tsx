@@ -15,7 +15,7 @@ const errorText = (e: unknown) => (e as { response?: { data?: { message?: string
 const btn: React.CSSProperties = { padding: "4px 10px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", color: "var(--hf-text)", fontSize: 12, cursor: "pointer" }
 
 export default function DuplicatesPanel() {
-  const qc = useQueryClient(), canEdit = usePermission("CUSTOMER_UPDATE"), canDelete = usePermission("CUSTOMER_DELETE")
+  const qc = useQueryClient(), canEdit = usePermission("CUSTOMER_UPDATE"), canMerge = usePermission("CUSTOMER_MERGE"), canDelete = usePermission("CUSTOMER_DELETE")
   const [error, setError] = useState<string | null>(null), [confirm, setConfirm] = useState<string | null>(null)
   const [pick, setPick] = useState<Record<string, { keep: string; merge: string }>>({}), [merging, setMerging] = useState<string | null>(null)
   const { data, isLoading, isError } = useQuery<Duplicates>({ queryKey: ["crm", "duplicates"], queryFn: async () => asDuplicates(await apiClient.get("/api/v1/crm/customers/duplicates")) })
@@ -55,9 +55,9 @@ export default function DuplicatesPanel() {
             </div>
             {canEdit && <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               <button type="button" style={btn} disabled={busy} onClick={() => dismiss.mutate(g)}>Not a duplicate</button>
-              {merging !== key && <button type="button" style={btn} disabled={busy} onClick={() => { setPick({ ...pick, [key]: sel }); setMerging(key) }}>Merge…</button>}
+              {canMerge && merging !== key && <button type="button" style={btn} disabled={busy} onClick={() => { setPick({ ...pick, [key]: sel }); setMerging(key) }}>Merge…</button>}
             </div>}
-            {canEdit && merging === key && (
+            {canMerge && merging === key && (
               <div style={{ marginTop: 10, fontSize: 13 }}>
                 <label>Keep <select aria-label="Record to keep" style={btn} value={sel.keep} onChange={e => setPick({ ...pick, [key]: { ...sel, keep: e.target.value } })}>{members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>{" "}
                 <label>Merge in <select aria-label="Record to merge in" style={btn} value={sel.merge} onChange={e => setPick({ ...pick, [key]: { ...sel, merge: e.target.value } })}>{members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>

@@ -45,7 +45,14 @@ public class CrmAuditService {
     @Transactional(readOnly = true)
     public Page<AuditEventResponse> search(TenantId tenantId, AuditEntity type, UUID actorId, LocalDate from, LocalDate to, Integer page, Integer size) {
         AuditRules.checkRange(from, to);
-        Specification<CrmAuditEvent> spec = (root, q, cb) -> {
+        Specification<CrmAuditEvent> spec = specification(tenantId, type, actorId, from, to);
+        var pageable = PageRequest.of(AuditRules.pageNumber(page), AuditRules.pageSize(size), Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id")));
+        return repository.findAll(spec, pageable).map(e -> new AuditEventResponse(e.getId(), e.getEntityType(), e.getEntityId(), e.getEntityName(), e.getAction(), e.getDetail(), e.getActorId(), e.getCreatedAt()));
+    }
+
+    /** The filter the screen and the export share, so the file holds exactly what the screen shows. */
+    static Specification<CrmAuditEvent> specification(TenantId tenantId, AuditEntity type, UUID actorId, LocalDate from, LocalDate to) {
+        return (root, q, cb) -> {
             var ps = new ArrayList<Predicate>();
             ps.add(cb.equal(root.get("tenantId"), tenantId));
             if (type != null) ps.add(cb.equal(root.get("entityType"), type));
@@ -54,8 +61,6 @@ public class CrmAuditService {
             if (to != null) ps.add(cb.lessThan(root.get("createdAt"), to.plusDays(1).atStartOfDay(ZONE).toInstant()));
             return cb.and(ps.toArray(new Predicate[0]));
         };
-        var pageable = PageRequest.of(AuditRules.pageNumber(page), AuditRules.pageSize(size), Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id")));
-        return repository.findAll(spec, pageable).map(e -> new AuditEventResponse(e.getId(), e.getEntityType(), e.getEntityId(), e.getEntityName(), e.getAction(), e.getDetail(), e.getActorId(), e.getCreatedAt()));
     }
 
     private static UUID currentUserId() {

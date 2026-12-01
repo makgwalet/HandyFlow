@@ -134,6 +134,7 @@ public class QuoteService {
             throw new ResourceNotFoundException("Customer",
                     request.customerId().toString());
         }
+        za.co.handyflow.platform.crm.CustomerGate.requireNotBlocked(crmFacade, tenantId, request.customerId());
 
         String quoteNumber = quoteNumberGenerator.next(tenantId);
 

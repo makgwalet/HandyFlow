@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.crm.domain.model.AuditAction;
+import za.co.handyflow.platform.crm.domain.model.AuditEntity;
 import za.co.handyflow.platform.crm.domain.model.Customer;
 import za.co.handyflow.platform.crm.domain.repository.CustomerRepository;
 import za.co.handyflow.platform.shared.TenantId;
@@ -12,7 +14,11 @@ import java.io.IOException;
 import java.io.Writer;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import java.util.stream.Collectors;
 
 /**
@@ -64,18 +70,46 @@ public class CustomerExportService {
             "Tags", "Notes", "Created", "Updated"
     };
 
-    @Transactional(readOnly = true)
+    // Not readOnly: the audit line below is a write, and a read-only transaction would drop it (record() swallows the failure).
+    @Transactional
     public void exportActiveToCsv(TenantId tenantId, Writer writer) throws IOException {
         var customers = customerRepository.findAllActiveForExport(tenantId);
+        writer.write(CsvRules.BOM);
         writeCsv(customers, writer);
         log.info("[CRM] CSV export: {} customers, tenant={}", customers.size(), tenantId);
+        audit.record(tenantId, AuditEntity.CUSTOMER, null, "Customer export", AuditAction.EXPORTED, "Active customers: " + customers.size() + " rows");
     }
 
-    @Transactional(readOnly = true)
+    /** Most rows a narrowed export will write. */
+    public static final int FILTERED_MAX_ROWS = 50_000;
+    private static final int FILTERED_PAGE = 500;
+
+    /** The customers the list shows for this search and filter (in name order), not everyone. */
+    @Transactional
+    public void exportFilteredToCsv(TenantId tenantId, String search, CustomerFilter filter, UUID me, Writer writer) throws IOException {
+        List<Customer> customers = new ArrayList<>();
+        var sort = Sort.by(Sort.Direction.ASC, "name");
+        for (int page = 0; customers.size() < FILTERED_MAX_ROWS; page++) {
+            var p = CustomerFilterQuery.page(customerRepository, tenantId, filter, search, me, PageRequest.of(page, FILTERED_PAGE, sort));
+            customers.addAll(p.getContent());
+            if (!p.hasNext()) break;
+        }
+        boolean cut = customers.size() > FILTERED_MAX_ROWS;
+        List<Customer> rows = cut ? customers.subList(0, FILTERED_MAX_ROWS) : customers;
+        writer.write(CsvRules.BOM);
+        writeCsv(rows, writer);
+        log.info("[CRM] CSV filtered export: {} customers, tenant={}", rows.size(), tenantId);
+        audit.record(tenantId, AuditEntity.CUSTOMER, null, "Customer export", AuditAction.EXPORTED,
+                "Filtered customers: " + rows.size() + " rows" + (cut ? " (stopped at " + FILTERED_MAX_ROWS + ")" : ""));
+    }
+
+    @Transactional
     public void exportAllToCsv(TenantId tenantId, Writer writer) throws IOException {
         var customers = customerRepository.findAllForExport(tenantId);
+        writer.write(CsvRules.BOM);
         writeCsv(customers, writer);
         log.info("[CRM] CSV full export: {} customers (incl. deleted), tenant={}", customers.size(), tenantId);
+        audit.record(tenantId, AuditEntity.CUSTOMER, null, "Customer export", AuditAction.EXPORTED, "All customers including deleted: " + customers.size() + " rows");
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────
@@ -105,32 +139,9 @@ public class CustomerExportService {
         writer.flush();
     }
 
-    /**
-     * RFC 4180-compliant CSV row writer.
-     *
-     * WHY manual quoting instead of a library?
-     * The rules are simple:
-     *   1. Wrap any field that contains a comma, quote, or newline in double-quotes.
-     *   2. Escape internal double-quotes by doubling them ("He said ""hello""").
-     * This handles all edge cases correctly without a dependency.
-     */
+    /** One row through {@link CsvRules}, which quotes the field and defuses spreadsheet formulas. */
     private static void writeRow(Writer w, String[] fields) throws IOException {
-        var sb = new StringBuilder();
-        for (int i = 0; i < fields.length; i++) {
-            if (i > 0) sb.append(',');
-            sb.append(csvField(fields[i]));
-        }
-        sb.append("\r\n");   // RFC 4180 line ending — Excel on Windows requires \r\n
-        w.write(sb.toString());
-    }
-
-    private static String csvField(String value) {
-        if (value == null || value.isEmpty()) return "";
-        // Needs quoting if it contains comma, double-quote, or newline
-        if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")) {
-            return "\"" + value.replace("\"", "\"\"") + "\"";
-        }
-        return value;
+        w.write(CsvRules.row(fields));
     }
 
     private static String addr(Customer c, String key) {
@@ -149,4 +160,5 @@ public class CustomerExportService {
     }
 
     private final CustomerRepository customerRepository;
+    private final CrmAuditService audit;
 }

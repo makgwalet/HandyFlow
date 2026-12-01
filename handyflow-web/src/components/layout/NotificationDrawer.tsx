@@ -217,7 +217,7 @@ export function NotificationDrawer({ open, onClose }: { open: boolean; onClose: 
                   <div style={{ width: 7, height: 7, borderRadius: '50%', background: n.read ? 'transparent' : 'var(--hf-accent)', flexShrink: 0, marginTop: 6 }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: n.read ? 500 : 700, color: 'var(--hf-text)', marginBottom: 2 }}>{n.title}</div>
-                    <div style={{ fontSize: 12.5, color: 'var(--hf-text-muted)', lineHeight: 1.4 }}>{n.message}</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--hf-text-muted)', lineHeight: 1.4, whiteSpace: 'pre-line' }}>{n.message}</div>
                     <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', marginTop: 4 }}>{timeAgo(n.createdAt)}</div>
                   </div>
                 </div>

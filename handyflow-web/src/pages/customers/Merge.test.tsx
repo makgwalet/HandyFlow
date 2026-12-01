@@ -22,7 +22,7 @@ const preview = (over: Partial<MergePreview> = {}): MergePreview => ({
 })
 
 beforeEach(() => {
-  perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE"])
+  perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE", "CUSTOMER_MERGE"])
   for (const m of [get, post, del]) { m.mockReset() }
   del.mockResolvedValue({ data: {} })
 })

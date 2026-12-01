@@ -49,6 +49,13 @@ public class LeadCaptureService {
     private final CustomerRepository customerRepository;
     private final CustomerService customerService;
     private final CrmAuditService audit;
+    /** Optional, so constructors and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CustomerConsentService consentService;
+
+    /** Optional, so constructors and tests are unchanged; the web capture endpoint refuses tenants without CRM when present. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.FeatureGuard featureGuard;
 
     // ── keys ────────────────────────────────────────────────────────────────
 
@@ -89,17 +96,35 @@ public class LeadCaptureService {
         if (LeadCaptureRules.isSpam(req.website())) return new LeadCaptureResponse("IGNORED");
         var clean = LeadCaptureRules.clean(req.name(), req.company(), req.email(), req.phone(), req.message(), req.source(), key.getDefaultSource());
         TenantId tenantId = key.getTenantId();
-        if (clean.email() != null && customerRepository.existsActiveByEmail(tenantId, clean.email())) return new LeadCaptureResponse("DUPLICATE");
         String previous = TenantContext.getTenantId();
         try {
             TenantContext.setTenantId(tenantId.getValue().toString());
-            customerService.createCustomer(tenantId, new CreateCustomerRequest(clean.recordName(), clean.email(), clean.phone(), null, null, clean.notes(),
+            if (featureGuard != null && !featureGuard.hasModule("crm")) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "CRM is not active for this account");
+            }
+            // Someone we already know: put the enquiry on their record and tell the owner, instead of dropping it.
+            if (customerService.attachEnquiry(tenantId, clean.email(), clean.notes())) return new LeadCaptureResponse("ATTACHED");
+            String notes = clean.notes() + LeadCaptureRules.attribution(req.utmSource(), req.utmMedium(), req.utmCampaign(), req.pageUrl());
+            var created = customerService.createFromCapture(tenantId, new CreateCustomerRequest(clean.recordName(), clean.email(), clean.phone(), null, null, notes,
                     CustomerType.LEAD, clean.source(), req.fields(), Set.of()));
+            recordConsent(tenantId, created == null ? null : created.id(), clean.email(), req);
             return new LeadCaptureResponse("CREATED");
         } catch (ConflictException e) {
-            return new LeadCaptureResponse("DUPLICATE");   // an email or a very similar name is already on file
+            return new LeadCaptureResponse("DUPLICATE");   // two enquiries with the same new email at the same moment
         } finally {
             if (previous == null) TenantContext.clear(); else TenantContext.setTenantId(previous);
+        }
+    }
+
+    /** The marketing tick-box: only when the person ticked it and left an email to contact. A failure never loses the lead. */
+    private void recordConsent(TenantId tenantId, UUID customerId, String email, LeadCaptureRequest req) {
+        if (consentService == null || customerId == null || email == null || !LeadCaptureRules.consented(req.consent())) return;
+        try {
+            consentService.recordConsent(tenantId, customerId, za.co.handyflow.platform.crm.domain.model.CustomerConsent.LawfulBasis.CONSENT,
+                    new String[]{"MARKETING"}, za.co.handyflow.platform.crm.domain.model.CustomerConsent.ConsentSource.WEB_FORM,
+                    "Ticked the marketing box on a web form" + (LeadCaptureRules.attribution(null, null, null, req.pageUrl()).isEmpty() ? "" : " (" + LeadCaptureRules.attribution(null, null, null, req.pageUrl()).strip() + ")"), null);
+        } catch (Exception e) {
+            log.warn("[CRM] Could not record web-form consent for customer={} tenant={}: {}", customerId, tenantId, e.getMessage());
         }
     }
 

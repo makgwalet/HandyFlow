@@ -33,13 +33,24 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 public class CustomerInactivityScheduler {
+    /** Optional, so constructors and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
 
     private static final int INACTIVITY_THRESHOLD_DAYS = 90;
 
     private final CustomerRepository customerRepository;
 
-    @Scheduled(cron = "0 0 2 * * *")  // 2:00 AM daily
+    @Scheduled(cron = "0 0 2 * * *", zone = "Africa/Johannesburg")  // 2:00 AM daily
     public void markInactiveCustomers() {
+        // One server runs it. Without the lease bean (a test) it just runs.
+        if (lease == null) { markInactiveCustomersNow(); return; }
+        lease.runExclusively("crm-inactivity-sweep", java.time.Duration.ofMinutes(30), this::markInactiveCustomersNow);
+    }
+
+    /** The work itself, without the lease. */
+    public void markInactiveCustomersNow() {
         var cutoff = Instant.now().minus(INACTIVITY_THRESHOLD_DAYS, ChronoUnit.DAYS);
         log.info("[CRM] Inactivity check starting — threshold: {} days, cutoff: {}",
                 INACTIVITY_THRESHOLD_DAYS, cutoff);
@@ -70,7 +81,7 @@ public class CustomerInactivityScheduler {
      */
     @Transactional
     public int markInactiveForTenant(TenantId tenantId, Instant cutoff) {
-        var customers = customerRepository.findActiveUpdatedBefore(tenantId, cutoff);
+        var customers = customerRepository.findActiveWithoutActivitySince(tenantId, cutoff);
         int count = 0;
 
         for (var customer : customers) {

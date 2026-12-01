@@ -1,6 +1,17 @@
 // src/pages/customers/CustomersPage.tsx
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { responseMessage } from './apiError'
+import { Link, useSearchParams } from 'react-router-dom'
+import { responseMessage, isSimilarNameWarning } from './apiError'
+import { deletedRange, deletedUrl, pageAfterRestore } from './deleted.logic'
+import { createCandidate, mergeTagOptions, type TagUse } from './tags.logic'
+import { exportParams, DEFAULT_SORT, SORT_CHOICES, ownerLabel, ownerNames, personName, sortOrDefault, NO_FILTERS, TYPE_CHOICES, STATUS_CHOICES, applyFilters, filterCount, isFiltered, type ListFilters } from './filters.logic'
+import { confirmsErasure } from './erasure.logic'
+import { BulkBar } from './BulkBar'
+import { SavedViews } from './SavedViews'
+import { loadViews, storeViews, type SavedView } from './views.logic'
+import { useAuthStore } from '../../store/auth.store'
+import { unwrapList } from './crmApi'
+import { allText, offerText, pageState, selectAllOffer, toggleId, togglePage, type MatchingIds } from './bulk.logic'
 import type { LucideIcon } from 'lucide-react'
 import { LEAD_SOURCES, sourceLabel } from "./pipeline.logic"
 import { CustomFieldInputs } from "./CustomFieldInputs"
@@ -20,6 +31,7 @@ import styles from './CustomersPage.module.css'
 import { ExportButton }       from './ExportButton'
 import { ImportModal }        from './ImportModal'
 import { Customer360Panel }   from './Customer360Panel'
+import { recordPath }         from './customerRecord.logic'
 import { ConsentPanel }       from './ConsentPanel'
 import { StageSelector }      from './StageSelector'
 import { FollowUpPanel }      from './FollowUpPanel'
@@ -27,6 +39,7 @@ import { ContactsPanel }      from './ContactsPanel'
 import { CommunicationPanel } from './CommunicationPanel'
 import OpportunitiesPanel from './OpportunitiesPanel'
 import { CompanyGroupPanel } from './CompanyGroupPanel'
+import { usePermission } from '../../hooks/usePermission'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Predefined tag catalogue
@@ -254,10 +267,23 @@ function TagPicker({
     }
   }
 
-  const filtered = TAG_CATALOGUE.filter(t =>
+  // The built-in tags plus every tag this account already uses, so a tag one person typed is offered to everyone.
+  const { data: used } = useQuery<TagUse[]>({
+    queryKey: ['customers', 'tags'],
+    enabled: open,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const res = await apiClient.get('/api/v1/crm/customers/tags')
+      const rows = (res.data?.data ?? res.data) as { tag: string; count: number }[] | undefined
+      return Array.isArray(rows) ? rows : []
+    },
+  })
+  const options = mergeTagOptions(TAG_CATALOGUE, used ?? [], 'var(--hf-text-faint)')
+  const filtered = options.filter(t =>
     t.label.toLowerCase().includes(filter.toLowerCase()) ||
     t.value.toLowerCase().includes(filter.toLowerCase())
   )
+  const creatable = createCandidate(filter, options)
 
   return (
     <div ref={wrapRef} className={styles.tagPickerWrap}>
@@ -276,8 +302,13 @@ function TagPicker({
             onKeyDown={e => { if (e.key === 'Escape') { setOpen(false); setFilter('') } }}
           />
           <div className={styles.tagOptions}>
+            {creatable && (
+              <button type="button" className={styles.tagOption} onClick={() => { onAdd(creatable); setFilter(''); setOpen(false) }}>
+                <Tag size={12} /> Create tag “{creatable}”
+              </button>
+            )}
             {filtered.length === 0 ? (
-              <div className={styles.tagNoResults}>No matching tags</div>
+              creatable ? null : <div className={styles.tagNoResults}>No matching tags</div>
             ) : filtered.map(t => {
               const selected = currentTags.includes(t.value)
               return (
@@ -307,7 +338,7 @@ function TagPicker({
 // ─────────────────────────────────────────────────────────────────────────────
 
 type View  = 'active' | 'deleted'
-type Modal = 'none' | 'view' | 'add' | 'edit' | 'delete' | 'timeline'
+type Modal = 'none' | 'view' | 'add' | 'edit' | 'delete' | 'erase' | 'timeline'
 
 export function CustomersPage() {
   const qc = useQueryClient()
@@ -317,11 +348,24 @@ export function CustomersPage() {
   const [selectedCustomer, setSelected] = useState<Customer | null>(null)
   const [searchInput, setSearchInput]   = useState('')
   const [page, setPage]                 = useState(0)
+  const [filters, setFilters]         = useState<ListFilters>(NO_FILTERS)
+  const [sort, setSort]               = useState(DEFAULT_SORT)
+  const [picked, setPicked]           = useState<Set<string>>(new Set())
+  const [bulkNote, setBulkNote]         = useState('')
+  const [matchingBusy, setMatchingBusy] = useState(false)
+  const [matchingTotal, setMatchingTotal] = useState(0)
+  useEffect(() => { if (picked.size > 0) setBulkNote('') }, [picked.size])
+  const userId                          = useAuthStore(s => s.user?.userId ?? null)
+  const [views, setViews]               = useState<SavedView[]>(() => loadViews(userId))
+  const [deletedPage, setDeletedPage]   = useState(0)
   const debouncedSearch                 = useDebounce(searchInput, 300)
   const [form, setForm]                 = useState(EMPTY_FORM)
   const [fieldErrors, setFieldErrors]   = useState<Record<string, string>>({})
   const [generalError, setGeneralError] = useState('')
   const [noteText, setNoteText]         = useState('')
+  const canExport = usePermission('CUSTOMER_EXPORT')
+  const canErase  = usePermission('POPIA_ERASE')
+  const canBulk   = usePermission('CUSTOMER_UPDATE')
   const [showImport, setShowImport]     = useState(false)
 
   // The account's own extra fields, shown on the form and the overview. If they cannot be loaded the form still works
@@ -334,13 +378,60 @@ export function CustomersPage() {
   const fieldsInUse = activeFields(customFieldDefs)
 
   // Back to the first page when the search text changes (adjusting state while rendering, not in an effect).
-  const [searchSeen, setSearchSeen] = useState(debouncedSearch)
-  if (searchSeen !== debouncedSearch) { setSearchSeen(debouncedSearch); setPage(0) }
+  const filterKey = JSON.stringify(filters)
+  const [searchSeen, setSearchSeen] = useState(debouncedSearch + filterKey + sort)
+  if (searchSeen !== debouncedSearch + filterKey + sort) { setSearchSeen(debouncedSearch + filterKey + sort); setPage(0); setPicked(new Set()) }
+  const [pageSeen, setPageSeen] = useState(page)
+  if (pageSeen !== page) { setPageSeen(page); setPicked(new Set()) }
+  const { data: people = [] } = useQuery<{ id: string; firstName?: string; lastName?: string; email?: string }[]>({
+    queryKey: ['crm', 'task-users'], retry: false, staleTime: 60_000,
+    queryFn: async () => unwrapList(await apiClient.get('/api/v1/identity/users', { params: { size: 200 } })),
+  })
+  const owners = ownerNames(people)
+  const pickAllMatching = async () => {
+    setMatchingBusy(true)
+    try {
+      const p = exportParams(debouncedSearch, filters)
+      const res = await apiClient.get(`/api/v1/crm/customers/matching-ids?${p}`)
+      const body = (res.data?.data ?? res.data) as MatchingIds
+      setPicked(new Set(body.ids)); setMatchingTotal(body.total)
+    } catch { setBulkNote('Could not pick everything that matches. Try again.') }
+    finally { setMatchingBusy(false) }
+  }
+  const { data: tagChoices = [] } = useQuery<TagUse[]>({
+    queryKey: ['customers', 'tags'], staleTime: 60_000, retry: false,
+    queryFn: async () => {
+      const res = await apiClient.get('/api/v1/crm/customers/tags')
+      const rows = (res.data?.data ?? res.data) as TagUse[] | undefined
+      return Array.isArray(rows) ? rows : []
+    },
+  })
 
   const closeModal = useCallback(() => {
     setModal('none'); setForm(EMPTY_FORM); setCustomValues({})
     setFieldErrors({}); setGeneralError(''); setNoteText('')
   }, [])
+
+  // The address follows the record that is open: /customers/customers?open=<id>. A link from a notification, an email
+  // or a colleague opens that record, a reload keeps it, and closing it takes the id off the address again.
+  const [urlParams, setUrlParams] = useSearchParams()
+  const openId = urlParams.get('open')
+  const viewingId = (modal === 'view' || modal === 'timeline') && selectedCustomer ? selectedCustomer.id : null
+  const loadingId = useRef<string | null>(null)
+  useEffect(() => {
+    if (!openId || openId === viewingId) return
+    let cancelled = false
+    loadingId.current = openId
+    apiClient.get(`/api/v1/crm/customers/${openId}`)
+      .then(res => { if (!cancelled) { setSelected((res.data?.data ?? res.data) as Customer); setModal('timeline') } })
+      .catch(() => { if (!cancelled) setUrlParams({}, { replace: true }) }) // gone or not allowed: just show the list
+      .finally(() => { if (loadingId.current === openId) loadingId.current = null })
+    return () => { cancelled = true }
+  }, [openId, viewingId, setUrlParams])
+  useEffect(() => {
+    if (viewingId && openId !== viewingId) setUrlParams({ open: viewingId }, { replace: true })
+    else if (!viewingId && openId && loadingId.current !== openId) setUrlParams({}, { replace: true })
+  }, [viewingId, openId, setUrlParams])
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') closeModal() }
@@ -352,12 +443,13 @@ export function CustomersPage() {
 
   const { data: activeData, isLoading: activeLoading, isError: activeError } =
     useQuery<SpringPage<Customer>>({
-      queryKey: ['customers', 'active', debouncedSearch, page],
+      queryKey: ['customers', 'active', debouncedSearch, page, filterKey, sort],
       queryFn: async () => {
         const params = new URLSearchParams({
-          page: String(page), size: String(PAGE_SIZE), sort: 'name,asc',
+          page: String(page), size: String(PAGE_SIZE), sort: sortOrDefault(sort),
         })
         if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim())
+        applyFilters(params, filters)
         const res = await apiClient.get(`/api/v1/crm/customers?${params}`)
         return res.data?.data ?? res.data
       },
@@ -366,12 +458,13 @@ export function CustomersPage() {
 
   const { data: deletedData, isLoading: deletedLoading, isError: deletedError } =
     useQuery<SpringPage<Customer>>({
-      queryKey: ['customers', 'deleted'],
+      queryKey: ['customers', 'deleted', deletedPage],
       queryFn: async () => {
-        const res = await apiClient.get('/api/v1/crm/customers/deleted?size=50&sort=name,asc')
+        const res = await apiClient.get(deletedUrl(deletedPage))
         return res.data?.data ?? res.data
       },
       enabled: activeView === 'deleted',
+      placeholderData: prev => prev,
     })
 
   const { data: timelineData, isLoading: timelineLoading } =
@@ -391,7 +484,8 @@ export function CustomersPage() {
   const invalidate = () => qc.invalidateQueries({ queryKey: ['customers'] })
 
   const createMutation = useMutation({
-    mutationFn: (body: CreateCustomerRequest) => apiClient.post('/api/v1/crm/customers', body),
+    mutationFn: ({ body, confirmDuplicate }: { body: CreateCustomerRequest; confirmDuplicate?: boolean }) =>
+      apiClient.post('/api/v1/crm/customers', body, confirmDuplicate ? { params: { confirmDuplicate: true } } : undefined),
     onSuccess: () => { invalidate(); closeModal() },
     onError: (e) => {
       const { fieldMap, general } = parseApiError(e)
@@ -411,6 +505,12 @@ export function CustomersPage() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/api/v1/crm/customers/${id}`),
+    onSuccess: () => { invalidate(); closeModal() },
+    onError: (e) => setGeneralError(parseApiError(e).general),
+  })
+
+  const eraseMutation = useMutation({
+    mutationFn: ({ id, confirmName }: { id: string; confirmName: string }) => apiClient.post(`/api/v1/crm/customers/${id}/erase`, { confirmName }),
     onSuccess: () => { invalidate(); closeModal() },
     onError: (e) => setGeneralError(parseApiError(e).general),
   })
@@ -490,7 +590,14 @@ export function CustomersPage() {
     if (Object.keys(errs).length) { setFieldErrors(errs); return }
     const problem = firstValueProblem(fieldsInUse, customValues)
     if (problem) { setGeneralError(problem); return }
-    createMutation.mutate(buildPayload(form))
+    setGeneralError('')
+    createMutation.mutate({ body: buildPayload(form) })
+  }
+
+  /** The server said the name looks like an existing customer and the person says it is a different one. */
+  const createAnyway = () => {
+    setGeneralError('')
+    createMutation.mutate({ body: buildPayload(form), confirmDuplicate: true })
   }
 
   const submitEdit = () => {
@@ -542,7 +649,7 @@ export function CustomersPage() {
           </p>
         </div>
         <div className={styles.headerRight}>
-          <ExportButton />
+          {canExport && <ExportButton narrowing={exportParams(debouncedSearch, filters)} />}
           <button className={styles.btnOutline} onClick={() => setShowImport(true)}>
             <Upload size={14} /> Import CSV
           </button>
@@ -588,6 +695,56 @@ export function CustomersPage() {
         </div>
       )}
 
+      {activeView === 'active' && (
+        <div className={styles.filterBar} role="group" aria-label="Filter customers">
+          <SavedViews views={views} current={{ search: searchInput, filters, sort }}
+            onChange={next => { setViews(next); storeViews(userId, next) }}
+            onApply={st => { setSearchInput(st.search); setFilters(st.filters); setSort(st.sort) }} />
+          <select aria-label="Filter by type" className={styles.filterSelect} value={filters.type} onChange={e => setFilters(f => ({ ...f, type: e.target.value }))}>
+            <option value="">All types</option>
+            {TYPE_CHOICES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+          </select>
+          <select aria-label="Filter by status" className={styles.filterSelect} value={filters.status} onChange={e => setFilters(f => ({ ...f, status: e.target.value }))}>
+            <option value="">Any status</option>
+            {STATUS_CHOICES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+          </select>
+          <select aria-label="Filter by source" className={styles.filterSelect} value={filters.source} onChange={e => setFilters(f => ({ ...f, source: e.target.value }))}>
+            <option value="">Any source</option>
+            {LEAD_SOURCES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+          </select>
+          <select aria-label="Filter by tag" className={styles.filterSelect} value={filters.tag} onChange={e => setFilters(f => ({ ...f, tag: e.target.value }))}>
+            <option value="">Any tag</option>
+            {tagChoices.map(t => <option key={t.tag} value={t.tag}>{t.tag} ({t.count})</option>)}
+          </select>
+          <select aria-label="Filter by owner" className={styles.filterSelect} value={filters.ownerId} disabled={filters.unowned} onChange={e => setFilters(f => ({ ...f, ownerId: e.target.value }))}>
+            <option value="">Any owner</option>
+            {people.map(u => <option key={u.id} value={u.id}>{personName(u)}</option>)}
+          </select>
+          <label className={styles.filterCheck}>
+            <input type="checkbox" checked={filters.unowned} onChange={e => setFilters(f => ({ ...f, unowned: e.target.checked }))} /> Nobody owns it
+          </label>
+          <select aria-label="Sort customers" className={styles.filterSelect} value={sort} onChange={e => setSort(e.target.value)} disabled={!!debouncedSearch.trim() && !isFiltered(filters)} title={debouncedSearch.trim() && !isFiltered(filters) ? 'Search results are ordered by best match' : undefined}>
+            {SORT_CHOICES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+          </select>
+          {isFiltered(filters) && (
+            <button className={styles.filterClear} onClick={() => setFilters(NO_FILTERS)}>Clear {filterCount(filters)} filter{filterCount(filters) === 1 ? '' : 's'}</button>
+          )}
+        </div>
+      )}
+
+      {activeView === 'active' && picked.size === 0 && bulkNote && (
+        <div role="status" style={{ fontSize: 13, margin: '0 0 12px' }}>{bulkNote} <button type="button" onClick={() => setBulkNote('')}>Dismiss</button></div>
+      )}
+      {activeView === 'active' && canBulk && (() => {
+        const offer = selectAllOffer(pageState(picked, customers.map(c => c.id)) === 'all', picked.size, customers.length, totalElements)
+        if (offer === 'offer') return <div style={{ fontSize: 13, margin: '0 0 8px' }}>All {customers.length} on this page are selected. <button type="button" disabled={matchingBusy} onClick={pickAllMatching}>{matchingBusy ? 'Picking…' : offerText(totalElements)}</button></div>
+        if (offer === 'all') return <div style={{ fontSize: 13, margin: '0 0 8px' }}>{allText(picked.size, matchingTotal || totalElements)}</div>
+        return null
+      })()}
+      {activeView === 'active' && canBulk && picked.size > 0 && (
+        <BulkBar selected={picked} tags={tagChoices} onClear={() => setPicked(new Set())} onResult={setBulkNote} onKeep={ids => setPicked(new Set(ids))} />
+      )}
+
       {/* Table */}
       <div className={styles.card}>
         {isLoading ? (
@@ -605,20 +762,24 @@ export function CustomersPage() {
           <DeletedView
             customers={deletedList}
             restoring={restoreMutation.isPending}
-            onRestore={id => restoreMutation.mutate(id)}
+            onRestore={id => { const next = pageAfterRestore(deletedPage, deletedList.length); restoreMutation.mutate(id); if (next !== deletedPage) setDeletedPage(next) }}
+            page={deletedPage}
+            total={deletedData?.totalElements ?? 0}
+            totalPages={deletedData?.totalPages ?? 1}
+            onPage={setDeletedPage}
           />
         ) : customers.length === 0 ? (
           <div className={styles.stateCenter}>
             <Users size={40} className={styles.emptyIcon} />
             <p className={styles.stateHeading}>
-              {debouncedSearch ? 'No customers match your search' : 'No customers yet'}
+              {debouncedSearch ? 'No customers match your search' : isFiltered(filters) ? 'No customers match these filters' : 'No customers yet'}
             </p>
             <p className={styles.stateText}>
-              {debouncedSearch
-                ? 'Try a different name, email, or VAT number.'
+              {debouncedSearch || isFiltered(filters)
+                ? (isFiltered(filters) ? 'Try a different search, or clear the filters.' : 'Try a different name, email, or VAT number.')
                 : 'Add your first customer to start creating quotes and bookings.'}
             </p>
-            {!debouncedSearch && (
+            {!debouncedSearch && !isFiltered(filters) && (
               <button className={styles.btnPrimary} style={{ marginTop: 16 }} onClick={openAdd}>
                 <Plus size={14} /> Add Customer
               </button>
@@ -628,7 +789,15 @@ export function CustomersPage() {
           <table className={styles.table}>
             <thead>
               <tr>
-                {['Customer', 'Contact', 'Location', 'VAT Number', 'Status', ''].map(h => (
+                {activeView === 'active' && canBulk && (
+                  <th className={styles.th} style={{ width: 32 }}>
+                    <input type="checkbox" aria-label="Select all on this page"
+                      checked={pageState(picked, customers.map(c => c.id)) === 'all'}
+                      ref={el => { if (el) el.indeterminate = pageState(picked, customers.map(c => c.id)) === 'some' }}
+                      onChange={() => setPicked(p => togglePage(p, customers.map(c => c.id)))} />
+                  </th>
+                )}
+                {['Customer', 'Contact', 'Location', 'Owner', 'VAT Number', 'Status', ''].map(h => (
                   <th key={h} className={styles.th}>{h}</th>
                 ))}
               </tr>
@@ -638,6 +807,8 @@ export function CustomersPage() {
                 <CustomerRow
                   key={c.id}
                   customer={c}
+                  owner={ownerLabel(owners, c.ownerId)}
+                  pick={canBulk ? { checked: picked.has(c.id), onChange: () => setPicked(p => toggleId(p, c.id)) } : undefined}
                   onView={() => { setSelected(c); setModal('view') }}
                   onEdit={() => openEdit(c)}
                   onDelete={() => { setSelected(c); setGeneralError(''); setModal('delete') }}
@@ -687,6 +858,7 @@ export function CustomersPage() {
           customFields={fieldsInUse}
           onClose={closeModal}
           onEdit={() => openEdit(selectedCustomer)}
+          onErase={canErase ? () => { setGeneralError(''); setModal('erase') } : undefined}
           onTimeline={() => { setModal('timeline') }}
           onAddTag={tag => addTagMutation.mutate({ id: selectedCustomer.id, tag })}
           onRemoveTag={tag => removeTagMutation.mutate({ id: selectedCustomer.id, tag })}
@@ -702,6 +874,7 @@ export function CustomersPage() {
           generalError={generalError}
           isPending={modal === 'add' ? createMutation.isPending : updateMutation.isPending}
           onSubmit={modal === 'add' ? submitCreate : submitEdit}
+          onCreateAnyway={modal === 'add' && isSimilarNameWarning(generalError) ? createAnyway : undefined}
           onClose={closeModal}
           f={f}
           customFields={fieldsInUse}
@@ -716,6 +889,16 @@ export function CustomersPage() {
           isPending={deleteMutation.isPending}
           error={generalError}
           onConfirm={() => deleteMutation.mutate(selectedCustomer.id)}
+          onCancel={closeModal}
+        />
+      )}
+
+      {modal === 'erase' && selectedCustomer && (
+        <ErasureModal
+          customer={selectedCustomer}
+          isPending={eraseMutation.isPending}
+          error={generalError}
+          onConfirm={typed => eraseMutation.mutate({ id: selectedCustomer.id, confirmName: typed })}
           onCancel={closeModal}
         />
       )}
@@ -746,9 +929,11 @@ export function CustomersPage() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function CustomerRow({
-  customer: c, onView, onEdit, onDelete, onTimeline, onAddTag, onRemoveTag,
+  customer: c, owner, pick, onView, onEdit, onDelete, onTimeline, onAddTag, onRemoveTag,
 }: {
   customer:    Customer
+  owner:       string
+  pick?:       { checked: boolean; onChange: () => void }
   onView:      () => void
   onEdit:      () => void
   onDelete:    () => void
@@ -761,6 +946,11 @@ function CustomerRow({
 
   return (
     <tr className={styles.tr}>
+      {pick && (
+        <td className={styles.td}>
+          <input type="checkbox" aria-label={`Select ${c.name}`} checked={pick.checked} onChange={pick.onChange} />
+        </td>
+      )}
       <td className={styles.td}>
         <div className={styles.customerCell}>
           <div className={`${styles.avatar} ${c.status === 'BLOCKED' ? styles.avatarBlocked : ''}`}>
@@ -811,6 +1001,10 @@ function CustomerRow({
       </td>
 
       <td className={styles.td}>
+        <span className={styles.muted}>{owner}</span>
+      </td>
+
+      <td className={styles.td}>
         <span className={styles.muted}>{c.taxNumber || '—'}</span>
       </td>
 
@@ -844,8 +1038,9 @@ function CustomerRow({
 // DeletedView
 // ─────────────────────────────────────────────────────────────────────────────
 
-function DeletedView({ customers, restoring, onRestore }: {
+function DeletedView({ customers, restoring, onRestore, page, total, totalPages, onPage }: {
   customers: Customer[]; restoring: boolean; onRestore: (id: string) => void
+  page: number; total: number; totalPages: number; onPage: (p: number) => void
 }) {
   if (customers.length === 0) {
     return (
@@ -857,6 +1052,7 @@ function DeletedView({ customers, restoring, onRestore }: {
     )
   }
   return (
+    <>
     <table className={styles.table}>
       <thead>
         <tr>
@@ -885,6 +1081,16 @@ function DeletedView({ customers, restoring, onRestore }: {
         ))}
       </tbody>
     </table>
+    {totalPages > 1 && (
+      <div className={styles.pagination}>
+        <span className={styles.pageInfo}>{deletedRange(page, customers.length, total)}</span>
+        <div className={styles.pageControls}>
+          <button className={styles.pageBtn} onClick={() => onPage(page - 1)} disabled={page === 0} aria-label="Previous page">‹</button>
+          <button className={styles.pageBtn} onClick={() => onPage(page + 1)} disabled={page >= totalPages - 1} aria-label="Next page">›</button>
+        </div>
+      </div>
+    )}
+    </>
   )
 }
 
@@ -892,8 +1098,8 @@ function DeletedView({ customers, restoring, onRestore }: {
 // ViewModal
 // ─────────────────────────────────────────────────────────────────────────────
 
-function ViewModal({ customer: c, customFields, onClose, onEdit, onTimeline, onAddTag, onRemoveTag }: {
-  customer:   Customer; customFields: CustomField[]; onClose: () => void; onEdit: () => void
+function ViewModal({ customer: c, customFields, onClose, onEdit, onErase, onTimeline, onAddTag, onRemoveTag }: {
+  customer:   Customer; customFields: CustomField[]; onClose: () => void; onEdit: () => void; onErase?: () => void
   onTimeline: () => void; onAddTag: (tag: string) => void; onRemoveTag: (tag: string) => void
 }) {
   const trapRef   = useFocusTrap(true)
@@ -961,6 +1167,7 @@ function ViewModal({ customer: c, customFields, onClose, onEdit, onTimeline, onA
               </div>
             </div>
           </div>
+          <Link to={recordPath(c.id)} className={styles.btnGhostSm} style={{ marginLeft: 'auto', marginRight: 8 }}>Open as page</Link>
           <button onClick={onClose} className={styles.closeBtn} aria-label="Close"><X size={20} /></button>
         </div>
 
@@ -1106,6 +1313,11 @@ function ViewModal({ customer: c, customFields, onClose, onEdit, onTimeline, onA
               </div>
             )}
           </div>
+          {onErase && (
+            <button className={styles.btnGhostSm} onClick={onErase} title="Erase this person's personal data under POPIA (cannot be undone)">
+              <Trash2 size={14} /> Erase data
+            </button>
+          )}
           <button className={styles.btnPrimary} onClick={onEdit}>
             <Pencil size={14} /> Edit Customer
           </button>
@@ -1120,7 +1332,7 @@ function ViewModal({ customer: c, customFields, onClose, onEdit, onTimeline, onA
 // ─────────────────────────────────────────────────────────────────────────────
 
 function CustomerFormModal({
-  mode, customer, form, fieldErrors, generalError, isPending, onSubmit, onClose, f, customFields, customValues, onCustomChange,
+  mode, customer, form, fieldErrors, generalError, isPending, onSubmit, onCreateAnyway, onClose, f, customFields, customValues, onCustomChange,
 }: {
   mode:         'add' | 'edit'
   customer?:    Customer
@@ -1129,6 +1341,8 @@ function CustomerFormModal({
   generalError: string
   isPending:    boolean
   onSubmit:     () => void
+  /** Set only when the server refused the name as too like an existing customer. */
+  onCreateAnyway?: () => void
   onClose:      () => void
   f:            (k: string, v: string) => void
   customFields:   CustomField[]
@@ -1156,7 +1370,8 @@ function CustomerFormModal({
 
           <div>
             <FLabel>Type</FLabel>
-            <select className={styles.select} value={form.customerType}
+            <select className={styles.select} value={form.customerType} disabled={mode === 'edit'}
+              title={mode === 'edit' ? 'Use Convert to customer / Move back to lead to change the type' : undefined}
               onChange={e => f('customerType', e.target.value)}>
               <option value="CUSTOMER">Customer</option>
               <option value="LEAD">Lead</option>
@@ -1264,6 +1479,9 @@ function CustomerFormModal({
 
         <div className={styles.modalFooter}>
           <button className={styles.btnOutline} onClick={onClose} disabled={isPending}>Cancel</button>
+          {onCreateAnyway && (
+            <button className={styles.btnOutline} onClick={onCreateAnyway} disabled={isPending}>Create anyway</button>
+          )}
           <button className={styles.btnPrimary} onClick={onSubmit} disabled={isPending}>
             {isPending
               ? (mode === 'add' ? 'Creating…' : 'Saving…')
@@ -1304,6 +1522,47 @@ function DeleteModal({ customer, isPending, error, onConfirm, onCancel }: {
           <button className={styles.btnOutline} onClick={onCancel} disabled={isPending}>Cancel</button>
           <button className={styles.btnDelete} onClick={onConfirm} disabled={isPending}>
             {isPending ? 'Deleting…' : 'Yes, Delete'}
+          </button>
+        </div>
+      </div>
+    </Overlay>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ErasureModal — POPIA right to erasure. The person must type the customer's name.
+// ─────────────────────────────────────────────────────────────────────────────
+
+function ErasureModal({ customer, isPending, error, onConfirm, onCancel }: {
+  customer: Customer; isPending: boolean; error: string
+  onConfirm: (typedName: string) => void; onCancel: () => void
+}) {
+  const trapRef = useFocusTrap(true)
+  const [typed, setTyped] = useState('')
+  const matches = confirmsErasure(customer.name, typed)
+  return (
+    <Overlay onClose={onCancel}>
+      <div ref={trapRef} className={`${styles.modal} ${styles.modalNarrow}`} role="alertdialog" aria-modal="true" aria-label="Erase customer data">
+        <div className={styles.deleteIcon}><AlertTriangle size={24} style={{ color: 'var(--hf-danger-text)' }} /></div>
+        <h3 className={styles.deleteTitle}>Erase personal data?</h3>
+        <div className={styles.deleteChip}>
+          <div className={styles.avatar} style={{ width: 28, height: 28, fontSize: 11 }}>{initials(customer.name)}</div>
+          <span>{customer.name}</span>
+        </div>
+        <p className={styles.deleteBody}>
+          This wipes the name, contact details, address, VAT number, notes, tags, contacts, logged communications and timeline details.
+          Invoices and bookings stay, pointing at an anonymous record. <strong>It cannot be undone and the customer cannot be restored.</strong>
+          Not allowed while there are active bookings, branches or unpaid invoices.
+        </p>
+        <label style={{ display: 'grid', gap: 4, fontSize: 13, margin: '8px 0' }}>
+          Type the customer's name to confirm
+          <input aria-label="Type the customer name to confirm" className={styles.select} value={typed} onChange={e => setTyped(e.target.value)} autoComplete="off" />
+        </label>
+        {error && <ErrorBanner msg={error} />}
+        <div className={styles.modalFooter}>
+          <button className={styles.btnOutline} onClick={onCancel} disabled={isPending}>Cancel</button>
+          <button className={styles.btnDelete} onClick={() => onConfirm(typed)} disabled={isPending || !matches}>
+            {isPending ? 'Erasing…' : 'Erase permanently'}
           </button>
         </div>
       </div>

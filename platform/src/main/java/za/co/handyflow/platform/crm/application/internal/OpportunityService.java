@@ -72,6 +72,7 @@ public class OpportunityService {
         opportunityRepository.save(o);
         log.info("[CRM] Opportunity created id={} customer={} tenant={}", o.getId(), customer.getId(), tenantId);
         audit.record(tenantId, AuditEntity.OPPORTUNITY, o.getId(), o.getName(), AuditAction.CREATED, customer.getName());
+        webhookService.publishOpportunity(tenantId, za.co.handyflow.platform.crm.domain.model.WebhookEvent.OPPORTUNITY_CREATED, o, customer.getName());
         return toResponse(o, customer.getName());
     }
 
@@ -101,6 +102,10 @@ public class OpportunityService {
                         workflowService.fire(tenantId, za.co.handyflow.platform.crm.domain.model.WorkflowTrigger.OPPORTUNITY_WON, c, null);
                         webhookService.publish(tenantId, za.co.handyflow.platform.crm.domain.model.WebhookEvent.OPPORTUNITY_WON, c);
                     });
+        }
+        if (req.stage() == za.co.handyflow.platform.crm.domain.model.OpportunityStage.LOST) {
+            webhookService.publishOpportunity(tenantId, za.co.handyflow.platform.crm.domain.model.WebhookEvent.OPPORTUNITY_LOST, o,
+                    names(tenantId, List.of(o.getCustomerId())).get(o.getCustomerId()));
         }
         return toResponse(o, names(tenantId, List.of(o.getCustomerId())).get(o.getCustomerId()));
     }

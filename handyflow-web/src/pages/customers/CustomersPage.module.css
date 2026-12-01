@@ -1001,3 +1001,12 @@
   .modal   { animation: none; }
   .spinner { animation: none; border-top-color: var(--hf-text-faint); }
 }
+
+/* ── Filters ──────────────────────────────────────────────────────────────── */
+.filterBar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+.filterSelect {
+  padding: 8px 10px; border: 1.5px solid var(--hf-border); border-radius: var(--radius-md);
+  font-size: 13px; font-family: var(--font); background: var(--hf-surface); color: var(--hf-text);
+}
+.filterCheck { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--hf-text); }
+.filterClear { background: none; border: none; color: var(--hf-primary, #1B3A6B); font-size: 13px; cursor: pointer; text-decoration: underline; font-family: var(--font); }

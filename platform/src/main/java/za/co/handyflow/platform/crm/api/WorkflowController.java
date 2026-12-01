@@ -30,21 +30,21 @@ public class WorkflowController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_ADMIN')")
     @Operation(summary = "Add a workflow")
     public ResponseEntity<ApiResponse<WorkflowResponse>> create(@RequestBody WorkflowRequest request) {
         return ResponseEntity.ok(ApiResponse.success(service.create(TenantContext.getTenantIdAsObject(), request)));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_ADMIN')")
     @Operation(summary = "Change a workflow")
     public ResponseEntity<ApiResponse<WorkflowResponse>> update(@PathVariable UUID id, @RequestBody WorkflowRequest request) {
         return ResponseEntity.ok(ApiResponse.success(service.update(TenantContext.getTenantIdAsObject(), id, request)));
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_ADMIN')")
     @Operation(summary = "Delete a workflow")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable UUID id) {
         service.delete(TenantContext.getTenantIdAsObject(), id);

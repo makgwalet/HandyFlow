@@ -27,6 +27,7 @@ import za.co.handyflow.platform.notifications.application.internal.NotificationS
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +86,31 @@ public class CustomerService {
     // READ operations
     // ══════════════════════════════════════════════════════════════════════
 
+    /** Most ids "select everything that matches" will return. */
+    public static final int MATCHING_IDS_MAX = 2000;
+
+    /** The ids the list would show for this search and filters, name order, up to {@link #MATCHING_IDS_MAX}. Reads the list's own query, page by page. */
+    @Transactional(readOnly = true)
+    public za.co.handyflow.platform.crm.dto.MatchingIdsResponse matchingIds(TenantId tenantId, String search, Boolean mine, CustomerFilter f) {
+        var ids = new java.util.ArrayList<UUID>();
+        long total = 0;
+        for (int page = 0; ids.size() < MATCHING_IDS_MAX; page++) {
+            var p = getCustomers(tenantId, search, mine, f, PageRequest.of(page, 500, org.springframework.data.domain.Sort.by("name")));
+            total = p.getTotalElements();
+            for (var c : p.getContent()) { if (ids.size() < MATCHING_IDS_MAX) ids.add(c.id()); }
+            if (!p.hasNext()) break;
+        }
+        return new za.co.handyflow.platform.crm.dto.MatchingIdsResponse(ids, total, total > ids.size());
+    }
+
+    /** The list with narrowing choices (type, status, owner, source, tag). With none, it is the plain list above. */
+    @Transactional(readOnly = true)
+    public Page<CustomerResponse> getCustomers(TenantId tenantId, String search, Boolean mine, CustomerFilter f, Pageable pageable) {
+        if (f == null || f.isEmpty()) return getCustomers(tenantId, search, mine, pageable);
+        UUID owner = Boolean.TRUE.equals(mine) ? currentUserId() : null;
+        return CustomerFilterQuery.page(customerRepository, tenantId, f, search, owner, CustomerSortRules.sanitise(pageable)).map(this::toResponse);
+    }
+
     @Transactional(readOnly = true)
     public Page<CustomerResponse> getCustomers(TenantId tenantId, String search,
                                                Boolean mine, Pageable pageable) {
@@ -99,24 +125,28 @@ public class CustomerService {
         }
         String prefix = CustomerSearchTerms.prefixQuery(search);
         var page = prefix == null
-                ? customerRepository.findAllActive(tenantId, pageable)
+                ? customerRepository.findAllActiveSorted(tenantId, CustomerSortRules.sanitise(pageable))
                 // searchActive sorts by relevance itself; the page's own sort must not be added
                 : customerRepository.searchActive(tenantId, prefix, search.strip(),
                         PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
         return page.map(this::toResponse);
     }
 
-    /** Most leads the pipeline board loads at once; the board says so when there are more. */
-    public static final int PIPELINE_LIMIT = 500;
+    /** The board shows every open lead up to this many (newest first), and the latest closed ones from the last 90 days. */
+    public static final int PIPELINE_OPEN_LIMIT = 1000;
+    public static final int PIPELINE_CLOSED_LIMIT = 200;
+    public static final int PIPELINE_CLOSED_DAYS = 90;
 
-    /** Every active lead of the tenant with its stage, newest first, for the pipeline board. */
+    /** The pipeline board: open leads (newest first, capped) plus recently closed ones. */
     @Transactional(readOnly = true)
     public List<CustomerResponse> getPipeline(TenantId tenantId) {
-        return customerRepository.findAllActiveLeads(tenantId).stream()
-                .sorted(java.util.Comparator.comparing(Customer::getCreatedAt).reversed())
-                .limit(PIPELINE_LIMIT)
-                .map(this::toResponse)
-                .toList();
+        Instant since = Instant.now().minus(PIPELINE_CLOSED_DAYS, java.time.temporal.ChronoUnit.DAYS);
+        var rows = new java.util.ArrayList<Customer>(customerRepository.findOpenLeads(tenantId, org.springframework.data.domain.PageRequest.of(0, PIPELINE_OPEN_LIMIT)));
+        for (var closed : new za.co.handyflow.platform.crm.domain.model.LeadStage[]{
+                za.co.handyflow.platform.crm.domain.model.LeadStage.WON, za.co.handyflow.platform.crm.domain.model.LeadStage.LOST}) {
+            rows.addAll(customerRepository.findClosedLeads(tenantId, closed, since, org.springframework.data.domain.PageRequest.of(0, PIPELINE_CLOSED_LIMIT)));
+        }
+        return rows.stream().map(this::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
@@ -168,8 +198,43 @@ public class CustomerService {
     // WRITE operations
     // ══════════════════════════════════════════════════════════════════════
 
+    /** What to do when the new name looks like an existing customer. */
+    private enum DuplicateMode { REFUSE, ALLOW, ALLOW_AND_FLAG }
+
     @Transactional
     public CustomerResponse createCustomer(TenantId tenantId, CreateCustomerRequest request) {
+        return create(tenantId, request, DuplicateMode.REFUSE);
+    }
+
+    /** The "Create anyway" path: the person has seen the similar-name warning and says this is a different customer. */
+    @Transactional
+    public CustomerResponse createCustomer(TenantId tenantId, CreateCustomerRequest request, boolean confirmNotDuplicate) {
+        return create(tenantId, request, confirmNotDuplicate ? DuplicateMode.ALLOW : DuplicateMode.REFUSE);
+    }
+
+    /** A web enquiry: never refused for a similar name (the enquiry would be lost); the new lead is flagged for review instead. */
+    @Transactional
+    public CustomerResponse createFromCapture(TenantId tenantId, CreateCustomerRequest request) {
+        return create(tenantId, request, DuplicateMode.ALLOW_AND_FLAG);
+    }
+
+    /**
+     * Adds a web enquiry to the customer who already has this email, so it is not thrown away, and tells the owner
+     * (or the tenant admins). Returns false when nobody has that email.
+     */
+    @Transactional
+    public boolean attachEnquiry(TenantId tenantId, String email, String capturedDetails) {
+        if (email == null || email.isBlank()) return false;
+        var found = customerRepository.findActiveByEmail(tenantId, email.strip().toLowerCase());
+        if (found.isEmpty()) return false;
+        var customer = found.get();
+        customer.addNote(DuplicateRules.enquiryNote(capturedDetails), currentUserId());
+        customerRepository.save(customer);
+        notifyEnquiry(tenantId, customer);
+        return true;
+    }
+
+    private CustomerResponse create(TenantId tenantId, CreateCustomerRequest request, DuplicateMode mode) {
         // Guard 1: exact email uniqueness (hard constraint, 409 on match).
         // The DB partial unique index (V8) is the hard backstop against race conditions.
         if (request.email() != null && !request.email().isBlank()) {
@@ -181,31 +246,15 @@ public class CustomerService {
             }
         }
 
-        // Guard 2: fuzzy name similarity warning (soft check, 409 if match found).
-        //
-        // WHY warn on create but not hard-block?
-        // Two branches of the same corporate group are legitimately different
-        // customers — "Tau Mining Johannesburg" and "Tau Mining Pretoria" are
-        // intentional entries.  The staff member sees the warning and can
-        // either use a more distinct name or confirm the duplicate is intentional
-        // by calling createCustomerConfirmed() with skipDuplicateCheck=true.
-        //
-        // For now we return a 409 with a clear message so the frontend can
-        // display it in the error banner.  A future enhancement could return
-        // HTTP 200 with a "possibleDuplicates" list so the user can confirm
-        // inline without retyping.
+        // Guard 2: a name that looks very similar is a warning the person can override with "Create anyway"
+        // (a branch, or a person and his company, is a different customer). A web enquiry is never refused.
+        String similarTo = null;
         if (request.name() != null && !request.name().isBlank()) {
             var existingNames = customerRepository.findAllActiveNames(tenantId);
-            similarityChecker.findProbableDuplicate(request.name(), existingNames)
-                    .ifPresent(match -> {
-                        throw new ConflictException(
-                                "A customer named '" + match + "' already exists and looks " +
-                                        "very similar to '" + request.name() + "'. " +
-                                        "If this is a different company, make the name more distinct " +
-                                        "(e.g. add branch or city). " +
-                                        "If it is the same company, find and edit the existing record."
-                        );
-                    });
+            similarTo = similarityChecker.findProbableDuplicate(request.name(), existingNames).orElse(null);
+            if (similarTo != null && mode == DuplicateMode.REFUSE) {
+                throw new ConflictException(DuplicateRules.similarMessage(similarTo, request.name()));
+            }
         }
 
         var customer = Customer.create(
@@ -226,6 +275,9 @@ public class CustomerService {
             request.tags().forEach(tag -> customer.addTag(tag, currentUserId()));
         }
 
+        if (similarTo != null && mode == DuplicateMode.ALLOW_AND_FLAG) {
+            customer.addNote(DuplicateRules.possibleDuplicateNote(similarTo), currentUserId());
+        }
         customerRepository.save(customer);
         log.info("[CRM] Customer created id={} name='{}' tenant={} by={}",
                 customer.getId(), customer.getName(), tenantId, currentUserId());
@@ -263,6 +315,10 @@ public class CustomerService {
             }
         }
 
+        String typeProblem = CustomerUpdateRules.typeChangeProblem(
+                customer.getCustomerType().name(), request.customerType() == null ? null : request.customerType().name());
+        if (typeProblem != null) throw new IllegalArgumentException(typeProblem);
+
         customer.update(
                 request.name(),
                 request.email(),
@@ -284,6 +340,7 @@ public class CustomerService {
 
         customerRepository.save(customer);
         log.info("[CRM] Customer updated id={} tenant={} by={}", id, tenantId, actingUser);
+        webhookService.publish(tenantId, za.co.handyflow.platform.crm.domain.model.WebhookEvent.CUSTOMER_UPDATED, customer);
         return toResponse(customer);
     }
 
@@ -348,6 +405,7 @@ public class CustomerService {
         customerRepository.save(customer);
         log.info("[CRM] Customer soft-deleted id={} tenant={} by={}", id, tenantId, actingUser);
         audit.record(tenantId, AuditEntity.CUSTOMER, id, customer.getName(), AuditAction.DELETED, null);
+        webhookService.publish(tenantId, za.co.handyflow.platform.crm.domain.model.WebhookEvent.CUSTOMER_DELETED, customer);
     }
 
     /**
@@ -364,6 +422,9 @@ public class CustomerService {
         var customer = customerRepository.findDeletedById(tenantId, id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Deleted customer", id.toString()));
+        if (customer.isAnonymised()) {
+            throw new ConflictException("This customer was erased under POPIA and cannot be restored.");
+        }
 
         // Check email won't conflict with an active customer
         if (customer.getEmail() != null) {
@@ -399,6 +460,13 @@ public class CustomerService {
         return toActivityResponse(latest);
     }
 
+    /** The tags this account uses, most used first, so a tag someone typed once is offered to everyone. */
+    @Transactional(readOnly = true)
+    public java.util.List<java.util.Map<String, Object>> tagUsage(TenantId tenantId) {
+        return customerRepository.findTagUsage(tenantId).stream()
+                .map(r -> java.util.Map.<String, Object>of("tag", String.valueOf(r[0]), "count", ((Number) r[1]).longValue())).toList();
+    }
+
     @Transactional
     public CustomerResponse addTag(TenantId tenantId, UUID id, String tag) {
         var customer = requireActive(tenantId, id);
@@ -412,6 +480,17 @@ public class CustomerService {
         var customer = requireActive(tenantId, id);
         customer.removeTag(tag, currentUserId());
         customerRepository.save(customer);
+        return toResponse(customer);
+    }
+
+    /** Sets the status (active, inactive, blocked) and writes the timeline entry. Nothing happens when it is already that status. */
+    @Transactional
+    public CustomerResponse changeStatus(TenantId tenantId, UUID id, CustomerStatus status) {
+        if (status == null) throw new IllegalArgumentException("Choose a status");
+        var customer = requireActive(tenantId, id);
+        customer.changeStatus(status, currentUserId());
+        customerRepository.save(customer);
+        log.info("[CRM] Customer status set id={} tenant={} status={} by={}", id, tenantId, status, currentUserId());
         return toResponse(customer);
     }
 
@@ -633,7 +712,7 @@ public class CustomerService {
                     .type(NotificationType.NEW_LEAD_ASSIGNED)
                     .title("New lead: " + customer.getName())
                     .message(message)
-                    .actionUrl("/crm/customers/" + customer.getId())
+                    .actionUrl(CrmLinks.customer(customer.getId()))
                     .sourceModule("crm")
                     .sourceEntityId(customer.getId().toString())
                     .recipients(recipients)
@@ -644,6 +723,33 @@ public class CustomerService {
             // be undone by a notification failure.
             log.warn("[CRM] New-lead notification failed for customer={} tenant={}: {}",
                     customer.getId(), tenantId, e.getMessage());
+        }
+    }
+
+    /** An enquiry arrived for an existing customer: tell the owner, or the tenant admins when there is no owner. */
+    private void notifyEnquiry(TenantId tenantId, Customer customer) {
+        try {
+            List<Recipient> recipients = null;
+            if (customer.getOwnerId() != null) {
+                recipients = userRecipientResolver.resolveUser(tenantId, customer.getOwnerId()).map(List::of).orElse(null);
+            }
+            if (recipients == null || recipients.isEmpty()) {
+                recipients = tenantAdminRecipients.resolveTenantAdmins(tenantId);
+            }
+            if (recipients.isEmpty()) return;
+            notificationService.send(NotificationRequest.builder()
+                    .tenantId(tenantId)
+                    .type(NotificationType.NEW_LEAD_ASSIGNED)
+                    .title("New enquiry from " + customer.getName())
+                    .message(customer.getName() + " is already a customer and has sent a new enquiry through the web form. "
+                            + "It is on their timeline. Open the record to follow up.")
+                    .actionUrl(CrmLinks.customer(customer.getId()))
+                    .sourceModule("crm")
+                    .sourceEntityId(customer.getId().toString())
+                    .recipients(recipients)
+                    .build());
+        } catch (Exception e) {
+            log.warn("[CRM] Enquiry notification failed for customer={} tenant={}: {}", customer.getId(), tenantId, e.getMessage());
         }
     }
 

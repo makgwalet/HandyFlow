@@ -75,6 +75,20 @@ public class EmailTemplates {
         return wrap("<h2 style=\"margin:0 0 16px;color:#0F172A;font-size:18px;\">" + t + "</h2><p>" + m + "</p>" + button);
     }
 
+    /**
+     * Internal mail to a person who uses the app (a digest, a finished import): the standard layout, a heading, the
+     * caller's own HTML body (the caller escapes anything typed by a person), a closing line saying why they got it, and an
+     * optional button. {@code url} must be absolute; null or blank gives no button.
+     */
+    public static String internalMessage(String heading, String bodyHtml, String buttonLabel, String url) {
+        String h = org.springframework.web.util.HtmlUtils.htmlEscape(heading == null ? "" : heading);
+        String button = url == null || url.isBlank() ? ""
+                : "<p><a href=\"" + org.springframework.web.util.HtmlUtils.htmlEscape(url) + "\" class=\"btn\">"
+                + org.springframework.web.util.HtmlUtils.htmlEscape(buttonLabel == null || buttonLabel.isBlank() ? "Open" : buttonLabel) + "</a></p>";
+        return wrap("<h2 style=\"margin:0 0 16px;color:#0F172A;font-size:18px;\">" + h + "</h2>" + (bodyHtml == null ? "" : bodyHtml) + button
+                + "<p style=\"color:#64748B;font-size:12px;\">You are receiving this because you use HandyFlow for your business.</p>");
+    }
+
     // ── Existing templates (unchanged) ────────────────────────────────────────
 
     /**

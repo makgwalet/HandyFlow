@@ -4,8 +4,9 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
-import { responseMessage } from "./apiError"
-import { FIELDS, MAX_CONDITIONS, UNASSIGNED, allFields, countText, describe, fieldDef, needsValue, newCondition, segmentProblem, toRequest, withField, type Condition, type FieldId, type Members, type SegmentRow } from "./segments.logic"
+import { responseMessage, errorMessage } from "./apiError"
+import { downloadCsv } from "./csvDownload"
+import { FIELDS, MAX_CONDITIONS, UNASSIGNED, segmentExportFile, segmentExportUrl, allFields, countText, describe, fieldDef, needsValue, newCondition, segmentProblem, toRequest, withField, type Condition, type FieldId, type Members, type SegmentRow } from "./segments.logic"
 import type { CustomField } from "./customFields.logic"
 import { Loading, ErrorNote } from "./CrmKit"
 
@@ -18,8 +19,15 @@ const muted: React.CSSProperties = { fontSize: 13, color: "var(--hf-text-muted)"
 const failure = (e: unknown) => responseMessage(e) ?? "Something went wrong. Try again."
 
 export default function SegmentsPanel() {
-  const qc = useQueryClient(), canEdit = usePermission("CUSTOMER_UPDATE")
+  const qc = useQueryClient(), canEdit = usePermission("CUSTOMER_UPDATE"), canExport = usePermission("CUSTOMER_EXPORT")
   const [editing, setEditing] = useState<{ id: string | null; name: string; conditions: Condition[] } | null>(null)
+  const [exportingId, setExportingId] = useState<string | null>(null)
+  const exportSegment = async (s: SegmentRow) => {
+    setExportingId(s.id); setError(null)
+    try { await downloadCsv(segmentExportUrl(s.id), {}, segmentExportFile(s.name, new Date().toLocaleDateString("en-CA"))) }
+    catch (e) { setError(errorMessage(e) ?? "Export failed. Try again.") }
+    finally { setExportingId(null) }
+  }
   const [viewing, setViewing] = useState<string | null>(null), [error, setError] = useState<string | null>(null), [preview, setPreview] = useState<Members | null>(null)
   const segments = useQuery<SegmentRow[]>({ queryKey: ["crm", "segments"], queryFn: async () => { const d = inner(await apiClient.get("/api/v1/crm/segments")); return Array.isArray(d) ? (d as SegmentRow[]) : [] } })
   const users = useQuery<UserRow[]>({ queryKey: ["crm", "segment-users"], retry: false, queryFn: async () => { const d = inner(await apiClient.get("/api/v1/identity/users", { params: { size: 200 } })) as { content?: UserRow[] } | UserRow[] | null; return Array.isArray(d) ? d : d?.content ?? [] } })
@@ -84,6 +92,7 @@ export default function SegmentsPanel() {
               <p style={{ ...muted, margin: "4px 0 8px" }}>{s.conditions.map(c => describe(c, owners, defs)).join(" · ")}</p>
               <div style={{ display: "flex", gap: 6 }}>
                 <button type="button" style={button} aria-expanded={viewing === s.id} onClick={() => setViewing(viewing === s.id ? null : s.id)}>{viewing === s.id ? "Hide customers" : "Show customers"}</button>
+                {canExport && <button type="button" style={button} disabled={exportingId === s.id} aria-label={`Export ${s.name} as CSV`} onClick={() => exportSegment(s)}>{exportingId === s.id ? "Exporting…" : "Export CSV"}</button>}
                 {canEdit && <button type="button" style={button} onClick={() => { setEditing({ id: s.id, name: s.name, conditions: s.conditions.map(c => ({ ...c })) }); setPreview(null); setError(null) }}>Edit</button>}
                 {canEdit && <button type="button" style={button} disabled={remove.isPending} onClick={() => { if (window.confirm(`Delete the segment "${s.name}"? The customers in it are not affected.`)) remove.mutate(s.id) }}>Delete</button>}
               </div>

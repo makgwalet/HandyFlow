@@ -118,7 +118,7 @@ public class ReportScheduleService {
         var m = build(tenantId, s.getReportType(), LocalDate.now(ZONE));
         notificationService.send(NotificationRequest.builder()
                 .tenantId(tenantId).type(NotificationType.CRM_REPORT_DIGEST).title(m.title()).message(m.body())
-                .actionUrl("/crm").sourceModule("crm").sourceEntityId(s.getId().toString()).recipients(to).build());
+                .actionUrl(CrmLinks.section("dashboard")).sourceModule("crm").sourceEntityId(s.getId().toString()).recipients(to).build());
         return to.size();
     }
 

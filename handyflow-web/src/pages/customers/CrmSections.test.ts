@@ -8,5 +8,9 @@ describe("CRM sidebar sections", () => {
     for (const id of ["dashboard", "customers", "pipeline", "opportunities", "groups", "rules", "automation", "reports", "audit", "integrations", "campaigns", "tasks", "funnel", "forecast", "team", "segments", "duplicates", "fields"])
       expect(findSection(CRM_SECTIONS, id)).toBeTruthy()
   })
+  it("shows integrations and the audit log only to people who hold their own permission", () => {
+    expect(findSection(CRM_SECTIONS, "integrations")?.section.permission).toBe("CRM_INTEGRATIONS")
+    expect(findSection(CRM_SECTIONS, "audit")?.section.permission).toBe("CRM_AUDIT_READ")
+  })
   it("is picked for /customers paths", () => expect(sectionsForPath("/customers/pipeline")).toBe(CRM_SECTIONS))
 })

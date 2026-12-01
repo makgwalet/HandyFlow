@@ -13,7 +13,7 @@ const m = (id: string, name: string, created: string, o: object = {}) => ({ id, 
 const group: DupGroup = { customers: [m("2", "Tau Mining (Pty) Ltd", "2026-05-01T08:00:00Z", { email: "a@tau.co.za" }), m("1", "Tau Mining Ltd", "2026-01-01T08:00:00Z", { email: "b@tau.co.za" })], reasons: ["Same name"] }
 const result: Duplicates = { groups: [group], scanned: 40, truncated: false }
 const wrap = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DuplicatesPanel /></QueryClientProvider>)
-beforeEach(() => { perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE", "CUSTOMER_DELETE"]); for (const f of [get, post, del]) f.mockReset(); get.mockResolvedValue({ data: { data: result } }); post.mockResolvedValue({ data: {} }); del.mockResolvedValue({ data: {} }) })
+beforeEach(() => { perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE", "CUSTOMER_MERGE", "CUSTOMER_DELETE"]); for (const f of [get, post, del]) f.mockReset(); get.mockResolvedValue({ data: { data: result } }); post.mockResolvedValue({ data: {} }); del.mockResolvedValue({ data: {} }) })
 afterEach(cleanup)
 
 describe("duplicate rules", () => {

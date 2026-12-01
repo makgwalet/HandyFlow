@@ -89,10 +89,10 @@ describe("pipeline board", () => {
     perms = new Set(["CUSTOMER_READ"]); wrap(<PipelineBoard />); await screen.findByLabelText("Acme Mining")
     expect(screen.queryByLabelText("Move Acme Mining")).toBeNull(); expect(screen.queryByLabelText("Edit deal for Acme Mining")).toBeNull(); expect(screen.queryByLabelText("Unassign Acme Mining")).toBeNull()
   })
-  it("explains an empty pipeline and a load failure, and warns when the 500 cap is reached", async () => {
+  it("explains an empty pipeline and a load failure, and warns when the open-lead cap is reached", async () => {
     get.mockImplementation(() => ok([])); wrap(<PipelineBoard />); expect(await screen.findByText(/No leads yet/)).toBeTruthy(); cleanup()
     get.mockRejectedValue(new Error("down")); wrap(<PipelineBoard />); expect((await screen.findByRole("alert")).textContent).toMatch(/Couldn't load/); cleanup()
-    get.mockImplementation(() => ok(Array.from({ length: 500 }, (_, i) => lead(`l${i}`, `Lead ${i}`)))); wrap(<PipelineBoard />); expect((await screen.findByRole("status")).textContent).toMatch(/newest 500/)
+    get.mockImplementation(() => ok(Array.from({ length: 1000 }, (_, i) => lead(`l${i}`, `Lead ${i}`)))); wrap(<PipelineBoard />); expect((await screen.findByRole("status")).textContent).toMatch(/up to 1000 open leads/)
   })
 })
 
@@ -207,5 +207,16 @@ describe("undoing a conversion", () => {
     get.mockImplementation(() => ok([customer])); wrap(<PipelineBoard />)
     fireEvent.click(await screen.findByLabelText("Undo conversion of Cape Wines")); fireEvent.click(screen.getByLabelText("Confirm undo Cape Wines"))
     expect((await screen.findByRole("alert")).textContent).toMatch(/1 active booking exists/)
+  })
+})
+
+describe("pipeline cut notice", () => {
+  const mk = (n: number, stage: "NEW" | "WON" | "LOST") => Array.from({ length: n }, () => ({ pipelineStage: stage as "NEW" | "WON" | "LOST" | null }))
+  it("warns only when a cap is reached", async () => {
+    const { isCut } = await import("./pipeline.logic")
+    expect(isCut([...mk(999, "NEW"), ...mk(199, "WON"), ...mk(199, "LOST")])).toBe(false)
+    expect(isCut(mk(1000, "NEW"))).toBe(true)
+    expect(isCut(mk(200, "WON"))).toBe(true)
+    expect(isCut(mk(200, "LOST"))).toBe(true)
   })
 })

@@ -31,14 +31,14 @@ public class CustomFieldController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_ADMIN')")
     @Operation(summary = "Add a custom field")
     public ResponseEntity<ApiResponse<CustomFieldResponse>> create(@RequestBody CustomFieldRequest request) {
         return ResponseEntity.ok(ApiResponse.success(service.create(TenantContext.getTenantIdAsObject(), request)));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_ADMIN')")
     @Operation(summary = "Rename, reorder, make required, change the options of, or switch off a custom field")
     public ResponseEntity<ApiResponse<CustomFieldResponse>> update(@PathVariable UUID id, @RequestBody CustomFieldRequest request) {
         return ResponseEntity.ok(ApiResponse.success(service.update(TenantContext.getTenantIdAsObject(), id, request)));

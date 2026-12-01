@@ -5,6 +5,7 @@ import { apiClient } from "../../api/client"
 import { localToday, money, type PipelineLead } from "./pipeline.logic"
 import { CHANCE_TEXT, buildForecast, rowLabel } from "./forecast.logic"
 import { Loading, ErrorNote } from "./CrmKit"
+import { TableExportButton } from "./TableExportButton"
 
 const rows = (r: { data: unknown }): PipelineLead[] => { const o = r.data as { data?: unknown } | null; const p = o && !Array.isArray(o) && typeof o === "object" && "data" in o ? o.data : r.data; return Array.isArray(p) ? (p as PipelineLead[]) : [] }
 
@@ -18,6 +19,7 @@ export default function ForecastPanel() {
   return (
     <div>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>{tile("Open deals", String(f.deals))}{tile("Open deal value", money(f.total))}{tile("Weighted forecast", money(f.weighted))}</div>
+      <div style={{ textAlign: "right", marginBottom: 6 }}><TableExportButton tableLabel="Forecast by month" fileBase="crm-forecast" /></div>
       <table aria-label="Forecast by month" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
         <thead><tr style={{ textAlign: "left", color: "var(--hf-text-muted)" }}><th>Expected close</th><th>Deals</th><th>Deal value</th><th>Weighted</th></tr></thead>
         <tbody>{f.months.map(m => <tr key={m.month} aria-label={rowLabel(m.month)} style={{ borderTop: "1px solid var(--hf-border-subtle)" }}><td style={{ padding: "6px 0" }}>{rowLabel(m.month)}</td><td>{m.deals}</td><td>{money(m.total)}</td><td>{money(m.weighted)}</td></tr>)}</tbody>

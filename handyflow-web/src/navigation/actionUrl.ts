@@ -50,6 +50,9 @@ const AGRICULTURE_LINK = /^\/agriculture\/(farms|crop-cycles)\?(?:(?:farm|animal
 // /security/sites/:id. Anything deeper or unknown on that module still lands on /security.
 const SECURITY_DETAIL = /^\/security\/(guards|complaints|incidents|sites)\/[^/]+\/?$/
 
+// CRM has one route, /customers/:section, and opens a customer's record from ?open=<id>: /customers/customers?open=<uuid>.
+const CRM_LINK = /^\/customers(?:\/[a-z]+)?(?:\?open=[A-Za-z0-9-]+)?$/
+
 /** Returns a safe URL to navigate to, or null if actionUrl doesn't target any known route at all. */
 export function resolveSafeActionUrl(actionUrl: string): string | null {
   const path = actionUrl.split(/[?#]/)[0]
@@ -58,6 +61,7 @@ export function resolveSafeActionUrl(actionUrl: string): string | null {
   const base = segments[0]
   if (!KNOWN_ROUTES.has(base)) return null
   if (PRESERVES_DEEP_PATH.has(base)) return actionUrl
+  if (base === 'customers' && CRM_LINK.test(actionUrl)) return actionUrl
   if (base === 'agriculture' && AGRICULTURE_LINK.test(actionUrl)) return actionUrl
   if (base === 'security' && SECURITY_DETAIL.test(path)) return actionUrl
   return '/' + base

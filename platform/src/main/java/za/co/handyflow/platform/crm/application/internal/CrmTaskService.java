@@ -44,21 +44,31 @@ public class CrmTaskService {
     private final CustomerRepository customerRepository;
     private final UserRecipientResolver userResolver;
 
+    public TaskListResponse list(TenantId tenantId, boolean done) { return list(tenantId, done, null); }
+
+    /**
+     * The task queue. With a user, only the tasks assigned to that person, so the size cap applies to their own tasks and not to
+     * everyone's (the "my tasks" view used to be cut from the whole account's list in the browser).
+     */
     @Transactional(readOnly = true)
-    public TaskListResponse list(TenantId tenantId, boolean done) {
+    public TaskListResponse list(TenantId tenantId, boolean done, UUID onlyAssignedTo) {
         List<CustomerFollowUp> rows;
         boolean truncated;
         if (done) {
-            rows = followUpRepository.findCompletedSince(tenantId,
-                    Instant.now().minus(DONE_DAYS, ChronoUnit.DAYS), PageRequest.of(0, DONE_LIMIT + 1));
+            Instant since = Instant.now().minus(DONE_DAYS, ChronoUnit.DAYS);
+            rows = onlyAssignedTo == null
+                    ? followUpRepository.findCompletedSince(tenantId, since, PageRequest.of(0, DONE_LIMIT + 1))
+                    : followUpRepository.findCompletedSinceAssignedTo(tenantId, onlyAssignedTo, since, PageRequest.of(0, DONE_LIMIT + 1));
             truncated = rows.size() > DONE_LIMIT;
         } else {
-            rows = followUpRepository.findOpen(tenantId, PageRequest.of(0, OPEN_LIMIT + 1));
+            rows = onlyAssignedTo == null
+                    ? followUpRepository.findOpen(tenantId, PageRequest.of(0, OPEN_LIMIT + 1))
+                    : followUpRepository.findOpenAssignedTo(tenantId, onlyAssignedTo, PageRequest.of(0, OPEN_LIMIT + 1));
             truncated = rows.size() > OPEN_LIMIT;
         }
         if (truncated) rows = rows.subList(0, done ? DONE_LIMIT : OPEN_LIMIT);
         Map<UUID, String> names = customerNames(tenantId, rows);
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(za.co.handyflow.platform.shared.BusinessTime.DEFAULT_ZONE);
         List<TaskResponse> tasks = rows.stream()
                 .filter(f -> names.containsKey(f.getCustomerId()))   // customer deleted or not in this tenant
                 .map(f -> toResponse(f, names.get(f.getCustomerId()), today))
@@ -73,7 +83,7 @@ public class CrmTaskService {
         if (task.isCompleted()) {
             throw new IllegalStateException("A finished task cannot be changed. Reopen it first.");
         }
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(za.co.handyflow.platform.shared.BusinessTime.DEFAULT_ZONE);
         if (req.dueDate() != null) {
             if (req.dueDate().isBefore(today)) {
                 throw new IllegalArgumentException("The due date cannot be in the past");

@@ -21,7 +21,7 @@ const leads = [
   lead("5", "other", "NEW", 30000), lead("6", null, "CONTACTED", null),
 ]
 const tasks = [task("a", "me", -4), task("b", "me", 2), task("c", "other", -1), task("d", "me", -9, true), task("e", null, 1)]
-beforeEach(() => { perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE"]); get.mockReset(); put.mockReset(); del.mockReset(); put.mockResolvedValue({ data: {} }); del.mockResolvedValue({ data: {} }) })
+beforeEach(() => { perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE", "CRM_TARGETS_MANAGE"]); get.mockReset(); put.mockReset(); del.mockReset(); put.mockResolvedValue({ data: {} }); del.mockResolvedValue({ data: {} }) })
 afterEach(cleanup)
 
 describe("team rules", () => {

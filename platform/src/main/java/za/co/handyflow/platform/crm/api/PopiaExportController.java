@@ -45,6 +45,7 @@ public class PopiaExportController {
     private final PopiaExportService    popiaExportService;
     private final PopiaExportPdfService popiaExportPdfService;
     private final FeatureGuard          featureGuard;
+    private final za.co.handyflow.platform.crm.application.internal.CustomerErasureService erasureService;
 
     @ModelAttribute
     public void requireCrmModule() {
@@ -71,7 +72,7 @@ public class PopiaExportController {
     ) throws IOException {
         var tenantId    = TenantContext.getTenantIdAsObject();
         var requestedBy = currentUserId();
-        var filename    = "popia-export-" + id + "-" + LocalDate.now() + ".json";
+        var filename    = "popia-export-" + id + "-" + LocalDate.now(za.co.handyflow.platform.shared.BusinessTime.DEFAULT_ZONE) + ".json";
 
         response.setContentType("application/json; charset=UTF-8");
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
@@ -97,7 +98,7 @@ public class PopiaExportController {
     ) throws IOException {
         var tenantId    = TenantContext.getTenantIdAsObject();
         var requestedBy = currentUserId();
-        var filename    = "popia-export-" + id + "-" + LocalDate.now() + ".pdf";
+        var filename    = "popia-export-" + id + "-" + LocalDate.now(za.co.handyflow.platform.shared.BusinessTime.DEFAULT_ZONE) + ".pdf";
 
         response.setContentType("application/pdf");
         response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
@@ -112,5 +113,20 @@ public class PopiaExportController {
         if (auth == null || !auth.isAuthenticated()) return null;
         try { return UUID.fromString(auth.getName()); }
         catch (Exception e) { return null; }
+    }
+
+    /**
+     * POPIA right to erasure. Wipes the customer's personal details and what hangs off them; invoices and bookings keep pointing at the
+     * (now anonymous) record. Cannot be undone. The body must carry the customer's current name as confirmation.
+     */
+    @PostMapping("/{id}/erase")
+    @PreAuthorize("hasAuthority('POPIA_ERASE')")
+    @Operation(summary = "Erase a customer's personal data under POPIA (irreversible)")
+    public org.springframework.http.ResponseEntity<za.co.handyflow.platform.shared.ApiResponse<Void>> erase(
+            @PathVariable UUID id,
+            @jakarta.validation.Valid @RequestBody za.co.handyflow.platform.crm.dto.ErasureRequest body
+    ) {
+        erasureService.erase(TenantContext.getTenantIdAsObject(), id, body.confirmName(), currentUserId());
+        return org.springframework.http.ResponseEntity.ok(za.co.handyflow.platform.shared.ApiResponse.success("Customer erased", null));
     }
 }

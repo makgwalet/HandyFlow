@@ -31,21 +31,21 @@ public class LeadScoringController {
     }
 
     @PostMapping("/rules")
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_ADMIN')")
     @Operation(summary = "Add a scoring rule")
     public ResponseEntity<ApiResponse<ScoringRuleResponse>> create(@Valid @RequestBody ScoringRuleRequest request) {
         return ResponseEntity.ok(ApiResponse.success(service.create(TenantContext.getTenantIdAsObject(), request)));
     }
 
     @PutMapping("/rules/{id}")
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_ADMIN')")
     @Operation(summary = "Change a scoring rule")
     public ResponseEntity<ApiResponse<ScoringRuleResponse>> update(@PathVariable UUID id, @Valid @RequestBody ScoringRuleRequest request) {
         return ResponseEntity.ok(ApiResponse.success(service.update(TenantContext.getTenantIdAsObject(), id, request)));
     }
 
     @DeleteMapping("/rules/{id}")
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_ADMIN')")
     @Operation(summary = "Delete a scoring rule")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable UUID id) {
         service.delete(TenantContext.getTenantIdAsObject(), id);

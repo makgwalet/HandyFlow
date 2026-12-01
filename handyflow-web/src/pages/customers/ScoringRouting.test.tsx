@@ -13,7 +13,7 @@ vi.mock("../../hooks/usePermission", () => ({ usePermission: (p: string) => perm
 vi.mock("../../store/auth.store", () => ({ useAuthStore: (sel: (s: { user: { userId: string } }) => unknown) => sel({ user: { userId: "me" } }) }))
 const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>)
 const ok = (d: unknown) => Promise.resolve({ data: { data: d } })
-beforeEach(() => { perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE"]); for (const m of [get, post, put, patch, del]) m.mockReset(); for (const m of [post, put, del]) m.mockResolvedValue({ data: { data: {} } }) })
+beforeEach(() => { perms = new Set(["CUSTOMER_READ", "CUSTOMER_UPDATE", "CRM_ADMIN"]); for (const m of [get, post, put, patch, del]) m.mockReset(); for (const m of [post, put, del]) m.mockResolvedValue({ data: { data: {} } }) })
 afterEach(cleanup)
 
 const sRule: ScoringRule = { id: "s1", name: "Came from website", field: "SOURCE", op: "EQ", value: "WEBSITE", points: 20, active: true, description: "Source is Website" }

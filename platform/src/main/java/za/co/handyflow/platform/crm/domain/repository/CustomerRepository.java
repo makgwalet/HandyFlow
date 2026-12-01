@@ -40,7 +40,7 @@ import java.util.UUID;
  *    query correctly handles "email unchanged on update" without a
  *    false positive.
  */
-public interface CustomerRepository extends JpaRepository<Customer, UUID> {
+public interface CustomerRepository extends JpaRepository<Customer, UUID>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<Customer> {
 
     // ── Active queries (deleted_at IS NULL) ──────────────────────────────────
 
@@ -51,6 +51,14 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
             ORDER BY c.name ASC
             """)
     Page<Customer> findAllActive(@Param("tenantId") TenantId tenantId, Pageable pageable);
+
+    /** The same list, ordered only by the Pageable's sort (the list screen's sort choice). */
+    @Query("""
+            SELECT c FROM Customer c
+            WHERE c.tenantId = :tenantId
+              AND c.deletedAt IS NULL
+            """)
+    Page<Customer> findAllActiveSorted(@Param("tenantId") TenantId tenantId, Pageable pageable);
 
     @Query("""
             SELECT c FROM Customer c
@@ -98,6 +106,30 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
             """)
     List<Customer> findAllActiveLeads(@Param("tenantId") TenantId tenantId);
 
+    /** Leads still being worked (no stage yet, new, contacted or qualified), newest first. The caller passes the cap as a page size. */
+    @Query("""
+            SELECT c FROM Customer c
+            WHERE c.tenantId = :tenantId
+              AND c.deletedAt IS NULL
+              AND (c.customerType = za.co.handyflow.platform.crm.domain.model.CustomerType.LEAD OR c.pipelineStage IS NOT NULL)
+              AND (c.pipelineStage IS NULL OR c.pipelineStage NOT IN (za.co.handyflow.platform.crm.domain.model.LeadStage.WON, za.co.handyflow.platform.crm.domain.model.LeadStage.LOST))
+            ORDER BY c.createdAt DESC, c.id
+            """)
+    List<Customer> findOpenLeads(@Param("tenantId") TenantId tenantId, Pageable pageable);
+
+    /** Leads closed as the given stage (WON or LOST) and touched since the cutoff, most recently touched first. */
+    @Query("""
+            SELECT c FROM Customer c
+            WHERE c.tenantId = :tenantId
+              AND c.deletedAt IS NULL
+              AND c.pipelineStage = :stage
+              AND c.updatedAt >= :since
+            ORDER BY c.updatedAt DESC, c.id
+            """)
+    List<Customer> findClosedLeads(@Param("tenantId") TenantId tenantId,
+                                   @Param("stage") za.co.handyflow.platform.crm.domain.model.LeadStage stage,
+                                   @Param("since") Instant since, Pageable pageable);
+
     /**
      * FIX: backlog 4.1 — "no lead ownership/assignment" gap. Backs the
      * "my leads" filter on the customer list endpoint: shows records this
@@ -116,6 +148,36 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
     Page<Customer> findAllActiveForOwnerOrUnassigned(@Param("tenantId") TenantId tenantId,
                                                      @Param("ownerId") UUID ownerId,
                                                      Pageable pageable);
+
+    /**
+     * The list with narrowing choices. Each choice has an "any" flag and a stand-in value so no parameter is ever null
+     * (an untyped null enum or UUID parameter is rejected by Postgres). {@code term} is a LIKE pattern from
+     * {@code CustomerFilter.containsPattern} (backslash escapes), matched on name, email and phone. Written as lower(name), lower(email) and phone
+     * on purpose: those are the expressions the trigram indexes in V1022 are built on.
+     */
+    @Query("""
+            SELECT c FROM Customer c
+            WHERE c.tenantId = :tenantId
+              AND c.deletedAt IS NULL
+              AND (:anyType = true OR c.customerType = :type)
+              AND (:anyStatus = true OR c.status = :status)
+              AND (:anyOwner = true OR c.ownerId = :ownerId)
+              AND (:unowned = false OR c.ownerId IS NULL)
+              AND (:anySource = true OR c.leadSource = :source)
+              AND (:anyTag = true OR :tag MEMBER OF c.tags)
+              AND (:anyTerm = true OR LOWER(c.name) LIKE :term ESCAPE '\\'
+                   OR LOWER(c.email) LIKE :term ESCAPE '\\'
+                   OR c.phone LIKE :term ESCAPE '\\')
+            """)
+    Page<Customer> findFiltered(@Param("tenantId") TenantId tenantId,
+                                @Param("anyType") boolean anyType, @Param("type") za.co.handyflow.platform.crm.domain.model.CustomerType type,
+                                @Param("anyStatus") boolean anyStatus, @Param("status") za.co.handyflow.platform.crm.domain.model.CustomerStatus status,
+                                @Param("anyOwner") boolean anyOwner, @Param("ownerId") UUID ownerId,
+                                @Param("unowned") boolean unowned,
+                                @Param("anySource") boolean anySource, @Param("source") za.co.handyflow.platform.crm.domain.model.LeadSource source,
+                                @Param("anyTag") boolean anyTag, @Param("tag") String tag,
+                                @Param("anyTerm") boolean anyTerm, @Param("term") String term,
+                                Pageable pageable);
 
     /**
      * NEW: backs CrmFacade.findActiveCustomersWithEmail() — added for the
@@ -139,6 +201,22 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
             ORDER BY c.name ASC
             """)
     List<Customer> findAllActiveWithEmail(@Param("tenantId") TenantId tenantId);
+
+    /**
+     * The same list for Marketing's contact sync, without anyone who withdrew consent: they have a withdrawn consent record and no
+     * consent record that is still active. Customers with no consent record at all stay in (business customers we deal with).
+     */
+    @Query("""
+            SELECT c FROM Customer c
+            WHERE c.tenantId = :tenantId
+              AND c.deletedAt IS NULL
+              AND c.email IS NOT NULL
+              AND NOT (
+                    EXISTS (SELECT 1 FROM CustomerConsent w WHERE w.tenantId = c.tenantId AND w.customerId = c.id AND w.withdrawnAt IS NOT NULL)
+                AND NOT EXISTS (SELECT 1 FROM CustomerConsent a WHERE a.tenantId = c.tenantId AND a.customerId = c.id AND a.withdrawnAt IS NULL))
+            ORDER BY c.name ASC
+            """)
+    List<Customer> findAllActiveWithEmailNotWithdrawn(@Param("tenantId") TenantId tenantId);
 
     /**
      * Full-text search using Postgres tsvector (GIN indexed in V8).
@@ -196,6 +274,16 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
     boolean existsActiveByEmail(@Param("tenantId") TenantId tenantId,
                                 @Param("email") String email);
 
+    /** The live customer with this email (lower case), if any. Used to attach a web enquiry to a customer we already have. */
+    @Query("""
+            SELECT c FROM Customer c
+            WHERE c.tenantId = :tenantId
+              AND c.email = :email
+              AND c.deletedAt IS NULL
+            """)
+    java.util.Optional<Customer> findActiveByEmail(@Param("tenantId") TenantId tenantId,
+                                                   @Param("email") String email);
+
     /**
      * Email uniqueness check for UPDATE.
      * Excludes the customer being updated (so their current email passes).
@@ -216,12 +304,35 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
                                          @Param("email") String email,
                                          @Param("excludeId") UUID excludeId);
 
+    /** Every tag in use on this account's active customers, with how many carry it, most used first. */
+    @Query(value = """
+            SELECT t.tag AS tag, COUNT(*) AS uses
+            FROM customer_tags t
+            JOIN customers c ON c.id = t.customer_id
+            WHERE c.tenant_id = :#{#tenantId.value}
+              AND c.deleted_at IS NULL
+            GROUP BY t.tag
+            ORDER BY COUNT(*) DESC, t.tag ASC
+            LIMIT 200
+            """, nativeQuery = true)
+    List<Object[]> findTagUsage(@Param("tenantId") TenantId tenantId);
+
+    /** Just what the duplicate scan compares: id, name, phone, VAT number. Light enough to read thousands of customers at once. */
+    @Query("""
+            SELECT c.id, c.name, c.phone, c.taxNumber FROM Customer c
+            WHERE c.tenantId = :tenantId
+              AND c.deletedAt IS NULL
+            ORDER BY c.createdAt ASC, c.id ASC
+            """)
+    List<Object[]> findDuplicateCandidates(@Param("tenantId") TenantId tenantId, Pageable pageable);
+
     // ── Deleted record queries (for restore feature) ──────────────────────────
 
     @Query("""
             SELECT c FROM Customer c
             WHERE c.tenantId = :tenantId
               AND c.deletedAt IS NOT NULL
+              AND c.anonymisedAt IS NULL
             ORDER BY c.deletedAt DESC
             """)
     Page<Customer> findAllDeleted(@Param("tenantId") TenantId tenantId, Pageable pageable);
@@ -254,6 +365,29 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
      * This is a simple time-based query — ML-based churn scoring can
      * replace this later without changing the interface.
      */
+    /**
+     * Active customers with no real activity since the cutoff: created before it, and no booking
+     * (by booking date) and no invoice created since. Editing a customer record does not count as activity,
+     * and neither does a cancelled booking or a draft/cancelled invoice. Mirrors InactivityRules.
+     */
+    @Query(value = """
+            SELECT c.* FROM customers c
+            WHERE c.tenant_id = :#{#tenantId.value}
+              AND c.deleted_at IS NULL
+              AND c.status = 'ACTIVE'
+              AND c.created_at < :cutoff
+              AND NOT EXISTS (SELECT 1 FROM bookings b
+                              WHERE b.customer_id = c.id AND b.tenant_id = c.tenant_id
+                                AND b.cancelled_at IS NULL AND b.status NOT IN ('CANCELLED', 'NO_SHOW')
+                                AND b.booking_date >= CAST(:cutoff AS date))
+              AND NOT EXISTS (SELECT 1 FROM invoices i
+                              WHERE i.customer_id = c.id AND i.tenant_id = c.tenant_id
+                                AND i.deleted_at IS NULL AND i.status NOT IN ('DRAFT', 'CANCELLED')
+                                AND i.created_at >= :cutoff)
+            """, nativeQuery = true)
+    List<Customer> findActiveWithoutActivitySince(@Param("tenantId") TenantId tenantId,
+                                                  @Param("cutoff") Instant cutoff);
+
     @Query("""
             SELECT c FROM Customer c
             WHERE c.tenantId = :tenantId
@@ -337,8 +471,9 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
     /**
      * Count unpaid invoices for a customer.
      *
-     * "Unpaid" = DRAFT, SENT, or OVERDUE — not yet PAID, VOID, or CANCELLED.
-     * Column names verified against live schema: status VARCHAR, deleted_at TIMESTAMP.
+     * "Unpaid" = a DRAFT, or an ISSUED, PARTIALLY_PAID or OVERDUE invoice with something left to pay
+     * (total less paid, credited and written off). Invoices have no SENT status; the old filter
+     * on it let customers with open invoices be deleted. Mirrors InvoiceBalanceRules.blocksDelete.
      */
     @Query(value = """
             SELECT COUNT(*)
@@ -346,7 +481,9 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
             WHERE i.customer_id = :customerId
               AND i.tenant_id   = :#{#tenantId.value}
               AND i.deleted_at  IS NULL
-              AND i.status IN ('DRAFT', 'SENT', 'OVERDUE')
+              AND (i.status = 'DRAFT'
+                   OR (i.status IN ('ISSUED', 'PARTIALLY_PAID', 'OVERDUE')
+                       AND i.total - i.amount_paid - i.credited_amount - i.written_off_amount > 0))
             """, nativeQuery = true)
     long countUnpaidInvoices(
             @Param("tenantId") TenantId tenantId,

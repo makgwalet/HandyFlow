@@ -157,6 +157,7 @@ class InvoicingFacadeImpl implements InvoicingFacade {
     public DraftInvoiceResult createDraftInvoice(TenantId tenantId, DraftInvoice request) {
         if (request == null || request.customerId() == null || !crmFacade.customerExists(tenantId, request.customerId()))
             throw new IllegalArgumentException("That customer was not found.");
+        za.co.handyflow.platform.crm.CustomerGate.requireNotBlocked(crmFacade, tenantId, request.customerId());
         if (request.lines() == null || request.lines().isEmpty())
             throw new IllegalArgumentException("A draft invoice needs at least one line.");
         for (DraftInvoiceLine l : request.lines()) {

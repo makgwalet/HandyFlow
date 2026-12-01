@@ -5,7 +5,9 @@ import { Download, ChevronDown, AlertCircle, X } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import styles from './CustomersPage.module.css'
 
-export function ExportButton() {
+/** {@code narrowing} is the list's search and filters as request parameters; when it is not empty the menu offers what the list shows. */
+export function ExportButton({ narrowing }: { narrowing?: URLSearchParams }) {
+  const narrowed = !!narrowing && narrowing.toString() !== ''
   const [open, setOpen]       = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError]     = useState<string | null>(null)
@@ -81,6 +83,13 @@ export function ExportButton() {
           borderRadius: 10, boxShadow: '0 4px 16px rgba(0,0,0,.1)',
           minWidth: 220, zIndex: 200, overflow: 'hidden',
         }} role="menu">
+          {narrowed && (
+            <DropItem
+              label="What the list shows (CSV)"
+              sub="Only the customers matching your search and filters"
+              onClick={() => download(`/api/v1/crm/customers/export/csv?${narrowing!.toString()}`, `customers-filtered-${today}.csv`)}
+            />
+          )}
           <DropItem
             label="Active customers (CSV)"
             sub="All non-deleted customers"

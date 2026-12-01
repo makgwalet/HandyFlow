@@ -35,21 +35,21 @@ public class LeadCaptureController {
     }
 
     @GetMapping("/api/v1/crm/integrations/keys")
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_INTEGRATIONS')")
     @Operation(summary = "The lead capture keys (never the keys themselves)")
     public ResponseEntity<ApiResponse<List<CaptureKeyResponse>>> keys() {
         return ResponseEntity.ok(ApiResponse.success(service.listKeys(TenantContext.getTenantIdAsObject())));
     }
 
     @PostMapping("/api/v1/crm/integrations/keys")
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_INTEGRATIONS')")
     @Operation(summary = "Make a lead capture key. The key is shown once in this answer and cannot be shown again")
     public ResponseEntity<ApiResponse<CreatedCaptureKeyResponse>> createKey(@RequestBody CaptureKeyRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(service.createKey(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(), request)));
     }
 
     @DeleteMapping("/api/v1/crm/integrations/keys/{id}")
-    @PreAuthorize("hasAuthority('CUSTOMER_UPDATE')")
+    @PreAuthorize("hasAuthority('CRM_INTEGRATIONS')")
     @Operation(summary = "Revoke a lead capture key. Takes effect at once and cannot be undone")
     public ResponseEntity<ApiResponse<CaptureKeyResponse>> revoke(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(service.revokeKey(TenantContext.getTenantIdAsObject(), id)));

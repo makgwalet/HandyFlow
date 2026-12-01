@@ -41,11 +41,14 @@ public class SegmentService {
 
     @Transactional(readOnly = true)
     public List<SegmentResponse> list(TenantId tenantId) {
-        var everyone = customers.findAllActiveForExport(tenantId);
+        var segments = repository.findAllForTenant(tenantId);
+        if (segments.isEmpty()) return List.of();   // nothing to count: do not read every customer
         Instant now = Instant.now();
         var types = typesOf(tenantId);
-        return repository.findAllForTenant(tenantId).stream()
-                .map(s -> toResponse(s, count(conditionsOf(s), everyone, now, types))).toList();
+        var all = new java.util.ArrayList<List<Customer>>(1);   // read at most once, and only if a segment cannot be narrowed
+        java.util.function.Supplier<List<Customer>> everyone = () -> { if (all.isEmpty()) all.add(customers.findAllActiveForExport(tenantId)); return all.get(0); };
+        return segments.stream()
+                .map(s -> { var c = conditionsOf(s); return toResponse(s, count(c, candidates(tenantId, c, now, everyone), now, types)); }).toList();
     }
 
     @Transactional
@@ -56,7 +59,7 @@ public class SegmentService {
         }
         var segment = repository.save(Segment.create(tenantId, req.name(), toStored(conditions), userId));
         log.info("[CRM] Segment created id={} tenant={}", segment.getId(), tenantId);
-        return toResponse(segment, count(conditions, customers.findAllActiveForExport(tenantId), Instant.now(), typesOf(tenantId)));
+        return toResponse(segment, count(conditions, candidates(tenantId, conditions, Instant.now()), Instant.now(), typesOf(tenantId)));
     }
 
     @Transactional
@@ -65,7 +68,7 @@ public class SegmentService {
         var conditions = checked(tenantId, req);
         segment.update(req.name(), toStored(conditions));
         repository.save(segment);
-        return toResponse(segment, count(conditions, customers.findAllActiveForExport(tenantId), Instant.now(), typesOf(tenantId)));
+        return toResponse(segment, count(conditions, candidates(tenantId, conditions, Instant.now()), Instant.now(), typesOf(tenantId)));
     }
 
     @Transactional
@@ -80,12 +83,15 @@ public class SegmentService {
         var fields = customFields.findActiveForTenant(tenantId);
         String problem = SegmentRules.problem(conditions, typesOf(fields), optionsOf(fields));
         if (problem != null) throw new IllegalArgumentException(problem);
-        return members(conditions, customers.findAllActiveForExport(tenantId), Instant.now(), typesOf(fields));
+        Instant now = Instant.now();
+        return members(conditions, candidates(tenantId, conditions, now), now, typesOf(fields));
     }
 
     @Transactional(readOnly = true)
     public SegmentMembersResponse members(TenantId tenantId, UUID id) {
-        return members(conditionsOf(find(tenantId, id)), customers.findAllActiveForExport(tenantId), Instant.now(), typesOf(tenantId));
+        var conditions = conditionsOf(find(tenantId, id));
+        Instant now = Instant.now();
+        return members(conditions, candidates(tenantId, conditions, now), now, typesOf(tenantId));
     }
 
     /** Every customer a segment matches, not just the sample that {@link #members} shows. */
@@ -94,7 +100,18 @@ public class SegmentService {
         List<Condition> conditions = conditionsOf(find(tenantId, id));
         Instant now = Instant.now();
         var types = typesOf(tenantId);
-        return customers.findAllActiveForExport(tenantId).stream().filter(c -> SegmentRules.matches(conditions, subject(c), now, types)).map(Customer::getId).toList();
+        return candidates(tenantId, conditions, now).stream().filter(c -> SegmentRules.matches(conditions, subject(c), now, types)).map(Customer::getId).toList();
+    }
+
+    /** The customers worth checking against the rules: what the database cannot rule out, in name order (same order as the full list). */
+    private List<Customer> candidates(TenantId tenantId, List<Condition> conditions, Instant now) {
+        return candidates(tenantId, conditions, now, () -> customers.findAllActiveForExport(tenantId));
+    }
+
+    private List<Customer> candidates(TenantId tenantId, List<Condition> conditions, Instant now, java.util.function.Supplier<List<Customer>> everyone) {
+        var parts = SegmentPlan.plan(conditions, now);
+        if (parts.isEmpty()) return everyone.get();   // nothing the database can answer: the full list, as before
+        return customers.findAll(SegmentPrefilter.of(tenantId, parts), org.springframework.data.domain.Sort.by("name").ascending());
     }
 
     private Segment find(TenantId tenantId, UUID id) {

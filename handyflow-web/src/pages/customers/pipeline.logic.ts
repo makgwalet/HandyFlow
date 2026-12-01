@@ -30,8 +30,16 @@ export function allowedMoves(stage: Stage): Stage[] {
 }
 export const stageBody = (stage: Stage, reason: LostReason | "" = "", note = "") =>
   stage === "LOST" ? { stage, lostReason: reason, lostNote: note.trim() || null } : { stage }
-/** The server returns at most this many leads; the board says so when it is reached. */
-export const PIPELINE_LIMIT = 500
+/** The server sends every open lead up to this many (newest first), plus the latest closed ones from the last 90 days. */
+export const OPEN_LIMIT = 1000
+export const CLOSED_LIMIT = 200
+export const CLOSED_DAYS = 90
+/** True when the board may be missing leads: the open cap was reached, or a closed column is full. */
+export function isCut(leads: { pipelineStage: Stage | null }[]): boolean {
+  const open = leads.filter(l => l.pipelineStage !== "WON" && l.pipelineStage !== "LOST").length
+  const won = leads.filter(l => l.pipelineStage === "WON").length, lost = leads.filter(l => l.pipelineStage === "LOST").length
+  return open >= OPEN_LIMIT || won >= CLOSED_LIMIT || lost >= CLOSED_LIMIT
+}
 
 export interface PipelineLead {
   id: string; name: string; email?: string | null; phone?: string | null; ownerId: string | null
@@ -145,3 +153,18 @@ export const undoBody = (reason: string) => ({ reason: reason.trim() || null })
 export const isConverted = (l: PipelineLead) => l.customerType === "CUSTOMER"
 /** Only a won lead that is still a lead can be converted. */
 export const canConvert = (l: PipelineLead) => !isConverted(l) && stageOf(l) === "WON"
+
+/** What happens when a lead card is dropped on a column. Pure. "lost" opens the form that asks why. */
+export type DropResult = { kind: "same" } | { kind: "move"; stage: Stage } | { kind: "lost" } | { kind: "refused"; message: string }
+export function dropResult(l: PipelineLead, to: Stage): DropResult {
+  const from = stageOf(l)
+  if (isConverted(l)) return { kind: "refused", message: `${l.name} is already a customer. Undo the conversion first to move it.` }
+  if (from === to) return { kind: "same" }
+  if (!allowedMoves(from).includes(to)) return { kind: "refused", message: `A ${STAGE_LABEL[from].toLowerCase()} lead cannot go straight to ${STAGE_LABEL[to].toLowerCase()}. Move it to another stage first.` }
+  return to === "LOST" ? { kind: "lost" } : { kind: "move", stage: to }
+}
+
+/** Which columns to draw. Wide screens: all five. Narrow screens: just the chosen stage, so no sideways scrolling. */
+export function visibleColumns<T extends { stage: Stage }>(cols: T[], narrow: boolean, chosen: Stage): T[] {
+  return narrow ? cols.filter(c => c.stage === chosen) : cols
+}

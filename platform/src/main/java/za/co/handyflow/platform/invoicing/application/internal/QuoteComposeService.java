@@ -89,6 +89,7 @@ public class QuoteComposeService {
         if (req.customerId() != null && !crmFacade.customerExists(tenantId, req.customerId())) {
             throw new ResourceNotFoundException("Customer", req.customerId().toString());
         }
+        za.co.handyflow.platform.crm.CustomerGate.requireNotBlocked(crmFacade, tenantId, req.customerId());
     }
 
     private void fill(Quote quote, TenantId tenantId, CreateQuoteRequest req) {

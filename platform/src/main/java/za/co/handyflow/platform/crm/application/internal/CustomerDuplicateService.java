@@ -31,31 +31,37 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CustomerDuplicateService {
 
-    /** Most customers compared in one go. A tenant with more is told the scan was cut. */
-    public static final int SCAN_LIMIT = 5000;
+    /** Most customers compared in one go (only four short columns are read for each). A tenant with more is told the scan was cut. */
+    public static final int SCAN_LIMIT = 50_000;
 
     private final CustomerRepository customerRepository;
     private final CustomerDuplicateDismissalRepository dismissalRepository;
 
     @Transactional(readOnly = true)
     public DuplicatesResponse find(TenantId tenantId) {
-        List<Customer> customers = new ArrayList<>(customerRepository.findAllActive(tenantId, PageRequest.of(0, SCAN_LIMIT + 1)).getContent());
-        boolean truncated = customers.size() > SCAN_LIMIT;
-        if (truncated) customers = customers.subList(0, SCAN_LIMIT);
-        List<DuplicateMatcher.Candidate> candidates = customers.stream()
-                .map(c -> new DuplicateMatcher.Candidate(c.getId(), c.getName(), c.getPhone(), c.getTaxNumber()))
+        List<Object[]> rows = new ArrayList<>(customerRepository.findDuplicateCandidates(tenantId, PageRequest.of(0, SCAN_LIMIT + 1)));
+        boolean truncated = rows.size() > SCAN_LIMIT;
+        if (truncated) rows = rows.subList(0, SCAN_LIMIT);
+        List<DuplicateMatcher.Candidate> candidates = rows.stream()
+                .map(r -> new DuplicateMatcher.Candidate((UUID) r[0], (String) r[1], (String) r[2], (String) r[3]))
                 .toList();
         Set<String> dismissed = new HashSet<>(dismissalRepository.findPairKeys(tenantId));
-        Map<UUID, Customer> byId = customers.stream().collect(Collectors.toMap(Customer::getId, Function.identity()));
-        List<DuplicatesResponse.Group> groups = DuplicateMatcher.find(candidates, dismissed,
-                (a, b) -> CustomerNameSimilarityChecker.jaroWinkler(a, b) >= CustomerNameSimilarityChecker.THRESHOLD).stream()
+        List<DuplicateMatcher.Group> found = DuplicateMatcher.find(candidates, dismissed,
+                (a, b) -> CustomerNameSimilarityChecker.jaroWinkler(a, b) >= CustomerNameSimilarityChecker.THRESHOLD);
+        // Full details only for the customers that ended up in a group.
+        Set<UUID> inGroups = found.stream().flatMap(g -> g.ids().stream()).collect(Collectors.toSet());
+        Map<UUID, Customer> byId = customerRepository.findAllById(inGroups).stream()
+                .filter(c -> tenantId.equals(c.getTenantId()) && c.getDeletedAt() == null)
+                .collect(Collectors.toMap(Customer::getId, Function.identity()));
+        List<DuplicatesResponse.Group> groups = found.stream()
                 .map(g -> new DuplicatesResponse.Group(
-                        g.ids().stream().map(byId::get)
+                        g.ids().stream().map(byId::get).filter(java.util.Objects::nonNull)
                                 .map(c -> new DuplicatesResponse.Member(c.getId(), c.getName(), c.getEmail(), c.getPhone(), c.getTaxNumber(), c.getCustomerType(), c.getCreatedAt()))
                                 .toList(),
                         g.reasons()))
+                .filter(g -> g.customers().size() > 1)
                 .toList();
-        return new DuplicatesResponse(groups, customers.size(), truncated);
+        return new DuplicatesResponse(groups, candidates.size(), truncated);
     }
 
     /** Marks every pair among the given customers as not duplicates. Asking twice is harmless. */
