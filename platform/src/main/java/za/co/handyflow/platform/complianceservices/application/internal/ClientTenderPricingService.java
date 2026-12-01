@@ -15,6 +15,7 @@ import za.co.handyflow.platform.complianceservices.domain.repository.ClientTende
 import za.co.handyflow.platform.complianceservices.dto.SaveClientTenderPricingLineRequest;
 import za.co.handyflow.platform.complianceservices.dto.SaveClientTenderPricingSettingsRequest;
 import za.co.handyflow.platform.complianceservices.dto.ClientTenderPricingResponse;
+import za.co.handyflow.platform.shared.AuditDetails;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.shared.VatRateProvider;
@@ -22,6 +23,7 @@ import za.co.handyflow.platform.tenderpricing.TenderPriceCalculator;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -42,6 +44,7 @@ public class ClientTenderPricingService {
     private final ClientTenderPricingRepository pricingRepository;
     private final ClientTenderPricingLineRepository lineRepository;
     private final VatRateProvider vatRateProvider;
+    private final ClientTenderAuditLog audit;
 
     @Transactional(readOnly = true)
     public ClientTenderPricingResponse getPricing(TenantId tenantId, UUID tenderId) {
@@ -60,9 +63,11 @@ public class ClientTenderPricingService {
     public ClientTenderPricingResponse saveSettings(TenantId tenantId, UUID tenderId, SaveClientTenderPricingSettingsRequest req, UUID by) {
         ClientTender tender = editableTender(tenantId, tenderId);
         ClientTenderPricing pricing = ensurePricing(tenantId, tenderId, by);
+        Map<String, Object> before = settingsOf(pricing);
         pricing.update(req.overheadPct(), req.contingencyPct(), req.profitPct(),
                 req.vatApplies() == null || req.vatApplies(), req.notes(), by);
         pricingRepository.save(pricing);
+        audit.record(tenantId, "CLIENT_TENDER_PRICING_SETTINGS_CHANGED", tenderId, before, settingsOf(pricing));
         log.info("Client tender pricing settings saved tender={} tenant={}", tenderId, tenantId);
         return build(tenantId, tender, pricing);
     }
@@ -72,8 +77,10 @@ public class ClientTenderPricingService {
         ClientTender tender = editableTender(tenantId, tenderId);
         ClientTenderPricing pricing = ensurePricing(tenantId, tenderId, by);
         int next = lineRepository.maxSortOrder(tenantId, tenderId) + 1;
-        lineRepository.save(ClientTenderPricingLine.create(tenantId, tenderId, req.section(), req.itemRef(), req.description(),
-                req.unit(), req.quantity(), req.unitCost(), next, by));
+        ClientTenderPricingLine added = ClientTenderPricingLine.create(tenantId, tenderId, req.section(), req.itemRef(), req.description(),
+                req.unit(), req.quantity(), req.unitCost(), next, by);
+        lineRepository.save(added);
+        audit.record(tenantId, "CLIENT_TENDER_PRICE_LINE_ADDED", tenderId, null, lineOf(added));
         log.info("Client tender pricing line added tender={} tenant={}", tenderId, tenantId);
         return build(tenantId, tender, pricing);
     }
@@ -82,8 +89,10 @@ public class ClientTenderPricingService {
     public ClientTenderPricingResponse updateLine(TenantId tenantId, UUID lineId, SaveClientTenderPricingLineRequest req, UUID by) {
         ClientTenderPricingLine line = line(tenantId, lineId);
         ClientTender tender = editableTender(tenantId, line.getTenderId());
+        Map<String, Object> before = lineOf(line);
         line.update(req.section(), req.itemRef(), req.description(), req.unit(), req.quantity(), req.unitCost(), by);
         lineRepository.save(line);
+        audit.record(tenantId, "CLIENT_TENDER_PRICE_LINE_CHANGED", line.getTenderId(), before, lineOf(line));
         return build(tenantId, tender, pricingRepository.findByTender(tenantId, line.getTenderId()).orElse(null));
     }
 
@@ -92,8 +101,18 @@ public class ClientTenderPricingService {
         ClientTenderPricingLine line = line(tenantId, lineId);
         ClientTender tender = editableTender(tenantId, line.getTenderId());
         lineRepository.delete(line);
+        audit.record(tenantId, "CLIENT_TENDER_PRICE_LINE_REMOVED", line.getTenderId(), lineOf(line), null);
         log.info("Client tender pricing line removed id={} tenant={}", lineId, tenantId);
         return build(tenantId, tender, pricingRepository.findByTender(tenantId, line.getTenderId()).orElse(null));
+    }
+
+    private static Map<String, Object> settingsOf(ClientTenderPricing p) {
+        return AuditDetails.of("overheadPct", p.getOverheadPct(), "contingencyPct", p.getContingencyPct(), "profitPct", p.getProfitPct(), "vatApplies", p.isVatApplies());
+    }
+
+    private static Map<String, Object> lineOf(ClientTenderPricingLine l) {
+        return AuditDetails.of("lineId", l.getId(), "section", l.getSection(), "itemRef", l.getItemRef(), "description", l.getDescription(),
+                "unit", l.getUnit(), "quantity", l.getQuantity(), "unitCost", l.getUnitCost());
     }
 
     private ClientTender tender(TenantId tenantId, UUID tenderId) {

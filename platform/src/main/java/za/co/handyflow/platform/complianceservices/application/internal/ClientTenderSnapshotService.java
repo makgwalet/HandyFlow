@@ -55,6 +55,12 @@ public class ClientTenderSnapshotService {
 
     @Transactional
     public ClientTenderSnapshotResponse captureSnapshot(TenantId tenantId, UUID clientTenderId, UUID submittedBy) {
+        return captureSnapshot(tenantId, clientTenderId, submittedBy, null);
+    }
+
+    /** With {@code overrideReason}, the reason the person gave for submitting with open requirements is frozen into the snapshot. */
+    @Transactional
+    public ClientTenderSnapshotResponse captureSnapshot(TenantId tenantId, UUID clientTenderId, UUID submittedBy, String overrideReason) {
         ClientTender tender = tenderRepository.findByIdForTenant(tenantId, clientTenderId)
                 .orElseThrow(() -> new ResourceNotFoundException("ClientTender", clientTenderId.toString()));
 
@@ -73,7 +79,7 @@ public class ClientTenderSnapshotService {
                 tender.getTenderAuthority(), tender.getAuthorityReferenceNumber(), tender.getClosingDate(),
                 tender.getEstimatedValue(), tender.getIndustry(), tender.getRequiredClassOfWork(),
                 tender.getStatus(), requirements, personnel, Instant.now(), readinessService.assess(tenantId, clientTenderId),
-                pricingService.snapshotOf(tenantId, clientTenderId));
+                pricingService.snapshotOf(tenantId, clientTenderId), overrideReason);
 
         String json = serialize(data);
         int snapshotNumber = (int) snapshotRepository.countByTender(tenantId, clientTenderId) + 1;

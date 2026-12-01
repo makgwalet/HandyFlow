@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.complianceservices.domain.model.ClientTender;
@@ -14,6 +15,8 @@ import za.co.handyflow.platform.complianceservices.domain.repository.ClientTende
 import za.co.handyflow.platform.complianceservices.domain.repository.ComplianceClientRepository;
 import za.co.handyflow.platform.complianceservices.dto.*;
 import za.co.handyflow.platform.identity.TenantNumberingFacade;
+import za.co.handyflow.platform.shared.AuditDetails;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -45,6 +48,7 @@ public class ClientTenderService {
     private final TenantNumberingFacade numberingFacade;
     private final ClientTenderSnapshotService snapshotService;
     private final ClientComplianceRequirementRepository catalogueRepository;
+    private final ClientTenderAuditLog audit;
 
     @Transactional(readOnly = true)
     public Page<ClientTenderResponse> getTenders(TenantId tenantId, UUID clientId, String status, Pageable pageable) {
@@ -65,6 +69,7 @@ public class ClientTenderService {
                 req.authorityReferenceNumber(), req.closingDate(), req.briefingDate(), req.siteInspectionDate(),
                 req.estimatedValue(), req.industry(), req.requiredClassOfWork(), createdBy);
         tenderRepository.save(tender);
+        audit.record(tenantId, "CLIENT_TENDER_CREATED", tender.getId(), null, AuditDetails.of("tenderNumber", tenderNumber, "name", tender.getName(), "clientId", clientId, "closingDate", tender.getClosingDate()));
         log.info("Client tender created id={} number={} client={} tenant={}", tender.getId(), tenderNumber, clientId, tenantId);
         return toResponse(tender);
     }
@@ -72,12 +77,31 @@ public class ClientTenderService {
     @Transactional
     public ClientTenderResponse transition(TenantId tenantId, UUID id, TransitionClientTenderRequest req, UUID updatedBy) {
         ClientTender tender = find(tenantId, id);
+        boolean submitting = "SUBMITTED".equals(req.newStatus());
+        String override = null;
+        if (submitting && "READY_TO_SUBMIT".equals(tender.getStatus())) {
+            // the server decides, not the screen: open requirements stop the submission unless the person says why they are going ahead. Checked only from
+            // READY_TO_SUBMIT so an invalid jump still reports its own error.
+            List<String> issues = ClientTenderGateRules.issues(requirementRepository.findByTender(tenantId, id).stream().map(ClientTenderRequirement::getStatus).toList());
+            if (!issues.isEmpty()) {
+                if (!ClientTenderGateRules.hasReason(req.overrideReason())) {
+                    throw new HandyFlowException("This tender is not ready to submit: " + String.join(" ", issues)
+                            + " To submit anyway, give a reason of at least " + ClientTenderGateRules.MIN_REASON_LENGTH + " characters.",
+                            HttpStatus.CONFLICT, "SUBMISSION_BLOCKED");
+                }
+                override = req.overrideReason().trim();
+                log.warn("Client tender submitted despite open requirements id={} user={} reason={} issues={} tenant={}", id, updatedBy, override, issues, tenantId);
+            }
+        }
+        String from = tender.getStatus();
         tender.transitionTo(req.newStatus(), updatedBy);
         tenderRepository.save(tender);
+        audit.record(tenantId, "CLIENT_TENDER_STATUS_CHANGED", id, AuditDetails.of("status", from), AuditDetails.of("status", req.newStatus(), "overrideReason", override));
         log.info("Client tender transitioned id={} newStatus={} tenant={}", id, req.newStatus(), tenantId);
 
-        if ("SUBMITTED".equals(req.newStatus())) {
-            snapshotService.captureSnapshot(tenantId, id, updatedBy);
+        if (submitting) {
+            if (override == null) snapshotService.captureSnapshot(tenantId, id, updatedBy);
+            else snapshotService.captureSnapshot(tenantId, id, updatedBy, override);
         }
 
         return toResponse(tender);
@@ -86,8 +110,10 @@ public class ClientTenderService {
     @Transactional
     public ClientTenderResponse recordOutcome(TenantId tenantId, UUID id, RecordClientTenderOutcomeRequest req, UUID updatedBy) {
         ClientTender tender = find(tenantId, id);
+        String from = tender.getStatus();
         tender.recordOutcome(req.outcome(), req.reason(), req.awardedValue(), updatedBy);
         tenderRepository.save(tender);
+        audit.record(tenantId, "CLIENT_TENDER_OUTCOME_RECORDED", id, AuditDetails.of("status", from), AuditDetails.of("status", req.outcome(), "reason", req.reason(), "awardedValue", req.awardedValue()));
         log.info("Client tender outcome recorded id={} outcome={} tenant={}", id, req.outcome(), tenantId);
         return toResponse(tender);
     }
@@ -111,6 +137,7 @@ public class ClientTenderService {
         ClientTenderRequirement requirement = ClientTenderRequirement.create(tenantId, clientTenderId,
                 req.clientRequirementId(), req.description(), req.source(), createdBy);
         requirementRepository.save(requirement);
+        audit.record(tenantId, "CLIENT_TENDER_REQUIREMENT_ADDED", clientTenderId, null, AuditDetails.of("requirementId", requirement.getId(), "description", requirement.getDescription()));
         return toResponse(requirement);
     }
 
@@ -119,8 +146,10 @@ public class ClientTenderService {
                                                                     UpdateClientTenderRequirementStatusRequest req, UUID updatedBy) {
         ClientTenderRequirement requirement = requirementRepository.findByIdForTenant(tenantId, requirementId)
                 .orElseThrow(() -> new ResourceNotFoundException("ClientTenderRequirement", requirementId.toString()));
+        String was = requirement.getStatus();
         requirement.setStatus(req.status(), updatedBy);
         requirementRepository.save(requirement);
+        audit.record(tenantId, "CLIENT_TENDER_REQUIREMENT_STATUS_CHANGED", requirement.getClientTenderId(), AuditDetails.of("requirementId", requirement.getId(), "status", was), AuditDetails.of("requirementId", requirement.getId(), "status", req.status()));
         return toResponse(requirement);
     }
 

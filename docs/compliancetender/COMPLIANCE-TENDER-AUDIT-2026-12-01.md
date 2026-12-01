@@ -135,3 +135,12 @@ A "Preference points" card on the tender page, below pricing. It starts from the
 
 ### Patch 0234 note (client side: file checks and date alerts)
 The file-signature rules and the tender date rules moved from `compliancetender` into `shared` so the practice side (`complianceservices`) can use the same code; nothing else about them changed. Client compliance document uploads are now checked by their contents, and `ClientTenderDateAlertScheduler` (07:20 daily) warns practice admins about client tenders' closing, briefing and site inspection dates on the same days as the company-side alerts. Not covered: the client portal's own upload path, which already has its own checks, and a virus scan.
+
+
+### Patch 0235 note (client side: gate, personnel lock, audit)
+The practice side now has the same safeguards as the company side, where they apply:
+- **Submission gate:** moving a client tender from Ready to Submitted with a requirement still Missing or unreviewed is refused (409) unless a written reason of 10+ characters is given; the reason is kept in the snapshot and the audit trail. The screen shows what is open and a "Submit anyway" box. There is no package check because client tenders have no package builder.
+- **Personnel lock:** key personnel can be added or removed only while the tender is being prepared (server and screen).
+- **Audit trail:** client tender create, status and outcome changes, requirement add and status change, personnel add and remove, and pricing settings and lines are written through `ClientTenderAuditLog`, filed against the client tender. Document actions already have their own event log.
+- **Not applicable:** the package lock (no packages) and the pricing lock (the client pricing service already refused edits after submission).
+- A small `AuditDetails` helper moved to `shared`, and `TenderAuditLog.details` now delegates to it.

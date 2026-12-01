@@ -96,3 +96,6 @@ export function submitWarnings(
   if (latest.stale) out.push(`The newest package (version ${latest.versionNo}) is out of date. ${(latest.staleReasons ?? []).join(". ")}.`)
   return out
 }
+
+/** True when the server refused a submission because requirements are still open and a reason is needed to go ahead (HTTP 409 with this opening). */
+export const isSubmissionBlocked = (message: string | undefined | null): boolean => !!message && message.startsWith("This tender is not ready to submit")

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import za.co.handyflow.platform.complianceservices.domain.model.ClientTender;
+import za.co.handyflow.platform.complianceservices.domain.model.ClientTenderRequirement;
 import za.co.handyflow.platform.complianceservices.domain.model.ComplianceClient;
 import za.co.handyflow.platform.complianceservices.domain.repository.ClientTenderRepository;
 import za.co.handyflow.platform.complianceservices.domain.repository.ClientTenderRequirementRepository;
@@ -17,6 +18,7 @@ import za.co.handyflow.platform.identity.TenantNumberingFacade;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,6 +41,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @ExtendWith(MockitoExtension.class)
 class ClientTenderServiceTest {
 
+    @Mock private za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail;
     @Mock private ClientTenderRepository tenderRepository;
     @Mock private ClientTenderRequirementRepository requirementRepository;
     @Mock private ComplianceClientRepository clientRepository;
@@ -47,7 +50,7 @@ class ClientTenderServiceTest {
     @Mock private ClientComplianceRequirementRepository catalogueRepository;
 
     private ClientTenderService service() {
-        return new ClientTenderService(tenderRepository, requirementRepository, clientRepository, numberingFacade, snapshotService, catalogueRepository);
+        return new ClientTenderService(tenderRepository, requirementRepository, clientRepository, numberingFacade, snapshotService, catalogueRepository, new ClientTenderAuditLog(trail));
     }
 
     private static final TenantId TENANT = TenantId.generate();
@@ -127,6 +130,60 @@ class ClientTenderServiceTest {
         service().transition(TENANT, tenderId, new TransitionClientTenderRequest("IN_PREPARATION"), USER);
 
         org.mockito.Mockito.verifyNoInteractions(snapshotService);
+    }
+
+    private ClientTender readyTender(UUID tenderId) {
+        ClientTender tender = ClientTender.create(TENANT, UUID.randomUUID(), "CTND-00001", "Test Tender", null, null, null, null, null, null, null, null, USER);
+        tender.transitionTo("IN_PREPARATION", USER);
+        tender.transitionTo("INTERNAL_REVIEW", USER);
+        tender.transitionTo("READY_TO_SUBMIT", USER);
+        when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(tender));
+        return tender;
+    }
+
+    private void openRequirement(UUID tenderId) {
+        when(requirementRepository.findByTender(TENANT, tenderId)).thenReturn(List.of(
+                ClientTenderRequirement.create(TENANT, tenderId, null, "Tax clearance", "MANUAL", USER)));
+    }
+
+    @Test
+    @DisplayName("submitting with an open requirement and no reason is blocked, and nothing is saved or snapshotted")
+    void transition_toSubmitted_withOpenRequirementAndNoReason_isBlocked() {
+        UUID tenderId = UUID.randomUUID();
+        ClientTender tender = readyTender(tenderId);
+        openRequirement(tenderId);
+
+        assertThatThrownBy(() -> service().transition(TENANT, tenderId, new TransitionClientTenderRequest("SUBMITTED"), USER))
+                .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class).hasMessageContaining("not ready to submit");
+        assertThat(tender.getStatus()).isEqualTo("READY_TO_SUBMIT");
+        verifyNoInteractions(snapshotService);
+        verifyNoInteractions(trail);
+    }
+
+    @Test
+    @DisplayName("a reason shorter than ten characters does not unlock submission")
+    void transition_toSubmitted_withShortReason_isBlocked() {
+        UUID tenderId = UUID.randomUUID();
+        readyTender(tenderId);
+        openRequirement(tenderId);
+
+        assertThatThrownBy(() -> service().transition(TENANT, tenderId, new TransitionClientTenderRequest("SUBMITTED", "too short"), USER))
+                .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class);
+    }
+
+    @Test
+    @DisplayName("with a written reason the tender is submitted, the reason is kept in the snapshot and the audit trail")
+    void transition_toSubmitted_withReason_goesAheadAndKeepsReason() {
+        UUID tenderId = UUID.randomUUID();
+        ClientTender tender = readyTender(tenderId);
+        openRequirement(tenderId);
+
+        service().transition(TENANT, tenderId, new TransitionClientTenderRequest("SUBMITTED", "  Client accepted the gap by email  "), USER);
+
+        assertThat(tender.getStatus()).isEqualTo("SUBMITTED");
+        verify(snapshotService).captureSnapshot(TENANT, tenderId, USER, "Client accepted the gap by email");
+        verify(trail).record(TENANT, "CLIENT_TENDER_STATUS_CHANGED", "CLIENT_TENDER", tenderId,
+                java.util.Map.of("status", "READY_TO_SUBMIT"), java.util.Map.of("status", "SUBMITTED", "overrideReason", "Client accepted the gap by email"));
     }
 
     // ---- the requirement reference must be one of THIS client's own tracked requirements -------------------------------------

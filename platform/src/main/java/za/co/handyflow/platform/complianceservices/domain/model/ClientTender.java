@@ -151,6 +151,11 @@ public class ClientTender {
 
     public boolean isSubmitted() { return submittedAt != null; }
 
+    private static final java.util.Set<String> PREPARING = java.util.Set.of("DRAFT", "IN_PREPARATION", "INTERNAL_REVIEW", "READY_TO_SUBMIT");
+
+    /** Still being put together, so its personnel and price can change. Mirrors Tender.isPreparing. */
+    public boolean isPreparing() { return PREPARING.contains(status); }
+
     @PreUpdate
     void onUpdate() { this.updatedAt = Instant.now(); }
 }

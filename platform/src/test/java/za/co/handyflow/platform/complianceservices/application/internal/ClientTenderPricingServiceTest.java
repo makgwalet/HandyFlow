@@ -37,6 +37,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class ClientTenderPricingServiceTest {
 
+    @Mock private za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail;
     @Mock private ClientTenderRepository tenderRepository;
     @Mock private ClientTenderPricingRepository pricingRepository;
     @Mock private ClientTenderPricingLineRepository lineRepository;
@@ -46,7 +47,7 @@ class ClientTenderPricingServiceTest {
     private final UUID tenderId = UUID.randomUUID();
 
     private ClientTenderPricingService service() {
-        return new ClientTenderPricingService(tenderRepository, pricingRepository, lineRepository, new VatRateProvider(new BigDecimal("15.00")));
+        return new ClientTenderPricingService(tenderRepository, pricingRepository, lineRepository, new VatRateProvider(new BigDecimal("15.00")), new ClientTenderAuditLog(trail));
     }
 
     /** A tender walked through the real lifecycle to the given status. */

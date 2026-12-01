@@ -21,12 +21,23 @@ public record ClientTenderSnapshotData(
         String industry, String requiredClassOfWork, String status,
         List<RequirementSnapshot> requirements, List<PersonnelSnapshot> personnel, Instant capturedAt,
         ReadinessAssessment readiness,
-        ClientTenderPricingResponse pricing
+        ClientTenderPricingResponse pricing,
+        /** Why the tender was submitted with open requirements; null when nothing was open. */
+        String submissionOverrideReason
 ) {
+    /** Snapshots taken without an override reason, and ones stored before the field existed. */
+    public ClientTenderSnapshotData(UUID clientTenderId, UUID clientId, String tenderNumber, String name, String tenderAuthority,
+            String authorityReferenceNumber, LocalDate closingDate, BigDecimal estimatedValue, String industry, String requiredClassOfWork, String status,
+            List<RequirementSnapshot> requirements, List<PersonnelSnapshot> personnel, Instant capturedAt, ReadinessAssessment readiness,
+            ClientTenderPricingResponse pricing) {
+        this(clientTenderId, clientId, tenderNumber, name, tenderAuthority, authorityReferenceNumber, closingDate, estimatedValue, industry,
+                requiredClassOfWork, status, requirements, personnel, capturedAt, readiness, pricing, null);
+    }
+
     /** The same record with the price schedule left out, for people who may read client tenders but not their pricing. */
     public ClientTenderSnapshotData withoutPricing() {
         return new ClientTenderSnapshotData(clientTenderId, clientId, tenderNumber, name, tenderAuthority, authorityReferenceNumber, closingDate, estimatedValue, industry,
-                requiredClassOfWork, status, requirements, personnel, capturedAt, readiness, null);
+                requiredClassOfWork, status, requirements, personnel, capturedAt, readiness, null, submissionOverrideReason);
     }
 
     public record RequirementSnapshot(String description, String source, String status) {}

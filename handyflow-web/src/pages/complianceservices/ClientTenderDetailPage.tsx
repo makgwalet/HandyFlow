@@ -16,6 +16,7 @@ import Chip from "../../components/ui/Chip"
 import LookupInput from "../../components/ui/LookupInput"
 import { PERSONNEL_ROLES } from "../../lookups/southAfrica"
 import { countdown, stepper } from "../compliancetender/tendersView.logic"
+import { canEditMatrix, hasOverrideReason, isSubmissionBlocked, OVERRIDE_MIN } from "../compliancetender/tender.logic"
 import { SnapshotPrice, SnapshotReadiness } from "../businessreadiness/SnapshotReadiness"
 import TenderPricingCard from "../compliancetender/TenderPricingCard"
 import { CLIENT_SCOPE } from "../compliancetender/pricing.api"
@@ -101,6 +102,8 @@ export default function ClientTenderDetailPage() {
   const [snapshotsOpen, setSnapshotsOpen] = useState(false)
   const [expandedSnapshot, setExpandedSnapshot] = useState<string | null>(null)
   const [apiError, setApiError] = useState("")
+  const [blockedMessage, setBlockedMessage] = useState("")
+  const [overrideReason, setOverrideReason] = useState("")
 
   const { data: tender, isLoading } = useQuery<ClientTender>({
     queryKey: ["cs-tender", id],
@@ -138,9 +141,15 @@ export default function ClientTenderDetailPage() {
   const invalidateTender = () => qc.invalidateQueries({ queryKey: ["cs-tender", id] })
 
   const transition = useMutation({
-    mutationFn: (newStatus: string) => apiClient.post(`/api/v1/compliance-services/tenders/${id}/transition`, { newStatus }),
-    onSuccess: () => { invalidateTender(); qc.invalidateQueries({ queryKey: ["cs-tender-snapshots", id] }); setApiError("") },
-    onError: (e: any) => setApiError(e.response?.data?.message ?? "Transition failed"),
+    mutationFn: ({ newStatus, overrideReason }: { newStatus: string; overrideReason?: string }) =>
+      apiClient.post(`/api/v1/compliance-services/tenders/${id}/transition`, { newStatus, overrideReason: overrideReason ?? null }),
+    onSuccess: () => { invalidateTender(); qc.invalidateQueries({ queryKey: ["cs-tender-snapshots", id] }); setApiError(""); setBlockedMessage(""); setOverrideReason("") },
+    onError: (e: any) => {
+      const message: string | undefined = e.response?.data?.message
+      // open requirements: show what is open and let the person go ahead with a written reason, instead of a bare error
+      if (e.response?.status === 409 && isSubmissionBlocked(message)) { setBlockedMessage(message ?? ""); setApiError("") }
+      else setApiError(message ?? "Transition failed")
+    },
   })
 
   const recordOutcome = useMutation({
@@ -250,7 +259,7 @@ export default function ClientTenderDetailPage() {
             const isOutcome = s === "AWARDED" || s === "UNSUCCESSFUL"
             const scfg = STATUS_CFG[s]
             return (
-              <button key={s} onClick={() => isOutcome ? setShowOutcome(s) : transition.mutate(s)}
+              <button key={s} onClick={() => isOutcome ? setShowOutcome(s) : transition.mutate({ newStatus: s })}
                 disabled={transition.isPending}
                 style={{ padding: "8px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer", border: `1.5px solid color-mix(in srgb, ${scfg.color} 20%, transparent)`, background: scfg.bg, color: scfg.color }}>
                 Move to {scfg.label}
@@ -260,6 +269,19 @@ export default function ClientTenderDetailPage() {
         </div>
       )}
       {apiError && <div style={{ marginBottom: 16, padding: "10px 12px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, fontSize: 13, color: "var(--hf-danger-text)", display: "flex", alignItems: "center", gap: 8 }}><AlertCircle size={14} />{apiError}</div>}
+      {blockedMessage && (
+        <div role="alert" style={{ marginBottom: 16, padding: "12px 14px", background: "var(--hf-warning-soft)", border: "1px solid var(--hf-warning-border, var(--hf-border))", borderRadius: 8, fontSize: 13, color: "var(--hf-warning-text)" }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 8 }}><AlertCircle size={14} style={{ marginTop: 2, flexShrink: 0 }} /><span>{blockedMessage}</span></div>
+          <textarea aria-label="Reason for submitting anyway" value={overrideReason} onChange={e => setOverrideReason(e.target.value)} rows={2}
+            placeholder={`Why is it being submitted anyway? (at least ${OVERRIDE_MIN} characters)`} style={{ ...inp, width: "100%", boxSizing: "border-box", marginBottom: 8, fontFamily: "inherit" }} />
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" disabled={!hasOverrideReason(overrideReason) || transition.isPending}
+              onClick={() => transition.mutate({ newStatus: "SUBMITTED", overrideReason })}
+              style={{ padding: "7px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: hasOverrideReason(overrideReason) ? "pointer" : "not-allowed", border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text)", opacity: hasOverrideReason(overrideReason) ? 1 : 0.55 }}>Submit anyway</button>
+            <button type="button" onClick={() => { setBlockedMessage(""); setOverrideReason("") }} style={{ padding: "7px 14px", border: "none", background: "none", fontSize: 13, cursor: "pointer", color: "var(--hf-text-secondary)" }}>Cancel</button>
+          </div>
+        </div>
+      )}
 
       {(tender.status === "AWARDED" || tender.status === "UNSUCCESSFUL") && tender.outcomeReason && (
         <div style={{ marginBottom: 20, padding: "12px 16px", background: cfg.bg, border: `1px solid color-mix(in srgb, ${cfg.color} 20%, transparent)`, borderRadius: 10, fontSize: 13, color: cfg.color }}>
@@ -353,14 +375,14 @@ export default function ClientTenderDetailPage() {
                   </div>
                   <div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{p.role}{p.employeeNumber ? ` · ${p.employeeNumber}` : ""}</div>
                 </div>
-                {canManage && (
+                {canManage && canEditMatrix(tender.status) && (
                   <button onClick={() => removePersonnel.mutate(p.id)} style={{ background: "var(--hf-danger-soft)", border: "none", borderRadius: 6, padding: "6px 8px", cursor: "pointer", color: "var(--hf-danger-text)" }}><Trash2 size={13} /></button>
                 )}
               </div>
             ))}
           </div>
         )}
-        {canManage && (
+        {canManage && canEditMatrix(tender.status) && (
           <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
             <div style={{ flex: 2 }}>
               <EmployeePicker value={pickedEmployee} onChange={setPickedEmployee} />

@@ -34,12 +34,13 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class ClientTenderPersonnelServiceTest {
 
+    @Mock private za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail;
     @Mock private ClientTenderPersonnelRepository personnelRepository;
     @Mock private ClientTenderRepository tenderRepository;
     @Mock private HrFacade hrFacade;
 
     private ClientTenderPersonnelService service() {
-        return new ClientTenderPersonnelService(personnelRepository, tenderRepository, hrFacade);
+        return new ClientTenderPersonnelService(personnelRepository, tenderRepository, hrFacade, new ClientTenderAuditLog(trail));
     }
 
     private static final TenantId TENANT = TenantId.generate();
@@ -97,6 +98,53 @@ class ClientTenderPersonnelServiceTest {
         assertThat(response.employeeFound()).isTrue();
         assertThat(response.employeeFullName()).isEqualTo("Thabo Mokoena");
         assertThat(response.employeeNumber()).isEqualTo("EMP-0042");
+    }
+
+    private ClientTender submittedTender() {
+        ClientTender t = sampleTender(UUID.randomUUID());
+        t.transitionTo("IN_PREPARATION", USER);
+        t.transitionTo("INTERNAL_REVIEW", USER);
+        t.transitionTo("READY_TO_SUBMIT", USER);
+        t.transitionTo("SUBMITTED", USER);
+        return t;
+    }
+
+    @Test
+    @DisplayName("key personnel cannot be added once the tender has been submitted")
+    void addPersonnel_afterSubmission_refused() {
+        UUID tenderId = UUID.randomUUID();
+        when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(submittedTender()));
+
+        assertThatThrownBy(() -> service().addPersonnel(TENANT, tenderId, new AddClientTenderPersonnelRequest(UUID.randomUUID(), "Site Manager"), USER))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("being prepared");
+        org.mockito.Mockito.verifyNoInteractions(hrFacade, trail);
+    }
+
+    @Test
+    @DisplayName("key personnel cannot be removed once the tender has been submitted")
+    void removePersonnel_afterSubmission_refused() {
+        UUID tenderId = UUID.randomUUID();
+        var person = ClientTenderPersonnel.create(TENANT, tenderId, UUID.randomUUID(), "Site Manager", USER);
+        when(personnelRepository.findByIdForTenant(TENANT, person.getId())).thenReturn(Optional.of(person));
+        when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(submittedTender()));
+
+        assertThatThrownBy(() -> service().removePersonnel(TENANT, person.getId())).isInstanceOf(IllegalStateException.class);
+        org.mockito.Mockito.verify(personnelRepository, org.mockito.Mockito.never()).delete(person);
+    }
+
+    @Test
+    @DisplayName("removing personnel while preparing deletes the line and writes it to the audit trail")
+    void removePersonnel_whilePreparing_deletesAndAudits() {
+        UUID tenderId = UUID.randomUUID();
+        var person = ClientTenderPersonnel.create(TENANT, tenderId, UUID.randomUUID(), "Site Manager", USER);
+        when(personnelRepository.findByIdForTenant(TENANT, person.getId())).thenReturn(Optional.of(person));
+        when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(sampleTender(UUID.randomUUID())));
+
+        service().removePersonnel(TENANT, person.getId());
+
+        org.mockito.Mockito.verify(personnelRepository).delete(person);
+        org.mockito.Mockito.verify(trail).record(org.mockito.ArgumentMatchers.eq(TENANT), org.mockito.ArgumentMatchers.eq("CLIENT_TENDER_PERSONNEL_REMOVED"),
+                org.mockito.ArgumentMatchers.eq("CLIENT_TENDER"), org.mockito.ArgumentMatchers.eq(tenderId), org.mockito.ArgumentMatchers.anyMap(), org.mockito.ArgumentMatchers.isNull());
     }
 
     @Test
