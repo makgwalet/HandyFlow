@@ -115,3 +115,7 @@ No compile, no tests, no database, no browser. Statuses are from reading code. R
 
 ### Patch 0229 note (audit events)
 Actions are written through `TenderAuditLog` to the shared append-only trail, in the caller's transaction, so an action whose record cannot be written does not happen. Tender, requirement, personnel, pricing and submission actions are filed against the tender; document actions against the document. Status changes carry any submit-anyway reason. Not covered: package builds (already immutable and hashed) and the parallel `complianceservices` client-tender side.
+
+
+### Patch 0230 note (preference points)
+Added `PreferencePointRules` (80/20 up to R50m, 90/10 above, none under R30 000; B-BBEE levels 1-8; price points never below zero) and a stateless `POST /api/v1/compliance/preference-points` calculator. Nothing is stored. The thresholds and tables follow the PPPFA 2022 Regulations as I understand them and are not verified against the gazette; check them before relying on the figures. Specific-goals scoring is supported by passing the points directly. No screen yet.
