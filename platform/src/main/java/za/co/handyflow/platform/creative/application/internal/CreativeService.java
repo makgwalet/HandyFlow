@@ -192,8 +192,7 @@ public class CreativeService {
     public ProofResponse configureApprovers(TenantId tenantId, UUID jobId, UUID proofId,
                                             ConfigureApprovalRequest req) {
         findJob(tenantId, jobId);
-        CreProof proof = proofRepo.findById(proofId)
-                .orElseThrow(() -> new ResourceNotFoundException("Proof", proofId.toString()));
+        CreProof proof = findProof(jobId, proofId);
 
         if (!proof.isPending()) {
             throw new HandyFlowException(
@@ -236,8 +235,7 @@ public class CreativeService {
     public ProofResponse sendProofToClient(TenantId tenantId, UUID jobId,
                                            UUID proofId, SendProofRequest req) {
         findJob(tenantId, jobId);
-        CreProof proof = proofRepo.findById(proofId)
-                .orElseThrow(() -> new ResourceNotFoundException("Proof", proofId.toString()));
+        CreProof proof = findProof(jobId, proofId);
 
         if (!proof.isPending()) {
             throw new HandyFlowException(
@@ -348,8 +346,7 @@ public class CreativeService {
                                         UUID proofId, AddCommentRequest req,
                                         String teamMemberName) {
         findJob(tenantId, jobId);
-        CreProof proof = proofRepo.findById(proofId)
-                .orElseThrow(() -> new ResourceNotFoundException("Proof", proofId.toString()));
+        CreProof proof = findProof(jobId, proofId);
         commentRepo.save(CreProofComment.create(
                 proofId, tenantId.getValue(), teamMemberName, "TEAM", req.comment(),
                 req.timecodeSeconds(), req.anchorX(), req.anchorY()));
@@ -595,8 +592,7 @@ public class CreativeService {
     @Transactional(readOnly = true)
     public ProofFile getProofFile(TenantId tenantId, UUID jobId, UUID proofId) {
         findJob(tenantId, jobId); // verifies tenant ownership before releasing any file content
-        CreProof proof = proofRepo.findById(proofId)
-                .orElseThrow(() -> new ResourceNotFoundException("Proof", proofId.toString()));
+        CreProof proof = findProof(jobId, proofId);
         if (proof.getFileUrl() == null || proof.getFileUrl().isBlank()) {
             throw new ResourceNotFoundException("Proof file", proofId.toString());
         }
@@ -621,6 +617,16 @@ public class CreativeService {
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────
+
+    /**
+     * A proof is only reachable through a job the caller's tenant owns. Looking a proof up by its id alone, after checking only that the job in the path is theirs,
+     * would let one tenant read, comment on or send another tenant's proof by pairing their own job id with a stranger's proof id. Call {@link #findJob} first.
+     */
+    private CreProof findProof(UUID jobId, UUID proofId) {
+        return proofRepo.findById(proofId)
+                .filter(p -> jobId.equals(p.getJobId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Proof", proofId.toString()));
+    }
 
     private CreJob findJob(TenantId tenantId, UUID id) {
         return jobRepo.findByIdAndTenantId(id, tenantId)
