@@ -48,9 +48,10 @@ class ClientTenderServiceTest {
     @Mock private TenantNumberingFacade numberingFacade;
     @Mock private ClientTenderSnapshotService snapshotService;
     @Mock private ClientComplianceRequirementRepository catalogueRepository;
+    @Mock private ClientTenderApprovalService clientApprovals;
 
     private ClientTenderService service() {
-        return new ClientTenderService(tenderRepository, requirementRepository, clientRepository, numberingFacade, snapshotService, catalogueRepository, new ClientTenderAuditLog(trail));
+        return new ClientTenderService(tenderRepository, requirementRepository, clientRepository, numberingFacade, snapshotService, catalogueRepository, new ClientTenderAuditLog(trail), clientApprovals);
     }
 
     private static final TenantId TENANT = TenantId.generate();

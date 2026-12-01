@@ -37,6 +37,11 @@ export default function ClientPortalTab({ clientId }: { clientId: string }) {
     mutationFn: async (id: string) => unwrap<Grant>(await apiClient.post(`${base}/${id}/revoke`, {})),
     onSuccess: () => { setError(""); setConfirming(null); refresh() }, onError: (e: unknown) => setError(errText(e)),
   })
+  const setRep = useMutation({
+    mutationFn: async (v: { id: string; value: boolean }) => unwrap<Grant>(await apiClient.put(`${base}/${v.id}/authorised-representative`, { value: v.value })),
+    onSuccess: () => { setError(""); refresh() }, onError: (e: unknown) => setError(errText(e)),
+  })
+  const canNameRep = usePermission("COMPLIANCE_SERVICES_ADMIN")
   const problem = email.trim() ? emailProblem(email) : null
 
   return (
@@ -70,6 +75,16 @@ export default function ClientPortalTab({ clientId }: { clientId: string }) {
               {g.status === "REVOKED" && g.revokedAt ? ` on ${dayOf(g.revokedAt)}` : ""}
             </span>
           </div>
+          {g.status === "ACTIVE" && (
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12, color: "var(--hf-text-muted)" }}>
+              <span>{g.authorisedRepresentative ? "Authorised representative: can approve tenders on the client's behalf." : "Can view only. Cannot approve tenders."}</span>
+              {canNameRep && (
+                <button style={ghost} disabled={setRep.isPending} onClick={() => setRep.mutate({ id: g.id, value: !g.authorisedRepresentative })}>
+                  {g.authorisedRepresentative ? "Remove as representative" : "Make authorised representative"}
+                </button>
+              )}
+            </div>
+          )}
           {emailNote(g) && <div style={{ fontSize: 12, color: "var(--hf-warning-text, #8a5a00)" }}>{emailNote(g)}</div>}
           {canRevoke && g.status !== "REVOKED" && (confirming === g.id
             ? (

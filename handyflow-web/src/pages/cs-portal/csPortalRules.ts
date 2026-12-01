@@ -57,3 +57,11 @@ export function nextBill(agreements: CsPortalAgreement[]): { date: string; amoun
   }
   return best
 }
+
+export const TENDER_APPROVAL: Record<string, [string, Tone]> = {
+  NONE: ['Waiting for your approval', 'info'], APPROVED: ['You approved this', 'success'], REJECTED: ['You rejected this', 'warning'],
+  INVALIDATED: ['Changed since you approved. Please approve again', 'warning'],
+}
+export const tenderApproval = (s: string) => pick(TENDER_APPROVAL, s)
+export const MIN_REJECT_REASON = 10
+export const rejectProblem = (reason: string): string | null => (reason.trim().length >= MIN_REJECT_REASON ? null : `Give a reason of at least ${MIN_REJECT_REASON} characters so the practice knows what to change.`)

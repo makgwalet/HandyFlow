@@ -7,6 +7,7 @@
 // own ALLOWED_TRANSITIONS map exactly, same UX-convenience-not-real-
 // authorization-boundary reasoning as the tenant-scoped page.
 import { useState } from "react"
+import ClientApprovalCard from "./ClientApprovalCard"
 import { useParams, useNavigate } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
@@ -289,6 +290,8 @@ export default function ClientTenderDetailPage() {
           {tender.awardedValue != null && ` · Awarded value: ${fmtZar(tender.awardedValue)}`}
         </div>
       )}
+
+      <ClientApprovalCard tenderId={tender.id} />
 
       <Section title="Tender Details">
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 16 }}>

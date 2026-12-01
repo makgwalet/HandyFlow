@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { quoteStatus, agreementStatus, invoiceStatus, passwordProblem, attention, nextBill } from "./csPortalRules"
+import { quoteStatus, agreementStatus, invoiceStatus, passwordProblem, attention, nextBill, rejectProblem, tenderApproval } from "./csPortalRules"
 import type { CsPortalAgreement, CsPortalInvoice, CsPortalQuote } from "../../api/csPortal.api"
 
 const quote = (o: Partial<CsPortalQuote> = {}) => ({ id: "q", quoteNumber: "CQ-1", status: "SENT", validUntil: "2027-03-20", ...o }) as CsPortalQuote
@@ -36,5 +36,19 @@ describe("csPortalRules", () => {
     const paused = agreement({ status: "SUSPENDED", nextBills: [{ date: "2027-03-11", amount: 5 }] })
     expect(nextBill([a, b, paused])).toEqual({ date: "2027-03-15", amount: 900 })
     expect(nextBill([])).toBeNull()
+  })
+})
+
+describe("tender approval wording", () => {
+  it("says each state in plain words and a tone", () => {
+    expect(tenderApproval("NONE")).toEqual(["Waiting for your approval", "info"])
+    expect(tenderApproval("APPROVED")[1]).toBe("success")
+    expect(tenderApproval("INVALIDATED")[0]).toContain("approve again")
+    expect(tenderApproval("SOMETHING_ELSE")[1]).toBe("neutral")
+  })
+  it("asks for a reason of at least ten characters to reject", () => {
+    expect(rejectProblem("no")).not.toBeNull()
+    expect(rejectProblem("   too short ")).not.toBeNull()
+    expect(rejectProblem("The price is too high")).toBeNull()
   })
 })

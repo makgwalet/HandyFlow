@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest"
 import { emailProblem, emailNote, ordered, statusLabel, dayOf, type Grant } from "./portalRules"
 
-const g = (over: Partial<Grant>): Grant => ({ id: "1", email: "a@x.co.za", status: "ACTIVE", emailSent: true, invitedAt: "2027-03-01T08:00:00Z", acceptedAt: null, revokedAt: null, inviteExpiresAt: null, ...over })
+const g = (over: Partial<Grant>): Grant => ({ id: "1", email: "a@x.co.za", status: "ACTIVE", emailSent: true, invitedAt: "2027-03-01T08:00:00Z", acceptedAt: null, revokedAt: null, inviteExpiresAt: null, authorisedRepresentative: false, ...over })
 
 describe("portalRules", () => {
   it("checks the email", () => {

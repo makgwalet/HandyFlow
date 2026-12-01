@@ -199,3 +199,24 @@ The practice side now has the same safeguards as the company side, where they ap
 **Not done**
 - Client submission approval by the client's authorised representative. It belongs to the client-tender flow in `complianceservices` (the bureau preparing for a client), not to a company bidding for itself. It follows once these rules are confirmed, and will reuse `TenderApprovalRules`.
 - Nothing was compiled or run (no Maven here). The rules were run in a scratch harness and the new frontend tests and lint pass.
+
+## Patch 0239: client approval before a client tender is submitted (decision 3), `complianceservices`
+
+**Built**
+- The client's authorised representative approves, in the client portal, what is about to be submitted on their behalf. The practice's own staff cannot give it.
+- Who counts as the authorised representative: a portal user with an active grant for that client whom an administrator (`COMPLIANCE_SERVICES_ADMIN`) has named. The flag is on the grant (`compliance_portal_grants.authorised_representative`), cannot be set on an invite that has not been accepted, is cleared when access is revoked, and each change is audited. Staff see it, and the toggle, on the client's Portal tab.
+- What the approval covers: a fingerprint of the tender's details, requirements and where each stands, key personnel, and the whole price schedule. It counts only while today's fingerprint equals it. It is checked whenever the approval is read, decided or checked at the gate; a changed tender ends it (INVALIDATED, with the reason, kept in the history) and the client is asked again. A rejection needs a reason of at least 10 characters.
+- The client can decide only once the practice has finished its review (INTERNAL_REVIEW or READY_TO_SUBMIT), so they are never asked to approve work that is still moving.
+- Submission gate: a missing, rejected or ended client approval blocks submission and cannot be overridden. A high readiness score plays no part. The submit audit entry records who at the client approved, when, and which version.
+- The decision row keeps the person's name and email as they were at the time, so the record reads the same if the portal account changes later.
+- `client_tenders.client_approval_required` (default true). Tenders that existed when V1027 ran are set to false so work in progress is not suddenly blocked. An administrator can switch it on; switching it off needs a reason, and both are audited.
+- Screens: a Tenders section in the client portal (approve or reject, with what the client is approving); a Client approval card on the practice's client tender page (status only); the authorised-representative control on the Portal tab.
+
+**Interpretations to confirm**
+1. "Authorised" is the practice naming one of the client's portal users. There is no check against a company resolution or a signed mandate; if you need one, the practice should keep it on file against the grant.
+2. More than one portal user can be named. Any of them can approve; the record shows which.
+3. The client's approval is separate from the practice's own internal approvals. The three company-side steps (pricing, technical review, final package) are not yet on the client-tender side. Client tenders have no built package, so the final package step needs a decision on what is being approved there.
+
+**Not done**
+- Nothing was compiled or run (no Maven here). The new frontend tests and lint pass.
+- The portal has no notification when a tender is ready for the client's approval; the representative sees it on opening the Tenders section.

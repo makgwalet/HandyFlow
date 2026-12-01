@@ -49,6 +49,7 @@ public class ClientTenderService {
     private final ClientTenderSnapshotService snapshotService;
     private final ClientComplianceRequirementRepository catalogueRepository;
     private final ClientTenderAuditLog audit;
+    private final ClientTenderApprovalService clientApprovals;
 
     @Transactional(readOnly = true)
     public Page<ClientTenderResponse> getTenders(TenantId tenantId, UUID clientId, String status, Pageable pageable) {
@@ -80,6 +81,12 @@ public class ClientTenderService {
         boolean submitting = "SUBMITTED".equals(req.newStatus());
         String override = null;
         if (submitting && "READY_TO_SUBMIT".equals(tender.getStatus())) {
+            // the client's own sign-off cannot be overridden: it is the control, and an override would defeat it
+            List<String> approvalBlockers = clientApprovals.blockers(tenantId, tender);
+            if (!approvalBlockers.isEmpty()) {
+                throw new HandyFlowException("This tender cannot be submitted: " + String.join(" ", approvalBlockers) + " This cannot be overridden.",
+                        HttpStatus.CONFLICT, "SUBMISSION_BLOCKED");
+            }
             // the server decides, not the screen: open requirements stop the submission unless the person says why they are going ahead. Checked only from
             // READY_TO_SUBMIT so an invalid jump still reports its own error.
             List<String> issues = ClientTenderGateRules.issues(requirementRepository.findByTender(tenantId, id).stream().map(ClientTenderRequirement::getStatus).toList());
@@ -96,7 +103,9 @@ public class ClientTenderService {
         String from = tender.getStatus();
         tender.transitionTo(req.newStatus(), updatedBy);
         tenderRepository.save(tender);
-        audit.record(tenantId, "CLIENT_TENDER_STATUS_CHANGED", id, AuditDetails.of("status", from), AuditDetails.of("status", req.newStatus(), "overrideReason", override));
+        java.util.Map<String, Object> after = new java.util.LinkedHashMap<>(AuditDetails.of("status", req.newStatus(), "overrideReason", override));
+        if (submitting) after.putAll(clientApprovals.submittedRecord(tenantId, id));     // who at the client approved, when, and which version
+        audit.record(tenantId, "CLIENT_TENDER_STATUS_CHANGED", id, AuditDetails.of("status", from), after);
         log.info("Client tender transitioned id={} newStatus={} tenant={}", id, req.newStatus(), tenantId);
 
         if (submitting) {

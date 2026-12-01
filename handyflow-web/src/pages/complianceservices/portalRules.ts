@@ -13,7 +13,7 @@ export function emailProblem(raw: string): string | null {
   return null
 }
 
-export interface Grant { id: string; email: string; status: string; emailSent: boolean; invitedAt: string; acceptedAt: string | null; revokedAt: string | null; inviteExpiresAt: string | null }
+export interface Grant { id: string; email: string; status: string; emailSent: boolean; invitedAt: string; acceptedAt: string | null; revokedAt: string | null; inviteExpiresAt: string | null; authorisedRepresentative: boolean }
 
 /** A line saying what to do about an invite whose email did not go out. The link is never shown to staff. */
 export function emailNote(g: Grant): string | null {

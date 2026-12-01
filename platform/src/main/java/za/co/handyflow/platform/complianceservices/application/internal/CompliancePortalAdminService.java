@@ -36,6 +36,7 @@ public class CompliancePortalAdminService {
     private final ComplianceClientRepository clients;
     private final CompliancePortalGrantRepository grants;
     private final EmailService emailService;
+    private final za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail;
 
     @Value("${app.frontend.url}")
     private String frontendUrl;
@@ -89,9 +90,28 @@ public class CompliancePortalAdminService {
         return view(g);
     }
 
+    /** Who may approve a client tender for the client is the practice's call, recorded with who made it. Needs the person to have accepted their invite. */
+    @Transactional
+    public GrantView setAuthorisedRepresentative(TenantId tenantId, UUID clientId, UUID grantId, boolean value, UUID by) {
+        requireClient(tenantId, clientId);
+        CompliancePortalGrant g = grants.findOne(tenantId, grantId).filter(x -> x.getClientId().equals(clientId))
+                .orElseThrow(() -> new ResourceNotFoundException("CompliancePortalGrant", grantId.toString()));
+        boolean was = g.isAuthorisedRepresentative();
+        try {
+            g.setAuthorisedRepresentative(value);
+        } catch (IllegalStateException e) {
+            throw new HandyFlowException(e.getMessage(), HttpStatus.CONFLICT, "PORTAL_STATE");
+        }
+        grants.save(g);
+        trail.record(tenantId, "CLIENT_AUTHORISED_REPRESENTATIVE_CHANGED", "COMPLIANCE_PORTAL_GRANT", g.getId(),
+                za.co.handyflow.platform.shared.AuditDetails.of("authorisedRepresentative", was),
+                za.co.handyflow.platform.shared.AuditDetails.of("authorisedRepresentative", value, "email", g.getInviteEmail(), "clientId", clientId, "changedBy", by));
+        return view(g);
+    }
+
     private static GrantView view(CompliancePortalGrant g) {
         return new GrantView(g.getId(), g.getClientId(), g.getInviteEmail(), g.getStatus(), g.isEmailSent(), g.getInvitedAt(), g.getAcceptedAt(), g.getRevokedAt(),
-                PortalRules.PENDING.equals(g.getStatus()) ? g.getInviteTokenExpiresAt() : null);
+                PortalRules.PENDING.equals(g.getStatus()) ? g.getInviteTokenExpiresAt() : null, g.isAuthorisedRepresentative());
     }
 
     private ComplianceClient requireClient(TenantId tenantId, UUID clientId) {

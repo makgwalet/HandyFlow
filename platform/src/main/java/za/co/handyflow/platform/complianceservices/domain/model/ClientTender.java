@@ -66,6 +66,10 @@ public class ClientTender {
 
     private String industry;
 
+    /** The client's authorised representative must approve before this tender can be submitted. */
+    @jakarta.persistence.Column(name = "client_approval_required", nullable = false)
+    private boolean clientApprovalRequired = true;
+
     @Column(name = "required_class_of_work")
     private String requiredClassOfWork;
 
@@ -147,6 +151,13 @@ public class ClientTender {
         transitionTo(outcome, updatedBy);
         this.outcomeReason = reason;
         this.awardedValue = awardedValue;
+    }
+
+    public void setClientApprovalRequired(boolean required, UUID updatedBy) {
+        if (isSubmitted() || !isPreparing()) throw new IllegalStateException("This tender can no longer be changed.");
+        this.clientApprovalRequired = required;
+        this.updatedAt = Instant.now();
+        this.updatedBy = updatedBy;
     }
 
     public boolean isSubmitted() { return submittedAt != null; }

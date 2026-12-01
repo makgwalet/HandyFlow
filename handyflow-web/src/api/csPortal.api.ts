@@ -21,6 +21,13 @@ export interface CsPortalMessage { fromClient: boolean; author: string; body: st
 export interface CsPortalQueryDetail { query: CsPortalQuery; messages: CsPortalMessage[] }
 export interface CsPortalRequest { id: string; title: string; description: string | null; documentType: string | null; dueDate: string | null; status: string; requestedAt: string; late: boolean }
 
+export interface CsPortalTender {
+  id: string; tenderNumber: string; name: string; tenderAuthority: string | null; closingDate: string | null; estimatedValue: number | null; status: string
+  priceInclVat: number | null; requirementsTotal: number; requirementsOpen: number; personnelCount: number
+  approvalState: 'NONE' | 'APPROVED' | 'REJECTED' | 'INVALIDATED'; canDecide: boolean; cannotDecideBecause: string | null
+  decidedByName: string | null; decidedAt: string | null; note: string | null
+}
+
 const A = '/api/v1/compliance-services/portal/auth'
 const M = '/api/v1/compliance-services/portal/me'
 const p = (clientId: string) => ({ params: { clientId } })
@@ -35,6 +42,8 @@ export const csPortalApi = {
   raise: (b: { clientId: string; subject: string; body: string }) => c.post<CsPortalQueryDetail>(`${M}/queries`, b).then(r => r.data),
   reply: (id: string, body: string) => c.post<CsPortalQueryDetail>(`${M}/queries/${id}/messages`, { body }).then(r => r.data),
   requests: (clientId: string) => c.get<CsPortalRequest[]>(`${M}/document-requests`, p(clientId)).then(r => r.data),
+  tenders: (clientId: string) => c.get<CsPortalTender[]>(`${M}/tenders`, p(clientId)).then(r => r.data),
+  decideTender: (id: string, action: 'approve' | 'reject', note: string) => c.post<CsPortalTender>(`${M}/tenders/${id}/${action}`, { note: note.trim() || null }).then(r => r.data),
   upload: (id: string, file: File) => {
     const form = new FormData()
     form.append('file', file)

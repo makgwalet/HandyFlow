@@ -58,6 +58,10 @@ public class CompliancePortalGrant {
     @Column(name = "accepted_at")
     private Instant acceptedAt;
 
+    /** The client's authorised representative may approve what is submitted on the client's behalf. Set by an administrator, never by the person. */
+    @Column(name = "authorised_representative", nullable = false)
+    private boolean authorisedRepresentative;
+
     @Column(name = "revoked_by")
     private UUID revokedBy;
 
@@ -84,6 +88,11 @@ public class CompliancePortalGrant {
         return PortalRules.PENDING.equals(status) && inviteToken != null && inviteTokenExpiresAt != null && inviteTokenExpiresAt.isAfter(now);
     }
 
+    public void setAuthorisedRepresentative(boolean value) {
+        if (value && !isActive()) throw new IllegalStateException("Only someone who has accepted their invite can be the authorised representative");
+        this.authorisedRepresentative = value;
+    }
+
     public boolean isActive() { return PortalRules.ACTIVE.equals(status); }
 
     public void emailWasSent(boolean sent) { this.emailSent = sent; }
@@ -102,6 +111,7 @@ public class CompliancePortalGrant {
     public void revoke(UUID by, Instant now) {
         if (PortalRules.REVOKED.equals(status)) throw new IllegalStateException("Access has already been revoked");
         this.status = PortalRules.REVOKED;
+        this.authorisedRepresentative = false;
         this.revokedBy = by;
         this.revokedAt = now;
         this.inviteToken = null;

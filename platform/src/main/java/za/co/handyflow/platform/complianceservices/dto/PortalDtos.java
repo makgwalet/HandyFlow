@@ -23,7 +23,9 @@ public final class PortalDtos {
     // ---- staff side: who has access to a client ----
     public record InviteRequest(@NotBlank @Size(max = 255) String email) {}
 
-    public record GrantView(UUID id, UUID clientId, String email, String status, boolean emailSent, Instant invitedAt, Instant acceptedAt, Instant revokedAt, Instant inviteExpiresAt) {}
+    public record GrantView(UUID id, UUID clientId, String email, String status, boolean emailSent, Instant invitedAt, Instant acceptedAt, Instant revokedAt, Instant inviteExpiresAt, boolean authorisedRepresentative) {}
+
+    public record SetAuthorisedRepresentativeRequest(@jakarta.validation.constraints.NotNull Boolean value) {}
 
     // ---- what a client sees. Nothing here carries approver, cost, margin, staff names or internal notes ----
     public record ClientRef(UUID id, String name) {}
@@ -46,4 +48,11 @@ public final class PortalDtos {
                           BigDecimal outstanding) {}
 
     public record Overview(ClientRef client, List<Quote> quotes, List<Agreement> agreements, List<Invoice> invoices, BigDecimal outstanding) {}
+
+    /** A tender the practice is preparing for the client, as the client sees it. No internal notes, costs or staff names. */
+    public record TenderView(UUID id, String tenderNumber, String name, String tenderAuthority, LocalDate closingDate, BigDecimal estimatedValue, String status,
+                             BigDecimal priceInclVat, int requirementsTotal, int requirementsOpen, int personnelCount, String approvalState,
+                             boolean canDecide, String cannotDecideBecause, String decidedByName, Instant decidedAt, String note) {}
+
+    public record DecideTenderRequest(@jakarta.validation.constraints.Size(max = 2000) String note) {}
 }

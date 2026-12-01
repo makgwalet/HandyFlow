@@ -48,4 +48,14 @@ public class CompliancePortalAdminController {
         return ResponseEntity.ok(ApiResponse.success("Access revoked",
                 service.revoke(TenantContext.getTenantIdAsObject(), clientId, grantId, TenantContext.getCurrentUserId())));
     }
+
+    /** Who may approve client tenders on the client's behalf. Administrators only; recorded in the audit trail. */
+    @PutMapping("/{grantId}/authorised-representative")
+    @PreAuthorize("hasAuthority('COMPLIANCE_SERVICES_ADMIN')")
+    public ResponseEntity<ApiResponse<GrantView>> setAuthorisedRepresentative(@PathVariable UUID clientId, @PathVariable UUID grantId,
+                                                                              @Valid @RequestBody SetAuthorisedRepresentativeRequest request) {
+        featureGuard.requireModule("complianceservices");
+        return ResponseEntity.ok(ApiResponse.success(service.setAuthorisedRepresentative(
+                TenantContext.getTenantIdAsObject(), clientId, grantId, request.value(), TenantContext.getCurrentUserId())));
+    }
 }
