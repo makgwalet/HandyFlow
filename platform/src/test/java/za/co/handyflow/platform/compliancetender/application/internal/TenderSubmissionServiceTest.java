@@ -118,7 +118,7 @@ class TenderSubmissionServiceTest {
         when(evidence.id()).thenReturn(evidenceId);
         when(submissionRepository.findByIdForTenant(TENANT, s.getId())).thenReturn(Optional.of(s));
         when(submissionRepository.save(any(TenderSubmission.class))).thenAnswer(inv -> inv.getArgument(0));
-        var file = new MockMultipartFile("file", "receipt.pdf", "application/pdf", new byte[]{1, 2, 3});
+        var file = new MockMultipartFile("file", "receipt.pdf", "application/pdf", "%PDF-1.7 receipt".getBytes());
         when(evidenceFacade.attach(TENANT, file, "Tender submission receipt", "compliancetender", "TenderSubmission", s.getId(), null, USER, "Sam")).thenReturn(evidence);
 
         var response = service().confirmReceipt(TENANT, s.getId(), file, " ACK-77 ", USER, "Sam");
@@ -140,6 +140,19 @@ class TenderSubmissionServiceTest {
         assertThatThrownBy(() -> service().confirmReceipt(TENANT, s.getId(), file, null, USER, "Sam")).isInstanceOf(HandyFlowException.class);
         verifyNoInteractions(evidenceFacade);
         assertThat(s.getStatus()).isEqualTo("SUBMITTED");
+    }
+
+    @Test
+    @DisplayName("a receipt named .pdf whose contents are something else is refused before anything is stored")
+    void confirmReceipt_renamedFile_refused() {
+        UUID tenderId = UUID.randomUUID();
+        TenderSubmission s = TenderSubmission.record(TENANT, tenderId, null, null, null, "PORTAL", "etenders.gov.za", Instant.now().minusSeconds(60), null, USER, "Sam");
+        when(submissionRepository.findByIdForTenant(TENANT, s.getId())).thenReturn(Optional.of(s));
+        var file = new MockMultipartFile("file", "receipt.pdf", "application/pdf", new byte[]{'M', 'Z', (byte) 0x90, 0x00, 0x03});
+
+        assertThatThrownBy(() -> service().confirmReceipt(TENANT, s.getId(), file, null, USER, "Sam"))
+                .isInstanceOf(HandyFlowException.class).hasMessageContaining("program");
+        verifyNoInteractions(evidenceFacade);
     }
 
     @Test

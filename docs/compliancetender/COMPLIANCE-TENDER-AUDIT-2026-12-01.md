@@ -123,3 +123,7 @@ Added `PreferencePointRules` (80/20 up to R50m, 90/10 above, none under R30 000;
 
 ### Patch 0231 note (tender date alerts)
 `TenderDateAlertScheduler` runs at 07:15 daily and sends one message per company to its admins: closing dates at 7, 3, 1 and 0 days (and once the day after a missed closing), briefings and site inspections at 3, 1 and 0 days, for tenders still being prepared. It keeps no state: it fires only on those exact days, so nothing is sent twice. Two new notification types, `TENDER_DATE_APPROACHING` and `TENDER_DATE_CRITICAL`. Alerts go to company admins only, not the tender's own team, and a changed date is picked up automatically. Same single-instance caveat as the expiry scheduler (use a JDBC job store if several instances run).
+
+
+### Patch 0232 note (file signature checks)
+`FileSignatureRules` reads the first 1 KB of an upload and refuses a file whose contents do not match its name (a program renamed .pdf, a PNG called .pdf), a program of any name, unrecognised content, and extensions outside pdf/png/jpg/jpeg/doc/docx/xls/xlsx. Applied to compliance document uploads and tender receipts (receipts: PDF, PNG, JPEG only). **Not** a virus scan: a well-formed file with hostile content still passes, so a scanner remains an open gap. Not yet applied to the client-side tender uploads in `complianceservices`, nor to files added to a tender package from other modules' evidence.
