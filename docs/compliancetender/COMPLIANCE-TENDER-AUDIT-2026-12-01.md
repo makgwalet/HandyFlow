@@ -220,3 +220,14 @@ The practice side now has the same safeguards as the company side, where they ap
 **Not done**
 - Nothing was compiled or run (no Maven here). The new frontend tests and lint pass.
 - The portal has no notification when a tender is ready for the client's approval; the representative sees it on opening the Tenders section.
+
+---
+
+## Patch 0240 — iText removed from the Compliance Tender module
+
+- `TextSectionRenderer` (cover letter, company profile and the other text sections) and `TenderPdfService` (the Tender Summary PDF) are now written as escaped HTML and printed with OpenHTMLtoPDF on PDFBox, the same route as the platform's shared `HtmlPdfDocumentRenderer`. No iText import remains anywhere under `compliancetender` (main or test). Together with patch 0237 this closes the AGPL exposure **for this module**.
+- `itext7-core` stays in `pom.xml`: about 24 main files in other modules still use it. Moving those is a separate job and is not part of this patch.
+- Behaviour kept: letterhead, teal rule, "Re:" line and closing date on the cover letter, "Label: value" facts table and "## " headings on the company profile, running company header from page 2, footer with company · tender · section and the page number, tender summary tables and the pricing block with its internal-use warning. A person's text is escaped, never changed. A bad or non-PNG/JPEG logo is dropped and the company name shown alone.
+- Changed on purpose: the tender summary footer now reads "Page N of M" and carries the tender number; the logo is accepted only as PNG or JPEG up to 2 MB and 16 million pixels.
+- **Not verified.** Nothing here was compiled or run (no Maven in the sandbox), and the pages have not been looked at. First `mvn test` on `TextSectionRendererTest` and `TenderPdfServiceTest` is the check, then open one cover letter, one company profile and one summary and compare them with an iText-era copy. Likeliest trouble spots: `@page` margin boxes (`@top-left` suppressed by `@page :first`), the shaded rows in the facts table, and long table cells splitting across pages.
+- Test change: `TenderPdfServiceTest.text()` reads with PDFBox's `PDFTextStripper` and collapses whitespace, so wrapped lines still match.

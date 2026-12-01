@@ -148,10 +148,8 @@ class TenderPdfServiceTest {
     }
 
     private static String text(byte[] pdf) throws Exception {
-        try (var doc = new com.itextpdf.kernel.pdf.PdfDocument(new com.itextpdf.kernel.pdf.PdfReader(new java.io.ByteArrayInputStream(pdf)))) {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 1; i <= doc.getNumberOfPages(); i++) sb.append(com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor.getTextFromPage(doc.getPage(i))).append('\n');
-            return sb.toString();
+        try (var doc = org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            return new org.apache.pdfbox.text.PDFTextStripper().getText(doc).replaceAll("\\s+", " ");
         }
     }
 
