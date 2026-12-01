@@ -27,6 +27,14 @@ public final class ContactNotices {
         return clean(clientName, 80) + " has uploaded a file for: " + clean(requestTitle, 120) + ". It has not been checked. Look at it, then close the request.";
     }
 
+    public static String tenderApprovalTitle() { return "A tender is waiting for your approval"; }
+
+    /** Names the tender, never its price or contents. The approval itself is given in the client portal. */
+    public static String tenderApprovalMessage(String tenderNumber, String tenderName) {
+        return "Tender " + clean(tenderNumber, 40) + (tenderName == null || tenderName.isBlank() ? "" : " (" + clean(tenderName, 120) + ")")
+                + " is ready for your approval before it is submitted. Sign in to the client portal to review it and approve or reject it.";
+    }
+
     public static String replyTitle() { return "Your practice has replied"; }
 
     public static String replyMessage(String subject) {

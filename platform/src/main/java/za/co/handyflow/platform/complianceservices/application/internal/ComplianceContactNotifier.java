@@ -31,6 +31,7 @@ public class ComplianceContactNotifier {
     private final ComplianceReminderRecipientRepository digestRecipients;
     private final CompliancePortalMessageRepository messages;
     private final PortalUserRepository portalUsers;
+    private final CompliancePortalGrantRepository portalGrants;
 
     public void clientWrote(TenantId tenantId, CompliancePortalQuery q, String clientName, boolean first) {
         later("client message", () -> {
@@ -62,6 +63,26 @@ public class ComplianceContactNotifier {
             notifications.send(NotificationRequest.builder().tenantId(tenantId).type(NotificationType.COMPLIANCESERVICES_PRACTICE_REPLY)
                     .title(ContactNotices.replyTitle()).message(ContactNotices.replyMessage(q.getSubject())).sourceModule("complianceservices").sourceEntityId(q.getId().toString())
                     .recipients(List.of(Recipient.external(person.get().getFullName(), person.get().getEmail(), null))).build());
+        });
+    }
+
+    /**
+     * Tells the client's authorised representatives, by email, that a tender is waiting for their approval. Never able to undo the change that triggered it:
+     * a failure is logged and nothing more. Nobody is told when no representative has been named (the tender page already says approval is outstanding).
+     */
+    public void tenderAwaitingApproval(TenantId tenantId, ClientTender tender) {
+        later("tender approval", () -> {
+            List<Recipient> to = new ArrayList<>();
+            Set<UUID> seen = new HashSet<>();
+            for (CompliancePortalGrant g : portalGrants.findForClient(tenantId, tender.getClientId())) {
+                if (!"ACTIVE".equals(g.getStatus()) || !g.isAuthorisedRepresentative() || g.getPortalUserId() == null || !seen.add(g.getPortalUserId())) continue;
+                portalUsers.findById(g.getPortalUserId()).filter(u -> u.getEmail() != null && !u.getEmail().isBlank())
+                        .ifPresent(u -> to.add(Recipient.external(u.getFullName(), u.getEmail(), null)));
+            }
+            if (to.isEmpty()) return;
+            notifications.send(NotificationRequest.builder().tenantId(tenantId).type(NotificationType.COMPLIANCESERVICES_TENDER_APPROVAL_DUE)
+                    .title(ContactNotices.tenderApprovalTitle()).message(ContactNotices.tenderApprovalMessage(tender.getTenderNumber(), tender.getName()))
+                    .sourceModule("complianceservices").sourceEntityId(tender.getId().toString()).recipients(to).build());
         });
     }
 

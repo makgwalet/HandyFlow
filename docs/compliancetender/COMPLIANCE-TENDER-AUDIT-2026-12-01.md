@@ -267,3 +267,12 @@ Mirrors patch 0236 on the practice side (`complianceservices`), so decision 2 no
 - `PUT /api/v1/compliance-services/tenders/requirements/{id}/flags` (COMPLIANCE_SERVICES_MANAGE / ADMIN). The requirement list shows Mandatory/Optional and a "Rules" editor.
 - **Behaviour change to confirm:** on the client side an open requirement used to be overridable with a written reason. Existing lines are now mandatory, so an open one blocks submission outright, as it does on the company side. Practices that relied on the override must mark the line optional (with a reason) first. The "Submit anyway" box on the client tender page is removed because nothing on that side can be overridden any more.
 - Not verified: no Maven run; the pure gate rules were scratch-run. Frontend lint shows only the 6 `any` errors that were already there; tsc shows only the 2 known `TanksTab.tsx` errors.
+
+---
+
+## Patch 0243 — the client is told when a tender waits for their approval
+
+- When a client tender moves to **Internal review** or **Ready to submit** and the client's approval is still owed, `ComplianceContactNotifier.tenderAwaitingApproval` sends one email to each active, authorised-representative portal user for that client. It names the tender number and name only, never the price or contents, and points to the client portal. New type `COMPLIANCESERVICES_TENDER_APPROVAL_DUE` (email only).
+- Sent after the save commits and never able to undo it; a failure is logged. Nobody is emailed when no representative has been named, when the tender is already approved, or when approval is switched off for it.
+- Not built: a reminder if nothing happens, or a notice to the practice when the client decides. Say if wanted.
+- Not verified: no Maven run, no real email sent. Check one end to end on a test tenant.

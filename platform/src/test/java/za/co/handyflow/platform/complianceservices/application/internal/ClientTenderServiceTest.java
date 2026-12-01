@@ -49,10 +49,11 @@ class ClientTenderServiceTest {
     @Mock private TenantNumberingFacade numberingFacade;
     @Mock private ClientTenderSnapshotService snapshotService;
     @Mock private ClientComplianceRequirementRepository catalogueRepository;
+    @Mock private ComplianceContactNotifier notifier;
     @Mock private ClientTenderApprovalService clientApprovals;
 
     private ClientTenderService service() {
-        return new ClientTenderService(tenderRepository, requirementRepository, clientRepository, numberingFacade, snapshotService, catalogueRepository, new ClientTenderAuditLog(trail), clientApprovals);
+        return new ClientTenderService(tenderRepository, requirementRepository, clientRepository, numberingFacade, snapshotService, catalogueRepository, new ClientTenderAuditLog(trail), clientApprovals, notifier);
     }
 
     private static final TenantId TENANT = TenantId.generate();
@@ -213,6 +214,37 @@ class ClientTenderServiceTest {
         assertThat(response.mandatory()).isFalse();
         verify(trail).record(org.mockito.ArgumentMatchers.eq(TENANT), org.mockito.ArgumentMatchers.eq("CLIENT_TENDER_REQUIREMENT_FLAGS_CHANGED"), org.mockito.ArgumentMatchers.eq("CLIENT_TENDER"),
                 org.mockito.ArgumentMatchers.eq(tenderId), org.mockito.ArgumentMatchers.anyMap(), org.mockito.ArgumentMatchers.argThat(m -> "The client confirmed it is not required".equals(m.get("reason"))));
+    }
+
+    private ClientTender preparingTender(UUID tenderId) {
+        ClientTender tender = ClientTender.create(TENANT, UUID.randomUUID(), "CTND-00001", "Test Tender", null, null, null, null, null, null, null, null, USER);
+        tender.transitionTo("IN_PREPARATION", USER);
+        when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(tender));
+        return tender;
+    }
+
+    @Test
+    @DisplayName("moving to internal review tells the client's authorised representative when approval is still owed")
+    void transition_toInternalReview_notifiesWhenApprovalOwed() {
+        UUID tenderId = UUID.randomUUID();
+        ClientTender tender = preparingTender(tenderId);
+        when(clientApprovals.blockers(TENANT, tender)).thenReturn(List.of("The client's authorised representative has not approved this tender yet."));
+
+        service().transition(TENANT, tenderId, new TransitionClientTenderRequest("INTERNAL_REVIEW"), USER);
+
+        verify(notifier).tenderAwaitingApproval(TENANT, tender);
+    }
+
+    @Test
+    @DisplayName("nobody is told when the tender is already approved, or when it moves anywhere else")
+    void transition_noNoticeWhenApprovedOrOtherStatus() {
+        UUID tenderId = UUID.randomUUID();
+        ClientTender tender = preparingTender(tenderId);
+
+        service().transition(TENANT, tenderId, new TransitionClientTenderRequest("INTERNAL_REVIEW"), USER);      // blockers empty: already approved or not required
+        service().transition(TENANT, tenderId, new TransitionClientTenderRequest("WITHDRAWN"), USER);
+
+        org.mockito.Mockito.verifyNoInteractions(notifier);
     }
 
     // ---- the requirement reference must be one of THIS client's own tracked requirements -------------------------------------

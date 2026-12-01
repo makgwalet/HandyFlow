@@ -50,6 +50,7 @@ public class ClientTenderService {
     private final ClientComplianceRequirementRepository catalogueRepository;
     private final ClientTenderAuditLog audit;
     private final ClientTenderApprovalService clientApprovals;
+    private final ComplianceContactNotifier notifier;
 
     @Transactional(readOnly = true)
     public Page<ClientTenderResponse> getTenders(TenantId tenantId, UUID clientId, String status, Pageable pageable) {
@@ -100,6 +101,10 @@ public class ClientTenderService {
 
         if (submitting) {
             snapshotService.captureSnapshot(tenantId, id, updatedBy);
+        }
+        // the client's approval is the next step once the tender reaches review: tell their authorised representative, unless it is already approved
+        if (("INTERNAL_REVIEW".equals(req.newStatus()) || "READY_TO_SUBMIT".equals(req.newStatus())) && !clientApprovals.blockers(tenantId, tender).isEmpty()) {
+            notifier.tenderAwaitingApproval(tenantId, tender);
         }
 
         return toResponse(tender);
