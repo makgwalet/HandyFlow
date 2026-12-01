@@ -1,0 +1,113 @@
+# Compliance Tender: Phase 0 repository audit (2026-12-01)
+
+Branch audited: `feat/theme-token-phase0` at `85a9b022`. Method: read the code, migrations, permissions and tests. **Nothing was compiled or run**; every status below is from reading. Statuses: EXISTS / PARTIAL / MISSING / DEFECTIVE / NEEDS VERIFICATION.
+
+Source plan: the "Compliance Tender deep-dive" supplied 2026-12-01 (24 engines, 6 phases). Earlier decisions: `TENDER-MODULES-BACKLOG` (7 Oct 2026) and the first-slice decisions quoted in the plan.
+
+## 1. What exists
+
+Backend `compliancetender` is about 8 000 lines: 8 controllers, 16 entities, 16 repositories, migrations V288 to V323, about 30 test classes. Frontend `pages/compliancetender` is about 4 200 lines (dashboard, tenders, tender detail, package page, pricing page, rates, registrations, documents, deadlines). Shared pure modules: `businessreadiness` (requirement evaluator) and `tenderpricing` (price build-up). Client-side twin in `complianceservices` (six `ClientTender*` entities and matching services).
+
+Since the previous audit only five compliancetender frontend files changed (tabs and detail page, theme work). The backend is unchanged.
+
+## 2. The 24-engine matrix
+
+| # | Engine | Status | Evidence in code | Gap against the plan |
+|---|---|---|---|---|
+| 1 | Supplier business profile | PARTIAL | `TenantDetailsCompanyProfileProvider` (the agreed temporary tenant-level source); `ComplianceRegistration` for CIPC, SARS/TCS, UIF, PSIRA, CSD, cidb, NHBRC | No directors/ownership, B-BBEE fields, versions, approval of sensitive edits, per-tender overrides |
+| 2 | Supplier readiness | PARTIAL | `TenderReadinessService` + shared `RequirementReadinessEvaluator`; judged on closing date; document must match type, be verified and unexpired | Per tender only; no tenant-wide readiness by dimension; the eight-state taxonomy not checked |
+| 3 | Opportunity discovery | MISSING | none | Sources, adapters, matching |
+| 4 | Document intelligence | MISSING | none | Extraction, classification |
+| 5 | Requirement engine | PARTIAL | `TenderRequirement` (description, source, status) optionally linked to a versioned catalogue entry | No category, mandatory vs scored, owner, due date, page/clause, per-tender version; statuses differ from the planned lifecycle |
+| 6 | Bid/no-bid | MISSING | none | |
+| 7 | Submission builder | PARTIAL | Package page, six section types, reusable submission profiles (V315), saved drafts (V320), suggested documents | No per-section owner, status, review or approval; sections are cover letter, company profile, compliance response, key personnel, pricing, supporting documents |
+| 8 | Technical proposal builder | MISSING | cover letter and company profile are free text only | |
+| 9 | Experience and references | MISSING | none | The October audit found `projects` and `fleet` had no public facade; re-check |
+| 10 | Personnel and resources | PARTIAL | `TenderPersonnel` (employee via `HrFacade`, consultant, subcontractor, outside HR) | No CV, qualification, registration or availability checks; no double-booking check |
+| 11 | Equipment | MISSING | none | |
+| 12 | Pricing | PARTIAL | `TenderPricing` + lines, markups, VAT, CSV export; rates library with supplier CSV import (dry run, price-change log); shared calculator, margin stated as profit/price | No supplier quote comparison, pricing approval, below-cost exception, escalation, preference points (80/20, 90/10) |
+| 13 | Evaluation | MISSING | none | |
+| 14 | Collaboration | MISSING | none | No assignments, comments, escalation |
+| 15 | Approval and governance | MISSING | none; the shared `approvals` module is not a dependency | No maker-checker anywhere |
+| 16 | Package and document generation | PARTIAL, strongest area | `TenderPackageService`: immutable versions (unique `(tender_id, version_no)`), manifest, SHA-256 per file and package hash, input fingerprint that flags changes after a build, hash re-check on download, `TenderPackageStorage` abstraction, numbered ZIP, originals kept (no Office-to-PDF) | Not tied to any approval; no file-signature check, no malware scan, no idempotency key |
+| 17 | Submission and receipt | MISSING | submit is a status change only | No method, destination, confirmation number, receipt, failure states |
+| 18 | Addenda and clarifications | MISSING | `CLARIFICATION` exists only as a tender status | |
+| 19 | JV and consortium | MISSING | | |
+| 20 | Award and handover | PARTIAL | `recordOutcome` (AWARDED, UNSUCCESSFUL, reason, awarded value) | No handover to Contracting or Projects |
+| 21 | Pipeline analytics | PARTIAL | `ComplianceDashboard` | No win/loss, cost or margin analytics |
+| 22 | Notifications and deadlines | PARTIAL | `ComplianceExpiryScheduler` for registrations, documents, deadlines | No alert on tender closing or briefing dates found |
+| 23 | Knowledge and templates | MISSING | profiles and saved drafts only | |
+| 24 | Risk, integrity, audit | MISSING | `created_by/updated_by`, `@Version` on `Tender`, submission snapshots | No audit events; module does not use `audittrail` |
+
+Count: 0 fully complete, 10 PARTIAL, 14 MISSING.
+
+## 3. Defect register
+
+Priority follows the plan (P0 integrity first).
+
+| ID | Pri | Finding | Evidence | Verdict |
+|---|---|---|---|---|
+| D1 | P0 | **No server-side gate on submission.** `TenderService.transition` moves READY_TO_SUBMIT and SUBMITTED without checking mandatory requirements, readiness or that a ready package exists. The only check is a client-side "Before you submit" dialog. | `TenderService.transition`, `Tender.transitionTo`, `TenderDetailPage.tsx` (`confirmSubmit`) | DEFECTIVE vs plan §Engine 5 |
+| D2 | P0 | **Read-only users can build packages and change drafts.** Build, draft save and draft delete are guarded by `COMPLIANCE_READ`. | `TenderPackageController` lines for `POST /tenders/{id}/packages`, `PUT/DELETE /package-draft` | DEFECTIVE. Fixed in the patch that follows this audit |
+| D3 | P0 | **Snapshot numbering still `count()+1`.** The unique index `(tender_id, snapshot_number)` turns a race into a 409 and rolls back the submission, so there is no corruption, but the second submitter loses the whole transition. Package versions use `MAX+1` with the same backstop. | `TenderSnapshotService.captureSnapshot`, `TenderPackageRepository.maxVersion`, V291, V314 | PARTIAL. Safe, not graceful |
+| D4 | P0 | **Details and personnel stay editable after SUBMITTED.** Tender details are locked only at AWARDED, UNSUCCESSFUL or WITHDRAWN; personnel add/remove has no status check. Requirements, pricing and packages are correctly locked. The live record then differs from the snapshot. | `Tender.updateDetails`, `TenderPersonnelService` | DEFECTIVE |
+| D5 | P0 | **Snapshot is incomplete.** It freezes tender fields, requirement text and status, personnel, price schedule, readiness and the newest package reference. It does not freeze the company profile or letterhead, the evidence documents chosen (ids, hashes, expiry), the catalogue requirement version, or any rule version. | `TenderSnapshotData` | PARTIAL |
+| D6 | P0 | **No maker-checker.** Any user with `COMPLIANCE_MANAGE` can create, price, package and submit alone. | `TenderController` authorities | MISSING |
+| D7 | P1 | **No audit trail.** No use of `audittrail`; pricing changes, requirement edits, evidence changes, package builds and submissions leave only log lines and `updated_by`. | grep of module | MISSING |
+| D8 | P1 | **Submission is not evidence-based.** Status flips to SUBMITTED with no method, receipt or package-hash link. Package "changed since build" is recorded but does not block. | `TenderService.transition`, `PackageReference` in the snapshot | DEFECTIVE vs plan §Engine 17 |
+| D9 | P1 | **AGPL PDF library still in use.** `itext7-core` 7.2.5 is used by `TenderPdfService`, `PdfPackageMerger` and `TextSectionRenderer`. `pom.xml` says it is being replaced by OpenHTMLtoPDF module by module. `openpdf` is also present. | `pom.xml`, imports | Licence review OPEN. Merge needs a PDF-merge replacement (PDFBox, already pulled in by OpenHTMLtoPDF) |
+| D10 | P1 | **Package code never compiled or run when written.** The service Javadoc and the backlog say the package builder, PDF tests and migrations V314 to V323 were authored without Spring, iText or a database. | `TenderPackageService` Javadoc; `TENDER-MODULES-BACKLOG` §2 | NEEDS VERIFICATION: run Maven and `HandyFlowApplicationTests` |
+| D11 | P1 | **Coarse permissions.** One family, `COMPLIANCE_READ/MANAGE/ADMIN`, for registrations, documents, tenders, pricing and packages. No data scope; no external-consultant limit. | V590, controllers | PARTIAL |
+| D12 | P2 | **Logo SSRF.** Closed in this module: only `data:` URIs are decoded, an http(s) URL is never fetched. The backlog lists 8 other PDF services that still have a URL fallback. | `TenantLetterheadProvider.logoBytes`, `TenderPdfService.decodeLogoBytes` | FIXED here; other modules open |
+| D13 | P2 | **File checks.** Package validation covers size, name and PDF health. No file-signature (magic byte) check against the declared type; no malware scan. | `PackageValidator` | PARTIAL |
+| D14 | P2 | **Tender deadlines not scheduled.** The expiry scheduler covers registrations, documents and deadline rows; no alert for closing, briefing or site-inspection dates was found. | `ComplianceExpiryScheduler` | NEEDS VERIFICATION |
+| D15 | P2 | **Duplicate tender logic.** `complianceservices` carries six `ClientTender*` entities that mirror tender, requirement, personnel, pricing and snapshot. Shared pure modules limit the drift (readiness, pricing). The snapshot race (D3) exists on both sides. | `complianceservices/domain/model` | By design (Part 8) but conflicts with the new plan's "one shared BusinessSubject". Needs a decision |
+| D16 | P2 | **No preference-point calculator.** `TenderPriceCalculator` builds a price (cost, markup, VAT). It has no 80/20 or 90/10 points and no effective-dated rules. | `TenderPriceCalculator` | MISSING |
+
+Plan items checked and found already fine: tenant scoping on repositories (`findByIdForTenant`), catalogue ownership check when attaching a requirement, document ownership check when choosing package documents, `@Version` on `Tender`, unique tender number per tenant, hash re-check on download, pricing hidden from snapshots for users who cannot manage tenders.
+
+## 4. First-slice decisions (October 2026) against the code
+
+| Decision | Code | Verdict |
+|---|---|---|
+| Tenant's own tenders first | `compliancetender` is the tenant side; client side is separate | Matches |
+| Sections 1, 2, 4, 6, 7 approved for the first package slice | Catalogue has six section types with different names (see §2, row 7) | NEEDS CONFIRMATION: the numbering comes from a document not in the repo; mapping to the six types is unconfirmed |
+| Temporary tenant-level `CompanyProfileSource` | `CompanyProfileProvider` / `TenantDetailsCompanyProfileProvider` | Matches |
+| Reusable named profiles with per-tender overrides | Profiles exist (V315); per-request overrides in `BuildTenderPackageRequest` | Matches; overrides are per build, not stored on the tender |
+| 25 MB / 15 file cap withdrawn | Limits come from the profile and `systemMaxFileBytes` | NEEDS VERIFICATION of defaults |
+| No Office-to-PDF in V1, originals kept | Originals are kept and listed in the ZIP | Matches |
+| `TenderPackageStorage`, profiles, validation, manifest, SHA-256, real-PDF merge | All present | Matches (unrun, see D10) |
+| No first-slice `BusinessSubject` migration | None added | Matches |
+
+## 5. Proposed implementation order
+
+Nothing below is built yet unless stated.
+
+**Slice A, integrity fixes (no new decisions needed)**
+1. D2 permission fix (done in the next patch).
+2. D1 server-side gate: refuse READY_TO_SUBMIT and SUBMITTED while any requirement is not satisfied or not applicable, while no ready package exists, or while the newest package is out of date.
+3. D4 lock details and personnel once SUBMITTED.
+4. D3 graceful numbering: lock the tender row, then allocate the snapshot number and package version.
+5. D5 extend the snapshot (company profile, evidence ids and hashes, requirement version).
+
+**Slice B, evidence of submission (small migration)**
+6. A `TenderSubmission` record (method, destination, time, person, package id and hash, confirmation, receipt evidence) and statuses READY, AUTHORISED, SUBMITTED, RECEIPT_CONFIRMED, FAILED. SUBMITTED on the tender follows it.
+7. D7 audit events through `audittrail`.
+
+**Slice C, governance (needs decisions below)**
+8. Approvals through the shared `approvals` module: pricing and final package, approval tied to the package hash, invalidated by a new package.
+9. Granular permissions.
+
+**Later phases** follow the plan: requirement model upgrade, opportunities and bid/no-bid, builder sections, pricing depth, addenda, JV, analytics.
+
+## 6. Decisions needed from you
+
+1. **BusinessSubject.** The plan wants one shared subject model for tenant and client; the 7 Oct decision kept parallel `ClientXxx` entities. Keep parallel (cheaper, already built) or unify (large refactor)? Recommendation: keep parallel; share pure rules; apply every fix in Slice A to both sides.
+2. **Mandatory requirements.** To block submission we need a "mandatory" flag on a requirement. Proposal: add it with default true.
+3. **Who may approve.** Which existing role approves pricing and the final package: Tender Manager and a director, with the preparer excluded?
+4. **PDF library.** Move package merging off iText to PDFBox (licence), yes or no, and when?
+5. **Section numbering.** Confirm how the approved sections 1, 2, 4, 6, 7 map to the six section types.
+
+## 7. Not verified
+
+No compile, no tests, no database, no browser. Statuses are from reading code. Run `mvn test` on `compliancetender`, `tenderpricing`, `businessreadiness` and `HandyFlowApplicationTests` (migrations V288 to V323) before relying on any PARTIAL above.
