@@ -78,6 +78,10 @@ public class Tender {
     @Column(name = "requires_pricing", nullable = false)
     private boolean requiresPricing;
 
+    /** Pricing approval, technical review and final package approval must all be current before this tender can be submitted. */
+    @Column(name = "approvals_required", nullable = false)
+    private boolean approvalsRequired = true;
+
     @Column(name = "required_class_of_work")
     private String requiredClassOfWork; // free text for Phase 2 — e.g. "cidb Grade 6GB"
 
@@ -194,6 +198,13 @@ public class Tender {
     public void setRequiresPricing(boolean requiresPricing, UUID updatedBy) {
         if (CLOSED.contains(status)) throw new IllegalStateException("A " + status.toLowerCase() + " tender can no longer be edited.");
         this.requiresPricing = requiresPricing;
+        this.updatedAt = Instant.now();
+        this.updatedBy = updatedBy;
+    }
+
+    public void setApprovalsRequired(boolean approvalsRequired, UUID updatedBy) {
+        if (CLOSED.contains(status) || isSubmitted()) throw new IllegalStateException("This tender can no longer be changed.");
+        this.approvalsRequired = approvalsRequired;
         this.updatedAt = Instant.now();
         this.updatedBy = updatedBy;
     }

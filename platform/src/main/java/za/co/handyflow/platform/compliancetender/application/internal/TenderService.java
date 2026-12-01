@@ -101,9 +101,12 @@ public class TenderService {
             }
         }
         String from = tender.getStatus();
+        java.util.Map<String, Object> approved = submitting ? submissionGate.approvedRecord(tenantId, tender) : java.util.Map.of();
         tender.transitionTo(req.newStatus(), updatedBy);
         tenderRepository.save(tender);
-        audit.tender(tenantId, "TENDER_STATUS_CHANGED", id, TenderAuditLog.details("status", from), TenderAuditLog.details("status", req.newStatus(), "overrideReason", override));
+        java.util.Map<String, Object> after = new java.util.LinkedHashMap<>(TenderAuditLog.details("status", req.newStatus(), "overrideReason", override));
+        if (approved != null) after.putAll(approved);     // the approved package, its SHA-256 and the approvals it rests on, kept with the submission
+        audit.tender(tenantId, "TENDER_STATUS_CHANGED", id, TenderAuditLog.details("status", from), after);
         log.info("Tender transitioned id={} newStatus={} tenant={}", id, req.newStatus(), tenantId);
 
         // A snapshot is captured automatically, not left as a separate step a

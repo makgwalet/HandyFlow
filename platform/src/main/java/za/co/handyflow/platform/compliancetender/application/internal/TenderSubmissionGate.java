@@ -24,6 +24,7 @@ public class TenderSubmissionGate {
     private final TenderRequirementRepository requirementRepository;
     private final TenderPackageRepository packageRepository;
     private final PackageInputsProvider packageInputs;
+    private final TenderApprovalService approvals;
 
     /** What stands in the way of submitting this tender, split into what cannot be overridden, what can, and what is only worth knowing. */
     @Transactional(readOnly = true)
@@ -31,7 +32,18 @@ public class TenderSubmissionGate {
         List<RequirementFacts> requirements = requirementRepository.findByTender(tenantId, tender.getId()).stream()
                 .map(r -> new RequirementFacts(r.getDescription(), r.getStatus(), r.isMandatory(), r.isDisqualifying())).toList();
         PackageFacts latest = packageRepository.findByTender(tenantId, tender.getId()).stream().findFirst().map(pkg -> toFacts(tenantId, tender, pkg)).orElse(null);
-        return SubmissionGateRules.assess(requirements, latest);
+        Assessment base = SubmissionGateRules.assess(requirements, latest);
+        List<String> approvalBlockers = approvals.blockers(tenantId, tender);
+        if (approvalBlockers.isEmpty()) return base;
+        List<String> blockers = new java.util.ArrayList<>(base.blockers());
+        blockers.addAll(approvalBlockers);
+        return new Assessment(blockers, base.overridable(), base.notes());
+    }
+
+    /** The approved package and its approvals, for the audit entry written when the tender is submitted. */
+    @Transactional(readOnly = true)
+    public java.util.Map<String, Object> approvedRecord(TenantId tenantId, Tender tender) {
+        return approvals.submittedRecord(tenantId, tender.getId());
     }
 
     private PackageFacts toFacts(TenantId tenantId, Tender tender, TenderPackage pkg) {

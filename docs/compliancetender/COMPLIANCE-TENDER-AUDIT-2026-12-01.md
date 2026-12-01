@@ -177,3 +177,25 @@ The practice side now has the same safeguards as the company side, where they ap
 - `TextSectionRenderer` (draws text sections as designed pages) still uses iText layout. PDFBox has no layout engine, so moving it means rendering HTML with openhtmltopdf, which is already a dependency. That is a separate change and visual output needs a look. Until then the compliance tender module still has iText in the build; the AGPL concern is not closed for it. `TenderPdfService` is the same.
 - Nothing was compiled or run. Maven Central was unreachable here, so the code follows the PDFBox 3.0 API from its documentation. The first Maven run is the check; expect small API fixes.
 - Dependency tree and licence check must be run on your machine: `mvn dependency:tree -Dincludes=org.apache.pdfbox,com.itextpdf` and confirm pdfbox, fontbox and xmpbox resolve to one 3.x version. If openhtmltopdf brings a different 3.x, change `pdfbox.version` to match.
+
+## Patch 0238: approvals (decision 3), company side
+
+**Built**
+- Three approval steps on a tender, each with its own permission: pricing approval (`COMPLIANCE_PRICING_APPROVE`, Commercial Manager), technical response review (`COMPLIANCE_TECHNICAL_REVIEW`, Independent Reviewer) and final package approval (`COMPLIANCE_PACKAGE_APPROVE`, Authorised Final Approver). Migration V1026 adds the permissions with metadata (second person required) and grants them to ADMIN.
+- Every decision is a row in `tender_approvals` with a fingerprint of exactly what was approved. Rows are never edited except to mark them INVALIDATED or SUPERSEDED, so the table is the history. Each decision is also written to the audit trail.
+- What each approval covers: pricing is the price schedule. Technical review covers the tender details, the requirement responses and the key personnel. The final approval covers the built package (its id and SHA-256), everything it was built from, and the pricing and technical approvals it rests on.
+- An approval counts only while its fingerprint still equals today's. It is checked whenever approvals are read, given, or checked at the submission gate, and an ended approval is recorded as INVALIDATED with the reason. Ending a pricing or technical approval ends the final approval too. This does not depend on each edit remembering to say so; the trade-off is that the INVALIDATED row is written the next time approvals are looked at, not at the instant of the edit.
+- Preparer cannot approve: pricing, whoever created or last changed the price schedule or any line; technical review, whoever created or last changed the tender record or built the package; final, whoever built the package. The role is also required, and `COMPLIANCE_ADMIN` or `COMPLIANCE_MANAGE` alone does not give it.
+- Final approval needs a package that is ready and current, plus current pricing (when the tender needs a price) and technical approvals.
+- Submission gate: a missing, rejected or ended approval is a blocker that cannot be overridden, like the mandatory-requirement blockers. A high readiness score plays no part. When the tender is submitted, the audit entry carries the approved package id, its SHA-256 and the approvals it rests on.
+- `tenders.approvals_required` (default true). Tenders that existed when V1026 ran are set to false so work in progress is not suddenly blocked; an administrator can switch it on, and switching it off needs a reason. Both are audited.
+- Screen: an Approvals card on the tender page with Approve and Reject (reject needs a reason).
+
+**Interpretations to confirm**
+1. "Prepared by the assigned Pricing Officer" is taken as whoever created or last changed the pricing. There is no separate "assigned Pricing Officer" field; if you want one, it is a small addition.
+2. "Independent Reviewer" independence is judged against the tender record and package authors only. Edits to individual requirements and personnel rows are not tracked per person, so a reviewer who edited only those can still review.
+3. A small firm with one director may not be able to staff all three roles. The separation rule is strict by design; the switch above is the escape hatch, with a reason on the audit trail.
+
+**Not done**
+- Client submission approval by the client's authorised representative. It belongs to the client-tender flow in `complianceservices` (the bureau preparing for a client), not to a company bidding for itself. It follows once these rules are confirmed, and will reuse `TenderApprovalRules`.
+- Nothing was compiled or run (no Maven here). The rules were run in a scratch harness and the new frontend tests and lint pass.

@@ -19,6 +19,7 @@ import TenderPricingCard from "./TenderPricingCard"
 import TenderPackageCard from "./TenderPackageCard"
 import TenderSubmissionCard from "./TenderSubmissionCard"
 import PreferencePointsCard from "./PreferencePointsCard"
+import ApprovalsCard from "./ApprovalsCard"
 import EmployeePicker, { type EmployeeOption } from "../training/EmployeePicker"
 import {
   ArrowLeft, Briefcase, Download, Plus, Trash2, X, AlertCircle,
@@ -368,6 +369,7 @@ export default function TenderDetailPage() {
       <TenderPricingCard tenderId={tender.id} />
       <PreferencePointsCard estimatedValue={tender.estimatedValue} />
       <TenderPackageCard tenderId={tender.id} />
+      <ApprovalsCard tenderId={tender.id} preparing={!tender.submittedAt && !["AWARDED", "UNSUCCESSFUL", "WITHDRAWN"].includes(tender.status)} />
       {tender.submittedAt && <TenderSubmissionCard tenderId={tender.id} />}
 
       <Section title="Requirement Matrix" icon={<ClipboardCheck size={15} style={{ color: 'var(--hf-sky-text-strong)' }} />}>
