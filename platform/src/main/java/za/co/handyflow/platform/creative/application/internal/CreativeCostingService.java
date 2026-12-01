@@ -30,6 +30,7 @@ public class CreativeCostingService {
     private final CreJobCostRepository costRepo;
     private final CreTaskRepository taskRepo;
     private final CreJobRepository jobRepo;
+    private final CreScopeChangeRepository scopeRepo;
     private final AuditTrailFacade auditTrail;
 
     @Transactional(readOnly = true)
@@ -118,7 +119,9 @@ public class CreativeCostingService {
         List<CreJobCost> costs = costRepo.findByJobIdOrderByCostDateDescCreatedAtDesc(job.getId());
         BigDecimal estimated = taskRepo.findByJobIdOrderBySortOrderAscCreatedAtAsc(job.getId()).stream()
                 .map(CreTask::getEstimatedHours).filter(h -> h != null).reduce(BigDecimal.ZERO, BigDecimal::add);
-        var s = CreCostingRules.summarise(job.getQuotedAmount(), job.getBudget(), estimated,
+        BigDecimal approvedScope = scopeRepo.findByJobIdOrderByCreatedAtDesc(job.getId()).stream()
+                .filter(c -> "APPROVED".equals(c.getStatus())).map(c -> c.getExtraAmount()).reduce(BigDecimal.ZERO, BigDecimal::add);
+        var s = CreCostingRules.summarise(CreScopeRules.revenue(job.getQuotedAmount(), approvedScope), job.getBudget(), estimated,
                 time.stream().map(t -> new CreCostingRules.Entry(t.getHours(), t.getHourlyRate())).toList(),
                 costs.stream().map(CreJobCost::getAmount).toList());
         var summary = new CostingResponse.Summary(s.revenue(), s.budget(), s.loggedHours(), s.estimatedHours(), s.unratedHours(), s.timeCost(), s.otherCost(),
@@ -126,7 +129,7 @@ public class CreativeCostingService {
         var timeViews = time.stream().map(t -> new CostingResponse.TimeView(t.getId(), t.getTaskId(), t.getUserId(), t.getWorkDate(), t.getHours(), t.getHourlyRate(),
                 t.getHourlyRate() == null ? null : t.getHours().multiply(t.getHourlyRate()).setScale(2, RoundingMode.HALF_UP), t.getDescription(), t.getCreatedAt())).toList();
         var costViews = costs.stream().map(c -> new CostingResponse.CostView(c.getId(), c.getDescription(), c.getSupplier(), c.getAmount(), c.getCostDate(), c.getCreatedAt())).toList();
-        return new CostingResponse(job.getDefaultHourlyRate(), CreCostingRules.costingOpen(job.getStatus()), summary, timeViews, costViews);
+        return new CostingResponse(job.getDefaultHourlyRate(), CreCostingRules.costingOpen(job.getStatus()), approvedScope, summary, timeViews, costViews);
     }
 
     private CreJob findJob(TenantId tenantId, UUID jobId) {

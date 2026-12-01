@@ -10,6 +10,7 @@ import java.util.UUID;
 public record CostingResponse(
         BigDecimal defaultHourlyRate,
         boolean editable,
+        BigDecimal approvedScopeAmount,
         Summary summary,
         List<TimeView> time,
         List<CostView> costs

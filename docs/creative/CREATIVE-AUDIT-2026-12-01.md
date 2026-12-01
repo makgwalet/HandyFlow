@@ -212,3 +212,13 @@ Limits: the assignee's user id is not checked against the company's users (the s
 - A "Costing" tab shows quoted, cost, margin, budget and hours cards, a default-rate control, and forms and lists for time and costs.
 
 Limits: the person and task ids are not checked against the company's users on the server (a task is checked against the job); no timer, no weekly timesheet and no approval of time; no cross-job profitability, per-client or per-service reports (Phase 5); the quote is used as revenue, not what was finally invoiced.
+
+## 17. Phase 4, patch 1 (0254): revision rounds and scope changes
+
+- Tables `cre_revisions` and `cre_scope_changes` (migration `V1034__creative_revisions_and_scope_changes.sql`).
+- Revision rounds: every REVISE action on a job writes a numbered round (with an optional reason sent in the request body). The round number is taken inside the insert, and a unique (job, round) constraint stops two requests taking the same number. `GET /jobs/{jobId}/revisions` returns the allowance from the quote, rounds used, rounds left and which rounds are over the allowance. No allowance on the quote means no limit. Going over the allowance is flagged, not blocked.
+- Scope changes: extra work with an extra price (excluding VAT) and optional hours, PROPOSED then APPROVED, REJECTED or WITHDRAWN once, with a note and who decided. They can be raised and decided while the job is live (not delivered, invoiced or cancelled); otherwise 409 `CREATIVE_SCOPE_CLOSED`. A decided change answers 409 `CREATIVE_SCOPE_CHANGE_DECIDED` if decided again. Endpoints under `/api/v1/creative/jobs/{jobId}`: `GET/POST /scope-changes`, `POST /scope-changes/{id}/approve|reject|withdraw`, all with the module guard and audited.
+- Costing: revenue is now the quote plus approved scope changes (`approvedScopeAmount` is also returned). The Invoicing quote is not changed.
+- A "Scope" tab shows revision rounds against the allowance and the scope-change list with "Client agreed", "Declined" and "Withdraw".
+
+Limits: "Client agreed" is recorded by staff; the client cannot approve a scope change in a portal yet. The revision reason can be sent to the API but the "Request revision" button does not ask for one yet. A client rejecting a proof through the emailed link still does not start a revision round (known limit from section 10). Approved scope changes are not added to the quote or invoice automatically, so invoice them through Invoicing.

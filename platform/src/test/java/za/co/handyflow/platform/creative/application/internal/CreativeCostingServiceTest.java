@@ -41,6 +41,7 @@ class CreativeCostingServiceTest {
     @Mock private CreJobCostRepository costRepo;
     @Mock private CreTaskRepository taskRepo;
     @Mock private CreJobRepository jobRepo;
+    @Mock private CreScopeChangeRepository scopeRepo;
     @Mock private AuditTrailFacade auditTrail;
 
     private static final TenantId MINE = TenantId.of(UUID.randomUUID());
@@ -51,8 +52,9 @@ class CreativeCostingServiceTest {
     private CreativeCostingService service() {
         lenient().when(timeRepo.findByJobIdOrderByWorkDateDescCreatedAtDesc(any())).thenAnswer(i -> List.copyOf(time));
         lenient().when(costRepo.findByJobIdOrderByCostDateDescCreatedAtDesc(any())).thenAnswer(i -> List.copyOf(costs));
+        lenient().when(scopeRepo.findByJobIdOrderByCreatedAtDesc(any())).thenAnswer(i -> List.<za.co.handyflow.platform.creative.domain.model.CreScopeChange>of());
         lenient().when(taskRepo.findByJobIdOrderBySortOrderAscCreatedAtAsc(any())).thenAnswer(i -> List.copyOf(tasks));
-        return new CreativeCostingService(timeRepo, costRepo, taskRepo, jobRepo, auditTrail);
+        return new CreativeCostingService(timeRepo, costRepo, taskRepo, jobRepo, scopeRepo, auditTrail);
     }
 
     private CreJob job() {

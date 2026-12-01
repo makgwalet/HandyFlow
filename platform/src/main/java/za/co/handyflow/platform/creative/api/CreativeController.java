@@ -85,9 +85,10 @@ public class CreativeController {
     @Operation(summary = "Update job status — action: START | SEND | REVISE | APPROVE | DELIVER | CANCEL")
     public ResponseEntity<ApiResponse<JobResponse>> updateStatus(
             @PathVariable UUID id,
-            @PathVariable String action) {
+            @PathVariable String action,
+            @Valid @RequestBody(required = false) RevisionRequest body) {
         return ResponseEntity.ok(ApiResponse.success("Status updated",
-                creativeService.updateStatus(TenantContext.getTenantIdAsObject(), id, action)));
+                creativeService.updateStatus(TenantContext.getTenantIdAsObject(), id, action, body == null ? null : body.reason())));
     }
 
     @DeleteMapping("/jobs/{id}")

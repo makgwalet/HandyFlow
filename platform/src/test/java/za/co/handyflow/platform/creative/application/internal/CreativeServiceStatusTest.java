@@ -127,4 +127,26 @@ class CreativeServiceStatusTest {
         service().deleteJob(MINE, j.getId());
         verify(auditTrail).record(eq(MINE), eq("CREATIVE_JOB_DELETED"), eq("CREATIVE_JOB"), eq(j.getId()), eq(null), eq(null));
     }
+
+    @Test @DisplayName("asking for a revision records a numbered round with the reason")
+    void revisionRoundRecorded() {
+        CreJob j = job();
+        j.startWork();
+        j.sendForApproval();
+
+        service().updateStatus(MINE, j.getId(), "REVISE", " Make the logo bigger ");
+
+        assertThat(j.getStatus()).isEqualTo("IN_REVISION");
+        org.mockito.ArgumentCaptor<Object[]> args = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(jdbc).update(org.mockito.ArgumentMatchers.contains("INSERT INTO cre_revisions"), args.capture());
+        assertThat(args.getValue()).contains("Make the logo bigger", j.getId());
+    }
+
+    @Test @DisplayName("a refused revision records no round")
+    void refusedRevisionRecordsNothing() {
+        CreJob j = job();
+
+        assertThatThrownBy(() -> service().updateStatus(MINE, j.getId(), "REVISE", null)).isInstanceOf(HandyFlowException.class);
+        verifyNoInteractions(jdbc);
+    }
 }

@@ -131,6 +131,12 @@ public class CreativeService {
 
     @Transactional
     public JobResponse updateStatus(TenantId tenantId, UUID id, String action) {
+        return updateStatus(tenantId, id, action, null);
+    }
+
+    /** As above; {@code reason} is kept with the revision round when the action is REVISE. */
+    @Transactional
+    public JobResponse updateStatus(TenantId tenantId, UUID id, String action, String reason) {
         CreJob job = findJob(tenantId, id);
         CreJobStatusRules.Step step = CreJobStatusRules.step(action);
         if (step == null) {
@@ -144,7 +150,7 @@ public class CreativeService {
         switch (step.to()) {
             case "IN_PROGRESS"      -> job.startWork();
             case "AWAITING_APPROVAL" -> job.sendForApproval();
-            case "IN_REVISION"      -> job.requestRevision();
+            case "IN_REVISION"      -> { job.requestRevision(); recordRevisionRound(tenantId, id, reason); }
             case "APPROVED"         -> job.markApproved();
             case "DELIVERED"        -> job.markDelivered();
             default                 -> job.cancel();
@@ -155,6 +161,13 @@ public class CreativeService {
         jobRepo.save(job);
         audit(tenantId, "CREATIVE_JOB_STATUS_CHANGED", "CREATIVE_JOB", id, Map.of("status", before), Map.of("status", job.getStatus()));
         return toJobResponse(job);
+    }
+
+    /** Numbers the round inside the insert; the unique (job, round) constraint stops two requests taking the same number. */
+    private void recordRevisionRound(TenantId tenantId, UUID jobId, String reason) {
+        jdbc.update("INSERT INTO cre_revisions (id, tenant_id, job_id, round_number, reason, requested_by, created_at) "
+                + "SELECT ?, ?, ?, COALESCE(MAX(round_number), 0) + 1, ?, ?, NOW() FROM cre_revisions WHERE job_id = ?",
+                UUID.randomUUID(), tenantId.getValue(), jobId, blankToNull(reason), TenantContext.getCurrentUserId(), jobId);
     }
 
     @Transactional
