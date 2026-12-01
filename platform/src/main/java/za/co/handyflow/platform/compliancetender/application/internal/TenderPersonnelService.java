@@ -37,6 +37,7 @@ public class TenderPersonnelService {
     private final TenderPersonnelRepository personnelRepository;
     private final TenderRepository tenderRepository;
     private final HrFacade hrFacade;
+    private final TenderAuditLog audit;
 
     @Transactional
     public TenderPersonnelResponse addPersonnel(TenantId tenantId, UUID tenderId,
@@ -59,6 +60,7 @@ public class TenderPersonnelService {
                     && p.getExternalName().equalsIgnoreCase(external.getExternalName()) && p.getRole().equalsIgnoreCase(external.getRole()));
             if (duplicate) throw new IllegalStateException(external.getExternalName() + " is already on this tender as " + external.getRole() + ".");
             personnelRepository.save(external);
+            audit.tender(tenantId, "TENDER_PERSONNEL_ADDED", tenderId, null, TenderAuditLog.details("name", external.getExternalName(), "role", external.getRole(), "type", external.getPersonType(), "external", true));
             log.info("Tender personnel (external {}) added tender={} role={} tenant={}", external.getPersonType(), tenderId, external.getRole(), tenantId);
             return toResponse(external, null);
         }
@@ -70,6 +72,7 @@ public class TenderPersonnelService {
 
         TenderPersonnel personnel = TenderPersonnel.create(tenantId, tenderId, req.employeeId(), req.role(), createdBy);
         personnelRepository.save(personnel);
+        audit.tender(tenantId, "TENDER_PERSONNEL_ADDED", tenderId, null, TenderAuditLog.details("employeeId", req.employeeId(), "name", employee.fullName(), "role", req.role(), "external", false));
         log.info("Tender personnel added tender={} employee={} role={} tenant={}",
                 tenderId, req.employeeId(), req.role(), tenantId);
         return toResponse(personnel, employee);
@@ -92,6 +95,7 @@ public class TenderPersonnelService {
         requirePreparing(tenderRepository.findByIdForTenant(tenantId, personnel.getTenderId())
                 .orElseThrow(() -> new ResourceNotFoundException("Tender", personnel.getTenderId().toString())));
         personnelRepository.delete(personnel);
+        audit.tender(tenantId, "TENDER_PERSONNEL_REMOVED", personnel.getTenderId(), TenderAuditLog.details("role", personnel.getRole(), "employeeId", personnel.getEmployeeId(), "name", personnel.getExternalName()), null);
         log.info("Tender personnel removed id={} tenant={}", id, tenantId);
     }
 

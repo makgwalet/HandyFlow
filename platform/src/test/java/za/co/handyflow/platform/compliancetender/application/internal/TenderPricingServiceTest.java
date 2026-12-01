@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import za.co.handyflow.platform.compliancetender.domain.model.Tender;
@@ -37,6 +38,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class TenderPricingServiceTest {
 
+    @Mock private AuditTrailFacade trail;
     @Mock private TenderRepository tenderRepository;
     @Mock private TenderPricingRepository pricingRepository;
     @Mock private TenderPricingLineRepository lineRepository;
@@ -46,7 +48,7 @@ class TenderPricingServiceTest {
     private final UUID tenderId = UUID.randomUUID();
 
     private TenderPricingService service() {
-        return new TenderPricingService(tenderRepository, pricingRepository, lineRepository, new VatRateProvider(new BigDecimal("15.00")));
+        return new TenderPricingService(tenderRepository, pricingRepository, lineRepository, new VatRateProvider(new BigDecimal("15.00")), new TenderAuditLog(trail));
     }
 
     /** A tender walked through the real lifecycle to the given status. */

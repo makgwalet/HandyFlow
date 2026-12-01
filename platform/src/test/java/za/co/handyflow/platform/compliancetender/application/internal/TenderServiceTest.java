@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
 import org.mockito.junit.jupiter.MockitoExtension;
 import za.co.handyflow.platform.compliancetender.domain.model.Tender;
 import za.co.handyflow.platform.compliancetender.domain.repository.TenderRepository;
@@ -35,6 +36,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @ExtendWith(MockitoExtension.class)
 class TenderServiceTest {
 
+    @Mock private AuditTrailFacade trail;
     @Mock private TenderRepository tenderRepository;
     @Mock private TenderRequirementRepository requirementRepository;
     @Mock private TenantNumberingFacade numberingFacade;
@@ -43,7 +45,7 @@ class TenderServiceTest {
     @Mock private TenderSubmissionGate submissionGate;
 
     private TenderService service() {
-        return new TenderService(tenderRepository, requirementRepository, numberingFacade, snapshotService, catalogueRepository, submissionGate);
+        return new TenderService(tenderRepository, requirementRepository, numberingFacade, snapshotService, catalogueRepository, submissionGate, new TenderAuditLog(trail));
     }
 
     private static final TenantId TENANT = TenantId.generate();
@@ -166,6 +168,29 @@ class TenderServiceTest {
 
         assertThat(tender.getStatus()).isEqualTo("SUBMITTED");
         verify(snapshotService).captureSnapshot(TENANT, tenderId, USER, "Authority accepted the late letter by email");
+    }
+
+    @Test
+    @DisplayName("a status change is written to the audit trail with the before and after, including any override reason")
+    void transition_isAudited() {
+        UUID tenderId = UUID.randomUUID();
+        Tender tender = readyTender(tenderId);
+        when(submissionGate.issues(TENANT, tender)).thenReturn(List.of("1 requirement is marked Missing."));
+
+        service().transition(TENANT, tenderId, new TransitionTenderRequest("SUBMITTED", "Authority accepted the late letter"), USER);
+
+        verify(trail).record(TENANT, "TENDER_STATUS_CHANGED", "TENDER", tenderId,
+                java.util.Map.of("status", "READY_TO_SUBMIT"),
+                java.util.Map.of("status", "SUBMITTED", "overrideReason", "Authority accepted the late letter"));
+    }
+
+    @Test
+    @DisplayName("a refused transition leaves nothing in the audit trail")
+    void transition_refused_isNotAudited() {
+        UUID tenderId = existingTender();
+        assertThatThrownBy(() -> service().transition(TENANT, tenderId, new TransitionTenderRequest("SUBMITTED"), USER))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(trail);
     }
 
     // ---- the requirement reference must be one of THIS tenant's own tracked requirements -------------------------------------

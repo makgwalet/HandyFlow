@@ -40,6 +40,7 @@ public class ComplianceDocumentService {
     private final ComplianceDocumentRepository documentRepository;
     private final ComplianceRegistrationRepository registrationRepository;
     private final EvidenceFacade evidenceFacade;
+    private final TenderAuditLog audit;
 
     @Transactional
     public ComplianceDocumentResponse upload(TenantId tenantId, UUID registrationId, String documentType,
@@ -57,6 +58,8 @@ public class ComplianceDocumentService {
         ComplianceDocument document = ComplianceDocument.create(documentId, tenantId, registrationId, documentType,
                 evidence.id(), issueDate, expiryDate, uploadedBy);
         documentRepository.save(document);
+        audit.document(tenantId, "COMPLIANCE_DOCUMENT_UPLOADED", documentId, null, TenderAuditLog.details("documentType", documentType, "evidenceId", evidence.id(),
+                "issueDate", issueDate, "expiryDate", expiryDate, "registrationId", registrationId));
 
         log.info("Compliance document uploaded id={} type={} registration={} tenant={}",
                 documentId, documentType, registrationId, tenantId);
@@ -78,6 +81,7 @@ public class ComplianceDocumentService {
         ComplianceDocument document = find(tenantId, id);
         document.verify(verifiedBy);
         documentRepository.save(document);
+        audit.document(tenantId, "COMPLIANCE_DOCUMENT_VERIFIED", id, null, TenderAuditLog.details("documentType", document.getDocumentType(), "evidenceId", document.getEvidenceId()));
         log.info("Compliance document verified id={} tenant={}", id, tenantId);
         return toResponse(document);
     }
@@ -87,6 +91,7 @@ public class ComplianceDocumentService {
         ComplianceDocument document = find(tenantId, id);
         evidenceFacade.detach(tenantId, document.getEvidenceId());
         documentRepository.delete(document);
+        audit.document(tenantId, "COMPLIANCE_DOCUMENT_DELETED", id, TenderAuditLog.details("documentType", document.getDocumentType(), "evidenceId", document.getEvidenceId(), "expiryDate", document.getExpiryDate()), null);
         log.info("Compliance document deleted id={} tenant={}", id, tenantId);
     }
 

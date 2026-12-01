@@ -42,6 +42,7 @@ public class TenderSubmissionService {
     private final TenderPackageRepository packageRepository;
     private final TenderSubmissionRepository submissionRepository;
     private final EvidenceFacade evidenceFacade;
+    private final TenderAuditLog audit;
 
     @Transactional(readOnly = true)
     public List<TenderSubmissionResponse> list(TenantId tenantId, UUID tenderId) {
@@ -70,6 +71,8 @@ public class TenderSubmissionService {
         TenderSubmission saved = submissionRepository.save(TenderSubmission.record(tenantId, tenderId,
                 newest == null ? null : newest.getId(), newest == null ? null : newest.getVersionNo(), newest == null ? null : newest.getPackageHash(),
                 req.method(), req.destination(), when, req.confirmationNumber(), userId, userName));
+        audit.tender(tenantId, "TENDER_SUBMISSION_RECORDED", tenderId, null, TenderAuditLog.details("submissionId", saved.getId(), "method", saved.getMethod(), "destination", saved.getDestination(),
+                "submittedAt", saved.getSubmittedAt(), "packageVersion", saved.getPackageVersionNo(), "packageHash", saved.getPackageHash()));
         log.info("Tender submission recorded id={} tender={} method={} package={} tenant={}", saved.getId(), tenderId, saved.getMethod(), saved.getPackageVersionNo(), tenantId);
         return toResponse(saved);
     }
@@ -86,6 +89,7 @@ public class TenderSubmissionService {
 
         EvidenceResponse evidence = evidenceFacade.attach(tenantId, file, RECEIPT_EVIDENCE_TYPE, SOURCE_MODULE, RELATED_ENTITY, s.getId(), null, userId, userName);
         s.confirmReceipt(evidence.id(), confirmationNumber, userId);
+        audit.tender(tenantId, "TENDER_RECEIPT_CONFIRMED", s.getTenderId(), null, TenderAuditLog.details("submissionId", s.getId(), "receiptEvidenceId", evidence.id(), "confirmationNumber", s.getConfirmationNumber()));
         log.info("Tender submission receipt confirmed id={} tender={} tenant={}", s.getId(), s.getTenderId(), tenantId);
         return toResponse(submissionRepository.save(s));
     }
@@ -100,6 +104,7 @@ public class TenderSubmissionService {
             throw new HandyFlowException("This submission is " + s.getStatus() + " and cannot be marked as failed.", HttpStatus.CONFLICT, "SUBMISSION_STATE");
         }
         s.markFailed(reason);
+        audit.tender(tenantId, "TENDER_SUBMISSION_FAILED", s.getTenderId(), null, TenderAuditLog.details("submissionId", s.getId(), "reason", s.getFailureReason()));
         log.warn("Tender submission marked failed id={} tender={} tenant={}", s.getId(), s.getTenderId(), tenantId);
         return toResponse(submissionRepository.save(s));
     }

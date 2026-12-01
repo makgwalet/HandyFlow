@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
 import org.mockito.junit.jupiter.MockitoExtension;
 import za.co.handyflow.platform.compliancetender.domain.model.Tender;
 import za.co.handyflow.platform.compliancetender.domain.model.TenderPersonnel;
@@ -36,12 +37,13 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class TenderPersonnelServiceTest {
 
+    @Mock private AuditTrailFacade trail;
     @Mock private TenderPersonnelRepository personnelRepository;
     @Mock private TenderRepository tenderRepository;
     @Mock private HrFacade hrFacade;
 
     private TenderPersonnelService service() {
-        return new TenderPersonnelService(personnelRepository, tenderRepository, hrFacade);
+        return new TenderPersonnelService(personnelRepository, tenderRepository, hrFacade, new TenderAuditLog(trail));
     }
 
     private static final TenantId TENANT = TenantId.generate();
@@ -211,6 +213,8 @@ class TenderPersonnelServiceTest {
         when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(sampleTender()));
 
         service().removePersonnel(TENANT, person.getId());
+        org.mockito.Mockito.verify(trail).record(org.mockito.ArgumentMatchers.eq(TENANT), org.mockito.ArgumentMatchers.eq("TENDER_PERSONNEL_REMOVED"),
+                org.mockito.ArgumentMatchers.eq("TENDER"), org.mockito.ArgumentMatchers.eq(tenderId), org.mockito.ArgumentMatchers.anyMap(), org.mockito.ArgumentMatchers.isNull());
 
         org.mockito.Mockito.verify(personnelRepository).delete(person);
     }

@@ -23,6 +23,7 @@ import za.co.handyflow.platform.tenderpricing.TenderPriceCalculator;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -42,6 +43,7 @@ public class TenderPricingService {
     private final TenderPricingRepository pricingRepository;
     private final TenderPricingLineRepository lineRepository;
     private final VatRateProvider vatRateProvider;
+    private final TenderAuditLog audit;
 
     @Transactional(readOnly = true)
     public TenderPricingResponse getPricing(TenantId tenantId, UUID tenderId) {
@@ -60,9 +62,11 @@ public class TenderPricingService {
     public TenderPricingResponse saveSettings(TenantId tenantId, UUID tenderId, SaveTenderPricingSettingsRequest req, UUID by) {
         Tender tender = editableTender(tenantId, tenderId);
         TenderPricing pricing = ensurePricing(tenantId, tenderId, by);
+        Map<String, Object> before = settingsOf(pricing);
         pricing.update(req.overheadPct(), req.contingencyPct(), req.profitPct(),
                 req.vatApplies() == null || req.vatApplies(), req.notes(), by);
         pricingRepository.save(pricing);
+        audit.tender(tenantId, "TENDER_PRICING_SETTINGS_CHANGED", tenderId, before, settingsOf(pricing));
         log.info("Tender pricing settings saved tender={} tenant={}", tenderId, tenantId);
         return build(tenantId, tender, pricing);
     }
@@ -72,8 +76,10 @@ public class TenderPricingService {
         Tender tender = editableTender(tenantId, tenderId);
         TenderPricing pricing = ensurePricing(tenantId, tenderId, by);
         int next = lineRepository.maxSortOrder(tenantId, tenderId) + 1;
-        lineRepository.save(TenderPricingLine.create(tenantId, tenderId, req.section(), req.itemRef(), req.description(),
-                req.unit(), req.quantity(), req.unitCost(), next, by));
+        TenderPricingLine added = TenderPricingLine.create(tenantId, tenderId, req.section(), req.itemRef(), req.description(),
+                req.unit(), req.quantity(), req.unitCost(), next, by);
+        lineRepository.save(added);
+        audit.tender(tenantId, "TENDER_PRICE_LINE_ADDED", tenderId, null, lineOf(added));
         log.info("Tender pricing line added tender={} tenant={}", tenderId, tenantId);
         return build(tenantId, tender, pricing);
     }
@@ -82,8 +88,10 @@ public class TenderPricingService {
     public TenderPricingResponse updateLine(TenantId tenantId, UUID lineId, SaveTenderPricingLineRequest req, UUID by) {
         TenderPricingLine line = line(tenantId, lineId);
         Tender tender = editableTender(tenantId, line.getTenderId());
+        Map<String, Object> before = lineOf(line);
         line.update(req.section(), req.itemRef(), req.description(), req.unit(), req.quantity(), req.unitCost(), by);
         lineRepository.save(line);
+        audit.tender(tenantId, "TENDER_PRICE_LINE_CHANGED", line.getTenderId(), before, lineOf(line));
         return build(tenantId, tender, pricingRepository.findByTender(tenantId, line.getTenderId()).orElse(null));
     }
 
@@ -92,8 +100,18 @@ public class TenderPricingService {
         TenderPricingLine line = line(tenantId, lineId);
         Tender tender = editableTender(tenantId, line.getTenderId());
         lineRepository.delete(line);
+        audit.tender(tenantId, "TENDER_PRICE_LINE_REMOVED", line.getTenderId(), lineOf(line), null);
         log.info("Tender pricing line removed id={} tenant={}", lineId, tenantId);
         return build(tenantId, tender, pricingRepository.findByTender(tenantId, line.getTenderId()).orElse(null));
+    }
+
+    private static Map<String, Object> settingsOf(TenderPricing p) {
+        return TenderAuditLog.details("overheadPct", p.getOverheadPct(), "contingencyPct", p.getContingencyPct(), "profitPct", p.getProfitPct(), "vatApplies", p.isVatApplies());
+    }
+
+    private static Map<String, Object> lineOf(TenderPricingLine l) {
+        return TenderAuditLog.details("lineId", l.getId(), "section", l.getSection(), "itemRef", l.getItemRef(), "description", l.getDescription(),
+                "unit", l.getUnit(), "quantity", l.getQuantity(), "unitCost", l.getUnitCost());
     }
 
     private Tender tender(TenantId tenantId, UUID tenderId) {

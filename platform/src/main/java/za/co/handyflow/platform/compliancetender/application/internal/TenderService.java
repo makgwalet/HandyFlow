@@ -19,6 +19,7 @@ import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -37,6 +38,7 @@ public class TenderService {
     private final TenderSnapshotService snapshotService;
     private final ComplianceRequirementRepository catalogueRepository;
     private final TenderSubmissionGate submissionGate;
+    private final TenderAuditLog audit;
 
     @Transactional(readOnly = true)
     public Page<TenderResponse> getTenders(TenantId tenantId, String status, Pageable pageable) {
@@ -55,6 +57,7 @@ public class TenderService {
                 req.authorityReferenceNumber(), req.closingDate(), req.briefingDate(), req.siteInspectionDate(),
                 req.estimatedValue(), req.industry(), req.requiredClassOfWork(), createdBy);
         tenderRepository.save(tender);
+        audit.tender(tenantId, "TENDER_CREATED", tender.getId(), null, TenderAuditLog.details("tenderNumber", tenderNumber, "name", tender.getName(), "closingDate", tender.getClosingDate()));
         log.info("Tender created id={} number={} tenant={}", tender.getId(), tenderNumber, tenantId);
         return toResponse(tender);
     }
@@ -62,10 +65,12 @@ public class TenderService {
     @Transactional
     public TenderResponse update(TenantId tenantId, UUID id, UpdateTenderRequest req, UUID updatedBy) {
         Tender tender = find(tenantId, id);
+        Map<String, Object> before = detailsOf(tender);
         tender.updateDetails(req.name(), req.tenderAuthority(), req.authorityReferenceNumber(), req.closingDate(), req.briefingDate(),
                 req.siteInspectionDate(), req.estimatedValue(), req.industry(), req.requiredClassOfWork(), updatedBy);
         if (req.requiresPricing() != null) tender.setRequiresPricing(req.requiresPricing(), updatedBy);
         tenderRepository.save(tender);
+        audit.tender(tenantId, "TENDER_DETAILS_CHANGED", id, before, detailsOf(tender));
         log.info("Tender updated id={} tenant={}", id, tenantId);
         return toResponse(tender);
     }
@@ -89,8 +94,10 @@ public class TenderService {
                 log.warn("Tender submitted despite open issues id={} user={} reason={} issues={} tenant={}", id, updatedBy, override, issues, tenantId);
             }
         }
+        String from = tender.getStatus();
         tender.transitionTo(req.newStatus(), updatedBy);
         tenderRepository.save(tender);
+        audit.tender(tenantId, "TENDER_STATUS_CHANGED", id, TenderAuditLog.details("status", from), TenderAuditLog.details("status", req.newStatus(), "overrideReason", override));
         log.info("Tender transitioned id={} newStatus={} tenant={}", id, req.newStatus(), tenantId);
 
         // A snapshot is captured automatically, not left as a separate step a
@@ -108,8 +115,10 @@ public class TenderService {
     @Transactional
     public TenderResponse recordOutcome(TenantId tenantId, UUID id, RecordTenderOutcomeRequest req, UUID updatedBy) {
         Tender tender = find(tenantId, id);
+        String from = tender.getStatus();
         tender.recordOutcome(req.outcome(), req.reason(), req.awardedValue(), updatedBy);
         tenderRepository.save(tender);
+        audit.tender(tenantId, "TENDER_OUTCOME_RECORDED", id, TenderAuditLog.details("status", from), TenderAuditLog.details("status", req.outcome(), "reason", req.reason(), "awardedValue", req.awardedValue()));
         log.info("Tender outcome recorded id={} outcome={} tenant={}", id, req.outcome(), tenantId);
         return toResponse(tender);
     }
@@ -140,6 +149,7 @@ public class TenderService {
         TenderRequirement requirement = TenderRequirement.create(tenantId, tenderId, req.complianceRequirementId(),
                 req.description(), req.source(), createdBy);
         requirementRepository.save(requirement);
+        audit.tender(tenantId, "TENDER_REQUIREMENT_ADDED", tenderId, null, TenderAuditLog.details("requirementId", requirement.getId(), "description", requirement.getDescription()));
         return toResponse(requirement);
     }
 
@@ -148,8 +158,10 @@ public class TenderService {
                                                               UpdateTenderRequirementStatusRequest req, UUID updatedBy) {
         TenderRequirement requirement = requirementRepository.findByIdForTenant(tenantId, requirementId)
                 .orElseThrow(() -> new ResourceNotFoundException("TenderRequirement", requirementId.toString()));
+        String was = requirement.getStatus();
         requirement.setStatus(req.status(), updatedBy);
         requirementRepository.save(requirement);
+        audit.tender(tenantId, "TENDER_REQUIREMENT_STATUS_CHANGED", requirement.getTenderId(), TenderAuditLog.details("requirementId", requirement.getId(), "status", was), TenderAuditLog.details("requirementId", requirement.getId(), "status", req.status()));
         return toResponse(requirement);
     }
 
@@ -165,8 +177,10 @@ public class TenderService {
                 throw new IllegalStateException("\"" + other.getDescription() + "\" is already on this tender.");
             }
         }
+        String was = requirement.getDescription();
         requirement.rename(req.description(), updatedBy);
         requirementRepository.save(requirement);
+        audit.tender(tenantId, "TENDER_REQUIREMENT_REWORDED", requirement.getTenderId(), TenderAuditLog.details("requirementId", requirement.getId(), "description", was), TenderAuditLog.details("requirementId", requirement.getId(), "description", requirement.getDescription()));
         return toResponse(requirement);
     }
 
@@ -174,6 +188,7 @@ public class TenderService {
     public void removeRequirement(TenantId tenantId, UUID requirementId) {
         TenderRequirement requirement = requirementFor(tenantId, requirementId);
         requirementRepository.delete(requirement);
+        audit.tender(tenantId, "TENDER_REQUIREMENT_REMOVED", requirement.getTenderId(), TenderAuditLog.details("requirementId", requirement.getId(), "description", requirement.getDescription(), "status", requirement.getStatus()), null);
         log.info("Tender requirement removed id={} tender={} tenant={}", requirementId, requirement.getTenderId(), tenantId);
     }
 
@@ -185,6 +200,13 @@ public class TenderService {
             throw new IllegalStateException("The requirement matrix can only be changed while the tender is being prepared.");
         }
         return requirement;
+    }
+
+    /** The details an auditor would want to compare before and after a change. */
+    private static Map<String, Object> detailsOf(Tender t) {
+        return TenderAuditLog.details("name", t.getName(), "tenderAuthority", t.getTenderAuthority(), "authorityReferenceNumber", t.getAuthorityReferenceNumber(),
+                "closingDate", t.getClosingDate(), "briefingDate", t.getBriefingDate(), "siteInspectionDate", t.getSiteInspectionDate(),
+                "estimatedValue", t.getEstimatedValue(), "industry", t.getIndustry(), "requiredClassOfWork", t.getRequiredClassOfWork(), "requiresPricing", t.isRequiresPricing());
     }
 
     private Tender find(TenantId tenantId, UUID id) {

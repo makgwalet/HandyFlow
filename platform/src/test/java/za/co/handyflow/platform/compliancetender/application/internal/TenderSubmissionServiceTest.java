@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 import za.co.handyflow.platform.compliancetender.domain.model.Tender;
@@ -35,6 +36,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class TenderSubmissionServiceTest {
 
+    @Mock private AuditTrailFacade trail;
     @Mock private TenderRepository tenderRepository;
     @Mock private TenderPackageRepository packageRepository;
     @Mock private TenderSubmissionRepository submissionRepository;
@@ -44,7 +46,7 @@ class TenderSubmissionServiceTest {
     private static final UUID USER = UUID.randomUUID();
 
     private TenderSubmissionService service() {
-        return new TenderSubmissionService(tenderRepository, packageRepository, submissionRepository, evidenceFacade);
+        return new TenderSubmissionService(tenderRepository, packageRepository, submissionRepository, evidenceFacade, new TenderAuditLog(trail));
     }
 
     private Tender tender(UUID tenderId, boolean submitted) {
