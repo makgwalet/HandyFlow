@@ -1,0 +1,139 @@
+# HandyFlow Creative module: current-state audit and phased plan
+
+1 Dec 2026. Branch `claude/compliance-tender-audit`, commit after `2d8c1e3c`.
+
+This is the audit the Creative plan asks for before any building. It is based on reading the code. Nothing was compiled or run, and no screen was opened. Where a statement is an inference rather than something read, it says so.
+
+## 1. Summary
+
+Creative today is a **small proofing-and-approval tool**, not the agency platform in the plan. It has about 2 650 lines of Java, one 1 340-line React page and one public approval page. It does one thing reasonably well: a job holds numbered proof versions, a client approves them from an emailed link (through the shared approvals engine, single, sequential or parallel), and comments can be pinned on an image or stamped on a video timecode.
+
+Almost everything else in the plan is missing: no service catalogue, enquiries, structured briefs, proposals, quotation, project phases or tasks, resources, scope changes, retainers, time, costing, profitability or client portal.
+
+Four things need attention before building on it:
+
+1. **A cross-tenant hole** in proof handling. Fixed in patch 0245 (section 4).
+2. **Files are stored as base64 text inside PostgreSQL** (`cre_proofs.file_url`, `thumbnail_url`, `cre_deliverables.file_url`), which the plan rules out and which will not scale.
+3. **Job status can be set to anything from anywhere.** "Approve" and "Deliver" need no approved proof; "Cancel" works after "Invoiced".
+4. **The module cannot talk to Invoicing, CRM, Projects or Contracting.** Its Spring Modulith declaration allows only `shared` and `approvals`, and `cre_jobs.invoice_id` is never set by anything.
+
+## 2. What exists (evidence)
+
+**Backend** (`platform/.../creative`): `api/CreativeController.java` (19 endpoints), `application/internal/CreativeService.java` (1 123 lines), `CreativeNotificationScheduler.java`, `CreativePdfGenerator.java`, four entities and four repositories, 19 DTOs. `package-info.java`: `@ApplicationModule(allowedDependencies = {"shared", "approvals", "approvals::*"})`.
+
+**Endpoints** (`/api/v1/creative`): `GET /summary`; jobs list, get, create, update, soft-delete, `POST /jobs/{id}/action/{START|SEND|REVISE|APPROVE|DELIVER|CANCEL}`; proofs list, upload, file download, configure approvers, send, team comment; deliverables list and add. Public, no login, under `/approve/{token}`: view, approve, reject, comment.
+
+**Data** (migrations V35, V139 to V142, V247): `cre_jobs`, `cre_proofs`, `cre_proof_comments` (author TEAM or CLIENT, `anchor_x/y`, `timecode_seconds`), `cre_proof_approvers` (now only pre-send staging), `cre_deliverables`. `cre_proofs.approval_request_id` links to the shared approvals engine.
+
+**Screens**: `pages/creative/CreativePage.tsx` (job list plus a job modal with tabs Details, Brief, Proofs, Deliverables; create-job modal; version compare modal; image and video preview with pins) and `CreativeApprovePage.tsx` (public client page). The route `/creative/:section?` accepts a section but the page does not use sections.
+
+**Permissions**: two only, `CREATIVE_READ` and `CREATIVE_MANAGE` (V35, metadata in V590).
+
+**Entitlement**: `ModuleEntitlementPaths` maps `/api/v1/creative/` to module `creative`, so the path filter enforces the subscription. The controller is on the `controllers-without-module-guard.txt` exemption list. There are no limits (users, storage, active jobs) and no usage metering.
+
+**Notifications**: daily 08:00 and 09:00 (Johannesburg) jobs for unapproved-proof reminders and overdue jobs, idempotent through `reminder_sent_at` and `overdue_alert_sent_at`.
+
+**Tests**: one test class, `CreativeServiceEscapingTest` (HTML escaping in email templates). Patch 0245 adds `CreativeServiceProofOwnershipTest`.
+
+## 3. Capability matrix against the plan
+
+| Capability | Backend | Frontend | Database | Permissions | Tests | Status | Gap |
+|---|---|---|---|---|---|---|---|
+| Creative business configuration | none | none | none | none | none | MISSING | operating model, terminology, departments |
+| Service catalogue | none | none | none | none | none | MISSING | would reference Catalogue, not duplicate it |
+| Clients | `customer_id` free UUID plus copied `client_name`, `client_email` | text fields | no FK, no check that the customer exists | none | none | PARTIAL | not tied to CRM; copies drift |
+| Enquiries | none | none | none | none | none | MISSING | |
+| Creative briefs | one free-text `brief` column | Brief tab (text) | `cre_jobs.brief` | READ/MANAGE | none | PARTIAL | no structure, templates, versions, completeness, approval |
+| Proposals and scope | none (`budget`, `quoted_amount` numbers only) | none | none | none | none | MISSING | |
+| Quotation via Invoicing | none | none | `invoice_id` never written | none | none | MISSING | module may not depend on invoicing |
+| Project engine (phases, tasks, milestones) | none; a job is one flat record | none | none | none | none | MISSING | Tasks supports `CREATIVE_JOB` links; Creative does not use it |
+| Workflow engine | fixed status string, no rules | action buttons | `status` text | none | none | PARTIAL / BROKEN | any action from any state |
+| Production (photo, video, design, branding) | `job_type` label only | none | none | none | none | MISSING | video timecode comments exist |
+| Resources and capacity | single `assigned_to` | none | FK to users | none | none | MISSING | |
+| Asset management | proofs and deliverables only | list, preview | base64 TEXT in Postgres | none | none | PARTIAL | no library, tags, folders, search, metadata, storage port |
+| Asset versioning | `version_number` per job proof, newest supersedes pending | compare modal | no unique key on (job, version) | none | none | PARTIAL | immutability not enforced; entity has mutators |
+| Proofing and feedback | pins (x,y), timecode, TEAM/CLIENT | works | yes | MANAGE | none | PARTIAL | no page number, no internal-only comments, no consolidated feedback |
+| Client approval (version-specific) | via shared approvals engine; approver IP kept | public page | `approval_request_id` | token | none | PARTIAL | approval lock of the version, approving person identity beyond name/email/IP, evidence document are not tied together |
+| Certificate of approval | `CreativePdfGenerator` (OpenPDF) | none | none | none | none | UNKNOWN | no caller found by name search; probably dead code |
+| Revisions | status `IN_REVISION` | button | none | none | none | PARTIAL | no rounds, allowance, deadline or charge |
+| Scope change control | none | none | none | none | none | MISSING | |
+| Delivery | deliverable upload plus email to client | list, add | base64 TEXT | MANAGE | none | PARTIAL | no packaging, no secure client download found, no handover check |
+| Client portal | single-proof token page | one page | none | none | none | PARTIAL | not a portal: no projects list, files, messages, billing |
+| Time tracking | none | none | none | none | none | MISSING | |
+| Budget, costs, profitability | `budget`, `quoted_amount` columns | shown | numeric | none | none | MISSING | no actuals, no margin |
+| Retainers | none | none | none | none | none | MISSING | |
+| Dashboards and reports | `/summary` counts | tiles | n/a | READ | none | PARTIAL | counts only |
+| Automation | reminders and overdue alerts | n/a | flags | none | none | PARTIAL | |
+| Roles and granular permissions | two permissions | n/a | V35, V590 | | none | PARTIAL | plan wants about 30 and role templates |
+| Entitlements and limits | path filter | n/a | module key `creative` | | none | PARTIAL | no metering of storage, users, active jobs |
+| Audit | none in this module | none | none | none | none | MISSING | other modules call `AuditTrailFacade`; this one does not |
+| Tenant isolation tests | | | | | 5 added in 0245 | PARTIAL | |
+
+## 4. Defects found
+
+| # | Severity | Finding | Evidence | Status |
+|---|---|---|---|---|
+| C1 | **Critical** | **Cross-tenant access to proofs.** `getProofFile`, `addTeamComment`, `configureApprovers` and `sendProofToClient` check that the job in the URL belongs to the caller, then fetch the proof by id alone. A person in tenant A can send their own job id with tenant B's proof id to download B's file, comment on it, change its approvers, or send it to an email address. Proof ids are random UUIDs, so exploitation needs a leaked id, but ids appear in emails and URLs. | `CreativeService` lines around 195, 239, 351, 598 before the fix | **Fixed in patch 0245**, with tests |
+| C2 | High | **Files stored as base64 text in PostgreSQL**, and uploaded as base64 inside JSON. No size limit on the DTOs (`@NotBlank` only). Large files bloat the database and the request memory. The platform already has `FileStorageService` (local disk, database, object store) that other modules use. | `UploadProofRequest`, `AddDeliverableRequest`, `V35` columns `TEXT` | Open (phase 1) |
+| C3 | High | **No status rules.** `CreJob.transition` assigns whatever it is given. `DELIVER` works from BRIEFING; `APPROVE` needs no approved proof; `CANCEL` works on an invoiced job; `markInvoiced` has no caller. Uploading a proof moves any job, including a CANCELLED or DELIVERED one, to AWAITING_APPROVAL. | `CreJob.java`, `CreativeService.updateStatus`, `uploadProof` | Open (phase 1) |
+| C4 | Medium | **Uploader-supplied content type** is stored and later returned with the file. If it is served inline, an uploaded HTML or SVG file could run script in a staff member's browser. Not verified: depends on how the controller writes the response. No signature check of what the file really is (the compliance tender module has one). | `CreativeService.getProofFile` | To verify, then fix |
+| C5 | Medium | **Hard-coded production URL** `https://app.handyflow.co.za/creative/approve/{token}` in three email builders. Staging and other deployments send links to production. | `CreativeService` lines around 335, 479, 825 | Open |
+| C6 | Medium | **Update ignores null**, so a field cannot be cleared (due date, budget, notes). | `CreJob.updateDetails` | Open |
+| C7 | Medium | **No audit trail.** Approvals, status changes, deletes and downloads leave no audit event. Approval evidence is limited to the approvals engine's own record and `approved_by_ip`. | no `AuditTrailFacade` use in the module | Open |
+| C8 | Low | **Proof version has no unique constraint** on (job, version). `findMaxVersion + 1` under concurrent uploads can duplicate. The job row has `@Version` but the proof insert does not lock it. | `V35`, `uploadProof` | Open |
+| C9 | Low | **Certificate PDF unused**, so the "approval evidence" the plan wants is not produced. | `CreativePdfGenerator` | To confirm |
+| C10 | Low | Module cannot call Invoicing, CRM, Tasks, Projects, Contracting or Marketing. | `package-info.java` | Design decision |
+
+## 5. Ownership boundaries and what to reuse
+
+The plan says not to duplicate other modules. What already exists on the platform:
+
+- **Invoicing**: `InvoicingFacade.createDraftInvoice(...)` and `findInvoiceStatus(...)`, `findInvoiceSummaries(...)`. A quotation or invoice for Creative work can be made through it. Creative would need `invoicing` added to its allowed dependencies.
+- **Files**: `shared.FileStorageService` (provider chosen by `file-storage.provider`). Creative should use it instead of base64 columns.
+- **Approvals**: already used. Keep.
+- **Tasks**: supports a `CREATIVE_JOB` link type. Task lists for a job can reuse Tasks instead of a new task engine, if Tasks is licensed with Creative (see decision 2).
+- **CRM, Contracting, Marketing, Bookings, Events, HR, Evidence, Audit trail**: all exist as modules; none is used by Creative today.
+
+## 6. Decisions needed from you
+
+1. **Own project engine or Tasks/Projects?** The plan recommends Creative owns its lifecycle and reuses shared capabilities where they fit, and says a customer must not need another paid module. That means either a small Creative-owned task and milestone model, or entitling Tasks with Creative. Which?
+2. **Which packaging for this release?** The plan's MVP is clients, enquiries, briefs, proposals, projects, versioned assets, basic proofing, revisions, portal, quotation link, basic costing. Approve that list or change it.
+3. **Existing data.** Existing proofs hold base64 in the database. Moving them to file storage is a data migration. Confirm it should run in place, and whether any tenants have large data.
+4. **Status rules.** The current free-for-all lets "Approve" and "Deliver" be set by hand. Confirm that approval must come from an approved proof (and a manual override, if wanted, needs a reason).
+5. **Permissions.** Move from two permissions to the granular set in the plan, keeping `CREATIVE_READ` and `CREATIVE_MANAGE` working as they do, or keep two for now?
+6. **Portal.** Keep the emailed-token approach for a single proof, or build the authenticated client portal (invitation, per-client isolation), as `complianceservices` did?
+
+## 7. Phased plan (small patches, each with tests)
+
+Each phase lists what changes before it starts, per the plan's controls. Nothing here is built except patch 0245.
+
+**Phase 0 (this audit, done).** Evidence-based gap report, plus patch 0245 for C1.
+
+**Phase 1: make the foundation safe** (about 5 patches, no new features)
+1. Move proof and deliverable files to `FileStorageService`; keep old base64 rows readable; add a size limit and a file signature check; serve with a safe content type and `Content-Disposition`. Migration adds `storage_key`, `checksum`, `file_size`. (C2, C4)
+2. Job status rules: a transition table (BRIEFING, IN_PROGRESS, AWAITING_APPROVAL, IN_REVISION, APPROVED, DELIVERED, INVOICED, CANCELLED), proofs only on open jobs, approval set by the approvals engine not by hand. (C3)
+3. Audit events on create, update, delete, status change, send, approve, reject, download. (C7)
+4. Clear-a-field updates; unique (job, version) with a lock on upload; configurable base URL. (C5, C6, C8)
+5. Granular permissions and role templates if decision 5 says so.
+
+**Phase 2: agency foundation** (client link, structured briefs, service catalogue, proposal with deliverables and exclusions, quotation through Invoicing, accept-and-generate-project). Needs decisions 1 and 2.
+
+**Phase 3: production** (project phases, tasks, milestones, assignment, time entries, budgets and actual costs, project templates).
+
+**Phase 4: proofing and delivery** (asset library with immutable versions, revision rounds with allowance, scope-change requests, delivery packages with expiring links, client portal, version-locked approval certificate).
+
+**Phase 5: commercial intelligence** (profitability per project, client and service, retainers, dashboards and the fifteen reports).
+
+**Phase 6: advanced** (freelancers, capacity planning, photography and video production templates, automation, AI features with human review).
+
+## 8. Not verified
+
+- No Maven, no running application, no browser.
+- Whether the controller serves proof files with the stored content type (C4).
+- Whether `CreativePdfGenerator` has any caller beyond name search (C9).
+- The token lifetime now enforced by the approvals engine (the entity still says 72 hours but new sends use the engine).
+- How many tenants use Creative and how much base64 data exists.
+
+## 9. Acceptance scenarios from the plan
+
+Of the 25 scenarios, today only these can be said to work in part: 10 (upload a versioned asset), 12 and 13 (client can view and comment on a proof and request changes against it), 15 (a client can approve), 21 to 23 (module entitlement, restricted operations, tenant isolation, subject to the C1 fix and without tests beyond 0245). The rest are not met.
