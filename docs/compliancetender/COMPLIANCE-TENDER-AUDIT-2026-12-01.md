@@ -231,3 +231,27 @@ The practice side now has the same safeguards as the company side, where they ap
 - Changed on purpose: the tender summary footer now reads "Page N of M" and carries the tender number; the logo is accepted only as PNG or JPEG up to 2 MB and 16 million pixels.
 - **Not verified.** Nothing here was compiled or run (no Maven in the sandbox), and the pages have not been looked at. First `mvn test` on `TextSectionRendererTest` and `TenderPdfServiceTest` is the check, then open one cover letter, one company profile and one summary and compare them with an iText-era copy. Likeliest trouble spots: `@page` margin boxes (`@top-left` suppressed by `@page :first`), the shaded rows in the facts table, and long table cells splitting across pages.
 - Test change: `TenderPdfServiceTest.text()` reads with PDFBox's `PDFTextStripper` and collapses whitespace, so wrapped lines still match.
+
+---
+
+## Section-type catalogue: six in the code, seven in the plan (decision 5)
+
+**Discrepancy, recorded and not resolved.** The approved first slice names sections 1, 2, 4, 6 and 7, with 3 and 5 deferred. `SectionCatalogue.v1()` has **six** types (ADR-005 decision 1). The plan's numbering therefore cannot be mapped one-to-one: section 7 has nothing to land on.
+
+| Code order | Key | Title | Sort |
+|---|---|---|---|
+| 1 | `COVER_LETTER` | Cover letter | 10 |
+| 2 | `COMPANY_PROFILE` | Company profile | 20 |
+| 3 | `COMPLIANCE` | Compliance response | 30 |
+| 4 | `KEY_PERSONNEL` | Key personnel | 40 |
+| 5 | `PRICING` | Pricing schedule | 50 |
+| 6 | `SUPPORTING_DOCUMENTS` | Supporting documents | 60 |
+
+Reading the plan numbers against this order gives 1, 2, 4, 6 as above and leaves 7 unmatched; 3 (compliance response) and 5 (pricing) line up with the deferred ones. That matches the decisions only by coincidence of position, so it is **not** treated as confirmed.
+
+Rules until the user settles it:
+- Existing identifiers (`key` values and `sort` values) are never renumbered or renamed.
+- A seventh type, once defined, is added as one more `SectionCatalogue` entry with a new key and the next free sort value, not inserted in the middle.
+- Pricing stays a separately approved component (patch 0238), whatever number it ends up with.
+
+**Needed from the user:** the title of plan section 7, and the source document for the numbering (it is not in the repo).
