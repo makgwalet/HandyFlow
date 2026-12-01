@@ -190,3 +190,14 @@ Not done yet: raising an invoice (deposit or final) from the accepted quote, and
 - The new controller calls `FeatureGuard.requireModule("creative")` on every method (the access-coverage test does not allow new controllers on its debt list); Creative's allowed dependencies add `crm` and `billing`.
 
 Not built: enquiry capture from the website or email, enquiry-to-quote in one step, brief templates per job type, and a brief sign-off by the client.
+
+## 15. Phase 3, patch 1 (0252): work plan (milestones and tasks)
+
+Decision taken on the plan's default (decision 1): Creative owns a small plan model, so a customer does not need the Tasks module.
+
+- Tables `cre_milestones` and `cre_tasks` (migration `V1032__creative_work_plan.sql`). A milestone is a stage of the job (OPEN or DONE). A task is TODO, IN_PROGRESS or DONE, with an optional milestone, assignee, due date and estimated hours.
+- Rules (`CrePlanRules`, pure): the plan can be changed only while the job is live (not delivered, invoiced or cancelled); a milestone can be completed only when none of its tasks is open; a task cannot be added to a finished milestone, nor reopened inside one until the milestone is reopened; a milestone with tasks cannot be deleted. Progress is done tasks over all tasks.
+- API under `/api/v1/creative/jobs/{jobId}`: `GET /plan`, milestones (`POST`, `PUT /{id}`, `POST /{id}/complete`, `POST /{id}/reopen`, `DELETE /{id}`) and tasks (`POST`, `PUT /{id}`, `POST /{id}/status`, `DELETE /{id}`). Every change returns the whole plan. Changes are audited. The controller checks the `creative` module.
+- A "Plan" tab on the job shows progress, milestones with their tasks, and a form to add tasks with an assignee from the company's users.
+
+Limits: the assignee's user id is not checked against the company's users (the screen only offers the company's own users); no drag-to-reorder (tasks and milestones keep creation order); no templates, dependencies or reminders; the existing Tasks module and its CREATIVE_JOB link are not used. Time entries and budget against actual cost are the next patch.
