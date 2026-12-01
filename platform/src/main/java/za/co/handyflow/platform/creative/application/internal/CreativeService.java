@@ -70,6 +70,7 @@ public class CreativeService {
     private final ApprovalFacade            approvalFacade;
     private final FileStorageService        fileStorage;
     private final za.co.handyflow.platform.audittrail.application.AuditTrailFacade auditTrail;
+    private final za.co.handyflow.platform.invoicing.application.InvoicingFacade invoicing;
 
     /** Base URL of the web app used in emailed links (property app.frontend.url, as in the other modules). */
     @org.springframework.beans.factory.annotation.Value("${app.frontend.url:https://app.handyflow.co.za}")
@@ -756,6 +757,57 @@ public class CreativeService {
         }
     }
 
+    // ── Quote (raised in Invoicing, never sent from here) ───────────────────
+
+    /**
+     * Raises a draft quote in Invoicing for this job, from priced lines. Needs the job to be linked to a customer, because Invoicing quotes belong to
+     * customers. The quote stays a draft: a person reviews and sends it in Invoicing. One quote per job.
+     */
+    @Transactional
+    public JobQuoteResponse createQuote(TenantId tenantId, UUID jobId, CreateJobQuoteRequest req) {
+        CreJob job = findJob(tenantId, jobId);
+        if (job.getCustomerId() == null) {
+            throw new HandyFlowException("Link this job to a customer before quoting it.", HttpStatus.BAD_REQUEST, "CREATIVE_NO_CUSTOMER");
+        }
+        if (job.getQuoteId() != null) {
+            throw new HandyFlowException("This job already has quote " + job.getQuoteNumber() + ".", HttpStatus.CONFLICT, "CREATIVE_QUOTE_EXISTS");
+        }
+        if ("CANCELLED".equals(job.getStatus()) || "INVOICED".equals(job.getStatus())) {
+            throw new HandyFlowException("A job that is " + job.getStatus().toLowerCase() + " cannot be quoted.", HttpStatus.CONFLICT, "CREATIVE_INVALID_TRANSITION");
+        }
+        var lines = req.lines().stream()
+                .map(l -> new za.co.handyflow.platform.invoicing.application.InvoicingFacade.DraftQuoteLine(
+                        l.catalogueItemId(), l.description(), l.unit(), l.quantity(), l.unitPrice()))
+                .toList();
+        za.co.handyflow.platform.invoicing.application.InvoicingFacade.DraftQuoteResult result;
+        try {
+            result = invoicing.createDraftQuote(tenantId,
+                    new za.co.handyflow.platform.invoicing.application.InvoicingFacade.DraftQuote(job.getCustomerId(), job.getTitle(), req.notes(), lines));
+        } catch (IllegalArgumentException e) {
+            throw new HandyFlowException(e.getMessage(), HttpStatus.BAD_REQUEST, "CREATIVE_QUOTE_REJECTED");
+        }
+        job.attachQuote(result.id(), result.quoteNumber(), result.subtotal(), blankToNull(req.inclusions()), blankToNull(req.exclusions()), req.includedRevisions());
+        jobRepo.save(job);
+        audit(tenantId, "CREATIVE_QUOTE_CREATED", "CREATIVE_JOB", jobId, null,
+                Map.of("quoteId", result.id().toString(), "quoteNumber", String.valueOf(result.quoteNumber()), "subtotal", result.subtotal().toPlainString()));
+        return toQuoteResponse(tenantId, job, result.vatTotal(), result.total());
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<JobQuoteResponse> getQuote(TenantId tenantId, UUID jobId) {
+        CreJob job = findJob(tenantId, jobId);
+        if (job.getQuoteId() == null) return Optional.empty();
+        return Optional.of(toQuoteResponse(tenantId, job, null, null));
+    }
+
+    private JobQuoteResponse toQuoteResponse(TenantId tenantId, CreJob job, java.math.BigDecimal vatTotal, java.math.BigDecimal total) {
+        String status = invoicing.findQuoteStatus(tenantId, job.getQuoteId()).orElse(null);
+        return new JobQuoteResponse(job.getQuoteId(), job.getQuoteNumber(), status, job.getQuotedAmount(), vatTotal, total,
+                job.getInclusions(), job.getExclusions(), job.getIncludedRevisions());
+    }
+
+    private static String blankToNull(String s) { return s == null || s.isBlank() ? null : s.trim(); }
+
     // ── Summary ───────────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
@@ -1244,7 +1296,7 @@ public class CreativeService {
                 j.getBudget(), j.getQuotedAmount(), j.getInvoiceId(),
                 j.getNotes(), j.getAssignedTo(),
                 proofCount, deliverableCount,
-                j.getCreatedAt(), j.getUpdatedAt());
+                j.getCreatedAt(), j.getUpdatedAt(), j.getQuoteId(), j.getQuoteNumber());
     }
 
     private ProofResponse toProofResponse(CreProof p, boolean includeComments) {

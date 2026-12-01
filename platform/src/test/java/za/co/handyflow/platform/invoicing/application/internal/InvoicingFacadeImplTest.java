@@ -261,4 +261,27 @@ class InvoicingFacadeImplTest {
         org.junit.jupiter.api.Assertions.assertTrue(facade().findInvoiceSummaries(TENANT, null).isEmpty());
         verify(invoiceRepo, org.mockito.Mockito.never()).findActiveByIdWithLineItems(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
+
+    // ── draft quotes raised by other modules ─────────────────────────────────
+
+    private static InvoicingFacade.DraftQuoteLine quoteLine(String qty, String price) {
+        return new InvoicingFacade.DraftQuoteLine(null, "Logo design", "each", new BigDecimal(qty), new BigDecimal(price));
+    }
+
+    @org.junit.jupiter.api.Test
+    void aDraftQuoteForAnUnknownCustomerOrWithoutTitleOrLinesOrWithABadLineIsRefused() {
+        UUID customer = UUID.randomUUID();
+        when(crmFacade.customerExists(TENANT, customer)).thenReturn(false);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> facade().createDraftQuote(TENANT,
+                new InvoicingFacade.DraftQuote(customer, "t", null, java.util.List.of(quoteLine("1", "10")))));
+        when(crmFacade.customerExists(TENANT, customer)).thenReturn(true);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> facade().createDraftQuote(TENANT,
+                new InvoicingFacade.DraftQuote(customer, " ", null, java.util.List.of(quoteLine("1", "10")))));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> facade().createDraftQuote(TENANT,
+                new InvoicingFacade.DraftQuote(customer, "t", null, java.util.List.of())));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> facade().createDraftQuote(TENANT,
+                new InvoicingFacade.DraftQuote(customer, "t", null, java.util.List.of(quoteLine("0", "10")))));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> facade().createDraftQuote(TENANT,
+                new InvoicingFacade.DraftQuote(customer, "t", null, java.util.List.of(quoteLine("1", "-1")))));
+    }
 }

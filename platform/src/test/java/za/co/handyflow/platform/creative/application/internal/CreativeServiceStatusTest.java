@@ -44,11 +44,12 @@ class CreativeServiceStatusTest {
     @Mock private ApprovalFacade approvalFacade;
     @Mock private FileStorageService fileStorage;
     @Mock private AuditTrailFacade auditTrail;
+    @Mock private za.co.handyflow.platform.invoicing.application.InvoicingFacade invoicing;
 
     private static final TenantId MINE = TenantId.of(UUID.randomUUID());
 
     private CreativeService service() {
-        return new CreativeService(jobRepo, proofRepo, approverRepo, commentRepo, deliverableRepo, emailService, jdbc, approvalFacade, fileStorage, auditTrail);
+        return new CreativeService(jobRepo, proofRepo, approverRepo, commentRepo, deliverableRepo, emailService, jdbc, approvalFacade, fileStorage, auditTrail, invoicing);
     }
 
     private CreJob job() {

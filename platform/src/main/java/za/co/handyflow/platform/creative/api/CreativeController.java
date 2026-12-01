@@ -98,6 +98,26 @@ public class CreativeController {
         return ResponseEntity.ok(ApiResponse.success("Job deleted", null));
     }
 
+    // ── Quote ─────────────────────────────────────────────────────────────────
+
+    @PostMapping("/jobs/{jobId}/quote")
+    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @Operation(summary = "Raise a draft quote in Invoicing for this job. It is not sent; a person reviews and sends it there")
+    public ResponseEntity<ApiResponse<JobQuoteResponse>> createQuote(
+            @PathVariable UUID jobId, @Valid @RequestBody CreateJobQuoteRequest req) {
+        return ResponseEntity.status(201).body(ApiResponse.success("Draft quote created",
+                creativeService.createQuote(TenantContext.getTenantIdAsObject(), jobId, req)));
+    }
+
+    @GetMapping("/jobs/{jobId}/quote")
+    @PreAuthorize("hasAuthority('CREATIVE_READ')")
+    @Operation(summary = "The quote raised for this job, with its current status in Invoicing; 404 when none")
+    public ResponseEntity<ApiResponse<JobQuoteResponse>> getQuote(@PathVariable UUID jobId) {
+        return creativeService.getQuote(TenantContext.getTenantIdAsObject(), jobId)
+                .map(q -> ResponseEntity.ok(ApiResponse.success(q)))
+                .orElseThrow(() -> new za.co.handyflow.platform.shared.ResourceNotFoundException("Quote for job", jobId.toString()));
+    }
+
     // ── Proofs ────────────────────────────────────────────────────────────────
 
     @GetMapping("/jobs/{jobId}/proofs")

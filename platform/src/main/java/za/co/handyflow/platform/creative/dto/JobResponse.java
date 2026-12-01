@@ -25,5 +25,7 @@ public record JobResponse(
         int        proofCount,
         int        deliverableCount,
         Instant    createdAt,
-        Instant    updatedAt
+        Instant    updatedAt,
+        UUID       quoteId,
+        String     quoteNumber
 ) {}

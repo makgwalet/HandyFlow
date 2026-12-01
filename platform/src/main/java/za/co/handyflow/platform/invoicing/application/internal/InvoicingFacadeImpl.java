@@ -187,6 +187,41 @@ class InvoicingFacadeImpl implements InvoicingFacade {
         return new DraftInvoiceResult(invoice.getId(), invoice.getInvoiceNumber(), invoice.getSubtotal(), invoice.getVatTotal(), invoice.getTotal());
     }
 
+    /** Field-injected so the constructor stays as it was. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private QuoteService quoteService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.invoicing.domain.repository.QuoteRepository quoteRepository;
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public DraftQuoteResult createDraftQuote(TenantId tenantId, DraftQuote request) {
+        if (request == null || request.customerId() == null || !crmFacade.customerExists(tenantId, request.customerId()))
+            throw new IllegalArgumentException("That customer was not found.");
+        if (request.title() == null || request.title().isBlank()) throw new IllegalArgumentException("A quote needs a title.");
+        if (request.lines() == null || request.lines().isEmpty()) throw new IllegalArgumentException("A draft quote needs at least one line.");
+        for (DraftQuoteLine l : request.lines()) {
+            if (l.description() == null || l.description().isBlank()) throw new IllegalArgumentException("Every quote line needs a description.");
+            if (l.quantity() == null || l.quantity().compareTo(new BigDecimal("0.01")) < 0) throw new IllegalArgumentException("Every quote line needs a quantity above zero.");
+            if (l.unitPrice() == null || l.unitPrice().signum() < 0) throw new IllegalArgumentException("A line's unit price cannot be negative.");
+        }
+        var created = quoteService.createQuote(tenantId, new za.co.handyflow.platform.invoicing.dto.CreateQuoteRequest(
+                request.customerId(), request.title().trim(), request.notes(), null, null, null, null, null, null, null));
+        var quote = created;
+        for (DraftQuoteLine l : request.lines()) {
+            quote = quoteService.addLineItem(tenantId, created.id(), new za.co.handyflow.platform.invoicing.dto.AddLineItemRequest(
+                    l.catalogueItemId(), l.description().trim(), l.unit() == null || l.unit().isBlank() ? "each" : l.unit().trim(),
+                    l.quantity(), l.unitPrice(), null));
+        }
+        return new DraftQuoteResult(quote.id(), quote.quoteNumber(), quote.subtotal(), quote.vatTotal(), quote.total());
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Optional<String> findQuoteStatus(TenantId tenantId, UUID quoteId) {
+        return quoteRepository.findActiveById(tenantId, quoteId).map(q -> q.getStatus().name());
+    }
+
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Optional<String> findInvoiceStatus(TenantId tenantId, UUID invoiceId) {

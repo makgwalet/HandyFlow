@@ -161,3 +161,14 @@ Left as it was, on purpose:
 - `UpdateJobRequest.clearFields` (optional list: description, brief, dueDate, budget, quotedAmount, assignedTo, notes, clientEmail).
 - Approval emails build their link from `app.frontend.url`.
 - Not changed: a client approving or rejecting through the emailed link still updates the job without the status rules, so a client can still act on a proof of a cancelled job. That belongs with the approvals rework.
+
+## 12. Phase 2, patch 1 (0249): quote a job through Invoicing
+
+Decision taken on the plan's defaults: Creative does not build its own quote or service catalogue. Invoicing already has quotes (send, client accept or reject, convert to an invoice by percentage for deposits) and the Catalogue module already holds priced items, so a Creative job raises a quote there.
+
+- `InvoicingFacade.createDraftQuote` and `findQuoteStatus` (new). The quote is created as a DRAFT only. Nothing is sent; a person reviews and sends it in Invoicing. VAT is decided by the company's VAT status, not by Creative.
+- `POST /api/v1/creative/jobs/{jobId}/quote` (CREATIVE_MANAGE) and `GET .../quote` (CREATIVE_READ). The job needs a linked customer, one quote per job, and not cancelled or invoiced. The job keeps the quote id and number, the quoted amount follows the quote's subtotal, and the quote's promised scope (what is included, what is not, revision rounds included) is stored on the job. Migration `V1030__creative_job_quote.sql`.
+- The create-job form now has a customer search, so jobs can be linked to a CRM customer. Without a link the quote button is replaced by a note.
+- Module boundaries: Creative's allowed dependencies now include `audittrail` (needed since 0248, which was missing it) and `invoicing`.
+
+Not done yet: raising an invoice (deposit or final) from the accepted quote, and setting the job to INVOICED when that invoice is issued; moving a job forward when the client accepts the quote; structured briefs; the enquiry stage. A job's customer id is not checked against the tenant when the job is created; the quote step checks it, so a foreign id cannot produce a quote.

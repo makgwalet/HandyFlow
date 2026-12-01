@@ -6,8 +6,12 @@ import { Plus, Palette, X, CheckCircle, AlertTriangle, Send, Upload, FileText, E
 import { SectionedModulePage } from '../../components/shell/SectionedModulePage'
 import { CREATIVE_SECTIONS } from '../../navigation/moduleSections'
 
+import CustomerPicker from '../debtcollection/CustomerPicker'
+import type { Customer } from '../debtcollection/collections.logic'
+
 // ── Types ──────────────────────────────────────────────────────────────────
 interface Job {
+  customerId?: string | null; quoteId?: string | null; quoteNumber?: string | null
   id: string; clientName: string; clientEmail: string | null
   title: string; jobType: string; status: string; priority: string
   description: string | null; brief: string | null
@@ -32,6 +36,8 @@ interface Approver {
   status: string; sentAt: string | null; approvedAt: string | null; rejectionReason: string | null
 }
 interface Comment { id: string; authorName: string; authorType: string; comment: string; timecodeSeconds: number | null; anchorX: number | null; anchorY: number | null; createdAt: string }
+interface JobQuote { quoteId: string; quoteNumber: string; status: string | null; subtotal: number | null; vatTotal: number | null; total: number | null; inclusions: string | null; exclusions: string | null; includedRevisions: number | null }
+interface QuoteLine { description: string; unit: string; quantity: string; unitPrice: string }
 interface Deliverable { id: string; fileName: string; fileType: string | null; fileSize: number | null; notes: string | null; createdAt: string }
 interface Summary { briefingCount: number; inProgressCount: number; awaitingApprovalCount: number; inRevisionCount: number; approvedCount: number; deliveredCount: number; overdueCount: number }
 
@@ -229,6 +235,11 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
   const [showSendProof,   setShowSendProof]   = useState<string | null>(null)
   const [showConfigureApprovers, setShowConfigureApprovers] = useState<string | null>(null)
   const [showAddDeliverable, setShowAddDeliverable] = useState(false)
+  const [showQuote, setShowQuote] = useState(false)
+  const [qLines, setQLines] = useState<QuoteLine[]>([{ description: '', unit: 'each', quantity: '1', unitPrice: '' }])
+  const [qIncl, setQIncl] = useState('')
+  const [qExcl, setQExcl] = useState('')
+  const [qRevs, setQRevs] = useState('2')
   const [showDeleteConfirm, setShowDeleteConfirm]   = useState(false)
   const [newComment, setNewComment]   = useState('')
   const [uploadFile,  setUploadFile]  = useState('')
@@ -306,6 +317,22 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
   })
 
   // Staff download of a final deliverable. Fetched with the signed-in session as a blob, then saved under its own name.
+  const { data: jobQuote } = useQuery<JobQuote | null>({
+    queryKey: ['creative-quote', job.id, job.quoteId],
+    enabled: !!job.quoteId,
+    queryFn: async () => { const r = await apiClient.get(`/api/v1/creative/jobs/${job.id}/quote`); return r.data?.data ?? null },
+  })
+  const createQuote = useMutation({
+    mutationFn: (body: Record<string, unknown>) => apiClient.post(`/api/v1/creative/jobs/${job.id}/quote`, body),
+    onSuccess: () => { setShowQuote(false); setError(''); qc.invalidateQueries({ queryKey: ['creative-jobs'] }); qc.invalidateQueries({ queryKey: ['creative-quote', job.id] }); onRefresh() },
+    onError: (e: { response?: { data?: { message?: string } } }) => setError(e.response?.data?.message || 'The quote could not be created'),
+  })
+  const quoteLinesValid = qLines.length > 0 && qLines.every(l => l.description.trim() && Number(l.quantity) > 0 && l.unitPrice !== '' && Number(l.unitPrice) >= 0)
+  const submitQuote = () => createQuote.mutate({
+    lines: qLines.map(l => ({ description: l.description.trim(), unit: l.unit.trim() || 'each', quantity: Number(l.quantity), unitPrice: Number(l.unitPrice) })),
+    inclusions: qIncl || null, exclusions: qExcl || null, includedRevisions: qRevs === '' ? null : Number(qRevs),
+  })
+
   const downloadDeliverable = async (d: Deliverable) => {
     try {
       const res = await apiClient.get(`/api/v1/creative/jobs/${job.id}/deliverables/${d.id}/file`, { responseType: 'blob' })
@@ -451,6 +478,23 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
           {tab === 'details' && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 200px', gap: 24 }}>
               <div>
+                <div style={{ marginBottom: 18, border: '1px solid var(--hf-border)', borderRadius: 10, padding: '12px 14px', background: 'var(--hf-surface)' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--hf-text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Quote</div>
+                  {job.quoteId ? (
+                    <div style={{ fontSize: 13, color: 'var(--hf-text-secondary)', lineHeight: 1.7 }}>
+                      <div><strong>{job.quoteNumber}</strong>{jobQuote?.status ? ` · ${jobQuote.status.toLowerCase()}` : ''}</div>
+                      <div>Excl. VAT {fmtR(jobQuote?.subtotal ?? job.quotedAmount)}{jobQuote?.total ? ` · incl. VAT ${fmtR(jobQuote.total)}` : ''}</div>
+                      {jobQuote?.includedRevisions != null && <div>{jobQuote.includedRevisions} revision round(s) included</div>}
+                      {jobQuote?.inclusions && <div><strong>Included:</strong> {jobQuote.inclusions}</div>}
+                      {jobQuote?.exclusions && <div><strong>Not included:</strong> {jobQuote.exclusions}</div>}
+                      <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', marginTop: 4 }}>Review and send the quote from Invoicing.</div>
+                    </div>
+                  ) : job.customerId ? (
+                    <button onClick={() => setShowQuote(true)} style={btnPrimary}>Create quote</button>
+                  ) : (
+                    <div style={{ fontSize: 12, color: 'var(--hf-text-muted)' }}>Link this job to a customer to quote it.</div>
+                  )}
+                </div>
                 {job.description && (
                   <div style={{ marginBottom: 18 }}>
                     <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--hf-text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Description</div>
@@ -922,6 +966,41 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
         </div>
       )}
 
+      {/* Create Quote Modal */}
+      {showQuote && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, backdropFilter: 'blur(2px)' }}>
+          <div style={{ background: 'var(--hf-surface)', borderRadius: 16, padding: 28, width: 640, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 20px 60px rgba(0,0,0,0.22)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Create quote</h3>
+              <button onClick={() => setShowQuote(false)} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--hf-text-faint)', display: 'flex' }}><X size={18} /></button>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--hf-text-muted)', marginBottom: 12 }}>Creates a draft quote in Invoicing. VAT is added there from your company's VAT settings. Nothing is sent to the client.</div>
+            {qLines.map((l, i) => (
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 70px 70px 100px 28px', gap: 6, marginBottom: 6 }}>
+                <input aria-label="Description" placeholder="Description" value={l.description} onChange={e => setQLines(qLines.map((x, j) => j === i ? { ...x, description: e.target.value } : x))} style={inp} />
+                <input aria-label="Unit" placeholder="Unit" value={l.unit} onChange={e => setQLines(qLines.map((x, j) => j === i ? { ...x, unit: e.target.value } : x))} style={inp} />
+                <input aria-label="Quantity" type="number" min="0.01" step="0.01" value={l.quantity} onChange={e => setQLines(qLines.map((x, j) => j === i ? { ...x, quantity: e.target.value } : x))} style={inp} />
+                <input aria-label="Unit price" type="number" min="0" step="0.01" placeholder="Price" value={l.unitPrice} onChange={e => setQLines(qLines.map((x, j) => j === i ? { ...x, unitPrice: e.target.value } : x))} style={inp} />
+                <button aria-label="Remove line" disabled={qLines.length === 1} onClick={() => setQLines(qLines.filter((_, j) => j !== i))} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--hf-text-faint)' }}><X size={14} /></button>
+              </div>
+            ))}
+            <button onClick={() => setQLines([...qLines, { description: '', unit: 'each', quantity: '1', unitPrice: '' }])} style={{ ...btnSecondary, marginBottom: 14 }}>Add line</button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div><label style={lbl}>What is included</label><textarea value={qIncl} onChange={e => setQIncl(e.target.value)} rows={2} placeholder="e.g. Three logo concepts, final files" style={{ ...inp, resize: 'vertical' }} /></div>
+              <div><label style={lbl}>What is not included</label><textarea value={qExcl} onChange={e => setQExcl(e.target.value)} rows={2} placeholder="e.g. Printing, stock photography" style={{ ...inp, resize: 'vertical' }} /></div>
+              <div><label style={lbl}>Revision rounds included</label><input type="number" min="0" max="100" value={qRevs} onChange={e => setQRevs(e.target.value)} style={{ ...inp, width: 100 }} /></div>
+            </div>
+            {error && <div style={{ marginTop: 10, padding: '8px 12px', background: 'var(--hf-danger-soft)', border: '1px solid var(--hf-danger-border)', borderRadius: 8, fontSize: 13, color: 'var(--hf-danger-text)' }}>{error}</div>}
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 20 }}>
+              <button onClick={() => setShowQuote(false)} style={btnSecondary}>Cancel</button>
+              <button disabled={!quoteLinesValid || createQuote.isPending} onClick={submitQuote} style={{ ...btnPrimary, opacity: quoteLinesValid ? 1 : 0.5 }}>
+                {createQuote.isPending ? 'Creating...' : 'Create draft quote'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Add Deliverable Modal */}
       {showAddDeliverable && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, backdropFilter: 'blur(2px)' }}>
@@ -1042,10 +1121,16 @@ function CreateJobModal({ onClose, onSaved }: { onClose: () => void; onSaved: ()
     dueDate: '', budget: '', quotedAmount: '', notes: '',
   })
   const [error, setError] = useState('')
+  const [customer, setCustomer] = useState<Customer | null>(null)
   const f = (k: string, v: string) => setForm(p => ({ ...p, [k]: v }))
+  const pickCustomer = (c: Customer | null) => {
+    setCustomer(c)
+    if (c) setForm(p => ({ ...p, clientName: c.name ?? p.clientName, clientEmail: c.email ?? p.clientEmail }))
+  }
 
   const create = useMutation({
     mutationFn: () => apiClient.post('/api/v1/creative/jobs', {
+      customerId: customer?.id ?? null,
       clientName: form.clientName, clientEmail: form.clientEmail || null,
       title: form.title, jobType: form.jobType,
       description: form.description || null, brief: form.brief || null,
@@ -1074,6 +1159,7 @@ function CreateJobModal({ onClose, onSaved }: { onClose: () => void; onSaved: ()
             <label style={lbl}>Job title *</label>
             <input autoFocus value={form.title} onChange={e => f('title', e.target.value)} placeholder="Brand identity for Acme Corp" style={inp} />
           </div>
+          <CustomerPicker value={customer} onChange={pickCustomer} label="Existing customer" optional />
           <div>
             <label style={lbl}>Client name *</label>
             <input value={form.clientName} onChange={e => f('clientName', e.target.value)} placeholder="Acme Construction (Pty) Ltd" style={inp} />

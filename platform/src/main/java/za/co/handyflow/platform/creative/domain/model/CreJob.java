@@ -41,6 +41,13 @@ public class CreJob {
 
     private String notes;
 
+    /** The draft quote raised in Invoicing for this job, and the scope it promises. */
+    @Column(name = "quote_id")           private UUID    quoteId;
+    @Column(name = "quote_number")       private String  quoteNumber;
+    @Column(name = "inclusions")         private String  inclusions;
+    @Column(name = "exclusions")         private String  exclusions;
+    @Column(name = "included_revisions") private Integer includedRevisions;
+
     // NEW: prevents CreativeNotificationScheduler's overdue-job alert from
     // firing every single day for the same job once it crosses its due
     // date — same idempotency principle as the proof reminder above.
@@ -93,6 +100,17 @@ public class CreJob {
         this.invoiceId = invoiceId;
     }
     public void cancel()             { this.status = "CANCELLED"; touch(); }
+
+    /** Records the quote raised for this job. The quoted amount follows the quote's subtotal (before VAT). */
+    public void attachQuote(UUID quoteId, String quoteNumber, BigDecimal subtotal, String inclusions, String exclusions, Integer includedRevisions) {
+        this.quoteId           = quoteId;
+        this.quoteNumber       = quoteNumber;
+        this.quotedAmount      = subtotal;
+        this.inclusions        = inclusions;
+        this.exclusions        = exclusions;
+        this.includedRevisions = includedRevisions;
+        touch();
+    }
 
     public void markOverdueAlertSent() { this.overdueAlertSentAt = Instant.now(); }
 

@@ -169,6 +169,26 @@ public interface InvoicingFacade {
 
     VatTreatment vatTreatment(TenantId tenantId, LocalDate on);
 
+    // ---- Draft quotes raised by other modules (Creative proposals) ----
+
+    /** One line of a draft quote. The VAT rate is decided by the company's VAT status and the catalogue item, not by the caller. */
+    record DraftQuoteLine(UUID catalogueItemId, String description, String unit, BigDecimal quantity, BigDecimal unitPrice) {}
+
+    /** A draft quote for an existing customer. */
+    record DraftQuote(UUID customerId, String title, String notes, List<DraftQuoteLine> lines) {}
+
+    record DraftQuoteResult(UUID id, String quoteNumber, BigDecimal subtotal, BigDecimal vatTotal, BigDecimal total) {}
+
+    /**
+     * Creates a quote in DRAFT and nothing more: it is never sent here, so the client hears nothing until a person reviews and sends it in Invoicing.
+     *
+     * @throws IllegalArgumentException if the customer is unknown to the tenant, there are no lines, or a line is invalid
+     */
+    DraftQuoteResult createDraftQuote(TenantId tenantId, DraftQuote request);
+
+    /** The QuoteStatus name (DRAFT, SENT, ACCEPTED, REJECTED, EXPIRED, INVOICED) of this tenant's quote, or empty if it does not exist or was deleted. */
+    Optional<String> findQuoteStatus(TenantId tenantId, UUID quoteId);
+
     /** The InvoiceStatus name (DRAFT, ISSUED, ... CANCELLED) of this tenant's invoice, or empty if it does not exist or was deleted. */
     Optional<String> findInvoiceStatus(TenantId tenantId, UUID invoiceId);
 

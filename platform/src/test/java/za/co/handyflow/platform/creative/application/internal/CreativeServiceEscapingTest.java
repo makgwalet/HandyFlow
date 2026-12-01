@@ -47,13 +47,14 @@ class CreativeServiceEscapingTest {
     @Mock private ApprovalFacade approvalFacade;
     @Mock private za.co.handyflow.platform.shared.FileStorageService fileStorage;
     @Mock private za.co.handyflow.platform.audittrail.application.AuditTrailFacade auditTrail;
+    @Mock private za.co.handyflow.platform.invoicing.application.InvoicingFacade invoicing;
 
     private static final String PAYLOAD = "<script>alert(1)</script>";
     private static final String ESCAPED = "&lt;script&gt;alert(1)&lt;/script&gt;";
 
     private CreativeService service() {
         return new CreativeService(jobRepo, proofRepo, approverRepo, commentRepo,
-                deliverableRepo, emailService, jdbc, approvalFacade, fileStorage, auditTrail);
+                deliverableRepo, emailService, jdbc, approvalFacade, fileStorage, auditTrail, invoicing);
     }
 
     private CreProof sampleProof() {

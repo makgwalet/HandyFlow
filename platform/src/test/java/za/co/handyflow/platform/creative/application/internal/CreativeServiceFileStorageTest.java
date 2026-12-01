@@ -47,12 +47,13 @@ class CreativeServiceFileStorageTest {
     @Mock private ApprovalFacade approvalFacade;
     @Mock private FileStorageService fileStorage;
     @Mock private za.co.handyflow.platform.audittrail.application.AuditTrailFacade auditTrail;
+    @Mock private za.co.handyflow.platform.invoicing.application.InvoicingFacade invoicing;
 
     private static final TenantId MINE = TenantId.of(UUID.randomUUID());
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4};
 
     private CreativeService service() {
-        return new CreativeService(jobRepo, proofRepo, approverRepo, commentRepo, deliverableRepo, emailService, jdbc, approvalFacade, fileStorage, auditTrail);
+        return new CreativeService(jobRepo, proofRepo, approverRepo, commentRepo, deliverableRepo, emailService, jdbc, approvalFacade, fileStorage, auditTrail, invoicing);
     }
 
     private UUID myJob() {
