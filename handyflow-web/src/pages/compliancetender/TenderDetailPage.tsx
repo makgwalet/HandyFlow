@@ -17,6 +17,7 @@ import { usePermissions } from "../../hooks/usePermission"
 import TenderReadinessPanel from "../businessreadiness/TenderReadinessPanel"
 import TenderPricingCard from "./TenderPricingCard"
 import TenderPackageCard from "./TenderPackageCard"
+import TenderSubmissionCard from "./TenderSubmissionCard"
 import EmployeePicker, { type EmployeeOption } from "../training/EmployeePicker"
 import {
   ArrowLeft, Briefcase, Download, Plus, Trash2, X, AlertCircle,
@@ -342,6 +343,7 @@ export default function TenderDetailPage() {
 
       <TenderPricingCard tenderId={tender.id} />
       <TenderPackageCard tenderId={tender.id} />
+      {tender.submittedAt && <TenderSubmissionCard tenderId={tender.id} />}
 
       <Section title="Requirement Matrix" icon={<ClipboardCheck size={15} style={{ color: 'var(--hf-sky-text-strong)' }} />}>
         {requirements.length === 0 ? (

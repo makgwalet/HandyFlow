@@ -30,7 +30,7 @@ Since the previous audit only five compliancetender frontend files changed (tabs
 | 14 | Collaboration | MISSING | none | No assignments, comments, escalation |
 | 15 | Approval and governance | MISSING | none; the shared `approvals` module is not a dependency | No maker-checker anywhere |
 | 16 | Package and document generation | PARTIAL, strongest area | `TenderPackageService`: immutable versions (unique `(tender_id, version_no)`), manifest, SHA-256 per file and package hash, input fingerprint that flags changes after a build, hash re-check on download, `TenderPackageStorage` abstraction, numbered ZIP, originals kept (no Office-to-PDF) | Not tied to any approval; no file-signature check, no malware scan, no idempotency key |
-| 17 | Submission and receipt | MISSING | submit is a status change only | No method, destination, confirmation number, receipt, failure states |
+| 17 | Submission and receipt | PARTIAL (patch 0228) | submission record with method, destination, package hash, receipt file, failed and superseded states | No authorisation step before submitting, no courier tracking, no portal-rejected state, no alert when a receipt is overdue |
 | 18 | Addenda and clarifications | MISSING | `CLARIFICATION` exists only as a tender status | |
 | 19 | JV and consortium | MISSING | | |
 | 20 | Award and handover | PARTIAL | `recordOutcome` (AWARDED, UNSUCCESSFUL, reason, awarded value) | No handover to Contracting or Projects |
@@ -39,7 +39,7 @@ Since the previous audit only five compliancetender frontend files changed (tabs
 | 23 | Knowledge and templates | MISSING | profiles and saved drafts only | |
 | 24 | Risk, integrity, audit | MISSING | `created_by/updated_by`, `@Version` on `Tender`, submission snapshots | No audit events; module does not use `audittrail` |
 
-Count: 0 fully complete, 10 PARTIAL, 14 MISSING.
+Count: 0 fully complete, 11 PARTIAL, 13 MISSING (row 17 moved to PARTIAL by patch 0228).
 
 ## 3. Defect register
 
@@ -54,7 +54,7 @@ Priority follows the plan (P0 integrity first).
 | D5 | P0 | **Snapshot is incomplete.** (Company letterhead details and the package file list with hashes and evidence ids are now frozen, patch 0227. Still not frozen: the catalogue requirement version and any rule version.) It freezes tender fields, requirement text and status, personnel, price schedule, readiness and the newest package reference. It does not freeze the company profile or letterhead, the evidence documents chosen (ids, hashes, expiry), the catalogue requirement version, or any rule version. | `TenderSnapshotData` | PARTIAL |
 | D6 | P0 | **No maker-checker.** Any user with `COMPLIANCE_MANAGE` can create, price, package and submit alone. | `TenderController` authorities | MISSING |
 | D7 | P1 | **No audit trail.** No use of `audittrail`; pricing changes, requirement edits, evidence changes, package builds and submissions leave only log lines and `updated_by`. | grep of module | MISSING |
-| D8 | P1 | **Submission is not evidence-based.** Status flips to SUBMITTED with no method, receipt or package-hash link. Package "changed since build" is recorded but does not block. | `TenderService.transition`, `PackageReference` in the snapshot | DEFECTIVE vs plan §Engine 17 |
+| D8 | P1 | **Submission is not evidence-based.** (Patch 0228 adds a submission record, V1024: method, destination, time, package id and hash, and a receipt file as the only thing that confirms it. The tender status flip itself is unchanged.) Status flips to SUBMITTED with no method, receipt or package-hash link. Package "changed since build" is recorded but does not block. | `TenderService.transition`, `PackageReference` in the snapshot | DEFECTIVE vs plan §Engine 17 |
 | D9 | P1 | **AGPL PDF library still in use.** `itext7-core` 7.2.5 is used by `TenderPdfService`, `PdfPackageMerger` and `TextSectionRenderer`. `pom.xml` says it is being replaced by OpenHTMLtoPDF module by module. `openpdf` is also present. | `pom.xml`, imports | Licence review OPEN. Merge needs a PDF-merge replacement (PDFBox, already pulled in by OpenHTMLtoPDF) |
 | D10 | P1 | **Package code never compiled or run when written.** The service Javadoc and the backlog say the package builder, PDF tests and migrations V314 to V323 were authored without Spring, iText or a database. | `TenderPackageService` Javadoc; `TENDER-MODULES-BACKLOG` §2 | NEEDS VERIFICATION: run Maven and `HandyFlowApplicationTests` |
 | D11 | P1 | **Coarse permissions.** One family, `COMPLIANCE_READ/MANAGE/ADMIN`, for registrations, documents, tenders, pricing and packages. No data scope; no external-consultant limit. | V590, controllers | PARTIAL |
