@@ -110,6 +110,7 @@ class TenderPackageServiceTest {
         when(tender.getName()).thenReturn("Road upgrade");
         when(tender.getTenderNumber()).thenReturn("TND-0042");
         when(tenders.findByIdForTenant(tenant, tenderId)).thenReturn(Optional.of(tender));
+        org.mockito.Mockito.lenient().when(tenders.findByIdForTenantForUpdate(tenant, tenderId)).thenReturn(Optional.of(tender)); // build() takes the row lock
         when(packages.maxVersion(tenant, tenderId)).thenReturn(0);
         when(packages.save(any(TenderPackage.class))).thenAnswer(inv -> inv.getArgument(0));
         when(files.save(any(TenderPackageFile.class))).thenAnswer(inv -> inv.getArgument(0));

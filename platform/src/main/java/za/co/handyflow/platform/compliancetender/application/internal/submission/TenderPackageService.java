@@ -88,7 +88,8 @@ public class TenderPackageService {
     @Transactional
     public TenderPackagePlanResponse build(TenantId tenantId, UUID tenderId, boolean mayIncludePricing, BuildTenderPackageRequest request,
                                            UUID userId, String userName) {
-        Tender tender = tender(tenantId, tenderId);
+        // the tender row is locked for this build: two people building at once take turns, so each gets its own version number instead of one hitting the unique index
+        Tender tender = tenderRepository.findByIdForTenantForUpdate(tenantId, tenderId).orElseThrow(() -> new ResourceNotFoundException("Tender", tenderId.toString()));
         if (!BUILDABLE_STATUSES.contains(tender.getStatus())) {
             throw new IllegalStateException("A package can only be built while the tender can still change. This tender is " + tender.getStatus() + ".");
         }
