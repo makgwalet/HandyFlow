@@ -112,6 +112,12 @@ public class CreJob {
         touch();
     }
 
+    /** Records the latest invoice raised for this job's quote (a deposit or the final one). */
+    public void recordInvoice(UUID invoiceId) {
+        this.invoiceId = invoiceId;
+        touch();
+    }
+
     public void markOverdueAlertSent() { this.overdueAlertSentAt = Instant.now(); }
 
     public void updateDetails(String title, String description, String brief,

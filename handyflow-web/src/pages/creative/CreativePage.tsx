@@ -36,7 +36,7 @@ interface Approver {
   status: string; sentAt: string | null; approvedAt: string | null; rejectionReason: string | null
 }
 interface Comment { id: string; authorName: string; authorType: string; comment: string; timecodeSeconds: number | null; anchorX: number | null; anchorY: number | null; createdAt: string }
-interface JobQuote { quoteId: string; quoteNumber: string; status: string | null; subtotal: number | null; vatTotal: number | null; total: number | null; inclusions: string | null; exclusions: string | null; includedRevisions: number | null }
+interface JobQuote { quoteId: string; quoteNumber: string; status: string | null; subtotal: number | null; vatTotal: number | null; total: number | null; inclusions: string | null; exclusions: string | null; includedRevisions: number | null; billedPercent: number | null; remainingPercent: number | null }
 interface QuoteLine { description: string; unit: string; quantity: string; unitPrice: string }
 interface Deliverable { id: string; fileName: string; fileType: string | null; fileSize: number | null; notes: string | null; createdAt: string }
 interface Summary { briefingCount: number; inProgressCount: number; awaitingApprovalCount: number; inRevisionCount: number; approvedCount: number; deliveredCount: number; overdueCount: number }
@@ -327,6 +327,12 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
     onSuccess: () => { setShowQuote(false); setError(''); qc.invalidateQueries({ queryKey: ['creative-jobs'] }); qc.invalidateQueries({ queryKey: ['creative-quote', job.id] }); onRefresh() },
     onError: (e: { response?: { data?: { message?: string } } }) => setError(e.response?.data?.message || 'The quote could not be created'),
   })
+  const [depositPct, setDepositPct] = useState('50')
+  const invoiceJob = useMutation({
+    mutationFn: (percent: number | null) => apiClient.post(`/api/v1/creative/jobs/${job.id}/invoice`, { percent }),
+    onSuccess: () => { setError(''); qc.invalidateQueries({ queryKey: ['creative-jobs'] }); qc.invalidateQueries({ queryKey: ['creative-quote', job.id] }); onRefresh() },
+    onError: (e: { response?: { data?: { message?: string } } }) => setError(e.response?.data?.message || 'The invoice could not be created'),
+  })
   const quoteLinesValid = qLines.length > 0 && qLines.every(l => l.description.trim() && Number(l.quantity) > 0 && l.unitPrice !== '' && Number(l.unitPrice) >= 0)
   const submitQuote = () => createQuote.mutate({
     lines: qLines.map(l => ({ description: l.description.trim(), unit: l.unit.trim() || 'each', quantity: Number(l.quantity), unitPrice: Number(l.unitPrice) })),
@@ -487,7 +493,16 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
                       {jobQuote?.includedRevisions != null && <div>{jobQuote.includedRevisions} revision round(s) included</div>}
                       {jobQuote?.inclusions && <div><strong>Included:</strong> {jobQuote.inclusions}</div>}
                       {jobQuote?.exclusions && <div><strong>Not included:</strong> {jobQuote.exclusions}</div>}
-                      <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', marginTop: 4 }}>Review and send the quote from Invoicing.</div>
+                      {jobQuote?.billedPercent != null && <div>{Number(jobQuote.billedPercent)}% invoiced · {Number(jobQuote.remainingPercent ?? 0)}% left</div>}
+                      {jobQuote?.status === 'ACCEPTED' && Number(jobQuote.remainingPercent ?? 100) > 0 && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                          <input aria-label="Percent to invoice" type="number" min="1" max="100" value={depositPct} onChange={e => setDepositPct(e.target.value)} style={{ ...inp, width: 70 }} />
+                          <button disabled={invoiceJob.isPending || !(Number(depositPct) > 0)} onClick={() => invoiceJob.mutate(Number(depositPct))} style={btnSecondary}>Invoice this % (deposit)</button>
+                          <button disabled={invoiceJob.isPending} onClick={() => invoiceJob.mutate(null)} style={btnSecondary}>Invoice what is left</button>
+                        </div>
+                      )}
+                      {error && <div style={{ marginTop: 6, fontSize: 12, color: 'var(--hf-danger-text)' }}>{error}</div>}
+                      <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', marginTop: 4 }}>Review and send the quote and invoices from Invoicing. Invoices are created as drafts.</div>
                     </div>
                   ) : job.customerId ? (
                     <button onClick={() => setShowQuote(true)} style={btnPrimary}>Create quote</button>

@@ -217,6 +217,21 @@ class InvoicingFacadeImpl implements InvoicingFacade {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
+    public UUID invoiceQuote(TenantId tenantId, UUID quoteId, BigDecimal percent) {
+        if (quoteRepository.findActiveById(tenantId, quoteId).isEmpty()) throw new IllegalArgumentException("That quote was not found.");
+        return quoteService.convertToInvoice(tenantId, quoteId, percent);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Optional<QuoteBillingInfo> findQuoteBilling(TenantId tenantId, UUID quoteId) {
+        if (quoteRepository.findActiveById(tenantId, quoteId).isEmpty()) return Optional.empty();
+        var b = quoteService.billing(tenantId, quoteId);
+        return Optional.of(new QuoteBillingInfo(b.billedPercent(), b.remainingPercent()));
+    }
+
+    @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Optional<String> findQuoteStatus(TenantId tenantId, UUID quoteId) {
         return quoteRepository.findActiveById(tenantId, quoteId).map(q -> q.getStatus().name());

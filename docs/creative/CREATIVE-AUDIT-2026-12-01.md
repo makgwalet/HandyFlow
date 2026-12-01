@@ -172,3 +172,12 @@ Decision taken on the plan's defaults: Creative does not build its own quote or 
 - Module boundaries: Creative's allowed dependencies now include `audittrail` (needed since 0248, which was missing it) and `invoicing`.
 
 Not done yet: raising an invoice (deposit or final) from the accepted quote, and setting the job to INVOICED when that invoice is issued; moving a job forward when the client accepts the quote; structured briefs; the enquiry stage. A job's customer id is not checked against the tenant when the job is created; the quote step checks it, so a foreign id cannot produce a quote.
+
+## 13. Phase 2, patch 2 (0250): invoice from the accepted quote
+
+- `InvoicingFacade.invoiceQuote` and `findQuoteBilling` (new) wrap Invoicing's own quote-to-invoice conversion, including part billing (a deposit, then the rest). Invoicing still decides what can be billed; Creative passes its message on as a 409.
+- `POST /api/v1/creative/jobs/{jobId}/invoice` with an optional `percent` (empty means all that is left). The quote must be ACCEPTED by the client in Invoicing. The invoice is a draft; nothing is issued or sent. The job keeps the latest invoice id.
+- `GET .../quote` now also returns the billed and remaining percentage.
+- A delivered job whose whole quote has been invoiced becomes INVOICED, whether the last invoice or the delivery comes last. This happens when the final invoice is raised, which is a draft, not when it is issued or paid. Reacting to the invoice being issued needs an event from Invoicing and is not built.
+- The Quote card on the job shows what share is invoiced and offers "Invoice this % (deposit)" and "Invoice what is left" once the quote is accepted.
+- No schema change.

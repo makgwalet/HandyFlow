@@ -118,6 +118,15 @@ public class CreativeController {
                 .orElseThrow(() -> new za.co.handyflow.platform.shared.ResourceNotFoundException("Quote for job", jobId.toString()));
     }
 
+    @PostMapping("/jobs/{jobId}/invoice")
+    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @Operation(summary = "Raise a draft invoice from the job's accepted quote: the whole remainder, or a part such as a deposit")
+    public ResponseEntity<ApiResponse<JobInvoiceResponse>> invoiceJob(
+            @PathVariable UUID jobId, @Valid @RequestBody(required = false) InvoiceJobRequest req) {
+        return ResponseEntity.status(201).body(ApiResponse.success("Draft invoice created",
+                creativeService.invoiceJob(TenantContext.getTenantIdAsObject(), jobId, req)));
+    }
+
     // ── Proofs ────────────────────────────────────────────────────────────────
 
     @GetMapping("/jobs/{jobId}/proofs")

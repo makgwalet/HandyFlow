@@ -186,6 +186,21 @@ public interface InvoicingFacade {
      */
     DraftQuoteResult createDraftQuote(TenantId tenantId, DraftQuote request);
 
+    /** How much of a quote has been invoiced so far, as percentages of the whole quote. */
+    record QuoteBillingInfo(BigDecimal billedPercent, BigDecimal remainingPercent) {}
+
+    /**
+     * Invoices an ACCEPTED quote, whole ({@code percent} null) or a part of it such as a deposit, and returns the new invoice's id. The invoice follows
+     * Invoicing's own rules for quote billing; nothing is issued here.
+     *
+     * @throws IllegalStateException if the quote is not accepted or the percentage cannot be billed
+     * @throws IllegalArgumentException if the quote does not exist for this tenant
+     */
+    UUID invoiceQuote(TenantId tenantId, UUID quoteId, BigDecimal percent);
+
+    /** What has been invoiced of this tenant's quote, or empty if the quote does not exist or was deleted. */
+    Optional<QuoteBillingInfo> findQuoteBilling(TenantId tenantId, UUID quoteId);
+
     /** The QuoteStatus name (DRAFT, SENT, ACCEPTED, REJECTED, EXPIRED, INVOICED) of this tenant's quote, or empty if it does not exist or was deleted. */
     Optional<String> findQuoteStatus(TenantId tenantId, UUID quoteId);
 

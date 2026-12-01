@@ -13,5 +13,8 @@ public record JobQuoteResponse(
         BigDecimal total,
         String inclusions,
         String exclusions,
-        Integer includedRevisions
+        Integer includedRevisions,
+        /** Share of the quote invoiced so far; null when it could not be read. */
+        BigDecimal billedPercent,
+        BigDecimal remainingPercent
 ) {}

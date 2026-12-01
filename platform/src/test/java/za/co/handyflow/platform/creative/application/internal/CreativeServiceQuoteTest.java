@@ -13,6 +13,7 @@ import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
 import za.co.handyflow.platform.creative.domain.model.CreJob;
 import za.co.handyflow.platform.creative.domain.repository.*;
 import za.co.handyflow.platform.creative.dto.CreateJobQuoteRequest;
+import za.co.handyflow.platform.creative.dto.InvoiceJobRequest;
 import za.co.handyflow.platform.invoicing.application.InvoicingFacade;
 import za.co.handyflow.platform.shared.EmailService;
 import za.co.handyflow.platform.shared.FileStorageService;
@@ -126,5 +127,90 @@ class CreativeServiceQuoteTest {
     void noQuote() {
         CreJob j = job(UUID.randomUUID());
         assertThat(service().getQuote(MINE, j.getId())).isEmpty();
+    }
+
+    // ── invoicing the quote ──────────────────────────────────────────────────
+
+    private CreJob quotedJob(UUID quoteId) {
+        CreJob j = job(UUID.randomUUID());
+        j.attachQuote(quoteId, "Q-0001", new BigDecimal("5000"), null, null, null);
+        return j;
+    }
+
+    @Test @DisplayName("a job with no quote cannot be invoiced")
+    void invoiceNoQuote() {
+        CreJob j = job(UUID.randomUUID());
+        assertThatThrownBy(() -> service().invoiceJob(MINE, j.getId(), null))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(invoicing);
+    }
+
+    @Test @DisplayName("a quote the client has not accepted is not invoiced")
+    void invoiceQuoteNotAccepted() {
+        UUID q = UUID.randomUUID();
+        CreJob j = quotedJob(q);
+        when(invoicing.findQuoteStatus(MINE, q)).thenReturn(Optional.of("SENT"));
+        assertThatThrownBy(() -> service().invoiceJob(MINE, j.getId(), new InvoiceJobRequest(new BigDecimal("50"))))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT));
+        verify(invoicing, never()).invoiceQuote(any(), any(), any());
+    }
+
+    @Test @DisplayName("a deposit is invoiced from the accepted quote, the job keeps the invoice id and stays where it was")
+    void invoiceDeposit() {
+        UUID q = UUID.randomUUID(), inv = UUID.randomUUID();
+        CreJob j = quotedJob(q);
+        when(invoicing.findQuoteStatus(MINE, q)).thenReturn(Optional.of("ACCEPTED"));
+        when(invoicing.invoiceQuote(MINE, q, new BigDecimal("50"))).thenReturn(inv);
+        when(invoicing.findQuoteBilling(MINE, q)).thenReturn(Optional.of(new InvoicingFacade.QuoteBillingInfo(new BigDecimal("50"), new BigDecimal("50"))));
+
+        var res = service().invoiceJob(MINE, j.getId(), new InvoiceJobRequest(new BigDecimal("50")));
+
+        assertThat(res.invoiceId()).isEqualTo(inv);
+        assertThat(res.remainingPercent()).isEqualByComparingTo("50");
+        assertThat(j.getInvoiceId()).isEqualTo(inv);
+        assertThat(j.getStatus()).isEqualTo("BRIEFING");
+    }
+
+    @Test @DisplayName("the last part of a delivered job's quote makes the job INVOICED")
+    void finalInvoiceOnDeliveredJob() {
+        UUID q = UUID.randomUUID(), inv = UUID.randomUUID();
+        CreJob j = quotedJob(q);
+        j.startWork(); j.sendForApproval(); j.markApproved(); j.markDelivered();
+        when(invoicing.findQuoteStatus(MINE, q)).thenReturn(Optional.of("ACCEPTED"));
+        when(invoicing.invoiceQuote(MINE, q, null)).thenReturn(inv);
+        when(invoicing.findQuoteBilling(MINE, q)).thenReturn(Optional.of(new InvoicingFacade.QuoteBillingInfo(new BigDecimal("100"), BigDecimal.ZERO)));
+
+        var res = service().invoiceJob(MINE, j.getId(), null);
+
+        assertThat(res.jobStatus()).isEqualTo("INVOICED");
+        assertThat(j.getStatus()).isEqualTo("INVOICED");
+    }
+
+    @Test @DisplayName("the last part before delivery leaves the job as it is; delivering it afterwards makes it INVOICED")
+    void finalInvoiceBeforeDelivery() {
+        UUID q = UUID.randomUUID(), inv = UUID.randomUUID();
+        CreJob j = quotedJob(q);
+        j.startWork(); j.sendForApproval(); j.markApproved();
+        when(invoicing.findQuoteStatus(MINE, q)).thenReturn(Optional.of("ACCEPTED"));
+        when(invoicing.invoiceQuote(MINE, q, null)).thenReturn(inv);
+        when(invoicing.findQuoteBilling(MINE, q)).thenReturn(Optional.of(new InvoicingFacade.QuoteBillingInfo(new BigDecimal("100"), BigDecimal.ZERO)));
+
+        assertThat(service().invoiceJob(MINE, j.getId(), null).jobStatus()).isEqualTo("APPROVED");
+
+        service().updateStatus(MINE, j.getId(), "DELIVER");
+        assertThat(j.getStatus()).isEqualTo("INVOICED");
+    }
+
+    @Test @DisplayName("Invoicing refusing the percentage becomes a 409 and the job is not changed")
+    void invoicingRefuses() {
+        UUID q = UUID.randomUUID();
+        CreJob j = quotedJob(q);
+        when(invoicing.findQuoteStatus(MINE, q)).thenReturn(Optional.of("ACCEPTED"));
+        when(invoicing.invoiceQuote(any(), any(), any())).thenThrow(new IllegalStateException("Part of this quote has already been invoiced. Invoice the balance instead."));
+
+        assertThatThrownBy(() -> service().invoiceJob(MINE, j.getId(), null))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(j.getInvoiceId()).isNull();
+        verify(jobRepo, never()).save(any());
     }
 }

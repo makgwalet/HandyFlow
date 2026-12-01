@@ -146,6 +146,9 @@ public class CreativeService {
             case "DELIVERED"        -> job.markDelivered();
             default                 -> job.cancel();
         }
+        if ("DELIVERED".equals(job.getStatus()) && job.getQuoteId() != null) {
+            settleInvoicedStatus(tenantId, job, invoicing.findQuoteBilling(tenantId, job.getQuoteId()).orElse(null));
+        }
         jobRepo.save(job);
         audit(tenantId, "CREATIVE_JOB_STATUS_CHANGED", "CREATIVE_JOB", id, Map.of("status", before), Map.of("status", job.getStatus()));
         return toJobResponse(job);
@@ -800,10 +803,58 @@ public class CreativeService {
         return Optional.of(toQuoteResponse(tenantId, job, null, null));
     }
 
+    /**
+     * Raises an invoice (a draft, in Invoicing) from the job's accepted quote: all of what is left, or a part such as a deposit. When the whole quote
+     * has been invoiced and the job is delivered, the job becomes INVOICED. Nothing is issued or sent from here.
+     */
+    @Transactional
+    public JobInvoiceResponse invoiceJob(TenantId tenantId, UUID jobId, InvoiceJobRequest req) {
+        CreJob job = findJob(tenantId, jobId);
+        if (job.getQuoteId() == null) {
+            throw new HandyFlowException("This job has no quote to invoice.", HttpStatus.BAD_REQUEST, "CREATIVE_NO_QUOTE");
+        }
+        if ("CANCELLED".equals(job.getStatus()) || "INVOICED".equals(job.getStatus())) {
+            throw new HandyFlowException("A job that is " + job.getStatus().toLowerCase() + " cannot be invoiced.", HttpStatus.CONFLICT, "CREATIVE_INVALID_TRANSITION");
+        }
+        String quoteStatus = invoicing.findQuoteStatus(tenantId, job.getQuoteId()).orElse(null);
+        if (quoteStatus == null) {
+            throw new HandyFlowException("The quote for this job no longer exists in Invoicing.", HttpStatus.CONFLICT, "CREATIVE_QUOTE_MISSING");
+        }
+        if (!"ACCEPTED".equals(quoteStatus)) {
+            throw new HandyFlowException("The quote must be accepted by the client before it is invoiced. It is " + quoteStatus.toLowerCase() + ".",
+                    HttpStatus.CONFLICT, "CREATIVE_QUOTE_NOT_ACCEPTED");
+        }
+        UUID invoiceId;
+        try {
+            invoiceId = invoicing.invoiceQuote(tenantId, job.getQuoteId(), req == null ? null : req.percent());
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            throw new HandyFlowException(e.getMessage(), HttpStatus.CONFLICT, "CREATIVE_INVOICE_REJECTED");
+        }
+        job.recordInvoice(invoiceId);
+        var billing = invoicing.findQuoteBilling(tenantId, job.getQuoteId()).orElse(null);
+        settleInvoicedStatus(tenantId, job, billing);
+        jobRepo.save(job);
+        audit(tenantId, "CREATIVE_JOB_INVOICED", "CREATIVE_JOB", jobId, null,
+                Map.of("invoiceId", invoiceId.toString(), "percent", req == null || req.percent() == null ? "REMAINDER" : req.percent().toPlainString(),
+                        "status", job.getStatus()));
+        return new JobInvoiceResponse(invoiceId, billing == null ? null : billing.billedPercent(),
+                billing == null ? null : billing.remainingPercent(), job.getStatus());
+    }
+
+    /** A delivered job whose whole quote has been invoiced is INVOICED. Called after an invoice is raised and after delivery. */
+    private void settleInvoicedStatus(TenantId tenantId, CreJob job, za.co.handyflow.platform.invoicing.application.InvoicingFacade.QuoteBillingInfo billing) {
+        if (job.getInvoiceId() == null || !"DELIVERED".equals(job.getStatus()) || billing == null) return;
+        if (billing.remainingPercent() != null && billing.remainingPercent().signum() == 0) {
+            job.markInvoiced(job.getInvoiceId());
+        }
+    }
+
     private JobQuoteResponse toQuoteResponse(TenantId tenantId, CreJob job, java.math.BigDecimal vatTotal, java.math.BigDecimal total) {
         String status = invoicing.findQuoteStatus(tenantId, job.getQuoteId()).orElse(null);
+        var billing = invoicing.findQuoteBilling(tenantId, job.getQuoteId()).orElse(null);
         return new JobQuoteResponse(job.getQuoteId(), job.getQuoteNumber(), status, job.getQuotedAmount(), vatTotal, total,
-                job.getInclusions(), job.getExclusions(), job.getIncludedRevisions());
+                job.getInclusions(), job.getExclusions(), job.getIncludedRevisions(),
+                billing == null ? null : billing.billedPercent(), billing == null ? null : billing.remainingPercent());
     }
 
     private static String blankToNull(String s) { return s == null || s.isBlank() ? null : s.trim(); }
