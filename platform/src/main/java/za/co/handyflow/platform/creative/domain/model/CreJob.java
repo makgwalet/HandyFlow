@@ -114,6 +114,25 @@ public class CreJob {
         touch();
     }
 
+    /** Empties the named optional fields. Names: description, brief, dueDate, budget, quotedAmount, assignedTo, notes, clientEmail. Unknown names are ignored. */
+    public void clearFields(java.util.Collection<String> names) {
+        if (names == null) return;
+        for (String n : names) {
+            switch (n == null ? "" : n) {
+                case "description"  -> this.description  = null;
+                case "brief"        -> this.brief        = null;
+                case "dueDate"      -> this.dueDate      = null;
+                case "budget"       -> this.budget       = null;
+                case "quotedAmount" -> this.quotedAmount = null;
+                case "assignedTo"   -> this.assignedTo   = null;
+                case "notes"        -> this.notes        = null;
+                case "clientEmail"  -> this.clientEmail  = null;
+                default -> { }
+            }
+        }
+        touch();
+    }
+
     private void transition(String newStatus) {
         this.status = newStatus;
         touch();

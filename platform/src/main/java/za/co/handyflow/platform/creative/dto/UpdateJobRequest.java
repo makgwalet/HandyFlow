@@ -14,5 +14,7 @@ public record UpdateJobRequest(
         BigDecimal quotedAmount,
         UUID       assignedTo,
         String     notes,
-        String     clientEmail
+        String     clientEmail,
+        /** Optional fields to empty. A field left out of the request is unchanged; a field named here is cleared. */
+        java.util.List<String> clearFields
 ) {}

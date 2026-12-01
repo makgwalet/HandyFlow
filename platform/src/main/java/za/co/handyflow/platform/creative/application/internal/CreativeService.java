@@ -69,6 +69,11 @@ public class CreativeService {
     // FIX: backlog 1.1 — the shared approval engine.
     private final ApprovalFacade            approvalFacade;
     private final FileStorageService        fileStorage;
+    private final za.co.handyflow.platform.audittrail.application.AuditTrailFacade auditTrail;
+
+    /** Base URL of the web app used in emailed links (property app.frontend.url, as in the other modules). */
+    @org.springframework.beans.factory.annotation.Value("${app.frontend.url:https://app.handyflow.co.za}")
+    private String frontendUrl = "https://app.handyflow.co.za";
 
     private static final String APPROVALS_MODULE = "creative";
     private static final String APPROVALS_ENTITY_TYPE = "PROOF";
@@ -102,6 +107,7 @@ public class CreativeService {
                 req.priority(), req.dueDate(), req.budget(), req.quotedAmount(),
                 req.assignedTo(), req.notes(), createdBy);
         jobRepo.save(job);
+        audit(tenantId, "CREATIVE_JOB_CREATED", "CREATIVE_JOB", job.getId(), null, Map.of("title", String.valueOf(req.title()), "status", job.getStatus()));
         log.info("Created creative job={} title={}", job.getId(), req.title());
         return toJobResponse(job);
     }
@@ -112,24 +118,35 @@ public class CreativeService {
         job.updateDetails(req.title(), req.description(), req.brief(),
                 req.priority(), req.dueDate(), req.budget(), req.quotedAmount(),
                 req.assignedTo(), req.notes(), req.clientEmail());
+        job.clearFields(req.clearFields());
         jobRepo.save(job);
+        audit(tenantId, "CREATIVE_JOB_UPDATED", "CREATIVE_JOB", id, null,
+                req.clearFields() == null ? Map.of() : Map.of("cleared", req.clearFields()));
         return toJobResponse(job);
     }
 
     @Transactional
     public JobResponse updateStatus(TenantId tenantId, UUID id, String action) {
         CreJob job = findJob(tenantId, id);
-        switch (action.toUpperCase()) {
-            case "START"   -> job.startWork();
-            case "SEND"    -> job.sendForApproval();
-            case "REVISE"  -> job.requestRevision();
-            case "APPROVE" -> job.markApproved();
-            case "DELIVER" -> job.markDelivered();
-            case "CANCEL"  -> job.cancel();
-            default -> throw new HandyFlowException(
-                    "Unknown action: " + action, HttpStatus.BAD_REQUEST, "INVALID_ACTION");
+        CreJobStatusRules.Step step = CreJobStatusRules.step(action);
+        if (step == null) {
+            throw new HandyFlowException("Unknown action: " + action, HttpStatus.BAD_REQUEST, "INVALID_ACTION");
+        }
+        if (!CreJobStatusRules.allowed(job.getStatus(), step)) {
+            throw new HandyFlowException("A job that is " + job.getStatus().toLowerCase().replace('_', ' ') + " cannot be moved to "
+                    + step.to().toLowerCase().replace('_', ' ') + ".", HttpStatus.CONFLICT, "CREATIVE_INVALID_TRANSITION");
+        }
+        String before = job.getStatus();
+        switch (step.to()) {
+            case "IN_PROGRESS"      -> job.startWork();
+            case "AWAITING_APPROVAL" -> job.sendForApproval();
+            case "IN_REVISION"      -> job.requestRevision();
+            case "APPROVED"         -> job.markApproved();
+            case "DELIVERED"        -> job.markDelivered();
+            default                 -> job.cancel();
         }
         jobRepo.save(job);
+        audit(tenantId, "CREATIVE_JOB_STATUS_CHANGED", "CREATIVE_JOB", id, Map.of("status", before), Map.of("status", job.getStatus()));
         return toJobResponse(job);
     }
 
@@ -137,6 +154,7 @@ public class CreativeService {
     public void deleteJob(TenantId tenantId, UUID id) {
         findJob(tenantId, id); // verify ownership
         jdbc.update("UPDATE cre_jobs SET deleted_at = NOW() WHERE id = ?", id);
+        audit(tenantId, "CREATIVE_JOB_DELETED", "CREATIVE_JOB", id, null, null);
         log.info("Soft-deleted creative job={}", id);
     }
 
@@ -153,6 +171,12 @@ public class CreativeService {
     public ProofResponse uploadProof(TenantId tenantId, UUID jobId,
                                      UploadProofRequest req, UUID uploadedBy) {
         CreJob job = findJob(tenantId, jobId);
+        if (!CreJobStatusRules.canReceiveProof(job.getStatus())) {
+            throw new HandyFlowException("A proof cannot be added to a job that is " + job.getStatus().toLowerCase().replace('_', ' ') + ".",
+                    HttpStatus.CONFLICT, "CREATIVE_INVALID_TRANSITION");
+        }
+        // Serialise uploads for one job so two at once cannot both pick the same version number.
+        jdbc.queryForList("SELECT id FROM cre_jobs WHERE id = ? FOR UPDATE", UUID.class, jobId);
 
         // Supersede all existing PENDING proofs
         proofRepo.findPendingByJobId(jobId).forEach(existing -> {
@@ -187,6 +211,8 @@ public class CreativeService {
             jobRepo.save(job);
         }
 
+        audit(tenantId, "CREATIVE_PROOF_UPLOADED", "CREATIVE_PROOF", proof.getId(), null,
+                Map.of("jobId", jobId.toString(), "version", nextVersion, "fileName", String.valueOf(req.fileName()), "checksum", file.checksum()));
         log.info("Uploaded proof v{} for job={}", nextVersion, jobId);
         return toProofResponse(proof, true);
     }
@@ -330,6 +356,7 @@ public class CreativeService {
 
         proof.markSent(allEmailsForRecord);
         proofRepo.save(proof);
+        audit(tenantId, "CREATIVE_PROOF_SENT", "CREATIVE_PROOF", proofId, null, Map.of("jobId", jobId.toString(), "recipients", allEmailsForRecord));
 
         log.info("Sent proof={} for {} approval — {} of {} step(s) notified",
                 proofId, proof.getApprovalMode(), sent, stepsToEmailNow.size());
@@ -346,7 +373,7 @@ public class CreativeService {
      */
     private void sendApprovalStepEmail(String tenantName, CreProof proof, ApprovalStepResponse step,
                                        ApprovalRule.ApprovalMode mode, String customMessage) {
-        String approvalUrl = "https://app.handyflow.co.za/creative/approve/" + step.publicToken();
+        String approvalUrl = approveBaseUrl() + step.publicToken();
         if ("SINGLE".equals(proof.getApprovalMode())) {
             String subject = tenantName + " — Please review and approve your proof";
             String html = buildApprovalEmail(tenantName, proof, approvalUrl, customMessage);
@@ -489,7 +516,7 @@ public class CreativeService {
             CreJob job = jobRepo.findById(proof.getJobId()).orElse(null);
             if (job == null) return;
             String tenantName = fetchTenantName(job.getTenantId());
-            String approvalUrl = "https://app.handyflow.co.za/creative/approve/" + next.publicToken();
+            String approvalUrl = approveBaseUrl() + next.publicToken();
             sendApproverEmail(tenantName, proof, next.approverName(), next.approverValue(),
                     next.stepOrder(), mode, approvalUrl, null);
         } catch (Exception e) {
@@ -582,6 +609,8 @@ public class CreativeService {
             discard(file.key());
             throw e;
         }
+        audit(tenantId, "CREATIVE_DELIVERABLE_ADDED", "CREATIVE_DELIVERABLE", d.getId(), null,
+                Map.of("jobId", jobId.toString(), "fileName", req.fileName(), "checksum", file.checksum()));
 
         if ("APPROVED".equals(job.getStatus())) {
             job.markDelivered();
@@ -622,7 +651,7 @@ public class CreativeService {
     }
 
     /** A final deliverable's file, for staff. Always served as a download. */
-    @Transactional(readOnly = true)
+    @Transactional // not read-only: the download is recorded in the audit trail
     public ProofFile getDeliverableFile(TenantId tenantId, UUID jobId, UUID deliverableId) {
         findJob(tenantId, jobId);
         CreDeliverable d = deliverableRepo.findById(deliverableId)
@@ -631,6 +660,7 @@ public class CreativeService {
         if (d.getStorageKey() == null && (d.getFileUrl() == null || d.getFileUrl().isBlank())) {
             throw new ResourceNotFoundException("Deliverable file", deliverableId.toString());
         }
+        audit(tenantId, "CREATIVE_DELIVERABLE_DOWNLOADED", "CREATIVE_DELIVERABLE", deliverableId, null, Map.of("jobId", jobId.toString()));
         return new ProofFile(readFile(d.getStorageKey(), d.getFileUrl()),
                 CreativeFileRules.safeContentType(d.getFileName()), d.getFileName());
     }
@@ -707,6 +737,15 @@ public class CreativeService {
             log.warn("Creative thumbnail could not be read (key={}): {}", p.getThumbnailKey(), e.getMessage());
             return null;
         }
+    }
+
+    private String approveBaseUrl() {
+        String base = frontendUrl == null || frontendUrl.isBlank() ? "https://app.handyflow.co.za" : frontendUrl.trim().replaceAll("/+$", "");
+        return base + "/creative/approve/";
+    }
+
+    private void audit(TenantId tenantId, String action, String itemType, UUID itemId, Map<String, ?> before, Map<String, ?> after) {
+        auditTrail.record(tenantId, action, itemType, itemId, before, after);
     }
 
     private static String sha256(byte[] bytes) {
@@ -943,7 +982,7 @@ public class CreativeService {
 
         try {
             String tenantName  = fetchTenantName(job.getTenantId());
-            String approvalUrl = "https://app.handyflow.co.za/creative/approve/" + pendingStep.get().publicToken();
+            String approvalUrl = approveBaseUrl() + pendingStep.get().publicToken();
             emailService.send(proof.getSentToEmail(),
                     tenantName + " — Reminder: your proof is awaiting review",
                     buildUnapprovedReminderEmail(tenantName, job.getTitle(), proof.getVersionNumber(), approvalUrl));
