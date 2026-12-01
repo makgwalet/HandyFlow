@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.compliancetender.domain.model.Tender;
 import za.co.handyflow.platform.compliancetender.domain.model.TenderPersonnel;
 import za.co.handyflow.platform.compliancetender.domain.repository.TenderPersonnelRepository;
 import za.co.handyflow.platform.compliancetender.domain.repository.TenderRepository;
@@ -40,8 +41,9 @@ public class TenderPersonnelService {
     @Transactional
     public TenderPersonnelResponse addPersonnel(TenantId tenantId, UUID tenderId,
                                                 AddTenderPersonnelRequest req, UUID createdBy) {
-        tenderRepository.findByIdForTenant(tenantId, tenderId)
+        Tender tender = tenderRepository.findByIdForTenant(tenantId, tenderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tender", tenderId.toString()));
+        requirePreparing(tender);
 
         boolean hasEmployee = req.employeeId() != null;
         boolean hasExternal = req.externalName() != null && !req.externalName().isBlank();
@@ -87,8 +89,17 @@ public class TenderPersonnelService {
     public void removePersonnel(TenantId tenantId, UUID id) {
         TenderPersonnel personnel = personnelRepository.findByIdForTenant(tenantId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("TenderPersonnel", id.toString()));
+        requirePreparing(tenderRepository.findByIdForTenant(tenantId, personnel.getTenderId())
+                .orElseThrow(() -> new ResourceNotFoundException("Tender", personnel.getTenderId().toString())));
         personnelRepository.delete(personnel);
         log.info("Tender personnel removed id={} tenant={}", id, tenantId);
+    }
+
+    /** Once submitted, the key personnel are the record of what was offered (and are frozen in the snapshot): they change only while the tender is being prepared. */
+    private static void requirePreparing(Tender tender) {
+        if (!tender.isPreparing()) {
+            throw new IllegalStateException("Key personnel can only be changed while the tender is being prepared.");
+        }
     }
 
     private TenderPersonnelResponse toResponse(TenderPersonnel p, EmployeeSummary employee) {

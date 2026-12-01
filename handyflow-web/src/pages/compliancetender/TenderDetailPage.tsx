@@ -437,14 +437,14 @@ export default function TenderDetailPage() {
                   </div>
                   <div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{p.role}{p.employeeNumber ? ` · ${p.employeeNumber}` : ""}{!p.employeeId && p.personType ? ` · ${personTypeLabel(p.personType)}${p.externalOrganisation ? `, ${p.externalOrganisation}` : ""}` : ""}</div>
                 </div>
-                {canManage && (
+                {canManage && canEditMatrix(tender.status) && (
                   <button onClick={() => removePersonnel.mutate(p.id)} style={{ background: "var(--hf-danger-soft)", border: "none", borderRadius: 6, padding: "6px 8px", cursor: "pointer", color: "var(--hf-danger-text)" }}><Trash2 size={13} /></button>
                 )}
               </div>
             ))}
           </div>
         )}
-        {canManage && (
+        {canManage && canEditMatrix(tender.status) && (
           <div>
             <div role="group" aria-label="Who is this person" style={{ display: "flex", gap: 6, marginBottom: 8 }}>
               {([["EMPLOYEE", "HR employee"], ["EXTERNAL", "Outside HR (director, subcontractor, consultant)"]] as const).map(([m, label]) => (

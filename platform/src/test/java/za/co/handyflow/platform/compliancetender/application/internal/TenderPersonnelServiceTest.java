@@ -170,4 +170,48 @@ class TenderPersonnelServiceTest {
         assertThat(out.get(0).personType()).isEqualTo("SUBCONTRACTOR");
         org.mockito.Mockito.verifyNoInteractions(hrFacade);
     }
+
+    private Tender submittedTender() {
+        Tender tender = sampleTender();
+        tender.transitionTo("IN_PREPARATION", USER);
+        tender.transitionTo("INTERNAL_REVIEW", USER);
+        tender.transitionTo("READY_TO_SUBMIT", USER);
+        tender.transitionTo("SUBMITTED", USER);
+        return tender;
+    }
+
+    @Test
+    @DisplayName("key personnel cannot be added once the tender has been submitted")
+    void addPersonnel_afterSubmission_refused() {
+        UUID tenderId = UUID.randomUUID();
+        when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(submittedTender()));
+
+        assertThatThrownBy(() -> service().addPersonnel(TENANT, tenderId, new AddTenderPersonnelRequest(UUID.randomUUID(), "Site Manager", null, null, null), USER))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("being prepared");
+    }
+
+    @Test
+    @DisplayName("key personnel cannot be removed once the tender has been submitted, and nothing is deleted")
+    void removePersonnel_afterSubmission_refused() {
+        UUID tenderId = UUID.randomUUID();
+        var person = TenderPersonnel.create(TENANT, tenderId, UUID.randomUUID(), "Site Manager", USER);
+        when(personnelRepository.findByIdForTenant(TENANT, person.getId())).thenReturn(Optional.of(person));
+        when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(submittedTender()));
+
+        assertThatThrownBy(() -> service().removePersonnel(TENANT, person.getId())).isInstanceOf(IllegalStateException.class);
+        org.mockito.Mockito.verify(personnelRepository, org.mockito.Mockito.never()).delete(person);
+    }
+
+    @Test
+    @DisplayName("key personnel can still be removed while the tender is being prepared")
+    void removePersonnel_whilePreparing_deletes() {
+        UUID tenderId = UUID.randomUUID();
+        var person = TenderPersonnel.create(TENANT, tenderId, UUID.randomUUID(), "Site Manager", USER);
+        when(personnelRepository.findByIdForTenant(TENANT, person.getId())).thenReturn(Optional.of(person));
+        when(tenderRepository.findByIdForTenant(TENANT, tenderId)).thenReturn(Optional.of(sampleTender()));
+
+        service().removePersonnel(TENANT, person.getId());
+
+        org.mockito.Mockito.verify(personnelRepository).delete(person);
+    }
 }
