@@ -100,6 +100,27 @@ class CreativeServiceStatusTest {
         verify(fileStorage, never()).store(any(), any(), any(), any());
     }
 
+    @Test @DisplayName("a deleted job cannot be reached by its id")
+    void deletedJobIsGone() {
+        CreJob j = job();
+        org.springframework.test.util.ReflectionTestUtils.setField(j, "deletedAt", java.time.Instant.now());
+        assertThatThrownBy(() -> service().updateStatus(MINE, j.getId(), "START"))
+                .isInstanceOf(za.co.handyflow.platform.shared.ResourceNotFoundException.class);
+    }
+
+    @Test @DisplayName("a job cannot be created for a customer the company does not have")
+    void unknownCustomer() {
+        UUID stranger = UUID.randomUUID();
+        var crm = org.mockito.Mockito.mock(za.co.handyflow.platform.crm.CrmFacade.class);
+        when(crm.customerExists(MINE, stranger)).thenReturn(false);
+        CreativeService s = service();
+        org.springframework.test.util.ReflectionTestUtils.setField(s, "crm", crm);
+        var req = new za.co.handyflow.platform.creative.dto.CreateJobRequest(stranger, "Client", null, "Logo", "OTHER", null, null, null, null, null, null, null, null);
+        assertThatThrownBy(() -> s.createJob(MINE, UUID.randomUUID(), req))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verify(jobRepo, never()).save(any());
+    }
+
     @Test @DisplayName("deleting a job is recorded")
     void deleteIsAudited() {
         CreJob j = job();

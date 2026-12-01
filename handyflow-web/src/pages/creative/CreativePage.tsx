@@ -6,6 +6,8 @@ import { Plus, Palette, X, CheckCircle, AlertTriangle, Send, Upload, FileText, E
 import { SectionedModulePage } from '../../components/shell/SectionedModulePage'
 import { CREATIVE_SECTIONS } from '../../navigation/moduleSections'
 
+import { CreativeBriefForm } from './CreativeBriefForm'
+import { CreativeEnquiriesPanel } from './CreativeEnquiriesPanel'
 import CustomerPicker from '../debtcollection/CustomerPicker'
 import type { Customer } from '../debtcollection/collections.logic'
 
@@ -546,6 +548,7 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
 
           {tab === 'brief' && (
             <div>
+              <CreativeBriefForm jobId={job.id} readOnly={['DELIVERED', 'INVOICED', 'CANCELLED'].includes(job.status)} />
               {job.brief ? (
                 <div style={{ fontSize: 14, color: 'var(--hf-text-secondary)', lineHeight: 1.8, background: 'var(--hf-surface-muted)', borderRadius: 10, padding: '16px 18px', border: '1px solid var(--hf-border)', whiteSpace: 'pre-wrap' as const }}>{job.brief}</div>
               ) : (
@@ -1439,6 +1442,9 @@ export function CreativePage() {
                 </div>
               )}
             </>
+          )
+          case 'enquiries': return (
+            <CreativeEnquiriesPanel onJobCreated={() => { qc.invalidateQueries({ queryKey: ['creative-jobs'] }); qc.invalidateQueries({ queryKey: ['creative-summary'] }) }} />
           )
           default: return null
         }

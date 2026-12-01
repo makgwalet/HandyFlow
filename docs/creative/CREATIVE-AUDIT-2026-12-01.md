@@ -181,3 +181,12 @@ Not done yet: raising an invoice (deposit or final) from the accepted quote, and
 - A delivered job whose whole quote has been invoiced becomes INVOICED, whether the last invoice or the delivery comes last. This happens when the final invoice is raised, which is a draft, not when it is issued or paid. Reacting to the invoice being issued needs an event from Invoicing and is not built.
 - The Quote card on the job shows what share is invoiced and offers "Invoice this % (deposit)" and "Invoice what is left" once the quote is accepted.
 - No schema change.
+
+## 14. Phase 2, patch 3 (0251): enquiries and structured briefs
+
+- **Enquiries** (`cre_enquiries`, migration `V1031`): a prospective piece of work before it is a job. States NEW, CONVERTED, LOST. A new enquiry can be edited, turned into a job (the job starts in BRIEFING with the customer, contact and message carried over, and the enquiry keeps the job id) or marked lost with a reason; a lost one can be reopened. Endpoints under `/api/v1/creative/enquiries`. Every move is checked (`CreEnquiryRules`) and audited. A new "Enquiries" section in the Creative menu lists them.
+- **Structured brief** (`cre_job_briefs`, one per job): objectives, target audience, key message, tone, deliverables, references, constraints, approver. `GET/PUT /api/v1/creative/jobs/{jobId}/brief`. The brief is saved as a whole (an emptied field is cleared). It is complete when objectives, audience and deliverables are filled; the response says which are missing. This is shown, not enforced: work can start on an incomplete brief. The Brief tab of a job has the form above the old free-text brief, which is kept.
+- **New defect found and fixed (C12):** `findJob` returned soft-deleted jobs, so a deleted job could still be read, changed, quoted or have proofs added by its id. It now treats a deleted job as not found. The customer id on a new job is also now checked against the company's customers.
+- The new controller calls `FeatureGuard.requireModule("creative")` on every method (the access-coverage test does not allow new controllers on its debt list); Creative's allowed dependencies add `crm` and `billing`.
+
+Not built: enquiry capture from the website or email, enquiry-to-quote in one step, brief templates per job type, and a brief sign-off by the client.

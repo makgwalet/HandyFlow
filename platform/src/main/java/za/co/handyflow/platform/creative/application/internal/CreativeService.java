@@ -102,6 +102,9 @@ public class CreativeService {
 
     @Transactional
     public JobResponse createJob(TenantId tenantId, UUID createdBy, CreateJobRequest req) {
+        if (req.customerId() != null && crm != null && !crm.customerExists(tenantId, req.customerId())) {
+            throw new HandyFlowException("That customer was not found.", HttpStatus.BAD_REQUEST, "CREATIVE_CUSTOMER_NOT_FOUND");
+        }
         CreJob job = CreJob.create(
                 tenantId, req.customerId(), req.clientName(), req.clientEmail(),
                 req.title(), req.jobType(), req.description(), req.brief(),
@@ -743,6 +746,10 @@ public class CreativeService {
         }
     }
 
+    /** Field-injected so the constructor stays as it was; present in the running application. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.crm.CrmFacade crm;
+
     private String approveBaseUrl() {
         String base = frontendUrl == null || frontendUrl.isBlank() ? "https://app.handyflow.co.za" : frontendUrl.trim().replaceAll("/+$", "");
         return base + "/creative/approve/";
@@ -887,6 +894,7 @@ public class CreativeService {
 
     private CreJob findJob(TenantId tenantId, UUID id) {
         return jobRepo.findByIdAndTenantId(id, tenantId)
+                .filter(j -> j.getDeletedAt() == null) // a deleted job is gone, not merely hidden from the list
                 .orElseThrow(() -> new ResourceNotFoundException("Job", id.toString()));
     }
 
