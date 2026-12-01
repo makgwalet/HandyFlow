@@ -18,6 +18,7 @@ import TenderReadinessPanel from "../businessreadiness/TenderReadinessPanel"
 import TenderPricingCard from "./TenderPricingCard"
 import TenderPackageCard from "./TenderPackageCard"
 import TenderSubmissionCard from "./TenderSubmissionCard"
+import PreferencePointsCard from "./PreferencePointsCard"
 import EmployeePicker, { type EmployeeOption } from "../training/EmployeePicker"
 import {
   ArrowLeft, Briefcase, Download, Plus, Trash2, X, AlertCircle,
@@ -342,6 +343,7 @@ export default function TenderDetailPage() {
       <TenderReadinessPanel url={`/api/v1/compliance/tenders/${id}/readiness`} catalogueHref="/compliancetender/requirements" />
 
       <TenderPricingCard tenderId={tender.id} />
+      <PreferencePointsCard estimatedValue={tender.estimatedValue} />
       <TenderPackageCard tenderId={tender.id} />
       {tender.submittedAt && <TenderSubmissionCard tenderId={tender.id} />}
 

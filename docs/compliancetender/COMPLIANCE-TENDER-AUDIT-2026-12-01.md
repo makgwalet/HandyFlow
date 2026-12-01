@@ -127,3 +127,7 @@ Added `PreferencePointRules` (80/20 up to R50m, 90/10 above, none under R30 000;
 
 ### Patch 0232 note (file signature checks)
 `FileSignatureRules` reads the first 1 KB of an upload and refuses a file whose contents do not match its name (a program renamed .pdf, a PNG called .pdf), a program of any name, unrecognised content, and extensions outside pdf/png/jpg/jpeg/doc/docx/xls/xlsx. Applied to compliance document uploads and tender receipts (receipts: PDF, PNG, JPEG only). **Not** a virus scan: a well-formed file with hostile content still passes, so a scanner remains an open gap. Not yet applied to the client-side tender uploads in `complianceservices`, nor to files added to a tender package from other modules' evidence.
+
+
+### Patch 0233 note (preference points screen)
+A "Preference points" card on the tender page, below pricing. It starts from the tender's estimated value, takes our price, the lowest price if known, and either a B-BBEE level or the points the tender document gives for specific goals, then asks the server to score it. Nothing is saved.
