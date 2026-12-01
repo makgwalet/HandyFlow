@@ -45,13 +45,14 @@ class CreativeServiceEscapingTest {
     @Mock private EmailService emailService;
     @Mock private JdbcTemplate jdbc;
     @Mock private ApprovalFacade approvalFacade;
+    @Mock private za.co.handyflow.platform.shared.FileStorageService fileStorage;
 
     private static final String PAYLOAD = "<script>alert(1)</script>";
     private static final String ESCAPED = "&lt;script&gt;alert(1)&lt;/script&gt;";
 
     private CreativeService service() {
         return new CreativeService(jobRepo, proofRepo, approverRepo, commentRepo,
-                deliverableRepo, emailService, jdbc, approvalFacade);
+                deliverableRepo, emailService, jdbc, approvalFacade, fileStorage);
     }
 
     private CreProof sampleProof() {

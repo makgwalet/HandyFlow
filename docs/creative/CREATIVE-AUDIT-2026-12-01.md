@@ -74,15 +74,16 @@ Four things need attention before building on it:
 | # | Severity | Finding | Evidence | Status |
 |---|---|---|---|---|
 | C1 | **Critical** | **Cross-tenant access to proofs.** `getProofFile`, `addTeamComment`, `configureApprovers` and `sendProofToClient` check that the job in the URL belongs to the caller, then fetch the proof by id alone. A person in tenant A can send their own job id with tenant B's proof id to download B's file, comment on it, change its approvers, or send it to an email address. Proof ids are random UUIDs, so exploitation needs a leaked id, but ids appear in emails and URLs. | `CreativeService` lines around 195, 239, 351, 598 before the fix | **Fixed in patch 0245**, with tests |
-| C2 | High | **Files stored as base64 text in PostgreSQL**, and uploaded as base64 inside JSON. No size limit on the DTOs (`@NotBlank` only). Large files bloat the database and the request memory. The platform already has `FileStorageService` (local disk, database, object store) that other modules use. | `UploadProofRequest`, `AddDeliverableRequest`, `V35` columns `TEXT` | Open (phase 1) |
+| C2 | High | **Files stored as base64 text in PostgreSQL**, and uploaded as base64 inside JSON. No size limit on the DTOs (`@NotBlank` only). Large files bloat the database and the request memory. The platform already has `FileStorageService` (local disk, database, object store) that other modules use. | `UploadProofRequest`, `AddDeliverableRequest`, `V35` columns `TEXT` | Fixed in 0247 for new files; older rows stay readable from the database until migrated |
 | C3 | High | **No status rules.** `CreJob.transition` assigns whatever it is given. `DELIVER` works from BRIEFING; `APPROVE` needs no approved proof; `CANCEL` works on an invoiced job; `markInvoiced` has no caller. Uploading a proof moves any job, including a CANCELLED or DELIVERED one, to AWAITING_APPROVAL. | `CreJob.java`, `CreativeService.updateStatus`, `uploadProof` | Open (phase 1) |
-| C4 | Medium | **Uploader-supplied content type** is stored and later returned with the file. If it is served inline, an uploaded HTML or SVG file could run script in a staff member's browser. Not verified: depends on how the controller writes the response. No signature check of what the file really is (the compliance tender module has one). | `CreativeService.getProofFile` | To verify, then fix |
+| C4 | Medium | **Uploader-supplied content type** is stored and later returned with the file. If it is served inline, an uploaded HTML or SVG file could run script in a staff member's browser. Not verified: depends on how the controller writes the response. No signature check of what the file really is (the compliance tender module has one). | `CreativeService.getProofFile` | Fixed in 0247: type comes from the file name, SVG/HTML refused, `nosniff`, older odd names served as download-only |
 | C5 | Medium | **Hard-coded production URL** `https://app.handyflow.co.za/creative/approve/{token}` in three email builders. Staging and other deployments send links to production. | `CreativeService` lines around 335, 479, 825 | Open |
 | C6 | Medium | **Update ignores null**, so a field cannot be cleared (due date, budget, notes). | `CreJob.updateDetails` | Open |
 | C7 | Medium | **No audit trail.** Approvals, status changes, deletes and downloads leave no audit event. Approval evidence is limited to the approvals engine's own record and `approved_by_ip`. | no `AuditTrailFacade` use in the module | Open |
 | C8 | Low | **Proof version has no unique constraint** on (job, version). `findMaxVersion + 1` under concurrent uploads can duplicate. The job row has `@Version` but the proof insert does not lock it. | `V35`, `uploadProof` | Open |
 | C9 | Low | **Certificate PDF unused**, so the "approval evidence" the plan wants is not produced. | `CreativePdfGenerator` | To confirm |
 | C10 | Low | Module cannot call Invoicing, CRM, Tasks, Projects, Contracting or Marketing. | `package-info.java` | Design decision |
+| C11 | High | **Staff proof preview is broken.** The frontend calls `GET /jobs/{jobId}/proofs/{proofId}/file`, but `CreativeController` has no such mapping (`getProofFile` existed only in the service). Previews and version comparison return 404. Deliverables had no download endpoint at all. | `CreativeController`, `CreativePage.tsx` | Fixed in 0247 (both endpoints added, Download button on deliverables) |
 
 ## 5. Ownership boundaries and what to reuse
 
@@ -137,3 +138,18 @@ Each phase lists what changes before it starts, per the plan's controls. Nothing
 ## 9. Acceptance scenarios from the plan
 
 Of the 25 scenarios, today only these can be said to work in part: 10 (upload a versioned asset), 12 and 13 (client can view and comment on a proof and request changes against it), 15 (a client can approve), 21 to 23 (module entitlement, restricted operations, tenant isolation, subject to the C1 fix and without tests beyond 0245). The rest are not met.
+
+## 10. Phase 1, patch 1 (0247): files out of PostgreSQL
+
+What changed:
+- New uploads are decoded on the server, checked, and saved through the platform `FileStorageService` under `creative/{tenant}/{job}/proofs|deliverables|thumbnails`. The row keeps only the storage key, a SHA-256 checksum and the real size. Migration `V1029__creative_file_storage.sql` adds the columns and lets `cre_deliverables.file_url` be empty.
+- The request shape is unchanged (base64 in JSON), so the screens that upload need no change.
+- `CreativeFileRules` (pure, tested): accepts .png, .jpg, .jpeg, .gif, .webp, .pdf, .mp4, .m4v, .mov, .webm; the opening bytes must match the extension; programs are refused; SVG, HTML and anything else are refused by name; 50 MB per file, 2 MB for a preview image. The content type is worked out from the file name and the sender's value is ignored.
+- Staff can now preview a proof (`GET /jobs/{jobId}/proofs/{proofId}/file`) and download a deliverable (`GET /jobs/{jobId}/deliverables/{deliverableId}/file`). Both check the job belongs to the caller's tenant and the file belongs to that job. Responses carry `nosniff` and `no-store`.
+- If the database save fails after the file was stored, the file is removed again.
+
+Left as it was, on purpose:
+- Older rows still hold base64 in `file_url` and are read from there. Nothing is migrated automatically. A one-off job to move them is a separate, reversible step.
+- The client approval page still receives the file as base64 inside the JSON, now read from the file store. Moving it to a streamed, token-checked download is a later change; it needs the public page edited too.
+- No virus scan. No per-tenant storage quota.
+- Deleting a job is a soft delete, so its files stay in the store.

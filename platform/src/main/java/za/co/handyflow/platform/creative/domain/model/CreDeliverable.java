@@ -17,7 +17,9 @@ public class CreDeliverable {
 
     @Column(name = "job_id",    nullable = false) private UUID   jobId;
     @Column(name = "tenant_id", nullable = false) private UUID   tenantId;
-    @Column(name = "file_url",  nullable = false) private String fileUrl;
+    @Column(name = "file_url") private String fileUrl;
+    @Column(name = "storage_key") private String storageKey;
+    @Column(name = "checksum")    private String checksum;
     @Column(name = "file_name", nullable = false) private String fileName;
     @Column(name = "file_type") private String  fileType;
     @Column(name = "file_size") private Long    fileSize;
@@ -39,6 +41,15 @@ public class CreDeliverable {
         d.notes      = notes;
         d.uploadedBy = uploadedBy;
         d.createdAt  = Instant.now();
+        return d;
+    }
+
+    /** A deliverable whose file is in the file store. */
+    public static CreDeliverable createStored(UUID jobId, UUID tenantId, String storageKey, String checksum, String fileName,
+                                              String fileType, long fileSize, String notes, UUID uploadedBy) {
+        CreDeliverable d = create(jobId, tenantId, null, fileName, fileType, fileSize, notes, uploadedBy);
+        d.storageKey = storageKey;
+        d.checksum   = checksum;
         return d;
     }
 }

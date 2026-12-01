@@ -305,6 +305,20 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['creative-proofs', job.id] }); setNewComment(''); setPendingPin(null) },
   })
 
+  // Staff download of a final deliverable. Fetched with the signed-in session as a blob, then saved under its own name.
+  const downloadDeliverable = async (d: Deliverable) => {
+    try {
+      const res = await apiClient.get(`/api/v1/creative/jobs/${job.id}/deliverables/${d.id}/file`, { responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url; a.download = d.fileName
+      document.body.appendChild(a); a.click(); a.remove()
+      URL.revokeObjectURL(url)
+    } catch {
+      setError('The file could not be downloaded')
+    }
+  }
+
   const addDeliverable = useMutation({
     mutationFn: (body: any) => apiClient.post(`/api/v1/creative/jobs/${job.id}/deliverables`, body),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['creative-deliverables', job.id] }); qc.invalidateQueries({ queryKey: ['creative-jobs'] }); qc.invalidateQueries({ queryKey: ['creative-summary'] }); setShowAddDeliverable(false); setDelFile(''); setDelName(''); setError('') },
@@ -747,7 +761,13 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
                           {d.notes && <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', marginTop: 1 }}>{d.notes}</div>}
                         </div>
                       </div>
-                      <CheckCircle size={16} style={{ color: 'var(--hf-accent-text)' }} />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <button onClick={() => downloadDeliverable(d)} title={`Download ${d.fileName}`}
+                          style={{ fontSize: 12, fontWeight: 700, color: 'var(--hf-primary-text)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                          Download
+                        </button>
+                        <CheckCircle size={16} style={{ color: 'var(--hf-accent-text)' }} />
+                      </div>
                     </div>
                   ))}
                 </div>

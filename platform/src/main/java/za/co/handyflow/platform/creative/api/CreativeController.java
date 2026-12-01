@@ -7,9 +7,13 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.creative.application.internal.CreativeFileRules;
 import za.co.handyflow.platform.creative.application.internal.CreativeService;
 import za.co.handyflow.platform.creative.dto.*;
 import za.co.handyflow.platform.shared.ApiResponse;
@@ -116,6 +120,13 @@ public class CreativeController {
                         TenantContext.getCurrentUserId())));
     }
 
+    @GetMapping("/jobs/{jobId}/proofs/{proofId}/file")
+    @PreAuthorize("hasAuthority('CREATIVE_READ')")
+    @Operation(summary = "A proof's file, for staff preview and version comparison")
+    public ResponseEntity<byte[]> getProofFile(@PathVariable UUID jobId, @PathVariable UUID proofId) {
+        return fileResponse(creativeService.getProofFile(TenantContext.getTenantIdAsObject(), jobId, proofId));
+    }
+
     // NEW: opts a PENDING, not-yet-sent proof into multi-stakeholder
     // approval — "marketing manager approves, then legal approves"
     // (SEQUENTIAL) or "both need to sign off, in either order" (PARALLEL).
@@ -169,6 +180,30 @@ public class CreativeController {
             @PathVariable UUID jobId) {
         return ResponseEntity.ok(ApiResponse.success(
                 creativeService.getDeliverables(TenantContext.getTenantIdAsObject(), jobId)));
+    }
+
+    @GetMapping("/jobs/{jobId}/deliverables/{deliverableId}/file")
+    @PreAuthorize("hasAuthority('CREATIVE_READ')")
+    @Operation(summary = "Download a final deliverable file")
+    public ResponseEntity<byte[]> getDeliverableFile(@PathVariable UUID jobId, @PathVariable UUID deliverableId) {
+        return fileResponse(creativeService.getDeliverableFile(TenantContext.getTenantIdAsObject(), jobId, deliverableId));
+    }
+
+    /**
+     * Serves stored bytes. The content type is the one the file name earns, never one the uploader supplied; a file whose name is not on the accepted list
+     * (an older upload) is served as a download only. nosniff stops a browser second-guessing the type.
+     */
+    private static ResponseEntity<byte[]> fileResponse(CreativeService.ProofFile file) {
+        boolean inline = CreativeFileRules.inlineAllowed(file.fileName());
+        String name = file.fileName() == null || file.fileName().isBlank() ? "file" : file.fileName();
+        ContentDisposition disposition = (inline ? ContentDisposition.inline() : ContentDisposition.attachment())
+                .filename(name, java.nio.charset.StandardCharsets.UTF_8).build();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(file.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .body(file.content());
     }
 
     @PostMapping("/jobs/{jobId}/deliverables")

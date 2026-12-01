@@ -25,6 +25,11 @@ public class CreProof {
     @Column(name = "file_name")     private String fileName;
     @Column(name = "file_type")     private String fileType;
     @Column(name = "thumbnail_url") private String thumbnailUrl;
+    /** Where the file lives in the platform file store. Null on older rows, whose base64 is still in {@link #fileUrl}. */
+    @Column(name = "storage_key")   private String storageKey;
+    @Column(name = "thumbnail_key") private String thumbnailKey;
+    @Column(name = "checksum")      private String checksum;
+    @Column(name = "file_size")     private Long fileSize;
 
     @Column(nullable = false) private String status = "PENDING";
 
@@ -96,6 +101,21 @@ public class CreProof {
         p.createdAt      = Instant.now();
         return p;
     }
+
+    /** A proof whose file is in the file store; nothing is kept in the database row but the keys. */
+    public static CreProof createStored(UUID jobId, UUID tenantId, int versionNumber, String title, String fileName, String fileType,
+                                        String storageKey, String thumbnailKey, String checksum, long fileSize,
+                                        String notes, UUID uploadedBy) {
+        CreProof p = create(jobId, tenantId, versionNumber, title, null, fileName, fileType, null, notes, uploadedBy);
+        p.storageKey   = storageKey;
+        p.thumbnailKey = thumbnailKey;
+        p.checksum     = checksum;
+        p.fileSize     = fileSize;
+        return p;
+    }
+
+    public boolean hasFile() { return storageKey != null || (fileUrl != null && !fileUrl.isBlank()); }
+    public boolean hasThumbnail() { return thumbnailKey != null || thumbnailUrl != null; }
 
     // ── Client approval actions ───────────────────────────────────────────────
 

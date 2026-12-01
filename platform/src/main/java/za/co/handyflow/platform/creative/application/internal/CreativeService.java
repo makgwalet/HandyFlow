@@ -68,6 +68,7 @@ public class CreativeService {
     private final JdbcTemplate              jdbc;
     // FIX: backlog 1.1 — the shared approval engine.
     private final ApprovalFacade            approvalFacade;
+    private final FileStorageService        fileStorage;
 
     private static final String APPROVALS_MODULE = "creative";
     private static final String APPROVALS_ENTITY_TYPE = "PROOF";
@@ -160,11 +161,26 @@ public class CreativeService {
         });
 
         int nextVersion = proofRepo.findMaxVersion(jobId) + 1;
-        CreProof proof = CreProof.create(
-                jobId, tenantId.getValue(), nextVersion,
-                req.title(), req.fileBase64(), req.fileName(),
-                req.fileType(), req.thumbnailBase64(), req.notes(), uploadedBy);
-        proofRepo.save(proof);
+        Stored file = storeFile(tenantId, jobId, "proofs", req.fileName(), req.fileBase64());
+        String thumbnailKey = null;
+        if (req.thumbnailBase64() != null && !req.thumbnailBase64().isBlank()) {
+            try {
+                thumbnailKey = storeThumbnail(tenantId, jobId, req.thumbnailBase64());
+            } catch (RuntimeException e) {
+                discard(file.key());
+                throw e;
+            }
+        }
+        CreProof proof = CreProof.createStored(
+                jobId, tenantId.getValue(), nextVersion, req.title(), req.fileName(), file.contentType(),
+                file.key(), thumbnailKey, file.checksum(), file.size(), req.notes(), uploadedBy);
+        try {
+            proofRepo.save(proof);
+        } catch (RuntimeException e) {
+            discard(file.key());
+            discard(thumbnailKey);
+            throw e;
+        }
 
         if (!"AWAITING_APPROVAL".equals(job.getStatus())) {
             job.sendForApproval();
@@ -400,8 +416,8 @@ public class CreativeService {
         return new PublicProofResponse(
                 proof.getId(), job.getTitle(), job.getClientName(), tenantName,
                 proof.getVersionNumber(), proof.getTitle(),
-                proof.getFileUrl(), proof.getThumbnailUrl(),
-                proof.getFileName(), proof.getFileType(),
+                publicFileBase64(proof), publicThumbnailBase64(proof),
+                proof.getFileName(), CreativeFileRules.safeContentType(proof.getFileName()),
                 proof.getStatus(), comments, proof.getCreatedAt(),
                 proof.getApprovalMode(), myApproverName, others);
     }
@@ -556,11 +572,16 @@ public class CreativeService {
     public DeliverableResponse addDeliverable(TenantId tenantId, UUID jobId,
                                               AddDeliverableRequest req, UUID uploadedBy) {
         CreJob job = findJob(tenantId, jobId);
-        CreDeliverable d = CreDeliverable.create(
-                jobId, tenantId.getValue(),
-                req.fileBase64(), req.fileName(), req.fileType(),
-                req.fileSize(), req.notes(), uploadedBy);
-        deliverableRepo.save(d);
+        Stored file = storeFile(tenantId, jobId, "deliverables", req.fileName(), req.fileBase64());
+        CreDeliverable d = CreDeliverable.createStored(
+                jobId, tenantId.getValue(), file.key(), file.checksum(), req.fileName(),
+                file.contentType(), file.size(), req.notes(), uploadedBy);
+        try {
+            deliverableRepo.save(d);
+        } catch (RuntimeException e) {
+            discard(file.key());
+            throw e;
+        }
 
         if ("APPROVED".equals(job.getStatus())) {
             job.markDelivered();
@@ -593,13 +614,107 @@ public class CreativeService {
     public ProofFile getProofFile(TenantId tenantId, UUID jobId, UUID proofId) {
         findJob(tenantId, jobId); // verifies tenant ownership before releasing any file content
         CreProof proof = findProof(jobId, proofId);
-        if (proof.getFileUrl() == null || proof.getFileUrl().isBlank()) {
+        if (!proof.hasFile()) {
             throw new ResourceNotFoundException("Proof file", proofId.toString());
         }
-        byte[] content = java.util.Base64.getDecoder().decode(proof.getFileUrl());
-        String contentType = proof.getFileType() != null && !proof.getFileType().isBlank()
-                ? proof.getFileType() : "application/octet-stream";
-        return new ProofFile(content, contentType, proof.getFileName());
+        return new ProofFile(readFile(proof.getStorageKey(), proof.getFileUrl()),
+                CreativeFileRules.safeContentType(proof.getFileName()), proof.getFileName());
+    }
+
+    /** A final deliverable's file, for staff. Always served as a download. */
+    @Transactional(readOnly = true)
+    public ProofFile getDeliverableFile(TenantId tenantId, UUID jobId, UUID deliverableId) {
+        findJob(tenantId, jobId);
+        CreDeliverable d = deliverableRepo.findById(deliverableId)
+                .filter(x -> jobId.equals(x.getJobId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Deliverable", deliverableId.toString()));
+        if (d.getStorageKey() == null && (d.getFileUrl() == null || d.getFileUrl().isBlank())) {
+            throw new ResourceNotFoundException("Deliverable file", deliverableId.toString());
+        }
+        return new ProofFile(readFile(d.getStorageKey(), d.getFileUrl()),
+                CreativeFileRules.safeContentType(d.getFileName()), d.getFileName());
+    }
+
+    // ── File storage helpers ─────────────────────────────────────────────────
+
+    private record Stored(String key, String contentType, String checksum, long size) {}
+
+    /** Decodes, checks and stores one upload. A rejected file is a 400 with a message the person can act on. */
+    private Stored storeFile(TenantId tenantId, UUID jobId, String kind, String fileName, String base64) {
+        byte[] bytes = CreativeFileRules.decode(base64);
+        String problem = CreativeFileRules.problem(fileName, bytes);
+        if (problem != null) {
+            throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "CREATIVE_FILE_REJECTED");
+        }
+        String contentType = CreativeFileRules.contentTypeFor(fileName);
+        try {
+            String key = fileStorage.store("creative/" + tenantId.getValue() + "/" + jobId + "/" + kind, fileName, contentType, bytes);
+            return new Stored(key, contentType, sha256(bytes), bytes.length);
+        } catch (java.io.IOException e) {
+            log.error("Creative file could not be stored for job={}: {}", jobId, e.getMessage(), e);
+            throw new HandyFlowException("The file could not be saved. Try again.", HttpStatus.INTERNAL_SERVER_ERROR, "CREATIVE_FILE_STORAGE_FAILED");
+        }
+    }
+
+    private String storeThumbnail(TenantId tenantId, UUID jobId, String base64) {
+        byte[] bytes = CreativeFileRules.decode(base64);
+        String problem = CreativeFileRules.thumbnailProblem(bytes);
+        if (problem != null) {
+            throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "CREATIVE_FILE_REJECTED");
+        }
+        String contentType = CreativeFileRules.thumbnailContentType(bytes);
+        try {
+            return fileStorage.store("creative/" + tenantId.getValue() + "/" + jobId + "/thumbnails",
+                    "thumbnail" + ("image/png".equals(contentType) ? ".png" : ".jpg"), contentType, bytes);
+        } catch (java.io.IOException e) {
+            log.error("Creative thumbnail could not be stored for job={}: {}", jobId, e.getMessage(), e);
+            throw new HandyFlowException("The preview image could not be saved. Try again.", HttpStatus.INTERNAL_SERVER_ERROR, "CREATIVE_FILE_STORAGE_FAILED");
+        }
+    }
+
+    /** The stored file's bytes; rows from before the file store hold base64 in the database column instead. */
+    private byte[] readFile(String storageKey, String legacyBase64) {
+        try {
+            if (storageKey != null) return fileStorage.retrieve(storageKey);
+            return java.util.Base64.getDecoder().decode(legacyBase64);
+        } catch (java.io.IOException | IllegalArgumentException e) {
+            log.error("Creative file could not be read (key={}): {}", storageKey, e.getMessage(), e);
+            throw new HandyFlowException("The file could not be read.", HttpStatus.INTERNAL_SERVER_ERROR, "CREATIVE_FILE_UNREADABLE");
+        }
+    }
+
+    /** Best-effort removal of a file whose database row did not get saved. */
+    private void discard(String storageKey) {
+        if (storageKey == null) return;
+        try {
+            fileStorage.delete(storageKey);
+        } catch (Exception e) {
+            log.warn("Could not remove orphaned creative file {}: {}", storageKey, e.getMessage());
+        }
+    }
+
+    /** The client page still receives base64 so it needs no change; the bytes now come from the file store. */
+    private String publicFileBase64(CreProof p) {
+        if (!p.hasFile()) return null;
+        return java.util.Base64.getEncoder().encodeToString(readFile(p.getStorageKey(), p.getFileUrl()));
+    }
+
+    private String publicThumbnailBase64(CreProof p) {
+        if (p.getThumbnailKey() == null) return p.getThumbnailUrl();
+        try {
+            return java.util.Base64.getEncoder().encodeToString(fileStorage.retrieve(p.getThumbnailKey()));
+        } catch (java.io.IOException e) {
+            log.warn("Creative thumbnail could not be read (key={}): {}", p.getThumbnailKey(), e.getMessage());
+            return null;
+        }
+    }
+
+    private static String sha256(byte[] bytes) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     // ── Summary ───────────────────────────────────────────────────────────────
@@ -1103,7 +1218,7 @@ public class CreativeService {
         return new ProofResponse(
                 p.getId(), p.getJobId(), p.getVersionNumber(), p.getTitle(),
                 p.getFileName(), p.getFileType(),
-                p.getFileUrl() != null, p.getThumbnailUrl() != null,
+                p.hasFile(), p.hasThumbnail(),
                 p.getStatus(), p.getApprovalToken(), p.getTokenExpiresAt(),
                 p.getSentAt(), p.getSentToEmail(), p.getViewedAt(),
                 p.getApprovedAt(), p.getApprovedByName(),

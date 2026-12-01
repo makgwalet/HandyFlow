@@ -43,11 +43,12 @@ class CreativeServiceProofOwnershipTest {
     @Mock private EmailService emailService;
     @Mock private JdbcTemplate jdbc;
     @Mock private ApprovalFacade approvalFacade;
+    @Mock private za.co.handyflow.platform.shared.FileStorageService fileStorage;
 
     private static final TenantId MINE = TenantId.of(UUID.randomUUID());
 
     private CreativeService service() {
-        return new CreativeService(jobRepo, proofRepo, approverRepo, commentRepo, deliverableRepo, emailService, jdbc, approvalFacade);
+        return new CreativeService(jobRepo, proofRepo, approverRepo, commentRepo, deliverableRepo, emailService, jdbc, approvalFacade, fileStorage);
     }
 
     private UUID myJob() {
