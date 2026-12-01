@@ -40,7 +40,10 @@ public record ClientTenderSnapshotData(
                 requiredClassOfWork, status, requirements, personnel, capturedAt, readiness, null, submissionOverrideReason);
     }
 
-    public record RequirementSnapshot(String description, String source, String status) {}
+    /** The flags are null in snapshots stored before they existed. */
+    public record RequirementSnapshot(String description, String source, String status, Boolean mandatory, Boolean disqualifying) {
+        public RequirementSnapshot(String description, String source, String status) { this(description, source, status, null, null); }
+    }
 
     /**
      * employeeFullName/employeeNumber are baked in here, unlike

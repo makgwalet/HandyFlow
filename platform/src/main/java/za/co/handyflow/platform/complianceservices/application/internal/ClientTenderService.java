@@ -79,38 +79,27 @@ public class ClientTenderService {
     public ClientTenderResponse transition(TenantId tenantId, UUID id, TransitionClientTenderRequest req, UUID updatedBy) {
         ClientTender tender = find(tenantId, id);
         boolean submitting = "SUBMITTED".equals(req.newStatus());
-        String override = null;
         if (submitting && "READY_TO_SUBMIT".equals(tender.getStatus())) {
             // the client's own sign-off cannot be overridden: it is the control, and an override would defeat it
-            List<String> approvalBlockers = clientApprovals.blockers(tenantId, tender);
-            if (!approvalBlockers.isEmpty()) {
-                throw new HandyFlowException("This tender cannot be submitted: " + String.join(" ", approvalBlockers) + " This cannot be overridden.",
+            List<String> blockers = new java.util.ArrayList<>(clientApprovals.blockers(tenantId, tender));
+            // a mandatory or disqualifying requirement that is not met cannot be talked past either
+            blockers.addAll(ClientTenderGateRules.assess(requirementRepository.findByTender(tenantId, id).stream()
+                    .map(r -> new ClientTenderGateRules.RequirementFacts(r.getDescription(), r.getStatus(), r.isMandatory(), r.isDisqualifying())).toList()).blockers());
+            if (!blockers.isEmpty()) {
+                throw new HandyFlowException("This tender cannot be submitted: " + String.join(" ", blockers) + " These must be settled first; they cannot be overridden.",
                         HttpStatus.CONFLICT, "SUBMISSION_BLOCKED");
-            }
-            // the server decides, not the screen: open requirements stop the submission unless the person says why they are going ahead. Checked only from
-            // READY_TO_SUBMIT so an invalid jump still reports its own error.
-            List<String> issues = ClientTenderGateRules.issues(requirementRepository.findByTender(tenantId, id).stream().map(ClientTenderRequirement::getStatus).toList());
-            if (!issues.isEmpty()) {
-                if (!ClientTenderGateRules.hasReason(req.overrideReason())) {
-                    throw new HandyFlowException("This tender is not ready to submit: " + String.join(" ", issues)
-                            + " To submit anyway, give a reason of at least " + ClientTenderGateRules.MIN_REASON_LENGTH + " characters.",
-                            HttpStatus.CONFLICT, "SUBMISSION_BLOCKED");
-                }
-                override = req.overrideReason().trim();
-                log.warn("Client tender submitted despite open requirements id={} user={} reason={} issues={} tenant={}", id, updatedBy, override, issues, tenantId);
             }
         }
         String from = tender.getStatus();
         tender.transitionTo(req.newStatus(), updatedBy);
         tenderRepository.save(tender);
-        java.util.Map<String, Object> after = new java.util.LinkedHashMap<>(AuditDetails.of("status", req.newStatus(), "overrideReason", override));
+        java.util.Map<String, Object> after = new java.util.LinkedHashMap<>(AuditDetails.of("status", req.newStatus()));
         if (submitting) after.putAll(clientApprovals.submittedRecord(tenantId, id));     // who at the client approved, when, and which version
         audit.record(tenantId, "CLIENT_TENDER_STATUS_CHANGED", id, AuditDetails.of("status", from), after);
         log.info("Client tender transitioned id={} newStatus={} tenant={}", id, req.newStatus(), tenantId);
 
         if (submitting) {
-            if (override == null) snapshotService.captureSnapshot(tenantId, id, updatedBy);
-            else snapshotService.captureSnapshot(tenantId, id, updatedBy, override);
+            snapshotService.captureSnapshot(tenantId, id, updatedBy);
         }
 
         return toResponse(tender);
@@ -145,8 +134,28 @@ public class ClientTenderService {
         }
         ClientTenderRequirement requirement = ClientTenderRequirement.create(tenantId, clientTenderId,
                 req.clientRequirementId(), req.description(), req.source(), createdBy);
+        if (req.mandatory() != null || req.disqualifying() != null) {
+            requirement.setFlags(req.mandatory() == null || req.mandatory(), req.disqualifying() != null && req.disqualifying(), createdBy);
+        }
         requirementRepository.save(requirement);
-        audit.record(tenantId, "CLIENT_TENDER_REQUIREMENT_ADDED", clientTenderId, null, AuditDetails.of("requirementId", requirement.getId(), "description", requirement.getDescription()));
+        audit.record(tenantId, "CLIENT_TENDER_REQUIREMENT_ADDED", clientTenderId, null, AuditDetails.of("requirementId", requirement.getId(), "description", requirement.getDescription(),
+                "mandatory", requirement.isMandatory(), "disqualifying", requirement.isDisqualifying()));
+        return toResponse(requirement);
+    }
+
+    /** Make a line mandatory or optional, and say whether failing it disqualifies the bid. Relaxing a line needs a reason, and every change is audited. */
+    @Transactional
+    public ClientTenderRequirementResponse updateRequirementFlags(TenantId tenantId, UUID requirementId, UpdateClientTenderRequirementFlagsRequest req, UUID updatedBy) {
+        ClientTenderRequirement requirement = requirementRepository.findByIdForTenant(tenantId, requirementId)
+                .orElseThrow(() -> new ResourceNotFoundException("ClientTenderRequirement", requirementId.toString()));
+        String problem = ClientRequirementFlagRules.problem(requirement.isMandatory(), requirement.isDisqualifying(), req.mandatory(), req.disqualifying(), req.reason());
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "REQUIREMENT_FLAGS");
+        java.util.Map<String, Object> before = AuditDetails.of("requirementId", requirement.getId(), "mandatory", requirement.isMandatory(), "disqualifying", requirement.isDisqualifying());
+        requirement.setFlags(req.mandatory(), req.disqualifying(), updatedBy);
+        requirementRepository.save(requirement);
+        audit.record(tenantId, "CLIENT_TENDER_REQUIREMENT_FLAGS_CHANGED", requirement.getClientTenderId(), before,
+                AuditDetails.of("requirementId", requirement.getId(), "mandatory", requirement.isMandatory(), "disqualifying", requirement.isDisqualifying(),
+                        "reason", req.reason() == null || req.reason().isBlank() ? null : req.reason().trim()));
         return toResponse(requirement);
     }
 
@@ -181,6 +190,6 @@ public class ClientTenderService {
 
     private ClientTenderRequirementResponse toResponse(ClientTenderRequirement r) {
         return new ClientTenderRequirementResponse(r.getId(), r.getClientTenderId(), r.getClientRequirementId(),
-                r.getDescription(), r.getSource(), r.getStatus());
+                r.getDescription(), r.getSource(), r.getStatus(), r.isMandatory(), r.isDisqualifying());
     }
 }

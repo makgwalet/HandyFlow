@@ -12,6 +12,7 @@ import za.co.handyflow.platform.complianceservices.domain.repository.ClientTende
 import za.co.handyflow.platform.complianceservices.domain.repository.ClientTenderRequirementRepository;
 import za.co.handyflow.platform.complianceservices.domain.repository.ComplianceClientRepository;
 import za.co.handyflow.platform.complianceservices.dto.CreateClientTenderRequirementRequest;
+import za.co.handyflow.platform.complianceservices.dto.UpdateClientTenderRequirementFlagsRequest;
 import za.co.handyflow.platform.complianceservices.dto.CreateClientTenderRequest;
 import za.co.handyflow.platform.complianceservices.dto.TransitionClientTenderRequest;
 import za.co.handyflow.platform.identity.TenantNumberingFacade;
@@ -142,49 +143,76 @@ class ClientTenderServiceTest {
         return tender;
     }
 
-    private void openRequirement(UUID tenderId) {
-        when(requirementRepository.findByTender(TENANT, tenderId)).thenReturn(List.of(
-                ClientTenderRequirement.create(TENANT, tenderId, null, "Tax clearance", "MANUAL", USER)));
+    private void openRequirement(UUID tenderId, boolean mandatory, boolean disqualifying) {
+        ClientTenderRequirement r = ClientTenderRequirement.create(TENANT, tenderId, null, "Tax clearance", "MANUAL", USER);
+        r.setFlags(mandatory, disqualifying, USER);
+        when(requirementRepository.findByTender(TENANT, tenderId)).thenReturn(List.of(r));
     }
 
     @Test
-    @DisplayName("submitting with an open requirement and no reason is blocked, and nothing is saved or snapshotted")
-    void transition_toSubmitted_withOpenRequirementAndNoReason_isBlocked() {
+    @DisplayName("an open mandatory requirement blocks submission, a reason does not unlock it, and nothing is saved or snapshotted")
+    void transition_toSubmitted_withOpenMandatoryRequirement_isBlockedEvenWithReason() {
         UUID tenderId = UUID.randomUUID();
         ClientTender tender = readyTender(tenderId);
-        openRequirement(tenderId);
+        openRequirement(tenderId, true, false);
 
-        assertThatThrownBy(() -> service().transition(TENANT, tenderId, new TransitionClientTenderRequest("SUBMITTED"), USER))
-                .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class).hasMessageContaining("not ready to submit");
+        assertThatThrownBy(() -> service().transition(TENANT, tenderId, new TransitionClientTenderRequest("SUBMITTED", "Client accepted the gap by email"), USER))
+                .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class).hasMessageContaining("cannot be submitted").hasMessageContaining("1 mandatory requirement");
         assertThat(tender.getStatus()).isEqualTo("READY_TO_SUBMIT");
         verifyNoInteractions(snapshotService);
         verifyNoInteractions(trail);
     }
 
     @Test
-    @DisplayName("a reason shorter than ten characters does not unlock submission")
-    void transition_toSubmitted_withShortReason_isBlocked() {
+    @DisplayName("an unmet disqualifying requirement blocks submission and is named")
+    void transition_toSubmitted_withOpenDisqualifyingRequirement_isBlocked() {
         UUID tenderId = UUID.randomUUID();
         readyTender(tenderId);
-        openRequirement(tenderId);
+        openRequirement(tenderId, false, true);
 
-        assertThatThrownBy(() -> service().transition(TENANT, tenderId, new TransitionClientTenderRequest("SUBMITTED", "too short"), USER))
-                .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class);
+        assertThatThrownBy(() -> service().transition(TENANT, tenderId, new TransitionClientTenderRequest("SUBMITTED"), USER))
+                .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class).hasMessageContaining("disqualifying").hasMessageContaining("Tax clearance");
+        verifyNoInteractions(snapshotService);
     }
 
     @Test
-    @DisplayName("with a written reason the tender is submitted, the reason is kept in the snapshot and the audit trail")
-    void transition_toSubmitted_withReason_goesAheadAndKeepsReason() {
+    @DisplayName("an open optional requirement does not stop submission")
+    void transition_toSubmitted_withOpenOptionalRequirement_goesAhead() {
         UUID tenderId = UUID.randomUUID();
         ClientTender tender = readyTender(tenderId);
-        openRequirement(tenderId);
+        openRequirement(tenderId, false, false);
 
-        service().transition(TENANT, tenderId, new TransitionClientTenderRequest("SUBMITTED", "  Client accepted the gap by email  "), USER);
+        service().transition(TENANT, tenderId, new TransitionClientTenderRequest("SUBMITTED"), USER);
 
         assertThat(tender.getStatus()).isEqualTo("SUBMITTED");
-        verify(snapshotService).captureSnapshot(TENANT, tenderId, USER, "Client accepted the gap by email");
-        verify(trail).record(TENANT, "CLIENT_TENDER_STATUS_CHANGED", "CLIENT_TENDER", tenderId,
-                java.util.Map.of("status", "READY_TO_SUBMIT"), java.util.Map.of("status", "SUBMITTED", "overrideReason", "Client accepted the gap by email"));
+        verify(snapshotService).captureSnapshot(TENANT, tenderId, USER);
+    }
+
+    @Test
+    @DisplayName("making a mandatory line optional without a reason is refused and nothing is saved")
+    void updateRequirementFlags_downgradeWithoutReason_isRefused() {
+        UUID reqId = UUID.randomUUID();
+        ClientTenderRequirement r = ClientTenderRequirement.create(TENANT, UUID.randomUUID(), null, "Tax clearance", "MANUAL", USER);
+        when(requirementRepository.findByIdForTenant(TENANT, reqId)).thenReturn(Optional.of(r));
+
+        assertThatThrownBy(() -> service().updateRequirementFlags(TENANT, reqId, new UpdateClientTenderRequirementFlagsRequest(false, false, "no"), USER))
+                .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class).hasMessageContaining("less strict");
+        assertThat(r.isMandatory()).isTrue();
+        verifyNoInteractions(trail);
+    }
+
+    @Test
+    @DisplayName("with a reason the line is relaxed and the reason goes into the audit trail")
+    void updateRequirementFlags_downgradeWithReason_isSavedAndAudited() {
+        UUID reqId = UUID.randomUUID(), tenderId = UUID.randomUUID();
+        ClientTenderRequirement r = ClientTenderRequirement.create(TENANT, tenderId, null, "Tax clearance", "MANUAL", USER);
+        when(requirementRepository.findByIdForTenant(TENANT, reqId)).thenReturn(Optional.of(r));
+
+        var response = service().updateRequirementFlags(TENANT, reqId, new UpdateClientTenderRequirementFlagsRequest(false, false, "  The client confirmed it is not required  "), USER);
+
+        assertThat(response.mandatory()).isFalse();
+        verify(trail).record(org.mockito.ArgumentMatchers.eq(TENANT), org.mockito.ArgumentMatchers.eq("CLIENT_TENDER_REQUIREMENT_FLAGS_CHANGED"), org.mockito.ArgumentMatchers.eq("CLIENT_TENDER"),
+                org.mockito.ArgumentMatchers.eq(tenderId), org.mockito.ArgumentMatchers.anyMap(), org.mockito.ArgumentMatchers.argThat(m -> "The client confirmed it is not required".equals(m.get("reason"))));
     }
 
     // ---- the requirement reference must be one of THIS client's own tracked requirements -------------------------------------

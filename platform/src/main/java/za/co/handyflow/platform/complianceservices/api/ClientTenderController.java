@@ -121,6 +121,15 @@ public class ClientTenderController {
                         TenantContext.getCurrentUserId())));
     }
 
+    @PutMapping("/tenders/requirements/{requirementId}/flags")
+    @PreAuthorize("hasAnyAuthority('COMPLIANCE_SERVICES_MANAGE','COMPLIANCE_SERVICES_ADMIN')")
+    public ResponseEntity<ApiResponse<ClientTenderRequirementResponse>> updateRequirementFlags(
+            @PathVariable UUID requirementId, @Valid @RequestBody UpdateClientTenderRequirementFlagsRequest request) {
+        featureGuard.requireModule("complianceservices");
+        return ResponseEntity.ok(ApiResponse.success("Requirement updated",
+                tenderService.updateRequirementFlags(TenantContext.getTenantIdAsObject(), requirementId, request, TenantContext.getCurrentUserId())));
+    }
+
     @GetMapping("/tenders/{id}/snapshots")
     @PreAuthorize("hasAnyAuthority('COMPLIANCE_SERVICES_READ','COMPLIANCE_SERVICES_MANAGE','COMPLIANCE_SERVICES_ADMIN')")
     @Operation(summary = "Every frozen submission record for this tender, most recent first")

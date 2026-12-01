@@ -117,7 +117,7 @@ public class ClientTenderSnapshotService {
     }
 
     private ClientTenderSnapshotData.RequirementSnapshot toRequirementSnapshot(ClientTenderRequirement r) {
-        return new ClientTenderSnapshotData.RequirementSnapshot(r.getDescription(), r.getSource(), r.getStatus());
+        return new ClientTenderSnapshotData.RequirementSnapshot(r.getDescription(), r.getSource(), r.getStatus(), r.isMandatory(), r.isDisqualifying());
     }
 
     // Baking in the employee's current name/number here, at capture

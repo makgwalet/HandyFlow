@@ -17,7 +17,7 @@ import Chip from "../../components/ui/Chip"
 import LookupInput from "../../components/ui/LookupInput"
 import { PERSONNEL_ROLES } from "../../lookups/southAfrica"
 import { countdown, stepper } from "../compliancetender/tendersView.logic"
-import { canEditMatrix, hasOverrideReason, isSubmissionBlocked, OVERRIDE_MIN } from "../compliancetender/tender.logic"
+import { canEditMatrix, hasOverrideReason, isRequirementDowngrade, OVERRIDE_MIN } from "../compliancetender/tender.logic"
 import { SnapshotPrice, SnapshotReadiness } from "../businessreadiness/SnapshotReadiness"
 import TenderPricingCard from "../compliancetender/TenderPricingCard"
 import { CLIENT_SCOPE } from "../compliancetender/pricing.api"
@@ -34,7 +34,7 @@ interface ClientTender {
   requiredClassOfWork: string | null; status: string; outcomeReason: string | null
   awardedValue: number | null; submittedAt: string | null
 }
-interface Requirement { id: string; description: string; source: string; status: string }
+interface Requirement { id: string; description: string; source: string; status: string; mandatory: boolean; disqualifying: boolean }
 interface Personnel { id: string; employeeId: string; role: string; employeeFound: boolean; employeeFullName: string | null; employeeNumber: string | null }
 interface Snapshot { id: string; snapshotNumber: number; submittedAt: string; data: any }
 interface TrackedRequirement { id: string; code: string; name: string; evidenceType: string | null }
@@ -103,8 +103,7 @@ export default function ClientTenderDetailPage() {
   const [snapshotsOpen, setSnapshotsOpen] = useState(false)
   const [expandedSnapshot, setExpandedSnapshot] = useState<string | null>(null)
   const [apiError, setApiError] = useState("")
-  const [blockedMessage, setBlockedMessage] = useState("")
-  const [overrideReason, setOverrideReason] = useState("")
+  const [flagEdit, setFlagEdit] = useState<{ id: string; mandatory: boolean; disqualifying: boolean; reason: string } | null>(null)
 
   const { data: tender, isLoading } = useQuery<ClientTender>({
     queryKey: ["cs-tender", id],
@@ -142,15 +141,11 @@ export default function ClientTenderDetailPage() {
   const invalidateTender = () => qc.invalidateQueries({ queryKey: ["cs-tender", id] })
 
   const transition = useMutation({
-    mutationFn: ({ newStatus, overrideReason }: { newStatus: string; overrideReason?: string }) =>
-      apiClient.post(`/api/v1/compliance-services/tenders/${id}/transition`, { newStatus, overrideReason: overrideReason ?? null }),
-    onSuccess: () => { invalidateTender(); qc.invalidateQueries({ queryKey: ["cs-tender-snapshots", id] }); setApiError(""); setBlockedMessage(""); setOverrideReason("") },
-    onError: (e: any) => {
-      const message: string | undefined = e.response?.data?.message
-      // open requirements: show what is open and let the person go ahead with a written reason, instead of a bare error
-      if (e.response?.status === 409 && isSubmissionBlocked(message)) { setBlockedMessage(message ?? ""); setApiError("") }
-      else setApiError(message ?? "Transition failed")
-    },
+    mutationFn: ({ newStatus }: { newStatus: string }) =>
+      apiClient.post(`/api/v1/compliance-services/tenders/${id}/transition`, { newStatus }),
+    onSuccess: () => { invalidateTender(); qc.invalidateQueries({ queryKey: ["cs-tender-snapshots", id] }); setApiError("") },
+    // an unmet mandatory or disqualifying requirement, or a missing client approval, cannot be overridden: the server says what to settle first
+    onError: (e: any) => setApiError(e.response?.data?.message ?? "Transition failed"),
   })
 
   const recordOutcome = useMutation({
@@ -174,6 +169,13 @@ export default function ClientTenderDetailPage() {
     mutationFn: ({ reqId, status }: { reqId: string; status: string }) =>
       apiClient.put(`/api/v1/compliance-services/tenders/requirements/${reqId}/status`, { status }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["cs-tender-requirements", id] }); qc.invalidateQueries({ queryKey: ["readiness"] }) },
+  })
+
+  const updateRequirementFlags = useMutation({
+    mutationFn: ({ reqId, mandatory, disqualifying, reason }: { reqId: string; mandatory: boolean; disqualifying: boolean; reason: string }) =>
+      apiClient.put(`/api/v1/compliance-services/tenders/requirements/${reqId}/flags`, { mandatory, disqualifying, reason: reason.trim() || null }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["cs-tender-requirements", id] }); qc.invalidateQueries({ queryKey: ["readiness"] }); setFlagEdit(null); setApiError("") },
+    onError: (e: { response?: { data?: { message?: string } } }) => setApiError(e.response?.data?.message ?? "The requirement could not be changed"),
   })
 
   const addPersonnel = useMutation({
@@ -270,19 +272,6 @@ export default function ClientTenderDetailPage() {
         </div>
       )}
       {apiError && <div style={{ marginBottom: 16, padding: "10px 12px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, fontSize: 13, color: "var(--hf-danger-text)", display: "flex", alignItems: "center", gap: 8 }}><AlertCircle size={14} />{apiError}</div>}
-      {blockedMessage && (
-        <div role="alert" style={{ marginBottom: 16, padding: "12px 14px", background: "var(--hf-warning-soft)", border: "1px solid var(--hf-warning-border, var(--hf-border))", borderRadius: 8, fontSize: 13, color: "var(--hf-warning-text)" }}>
-          <div style={{ display: "flex", gap: 8, alignItems: "flex-start", marginBottom: 8 }}><AlertCircle size={14} style={{ marginTop: 2, flexShrink: 0 }} /><span>{blockedMessage}</span></div>
-          <textarea aria-label="Reason for submitting anyway" value={overrideReason} onChange={e => setOverrideReason(e.target.value)} rows={2}
-            placeholder={`Why is it being submitted anyway? (at least ${OVERRIDE_MIN} characters)`} style={{ ...inp, width: "100%", boxSizing: "border-box", marginBottom: 8, fontFamily: "inherit" }} />
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" disabled={!hasOverrideReason(overrideReason) || transition.isPending}
-              onClick={() => transition.mutate({ newStatus: "SUBMITTED", overrideReason })}
-              style={{ padding: "7px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: hasOverrideReason(overrideReason) ? "pointer" : "not-allowed", border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text)", opacity: hasOverrideReason(overrideReason) ? 1 : 0.55 }}>Submit anyway</button>
-            <button type="button" onClick={() => { setBlockedMessage(""); setOverrideReason("") }} style={{ padding: "7px 14px", border: "none", background: "none", fontSize: 13, cursor: "pointer", color: "var(--hf-text-secondary)" }}>Cancel</button>
-          </div>
-        </div>
-      )}
 
       {(tender.status === "AWARDED" || tender.status === "UNSUCCESSFUL") && tender.outcomeReason && (
         <div style={{ marginBottom: 20, padding: "12px 16px", background: cfg.bg, border: `1px solid color-mix(in srgb, ${cfg.color} 20%, transparent)`, borderRadius: 10, fontSize: 13, color: cfg.color }}>
@@ -319,7 +308,23 @@ export default function ClientTenderDetailPage() {
                 <div key={r.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "10px 14px", background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)", borderRadius: 8 }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: "var(--hf-text)" }}>{r.description}</div>
-                    <div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{r.source}</div>
+                    <div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{r.source} · {r.mandatory ? "Mandatory" : "Optional"}{r.disqualifying ? " · Disqualifying if unmet" : ""}</div>
+                    {flagEdit?.id === r.id && (
+                      <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5 }}>
+                        <label><input type="checkbox" checked={flagEdit.mandatory} onChange={e => setFlagEdit({ ...flagEdit, mandatory: e.target.checked })} /> Mandatory: must be settled before submission</label>
+                        <label><input type="checkbox" checked={flagEdit.disqualifying} onChange={e => setFlagEdit({ ...flagEdit, disqualifying: e.target.checked })} /> Disqualifying: the bid is ineligible if this is unmet</label>
+                        {isRequirementDowngrade(r, flagEdit) && (
+                          <textarea aria-label="Reason for making this requirement less strict" rows={2} value={flagEdit.reason} onChange={e => setFlagEdit({ ...flagEdit, reason: e.target.value })}
+                            placeholder={`Why is this being made less strict? Kept in the audit trail. (at least ${OVERRIDE_MIN} characters)`} style={{ ...inp, fontFamily: "inherit" }} />
+                        )}
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <button disabled={updateRequirementFlags.isPending || (flagEdit.mandatory === r.mandatory && flagEdit.disqualifying === r.disqualifying) || (isRequirementDowngrade(r, flagEdit) && !hasOverrideReason(flagEdit.reason))}
+                            onClick={() => updateRequirementFlags.mutate({ reqId: r.id, mandatory: flagEdit.mandatory, disqualifying: flagEdit.disqualifying, reason: flagEdit.reason })}
+                            style={{ padding: "6px 12px", borderRadius: 6, border: "none", background: ACCENT, color: "var(--hf-text-on-solid)", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>Save</button>
+                          <button onClick={() => setFlagEdit(null)} style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text)", fontSize: 12, cursor: "pointer" }}>Cancel</button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                   {canManage ? (
                     <select value={r.status} onChange={e => updateRequirementStatus.mutate({ reqId: r.id, status: e.target.value })}
@@ -328,6 +333,10 @@ export default function ClientTenderDetailPage() {
                     </select>
                   ) : (
                     <span style={{ fontSize: 11, fontWeight: 700, color: rcfg.color, background: rcfg.bg, padding: "5px 10px", borderRadius: 6 }}>{r.status.replace("_", " ")}</span>
+                  )}
+                  {canManage && canEditMatrix(tender.status) && (
+                    <button onClick={() => setFlagEdit({ id: r.id, mandatory: r.mandatory, disqualifying: r.disqualifying, reason: "" })} title="Mandatory and disqualifying settings" aria-label={`Settings of ${r.description}`}
+                      style={{ background: "var(--hf-surface-sunken)", border: "none", borderRadius: 6, padding: "6px 8px", cursor: "pointer", color: "var(--hf-text-muted)", fontSize: 11, fontWeight: 700 }}>Rules</button>
                   )}
                 </div>
               )

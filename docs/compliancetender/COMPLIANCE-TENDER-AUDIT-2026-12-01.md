@@ -255,3 +255,15 @@ Rules until the user settles it:
 - Pricing stays a separately approved component (patch 0238), whatever number it ends up with.
 
 **Needed from the user:** the title of plan section 7, and the source document for the numbering (it is not in the repo).
+
+---
+
+## Patch 0242 — mandatory and disqualifying flags on client tender requirements
+
+Mirrors patch 0236 on the practice side (`complianceservices`), so decision 2 now holds on both sides.
+
+- `V1028__client_tender_requirement_flags.sql`: `mandatory` (default TRUE) and `disqualifying` (default FALSE) on `client_tender_requirements`. Existing lines become mandatory.
+- `ClientTenderGateRules.assess(...)` replaces `issues(...)`: an open mandatory line or an unmet disqualifying line is a blocker; an open optional line is only a note. `ClientRequirementFlagRules` needs a written reason (10+ characters) to make a line less strict; every change is audited (`CLIENT_TENDER_REQUIREMENT_FLAGS_CHANGED`). Snapshots record the flags.
+- `PUT /api/v1/compliance-services/tenders/requirements/{id}/flags` (COMPLIANCE_SERVICES_MANAGE / ADMIN). The requirement list shows Mandatory/Optional and a "Rules" editor.
+- **Behaviour change to confirm:** on the client side an open requirement used to be overridable with a written reason. Existing lines are now mandatory, so an open one blocks submission outright, as it does on the company side. Practices that relied on the override must mark the line optional (with a reason) first. The "Submit anyway" box on the client tender page is removed because nothing on that side can be overridden any more.
+- Not verified: no Maven run; the pure gate rules were scratch-run. Frontend lint shows only the 6 `any` errors that were already there; tsc shows only the 2 known `TanksTab.tsx` errors.

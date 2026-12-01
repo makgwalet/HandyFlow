@@ -38,6 +38,14 @@ public class ClientTenderRequirement {
     @Column(nullable = false)
     private String status = "PENDING_REVIEW";
 
+    /** Must be settled before submission. True unless someone with a reason says otherwise. */
+    @Column(nullable = false)
+    private boolean mandatory = true;
+
+    /** Unmet means the bid is ineligible. Separate from mandatory: a line can be one, both or neither. */
+    @Column(nullable = false)
+    private boolean disqualifying = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -63,6 +71,13 @@ public class ClientTenderRequirement {
         r.updatedAt = Instant.now();
         r.updatedBy = createdBy;
         return r;
+    }
+
+    public void setFlags(boolean mandatory, boolean disqualifying, UUID updatedBy) {
+        this.mandatory = mandatory;
+        this.disqualifying = disqualifying;
+        this.updatedAt = Instant.now();
+        this.updatedBy = updatedBy;
     }
 
     public void setStatus(String status, UUID updatedBy) {
