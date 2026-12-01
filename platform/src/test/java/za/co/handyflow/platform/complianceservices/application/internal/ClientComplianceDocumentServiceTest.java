@@ -58,11 +58,24 @@ class ClientComplianceDocumentServiceTest {
         UUID clientId = UUID.randomUUID();
         when(clientRepository.findByIdForTenant(TENANT, clientId)).thenReturn(Optional.empty());
 
-        MockMultipartFile file = new MockMultipartFile("file", "cert.pdf", "application/pdf", new byte[]{1, 2, 3});
+        MockMultipartFile file = new MockMultipartFile("file", "cert.pdf", "application/pdf", "%PDF-1.4 test".getBytes());
 
         assertThatThrownBy(() -> service().upload(TENANT, clientId, null, "Tax Clearance Certificate",
                 null, null, file, USER, "Jane Doe"))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("upload() refuses a program renamed to .pdf, and attaches nothing")
+    void upload_renamedProgram_rejects() {
+        UUID clientId = UUID.randomUUID();
+        ComplianceClient client = ComplianceClient.create(TENANT, "Acme Construction", null, null, null, null, USER);
+        when(clientRepository.findByIdForTenant(TENANT, clientId)).thenReturn(Optional.of(client));
+        MockMultipartFile file = new MockMultipartFile("file", "tax-clearance.pdf", "application/pdf", new byte[]{'M', 'Z', (byte) 0x90, 0, 3});
+
+        assertThatThrownBy(() -> service().upload(TENANT, clientId, null, "Tax Clearance Certificate", null, null, file, USER, "Jane Doe"))
+                .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class).hasMessageContaining("program");
+        org.mockito.Mockito.verifyNoInteractions(evidenceFacade);
     }
 
     @Test
@@ -75,7 +88,7 @@ class ClientComplianceDocumentServiceTest {
         when(clientRepository.findByIdForTenant(TENANT, clientId)).thenReturn(Optional.of(client));
         when(registrationRepository.findByIdForTenant(TENANT, foreign.getId())).thenReturn(Optional.of(foreign));
 
-        MockMultipartFile file = new MockMultipartFile("file", "cert.pdf", "application/pdf", new byte[]{1, 2, 3});
+        MockMultipartFile file = new MockMultipartFile("file", "cert.pdf", "application/pdf", "%PDF-1.4 test".getBytes());
 
         assertThatThrownBy(() -> service().upload(TENANT, clientId, foreign.getId(), "Tax Clearance Certificate", null, null, file, USER, "Jane Doe"))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -91,7 +104,7 @@ class ClientComplianceDocumentServiceTest {
         when(clientRepository.findByIdForTenant(TENANT, clientId)).thenReturn(Optional.of(client));
         when(registrationRepository.findByIdForTenant(TENANT, regId)).thenReturn(Optional.empty());
 
-        MockMultipartFile file = new MockMultipartFile("file", "cert.pdf", "application/pdf", new byte[]{1, 2, 3});
+        MockMultipartFile file = new MockMultipartFile("file", "cert.pdf", "application/pdf", "%PDF-1.4 test".getBytes());
 
         assertThatThrownBy(() -> service().upload(TENANT, clientId, regId, "Tax Clearance Certificate", null, null, file, USER, "Jane Doe"))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -108,7 +121,7 @@ class ClientComplianceDocumentServiceTest {
                 .thenReturn(new EvidenceResponse(UUID.randomUUID(), "cert.pdf", "application/pdf", 3L,
                         "Tax Clearance Certificate", "ACTIVE", "Jane Doe", Instant.now()));
 
-        MockMultipartFile file = new MockMultipartFile("file", "cert.pdf", "application/pdf", new byte[]{1, 2, 3});
+        MockMultipartFile file = new MockMultipartFile("file", "cert.pdf", "application/pdf", "%PDF-1.4 test".getBytes());
         var response = service().upload(TENANT, clientId, null, "Tax Clearance Certificate",
                 null, null, file, USER, "Jane Doe");
 
@@ -166,7 +179,7 @@ class ClientComplianceDocumentServiceTest {
         var old = existing(clientId, "BBBEE Certificate");
         when(clientRepository.findByIdForTenant(TENANT, clientId)).thenReturn(Optional.of(client));
         when(documentRepository.findByIdForTenant(TENANT, old.getId())).thenReturn(Optional.of(old));
-        MockMultipartFile file = new MockMultipartFile("file", "c.pdf", "application/pdf", new byte[]{1});
+        MockMultipartFile file = new MockMultipartFile("file", "c.pdf", "application/pdf", "%PDF-1.4 test".getBytes());
         assertThatThrownBy(() -> service().upload(TENANT, clientId, null, "Tax Clearance Certificate", null, null, file, USER, "Jane", old.getId()))
                 .isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class).hasMessageContaining("same kind");
         org.mockito.Mockito.verifyNoInteractions(evidenceFacade);
@@ -183,7 +196,7 @@ class ClientComplianceDocumentServiceTest {
         when(documentRepository.findByIdForTenant(TENANT, old.getId())).thenReturn(Optional.of(old));
         when(evidenceFacade.attach(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new EvidenceResponse(UUID.randomUUID(), "c.pdf", "application/pdf", 1L, "Tax Clearance Certificate", "ACTIVE", "Jane", Instant.now()));
-        MockMultipartFile file = new MockMultipartFile("file", "c.pdf", "application/pdf", new byte[]{1});
+        MockMultipartFile file = new MockMultipartFile("file", "c.pdf", "application/pdf", "%PDF-1.4 test".getBytes());
         var r = service().upload(TENANT, clientId, null, "tax clearance certificate", null, null, file, USER, "Jane", old.getId());
         assertThat(old.getStatus()).isEqualTo("SUPERSEDED");
         assertThat(old.getSupersededById()).isEqualTo(r.id());

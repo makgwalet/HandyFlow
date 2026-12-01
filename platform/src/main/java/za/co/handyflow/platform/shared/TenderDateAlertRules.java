@@ -1,4 +1,4 @@
-package za.co.handyflow.platform.compliancetender.application.internal;
+package za.co.handyflow.platform.shared;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;

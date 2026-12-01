@@ -24,4 +24,9 @@ public interface ClientTenderRepository extends JpaRepository<ClientTender, UUID
 
     @Query("SELECT t FROM ClientTender t WHERE t.tenantId.value = :#{#tenantId.value}")
     List<ClientTender> findAllForTenant(@Param("tenantId") TenantId tenantId);
+
+    /** Cross-tenant sweep for the nightly date alerts: tenders still being prepared with a closing, briefing or site inspection date in the window. */
+    @Query("SELECT t FROM ClientTender t WHERE t.status IN ('DRAFT','IN_PREPARATION','INTERNAL_REVIEW','READY_TO_SUBMIT') "
+            + "AND ((t.closingDate BETWEEN :from AND :to) OR (t.briefingDate BETWEEN :from AND :to) OR (t.siteInspectionDate BETWEEN :from AND :to))")
+    List<ClientTender> findPreparingWithDatesAcrossTenants(@Param("from") java.time.LocalDate from, @Param("to") java.time.LocalDate to);
 }

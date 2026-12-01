@@ -17,7 +17,9 @@ import za.co.handyflow.platform.compliancetender.dto.TenderSubmissionResponse;
 import za.co.handyflow.platform.evidence.application.EvidenceFacade;
 import za.co.handyflow.platform.evidence.application.EvidenceFacade.DownloadedEvidence;
 import za.co.handyflow.platform.evidence.dto.EvidenceResponse;
+import za.co.handyflow.platform.shared.FileSignatureRules;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.UploadHead;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -85,7 +87,7 @@ public class TenderSubmissionService {
         }
         if (file == null) throw new HandyFlowException("Attach the receipt file.", HttpStatus.BAD_REQUEST, "RECEIPT_REQUIRED");
         String problem = SubmissionRecordRules.problemWithReceipt(file.getContentType(), file.getSize());
-        if (problem == null) problem = FileSignatureRules.problem(file.getOriginalFilename(), FileUploads.head(file), FileSignatureRules.RECEIPT_TYPES);
+        if (problem == null) problem = FileSignatureRules.problem(file.getOriginalFilename(), UploadHead.of(file), FileSignatureRules.RECEIPT_TYPES);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "RECEIPT_INVALID");
 
         EvidenceResponse evidence = evidenceFacade.attach(tenantId, file, RECEIPT_EVIDENCE_TYPE, SOURCE_MODULE, RELATED_ENTITY, s.getId(), null, userId, userName);

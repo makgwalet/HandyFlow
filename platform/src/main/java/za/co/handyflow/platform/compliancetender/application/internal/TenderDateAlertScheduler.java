@@ -14,6 +14,7 @@ import za.co.handyflow.platform.notifications.application.internal.NotificationS
 import za.co.handyflow.platform.notifications.domain.model.NotificationSeverity;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.shared.TenderDateAlertRules;
 
 import java.time.LocalDate;
 import java.util.ArrayList;

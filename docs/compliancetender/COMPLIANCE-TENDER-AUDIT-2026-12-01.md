@@ -131,3 +131,7 @@ Added `PreferencePointRules` (80/20 up to R50m, 90/10 above, none under R30 000;
 
 ### Patch 0233 note (preference points screen)
 A "Preference points" card on the tender page, below pricing. It starts from the tender's estimated value, takes our price, the lowest price if known, and either a B-BBEE level or the points the tender document gives for specific goals, then asks the server to score it. Nothing is saved.
+
+
+### Patch 0234 note (client side: file checks and date alerts)
+The file-signature rules and the tender date rules moved from `compliancetender` into `shared` so the practice side (`complianceservices`) can use the same code; nothing else about them changed. Client compliance document uploads are now checked by their contents, and `ClientTenderDateAlertScheduler` (07:20 daily) warns practice admins about client tenders' closing, briefing and site inspection dates on the same days as the company-side alerts. Not covered: the client portal's own upload path, which already has its own checks, and a virus scan.

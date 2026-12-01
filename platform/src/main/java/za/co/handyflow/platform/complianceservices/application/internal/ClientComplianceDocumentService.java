@@ -10,7 +10,9 @@ import za.co.handyflow.platform.complianceservices.domain.model.ClientCompliance
 import za.co.handyflow.platform.complianceservices.domain.model.ClientComplianceDocumentEvent;
 import za.co.handyflow.platform.complianceservices.domain.repository.ClientComplianceDocumentEventRepository;
 import za.co.handyflow.platform.complianceservices.dto.ClientComplianceDocumentLifecycleDtos.DocumentEventView;
+import za.co.handyflow.platform.shared.FileSignatureRules;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.UploadHead;
 import za.co.handyflow.platform.complianceservices.domain.repository.ClientComplianceDocumentRepository;
 import za.co.handyflow.platform.complianceservices.domain.repository.ClientComplianceRegistrationRepository;
 import za.co.handyflow.platform.complianceservices.domain.repository.ComplianceClientRepository;
@@ -66,6 +68,9 @@ public class ClientComplianceDocumentService {
                 throw new HandyFlowException("That document has already been replaced or archived", HttpStatus.CONFLICT, "DOCUMENT_NOT_REPLACEABLE");
             }
         }
+
+        String fileProblem = FileSignatureRules.problem(file == null ? null : file.getOriginalFilename(), file == null ? null : UploadHead.of(file), FileSignatureRules.DOCUMENT_TYPES);
+        if (fileProblem != null) throw new HandyFlowException(fileProblem, HttpStatus.BAD_REQUEST, "FILE_NOT_ACCEPTED");
 
         UUID documentId = UUID.randomUUID();
         var evidence = evidenceFacade.attach(tenantId, file, documentType, "complianceservices",

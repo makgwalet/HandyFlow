@@ -1,4 +1,4 @@
-package za.co.handyflow.platform.compliancetender.application.internal;
+package za.co.handyflow.platform.shared;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

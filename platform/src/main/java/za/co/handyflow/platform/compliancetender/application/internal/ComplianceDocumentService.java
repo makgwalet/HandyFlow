@@ -12,7 +12,9 @@ import za.co.handyflow.platform.compliancetender.domain.repository.ComplianceReg
 import za.co.handyflow.platform.compliancetender.dto.ComplianceDocumentResponse;
 import za.co.handyflow.platform.evidence.application.EvidenceFacade;
 import za.co.handyflow.platform.evidence.dto.EvidenceResponse;
+import za.co.handyflow.platform.shared.FileSignatureRules;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.UploadHead;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -53,7 +55,7 @@ public class ComplianceDocumentService {
                     .orElseThrow(() -> new ResourceNotFoundException("ComplianceRegistration", registrationId.toString()));
         }
 
-        String problem = FileSignatureRules.problem(file == null ? null : file.getOriginalFilename(), file == null ? null : FileUploads.head(file), FileSignatureRules.DOCUMENT_TYPES);
+        String problem = FileSignatureRules.problem(file == null ? null : file.getOriginalFilename(), file == null ? null : UploadHead.of(file), FileSignatureRules.DOCUMENT_TYPES);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "FILE_NOT_ACCEPTED");
 
         UUID documentId = UUID.randomUUID();

@@ -1,10 +1,10 @@
-package za.co.handyflow.platform.compliancetender.application.internal;
+package za.co.handyflow.platform.shared;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static za.co.handyflow.platform.compliancetender.application.internal.FileSignatureRules.*;
+import static za.co.handyflow.platform.shared.FileSignatureRules.*;
 
 class FileSignatureRulesTest {
 
