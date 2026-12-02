@@ -74,6 +74,10 @@ public class RecAgencyRequisition {
     @Column(name = "show_to_candidates", nullable = false)
     private boolean showToCandidates = false;
 
+    /** Set when this role replaces a placement that failed its guarantee; a candidate placed on it carries no fee. */
+    @Column(name = "replacement_for_placement_id")
+    private UUID replacementForPlacementId;
+
     /** What invited candidates read about the role in their portal. Never the agency's own description or notes. */
     @Column(name = "candidate_summary", columnDefinition = "TEXT")
     private String candidateSummary;
@@ -108,6 +112,10 @@ public class RecAgencyRequisition {
         r.createdAt = Instant.now();
         r.updatedAt = Instant.now();
         return r;
+    }
+
+    public void markAsReplacementFor(UUID placementId) {
+        this.replacementForPlacementId = placementId;
     }
 
     public void markFilled() {

@@ -134,4 +134,17 @@ public class RecAgencyClientAgreement {
     public boolean isInForce(LocalDate today) {
         return RecAgencyAgreementRules.inForce(status, validFrom, validTo, today);
     }
+
+    /** The signed copy kept as evidence. */
+    @Column(name = "signed_evidence_id")
+    private UUID signedEvidenceId;
+
+    @Column(name = "signed_file_name")
+    private String signedFileName;
+
+    public void attachSignedCopy(UUID evidenceId, String fileName) {
+        this.signedEvidenceId = evidenceId;
+        this.signedFileName = fileName;
+        this.updatedAt = Instant.now();
+    }
 }

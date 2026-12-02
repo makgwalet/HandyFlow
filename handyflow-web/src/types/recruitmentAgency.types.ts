@@ -68,7 +68,7 @@ export interface Placement {
   consentOnFile?: boolean
   agreementOnFile?: boolean
   feePct?: number | null
-  feeSource?: "AGREEMENT" | "CLIENT" | "AGENCY_DEFAULT" | null
+  feeSource?: "AGREEMENT" | "CLIENT" | "AGENCY_DEFAULT" | "REPLACEMENT" | null
 }
 
 export interface StageHistory {
@@ -171,6 +171,7 @@ export interface Agreement {
   terminatedAt: string | null
   terminationReason: string | null
   createdAt: string
+  signedFileName: string | null
 }
 
 export interface AgreementInput {
@@ -254,7 +255,7 @@ export interface AgencyDashboard {
   inGuarantee: number; guaranteesEndingSoon: number
   placementsThisMonth: number; feesThisMonth: number
   outstanding: number; overdue: number; invoicesNeedingCredit: number
-  consentsExpiring: number; agreementsExpiring: number
+  consentsExpiring: number; agreementsExpiring: number; erasureRequests: number; replacementsOwed: number
   attention: AttentionItem[]
 }
 
@@ -274,3 +275,10 @@ export interface InvoiceRow extends AgencyInvoice { clientId: string; clientName
 export interface ReportInfo { type: string; title: string; description: string; group: string; usesDates: boolean }
 export interface ReportColumn { key: string; label: string; type: "TEXT" | "NUMBER" | "MONEY" | "PERCENT" | "DATE" }
 export interface ReportTable { type: string; title: string; note: string; columns: ReportColumn[]; rows: (string | number | null)[][]; totals: (string | number | null)[] | null }
+
+export interface Refund { id: string; invoiceId: string; amount: number; refundedOn: string; method: string; reference: string | null; recordedByName: string | null; createdAt: string }
+
+export interface ErasureRequestRow {
+  id: string; candidateId: string; candidateName: string; status: "PENDING" | "COMPLETED" | "REFUSED"; requestedAt: string; reason: string | null
+  decidedAt: string | null; decidedByName: string | null; decisionNote: string | null; openApplications: number; liveEngagements: number; blocker: string | null
+}

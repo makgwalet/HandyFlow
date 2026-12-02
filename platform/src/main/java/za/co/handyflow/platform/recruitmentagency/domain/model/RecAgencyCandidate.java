@@ -133,6 +133,25 @@ public class RecAgencyCandidate {
         this.updatedAt = Instant.now();
     }
 
+    /**
+     * Removes everything that identifies the person, keeping the record itself so placements and invoices that refer to it stay whole.
+     * The name becomes "Erased candidate"; contact details, skills, notes and the CV link are cleared.
+     */
+    public void erase() {
+        this.fullName = "Erased candidate";
+        this.email = null;
+        this.phone = null;
+        this.currentTitle = null;
+        this.currentEmployer = null;
+        this.skills = null;
+        this.notes = null;
+        this.cvFileName = null;
+        this.cvStorageKey = null;
+        this.cvEvidenceId = null;
+        this.status = "ERASED";
+        this.updatedAt = Instant.now();
+    }
+
     public void markPlaced() {
         this.status = "PLACED";
         this.updatedAt = Instant.now();

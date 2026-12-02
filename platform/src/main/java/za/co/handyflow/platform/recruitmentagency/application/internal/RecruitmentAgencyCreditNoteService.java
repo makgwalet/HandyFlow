@@ -79,15 +79,13 @@ public class RecruitmentAgencyCreditNoteService {
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);
             if (arAccountId == null || revenueAccountId == null) {
-                log.warn("Chart of Accounts missing account {} or {} for tenant={}: credit note {} not posted",
-                        AR_ACCOUNT_CODE, REVENUE_ACCOUNT_CODE, tenantId, note.getCreditNoteNumber());
+                queueUnposted(tenantId, note, "The chart of accounts has no account " + AR_ACCOUNT_CODE + " (receivables) or " + REVENUE_ACCOUNT_CODE + " (revenue)");
                 return;
             }
             boolean hasVat = note.getVatAmount().signum() > 0;
             UUID vatAccountId = hasVat ? findAccountByCode(tenantId, VAT_ACCOUNT_CODE) : null;
             if (hasVat && vatAccountId == null) {
-                log.warn("Chart of Accounts missing VAT Output ({}) for tenant={}: credit note {} not posted",
-                        VAT_ACCOUNT_CODE, tenantId, note.getCreditNoteNumber());
+                queueUnposted(tenantId, note, "The chart of accounts has no VAT output account " + VAT_ACCOUNT_CODE);
                 return;
             }
             List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
@@ -105,6 +103,13 @@ public class RecruitmentAgencyCreditNoteService {
         } catch (Exception e) {
             log.error("Failed to post credit note journal note={} tenant={}: {}", note.getId(), tenantId, e.getMessage(), e);
         }
+    }
+
+    /** A posting that could not be built goes to Accounting's posting-problems queue, where it is seen and can be retried. */
+    private void queueUnposted(TenantId tenantId, RecAgencyCreditNote note, String reason) {
+        log.warn("Credit note {} not posted for tenant={}: {}", note.getCreditNoteNumber(), tenantId, reason);
+        accountingFacade.recordPostingFailure(tenantId, PostingKeys.of("recruitmentagency", "credit-note", note.getId()),
+                "Recruitment agency credit note " + note.getCreditNoteNumber(), reason);
     }
 
     private UUID findAccountByCode(TenantId tenantId, String code) {

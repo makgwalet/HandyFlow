@@ -19,7 +19,7 @@ public final class ReportDtos {
             int inGuarantee, int guaranteesEndingSoon,
             int placementsThisMonth, BigDecimal feesThisMonth,
             BigDecimal outstanding, BigDecimal overdue, int invoicesNeedingCredit,
-            int consentsExpiring, int agreementsExpiring,
+            int consentsExpiring, int agreementsExpiring, int erasureRequests, int replacementsOwed,
             List<AttentionItem> attention) {}
 
     public record PipelineCard(String kind, UUID id, String stage, UUID candidateId, String candidateName, UUID requisitionId,

@@ -109,3 +109,21 @@ The module is now laid out the way an agency works through a day: what needs att
 Not done: reports are computed in memory per request, which suits agencies with up to a few thousand records; a very large agency would need the sums done in the database. The CSV endpoint exists but the screen builds its own CSV from the table already on screen.
 
 Next free migration: V1065.
+
+## Phase 4 (2026-12-02) – migration V1065
+
+Closes the remaining known gaps.
+
+| Area | Change |
+|---|---|
+| Ledger posting | Invoice, payment and credit-note postings that could not be built (missing account, no bank account) were only logged. They now go to Accounting's posting-problems queue, where they are seen and can be retried. |
+| Payments to the ledger | The Record payment form never said which bank account received the money, so no payment reached the ledger. It now asks (chosen for you when there is only one linked account). |
+| Refunds | When a paid invoice is credited the client has credit. "Record refund" pays it back: amount cannot exceed what is due, refunded money is tracked on the invoice, and the ledger gets receivables up, bank down. Table `reca_refunds`, `refunded_amount` on invoices. |
+| Replacement search | On a placement that failed its guarantee, "Open replacement search" creates a new role for the same job, marked as the replacement (one per failed placement). A candidate placed on it carries no fee (fee source "REPLACEMENT"), has their own guarantee, and cannot be invoiced. Failed guarantees without a replacement show on the dashboard. |
+| Signed agreement | Upload, replace and open the signed copy on each agreement (kept as evidence). |
+| Candidate CV | The candidate uploads or replaces their own CV in the portal (PDF or Word, up to 10 MB), logged like an agency upload. |
+| Erasure requests | The candidate can ask for their details to be erased. The agency sees the requests at the top of Candidates and either erases (name, contact details, skills, notes and CV removed; agreements withdrawn; portal login ended; placements and invoices stay as "Erased candidate") or refuses with a reason the candidate sees. Erasing is blocked while the candidate has open applications or placements in progress. |
+
+Not done: refund payouts through the bank (this records a refund you paid; it does not send money); erasure does not search other modules or backups; password reset for the candidate portal belongs to the shared portal login.
+
+Next free migration: V1066.

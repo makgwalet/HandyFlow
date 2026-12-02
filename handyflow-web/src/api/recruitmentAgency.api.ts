@@ -3,7 +3,7 @@ import { apiClient } from "./client"
 import type {
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
-  AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable,
+  AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow,
 } from "../types/recruitmentAgency.types"
 
 interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
@@ -85,7 +85,7 @@ export const recruitmentAgencyApi = {
     apiClient.get(`/api/v1/recruitment-agency/invoices/${invoiceId}/credit-notes`).then(r => r.data as CreditNote[]),
   issueCreditNote: (invoiceId: string, body: { amount: number; reason: string }) =>
     apiClient.post(`/api/v1/recruitment-agency/invoices/${invoiceId}/credit-notes`, body).then(r => r.data as CreditNote),
-   recordPayment: (id: string, body: { amount: number; paidDate: string; method?: string; reference?: string; idempotencyKey?: string }) =>
+   recordPayment: (id: string, body: { amount: number; paidDate: string; method?: string; reference?: string; idempotencyKey?: string; bankAccountId?: string }) =>
     apiClient.post(`/api/v1/recruitment-agency/invoices/${id}/payments`, body).then(r => r.data as AgencyInvoice),
 
   // Portal invites
@@ -144,4 +144,24 @@ export const recruitmentAgencyApi = {
   getReportCatalogue: () => apiClient.get("/api/v1/recruitment-agency/reports").then(r => r.data as ReportInfo[]),
   getReport: (type: string, from?: string, to?: string) =>
     apiClient.get(`/api/v1/recruitment-agency/reports/${type}`, { params: { ...(from ? { from } : {}), ...(to ? { to } : {}) } }).then(r => r.data as ReportTable),
+
+  // Refunds, replacement searches, signed agreement copies, erasure requests
+  getRefunds: (invoiceId: string) => apiClient.get(`/api/v1/recruitment-agency/invoices/${invoiceId}/refunds`).then(r => r.data as Refund[]),
+  recordRefund: (invoiceId: string, body: { amount: number; refundedOn: string; method: string; reference?: string; bankAccountId?: string }) =>
+    apiClient.post(`/api/v1/recruitment-agency/invoices/${invoiceId}/refunds`, body).then(r => r.data as Refund),
+  openReplacementSearch: (placementId: string) =>
+    apiClient.post(`/api/v1/recruitment-agency/placements/${placementId}/replacement-search`).then(r => r.data as Requisition),
+  uploadSignedCopy: (agreementId: string, file: File) => {
+    const form = new FormData()
+    form.append("file", file)
+    return apiClient.post(`/api/v1/recruitment-agency/agreements/${agreementId}/signed-copy`, form,
+      { headers: { "Content-Type": "multipart/form-data" } }).then(r => r.data as { fileName: string })
+  },
+  downloadSignedCopy: (agreementId: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/agreements/${agreementId}/signed-copy`, { responseType: "blob" }).then(r => r.data as Blob),
+  getErasureRequests: () => apiClient.get("/api/v1/recruitment-agency/erasure-requests").then(r => r.data as ErasureRequestRow[]),
+  completeErasure: (id: string, note?: string) =>
+    apiClient.post(`/api/v1/recruitment-agency/erasure-requests/${id}/complete`, { note: note || null }).then(r => r.data as ErasureRequestRow),
+  refuseErasure: (id: string, note: string) =>
+    apiClient.post(`/api/v1/recruitment-agency/erasure-requests/${id}/refuse`, { note }).then(r => r.data as ErasureRequestRow),
 }

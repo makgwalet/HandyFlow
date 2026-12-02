@@ -106,6 +106,7 @@ export function AgreementsTab({ clientId }: { clientId: string }) {
               </div>
               {a.signedOn && <div style={{ fontSize: 11.5, color: FAINT, marginTop: 2 }}>Signed {fmtD(a.signedOn)}{a.signedByName ? ` by ${a.signedByName}` : ""}</div>}
               {a.status === "TERMINATED" && <div style={{ fontSize: 11.5, color: FAINT, marginTop: 2 }}>Terminated {fmtD(a.terminatedAt)}: {a.terminationReason}</div>}
+              <SignedCopy agreement={a} onChanged={refetch} onError={setError} />
               <div style={{ marginTop: 8, display: "flex", gap: 8 }}>
                 {a.status === "DRAFT" && <button onClick={() => setEditing(a)} style={btnSecondary}>Edit</button>}
                 {a.status === "DRAFT" && <button onClick={() => activate(a)} disabled={busy === a.id} style={btnPrimary}>{busy === a.id ? "…" : "Activate"}</button>}
@@ -117,6 +118,41 @@ export function AgreementsTab({ clientId }: { clientId: string }) {
       )}
       {editing && <AgreementForm clientId={clientId} existing={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refetch() }} />}
       {terminating && <TerminateForm agreement={terminating} onClose={() => setTerminating(null)} onDone={() => { setTerminating(null); refetch() }} />}
+    </div>
+  )
+}
+
+/** The signed copy of an agreement, kept as evidence. A file can be added or replaced at any time, and opened by anyone who can see the agreement. */
+function SignedCopy({ agreement, onChanged, onError }: { agreement: Agreement; onChanged: () => void; onError: (m: string) => void }) {
+  const [busy, setBusy] = useState(false)
+  const upload = async (file: File | undefined) => {
+    if (!file) return
+    setBusy(true); onError("")
+    try { await recruitmentAgencyApi.uploadSignedCopy(agreement.id, file); onChanged() }
+    catch (e: any) { onError(message(e, "Could not upload the signed copy")) }
+    finally { setBusy(false) }
+  }
+  const open = async () => {
+    setBusy(true); onError("")
+    try {
+      const blob = await recruitmentAgencyApi.downloadSignedCopy(agreement.id)
+      const url = window.URL.createObjectURL(blob)
+      const a = document.createElement("a"); a.href = url; a.download = agreement.signedFileName ?? "signed-agreement"; a.click()
+      setTimeout(() => window.URL.revokeObjectURL(url), 60000)
+    } catch (e: any) { onError(message(e, "Could not open the signed copy")) } finally { setBusy(false) }
+  }
+  return (
+    <div style={{ marginTop: 6, fontSize: 12, color: MUTED, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      {agreement.signedFileName
+        ? <><span>Signed copy: {agreement.signedFileName}</span><button onClick={open} disabled={busy} style={{ ...btnSecondary, padding: "3px 10px" }}>Open</button></>
+        : <span>No signed copy uploaded yet.</span>}
+      {agreement.status !== "TERMINATED" && (
+        <label style={{ cursor: busy ? "default" : "pointer", color: NAVY_TEXT, fontWeight: 700 }}>
+          {busy ? "Working…" : agreement.signedFileName ? "Replace" : "Upload signed copy"}
+          <input type="file" accept=".pdf,.doc,.docx,.png,.jpg,.jpeg" disabled={busy} style={{ display: "none" }}
+            onChange={e => { upload(e.target.files?.[0]); e.target.value = "" }} />
+        </label>
+      )}
     </div>
   )
 }

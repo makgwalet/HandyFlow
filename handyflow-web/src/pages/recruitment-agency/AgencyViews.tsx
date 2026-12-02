@@ -7,10 +7,10 @@
 import { useEffect, useMemo, useState } from "react"
 import { Card, Tile, TileRow } from "../../components/DashboardBits"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
-import type { AgencyDashboard, AttentionItem, InvoiceRow, PipelineCard, ReportInfo, ReportTable, RoleRow } from "../../types/recruitmentAgency.types"
+import type { AgencyDashboard, AttentionItem, ErasureRequestRow, InvoiceRow, PipelineCard, ReportInfo, ReportTable, RoleRow } from "../../types/recruitmentAgency.types"
 import {
   BORDER, CANVAS, FAINT, INK, MUTED, NAVY, NAVY_TEXT, StatusBadge, Table, Empty, ErrorBox,
-  btnSecondary, cellStyle, fmtD, fmtR, inputStyle, rowStyle, CreditNoteModal, RecordPaymentModal,
+  btnPrimary, btnSecondary, cellStyle, fmtD, fmtR, inputStyle, rowStyle, CreditNoteModal, RecordPaymentModal, RefundModal, Modal, Field,
 } from "./RecruitmentAgencyPage"
 
 const money0 = (n: number) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { maximumFractionDigits: 0 })}`
@@ -95,6 +95,8 @@ export function AgencyDashboardView({ goTo, openClient }: { goTo: (section: stri
       <TileRow>
         <Jump onClick={() => goTo("candidates")}><Tile label="Candidate agreements ending" value={d.consentsExpiring} sub="Within 30 days" tone={d.consentsExpiring ? "warning" : undefined} /></Jump>
         <Jump onClick={() => goTo("clients")}><Tile label="Client agreements ending" value={d.agreementsExpiring} sub="Within 30 days" tone={d.agreementsExpiring ? "warning" : undefined} /></Jump>
+        <Jump onClick={() => goTo("candidates")}><Tile label="Erasure requests" value={d.erasureRequests} sub="Candidates waiting for an answer" tone={d.erasureRequests ? "danger" : undefined} /></Jump>
+        <Jump onClick={() => goTo("roles")}><Tile label="Replacements owed" value={d.replacementsOwed} sub="After failed guarantees" tone={d.replacementsOwed ? "danger" : undefined} /></Jump>
       </TileRow>
     </div>
   )
@@ -216,6 +218,7 @@ export function AgencyBillingView({ openClient }: { openClient: (clientId: strin
   const [error, setError] = useState("")
   const [paying, setPaying] = useState<InvoiceRow | null>(null)
   const [crediting, setCrediting] = useState<InvoiceRow | null>(null)
+  const [refunding, setRefunding] = useState<InvoiceRow | null>(null)
   const [actionError, setActionError] = useState("")
 
   const load = () => { setRows(null); recruitmentAgencyApi.getAllInvoices(filter).then(setRows).catch(e => setError(msg(e, "Could not load invoices"))) }
@@ -257,6 +260,7 @@ export function AgencyBillingView({ openClient }: { openClient: (clientId: strin
                     {inv.status === "DRAFT" && <button onClick={() => send(inv.id)} style={btnSecondary}>Send</button>}
                     {["SENT", "PARTIAL", "OVERDUE"].includes(inv.status) && inv.balance > 0 && <button onClick={() => setPaying(inv)} style={btnSecondary}>Record payment</button>}
                     {inv.status !== "CREDITED" && <button onClick={() => setCrediting(inv)} style={btnSecondary}>Credit note</button>}
+                    {!!inv.refundDue && <button onClick={() => setRefunding(inv)} style={btnSecondary}>Record refund</button>}
                   </div>
                 </td>
               </tr>
@@ -265,6 +269,7 @@ export function AgencyBillingView({ openClient }: { openClient: (clientId: strin
         </>
       )}
       {paying && <RecordPaymentModal invoice={paying} onClose={() => setPaying(null)} onRecorded={() => { setPaying(null); load() }} />}
+      {refunding && <RefundModal invoice={refunding} onClose={() => setRefunding(null)} onRecorded={() => { setRefunding(null); load() }} />}
       {crediting && <CreditNoteModal invoice={crediting} onClose={() => setCrediting(null)} onIssued={() => { setCrediting(null); load() }} />}
     </div>
   )
@@ -392,6 +397,86 @@ export function AgencyReportsView() {
           </Card>
         )}
       </div>
+    </div>
+  )
+}
+
+// ── Erasure requests (shown above the candidate pool) ────────────────────────
+
+/** Candidates who asked for their details to be erased. They are entitled to an answer, so unanswered ones stay at the top of Candidates. */
+export function ErasureRequestsPanel({ onChanged }: { onChanged: () => void }) {
+  const [rows, setRows] = useState<ErasureRequestRow[] | null>(null)
+  const [showAnswered, setShowAnswered] = useState(false)
+  const [error, setError] = useState("")
+  const [acting, setActing] = useState<{ row: ErasureRequestRow; kind: "erase" | "refuse" } | null>(null)
+  const [note, setNote] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [modalError, setModalError] = useState("")
+
+  const load = () => recruitmentAgencyApi.getErasureRequests().then(setRows).catch(e => setError(msg(e, "Could not load erasure requests")))
+  useEffect(() => { load() }, [])
+
+  if (error) return <ErrorBox text={error} />
+  if (!rows) return null
+  const pending = rows.filter(r => r.status === "PENDING")
+  const answered = rows.filter(r => r.status !== "PENDING")
+  if (pending.length === 0 && answered.length === 0) return null
+
+  const decide = async () => {
+    if (!acting) return
+    setBusy(true); setModalError("")
+    try {
+      if (acting.kind === "erase") await recruitmentAgencyApi.completeErasure(acting.row.id, note)
+      else await recruitmentAgencyApi.refuseErasure(acting.row.id, note)
+      setActing(null); setNote(""); await load(); onChanged()
+    } catch (e) { setModalError(msg(e, "Could not save the decision")) } finally { setBusy(false) }
+  }
+
+  const list = showAnswered ? rows : pending
+  return (
+    <div style={{ marginBottom: 20, border: `1px solid ${pending.length ? "var(--hf-warning)" : BORDER}`, borderRadius: 8, background: "var(--hf-surface)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", borderBottom: list.length ? `1px solid ${BORDER}` : "none" }}>
+        <div style={{ fontSize: 13, fontWeight: 800, color: INK }}>
+          {pending.length ? `${pending.length} erasure request${pending.length === 1 ? "" : "s"} waiting for an answer` : "Erasure requests"}
+        </div>
+        {answered.length > 0 && <button onClick={() => setShowAnswered(v => !v)} style={{ background: "none", border: "none", color: NAVY_TEXT, cursor: "pointer", fontSize: 12.5, fontWeight: 600 }}>{showAnswered ? "Hide answered" : `Show answered (${answered.length})`}</button>}
+      </div>
+      {list.map(r => (
+        <div key={r.id} style={{ padding: "10px 14px", borderTop: `1px solid ${BORDER}`, display: "flex", gap: 12, justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap" }}>
+          <div style={{ flex: 1, minWidth: 260 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: INK }}>{r.candidateName} <StatusBadge status={r.status} /></div>
+            <div style={{ fontSize: 12, color: MUTED }}>Asked {fmtD(r.requestedAt)}{r.reason ? `: "${r.reason}"` : ""}</div>
+            {r.status === "PENDING" && r.blocker && <div style={{ fontSize: 12, color: "var(--hf-warning-text)", marginTop: 3 }}>{r.blocker}</div>}
+            {r.status !== "PENDING" && <div style={{ fontSize: 12, color: MUTED }}>{r.status === "COMPLETED" ? "Erased" : "Refused"} {fmtD(r.decidedAt)}{r.decidedByName ? ` by ${r.decidedByName}` : ""}{r.decisionNote ? `: ${r.decisionNote}` : ""}</div>}
+          </div>
+          {r.status === "PENDING" && (
+            <div style={{ display: "flex", gap: 8 }}>
+              <button disabled={!!r.blocker} title={r.blocker ?? ""} onClick={() => { setActing({ row: r, kind: "erase" }); setNote(""); setModalError("") }}
+                style={{ ...btnSecondary, color: "var(--hf-danger-text)", borderColor: "var(--hf-danger)", opacity: r.blocker ? 0.5 : 1 }}>Erase details</button>
+              <button onClick={() => { setActing({ row: r, kind: "refuse" }); setNote(""); setModalError("") }} style={btnSecondary}>Refuse</button>
+            </div>
+          )}
+        </div>
+      ))}
+      {acting && (
+        <Modal title={acting.kind === "erase" ? `Erase ${acting.row.candidateName}'s details?` : `Refuse ${acting.row.candidateName}'s request`} onClose={() => setActing(null)}>
+          {acting.kind === "erase" ? (
+            <p style={{ fontSize: 12.5, color: MUTED, marginTop: 0 }}>This cannot be undone. The name, contact details, skills, notes and CV are removed, every agreement the candidate gave is withdrawn, and their portal login ends. Placements and invoices stay, shown as "Erased candidate".</p>
+          ) : (
+            <p style={{ fontSize: 12.5, color: MUTED, marginTop: 0 }}>The candidate is shown your reason. Refuse only where you must keep the details, for example a legal record.</p>
+          )}
+          <Field label={acting.kind === "erase" ? "Note (optional)" : "Reason (required)"}>
+            <textarea value={note} onChange={e => setNote(e.target.value)} maxLength={1000} style={{ ...inputStyle, minHeight: 60, fontFamily: "inherit" }} />
+          </Field>
+          {modalError && <ErrorBox text={modalError} />}
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            <button onClick={() => setActing(null)} style={btnSecondary}>Cancel</button>
+            <button onClick={decide} disabled={busy || (acting.kind === "refuse" && !note.trim())} style={acting.kind === "erase" ? { ...btnPrimary, background: "var(--hf-danger)" } : btnPrimary}>
+              {busy ? "Saving…" : acting.kind === "erase" ? "Erase details" : "Refuse request"}
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

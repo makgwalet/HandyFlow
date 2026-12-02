@@ -42,6 +42,7 @@ public class RecruitmentAgencyReportService {
     private final RecAgencyInvoiceRepository invoiceRepo;
     private final RecAgencyCandidateConsentRepository consentRepo;
     private final RecAgencyClientAgreementRepository agreementRepo;
+    private final RecAgencyErasureRequestRepository erasureRepo;
 
     /** Everything the calculations need, loaded once per request. */
     private final class Data {
@@ -105,6 +106,12 @@ public class RecruitmentAgencyReportService {
         List<RecAgencyClientAgreement> expiringAgreements = agreementRepo.findAllForTenant(d.tenant).stream()
                 .filter(a -> a.isInForce(today) && within(a.getValidTo(), today, EXPIRY_WARNING_DAYS)).toList();
 
+        long erasurePending = erasureRepo.findAllForTenant(d.tenant).stream().filter(r -> "PENDING".equals(r.getStatus())).count();
+        Set<UUID> hasReplacement = d.requisitions.values().stream().map(RecAgencyRequisition::getReplacementForPlacementId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        List<RecAgencyPlacement> replacementsOwed = d.placements.stream()
+                .filter(p -> "FAILED_GUARANTEE".equals(p.getStage()) && !hasReplacement.contains(p.getId())).toList();
+
         List<AttentionItem> attention = new ArrayList<>();
         for (RecAgencyInvoice i : overdue.stream().sorted(Comparator.comparing(RecAgencyInvoice::getDueDate)).limit(5).toList()) {
             attention.add(new AttentionItem("OVERDUE_INVOICE", "HIGH", "Invoice " + i.getInvoiceNumber() + " is overdue",
@@ -119,6 +126,15 @@ public class RecruitmentAgencyReportService {
             attention.add(new AttentionItem("GUARANTEE_ENDING", left <= 7 ? "HIGH" : "MEDIUM",
                     d.candidateName(p.getCandidateId()) + "'s guarantee ends " + (left == 0 ? "today" : "in " + left + " days"),
                     d.roleTitle(p.getRequisitionId()) + " at " + d.clientName(p.getClientId()) + ". After this the fee can no longer be credited.", "reports", p.getId()));
+        }
+        for (RecAgencyPlacement p : replacementsOwed.stream().limit(5).toList()) {
+            attention.add(new AttentionItem("REPLACEMENT_OWED", "HIGH", "Replacement owed for " + d.candidateName(p.getCandidateId()),
+                    d.roleTitle(p.getRequisitionId()) + " at " + d.clientName(p.getClientId()) + " failed its guarantee. Open the replacement search from the role.",
+                    "roles", p.getRequisitionId()));
+        }
+        if (erasurePending > 0) {
+            attention.add(new AttentionItem("ERASURE_REQUESTS", "HIGH", erasurePending + (erasurePending == 1 ? " candidate has" : " candidates have") + " asked for their details to be erased",
+                    "Candidates are entitled to an answer. Erase the details or explain why not.", "candidates", null));
         }
         if (toScreen > 0) {
             attention.add(new AttentionItem("TO_SCREEN", "MEDIUM", toScreen + (toScreen == 1 ? " application is" : " applications are") + " waiting to be screened",
@@ -139,7 +155,7 @@ public class RecruitmentAgencyReportService {
         attention.sort(Comparator.comparingInt(a -> severityRank(a.severity())));
 
         return new Dashboard(open.size(), quiet.size(), (int) toScreen, (int) active, (int) atClient, inGuarantee.size(), ending.size(),
-                wonThisMonth.size(), fees, outstanding, overdueSum, needCredit.size(), expiringCandidates.size(), expiringAgreements.size(), attention);
+                wonThisMonth.size(), fees, outstanding, overdueSum, needCredit.size(), expiringCandidates.size(), expiringAgreements.size(), (int) erasurePending, replacementsOwed.size(), attention);
     }
 
     private static int severityRank(String s) { return "HIGH".equals(s) ? 0 : "MEDIUM".equals(s) ? 1 : 2; }

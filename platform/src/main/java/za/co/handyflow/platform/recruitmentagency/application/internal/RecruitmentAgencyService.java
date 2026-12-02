@@ -169,6 +169,33 @@ public class RecruitmentAgencyService {
         return toRequisitionResponse(requisition, client.getTradingName());
     }
 
+    /**
+     * Opens the replacement search owed to a client after a placement failed its guarantee: a new role like the original, marked as the
+     * replacement so a candidate placed on it carries no fee. One replacement per failed placement.
+     */
+    @Transactional
+    public RequisitionResponse openReplacementSearch(TenantId tenantId, UUID placementId, UUID changedBy) {
+        RecAgencyPlacement failed = findPlacement(tenantId, placementId);
+        if (!"FAILED_GUARANTEE".equals(failed.getStage())) {
+            throw new HandyFlowException("A replacement search can only be opened for a placement that failed its guarantee, and this one is "
+                    + failed.getStage(), HttpStatus.CONFLICT, "NOT_FAILED_GUARANTEE");
+        }
+        if (requisitionRepo.findReplacementFor(tenantId.getValue(), placementId).isPresent()) {
+            throw new HandyFlowException("A replacement search is already open for this placement", HttpStatus.CONFLICT, "REPLACEMENT_EXISTS");
+        }
+        RecAgencyRequisition original = requisitionRepo.findByTenantAndId(tenantId.getValue(), failed.getRequisitionId())
+                .orElseThrow(() -> new ResourceNotFoundException("Requisition", failed.getRequisitionId().toString()));
+        RecAgencyClient client = findActiveClient(tenantId, failed.getClientId());
+        String number = "REQ" + String.format("%04d", sequenceService.nextValue(tenantId, "RECRUITMENTAGENCY_REQUISITION"));
+        RecAgencyRequisition replacement = RecAgencyRequisition.create(tenantId.getValue(), client.getId(), number,
+                original.getTitle() + " (replacement)", original.getDescription(), original.getSalaryMin(), original.getSalaryMax(),
+                original.getLocation(), original.getEmploymentType(), null);
+        replacement.markAsReplacementFor(placementId);
+        requisitionRepo.save(replacement);
+        log.info("Replacement search {} opened for placement={} tenant={}", number, placementId, tenantId.getValue());
+        return toRequisitionResponse(replacement, client.getTradingName());
+    }
+
     @Transactional(readOnly = true)
     public List<RequisitionResponse> getRequisitionsForClient(TenantId tenantId, UUID clientId) {
         RecAgencyClient client = findActiveClient(tenantId, clientId);
@@ -355,6 +382,8 @@ public class RecruitmentAgencyService {
         }
         // Fee and guarantee: the client's agreement in force, else the client's own override, else the agency default.
         RecAgencyFeeRules.Resolved fee = feeResolver.resolve(tenantId.getValue(), client, defaultFeePct(tenantId));
+        // A role opened to replace a failed placement is filled at no fee.
+        if (openCheck.getReplacementForPlacementId() != null) fee = RecAgencyFeeRules.replacement(fee.guaranteeDays());
 
         String fromStage = placement.getStage();
         placement.markPlaced(req.offeredSalary(), fee.pct(), fee.guaranteeDays(), fee.source(), fee.agreementId());
@@ -432,6 +461,10 @@ public class RecruitmentAgencyService {
         RecAgencyCandidate candidate = candidateRepo.findById(placement.getCandidateId()).orElseThrow();
 
         BigDecimal subtotal = placement.getPlacementFeeAmount();
+        if (subtotal == null || subtotal.signum() <= 0) {
+            throw new HandyFlowException("This placement carries no fee (for example a free replacement), so there is nothing to invoice",
+                    HttpStatus.BAD_REQUEST, "NO_FEE");
+        }
         BigDecimal vatAmount = req.includeVat()
                 ? subtotal.multiply(vatRateProvider.rateFraction()).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
@@ -719,8 +752,9 @@ public class RecruitmentAgencyService {
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);
             if (arAccountId == null || revenueAccountId == null) {
-                log.warn("Chart of Accounts missing account {} or {} for tenant={} — invoice={} revenue not posted",
-                        AR_ACCOUNT_CODE, REVENUE_ACCOUNT_CODE, tenantId, invoice.getId());
+                queueUnposted(tenantId, PostingKeys.of("recruitmentagency", "invoice-issued", invoice.getId()),
+                        "Recruitment agency invoice " + invoice.getInvoiceNumber(),
+                        "The chart of accounts has no account " + AR_ACCOUNT_CODE + " (receivables) or " + REVENUE_ACCOUNT_CODE + " (revenue)");
                 return;
             }
             boolean hasVat = vatAmount != null && vatAmount.compareTo(BigDecimal.ZERO) > 0;
@@ -728,8 +762,9 @@ public class RecruitmentAgencyService {
             if (hasVat) {
                 vatAccountId = findAccountByCode(tenantId, VAT_ACCOUNT_CODE);
                 if (vatAccountId == null) {
-                    log.warn("Chart of Accounts missing VAT Output ({}) for tenant={} — invoice={} revenue not posted",
-                            VAT_ACCOUNT_CODE, tenantId, invoice.getId());
+                    queueUnposted(tenantId, PostingKeys.of("recruitmentagency", "invoice-issued", invoice.getId()),
+                            "Recruitment agency invoice " + invoice.getInvoiceNumber(),
+                            "The chart of accounts has no VAT output account " + VAT_ACCOUNT_CODE);
                     return;
                 }
             }
@@ -762,20 +797,23 @@ public class RecruitmentAgencyService {
                                     BigDecimal amount, UUID bankAccountId) {
         try {
             if (bankAccountId == null) {
-                log.warn("Payment recorded for invoice={} tenant={} with no bankAccountId — " +
-                                "cannot post a directed payment journal without knowing which account received the funds.",
-                        invoice.getInvoiceNumber(), tenantId);
+                queueUnposted(tenantId, PostingKeys.of("recruitmentagency", "payment-received", paymentId),
+                        "Payment on recruitment agency invoice " + invoice.getInvoiceNumber(),
+                        "No bank account was chosen, so the ledger does not know where the money was received");
                 return;
             }
             Optional<UUID> bankGl = accountingFacade.resolveBankAccountGL(tenantId, bankAccountId);
             if (bankGl.isEmpty()) {
-                log.warn("Bank account={} for tenant={} not found or not linked — payment for invoice={} not posted",
-                        bankAccountId, tenantId, invoice.getInvoiceNumber());
+                queueUnposted(tenantId, PostingKeys.of("recruitmentagency", "payment-received", paymentId),
+                        "Payment on recruitment agency invoice " + invoice.getInvoiceNumber(),
+                        "The chosen bank account is not linked to a ledger account");
                 return;
             }
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             if (arAccountId == null) {
-                log.warn("Chart of Accounts missing AR ({}) for tenant={} — payment not posted", AR_ACCOUNT_CODE, tenantId);
+                queueUnposted(tenantId, PostingKeys.of("recruitmentagency", "payment-received", paymentId),
+                        "Payment on recruitment agency invoice " + invoice.getInvoiceNumber(),
+                        "The chart of accounts has no receivables account " + AR_ACCOUNT_CODE);
                 return;
             }
 
@@ -798,6 +836,12 @@ public class RecruitmentAgencyService {
             log.error("Failed to post payment journal for invoice={} tenant={}: {}",
                     invoice.getId(), tenantId, e.getMessage(), e);
         }
+    }
+
+    /** A posting that could not be built is put in Accounting's posting-problems queue, where it is seen and can be retried, as well as logged. */
+    private void queueUnposted(TenantId tenantId, String sourceKey, String summary, String reason) {
+        log.warn("{} not posted for tenant={}: {}", summary, tenantId, reason);
+        accountingFacade.recordPostingFailure(tenantId, sourceKey, summary, reason);
     }
 
     private UUID findAccountByCode(TenantId tenantId, String code) {

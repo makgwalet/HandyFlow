@@ -27,4 +27,7 @@ public interface RecAgencyRequisitionRepository extends JpaRepository<RecAgencyR
 
     @Query("SELECT r FROM RecAgencyRequisition r WHERE r.tenantId = :tenantId ORDER BY r.createdAt DESC")
     List<RecAgencyRequisition> findAllForTenant(@Param("tenantId") UUID tenantId);
+
+    @Query("SELECT r FROM RecAgencyRequisition r WHERE r.tenantId = :tenantId AND r.replacementForPlacementId = :placementId")
+    java.util.Optional<RecAgencyRequisition> findReplacementFor(@Param("tenantId") UUID tenantId, @Param("placementId") UUID placementId);
 }

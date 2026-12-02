@@ -4,7 +4,7 @@
 // and download their data. Candidates never see screening scores, notes, or client names.
 import { useEffect, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
-import { recruitmentAgencyCandidateApi as api, type AgencyLink, type MyApplication, type MyProfile, type OpenRole } from "../../api/recruitmentAgencyCandidate.api"
+import { recruitmentAgencyCandidateApi as api, type AgencyLink, type MyApplication, type MyErasureRequest, type MyProfile, type OpenRole } from "../../api/recruitmentAgencyCandidate.api"
 import { usePortalAuthStore } from "../../store/portalAuth.store"
 import { CONSENT_PURPOSES, type Consent, type ConsentStatement } from "../../types/recruitmentAgency.types"
 import { color, radius, shadow, space, type } from "../accountant-portal/portal-theme"
@@ -176,6 +176,12 @@ function DetailsTab({ grantId }: { grantId: string }) {
     setSaving(true); setError(""); setNote("")
     try { setP(await api.updateProfile(grantId, form)); setNote("Saved") } catch (e) { setError(msg(e, "Could not save")) } finally { setSaving(false) }
   }
+  const [cvBusy, setCvBusy] = useState(false)
+  const uploadCv = async (file: File | undefined) => {
+    if (!file) return
+    setCvBusy(true); setError(""); setNote("")
+    try { await api.uploadCv(grantId, file); setP(await api.profile(grantId)); setNote("CV saved") } catch (e) { setError(msg(e, "Could not upload your CV")) } finally { setCvBusy(false) }
+  }
   if (!p) return error ? errorBox(error) : <p>Loading…</p>
   const field = (key: keyof typeof form, label: string) => (
     <div style={{ marginBottom: space(3) }}><label style={labelStyle}>{label}</label>
@@ -185,6 +191,11 @@ function DetailsTab({ grantId }: { grantId: string }) {
     <div>
       <p style={{ fontSize: 13, color: color.muted, marginTop: 0 }}>{p.fullName} · {p.email} · {p.hasCv ? "CV on file" : "No CV on file yet"}. To change your name or email, ask {p.agencyName}.</p>
       {field("phone", "Phone")}{field("currentTitle", "Current job title")}{field("currentEmployer", "Current employer")}{field("skills", "Skills")}
+      <div style={{ marginBottom: space(3) }}>
+        <label style={labelStyle}>{p.hasCv ? "Replace your CV" : "Upload your CV"} (PDF or Word, up to 10 MB)</label>
+        <input type="file" accept=".pdf,.doc,.docx" disabled={cvBusy} onChange={e => { uploadCv(e.target.files?.[0]); e.target.value = "" }} />
+        {cvBusy && <span style={{ marginLeft: space(3), fontSize: 13 }}>Uploading…</span>}
+      </div>
       {error && errorBox(error)}
       <button style={primaryBtn} disabled={saving} onClick={save}>{saving ? "Saving…" : "Save changes"}</button>
       {note && <span style={{ marginLeft: space(3), fontSize: 13, color: color.greenText }}>{note}</span>}
@@ -287,6 +298,13 @@ function ApplicationsTab({ grantId }: { grantId: string }) {
 
 function DataTab({ grantId }: { grantId: string }) {
   const [error, setError] = useState("")
+  const [erasure, setErasure] = useState<MyErasureRequest | null>(null)
+  const [asking, setAsking] = useState(false), [reason, setReason] = useState(""), [busy, setBusy] = useState(false)
+  useEffect(() => { api.myErasure(grantId).then(setErasure).catch(() => {}) }, [grantId])
+  const ask = async () => {
+    setBusy(true); setError("")
+    try { setErasure(await api.askErasure(grantId, reason.trim())); setAsking(false) } catch (e) { setError(msg(e, "Could not send your request")) } finally { setBusy(false) }
+  }
   const download = async () => {
     setError("")
     try {
@@ -298,9 +316,23 @@ function DataTab({ grantId }: { grantId: string }) {
   }
   return (
     <div>
-      <p style={{ fontSize: 13.5, color: color.slate, marginTop: 0 }}>You can download a copy of the details, agreements and applications this agency holds for you. To have your details deleted, withdraw your agreements and ask the agency.</p>
+      <p style={{ fontSize: 13.5, color: color.slate, marginTop: 0 }}>You can download a copy of the details, agreements and applications this agency holds for you.</p>
       {error && errorBox(error)}
       <button style={primaryBtn} onClick={download}>Download my data</button>
+
+      <h3 style={{ fontSize: 15, fontWeight: 800, color: color.ink, margin: `${space(8)} 0 ${space(2)}` }}>Delete my details</h3>
+      <p style={{ fontSize: 13.5, color: color.slate, marginTop: 0 }}>You can ask the agency to erase your details. Your agreements are withdrawn and your login ends. The agency cannot do it while you have an open application or a placement in progress, and will tell you if it cannot.</p>
+      {erasure?.status === "PENDING" && <p style={{ fontSize: 13.5, color: color.ink }}>You asked on {fmtD(erasure.requestedAt)}. The agency has not answered yet.</p>}
+      {erasure?.status === "REFUSED" && <p style={{ fontSize: 13.5, color: color.redText }}>Your request on {fmtD(erasure.requestedAt)} was refused{erasure.decisionNote ? `: ${erasure.decisionNote}` : "."}</p>}
+      {(!erasure || erasure.status === "REFUSED") && !asking && <button style={linkBtn} onClick={() => setAsking(true)}>Ask the agency to delete my details</button>}
+      {asking && (
+        <div>
+          <label style={labelStyle}>Why (optional)</label>
+          <textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={1000} style={{ ...inputStyle, minHeight: 70, marginBottom: space(3) }} />
+          <button style={primaryBtn} disabled={busy} onClick={ask}>{busy ? "Sending…" : "Send request"}</button>
+          <button style={{ ...linkBtn, marginLeft: space(4) }} onClick={() => setAsking(false)}>Cancel</button>
+        </div>
+      )}
     </div>
   )
 }

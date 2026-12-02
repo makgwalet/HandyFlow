@@ -307,6 +307,15 @@ public class RecruitmentAgencyController {
                         TenantContext.getCurrentUserId())));
     }
 
+    @PostMapping("/placements/{id}/replacement-search")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_PLACEMENT_MANAGE','RECRUITMENTAGENCY_ADMIN')")
+    @Operation(summary = "Open the free replacement search owed after a guarantee failure")
+    public ResponseEntity<ApiResponse<RequisitionResponse>> openReplacementSearch(@PathVariable UUID id) {
+        featureGuard.requireModule("recruitmentagency");
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Replacement search opened",
+                agencyService.openReplacementSearch(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
+    }
+
     @PostMapping("/clients/{id}/portal-invites")
     @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_MANAGE','RECRUITMENTAGENCY_ADMIN')")
     @io.swagger.v3.oas.annotations.tags.Tag(name = "Recruitment Agency Client Portal")

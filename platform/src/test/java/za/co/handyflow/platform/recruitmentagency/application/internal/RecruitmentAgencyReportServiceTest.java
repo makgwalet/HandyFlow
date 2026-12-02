@@ -50,7 +50,8 @@ class RecruitmentAgencyReportServiceTest {
         var consents = org.mockito.Mockito.mock(za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyCandidateConsentRepository.class);
         var agreements = org.mockito.Mockito.mock(za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyClientAgreementRepository.class);
         // Mockito returns empty lists for List-returning methods, which is exactly an agency with no records yet.
-        return new RecruitmentAgencyReportService(clients, candidates, reqs, apps, places, invoices, consents, agreements);
+        var erasures = org.mockito.Mockito.mock(za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyErasureRequestRepository.class);
+        return new RecruitmentAgencyReportService(clients, candidates, reqs, apps, places, invoices, consents, agreements, erasures);
     }
 
     private static final za.co.handyflow.platform.shared.TenantId TENANT = za.co.handyflow.platform.shared.TenantId.of(java.util.UUID.randomUUID());

@@ -11,7 +11,7 @@ import { RECRUITMENT_AGENCY_SECTIONS } from "../../navigation/moduleSections"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
 import type { Requisition } from "../../types/recruitmentAgency.types"
 import { AgencyProfileModal, CandidatePoolSection, ClientsSection, Empty, ErrorBox, PlacementsView } from "./RecruitmentAgencyPage"
-import { AgencyBillingView, AgencyDashboardView, AgencyPipelineView, AgencyReportsView, AgencyRolesView } from "./AgencyViews"
+import { AgencyBillingView, AgencyDashboardView, AgencyPipelineView, AgencyReportsView, AgencyRolesView, ErasureRequestsPanel } from "./AgencyViews"
 
 function OpenRole({ id, onBack }: { id: string; onBack: () => void }) {
   const [role, setRole] = useState<Requisition | null>(null)
@@ -20,6 +20,17 @@ function OpenRole({ id, onBack }: { id: string; onBack: () => void }) {
   if (error) return <div><ErrorBox text={error} /><button onClick={onBack}>Back</button></div>
   if (!role) return <Empty text="Loading…" />
   return <PlacementsView requisition={role} onBack={onBack} />
+}
+
+function CandidatesSection() {
+  // Erasing a candidate changes the pool, so the pool is reloaded after a decision.
+  const [version, setVersion] = useState(0)
+  return (
+    <>
+      <ErasureRequestsPanel onChanged={() => setVersion(v => v + 1)} />
+      <CandidatePoolSection key={version} />
+    </>
+  )
 }
 
 export function RecruitmentAgencyPage() {
@@ -43,7 +54,7 @@ export function RecruitmentAgencyPage() {
           case "dashboard": return <AgencyDashboardView goTo={goTo} openClient={openClient} />
           case "pipeline":  return <AgencyPipelineView openRole={openRole} />
           case "roles":     return roleId ? <OpenRole id={roleId} onBack={closeRole} /> : <AgencyRolesView openRole={openRole} />
-          case "candidates": return <CandidatePoolSection />
+          case "candidates": return <CandidatesSection />
           case "clients":   return <ClientsSection key={clientId ?? "none"} initialClientId={clientId} />
           case "billing":   return <AgencyBillingView openClient={openClient} />
           case "reports":   return <AgencyReportsView />

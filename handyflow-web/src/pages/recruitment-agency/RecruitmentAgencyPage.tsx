@@ -10,6 +10,8 @@ import type { AgencyClient, Requisition, Candidate, Placement, AgencyInvoice, Cr
 import { ADVANCE_STAGE_CHOICES, TERMINAL_STAGES } from "../../types/recruitmentAgency.types"
 import { AgreementsTab, CandidatePortalAccessModal, ConsentModal, RoleVisibilityModal, SubmissionSettings } from "./AgencyCompliance"
 import { ApplicationsPanel } from "./ApplicationsPanel"
+import { useReceivingAccounts } from "../invoicing/dialogs"
+import { useNavigate } from "react-router-dom"
 
 export const fmtR = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
 export const fmtD = (d: any) => (d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—")
@@ -489,7 +491,7 @@ export function PlacementsView({ requisition, onBack }: { requisition: Requisiti
               {p.placementFeeAmount != null && (
                 <div style={{ fontSize: 12, color: MUTED, marginTop: 4 }}>
                   Offered {fmtR(p.offeredSalary)} · Fee {fmtR(p.placementFeeAmount)}
-                  {p.feePct != null && ` (${p.feePct}%${p.feeSource ? `, ${p.feeSource === "AGREEMENT" ? "from agreement" : p.feeSource === "CLIENT" ? "client rate" : "agency default"}` : ""})`}
+                  {p.feePct != null && ` (${p.feePct}%${p.feeSource ? `, ${p.feeSource === "AGREEMENT" ? "from agreement" : p.feeSource === "CLIENT" ? "client rate" : p.feeSource === "REPLACEMENT" ? "free replacement" : "agency default"}` : ""})`}
                   {p.guaranteeEndsAt && ` · Guarantee ends ${fmtD(p.guaranteeEndsAt)}`}
                 </div>
               )}
@@ -508,6 +510,7 @@ export function PlacementsView({ requisition, onBack }: { requisition: Requisiti
               {p.stage === "PLACED" && (
                 <GenerateInvoiceButton placement={p} />
               )}
+              {p.stage === "FAILED_GUARANTEE" && <ReplacementButton placement={p} />}
             </div>
           ))}
         </div>
@@ -558,6 +561,27 @@ function StageHistoryModal({ placement, onClose }: { placement: Placement; onClo
         <button onClick={onClose} style={btnSecondary}>Close</button>
       </div>
     </Modal>
+  )
+}
+
+/** After a guarantee failure the client is owed a free replacement: this opens it as a new role marked as the replacement. */
+function ReplacementButton({ placement }: { placement: Placement }) {
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const open = async () => {
+    setBusy(true); setError("")
+    try {
+      const role = await recruitmentAgencyApi.openReplacementSearch(placement.id)
+      navigate(`/recruitment-agency/roles?role=${role.id}`)
+    } catch (e: any) { setError(e.response?.data?.message ?? "Could not open the replacement search") } finally { setBusy(false) }
+  }
+  return (
+    <div style={{ marginTop: 8 }}>
+      <button onClick={open} disabled={busy} style={btnSecondary}>{busy ? "Opening…" : "Open replacement search"}</button>
+      <span style={{ fontSize: 11.5, color: MUTED, marginLeft: 8 }}>A new role for the same job. The candidate placed on it carries no fee.</span>
+      {error && <ErrorBox text={error} />}
+    </div>
   )
 }
 
@@ -663,6 +687,7 @@ function InvoicesTab({ client }: { client: AgencyClient }) {
   const [loading, setLoading] = useState(true)
   const [payingInvoice, setPayingInvoice] = useState<AgencyInvoice | null>(null)
   const [creditingInvoice, setCreditingInvoice] = useState<AgencyInvoice | null>(null)
+  const [refundingInvoice, setRefundingInvoice] = useState<AgencyInvoice | null>(null)
 
   const refetch = () => {
     setLoading(true)
@@ -700,6 +725,7 @@ function InvoicesTab({ client }: { client: AgencyClient }) {
                   {inv.status !== "CREDITED" && (
                     <button onClick={() => setCreditingInvoice(inv)} style={btnSecondary}>Credit note</button>
                   )}
+                  {!!inv.refundDue && <button onClick={() => setRefundingInvoice(inv)} style={btnSecondary}>Record refund</button>}
                 </div>
               </td>
             </tr>
@@ -714,7 +740,70 @@ function InvoicesTab({ client }: { client: AgencyClient }) {
         <CreditNoteModal invoice={creditingInvoice} onClose={() => setCreditingInvoice(null)}
           onIssued={() => { setCreditingInvoice(null); refetch() }} />
       )}
+      {refundingInvoice && (
+        <RefundModal invoice={refundingInvoice} onClose={() => setRefundingInvoice(null)}
+          onRecorded={() => { setRefundingInvoice(null); refetch() }} />
+      )}
     </div>
+  )
+}
+
+/** Which bank account the money moved through. With one account it is chosen for you; without any the entry is still saved and flagged in Accounting. */
+export function BankAccountField({ accounts, value, onChange }: { accounts: { id: string; bankName: string; accountName: string; accountNumber?: string | null }[]; value: string; onChange: (id: string) => void }) {
+  if (accounts.length === 0) {
+    return <p style={{ fontSize: 12, color: MUTED, margin: "0 0 12px" }}>No bank account is linked in Accounting, so this will be saved but not posted to the ledger until one is.</p>
+  }
+  return (
+    <Field label="Bank account">
+      <select value={value} onChange={e => onChange(e.target.value)} style={inputStyle}>
+        {accounts.length > 1 && <option value="">Choose the account…</option>}
+        {accounts.map(b => <option key={b.id} value={b.id}>{b.bankName} · {b.accountName}{b.accountNumber ? ` ···${String(b.accountNumber).slice(-4)}` : ""}</option>)}
+      </select>
+    </Field>
+  )
+}
+
+/** Paying a client back after a paid invoice was credited. */
+export function RefundModal({ invoice, onClose, onRecorded }: { invoice: AgencyInvoice; onClose: () => void; onRecorded: () => void }) {
+  const due = invoice.refundDue ?? 0
+  const [amount, setAmount] = useState(String(due))
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [method, setMethod] = useState("EFT")
+  const [reference, setReference] = useState("")
+  const accounts = useReceivingAccounts()
+  const [bank, setBank] = useState("")
+  const bankId = bank || (accounts.length === 1 ? accounts[0].id : "")
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+
+  const submit = async () => {
+    const n = Number(amount)
+    if (!n || n <= 0) { setError("Enter the amount to refund"); return }
+    if (n > due) { setError(`The most you can refund is ${fmtR(due)}`); return }
+    setSaving(true); setError("")
+    try {
+      await recruitmentAgencyApi.recordRefund(invoice.id, { amount: n, refundedOn: date, method, reference: reference || undefined, bankAccountId: bankId || undefined })
+      onRecorded()
+    } catch (e: any) { setError(e.response?.data?.message ?? "Failed to record the refund") } finally { setSaving(false) }
+  }
+
+  return (
+    <Modal title={`Record refund: ${invoice.invoiceNumber}`} onClose={onClose}>
+      <p style={{ fontSize: 12.5, color: MUTED, marginBottom: 12 }}>The client has overpaid after a credit note. Still to be paid back: {fmtR(due)}. Record the refund once you have paid it.</p>
+      <Field label="Amount"><input type="number" value={amount} onChange={e => setAmount(e.target.value)} style={inputStyle} /></Field>
+      <div style={{ display: "flex", gap: 10 }}>
+        <Field label="Date paid"><input type="date" value={date} max={new Date().toISOString().slice(0, 10)} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
+        <Field label="Method">
+          <select value={method} onChange={e => setMethod(e.target.value)} style={inputStyle}>
+            <option value="EFT">EFT</option><option value="CARD">Card</option><option value="CASH">Cash</option><option value="OTHER">Other</option>
+          </select>
+        </Field>
+      </div>
+      <Field label="Reference (optional)"><input value={reference} onChange={e => setReference(e.target.value)} style={inputStyle} /></Field>
+      <BankAccountField accounts={accounts} value={bankId} onChange={setBank} />
+      {error && <ErrorBox text={error} />}
+      <ModalActions onClose={onClose} onSubmit={submit} saving={saving} submitLabel="Record refund" />
+    </Modal>
   )
 }
 
@@ -771,6 +860,9 @@ export function RecordPaymentModal({ invoice, onClose, onRecorded }: { invoice: 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   // One key per open form: pressing Record twice, or a retry after a dropped connection, records one payment.
+  const accounts = useReceivingAccounts()
+  const [bank, setBank] = useState("")
+  const bankId = bank || (accounts.length === 1 ? accounts[0].id : "")
   const [paymentKey] = useState(() =>
     typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
 
@@ -780,7 +872,7 @@ export function RecordPaymentModal({ invoice, onClose, onRecorded }: { invoice: 
     try {
       await recruitmentAgencyApi.recordPayment(invoice.id, {
         amount: Number(amount), paidDate, method: method || undefined, reference: reference || undefined,
-        idempotencyKey: paymentKey,
+        idempotencyKey: paymentKey, bankAccountId: bankId || undefined,
       })
       onRecorded()
     } catch (e: any) {
@@ -804,6 +896,7 @@ export function RecordPaymentModal({ invoice, onClose, onRecorded }: { invoice: 
         </Field>
       </div>
       <Field label="Reference (optional)"><input value={reference} onChange={e => setReference(e.target.value)} style={inputStyle} placeholder="e.g. EFT confirmation number" /></Field>
+      <BankAccountField accounts={accounts} value={bankId} onChange={setBank} />
       {error && <ErrorBox text={error} />}
       <ModalActions onClose={onClose} onSubmit={submit} saving={saving} submitLabel="Record Payment" />
     </Modal>

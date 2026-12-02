@@ -159,7 +159,7 @@ public class RecruitmentAgencyComplianceService {
         return new AgreementResponse(a.getId(), a.getClientId(), a.getAgreementType(), a.getTitle(), a.getStatus(), a.isInForce(today),
                 a.getFeePct(), a.getGuaranteeDays(), a.getPaymentTermsDays(), a.isExclusiveMandate(), a.getReplacementTerms(),
                 a.getValidFrom(), a.getValidTo(), a.getSignedOn(), a.getSignedByName(), a.getNotes(),
-                a.getTerminatedAt(), a.getTerminationReason(), a.getCreatedAt());
+                a.getTerminatedAt(), a.getTerminationReason(), a.getCreatedAt(), a.getSignedFileName());
     }
 
     private ConsentResponse toResponse(RecAgencyCandidateConsent c, LocalDate today) {

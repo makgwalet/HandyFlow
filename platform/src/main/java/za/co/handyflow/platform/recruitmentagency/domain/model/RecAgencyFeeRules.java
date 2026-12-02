@@ -12,6 +12,7 @@ public final class RecAgencyFeeRules {
     public static final String AGREEMENT = "AGREEMENT";
     public static final String CLIENT = "CLIENT";
     public static final String AGENCY_DEFAULT = "AGENCY_DEFAULT";
+    public static final String REPLACEMENT = "REPLACEMENT";
 
     private RecAgencyFeeRules() {}
 
@@ -46,5 +47,10 @@ public final class RecAgencyFeeRules {
             return requested;
         }
         return invoiceDate.plusDays(agreementTermsDays != null && agreementTermsDays >= 0 ? agreementTermsDays : DEFAULT_PAYMENT_TERMS_DAYS);
+    }
+
+    /** A candidate placed to replace one who failed their guarantee carries no fee; the new placement has its own guarantee. */
+    public static Resolved replacement(Integer guaranteeDays) {
+        return new Resolved(BigDecimal.ZERO, guaranteeDays, REPLACEMENT, null);
     }
 }

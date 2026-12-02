@@ -69,6 +69,10 @@ public class RecAgencyInvoice {
     @Column(name = "credited_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal creditedAmount = BigDecimal.ZERO;
 
+    /** Total refunded to the client after a paid invoice was credited. */
+    @Column(name = "refunded_amount", nullable = false, precision = 15, scale = 2)
+    private BigDecimal refundedAmount = BigDecimal.ZERO;
+
     @Column(name = "status", nullable = false)
     private String status = "DRAFT"; // DRAFT | SENT | PARTIAL | PAID | OVERDUE
 
@@ -131,9 +135,14 @@ public class RecAgencyInvoice {
         return total.subtract(amountPaid).subtract(creditedAmount).max(BigDecimal.ZERO);
     }
 
-    /** Money the client has paid beyond what they now owe, after credit notes. Zero unless an already-paid invoice was credited. */
+    /** Money still to be paid back to the client: what they paid beyond what they now owe after credit notes, less refunds already made. */
     public BigDecimal refundDue() {
-        return amountPaid.add(creditedAmount).subtract(total).max(BigDecimal.ZERO);
+        return amountPaid.add(creditedAmount).subtract(total).subtract(refundedAmount).max(BigDecimal.ZERO);
+    }
+
+    /** Records money paid back to the client. */
+    public void applyRefund(BigDecimal amount) {
+        this.refundedAmount = this.refundedAmount.add(amount);
     }
 
     /** Applies a credit note. A credit settles the guarantee question, so the "credit note needed" flag is cleared. */
