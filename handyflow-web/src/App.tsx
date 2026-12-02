@@ -36,6 +36,7 @@ import { FuelPage }                     from "./pages/fuel/FuelPage"
 import { FacilitiesPage }               from "./pages/facilities/FacilitiesPage"
 import { FmPage }                       from "./pages/facilitiesmanagement/FmPage"
 import InternalAuditPage                from "./pages/internal-audit/InternalAuditPage"
+import ExternalAuditPage                from "./pages/external-audit/ExternalAuditPage"
 import { PropertyPage }                 from "./pages/property/PropertyPage"
 import { FleetPage }                    from "./pages/fleet/FleetPage"
 import { SettingsPage }                 from './pages/settings/SettingsPage'
@@ -462,6 +463,7 @@ export default function App() {
             <Route path="/facilitiesmanagement/:section?" element={<FmPage />} />
             <Route path="/internal-audit/:section/:engagementId" element={<InternalAuditPage />} />
             <Route path="/internal-audit/:section?" element={<InternalAuditPage />} />
+            <Route path="/external-audit" element={<ExternalAuditPage />} />
             <Route path="/earthmoving/:section?" element={<EarthMovingPage />} />
             <Route path="/property/:section?" element={<PropertyPage />} />
  <Route path="/fleet/:section?" element={<FleetPage />} />

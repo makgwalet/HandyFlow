@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Users, FileText, Package, Clock, Bell, Settings, ChevronDown, Search, ExternalLink, User, Lock, CreditCard, LogOut, TrendingUp, ChevronRight, Building2, Shield, Fuel, HardHat, Car, Briefcase, BookOpen, Calculator, Calendar, HeartPulse, PartyPopper, FilePen, Wallet, Palette, Headphones, CheckSquare, Megaphone, UserCheck, ShoppingCart, Truck, Receipt, Scale, Landmark, Handshake, Warehouse, ClipboardCheck, ShieldCheck, Wheat, GraduationCap, CalendarClock, Banknote, UserSearch, Wrench } from 'lucide-react'
+import { Users, FileText, Package, Clock, Bell, Settings, ChevronDown, Search, ExternalLink, User, Lock, CreditCard, LogOut, TrendingUp, ChevronRight, Building2, Shield, Fuel, HardHat, Car, Briefcase, BookOpen, Calculator, Calendar, HeartPulse, PartyPopper, FilePen, Wallet, Palette, Headphones, CheckSquare, Megaphone, UserCheck, ShoppingCart, Truck, Receipt, Scale, Landmark, Handshake, Warehouse, ClipboardCheck, ShieldCheck, Wheat, GraduationCap, CalendarClock, Banknote, UserSearch, Wrench, FileSearch } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { useAuthStore } from '../../store/auth.store'
 import type { Subscription } from '../../types/billing.types'
@@ -64,6 +64,7 @@ const MODULE_REGISTRY: Record<string, AppTile> = {
   bookingagency: { key: 'bookingagency', name: 'Booking Agency', description: 'Resources, offerings, bookings & client invoicing', icon: CalendarClock, bg: 'var(--hf-sky-soft)', iconColor: 'var(--hf-sky-text-strong)', route: '/booking-agency' },
   payrollbureau: { key: 'payrollbureau', name: 'Payroll Bureau', description: 'Client employees, pay runs, deadlines & fee notes', icon: Banknote, bg: 'var(--hf-success-soft)', iconColor: 'var(--hf-success-text-strong)', route: '/payroll-bureau' },
   recruitmentagency: { key: 'recruitmentagency', name: 'Recruitment Agency', description: 'Candidate pool, requisitions & placements', icon: UserSearch, bg: 'var(--hf-orange-soft)', iconColor: 'var(--hf-orange-text-strong)', route: '/recruitment-agency' },
+  externalaudit: { key: 'externalaudit', name: 'External Audit', description: 'Auditor access, engagements, evidence requests & audit packs', icon: FileSearch, bg: 'var(--hf-info-soft)', iconColor: 'var(--hf-info-text)', route: '/external-audit' },
   training: { key: 'training', name: 'Training & L&D', description: 'Employee courses & certifications', icon: BookOpen, bg: 'var(--hf-success-soft)', iconColor: 'var(--hf-success-text)', route: '/training' },
   agriculture: { key: 'agriculture', name: 'Agriculture', description: 'Farms, livestock, health, breeding & feed', icon: Wheat, bg: 'var(--hf-success-soft)', iconColor: 'var(--hf-success-text-strong)', route: '/agriculture' },
   debtcollection: { key: 'debtcollection',  name: 'Debt Collection', description: 'Cases, contact trail & payment plans', icon: Landmark, bg: 'var(--hf-orange-soft)', iconColor: 'var(--hf-orange-text-strong)', route: '/debtcollection',

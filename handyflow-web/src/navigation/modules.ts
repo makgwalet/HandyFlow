@@ -14,6 +14,7 @@ import {
   Truck, Receipt, UserCog, ShieldCheck, Wheat,
   Handshake, Warehouse, Scale, ClipboardCheck, Landmark, GraduationCap, BookOpen,
   CalendarClock, Banknote, UserSearch, ShieldAlert, Wrench,
+  FileSearch,
 } from 'lucide-react'
 import type { ElementType } from 'react'
 import { apiClient } from '../api/client'
@@ -90,6 +91,7 @@ export const MODULE_REGISTRY: Record<string, Omit<ModuleNavItem, 'key'>> = {
   bookingagency:      { icon: CalendarClock,  label: 'Booking Agency',               route: '/booking-agency'     },
   payrollbureau:      { icon: Banknote,       label: 'Payroll Bureau',               route: '/payroll-bureau'     },
   recruitmentagency:  { icon: UserSearch,     label: 'Recruitment Agency',           route: '/recruitment-agency' },
+  externalaudit:      { icon: FileSearch,     label: 'External Audit',               route: '/external-audit'     },
 }
 
 /** Always reachable regardless of subscription. */
