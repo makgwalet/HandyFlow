@@ -284,3 +284,12 @@ Limits: no proration for a part first or last month (the full fee is billed for 
 - Screen: an "Overview" section, first in the Creative menu and shown only to people with CREATIVE_MANAGE. The section is hidden by the menu, and the endpoint enforces the same permission.
 
 Limits: "waiting on the client" age is the time since the job last changed, not since the proof was sent; no trend or comparison with the previous period; no per-service (catalogue item) profitability; the default landing section is still Jobs.
+
+## 24. Granular permissions, first step (0261): CREATIVE_FINANCE
+
+- New permission `CREATIVE_FINANCE` (migration `V1038__creative_finance_permission.sql`, with module metadata, sensitive, grantable by an admin). It covers the money side of Creative: the Overview, the profitability report, retainers (view, change, link jobs, invoice), setting a job's hourly rate, and a job's other costs.
+- `CREATIVE_MANAGE` still runs jobs, proofs, scope changes, assets, delivery and logging time.
+- Nobody loses access on upgrade: every role that holds CREATIVE_MANAGE, and each company's ADMIN role, receives CREATIVE_FINANCE. A company that wants a "producer" who cannot see margins takes CREATIVE_FINANCE off that role.
+- The Overview, Retainers and Reports sections in the menu now need CREATIVE_FINANCE; the endpoints enforce the same.
+
+Limits: a job's Costing tab is still readable with CREATIVE_READ, so a read-only user can see time entries, rates and the margin on a job they can open (the read call returns them together); splitting that response is still to do. No ready-made role templates yet (for example Producer, Finance, Client-service); decision 5 in section 15 is therefore only half done.

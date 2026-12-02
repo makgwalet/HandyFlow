@@ -33,7 +33,7 @@ public class CreativeCostingController {
     }
 
     @PutMapping("/rate")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAuthority('CREATIVE_FINANCE')")
     @Operation(summary = "Set or clear the job's default hourly cost rate, used for time entries that name no rate")
     public ResponseEntity<ApiResponse<CostingResponse>> setRate(@PathVariable UUID jobId, @Valid @RequestBody HourlyRateRequest req) {
         featureGuard.requireModule("creative");
@@ -62,21 +62,21 @@ public class CreativeCostingController {
     }
 
     @PostMapping("/costs")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAuthority('CREATIVE_FINANCE')")
     public ResponseEntity<ApiResponse<CostingResponse>> addCost(@PathVariable UUID jobId, @Valid @RequestBody JobCostRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.status(201).body(ApiResponse.success(costing.addCost(TenantContext.getTenantIdAsObject(), jobId, req, TenantContext.getCurrentUserId())));
     }
 
     @PutMapping("/costs/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAuthority('CREATIVE_FINANCE')")
     public ResponseEntity<ApiResponse<CostingResponse>> updateCost(@PathVariable UUID jobId, @PathVariable UUID id, @Valid @RequestBody JobCostRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(costing.updateCost(TenantContext.getTenantIdAsObject(), jobId, id, req)));
     }
 
     @DeleteMapping("/costs/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAuthority('CREATIVE_FINANCE')")
     public ResponseEntity<ApiResponse<CostingResponse>> deleteCost(@PathVariable UUID jobId, @PathVariable UUID id) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(costing.deleteCost(TenantContext.getTenantIdAsObject(), jobId, id)));

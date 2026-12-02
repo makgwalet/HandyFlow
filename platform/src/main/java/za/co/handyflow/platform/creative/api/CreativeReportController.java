@@ -28,7 +28,7 @@ public class CreativeReportController {
     private final FeatureGuard featureGuard;
 
     @GetMapping("/overview")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAuthority('CREATIVE_FINANCE')")
     @Operation(summary = "The studio at a glance: late and stuck jobs, scope changes, retainers to invoice, and the last 90 days' margin")
     public ResponseEntity<ApiResponse<OverviewResponse>> overview() {
         featureGuard.requireModule("creative");
@@ -36,7 +36,7 @@ public class CreativeReportController {
     }
 
     @GetMapping("/profitability")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAuthority('CREATIVE_FINANCE')")
     @Operation(summary = "Revenue, cost and margin (excluding VAT) of jobs created in a period, by CLIENT, TYPE or JOB")
     public ResponseEntity<ApiResponse<ProfitabilityResponse>> profitability(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
