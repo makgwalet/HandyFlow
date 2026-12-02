@@ -83,5 +83,9 @@ Candidates apply for roles from their portal.
 
 Not built: a public job board, candidates uploading a CV when applying, email alerts for new roles, telling the agency by email when a candidate applies.
 
+## Phase 2C (2026-12-02) – no migration
+
+Emails when a candidate applies through the portal: one to the agency (at the email address on the agency profile, so set it under the agency profile) and a confirmation to the candidate. A mail problem never undoes the application.
+
 Next free migration: V1065.
 

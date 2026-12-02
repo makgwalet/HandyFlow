@@ -213,7 +213,26 @@ public class RecruitmentAgencyCandidatePortalService {
         RecAgencyApplication a = RecAgencyApplication.create(g.getTenantId(), requisitionId, c.getId(), "PORTAL", null);
         applicationRepo.save(a);
         log.info("Candidate applied via portal application={} requisition={} tenant={}", a.getId(), requisitionId, g.getTenantId());
+        notifyApplied(g, c, r);
         return new MyApplication(a.getId(), r.getTitle(), RecCandidatePortalRules.statusFor(a.getStage()), a.getCreatedAt(), a.getUpdatedAt(), true);
+    }
+
+    /** Tells the agency, and confirms to the candidate. A mail problem never undoes the application. */
+    private void notifyApplied(RecCandidatePortalGrant g, RecAgencyCandidate c, RecAgencyRequisition r) {
+        try {
+            RecAgencyProfile profile = profileRepo.findByTenantId(g.getTenantId()).orElse(null);
+            String agency = profile == null ? "Recruitment agency" : profile.getAgencyName();
+            if (profile != null && profile.getEmail() != null && !profile.getEmail().isBlank()) {
+                emailService.send(profile.getEmail(), c.getFullName() + " applied for " + r.getTitle(),
+                        EmailTemplates.candidateAppliedNotice(agency, c.getFullName(), r.getTitle(), frontendUrl + "/recruitment-agency"));
+            }
+            if (c.getEmail() != null && !c.getEmail().isBlank()) {
+                emailService.send(c.getEmail(), "We received your application for " + r.getTitle(),
+                        EmailTemplates.candidateApplicationReceived(c.getFullName(), agency, r.getTitle()));
+            }
+        } catch (Exception e) {
+            log.warn("Could not send application emails application tenant={}: {}", g.getTenantId(), e.getMessage());
+        }
     }
 
     @Transactional

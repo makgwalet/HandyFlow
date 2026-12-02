@@ -34,6 +34,8 @@ class RecruitmentAgencyCandidatePortalServiceTest {
     private RecAgencyCandidateConsentRepository consents;
     private RecAgencyApplicationRepository applications;
     private RecAgencyRequisitionRepository requisitions;
+    private EmailService emailService;
+    private RecAgencyProfileRepository profiles;
     private RecruitmentAgencyComplianceService compliance;
     private PortalUserRepository users;
     private RecruitmentAgencyCandidatePortalService service;
@@ -51,11 +53,13 @@ class RecruitmentAgencyCandidatePortalServiceTest {
         when(encoder.encode(any())).thenReturn("hash");
         PortalJwtService jwt = mock(PortalJwtService.class);
         when(jwt.generateToken(any(), any())).thenReturn("token");
+        emailService = mock(EmailService.class);
+        profiles = mock(RecAgencyProfileRepository.class);
         applications = mock(RecAgencyApplicationRepository.class);
         requisitions = mock(RecAgencyRequisitionRepository.class);
-        service = new RecruitmentAgencyCandidatePortalService(grants, candidates, mock(RecAgencyProfileRepository.class),
+        service = new RecruitmentAgencyCandidatePortalService(grants, candidates, profiles,
                 applications, requisitions, mock(RecAgencyPlacementRepository.class), consents, compliance,
-                users, encoder, jwt, mock(EmailService.class));
+                users, encoder, jwt, emailService);
 
         candidate = RecAgencyCandidate.create(tenant, "Sam Candidate", "sam@example.com", "082", "Clerk", "Acme", "excel", "REFERRAL");
         candidate.update("Sam Candidate", "sam@example.com", "082", "Clerk", "Acme", "excel", "agency note");
@@ -180,5 +184,28 @@ class RecruitmentAgencyCandidatePortalServiceTest {
         when(applications.findByTenantAndId(tenant, mine.getId())).thenReturn(Optional.of(mine));
         service.withdrawApplication(me, grant.getId(), mine.getId(), "Found another job");
         assertThat(mine.getStage()).isEqualTo("WITHDRAWN");
+    }
+
+    @Test
+    void applyingEmailsTheAgencyAndTheCandidate() {
+        za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyProfile profile =
+                za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyProfile.create(tenant, "Acme Recruiting");
+        profile.update("Acme Recruiting", null, "desk@acme.test", null, null, null, null);
+        when(profiles.findByTenantId(tenant)).thenReturn(Optional.of(profile));
+        RecAgencyRequisition r = openRole(true);
+        giveTalentConsent();
+        service.apply(me, grant.getId(), r.getId());
+        verify(emailService).send(eq("desk@acme.test"), anyString(), anyString());
+        verify(emailService).send(eq("sam@example.com"), anyString(), anyString());
+    }
+
+    @Test
+    void aMailFailureDoesNotUndoTheApplication() {
+        RecAgencyRequisition r = openRole(true);
+        giveTalentConsent();
+        when(profiles.findByTenantId(tenant)).thenThrow(new RuntimeException("mail down"));
+        var out = service.apply(me, grant.getId(), r.getId());
+        assertThat(out.status()).isEqualTo("Under review");
+        verify(applications).save(any());
     }
 }

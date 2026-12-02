@@ -1150,6 +1150,29 @@ public class EmailTemplates {
      * the namespace already agreed for this feature — confirm/adjust
      * once real frontend routing exists.
      */
+    public static String candidateAppliedNotice(String agencyName, String candidateName, String roleTitle, String reviewUrl) {
+        return wrap("""
+            <p>Hello <strong>%s</strong> team,</p>
+            <p><strong>%s</strong> has applied for <strong>%s</strong> through the candidate portal.
+               The application is waiting in your screening list.</p>
+            <p style="text-align:center;margin:24px 0;">
+              <a href="%s" class="btn">Review applications</a>
+            </p>
+            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(agencyName),
+                org.springframework.web.util.HtmlUtils.htmlEscape(candidateName),
+                org.springframework.web.util.HtmlUtils.htmlEscape(roleTitle), reviewUrl));
+    }
+
+    public static String candidateApplicationReceived(String candidateName, String agencyName, String roleTitle) {
+        return wrap("""
+            <p>Dear <strong>%s</strong>,</p>
+            <p><strong>%s</strong> has received your application for <strong>%s</strong>.
+               You can follow its progress in your candidate portal.</p>
+            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(candidateName),
+                org.springframework.web.util.HtmlUtils.htmlEscape(agencyName),
+                org.springframework.web.util.HtmlUtils.htmlEscape(roleTitle)));
+    }
+
     public static String candidatePortalInvite(String candidateName, String agencyName, String acceptUrl) {
         return wrap("""
             <p>Dear <strong>%s</strong>,</p>
