@@ -407,3 +407,50 @@ export interface RoleMatch {
   matchedMust: string[]; missingMust: string[]; reasons: string[]; warnings: string[]
 }
 export interface RoleMatches { requisitionId: string; title: string; hasCriteria: boolean; considered: number; alreadyOnRole: number; matches: RoleMatch[] }
+
+export type InterviewKind = "PHONE" | "VIDEO" | "IN_PERSON"
+export type InterviewStatus = "SCHEDULED" | "DONE" | "CANCELLED" | "NO_SHOW"
+export const INTERVIEW_KIND_LABEL: Record<InterviewKind, string> = { PHONE: "Phone", VIDEO: "Video call", IN_PERSON: "In person" }
+
+export interface Interview {
+  id: string
+  requisitionId: string
+  roleTitle: string
+  candidateId: string
+  candidateName: string
+  round: number
+  kind: InterviewKind
+  scheduledAt: string
+  durationMinutes: number
+  location: string | null
+  interviewer: string | null
+  status: InterviewStatus
+  outcomeNotes: string | null
+  bookedBy: string | null
+}
+
+export interface BookedInterview { interview: Interview; clashes: string[] }
+
+export interface BookInterviewInput {
+  candidateId: string
+  round?: number
+  kind: InterviewKind
+  scheduledAt: string
+  durationMinutes?: number
+  location?: string
+  interviewer?: string
+}
+
+export type MessageChannel = "PHONE" | "EMAIL" | "WHATSAPP" | "SMS" | "IN_PERSON" | "OTHER"
+export const MESSAGE_CHANNEL_LABEL: Record<MessageChannel, string> = { PHONE: "Phone", EMAIL: "Email", WHATSAPP: "WhatsApp", SMS: "SMS", IN_PERSON: "In person", OTHER: "Other" }
+
+export interface CandidateMessage {
+  id: string
+  requisitionId: string | null
+  roleTitle: string | null
+  channel: MessageChannel
+  direction: "SENT" | "RECEIVED"
+  summary: string
+  occurredAt: string
+  loggedBy: string | null
+}

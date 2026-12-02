@@ -9,6 +9,7 @@ import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
 import type { CandidateProfileData, NoticePeriod, WorkAuthorisation } from "../../types/recruitmentAgency.types"
 import { NOTICE_LABEL, WORK_AUTH_LABEL } from "../../types/recruitmentAgency.types"
 import { CandidatePortalAccessModal, ConsentModal } from "./AgencyCompliance"
+import { CandidateInterviewsCard, CandidateMessagesCard } from "./InterviewsPanel"
 import {
   BORDER, CANVAS, FAINT, INK, MUTED, NAVY, NAVY_TEXT, Empty, ErrorBox, Field, Modal, ModalActions, StatusBadge, Table,
   btnPrimary, btnSecondary, cellStyle, fmtD, fmtR, inputStyle, rowStyle,
@@ -152,6 +153,10 @@ export function CandidateProfilePage({ candidateId, onBack }: { candidateId: str
           </Table>
         )}
       </Card>
+
+      <CandidateInterviewsCard candidateId={c.id} />
+
+      <CandidateMessagesCard candidateId={c.id} canLog />
 
       <Card title="Activity">
         {profile.activity.length === 0 ? <div style={{ fontSize: 12.5, color: MUTED }}>Nothing yet.</div> : (

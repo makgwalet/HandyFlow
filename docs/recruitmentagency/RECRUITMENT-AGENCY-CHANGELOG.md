@@ -230,4 +230,19 @@ Not done: skills match by name (one containing the other, 3 letters or more), so
 | Erased candidates | Show as "Removed candidate". |
 | Backend | `GET /clients/{clientId}/placements`. Same read permission as the rest of the client page. A client of another company is not found. |
 
-Next free migration: V1069.
+## Phase 6d (2026-12-02) – interviews and a message log, migration V1069
+
+| What | How it works |
+|---|---|
+| Book an interview | On a role, **Interviews → + Book interview**. Pick someone already being considered (or submitted) for the role, a date and time, length (15 minutes to 8 hours), phone, video or in person, the link, number or address, and who is interviewing. Round number defaults to 1. |
+| Clashes | If the same person already has an interview that overlaps, the booking is still saved and a warning names the other role. Back-to-back is not a clash. |
+| Move, done, no-show, cancel | Only a booked interview can be changed. Done, no-show and cancel take an optional note. Past times are refused (15 minutes of grace). |
+| Candidate page | **Interviews** (all roles, with outcome notes) and **Messages and calls** (a short note of each call, email, WhatsApp or SMS, which way it went, optionally which role). Notes are added to, never edited. |
+| Who can do it | Booking, moving, closing and logging need placement-manage; reading the candidate's interviews and messages needs candidate-read; the role's interviews need the normal agency read permission. |
+| Not possible | Nobody who is erased or marked do-not-contact can be booked or logged against. |
+| Erasure | When a candidate is erased, their message log is deleted and the notes and location on their interviews are cleared. The bookings stay so the role's history is whole. |
+| Backend | `GET/POST /requisitions/{id}/interviews`, `PUT /interviews/{id}`, `POST /interviews/{id}/done|cancel|no-show`, `GET /interviews/upcoming?days=` (up to 90), `GET /candidates/{id}/interviews`, `GET/POST /candidates/{id}/messages`. |
+
+Not done: no email or calendar invite is sent to the candidate and no reminder goes out; the upcoming list exists in the API but is not on the dashboard yet. Messages are notes typed in, not copies of the real email or WhatsApp.
+
+Next free migration: V1070.

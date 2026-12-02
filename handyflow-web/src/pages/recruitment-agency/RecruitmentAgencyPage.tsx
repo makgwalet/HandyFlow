@@ -10,6 +10,7 @@ import type { AgencyClient, ClientProfileData, Requisition, Candidate, Placement
 import { ADVANCE_STAGE_CHOICES, NOTICE_LABEL, SA_PROVINCES, TERMINAL_STAGES, WORK_AUTH_LABEL } from "../../types/recruitmentAgency.types"
 import { AgreementsTab, CandidatePortalAccessModal, ConsentModal, RoleVisibilityModal, SubmissionSettings } from "./AgencyCompliance"
 import { ApplicationsPanel } from "./ApplicationsPanel"
+import { RoleInterviewsPanel } from "./InterviewsPanel"
 import { useReceivingAccounts } from "../invoicing/dialogs"
 import { useNavigate } from "react-router-dom"
 
@@ -507,6 +508,7 @@ export function PlacementsView({ requisition, onBack }: { requisition: Requisiti
       <p style={{ fontSize: 12, color: MUTED, marginBottom: 16 }}>{requisition.requisitionNumber} · <StatusBadge status={requisition.status} /></p>
 
       <ApplicationsPanel requisitionId={requisition.id} open={requisition.status === "OPEN"} onSubmitted={refetch} />
+      <RoleInterviewsPanel requisitionId={requisition.id} open={requisition.status === "OPEN"} />
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
         <h3 style={{ fontSize: 13.5, fontWeight: 800, color: INK, margin: 0 }}>Submitted to the client</h3>

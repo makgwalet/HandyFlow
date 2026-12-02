@@ -1,6 +1,6 @@
 // src/api/recruitmentAgency.api.ts — staff-facing API client
 import { apiClient } from "./client"
-import type { ClientPlacementRow,
+import type { ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
   AdvertCheck, RequisitionBriefData, CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow, RoleMatches,
@@ -33,6 +33,24 @@ export const recruitmentAgencyApi = {
   // Client profile
   getClientProfile: (id: string) =>
     apiClient.get(`/api/v1/recruitment-agency/clients/${id}/profile`).then(r => r.data as ClientProfileData),
+  // Interviews and the message log
+  getRoleInterviews: (requisitionId: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/requisitions/${requisitionId}/interviews`).then(r => r.data as Interview[]),
+  getCandidateInterviews: (candidateId: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/candidates/${candidateId}/interviews`).then(r => r.data as Interview[]),
+  getUpcomingInterviews: (days = 14) =>
+    apiClient.get(`/api/v1/recruitment-agency/interviews/upcoming`, { params: { days } }).then(r => r.data as Interview[]),
+  bookInterview: (requisitionId: string, body: BookInterviewInput) =>
+    apiClient.post(`/api/v1/recruitment-agency/requisitions/${requisitionId}/interviews`, body).then(r => r.data as BookedInterview),
+  rescheduleInterview: (id: string, body: Omit<BookInterviewInput, "candidateId" | "round">) =>
+    apiClient.put(`/api/v1/recruitment-agency/interviews/${id}`, body).then(r => r.data as BookedInterview),
+  finishInterview: (id: string, outcome: "done" | "cancel" | "no-show", notes?: string) =>
+    apiClient.post(`/api/v1/recruitment-agency/interviews/${id}/${outcome}`, { notes }).then(r => r.data as Interview),
+  getCandidateMessages: (candidateId: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/candidates/${candidateId}/messages`).then(r => r.data as CandidateMessage[]),
+  logCandidateMessage: (candidateId: string, body: { requisitionId?: string; channel: MessageChannel; direction: "SENT" | "RECEIVED"; summary: string; occurredAt?: string }) =>
+    apiClient.post(`/api/v1/recruitment-agency/candidates/${candidateId}/messages`, body).then(r => r.data as CandidateMessage),
+
   getClientPlacements: (id: string) =>
     apiClient.get(`/api/v1/recruitment-agency/clients/${id}/placements`).then(r => r.data as ClientPlacementRow[]),
   updateClientDetails: (id: string, body: Record<string, string | null | undefined>) =>
