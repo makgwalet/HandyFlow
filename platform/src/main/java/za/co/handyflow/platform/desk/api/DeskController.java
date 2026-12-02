@@ -206,6 +206,28 @@ public class DeskController {
                 deskService.updatePriorityMatrix(TenantContext.getTenantIdAsObject(), cells)));
     }
 
+    @GetMapping("/escalation-rules")
+    @PreAuthorize("hasAuthority('DESK_READ')")
+    @Operation(summary = "SLA warning rules (percent of time used, who is told)")
+    public ResponseEntity<ApiResponse<List<EscalationRuleDto>>> getEscalationRules() {
+        return ResponseEntity.ok(ApiResponse.success(deskService.getEscalationRules(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PutMapping("/escalation-rules")
+    @PreAuthorize("hasAuthority('DESK_ADMIN')")
+    @Operation(summary = "Replace the SLA warning rules (empty list turns warnings off)")
+    public ResponseEntity<ApiResponse<List<EscalationRuleDto>>> updateEscalationRules(@RequestBody List<EscalationRuleDto> rules) {
+        return ResponseEntity.ok(ApiResponse.success("Warning rules saved",
+                deskService.updateEscalationRules(TenantContext.getTenantIdAsObject(), rules)));
+    }
+
+    @GetMapping("/tickets/{id}/sla-events")
+    @PreAuthorize("hasAuthority('DESK_READ')")
+    @Operation(summary = "SLA warnings and breaches recorded for a ticket")
+    public ResponseEntity<ApiResponse<List<SlaEventDto>>> getSlaEvents(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(deskService.getSlaEvents(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @GetMapping("/calendar")
     @PreAuthorize("hasAuthority('DESK_READ')")
     @Operation(summary = "Business calendar used for SLA clocks")

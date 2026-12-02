@@ -6,7 +6,7 @@ import { Plus, X, MessageSquare, AlertTriangle, CheckCircle, Clock, Search, Chev
 import { SectionedModulePage } from '../../components/shell/SectionedModulePage'
 import { DESK_SECTIONS } from '../../navigation/moduleSections'
 import { DeskSettingsPanel } from './DeskSettingsPanel'
-import { matrixPriority, validateClassification, typeLabel, levelLabel, LEVELS, TYPE_LABELS, type MatrixCell } from './desk.logic'
+import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface Ticket {
@@ -35,6 +35,7 @@ interface Summary {
   openCount: number; inProgressCount: number; waitingCount: number
   resolvedCount: number; urgentOpen: number; slaBreachedCount: number
   helpdeskCount: number; internalCount: number
+  slaCompliancePercent?: number | null; resolvedLast30Days?: number
 }
 
 // ── Constants ──────────────────────────────────────────────────────────────
@@ -101,6 +102,10 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
     qc.invalidateQueries({ queryKey: ['desk-summary'] })
   }
 
+  const { data: slaEvents } = useQuery<SlaEvent[]>({
+    queryKey: ['desk-sla-events', ticket.id],
+    queryFn: async () => { const r = await apiClient.get(`/api/v1/desk/tickets/${ticket.id}/sla-events`); return r.data?.data ?? r.data },
+  })
   // Load full ticket with comments on mount
   const { data: full } = useQuery<Ticket>({
     queryKey: ['desk-ticket', ticket.id],
@@ -380,6 +385,16 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
                   <span style={{ color: 'var(--hf-text-secondary)', fontWeight: 500, textAlign: 'right' as const }}>{v}</span>
                 </div>
               ))}
+              {slaEvents && slaEvents.length > 0 && (
+                <div style={{ marginTop: 16 }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--hf-text-faint)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>SLA history</div>
+                  {slaEvents.map((e, i) => (
+                    <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, padding: '5px 0', color: e.kind === 'BREACH' ? 'var(--hf-danger-text)' : 'var(--hf-text-secondary)' }}>
+                      <span>{eventLabel(e)}</span><span style={{ color: 'var(--hf-text-faint)' }}>{fmtDT(e.at)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {ticket.notes && (
                 <div style={{ marginTop: 16, padding: '12px 14px', background: 'var(--hf-warning-soft)', border: '1px solid var(--hf-warning-border)', borderRadius: 9, fontSize: 13, color: 'var(--hf-text-secondary)' }}>
                   <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--hf-warning-text)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Notes</div>
@@ -602,6 +617,7 @@ export function DeskPage() {
     { label: 'Urgent open',   value: summary?.urgentOpen ?? 0,       color: summary?.urgentOpen ? 'var(--hf-danger-text)' : 'var(--hf-text-faint)', bg: summary?.urgentOpen ? 'var(--hf-danger-soft)' : 'var(--hf-surface-muted)', icon: <AlertTriangle size={16} /> },
     { label: 'SLA breaches',  value: summary?.slaBreachedCount ?? 0, color: summary?.slaBreachedCount ? 'var(--hf-danger-text)' : 'var(--hf-text-faint)', bg: summary?.slaBreachedCount ? 'var(--hf-danger-soft)' : 'var(--hf-surface-muted)', icon: <Shield size={16} /> },
     { label: 'Helpdesk',      value: summary?.helpdeskCount ?? 0,    color: 'var(--hf-accent-text)', bg: 'var(--hf-accent-soft)', icon: <MessageSquare size={16} /> },
+    { label: 'SLA met (30 days)', value: complianceLabel(summary?.slaCompliancePercent) as any, color: 'var(--hf-success-text-strong)', bg: 'var(--hf-success-soft)', icon: <CheckCircle size={16} /> },
     { label: 'Internal',      value: summary?.internalCount ?? 0,    color: 'var(--hf-primary-text)', bg: 'var(--hf-indigo-soft)', icon: <BarChart2 size={16} /> },
   ]
 
@@ -629,7 +645,7 @@ export function DeskPage() {
               </div>
             ))}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 22 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 22 }}>
             {kpis.slice(4).map(k => (
               <div key={k.label} style={{ background: k.bg, borderRadius: 10, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div style={{ color: k.color }}>{k.icon}</div>

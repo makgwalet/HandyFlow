@@ -98,7 +98,9 @@ public class DeskService {
                 countUrgentOpen(tenantId),
                 ticketRepo.countSlaBreached(tenantId),
                 countByChannel(tenantId, "HELPDESK"),
-                countByChannel(tenantId, "INTERNAL")
+                countByChannel(tenantId, "INTERNAL"),
+                slaCompliance(tenantId),
+                resolvedLast30(tenantId)
         );
     }
 
@@ -404,6 +406,7 @@ public class DeskService {
         breached.forEach(ticket -> {
             ticket.markSlaBreached();
             ticketRepo.save(ticket);
+            recordSlaEvent(ticket, "RESOLUTION", "BREACH", 100);
             log.warn("SLA breached for ticket={}", ticket.getTicketNumber());
         });
         if (!breached.isEmpty()) {
@@ -413,11 +416,13 @@ public class DeskService {
         late.forEach(ticket -> {
             ticket.markFirstResponseBreached();
             ticketRepo.save(ticket);
+            recordSlaEvent(ticket, "FIRST_RESPONSE", "BREACH", 100);
             log.warn("First response overdue for ticket={}", ticket.getTicketNumber());
         });
         if (!late.isEmpty()) {
             log.info("Marked {} tickets as first-response overdue", late.size());
         }
+        sendSlaWarnings();
     }
 
     @Transactional
@@ -708,6 +713,125 @@ public class DeskService {
         auditTrail.record(tenantId, "DESK_CALENDAR_CHANGED", "DESK_SETTINGS", tenantId.getValue(), null,
                 Map.of("businessHours", req.useBusinessHours(), "zone", zone.getId(), "holidays", holidays.size()));
         return getBusinessCalendar(tenantId);
+    }
+
+
+    // ── Phase 2b: SLA warnings, history and compliance ───────────────────────
+
+    private static final List<String> CLOCKS = List.of("FIRST_RESPONSE", "RESOLUTION");
+    private static final List<String> TARGETS = List.of("ASSIGNEE", "ADMIN");
+
+    /** Records a warning or breach once per ticket, clock and percent. Returns true only the first time. */
+    private boolean recordSlaEvent(DeskTicket t, String clock, String kind, int percent) {
+        return jdbc.update("""
+                INSERT INTO desk_sla_events (tenant_id, ticket_id, clock, kind, percent) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (ticket_id, clock, percent) DO NOTHING
+                """, t.getTenantId().getValue(), t.getId(), clock, kind, percent) > 0;
+    }
+
+    private record Rule(UUID tenant, String clock, int percent, String target) {}
+
+    /** Sends the warnings companies have asked for, once per ticket and rule. Called by the hourly sweep. */
+    @Transactional
+    public void sendSlaWarnings() {
+        List<Rule> rules = jdbc.query("SELECT tenant_id, clock, percent, notify_target FROM desk_escalation_rules",
+                (rs, i) -> new Rule((UUID) rs.getObject(1), rs.getString(2), rs.getInt(3), rs.getString(4)));
+        if (rules == null || rules.isEmpty()) return;
+        Instant now = Instant.now();
+        rules.stream().collect(java.util.stream.Collectors.groupingBy(Rule::tenant)).forEach((tenantUuid, tenantRules) -> {
+            TenantId tenant = TenantId.of(tenantUuid);
+            for (DeskTicket t : ticketRepo.findRunningForSla(tenant)) {
+                for (Rule r : tenantRules) {
+                    Instant due = "RESOLUTION".equals(r.clock()) ? t.getDueAt() : (t.getFirstResponseAt() == null ? t.getFirstResponseDueAt() : null);
+                    int elapsed = DeskSlaWarnings.elapsedPercent(t.getCreatedAt(), due, now);
+                    if (DeskSlaWarnings.warningDue(elapsed, r.percent()) && recordSlaEvent(t, r.clock(), "WARNING", r.percent())) {
+                        notifySlaWarning(t, r);
+                    }
+                }
+            }
+        });
+    }
+
+    private void notifySlaWarning(DeskTicket t, Rule r) {
+        try {
+            String to = null;
+            if ("ASSIGNEE".equals(r.target()) && t.getAssignedTo() != null) {
+                to = jdbc.queryForObject("SELECT email FROM users WHERE id = ? AND tenant_id = ?", String.class,
+                        t.getAssignedTo(), t.getTenantId().getValue());
+            }
+            if (to == null || to.isBlank()) {
+                to = jdbc.queryForObject("SELECT email FROM tenants WHERE id = ?", String.class, t.getTenantId().getValue());
+            }
+            if (to == null || to.isBlank()) return;
+            String what = "FIRST_RESPONSE".equals(r.clock()) ? "first response" : "resolution";
+            emailService.send(to, "SLA warning: " + t.getTicketNumber() + " has used " + r.percent() + "% of its " + what + " time",
+                    "<p>Ticket <strong>" + esc(t.getTicketNumber()) + "</strong>: " + esc(t.getSubject()) + "</p>"
+                            + "<p>It has used " + r.percent() + "% of its " + what + " time. Priority: <strong>" + esc(t.getPriority()) + "</strong></p>"
+                            + "<p><a href=\"" + staffTicketUrl(t) + "\">View ticket</a></p>");
+        } catch (Exception e) {
+            log.warn("Could not send SLA warning for ticket={}: {}", t.getTicketNumber(), e.getMessage());
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<EscalationRuleDto> getEscalationRules(TenantId tenantId) {
+        return jdbc.query("SELECT clock, percent, notify_target FROM desk_escalation_rules WHERE tenant_id = ? ORDER BY clock, percent",
+                (rs, i) -> new EscalationRuleDto(rs.getString(1), rs.getInt(2), rs.getString(3)), tenantId.getValue());
+    }
+
+    /** Replaces the company's warning rules. An empty list turns warnings off. */
+    @Transactional
+    public List<EscalationRuleDto> updateEscalationRules(TenantId tenantId, List<EscalationRuleDto> rules) {
+        if (rules == null || rules.size() > 10) throw bad("A company can have at most 10 warning rules", "DESK_INVALID_INPUT");
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (EscalationRuleDto r : rules) {
+            String clock = r.clock() == null ? "" : r.clock().toUpperCase();
+            String target = r.notifyTarget() == null ? "" : r.notifyTarget().toUpperCase();
+            if (!CLOCKS.contains(clock) || !TARGETS.contains(target) || r.percent() < 1 || r.percent() > 99) {
+                throw bad("Each rule needs a clock (FIRST_RESPONSE or RESOLUTION), a percent from 1 to 99 and a target (ASSIGNEE or ADMIN)",
+                        "DESK_INVALID_INPUT");
+            }
+            if (!seen.add(clock + "|" + r.percent())) throw bad("Each clock can have a percentage only once", "DESK_INVALID_INPUT");
+        }
+        jdbc.update("DELETE FROM desk_escalation_rules WHERE tenant_id = ?", tenantId.getValue());
+        for (EscalationRuleDto r : rules) {
+            jdbc.update("INSERT INTO desk_escalation_rules (tenant_id, clock, percent, notify_target) VALUES (?, ?, ?, ?)",
+                    tenantId.getValue(), r.clock().toUpperCase(), r.percent(), r.notifyTarget().toUpperCase());
+        }
+        auditTrail.record(tenantId, "DESK_ESCALATION_RULES_CHANGED", "DESK_SETTINGS", tenantId.getValue(), null,
+                Map.of("rules", rules.size()));
+        return getEscalationRules(tenantId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SlaEventDto> getSlaEvents(TenantId tenantId, UUID ticketId) {
+        findTicket(tenantId, ticketId);
+        return jdbc.query("SELECT clock, kind, percent, created_at FROM desk_sla_events WHERE tenant_id = ? AND ticket_id = ? ORDER BY created_at",
+                (rs, i) -> new SlaEventDto(rs.getString(1), rs.getString(2), rs.getInt(3), rs.getTimestamp(4).toInstant()),
+                tenantId.getValue(), ticketId);
+    }
+
+    private Double slaCompliance(TenantId tenantId) {
+        try {
+            List<Double> r = jdbc.queryForList("""
+                    SELECT 100.0 * SUM(CASE WHEN resolved_at <= due_at THEN 1 ELSE 0 END) / COUNT(*)
+                    FROM desk_tickets
+                    WHERE tenant_id = ? AND deleted_at IS NULL AND resolved_at IS NOT NULL AND due_at IS NOT NULL
+                      AND resolved_at >= NOW() - INTERVAL '30 days'
+                    """, Double.class, tenantId.getValue());
+            return r == null || r.isEmpty() || r.get(0) == null ? null : Math.round(r.get(0) * 10.0) / 10.0;
+        } catch (Exception e) { return null; }
+    }
+
+    private long resolvedLast30(TenantId tenantId) {
+        try {
+            Long n = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM desk_tickets
+                    WHERE tenant_id = ? AND deleted_at IS NULL AND resolved_at IS NOT NULL
+                      AND resolved_at >= NOW() - INTERVAL '30 days'
+                    """, Long.class, tenantId.getValue());
+            return n == null ? 0 : n;
+        } catch (Exception e) { return 0; }
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

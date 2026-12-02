@@ -195,3 +195,18 @@ Public pages, no login, using the existing portal API:
 - Priority changes recalculate deadlines only when the new priority has a policy row.
 - No warning stage before a breach, no escalation records or breach history, and no per-customer or per-category policies yet (Phase 2b).
 - The dashboard still shows no SLA percentage.
+
+## 16. Patch 0278: SLA warnings, history and compliance (Phase 2b)
+
+- **Warning rules (opt-in):** a company can add up to 10 rules, each saying "when X% of the first-response or resolution time is used, email the assigned agent or the company contact" (V1046). With no rules nothing is sent. Each rule fires once per ticket.
+- **SLA history:** warnings and missed deadlines are recorded per ticket (first time only, so a re-run of the sweep does not duplicate them) and shown under the ticket's details.
+- **Dashboard:** a new "SLA met (30 days)" figure: tickets resolved in the last 30 days at or before their deadline, as a percentage. It shows a dash when nothing was resolved.
+- **Audit:** rule changes are recorded as `DESK_ESCALATION_RULES_CHANGED`.
+
+**Checked here:** `DeskSlaWarnings` was compiled with `javac` and its cases pass. Desk frontend tests pass. Spring code (service, controller, SQL) could not be compiled or run here, so the new Mockito tests have not been run.
+
+**Known limits**
+- The percentage used is measured on the clock face, so for working-hours tickets it is an estimate.
+- The sweep runs hourly, so a warning can arrive up to an hour late.
+- Warnings go by email only; no in-app notice yet. Escalation is a warning, not an automatic reassignment.
+- No per-customer or per-category SLA policies yet.

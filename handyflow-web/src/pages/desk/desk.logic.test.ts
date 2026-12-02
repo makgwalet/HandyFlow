@@ -71,3 +71,29 @@ describe('business calendar', () => {
     expect(dueLabel('2026-12-05T10:00:00Z', now)).toBe('3d left')
   })
 })
+
+import { validateRules, eventLabel, complianceLabel } from './desk.logic'
+
+describe('sla warnings', () => {
+  it('validates rules like the server', () => {
+    expect(validateRules([])).toBeNull()
+    expect(validateRules([{ clock: 'RESOLUTION', percent: 80, notifyTarget: 'ADMIN' }])).toBeNull()
+    expect(validateRules([{ clock: 'RESOLUTION', percent: 0, notifyTarget: 'ADMIN' }])).toMatch(/1 to 99/)
+    expect(validateRules([{ clock: 'RESOLUTION', percent: 100, notifyTarget: 'ADMIN' }])).toMatch(/1 to 99/)
+    expect(validateRules([{ clock: 'RESOLUTION', percent: 50.5, notifyTarget: 'ADMIN' }])).toMatch(/whole number/)
+    expect(validateRules([{ clock: 'RESOLUTION', percent: 80, notifyTarget: 'ADMIN' }, { clock: 'RESOLUTION', percent: 80, notifyTarget: 'ASSIGNEE' }])).toMatch(/already has/)
+    expect(validateRules(Array.from({ length: 11 }, (_, i) => ({ clock: 'RESOLUTION', percent: i + 1, notifyTarget: 'ADMIN' })))).toMatch(/at most 10/)
+  })
+
+  it('words history entries', () => {
+    expect(eventLabel({ clock: 'RESOLUTION', kind: 'WARNING', percent: 80, at: '' })).toBe('Warning: 80% of resolution time used')
+    expect(eventLabel({ clock: 'FIRST_RESPONSE', kind: 'BREACH', percent: 100, at: '' })).toBe('Missed the first response deadline')
+  })
+
+  it('words compliance', () => {
+    expect(complianceLabel(null)).toBe('—')
+    expect(complianceLabel(undefined)).toBe('—')
+    expect(complianceLabel(93.5)).toBe('93.5%')
+    expect(complianceLabel(0)).toBe('0%')
+  })
+})

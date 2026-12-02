@@ -8,5 +8,7 @@ public record DeskSummaryResponse(
         long urgentOpen,
         long slaBreachedCount,
         long helpdeskCount,
-        long internalCount
+        long internalCount,
+        Double slaCompliancePercent,   // share of tickets resolved in the last 30 days on or before their deadline; null when none
+        long resolvedLast30Days
 ) {}

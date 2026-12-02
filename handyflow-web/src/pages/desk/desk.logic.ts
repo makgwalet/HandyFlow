@@ -88,3 +88,34 @@ export function dueLabel(dueAt: string | null | undefined, nowMs: number = Date.
   if (hrs < 24) return `${hrs}h left`
   return `${Math.round(hrs / 24)}d left`
 }
+
+// ── SLA warning rules and history ──────────────────────────────────────────
+
+export interface EscalationRule { clock: string; percent: number; notifyTarget: string }
+export interface SlaEvent { clock: string; kind: string; percent: number; at: string }
+
+export const CLOCK_LABELS: Record<string, string> = { FIRST_RESPONSE: 'First response', RESOLUTION: 'Resolution' }
+export const TARGET_LABELS: Record<string, string> = { ASSIGNEE: 'The assigned agent (or the company contact if unassigned)', ADMIN: 'The company contact' }
+
+/** Message for the rules form, or null when it can be saved (mirrors the server). */
+export function validateRules(rules: EscalationRule[]): string | null {
+  if (rules.length > 10) return 'A company can have at most 10 warning rules.'
+  const seen = new Set<string>()
+  for (const r of rules) {
+    if (!Number.isInteger(r.percent) || r.percent < 1 || r.percent > 99) return 'Each percentage must be a whole number from 1 to 99.'
+    const key = `${r.clock}|${r.percent}`
+    if (seen.has(key)) return `${CLOCK_LABELS[r.clock] ?? r.clock} already has a warning at ${r.percent}%.`
+    seen.add(key)
+  }
+  return null
+}
+
+export function eventLabel(e: SlaEvent): string {
+  const clock = (CLOCK_LABELS[e.clock] ?? e.clock).toLowerCase()
+  return e.kind === 'BREACH' ? `Missed the ${clock} deadline` : `Warning: ${e.percent}% of ${clock} time used`
+}
+
+/** "93.5%" or a dash when there were no resolved tickets to measure. */
+export function complianceLabel(p: number | null | undefined): string {
+  return p === null || p === undefined ? '—' : `${p}%`
+}

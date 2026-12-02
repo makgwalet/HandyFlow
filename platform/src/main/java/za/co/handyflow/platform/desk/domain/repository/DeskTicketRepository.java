@@ -67,6 +67,15 @@ public interface DeskTicketRepository extends JpaRepository<DeskTicket, UUID> {
         """)
     List<DeskTicket> findSlaBreaches(Instant now);
 
+    // Open tickets that are running an SLA clock (not paused, not finished) for one company.
+    @Query("""
+        SELECT t FROM DeskTicket t
+        WHERE t.tenantId = :tenantId
+        AND t.status NOT IN ('RESOLVED','CLOSED','WAITING_ON_CUSTOMER','WAITING_ON_THIRD_PARTY')
+        AND t.deletedAt IS NULL
+        """)
+    List<DeskTicket> findRunningForSla(TenantId tenantId);
+
     // First response overdue: no reply yet, deadline passed, not paused or finished.
     @Query("""
         SELECT t FROM DeskTicket t

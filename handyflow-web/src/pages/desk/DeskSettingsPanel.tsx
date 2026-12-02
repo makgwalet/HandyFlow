@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Copy } from 'lucide-react'
 import { apiClient } from '../../api/client'
-import { LEVELS, PRIORITIES, PROFILE_LABELS, TYPE_LABELS, DAY_CODES, DAY_LABELS, levelLabel, portalSubmitUrl, toggleDay, validateCalendar, type MatrixCell, type BusinessCalendar } from './desk.logic'
+import { LEVELS, PRIORITIES, PROFILE_LABELS, TYPE_LABELS, DAY_CODES, DAY_LABELS, levelLabel, portalSubmitUrl, toggleDay, validateCalendar, validateRules, CLOCK_LABELS, TARGET_LABELS, type MatrixCell, type BusinessCalendar, type EscalationRule } from './desk.logic'
 
 interface DeskSettings { operatingProfile: string; ticketTypes: string[]; portalSlug: string | null }
 
@@ -18,6 +18,7 @@ export function DeskSettingsPanel() {
   const [profile, setProfile] = useState('')
   const [grid, setGrid] = useState<MatrixCell[]>([])
   const [cal, setCal] = useState<BusinessCalendar | null>(null)
+  const [rules, setRules] = useState<EscalationRule[]>([])
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
 
@@ -47,6 +48,23 @@ export function DeskSettingsPanel() {
     if (problem) { setMsg(''); setErr(problem); return }
     setErr(''); saveCal.mutate()
   }
+  const { data: ruleData } = useQuery<EscalationRule[]>({
+    queryKey: ['desk-escalation-rules'],
+    queryFn: async () => { const r = await apiClient.get('/api/v1/desk/escalation-rules'); return r.data?.data ?? r.data },
+  })
+  useEffect(() => { if (ruleData) setRules(ruleData) }, [ruleData])
+  const saveRules = useMutation({
+    mutationFn: () => apiClient.put('/api/v1/desk/escalation-rules', rules),
+    onSuccess: () => { setErr(''); setMsg('Warning rules saved.'); qc.invalidateQueries({ queryKey: ['desk-escalation-rules'] }) },
+    onError: fail,
+  })
+  const trySaveRules = () => {
+    const problem = validateRules(rules)
+    if (problem) { setMsg(''); setErr(problem); return }
+    setErr(''); saveRules.mutate()
+  }
+  const patchRule = (i: number, p: Partial<EscalationRule>) => setRules(rs => rs.map((r, j) => (j === i ? { ...r, ...p } : r)))
+
   const patchCal = (p: Partial<BusinessCalendar>) => setCal(c => (c ? { ...c, ...p } : c))
 
 
@@ -158,6 +176,33 @@ export function DeskSettingsPanel() {
           </div>
         </div>
       )}
+
+      <div style={box}>
+        <h3 style={h}>SLA warnings</h3>
+        <p style={hint}>
+          Email someone before a ticket misses its deadline. Each rule fires once per ticket when that share of the first-response or
+          resolution time has been used. With no rules, no warnings are sent. Missed deadlines are always recorded on the ticket.
+        </p>
+        {rules.map((r, i) => (
+          <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <select aria-label="Clock" style={sel} value={r.clock} onChange={e => patchRule(i, { clock: e.target.value })}>
+              {Object.entries(CLOCK_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+            <span style={{ fontSize: 13 }}>at</span>
+            <input aria-label="Percent used" type="number" min={1} max={99} style={{ ...sel, width: 70 }} value={r.percent}
+              onChange={e => patchRule(i, { percent: Number(e.target.value) })} />
+            <span style={{ fontSize: 13 }}>% used, tell</span>
+            <select aria-label="Who to tell" style={sel} value={r.notifyTarget} onChange={e => patchRule(i, { notifyTarget: e.target.value })}>
+              {Object.entries(TARGET_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+            <button style={{ ...sel, cursor: 'pointer' }} onClick={() => setRules(rs => rs.filter((_, j) => j !== i))}>Remove</button>
+          </div>
+        ))}
+        <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+          <button style={{ ...sel, cursor: 'pointer' }} onClick={() => setRules(rs => [...rs, { clock: 'RESOLUTION', percent: 80, notifyTarget: 'ASSIGNEE' }])}>Add warning</button>
+          <button style={{ ...btn, opacity: saveRules.isPending ? 0.6 : 1 }} disabled={saveRules.isPending} onClick={trySaveRules}>Save warnings</button>
+        </div>
+      </div>
 
       <div style={box}>
         <h3 style={h}>Customer portal</h3>

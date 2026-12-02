@@ -137,4 +137,30 @@ class DeskSlaServiceTest {
                     assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
                 });
     }
+
+    @Test
+    void warningRulesAreValidated() {
+        for (var bad : List.of(
+                new za.co.handyflow.platform.desk.dto.EscalationRuleDto("NOPE", 80, "ADMIN"),
+                new za.co.handyflow.platform.desk.dto.EscalationRuleDto("RESOLUTION", 0, "ADMIN"),
+                new za.co.handyflow.platform.desk.dto.EscalationRuleDto("RESOLUTION", 100, "ADMIN"),
+                new za.co.handyflow.platform.desk.dto.EscalationRuleDto("RESOLUTION", 80, "EVERYONE"))) {
+            assertThatThrownBy(() -> service.updateEscalationRules(tenant, List.of(bad)))
+                    .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getErrorCode()).isEqualTo("DESK_INVALID_INPUT"));
+        }
+        var dup = List.of(new za.co.handyflow.platform.desk.dto.EscalationRuleDto("RESOLUTION", 80, "ADMIN"),
+                new za.co.handyflow.platform.desk.dto.EscalationRuleDto("resolution", 80, "ASSIGNEE"));
+        assertThatThrownBy(() -> service.updateEscalationRules(tenant, dup)).isInstanceOf(HandyFlowException.class);
+        verify(jdbc, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void breachesAreRecordedInTheSlaHistory() {
+        DeskTicket t = ticket(0);
+        when(tickets.findSlaBreaches(any())).thenReturn(List.of(t));
+        when(tickets.findFirstResponseBreaches(any())).thenReturn(List.of());
+        service.checkSlaBreaches();
+        verify(jdbc).update(contains("desk_sla_events"), any(Object[].class));
+        assertThat(t.isSlaBreached()).isTrue();
+    }
 }
