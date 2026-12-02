@@ -57,11 +57,35 @@ public interface RecAgencyCandidateRepository extends JpaRepository<RecAgencyCan
              OR LOWER(c.city) LIKE LOWER(CONCAT('%', :search, '%')))
         """;
 
-    /** Sort comes from the Pageable, so the caller picks the order from a fixed list. */
-    @Query("SELECT c FROM RecAgencyCandidate c WHERE c.tenantId = :tenantId " + SEARCH_FILTER + VIEW_FILTER)
-    Page<RecAgencyCandidate> searchView(@Param("tenantId") UUID tenantId, @Param("search") String search,
-                                        @Param("view") String view, Pageable pageable);
+    /**
+     * The narrowing filters of the pool screen. An empty string (or 0) means "do not filter on this".
+     * Skills are "contains" matches and every skill given must be there.
+     */
+    String EXTRA_FILTER = """
+        AND (:city = '' OR LOWER(c.city) LIKE LOWER(CONCAT('%', :city, '%')))
+        AND (:province = '' OR c.province = :province)
+        AND (:notice = '' OR c.noticePeriod = :notice)
+        AND (:workAuth = '' OR c.workAuthorisation = :workAuth)
+        AND (:minYears = 0 OR c.yearsExperience >= :minYears)
+        AND (:hasCv = '' OR c.cvStorageKey IS NOT NULL OR c.cvEvidenceId IS NOT NULL)
+        AND (:skillA = '' OR LOWER(c.skills) LIKE LOWER(CONCAT('%', :skillA, '%')))
+        AND (:skillB = '' OR LOWER(c.skills) LIKE LOWER(CONCAT('%', :skillB, '%')))
+        AND (:skillC = '' OR LOWER(c.skills) LIKE LOWER(CONCAT('%', :skillC, '%')))
+        """;
 
-    @Query("SELECT COUNT(c) FROM RecAgencyCandidate c WHERE c.tenantId = :tenantId " + SEARCH_FILTER + VIEW_FILTER)
-    long countView(@Param("tenantId") UUID tenantId, @Param("search") String search, @Param("view") String view);
+    /** Sort comes from the Pageable, so the caller picks the order from a fixed list. */
+    @Query("SELECT c FROM RecAgencyCandidate c WHERE c.tenantId = :tenantId " + SEARCH_FILTER + VIEW_FILTER + EXTRA_FILTER)
+    Page<RecAgencyCandidate> searchView(@Param("tenantId") UUID tenantId, @Param("search") String search,
+                                        @Param("view") String view, @Param("city") String city,
+                                        @Param("province") String province, @Param("notice") String notice,
+                                        @Param("workAuth") String workAuth, @Param("minYears") int minYears,
+                                        @Param("hasCv") String hasCv, @Param("skillA") String skillA,
+                                        @Param("skillB") String skillB, @Param("skillC") String skillC,
+                                        Pageable pageable);
+
+    @Query("SELECT COUNT(c) FROM RecAgencyCandidate c WHERE c.tenantId = :tenantId " + SEARCH_FILTER + VIEW_FILTER + EXTRA_FILTER)
+    long countView(@Param("tenantId") UUID tenantId, @Param("search") String search, @Param("view") String view,
+                   @Param("city") String city, @Param("province") String province, @Param("notice") String notice,
+                   @Param("workAuth") String workAuth, @Param("minYears") int minYears, @Param("hasCv") String hasCv,
+                   @Param("skillA") String skillA, @Param("skillB") String skillB, @Param("skillC") String skillC);
 }

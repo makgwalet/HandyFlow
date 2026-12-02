@@ -8,6 +8,11 @@ import type {
 
 export type PoolView = "AVAILABLE" | "IN_PROCESS" | "PLACED" | "DNC" | "ALL"
 export type PoolSort = "recent" | "name" | "experience" | "added"
+export interface PoolFilters { city: string; province: string; notice: string; workAuth: string; minYears: string; hasCv: boolean; skills: string }
+export const NO_FILTERS: PoolFilters = { city: "", province: "", notice: "", workAuth: "", minYears: "", hasCv: false, skills: "" }
+const filterQuery = (f: PoolFilters) =>
+  `&city=${encodeURIComponent(f.city)}&province=${encodeURIComponent(f.province)}&notice=${f.notice}&workAuth=${f.workAuth}` +
+  `${f.minYears ? `&minYears=${encodeURIComponent(f.minYears)}` : ""}&hasCv=${f.hasCv}&skills=${encodeURIComponent(f.skills)}`
 interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
 
 export const recruitmentAgencyApi = {
@@ -77,11 +82,11 @@ export const recruitmentAgencyApi = {
   // Pickers (add to a role, apply to a role) search everyone, so they ask for the ALL view.
   searchCandidates: (search: string, page = 0) =>
     apiClient.get(`/api/v1/recruitment-agency/candidates?search=${encodeURIComponent(search)}&view=ALL&size=50&page=${page}`).then(r => r.data as PageResponse<Candidate>),
-  // The pool screen: one view, one sort, one page at a time.
-  candidatePool: (p: { search: string; view: PoolView; sort: PoolSort; page: number; size: number }) =>
-    apiClient.get(`/api/v1/recruitment-agency/candidates?search=${encodeURIComponent(p.search)}&view=${p.view}&sort=${p.sort}&page=${p.page}&size=${p.size}`).then(r => r.data as PageResponse<Candidate>),
-  candidatePoolCounts: (search: string) =>
-    apiClient.get(`/api/v1/recruitment-agency/candidates/counts?search=${encodeURIComponent(search)}`).then(r => r.data as Record<PoolView, number>),
+  // The pool screen: one view, one sort, one page at a time, narrowed by filters.
+  candidatePool: (p: { search: string; view: PoolView; sort: PoolSort; page: number; size: number; filters: PoolFilters }) =>
+    apiClient.get(`/api/v1/recruitment-agency/candidates?search=${encodeURIComponent(p.search)}&view=${p.view}&sort=${p.sort}&page=${p.page}&size=${p.size}${filterQuery(p.filters)}`).then(r => r.data as PageResponse<Candidate>),
+  candidatePoolCounts: (search: string, filters: PoolFilters) =>
+    apiClient.get(`/api/v1/recruitment-agency/candidates/counts?search=${encodeURIComponent(search)}${filterQuery(filters)}`).then(r => r.data as Record<PoolView, number>),
   createCandidate: (body: Partial<Candidate>) =>
     apiClient.post("/api/v1/recruitment-agency/candidates", body).then(r => r.data as Candidate),
   uploadCv: (candidateId: string, file: File) => {

@@ -166,26 +166,42 @@ public class RecruitmentAgencyController {
 
     @GetMapping("/candidates")
     @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_CANDIDATE_READ','RECRUITMENTAGENCY_ADMIN')")
-    @Operation(summary = "Candidate pool — one page at a time, by view (AVAILABLE, IN_PROCESS, PLACED, DNC, ALL) and sort (recent, name, experience, added)")
+    @Operation(summary = "Candidate pool — one page at a time, by view (AVAILABLE, IN_PROCESS, PLACED, DNC, ALL), sort (recent, name, experience, added) and filters")
     public ResponseEntity<ApiResponse<Page<CandidateResponse>>> searchCandidates(
             @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "AVAILABLE") String view,
             @RequestParam(defaultValue = "recent") String sort,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "24") int size) {
+            @RequestParam(defaultValue = "24") int size,
+            @RequestParam(required = false) String city,
+            @RequestParam(required = false) String province,
+            @RequestParam(required = false) String notice,
+            @RequestParam(required = false) String workAuth,
+            @RequestParam(required = false) Integer minYears,
+            @RequestParam(defaultValue = "false") boolean hasCv,
+            @RequestParam(required = false) String skills) {
         featureGuard.requireModule("recruitmentagency");
+        var filter = new CandidatePoolFilter(search, city, province, notice, workAuth, minYears, hasCv, skills);
         return ResponseEntity.ok(ApiResponse.success(
-                agencyService.searchCandidatePool(TenantContext.getTenantIdAsObject(), search, view, sort, page, size)));
+                agencyService.searchCandidatePool(TenantContext.getTenantIdAsObject(), view, sort, page, size, filter)));
     }
 
     @GetMapping("/candidates/counts")
     @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_CANDIDATE_READ','RECRUITMENTAGENCY_ADMIN')")
-    @Operation(summary = "How many candidates are in each pool view for the current search")
+    @Operation(summary = "How many candidates are in each pool view for the current search and filters")
     public ResponseEntity<ApiResponse<java.util.Map<String, Long>>> candidateCounts(
-            @RequestParam(required = false) String search) {
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String city,
+            @RequestParam(required = false) String province,
+            @RequestParam(required = false) String notice,
+            @RequestParam(required = false) String workAuth,
+            @RequestParam(required = false) Integer minYears,
+            @RequestParam(defaultValue = "false") boolean hasCv,
+            @RequestParam(required = false) String skills) {
         featureGuard.requireModule("recruitmentagency");
+        var filter = new CandidatePoolFilter(search, city, province, notice, workAuth, minYears, hasCv, skills);
         return ResponseEntity.ok(ApiResponse.success(
-                agencyService.candidatePoolCounts(TenantContext.getTenantIdAsObject(), search)));
+                agencyService.candidatePoolCounts(TenantContext.getTenantIdAsObject(), filter)));
     }
 
     @PostMapping(value = "/candidates/{id}/cv", consumes = "multipart/form-data")

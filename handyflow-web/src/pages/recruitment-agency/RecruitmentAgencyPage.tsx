@@ -5,9 +5,9 @@
 // are laid out by RecruitmentAgencyShell.tsx, with the cross-client views in AgencyViews.tsx; this file exports the
 // pieces they reuse.
 import { useEffect, useState } from "react"
-import { recruitmentAgencyApi, type PoolSort, type PoolView } from "../../api/recruitmentAgency.api"
+import { recruitmentAgencyApi, NO_FILTERS, type PoolFilters, type PoolSort, type PoolView } from "../../api/recruitmentAgency.api"
 import type { AgencyClient, ClientProfileData, Requisition, Candidate, Placement, AgencyInvoice, CreditNote, PortalAccessGrant } from "../../types/recruitmentAgency.types"
-import { ADVANCE_STAGE_CHOICES, NOTICE_LABEL, TERMINAL_STAGES } from "../../types/recruitmentAgency.types"
+import { ADVANCE_STAGE_CHOICES, NOTICE_LABEL, SA_PROVINCES, TERMINAL_STAGES, WORK_AUTH_LABEL } from "../../types/recruitmentAgency.types"
 import { AgreementsTab, CandidatePortalAccessModal, ConsentModal, RoleVisibilityModal, SubmissionSettings } from "./AgencyCompliance"
 import { ApplicationsPanel } from "./ApplicationsPanel"
 import { useReceivingAccounts } from "../invoicing/dialogs"
@@ -1058,6 +1058,8 @@ export function CandidatePoolSection({ onOpen }: { onOpen?: (id: string) => void
   const [view, setView] = useState<PoolView>("AVAILABLE")
   const [sort, setSort] = useState<PoolSort>("recent")
   const [page, setPage] = useState(0)
+  const [filters, setFilters] = useState<PoolFilters>(NO_FILTERS)
+  const [showFilters, setShowFilters] = useState(false)
   const [layout, setLayout] = useState<"cards" | "list">(() => {
     try { return localStorage.getItem("reca.pool.layout") === "list" ? "list" : "cards" } catch { return "cards" }
   })
@@ -1072,14 +1074,16 @@ export function CandidatePoolSection({ onOpen }: { onOpen?: (id: string) => void
 
   const refetch = () => {
     setLoading(true)
-    recruitmentAgencyApi.candidatePool({ search, view, sort, page, size: POOL_PAGE_SIZE })
+    recruitmentAgencyApi.candidatePool({ search, view, sort, page, size: POOL_PAGE_SIZE, filters })
       .then(res => { setCandidates(res.content); setTotal(res.totalElements) })
       .finally(() => setLoading(false))
-    recruitmentAgencyApi.candidatePoolCounts(search).then(setCounts).catch(() => setCounts({}))
+    recruitmentAgencyApi.candidatePoolCounts(search, filters).then(setCounts).catch(() => setCounts({}))
   }
-  useEffect(() => { const t = setTimeout(refetch, 250); return () => clearTimeout(t) }, [search, view, sort, page])
+  useEffect(() => { const t = setTimeout(refetch, 250); return () => clearTimeout(t) }, [search, view, sort, page, filters])
   // A new search, view or sort starts again from the first page.
   const changeSearch = (v: string) => { setSearch(v); setPage(0) }
+  const changeFilter = (patch: Partial<PoolFilters>) => { setFilters(f => ({ ...f, ...patch })); setPage(0) }
+  const activeFilters = [filters.city, filters.province, filters.notice, filters.workAuth, filters.minYears, filters.skills].filter(Boolean).length + (filters.hasCv ? 1 : 0)
   const changeView = (v: PoolView) => { setView(v); setPage(0) }
   const changeSort = (v: PoolSort) => { setSort(v); setPage(0) }
   const changeLayout = (v: "cards" | "list") => {
@@ -1115,7 +1119,7 @@ export function CandidatePoolSection({ onOpen }: { onOpen?: (id: string) => void
   const facts = (c: Candidate) =>
     [c.city, c.yearsExperience != null && `${c.yearsExperience} yrs`, c.noticePeriod && NOTICE_LABEL[c.noticePeriod], c.expectedSalary != null && `${fmtR(c.expectedSalary)}/m`].filter(Boolean).join(" · ") || "Open to see their details"
 
-  const emptyText = search ? "Nobody matches that search in this view. Try Everyone." :
+  const emptyText = search || activeFilters > 0 ? "Nobody matches that search and those filters in this view. Try Everyone, or clear the filters." :
     view === "AVAILABLE" ? "No available candidates. Everyone is in a process or placed — see Everyone." :
     view === "IN_PROCESS" ? "Nobody is in a live process right now." :
     view === "PLACED" ? "No placed candidates yet." : view === "DNC" ? "Nobody is marked do-not-contact." : "No candidates in the pool yet."
@@ -1141,9 +1145,51 @@ export function CandidatePoolSection({ onOpen }: { onOpen?: (id: string) => void
               </button>
             ))}
           </div>
+          <button onClick={() => setShowFilters(v => !v)} aria-expanded={showFilters}
+            style={{ ...btnPrimary, background: "var(--hf-surface)", color: NAVY_TEXT, border: `1px solid ${BORDER}` }}>
+            Filters{activeFilters > 0 ? ` (${activeFilters})` : ""}
+          </button>
           <button onClick={() => setShowNew(true)} style={btnPrimary}>+ Add Candidate</button>
         </div>
       </div>
+      {showFilters && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 10, padding: 12, marginBottom: 12, border: `1px solid ${BORDER}`, borderRadius: 8 }}>
+          <label style={{ fontSize: 11.5, color: MUTED }}>Skills (up to 3, all needed)
+            <input value={filters.skills} onChange={e => changeFilter({ skills: e.target.value })} placeholder="e.g. Excel, SQL" style={{ ...inputStyle, marginTop: 4 }} />
+          </label>
+          <label style={{ fontSize: 11.5, color: MUTED }}>Town
+            <input value={filters.city} onChange={e => changeFilter({ city: e.target.value })} style={{ ...inputStyle, marginTop: 4 }} />
+          </label>
+          <label style={{ fontSize: 11.5, color: MUTED }}>Province
+            <select value={filters.province} onChange={e => changeFilter({ province: e.target.value })} style={{ ...inputStyle, marginTop: 4 }}>
+              <option value="">Any</option>{SA_PROVINCES.map(p => <option key={p}>{p}</option>)}
+            </select>
+          </label>
+          <label style={{ fontSize: 11.5, color: MUTED }}>Can start
+            <select value={filters.notice} onChange={e => changeFilter({ notice: e.target.value })} style={{ ...inputStyle, marginTop: 4 }}>
+              <option value="">Any</option>
+              {(Object.keys(NOTICE_LABEL) as (keyof typeof NOTICE_LABEL)[]).map(k => <option key={k} value={k}>{NOTICE_LABEL[k]}</option>)}
+            </select>
+          </label>
+          <label style={{ fontSize: 11.5, color: MUTED }}>Right to work
+            <select value={filters.workAuth} onChange={e => changeFilter({ workAuth: e.target.value })} style={{ ...inputStyle, marginTop: 4 }}>
+              <option value="">Any</option>
+              {(Object.keys(WORK_AUTH_LABEL) as (keyof typeof WORK_AUTH_LABEL)[]).map(k => <option key={k} value={k}>{WORK_AUTH_LABEL[k]}</option>)}
+            </select>
+          </label>
+          <label style={{ fontSize: 11.5, color: MUTED }}>At least (years)
+            <input type="number" min={0} max={60} value={filters.minYears} onChange={e => changeFilter({ minYears: e.target.value })} style={{ ...inputStyle, marginTop: 4 }} />
+          </label>
+          <label style={{ fontSize: 12, color: INK, display: "flex", alignItems: "center", gap: 6, alignSelf: "end", paddingBottom: 8 }}>
+            <input type="checkbox" checked={filters.hasCv} onChange={e => changeFilter({ hasCv: e.target.checked })} /> Has a CV
+          </label>
+          {activeFilters > 0 && (
+            <button onClick={() => { setFilters(NO_FILTERS); setPage(0) }} style={{ fontSize: 12, color: NAVY_TEXT, background: "none", border: "none", cursor: "pointer", fontWeight: 600, alignSelf: "end", paddingBottom: 8, textAlign: "left" }}>
+              Clear filters
+            </button>
+          )}
+        </div>
+      )}
       <div role="tablist" style={{ display: "flex", gap: 4, borderBottom: `1px solid ${BORDER}`, marginBottom: 14, flexWrap: "wrap" }}>
         {POOL_TABS.filter(t => t.view !== "DNC" || (counts.DNC ?? 0) > 0 || view === "DNC").map(t => (
           <button key={t.view} role="tab" aria-selected={view === t.view} title={t.hint} onClick={() => changeView(t.view)}
@@ -1184,7 +1230,14 @@ export function CandidatePoolSection({ onOpen }: { onOpen?: (id: string) => void
               <div style={{ fontWeight: 700, fontSize: 13.5, color: INK }}>{c.fullName}</div>
               <div style={{ fontSize: 12, color: MUTED, marginTop: 2 }}>{c.currentTitle ?? "No title"} {c.currentEmployer && `at ${c.currentEmployer}`}</div>
               <div style={{ fontSize: 11.5, color: MUTED, marginTop: 4 }}>{facts(c)}</div>
-              {c.skills && <div style={{ fontSize: 11.5, color: FAINT, marginTop: 6 }}>{c.skills}</div>}
+              {c.skills && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 6 }}>
+                  {c.skills.split(",").map(t => t.trim()).filter(Boolean).slice(0, 5).map(t => (
+                    <span key={t} style={{ fontSize: 11, padding: "1px 7px", borderRadius: 10, border: `1px solid ${BORDER}`, color: MUTED }}>{t}</span>
+                  ))}
+                  {c.skills.split(",").filter(t => t.trim()).length > 5 && <span style={{ fontSize: 11, color: FAINT }}>+{c.skills.split(",").filter(t => t.trim()).length - 5}</span>}
+                </div>
+              )}
               <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8 }}>
                 <StatusBadge status={c.status} />
                 {c.hasCv ? (

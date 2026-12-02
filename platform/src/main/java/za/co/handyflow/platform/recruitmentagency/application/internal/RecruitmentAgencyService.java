@@ -239,8 +239,9 @@ public class RecruitmentAgencyService {
 
     /** Page size is capped so one request can never pull the whole pool. */
     @Transactional(readOnly = true)
-    public Page<CandidateResponse> searchCandidatePool(TenantId tenantId, String search, String view,
-                                                       String sort, int page, int size) {
+    public Page<CandidateResponse> searchCandidatePool(TenantId tenantId, String view, String sort, int page, int size,
+                                                       za.co.handyflow.platform.recruitmentagency.dto.CandidatePoolFilter filter) {
+        var f = filter.cleaned();
         org.springframework.data.domain.Sort order = switch (sort == null ? "recent" : sort) {
             case "name" -> org.springframework.data.domain.Sort.by("fullName").ascending();
             case "experience" -> org.springframework.data.domain.Sort.by(
@@ -252,22 +253,21 @@ public class RecruitmentAgencyService {
         };
         Pageable pageable = org.springframework.data.domain.PageRequest.of(Math.max(page, 0),
                 Math.min(Math.max(size, 1), 100), order);
-        return candidateRepo.searchView(tenantId.getValue(), normaliseSearch(search), normaliseView(view), pageable)
-                .map(this::toCandidateResponse);
+        return candidateRepo.searchView(tenantId.getValue(), f.search(), normaliseView(view), f.city(), f.province(), f.notice(),
+                f.workAuth(), f.minYears(), f.hasCv(), f.skillA(), f.skillB(), f.skillC(), pageable).map(this::toCandidateResponse);
     }
 
     /** How many candidates each view holds for the current search — drives the numbers on the tabs. */
     @Transactional(readOnly = true)
-    public java.util.Map<String, Long> candidatePoolCounts(TenantId tenantId, String search) {
+    public java.util.Map<String, Long> candidatePoolCounts(TenantId tenantId,
+                                                           za.co.handyflow.platform.recruitmentagency.dto.CandidatePoolFilter filter) {
+        var f = filter.cleaned();
         java.util.Map<String, Long> counts = new java.util.LinkedHashMap<>();
         for (String v : POOL_VIEWS) {
-            counts.put(v, candidateRepo.countView(tenantId.getValue(), normaliseSearch(search), v));
+            counts.put(v, candidateRepo.countView(tenantId.getValue(), f.search(), v, f.city(), f.province(), f.notice(),
+                    f.workAuth(), f.minYears(), f.hasCv(), f.skillA(), f.skillB(), f.skillC()));
         }
         return counts;
-    }
-
-    private static String normaliseSearch(String search) {
-        return search == null ? "" : search.trim();
     }
 
     private static String normaliseView(String view) {

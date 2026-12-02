@@ -380,3 +380,5 @@ export interface RequisitionBriefData {
   requisition: Requisition; brief: RequisitionBrief; check: AdvertCheck
   wordingConfirmedBy: string | null; wordingConfirmedAt: string | null; advertPreview: string
 }
+
+export const SA_PROVINCES = ["Eastern Cape", "Free State", "Gauteng", "KwaZulu-Natal", "Limpopo", "Mpumalanga", "Northern Cape", "North West", "Western Cape"]

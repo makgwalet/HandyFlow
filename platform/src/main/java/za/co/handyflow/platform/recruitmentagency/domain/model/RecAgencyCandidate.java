@@ -133,7 +133,7 @@ public class RecAgencyCandidate {
         c.phone = phone;
         c.currentTitle = currentTitle;
         c.currentEmployer = currentEmployer;
-        c.skills = skills;
+        c.skills = RecAgencySkills.normalise(skills);
         c.source = source;
         c.status = "ACTIVE";
         c.createdAt = Instant.now();
@@ -177,7 +177,7 @@ public class RecAgencyCandidate {
         this.phone = blank(phone);
         this.currentTitle = blank(currentTitle);
         this.currentEmployer = blank(currentEmployer);
-        this.skills = blank(skills);
+        this.skills = RecAgencySkills.normalise(skills);
         this.notes = blank(notes);
         this.summary = blank(summary);
         this.city = blank(city);

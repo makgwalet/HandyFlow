@@ -197,4 +197,14 @@ Not done, and worth saying plainly: this is a word-and-field checker, not legal 
 
 Not done: no saved filters (town, skills, notice period) beyond free-text search, and no "best matches for this role" ranking.
 
+## Phase 6a (2026-12-02) – candidate filters and tidy skills, no migration
+
+| What | How it works |
+|---|---|
+| Filters | On the Candidates screen: skills (up to 3, all needed, "contains"), town, province, can start, right to work, at least N years, has a CV. They narrow every tab and the tab counts. |
+| Skills | Still stored as a comma-separated list, but always tidied: trimmed, no repeats ignoring capitals, 40 characters and 40 skills at most. Shown as small tags on the cards. |
+| Backend | `GET /candidates` and `GET /candidates/counts` take `city`, `province`, `notice`, `workAuth`, `minYears`, `hasCv`, `skills`. Values not on the lists are refused. |
+
+Not done: no saved filter sets, and skills are not a fixed list, so "MS Excel" and "Excel" are different skills until matching learns synonyms.
+
 Next free migration: V1069.
