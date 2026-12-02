@@ -336,3 +336,29 @@ export function validateTeam(name: string): string | null {
   if (n.length > 100) return 'Team names can be at most 100 characters.'
   return null
 }
+
+export interface UsageMeter { key: string; label: string; unit: string; used: number; limit: number | null; percent: number | null; level: string; metered: boolean }
+
+const LEVEL_RANK: Record<string, number> = { NONE: 0, NO_LIMIT: 0, NEAR_LIMIT: 1, CLOSE_TO_LIMIT: 2, AT_LIMIT: 3 }
+
+/** "170 of 200 tickets (85%)", or "12 agents (no limit)" when there is no limit. */
+export function meterText(m: UsageMeter): string {
+  if (!m.metered) return 'Not counted yet'
+  if (m.limit == null) return `${m.used.toLocaleString('en-ZA')} ${m.unit} (no limit)`
+  return `${m.used.toLocaleString('en-ZA')} of ${m.limit.toLocaleString('en-ZA')} ${m.unit} (${m.percent ?? 0}%)`
+}
+
+/** The meters at 80% or more, fullest first. */
+export function metersNeedingAttention(meters: UsageMeter[]): UsageMeter[] {
+  return meters.filter(m => m.metered && (LEVEL_RANK[m.level] ?? 0) >= 1)
+    .sort((a, b) => (LEVEL_RANK[b.level] ?? 0) - (LEVEL_RANK[a.level] ?? 0) || (b.percent ?? 0) - (a.percent ?? 0))
+}
+
+/** One sentence for the banner, or null when nothing is near a limit. */
+export function usageBanner(meters: UsageMeter[]): string | null {
+  const worst = metersNeedingAttention(meters)[0]
+  if (!worst) return null
+  return worst.level === 'AT_LIMIT'
+    ? `Your plan's limit has been reached: ${meterText(worst)} for ${worst.label.toLowerCase()}.`
+    : `You are close to your plan's limit: ${meterText(worst)} for ${worst.label.toLowerCase()}.`
+}

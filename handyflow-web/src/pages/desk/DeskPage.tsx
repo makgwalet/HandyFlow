@@ -12,6 +12,7 @@ import { DeskApprovalsPanel } from './DeskApprovalsPanel'
 import { ApprovalDecision } from './ApprovalDecision'
 import { TicketFiles } from './TicketFiles'
 import { TicketAccess } from './TicketAccess'
+import { UsageBanner } from './DeskUsagePanel'
 import { DeskTeamsPanel } from './DeskTeamsPanel'
 import { KnowledgeBasePanel } from './KnowledgeBasePanel'
 import { KbSuggestions } from './KbSuggestions'
@@ -695,6 +696,7 @@ export function DeskPage() {
         switch (id) {
           case 'tickets': return (
             <>
+              <UsageBanner />
               {/* Toolbar */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, flexWrap: 'wrap', gap: 10 }}>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

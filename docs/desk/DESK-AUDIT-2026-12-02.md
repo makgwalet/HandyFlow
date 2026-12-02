@@ -342,3 +342,42 @@ Decision D6 (where attachments are stored) is still open; the 0280 behaviour (ex
 - The shared company email address still receives the "new ticket" notice for ordinary tickets. Only confidential ones are held back (a ticket is marked after it is created, so a ticket cannot be confidential at the moment of the first notice).
 - Staff cannot yet choose confidential when creating a ticket, only afterwards on the Access tab.
 - Department or "Desk environment" scoping for managers is not built: `DESK_VIEW_ALL` is company-wide. Teams cover queue-level access only.
+
+## 23. Patch 0284 (what changed): Desk tiers and usage meters (D7)
+
+**Built on the shared structure that already exists, not a new billing engine.** The platform already has: the four tiers on each company (`tenants.usage_tier`: Starter, Growth, Business, Enterprise, set by a platform administrator), an append-only `usage_events` table, versioned `usage_limits`, and the staged hard-cap pattern used for invoices and quotes. Desk adds its own metrics and caps to those. A company with no tier assigned has no limits and every feature, exactly as for invoices today. Desk tiers are also listed in the module tier book (`module_tiers`) so a price can be attached later; no prices are seeded and per-module tier subscriptions are not used to decide Desk limits yet.
+
+**Meters** (Desk, Settings, "Plan and usage", and a warning strip above the ticket list at 80% and 90%):
+
+| Meter | How it is counted |
+|---|---|
+| Active agents | Active users who hold `DESK_MANAGE` or `DESK_ADMIN` (measured live) |
+| Tickets this month | Once per ticket, when it is created (database trigger into `usage_events`) |
+| Ticket file storage | Total size of stored ticket files, in MB rounded up (measured live) |
+| Knowledge articles | Articles that are not archived (optional meter) |
+| Automation runs, API calls | Defined and shown as "not counted yet": Desk has no automation engine or API keys, so there is nothing to count |
+
+**The counting rule you asked me to define.** A ticket counts once, at creation, in the South African month it was created. Status changes, replies, internal notes, edits and reopening never count. A follow-up ticket (0282) is a new ticket and does count. A deleted, merged or later-closed ticket does not give its count back, because the usage table cannot be edited. Desk has no draft, spam or test marker, so nothing is excluded. If you want spam or test tickets excluded, that needs a marker on the ticket first. Please confirm or change this rule.
+
+**Enforcement.** Off by default. Switch on with `handyflow.usage.desk-hard-cap.enabled=true`; the existing `handyflow.usage.hard-cap.tenants` list limits it to named companies first. When on, it refuses only a new ticket by staff or a new staff-raised catalogue request (409 `DESK_TICKET_CAP_REACHED`) and a new file that would pass the storage limit (409 `DESK_STORAGE_CAP_REACHED`). It never blocks reading, replying, updating, resolving or closing, and never removes anything, so records survive a downgrade or expiry. **Tickets and files that customers send through the portal are always accepted** (and counted), so a company at its limit never loses a customer request; they simply go over and see the warning. Agents are reported but not enforced (that would belong in user management).
+
+**Tier features.** `tier_features` records which tier carries major incident management, advanced automation, change management and enterprise reporting, and `requireFeature` is ready for those screens to call. None of the four exists yet, so nothing is switched off today.
+
+**Placeholder numbers: needs your approval.** You have not given Desk limits or prices, so I seeded **provisional placeholders** (marked provisional, not enforced) only so warnings can be seen and tested:
+
+| | Starter | Growth | Business | Enterprise |
+|---|---|---|---|---|
+| Agents | 3 | 10 | 30 | negotiated |
+| Tickets / month | 200 | 1,000 | 5,000 | negotiated |
+| Storage (MB) | 1,024 | 5,120 | 20,480 | negotiated |
+| Knowledge articles | 50 | 250 | 1,000 | negotiated |
+
+Features: major incident and advanced automation from Business up; change management and enterprise reporting for Enterprise only. These are not recommendations, just stand-ins. Real values go in as a new `usage_limits` version when approved.
+
+**Checked here:** `DeskUsageRules` was compiled and run with `javac` (12 checks); the frontend usage-word tests pass. The service, controller, trigger SQL and the Mockito tests (`DeskUsageServiceTest`) were not compiled or run here.
+
+**Known limits**
+- Agents are counted from role permissions, so a company-wide role that bundles Desk with other modules counts everyone holding it.
+- The monthly ticket count includes tickets already in the system when this patch is applied, grouped by their creation month (only the current month matters).
+- The warning strip shows to staff who can see Desk usage (`DESK_MANAGE`); no email warnings yet.
+- Uploads through the staff screen check the cap before the transaction, so two uploads at the same instant could both pass at the very edge of the limit.

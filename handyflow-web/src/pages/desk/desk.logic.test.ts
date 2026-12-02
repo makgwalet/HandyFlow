@@ -258,3 +258,24 @@ describe('teams and confidential tickets', () => {
     expect(validateTeam('x'.repeat(101))).toContain('100')
   })
 })
+
+import { meterText, metersNeedingAttention, usageBanner, type UsageMeter } from './desk.logic'
+
+const m = (p: Partial<UsageMeter>): UsageMeter => ({ key: 'DESK_TICKETS', label: 'Tickets this month', unit: 'tickets', used: 10, limit: 200, percent: 5, level: 'NONE', metered: true, ...p })
+
+describe('usage meters', () => {
+  it('words a meter', () => {
+    expect(meterText(m({ used: 170, percent: 85 }))).toBe('170 of 200 tickets (85%)')
+    expect(meterText(m({ limit: null, percent: null }))).toContain('no limit')
+    expect(meterText(m({ metered: false }))).toBe('Not counted yet')
+  })
+  it('picks the meters near a limit, fullest first', () => {
+    const list = [m({ key: 'a', level: 'NEAR_LIMIT', percent: 85 }), m({ key: 'b', level: 'AT_LIMIT', percent: 100 }), m({ key: 'c' }), m({ key: 'd', level: 'AT_LIMIT', metered: false })]
+    expect(metersNeedingAttention(list).map(x => x.key)).toEqual(['b', 'a'])
+  })
+  it('only warns when something is near a limit', () => {
+    expect(usageBanner([m({})])).toBeNull()
+    expect(usageBanner([m({ level: 'CLOSE_TO_LIMIT', used: 185, percent: 92 })])).toContain('close to')
+    expect(usageBanner([m({ level: 'AT_LIMIT', used: 200, percent: 100 })])).toContain('reached')
+  })
+})

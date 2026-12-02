@@ -49,6 +49,7 @@ public class DeskController {
     private final DeskCatalogueService catalogueService;
     private final DeskAttachmentService attachmentService;
     private final DeskKbService kbService;
+    private final za.co.handyflow.platform.usage.DeskUsageFacade usage;
 
     // ── Summary ───────────────────────────────────────────────────────────────
 
@@ -58,6 +59,15 @@ public class DeskController {
     public ResponseEntity<ApiResponse<DeskSummaryResponse>> getSummary() {
         return ResponseEntity.ok(ApiResponse.success(
                 deskService.getSummary(TenantContext.getTenantIdAsObject())));
+    }
+
+    // ── Plan and usage ────────────────────────────────────────────────────────
+
+    @GetMapping("/usage")
+    @PreAuthorize("hasAuthority('DESK_MANAGE')")
+    @Operation(summary = "What this company has used against its Desk tier (agents, tickets, storage, articles), and which tier features it has")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.usage.DeskUsageFacade.Snapshot>> usage() {
+        return ResponseEntity.ok(ApiResponse.success(usage.snapshot(TenantContext.getTenantIdAsObject())));
     }
 
     // ── Teams and confidential tickets ────────────────────────────────────────
@@ -140,6 +150,7 @@ public class DeskController {
     @Operation(summary = "Create a support ticket")
     public ResponseEntity<ApiResponse<TicketResponse>> createTicket(
             @Valid @RequestBody CreateTicketRequest req) {
+        usage.requireTicketCapacity(TenantContext.getTenantIdAsObject());
         return ResponseEntity.status(201).body(ApiResponse.success("Ticket created",
                 deskService.createTicket(TenantContext.getTenantIdAsObject(),
                         TenantContext.getCurrentUserId(), req)));
@@ -349,6 +360,7 @@ public class DeskController {
     @Operation(summary = "Raise a request from a catalogue item on someone's behalf")
     public ResponseEntity<ApiResponse<TicketResponse>> requestFromCatalogue(
             @PathVariable UUID id, @Valid @RequestBody CatalogueRequestBody req) {
+        usage.requireTicketCapacity(TenantContext.getTenantIdAsObject());
         return ResponseEntity.status(201).body(ApiResponse.success("Request raised",
                 catalogueService.requestAsStaff(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(), id, req)));
     }
@@ -397,6 +409,7 @@ public class DeskController {
             @PathVariable UUID id,
             @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
             @RequestParam(defaultValue = "false") boolean shared) {
+        usage.requireStorageCapacity(TenantContext.getTenantIdAsObject(), file.getSize());
         return ResponseEntity.status(201).body(ApiResponse.success("File attached",
                 attachmentService.uploadAsStaff(TenantContext.getTenantIdAsObject(), id, file,
                         deskService.currentUserName(TenantContext.getCurrentUserId()), shared)));

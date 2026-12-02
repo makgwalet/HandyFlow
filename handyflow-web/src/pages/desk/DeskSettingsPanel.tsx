@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Copy } from 'lucide-react'
 import { apiClient } from '../../api/client'
+import { DeskUsagePanel } from './DeskUsagePanel'
 import { LEVELS, PRIORITIES, PROFILE_LABELS, TYPE_LABELS, DAY_CODES, DAY_LABELS, levelLabel, portalSubmitUrl, toggleDay, validateCalendar, validateRules, validateTicketSettings, exampleTicketNumber, REOPEN_SLA_LABELS, CLOCK_LABELS, TARGET_LABELS, type MatrixCell, type BusinessCalendar, type EscalationRule } from './desk.logic'
 
 interface DeskSettings {
@@ -113,6 +114,8 @@ export function DeskSettingsPanel() {
     <div style={{ maxWidth: 760 }}>
       {msg && <div role="status" style={{ ...box, background: 'var(--hf-success-soft)', color: 'var(--hf-success-text-strong)', padding: '10px 16px' }}>{msg}</div>}
       {err && <div role="alert" style={{ ...box, background: 'var(--hf-danger-soft)', color: 'var(--hf-danger-text)', padding: '10px 16px' }}>{err}</div>}
+
+      <DeskUsagePanel />
 
       <div style={box}>
         <h3 style={h}>How your company runs Desk</h3>
