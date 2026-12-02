@@ -289,3 +289,12 @@ marketing:
   webhook:
     secret: ${MARKETING_WEBHOOK_SECRET:}
     mailgun-signing-key: ${MARKETING_MAILGUN_SIGNING_KEY:}
+
+# Malware scanning of uploaded documents. "none" scans nothing (files are recorded as SKIPPED). "clamav" sends each file to a ClamAV
+# daemon (clamd) over INSTREAM. Set documents.scan.required=true only once a scanner is running: an unreachable scanner then refuses uploads.
+documents:
+  scan:
+    provider: ${DOCUMENTS_SCAN_PROVIDER:none}
+    clamav:
+      host: ${CLAMAV_HOST:localhost}
+      port: ${CLAMAV_PORT:3310}

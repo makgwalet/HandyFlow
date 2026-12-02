@@ -288,3 +288,12 @@ Checked on 2 December 2026 against the Preferential Procurement Regulations, 201
 - **Fixed:** the R30 000 floor came from the 2017 Regulations; the 2022 Regulations have no lower limit. `systemFor` now returns 80/20 for any positive value up to R50 million. Under R30 000 the screen shows a note that many organs of state buy by quotation, instead of refusing to calculate.
 - **Still to know:** the 2022 Regulations score "specific goals" set in each tender document, not B-BBEE levels. The level tables are kept for documents that still use them; otherwise enter the document's own points. This rests on the Treasury texts as read; check the tender document, which always wins.
 - Not verified: no Maven run; the test file was updated but not run.
+
+---
+
+## Patch 0270 — a real virus scanner behind the existing hook
+
+- `ClamAvDocumentScanner` sends each file to a ClamAV daemon (clamd) with INSTREAM. Off by default: set `DOCUMENTS_SCAN_PROVIDER=clamav` (and `CLAMAV_HOST`, `CLAMAV_PORT`). With the default `none`, nothing changes and files are still recorded as SKIPPED.
+- An unreachable or confused scanner returns ERROR, never CLEAN. Turn on `documents.scan.required=true` only once clamd is running, because it then refuses uploads when the scanner cannot be reached.
+- Not decided here: where clamd runs (a container beside the platform is the usual choice) and the clamd 25 MB default stream limit against our 10 MB upload cap.
+- Not verified: no Maven run and no real clamd. `ClamAvDocumentScannerTest` uses a fake local socket; do one EICAR upload against a real daemon.
