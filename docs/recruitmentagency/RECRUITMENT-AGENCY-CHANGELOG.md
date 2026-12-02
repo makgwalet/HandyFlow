@@ -146,3 +146,21 @@ How the figures are worked out: interview, offer and placement counts come from 
 Not done: no placements tab of its own (placements are reached through each role); the activity log is added to, not edited; the recruiter on a client is typed in, not picked from users.
 
 Next free migration: V1067.
+
+## Phase 5b (2026-12-02) – candidate profile, migration V1067
+
+A recruiter no longer has to open the CV to know who someone is.
+
+| Area | Change |
+|---|---|
+| Candidate page | Click any candidate in the pool. At the top: contact links, where they live, years of experience, highest qualification, when they can start, expected salary per month, right to work in South Africa, willingness to relocate. Below: summary, skills, notes, CV, where they have been put forward, consent, and an activity timeline. |
+| CV | Opens on the same page when it is a PDF; Word files download. Opening is a deliberate click because every opening is written to the CV access trail. Upload and replace on the page. |
+| Completeness | A bar shows how complete the profile is and names what is missing. |
+| Warnings | Someone without the right to work here, or whose work permit has expired or expires within 90 days, gets a banner so it is settled before they are submitted. Information only: it does not stop saving or submitting. |
+| Pool | Cards show location, experience, notice period and expected salary. Search also covers job title and town. |
+| Not collected | ID number, date of birth, race, gender, marital status. They are not needed to match a candidate, and holding them without need goes against POPIA. Employers collect what they need themselves when they hire. |
+| Backend | `GET` and `PUT /candidates/{id}/profile`. Viewing needs the candidate-read permission (as the pool does); saving needs manage. An erased candidate cannot be edited. New columns on `reca_candidates`; `CandidateResponse` carries the new at-a-glance fields. |
+
+Not done: the candidate cannot yet edit these fields themselves in their portal; skills are still free text, so "Excel" and "MS Excel" are different skills; the profile does not yet show which roles would suit the person.
+
+Next free migration: V1068.

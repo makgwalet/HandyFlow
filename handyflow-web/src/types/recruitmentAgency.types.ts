@@ -47,8 +47,24 @@ export interface Candidate {
   cvFileName: string | null
   hasCv: boolean
   notes: string | null
-  status: "ACTIVE" | "PLACED" | "DO_NOT_CONTACT"
+  status: "ACTIVE" | "PLACED" | "DO_NOT_CONTACT" | "ERASED"
   createdAt: string
+  city: string | null
+  province: string | null
+  noticePeriod: NoticePeriod | null
+  expectedSalary: number | null
+  workAuthorisation: WorkAuthorisation | null
+  yearsExperience: number | null
+  highestQualification: string | null
+}
+
+export type NoticePeriod = "IMMEDIATE" | "ONE_WEEK" | "TWO_WEEKS" | "ONE_MONTH" | "TWO_MONTHS" | "THREE_MONTHS_PLUS"
+export const NOTICE_LABEL: Record<NoticePeriod, string> = {
+  IMMEDIATE: "Available now", ONE_WEEK: "1 week", TWO_WEEKS: "2 weeks", ONE_MONTH: "1 month", TWO_MONTHS: "2 months", THREE_MONTHS_PLUS: "3 months or more",
+}
+export type WorkAuthorisation = "SA_CITIZEN" | "PERMANENT_RESIDENT" | "WORK_PERMIT" | "NEEDS_PERMIT"
+export const WORK_AUTH_LABEL: Record<WorkAuthorisation, string> = {
+  SA_CITIZEN: "South African citizen", PERMANENT_RESIDENT: "Permanent resident", WORK_PERMIT: "Work permit", NEEDS_PERMIT: "Needs a work permit",
 }
 
 export interface Placement {
@@ -327,4 +343,20 @@ export interface ClientProfileData {
   contacts: ClientContact[]
   scorecard: ClientScorecard
   recentActivity: ClientInteraction[]
+}
+
+// ── Candidate profile ────────────────────────────────────────────────────────
+
+export interface CandidateProfileData {
+  candidate: Candidate
+  summary: string | null
+  linkedinUrl: string | null
+  willingToRelocate: boolean
+  workPermitExpiresOn: string | null
+  completeness: { pct: number; missing: string[] }
+  warnings: string[]
+  applications: { id: string; requisitionId: string; roleTitle: string; clientName: string; stage: string; appliedAt: string; rejectionReason: string | null }[]
+  placements: { id: string; requisitionId: string; roleTitle: string; clientName: string; stage: string; submittedAt: string | null; placedAt: string | null }[]
+  consents: { purpose: string; grantedOn: string; expiresOn: string; status: "ACTIVE" | "EXPIRED" | "WITHDRAWN" }[]
+  activity: { at: string; text: string }[]
 }

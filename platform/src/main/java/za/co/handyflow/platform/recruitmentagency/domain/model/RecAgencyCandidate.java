@@ -77,6 +77,39 @@ public class RecAgencyCandidate {
     @Column(name = "notes", columnDefinition = "TEXT")
     private String notes;
 
+    @Column(name = "summary", columnDefinition = "TEXT")
+    private String summary;
+
+    @Column(name = "city")
+    private String city;
+
+    @Column(name = "province")
+    private String province;
+
+    @Column(name = "willing_to_relocate", nullable = false)
+    private boolean willingToRelocate;
+
+    @Column(name = "notice_period")
+    private String noticePeriod; // IMMEDIATE | ONE_WEEK | TWO_WEEKS | ONE_MONTH | TWO_MONTHS | THREE_MONTHS_PLUS
+
+    @Column(name = "expected_salary", precision = 15, scale = 2)
+    private java.math.BigDecimal expectedSalary; // per month, rand
+
+    @Column(name = "work_authorisation")
+    private String workAuthorisation; // SA_CITIZEN | PERMANENT_RESIDENT | WORK_PERMIT | NEEDS_PERMIT
+
+    @Column(name = "work_permit_expires_on")
+    private java.time.LocalDate workPermitExpiresOn;
+
+    @Column(name = "highest_qualification")
+    private String highestQualification;
+
+    @Column(name = "years_experience")
+    private Integer yearsExperience;
+
+    @Column(name = "linkedin_url")
+    private String linkedinUrl;
+
     @Column(name = "status", nullable = false)
     private String status = "ACTIVE"; // ACTIVE | PLACED | DO_NOT_CONTACT
 
@@ -133,6 +166,37 @@ public class RecAgencyCandidate {
         this.updatedAt = Instant.now();
     }
 
+    /** The whole profile in one go: the form on the candidate page saves everything it shows. Blank text is stored as nothing. */
+    public void updateProfile(String fullName, String email, String phone, String currentTitle, String currentEmployer,
+                              String skills, String notes, String summary, String city, String province,
+                              boolean willingToRelocate, String noticePeriod, java.math.BigDecimal expectedSalary,
+                              String workAuthorisation, java.time.LocalDate workPermitExpiresOn,
+                              String highestQualification, Integer yearsExperience, String linkedinUrl) {
+        this.fullName = fullName.trim();
+        this.email = blank(email);
+        this.phone = blank(phone);
+        this.currentTitle = blank(currentTitle);
+        this.currentEmployer = blank(currentEmployer);
+        this.skills = blank(skills);
+        this.notes = blank(notes);
+        this.summary = blank(summary);
+        this.city = blank(city);
+        this.province = blank(province);
+        this.willingToRelocate = willingToRelocate;
+        this.noticePeriod = blank(noticePeriod);
+        this.expectedSalary = expectedSalary;
+        this.workAuthorisation = blank(workAuthorisation);
+        this.workPermitExpiresOn = "WORK_PERMIT".equals(this.workAuthorisation) ? workPermitExpiresOn : null;
+        this.highestQualification = blank(highestQualification);
+        this.yearsExperience = yearsExperience;
+        this.linkedinUrl = blank(linkedinUrl);
+        this.updatedAt = Instant.now();
+    }
+
+    private static String blank(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
+    }
+
     /**
      * Removes everything that identifies the person, keeping the record itself so placements and invoices that refer to it stay whole.
      * The name becomes "Erased candidate"; contact details, skills, notes and the CV link are cleared.
@@ -145,6 +209,13 @@ public class RecAgencyCandidate {
         this.currentEmployer = null;
         this.skills = null;
         this.notes = null;
+        this.summary = null;
+        this.city = null;
+        this.province = null;
+        this.expectedSalary = null;
+        this.workPermitExpiresOn = null;
+        this.highestQualification = null;
+        this.linkedinUrl = null;
         this.cvFileName = null;
         this.cvStorageKey = null;
         this.cvEvidenceId = null;

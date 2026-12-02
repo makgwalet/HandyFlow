@@ -12,6 +12,7 @@ import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
 import type { Requisition } from "../../types/recruitmentAgency.types"
 import { ClientActivityTab, ClientContactsTab, ClientDetailsModal, ClientOverviewTab, ClientSummary } from "./ClientProfile"
 import type { ClientProfileUi } from "./RecruitmentAgencyPage"
+import { CandidateProfilePage } from "./CandidateProfile"
 import { AgencyProfileModal, CandidatePoolSection, ClientsSection, Empty, ErrorBox, PlacementsView } from "./RecruitmentAgencyPage"
 import { AgencyBillingView, AgencyDashboardView, AgencyPipelineView, AgencyReportsView, AgencyRolesView, ErasureRequestsPanel } from "./AgencyViews"
 
@@ -25,12 +26,16 @@ function OpenRole({ id, onBack }: { id: string; onBack: () => void }) {
 }
 
 function CandidatesSection() {
-  // Erasing a candidate changes the pool, so the pool is reloaded after a decision.
+  // Erasing a candidate changes the pool, so the pool is reloaded after a decision. Opening a candidate is
+  // /recruitment-agency/candidates?candidate=<id>, so it can be bookmarked and survives a refresh.
   const [version, setVersion] = useState(0)
+  const [params, setParams] = useSearchParams()
+  const open = params.get("candidate")
+  if (open) return <CandidateProfilePage candidateId={open} onBack={() => { setParams({}); setVersion(v => v + 1) }} />
   return (
     <>
       <ErasureRequestsPanel onChanged={() => setVersion(v => v + 1)} />
-      <CandidatePoolSection key={version} />
+      <CandidatePoolSection key={version} onOpen={id => setParams({ candidate: id })} />
     </>
   )
 }

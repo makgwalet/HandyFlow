@@ -3,7 +3,7 @@ import { apiClient } from "./client"
 import type {
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
-  ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow,
+  CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow,
 } from "../types/recruitmentAgency.types"
 
 interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
@@ -38,6 +38,12 @@ export const recruitmentAgencyApi = {
     apiClient.get(`/api/v1/recruitment-agency/clients/${id}/interactions`).then(r => r.data as ClientInteraction[]),
   logClientInteraction: (id: string, body: { contactId?: string; kind: string; summary: string; occurredAt?: string; followUpOn?: string }) =>
     apiClient.post(`/api/v1/recruitment-agency/clients/${id}/interactions`, body).then(r => r.data as ClientInteraction),
+
+  // Candidate profile
+  getCandidateProfile: (id: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/candidates/${id}/profile`).then(r => r.data as CandidateProfileData),
+  updateCandidateProfile: (id: string, body: Record<string, unknown>) =>
+    apiClient.put(`/api/v1/recruitment-agency/candidates/${id}/profile`, body).then(r => r.data as CandidateProfileData),
 
   // Requisitions
   getRequisitionsForClient: (clientId: string) =>

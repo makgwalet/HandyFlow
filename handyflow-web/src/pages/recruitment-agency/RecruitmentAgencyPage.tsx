@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
 import type { AgencyClient, ClientProfileData, Requisition, Candidate, Placement, AgencyInvoice, CreditNote, PortalAccessGrant } from "../../types/recruitmentAgency.types"
-import { ADVANCE_STAGE_CHOICES, TERMINAL_STAGES } from "../../types/recruitmentAgency.types"
+import { ADVANCE_STAGE_CHOICES, NOTICE_LABEL, TERMINAL_STAGES } from "../../types/recruitmentAgency.types"
 import { AgreementsTab, CandidatePortalAccessModal, ConsentModal, RoleVisibilityModal, SubmissionSettings } from "./AgencyCompliance"
 import { ApplicationsPanel } from "./ApplicationsPanel"
 import { useReceivingAccounts } from "../invoicing/dialogs"
@@ -1033,7 +1033,7 @@ function NewClientModal({ onClose, onCreated }: { onClose: () => void; onCreated
 
 // ── Candidate Pool section (agency-wide, not client-scoped) ──────────────────
 
-export function CandidatePoolSection() {
+export function CandidatePoolSection({ onOpen }: { onOpen?: (id: string) => void }) {
   const [search, setSearch] = useState("")
   const [candidates, setCandidates] = useState<Candidate[]>([])
   const [loading, setLoading] = useState(true)
@@ -1073,35 +1073,38 @@ export function CandidatePoolSection() {
   return (
     <div style={{ padding: "4px 0", background: "var(--hf-surface)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <input placeholder="Search candidates by name or skills…" value={search} onChange={e => setSearch(e.target.value)} style={{ ...inputStyle, width: 320 }} />
+        <input placeholder="Search by name, skills, job title or town…" value={search} onChange={e => setSearch(e.target.value)} style={{ ...inputStyle, width: 320 }} />
         <button onClick={() => setShowNew(true)} style={btnPrimary}>+ Add Candidate</button>
       </div>
       {loading ? <Empty text="Loading…" /> : candidates.length === 0 ? <Empty text="No candidates in the pool yet." /> : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 12 }}>
           {candidates.map(c => (
-            <div key={c.id} style={{ padding: 14, background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8 }}>
+            <div key={c.id} onClick={() => onOpen?.(c.id)} style={{ padding: 14, background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, cursor: onOpen ? "pointer" : "default" }}>
               <div style={{ fontWeight: 700, fontSize: 13.5, color: INK }}>{c.fullName}</div>
               <div style={{ fontSize: 12, color: MUTED, marginTop: 2 }}>{c.currentTitle ?? "No title"} {c.currentEmployer && `at ${c.currentEmployer}`}</div>
+              <div style={{ fontSize: 11.5, color: MUTED, marginTop: 4 }}>
+                {[c.city, c.yearsExperience != null && `${c.yearsExperience} yrs`, c.noticePeriod && NOTICE_LABEL[c.noticePeriod], c.expectedSalary != null && `${fmtR(c.expectedSalary)}/m`].filter(Boolean).join(" · ") || "Open to see their details"}
+              </div>
               {c.skills && <div style={{ fontSize: 11.5, color: FAINT, marginTop: 6 }}>{c.skills}</div>}
               <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8 }}>
                 <StatusBadge status={c.status} />
                 {c.hasCv ? (
-                  <button onClick={() => handleDownloadCv(c.id, c.fullName)} disabled={downloadingId === c.id}
+                  <button onClick={e => { e.stopPropagation(); handleDownloadCv(c.id, c.fullName) }} disabled={downloadingId === c.id}
                     style={{ fontSize: 11, color: "var(--hf-success-text-strong)", background: "none", border: "none", cursor: "pointer", fontWeight: 600, padding: 0 }}>
                     {downloadingId === c.id ? "Downloading…" : "✓ View CV"}
                   </button>
                 ) : (
-                  <label style={{ fontSize: 11, color: NAVY_TEXT, cursor: "pointer", fontWeight: 600 }}>
+                  <label onClick={e => e.stopPropagation()} style={{ fontSize: 11, color: NAVY_TEXT, cursor: "pointer", fontWeight: 600 }}>
                     Upload CV
                     <input type="file" style={{ display: "none" }} accept=".pdf,.doc,.docx"
                       onChange={e => { const f = e.target.files?.[0]; if (f) handleUploadCv(c.id, f) }} />
                   </label>
                 )}
-                <button onClick={() => setConsentFor(c)}
+                <button onClick={e => { e.stopPropagation(); setConsentFor(c) }}
                   style={{ fontSize: 11, color: NAVY_TEXT, background: "none", border: "none", cursor: "pointer", fontWeight: 600, padding: 0, marginLeft: "auto" }}>
                   Consent
                 </button>
-                <button onClick={() => setPortalFor(c)}
+                <button onClick={e => { e.stopPropagation(); setPortalFor(c) }}
                   style={{ fontSize: 11, color: NAVY_TEXT, background: "none", border: "none", cursor: "pointer", fontWeight: 600, padding: 0, marginLeft: 8 }}>
                   Portal
                 </button>

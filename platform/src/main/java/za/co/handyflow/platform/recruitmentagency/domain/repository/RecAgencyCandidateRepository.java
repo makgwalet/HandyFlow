@@ -18,7 +18,9 @@ public interface RecAgencyCandidateRepository extends JpaRepository<RecAgencyCan
     @Query("""
         SELECT c FROM RecAgencyCandidate c WHERE c.tenantId = :tenantId
         AND (:search IS NULL OR LOWER(c.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
-             OR LOWER(c.skills) LIKE LOWER(CONCAT('%', :search, '%')))
+             OR LOWER(c.skills) LIKE LOWER(CONCAT('%', :search, '%'))
+             OR LOWER(c.currentTitle) LIKE LOWER(CONCAT('%', :search, '%'))
+             OR LOWER(c.city) LIKE LOWER(CONCAT('%', :search, '%')))
         ORDER BY c.updatedAt DESC
     """)
     Page<RecAgencyCandidate> search(@Param("tenantId") UUID tenantId, @Param("search") String search, Pageable pageable);

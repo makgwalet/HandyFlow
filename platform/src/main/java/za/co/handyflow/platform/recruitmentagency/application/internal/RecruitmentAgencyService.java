@@ -721,7 +721,9 @@ public class RecruitmentAgencyService {
         return new CandidateResponse(c.getId(), c.getFullName(), c.getEmail(), c.getPhone(),
                 c.getCurrentTitle(), c.getCurrentEmployer(), c.getSkills(), c.getSource(),
                 c.getCvFileName(), c.getCvStorageKey() != null || c.getCvEvidenceId() != null,
-                c.getNotes(), c.getStatus(), c.getCreatedAt());
+                c.getNotes(), c.getStatus(), c.getCreatedAt(),
+                c.getCity(), c.getProvince(), c.getNoticePeriod(), c.getExpectedSalary(),
+                c.getWorkAuthorisation(), c.getYearsExperience(), c.getHighestQualification());
     }
 
     private PlacementResponse toPlacementResponse(RecAgencyPlacement p, String requisitionTitle, String candidateName) {
