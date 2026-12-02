@@ -19,6 +19,7 @@ import { UserPicker } from './UserPicker'
 import { DeskCategoriesPanel } from './DeskCategoriesPanel'
 import { DeskRecordsPanel, TicketRecords } from './DeskRecordsPanel'
 import { DeskReportsPanel } from './DeskReportsPanel'
+import { DeskAutomationPanel } from './DeskAutomationPanel'
 import { KnowledgeBasePanel } from './KnowledgeBasePanel'
 import { KbSuggestions } from './KbSuggestions'
 import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, csatLabel, eventLabel, approvalLabel, reopenedLabel, restrictionLabel, ticketIdFromParam, validateRestriction, RESTRICTION_LABELS, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
@@ -884,6 +885,7 @@ export function DeskPage() {
           case 'teams': return <DeskTeamsPanel />
           case 'records': return <DeskRecordsPanel />
           case 'reports': return <DeskReportsPanel />
+          case 'automation': return <DeskAutomationPanel />
           case 'categories': return <DeskCategoriesPanel />
           case 'settings': return <DeskSettingsPanel />
           default: return null

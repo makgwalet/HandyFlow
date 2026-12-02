@@ -57,6 +57,7 @@ class DeskUsageService implements DeskUsageFacade {
                 WHERE u.tenant_id = ? AND u.status = 'ACTIVE'
                 """, tenantId.getValue());
         long storageMb = DeskUsageRules.megabytesUp(storageBytes(tenantId));
+        long runs = count("SELECT count(*) FROM desk_automation_runs WHERE tenant_id = ? AND to_char(created_at, 'YYYY-MM') = ?", tenantId.getValue(), period);
         long articles = count("SELECT count(*) FROM desk_kb_articles WHERE tenant_id = ? AND status <> 'ARCHIVED'", tenantId.getValue());
 
         List<Meter> meters = new ArrayList<>();
@@ -64,7 +65,7 @@ class DeskUsageService implements DeskUsageFacade {
         meters.add(meter(tier, DeskUsageRules.TICKETS, "Tickets this month", "tickets", tickets, true));
         meters.add(meter(tier, DeskUsageRules.STORAGE_MB, "Ticket file storage", "MB", storageMb, true));
         meters.add(meter(tier, DeskUsageRules.KB_ARTICLES, "Knowledge articles", "articles", articles, true));
-        meters.add(meter(tier, DeskUsageRules.AUTOMATIONS, "Automation runs this month", "runs", 0, false));
+        meters.add(meter(tier, DeskUsageRules.AUTOMATIONS, "Automation runs this month", "runs", runs, true));
         meters.add(meter(tier, DeskUsageRules.API_CALLS, "API calls this month", "calls", 0, false));
 
         List<Feature> features = new ArrayList<>();

@@ -67,7 +67,7 @@ class DeskUsageServiceTest {
 
     @Test void unmeteredItemsAreListedButFlagged() {
         DeskUsageFacade.Snapshot s = service.snapshot(tenant);
-        assertThat(meter(s, DeskUsageRules.AUTOMATIONS).metered()).isFalse();
+        assertThat(meter(s, DeskUsageRules.AUTOMATIONS).metered()).isTrue();
         assertThat(meter(s, DeskUsageRules.API_CALLS).metered()).isFalse();
         assertThat(meter(s, DeskUsageRules.TICKETS).metered()).isTrue();
     }

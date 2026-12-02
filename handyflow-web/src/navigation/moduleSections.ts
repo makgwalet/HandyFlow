@@ -1201,6 +1201,7 @@ export const DESK_SECTIONS: ModuleSections = {
       sections: [
         { id: 'teams', label: 'Teams', icon: Users, permission: 'DESK_ADMIN' },
         { id: 'categories', label: 'Categories', icon: Tags, permission: 'DESK_ADMIN' },
+        { id: 'automation', label: 'Automation', icon: Repeat, permission: 'DESK_ADMIN' },
         { id: 'settings', label: 'Settings', icon: Settings, permission: 'DESK_ADMIN' },
       ],
     },

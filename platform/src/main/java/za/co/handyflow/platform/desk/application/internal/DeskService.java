@@ -35,6 +35,14 @@ public class DeskService {
     private final JdbcTemplate           jdbc;
     private final AuditTrailFacade       auditTrail;
 
+    /** Optional: hands ticket events to automation after they are committed. Not set in plain unit tests. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    private void fireAutomation(TenantId tenantId, UUID ticketId, String trigger, String status) {
+        if (events != null) events.publishEvent(new DeskAutomationEvent(tenantId, ticketId, trigger, status));
+    }
+
     /** Base address for links in emails. Uses the same setting as the rest of the platform (FRONTEND_URL). */
     @Value("${handyflow.desk.inbound-email.domain:}")
     private String inboundDomain = "";
@@ -246,6 +254,7 @@ public class DeskService {
             auditTrail.record(tenantId, "DESK_TICKET_CREATED", "DESK_TICKET", ticket.getId(), null,
                     Map.of("ticketNumber", ticketNumber, "priority", priorityIn, "channel", channelIn, "type", typeIn));
         }
+        if (!confidential) fireAutomation(tenantId, ticket.getId(), "TICKET_CREATED", null);
         log.info("Created ticket={} priority={} channel={}", ticketNumber, priorityIn, channelIn);
         return toTicketResponse(ticket, false);
     }
@@ -326,6 +335,7 @@ public class DeskService {
                 "Status changed to " + ticket.getStatus());
         auditTrail.record(tenantId, "DESK_TICKET_STATUS_CHANGED", "DESK_TICKET", ticket.getId(),
                 Map.of("status", fromStatus), Map.of("status", ticket.getStatus(), "action", act));
+        fireAutomation(tenantId, ticket.getId(), "STATUS_CHANGED", ticket.getStatus());
         return toTicketResponse(ticket, false);
     }
 
@@ -444,6 +454,7 @@ public class DeskService {
         // Tells the assigned agent, or the team when nobody is assigned, in one message (also when the reply reopened it).
         notifyOfCustomerReply(ticket, note == null ? body : note + "\n\n" + body, authorName);
 
+        fireAutomation(tenantId, ticket.getId(), "CUSTOMER_REPLIED", ticket.getStatus());
         log.info("Customer comment added to ticket={} reopened={}", ticket.getTicketNumber(), reopened);
         return new PortalReplyResult(reopened, false, null, null);
     }

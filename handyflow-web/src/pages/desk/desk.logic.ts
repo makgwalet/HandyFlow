@@ -497,3 +497,76 @@ export function barPercent(value: number, max: number): number {
   if (max <= 0 || value <= 0) return 0
   return Math.max(2, Math.round((value / max) * 100))
 }
+
+// ── Automation rules ─────────────────────────────────────────────────────────
+
+export const AUTOMATION_TRIGGERS: { value: string; label: string }[] = [
+  { value: 'TICKET_CREATED', label: 'A ticket is created' },
+  { value: 'CUSTOMER_REPLIED', label: 'A customer replies' },
+  { value: 'STATUS_CHANGED', label: 'A ticket changes status' },
+]
+
+export const AUTOMATION_ACTIONS: { value: string; label: string }[] = [
+  { value: 'ASSIGN_USER', label: 'Assign to a person' },
+  { value: 'ASSIGN_TEAM', label: 'Put in a team' },
+  { value: 'SET_CATEGORY', label: 'Set the category' },
+  { value: 'SET_PRIORITY', label: 'Set the priority' },
+  { value: 'ADD_NOTE', label: 'Add an internal note' },
+]
+
+export interface AutomationAction { type: string; userId?: string | null; teamId?: string | null; categoryId?: string | null; priority?: string | null; text?: string | null }
+export interface AutomationDraft {
+  name: string; trigger: string; channel: string; ticketType: string; priority: string; categoryId: string
+  textContains: string; newStatus: string; actions: AutomationAction[]
+}
+
+export function triggerLabel(trigger: string): string {
+  return AUTOMATION_TRIGGERS.find(t => t.value === trigger)?.label ?? trigger
+}
+
+/** The first problem with an action, or null. */
+export function automationActionProblem(a: AutomationAction): string | null {
+  switch (a.type) {
+    case 'ASSIGN_USER': return a.userId ? null : 'Choose who the ticket is assigned to.'
+    case 'ASSIGN_TEAM': return a.teamId ? null : 'Choose which team the ticket goes to.'
+    case 'SET_CATEGORY': return a.categoryId ? null : 'Choose the category.'
+    case 'SET_PRIORITY': return ['LOW', 'NORMAL', 'HIGH', 'URGENT'].includes(a.priority ?? '') ? null : 'Choose a priority.'
+    case 'ADD_NOTE': return (a.text ?? '').trim() ? ((a.text ?? '').trim().length > 2000 ? 'The note can be at most 2000 characters.' : null) : 'Write the note.'
+    default: return 'Choose what the rule should do.'
+  }
+}
+
+/** The first problem with a rule being saved, or null. Mirrors the server. */
+export function validateAutomation(d: AutomationDraft): string | null {
+  if (!d.name.trim()) return 'Give the rule a name.'
+  if (d.name.trim().length > 100) return 'The name can be at most 100 characters.'
+  if (!AUTOMATION_TRIGGERS.some(t => t.value === d.trigger)) return 'Choose when the rule runs.'
+  if (d.newStatus && d.trigger !== 'STATUS_CHANGED') return 'A status condition only applies when the trigger is a status change.'
+  if (d.textContains.trim().length > 100) return 'The text to look for can be at most 100 characters.'
+  if (d.actions.length === 0) return 'A rule needs at least one action.'
+  if (d.actions.length > 5) return 'A rule can have at most 5 actions.'
+  const seen = new Set<string>()
+  for (const a of d.actions) {
+    const p = automationActionProblem(a)
+    if (p) return p
+    if (a.type !== 'ADD_NOTE' && seen.has(a.type)) return 'Each kind of action can only be used once in a rule (except notes).'
+    seen.add(a.type)
+  }
+  return null
+}
+
+/** "when priority is HIGH and the text contains 'printer'" or "for every ticket". */
+export function conditionSummary(c: { channel?: string | null; ticketType?: string | null; priority?: string | null; textContains?: string | null; newStatus?: string | null; hasCategory?: boolean }): string {
+  const parts: string[] = []
+  if (c.channel) parts.push(`channel is ${c.channel.toLowerCase()}`)
+  if (c.ticketType) parts.push(`type is ${c.ticketType.toLowerCase()}`)
+  if (c.priority) parts.push(`priority is ${c.priority.toLowerCase()}`)
+  if (c.hasCategory) parts.push('it has a set category')
+  if (c.newStatus) parts.push(`the new status is ${c.newStatus.toLowerCase().replace(/_/g, ' ')}`)
+  if (c.textContains) parts.push(`the text contains "${c.textContains}"`)
+  return parts.length === 0 ? 'for every ticket' : `when ${parts.join(' and ')}`
+}
+
+export function outcomeLabel(outcome: string): string {
+  return outcome === 'OK' ? 'Done' : outcome === 'PARTIAL' ? 'Partly done' : 'Failed'
+}

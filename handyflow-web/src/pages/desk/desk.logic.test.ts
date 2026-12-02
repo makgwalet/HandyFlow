@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { matrixPriority, needsOverrideReason, validateClassification, portalSubmitUrl, typeLabel, levelLabel, ticketIdFromParam, validateCategory, categoryUsage, csatLabel, recordKindLabel, recordStatusLabel, validateRecordDraft, transitionNeeds, linkedTicketsLabel, conflictsLabel, toLocalInput, fromLocalInput, type RecordDraft, presetRange, reportPeriodProblem, hoursLabel, percentLabel, barPercent } from './desk.logic'
+import { matrixPriority, needsOverrideReason, validateClassification, portalSubmitUrl, typeLabel, levelLabel, ticketIdFromParam, validateCategory, categoryUsage, csatLabel, recordKindLabel, recordStatusLabel, validateRecordDraft, transitionNeeds, linkedTicketsLabel, conflictsLabel, toLocalInput, fromLocalInput, type RecordDraft, presetRange, reportPeriodProblem, hoursLabel, percentLabel, barPercent, triggerLabel, automationActionProblem, validateAutomation, conditionSummary, outcomeLabel, type AutomationDraft } from './desk.logic'
 
 const grid = [
   { impact: 'HIGH', urgency: 'HIGH', priority: 'URGENT' },
@@ -399,5 +399,43 @@ describe('desk reports', () => {
     expect(barPercent(10, 10)).toBe(100)
     expect(barPercent(1, 1000)).toBe(2)
     expect(barPercent(5, 0)).toBe(0)
+  })
+})
+
+describe('desk automation', () => {
+  const draft: AutomationDraft = { name: 'Route printers', trigger: 'TICKET_CREATED', channel: '', ticketType: '', priority: '', categoryId: '',
+    textContains: 'printer', newStatus: '', actions: [{ type: 'ASSIGN_USER', userId: 'u1' }] }
+
+  it('names triggers and outcomes', () => {
+    expect(triggerLabel('CUSTOMER_REPLIED')).toBe('A customer replies')
+    expect(outcomeLabel('PARTIAL')).toBe('Partly done')
+    expect(outcomeLabel('FAILED')).toBe('Failed')
+  })
+
+  it('checks each kind of action', () => {
+    expect(automationActionProblem({ type: 'ASSIGN_USER' })).not.toBeNull()
+    expect(automationActionProblem({ type: 'ASSIGN_USER', userId: 'u' })).toBeNull()
+    expect(automationActionProblem({ type: 'SET_PRIORITY', priority: 'HUGE' })).not.toBeNull()
+    expect(automationActionProblem({ type: 'SET_PRIORITY', priority: 'HIGH' })).toBeNull()
+    expect(automationActionProblem({ type: 'ADD_NOTE', text: ' ' })).not.toBeNull()
+    expect(automationActionProblem({ type: 'NOPE' })).not.toBeNull()
+  })
+
+  it('checks a whole rule', () => {
+    expect(validateAutomation(draft)).toBeNull()
+    expect(validateAutomation({ ...draft, name: ' ' })).toMatch(/name/)
+    expect(validateAutomation({ ...draft, actions: [] })).toMatch(/at least one/)
+    expect(validateAutomation({ ...draft, newStatus: 'RESOLVED' })).toMatch(/status change/)
+    expect(validateAutomation({ ...draft, trigger: 'STATUS_CHANGED', newStatus: 'RESOLVED' })).toBeNull()
+    expect(validateAutomation({ ...draft, actions: [{ type: 'ASSIGN_USER', userId: 'a' }, { type: 'ASSIGN_USER', userId: 'b' }] })).toMatch(/once/)
+    const note = { type: 'ADD_NOTE', text: 'x' }
+    expect(validateAutomation({ ...draft, actions: [note, note, note] })).toBeNull()
+    expect(validateAutomation({ ...draft, actions: [note, note, note, note, note, note] })).toMatch(/at most 5/)
+  })
+
+  it('describes conditions in words', () => {
+    expect(conditionSummary({})).toBe('for every ticket')
+    expect(conditionSummary({ priority: 'HIGH', textContains: 'printer' })).toBe('when priority is high and the text contains "printer"')
+    expect(conditionSummary({ newStatus: 'WAITING_ON_CUSTOMER' })).toBe('when the new status is waiting on customer')
   })
 })

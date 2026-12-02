@@ -548,3 +548,24 @@ A new **Reports** section in Desk (needs `DESK_MANAGE`). Pick a period (last 7, 
 - "Resolved within SLA" counts tickets resolved in the period whose SLA was not breached; a ticket that was reopened and resolved again counts at its latest resolution.
 - Agent workload groups by name, so two people with the same name would be merged.
 - No scheduled or emailed reports, no saved report views, and no breakdown by team or customer yet.
+
+## 31. Patch 0292 (what changed): workflow automation
+
+A new **Automation** section in Desk (Setup group, `DESK_ADMIN`). A rule says: *when* something happens to a ticket, *if* the conditions match, *do* these actions.
+
+- **When:** a ticket is created, a customer replies, or a ticket changes status.
+- **Conditions** (all that are set must match; blank means any): channel, priority, category, text in the subject or description, and (for status changes) the new status. A "type" condition exists in the API but has no field on the screen yet.
+- **Actions** (up to 5, run in order): assign to a person, put in a team, set the category, set the priority (this recalculates the SLA exactly like changing it by hand), add an internal note (shown as written by "Automation: <rule name>"). Each kind of action can appear once, except notes.
+- **Safety.** Rules run only after the ticket change has been saved, each in its own transaction, so a broken rule can never stop a ticket being created, replied to or changed, and never stops the other rules. Rules never touch **confidential** or **closed** tickets. What a rule does never starts another rule, so there can be no loops. At most 50 rules per company.
+- **Plan.** Creating a rule or switching one on needs advanced automation (Business and Enterprise). If a company later drops to a lower plan, its saved rules stop running (switching them off or deleting them is always allowed).
+- **Log.** "What ran recently" lists each run: Done, Partly done or Failed, with what went wrong. Managers can read it (`DESK_MANAGE`), limited to tickets they may see. The "Automation runs this month" meter on the plan page now counts these runs (previously "not counted yet"). The meter uses the calendar month in UTC, so runs in the first or last hours of a South African month can land in the neighbouring month.
+- **Tables (V1056):** `desk_automation_rules`, `desk_automation_runs`. API: `/api/v1/desk/automation/rules` (list, create, update, delete) and `/api/v1/desk/automation/runs`.
+
+**Checked here:** `DeskAutomationRules` compiled and run with `javac` (all checks passed, matching `DeskAutomationRulesTest`); `tsc` clean; vitest passes (68 Desk tests). **The Spring Java (service, listener, controller, the hooks added to `DeskService`, the usage-meter change) and the Mockito tests (`DeskAutomationServiceTest`; `DeskUsageServiceTest` was edited to expect the meter to be counted) were not compiled against Spring or run here, and the migration was not run.** In particular, please confirm on a real database that a rule fires after a ticket is created through the portal and through the staff screen.
+
+**Known limits**
+- Rules run in the same thread right after the commit, so a slow rule delays that request's response slightly; there is no queue or retry. A failed run is logged and not retried.
+- Rules act as the person whose request triggered them (their visibility applies), so an action can fail with "not found" if that person cannot see the ticket; the log shows it as Failed.
+- Customer-reply rules do not fire when a reply starts a linked follow-up ticket; the new follow-up fires "ticket created" instead.
+- A reply that reopens a ticket fires "customer replied" but not "status changed".
+- No scheduled or time-based rules (for example "no reply for 3 days"), no emails or notifications as actions, and no per-rule run limit.
