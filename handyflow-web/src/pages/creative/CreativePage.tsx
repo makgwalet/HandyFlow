@@ -11,6 +11,7 @@ import { CreativeEnquiriesPanel } from './CreativeEnquiriesPanel'
 import { CreativePlanPanel } from './CreativePlanPanel'
 import { CreativeCostingPanel } from './CreativeCostingPanel'
 import { CreativeScopePanel } from './CreativeScopePanel'
+import { CreativeAssetsPanel } from './CreativeAssetsPanel'
 import CustomerPicker from '../debtcollection/CustomerPicker'
 import type { Customer } from '../debtcollection/collections.logic'
 
@@ -1453,6 +1454,7 @@ export function CreativePage() {
           case 'enquiries': return (
             <CreativeEnquiriesPanel onJobCreated={() => { qc.invalidateQueries({ queryKey: ['creative-jobs'] }); qc.invalidateQueries({ queryKey: ['creative-summary'] }) }} />
           )
+          case 'assets': return <CreativeAssetsPanel />
           default: return null
         }
       }}>
