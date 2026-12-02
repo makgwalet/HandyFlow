@@ -25,6 +25,8 @@ public interface CreJobRepository extends JpaRepository<CreJob, UUID> {
 
     Optional<CreJob> findByIdAndTenantId(UUID id, TenantId tenantId);
 
+    List<CreJob> findByTenantIdAndRetainerIdAndDeletedAtIsNull(TenantId tenantId, UUID retainerId);
+
     /** Live jobs created in [from, to), cancelled ones left out, for profitability reports. */
     @Query("""
         SELECT j FROM CreJob j

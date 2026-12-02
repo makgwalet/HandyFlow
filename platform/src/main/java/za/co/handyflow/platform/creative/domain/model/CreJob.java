@@ -41,6 +41,9 @@ public class CreJob {
 
     private String notes;
 
+    /** The retainer this job's time counts against; null when it is not part of one. */
+    @Column(name = "retainer_id") private UUID retainerId;
+
     /** What an hour of the team's time costs on this job, used when a time entry names no rate. */
     @Column(name = "default_hourly_rate", precision = 10, scale = 2) private BigDecimal defaultHourlyRate;
 
@@ -120,6 +123,8 @@ public class CreJob {
         this.invoiceId = invoiceId;
         touch();
     }
+
+    public void setRetainerId(UUID retainerId) { this.retainerId = retainerId; touch(); }
 
     public void setDefaultHourlyRate(BigDecimal rate) { this.defaultHourlyRate = rate; touch(); }
 
