@@ -3,6 +3,8 @@ package za.co.handyflow.platform.creative.domain.model;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
@@ -27,7 +29,8 @@ public class CreFreelancer {
     private String skill;
     @Column(name = "rate_type", nullable = false) private String rateType;
     @Column(nullable = false, precision = 12, scale = 2) private BigDecimal rate;
-    @Column(nullable = false, length = 3) private String currency;
+    /** The column is CHAR(3) (migration V1041), so Hibernate's schema validation must be told it is a fixed-length character column, not VARCHAR. */
+    @JdbcTypeCode(SqlTypes.CHAR) @Column(nullable = false, length = 3) private String currency;
     @Column(name = "exchange_rate", precision = 14, scale = 6) private BigDecimal exchangeRate;
     private String notes;
     @Column(name = "created_by", updatable = false) private UUID createdBy;
