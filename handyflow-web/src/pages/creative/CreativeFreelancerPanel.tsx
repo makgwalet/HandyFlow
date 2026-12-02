@@ -48,8 +48,8 @@ export function CreativeFreelancerPanel({ jobId, onChanged }: { jobId: string; o
   const base = `/api/v1/creative/jobs/${jobId}/freelancers`
   const key = ['creative-freelancers', jobId]
 
-  const { data } = useQuery<Freelancers>({ queryKey: key, queryFn: async () => (await apiClient.get(base)).data?.data })
-  const done = (res: { data?: { data?: Freelancers } }) => { setError(''); qc.setQueryData(key, res.data?.data); onChanged() }
+  const { data } = useQuery<Freelancers>({ queryKey: key, queryFn: async () => (await apiClient.get(base)).data })
+  const done = (res: { data?: Freelancers }) => { setError(''); qc.setQueryData(key, res.data); onChanged() }
   const fail = (e: ApiError) => setError(e.response?.data?.message || 'That did not work')
 
   const body = () => ({

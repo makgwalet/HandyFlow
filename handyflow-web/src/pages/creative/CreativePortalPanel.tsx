@@ -22,10 +22,10 @@ export function CreativePortalPanel({ jobId }: { jobId: string }) {
 
   const { data: portal, isLoading } = useQuery<Portal | null>({
     queryKey: ['creative-portal', jobId],
-    queryFn: async () => (await apiClient.get(base)).data?.data ?? null,
+    queryFn: async () => (await apiClient.get(base)).data ?? null,
     retry: false,
   })
-  const done = (r: { data?: { data?: Portal } }) => { setError(''); qc.setQueryData(['creative-portal', jobId], r.data?.data ?? null) }
+  const done = (r: { data?: Portal }) => { setError(''); qc.setQueryData(['creative-portal', jobId], r.data ?? null) }
   const fail = (e: unknown) => setError((e as ApiError).response?.data?.message || 'That did not work. Try again.')
   const d = Number(days)
   const daysOk = Number.isInteger(d) && d >= 1 && d <= 365

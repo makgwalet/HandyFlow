@@ -27,7 +27,7 @@ export function CreativeBriefForm({ jobId, readOnly }: { jobId: string; readOnly
 
   const { data: brief } = useQuery<Brief>({
     queryKey: ['creative-brief', jobId],
-    queryFn: async () => (await apiClient.get(`/api/v1/creative/jobs/${jobId}/brief`)).data?.data,
+    queryFn: async () => (await apiClient.get(`/api/v1/creative/jobs/${jobId}/brief`)).data,
   })
   useEffect(() => {
     if (!brief) return

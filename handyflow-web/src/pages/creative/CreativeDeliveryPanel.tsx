@@ -29,9 +29,9 @@ export function CreativeDeliveryPanel({ jobId }: { jobId: string }) {
   const base = `/api/v1/creative/jobs/${jobId}/delivery-packages`
   const key = ['creative-delivery', jobId]
 
-  const { data: packages = [] } = useQuery<Pkg[]>({ queryKey: key, queryFn: async () => (await apiClient.get(base)).data?.data ?? [] })
-  const { data: deliverables = [] } = useQuery<Deliverable[]>({ queryKey: ['creative-deliverables', jobId], queryFn: async () => (await apiClient.get(`/api/v1/creative/jobs/${jobId}/deliverables`)).data?.data ?? [] })
-  const { data: assets = [] } = useQuery<AssetLite[]>({ queryKey: ['creative-assets', '', '', ''], queryFn: async () => (await apiClient.get('/api/v1/creative/assets')).data?.data ?? [] })
+  const { data: packages = [] } = useQuery<Pkg[]>({ queryKey: key, queryFn: async () => (await apiClient.get(base)).data ?? [] })
+  const { data: deliverables = [] } = useQuery<Deliverable[]>({ queryKey: ['creative-deliverables', jobId], queryFn: async () => (await apiClient.get(`/api/v1/creative/jobs/${jobId}/deliverables`)).data ?? [] })
+  const { data: assets = [] } = useQuery<AssetLite[]>({ queryKey: ['creative-assets', '', '', ''], queryFn: async () => (await apiClient.get('/api/v1/creative/assets')).data ?? [] })
 
   const fail = (e: ApiError) => setError(e.response?.data?.message || 'That did not work')
   const refresh = () => { setError(''); qc.invalidateQueries({ queryKey: key }) }

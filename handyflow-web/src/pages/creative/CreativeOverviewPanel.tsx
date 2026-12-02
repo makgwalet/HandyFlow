@@ -27,7 +27,7 @@ function Tile({ label, value, note, alert }: { label: string; value: string | nu
 export function CreativeOverviewPanel() {
   const { data: o, error, isLoading } = useQuery<Overview>({
     queryKey: ['creative-overview'],
-    queryFn: async () => (await apiClient.get('/api/v1/creative/reports/overview')).data?.data,
+    queryFn: async () => (await apiClient.get('/api/v1/creative/reports/overview')).data,
     retry: false,
   })
   const message = (error as ApiError | null)?.response?.data?.message
@@ -62,8 +62,8 @@ export function CreativeOverviewPanel() {
       <div>
         <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Last 90 days (jobs created)</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
-          <Tile label="Revenue" value={money(l.revenue)} note={l.jobsWithoutRevenue > 0 ? `${l.jobsWithoutRevenue} jobs have no quote` : undefined} />
-          <Tile label="Cost" value={money(l.cost)} note={l.unratedHours > 0 ? `${l.unratedHours} hours have no rate` : undefined} />
+          <Tile label="Revenue" value={money(l.revenue)} note={l.jobsWithoutRevenue > 0 ? `${l.jobsWithoutRevenue} ${l.jobsWithoutRevenue === 1 ? 'job has' : 'jobs have'} no quote` : undefined} />
+          <Tile label="Cost" value={money(l.cost)} note={l.unratedHours > 0 ? `${l.unratedHours} ${l.unratedHours === 1 ? 'hour has' : 'hours have'} no rate` : undefined} />
           <Tile label="Margin" value={money(l.margin)} note={l.marginPercent != null ? `${l.marginPercent}% of revenue` : undefined} alert={l.margin < 0} />
         </div>
         {l.truncated && <div style={{ fontSize: 12, color: 'var(--hf-text-muted)', marginTop: 6 }}>Only the first 2,000 jobs were read.</div>}

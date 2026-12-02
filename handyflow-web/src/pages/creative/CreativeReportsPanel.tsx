@@ -22,7 +22,7 @@ export function CreativeReportsPanel() {
 
   const { data, error, isLoading } = useQuery<Report>({
     queryKey: ['creative-report-profit', from, to, groupBy],
-    queryFn: async () => (await apiClient.get('/api/v1/creative/reports/profitability', { params: { from, to, groupBy } })).data?.data,
+    queryFn: async () => (await apiClient.get('/api/v1/creative/reports/profitability', { params: { from, to, groupBy } })).data,
     enabled: !!from && !!to,
     retry: false,
   })
@@ -77,7 +77,7 @@ export function CreativeReportsPanel() {
           {data.total.unratedHours > 0 && <div style={{ fontSize: 12, color: danger }}>Hours without an hourly rate add no cost, so margins here may look better than they are. Set a default rate on those jobs.</div>}
 
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, whiteSpace: 'nowrap' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--hf-text-muted)', fontSize: 11 }}>
                   <th style={{ padding: '6px 8px' }}>{groupBy === 'CLIENT' ? 'Client' : groupBy === 'TYPE' ? 'Job type' : 'Job'}</th>

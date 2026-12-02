@@ -26,10 +26,10 @@ export function CreativePlanPanel({ jobId }: { jobId: string }) {
 
   const { data: plan } = useQuery<Plan>({
     queryKey: ['creative-plan', jobId],
-    queryFn: async () => (await apiClient.get(`/api/v1/creative/jobs/${jobId}/plan`)).data?.data,
+    queryFn: async () => (await apiClient.get(`/api/v1/creative/jobs/${jobId}/plan`)).data,
   })
   const base = `/api/v1/creative/jobs/${jobId}`
-  const done = (res: { data?: { data?: Plan } }) => { setError(''); qc.setQueryData(['creative-plan', jobId], res.data?.data) }
+  const done = (res: { data?: Plan }) => { setError(''); qc.setQueryData(['creative-plan', jobId], res.data) }
   const fail = (e: ApiError) => setError(e.response?.data?.message || 'That did not work')
 
   const addMilestone = useMutation({ mutationFn: () => apiClient.post(`${base}/milestones`, { title: msTitle, dueDate: null }), onSuccess: r => { done(r); setMsTitle('') }, onError: fail })

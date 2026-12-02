@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
+import { FolderOpen } from 'lucide-react'
+import Chip from '../../components/ui/Chip'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { useUsers } from '../contracting/useContractUsers'
 
 interface Version { versionNumber: number; fileName: string; contentType: string; fileSize: number; checksum: string; note: string | null; uploadedBy: string | null; createdAt: string }
@@ -41,11 +44,11 @@ export function CreativeAssetsPanel() {
 
   const { data: assets = [] } = useQuery<Asset[]>({
     queryKey: ['creative-assets', q, tag, kind],
-    queryFn: async () => (await apiClient.get('/api/v1/creative/assets', { params: { q: q || undefined, tag: tag || undefined, kind: kind || undefined } })).data?.data ?? [],
+    queryFn: async () => (await apiClient.get('/api/v1/creative/assets', { params: { q: q || undefined, tag: tag || undefined, kind: kind || undefined } })).data ?? [],
   })
   const { data: open } = useQuery<Asset>({
     queryKey: ['creative-asset', openId], enabled: !!openId,
-    queryFn: async () => (await apiClient.get(`/api/v1/creative/assets/${openId}`)).data?.data,
+    queryFn: async () => (await apiClient.get(`/api/v1/creative/assets/${openId}`)).data,
   })
   const fail = (e: ApiError) => setError(e.response?.data?.message || 'That did not work')
   const refresh = () => { setError(''); qc.invalidateQueries({ queryKey: ['creative-assets'] }); qc.invalidateQueries({ queryKey: ['creative-asset'] }) }
@@ -94,13 +97,13 @@ export function CreativeAssetsPanel() {
         </select>
       </div>
 
-      {assets.length === 0 ? <div style={{ fontSize: 13, color: 'var(--hf-text-muted)' }}>No assets found.</div> : assets.map(a => (
+      {assets.length === 0 ? <EmptyState icon={<FolderOpen size={20} />} title="No assets found" text={q || tag || kind ? 'Nothing matches that search. Clear it to see the whole library.' : 'Add final artwork, logos and brand files here so the whole studio can find them.'} /> : assets.map(a => (
         <div key={a.id} style={card}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>{a.name}</div>
+              <div style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{a.name}<Chip tone={a.kind === 'IMAGE' ? 'info' : a.kind === 'VIDEO' ? 'accent' : 'neutral'}>{a.kind.charAt(0) + a.kind.slice(1).toLowerCase()}</Chip></div>
               <div style={{ fontSize: 11, color: 'var(--hf-text-muted)' }}>
-                {a.kind.toLowerCase()} · version {a.currentVersion}{a.fileName ? ` · ${a.fileName} (${fmtSize(a.fileSize)})` : ''} · updated {fmtDate(a.updatedAt)}{a.tags.length ? ` · ${a.tags.join(', ')}` : ''}
+                version {a.currentVersion}{a.fileName ? ` · ${a.fileName} (${fmtSize(a.fileSize)})` : ''} · updated {fmtDate(a.updatedAt)}{a.tags.length ? ` · ${a.tags.join(', ')}` : ''}
               </div>
             </div>
             <button onClick={() => setOpenId(openId === a.id ? null : a.id)} style={btn2}>{openId === a.id ? 'Close' : 'Versions'}</button>

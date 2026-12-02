@@ -1,5 +1,6 @@
 // src/pages/creative/CreativePage.tsx
 import { useState, useEffect, useRef } from 'react'
+import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import { Plus, Palette, X, CheckCircle, AlertTriangle, Send, Upload, FileText, Eye, MessageSquare, ChevronRight, BarChart2, Search, Package, Image, Video, Camera, Layers, Globe, Film, PenTool, Box, Monitor, Trash2, Link2, Star } from 'lucide-react'
@@ -332,7 +333,7 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
   const { data: jobQuote } = useQuery<JobQuote | null>({
     queryKey: ['creative-quote', job.id, job.quoteId],
     enabled: !!job.quoteId,
-    queryFn: async () => { const r = await apiClient.get(`/api/v1/creative/jobs/${job.id}/quote`); return r.data?.data ?? null },
+    queryFn: async () => { const r = await apiClient.get(`/api/v1/creative/jobs/${job.id}/quote`); return r.data ?? null },
   })
   const createQuote = useMutation({
     mutationFn: (body: Record<string, unknown>) => apiClient.post(`/api/v1/creative/jobs/${job.id}/quote`, body),
@@ -416,7 +417,7 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.6)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', zIndex: 1000, padding: '28px 20px', overflowY: 'auto' }}>
-      <div style={{ background: 'var(--hf-surface)', borderRadius: 16, width: '100%', maxWidth: 760, boxShadow: '0 25px 80px rgba(0,0,0,0.25)' }} onClick={e => e.stopPropagation()}>
+      <div style={{ background: 'var(--hf-surface)', borderRadius: 16, width: '100%', maxWidth: 860, boxShadow: '0 25px 80px rgba(0,0,0,0.25)' }} onClick={e => e.stopPropagation()}>
 
         {/* Header */}
         <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--hf-border-subtle)' }}>
@@ -492,10 +493,10 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
           )}
 
           {/* Tabs */}
-          <div style={{ display: 'flex', gap: 0, marginTop: 16 }}>
+          <div role="tablist" style={{ display: 'flex', gap: 0, marginTop: 16, overflowX: 'auto' }}>
             {TABS.map(t => (
-              <button key={t} onClick={() => setTab(t)}
-                style={{ padding: '9px 18px', fontSize: 13, fontWeight: 600, cursor: 'pointer', border: 'none', background: 'none', color: tab === t ? 'var(--hf-primary-text)' : 'var(--hf-text-faint)', borderBottom: `2px solid ${tab === t ? 'var(--hf-primary)' : 'transparent'}`, marginBottom: -1, textTransform: 'capitalize' }}>
+              <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
+                style={{ whiteSpace: 'nowrap', flexShrink: 0, padding: '9px 18px', fontSize: 13, fontWeight: 600, cursor: 'pointer', border: 'none', background: 'none', color: tab === t ? 'var(--hf-primary-text)' : 'var(--hf-text-faint)', borderBottom: `2px solid ${tab === t ? 'var(--hf-primary)' : 'transparent'}`, marginBottom: -1, textTransform: 'capitalize' }}>
                 {t === 'proofs' ? `Proofs (${(proofs as Proof[]).length})` : t === 'deliverables' ? `Deliverables (${(deliverables as Deliverable[]).length})` : t === 'portal' ? 'Client page' : t}
               </button>
             ))}
@@ -1273,6 +1274,8 @@ function CreateJobModal({ onClose, onSaved }: { onClose: () => void; onSaved: ()
 // ── Main Page ──────────────────────────────────────────────────────────────
 export function CreativePage() {
   const qc = useQueryClient()
+  const { section: routeSection } = useParams<{ section?: string }>()
+  const onJobs = !routeSection || routeSection === 'jobs'
   const [view,         setView]         = useState<'grid'|'pipeline'>('grid')
   const [statusFilter, setStatusFilter] = useState('')
   const [search,       setSearch]       = useState('')
@@ -1326,10 +1329,10 @@ export function CreativePage() {
   return (
     <SectionedModulePage config={CREATIVE_SECTIONS}
       subtitle="Design briefs · Proof approvals · Client sign-off portal · Deliverables"
-      action={(
+      action={!onJobs ? undefined : (
         <button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={14} /> New Job</button>
       )}
-      banner={(
+      banner={!onJobs ? undefined : (
         <>
           {/* KPI strip */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 10, marginBottom: 22 }}>

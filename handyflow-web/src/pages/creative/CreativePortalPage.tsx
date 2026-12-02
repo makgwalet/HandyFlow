@@ -40,7 +40,7 @@ export function CreativePortalPage() {
 
   const { data, isLoading, error: loadError } = useQuery<View>({
     queryKey: ['public-portal', token], enabled: !!token, retry: false,
-    queryFn: async () => (await apiClient.get(base)).data?.data,
+    queryFn: async () => (await apiClient.get(base)).data,
   })
   const loadMessage = (loadError as ApiError | null)?.response?.data?.message
 

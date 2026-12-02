@@ -387,7 +387,7 @@ export function CreativeApprovePage() {
           <MessageSquare size={14} style={{ color: 'var(--hf-text-muted)' }} /> Add a comment
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
             <div>
               <label style={lbl}>Your name</label>
               <input value={commentName} onChange={e => setCommentName(e.target.value)} placeholder="Your name" style={inp} />
@@ -455,7 +455,7 @@ export function CreativeApprovePage() {
         </div>
 
         {/* Name + email collection */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 18 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 18 }}>
           <div>
             <label style={lbl}>Your full name *</label>
             <input value={clientName} onChange={e => setClientName(e.target.value)} placeholder="Your full name" style={inp} autoComplete="name" />

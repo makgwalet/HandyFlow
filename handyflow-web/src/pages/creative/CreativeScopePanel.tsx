@@ -25,11 +25,11 @@ export function CreativeScopePanel({ jobId }: { jobId: string }) {
   const base = `/api/v1/creative/jobs/${jobId}`
   const key = ['creative-scope', jobId]
 
-  const { data: rev } = useQuery<Revisions>({ queryKey: ['creative-revisions', jobId], queryFn: async () => (await apiClient.get(`${base}/revisions`)).data?.data })
-  const { data } = useQuery<Changes>({ queryKey: key, queryFn: async () => (await apiClient.get(`${base}/scope-changes`)).data?.data })
+  const { data: rev } = useQuery<Revisions>({ queryKey: ['creative-revisions', jobId], queryFn: async () => (await apiClient.get(`${base}/revisions`)).data })
+  const { data } = useQuery<Changes>({ queryKey: key, queryFn: async () => (await apiClient.get(`${base}/scope-changes`)).data })
 
-  const done = (res: { data?: { data?: Changes } }) => {
-    setError(''); qc.setQueryData(key, res.data?.data)
+  const done = (res: { data?: Changes }) => {
+    setError(''); qc.setQueryData(key, res.data)
     qc.invalidateQueries({ queryKey: ['creative-costing', jobId] })
   }
   const fail = (e: ApiError) => setError(e.response?.data?.message || 'That did not work')

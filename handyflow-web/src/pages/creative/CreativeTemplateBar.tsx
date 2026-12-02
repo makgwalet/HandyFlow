@@ -20,14 +20,14 @@ export function CreativeTemplateBar({ jobId, editable, hasTasks, onChanged }: { 
 
   const { data } = useQuery<Template[]>({
     queryKey: ['creative-templates'],
-    queryFn: async () => (await apiClient.get('/api/v1/creative/templates')).data?.data ?? [],
+    queryFn: async () => (await apiClient.get('/api/v1/creative/templates')).data ?? [],
     retry: false,
   })
   const fail = (e: unknown) => { setNote(''); setError((e as ApiError).response?.data?.message || 'That did not work') }
 
   const apply = useMutation({
     mutationFn: () => apiClient.post(`/api/v1/creative/templates/${pick}/apply`, { jobId, startDate: start || null }),
-    onSuccess: r => { setError(''); setNote(`${r.data?.data?.tasksAdded ?? 0} tasks added.`); onChanged() },
+    onSuccess: r => { setError(''); setNote(`${r.data?.tasksAdded ?? 0} tasks added.`); onChanged() },
     onError: fail,
   })
   const save = useMutation({

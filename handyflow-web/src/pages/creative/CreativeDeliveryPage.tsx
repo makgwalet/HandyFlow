@@ -16,7 +16,7 @@ export function CreativeDeliveryPage() {
 
   const { data, isLoading, error: loadError } = useQuery<Delivery>({
     queryKey: ['public-delivery', token], enabled: !!token, retry: false,
-    queryFn: async () => (await apiClient.get(`/api/v1/creative/approve/delivery/${token}`)).data?.data,
+    queryFn: async () => (await apiClient.get(`/api/v1/creative/approve/delivery/${token}`)).data,
   })
 
   const download = async (item: Delivery['items'][number]) => {

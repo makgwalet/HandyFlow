@@ -25,7 +25,7 @@ export function CreativeWorkloadPanel() {
   const p = Number(perWeek) > 0 && Number(perWeek) <= 168 ? Number(perWeek) : 40
   const { data, error, isLoading } = useQuery<Capacity>({
     queryKey: ['creative-capacity', w, p],
-    queryFn: async () => (await apiClient.get('/api/v1/creative/capacity', { params: { weeks: w, hoursPerWeek: p } })).data?.data,
+    queryFn: async () => (await apiClient.get('/api/v1/creative/capacity', { params: { weeks: w, hoursPerWeek: p } })).data,
     retry: false,
   })
   const message = (error as ApiError | null)?.response?.data?.message
@@ -45,7 +45,7 @@ export function CreativeWorkloadPanel() {
       {data && data.truncated && <div style={{ fontSize: 12, color: danger }}>Only the first 5,000 open tasks were read.</div>}
       {data && data.rows.length > 0 && (
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, whiteSpace: 'nowrap' }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--hf-text-muted)' }}>
                 <th style={{ padding: '6px 8px' }}>Person</th>

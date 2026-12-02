@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
+import { Inbox } from 'lucide-react'
+import Chip from '../../components/ui/Chip'
+import { EmptyState } from '../../components/ui/EmptyState'
 import CustomerPicker from '../debtcollection/CustomerPicker'
 import type { Customer } from '../debtcollection/collections.logic'
 
@@ -32,7 +35,7 @@ export function CreativeEnquiriesPanel({ onJobCreated }: { onJobCreated: () => v
     queryKey: ['creative-enquiries', filter],
     queryFn: async () => {
       const r = await apiClient.get(`/api/v1/creative/enquiries?size=100${filter ? `&status=${filter}` : ''}`)
-      return r.data?.data?.content ?? []
+      return r.data?.content ?? []
     },
   })
   const refresh = () => qc.invalidateQueries({ queryKey: ['creative-enquiries'] })
@@ -56,7 +59,7 @@ export function CreativeEnquiriesPanel({ onJobCreated }: { onJobCreated: () => v
       </div>
       {error && <div role="alert" style={{ marginBottom: 10, padding: '8px 12px', background: 'var(--hf-danger-soft)', border: '1px solid var(--hf-danger-border)', borderRadius: 8, fontSize: 13, color: 'var(--hf-danger-text)' }}>{error}</div>}
       {isLoading ? <div style={{ color: 'var(--hf-text-faint)' }}>Loading…</div> : rows.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: 40, color: 'var(--hf-text-faint)' }}>No enquiries here.</div>
+        <EmptyState icon={<Inbox size={20} />} title="No enquiries here" text={filter ? 'Try another filter to see the others.' : 'Requests from clients and your website will appear here until they become jobs.'} />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {rows.map(e => (
@@ -68,7 +71,7 @@ export function CreativeEnquiriesPanel({ onJobCreated }: { onJobCreated: () => v
                     {e.contactName}{e.contactEmail ? ` · ${e.contactEmail}` : ''}{e.contactPhone ? ` · ${e.contactPhone}` : ''} · {e.jobType.replace('_', ' ')}{e.source ? ` · ${e.source}` : ''}
                   </div>
                 </div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--hf-text-secondary)' }}>{STATUS_LABEL[e.status]}</div>
+                <div style={{ alignSelf: 'flex-start' }}><Chip tone={e.status === 'NEW' ? 'info' : e.status === 'CONVERTED' ? 'ok' : 'neutral'}>{STATUS_LABEL[e.status]}</Chip></div>
               </div>
               {e.message && <div style={{ fontSize: 13, color: 'var(--hf-text-secondary)', marginTop: 8, whiteSpace: 'pre-wrap' }}>{e.message}</div>}
               {e.lostReason && <div style={{ fontSize: 12, color: 'var(--hf-text-muted)', marginTop: 6 }}>Lost: {e.lostReason}</div>}

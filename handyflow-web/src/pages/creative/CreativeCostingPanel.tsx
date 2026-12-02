@@ -47,12 +47,12 @@ export function CreativeCostingPanel({ jobId }: { jobId: string }) {
   const base = `/api/v1/creative/jobs/${jobId}/costing`
   const key = ['creative-costing', jobId]
 
-  const { data } = useQuery<Costing>({ queryKey: key, queryFn: async () => (await apiClient.get(base)).data?.data })
-  const { data: plan } = useQuery<PlanLite>({ queryKey: ['creative-plan', jobId], queryFn: async () => (await apiClient.get(`/api/v1/creative/jobs/${jobId}/plan`)).data?.data })
+  const { data } = useQuery<Costing>({ queryKey: key, queryFn: async () => (await apiClient.get(base)).data })
+  const { data: plan } = useQuery<PlanLite>({ queryKey: ['creative-plan', jobId], queryFn: async () => (await apiClient.get(`/api/v1/creative/jobs/${jobId}/plan`)).data })
   const tasks: TaskLite[] = plan ? [...plan.milestones.flatMap(m => m.tasks), ...plan.looseTasks] : []
   const taskName = (id: string | null) => tasks.find(x => x.id === id)?.title
 
-  const done = (res: { data?: { data?: Costing } }) => { setError(''); qc.setQueryData(key, res.data?.data) }
+  const done = (res: { data?: Costing }) => { setError(''); qc.setQueryData(key, res.data) }
   const fail = (e: ApiError) => setError(e.response?.data?.message || 'That did not work')
 
   const addTime = useMutation({

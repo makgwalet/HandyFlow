@@ -31,5 +31,15 @@ One line per patch. Detail is in the [audit and build notes](CREATIVE-AUDIT-2026
 | 0269 | (Compliance tender) preference points corrected. Not Creative |
 | 0270 | (Documents) ClamAV scanner adapter. Not Creative |
 | 0271 | This documentation set |
+| 0295 | Screen polish and a blank-screen fix (frontend only). See below |
 
 Patches 0222 to 0244 belong to other modules. Apply all in order.
+
+## 0295: screen polish and a blank-screen fix (frontend only)
+
+- **Blank screens fixed.** The app's API client already removes the server's outer wrapper. Overview, Workload, Reports, the retainer and asset detail views, and the job's Plan, Costing, Scope, Freelancer, Client page, Delivery, Brief and Template parts read one level too deep, so they showed nothing (and went blank again after each save). They now read the reply correctly. If you saw empty panels on these screens, this is why.
+- **Job count tiles and "New Job" only on Jobs.** They were showing above every Creative section.
+- **Look and feel.** Status words are now chips (enquiries, asset kinds, ended retainers); empty lists explain what goes there; a retainer shows hours used as a bar; money no longer breaks across lines in the Reports table on a phone; the job window is wider and its tabs scroll instead of being cut off; name and email boxes on the client approval page stack on a phone.
+- **Looked at (screenshots of the real app against made-up data; light and dark at desktop width, light at phone width):** Jobs list, job window (Details, Plan, Costing), Overview, Enquiries, Workload, Assets, Retainers, Reports, client proof approval page. **Not looked at:** the Scope, Proofs, Brief, Deliverables, Delivery and Client page tabs, the create forms, the pipeline view, the client portal and delivery pages, and the new-job form.
+- No Java was changed.
+

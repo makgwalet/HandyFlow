@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
+import { Repeat } from 'lucide-react'
+import Chip from '../../components/ui/Chip'
+import { EmptyState } from '../../components/ui/EmptyState'
 import CustomerPicker from '../debtcollection/CustomerPicker'
 import type { Customer } from '../debtcollection/collections.logic'
 
@@ -39,18 +42,18 @@ export function CreativeRetainersPanel() {
 
   const list = useQuery<Retainer[]>({
     queryKey: ['creative-retainers'],
-    queryFn: async () => (await apiClient.get('/api/v1/creative/retainers')).data?.data ?? [],
+    queryFn: async () => (await apiClient.get('/api/v1/creative/retainers')).data ?? [],
     retry: false,
   })
   const detail = useQuery<Retainer>({
     queryKey: ['creative-retainer', openId],
-    queryFn: async () => (await apiClient.get(`/api/v1/creative/retainers/${openId}`)).data?.data,
+    queryFn: async () => (await apiClient.get(`/api/v1/creative/retainers/${openId}`)).data,
     enabled: !!openId,
     retry: false,
   })
   const jobs = useQuery<JobRow[]>({
     queryKey: ['creative-retainer-jobs'],
-    queryFn: async () => (await apiClient.get('/api/v1/creative/jobs', { params: { size: 100 } })).data?.data?.content ?? [],
+    queryFn: async () => (await apiClient.get('/api/v1/creative/jobs', { params: { size: 100 } })).data?.content ?? [],
     enabled: !!openId,
     retry: false,
   })
@@ -64,7 +67,7 @@ export function CreativeRetainersPanel() {
       customerId: customer?.id, title: f.title, monthlyFee: num(f.monthlyFee), includedHours: num(f.includedHours), overageRate: num(f.overageRate),
       startDate: f.startDate || null, endDate: f.endDate || null, notes: f.notes || null,
     }),
-    onSuccess: r => { setCreating(false); setF(empty); setCustomer(null); setError(''); refresh(); setOpenId(r.data?.data?.id ?? null) },
+    onSuccess: r => { setCreating(false); setF(empty); setCustomer(null); setError(''); refresh(); setOpenId(r.data?.id ?? null) },
     onError: fail,
   })
   const bill = useMutation({
@@ -126,18 +129,23 @@ export function CreativeRetainersPanel() {
 
       {list.isLoading && <div style={{ color: 'var(--hf-text-faint)' }}>Loading…</div>}
       {list.error && <div role="alert" style={{ color: danger, fontSize: 13 }}>{(list.error as ApiError).response?.data?.message || 'Retainers could not be loaded.'}</div>}
-      {list.data && list.data.length === 0 && !creating && <div style={{ color: 'var(--hf-text-muted)', fontSize: 13 }}>No retainers yet.</div>}
+      {list.data && list.data.length === 0 && !creating && <EmptyState icon={<Repeat size={20} />} title="No retainers yet" text="A retainer is a monthly agreement with a client. Add one to track its hours and invoice each month once." />}
 
       <div style={{ display: 'grid', gap: 8 }}>
         {(list.data ?? []).map(x => (
           <button key={x.id} onClick={() => { setOpenId(openId === x.id ? null : x.id); setError('') }} aria-expanded={openId === x.id}
             style={{ ...card, textAlign: 'left', cursor: 'pointer', borderColor: openId === x.id ? 'var(--hf-primary)' : 'var(--hf-border)' }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+            <div style={{ display: 'flex', gap: '2px 8px', alignItems: 'baseline', flexWrap: 'wrap' }}>
               <strong style={{ fontSize: 14 }}>{x.title}</strong>
               <span style={{ fontSize: 12, color: 'var(--hf-text-muted)' }}>{x.clientName}</span>
-              <span style={{ marginLeft: 'auto', fontSize: 12 }}>{money(x.monthlyFee)} / month{x.state === 'ENDED' ? ' · ended' : ''}</span>
+              <span style={{ marginLeft: 'auto', fontSize: 12 }}>{money(x.monthlyFee)} / month{x.state === 'ENDED' && <> <Chip tone="neutral">Ended</Chip></>}</span>
             </div>
             <div style={{ fontSize: 12, marginTop: 4 }}>{x.thisMonth.label}: {usage(x.thisMonth)}</div>
+            {x.thisMonth.includedHours ? (
+              <div aria-hidden style={{ height: 6, borderRadius: 3, background: 'var(--hf-surface-sunken)', marginTop: 6, overflow: 'hidden' }}>
+                <div style={{ width: `${Math.min(100, (x.thisMonth.hoursUsed / x.thisMonth.includedHours) * 100)}%`, height: 6, borderRadius: 3, background: x.thisMonth.overageHours > 0 ? 'var(--hf-danger)' : 'var(--hf-primary)' }} />
+              </div>
+            ) : null}
           </button>
         ))}
       </div>
