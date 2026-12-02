@@ -42,4 +42,45 @@ public final class RecAgencySkills {
     public static List<String> keys(String text) {
         return parse(text).stream().map(s -> s.toLowerCase(Locale.ROOT)).toList();
     }
+
+    // ── Same skill, different words ──────────────────────────────────────────
+
+    /** Groups of names that mean the same thing, written as {@link #canonicalKey} keys. Kept short and unambiguous on purpose. */
+    private static final String[][] SYNONYMS = {
+            {"javascript", "js"}, {"typescript", "ts"}, {"nodejs", "node"}, {"react", "reactjs"}, {"vue", "vuejs"},
+            {"postgres", "postgresql", "psql"}, {"sqlserver", "mssql"}, {"kubernetes", "k8s"},
+            {"cplusplus", "cpp"}, {"artificialintelligence", "ai"}, {"machinelearning", "ml"}, {"humanresources", "hr"},
+            {"powerbi", "pbi"}, {"office", "office365", "m365", "msoffice"}, {"excel", "msexcel"}, {"word", "msword"},
+            {"powerpoint", "mspowerpoint"}, {"quickbooks", "qb", "qbo"},
+            {"pastel", "sagepastel", "pastelpartner", "pastelevolution"}, {"sage", "sage50", "sagebusinesscloud"},
+            {"customerservice", "customersupport", "clientservice"}, {"bookkeeping", "bookkeeper"},
+            {"code14", "codeec", "licencecode14", "licensecode14"},
+            {"pdp", "prodrivingpermit", "professionaldrivingpermit", "prdp"},
+            {"forklift", "forkliftoperator", "forkliftlicence", "forkliftlicense"},
+            {"welding", "welder"}, {"plumbing", "plumber"},
+    };
+
+    private static final Map<String, Integer> GROUP_OF = new java.util.HashMap<>();
+    static {
+        for (int g = 0; g < SYNONYMS.length; g++) for (String k : SYNONYMS[g]) GROUP_OF.putIfAbsent(k, g);
+    }
+
+    /** Lower case, symbols spelt out (c# becomes csharp), everything but letters and digits removed, a leading "ms" or "microsoft" dropped. */
+    static String canonicalKey(String skill) {
+        if (skill == null) return "";
+        String t = skill.toLowerCase(Locale.ROOT).trim()
+                .replace("c++", "cplusplus").replace("c#", "csharp").replace("f#", "fsharp").replace(".net", "dotnet");
+        // "MS Excel" and "Microsoft Excel" are Excel, but "MSSQL" is not "SQL": only a separate word is dropped
+        if (t.startsWith("microsoft ") || t.startsWith("ms ") || t.startsWith("ms-")) t = t.substring(t.indexOf(t.startsWith("microsoft ") ? ' ' : t.charAt(2)) + 1);
+        return t.replaceAll("[^a-z0-9]", "");
+    }
+
+    /** True when two skill names mean the same: the same once tidied ("Power BI" and "PowerBI"), or listed together as synonyms. */
+    public static boolean sameSkill(String a, String b) {
+        String ka = canonicalKey(a), kb = canonicalKey(b);
+        if (ka.isEmpty() || kb.isEmpty()) return false;
+        if (ka.equals(kb)) return true;
+        Integer ga = GROUP_OF.get(ka), gb = GROUP_OF.get(kb);
+        return ga != null && ga.equals(gb);
+    }
 }

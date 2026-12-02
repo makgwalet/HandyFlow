@@ -81,11 +81,11 @@ public class RecruitmentAgencyMatchingService {
     static RoleFacts factsOf(RecAgencyRequisition r) {
         return new RoleFacts(r.getMustHaveSkills(), r.getNiceToHaveSkills(), r.getMinExperienceYears(), r.getProvince(),
                 r.getLocation(), r.getWorkArrangement(), r.getSalaryMax(), r.getSalaryPeriod(), r.getTargetStartDate(),
-                r.isForeignNationalsConsidered());
+                r.isForeignNationalsConsidered(), r.getMinQualification());
     }
 
     static CandidateFacts factsOf(RecAgencyCandidate c) {
         return new CandidateFacts(c.getSkills(), c.getYearsExperience(), c.getCity(), c.getProvince(), c.isWillingToRelocate(),
-                c.getNoticePeriod(), c.getExpectedSalary(), c.getWorkAuthorisation(), c.getWorkPermitExpiresOn());
+                c.getNoticePeriod(), c.getExpectedSalary(), c.getWorkAuthorisation(), c.getWorkPermitExpiresOn(), c.getHighestQualification());
     }
 }

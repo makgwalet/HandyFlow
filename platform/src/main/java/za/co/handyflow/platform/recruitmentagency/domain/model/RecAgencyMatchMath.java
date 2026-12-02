@@ -21,7 +21,7 @@ import java.util.Map;
  */
 public final class RecAgencyMatchMath {
 
-    static final int W_MUST = 45, W_NICE = 10, W_EXPERIENCE = 15, W_LOCATION = 15, W_AVAILABILITY = 10, W_PAY = 5;
+    static final int W_MUST = 45, W_NICE = 10, W_EXPERIENCE = 15, W_LOCATION = 15, W_AVAILABILITY = 10, W_PAY = 5, W_QUALIFICATION = 10;
 
     private static final Map<String, Integer> NOTICE_DAYS = Map.of(
             "IMMEDIATE", 0, "ONE_WEEK", 7, "TWO_WEEKS", 14, "ONE_MONTH", 30, "TWO_MONTHS", 60, "THREE_MONTHS_PLUS", 90);
@@ -30,11 +30,22 @@ public final class RecAgencyMatchMath {
 
     public record RoleFacts(String mustHaveSkills, String niceToHaveSkills, Integer minExperienceYears, String province,
                             String location, String workArrangement, BigDecimal salaryMax, String salaryPeriod,
-                            LocalDate targetStartDate, boolean foreignNationalsConsidered) {}
+                            LocalDate targetStartDate, boolean foreignNationalsConsidered, String minQualification) {
+        public RoleFacts(String mustHaveSkills, String niceToHaveSkills, Integer minExperienceYears, String province, String location,
+                         String workArrangement, BigDecimal salaryMax, String salaryPeriod, LocalDate targetStartDate, boolean foreignNationalsConsidered) {
+            this(mustHaveSkills, niceToHaveSkills, minExperienceYears, province, location, workArrangement, salaryMax, salaryPeriod,
+                    targetStartDate, foreignNationalsConsidered, null);
+        }
+    }
 
     public record CandidateFacts(String skills, Integer yearsExperience, String city, String province, boolean willingToRelocate,
                                  String noticePeriod, BigDecimal expectedSalaryPerMonth, String workAuthorisation,
-                                 LocalDate workPermitExpiresOn) {}
+                                 LocalDate workPermitExpiresOn, String highestQualification) {
+        public CandidateFacts(String skills, Integer yearsExperience, String city, String province, boolean willingToRelocate, String noticePeriod,
+                              BigDecimal expectedSalaryPerMonth, String workAuthorisation, LocalDate workPermitExpiresOn) {
+            this(skills, yearsExperience, city, province, willingToRelocate, noticePeriod, expectedSalaryPerMonth, workAuthorisation, workPermitExpiresOn, null);
+        }
+    }
 
     public record Match(int score, boolean scored, List<String> matchedMust, List<String> missingMust,
                         List<String> matchedNice, List<String> reasons, List<String> warnings) {}
@@ -43,7 +54,7 @@ public final class RecAgencyMatchMath {
     public static boolean hasCriteria(RoleFacts r) {
         return !RecAgencySkills.parse(r.mustHaveSkills()).isEmpty() || !RecAgencySkills.parse(r.niceToHaveSkills()).isEmpty()
                 || r.minExperienceYears() != null || r.targetStartDate() != null || monthlyMax(r) != null
-                || !isBlank(r.province()) || !isBlank(r.location()) || "REMOTE".equals(r.workArrangement());
+                || RecAgencyQualifications.level(r.minQualification()) > 0 || !isBlank(r.province()) || !isBlank(r.location()) || "REMOTE".equals(r.workArrangement());
     }
 
     public static Match match(RoleFacts r, CandidateFacts c, LocalDate today) {
@@ -85,6 +96,23 @@ public final class RecAgencyMatchMath {
             } else {
                 earned += W_EXPERIENCE * (c.yearsExperience() / (double) Math.max(1, r.minExperienceYears()));
                 reasons.add(c.yearsExperience() + " years' experience, the role asks for " + r.minExperienceYears());
+            }
+        }
+
+        int neededLevel = RecAgencyQualifications.level(r.minQualification());
+        if (neededLevel > 0) {
+            possible += W_QUALIFICATION;
+            int haveLevel = RecAgencyQualifications.level(c.highestQualification());
+            if (haveLevel == 0) {
+                warnings.add(isBlank(c.highestQualification()) ? "Qualification not recorded" : "Qualification could not be read, check the CV");
+            } else if (haveLevel >= neededLevel) {
+                earned += W_QUALIFICATION;
+                reasons.add("Qualification meets the minimum (" + RecAgencyQualifications.label(neededLevel) + ")");
+            } else if (haveLevel == neededLevel - 1) {
+                earned += W_QUALIFICATION * 0.5;
+                reasons.add("Qualification is one level below the minimum (has " + RecAgencyQualifications.label(haveLevel) + ", needs " + RecAgencyQualifications.label(neededLevel) + ")");
+            } else {
+                reasons.add("Qualification is below the minimum (has " + RecAgencyQualifications.label(haveLevel) + ", needs " + RecAgencyQualifications.label(neededLevel) + ")");
             }
         }
 
@@ -165,11 +193,12 @@ public final class RecAgencyMatchMath {
         if (isBlank(c.workAuthorisation())) warnings.add("Right to work not recorded");
     }
 
-    /** A skill counts as matched when the two names are the same, or one contains the other (3 letters or more). */
+    /** A skill counts as matched when the two names mean the same ("MS Excel" and "Excel", "JS" and "JavaScript"), or one contains the other (3 letters or more). */
     static boolean hasSkill(List<String> candidateSkills, String needed) {
         String n = lower(needed);
         for (String have : candidateSkills) {
             String h = lower(have);
+            if (RecAgencySkills.sameSkill(have, needed)) return true;
             if (h.equals(n)) return true;
             if (n.length() >= 3 && h.contains(n)) return true;
             if (h.length() >= 3 && n.contains(h)) return true;

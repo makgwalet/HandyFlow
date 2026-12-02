@@ -250,4 +250,15 @@ Not done: no email or calendar invite is sent to the candidate and no reminder g
 
 In the candidate Filters panel, **Save these filters** names the current set (up to 12, newest kept), **Saved searches** applies one and **Delete a saved search** removes one. They are kept in the browser, so they belong to that computer and are not shared with colleagues. Search words and the view tab are not saved, only the filters.
 
+## Phase 6f (2026-12-02) – qualification and skill synonyms in matching, no migration
+
+| What | How it works |
+|---|---|
+| Qualification | A role's minimum qualification is now scored (10 points, counted only when the role has one). The free text is read as a level: 1 matric, 2 certificate / N-level / trade test, 3 diploma or higher certificate, 4 degree or advanced diploma, 5 honours or postgraduate diploma, 6 master's, 7 doctorate. The highest level mentioned wins. Meets the minimum is full marks, one level below is half, further below is nothing. Only the level counts, never the field of study. |
+| When it can't be read | A candidate with no qualification recorded, or one that can't be read ("Self taught"), is not marked down: the match shows a warning to check the CV. A role whose minimum can't be read ("Relevant tertiary") is not scored on it. |
+| Skill synonyms | "MS Excel" and "Excel", "Power BI" and "PowerBI", "C#" and "c sharp", ".NET" and "dotnet" are the same once tidied. A short list of synonyms is also built in: JS/JavaScript, TS/TypeScript, Postgres/PostgreSQL, MSSQL/SQL Server, Sage Pastel/Pastel, Code 14/Code EC, PrDP/Professional Driving Permit, forklift licence/operator, and a few more. MSSQL is not treated as SQL. |
+| Where it applies | Best matches for a role. The skill filter on the candidate pool still searches the words typed. |
+
+Not done: "Java" still matches "JavaScript" because a skill containing another counts (an old rule, kept). The synonym list is in `RecAgencySkills` and is meant to grow with real use.
+
 Next free migration: V1070.
