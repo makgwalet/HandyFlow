@@ -425,3 +425,17 @@ Notification emails to staff link to `/desk/tickets/<id>`, but the app only had 
 **Checked here:** the new helper has vitest tests (47 Desk tests pass). The page change is covered by the type check only; I have not clicked through it in a browser.
 
 **Known limit:** if the person is signed out, the sign-in page may not return them to the ticket afterwards. That depends on the app's general sign-in redirect, which I have not changed.
+
+## 26. Patch 0287 (what changed): summary counts, customer check, confidential at creation
+
+**Summary counts now respect who is asking.** The numbers above the ticket list (open, in progress, waiting, resolved, urgent, SLA breached, helpdesk, internal, SLA compliance, resolved in 30 days) used to count every ticket in the company, so a confidential ticket still changed a number that someone without access could see. They now come from one query that applies the same rule as the ticket list (`DeskVisibilitySql`, written to say the same thing as `DeskTicketRepository.findVisible`; if one changes, change both). A manager sees company-wide numbers; an agent sees the numbers for the tickets they can see. Meaning of the numbers is unchanged (resolved still counts all resolved and closed tickets, ever).
+
+**A ticket's customer must belong to the company.** `customerId` on a new ticket is checked against the company's customers and refused with `DESK_CUSTOMER_INVALID` otherwise. It only checks the company, not whether the customer was later deleted, so a follow-up to an old ticket for a since-deleted customer still works.
+
+**Raise a ticket as confidential.** The New Ticket form has a "Confidential" box for people with `DESK_MANAGE`: choose HR, payroll, legal or other, and optionally name others who may see it (up to 25). The checks are the same as marking an existing ticket confidential, and happen before anything is saved, so the ticket is never visible as an ordinary one. It is not announced to the company's shared inbox. Tickets from the customer portal can never be confidential; the flag is ignored for them.
+
+**Checked here:** `DeskVisibilitySql` was compiled and run with `javac` (placeholder count matches the arguments). New and changed Spring code (`DeskService`, request record) and the Mockito tests (`DeskServiceSafetyTest` additions, `DeskVisibilitySqlTest`) were not compiled against Spring or run here.
+
+**Known limits**
+- The summary query is a second written copy of the visibility rule in SQL; there is no automatic check that it stays in step with the repository query.
+- Whoever creates a confidential ticket can change it later (creator rule from 0283); there is still no "confidential" template or default per category.

@@ -15,9 +15,10 @@ import { TicketFiles } from './TicketFiles'
 import { TicketAccess } from './TicketAccess'
 import { UsageBanner } from './DeskUsagePanel'
 import { DeskTeamsPanel } from './DeskTeamsPanel'
+import { UserPicker } from './UserPicker'
 import { KnowledgeBasePanel } from './KnowledgeBasePanel'
 import { KbSuggestions } from './KbSuggestions'
-import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, approvalLabel, reopenedLabel, restrictionLabel, ticketIdFromParam, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
+import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, approvalLabel, reopenedLabel, restrictionLabel, ticketIdFromParam, validateRestriction, RESTRICTION_LABELS, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface Ticket {
@@ -465,6 +466,10 @@ function CreateTicketModal({ categories, onClose, onSaved }: {
   const calculated = matrixPriority(grid, form.impact, form.urgency)
   const types = settings?.ticketTypes ?? Object.keys(TYPE_LABELS)
   const [error, setError] = useState('')
+  const [confidential, setConfidential] = useState(false)
+  const [confCategory, setConfCategory] = useState('')
+  const [confAccess, setConfAccess] = useState<string[]>([])
+  const mayManage = usePermission('DESK_MANAGE')
   const f = (k: string, v: string) => setForm(p => ({ ...p, [k]: v }))
   // With impact and urgency chosen, the priority follows the grid until staff pick another one.
   const changeLevel = (k: 'impact' | 'urgency', v: string) => setForm(p => {
@@ -483,6 +488,7 @@ function CreateTicketModal({ categories, onClose, onSaved }: {
       ticketType: form.ticketType,
       impact: form.impact || null, urgency: form.urgency || null,
       priorityOverrideReason: form.overrideReason.trim() || null,
+      restricted: confidential, restrictionCategory: confidential ? confCategory : null, accessUserIds: confidential ? confAccess : [],
     }),
     onSuccess: () => { onSaved(); onClose() },
     onError: (e: any) => setError(e.response?.data?.message || 'Failed to create ticket'),
@@ -571,6 +577,27 @@ function CreateTicketModal({ categories, onClose, onSaved }: {
             <label style={lbl}>Internal notes</label>
             <input value={form.notes} onChange={e => f('notes', e.target.value)} placeholder="Assign priority reason, internal context..." style={inp} />
           </div>
+          {mayManage && (
+            <div style={{ gridColumn: '1/-1', border: '1px solid var(--hf-border)', borderRadius: 10, padding: '10px 14px' }}>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 700 }}>
+                <input type="checkbox" checked={confidential} onChange={e => setConfidential(e.target.checked)} />
+                <Lock size={13} /> Confidential (HR, payroll, legal)
+              </label>
+              {confidential && (
+                <div style={{ marginTop: 10 }}>
+                  <p style={{ margin: '0 0 8px', fontSize: 12, color: 'var(--hf-text-muted)' }}>
+                    Only you, whoever it is assigned to, the people you choose below and anyone with confidential-ticket access can see it.
+                    It is not announced to the company inbox.
+                  </p>
+                  <select aria-label="Confidential category" value={confCategory} onChange={e => setConfCategory(e.target.value)} style={{ ...inp, background: 'var(--hf-surface)', marginBottom: 8 }}>
+                    <option value="">Choose a category...</option>
+                    {Object.entries(RESTRICTION_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                  <UserPicker label="Others who may see this ticket" selected={confAccess} onChange={setConfAccess} />
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {error && <div style={{ marginTop: 12, padding: '10px 14px', background: 'var(--hf-danger-soft)', border: '1px solid var(--hf-danger-border)', borderRadius: 8, fontSize: 13, color: 'var(--hf-danger-text)' }}>{error}</div>}
@@ -581,6 +608,8 @@ function CreateTicketModal({ categories, onClose, onSaved }: {
             onClick={() => {
               const problem = validateClassification(form.impact, form.urgency, calculated, form.priority, form.overrideReason)
               if (problem) { setError(problem); return }
+              const confProblem = validateRestriction(confidential, confCategory, confAccess.length)
+              if (confProblem) { setError(confProblem); return }
               setError('')
               create.mutate()
             }}

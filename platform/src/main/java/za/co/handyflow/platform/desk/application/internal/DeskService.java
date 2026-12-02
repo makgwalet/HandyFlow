@@ -81,6 +81,15 @@ public class DeskService {
         }
     }
 
+    private void requireCustomerInTenant(TenantId tenantId, UUID customerId) {
+        Integer n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM customers WHERE id = ? AND tenant_id = ?",
+                Integer.class, customerId, tenantId.getValue());
+        if (n == null || n == 0) {
+            throw bad("Customer not found", "DESK_CUSTOMER_INVALID");
+        }
+    }
+
     private void requireCategoryInTenant(TenantId tenantId, UUID categoryId) {
         Integer n = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM desk_categories WHERE id = ? AND tenant_id = ?",
@@ -92,22 +101,35 @@ public class DeskService {
 
     // ── Summary ───────────────────────────────────────────────────────────────
 
+    /** Counts only the tickets the signed-in person may see, so a hidden ticket never shows up in a number. */
     @Transactional(readOnly = true)
     public DeskSummaryResponse getSummary(TenantId tenantId) {
-        return new DeskSummaryResponse(
-                ticketRepo.countByStatus(tenantId, "OPEN"),
-                ticketRepo.countByStatus(tenantId, "IN_PROGRESS"),
-                ticketRepo.countByStatus(tenantId, "WAITING_ON_CUSTOMER")
-                        + ticketRepo.countByStatus(tenantId, "WAITING_ON_THIRD_PARTY"),
-                ticketRepo.countByStatus(tenantId, "RESOLVED")
-                        + ticketRepo.countByStatus(tenantId, "CLOSED"),
-                countUrgentOpen(tenantId),
-                ticketRepo.countSlaBreached(tenantId),
-                countByChannel(tenantId, "HELPDESK"),
-                countByChannel(tenantId, "INTERNAL"),
-                slaCompliance(tenantId),
-                resolvedLast30(tenantId)
-        );
+        var v = DeskAccess.viewerOrSystem();
+        String open = "status NOT IN ('RESOLVED','CLOSED')";
+        String sql = "SELECT "
+                + "COUNT(*) FILTER (WHERE t.status = 'OPEN'), "
+                + "COUNT(*) FILTER (WHERE t.status = 'IN_PROGRESS'), "
+                + "COUNT(*) FILTER (WHERE t.status IN ('WAITING_ON_CUSTOMER','WAITING_ON_THIRD_PARTY')), "
+                + "COUNT(*) FILTER (WHERE t.status IN ('RESOLVED','CLOSED')), "
+                + "COUNT(*) FILTER (WHERE t.priority = 'URGENT' AND t." + open + "), "
+                + "COUNT(*) FILTER (WHERE t.sla_breached = TRUE AND t." + open + "), "
+                + "COUNT(*) FILTER (WHERE t.channel = 'HELPDESK' AND t." + open + "), "
+                + "COUNT(*) FILTER (WHERE t.channel = 'INTERNAL' AND t." + open + "), "
+                + "COUNT(*) FILTER (WHERE t.resolved_at IS NOT NULL AND t.due_at IS NOT NULL AND t.resolved_at >= NOW() - INTERVAL '30 days' AND t.resolved_at <= t.due_at), "
+                + "COUNT(*) FILTER (WHERE t.resolved_at IS NOT NULL AND t.due_at IS NOT NULL AND t.resolved_at >= NOW() - INTERVAL '30 days'), "
+                + "COUNT(*) FILTER (WHERE t.resolved_at IS NOT NULL AND t.resolved_at >= NOW() - INTERVAL '30 days') "
+                + "FROM desk_tickets t WHERE t.tenant_id = ? AND t.deleted_at IS NULL AND " + DeskVisibilitySql.PREDICATE;
+        Object[] args = new Object[1 + DeskVisibilitySql.PLACEHOLDERS];
+        args[0] = tenantId.getValue();
+        System.arraycopy(DeskVisibilitySql.args(v.viewAll(), v.confidential(), v.userId()), 0, args, 1, DeskVisibilitySql.PLACEHOLDERS);
+        long[] c = jdbc.query(sql, rs -> {
+            long[] r = new long[11];
+            if (rs.next()) for (int i = 0; i < 11; i++) r[i] = rs.getLong(i + 1);
+            return r;
+        }, args);
+        if (c == null) c = new long[11];
+        Double compliance = c[9] == 0 ? null : Math.round(1000.0 * c[8] / c[9]) / 10.0;
+        return new DeskSummaryResponse(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], compliance, c[10]);
     }
 
     // ── Tickets ───────────────────────────────────────────────────────────────
@@ -144,6 +166,21 @@ public class DeskService {
         String priorityIn = cls.priority();
         if (req.categoryId() != null) requireCategoryInTenant(tenantId, req.categoryId());
         if (req.assignedTo() != null) requireUserInTenant(tenantId, req.assignedTo());
+        if (req.customerId() != null) requireCustomerInTenant(tenantId, req.customerId());
+
+        // Confidential at creation: staff only, and checked before anything is saved
+        boolean confidential = createdBy != null && Boolean.TRUE.equals(req.restricted());
+        String confCategory = null;
+        List<UUID> confAccess = List.of();
+        if (confidential) {
+            String problem = DeskVisibility.categoryProblem(req.restrictionCategory());
+            if (problem != null) throw bad(problem, "DESK_INVALID_INPUT");
+            confCategory = DeskVisibility.cleanCategory(req.restrictionCategory());
+            confAccess = req.accessUserIds() == null ? List.of() : req.accessUserIds().stream().distinct().toList();
+            problem = DeskVisibility.accessListProblem(confAccess.size());
+            if (problem != null) throw bad(problem, "DESK_INVALID_INPUT");
+            for (UUID u : confAccess) requireUserInTenant(tenantId, u);
+        }
 
         // Generate the ticket reference: HD-2026-000123 (atomic counter per company and year)
         String ticketNumber = nextTicketNumber(tenantId);
@@ -161,11 +198,21 @@ public class DeskService {
         ticket.classify(typeIn, cls.impact(), cls.urgency(), priorityIn, cls.overridden(), cls.reason());
         ticket.applySla(sla.firstResponseDue(), sla.due(), sla.firstResponseHours(), sla.resolutionHours(), sla.business());
         if (req.assignedTo() != null) ticket.assign(req.assignedTo());
+        if (confidential) ticket.setRestriction(true, confCategory);
         ticketRepo.save(ticket);
+        for (UUID u : confAccess) {
+            jdbc.update("INSERT INTO desk_ticket_access (tenant_id, ticket_id, user_id, added_by) VALUES (?, ?, ?, ?)",
+                    tenantId.getValue(), ticket.getId(), u, createdBy);
+        }
 
         // Add system comment
         addSystemComment(ticket.getId(), tenantId.getValue(),
                 "Ticket created by " + (createdBy != null ? "staff" : "customer portal"));
+
+        if (confidential) {
+            addSystemComment(ticket.getId(), tenantId.getValue(),
+                    "Raised as confidential (" + confCategory + "); " + confAccess.size() + " other people named");
+        }
 
         // Notify assignee if assigned at creation
         if (req.assignedTo() != null) {
@@ -949,29 +996,6 @@ public class DeskService {
                 tenantId.getValue(), ticketId);
     }
 
-    private Double slaCompliance(TenantId tenantId) {
-        try {
-            List<Double> r = jdbc.queryForList("""
-                    SELECT 100.0 * SUM(CASE WHEN resolved_at <= due_at THEN 1 ELSE 0 END) / COUNT(*)
-                    FROM desk_tickets
-                    WHERE tenant_id = ? AND deleted_at IS NULL AND resolved_at IS NOT NULL AND due_at IS NOT NULL
-                      AND resolved_at >= NOW() - INTERVAL '30 days'
-                    """, Double.class, tenantId.getValue());
-            return r == null || r.isEmpty() || r.get(0) == null ? null : Math.round(r.get(0) * 10.0) / 10.0;
-        } catch (Exception e) { return null; }
-    }
-
-    private long resolvedLast30(TenantId tenantId) {
-        try {
-            Long n = jdbc.queryForObject("""
-                    SELECT COUNT(*) FROM desk_tickets
-                    WHERE tenant_id = ? AND deleted_at IS NULL AND resolved_at IS NOT NULL
-                      AND resolved_at >= NOW() - INTERVAL '30 days'
-                    """, Long.class, tenantId.getValue());
-            return n == null ? 0 : n;
-        } catch (Exception e) { return 0; }
-    }
-
     // ── Private helpers ───────────────────────────────────────────────────────
 
     /** The ticket, if the signed-in person may see it (otherwise "not found"). */
@@ -1015,6 +1039,8 @@ public class DeskService {
     // actual architecture: every ticket belongs to exactly one tenant,
     // notify that tenant's own registered contact.
     private void notifyTeamNewTicket(DeskTicket ticket) {
+        // A confidential ticket is never announced to the company's shared inbox
+        if (ticket.isRestricted()) return;
         try {
             String email = jdbc.queryForObject(
                     "SELECT email FROM tenants WHERE id = ?", String.class, ticket.getTenantId().getValue());
@@ -1105,28 +1131,6 @@ public class DeskService {
         } catch (Exception e) {
             log.warn("Could not notify requester of resolution: {}", e.getMessage());
         }
-    }
-
-    private long countUrgentOpen(TenantId tenantId) {
-        try {
-            return jdbc.queryForObject(
-                    """
-                    SELECT COUNT(*) FROM desk_tickets
-                    WHERE tenant_id = ? AND priority = 'URGENT'
-                    AND status NOT IN ('RESOLVED','CLOSED') AND deleted_at IS NULL
-                    """, Long.class, tenantId.getValue());
-        } catch (Exception e) { return 0; }
-    }
-
-    private long countByChannel(TenantId tenantId, String channel) {
-        try {
-            return jdbc.queryForObject(
-                    """
-                    SELECT COUNT(*) FROM desk_tickets
-                    WHERE tenant_id = ? AND channel = ?
-                    AND status NOT IN ('RESOLVED','CLOSED') AND deleted_at IS NULL
-                    """, Long.class, tenantId.getValue(), channel);
-        } catch (Exception e) { return 0; }
     }
 
     private TicketResponse toTicketResponse(DeskTicket t, boolean includeComments) {

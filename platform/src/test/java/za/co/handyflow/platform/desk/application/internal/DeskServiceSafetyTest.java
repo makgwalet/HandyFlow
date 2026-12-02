@@ -222,4 +222,53 @@ class DeskServiceSafetyTest {
         assertThatThrownBy(() -> service.createTicket(tenant, UUID.randomUUID(), access))
                 .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getErrorCode()).isEqualTo("DESK_TYPE_NOT_ALLOWED"));
     }
+
+    // ── 0287: customer check and confidential at creation ─────────────────────
+
+    private void stubLookupsFound() {
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(1);
+        when(jdbc.queryForObject(anyString(), eq(String.class), any(Object[].class))).thenReturn("x");
+    }
+
+    @Test
+    void aCustomerFromAnotherCompanyIsRefused() {
+        stubLookupsFound();
+        when(jdbc.queryForObject(contains("FROM customers"), eq(Integer.class), any(Object[].class))).thenReturn(0);
+        CreateTicketRequest req = new CreateTicketRequest("HELPDESK", "Ann", null, null, UUID.randomUUID(), "S", "D", null, null, null);
+        assertThatThrownBy(() -> service.createTicket(tenant, UUID.randomUUID(), req))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getErrorCode()).isEqualTo("DESK_CUSTOMER_INVALID"));
+        verify(tickets, never()).save(any());
+    }
+
+    @Test
+    void staffCanRaiseAConfidentialTicketAndItIsNotAnnouncedToTheSharedInbox() {
+        stubLookupsFound();
+        UUID other = UUID.randomUUID();
+        CreateTicketRequest req = new CreateTicketRequest("INTERNAL", "Ann", null, null, null, "Grievance", "D", null, null, null,
+                null, null, null, null, true, "HR", java.util.List.of(other));
+        var res = service.createTicket(tenant, UUID.randomUUID(), req);
+        assertThat(res.restricted()).isTrue();
+        assertThat(res.restrictionCategory()).isEqualTo("HR");
+        verify(jdbc).update(contains("INSERT INTO desk_ticket_access"), any(), any(), eq(other), any());
+        verifyNoInteractions(email);
+    }
+
+    @Test
+    void confidentialNeedsACategory() {
+        stubLookupsFound();
+        CreateTicketRequest req = new CreateTicketRequest("INTERNAL", "Ann", null, null, null, "S", "D", null, null, null,
+                null, null, null, null, true, null, null);
+        assertThatThrownBy(() -> service.createTicket(tenant, UUID.randomUUID(), req))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getErrorCode()).isEqualTo("DESK_INVALID_INPUT"));
+        verify(tickets, never()).save(any());
+    }
+
+    @Test
+    void aPortalCustomerCannotMakeATicketConfidential() {
+        stubLookupsFound();
+        CreateTicketRequest req = new CreateTicketRequest("HELPDESK", "Ann", null, null, null, "S", "D", null, null, null,
+                null, null, null, null, true, "HR", null);
+        var res = service.createTicket(tenant, null, req);
+        assertThat(res.restricted()).isFalse();
+    }
 }
