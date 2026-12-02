@@ -33,7 +33,7 @@ public class TenderPreferencePointsController {
         String system = PreferencePointRules.systemFor(req.estimatedValue());
         if (system == null) {
             return ResponseEntity.ok(ApiResponse.success(new PreferencePointsResponse(false, null, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
-                    "Below R30 000 the preference point system does not apply; the tender document says how the award is decided.")));
+                    "Give the tender's estimated value (VAT included) so the 80/20 or 90/10 system can be chosen.")));
         }
         BigDecimal pref = req.preferencePoints() != null ? req.preferencePoints()
                 : PreferencePointRules.bbbeePoints(system, req.bbbeeLevel() == null ? 0 : req.bbbeeLevel());
@@ -45,6 +45,10 @@ public class TenderPreferencePointsController {
             throw new HandyFlowException(e.getMessage(), HttpStatus.BAD_REQUEST, "PREFERENCE_POINTS_INVALID");
         }
         String note = req.lowestPrice() == null ? "No lowest price given, so ours is treated as the lowest and scores full price points." : null;
+        if (req.estimatedValue().compareTo(PreferencePointRules.MIN_VALUE) < 0) {
+            String small = "Under R30 000 many organs of state buy by quotation rather than by tender; the tender document says whether points apply.";
+            note = note == null ? small : note + " " + small;
+        }
         return ResponseEntity.ok(ApiResponse.success(new PreferencePointsResponse(true, system, s.pricePoints(), s.preferencePoints(), s.total(),
                 BigDecimal.valueOf(PreferencePointRules.pricePointsAvailable(system)), BigDecimal.valueOf(PreferencePointRules.preferencePointsAvailable(system)), note)));
     }

@@ -276,3 +276,15 @@ Mirrors patch 0236 on the practice side (`complianceservices`), so decision 2 no
 - Sent after the save commits and never able to undo it; a failure is logged. Nobody is emailed when no representative has been named, when the tender is already approved, or when approval is switched off for it.
 - Not built: a reminder if nothing happens, or a notice to the practice when the client decides. Say if wanted.
 - Not verified: no Maven run, no real email sent. Check one end to end on a test tenant.
+
+---
+
+## Patch 0269 — preference points checked against the Treasury texts
+
+Checked on 2 December 2026 against the Preferential Procurement Regulations, 2017 and 2022 (National Treasury) and the 2017 SBD 6.1 form.
+
+- **Verified:** 80/20 applies up to and including R50 million (VAT included) and 90/10 above. The 2017 B-BBEE level tables are 20, 18, 14, 12, 8, 6, 4, 2 under 80/20 and 10, 9, 6, 5, 4, 3, 2, 1 under 90/10.
+- **Fixed:** the 90/10 table was the 80/20 table halved, which is wrong for levels 3 and 4 (7 and 6 instead of 6 and 5). It is now an explicit table.
+- **Fixed:** the R30 000 floor came from the 2017 Regulations; the 2022 Regulations have no lower limit. `systemFor` now returns 80/20 for any positive value up to R50 million. Under R30 000 the screen shows a note that many organs of state buy by quotation, instead of refusing to calculate.
+- **Still to know:** the 2022 Regulations score "specific goals" set in each tender document, not B-BBEE levels. The level tables are kept for documents that still use them; otherwise enter the document's own points. This rests on the Treasury texts as read; check the tender document, which always wins.
+- Not verified: no Maven run; the test file was updated but not run.

@@ -13,9 +13,10 @@ class PreferencePointRulesTest {
     private static BigDecimal bd(String s) { return new BigDecimal(s); }
 
     @Test
-    @DisplayName("the system follows the value: none under R30 000, 80/20 up to R50 million, 90/10 above")
+    @DisplayName("the system follows the value: 80/20 up to R50 million, 90/10 above; the 2022 Regulations have no R30 000 floor")
     void systemFor_thresholds() {
-        assertThat(PreferencePointRules.systemFor(bd("29999.99"))).isNull();
+        assertThat(PreferencePointRules.systemFor(bd("29999.99"))).isEqualTo("80/20");
+        assertThat(PreferencePointRules.systemFor(bd("0"))).isNull();
         assertThat(PreferencePointRules.systemFor(bd("30000"))).isEqualTo("80/20");
         assertThat(PreferencePointRules.systemFor(bd("50000000"))).isEqualTo("80/20");
         assertThat(PreferencePointRules.systemFor(bd("50000000.01"))).isEqualTo("90/10");
@@ -23,11 +24,13 @@ class PreferencePointRulesTest {
     }
 
     @Test
-    void bbbeePoints_80_20_andHalvedFor90_10() {
-        int[] expected = {0, 20, 18, 14, 12, 8, 6, 4, 2};
+    @DisplayName("the 2017 level tables: 80/20 is 20,18,14,12,8,6,4,2 and 90/10 is 10,9,6,5,4,3,2,1 (not half the 80/20 figures)")
+    void bbbeePoints_tables() {
+        int[] twenty = {0, 20, 18, 14, 12, 8, 6, 4, 2};
+        int[] ten = {0, 10, 9, 6, 5, 4, 3, 2, 1};
         for (int level = 1; level <= 8; level++) {
-            assertThat(PreferencePointRules.bbbeePoints("80/20", level)).isEqualByComparingTo(BigDecimal.valueOf(expected[level]));
-            assertThat(PreferencePointRules.bbbeePoints("90/10", level)).isEqualByComparingTo(BigDecimal.valueOf(expected[level]).divide(BigDecimal.valueOf(2)));
+            assertThat(PreferencePointRules.bbbeePoints("80/20", level)).isEqualByComparingTo(BigDecimal.valueOf(twenty[level]));
+            assertThat(PreferencePointRules.bbbeePoints("90/10", level)).isEqualByComparingTo(BigDecimal.valueOf(ten[level]));
         }
         assertThat(PreferencePointRules.bbbeePoints("80/20", 0)).isEqualByComparingTo("0");
         assertThat(PreferencePointRules.bbbeePoints("80/20", 9)).isEqualByComparingTo("0");
