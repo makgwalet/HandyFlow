@@ -47,6 +47,16 @@ export function RoleInterviewsPanel({ requisitionId, open }: { requisitionId: st
   const [booking, setBooking] = useState<Interview | "new" | null>(null)
   const [closing, setClosing] = useState<{ interview: Interview; outcome: "done" | "cancel" | "no-show" } | null>(null)
 
+  const [inviting, setInviting] = useState<string | null>(null)
+  const [notice, setNotice] = useState("")
+
+  const sendInvite = async (i: Interview) => {
+    setInviting(i.id); setError(""); setNotice("")
+    try { await recruitmentAgencyApi.sendInterviewInvite(i.id); setNotice(`Invite emailed to ${i.candidateName}.`); refetch() }
+    catch (e: any) { setError(msg(e, "Could not send the invite")) }
+    finally { setInviting(null) }
+  }
+
   const refetch = () => {
     recruitmentAgencyApi.getRoleInterviews(requisitionId).then(setItems).catch(e => setError(msg(e, "Could not load the interviews"))).finally(() => setLoading(false))
   }
@@ -59,12 +69,14 @@ export function RoleInterviewsPanel({ requisitionId, open }: { requisitionId: st
         <button onClick={() => setBooking("new")} disabled={!open} style={btnPrimary}>+ Book interview</button>
       </div>
       {error && <ErrorBox text={error} />}
+      {notice && <div role="status" style={{ fontSize: 12.5, color: "var(--hf-success-text-strong)", marginBottom: 8 }}>{notice}</div>}
       {loading ? <Empty text="Loading…" /> : items.length === 0 ? (
         <div style={{ color: FAINT, fontSize: 12.5, padding: "8px 0" }}>No interviews yet. Book one for anyone being considered for this role.</div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {items.map(i => <InterviewRow key={i.id} interview={i} showRole={false}
-            onMove={() => setBooking(i)} onClose={outcome => setClosing({ interview: i, outcome })} />)}
+            onMove={() => setBooking(i)} onClose={outcome => setClosing({ interview: i, outcome })}
+            onInvite={() => sendInvite(i)} inviting={inviting === i.id} />)}
         </div>
       )}
       {booking && <BookInterviewModal requisitionId={requisitionId} existing={booking === "new" ? null : booking} onClose={() => setBooking(null)} onSaved={() => { setBooking(null); refetch() }} />}
@@ -73,8 +85,9 @@ export function RoleInterviewsPanel({ requisitionId, open }: { requisitionId: st
   )
 }
 
-function InterviewRow({ interview: i, showRole, onMove, onClose }: {
+function InterviewRow({ interview: i, showRole, onMove, onClose, onInvite, inviting }: {
   interview: Interview; showRole: boolean; onMove?: () => void; onClose?: (outcome: "done" | "cancel" | "no-show") => void
+  onInvite?: () => void; inviting?: boolean
 }) {
   const booked = i.status === "SCHEDULED"
   return (
@@ -90,8 +103,14 @@ function InterviewRow({ interview: i, showRole, onMove, onClose }: {
         <div style={{ fontSize: 12, color: MUTED, marginTop: 3 }}>{[i.interviewer && `With ${i.interviewer}`, i.location].filter(Boolean).join(" · ")}</div>
       )}
       {i.outcomeNotes && <div style={{ fontSize: 12, color: INK, marginTop: 3 }}>{i.outcomeNotes}</div>}
+      {booked && (
+        <div style={{ fontSize: 11.5, color: FAINT, marginTop: 3 }}>
+          {i.inviteSentAt ? `Invite emailed ${when(i.inviteSentAt)}${i.reminderSentAt ? ` · reminder sent ${when(i.reminderSentAt)}` : " · a reminder goes the day before"}` : i.candidateHasEmail ? "The candidate has not been emailed" : "No email address for this candidate"}
+        </div>
+      )}
       {booked && onMove && onClose && (
         <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+          {onInvite && i.candidateHasEmail && <button onClick={onInvite} disabled={inviting} style={btnSecondary}>{inviting ? "Sending…" : i.inviteSentAt ? "Resend invite" : "Email invite"}</button>}
           <button onClick={onMove} style={btnSecondary}>Move</button>
           <button onClick={() => onClose("done")} style={btnSecondary}>Done</button>
           <button onClick={() => onClose("no-show")} style={{ ...btnSecondary, color: "var(--hf-danger-text)", borderColor: "var(--hf-danger)" }}>No-show</button>
@@ -114,6 +133,8 @@ function BookInterviewModal({ requisitionId, existing, onClose, onSaved }: { req
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const [clashes, setClashes] = useState<string[]>([])
+  const [emailNote, setEmailNote] = useState("")
+  const [email, setEmail] = useState(true)
 
   useEffect(() => {
     if (existing) return
@@ -129,17 +150,19 @@ function BookInterviewModal({ requisitionId, existing, onClose, onSaved }: { req
     try {
       const common = { kind, scheduledAt: toInstant(at), durationMinutes: Number(minutes) || undefined, location: location || undefined, interviewer: interviewer || undefined }
       const res = existing
-        ? await recruitmentAgencyApi.rescheduleInterview(existing.id, common)
-        : await recruitmentAgencyApi.bookInterview(requisitionId, { ...common, candidateId, round: Number(round) || 1 })
-      if (res.clashes.length > 0) { setClashes(res.clashes); setSaving(false); return }
+        ? await recruitmentAgencyApi.rescheduleInterview(existing.id, { ...common, notifyCandidate: email })
+        : await recruitmentAgencyApi.bookInterview(requisitionId, { ...common, candidateId, round: Number(round) || 1, sendInvite: email })
+      if (res.clashes.length > 0 || res.emailNote) { setClashes(res.clashes); setEmailNote(res.emailNote ?? ""); setSaving(false); return }
       onSaved()
     } catch (e: any) { setError(msg(e, "Could not save the interview")); setSaving(false) }
   }
 
-  if (clashes.length > 0) {
+  if (clashes.length > 0 || emailNote) {
     return (
-      <Modal title="Booked, with a clash" onClose={onSaved}>
-        <p style={{ fontSize: 13, color: INK, marginTop: 0 }}>The interview is saved, but this person already has another one at the same time:</p>
+      <Modal title={clashes.length > 0 ? "Saved, with a clash" : "Saved"} onClose={onSaved}>
+        <p style={{ fontSize: 13, color: INK, marginTop: 0 }}>The interview is saved.</p>
+        {emailNote && <p style={{ fontSize: 13, color: INK }}>{emailNote}.</p>}
+        {clashes.length > 0 && <p style={{ fontSize: 13, color: INK }}>This person already has another interview at the same time:</p>}
         <ul style={{ fontSize: 12.5, color: MUTED, paddingLeft: 18 }}>{clashes.map((c, i) => <li key={i}>{c}</li>)}</ul>
         <div style={{ display: "flex", justifyContent: "flex-end" }}><button onClick={onSaved} style={btnPrimary}>OK</button></div>
       </Modal>
@@ -174,6 +197,11 @@ function BookInterviewModal({ requisitionId, existing, onClose, onSaved }: { req
         <input value={location} onChange={e => setLocation(e.target.value)} style={inputStyle} maxLength={300} />
       </Field>
       <Field label="Interviewer (optional)"><input value={interviewer} onChange={e => setInterviewer(e.target.value)} style={inputStyle} maxLength={200} /></Field>
+      <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12.5, color: INK, marginBottom: 12 }}>
+        <input type="checkbox" checked={email} onChange={e => setEmail(e.target.checked)} style={{ marginTop: 2 }} />
+        <span>{existing ? "Email the candidate the new time" : "Email the candidate an invite"}
+          <span style={{ display: "block", fontSize: 11.5, color: MUTED }}>It includes a calendar file, and a reminder goes the day before. The client is not named.</span></span>
+      </label>
       <ModalActions onClose={onClose} onSubmit={save} saving={saving} submitLabel={existing ? "Move interview" : "Book interview"} />
     </Modal>
   )
@@ -187,13 +215,14 @@ const OUTCOME_COPY = {
 
 function CloseInterviewModal({ interview, outcome, onClose, onSaved }: { interview: Interview; outcome: "done" | "cancel" | "no-show"; onClose: () => void; onSaved: () => void }) {
   const [notes, setNotes] = useState("")
+  const [tell, setTell] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const copy = OUTCOME_COPY[outcome]
 
   const save = async () => {
     setSaving(true); setError("")
-    try { await recruitmentAgencyApi.finishInterview(interview.id, outcome, notes || undefined); onSaved() }
+    try { await recruitmentAgencyApi.finishInterview(interview.id, outcome, notes || undefined, tell); onSaved() }
     catch (e: any) { setError(msg(e, "That did not work")); setSaving(false) }
   }
 
@@ -201,6 +230,11 @@ function CloseInterviewModal({ interview, outcome, onClose, onSaved }: { intervi
     <Modal title={`${copy.title}: ${interview.candidateName}`} onClose={onClose}>
       {error && <ErrorBox text={error} />}
       <Field label={copy.label}><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={4} style={{ ...inputStyle, resize: "vertical" }} /></Field>
+      {outcome === "cancel" && interview.inviteSentAt && (
+        <label style={{ display: "flex", gap: 8, fontSize: 12.5, color: INK, marginBottom: 12 }}>
+          <input type="checkbox" checked={tell} onChange={e => setTell(e.target.checked)} /> Email the candidate that it is cancelled
+        </label>
+      )}
       <ModalActions onClose={onClose} onSubmit={save} saving={saving} submitLabel={copy.submit} />
     </Modal>
   )

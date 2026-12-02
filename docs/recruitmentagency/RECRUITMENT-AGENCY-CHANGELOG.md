@@ -267,4 +267,18 @@ Not done: "Java" still matches "JavaScript" because a skill containing another c
 | What is saved | City, province, notice period, right to work, minimum years, has a CV, and up to 3 skills. Not the search words or the view tab. |
 | Backend | `GET /saved-searches`, `PUT /saved-searches` (save or replace by name), `DELETE /saved-searches/{id}`. |
 
-Next free migration: V1071.
+## Phase 6h (2026-12-02) – interview invites and reminders by email, migration V1071
+
+| What | How it works |
+|---|---|
+| Invite | When booking, **Email the candidate an invite** (ticked by default) sends an email from the agency's name, replies going to the agency's email address, with a calendar file attached (.ics). The email gives the role, the date and time in South African time, how long, phone / video / in person with the number, link or address, and who they will speak with. It names the agency and the role but never the client. |
+| Changes | **Move** with the tick sends the new time; the calendar file carries the same id and a higher sequence, so their calendar replaces the old entry instead of adding a second. **Cancel** with the tick sends a cancellation that removes it. A candidate who was never emailed is not told about a cancellation. |
+| Email invite / Resend invite | On each booked interview, for a booking made without the tick or to send it again. Hidden when the candidate has no email address, or is erased or marked do-not-contact (those candidates are never emailed). |
+| Reminder | An hourly sweep (7:00 to 20:00 South African time only) emails a reminder when a booked interview is within 24 hours, more than 2 hours away, the invite was sent more than 3 hours ago and no reminder has gone out. Only candidates who were invited get one. Moving the interview clears the reminder so the new time gets one. Only one instance runs the sweep at a time. |
+| Log | Every email sent is added to the candidate's **Messages and calls** log ("Interview invitation emailed for Fleet Manager, Thursday, 3 December 2026 at 14:30"). |
+| When it fails | The booking is saved either way. If there is no address or the mail server is down, the screen says so in plain words and nothing is marked as sent. |
+| Backend | `POST /interviews/{id}/invite`; `sendInvite` on booking; `notifyCandidate` on move, cancel. Interview rows show `inviteSentAt`, `reminderSentAt` and `candidateHasEmail`. |
+
+Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or WhatsApp, and the candidate cannot confirm or decline from the email. The reminder window and hours are constants in `RecruitmentAgencyInterviewReminderScheduler`.
+
+Next free migration: V1072.

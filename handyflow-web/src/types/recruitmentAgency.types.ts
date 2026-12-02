@@ -427,9 +427,12 @@ export interface Interview {
   status: InterviewStatus
   outcomeNotes: string | null
   bookedBy: string | null
+  candidateHasEmail: boolean
+  inviteSentAt: string | null
+  reminderSentAt: string | null
 }
 
-export interface BookedInterview { interview: Interview; clashes: string[] }
+export interface BookedInterview { interview: Interview; clashes: string[]; emailNote: string | null }
 
 export interface BookInterviewInput {
   candidateId: string
@@ -439,6 +442,7 @@ export interface BookInterviewInput {
   durationMinutes?: number
   location?: string
   interviewer?: string
+  sendInvite?: boolean
 }
 
 export type MessageChannel = "PHONE" | "EMAIL" | "WHATSAPP" | "SMS" | "IN_PERSON" | "OTHER"

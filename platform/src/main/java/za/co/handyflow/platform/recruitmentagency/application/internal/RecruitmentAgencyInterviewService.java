@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyCandidate;
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyCandidateMessage;
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyInterview;
+import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyInterviewInvite.Kind;
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyInterviewRules;
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyRequisition;
 import za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyApplicationRepository;
@@ -24,6 +25,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Interviews booked for candidates on roles, and the log of what has been said to a candidate. */
@@ -39,6 +41,7 @@ public class RecruitmentAgencyInterviewService {
     private final RecAgencyCandidateRepository candidateRepo;
     private final RecAgencyApplicationRepository applicationRepo;
     private final RecAgencyPlacementRepository placementRepo;
+    private final RecruitmentAgencyInterviewMailService mail;
 
     // ── Interviews ───────────────────────────────────────────────────────────
 
@@ -59,25 +62,43 @@ public class RecruitmentAgencyInterviewService {
                 req.scheduledAt(), req.durationMinutes(), req.location(), req.interviewer(), userId, userName);
         List<String> clashes = clashes(tenant, interview, null);
         interviewRepo.save(interview);
-        return new BookedInterview(toResponse(interview, role.getTitle(), candidate.getFullName()), clashes);
+        String emailNote = req.sendInvite() ? mail.send(tenant, interview.getId(), Kind.INVITE, userId, userName).note() : null;
+        return new BookedInterview(toResponse(interview, role.getTitle(), candidate), clashes, emailNote);
     }
 
     @Transactional
-    public BookedInterview reschedule(TenantId tenantId, UUID id, RescheduleInterviewRequest req) {
+    public BookedInterview reschedule(TenantId tenantId, UUID id, RescheduleInterviewRequest req, UUID userId, String userName) {
         UUID tenant = tenantId.getValue();
         RecAgencyInterview interview = find(tenant, id);
         RecAgencyInterviewRules.checkInFuture(req.scheduledAt(), Instant.now());
         interview.reschedule(req.scheduledAt(), req.durationMinutes(), req.kind(), req.location(), req.interviewer());
         List<String> clashes = clashes(tenant, interview, interview.getId());
         interviewRepo.save(interview);
-        return new BookedInterview(toResponse(interview), clashes);
+        String emailNote = null;
+        if (req.notifyCandidate()) {
+            emailNote = mail.send(tenant, interview.getId(), interview.wasInvited() ? Kind.UPDATE : Kind.INVITE, userId, userName).note();
+        }
+        return new BookedInterview(toResponse(interview), clashes, emailNote);
     }
 
     @Transactional
-    public InterviewResponse finish(TenantId tenantId, UUID id, String status, String notes) {
+    public InterviewResponse finish(TenantId tenantId, UUID id, String status, String notes, boolean notifyCandidate, UUID userId, String userName) {
         RecAgencyInterview interview = find(tenantId.getValue(), id);
+        boolean wasInvited = interview.wasInvited();
         interview.finish(status, notes);
         interviewRepo.save(interview);
+        // Only someone who was told about the interview needs telling it is off.
+        if (notifyCandidate && wasInvited && "CANCELLED".equals(status)) mail.send(tenantId.getValue(), id, Kind.CANCEL, userId, userName);
+        return toResponse(interview);
+    }
+
+    /** Emails the candidate the invitation (again, if they already had one). Refuses with the reason when it cannot be sent. */
+    @Transactional
+    public InterviewResponse sendInvite(TenantId tenantId, UUID id, UUID userId, String userName) {
+        RecAgencyInterview interview = find(tenantId.getValue(), id);
+        RecAgencyInterviewRules.checkStillBooked(interview.getStatus());
+        za.co.handyflow.platform.recruitmentagency.dto.InterviewDtos.InviteResult result = mail.send(tenantId.getValue(), id, Kind.INVITE, userId, userName);
+        if (!result.sent()) throw new IllegalArgumentException(result.note());
         return toResponse(interview);
     }
 
@@ -147,23 +168,23 @@ public class RecruitmentAgencyInterviewService {
     private List<InterviewResponse> toResponses(UUID tenant, List<RecAgencyInterview> rows) {
         if (rows.isEmpty()) return List.of();
         Map<UUID, String> titles = roleTitles(tenant);
-        Map<UUID, String> names = new HashMap<>();
-        for (RecAgencyInterview i : rows) {
-            names.computeIfAbsent(i.getCandidateId(), id -> candidateRepo.findByTenantAndId(tenant, id).map(RecAgencyCandidate::getFullName).orElse("Removed candidate"));
-        }
-        return rows.stream().map(i -> toResponse(i, titles.getOrDefault(i.getRequisitionId(), "Role"), names.get(i.getCandidateId()))).toList();
+        Map<UUID, Optional<RecAgencyCandidate>> people = new HashMap<>();
+        for (RecAgencyInterview i : rows) people.computeIfAbsent(i.getCandidateId(), id -> candidateRepo.findByTenantAndId(tenant, id));
+        return rows.stream().map(i -> toResponse(i, titles.getOrDefault(i.getRequisitionId(), "Role"), people.get(i.getCandidateId()).orElse(null))).toList();
     }
 
     private InterviewResponse toResponse(RecAgencyInterview i) {
         UUID tenant = i.getTenantId();
         String role = requisitionRepo.findByTenantAndId(tenant, i.getRequisitionId()).map(RecAgencyRequisition::getTitle).orElse("Role");
-        String name = candidateRepo.findByTenantAndId(tenant, i.getCandidateId()).map(RecAgencyCandidate::getFullName).orElse("Removed candidate");
-        return toResponse(i, role, name);
+        return toResponse(i, role, candidateRepo.findByTenantAndId(tenant, i.getCandidateId()).orElse(null));
     }
 
-    static InterviewResponse toResponse(RecAgencyInterview i, String roleTitle, String candidateName) {
-        return new InterviewResponse(i.getId(), i.getRequisitionId(), roleTitle, i.getCandidateId(), candidateName, i.getRoundNumber(), i.getKind(),
-                i.getScheduledAt(), i.getDurationMinutes(), i.getLocation(), i.getInterviewer(), i.getStatus(), i.getOutcomeNotes(), i.getCreatedByName());
+    static InterviewResponse toResponse(RecAgencyInterview i, String roleTitle, RecAgencyCandidate candidate) {
+        boolean hasEmail = candidate != null && candidate.getEmail() != null && !candidate.getEmail().isBlank()
+                && !"ERASED".equals(candidate.getStatus()) && !"DO_NOT_CONTACT".equals(candidate.getStatus());
+        return new InterviewResponse(i.getId(), i.getRequisitionId(), roleTitle, i.getCandidateId(), candidate == null ? "Removed candidate" : candidate.getFullName(),
+                i.getRoundNumber(), i.getKind(), i.getScheduledAt(), i.getDurationMinutes(), i.getLocation(), i.getInterviewer(), i.getStatus(),
+                i.getOutcomeNotes(), i.getCreatedByName(), hasEmail, i.getInviteSentAt(), i.getReminderSentAt());
     }
 
     static MessageResponse toResponse(RecAgencyCandidateMessage m, String roleTitle) {

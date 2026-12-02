@@ -51,6 +51,16 @@ public class RecAgencyInterview {
     @Column(name = "outcome_notes", columnDefinition = "TEXT")
     private String outcomeNotes;
 
+    @Column(name = "invite_sent_at")
+    private Instant inviteSentAt;
+
+    @Column(name = "reminder_sent_at")
+    private Instant reminderSentAt;
+
+    /** Goes up each time the candidate is told about a change, so their calendar replaces the old entry instead of adding a second. */
+    @Column(name = "invite_sequence", nullable = false)
+    private int inviteSequence = 0;
+
     @Column(name = "created_by")
     private UUID createdBy;
 
@@ -92,7 +102,24 @@ public class RecAgencyInterview {
         if (kind != null && !kind.isBlank()) this.kind = RecAgencyInterviewRules.checkKind(kind);
         this.location = blankToNull(location);
         this.interviewer = blankToNull(interviewer);
+        this.reminderSentAt = null;
         this.updatedAt = Instant.now();
+    }
+
+    /** The candidate has been emailed (an invite, or news of a change). */
+    public void markInvited() {
+        this.inviteSentAt = Instant.now();
+        this.inviteSequence++;
+        this.updatedAt = this.inviteSentAt;
+    }
+
+    public void markReminded() {
+        this.reminderSentAt = Instant.now();
+        this.updatedAt = this.reminderSentAt;
+    }
+
+    public boolean wasInvited() {
+        return inviteSentAt != null;
     }
 
     public void finish(String newStatus, String notes) {

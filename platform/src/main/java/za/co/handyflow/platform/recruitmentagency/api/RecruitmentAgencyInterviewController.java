@@ -56,28 +56,39 @@ public class RecruitmentAgencyInterviewController {
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<BookedInterview>> reschedule(@PathVariable UUID id, @Valid @RequestBody RescheduleInterviewRequest req) {
         featureGuard.requireModule("recruitmentagency");
-        return ResponseEntity.ok(ApiResponse.success("Interview moved", service.reschedule(TenantContext.getTenantIdAsObject(), id, req)));
+        return ResponseEntity.ok(ApiResponse.success("Interview moved", service.reschedule(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
     }
 
     @PostMapping("/interviews/{id}/done")
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<InterviewResponse>> done(@PathVariable UUID id, @RequestBody(required = false) FinishInterviewRequest req) {
         featureGuard.requireModule("recruitmentagency");
-        return ResponseEntity.ok(ApiResponse.success("Marked done", service.finish(TenantContext.getTenantIdAsObject(), id, "DONE", req == null ? null : req.notes())));
+        return ResponseEntity.ok(ApiResponse.success("Marked done", service.finish(TenantContext.getTenantIdAsObject(), id, "DONE", req == null ? null : req.notes(), req != null && req.notifyCandidate(),
+                TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
     }
 
     @PostMapping("/interviews/{id}/cancel")
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<InterviewResponse>> cancel(@PathVariable UUID id, @RequestBody(required = false) FinishInterviewRequest req) {
         featureGuard.requireModule("recruitmentagency");
-        return ResponseEntity.ok(ApiResponse.success("Cancelled", service.finish(TenantContext.getTenantIdAsObject(), id, "CANCELLED", req == null ? null : req.notes())));
+        return ResponseEntity.ok(ApiResponse.success("Cancelled", service.finish(TenantContext.getTenantIdAsObject(), id, "CANCELLED", req == null ? null : req.notes(), req != null && req.notifyCandidate(),
+                TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
     }
 
     @PostMapping("/interviews/{id}/no-show")
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<InterviewResponse>> noShow(@PathVariable UUID id, @RequestBody(required = false) FinishInterviewRequest req) {
         featureGuard.requireModule("recruitmentagency");
-        return ResponseEntity.ok(ApiResponse.success("Marked no-show", service.finish(TenantContext.getTenantIdAsObject(), id, "NO_SHOW", req == null ? null : req.notes())));
+        return ResponseEntity.ok(ApiResponse.success("Marked no-show", service.finish(TenantContext.getTenantIdAsObject(), id, "NO_SHOW", req == null ? null : req.notes(), req != null && req.notifyCandidate(),
+                TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @PostMapping("/interviews/{id}/invite")
+    @PreAuthorize(MANAGE)
+    public ResponseEntity<ApiResponse<InterviewResponse>> invite(@PathVariable UUID id) {
+        featureGuard.requireModule("recruitmentagency");
+        return ResponseEntity.ok(ApiResponse.success("Invitation sent", service.sendInvite(TenantContext.getTenantIdAsObject(), id,
+                TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
     }
 
     @GetMapping("/candidates/{candidateId}/interviews")

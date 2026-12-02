@@ -32,6 +32,7 @@ class RecruitmentAgencyInterviewServiceTest {
     private RecAgencyCandidateRepository candidates;
     private RecAgencyApplicationRepository applications;
     private RecAgencyPlacementRepository placements;
+    private RecruitmentAgencyInterviewMailService mail;
     private RecAgencyCandidate candidate;
     private RecruitmentAgencyInterviewService service;
 
@@ -43,7 +44,8 @@ class RecruitmentAgencyInterviewServiceTest {
         candidates = mock(RecAgencyCandidateRepository.class);
         applications = mock(RecAgencyApplicationRepository.class);
         placements = mock(RecAgencyPlacementRepository.class);
-        service = new RecruitmentAgencyInterviewService(interviews, messages, requisitions, candidates, applications, placements);
+        mail = mock(RecruitmentAgencyInterviewMailService.class);
+        service = new RecruitmentAgencyInterviewService(interviews, messages, requisitions, candidates, applications, placements, mail);
 
         RecAgencyRequisition role = mock(RecAgencyRequisition.class);
         when(role.getId()).thenReturn(roleId);
@@ -58,7 +60,11 @@ class RecruitmentAgencyInterviewServiceTest {
     }
 
     private BookInterviewRequest request(Instant at) {
-        return new BookInterviewRequest(candidateId, 1, "VIDEO", at, 60, "https://meet.example/x", "Sam");
+        return request(at, false);
+    }
+
+    private BookInterviewRequest request(Instant at, boolean sendInvite) {
+        return new BookInterviewRequest(candidateId, 1, "VIDEO", at, 60, "https://meet.example/x", "Sam", sendInvite);
     }
 
     @Test
@@ -115,7 +121,7 @@ class RecruitmentAgencyInterviewServiceTest {
     void anInterviewOfAnotherCompanyIsNotFound() {
         UUID id = UUID.randomUUID();
         when(interviews.findByTenantAndId(tenant.getValue(), id)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.finish(tenant, id, "DONE", null)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.finish(tenant, id, "DONE", null, false, null, null)).isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test
@@ -140,5 +146,52 @@ class RecruitmentAgencyInterviewServiceTest {
         assertThat(m.channel()).isEqualTo("PHONE");
         assertThat(m.roleTitle()).isEqualTo("Fleet Manager");
         verify(messages).save(any());
+    }
+
+    @Test
+    void bookingCanEmailTheInviteAndReportsWhatHappened() {
+        when(mail.send(any(), any(), any(), any(), any())).thenReturn(new InviteResult(true, "Email sent to jane@example.com"));
+        BookedInterview b = service.book(tenant, roleId, request(Instant.now().plus(Duration.ofDays(1)), true), null, "Thandi");
+        assertThat(b.emailNote()).isEqualTo("Email sent to jane@example.com");
+        verify(mail).send(any(), any(), org.mockito.ArgumentMatchers.eq(za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyInterviewInvite.Kind.INVITE), any(), any());
+    }
+
+    @Test
+    void bookingWithoutTheTickDoesNotEmailAnyone() {
+        BookedInterview b = service.book(tenant, roleId, request(Instant.now().plus(Duration.ofDays(1)), false), null, null);
+        assertThat(b.emailNote()).isNull();
+        verifyNoInteractions(mail);
+    }
+
+    @Test
+    void aFailedEmailDoesNotLoseTheBooking() {
+        when(mail.send(any(), any(), any(), any(), any())).thenReturn(new InviteResult(false, "No email address is recorded for this candidate, so no email was sent"));
+        BookedInterview b = service.book(tenant, roleId, request(Instant.now().plus(Duration.ofDays(1)), true), null, null);
+        assertThat(b.interview().status()).isEqualTo("SCHEDULED");
+        assertThat(b.emailNote()).contains("No email address");
+        verify(interviews).save(any(RecAgencyInterview.class));
+    }
+
+    @Test
+    void cancellingTellsACandidateWhoWasInvitedButNotOneWhoWasNot() {
+        RecAgencyInterview invited = RecAgencyInterview.book(tenant.getValue(), roleId, candidateId, 1, "PHONE", Instant.now().plus(Duration.ofDays(2)), 60, null, null, null, null);
+        invited.markInvited();
+        when(interviews.findByTenantAndId(tenant.getValue(), invited.getId())).thenReturn(Optional.of(invited));
+        service.finish(tenant, invited.getId(), "CANCELLED", "Role on hold", true, null, "Thandi");
+        verify(mail).send(any(), any(), org.mockito.ArgumentMatchers.eq(za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyInterviewInvite.Kind.CANCEL), any(), any());
+
+        RecAgencyInterview quiet = RecAgencyInterview.book(tenant.getValue(), roleId, candidateId, 1, "PHONE", Instant.now().plus(Duration.ofDays(2)), 60, null, null, null, null);
+        when(interviews.findByTenantAndId(tenant.getValue(), quiet.getId())).thenReturn(Optional.of(quiet));
+        clearInvocations(mail);
+        service.finish(tenant, quiet.getId(), "CANCELLED", null, true, null, null);
+        verifyNoInteractions(mail);
+    }
+
+    @Test
+    void sendingAnInviteThatCannotBeSentExplainsWhy() {
+        RecAgencyInterview i = RecAgencyInterview.book(tenant.getValue(), roleId, candidateId, 1, "PHONE", Instant.now().plus(Duration.ofDays(2)), 60, null, null, null, null);
+        when(interviews.findByTenantAndId(tenant.getValue(), i.getId())).thenReturn(Optional.of(i));
+        when(mail.send(any(), any(), any(), any(), any())).thenReturn(new InviteResult(false, "No email address is recorded for this candidate, so no email was sent"));
+        assertThatThrownBy(() -> service.sendInvite(tenant, i.getId(), null, null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("No email address");
     }
 }

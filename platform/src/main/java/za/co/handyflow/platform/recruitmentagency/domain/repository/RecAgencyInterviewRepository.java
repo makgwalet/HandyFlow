@@ -36,4 +36,13 @@ public interface RecAgencyInterviewRepository extends JpaRepository<RecAgencyInt
     """)
     List<RecAgencyInterview> findNear(@Param("tenantId") UUID tenantId, @Param("candidateId") UUID candidateId,
                                       @Param("earliestStart") Instant earliestStart, @Param("until") Instant until);
+
+    /** Across every agency: booked interviews with an invite already sent that are coming up and have had no reminder. */
+    @Query("""
+        SELECT i FROM RecAgencyInterview i
+        WHERE i.status = 'SCHEDULED' AND i.inviteSentAt IS NOT NULL AND i.inviteSentAt < :invitedBefore
+          AND i.reminderSentAt IS NULL AND i.scheduledAt > :from AND i.scheduledAt <= :until
+        ORDER BY i.scheduledAt
+    """)
+    List<RecAgencyInterview> findDueForReminder(@Param("from") Instant from, @Param("until") Instant until, @Param("invitedBefore") Instant invitedBefore);
 }
