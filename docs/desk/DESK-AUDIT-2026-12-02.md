@@ -29,7 +29,7 @@ It also had real safety defects, found by reading, not by running:
 | 13 | Admin incident inbox writes straight into `desk_tickets` / `desk_comments` with JDBC (cross-module) | `AdminService` lines 347-620 | No (Phase 1 design item) |
 | 14 | `customerId` is stored without checking it belongs to the company | `createTicket` | No (needs the CRM/customer facade) |
 | 15 | Attachments table exists (base64 in a TEXT column) but nothing uses it | V36, no endpoint | No |
-| 16 | Changing priority does not recompute the SLA due date | `DeskTicket.updateDetails` | No (SLA design, Phase 2) |
+| 16 | Changing priority does not recompute the SLA due date | `DeskTicket.updateDetails` | Fixed in patch 0277 (section 15) |
 | 17 | Summary counts swallow all errors and return 0 | `countUrgentOpen`, `countByChannel` | No |
 | 18 | V36 seeds the module and SLA rows for one pilot tenant only; permissions were inserted before the metadata columns existed (later fixed by V590) | V36, V590 | n/a |
 
@@ -174,3 +174,24 @@ Public pages, no login, using the existing portal API:
 - **Desk > Settings** (needs `DESK_ADMIN`): choose the operating profile, edit the 3x3 priority grid, and copy the customer portal address. The settings endpoint now also returns `portalSlug`.
 - Checked here: 12 Desk unit tests pass; TypeScript shows no errors in these files (two existing errors remain in `fuel/TanksTab.tsx`). `SectionedModulePage.test.tsx` fails with "document is not defined" with and without this patch, so it is an environment issue in how I ran it, not caused by this change. Not opened in a browser. The Java side of 0273 to 0276 has not been compiled.
 - Still open: SLA deadline does not move when priority changes; the ticket list does not yet show or filter by type; no screen for categories.
+
+## 15. Patch 0277: business-hours SLA (Phase 2a)
+
+**What it does**
+- **Company calendar:** working hours, working days, time zone, public holidays, and an on/off switch ("count working hours only"). Default is off, so existing companies see no change until an admin turns it on. Endpoints `GET/PUT /calendar`; editor in Desk > Settings.
+- **Working-time arithmetic** (`DeskBusinessTime`, pure): add working time to a moment, and measure working time between two moments, in the company's time zone, skipping weekends and holidays. Daylight-saving is handled by the zone.
+- **Two clocks:** each new ticket gets a first-response deadline and a resolution deadline from the SLA policy. Before this, only a resolution deadline existed although the policy already held first-response hours.
+- **Policy snapshot on the ticket:** hours used and whether working time applied are stored on the ticket (V1045), so later calendar or policy edits do not rewrite history.
+- **Pause:** a working-time ticket that waits on the customer or a third party has its resolution deadline pushed out by the working time it spent waiting (wall-clock tickets work as before).
+- **Priority change moves the deadlines (gap 16):** recalculated from the ticket's creation with the new policy hours, keeping time already added for pauses. First-response deadline is left alone once the ticket has been answered. Resolved and closed tickets are not touched.
+- **Breach sweep:** also flags tickets whose first response is overdue (counts as an SLA breach on the dashboard). The sweep runs hourly, so flags can be up to an hour late.
+- **Ticket details** show the first-response deadline and which clock applies.
+
+**Checked here:** the calculator, priority grid and status rules were compiled with `javac` on their own and 21 hand-worked cases pass (weekends, holidays, after-hours starts, exact end of day, 24 working hours across days, round trip, London clock change). All 16 Desk frontend tests pass and TypeScript shows no errors in these files (two existing errors remain in `fuel/TanksTab.tsx`). Spring code (service, controller, entities, SQL) could not be compiled here because Maven Central is not reachable from this workspace; the new Mockito tests have not been run.
+
+**Known limits**
+- Changing the calendar's time zone or hours does not rebase tickets already in a pause.
+- A ticket created while working hours are off keeps around-the-clock deadlines even if the switch is turned on later.
+- Priority changes recalculate deadlines only when the new priority has a policy row.
+- No warning stage before a breach, no escalation records or breach history, and no per-customer or per-category policies yet (Phase 2b).
+- The dashboard still shows no SLA percentage.

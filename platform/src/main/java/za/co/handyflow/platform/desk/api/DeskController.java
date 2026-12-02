@@ -206,6 +206,21 @@ public class DeskController {
                 deskService.updatePriorityMatrix(TenantContext.getTenantIdAsObject(), cells)));
     }
 
+    @GetMapping("/calendar")
+    @PreAuthorize("hasAuthority('DESK_READ')")
+    @Operation(summary = "Business calendar used for SLA clocks")
+    public ResponseEntity<ApiResponse<BusinessCalendarDto>> getCalendar() {
+        return ResponseEntity.ok(ApiResponse.success(deskService.getBusinessCalendar(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PutMapping("/calendar")
+    @PreAuthorize("hasAuthority('DESK_ADMIN')")
+    @Operation(summary = "Save the business calendar (working hours, days, holidays, time zone, on/off)")
+    public ResponseEntity<ApiResponse<BusinessCalendarDto>> updateCalendar(@RequestBody BusinessCalendarDto req) {
+        return ResponseEntity.ok(ApiResponse.success("Calendar saved",
+                deskService.updateBusinessCalendar(TenantContext.getTenantIdAsObject(), req)));
+    }
+
     @PostMapping("/tickets/{id}/classify")
     @PreAuthorize("hasAuthority('DESK_MANAGE')")
     @Operation(summary = "Set ticket type, impact, urgency and priority (an override needs a reason)")

@@ -64,6 +64,13 @@ public class DeskTicket {
     @Column(name = "priority_overridden", nullable = false) private boolean priorityOverridden = false;
     @Column(name = "priority_override_reason") private String priorityOverrideReason;
 
+    // Phase 2a: first-response clock and the policy that applied
+    @Column(name = "first_response_due_at")   private Instant firstResponseDueAt;
+    @Column(name = "first_response_breached", nullable = false) private boolean firstResponseBreached = false;
+    @Column(name = "sla_first_response_hours") private Integer slaFirstResponseHours;
+    @Column(name = "sla_resolution_hours")     private Integer slaResolutionHours;
+    @Column(name = "sla_business_hours", nullable = false) private boolean slaBusinessHours = false;
+
     // Public portal
     @Column(name = "public_token", unique = true) private String publicToken;
 
@@ -186,6 +193,29 @@ public class DeskTicket {
         touch();
     }
 
+    /** Records the SLA deadlines and the policy they came from (hours, and whether working time was used). */
+    public void applySla(Instant firstResponseDueAt, Instant dueAt, Integer firstResponseHours,
+                         Integer resolutionHours, boolean businessHours) {
+        this.firstResponseDueAt = firstResponseDueAt;
+        this.dueAt = dueAt;
+        this.slaFirstResponseHours = firstResponseHours;
+        this.slaResolutionHours = resolutionHours;
+        this.slaBusinessHours = businessHours;
+        touch();
+    }
+
+    /** Moves the resolution deadline (used when a working-time pause ends). */
+    public void moveDueAt(Instant newDueAt) {
+        this.dueAt = newDueAt;
+        touch();
+    }
+
+    public void markFirstResponseBreached() {
+        this.firstResponseBreached = true;
+        this.slaBreached = true;
+        touch();
+    }
+
     private void transition(String newStatus) { this.status = newStatus; touch(); }
     private void touch() { this.updatedAt = Instant.now(); }
 
@@ -195,7 +225,8 @@ public class DeskTicket {
     // includes waiting on someone else. A no-op when pausedAt is null
     // (e.g. starting fresh from OPEN, never having been paused at all).
     private void resumeIfPaused() {
-        if (pausedAt != null && dueAt != null) {
+        // Working-time tickets have their deadline moved by the service, which knows the company's calendar.
+        if (pausedAt != null && dueAt != null && !slaBusinessHours) {
             Duration pauseDuration = Duration.between(pausedAt, Instant.now());
             dueAt = dueAt.plus(pauseDuration);
         }

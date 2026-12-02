@@ -34,5 +34,8 @@ public record TicketResponse(
         String  impact,
         String  urgency,
         boolean priorityOverridden,
-        String  priorityOverrideReason
+        String  priorityOverrideReason,
+        Instant firstResponseDueAt,
+        boolean firstResponseBreached,
+        boolean slaBusinessHours
 ) {}

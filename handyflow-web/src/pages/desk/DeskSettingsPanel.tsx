@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Copy } from 'lucide-react'
 import { apiClient } from '../../api/client'
-import { LEVELS, PRIORITIES, PROFILE_LABELS, TYPE_LABELS, levelLabel, portalSubmitUrl, type MatrixCell } from './desk.logic'
+import { LEVELS, PRIORITIES, PROFILE_LABELS, TYPE_LABELS, DAY_CODES, DAY_LABELS, levelLabel, portalSubmitUrl, toggleDay, validateCalendar, type MatrixCell, type BusinessCalendar } from './desk.logic'
 
 interface DeskSettings { operatingProfile: string; ticketTypes: string[]; portalSlug: string | null }
 
@@ -17,6 +17,7 @@ export function DeskSettingsPanel() {
   const qc = useQueryClient()
   const [profile, setProfile] = useState('')
   const [grid, setGrid] = useState<MatrixCell[]>([])
+  const [cal, setCal] = useState<BusinessCalendar | null>(null)
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
 
@@ -30,8 +31,26 @@ export function DeskSettingsPanel() {
   })
   useEffect(() => { if (settings) setProfile(settings.operatingProfile) }, [settings])
   useEffect(() => { if (matrix) setGrid(matrix) }, [matrix])
+  const { data: calendar } = useQuery<BusinessCalendar>({
+    queryKey: ['desk-calendar'],
+    queryFn: async () => { const r = await apiClient.get('/api/v1/desk/calendar'); return r.data?.data ?? r.data },
+  })
+  useEffect(() => { if (calendar) setCal(calendar) }, [calendar])
+  const saveCal = useMutation({
+    mutationFn: () => apiClient.put('/api/v1/desk/calendar', cal),
+    onSuccess: () => { setErr(''); setMsg('Calendar saved.'); qc.invalidateQueries({ queryKey: ['desk-calendar'] }) },
+    onError: fail,
+  })
+  const trySaveCal = () => {
+    if (!cal) return
+    const problem = validateCalendar(cal)
+    if (problem) { setMsg(''); setErr(problem); return }
+    setErr(''); saveCal.mutate()
+  }
+  const patchCal = (p: Partial<BusinessCalendar>) => setCal(c => (c ? { ...c, ...p } : c))
 
-  const fail = (e: any) => { setMsg(''); setErr(e?.response?.data?.message ?? 'Could not save. Please try again.') }
+
+  function fail(e: any) { setMsg(''); setErr(e?.response?.data?.message ?? 'Could not save. Please try again.') }
 
   const saveProfile = useMutation({
     mutationFn: () => apiClient.put('/api/v1/desk/settings', { operatingProfile: profile }),
@@ -101,6 +120,44 @@ export function DeskSettingsPanel() {
         </div>
         <p style={{ ...hint, margin: '12px 0 0' }}>Changing the grid does not change tickets that already exist, and does not move their SLA deadlines.</p>
       </div>
+
+      {cal && (
+        <div style={box}>
+          <h3 style={h}>Working hours for SLA clocks</h3>
+          <p style={hint}>
+            When this is on, new tickets and priority changes count only working time towards first-response and resolution deadlines.
+            Tickets that already exist keep their deadlines. Public holidays you list here are skipped.
+          </p>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14, marginBottom: 14 }}>
+            <input type="checkbox" checked={cal.useBusinessHours} onChange={e => patchCal({ useBusinessHours: e.target.checked })} />
+            Count working hours only
+          </label>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+            <label style={{ fontSize: 12 }}>Opens<br /><input aria-label="Opens" type="time" style={sel} value={cal.workStart} onChange={e => patchCal({ workStart: e.target.value })} /></label>
+            <label style={{ fontSize: 12 }}>Closes<br /><input aria-label="Closes" type="time" style={sel} value={cal.workEnd} onChange={e => patchCal({ workEnd: e.target.value })} /></label>
+            <label style={{ fontSize: 12 }}>Time zone<br /><input aria-label="Time zone" style={{ ...sel, width: 200 }} value={cal.timeZone} onChange={e => patchCal({ timeZone: e.target.value })} /></label>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+            {DAY_CODES.map(d => (
+              <label key={d} style={{ fontSize: 13, display: 'flex', gap: 4, alignItems: 'center' }}>
+                <input type="checkbox" checked={cal.workDays.includes(d)} onChange={() => patchCal({ workDays: toggleDay(cal.workDays, d) })} />{DAY_LABELS[d]}
+              </label>
+            ))}
+          </div>
+          <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>Public holidays</div>
+          {cal.holidays.map((hol, i) => (
+            <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
+              <input aria-label="Holiday date" type="date" style={sel} value={hol.date} onChange={e => patchCal({ holidays: cal.holidays.map((x, j) => (j === i ? { ...x, date: e.target.value } : x)) })} />
+              <input aria-label="Holiday name" style={{ ...sel, flex: 1 }} value={hol.name} maxLength={120} onChange={e => patchCal({ holidays: cal.holidays.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+              <button style={{ ...sel, cursor: 'pointer' }} onClick={() => patchCal({ holidays: cal.holidays.filter((_, j) => j !== i) })}>Remove</button>
+            </div>
+          ))}
+          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            <button style={{ ...sel, cursor: 'pointer' }} onClick={() => patchCal({ holidays: [...cal.holidays, { date: '', name: '' }] })}>Add holiday</button>
+            <button style={{ ...btn, opacity: saveCal.isPending ? 0.6 : 1 }} disabled={saveCal.isPending} onClick={trySaveCal}>Save calendar</button>
+          </div>
+        </div>
+      )}
 
       <div style={box}>
         <h3 style={h}>Customer portal</h3>

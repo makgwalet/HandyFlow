@@ -136,10 +136,9 @@ public class DeskService {
         // Generate ticket number: TKT-0001, TKT-0002, ... (serialised per tenant)
         String ticketNumber = nextTicketNumber(tenantId);
 
-        // Calculate SLA due date based on priority
-        Instant dueAt = slaRepo.findByTenantIdAndPriority(tenantId, priorityIn)
-                .map(sla -> sla.calculateDueAt(Instant.now()))
-                .orElse(Instant.now().plusSeconds(72 * 3600)); // default 72h
+        // SLA deadlines from the company's policy (working time when the company uses business hours)
+        SlaTimes sla = computeSla(tenantId, priorityIn, Instant.now());
+        Instant dueAt = sla.due();
 
         DeskTicket ticket = DeskTicket.create(
                 tenantId, ticketNumber, channelIn,
@@ -148,6 +147,7 @@ public class DeskService {
                 req.categoryId(), priorityIn, dueAt, createdBy);
 
         ticket.classify(typeIn, cls.impact(), cls.urgency(), priorityIn, cls.overridden(), cls.reason());
+        ticket.applySla(sla.firstResponseDue(), sla.due(), sla.firstResponseHours(), sla.resolutionHours(), sla.business());
         if (req.assignedTo() != null) ticket.assign(req.assignedTo());
         ticketRepo.save(ticket);
 
@@ -192,6 +192,7 @@ public class DeskService {
         }
         if (req.categoryId() != null) requireCategoryInTenant(tenantId, req.categoryId());
         String before = ticket.getPriority();
+        if (newPriority != null && !newPriority.equals(before)) rebaseSla(tenantId, ticket, newPriority);
         ticket.updateDetails(req.subject(), req.description(),
                 req.categoryId(), newPriority, req.notes());
         ticketRepo.save(ticket);
@@ -234,6 +235,7 @@ public class DeskService {
                     HttpStatus.CONFLICT, "DESK_INVALID_TRANSITION");
         }
         String fromStatus = ticket.getStatus();
+        if ("START".equals(act) || "RESOLVE".equals(act)) extendForWorkingTimePause(tenantId, ticket);
         switch (act) {
             case "START"           -> ticket.startProgress();
             case "WAIT_CUSTOMER"   -> ticket.waitOnCustomer();
@@ -321,6 +323,7 @@ public class DeskService {
 
         // Move ticket back to OPEN if it was waiting
         if ("WAITING_ON_CUSTOMER".equals(ticket.getStatus())) {
+            extendForWorkingTimePause(ticket.getTenantId(), ticket);
             ticket.startProgress();
             ticketRepo.save(ticket);
         }
@@ -405,6 +408,15 @@ public class DeskService {
         });
         if (!breached.isEmpty()) {
             log.info("Marked {} tickets as SLA breached", breached.size());
+        }
+        List<DeskTicket> late = ticketRepo.findFirstResponseBreaches(Instant.now());
+        late.forEach(ticket -> {
+            ticket.markFirstResponseBreached();
+            ticketRepo.save(ticket);
+            log.warn("First response overdue for ticket={}", ticket.getTicketNumber());
+        });
+        if (!late.isEmpty()) {
+            log.info("Marked {} tickets as first-response overdue", late.size());
         }
     }
 
@@ -562,11 +574,140 @@ public class DeskService {
                 explicit == null && req.impact() == null && req.urgency() == null ? ticket.getPriority() : explicit,
                 req.overrideReason());
         Map<String, String> before = Map.of("type", ticket.getTicketType(), "priority", ticket.getPriority());
+        if (!cls.priority().equals(ticket.getPriority())) rebaseSla(tenantId, ticket, cls.priority());
         ticket.classify(type, cls.impact(), cls.urgency(), cls.priority(), cls.overridden(), cls.reason());
         ticketRepo.save(ticket);
         auditTrail.record(tenantId, "DESK_TICKET_CLASSIFIED", "DESK_TICKET", ticket.getId(), before,
                 Map.of("type", type, "priority", cls.priority(), "overridden", cls.overridden()));
         return toTicketResponse(ticket, false);
+    }
+
+
+    // ── Phase 2a: business-hours SLA ──────────────────────────────────────────
+
+    private record CalendarSettings(DeskBusinessTime.Calendar calendar, boolean useBusinessHours) {}
+
+    private record SlaTimes(Instant firstResponseDue, Instant due, Integer firstResponseHours, Integer resolutionHours, boolean business) {}
+
+    private static final List<String> DAY_CODES = List.of("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN");
+
+    private static java.time.DayOfWeek dayOf(String code) {
+        return java.time.DayOfWeek.of(DAY_CODES.indexOf(code) + 1);
+    }
+
+    /** The company's calendar; a company with none uses Mon-Fri 08:00-17:00 South African time, with business hours off. */
+    private CalendarSettings calendarOf(TenantId tenantId) {
+        List<Object[]> rows = jdbc.query(
+                "SELECT time_zone, work_start, work_end, work_days, use_business_hours FROM desk_business_calendar WHERE tenant_id = ?",
+                (rs, i) -> new Object[]{rs.getString(1), rs.getTime(2).toLocalTime(), rs.getTime(3).toLocalTime(),
+                        rs.getString(4), rs.getBoolean(5)}, tenantId.getValue());
+        if (rows == null || rows.isEmpty()) return new CalendarSettings(DeskBusinessTime.Calendar.standard(), false);
+        Object[] r = rows.get(0);
+        java.util.Set<java.time.DayOfWeek> days = new java.util.HashSet<>();
+        for (String d : ((String) r[3]).split(",")) {
+            if (DAY_CODES.contains(d.trim())) days.add(dayOf(d.trim()));
+        }
+        List<java.time.LocalDate> hol = jdbc.query("SELECT holiday_date FROM desk_holidays WHERE tenant_id = ?",
+                (rs, i) -> rs.getDate(1).toLocalDate(), tenantId.getValue());
+        return new CalendarSettings(new DeskBusinessTime.Calendar(java.time.ZoneId.of((String) r[0]), (java.time.LocalTime) r[1],
+                (java.time.LocalTime) r[2], days, hol == null ? java.util.Set.of() : new java.util.HashSet<>(hol)), (Boolean) r[4]);
+    }
+
+    private SlaTimes computeSla(TenantId tenantId, String priority, Instant start) {
+        CalendarSettings cs = calendarOf(tenantId);
+        boolean business = cs.useBusinessHours();
+        var policy = slaRepo.findByTenantIdAndPriority(tenantId, priority);
+        if (policy.isEmpty()) { // no policy: 72 hours to resolve, no first-response target (as before)
+            return new SlaTimes(null, DeskBusinessTime.addHours(start, 72, business, cs.calendar()), null, 72, business);
+        }
+        int fr = policy.get().getFirstResponseHours(), res = policy.get().getResolutionHours();
+        return new SlaTimes(DeskBusinessTime.addHours(start, fr, business, cs.calendar()),
+                DeskBusinessTime.addHours(start, res, business, cs.calendar()), fr, res, business);
+    }
+
+    /** When a working-time ticket resumes, push its deadline out by the working time it spent paused. */
+    private void extendForWorkingTimePause(TenantId tenantId, DeskTicket t) {
+        if (!t.isSlaBusinessHours() || t.getPausedAt() == null || t.getDueAt() == null) return;
+        DeskBusinessTime.Calendar cal = calendarOf(tenantId).calendar();
+        long paused = DeskBusinessTime.workingSecondsBetween(t.getPausedAt(), Instant.now(), cal);
+        t.moveDueAt(DeskBusinessTime.addWorkingSeconds(t.getDueAt(), paused, cal));
+    }
+
+    /**
+     * Re-works the deadlines for a new priority, measured from the ticket's creation, keeping any time already
+     * added for pauses. Resolved and closed tickets are left alone.
+     */
+    private void rebaseSla(TenantId tenantId, DeskTicket t, String newPriority) {
+        if (!t.isOpen()) return;
+        var policy = slaRepo.findByTenantIdAndPriority(tenantId, newPriority);
+        if (policy.isEmpty()) return;
+        DeskBusinessTime.Calendar cal = calendarOf(tenantId).calendar();
+        boolean business = t.isSlaBusinessHours();
+        int newFr = policy.get().getFirstResponseHours(), newRes = policy.get().getResolutionHours();
+        Instant created = t.getCreatedAt();
+        Instant base = DeskBusinessTime.addHours(created, newRes, business, cal);
+        Instant newDue = base;
+        if (t.getDueAt() != null && t.getSlaResolutionHours() != null) {
+            Instant oldBase = DeskBusinessTime.addHours(created, t.getSlaResolutionHours(), business, cal);
+            long extra = business
+                    ? DeskBusinessTime.workingSecondsBetween(oldBase, t.getDueAt(), cal)
+                    : Math.max(0, java.time.Duration.between(oldBase, t.getDueAt()).getSeconds());
+            newDue = business ? DeskBusinessTime.addWorkingSeconds(base, extra, cal) : base.plusSeconds(extra);
+        }
+        Instant newFrDue = t.getFirstResponseAt() == null
+                ? DeskBusinessTime.addHours(created, newFr, business, cal) : t.getFirstResponseDueAt();
+        t.applySla(newFrDue, newDue, newFr, newRes, business);
+    }
+
+    @Transactional(readOnly = true)
+    public BusinessCalendarDto getBusinessCalendar(TenantId tenantId) {
+        CalendarSettings cs = calendarOf(tenantId);
+        DeskBusinessTime.Calendar c = cs.calendar();
+        List<String> days = DAY_CODES.stream().filter(d -> c.days().contains(dayOf(d))).toList();
+        List<BusinessCalendarDto.Holiday> hol = jdbc.query(
+                "SELECT holiday_date, name FROM desk_holidays WHERE tenant_id = ? ORDER BY holiday_date",
+                (rs, i) -> new BusinessCalendarDto.Holiday(rs.getDate(1).toLocalDate(), rs.getString(2)), tenantId.getValue());
+        return new BusinessCalendarDto(c.zone().getId(), c.start().toString(), c.end().toString(), days,
+                cs.useBusinessHours(), hol == null ? List.of() : hol);
+    }
+
+    /** Saves the calendar. Tickets already created keep the deadlines they have; new tickets and priority changes use it. */
+    @Transactional
+    public BusinessCalendarDto updateBusinessCalendar(TenantId tenantId, BusinessCalendarDto req) {
+        java.time.ZoneId zone;
+        java.time.LocalTime start, end;
+        try {
+            zone = java.time.ZoneId.of(req.timeZone());
+            start = java.time.LocalTime.parse(req.workStart());
+            end = java.time.LocalTime.parse(req.workEnd());
+        } catch (RuntimeException e) {
+            throw bad("Time zone must be a valid zone name and times must look like 08:00", "DESK_INVALID_INPUT");
+        }
+        if (!end.isAfter(start)) throw bad("Work end must be after work start", "DESK_INVALID_INPUT");
+        List<String> days = req.workDays() == null ? List.of() : req.workDays().stream().map(String::toUpperCase).distinct().toList();
+        if (days.isEmpty() || !DAY_CODES.containsAll(days)) {
+            throw bad("Choose at least one working day (MON to SUN)", "DESK_INVALID_INPUT");
+        }
+        List<BusinessCalendarDto.Holiday> holidays = req.holidays() == null ? List.of() : req.holidays();
+        if (holidays.size() > 200 || holidays.stream().anyMatch(h -> h.date() == null || h.name() == null || h.name().isBlank() || h.name().length() > 120)) {
+            throw bad("Each holiday needs a date and a name (at most 120 characters), and there can be at most 200", "DESK_INVALID_INPUT");
+        }
+        jdbc.update("""
+                INSERT INTO desk_business_calendar (tenant_id, time_zone, work_start, work_end, work_days, use_business_hours, updated_at)
+                VALUES (?, ?, ?::time, ?::time, ?, ?, NOW())
+                ON CONFLICT (tenant_id) DO UPDATE SET time_zone = EXCLUDED.time_zone, work_start = EXCLUDED.work_start,
+                    work_end = EXCLUDED.work_end, work_days = EXCLUDED.work_days,
+                    use_business_hours = EXCLUDED.use_business_hours, updated_at = NOW()
+                """, tenantId.getValue(), zone.getId(), start.toString(), end.toString(), String.join(",", days), req.useBusinessHours());
+        jdbc.update("DELETE FROM desk_holidays WHERE tenant_id = ?", tenantId.getValue());
+        for (BusinessCalendarDto.Holiday h : holidays.stream().collect(java.util.stream.Collectors.toMap(
+                BusinessCalendarDto.Holiday::date, x -> x, (a, b) -> b, java.util.LinkedHashMap::new)).values()) {
+            jdbc.update("INSERT INTO desk_holidays (tenant_id, holiday_date, name) VALUES (?, ?, ?)",
+                    tenantId.getValue(), java.sql.Date.valueOf(h.date()), h.name().strip());
+        }
+        auditTrail.record(tenantId, "DESK_CALENDAR_CHANGED", "DESK_SETTINGS", tenantId.getValue(), null,
+                Map.of("businessHours", req.useBusinessHours(), "zone", zone.getId(), "holidays", holidays.size()));
+        return getBusinessCalendar(tenantId);
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────
@@ -746,7 +887,8 @@ public class DeskService {
                 t.getPublicToken(), t.getNotes(),
                 comments, t.getCreatedAt(), t.getUpdatedAt(),
                 t.getTicketType(), t.getImpact(), t.getUrgency(),
-                t.isPriorityOverridden(), t.getPriorityOverrideReason());
+                t.isPriorityOverridden(), t.getPriorityOverrideReason(),
+                t.getFirstResponseDueAt(), t.isFirstResponseBreached(), t.isSlaBusinessHours());
     }
 
     private DeskCommentResponse toCommentResponse(DeskComment c) {

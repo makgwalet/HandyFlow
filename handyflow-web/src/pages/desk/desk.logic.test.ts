@@ -40,3 +40,34 @@ describe('desk logic', () => {
     expect(levelLabel('MEDIUM')).toBe('Medium')
   })
 })
+
+import { validateCalendar, toggleDay, dueLabel, type BusinessCalendar } from './desk.logic'
+
+const cal: BusinessCalendar = { timeZone: 'Africa/Johannesburg', workStart: '08:00', workEnd: '17:00', workDays: ['MON', 'TUE'], useBusinessHours: true, holidays: [] }
+
+describe('business calendar', () => {
+  it('accepts a good calendar', () => { expect(validateCalendar(cal)).toBeNull() })
+
+  it('rejects what the server rejects', () => {
+    expect(validateCalendar({ ...cal, timeZone: ' ' })).toMatch(/time zone/i)
+    expect(validateCalendar({ ...cal, workStart: '8am' })).toMatch(/08:00/)
+    expect(validateCalendar({ ...cal, workStart: '17:00', workEnd: '08:00' })).toMatch(/end after/)
+    expect(validateCalendar({ ...cal, workDays: [] })).toMatch(/working day/)
+    expect(validateCalendar({ ...cal, holidays: [{ date: '', name: 'X' }] })).toMatch(/date/)
+    expect(validateCalendar({ ...cal, holidays: [{ date: '2026-12-25', name: ' ' }] })).toMatch(/name/)
+    expect(validateCalendar({ ...cal, holidays: [{ date: '2026-12-25', name: 'A' }, { date: '2026-12-25', name: 'B' }] })).toMatch(/twice/)
+  })
+
+  it('toggles days in week order', () => {
+    expect(toggleDay(['MON', 'WED'], 'TUE')).toEqual(['MON', 'TUE', 'WED'])
+    expect(toggleDay(['MON', 'WED'], 'MON')).toEqual(['WED'])
+  })
+
+  it('words the time left', () => {
+    const now = new Date('2026-12-02T10:00:00Z').getTime()
+    expect(dueLabel(null, now)).toBe('—')
+    expect(dueLabel('2026-12-02T12:00:00Z', now)).toBe('2h left')
+    expect(dueLabel('2026-12-02T07:00:00Z', now)).toBe('3h overdue')
+    expect(dueLabel('2026-12-05T10:00:00Z', now)).toBe('3d left')
+  })
+})

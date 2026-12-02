@@ -67,6 +67,18 @@ public interface DeskTicketRepository extends JpaRepository<DeskTicket, UUID> {
         """)
     List<DeskTicket> findSlaBreaches(Instant now);
 
+    // First response overdue: no reply yet, deadline passed, not paused or finished.
+    @Query("""
+        SELECT t FROM DeskTicket t
+        WHERE t.firstResponseBreached = false
+        AND t.firstResponseAt IS NULL
+        AND t.status NOT IN ('RESOLVED','CLOSED','WAITING_ON_CUSTOMER','WAITING_ON_THIRD_PARTY')
+        AND t.firstResponseDueAt IS NOT NULL
+        AND t.firstResponseDueAt < :now
+        AND t.deletedAt IS NULL
+        """)
+    List<DeskTicket> findFirstResponseBreaches(Instant now);
+
     @Query("SELECT COUNT(t) FROM DeskTicket t WHERE t.tenantId = :tenantId")
     int findMaxTicketSequence(TenantId tenantId);
 }

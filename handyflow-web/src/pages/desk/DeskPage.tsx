@@ -24,6 +24,7 @@ interface Ticket {
   createdAt: string; updatedAt: string
   ticketType?: string | null; impact?: string | null; urgency?: string | null
   priorityOverridden?: boolean; priorityOverrideReason?: string | null
+  firstResponseDueAt?: string | null; firstResponseBreached?: boolean; slaBusinessHours?: boolean
 }
 interface Comment {
   id: string; authorName: string; authorType: string
@@ -365,7 +366,9 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
                 ...(ticket.priorityOverridden && ticket.priorityOverrideReason ? [['Priority reason', ticket.priorityOverrideReason]] : []),
                 ['Category',      ticket.categoryName ?? '—'],
                 ['Assigned to',   ticket.assignedToName ?? 'Unassigned'],
+                ['First response due', ticket.firstResponseDueAt ? fmtDT(ticket.firstResponseDueAt) + (ticket.firstResponseBreached ? ' (overdue)' : '') : '—'],
                 ['SLA due',       ticket.dueAt ? fmtDT(ticket.dueAt) : '—'],
+                ['SLA clock',     ticket.slaBusinessHours ? 'Working hours only' : 'Around the clock'],
                 ['First response',ticket.firstResponseAt ? fmtDT(ticket.firstResponseAt) : 'Not yet'],
                 ['Resolved',      ticket.resolvedAt ? fmtDT(ticket.resolvedAt) : '—'],
                 ['Closed',        ticket.closedAt ? fmtDT(ticket.closedAt) : '—'],
