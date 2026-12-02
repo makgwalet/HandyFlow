@@ -14,5 +14,17 @@ public record CreateTicketRequest(
         @NotBlank @Size(max = 10000) String description,
                    UUID   categoryId,
                    String priority,
-                   UUID   assignedTo
-) {}
+                   UUID   assignedTo,
+                   String ticketType,                // default INCIDENT; must be offered by the company's profile
+                   String impact,                    // LOW | MEDIUM | HIGH (with urgency, sets the priority)
+                   String urgency,
+                   @Size(max = 500) String priorityOverrideReason
+) {
+    /** Original 10-field shape (portal intake and older callers). */
+    public CreateTicketRequest(String channel, String requesterName, String requesterEmail, String requesterPhone,
+                               UUID customerId, String subject, String description, UUID categoryId,
+                               String priority, UUID assignedTo) {
+        this(channel, requesterName, requesterEmail, requesterPhone, customerId, subject, description,
+                categoryId, priority, assignedTo, null, null, null, null);
+    }
+}

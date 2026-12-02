@@ -126,3 +126,33 @@ Not verified: whether the existing frontend relies on any of the now-refused tra
 
 Covered by 0273 unit tests: portal cannot set priority/assignee; closed ticket rules; transitions; escaping; tenant-checked assignee; bad slug vs bad input; audit on status change.
 Still to write with the phases: concurrent ticket creation (needs a database), SLA across DST and time zones, malicious uploads, duplicate webhooks, record-level visibility, calendar pauses.
+
+## 12. Design direction received (2026-12-02) and Phase 1a
+
+You sent reference screens (service-catalogue, ticket-workspace, queue, SLA, workflow and dashboard layouts from other products, plus the HandyFlow Desk mock-ups) and this direction: two operating profiles, and integration with HR, Fleet, Facilities, Security, Supply Chain and CRM instead of copying their records. I have taken that as the target. You did not answer D1 to D9, so I used my recommendations where work could not wait and marked them as assumptions.
+
+**Two operating profiles (built in patch 0274).** `BUSINESS_HELPDESK` (default) and `IT_ESM`. Each offers a set of ticket types: both offer incident, service request and enquiry; the business helpdesk adds complaint, internal, maintenance and vendor query; IT/ESM adds access. Problem, change and major incident are separate records in Phase 4, not ticket types. A company picks its profile in settings; it changes which types and (later) which screens, catalogue items and report sets it sees.
+
+**Screen inventory against the mock-ups**
+
+| Screen | Mock-up | Backend today | Status |
+|---|---|---|---|
+| Desk dashboard (volumes, SLA %, resolution time, CSAT, priority mix, recent activity) | yes | one summary endpoint, no SLA % or CSAT | PARTIAL |
+| All tickets / agent inbox (search, queue, priority, status, assignee, SLA due) | yes | list with 3 filters, no search | PARTIAL |
+| Ticket workspace (customer, conversation, attachments, related, SLA bar, activity) | yes | comments and detail; no attachments, relations, activity feed, SLA timeline | PARTIAL |
+| Service catalogue, request forms, approvals | yes | none | MISSING (Phase 2) |
+| Knowledge base | yes | none | MISSING (Phase 3) |
+| SLA and escalations (policies, calendars, escalation rules) | yes | policy hours per priority only | PARTIAL (Phase 2) |
+| Workflow automation builder | yes | none | MISSING (Phase 2, simple rules, no scripts) |
+| Problem and change, major incident centre | yes | none | MISSING (Phase 4) |
+| Customer portal | yes | API only, no pages | BROKEN (D1) |
+| Reports and analytics | yes | none | MISSING |
+| Mobile ticket list and detail | yes | API works; no mobile screens | MISSING |
+
+Mock-up points I would not copy blindly: AI action recommendations and agent burnout scoring (the plan defers AI to Phase 5 and scoring individual staff for burnout needs a policy decision); cost-per-ticket (needs cost data Desk does not hold).
+
+**Patch 0274, Phase 1a (backend only)**
+- V1044: `desk_settings`, ticket type, impact, urgency and override columns on tickets, `desk_priority_matrix`.
+- Impact and urgency set the priority through the matrix (built-in 3x3 grid, any cell changeable per company). A different priority needs a written reason, recorded on the ticket.
+- Endpoints: `GET/PUT /settings`, `GET/PUT /priority-matrix`, `POST /tickets/{id}/classify`. Create accepts `ticketType`, `impact`, `urgency`, `priorityOverrideReason`. Types outside the company's profile are refused.
+- Not in 0274: screens for any of this, SLA recompute when priority changes (gap 16), the portal pages, attachments.

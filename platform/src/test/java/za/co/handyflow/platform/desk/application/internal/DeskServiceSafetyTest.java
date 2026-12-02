@@ -126,4 +126,48 @@ class DeskServiceSafetyTest {
         assertThatThrownBy(() -> service.createPublicTicketBySlug("acme", bad))
                 .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
     }
+
+    @Test
+    void impactAndUrgencySetThePriority() {
+        // default profile (no settings row) and no matrix overrides
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(1);
+        when(jdbc.queryForObject(anyString(), eq(String.class), any(Object[].class))).thenReturn("x");
+        CreateTicketRequest req = new CreateTicketRequest("HELPDESK", "Ann", null, null, null, "S", "D", null, null, null,
+                "COMPLAINT", "HIGH", "HIGH", null);
+        var res = service.createTicket(tenant, UUID.randomUUID(), req);
+        assertThat(res.priority()).isEqualTo("URGENT");
+        assertThat(res.ticketType()).isEqualTo("COMPLAINT");
+        assertThat(res.priorityOverridden()).isFalse();
+    }
+
+    @Test
+    void overridingTheCalculatedPriorityNeedsAReasonAndIsRecorded() {
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(1);
+        when(jdbc.queryForObject(anyString(), eq(String.class), any(Object[].class))).thenReturn("x");
+        CreateTicketRequest noReason = new CreateTicketRequest("HELPDESK", "Ann", null, null, null, "S", "D", null, "LOW", null,
+                null, "HIGH", "HIGH", null);
+        assertThatThrownBy(() -> service.createTicket(tenant, UUID.randomUUID(), noReason))
+                .isInstanceOfSatisfying(HandyFlowException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo("DESK_OVERRIDE_REASON_REQUIRED"));
+
+        CreateTicketRequest withReason = new CreateTicketRequest("HELPDESK", "Ann", null, null, null, "S", "D", null, "LOW", null,
+                null, "HIGH", "HIGH", "Customer confirmed it can wait");
+        var res = service.createTicket(tenant, UUID.randomUUID(), withReason);
+        assertThat(res.priority()).isEqualTo("LOW");
+        assertThat(res.priorityOverridden()).isTrue();
+        assertThat(res.priorityOverrideReason()).isEqualTo("Customer confirmed it can wait");
+    }
+
+    @Test
+    void impactWithoutUrgencyAndTypesOutsideTheProfileAreRefused() {
+        CreateTicketRequest half = new CreateTicketRequest("HELPDESK", "Ann", null, null, null, "S", "D", null, null, null,
+                null, "HIGH", null, null);
+        assertThatThrownBy(() -> service.createTicket(tenant, UUID.randomUUID(), half))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getErrorCode()).isEqualTo("DESK_INVALID_INPUT"));
+
+        CreateTicketRequest access = new CreateTicketRequest("HELPDESK", "Ann", null, null, null, "S", "D", null, null, null,
+                "ACCESS", null, null, null); // not offered by the default business profile
+        assertThatThrownBy(() -> service.createTicket(tenant, UUID.randomUUID(), access))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getErrorCode()).isEqualTo("DESK_TYPE_NOT_ALLOWED"));
+    }
 }

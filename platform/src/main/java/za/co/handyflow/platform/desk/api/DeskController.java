@@ -172,6 +172,49 @@ public class DeskController {
         return ResponseEntity.ok(ApiResponse.success("SLA policies updated", null));
     }
 
+    // ── Phase 1a: profile, classification, priority matrix ────────────────────
+
+    @GetMapping("/settings")
+    @PreAuthorize("hasAuthority('DESK_READ')")
+    @Operation(summary = "Desk operating profile and the ticket types it offers")
+    public ResponseEntity<ApiResponse<DeskSettingsResponse>> getSettings() {
+        return ResponseEntity.ok(ApiResponse.success(deskService.getSettings(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PutMapping("/settings")
+    @PreAuthorize("hasAuthority('DESK_ADMIN')")
+    @Operation(summary = "Set the Desk operating profile (BUSINESS_HELPDESK or IT_ESM)")
+    public ResponseEntity<ApiResponse<DeskSettingsResponse>> updateSettings(
+            @Valid @RequestBody UpdateDeskSettingsRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Desk profile updated",
+                deskService.updateSettings(TenantContext.getTenantIdAsObject(), req)));
+    }
+
+    @GetMapping("/priority-matrix")
+    @PreAuthorize("hasAuthority('DESK_READ')")
+    @Operation(summary = "Impact x urgency to priority grid")
+    public ResponseEntity<ApiResponse<List<PriorityMatrixCell>>> getPriorityMatrix() {
+        return ResponseEntity.ok(ApiResponse.success(deskService.getPriorityMatrix(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PutMapping("/priority-matrix")
+    @PreAuthorize("hasAuthority('DESK_ADMIN')")
+    @Operation(summary = "Change cells of the priority grid")
+    public ResponseEntity<ApiResponse<List<PriorityMatrixCell>>> updatePriorityMatrix(
+            @Valid @RequestBody List<@Valid PriorityMatrixCell> cells) {
+        return ResponseEntity.ok(ApiResponse.success("Priority matrix updated",
+                deskService.updatePriorityMatrix(TenantContext.getTenantIdAsObject(), cells)));
+    }
+
+    @PostMapping("/tickets/{id}/classify")
+    @PreAuthorize("hasAuthority('DESK_MANAGE')")
+    @Operation(summary = "Set ticket type, impact, urgency and priority (an override needs a reason)")
+    public ResponseEntity<ApiResponse<TicketResponse>> classifyTicket(
+            @PathVariable UUID id, @Valid @RequestBody ClassifyTicketRequest req) {
+        return ResponseEntity.ok(ApiResponse.success(
+                deskService.classifyTicket(TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
     // ── PUBLIC endpoints — customer portal (no auth, token in URL) ────────────
     // SecurityConfig must have /api/v1/desk/portal/** in permitAll()
 

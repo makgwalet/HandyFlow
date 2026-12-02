@@ -57,6 +57,13 @@ public class DeskTicket {
     // SLA-breached through no fault of the support team at all.
     @Column(name = "paused_at") private Instant pausedAt;
 
+    // Phase 1a: type, impact/urgency and the record of a manual priority override
+    @Column(name = "ticket_type", nullable = false) private String ticketType = "INCIDENT";
+    @Column(name = "impact")  private String impact;
+    @Column(name = "urgency") private String urgency;
+    @Column(name = "priority_overridden", nullable = false) private boolean priorityOverridden = false;
+    @Column(name = "priority_override_reason") private String priorityOverrideReason;
+
     // Public portal
     @Column(name = "public_token", unique = true) private String publicToken;
 
@@ -164,6 +171,18 @@ public class DeskTicket {
         if (categoryId  != null) this.categoryId  = categoryId;
         if (priority    != null) this.priority    = priority;
         if (notes       != null) this.notes       = notes;
+        touch();
+    }
+
+    /** Sets type, impact/urgency and the resulting priority, recording a manual override. */
+    public void classify(String ticketType, String impact, String urgency, String priority,
+                         boolean overridden, String overrideReason) {
+        if (ticketType != null) this.ticketType = ticketType;
+        this.impact = impact;
+        this.urgency = urgency;
+        if (priority != null) this.priority = priority;
+        this.priorityOverridden = overridden;
+        this.priorityOverrideReason = overridden ? overrideReason : null;
         touch();
     }
 

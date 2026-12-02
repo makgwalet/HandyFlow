@@ -29,5 +29,10 @@ public record TicketResponse(
         String  notes,
         List<DeskCommentResponse> comments,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        String  ticketType,
+        String  impact,
+        String  urgency,
+        boolean priorityOverridden,
+        String  priorityOverrideReason
 ) {}

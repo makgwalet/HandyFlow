@@ -58,7 +58,7 @@ public class DeskService {
 
     /** Next ticket number for the tenant. Serialised per tenant so two tickets created together cannot get the same number. */
     private String nextTicketNumber(TenantId tenantId) {
-        jdbc.query("SELECT pg_advisory_xact_lock(hashtext(?))", rs -> {}, "desk-ticket-number:" + tenantId.getValue());
+        jdbc.queryForList("SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(?))) t", "desk-ticket-number:" + tenantId.getValue());
         Integer max = jdbc.queryForObject(
                 "SELECT COALESCE(MAX(CAST(SUBSTRING(ticket_number FROM 5) AS INTEGER)), 0) FROM desk_tickets "
                         + "WHERE tenant_id = ? AND ticket_number ~ '^TKT-[0-9]+$'",
@@ -122,8 +122,14 @@ public class DeskService {
                                        CreateTicketRequest req) {
         String channelIn = req.channel() == null ? "HELPDESK" : req.channel().toUpperCase();
         if (!CHANNELS.contains(channelIn)) throw bad("Channel must be INTERNAL or HELPDESK", "DESK_INVALID_INPUT");
-        String priorityIn = req.priority() == null ? "NORMAL" : req.priority().toUpperCase();
-        if (!PRIORITIES.contains(priorityIn)) throw bad("Priority must be LOW, NORMAL, HIGH or URGENT", "DESK_INVALID_INPUT");
+        String explicitPriority = req.priority() == null ? null : req.priority().toUpperCase();
+        if (explicitPriority != null && !PRIORITIES.contains(explicitPriority)) {
+            throw bad("Priority must be LOW, NORMAL, HIGH or URGENT", "DESK_INVALID_INPUT");
+        }
+        String typeIn = req.ticketType() == null ? DeskProfiles.DEFAULT_TYPE : req.ticketType().toUpperCase();
+        requireTypeAllowed(tenantId, typeIn);
+        Classification cls = classify(tenantId, req.impact(), req.urgency(), explicitPriority, req.priorityOverrideReason());
+        String priorityIn = cls.priority();
         if (req.categoryId() != null) requireCategoryInTenant(tenantId, req.categoryId());
         if (req.assignedTo() != null) requireUserInTenant(tenantId, req.assignedTo());
 
@@ -141,6 +147,7 @@ public class DeskService {
                 req.customerId(), req.subject(), req.description(),
                 req.categoryId(), priorityIn, dueAt, createdBy);
 
+        ticket.classify(typeIn, cls.impact(), cls.urgency(), priorityIn, cls.overridden(), cls.reason());
         if (req.assignedTo() != null) ticket.assign(req.assignedTo());
         ticketRepo.save(ticket);
 
@@ -166,7 +173,7 @@ public class DeskService {
 
         if (createdBy != null) {
             auditTrail.record(tenantId, "DESK_TICKET_CREATED", "DESK_TICKET", ticket.getId(), null,
-                    Map.of("ticketNumber", ticketNumber, "priority", priorityIn, "channel", channelIn));
+                    Map.of("ticketNumber", ticketNumber, "priority", priorityIn, "channel", channelIn, "type", typeIn));
         }
         log.info("Created ticket={} priority={} channel={}", ticketNumber, priorityIn, channelIn);
         return toTicketResponse(ticket, false);
@@ -424,6 +431,139 @@ public class DeskService {
         return createPublicTicket(TenantId.of(tenantIdStr), PublicTicketIntake.sanitise(req));
     }
 
+
+    // ── Phase 1a: profile, ticket types, priority matrix ──────────────────────
+
+    private record Classification(String impact, String urgency, String priority, boolean overridden, String reason) {}
+
+    private String profileOf(TenantId tenantId) {
+        List<String> r = jdbc.queryForList("SELECT operating_profile FROM desk_settings WHERE tenant_id = ?",
+                String.class, tenantId.getValue());
+        return r == null || r.isEmpty() ? DeskProfiles.BUSINESS_HELPDESK : r.get(0);
+    }
+
+    private void requireTypeAllowed(TenantId tenantId, String type) {
+        if (!DeskProfiles.isTypeAllowed(profileOf(tenantId), type)) {
+            throw bad("Ticket type " + type + " is not offered by this company's Desk profile", "DESK_TYPE_NOT_ALLOWED");
+        }
+    }
+
+    private Map<String, String> matrixOverrides(TenantId tenantId) {
+        Map<String, String> out = new java.util.HashMap<>();
+        List<String[]> rows = jdbc.query(
+                "SELECT impact, urgency, priority FROM desk_priority_matrix WHERE tenant_id = ?",
+                (rs, i) -> new String[]{rs.getString(1), rs.getString(2), rs.getString(3)}, tenantId.getValue());
+        if (rows != null) rows.forEach(r -> out.put(DeskPriorityMatrix.key(r[0], r[1]), r[2]));
+        return out;
+    }
+
+    /** Works out the priority from impact and urgency; a different explicit priority is an override and needs a reason. */
+    private Classification classify(TenantId tenantId, String impactIn, String urgencyIn,
+                                    String explicitPriority, String overrideReason) {
+        String impact = impactIn == null || impactIn.isBlank() ? null : impactIn.toUpperCase();
+        String urgency = urgencyIn == null || urgencyIn.isBlank() ? null : urgencyIn.toUpperCase();
+        if (impact == null && urgency == null) {
+            return new Classification(null, null, explicitPriority == null ? "NORMAL" : explicitPriority, false, null);
+        }
+        if (impact == null || urgency == null) {
+            throw bad("Give both impact and urgency, or neither", "DESK_INVALID_INPUT");
+        }
+        if (!DeskPriorityMatrix.LEVELS.contains(impact) || !DeskPriorityMatrix.LEVELS.contains(urgency)) {
+            throw bad("Impact and urgency must be LOW, MEDIUM or HIGH", "DESK_INVALID_INPUT");
+        }
+        String computed = DeskPriorityMatrix.resolve(impact, urgency, matrixOverrides(tenantId));
+        if (explicitPriority == null || explicitPriority.equals(computed)) {
+            return new Classification(impact, urgency, computed, false, null);
+        }
+        if (overrideReason == null || overrideReason.isBlank()) {
+            throw bad("A reason is required to override the calculated priority (" + computed + ")", "DESK_OVERRIDE_REASON_REQUIRED");
+        }
+        return new Classification(impact, urgency, explicitPriority, true, overrideReason.strip());
+    }
+
+    @Transactional(readOnly = true)
+    public DeskSettingsResponse getSettings(TenantId tenantId) {
+        String profile = profileOf(tenantId);
+        return new DeskSettingsResponse(profile, DeskProfiles.typesFor(profile));
+    }
+
+    @Transactional
+    public DeskSettingsResponse updateSettings(TenantId tenantId, UpdateDeskSettingsRequest req) {
+        String profile = req.operatingProfile() == null ? "" : req.operatingProfile().toUpperCase();
+        if (!DeskProfiles.isValidProfile(profile)) {
+            throw bad("Profile must be BUSINESS_HELPDESK or IT_ESM", "DESK_INVALID_INPUT");
+        }
+        String before = profileOf(tenantId);
+        jdbc.update("""
+                INSERT INTO desk_settings (tenant_id, operating_profile, updated_at) VALUES (?, ?, NOW())
+                ON CONFLICT (tenant_id) DO UPDATE SET operating_profile = EXCLUDED.operating_profile, updated_at = NOW()
+                """, tenantId.getValue(), profile);
+        auditTrail.record(tenantId, "DESK_PROFILE_CHANGED", "DESK_SETTINGS", tenantId.getValue(),
+                Map.of("profile", before), Map.of("profile", profile));
+        return new DeskSettingsResponse(profile, DeskProfiles.typesFor(profile));
+    }
+
+    /** The full 3x3 grid, with the company's overrides applied. */
+    @Transactional(readOnly = true)
+    public List<PriorityMatrixCell> getPriorityMatrix(TenantId tenantId) {
+        Map<String, String> o = matrixOverrides(tenantId);
+        java.util.ArrayList<PriorityMatrixCell> out = new java.util.ArrayList<>();
+        for (String impact : new String[]{"HIGH", "MEDIUM", "LOW"}) {
+            for (String urgency : new String[]{"HIGH", "MEDIUM", "LOW"}) {
+                out.add(new PriorityMatrixCell(impact, urgency, DeskPriorityMatrix.resolve(impact, urgency, o)));
+            }
+        }
+        return out;
+    }
+
+    @Transactional
+    public List<PriorityMatrixCell> updatePriorityMatrix(TenantId tenantId, List<PriorityMatrixCell> cells) {
+        for (PriorityMatrixCell c : cells) {
+            String i = c.impact() == null ? "" : c.impact().toUpperCase();
+            String u = c.urgency() == null ? "" : c.urgency().toUpperCase();
+            String p = c.priority() == null ? "" : c.priority().toUpperCase();
+            if (!DeskPriorityMatrix.LEVELS.contains(i) || !DeskPriorityMatrix.LEVELS.contains(u)
+                    || !DeskPriorityMatrix.PRIORITIES.contains(p)) {
+                throw bad("Each cell needs impact and urgency (LOW, MEDIUM, HIGH) and a priority (LOW, NORMAL, HIGH, URGENT)",
+                        "DESK_INVALID_INPUT");
+            }
+        }
+        for (PriorityMatrixCell c : cells) {
+            jdbc.update("""
+                    INSERT INTO desk_priority_matrix (tenant_id, impact, urgency, priority) VALUES (?, ?, ?, ?)
+                    ON CONFLICT (tenant_id, impact, urgency) DO UPDATE SET priority = EXCLUDED.priority
+                    """, tenantId.getValue(), c.impact().toUpperCase(), c.urgency().toUpperCase(), c.priority().toUpperCase());
+        }
+        auditTrail.record(tenantId, "DESK_PRIORITY_MATRIX_CHANGED", "DESK_SETTINGS", tenantId.getValue(), null,
+                Map.of("cells", cells.size()));
+        return getPriorityMatrix(tenantId);
+    }
+
+    /** Staff set type, impact, urgency and priority on an existing ticket. */
+    @Transactional
+    public TicketResponse classifyTicket(TenantId tenantId, UUID id, ClassifyTicketRequest req) {
+        DeskTicket ticket = findTicket(tenantId, id);
+        if (!DeskStatusRules.isEditable(ticket.getStatus())) {
+            throw new HandyFlowException("A closed ticket cannot be edited; reopen it first",
+                    HttpStatus.CONFLICT, "DESK_TICKET_CLOSED");
+        }
+        String type = req.ticketType() == null ? ticket.getTicketType() : req.ticketType().toUpperCase();
+        requireTypeAllowed(tenantId, type);
+        String explicit = req.priority() == null ? null : req.priority().toUpperCase();
+        if (explicit != null && !PRIORITIES.contains(explicit)) {
+            throw bad("Priority must be LOW, NORMAL, HIGH or URGENT", "DESK_INVALID_INPUT");
+        }
+        Classification cls = classify(tenantId, req.impact(), req.urgency(),
+                explicit == null && req.impact() == null && req.urgency() == null ? ticket.getPriority() : explicit,
+                req.overrideReason());
+        Map<String, String> before = Map.of("type", ticket.getTicketType(), "priority", ticket.getPriority());
+        ticket.classify(type, cls.impact(), cls.urgency(), cls.priority(), cls.overridden(), cls.reason());
+        ticketRepo.save(ticket);
+        auditTrail.record(tenantId, "DESK_TICKET_CLASSIFIED", "DESK_TICKET", ticket.getId(), before,
+                Map.of("type", type, "priority", cls.priority(), "overridden", cls.overridden()));
+        return toTicketResponse(ticket, false);
+    }
+
     // ── Private helpers ───────────────────────────────────────────────────────
 
     private DeskTicket findTicket(TenantId tenantId, UUID id) {
@@ -599,7 +739,9 @@ public class DeskService {
                 t.isSlaBreached(), t.getDueAt(),
                 t.getFirstResponseAt(), t.getResolvedAt(), t.getClosedAt(),
                 t.getPublicToken(), t.getNotes(),
-                comments, t.getCreatedAt(), t.getUpdatedAt());
+                comments, t.getCreatedAt(), t.getUpdatedAt(),
+                t.getTicketType(), t.getImpact(), t.getUrgency(),
+                t.isPriorityOverridden(), t.getPriorityOverrideReason());
     }
 
     private DeskCommentResponse toCommentResponse(DeskComment c) {
