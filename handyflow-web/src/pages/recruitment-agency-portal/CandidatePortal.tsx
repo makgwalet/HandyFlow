@@ -4,7 +4,7 @@
 // and download their data. Candidates never see screening scores, notes, or client names.
 import { useEffect, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
-import { recruitmentAgencyCandidateApi as api, type AgencyLink, type MyApplication, type MyProfile } from "../../api/recruitmentAgencyCandidate.api"
+import { recruitmentAgencyCandidateApi as api, type AgencyLink, type MyApplication, type MyProfile, type OpenRole } from "../../api/recruitmentAgencyCandidate.api"
 import { usePortalAuthStore } from "../../store/portalAuth.store"
 import { CONSENT_PURPOSES, type Consent, type ConsentStatement } from "../../types/recruitmentAgency.types"
 import { color, radius, shadow, space, type } from "../accountant-portal/portal-theme"
@@ -105,7 +105,7 @@ export function CandidatePortalAcceptInvitePage() {
   )
 }
 
-type Tab = "details" | "consent" | "applications" | "data"
+type Tab = "details" | "consent" | "roles" | "applications" | "data"
 
 export function CandidatePortalHomePage() {
   const navigate = useNavigate()
@@ -150,10 +150,11 @@ export function CandidatePortalHomePage() {
         {grantId && (
           <div style={{ background: color.surface, borderRadius: radius.md, border: `1px solid ${color.border}`, padding: space(5) }}>
             <div style={{ borderBottom: `1px solid ${color.border}`, marginBottom: space(4), display: "flex", flexWrap: "wrap" }}>
-              {tabBtn("details", "My details")}{tabBtn("consent", "What I've agreed to")}{tabBtn("applications", "My applications")}{tabBtn("data", "My data")}
+              {tabBtn("details", "My details")}{tabBtn("consent", "What I've agreed to")}{tabBtn("roles", "Open roles")}{tabBtn("applications", "My applications")}{tabBtn("data", "My data")}
             </div>
             {tab === "details" && <DetailsTab grantId={grantId} />}
             {tab === "consent" && <ConsentTab grantId={grantId} />}
+            {tab === "roles" && <RolesTab grantId={grantId} />}
             {tab === "applications" && <ApplicationsTab grantId={grantId} />}
             {tab === "data" && <DataTab grantId={grantId} />}
           </div>
@@ -224,20 +225,63 @@ function ConsentTab({ grantId }: { grantId: string }) {
   )
 }
 
+function RolesTab({ grantId }: { grantId: string }) {
+  const [roles, setRoles] = useState<OpenRole[] | null>(null)
+  const [error, setError] = useState(""), [busy, setBusy] = useState<string | null>(null)
+  const load = () => api.roles(grantId).then(setRoles).catch(e => setError(msg(e, "Could not load roles")))
+  useEffect(() => { load() }, [grantId])
+  const apply = async (id: string) => {
+    setBusy(id); setError("")
+    try { await api.apply(grantId, id); await load() } catch (e) { setError(msg(e, "Could not apply")) } finally { setBusy(null) }
+  }
+  if (!roles) return error ? errorBox(error) : <p>Loading…</p>
+  return (
+    <div>
+      {error && errorBox(error)}
+      {roles.length === 0 && <p style={{ color: color.muted }}>There are no open roles for you to apply for right now.</p>}
+      {roles.map(r => (
+        <div key={r.id} style={{ padding: `${space(3)} 0`, borderTop: `1px solid ${color.border}` }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: space(3) }}>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 14, color: color.ink }}>{r.title}</div>
+              <div style={{ fontSize: 12.5, color: color.muted }}>{[r.location, r.employmentType].filter(Boolean).join(" · ")}</div>
+            </div>
+            {r.applied
+              ? <span style={{ fontSize: 13, fontWeight: 700, color: color.greenText }}>Applied</span>
+              : <button style={primaryBtn} disabled={busy === r.id} onClick={() => apply(r.id)}>{busy === r.id ? "Applying…" : "Apply"}</button>}
+          </div>
+          {r.summary && <p style={{ fontSize: 13, color: color.slate, whiteSpace: "pre-wrap", margin: `${space(2)} 0 0` }}>{r.summary}</p>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function ApplicationsTab({ grantId }: { grantId: string }) {
   const [items, setItems] = useState<MyApplication[] | null>(null)
-  const [error, setError] = useState("")
-  useEffect(() => { api.applications(grantId).then(setItems).catch(e => setError(msg(e, "Could not load"))) }, [grantId])
-  if (error) return errorBox(error)
-  if (!items) return <p>Loading…</p>
+  const [error, setError] = useState(""), [busy, setBusy] = useState<string | null>(null)
+  const load = () => api.applications(grantId).then(setItems).catch(e => setError(msg(e, "Could not load")))
+  useEffect(() => { load() }, [grantId])
+  const withdraw = async (a: MyApplication) => {
+    if (!window.confirm(`Withdraw your application for ${a.jobTitle}?`)) return
+    setBusy(a.id); setError("")
+    try { await api.withdrawApplication(grantId, a.id, ""); await load() } catch (e) { setError(msg(e, "Could not withdraw")) } finally { setBusy(null) }
+  }
+  if (!items) return error ? errorBox(error) : <p>Loading…</p>
   if (items.length === 0) return <p style={{ color: color.muted }}>No applications yet.</p>
   return (
-    <div>{items.map(a => (
-      <div key={a.id} style={{ padding: `${space(3)} 0`, borderTop: `1px solid ${color.border}`, display: "flex", justifyContent: "space-between" }}>
-        <div><div style={{ fontWeight: 700, fontSize: 14, color: color.ink }}>{a.jobTitle}</div><div style={{ fontSize: 12.5, color: color.muted }}>Since {fmtD(a.appliedAt)}</div></div>
-        <div style={{ fontSize: 13, fontWeight: 700, color: color.navyText }}>{a.status}</div>
-      </div>
-    ))}</div>
+    <div>
+      {error && errorBox(error)}
+      {items.map(a => (
+        <div key={a.id} style={{ padding: `${space(3)} 0`, borderTop: `1px solid ${color.border}`, display: "flex", justifyContent: "space-between", gap: space(3) }}>
+          <div><div style={{ fontWeight: 700, fontSize: 14, color: color.ink }}>{a.jobTitle}</div><div style={{ fontSize: 12.5, color: color.muted }}>Since {fmtD(a.appliedAt)}</div></div>
+          <div style={{ textAlign: "right" }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: color.navyText }}>{a.status}</div>
+            {a.canWithdraw && <button style={linkBtn} disabled={busy === a.id} onClick={() => withdraw(a)}>Withdraw</button>}
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }
 

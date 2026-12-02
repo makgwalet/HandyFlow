@@ -3,6 +3,8 @@ package za.co.handyflow.platform.recruitmentagency.application.internal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyApplication;
+import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyRequisition;
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyCandidate;
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyCandidateConsent;
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecCandidatePortalGrant;
@@ -19,6 +21,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 /** The candidate portal only ever reaches the signed-in person's own record. */
@@ -29,6 +32,8 @@ class RecruitmentAgencyCandidatePortalServiceTest {
     private RecCandidatePortalGrantRepository grants;
     private RecAgencyCandidateRepository candidates;
     private RecAgencyCandidateConsentRepository consents;
+    private RecAgencyApplicationRepository applications;
+    private RecAgencyRequisitionRepository requisitions;
     private RecruitmentAgencyComplianceService compliance;
     private PortalUserRepository users;
     private RecruitmentAgencyCandidatePortalService service;
@@ -46,8 +51,10 @@ class RecruitmentAgencyCandidatePortalServiceTest {
         when(encoder.encode(any())).thenReturn("hash");
         PortalJwtService jwt = mock(PortalJwtService.class);
         when(jwt.generateToken(any(), any())).thenReturn("token");
+        applications = mock(RecAgencyApplicationRepository.class);
+        requisitions = mock(RecAgencyRequisitionRepository.class);
         service = new RecruitmentAgencyCandidatePortalService(grants, candidates, mock(RecAgencyProfileRepository.class),
-                mock(RecAgencyApplicationRepository.class), mock(RecAgencyRequisitionRepository.class), consents, compliance,
+                applications, requisitions, mock(RecAgencyPlacementRepository.class), consents, compliance,
                 users, encoder, jwt, mock(EmailService.class));
 
         candidate = RecAgencyCandidate.create(tenant, "Sam Candidate", "sam@example.com", "082", "Clerk", "Acme", "excel", "REFERRAL");
@@ -109,5 +116,69 @@ class RecruitmentAgencyCandidatePortalServiceTest {
         when(grants.findByInviteToken(token)).thenReturn(Optional.of(grant)); // already accepted in setUp
         assertThatThrownBy(() -> service.register(new CandidateRegisterRequest(token, "password1", "Sam")))
                 .isInstanceOf(HandyFlowException.class).hasFieldOrPropertyWithValue("errorCode", "INVITE_EXPIRED");
+    }
+
+    private RecAgencyRequisition openRole(boolean shown) {
+        RecAgencyRequisition r = RecAgencyRequisition.create(tenant, UUID.randomUUID(), "REQ00001", "Accountant", "internal text", null, null,
+                "Cape Town", "PERMANENT", null);
+        r.setCandidateVisibility(shown, "A great job");
+        when(requisitions.findByTenantAndId(tenant, r.getId())).thenReturn(Optional.of(r));
+        return r;
+    }
+
+    private void giveTalentConsent() {
+        RecAgencyCandidateConsent c = RecAgencyCandidateConsent.record(tenant, candidate.getId(), "TALENT_DATABASE", "ONLINE", null,
+                LocalDate.now(), null, me, "Sam");
+        when(consents.findForCandidate(tenant, candidate.getId())).thenReturn(List.of(c));
+    }
+
+    @Test
+    void applyingCreatesAPortalApplication() {
+        RecAgencyRequisition r = openRole(true);
+        giveTalentConsent();
+        var out = service.apply(me, grant.getId(), r.getId());
+        assertThat(out.status()).isEqualTo("Under review");
+        verify(applications).save(argThat(a -> "PORTAL".equals(a.getSource()) && a.getCandidateId().equals(candidate.getId())));
+    }
+
+    @Test
+    void aRoleNotShownToCandidatesCannotBeAppliedFor() {
+        RecAgencyRequisition r = openRole(false);
+        giveTalentConsent();
+        assertThatThrownBy(() -> service.apply(me, grant.getId(), r.getId()))
+                .isInstanceOf(HandyFlowException.class).hasFieldOrPropertyWithValue("errorCode", "ROLE_NOT_AVAILABLE");
+        verify(applications, never()).save(any());
+    }
+
+    @Test
+    void applyingNeedsConsentToKeepTheirDetails() {
+        RecAgencyRequisition r = openRole(true);
+        when(consents.findForCandidate(tenant, candidate.getId())).thenReturn(List.of());
+        assertThatThrownBy(() -> service.apply(me, grant.getId(), r.getId()))
+                .isInstanceOf(HandyFlowException.class).hasFieldOrPropertyWithValue("errorCode", "CONSENT_REQUIRED");
+    }
+
+    @Test
+    void applyingTwiceIsRefused() {
+        RecAgencyRequisition r = openRole(true);
+        giveTalentConsent();
+        when(applications.existsByRequisitionIdAndCandidateId(r.getId(), candidate.getId())).thenReturn(true);
+        assertThatThrownBy(() -> service.apply(me, grant.getId(), r.getId()))
+                .isInstanceOf(HandyFlowException.class).hasFieldOrPropertyWithValue("errorCode", "ALREADY_APPLIED");
+    }
+
+    @Test
+    void aCandidateCannotWithdrawSomeoneElsesApplication() {
+        RecAgencyApplication other = RecAgencyApplication.create(tenant, UUID.randomUUID(), UUID.randomUUID(), "PORTAL", null);
+        when(applications.findByTenantAndId(tenant, other.getId())).thenReturn(Optional.of(other));
+        assertThatThrownBy(() -> service.withdrawApplication(me, grant.getId(), other.getId(), "x")).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void withdrawingOwnApplicationMovesItToWithdrawn() {
+        RecAgencyApplication mine = RecAgencyApplication.create(tenant, UUID.randomUUID(), candidate.getId(), "PORTAL", null);
+        when(applications.findByTenantAndId(tenant, mine.getId())).thenReturn(Optional.of(mine));
+        service.withdrawApplication(me, grant.getId(), mine.getId(), "Found another job");
+        assertThat(mine.getStage()).isEqualTo("WITHDRAWN");
     }
 }

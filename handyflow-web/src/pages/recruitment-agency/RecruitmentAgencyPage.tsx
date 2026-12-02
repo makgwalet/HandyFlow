@@ -19,7 +19,7 @@ import { useEffect, useState } from "react"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
 import type { AgencyClient, Requisition, Candidate, Placement, AgencyInvoice, CreditNote, PortalAccessGrant } from "../../types/recruitmentAgency.types"
 import { ADVANCE_STAGE_CHOICES, TERMINAL_STAGES } from "../../types/recruitmentAgency.types"
-import { AgreementsTab, CandidatePortalAccessModal, ConsentModal, SubmissionSettings } from "./AgencyCompliance"
+import { AgreementsTab, CandidatePortalAccessModal, ConsentModal, RoleVisibilityModal, SubmissionSettings } from "./AgencyCompliance"
 import { ApplicationsPanel } from "./ApplicationsPanel"
 
 const fmtR = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
@@ -289,6 +289,7 @@ function RequisitionsTab({ client, onSelectRequisition }: { client: AgencyClient
   const [cancellingId, setCancellingId] = useState<string | null>(null)
   const [reopeningId, setReopeningId] = useState<string | null>(null)
   const [editing, setEditing] = useState<Requisition | null>(null)
+  const [sharing, setSharing] = useState<Requisition | null>(null)
 
   const refetch = () => {
     setLoading(true)
@@ -343,6 +344,8 @@ function RequisitionsTab({ client, onSelectRequisition }: { client: AgencyClient
                   {/* NEW: edit — updateRequisition, real new backend endpoint */}
                   <button onClick={e => { e.stopPropagation(); setEditing(r) }}
                     style={{ ...btnSecondary, padding: "3px 8px", fontSize: 11 }}>Edit</button>
+                  <button onClick={e => { e.stopPropagation(); setSharing(r) }}
+                    style={{ ...btnSecondary, padding: "3px 8px", fontSize: 11 }}>Candidates</button>
                   {r.status === "OPEN" && (
                     <button onClick={e => handleCancel(e, r.id)} disabled={cancellingId === r.id}
                       style={{ ...btnSecondary, padding: "3px 8px", fontSize: 11, color: "var(--hf-danger-text)", borderColor: "var(--hf-danger)" }}>
@@ -367,6 +370,7 @@ function RequisitionsTab({ client, onSelectRequisition }: { client: AgencyClient
         </div>
       )}
       {showNew && <NewRequisitionModal clientId={client.id} onClose={() => setShowNew(false)} onCreated={() => { setShowNew(false); refetch() }} />}
+      {sharing && <RoleVisibilityModal requisitionId={sharing.id} title={sharing.title} onClose={() => setSharing(null)} />}
       {editing && <EditRequisitionModal requisition={editing} onClose={() => setEditing(null)}
         onSaved={() => { setEditing(null); refetch() }} />}
     </div>

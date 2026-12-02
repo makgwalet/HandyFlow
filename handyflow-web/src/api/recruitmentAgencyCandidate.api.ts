@@ -32,7 +32,8 @@ export interface MyProfile {
   grantId: string; agencyName: string; fullName: string; email: string | null; phone: string | null
   currentTitle: string | null; currentEmployer: string | null; skills: string | null; hasCv: boolean
 }
-export interface MyApplication { id: string; jobTitle: string; status: string; appliedAt: string; updatedAt: string }
+export interface MyApplication { id: string; jobTitle: string; status: string; appliedAt: string; updatedAt: string; canWithdraw: boolean }
+export interface OpenRole { id: string; title: string; location: string | null; employmentType: string | null; summary: string | null; applied: boolean }
 export interface MyDataExport { agencyName: string; exportedAt: string; profile: MyProfile; consents: Consent[]; applications: MyApplication[] }
 
 export const recruitmentAgencyCandidateApi = {
@@ -50,5 +51,9 @@ export const recruitmentAgencyCandidateApi = {
   withdrawConsent: (g: string, id: string, reason: string) =>
     client.post(`${P}/candidate/${g}/consents/${id}/withdraw`, { reason }).then(r => r.data as Consent),
   applications: (g: string) => client.get(`${P}/candidate/${g}/applications`).then(r => r.data as MyApplication[]),
+  roles: (g: string) => client.get(`${P}/candidate/${g}/roles`).then(r => r.data as OpenRole[]),
+  apply: (g: string, requisitionId: string) => client.post(`${P}/candidate/${g}/roles/${requisitionId}/apply`).then(r => r.data as MyApplication),
+  withdrawApplication: (g: string, id: string, reason: string) =>
+    client.post(`${P}/candidate/${g}/applications/${id}/withdraw`, { reason }).then(r => r.data as MyApplication),
   myData: (g: string) => client.get(`${P}/candidate/${g}/my-data`).then(r => r.data as MyDataExport),
 }

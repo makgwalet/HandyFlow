@@ -71,6 +71,19 @@ public class RecAgencyRequisition {
     @Column(name = "filled_at")
     private Instant filledAt;
 
+    @Column(name = "show_to_candidates", nullable = false)
+    private boolean showToCandidates = false;
+
+    /** What invited candidates read about the role in their portal. Never the agency's own description or notes. */
+    @Column(name = "candidate_summary", columnDefinition = "TEXT")
+    private String candidateSummary;
+
+    public void setCandidateVisibility(boolean visible, String summary) {
+        this.showToCandidates = visible;
+        this.candidateSummary = summary == null || summary.isBlank() ? null : summary.trim();
+        this.updatedAt = Instant.now();
+    }
+
     /** Optimistic lock: two people saving the same record at once no longer overwrite each other (hardening patch). */
     @Version
     private Long version;

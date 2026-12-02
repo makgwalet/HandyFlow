@@ -71,4 +71,17 @@ Candidate portal.
 
 Not built: candidates applying to open roles themselves (needs a decision on publishing roles), uploading or replacing their own CV, a deletion-request workflow (today they withdraw consent and ask the agency), password reset for portal logins (see the shared portal login).
 
-Next free migration: V1064.
+## Phase 2B (2026-12-02) – migration V1064
+
+Candidates apply for roles from their portal.
+
+- Decision taken without waiting: roles are shown only to candidates already invited to the portal, never on a public page. Easy to widen later.
+- On each role, a "Candidates" button sets whether it is shown and the short text candidates read. A role must be open and have that text to be shown. Candidates see title, location, type and that text only: never the client, salary, or the agency's own description and notes. Off by default.
+- Candidates see "Open roles" in the portal and can apply. Applying needs a valid "keep my details" agreement, an open and shown role, a candidate who is not do-not-contact, and no earlier application. The application enters the screening pipeline as APPLIED with source PORTAL.
+- Candidates can withdraw their own application until it is finished.
+- Endpoints: GET/PUT /requisitions/{id}/candidate-visibility (agency); GET /portal/candidate/{grant}/roles, POST .../roles/{id}/apply, POST .../applications/{id}/withdraw (candidate).
+
+Not built: a public job board, candidates uploading a CV when applying, email alerts for new roles, telling the agency by email when a candidate applies.
+
+Next free migration: V1065.
+

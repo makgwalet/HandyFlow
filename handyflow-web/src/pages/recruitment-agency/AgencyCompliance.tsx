@@ -440,3 +440,49 @@ export function CandidatePortalAccessModal({ candidateId, candidateName, onClose
     </Modal>
   )
 }
+
+
+/** Choose whether invited candidates can see and apply for a role, and what they read about it. */
+export function RoleVisibilityModal({ requisitionId, title, onClose }: { requisitionId: string; title: string; onClose: () => void }) {
+  const [visible, setVisible] = useState(false)
+  const [summary, setSummary] = useState("")
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    recruitmentAgencyApi.getRoleVisibility(requisitionId)
+      .then(v => { setVisible(v.visible); setSummary(v.summary ?? "") })
+      .catch(e => setError(message(e, "Could not load")))
+      .finally(() => setLoading(false))
+  }, [requisitionId])
+
+  const save = async () => {
+    setSaving(true); setError("")
+    try { await recruitmentAgencyApi.setRoleVisibility(requisitionId, { visible, summary }); onClose() }
+    catch (e: any) { setError(message(e, "Could not save")) } finally { setSaving(false) }
+  }
+
+  return (
+    <Modal title={`Show to candidates: ${title}`} onClose={onClose}>
+      {loading ? <p style={{ fontSize: 12.5, color: MUTED }}>Loading…</p> : (
+        <>
+          <p style={{ fontSize: 12.5, color: MUTED, marginTop: 0 }}>
+            Only candidates you have invited to the portal can see this, and only while the role is open. They see the title, location,
+            type and the text below. They never see the client, the salary, or your own description and notes.
+          </p>
+          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, fontWeight: 700, color: INK, marginBottom: 10 }}>
+            <input type="checkbox" checked={visible} onChange={e => setVisible(e.target.checked)} /> Show this role to candidates
+          </label>
+          <textarea value={summary} onChange={e => setSummary(e.target.value)} rows={6} placeholder="What candidates read about the role"
+            style={{ ...inputStyle, resize: "vertical" }} />
+        </>
+      )}
+      {error && <div role="alert" style={{ fontSize: 12.5, color: "var(--hf-danger-text)", margin: "10px 0" }}>{error}</div>}
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+        <button onClick={onClose} style={btnSecondary}>Cancel</button>
+        <button onClick={save} disabled={saving || loading} style={btnPrimary}>{saving ? "Saving…" : "Save"}</button>
+      </div>
+    </Modal>
+  )
+}

@@ -242,3 +242,5 @@ export interface CandidateAccess {
   acceptedAt: string | null
   revokedAt: string | null
 }
+
+export interface RoleVisibility { requisitionId: string; visible: boolean; summary: string | null }

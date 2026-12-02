@@ -22,7 +22,11 @@ public final class CandidatePortalDtos {
                                          @Size(max = 200) String currentEmployer, @Size(max = 2000) String skills) {}
     public record GiveConsentRequest(@NotBlank String purpose) {}
     public record WithdrawMyConsentRequest(@NotNull @Size(max = 500) String reason) {}
-    public record MyApplication(UUID id, String jobTitle, String status, Instant appliedAt, Instant updatedAt) {}
+    public record MyApplication(UUID id, String jobTitle, String status, Instant appliedAt, Instant updatedAt, boolean canWithdraw) {}
+    public record OpenRole(UUID id, String title, String location, String employmentType, String summary, boolean applied) {}
+    public record RoleVisibilityRequest(boolean visible, @Size(max = 4000) String summary) {}
+    public record RoleVisibilityResponse(UUID requisitionId, boolean visible, String summary) {}
+    public record WithdrawApplicationRequest(@Size(max = 500) String reason) {}
     public record MyDataExport(String agencyName, Instant exportedAt, MyProfile profile, List<ConsentResponse> consents, List<MyApplication> applications) {}
     public record CandidateAccessResponse(UUID id, String inviteEmail, String status, Instant invitedAt, Instant acceptedAt, Instant revokedAt) {}
 }

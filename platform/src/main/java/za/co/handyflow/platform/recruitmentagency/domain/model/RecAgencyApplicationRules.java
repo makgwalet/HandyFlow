@@ -16,7 +16,7 @@ public final class RecAgencyApplicationRules {
 
     public static final Set<String> STAGES = Set.of("APPLIED", "SCREENING", "SHORTLISTED", "SUBMITTED", "REJECTED", "WITHDRAWN");
     public static final Set<String> FINISHED = Set.of("SUBMITTED", "REJECTED", "WITHDRAWN");
-    public static final Set<String> SOURCES = Set.of("REFERRAL", "LINKEDIN", "JOB_BOARD", "DATABASE", "OTHER");
+    public static final Set<String> SOURCES = Set.of("REFERRAL", "LINKEDIN", "JOB_BOARD", "DATABASE", "PORTAL", "OTHER");
 
     private static final Map<String, Set<String>> MOVES = Map.of(
             "APPLIED", Set.of("SCREENING", "REJECTED", "WITHDRAWN"),

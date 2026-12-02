@@ -36,6 +36,7 @@ public class RecruitmentAgencyCandidatePortalService {
     private final RecAgencyProfileRepository profileRepo;
     private final RecAgencyApplicationRepository applicationRepo;
     private final RecAgencyRequisitionRepository requisitionRepo;
+    private final RecAgencyPlacementRepository placementRepo;
     private final RecAgencyCandidateConsentRepository consentRepo;
     private final RecruitmentAgencyComplianceService complianceService;
     private final PortalUserRepository portalUserRepo;
@@ -183,8 +184,73 @@ public class RecruitmentAgencyCandidatePortalService {
         RecCandidatePortalGrant g = requireGrant(portalUserId, grantId);
         return applicationRepo.findForCandidate(g.getTenantId(), g.getCandidateId()).stream().map(a -> {
             String title = requisitionRepo.findByTenantAndId(g.getTenantId(), a.getRequisitionId()).map(RecAgencyRequisition::getTitle).orElse("A role");
-            return new MyApplication(a.getId(), title, RecCandidatePortalRules.statusFor(a.getStage()), a.getCreatedAt(), a.getUpdatedAt());
+            return new MyApplication(a.getId(), title, RecCandidatePortalRules.statusFor(a.getStage()), a.getCreatedAt(), a.getUpdatedAt(),
+                    !RecAgencyApplicationRules.FINISHED.contains(a.getStage()));
         }).toList();
+    }
+
+    // ── Open roles ───────────────────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public List<OpenRole> openRoles(UUID portalUserId, UUID grantId) {
+        RecCandidatePortalGrant g = requireGrant(portalUserId, grantId);
+        return requisitionRepo.findOpenForCandidates(g.getTenantId()).stream()
+                .map(r -> new OpenRole(r.getId(), r.getTitle(), r.getLocation(), r.getEmploymentType(), r.getCandidateSummary(),
+                        alreadyConsidered(g, r.getId())))
+                .toList();
+    }
+
+    @Transactional
+    public MyApplication apply(UUID portalUserId, UUID grantId, UUID requisitionId) {
+        RecCandidatePortalGrant g = requireGrant(portalUserId, grantId);
+        RecAgencyRequisition r = requisitionRepo.findByTenantAndId(g.getTenantId(), requisitionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Role", requisitionId.toString()));
+        RecAgencyCandidate c = candidateOf(g);
+        LocalDate today = LocalDate.now();
+        boolean consent = consentRepo.findForCandidate(g.getTenantId(), g.getCandidateId()).stream()
+                .anyMatch(x -> "TALENT_DATABASE".equals(x.getPurpose()) && x.isValidOn(today));
+        RecCandidateApplyRules.checkCanApply(r.getStatus(), r.isShowToCandidates(), c.getStatus(), consent, alreadyConsidered(g, requisitionId));
+        RecAgencyApplication a = RecAgencyApplication.create(g.getTenantId(), requisitionId, c.getId(), "PORTAL", null);
+        applicationRepo.save(a);
+        log.info("Candidate applied via portal application={} requisition={} tenant={}", a.getId(), requisitionId, g.getTenantId());
+        return new MyApplication(a.getId(), r.getTitle(), RecCandidatePortalRules.statusFor(a.getStage()), a.getCreatedAt(), a.getUpdatedAt(), true);
+    }
+
+    @Transactional
+    public MyApplication withdrawApplication(UUID portalUserId, UUID grantId, UUID applicationId, String reason) {
+        RecCandidatePortalGrant g = requireGrant(portalUserId, grantId);
+        RecAgencyApplication a = applicationRepo.findByTenantAndId(g.getTenantId(), applicationId)
+                .filter(x -> x.getCandidateId().equals(g.getCandidateId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Application", applicationId.toString()));
+        RecAgencyApplicationRules.checkMove(a.getStage(), "WITHDRAWN");
+        a.moveTo("WITHDRAWN", reason);
+        applicationRepo.save(a);
+        String title = requisitionRepo.findByTenantAndId(g.getTenantId(), a.getRequisitionId()).map(RecAgencyRequisition::getTitle).orElse("A role");
+        return new MyApplication(a.getId(), title, RecCandidatePortalRules.statusFor(a.getStage()), a.getCreatedAt(), a.getUpdatedAt(), false);
+    }
+
+    private boolean alreadyConsidered(RecCandidatePortalGrant g, UUID requisitionId) {
+        return applicationRepo.existsByRequisitionIdAndCandidateId(requisitionId, g.getCandidateId())
+                || placementRepo.existsByRequisitionIdAndCandidateId(requisitionId, g.getCandidateId());
+    }
+
+    // ── Agency side: which roles candidates can see ──────────────────────────
+
+    @Transactional(readOnly = true)
+    public RoleVisibilityResponse visibility(TenantId tenantId, UUID requisitionId) {
+        RecAgencyRequisition r = requisitionRepo.findByTenantAndId(tenantId.getValue(), requisitionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Requisition", requisitionId.toString()));
+        return new RoleVisibilityResponse(r.getId(), r.isShowToCandidates(), r.getCandidateSummary());
+    }
+
+    @Transactional
+    public RoleVisibilityResponse setVisibility(TenantId tenantId, UUID requisitionId, RoleVisibilityRequest req) {
+        RecAgencyRequisition r = requisitionRepo.findByTenantAndId(tenantId.getValue(), requisitionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Requisition", requisitionId.toString()));
+        RecCandidateApplyRules.checkVisibility(req.visible(), req.summary(), r.getStatus());
+        r.setCandidateVisibility(req.visible(), req.summary());
+        requisitionRepo.save(r);
+        return new RoleVisibilityResponse(r.getId(), r.isShowToCandidates(), r.getCandidateSummary());
     }
 
     /** Everything the agency holds about the candidate that the candidate is meant to see, as one download. */

@@ -90,6 +90,25 @@ public class RecruitmentAgencyCandidatePortalController {
         return ResponseEntity.ok(ApiResponse.success(service.applications(me(), grantId)));
     }
 
+    @GetMapping("/candidate/{grantId}/roles")
+    @PreAuthorize("hasAuthority('PORTAL_USER')")
+    public ResponseEntity<ApiResponse<List<OpenRole>>> roles(@PathVariable UUID grantId) {
+        return ResponseEntity.ok(ApiResponse.success(service.openRoles(me(), grantId)));
+    }
+
+    @PostMapping("/candidate/{grantId}/roles/{requisitionId}/apply")
+    @PreAuthorize("hasAuthority('PORTAL_USER')")
+    public ResponseEntity<ApiResponse<MyApplication>> apply(@PathVariable UUID grantId, @PathVariable UUID requisitionId) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Your application is in", service.apply(me(), grantId, requisitionId)));
+    }
+
+    @PostMapping("/candidate/{grantId}/applications/{applicationId}/withdraw")
+    @PreAuthorize("hasAuthority('PORTAL_USER')")
+    public ResponseEntity<ApiResponse<MyApplication>> withdrawApplication(@PathVariable UUID grantId, @PathVariable UUID applicationId,
+                                                                          @Valid @RequestBody WithdrawApplicationRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Application withdrawn", service.withdrawApplication(me(), grantId, applicationId, req.reason())));
+    }
+
     @GetMapping("/candidate/{grantId}/my-data")
     @PreAuthorize("hasAuthority('PORTAL_USER')")
     public ResponseEntity<ApiResponse<MyDataExport>> myData(@PathVariable UUID grantId) {

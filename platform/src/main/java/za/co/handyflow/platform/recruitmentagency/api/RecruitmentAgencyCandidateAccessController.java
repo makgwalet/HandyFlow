@@ -8,7 +8,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.recruitmentagency.application.internal.RecruitmentAgencyCandidatePortalService;
-import za.co.handyflow.platform.recruitmentagency.dto.CandidatePortalDtos.CandidateAccessResponse;
+import za.co.handyflow.platform.recruitmentagency.dto.CandidatePortalDtos.*;
+import jakarta.validation.Valid;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
 
@@ -46,5 +47,19 @@ public class RecruitmentAgencyCandidateAccessController {
         featureGuard.requireModule("recruitmentagency");
         return ResponseEntity.ok(ApiResponse.success("Access removed",
                 service.revoke(TenantContext.getTenantIdAsObject(), grantId, TenantContext.getCurrentUserId())));
+    }
+
+    @GetMapping("/requisitions/{id}/candidate-visibility")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_READ','RECRUITMENTAGENCY_MANAGE','RECRUITMENTAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<RoleVisibilityResponse>> visibility(@PathVariable UUID id) {
+        featureGuard.requireModule("recruitmentagency");
+        return ResponseEntity.ok(ApiResponse.success(service.visibility(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PutMapping("/requisitions/{id}/candidate-visibility")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_MANAGE','RECRUITMENTAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<RoleVisibilityResponse>> setVisibility(@PathVariable UUID id, @Valid @RequestBody RoleVisibilityRequest req) {
+        featureGuard.requireModule("recruitmentagency");
+        return ResponseEntity.ok(ApiResponse.success("Saved", service.setVisibility(TenantContext.getTenantIdAsObject(), id, req)));
     }
 }

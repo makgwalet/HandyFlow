@@ -1,7 +1,7 @@
 // src/api/recruitmentAgency.api.ts — staff-facing API client
 import { apiClient } from "./client"
 import type {
-  AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, PortalAccessGrant,
+  AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
 } from "../types/recruitmentAgency.types"
 
@@ -76,6 +76,10 @@ export const recruitmentAgencyApi = {
     apiClient.post(`/api/v1/recruitment-agency/candidates/${candidateId}/portal-access`).then(r => r.data as CandidateAccess),
   revokeCandidateAccess: (grantId: string) =>
     apiClient.post(`/api/v1/recruitment-agency/candidate-portal-access/${grantId}/revoke`).then(r => r.data as CandidateAccess),
+  getRoleVisibility: (requisitionId: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/requisitions/${requisitionId}/candidate-visibility`).then(r => r.data as RoleVisibility),
+  setRoleVisibility: (requisitionId: string, body: { visible: boolean; summary: string }) =>
+    apiClient.put(`/api/v1/recruitment-agency/requisitions/${requisitionId}/candidate-visibility`, body).then(r => r.data as RoleVisibility),
   getCreditNotes: (invoiceId: string) =>
     apiClient.get(`/api/v1/recruitment-agency/invoices/${invoiceId}/credit-notes`).then(r => r.data as CreditNote[]),
   issueCreditNote: (invoiceId: string, body: { amount: number; reason: string }) =>
