@@ -292,4 +292,12 @@ Limits: "waiting on the client" age is the time since the job last changed, not 
 - Nobody loses access on upgrade: every role that holds CREATIVE_MANAGE, and each company's ADMIN role, receives CREATIVE_FINANCE. A company that wants a "producer" who cannot see margins takes CREATIVE_FINANCE off that role.
 - The Overview, Retainers and Reports sections in the menu now need CREATIVE_FINANCE; the endpoints enforce the same.
 
-Limits: a job's Costing tab is still readable with CREATIVE_READ, so a read-only user can see time entries, rates and the margin on a job they can open (the read call returns them together); splitting that response is still to do. No ready-made role templates yet (for example Producer, Finance, Client-service); decision 5 in section 15 is therefore only half done.
+Limits: the Costing tab leak is closed in section 25. No ready-made role templates yet (for example Producer, Finance, Client-service); decision 5 in section 15 is therefore only half done.
+
+## 25. Costing tab without money (0262)
+
+- `GET /jobs/{id}/costing` and the time endpoints now answer according to the caller. With CREATIVE_FINANCE the response is as before. Without it, `moneyHidden` is true and the response keeps hours, dates, people, notes, estimated hours and the count of hours with no rate, and drops the default rate, each entry's rate and cost, other costs, the quote, approved scope amount, budget and margin (`CreCostingRules.withoutMoney`).
+- People without CREATIVE_FINANCE can still log, change and delete time. Any rate they send is ignored: a new entry takes the job's default rate and an edited entry keeps the rate it had.
+- The Costing tab shows only hours and the time list for those people: no rate field, cost column, other costs or money tiles.
+
+Limits: hours with no rate are still counted for them, which says nothing about money; a user who can read the job itself still sees its budget and quoted amount on the job (the job response, not the Costing tab); that field set is still to be reviewed.

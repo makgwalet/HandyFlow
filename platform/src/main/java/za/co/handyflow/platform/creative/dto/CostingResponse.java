@@ -6,14 +6,15 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** A job's time, other costs and the money summary. All money excludes VAT. */
+/** A job's time, other costs and the money summary. All money excludes VAT. {@code moneyHidden}: the caller may not see rates, costs or margin, so those are empty. */
 public record CostingResponse(
         BigDecimal defaultHourlyRate,
         boolean editable,
         BigDecimal approvedScopeAmount,
         Summary summary,
         List<TimeView> time,
-        List<CostView> costs
+        List<CostView> costs,
+        boolean moneyHidden
 ) {
     public record Summary(BigDecimal revenue, BigDecimal budget, BigDecimal loggedHours, BigDecimal estimatedHours, BigDecimal unratedHours,
                           BigDecimal timeCost, BigDecimal otherCost, BigDecimal totalCost, BigDecimal margin, BigDecimal marginPercent,

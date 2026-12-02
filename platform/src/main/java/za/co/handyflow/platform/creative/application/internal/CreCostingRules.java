@@ -1,11 +1,27 @@
 package za.co.handyflow.platform.creative.application.internal;
 
+import za.co.handyflow.platform.creative.dto.CostingResponse;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 
 /** Money maths for a job: what it has cost, what is left of the budget, and the margin on what was quoted. Pure. All money is excluding VAT. */
 public final class CreCostingRules {
+
+    /**
+     * What a person without the finance permission may see: hours, dates, people and notes. Rates, what time cost, other costs, the quote,
+     * the budget and the margin are removed. Hours with no rate are still counted, because that tells them nothing about money.
+     */
+    public static CostingResponse withoutMoney(CostingResponse r) {
+        CostingResponse.Summary s = r.summary();
+        CostingResponse.Summary hidden = new CostingResponse.Summary(null, null, s.loggedHours(), s.estimatedHours(), s.unratedHours(), null, null, null,
+                null, null, null, null, false);
+        List<CostingResponse.TimeView> time = r.time().stream().map(t -> new CostingResponse.TimeView(t.id(), t.taskId(), t.userId(), t.workDate(), t.hours(),
+                null, null, t.description(), t.createdAt())).toList();
+        return new CostingResponse(null, r.editable(), null, hidden, time, List.of(), true);
+    }
+
 
     private CreCostingRules() {}
 

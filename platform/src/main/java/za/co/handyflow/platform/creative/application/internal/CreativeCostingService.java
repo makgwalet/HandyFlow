@@ -129,7 +129,7 @@ public class CreativeCostingService {
         var timeViews = time.stream().map(t -> new CostingResponse.TimeView(t.getId(), t.getTaskId(), t.getUserId(), t.getWorkDate(), t.getHours(), t.getHourlyRate(),
                 t.getHourlyRate() == null ? null : t.getHours().multiply(t.getHourlyRate()).setScale(2, RoundingMode.HALF_UP), t.getDescription(), t.getCreatedAt())).toList();
         var costViews = costs.stream().map(c -> new CostingResponse.CostView(c.getId(), c.getDescription(), c.getSupplier(), c.getAmount(), c.getCostDate(), c.getCreatedAt())).toList();
-        return new CostingResponse(job.getDefaultHourlyRate(), CreCostingRules.costingOpen(job.getStatus()), approvedScope, summary, timeViews, costViews);
+        return new CostingResponse(job.getDefaultHourlyRate(), CreCostingRules.costingOpen(job.getStatus()), approvedScope, summary, timeViews, costViews, false);
     }
 
     private CreJob findJob(TenantId tenantId, UUID jobId) {

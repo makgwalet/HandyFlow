@@ -6,8 +6,10 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.creative.application.internal.CreCostingRules;
 import za.co.handyflow.platform.creative.application.internal.CreativeCostingService;
 import za.co.handyflow.platform.creative.dto.*;
 import za.co.handyflow.platform.shared.ApiResponse;
@@ -24,12 +26,26 @@ public class CreativeCostingController {
     private final CreativeCostingService costing;
     private final FeatureGuard featureGuard;
 
+    private static boolean seesMoney(Authentication auth) {
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> "CREATIVE_FINANCE".equals(a.getAuthority()));
+    }
+
+    /** People without CREATIVE_FINANCE get hours and notes but no rates, costs, quote or margin. */
+    private static CostingResponse view(Authentication auth, CostingResponse r) {
+        return seesMoney(auth) ? r : CreCostingRules.withoutMoney(r);
+    }
+
+    /** Only finance sets a rate on an entry; for anyone else the entry takes the job's default (or keeps the rate it had). */
+    private static TimeEntryRequest allowed(Authentication auth, TimeEntryRequest r) {
+        return seesMoney(auth) ? r : new TimeEntryRequest(r.taskId(), r.userId(), r.workDate(), r.hours(), null, r.description());
+    }
+
     @GetMapping
     @PreAuthorize("hasAuthority('CREATIVE_READ')")
     @Operation(summary = "Time entries, other costs and the money summary (excluding VAT) for a job")
-    public ResponseEntity<ApiResponse<CostingResponse>> get(@PathVariable UUID jobId) {
+    public ResponseEntity<ApiResponse<CostingResponse>> get(@PathVariable UUID jobId, Authentication auth) {
         featureGuard.requireModule("creative");
-        return ResponseEntity.ok(ApiResponse.success(costing.get(TenantContext.getTenantIdAsObject(), jobId)));
+        return ResponseEntity.ok(ApiResponse.success(view(auth, costing.get(TenantContext.getTenantIdAsObject(), jobId))));
     }
 
     @PutMapping("/rate")
@@ -42,23 +58,23 @@ public class CreativeCostingController {
 
     @PostMapping("/time")
     @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
-    public ResponseEntity<ApiResponse<CostingResponse>> addTime(@PathVariable UUID jobId, @Valid @RequestBody TimeEntryRequest req) {
+    public ResponseEntity<ApiResponse<CostingResponse>> addTime(@PathVariable UUID jobId, @Valid @RequestBody TimeEntryRequest req, Authentication auth) {
         featureGuard.requireModule("creative");
-        return ResponseEntity.status(201).body(ApiResponse.success(costing.addTime(TenantContext.getTenantIdAsObject(), jobId, req, TenantContext.getCurrentUserId())));
+        return ResponseEntity.status(201).body(ApiResponse.success(view(auth, costing.addTime(TenantContext.getTenantIdAsObject(), jobId, allowed(auth, req), TenantContext.getCurrentUserId()))));
     }
 
     @PutMapping("/time/{id}")
     @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
-    public ResponseEntity<ApiResponse<CostingResponse>> updateTime(@PathVariable UUID jobId, @PathVariable UUID id, @Valid @RequestBody TimeEntryRequest req) {
+    public ResponseEntity<ApiResponse<CostingResponse>> updateTime(@PathVariable UUID jobId, @PathVariable UUID id, @Valid @RequestBody TimeEntryRequest req, Authentication auth) {
         featureGuard.requireModule("creative");
-        return ResponseEntity.ok(ApiResponse.success(costing.updateTime(TenantContext.getTenantIdAsObject(), jobId, id, req)));
+        return ResponseEntity.ok(ApiResponse.success(view(auth, costing.updateTime(TenantContext.getTenantIdAsObject(), jobId, id, allowed(auth, req)))));
     }
 
     @DeleteMapping("/time/{id}")
     @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
-    public ResponseEntity<ApiResponse<CostingResponse>> deleteTime(@PathVariable UUID jobId, @PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<CostingResponse>> deleteTime(@PathVariable UUID jobId, @PathVariable UUID id, Authentication auth) {
         featureGuard.requireModule("creative");
-        return ResponseEntity.ok(ApiResponse.success(costing.deleteTime(TenantContext.getTenantIdAsObject(), jobId, id)));
+        return ResponseEntity.ok(ApiResponse.success(view(auth, costing.deleteTime(TenantContext.getTenantIdAsObject(), jobId, id))));
     }
 
     @PostMapping("/costs")

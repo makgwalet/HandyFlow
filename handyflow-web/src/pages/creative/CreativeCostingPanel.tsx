@@ -10,7 +10,7 @@ interface Summary {
   timeCost: number; otherCost: number; totalCost: number; margin: number | null; marginPercent: number | null
   budgetUsedPercent: number | null; remainingBudget: number | null; overBudget: boolean
 }
-interface Costing { defaultHourlyRate: number | null; editable: boolean; summary: Summary; time: TimeView[]; costs: CostView[] }
+interface Costing { defaultHourlyRate: number | null; editable: boolean; moneyHidden: boolean; summary: Summary; time: TimeView[]; costs: CostView[] }
 interface TaskLite { id: string; title: string }
 interface PlanLite { milestones: { tasks: TaskLite[] }[]; looseTasks: TaskLite[] }
 type ApiError = { response?: { data?: { message?: string } } }
@@ -71,6 +71,7 @@ export function CreativeCostingPanel({ jobId }: { jobId: string }) {
   if (!data) return <div style={{ color: 'var(--hf-text-faint)' }}>Loading costing…</div>
   const s = data.summary
   const editable = data.editable
+  const money_ = !data.moneyHidden
   const hoursOk = Number(t.hours) > 0 && Number(t.hours) <= 24
   const amountOk = c.amount !== '' && Number(c.amount) >= 0
 
@@ -80,19 +81,21 @@ export function CreativeCostingPanel({ jobId }: { jobId: string }) {
       {!editable && <div style={{ fontSize: 12, color: 'var(--hf-text-muted)' }}>This job is closed, so time and costs are read-only.</div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
+        {money_ && <>
         <Stat label="Quoted (excl. VAT)" value={money(s.revenue)} sub={s.revenue == null ? 'No quote yet' : undefined} />
         <Stat label="Cost so far" value={money(s.totalCost)} sub={`Time ${money(s.timeCost)} · Other ${money(s.otherCost)}`} />
         <Stat label="Margin" value={money(s.margin)} sub={s.marginPercent != null ? `${pct(s.marginPercent)} of quote` : undefined} warn={s.margin != null && s.margin < 0} />
         <Stat label="Budget" value={money(s.budget)} sub={s.budget == null ? 'No budget set' : s.overBudget ? `Over by ${money(Math.abs(s.remainingBudget ?? 0))}` : `${pct(s.budgetUsedPercent)} used · ${money(s.remainingBudget)} left`} warn={s.overBudget} />
+        </>}
         <Stat label="Hours" value={`${s.loggedHours}h`} sub={s.estimatedHours > 0 ? `of ${s.estimatedHours}h estimated` : 'No estimate on tasks'} warn={s.estimatedHours > 0 && s.loggedHours > s.estimatedHours} />
       </div>
-      {s.unratedHours > 0 && (
+      {money_ && s.unratedHours > 0 && (
         <div style={{ fontSize: 12, color: 'var(--hf-danger, #b42318)' }}>
           {s.unratedHours}h have no hourly rate, so their cost is not in the total. Set a default rate below, or edit those entries.
         </div>
       )}
 
-      {editable && (
+      {editable && money_ && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13 }}>
           <span style={{ color: 'var(--hf-text-secondary)' }}>Default hourly cost rate:</span>
           <input aria-label="Default hourly rate" type="number" min="0" step="1" placeholder="e.g. 350"
@@ -115,7 +118,7 @@ export function CreativeCostingPanel({ jobId }: { jobId: string }) {
               <option value="">No task</option>
               {tasks.map(x => <option key={x.id} value={x.id}>{x.title}</option>)}
             </select>
-            <input aria-label="Rate override" type="number" min="0" placeholder="Rate (optional)" value={t.rate} onChange={e => setT({ ...t, rate: e.target.value })} style={{ ...inp, width: 120 }} />
+            {money_ && <input aria-label="Rate override" type="number" min="0" placeholder="Rate (optional)" value={t.rate} onChange={e => setT({ ...t, rate: e.target.value })} style={{ ...inp, width: 120 }} />}
             <input aria-label="Note" placeholder="Note" value={t.description} onChange={e => setT({ ...t, description: e.target.value })} style={{ ...inp, flex: 1, minWidth: 120 }} />
             <button disabled={!hoursOk || addTime.isPending} onClick={() => addTime.mutate()} style={btn}>Log time</button>
           </div>
@@ -126,13 +129,13 @@ export function CreativeCostingPanel({ jobId }: { jobId: string }) {
               <div style={{ fontSize: 13 }}>{x.hours}h · {x.userId ? nameOf(x.userId) : 'Unknown'}{taskName(x.taskId) ? ` · ${taskName(x.taskId)}` : ''}</div>
               <div style={{ fontSize: 11, color: 'var(--hf-text-muted)' }}>{fmtDate(x.workDate)}{x.description ? ` · ${x.description}` : ''}</div>
             </div>
-            <div style={{ fontSize: 12, color: x.cost == null ? 'var(--hf-danger, #b42318)' : 'var(--hf-text-secondary)' }}>{x.cost == null ? 'No rate' : money(x.cost)}</div>
+            {money_ && <div style={{ fontSize: 12, color: x.cost == null ? 'var(--hf-danger, #b42318)' : 'var(--hf-text-secondary)' }}>{x.cost == null ? 'No rate' : money(x.cost)}</div>}
             {editable && <button aria-label="Delete time entry" onClick={() => delTime.mutate(x.id)} style={{ ...btn2, padding: '7px 9px' }}>✕</button>}
           </div>
         ))}
       </section>
 
-      <section>
+      {money_ && <section>
         <h4 style={{ margin: '0 0 6px', fontSize: 13 }}>Other costs (excl. VAT)</h4>
         {editable && (
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -153,7 +156,7 @@ export function CreativeCostingPanel({ jobId }: { jobId: string }) {
             {editable && <button aria-label="Delete cost" onClick={() => delCost.mutate(x.id)} style={{ ...btn2, padding: '7px 9px' }}>✕</button>}
           </div>
         ))}
-      </section>
+      </section>}
     </div>
   )
 }

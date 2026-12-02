@@ -69,4 +69,31 @@ class CreCostingRulesTest {
         assertThat(CreCostingRules.costingOpen("CANCELLED")).isFalse();
         assertThat(CreCostingRules.costingOpen("INVOICED")).isFalse();
     }
+
+    @Test @DisplayName("Without the finance permission, hours stay and every rand figure goes")
+    void withoutMoney() {
+        java.util.UUID id = java.util.UUID.randomUUID();
+        var summary = new za.co.handyflow.platform.creative.dto.CostingResponse.Summary(new BigDecimal("5000"), new BigDecimal("4000"), new BigDecimal("6"), new BigDecimal("8"),
+                new BigDecimal("1"), new BigDecimal("900"), new BigDecimal("100"), new BigDecimal("1000"), new BigDecimal("4000"), new BigDecimal("80"), null, null, false);
+        var time = new za.co.handyflow.platform.creative.dto.CostingResponse.TimeView(id, null, null, java.time.LocalDate.of(2026, 12, 1), new BigDecimal("2"), new BigDecimal("450"),
+                new BigDecimal("900"), "layout", null);
+        var cost = new za.co.handyflow.platform.creative.dto.CostingResponse.CostView(id, "Stock photos", "Shutterstock", new BigDecimal("100"), java.time.LocalDate.of(2026, 12, 1), null);
+        var full = new za.co.handyflow.platform.creative.dto.CostingResponse(new BigDecimal("450"), true, new BigDecimal("500"), summary, List.of(time), List.of(cost), false);
+
+        var r = CreCostingRules.withoutMoney(full);
+        assertThat(r.moneyHidden()).isTrue();
+        assertThat(r.defaultHourlyRate()).isNull();
+        assertThat(r.approvedScopeAmount()).isNull();
+        assertThat(r.costs()).isEmpty();
+        assertThat(r.summary().revenue()).isNull();
+        assertThat(r.summary().totalCost()).isNull();
+        assertThat(r.summary().margin()).isNull();
+        assertThat(r.summary().loggedHours()).isEqualByComparingTo("6");
+        assertThat(r.summary().unratedHours()).isEqualByComparingTo("1");
+        assertThat(r.time()).hasSize(1);
+        assertThat(r.time().get(0).hours()).isEqualByComparingTo("2");
+        assertThat(r.time().get(0).hourlyRate()).isNull();
+        assertThat(r.time().get(0).cost()).isNull();
+        assertThat(r.time().get(0).description()).isEqualTo("layout");
+    }
 }
