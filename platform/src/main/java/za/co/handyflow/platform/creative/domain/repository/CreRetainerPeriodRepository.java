@@ -9,6 +9,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface CreRetainerPeriodRepository extends JpaRepository<CreRetainerPeriod, UUID> {
+    List<CreRetainerPeriod> findByTenantId(za.co.handyflow.platform.shared.TenantId tenantId);
+
     List<CreRetainerPeriod> findByRetainerIdOrderByPeriodDesc(UUID retainerId);
 
     Optional<CreRetainerPeriod> findByRetainerIdAndPeriod(UUID retainerId, LocalDate period);

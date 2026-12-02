@@ -15,5 +15,7 @@ public interface CreScopeChangeRepository extends JpaRepository<CreScopeChange, 
         """)
     List<Object[]> approvedByJob(za.co.handyflow.platform.shared.TenantId tenantId);
 
+    long countByTenantIdAndStatus(za.co.handyflow.platform.shared.TenantId tenantId, String status);
+
     List<CreScopeChange> findByJobIdOrderByCreatedAtDesc(UUID jobId);
 }

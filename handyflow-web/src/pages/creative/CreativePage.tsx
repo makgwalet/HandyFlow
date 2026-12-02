@@ -14,6 +14,7 @@ import { CreativeScopePanel } from './CreativeScopePanel'
 import { CreativeAssetsPanel } from './CreativeAssetsPanel'
 import { CreativeReportsPanel } from './CreativeReportsPanel'
 import { CreativeRetainersPanel } from './CreativeRetainersPanel'
+import { CreativeOverviewPanel } from './CreativeOverviewPanel'
 import { CreativeDeliveryPanel } from './CreativeDeliveryPanel'
 import CustomerPicker from '../debtcollection/CustomerPicker'
 import type { Customer } from '../debtcollection/collections.logic'
@@ -1475,6 +1476,7 @@ export function CreativePage() {
             <CreativeEnquiriesPanel onJobCreated={() => { qc.invalidateQueries({ queryKey: ['creative-jobs'] }); qc.invalidateQueries({ queryKey: ['creative-summary'] }) }} />
           )
           case 'assets': return <CreativeAssetsPanel />
+          case 'overview': return <CreativeOverviewPanel />
           case 'retainers': return <CreativeRetainersPanel />
           case 'reports': return <CreativeReportsPanel />
           default: return null

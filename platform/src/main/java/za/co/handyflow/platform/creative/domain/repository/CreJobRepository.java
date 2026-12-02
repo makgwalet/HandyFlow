@@ -38,6 +38,32 @@ public interface CreJobRepository extends JpaRepository<CreJob, UUID> {
         """)
     List<CreJob> findForReport(TenantId tenantId, java.time.Instant from, java.time.Instant to, Pageable page);
 
+    /** Unfinished jobs past their due date. */
+    @Query("""
+        SELECT COUNT(j) FROM CreJob j
+        WHERE j.tenantId = :tenantId AND j.deletedAt IS NULL
+        AND j.status NOT IN ('APPROVED','DELIVERED','INVOICED','CANCELLED')
+        AND j.dueDate < :today
+        """)
+    long countOverdueFor(TenantId tenantId, LocalDate today);
+
+    /** Unfinished jobs due in [from, to]. */
+    @Query("""
+        SELECT COUNT(j) FROM CreJob j
+        WHERE j.tenantId = :tenantId AND j.deletedAt IS NULL
+        AND j.status NOT IN ('APPROVED','DELIVERED','INVOICED','CANCELLED')
+        AND j.dueDate >= :from AND j.dueDate <= :to
+        """)
+    long countDueBetween(TenantId tenantId, LocalDate from, LocalDate to);
+
+    /** Jobs waiting on a client's answer that have not changed since {@code before}. */
+    @Query("""
+        SELECT COUNT(j) FROM CreJob j
+        WHERE j.tenantId = :tenantId AND j.deletedAt IS NULL
+        AND j.status = 'AWAITING_APPROVAL' AND j.updatedAt < :before
+        """)
+    long countAwaitingSince(TenantId tenantId, java.time.Instant before);
+
     @Query("""
         SELECT COUNT(j) FROM CreJob j
         WHERE j.tenantId = :tenantId

@@ -275,3 +275,12 @@ Limits: the period is by job creation date, not by when work was done or invoice
 - Screen: a "Retainers" section with a list showing this month's usage, a detail view with up to 24 months, a "Create draft invoice" button on each finished month, and linking of jobs.
 
 Limits: no proration for a part first or last month (the full fee is billed for every month in the term); no rollover of unused hours; no pause; changes to the fee or hours apply to months not yet invoiced, and invoiced months keep their figures; billing is by month only, and the draft invoice has to be checked and issued in Invoicing; a month's hours count by work date, so time added later to a month that is already invoiced is not billed; the retainer's customer cannot be changed after creation; the executive dashboard and per-service profitability are still to do.
+
+## 23. Phase 5, patch 3 (0260): studio overview
+
+- No new tables. `GET /api/v1/creative/reports/overview` (module guard, CREATIVE_MANAGE because it shows margins) returns one set of figures: jobs in progress (including revisions), jobs waiting on the client and how many of those have not changed for 7 days, overdue jobs, jobs due in the next 7 days, scope changes still to decide, active retainers and their monthly fees, finished retainer months not yet invoiced, and the last 90 days' revenue, cost and margin with up to five loss-making jobs.
+- The last-90-days figures reuse the profitability report, so they follow the same rules (quote plus approved scope changes, rated time plus other costs, excluding VAT, 2,000-job cap).
+- Months ready to invoice are counted for every retainer, including ended ones, over the last 24 months.
+- Screen: an "Overview" section, first in the Creative menu and shown only to people with CREATIVE_MANAGE. The section is hidden by the menu, and the endpoint enforces the same permission.
+
+Limits: "waiting on the client" age is the time since the job last changed, not since the proof was sent; no trend or comparison with the previous period; no per-service (catalogue item) profitability; the default landing section is still Jobs.

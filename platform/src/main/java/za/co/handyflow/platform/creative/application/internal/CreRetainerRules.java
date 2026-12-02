@@ -68,6 +68,15 @@ public final class CreRetainerRules {
         return rate == null && overageHours.signum() > 0;
     }
 
+    /** Finished months in the term (within the 24 shown) that have no invoice yet. */
+    public static List<LocalDate> unbilled(LocalDate start, LocalDate end, LocalDate today, java.util.Set<LocalDate> billed) {
+        List<LocalDate> out = new ArrayList<>();
+        for (LocalDate m : months(start, end, today)) {
+            if (inTerm(m, start, end) && closed(m, today) && !billed.contains(m)) out.add(m);
+        }
+        return out;
+    }
+
     /** The months to show, oldest first: from the start month (at most 24 months back) up to this month or the end month. */
     public static List<LocalDate> months(LocalDate start, LocalDate end, LocalDate today) {
         LocalDate last = monthStart(end != null && end.isBefore(today) ? end : today);

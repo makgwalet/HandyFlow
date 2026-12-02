@@ -77,4 +77,11 @@ class CreRetainerRulesTest {
         assertThat(CreRetainerRules.state(LocalDate.of(2026, 12, 2), today)).isEqualTo("ACTIVE");
         assertThat(CreRetainerRules.state(LocalDate.of(2026, 12, 1), today)).isEqualTo("ENDED");
     }
+
+    @Test @DisplayName("Unbilled months are the finished, in-term months with no invoice")
+    void unbilled() {
+        LocalDate today = LocalDate.of(2026, 12, 2);
+        List<LocalDate> u = CreRetainerRules.unbilled(LocalDate.of(2026, 9, 10), null, today, java.util.Set.of(LocalDate.of(2026, 10, 1)));
+        assertThat(u).containsExactly(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 11, 1));
+    }
 }
