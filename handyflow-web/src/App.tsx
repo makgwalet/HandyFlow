@@ -87,6 +87,7 @@ import { PortalHomePage }               from "./pages/accountant-portal/PortalHo
 import { PortalClientDetailPage }       from "./pages/accountant-portal/PortalClientDetailPage"
 import { CreativeApprovePage }          from "./pages/creative/CreativeApprovePage"
 import { CreativeDeliveryPage }         from "./pages/creative/CreativeDeliveryPage"
+import { CreativePortalPage }           from "./pages/creative/CreativePortalPage"
 import { AccountsPayablePage }          from "./pages/ap/AccountsPayablePage"
 import { ProfilePage }                  from "./pages/settings/ProfilePage"
 import { CreateRecurringSchedulePage }  from "./pages/invoicing/CreateRecurringSchedulePage"
@@ -412,6 +413,7 @@ export default function App() {
           <Route path="/negotiate/:token"              element={<NegotiationPage />} />
           <Route path="/creative/approve/:token"       element={<CreativeApprovePage />} />
           <Route path="/creative/delivery/:token"      element={<CreativeDeliveryPage />} />
+          <Route path="/creative/portal/:token"        element={<CreativePortalPage />} />
           <Route path="/unsubscribe/:token"            element={<UnsubscribePage />} />
           <Route path="/subscribe/:slug"               element={<SubscribePage />} />
           <Route path="/confirm/:token"                element={<ConfirmPage />} />

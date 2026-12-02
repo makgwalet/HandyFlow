@@ -239,6 +239,14 @@ class InvoicingFacadeImpl implements InvoicingFacade {
 
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Optional<UUID> findQuotePublicToken(TenantId tenantId, UUID quoteId) {
+        return quoteRepository.findActiveById(tenantId, quoteId)
+                .filter(q -> java.util.Set.of("SENT", "ACCEPTED", "INVOICED").contains(q.getStatus().name()))
+                .map(q -> q.getPublicAccessToken());
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Optional<String> findInvoiceStatus(TenantId tenantId, UUID invoiceId) {
         return invoiceRepo.findActiveByIdWithLineItems(tenantId, invoiceId).map(i -> i.getStatus().name());
     }

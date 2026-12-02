@@ -15,6 +15,7 @@ import { CreativeAssetsPanel } from './CreativeAssetsPanel'
 import { CreativeReportsPanel } from './CreativeReportsPanel'
 import { CreativeRetainersPanel } from './CreativeRetainersPanel'
 import { CreativeOverviewPanel } from './CreativeOverviewPanel'
+import { CreativePortalPanel } from './CreativePortalPanel'
 import { CreativeWorkloadPanel } from './CreativeWorkloadPanel'
 import { CreativeDeliveryPanel } from './CreativeDeliveryPanel'
 import CustomerPicker from '../debtcollection/CustomerPicker'
@@ -229,7 +230,7 @@ function ProofFilePreview({ jobId, proofId, fileType, maxHeight = 400, onVideoRe
 
 function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => void; onRefresh: () => void }) {
   const qc = useQueryClient()
-  const [tab, setTab]               = useState<'details'|'plan'|'costing'|'scope'|'proofs'|'deliverables'|'delivery'|'brief'>('details')
+  const [tab, setTab]               = useState<'details'|'plan'|'costing'|'scope'|'proofs'|'deliverables'|'delivery'|'portal'|'brief'>('details')
   const [showUploadProof, setShowUploadProof] = useState(false)
   const [showCompare, setShowCompare] = useState(false)
   const [expandedPreview, setExpandedPreview] = useState<string | null>(null)
@@ -401,7 +402,7 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
 
   const sc = STATUS[job.status] ?? STATUS.BRIEFING
   const overdue = isOverdue(job.dueDate, job.status)
-  const TABS = ['details','plan','scope','costing','proofs','brief','deliverables','delivery'] as const
+  const TABS = ['details','plan','scope','costing','proofs','brief','deliverables','delivery','portal'] as const
 
   const ACTIONS: Record<string, { label: string; action: string; color: string; bg: string; next: string }[]> = {
     BRIEFING:          [{ label: 'Start work', action: 'START', color: 'var(--hf-warning-text)', bg: 'var(--hf-warning-soft)', next: 'IN_PROGRESS' }],
@@ -495,7 +496,7 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
             {TABS.map(t => (
               <button key={t} onClick={() => setTab(t)}
                 style={{ padding: '9px 18px', fontSize: 13, fontWeight: 600, cursor: 'pointer', border: 'none', background: 'none', color: tab === t ? 'var(--hf-primary-text)' : 'var(--hf-text-faint)', borderBottom: `2px solid ${tab === t ? 'var(--hf-primary)' : 'transparent'}`, marginBottom: -1, textTransform: 'capitalize' }}>
-                {t === 'proofs' ? `Proofs (${(proofs as Proof[]).length})` : t === 'deliverables' ? `Deliverables (${(deliverables as Deliverable[]).length})` : t}
+                {t === 'proofs' ? `Proofs (${(proofs as Proof[]).length})` : t === 'deliverables' ? `Deliverables (${(deliverables as Deliverable[]).length})` : t === 'portal' ? 'Client page' : t}
               </button>
             ))}
           </div>
@@ -570,6 +571,7 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
 
           {tab === 'plan' && <CreativePlanPanel jobId={job.id} />}
           {tab === 'delivery' && <CreativeDeliveryPanel jobId={job.id} />}
+          {tab === 'portal' && <CreativePortalPanel jobId={job.id} />}
           {tab === 'scope' && <CreativeScopePanel jobId={job.id} />}
           {tab === 'costing' && <CreativeCostingPanel jobId={job.id} />}
 

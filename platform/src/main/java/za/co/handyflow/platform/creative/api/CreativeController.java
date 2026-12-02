@@ -30,6 +30,7 @@ public class CreativeController {
 
     private final CreativeService creativeService;
     private final za.co.handyflow.platform.creative.application.internal.CreativeDeliveryService deliveryService;
+    private final za.co.handyflow.platform.creative.application.internal.CreativePortalService portalService;
     private final za.co.handyflow.platform.shared.RateLimiter rateLimiter;
     private final za.co.handyflow.platform.creative.application.internal.CreativePdfGenerator pdfGenerator;
 
@@ -321,6 +322,38 @@ public class CreativeController {
     public ResponseEntity<byte[]> downloadDelivery(@PathVariable String token, @PathVariable UUID itemId, HttpServletRequest httpRequest) {
         limitDelivery(httpRequest);
         return fileResponse(deliveryService.download(token, itemId));
+    }
+
+    // ── PUBLIC client portal (no auth: the 64-character token in the link is the key) ──
+
+    @GetMapping("/approve/portal/{token}")
+    @Operation(summary = "PUBLIC — A job's client page: progress, proofs, deliveries, quote total and invoice status")
+    public ResponseEntity<ApiResponse<PublicPortalResponse>> viewPortal(@PathVariable String token, HttpServletRequest httpRequest) {
+        limitDelivery(httpRequest);
+        return ResponseEntity.ok(ApiResponse.success(portalService.view(token)));
+    }
+
+    @GetMapping("/approve/portal/{token}/proofs/{proofId}/file")
+    @Operation(summary = "PUBLIC — A proof's file, from the client page")
+    public ResponseEntity<byte[]> portalProofFile(@PathVariable String token, @PathVariable UUID proofId, HttpServletRequest httpRequest) {
+        limitDelivery(httpRequest);
+        return fileResponse(portalService.proofFile(token, proofId));
+    }
+
+    @PostMapping("/approve/portal/{token}/proofs/{proofId}/approve")
+    @Operation(summary = "PUBLIC — Approve a proof from the client page (only when the company switched this on)")
+    public ResponseEntity<ApiResponse<Void>> portalApprove(@PathVariable String token, @PathVariable UUID proofId, @Valid @RequestBody PortalActionRequest req, HttpServletRequest httpRequest) {
+        limitDelivery(httpRequest);
+        portalService.approve(token, proofId, req, getClientIp(httpRequest));
+        return ResponseEntity.ok(ApiResponse.success("Proof approved. Thank you!", null));
+    }
+
+    @PostMapping("/approve/portal/{token}/proofs/{proofId}/request-changes")
+    @Operation(summary = "PUBLIC — Ask for changes to a proof from the client page (only when the company switched this on)")
+    public ResponseEntity<ApiResponse<Void>> portalRequestChanges(@PathVariable String token, @PathVariable UUID proofId, @Valid @RequestBody PortalActionRequest req, HttpServletRequest httpRequest) {
+        limitDelivery(httpRequest);
+        portalService.requestChanges(token, proofId, req);
+        return ResponseEntity.ok(ApiResponse.success("Feedback submitted. Your studio has been notified.", null));
     }
 
     private void limitDelivery(HttpServletRequest req) {

@@ -204,6 +204,12 @@ public interface InvoicingFacade {
     /** The QuoteStatus name (DRAFT, SENT, ACCEPTED, REJECTED, EXPIRED, INVOICED) of this tenant's quote, or empty if it does not exist or was deleted. */
     Optional<String> findQuoteStatus(TenantId tenantId, UUID quoteId);
 
+    /**
+     * The token of the quote's public page (/q/{token}), only once the quote has been sent to the customer (SENT, ACCEPTED or INVOICED).
+     * Empty for a draft or expired quote, or one that does not exist.
+     */
+    default Optional<java.util.UUID> findQuotePublicToken(TenantId tenantId, UUID quoteId) { return Optional.empty(); }
+
     /** The InvoiceStatus name (DRAFT, ISSUED, ... CANCELLED) of this tenant's invoice, or empty if it does not exist or was deleted. */
     Optional<String> findInvoiceStatus(TenantId tenantId, UUID invoiceId);
 
