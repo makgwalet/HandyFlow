@@ -199,49 +199,7 @@ public class AdminController {
                 "Price updated for " + req.moduleKey() + " to R" + req.newPrice(), null));
     }
 
-    // ── Incidents ─────────────────────────────────────────────────────────────
-
-    @GetMapping("/incidents")
-    @Operation(summary = "Incident inbox — INTERNAL Desk tickets from all tenants")
-    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getIncidents(
-            @RequestParam(required = false) String status) {
-        return ResponseEntity.ok(ApiResponse.success(adminService.getIncidents(status)));
-    }
-
-    @GetMapping("/incidents/{id}")
-    @Operation(summary = "Incident detail — full ticket with all messages")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> getIncidentDetail(
-            @PathVariable java.util.UUID id) {
-        return ResponseEntity.ok(ApiResponse.success(adminService.getIncidentDetail(id)));
-    }
-
-    @PostMapping("/incidents/{id}/reply")
-    @Operation(summary = "Admin replies to a tenant's desk ticket")
-    public ResponseEntity<ApiResponse<Void>> replyToIncident(
-            @PathVariable java.util.UUID id,
-            @RequestBody java.util.Map<String, String> req) {
-        adminService.replyToIncident(id, getAdminId(), getAdminEmail(),
-                getAdminFullName(), req.get("message"));
-        return ResponseEntity.ok(ApiResponse.success("Reply sent", null));
-    }
-
-    @PostMapping("/incidents/{id}/resolve")
-    @Operation(summary = "Mark incident as resolved — closes the ticket and notifies tenant")
-    public ResponseEntity<ApiResponse<Void>> resolveIncident(
-            @PathVariable java.util.UUID id) {
-        adminService.resolveIncident(id, getAdminId(), getAdminEmail());
-        return ResponseEntity.ok(ApiResponse.success("Incident resolved", null));
-    }
-
-    @PostMapping("/incidents/{id}/assign")
-    @Operation(summary = "Assign incident to an admin staff member")
-    public ResponseEntity<ApiResponse<Void>> assignIncident(
-            @PathVariable java.util.UUID id,
-            @RequestBody java.util.Map<String, String> req) {
-        adminService.assignIncident(id, java.util.UUID.fromString(req.get("assignToAdminId")),
-                getAdminId(), getAdminEmail());
-        return ResponseEntity.ok(ApiResponse.success("Incident assigned", null));
-    }
+    // Incidents moved to PlatformInboxController (/api/v1/admin/inbox): the old endpoints bypassed Desk's visibility rules.
 
     @GetMapping("/admin-staff")
     @Operation(summary = "List all admin users — used by incident assignment dropdown")

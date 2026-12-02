@@ -223,6 +223,20 @@ public class DeskAttachmentService {
         return read(r);
     }
 
+    /**
+     * For the platform-admin inbox only (via DeskPlatformService, which has already confirmed the ticket is INTERNAL and not
+     * confidential). It skips the tenant user checks but insists the file belongs to that ticket, so an id from another
+     * ticket or company looks like a file that does not exist.
+     */
+    @Transactional(readOnly = true)
+    AttachmentFile downloadForPlatform(UUID tenantId, UUID ticketId, UUID attachmentId) {
+        Row r = row(tenantId, attachmentId);
+        if (!r.ticketId().equals(ticketId)) {
+            throw new HandyFlowException("File not found", HttpStatus.NOT_FOUND, "NOT_FOUND");
+        }
+        return read(r);
+    }
+
     @Transactional(readOnly = true)
     public AttachmentFile downloadForCustomer(String token, UUID attachmentId) {
         DeskTicket t = ticketByToken(token);

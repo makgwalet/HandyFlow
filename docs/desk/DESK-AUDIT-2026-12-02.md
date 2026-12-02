@@ -381,3 +381,39 @@ Features: major incident and advanced automation from Business up; change manage
 - The monthly ticket count includes tickets already in the system when this patch is applied, grouped by their creation month (only the current month matters).
 - The warning strip shows to staff who can see Desk usage (`DESK_MANAGE`); no email warnings yet.
 - Uploads through the staff screen check the cap before the transaction, so two uploads at the same instant could both pass at the very edge of the limit.
+
+## 24. Patch 0285 (what changed): the platform-admin inbox (D8)
+
+**A HandyFlow platform capability, not a Desk feature.** It lives in the admin module under `/api/v1/admin/inbox`; the company's own Desk inbox is untouched and never reads any of the new tables. There is no admin screen in this repository, so this patch is the API only.
+
+**The one door into a company's Desk.** The admin module cannot read Desk tables. It calls `DeskPlatformFacade` (public API in the desk package), which only ever returns:
+- INTERNAL tickets that are not deleted and **not confidential** (a ticket marked restricted in 0283 never reaches platform staff);
+- the public conversation only: a company's internal notes are never returned;
+- attachments by name, size and scan state only; file content comes from a separate call (below).
+Nothing else of a company's Desk (other channels, knowledge, teams, settings, reports) is reachable, so platform support access does not imply access to unrelated records.
+
+**Who can use it.** The caller must be an active admin whose own database record has the role SUPERADMIN or SUPPORT **and** an unrevoked row in `platform_inbox_grants`. The role is read from the database, not the token. Tenant users' tokens cannot reach the `/admin` routes. Refused attempts are logged. A superadmin manages grants (`GET/PUT/DELETE /grants`); nobody can remove their own access. The migration switches on existing active SUPERADMIN and SUPPORT staff; **file access is not carried over**, it is given on purpose.
+
+**What staff can do** (all on `/api/v1/admin/inbox`):
+
+| Need | How |
+|---|---|
+| Monitor across companies | `GET /tickets`: filter by company (slug, name or id), status, priority, minimum age in days, text, assigned (`me`, `unassigned`, an admin id), escalated |
+| Company context | `GET /tickets/{id}` returns the company's name, slug, contact email, status, usage tier and active modules, plus HandyFlow's own state and notes |
+| Assign to HandyFlow staff | `POST /assign`; stored on the platform side (`platform_incident_state`), no longer a note in the company's thread. Only people with inbox access can be assigned |
+| Internal conversation | `POST /notes`; stored in `platform_incident_notes`, never visible to the company |
+| Talk to the company | `POST /reply` appears in the company's thread as "HandyFlow Support (name)" |
+| Escalate / resolve | `POST /escalate` (TIER2 or ENGINEERING, written reason of 10+ characters); `POST /resolve` tells the company in its thread |
+| Open a company's file | `POST /attachments/{id}/download` with a written reason; needs the separate file grant; leaves a visible line in the company's thread ("HandyFlow support (name) opened the file x") |
+| History | `GET /access-log` for a ticket; every list, view, reply, resolve, assign, escalate, note, file open, refused attempt, grant and revoke is written to `platform_inbox_access_log` (a failed or refused attempt is still recorded, in its own transaction). Changes are also written to `admin_audit_log` |
+
+**Removed.** The older `/api/v1/admin/incidents*` endpoints and their `AdminService` methods are gone: they listed every company's INTERNAL tickets, including confidential ones, and wrote assignment as a comment the company could read. Nothing in this repository called them. `GET /admin-staff` is kept. If an admin screen outside this repository still calls the old endpoints, it must move to the new ones.
+
+**Checked here:** `PlatformInboxRules` was compiled with `javac`; every new file passed a syntax-only compile. The Spring code (`DeskPlatformService`, `PlatformInboxService`, controller, migration V1053) and the Mockito tests (`PlatformInboxRulesTest`, `PlatformInboxServiceTest`, `DeskPlatformServiceTest`) were **not compiled against Spring or run here**.
+
+**Decisions and gaps for you**
+1. **Privacy of INTERNAL tickets.** You asked platform staff to monitor INTERNAL tickets, so they can see every company's non-confidential INTERNAL tickets, including ordinary staff-to-staff requests that were never meant for HandyFlow. If you would rather companies choose, the cleaner design is an explicit "send to HandyFlow support" flag on the ticket, with the inbox showing only flagged tickets. The filter lives in one place (`DeskPlatformService.VISIBLE`) so this is a small change.
+2. **Admin token roles.** Admin tokens are issued with the role SUPERADMIN for everyone (existing behaviour), so the route guard alone cannot tell SUPPORT from FINANCE. That is why the service checks the database role and grant. The token issue itself is not fixed here.
+3. **Assignee filter limits.** "Unassigned" and "escalated" filters pass up to 2,000 ticket ids to the query; beyond that the filter is incomplete.
+4. **File grants** start switched off for everyone; a superadmin must grant them.
+5. Platform replies do not send email to the requester yet; they appear in the thread, and the company's existing notifications decide whether anyone is told.
