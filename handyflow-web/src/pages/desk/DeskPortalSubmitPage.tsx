@@ -7,6 +7,7 @@ import { CheckCircle2 } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { DeskPortalShell, inp, lbl, card, primaryBtn } from './DeskPortalShell'
 import { validateNewTicket, trackingPath, LIMITS } from './portal.logic'
+import { PortalKbSuggest } from './PortalKbSuggest'
 
 export function DeskPortalSubmitPage() {
   const { tenantSlug } = useParams<{ tenantSlug: string }>()
@@ -71,6 +72,7 @@ export function DeskPortalSubmitPage() {
         </div>
         <div style={{ marginBottom: 16 }}><label style={lbl} htmlFor="dp-subject">Subject *</label>
           <input id="dp-subject" style={inp} value={form.subject} onChange={set('subject')} maxLength={LIMITS.subject} /></div>
+        <PortalKbSuggest tenantSlug={tenantSlug ?? ''} subject={form.subject} />
         <div style={{ marginBottom: 16 }}><label style={lbl} htmlFor="dp-desc">What happened? *</label>
           <textarea id="dp-desc" style={{ ...inp, minHeight: 140, resize: 'vertical' }} value={form.description} onChange={set('description')} maxLength={LIMITS.description} /></div>
         {error && <div role="alert" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 8, background: 'var(--hf-danger-soft)', color: 'var(--hf-danger-text)', fontSize: 13 }}>{error}</div>}

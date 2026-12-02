@@ -11,6 +11,8 @@ import { DeskCataloguePanel } from './DeskCataloguePanel'
 import { DeskApprovalsPanel } from './DeskApprovalsPanel'
 import { ApprovalDecision } from './ApprovalDecision'
 import { TicketFiles } from './TicketFiles'
+import { KnowledgeBasePanel } from './KnowledgeBasePanel'
+import { KbSuggestions } from './KbSuggestions'
 import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, approvalLabel, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -305,6 +307,10 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
                   <div style={{ height: 1, flex: 1, background: 'var(--hf-surface-sunken)' }} />
                 </div>
               ))}
+
+              {!['CLOSED'].includes(ticket.status) && (
+                <KbSuggestions ticketId={ticket.id} onInsert={t => setCommentText(c => (c.trim() ? `${c.trimEnd()}\n\n${t}` : t))} />
+              )}
 
               {/* Reply box */}
               {!['CLOSED'].includes(ticket.status) && (
@@ -789,6 +795,7 @@ export function DeskPage() {
               )}
             </>
           )
+          case 'knowledge': return <KnowledgeBasePanel />
           case 'catalogue': return <DeskCataloguePanel />
           case 'approvals': return <DeskApprovalsPanel />
           case 'settings': return <DeskSettingsPanel />

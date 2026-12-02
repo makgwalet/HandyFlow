@@ -173,3 +173,36 @@ describe('attachments', () => {
     expect(scanLabel('SKIPPED')).toBe('Not scanned')
   })
 })
+
+import { kbNextStatuses, validateArticle, suggestQuery, kbArticleUrl, helpfulLabel } from './desk.logic'
+
+describe('knowledge base', () => {
+  it('follows the article lifecycle', () => {
+    expect(kbNextStatuses('DRAFT')).toEqual(['PUBLISHED'])
+    expect(kbNextStatuses('PUBLISHED')).toEqual(['ARCHIVED', 'DRAFT'])
+    expect(kbNextStatuses('ARCHIVED')).toEqual(['DRAFT'])
+    expect(kbNextStatuses('???')).toEqual([])
+  })
+
+  it('checks the article form', () => {
+    expect(validateArticle({ title: 'Reset', summary: '', body: 'Steps' })).toBeNull()
+    expect(validateArticle({ title: ' ', summary: '', body: 'Steps' })).toMatch(/title/)
+    expect(validateArticle({ title: 'T', summary: '', body: '  ' })).toMatch(/article text/)
+    expect(validateArticle({ title: 'T', summary: 'x'.repeat(501), body: 'b' })).toMatch(/summary/)
+    expect(validateArticle({ title: 'T', summary: '', body: 'b'.repeat(20001) })).toMatch(/too long/)
+  })
+
+  it('only suggests articles for a subject with some substance', () => {
+    expect(suggestQuery('printer')).toBeNull()
+    expect(suggestQuery('my printer is broken')).toBe('printer broken')
+    expect(suggestQuery('Wifi password reset!')).toBe('wifi password reset')
+  })
+
+  it('builds links and vote labels', () => {
+    expect(kbArticleUrl('https://x.test/', 'acme', 'a1')).toBe('https://x.test/support/kb/acme/a1')
+    expect(kbArticleUrl('https://x.test', '', 'a1')).toBeNull()
+    expect(helpfulLabel(0, 0)).toBeNull()
+    expect(helpfulLabel(5, 1)).toBe('83% found this helpful (6 votes)')
+    expect(helpfulLabel(1, 0)).toBe('100% found this helpful (1 vote)')
+  })
+})

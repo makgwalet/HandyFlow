@@ -235,3 +235,49 @@ export function validateFile(file: { name: string; size: number }, customer: boo
 }
 
 export const scanLabel = (s: string) => (s === 'CLEAN' ? 'Scanned' : 'Not scanned')
+
+// ── Knowledge base ─────────────────────────────────────────────────────────
+
+export interface KbListItem { id: string; title: string; snippet: string; status: string; audience: string; helpfulYes: number; helpfulNo: number; updatedAt: string }
+export interface KbArticle {
+  id: string; title: string; summary: string | null; body: string; categoryId: string | null; status: string; audience: string
+  authorName: string | null; helpfulYes: number; helpfulNo: number; viewCount: number; publishedAt: string | null; updatedAt: string
+}
+export interface PortalKbItem { id: string; title: string; snippet: string }
+export interface PortalKbArticle { id: string; title: string; summary: string | null; body: string; updatedAt: string }
+
+export const KB_STATUS_LABELS: Record<string, string> = { DRAFT: 'Draft', PUBLISHED: 'Published', ARCHIVED: 'Archived' }
+export const KB_AUDIENCE_LABELS: Record<string, string> = { INTERNAL: 'Staff only', PUBLIC: 'Customers can read' }
+
+/** Where an article may go next (mirrors the server). */
+export function kbNextStatuses(status: string): string[] {
+  return status === 'DRAFT' ? ['PUBLISHED'] : status === 'PUBLISHED' ? ['ARCHIVED', 'DRAFT'] : status === 'ARCHIVED' ? ['DRAFT'] : []
+}
+export const KB_MOVE_LABELS: Record<string, string> = { PUBLISHED: 'Publish', ARCHIVED: 'Archive', DRAFT: 'Return to draft' }
+
+/** Message for the article form, or null when it can be saved (mirrors the server). */
+export function validateArticle(a: { title: string; summary: string; body: string }): string | null {
+  if (!a.title.trim()) return 'Give the article a title.'
+  if (a.title.trim().length > 200) return 'The title is too long (maximum 200 characters).'
+  if (a.summary.trim().length > 500) return 'The summary is too long (maximum 500 characters).'
+  if (!a.body.trim()) return 'Write the article text.'
+  if (a.body.length > 20000) return 'The article is too long (maximum 20000 characters).'
+  return null
+}
+
+/** Whether a typed subject has enough substance to look for help articles (two words of 4 or more letters). */
+export function suggestQuery(subject: string): string | null {
+  const words = subject.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 4)
+  return words.length >= 2 ? words.slice(0, 8).join(' ') : null
+}
+
+export function kbArticleUrl(origin: string, slug: string | null | undefined, id: string): string | null {
+  const s = (slug ?? '').trim()
+  return s ? `${origin.replace(/\/+$/, '')}/support/kb/${encodeURIComponent(s)}/${id}` : null
+}
+
+/** "83% found this helpful (12 votes)" or null when nobody has voted. */
+export function helpfulLabel(yes: number, no: number): string | null {
+  const total = yes + no
+  return total === 0 ? null : `${Math.round((yes / total) * 100)}% found this helpful (${total} vote${total === 1 ? '' : 's'})`
+}

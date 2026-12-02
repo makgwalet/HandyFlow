@@ -11,6 +11,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.desk.application.internal.DeskAttachmentService;
 import za.co.handyflow.platform.desk.application.internal.DeskCatalogueService;
+import za.co.handyflow.platform.desk.application.internal.DeskKbService;
 import za.co.handyflow.platform.desk.application.internal.DeskService;
 import za.co.handyflow.platform.desk.domain.model.DeskSlaPolicy;
 import za.co.handyflow.platform.desk.dto.*;
@@ -45,6 +46,7 @@ public class DeskController {
     private final DeskService deskService;
     private final DeskCatalogueService catalogueService;
     private final DeskAttachmentService attachmentService;
+    private final DeskKbService kbService;
 
     // ── Summary ───────────────────────────────────────────────────────────────
 
@@ -370,6 +372,52 @@ public class DeskController {
         return ResponseEntity.ok(ApiResponse.success("File removed", null));
     }
 
+    // ── Knowledge base ────────────────────────────────────────────────────────
+
+    @GetMapping("/kb")
+    @PreAuthorize("hasAuthority('DESK_READ')")
+    @Operation(summary = "Knowledge base articles (search with q, filter with status)")
+    public ResponseEntity<ApiResponse<List<KbListItem>>> listKb(
+            @RequestParam(required = false) String q, @RequestParam(required = false) String status) {
+        return ResponseEntity.ok(ApiResponse.success(kbService.list(TenantContext.getTenantIdAsObject(), q, status)));
+    }
+
+    @GetMapping("/kb/{id}")
+    @PreAuthorize("hasAuthority('DESK_READ')")
+    @Operation(summary = "One knowledge base article")
+    public ResponseEntity<ApiResponse<KbArticleDto>> getKb(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(kbService.get(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/kb")
+    @PreAuthorize("hasAuthority('DESK_MANAGE')")
+    @Operation(summary = "Write a knowledge base article (starts as a draft)")
+    public ResponseEntity<ApiResponse<KbArticleDto>> createKb(@Valid @RequestBody KbArticleRequest req) {
+        return ResponseEntity.status(201).body(ApiResponse.success("Article saved",
+                kbService.create(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(), req)));
+    }
+
+    @PutMapping("/kb/{id}")
+    @PreAuthorize("hasAuthority('DESK_MANAGE')")
+    @Operation(summary = "Change a knowledge base article")
+    public ResponseEntity<ApiResponse<KbArticleDto>> updateKb(@PathVariable UUID id, @Valid @RequestBody KbArticleRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Article saved", kbService.update(TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
+    @PostMapping("/kb/{id}/status")
+    @PreAuthorize("hasAuthority('DESK_MANAGE')")
+    @Operation(summary = "Publish, archive or return an article to draft")
+    public ResponseEntity<ApiResponse<KbArticleDto>> kbStatus(@PathVariable UUID id, @Valid @RequestBody KbStatusRequest req) {
+        return ResponseEntity.ok(ApiResponse.success(kbService.setStatus(TenantContext.getTenantIdAsObject(), id, req.status())));
+    }
+
+    @GetMapping("/tickets/{id}/kb-suggestions")
+    @PreAuthorize("hasAuthority('DESK_READ')")
+    @Operation(summary = "Published articles that look relevant to a ticket")
+    public ResponseEntity<ApiResponse<List<KbListItem>>> kbSuggestions(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(kbService.suggestionsForTicket(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     // ── PUBLIC endpoints — customer portal (no auth, token in URL) ────────────
     // SecurityConfig must have /api/v1/desk/portal/** in permitAll()
 
@@ -432,5 +480,27 @@ public class DeskController {
     @Operation(summary = "PUBLIC — Customer downloads a file shared on their ticket")
     public ResponseEntity<byte[]> portalDownload(@PathVariable String token, @PathVariable UUID attachmentId) {
         return fileResponse(attachmentService.downloadForCustomer(token, attachmentId));
+    }
+
+    @GetMapping("/portal/{tenantSlug}/kb")
+    @Operation(summary = "PUBLIC — Search the company's public help articles")
+    public ResponseEntity<ApiResponse<List<PortalKbItem>>> portalKb(
+            @PathVariable String tenantSlug, @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "20") int limit) {
+        return ResponseEntity.ok(ApiResponse.success(kbService.portalSearch(tenantSlug, q, limit)));
+    }
+
+    @GetMapping("/portal/{tenantSlug}/kb/{articleId}")
+    @Operation(summary = "PUBLIC — Read one public help article")
+    public ResponseEntity<ApiResponse<PortalKbArticle>> portalKbArticle(@PathVariable String tenantSlug, @PathVariable UUID articleId) {
+        return ResponseEntity.ok(ApiResponse.success(kbService.portalRead(tenantSlug, articleId)));
+    }
+
+    @PostMapping("/portal/{tenantSlug}/kb/{articleId}/feedback")
+    @Operation(summary = "PUBLIC — Say whether an article helped")
+    public ResponseEntity<ApiResponse<Void>> portalKbFeedback(
+            @PathVariable String tenantSlug, @PathVariable UUID articleId, @Valid @RequestBody KbFeedbackRequest req) {
+        kbService.portalFeedback(tenantSlug, articleId, Boolean.TRUE.equals(req.helpful()));
+        return ResponseEntity.ok(ApiResponse.success("Thank you", null));
     }
 }

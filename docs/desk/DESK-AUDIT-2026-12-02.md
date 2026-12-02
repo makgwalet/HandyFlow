@@ -247,3 +247,20 @@ Public pages, no login, using the existing portal API:
 - A file is scanned once, on arrival. Nothing rescans stored files when signatures update.
 - Removing a file deletes it for good; there is no recycle bin.
 - Attachments on individual comments are not separate: files belong to the ticket.
+
+## 19. Patch 0281: knowledge base (Phase 3c)
+
+- **Articles (V1049):** a title, short summary, plain-text body, and an audience: staff only, or customers can read. An article starts as a draft; publish, archive and return-to-draft are the only moves (a draft cannot be archived without being published first). Publishing stamps the date. Creating, changing and every status move are audited.
+- **Customers see only published, customer-readable articles.** A draft, archived or staff-only article looks to a customer exactly like one that does not exist, for reading and for feedback. The customer view leaves out author, counts and status.
+- **Search:** plain word matching: filler words and very short words are dropped, a title match counts 5, a summary match 3, a body match 1; best first, newest on ties. It needs no database extension and reads at most the newest 500 articles of a company.
+- **For staff:** a Knowledge base section (search, status filter, editor, publish/archive buttons, helpfulness shown), and a "Suggested articles" strip above the reply box on every open ticket, built from the ticket's subject and the start of its description. Clicking a suggestion adds its title to the reply, with the customer link when the article is customer-readable.
+- **For customers:** `/support/kb/<company>` to search and browse, an article page with "Did this answer your question?", and on the "log a request" form up to three matching articles appear while they type a subject (not before the subject has two words of four or more letters).
+- **Protection:** article reads and searches are rate limited per address (240 per ten minutes); feedback 30 an hour. Article text is stored and shown as plain text, never as HTML.
+
+**Checked here:** the article rules and search scoring (`DeskKbRules`) were compiled with `javac` and 26 cases pass. The new Java files have no syntax errors. The service, controller, SQL and Mockito tests could not be compiled or run (Maven Central is not reachable from this workspace). Desk frontend tests pass.
+
+**Known limits**
+- Feedback is anonymous and not de-duplicated: a determined person can inflate the counts within the rate limit. Counts are a guide, not a statistic.
+- Articles are plain text: no formatting, images or attachments yet. No categories screen, article versions or review dates.
+- Viewing an article counts a view each time it is opened, including by staff-written links shared widely.
+- Suggestions use words, not meaning, so a ticket worded very differently from the article will not match.

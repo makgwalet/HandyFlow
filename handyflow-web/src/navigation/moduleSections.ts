@@ -1190,6 +1190,7 @@ export const DESK_SECTIONS: ModuleSections = {
       label: 'Service',
       sections: [
         { id: 'catalogue', label: 'Service catalogue', icon: ListChecks },
+        { id: 'knowledge', label: 'Knowledge base', icon: BookOpen },
         { id: 'approvals', label: 'Approvals', icon: ShieldCheck, permission: 'DESK_MANAGE' },
       ],
     },

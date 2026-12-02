@@ -73,6 +73,7 @@ import { DeskPage }                     from './pages/desk/DeskPage'
 import { DeskPortalSubmitPage }         from './pages/desk/DeskPortalSubmitPage'
 import { DeskPortalTrackPage }          from './pages/desk/DeskPortalTrackPage'
 import { DeskPortalCataloguePage }      from './pages/desk/DeskPortalCataloguePage'
+import { DeskPortalKbPage, DeskPortalKbArticlePage } from './pages/desk/DeskPortalKbPage'
 import { TasksPage }                    from './pages/tasks/TasksPage'
 import { MarketingPage }                from './pages/marketing/MarketingPage'
 import UnsubscribePage                  from './pages/marketing/UnsubscribePage'
@@ -419,6 +420,8 @@ export default function App() {
           <Route path="/creative/portal/:token"        element={<CreativePortalPage />} />
           <Route path="/support/new/:tenantSlug"       element={<DeskPortalSubmitPage />} />
           <Route path="/support/catalogue/:tenantSlug" element={<DeskPortalCataloguePage />} />
+          <Route path="/support/kb/:tenantSlug"        element={<DeskPortalKbPage />} />
+          <Route path="/support/kb/:tenantSlug/:articleId" element={<DeskPortalKbArticlePage />} />
           <Route path="/support/:token"                element={<DeskPortalTrackPage />} />
           <Route path="/unsubscribe/:token"            element={<UnsubscribePage />} />
           <Route path="/subscribe/:slug"               element={<SubscribePage />} />
