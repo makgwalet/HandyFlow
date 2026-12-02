@@ -55,7 +55,7 @@ export function AgencyDashboardView({ goTo, openClient }: { goTo: (section: stri
       <h3 style={{ margin: "0 0 8px", fontSize: 14, fontWeight: 800, color: INK }}>Needs your attention</h3>
       {d.attention.length === 0 ? (
         <div style={{ padding: "14px 16px", border: `1px solid ${BORDER}`, borderRadius: 8, background: CANVAS, color: MUTED, fontSize: 13, marginBottom: 20 }}>
-          {empty ? "Nothing yet. Add a client and open a role to get started." : "Nothing is waiting on you. Invoices are on time, guarantees are safe and no agreements are about to lapse."}
+          {empty ? "Nothing is open right now. Open a role from a client to get started." : "Nothing is waiting on you. Invoices are on time, guarantees are safe and no agreements are about to lapse."}
         </div>
       ) : (
         <div style={{ border: `1px solid ${BORDER}`, borderRadius: 8, overflow: "hidden", marginBottom: 20 }}>

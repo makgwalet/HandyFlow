@@ -68,7 +68,7 @@ export function ClientSummary({ profile, onEditDetails }: { profile: ClientProfi
           <div style={label}>What they do</div>
           <div style={{ fontSize: 13, color: INK }}>{details.businessFocus || <span style={{ color: FAINT }}>Not set</span>}</div>
           <div style={{ fontSize: 11.5, color: MUTED, marginTop: 2 }}>
-            {[client.industry, details.companySize && `${details.companySize} staff`].filter(Boolean).join(" · ")}
+            {[details.companySize && `${details.companySize} staff`].filter(Boolean).join(" · ")}
           </div>
         </div>
         <div style={cell}>
