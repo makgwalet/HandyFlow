@@ -76,13 +76,17 @@ public class CreativePdfGenerator {
     private final CreProofRepository proofRepo;
     private final CreDeliverableRepository deliverableRepo;
     private final JdbcTemplate jdbc;
+    private final za.co.handyflow.platform.shared.FileStorageService fileStorage;
+    private final za.co.handyflow.platform.audittrail.application.AuditTrailFacade auditTrail;
 
     // ── Approval Certificate ─────────────────────────────────────────────
 
-    @Transactional(readOnly = true)
+    @Transactional
     public byte[] generateApprovalCertificate(TenantId tenantId, UUID jobId, UUID proofId) {
         CreJob job = findJob(tenantId, jobId);
+        // The proof must belong to this job (and so to this company): a proof id from another job or company is simply not found.
         CreProof proof = proofRepo.findById(proofId)
+                .filter(p -> jobId.equals(p.getJobId()) && tenantId.getValue().equals(p.getTenantId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Proof", proofId.toString()));
         if (!proof.isApproved()) {
             throw new HandyFlowException(
@@ -90,6 +94,7 @@ public class CreativePdfGenerator {
                     HttpStatus.BAD_REQUEST, "PROOF_NOT_APPROVED");
         }
         String tenantName = fetchTenantName(tenantId);
+        String integrity = CreCertificateRules.integrity(proof.getChecksum(), readProofBytes(proof));
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try {
@@ -111,8 +116,22 @@ public class CreativePdfGenerator {
             addRow(identity, "Client", job.getClientName());
             addRow(identity, "Proof version", "Version " + proof.getVersionNumber()
                     + (proof.getFileName() != null ? " — " + proof.getFileName() : ""));
+            addRow(identity, "Reference", CreCertificateRules.reference(proofId));
             identity.setSpacingAfter(20);
             doc.add(identity);
+
+            Paragraph fileLabel = new Paragraph("APPROVED FILE (THIS VERSION ONLY)", LABEL_FONT);
+            fileLabel.setSpacingAfter(8);
+            doc.add(fileLabel);
+            PdfPTable file = new PdfPTable(2);
+            file.setWidthPercentage(100);
+            file.setWidths(new float[]{1, 2});
+            addRow(file, "File name", proof.getFileName() != null ? proof.getFileName() : "—");
+            addRow(file, "Size", proof.getFileSize() != null ? proof.getFileSize() + " bytes" : "—");
+            addRow(file, "SHA-256", proof.getChecksum() != null ? proof.getChecksum() : "—");
+            addRow(file, "File check", CreCertificateRules.label(integrity));
+            file.setSpacingAfter(20);
+            doc.add(file);
 
             Paragraph sectionLabel = new Paragraph("APPROVED BY", LABEL_FONT);
             sectionLabel.setSpacingAfter(8);
@@ -145,7 +164,20 @@ public class CreativePdfGenerator {
         } catch (DocumentException e) {
             throw new IllegalStateException("Failed to generate approval certificate", e);
         }
+        auditTrail.record(tenantId, "CREATIVE_CERTIFICATE_ISSUED", "CREATIVE_PROOF", proofId, null,
+                java.util.Map.of("jobId", jobId.toString(), "integrity", integrity));
         return out.toByteArray();
+    }
+
+    /** The bytes kept for a proof, or null when they cannot be read. */
+    private byte[] readProofBytes(CreProof proof) {
+        try {
+            if (proof.getStorageKey() != null) return fileStorage.retrieve(proof.getStorageKey());
+            if (proof.getFileUrl() != null && !proof.getFileUrl().isBlank()) return java.util.Base64.getDecoder().decode(proof.getFileUrl());
+        } catch (java.io.IOException | IllegalArgumentException e) {
+            return null;
+        }
+        return null;
     }
 
     // ── Job Brief ─────────────────────────────────────────────────────────
@@ -265,7 +297,7 @@ public class CreativePdfGenerator {
     // ── Helpers ───────────────────────────────────────────────────────────
 
     private CreJob findJob(TenantId tenantId, UUID jobId) {
-        return jobRepo.findByIdAndTenantId(jobId, tenantId)
+        return jobRepo.findByIdAndTenantId(jobId, tenantId).filter(j -> j.getDeletedAt() == null)
                 .orElseThrow(() -> new ResourceNotFoundException("Job", jobId.toString()));
     }
 

@@ -31,6 +31,7 @@ public class CreativeController {
     private final CreativeService creativeService;
     private final za.co.handyflow.platform.creative.application.internal.CreativeDeliveryService deliveryService;
     private final za.co.handyflow.platform.shared.RateLimiter rateLimiter;
+    private final za.co.handyflow.platform.creative.application.internal.CreativePdfGenerator pdfGenerator;
 
     // ── Summary ───────────────────────────────────────────────────────────────
 
@@ -157,6 +158,19 @@ public class CreativeController {
     @Operation(summary = "A proof's file, for staff preview and version comparison")
     public ResponseEntity<byte[]> getProofFile(@PathVariable UUID jobId, @PathVariable UUID proofId) {
         return fileResponse(creativeService.getProofFile(TenantContext.getTenantIdAsObject(), jobId, proofId));
+    }
+
+    @GetMapping("/jobs/{jobId}/proofs/{proofId}/certificate")
+    @PreAuthorize("hasAuthority('CREATIVE_READ')")
+    @Operation(summary = "Certificate of approval (PDF) for an approved proof: who approved, when, and the checksum of the approved file")
+    public ResponseEntity<byte[]> approvalCertificate(@PathVariable UUID jobId, @PathVariable UUID proofId) {
+        byte[] pdf = pdfGenerator.generateApprovalCertificate(TenantContext.getTenantIdAsObject(), jobId, proofId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("approval-certificate.pdf").build().toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .body(pdf);
     }
 
     // NEW: opts a PENDING, not-yet-sent proof into multi-stakeholder

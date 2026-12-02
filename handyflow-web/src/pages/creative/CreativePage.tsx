@@ -359,6 +359,19 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
     }
   }
 
+  const downloadCertificate = async (proofId: string) => {
+    try {
+      const res = await apiClient.get(`/api/v1/creative/jobs/${job.id}/proofs/${proofId}/certificate`, { responseType: 'blob' })
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url; a.download = 'approval-certificate.pdf'
+      document.body.appendChild(a); a.click(); a.remove()
+      URL.revokeObjectURL(url)
+    } catch {
+      setError('The certificate could not be downloaded')
+    }
+  }
+
   const addDeliverable = useMutation({
     mutationFn: (body: any) => apiClient.post(`/api/v1/creative/jobs/${job.id}/deliverables`, body),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['creative-deliverables', job.id] }); qc.invalidateQueries({ queryKey: ['creative-jobs'] }); qc.invalidateQueries({ queryKey: ['creative-summary'] }); setShowAddDeliverable(false); setDelFile(''); setDelName(''); setError('') },
@@ -645,6 +658,9 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
                         {proof.status === 'APPROVED' && (
                           <div style={{ padding: '8px 12px', background: 'var(--hf-success-soft-strong)', borderRadius: 8, marginBottom: 12, fontSize: 12, color: 'var(--hf-success-text-strong)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
                             <CheckCircle size={13} /> Approved by {proof.approvedByName} on {fmtDT(proof.approvedAt)}
+                            <button onClick={() => downloadCertificate(proof.id)} style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 700, color: 'var(--hf-success-text-strong)', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}>
+                              Download certificate
+                            </button>
                           </div>
                         )}
 

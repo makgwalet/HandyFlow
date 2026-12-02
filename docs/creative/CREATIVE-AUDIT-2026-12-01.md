@@ -81,7 +81,7 @@ Four things need attention before building on it:
 | C6 | Medium | **Update ignores null**, so a field cannot be cleared (due date, budget, notes). | `CreJob.updateDetails` | Fixed in 0248: `clearFields` on the update request; omitted fields stay unchanged |
 | C7 | Medium | **No audit trail.** Approvals, status changes, deletes and downloads leave no audit event. Approval evidence is limited to the approvals engine's own record and `approved_by_ip`. | no `AuditTrailFacade` use in the module | Fixed in 0248 for staff actions; client approve/reject evidence stays with the approval engine |
 | C8 | Low | **Proof version has no unique constraint** on (job, version). `findMaxVersion + 1` under concurrent uploads can duplicate. The job row has `@Version` but the proof insert does not lock it. | `V35`, `uploadProof` | Corrected: the (job, version) unique constraint already existed in V35. 0248 adds a row lock on upload so two uploads queue instead of one failing |
-| C9 | Low | **Certificate PDF unused**, so the "approval evidence" the plan wants is not produced. | `CreativePdfGenerator` | To confirm |
+| C9 | Low | **Certificate PDF unused**, so the "approval evidence" the plan wants is not produced. | `CreativePdfGenerator` | Confirmed (no caller) and fixed in 0257: endpoint added, certificate now pins the approved file by checksum |
 | C10 | Low | Module cannot call Invoicing, CRM, Tasks, Projects, Contracting or Marketing. | `package-info.java` | Design decision |
 | C11 | High | **Staff proof preview is broken.** The frontend calls `GET /jobs/{jobId}/proofs/{proofId}/file`, but `CreativeController` has no such mapping (`getProofFile` existed only in the service). Previews and version comparison return 404. Deliverables had no download endpoint at all. | `CreativeController`, `CreativePage.tsx` | Fixed in 0247 (both endpoints added, Download button on deliverables) |
 
@@ -242,3 +242,14 @@ Limits: removing an asset hides it and keeps its stored files; search runs over 
 - Screens: a "Delivery" tab on the job (pick files, set days, optional client name and email, copy link, extend, withdraw, see downloads) and a public page at `/creative/delivery/:token`.
 
 Limits: a deliverable uploaded before file storage existed (base64 in the database) is refused with a message to upload it again; the client page shows files by name and size with no previews; the link is the only key (anyone holding it can download until it expires), so use short lifetimes for sensitive work; no download password, no per-download notification to the team, no zip of all files, and downloads are counted per file, not per person. The version-locked approval certificate (C9) is the remaining Phase 4 item.
+
+## 20. Phase 4, patch 4 (0257): version-locked approval certificate (C9)
+
+- Confirmed C9: `CreativePdfGenerator.generateApprovalCertificate` had no caller, so no certificate could be downloaded. It also had a defect of the C1 kind: it loaded the proof by id without checking that it belonged to the job and the company, so a proof id from another company could be used with one of your own jobs.
+- Fix: the proof must belong to the job and the company, otherwise it is not found. A new endpoint `GET /api/v1/creative/jobs/{jobId}/proofs/{proofId}/certificate` (CREATIVE_READ) returns the PDF, with nosniff and no-store.
+- Version-locked: the certificate now names the approved version and file, its size and SHA-256 checksum recorded at upload, and a reference (first 8 characters of the proof id). When the certificate is made, the stored file is read and hashed again. The certificate says VERIFIED, WARNING (does not match), or not available (an older proof with no checksum, or a file that could not be read). A missing checksum is never reported as verified. The check result is recorded in the audit trail with `CREATIVE_CERTIFICATE_ISSUED`.
+- A "Download certificate" link appears on an approved proof.
+
+Limits: the certificate is not digitally signed (it says so); it records the person who completed the approval and, for multi-approver proofs, not yet each approver's step; there is no stored copy of the certificate, each download is made fresh from current data; proofs uploaded before checksums existed show "not available".
+
+Phase 4 is now complete apart from the client portal as a single place to see everything (proofs, deliveries, quotes and invoices), which is left for a later patch.
