@@ -77,7 +77,7 @@ class RecruitmentAgencyReportServiceTest {
         for (var info : RecruitmentAgencyReportService.CATALOGUE) {
             ReportTable t = service.report(TENANT, info.type(), null, null);
             assertThat(t.columns()).isNotEmpty();
-            assertThat(t.rows()).isEmpty().as(info.type());
+            assertThat(t.rows()).as(info.type()).isEmpty();
         }
         assertThat(service.pipeline(TENANT)).isEmpty();
         assertThat(service.roles(TENANT, null)).isEmpty();
