@@ -220,4 +220,14 @@ Not done: no saved filter sets, and skills are not a fixed list, so "MS Excel" a
 
 Not done: skills match by name (one containing the other, 3 letters or more), so "Java" also matches "JavaScript" and "MS Excel" matches "Excel"; there are no synonyms or levels. Qualification is not scored because it is free text. The weights are a first guess and should be tuned with real placements.
 
+## Phase 6c (2026-12-02) – Placements tab on the client page, no migration
+
+| What | How it works |
+|---|---|
+| Where | A **Placements** tab on the client page, between Roles and Agreements. |
+| What it shows | Everyone put forward to that client, newest first: candidate, role, stage, offered salary, fee, placed date, guarantee end date, and the invoice (number, status, amount still owed). A strip above counts put forward, still open, placed and still owed. |
+| Still owed | Invoice total less credit notes less payments, never below zero. Placements with no invoice say "Not invoiced". |
+| Erased candidates | Show as "Removed candidate". |
+| Backend | `GET /clients/{clientId}/placements`. Same read permission as the rest of the client page. A client of another company is not found. |
+
 Next free migration: V1069.

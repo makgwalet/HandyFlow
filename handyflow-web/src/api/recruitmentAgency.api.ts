@@ -1,6 +1,6 @@
 // src/api/recruitmentAgency.api.ts — staff-facing API client
 import { apiClient } from "./client"
-import type {
+import type { ClientPlacementRow,
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
   AdvertCheck, RequisitionBriefData, CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow, RoleMatches,
@@ -33,6 +33,8 @@ export const recruitmentAgencyApi = {
   // Client profile
   getClientProfile: (id: string) =>
     apiClient.get(`/api/v1/recruitment-agency/clients/${id}/profile`).then(r => r.data as ClientProfileData),
+  getClientPlacements: (id: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/clients/${id}/placements`).then(r => r.data as ClientPlacementRow[]),
   updateClientDetails: (id: string, body: Record<string, string | null | undefined>) =>
     apiClient.put(`/api/v1/recruitment-agency/clients/${id}/details`, body).then(r => r.data),
   addClientContact: (id: string, body: Partial<ClientContact>) =>

@@ -35,7 +35,7 @@ export interface ClientProfileUi {
   RequisitionForm: React.ComponentType<{ clientId: string; requisition?: Requisition; onClose: () => void; onSaved: () => void }>
 }
 
-const TAB_ORDER = ["overview", "contacts", "requisitions", "agreements", "invoices", "activity", "portal"]
+const TAB_ORDER = ["overview", "contacts", "requisitions", "placements", "agreements", "invoices", "activity", "portal"]
 const BUILT_IN_TABS: Record<string, string> = { requisitions: "Roles", agreements: "Agreements", invoices: "Invoices", portal: "Portal Access" }
 
 export function AgencyProfileModal({ onClose, inline }: { onClose: () => void; inline?: boolean }) {

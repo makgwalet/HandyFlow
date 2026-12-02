@@ -10,7 +10,7 @@ import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { RECRUITMENT_AGENCY_SECTIONS } from "../../navigation/moduleSections"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
 import type { Requisition } from "../../types/recruitmentAgency.types"
-import { ClientActivityTab, ClientContactsTab, ClientDetailsModal, ClientOverviewTab, ClientSummary } from "./ClientProfile"
+import { ClientActivityTab, ClientContactsTab, ClientDetailsModal, ClientOverviewTab, ClientPlacementsTab, ClientSummary } from "./ClientProfile"
 import type { ClientProfileUi } from "./RecruitmentAgencyPage"
 import { CandidateProfilePage } from "./CandidateProfile"
 import { RequisitionForm } from "./RequisitionForm"
@@ -48,6 +48,7 @@ const CLIENT_PROFILE_UI: ClientProfileUi = {
   tabs: [
     { id: "overview", label: "Overview", render: c => <ClientOverviewTab profile={c.profile} onEditDetails={c.editDetails} onOpenActivity={() => c.openTab("activity")} /> },
     { id: "contacts", label: "Contacts", render: c => <ClientContactsTab clientId={c.client.id} contacts={c.profile.contacts} onChanged={c.reload} /> },
+    { id: "placements", label: "Placements", render: c => <ClientPlacementsTab clientId={c.client.id} /> },
     { id: "activity", label: "Activity", render: c => <ClientActivityTab clientId={c.client.id} contacts={c.profile.contacts} activity={c.profile.recentActivity} onChanged={c.reload} /> },
   ],
 }

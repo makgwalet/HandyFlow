@@ -337,6 +337,24 @@ export interface ClientScorecard {
   signals: ClientSignal[]
 }
 
+export interface ClientPlacementRow {
+  placementId: string
+  requisitionId: string
+  roleTitle: string
+  candidateId: string
+  candidateName: string
+  stage: string
+  offeredSalary: number | null
+  feeAmount: number | null
+  placedAt: string | null
+  guaranteeEndsAt: string | null
+  invoiceId: string | null
+  invoiceNumber: string | null
+  invoiceStatus: string | null
+  invoiceTotal: number | null
+  outstanding: number | null
+}
+
 export interface ClientProfileData {
   client: AgencyClient
   details: ClientDetails

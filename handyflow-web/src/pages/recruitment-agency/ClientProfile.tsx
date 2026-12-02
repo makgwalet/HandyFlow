@@ -3,10 +3,10 @@
 // The client page, as a recruiter needs it: where the client is and what they do (summary strip), who to speak to
 // (Contacts), how the relationship is going (Overview scorecard), and what has passed between us (Activity). The
 // roles, agreements, invoices and portal access tabs stay in ClientsSection; this file adds the rest around them.
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Card, Tile, TileRow } from "../../components/DashboardBits"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
-import type { ClientContact, ClientInteraction, ClientProfileData, ClientSignal, ContactRole, InteractionKind } from "../../types/recruitmentAgency.types"
+import type { ClientPlacementRow, ClientContact, ClientInteraction, ClientProfileData, ClientSignal, ContactRole, InteractionKind } from "../../types/recruitmentAgency.types"
 import { CONTACT_ROLE_LABEL } from "../../types/recruitmentAgency.types"
 import {
   BORDER, FAINT, INK, MUTED, NAVY_TEXT, Empty, ErrorBox, Field, Modal, ModalActions, btnPrimary, btnSecondary, fmtD, fmtR, inputStyle,
@@ -397,6 +397,79 @@ export function ClientActivityTab({ clientId, contacts, activity, onChanged }: {
           ))}
         </div>
       )}
+    </div>
+  )
+}
+
+
+// ── Placements: everyone we have put forward to this client ──────────────────
+
+const PLACEMENT_DONE = ["PLACED", "COMPLETED"]
+const PLACEMENT_LOST = ["REJECTED_BY_CLIENT", "WITHDRAWN", "CANDIDATE_DECLINED", "FAILED_GUARANTEE"]
+
+export function ClientPlacementsTab({ clientId }: { clientId: string }) {
+  const [rows, setRows] = useState<ClientPlacementRow[] | null>(null)
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    let live = true
+    setRows(null); setError("")
+    recruitmentAgencyApi.getClientPlacements(clientId)
+      .then(r => { if (live) setRows(r) })
+      .catch(e => { if (live) setError(msg(e, "Could not load placements")) })
+    return () => { live = false }
+  }, [clientId])
+
+  if (error) return <ErrorBox text={error} />
+  if (!rows) return <Empty text="Loading…" />
+  if (rows.length === 0) return <Empty text="Nobody has been put forward to this client yet." />
+
+  const placed = rows.filter(r => PLACEMENT_DONE.includes(r.stage)).length
+  const open = rows.filter(r => !PLACEMENT_DONE.includes(r.stage) && !PLACEMENT_LOST.includes(r.stage)).length
+  const owed = rows.reduce((sum, r) => sum + (r.outstanding ?? 0), 0)
+  const th = { textAlign: "left", padding: "8px 10px", fontSize: 10.5, fontWeight: 700, color: MUTED, textTransform: "uppercase", letterSpacing: "0.04em", borderBottom: `1px solid ${BORDER}`, whiteSpace: "nowrap" } as const
+  const td = { padding: "9px 10px", fontSize: 13, color: INK, borderBottom: `1px solid ${BORDER}`, verticalAlign: "top" } as const
+
+  return (
+    <div>
+      <TileRow>
+        <Tile label="Put forward" value={String(rows.length)} />
+        <Tile label="Still open" value={String(open)} />
+        <Tile label="Placed" value={String(placed)} />
+        <Tile label="Still owed" value={fmtR(owed)} />
+      </TileRow>
+      <Card title="Placements">
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr>
+                <th style={th}>Candidate</th><th style={th}>Role</th><th style={th}>Stage</th>
+                <th style={th}>Offered</th><th style={th}>Fee</th><th style={th}>Placed</th><th style={th}>Guarantee ends</th><th style={th}>Invoice</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(r => (
+                <tr key={r.placementId}>
+                  <td style={{ ...td, fontWeight: 600 }}>{r.candidateName}</td>
+                  <td style={td}>{r.roleTitle}</td>
+                  <td style={td}><Pill tone={PLACEMENT_DONE.includes(r.stage) ? "success" : PLACEMENT_LOST.includes(r.stage) ? "muted" : "info"}>{r.stage.replace(/_/g, " ")}</Pill></td>
+                  <td style={td}>{r.offeredSalary == null ? "—" : fmtR(r.offeredSalary)}</td>
+                  <td style={td}>{r.feeAmount == null ? "—" : fmtR(r.feeAmount)}</td>
+                  <td style={td}>{r.placedAt ? fmtD(r.placedAt) : "—"}</td>
+                  <td style={td}>{r.guaranteeEndsAt ? fmtD(r.guaranteeEndsAt) : "—"}</td>
+                  <td style={td}>
+                    {r.invoiceNumber ? (
+                      <span>{r.invoiceNumber} <Pill tone="muted">{(r.invoiceStatus ?? "").replace(/_/g, " ")}</Pill>
+                        {r.outstanding != null && r.outstanding > 0 && <div style={{ fontSize: 11, color: MUTED, marginTop: 2 }}>{fmtR(r.outstanding)} owed</div>}
+                      </span>
+                    ) : <span style={{ color: FAINT }}>Not invoiced</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
     </div>
   )
 }
