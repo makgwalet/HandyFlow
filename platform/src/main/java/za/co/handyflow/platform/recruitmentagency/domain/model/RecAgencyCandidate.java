@@ -86,6 +86,10 @@ public class RecAgencyCandidate {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** Optimistic lock: two people saving the same record at once no longer overwrite each other (hardening patch). */
+    @Version
+    private Long version;
+
     public static RecAgencyCandidate create(UUID tenantId, String fullName, String email, String phone,
                                             String currentTitle, String currentEmployer,
                                             String skills, String source) {

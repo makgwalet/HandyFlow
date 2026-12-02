@@ -4,13 +4,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
-import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyPlacement;
-import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyPlacementStageHistory;
-import za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyPlacementRepository;
-import za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyPlacementStageHistoryRepository;
 import za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyProfileRepository;
 
+import za.co.handyflow.platform.shared.SchedulerLease;
+
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -42,50 +40,37 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class RecAgencyGuaranteeScheduler {
 
-    private final RecAgencyPlacementRepository placementRepo;
-    private final RecAgencyPlacementStageHistoryRepository stageHistoryRepo;
+    /** Only the app instance holding this lease runs the sweep, so several instances never both do it. */
+    public static final String LOCK = "recruitmentagency-guarantee-sweep";
+
     private final RecAgencyProfileRepository profileRepo;
+    private final RecAgencyGuaranteeSweeper sweeper;
+    private final SchedulerLease lease;
 
     @Scheduled(cron = "0 0 6 * * *", zone = "Africa/Johannesburg") // daily at 06:00 SAST
-    @Transactional
     public void sweepElapsedGuarantees() {
-        // NOTE: iterates every tenant with an agency profile, then every
-        // PLACED placement for that tenant — acceptable at the volume a
-        // recruitment agency's placement pipeline realistically runs at
-        // (this is not a high-cardinality sweep the way, say, POS
-        // transaction volume would be). If that assumption stops holding
-        // at scale, a single cross-tenant query would be the fix — not
-        // done here since it would need TenantId used only for logging
-        // and per-tenant transactional boundaries, not the query itself.
-        List<UUID> tenantIds = profileRepo.findAll().stream()
-                .map(p -> p.getTenantId())
-                .toList();
+        lease.runExclusively(LOCK, Duration.ofMinutes(30), this::sweepAllTenants);
+    }
 
-        int completedCount = 0;
+    /**
+     * One transaction per company (hardening patch). Before, a single transaction covered every company, so one bad placement rolled
+     * back the whole night's work for all of them. Now a failure is logged and the next company still runs.
+     */
+    void sweepAllTenants() {
+        List<UUID> tenantIds = profileRepo.findAll().stream().map(p -> p.getTenantId()).toList();
+        int completed = 0;
+        int failed = 0;
         for (UUID tenantId : tenantIds) {
-            // FIX: caught before delivery — findAllPlaced() takes a raw
-            // UUID (matching RecAgencyPlacement.tenantId's actual field
-            // type), not a TenantId object. The earlier draft wrapped it
-            // in TenantId.of(tenantId), which both used an unconfirmed
-            // factory overload (flagged as a recurring risk elsewhere
-            // this session) AND didn't match this repository's real
-            // signature at all.
-            List<RecAgencyPlacement> placed = placementRepo.findAllPlaced(tenantId);
-            for (RecAgencyPlacement placement : placed) {
-                if (placement.guaranteePeriodElapsed()) {
-                    placement.completeGuaranteePeriod();
-                    placementRepo.save(placement);
-                    stageHistoryRepo.save(RecAgencyPlacementStageHistory.record(
-                            placement.getId(), "PLACED", "COMPLETED",
-                            "Guarantee period elapsed without incident (automated)", null));
-                    completedCount++;
-                }
+            try {
+                completed += sweeper.sweepTenant(tenantId);
+            } catch (Exception e) {
+                failed++;
+                log.error("[RecruitmentAgency] Guarantee sweep failed for tenant={}: {}", tenantId, e.getMessage(), e);
             }
         }
-
-        if (completedCount > 0) {
-            log.info("[RecruitmentAgency] Guarantee sweep completed {} placement(s) across {} tenant(s)",
-                    completedCount, tenantIds.size());
+        if (completed > 0 || failed > 0) {
+            log.info("[RecruitmentAgency] Guarantee sweep completed {} placement(s) across {} tenant(s), {} tenant(s) failed",
+                    completed, tenantIds.size(), failed);
         }
     }
 }

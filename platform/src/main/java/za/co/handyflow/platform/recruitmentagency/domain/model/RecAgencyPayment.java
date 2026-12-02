@@ -41,11 +41,16 @@ public class RecAgencyPayment {
     @Column(name = "recorded_by_user_name")
     private String recordedByUserName;
 
+    /** Sent by the screen once per payment form; a repeat of the same key returns the first result instead of paying twice. */
+    @Column(name = "idempotency_key")
+    private String idempotencyKey;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     public static RecAgencyPayment create(UUID tenantId, UUID invoiceId, BigDecimal amount, LocalDate paidDate,
-                                          String method, String reference, UUID userId, String userName) {
+                                          String method, String reference, UUID userId, String userName,
+                                          String idempotencyKey) {
         RecAgencyPayment p = new RecAgencyPayment();
         p.tenantId = tenantId;
         p.invoiceId = invoiceId;
@@ -55,6 +60,7 @@ public class RecAgencyPayment {
         p.reference = reference;
         p.recordedByUserId = userId;
         p.recordedByUserName = userName;
+        p.idempotencyKey = idempotencyKey;
         p.createdAt = Instant.now();
         return p;
     }

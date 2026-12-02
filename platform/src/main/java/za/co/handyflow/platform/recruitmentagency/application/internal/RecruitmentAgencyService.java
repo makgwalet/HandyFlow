@@ -66,6 +66,7 @@ public class RecruitmentAgencyService {
     // business concept that coincidentally shares the same numeral;
     // confirmed via its own doc comment and left untouched.
     private final VatRateProvider vatRateProvider;
+    private final RecAgencyCvAccessLogRepository cvAccessRepo;
 
     private static final String AR_ACCOUNT_CODE      = "1100";
     private static final String REVENUE_ACCOUNT_CODE = "4000";
@@ -231,35 +232,50 @@ public class RecruitmentAgencyService {
                null, uploadedBy, uploadedByName);
         candidate.attachCvEvidence(evidence.id(), evidence.fileName());
         candidateRepo.save(candidate);
+        cvAccessRepo.save(RecAgencyCvAccessLog.record(tenantId.getValue(), candidateId, "UPLOADED", uploadedBy, uploadedByName));
         log.info("CV uploaded candidate={} tenant={}", candidateId, tenantId.getValue());
         return toCandidateResponse(candidate);
     }
 
-    @Transactional(readOnly = true)
-    public byte[] downloadCv(TenantId tenantId, UUID candidateId) {
+    /**
+     * Opens a candidate's CV and leaves a line in the access trail. Uses the module-scoped Evidence download, so a CV id can only reach
+     * files this module attached to a candidate (the unscoped download lets any module read any other module's files by id). The file
+     * name and type are the real ones, not a fixed "cv.pdf". Not read-only because it writes the trail.
+     */
+    @Transactional
+    public CvDownload downloadCv(TenantId tenantId, UUID candidateId, UUID userId, String userName) {
         RecAgencyCandidate candidate = candidateRepo.findByTenantAndId(tenantId.getValue(), candidateId)
                 .orElseThrow(() -> new ResourceNotFoundException("Candidate", candidateId.toString()));
 
-        // NEW: Evidence-backed CVs first — the path every new upload
-        // takes. Falls back to the legacy direct-FileStorageService
-        // path for candidates uploaded before this migration (real
-        // data, e.g. Bongani Zulu, confirmed uploaded this session) —
-        // same "legacy fallback, not a silent rewrite" shape already
-        // established by RecruiterService.getCvBytes()'s own base64
-        // fallback.
+        CvDownload cv;
         if (candidate.getCvEvidenceId() != null) {
-            return evidenceFacade.download(tenantId, candidate.getCvEvidenceId()).content();
-        }
-
-        if (candidate.getCvStorageKey() == null) {
+            var file = evidenceFacade.downloadScoped(tenantId, "recruitmentagency", "Candidate", candidate.getCvEvidenceId());
+            cv = new CvDownload(file.content(), file.fileName(), file.contentType());
+        } else if (candidate.getCvStorageKey() != null) {
+            // Legacy CVs stored before Evidence was used.
+            try {
+                String name = candidate.getCvFileName() != null ? candidate.getCvFileName() : "cv";
+                String type = java.net.URLConnection.guessContentTypeFromName(name);
+                cv = new CvDownload(fileStorageService.retrieve(candidate.getCvStorageKey()), name,
+                        type != null ? type : "application/octet-stream");
+            } catch (java.io.IOException e) {
+                log.error("Failed to retrieve CV for candidate={}: {}", candidateId, e.getMessage(), e);
+                throw new RuntimeException("Failed to retrieve CV", e);
+            }
+        } else {
             throw new ResourceNotFoundException("CV", candidateId.toString());
         }
-        try {
-            return fileStorageService.retrieve(candidate.getCvStorageKey());
-        } catch (java.io.IOException e) {
-            log.error("Failed to retrieve CV for candidate={}: {}", candidateId, e.getMessage(), e);
-            throw new RuntimeException("Failed to retrieve CV", e);
-        }
+        cvAccessRepo.save(RecAgencyCvAccessLog.record(tenantId.getValue(), candidateId, "DOWNLOADED", userId, userName));
+        return cv;
+    }
+
+    @Transactional(readOnly = true)
+    public List<CvAccessResponse> getCvAccess(TenantId tenantId, UUID candidateId) {
+        candidateRepo.findByTenantAndId(tenantId.getValue(), candidateId)
+                .orElseThrow(() -> new ResourceNotFoundException("Candidate", candidateId.toString()));
+        return cvAccessRepo.findForCandidate(tenantId.getValue(), candidateId).stream()
+                .map(l -> new CvAccessResponse(l.getAction(), l.getUserName(), l.getCreatedAt()))
+                .toList();
     }
 
     @Transactional
@@ -289,12 +305,14 @@ public class RecruitmentAgencyService {
 
     @Transactional
     public PlacementResponse advanceStage(TenantId tenantId, UUID placementId, AdvanceStageRequest req, UUID changedBy) {
-        RecAgencyPlacement placement = findPlacement(tenantId, placementId);
+        RecAgencyPlacement placement = placementRepo.findByTenantAndIdForUpdate(tenantId.getValue(), placementId)
+                .orElseThrow(() -> new ResourceNotFoundException("Placement", placementId.toString()));
         String fromStage = placement.getStage();
-        placement.moveToStage(req.toStage(), req.notes());
+        String toStage = RecAgencyPlacementRules.checkAdvance(fromStage, req.toStage());
+        placement.moveToStage(toStage, req.notes());
         placementRepo.save(placement);
         stageHistoryRepo.save(RecAgencyPlacementStageHistory.record(
-                placementId, fromStage, req.toStage(), req.notes(), changedBy));
+                placementId, fromStage, toStage, req.notes(), changedBy));
 
         RecAgencyRequisition requisition = requisitionRepo.findById(placement.getRequisitionId()).orElseThrow();
         RecAgencyCandidate candidate = candidateRepo.findById(placement.getCandidateId()).orElseThrow();
@@ -313,9 +331,18 @@ public class RecruitmentAgencyService {
      */
     @Transactional
     public PlacementResponse markPlaced(TenantId tenantId, UUID placementId, MarkPlacedRequest req, UUID changedBy) {
-        RecAgencyPlacement placement = findPlacement(tenantId, placementId);
+        // Lock the placement first so two people pressing Mark placed together are handled one after the other.
+        RecAgencyPlacement placement = placementRepo.findByTenantAndIdForUpdate(tenantId.getValue(), placementId)
+                .orElseThrow(() -> new ResourceNotFoundException("Placement", placementId.toString()));
+        RecAgencyPlacementRules.checkMarkPlaced(placement.getStage());
         RecAgencyClient client = clientRepo.findActiveById(tenantId.getValue(), placement.getClientId())
                 .orElseThrow(() -> new ResourceNotFoundException("AgencyClient", placement.getClientId().toString()));
+        RecAgencyRequisition openCheck = requisitionRepo.findByTenantAndId(tenantId.getValue(), placement.getRequisitionId())
+                .orElseThrow(() -> new ResourceNotFoundException("Requisition", placement.getRequisitionId().toString()));
+        if (!"OPEN".equals(openCheck.getStatus()) && !"ON_HOLD".equals(openCheck.getStatus())) {
+            throw new HandyFlowException("This role is " + openCheck.getStatus() + ", so a candidate cannot be placed on it",
+                    HttpStatus.CONFLICT, "REQUISITION_NOT_OPEN");
+        }
         BigDecimal effectiveFeePct = client.getPlacementFeePct() != null
                 ? client.getPlacementFeePct() : defaultFeePct(tenantId);
 
@@ -439,21 +466,41 @@ public class RecruitmentAgencyService {
         return toInvoiceResponse(invoice);
     }
 
+    /**
+     * Records a payment. The invoice row is locked first, so two payments on one invoice are handled one after the other and the
+     * balance each sees is the real one. Then, in order: a repeat of an idempotency key already used returns the first result; the
+     * invoice must be sent, not paid, not waiting for a credit note, and the amount must not exceed the balance. The ledger entry is
+     * keyed on the payment's own id, so a retry from the Accounting queue is safe.
+     */
     @Transactional
     public AgencyInvoiceResponse recordPayment(TenantId tenantId, UUID invoiceId,
                                                RecordAgencyPaymentRequest req, UUID userId, String userName) {
-        RecAgencyInvoice invoice = invoiceRepo.findByTenantAndId(tenantId.getValue(), invoiceId)
+        RecAgencyInvoice invoice = invoiceRepo.findByTenantAndIdForUpdate(tenantId.getValue(), invoiceId)
                 .orElseThrow(() -> new ResourceNotFoundException("AgencyInvoice", invoiceId.toString()));
 
+        String key = req.idempotencyKey() == null || req.idempotencyKey().isBlank() ? null : req.idempotencyKey().trim();
+        if (key != null) {
+            Optional<RecAgencyPayment> earlier = paymentRepo.findByTenantAndIdempotencyKey(tenantId.getValue(), key);
+            if (earlier.isPresent()) {
+                if (!earlier.get().getInvoiceId().equals(invoiceId)) {
+                    throw new HandyFlowException("That payment key was already used for a different invoice",
+                            HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED");
+                }
+                log.info("Repeated payment request ignored invoice={} key={}", invoice.getInvoiceNumber(), key);
+                return toInvoiceResponse(invoice);
+            }
+        }
+
+        RecAgencyPaymentRules.check(invoice.getStatus(), invoice.isCreditNoteRequired(), invoice.balance(), req.amount());
+
         RecAgencyPayment payment = RecAgencyPayment.create(tenantId.getValue(), invoiceId, req.amount(),
-                req.paidDate(), req.method(), req.reference(), userId, userName);
+                req.paidDate(), req.method(), req.reference(), userId, userName, key);
         paymentRepo.save(payment);
 
         invoice.recordPayment(req.amount());
         invoiceRepo.save(invoice);
 
-        // FIX: backlog 1.6 — was previously nothing here.
-        postPaymentJournal(tenantId, invoice, req.amount(), req.bankAccountId());
+        postPaymentJournal(tenantId, invoice, payment.getId(), req.amount(), req.bankAccountId());
 
         log.info("Recorded payment={} against recruitment agency invoice={} newStatus={}",
                 req.amount(), invoice.getInvoiceNumber(), invoice.getStatus());
@@ -482,16 +529,16 @@ public class RecruitmentAgencyService {
      */
     @Transactional
     public PlacementResponse failGuarantee(TenantId tenantId, UUID placementId, String reason, UUID changedBy) {
-        RecAgencyPlacement placement = findPlacement(tenantId, placementId);
+        RecAgencyPlacement placement = placementRepo.findByTenantAndIdForUpdate(tenantId.getValue(), placementId)
+                .orElseThrow(() -> new ResourceNotFoundException("Placement", placementId.toString()));
         String fromStage = placement.getStage();
+        RecAgencyPlacementRules.checkFailGuarantee(fromStage);
         placement.failGuarantee(reason);
         placementRepo.save(placement);
         stageHistoryRepo.save(RecAgencyPlacementStageHistory.record(
                 placementId, fromStage, "FAILED_GUARANTEE", reason, changedBy));
 
-        invoiceRepo.findAll().stream() // see NOTE below on why this isn't a targeted query
-                .filter(inv -> inv.getPlacementId().equals(placementId))
-                .findFirst()
+        invoiceRepo.findByTenantAndPlacementId(tenantId.getValue(), placementId)
                 .ifPresent(invoice -> {
                     invoice.flagForCreditNote("Guarantee period failure: " + reason);
                     invoiceRepo.save(invoice);
@@ -694,7 +741,7 @@ public class RecruitmentAgencyService {
         }
     }
 
-    private void postPaymentJournal(TenantId tenantId, RecAgencyInvoice invoice,
+    private void postPaymentJournal(TenantId tenantId, RecAgencyInvoice invoice, UUID paymentId,
                                     BigDecimal amount, UUID bankAccountId) {
         try {
             if (bankAccountId == null) {
@@ -725,10 +772,10 @@ public class RecruitmentAgencyService {
                     LocalDate.now(), "Payment received: " + invoice.getInvoiceNumber(),
                     invoice.getInvoiceNumber(), "PAYMENT", lines);
 
-            // Finance patch F4: own transaction, failures queued in Accounting. No payment record id exists yet, so the key
-            // is a fresh id per payment: it makes a retry from the queue safe, but not a second click (see finance backlog).
+            // Finance patch F4: own transaction, failures queued in Accounting. Keyed on the payment's own id (hardening patch), so a
+            // retry from the queue posts once, and a repeated click is stopped earlier by the idempotency key.
             JournalEntryResponse created = accountingFacade.postOnceOrRecord(tenantId,
-                    PostingKeys.of("recruitmentagency", "payment-received", java.util.UUID.randomUUID()), req);
+                    PostingKeys.of("recruitmentagency", "payment-received", paymentId), req);
             log.info("Posted payment journal for invoice={} tenant={}", invoice.getInvoiceNumber(), tenantId);
         } catch (Exception e) {
             log.error("Failed to post payment journal for invoice={} tenant={}: {}",

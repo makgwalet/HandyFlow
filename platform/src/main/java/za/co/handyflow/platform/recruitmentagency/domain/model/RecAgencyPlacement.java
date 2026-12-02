@@ -66,6 +66,9 @@ public class RecAgencyPlacement {
     @Column(name = "placement_fee_amount", precision = 15, scale = 2)
     private BigDecimal placementFeeAmount; // computed at PLACED time — offeredSalary x effective fee pct
 
+    @Column(name = "placement_fee_pct", precision = 5, scale = 2)
+    private BigDecimal placementFeePct; // the percentage actually applied at PLACED time, kept so the fee can be explained later
+
     @Column(name = "placed_at")
     private Instant placedAt;
 
@@ -83,6 +86,10 @@ public class RecAgencyPlacement {
 
     private static final java.util.Set<String> TERMINAL_STAGES = java.util.Set.of(
             "REJECTED_BY_CLIENT", "WITHDRAWN", "CANDIDATE_DECLINED", "FAILED_GUARANTEE", "COMPLETED");
+
+    /** Optimistic lock: two people saving the same record at once no longer overwrite each other (hardening patch). */
+    @Version
+    private Long version;
 
     public static RecAgencyPlacement create(UUID tenantId, UUID requisitionId, UUID candidateId, UUID clientId) {
         RecAgencyPlacement p = new RecAgencyPlacement();
@@ -116,8 +123,13 @@ public class RecAgencyPlacement {
     }
 
     public void markPlaced(BigDecimal offeredSalary, BigDecimal effectiveFeePct, Integer guaranteePeriodDays) {
+        // Defence in depth: the service checks this first and answers with a clear 409; this stops any other caller.
+        if (isTerminal() || "PLACED".equals(stage)) {
+            throw new IllegalStateException("A " + stage + " placement cannot be placed");
+        }
         this.stage = "PLACED";
         this.offeredSalary = offeredSalary;
+        this.placementFeePct = effectiveFeePct;
         this.placementFeeAmount = offeredSalary
                 .multiply(effectiveFeePct)
                 .divide(java.math.BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);

@@ -165,7 +165,7 @@ public class RecruitmentAgencyController {
     }
 
     @GetMapping("/candidates")
-    @PreAuthorize("hasAuthority('USER_READ')")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_CANDIDATE_READ','RECRUITMENTAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<Page<CandidateResponse>>> searchCandidates(
             @RequestParam(required = false) String search,
             @PageableDefault(size = 50) Pageable pageable) {
@@ -175,7 +175,7 @@ public class RecruitmentAgencyController {
     }
 
     @PostMapping(value = "/candidates/{id}/cv", consumes = "multipart/form-data")
-    @PreAuthorize("hasAuthority('USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_CV','RECRUITMENTAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<CandidateResponse>> uploadCv(
             @PathVariable UUID id,
             @RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
@@ -186,19 +186,34 @@ public class RecruitmentAgencyController {
     }
 
     @GetMapping("/candidates/{id}/cv")
-    @PreAuthorize("hasAuthority('USER_READ')")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_CV','RECRUITMENTAGENCY_ADMIN')")
+    @Operation(summary = "Open a candidate's CV (recorded in the access trail)")
     public ResponseEntity<byte[]> downloadCv(@PathVariable UUID id) {
         featureGuard.requireModule("recruitmentagency");
-        byte[] cv = agencyService.downloadCv(TenantContext.getTenantIdAsObject(), id);
+        var cv = agencyService.downloadCv(TenantContext.getTenantIdAsObject(), id,
+                TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName());
+        String type = cv.contentType() != null ? cv.contentType() : "application/octet-stream";
+        String name = cv.fileName() != null ? cv.fileName().replaceAll("[\\r\\n\"\\\\]", "_") : "cv";
         return ResponseEntity.ok()
-                .header("Content-Disposition", "attachment; filename=\"cv.pdf\"")
-                .body(cv);
+                .header("Content-Disposition", "attachment; filename=\"" + name + "\"")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Type", type)
+                .body(cv.content());
+    }
+
+    @GetMapping("/candidates/{id}/cv-access")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_AUDIT','RECRUITMENTAGENCY_ADMIN')")
+    @Operation(summary = "Who opened or replaced this candidate's CV, newest first")
+    public ResponseEntity<ApiResponse<List<CvAccessResponse>>> getCvAccess(@PathVariable UUID id) {
+        featureGuard.requireModule("recruitmentagency");
+        return ResponseEntity.ok(ApiResponse.success(
+                agencyService.getCvAccess(TenantContext.getTenantIdAsObject(), id)));
     }
 
     // ── Placements / pipeline ────────────────────────────────────────────
 
     @PostMapping("/requisitions/{requisitionId}/submit-candidate")
-    @PreAuthorize("hasAuthority('USER_CREATE')")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_PLACEMENT_MANAGE','RECRUITMENTAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<PlacementResponse>> submitCandidate(
             @PathVariable UUID requisitionId, @Valid @RequestBody SubmitCandidateRequest req) {
         featureGuard.requireModule("recruitmentagency");
@@ -207,7 +222,7 @@ public class RecruitmentAgencyController {
     }
 
     @GetMapping("/requisitions/{requisitionId}/placements")
-    @PreAuthorize("hasAuthority('USER_READ')")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_READ','RECRUITMENTAGENCY_MANAGE','RECRUITMENTAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<List<PlacementResponse>>> getPlacements(@PathVariable UUID requisitionId) {
         featureGuard.requireModule("recruitmentagency");
         return ResponseEntity.ok(ApiResponse.success(
@@ -215,7 +230,7 @@ public class RecruitmentAgencyController {
     }
 
     @PostMapping("/placements/{id}/advance-stage")
-    @PreAuthorize("hasAuthority('USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_PLACEMENT_MANAGE','RECRUITMENTAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<PlacementResponse>> advanceStage(
             @PathVariable UUID id, @Valid @RequestBody AdvanceStageRequest req) {
         featureGuard.requireModule("recruitmentagency");
@@ -225,7 +240,7 @@ public class RecruitmentAgencyController {
     }
 
     @PostMapping("/placements/{id}/mark-placed")
-    @PreAuthorize("hasAuthority('USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_PLACEMENT_MANAGE','RECRUITMENTAGENCY_ADMIN')")
     @Operation(summary = "Confirm the placement — computes the fee, marks the requisition filled, withdraws other candidates")
     public ResponseEntity<ApiResponse<PlacementResponse>> markPlaced(
             @PathVariable UUID id, @Valid @RequestBody MarkPlacedRequest req) {
@@ -236,7 +251,7 @@ public class RecruitmentAgencyController {
     }
 
     @GetMapping("/placements/{id}/stage-history")
-    @PreAuthorize("hasAuthority('USER_READ')")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_READ','RECRUITMENTAGENCY_MANAGE','RECRUITMENTAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<List<StageHistoryResponse>>> getStageHistory(@PathVariable UUID id) {
         featureGuard.requireModule("recruitmentagency");
         return ResponseEntity.ok(ApiResponse.success(
@@ -244,7 +259,7 @@ public class RecruitmentAgencyController {
     }
 
     @PostMapping("/placements/{id}/invoice")
-    @PreAuthorize("hasAuthority('USER_CREATE')")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_BILLING_MANAGE','RECRUITMENTAGENCY_ADMIN')")
     @Operation(summary = "Generate an invoice for a confirmed (PLACED) placement")
     public ResponseEntity<ApiResponse<AgencyInvoiceResponse>> generateInvoice(
             @PathVariable UUID id, @Valid @RequestBody CreateAgencyInvoiceRequest req) {
@@ -254,7 +269,7 @@ public class RecruitmentAgencyController {
     }
 
     @GetMapping("/clients/{clientId}/invoices")
-    @PreAuthorize("hasAuthority('USER_READ')")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_READ','RECRUITMENTAGENCY_MANAGE','RECRUITMENTAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<Page<AgencyInvoiceResponse>>> getInvoices(
             @PathVariable UUID clientId, @PageableDefault(size = 24) Pageable pageable) {
         featureGuard.requireModule("recruitmentagency");
@@ -263,7 +278,7 @@ public class RecruitmentAgencyController {
     }
 
     @PostMapping("/invoices/{id}/send")
-    @PreAuthorize("hasAuthority('USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_BILLING_MANAGE','RECRUITMENTAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<AgencyInvoiceResponse>> sendInvoice(@PathVariable UUID id) {
         featureGuard.requireModule("recruitmentagency");
         return ResponseEntity.ok(ApiResponse.success("Invoice sent",
@@ -271,7 +286,7 @@ public class RecruitmentAgencyController {
     }
 
     @PostMapping("/invoices/{id}/payments")
-    @PreAuthorize("hasAuthority('USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_BILLING_MANAGE','RECRUITMENTAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<AgencyInvoiceResponse>> recordPayment(
             @PathVariable UUID id, @Valid @RequestBody RecordAgencyPaymentRequest req) {
         featureGuard.requireModule("recruitmentagency");
@@ -281,7 +296,7 @@ public class RecruitmentAgencyController {
     }
 
     @PostMapping("/placements/{id}/fail-guarantee")
-    @PreAuthorize("hasAuthority('USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_PLACEMENT_MANAGE','RECRUITMENTAGENCY_ADMIN')")
     @Operation(summary = "Report that a placed candidate left within the guarantee period")
     public ResponseEntity<ApiResponse<PlacementResponse>> failGuarantee(
             @PathVariable UUID id, @Valid @RequestBody FailGuaranteeRequest req) {

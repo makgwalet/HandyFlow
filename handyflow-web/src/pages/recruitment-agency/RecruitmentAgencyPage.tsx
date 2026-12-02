@@ -18,7 +18,7 @@
 import { useEffect, useState } from "react"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
 import type { AgencyClient, Requisition, Candidate, Placement, AgencyInvoice, PortalAccessGrant } from "../../types/recruitmentAgency.types"
-import { PLACEMENT_STAGES, TERMINAL_STAGES } from "../../types/recruitmentAgency.types"
+import { ADVANCE_STAGE_CHOICES, TERMINAL_STAGES } from "../../types/recruitmentAgency.types"
 
 const fmtR = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
 const fmtD = (d: any) => (d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—")
@@ -453,6 +453,7 @@ function PlacementsView({ requisition, onBack }: { requisition: Requisition; onB
   const [showSubmit, setShowSubmit] = useState(false)
   const [markPlacedFor, setMarkPlacedFor] = useState<Placement | null>(null)
   const [historyFor, setHistoryFor] = useState<Placement | null>(null)
+  const [stageError, setStageError] = useState("")
 
   const refetch = () => {
     setLoading(true)
@@ -462,7 +463,12 @@ function PlacementsView({ requisition, onBack }: { requisition: Requisition; onB
 
   const handleAdvance = async (p: Placement, toStage: string) => {
     if (toStage === "PLACED") { setMarkPlacedFor(p); return }
-    await recruitmentAgencyApi.advanceStage(p.id, toStage)
+    setStageError("")
+    try {
+      await recruitmentAgencyApi.advanceStage(p.id, toStage)
+    } catch (e: any) {
+      setStageError(e.response?.data?.message ?? "Could not move this candidate to that stage")
+    }
     refetch()
   }
 
@@ -475,6 +481,7 @@ function PlacementsView({ requisition, onBack }: { requisition: Requisition; onB
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
         <button onClick={() => setShowSubmit(true)} style={btnPrimary} disabled={requisition.status !== "OPEN"}>+ Submit Candidate</button>
       </div>
+      {stageError && <ErrorBox text={stageError} />}
 
       {loading ? <Empty text="Loading…" /> : placements.length === 0 ? <Empty text="No candidates submitted yet." /> : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -503,7 +510,7 @@ function PlacementsView({ requisition, onBack }: { requisition: Requisition; onB
                   <select onChange={e => e.target.value && handleAdvance(p, e.target.value)} value=""
                     style={{ ...inputStyle, width: "auto", fontSize: 12 }}>
                     <option value="">Advance stage…</option>
-                    {PLACEMENT_STAGES.filter(s => s !== p.stage).map(s => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
+                    {ADVANCE_STAGE_CHOICES.filter(s => s !== p.stage).map(s => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
                     <option value="REJECTED_BY_CLIENT">Rejected by client</option>
                     <option value="WITHDRAWN">Withdrawn</option>
                     <option value="CANDIDATE_DECLINED">Candidate declined</option>
@@ -691,7 +698,7 @@ function InvoicesTab({ client }: { client: AgencyClient }) {
               <td style={cellStyle}>
                 <div style={{ display: "flex", gap: 6 }}>
                   {inv.status === "DRAFT" && <button onClick={() => handleSend(inv.id)} style={btnSecondary}>Send</button>}
-                  {inv.status !== "DRAFT" && inv.balance > 0 && (
+                  {["SENT", "PARTIAL", "OVERDUE"].includes(inv.status) && inv.balance > 0 && (
                     <button onClick={() => setPayingInvoice(inv)} style={btnSecondary}>Record Payment</button>
                   )}
                 </div>
@@ -715,6 +722,9 @@ function RecordPaymentModal({ invoice, onClose, onRecorded }: { invoice: AgencyI
   const [reference, setReference] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
+  // One key per open form: pressing Record twice, or a retry after a dropped connection, records one payment.
+  const [paymentKey] = useState(() =>
+    typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
 
   const submit = async () => {
     if (!amount || Number(amount) <= 0) { setError("Enter a payment amount"); return }
@@ -722,6 +732,7 @@ function RecordPaymentModal({ invoice, onClose, onRecorded }: { invoice: AgencyI
     try {
       await recruitmentAgencyApi.recordPayment(invoice.id, {
         amount: Number(amount), paidDate, method: method || undefined, reference: reference || undefined,
+        idempotencyKey: paymentKey,
       })
       onRecorded()
     } catch (e: any) {

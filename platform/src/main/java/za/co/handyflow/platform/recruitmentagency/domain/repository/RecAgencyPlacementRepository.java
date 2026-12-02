@@ -1,6 +1,8 @@
 package za.co.handyflow.platform.recruitmentagency.domain.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyPlacement;
@@ -13,6 +15,11 @@ public interface RecAgencyPlacementRepository extends JpaRepository<RecAgencyPla
 
     @Query("SELECT p FROM RecAgencyPlacement p WHERE p.tenantId = :tenantId AND p.id = :id")
     Optional<RecAgencyPlacement> findByTenantAndId(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
+
+    /** Holds a row lock until the transaction ends, so two people placing the same candidate are handled one after the other. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM RecAgencyPlacement p WHERE p.tenantId = :tenantId AND p.id = :id")
+    Optional<RecAgencyPlacement> findByTenantAndIdForUpdate(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 
     @Query("SELECT p FROM RecAgencyPlacement p WHERE p.requisitionId = :requisitionId ORDER BY p.createdAt DESC")
     List<RecAgencyPlacement> findByRequisition(@Param("requisitionId") UUID requisitionId);

@@ -69,7 +69,7 @@ export const recruitmentAgencyApi = {
   getInvoices: (clientId: string, page = 0) =>
     apiClient.get(`/api/v1/recruitment-agency/clients/${clientId}/invoices?page=${page}`).then(r => r.data as PageResponse<AgencyInvoice>),
   sendInvoice: (id: string) => apiClient.post(`/api/v1/recruitment-agency/invoices/${id}/send`).then(r => r.data as AgencyInvoice),
-   recordPayment: (id: string, body: { amount: number; paidDate: string; method?: string; reference?: string }) =>
+   recordPayment: (id: string, body: { amount: number; paidDate: string; method?: string; reference?: string; idempotencyKey?: string }) =>
     apiClient.post(`/api/v1/recruitment-agency/invoices/${id}/payments`, body).then(r => r.data as AgencyInvoice),
 
   // Portal invites

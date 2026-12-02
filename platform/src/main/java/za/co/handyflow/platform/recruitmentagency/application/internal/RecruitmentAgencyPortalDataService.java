@@ -92,7 +92,7 @@ public class RecruitmentAgencyPortalDataService {
         int candidateCount = placementRepo.findByRequisition(r.getId()).size();
         return new RequisitionResponse(r.getId(), r.getClientId(), clientName, r.getRequisitionNumber(),
                 r.getTitle(), r.getDescription(), r.getSalaryMin(), r.getSalaryMax(), r.getLocation(),
-                r.getEmploymentType(), r.getStatus(), r.getTargetStartDate(), r.getNotes(),
+                r.getEmploymentType(), r.getStatus(), r.getTargetStartDate(), null, // notes are the agency's internal notes: never sent to the client
                 candidateCount, r.getCreatedAt());
     }
 
@@ -100,7 +100,7 @@ public class RecruitmentAgencyPortalDataService {
         return new PlacementResponse(p.getId(), p.getRequisitionId(), requisitionTitle,
                 p.getCandidateId(), candidateName, p.getClientId(), p.getStage(),
                 p.getOfferedSalary(), p.getPlacementFeeAmount(), p.getPlacedAt(),
-                p.getGuaranteeEndsAt(), p.getNotes(), p.getCreatedAt());
+                p.getGuaranteeEndsAt(), null, p.getCreatedAt()); // notes hold internal reasons (withdrawals, guarantee failures): never sent to the client
     }
 
     private AgencyInvoiceResponse toInvoiceResponse(RecAgencyInvoice inv) {

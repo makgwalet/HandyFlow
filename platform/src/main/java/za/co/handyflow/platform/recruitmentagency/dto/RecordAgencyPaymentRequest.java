@@ -2,6 +2,7 @@ package za.co.handyflow.platform.recruitmentagency.dto;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -24,5 +25,6 @@ public record RecordAgencyPaymentRequest(
         @NotNull LocalDate paidDate,
         @NotNull String method,
         String reference,
-        UUID bankAccountId          // NEW — nullable; see class Javadoc
+        UUID bankAccountId,         // NEW — nullable; see class Javadoc
+        @Size(max = 100) String idempotencyKey   // optional: the same key sent twice records one payment
 ) {}

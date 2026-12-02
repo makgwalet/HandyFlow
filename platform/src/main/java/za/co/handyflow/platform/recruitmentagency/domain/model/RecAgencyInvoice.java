@@ -83,6 +83,10 @@ public class RecAgencyInvoice {
     @Column(name = "credit_note_reason", columnDefinition = "TEXT")
     private String creditNoteReason;
 
+    /** Optimistic lock: two people saving the same record at once no longer overwrite each other (hardening patch). */
+    @Version
+    private Long version;
+
     public static RecAgencyInvoice create(UUID tenantId, UUID clientId, UUID placementId,
                                           String invoiceNumber, String description,
                                           LocalDate invoiceDate, LocalDate dueDate,

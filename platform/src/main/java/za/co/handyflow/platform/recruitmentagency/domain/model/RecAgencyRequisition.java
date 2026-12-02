@@ -71,6 +71,10 @@ public class RecAgencyRequisition {
     @Column(name = "filled_at")
     private Instant filledAt;
 
+    /** Optimistic lock: two people saving the same record at once no longer overwrite each other (hardening patch). */
+    @Version
+    private Long version;
+
     public static RecAgencyRequisition create(UUID tenantId, UUID clientId, String requisitionNumber,
                                               String title, String description,
                                               BigDecimal salaryMin, BigDecimal salaryMax,

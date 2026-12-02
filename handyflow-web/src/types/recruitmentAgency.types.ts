@@ -105,4 +105,7 @@ export const PLACEMENT_STAGES = [
   "SUBMITTED", "CLIENT_REVIEW", "CLIENT_INTERVIEW", "OFFERED",
   "PLACED", "GUARANTEE_PERIOD", "COMPLETED",
 ] as const
+// What the "Advance stage" list offers. PLACED opens the Mark placed form (it records the salary and the fee); the server refuses
+// every other stage name, and refuses PLACED here, so nothing else is offered.
+export const ADVANCE_STAGE_CHOICES = ["SUBMITTED", "CLIENT_REVIEW", "CLIENT_INTERVIEW", "OFFERED", "PLACED"] as const
 export const TERMINAL_STAGES = ["REJECTED_BY_CLIENT", "WITHDRAWN", "CANDIDATE_DECLINED", "FAILED_GUARANTEE", "COMPLETED"]
