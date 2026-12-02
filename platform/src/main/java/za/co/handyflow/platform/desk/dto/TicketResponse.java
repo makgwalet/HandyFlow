@@ -41,5 +41,8 @@ public record TicketResponse(
         UUID    catalogueItemId,
         String  approvalStatus,
         String  approvalComment,
-        UUID    approverId
+        UUID    approverId,
+        UUID    parentTicketId,
+        String  parentTicketNumber,
+        int     reopenCount
 ) {}

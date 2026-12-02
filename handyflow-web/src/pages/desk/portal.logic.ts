@@ -14,9 +14,24 @@ export function statusLabel(status: string | null | undefined): string {
   return STATUS_LABELS[status] ?? status
 }
 
-/** A closed ticket takes no more replies (the server refuses them too). */
-export function canReply(status: string | null | undefined): boolean {
+/** A reply is always welcome: on a closed ticket it starts a linked follow-up request instead. */
+export function canReply(_status: string | null | undefined): boolean {
+  return true
+}
+
+/** Files are added to live tickets only; a closed one takes none. */
+export function canAttach(status: string | null | undefined): boolean {
   return status !== 'CLOSED'
+}
+
+export interface ReplyResult { reopened: boolean; followUpCreated: boolean; followUpToken: string | null; followUpNumber: string | null }
+
+/** What to tell the customer after their reply, or null when nothing special happened. */
+export function replyNotice(r: Partial<ReplyResult> | null | undefined): string | null {
+  if (!r) return null
+  if (r.followUpCreated) return `Thank you. Because your earlier request was closed, we opened a new follow-up request${r.followUpNumber ? ` (${r.followUpNumber})` : ''} for this reply.`
+  if (r.reopened) return 'Thank you. Your request has been reopened and the team has been told.'
+  return null
 }
 
 export const LIMITS = { name: 200, email: 254, phone: 50, subject: 200, description: 10000, reply: 10000 }

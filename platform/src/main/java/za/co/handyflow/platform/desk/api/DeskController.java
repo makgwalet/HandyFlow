@@ -442,11 +442,10 @@ public class DeskController {
 
     @PostMapping("/portal/tickets/{token}/comments")
     @Operation(summary = "PUBLIC — Customer replies to their ticket")
-    public ResponseEntity<ApiResponse<Void>> customerReply(
+    public ResponseEntity<ApiResponse<PortalReplyResult>> customerReply(
             @PathVariable String token,
             @Valid @RequestBody DeskAddCommentRequest req) {
-        deskService.addCustomerComment(token, req);
-        return ResponseEntity.ok(ApiResponse.success("Reply submitted", null));
+        return ResponseEntity.ok(ApiResponse.success("Reply submitted", deskService.addCustomerComment(token, req)));
     }
 
     @GetMapping("/portal/{tenantSlug}/catalogue")

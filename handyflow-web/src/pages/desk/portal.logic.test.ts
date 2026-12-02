@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { statusLabel, canReply, validateNewTicket, validateReply, trackingPath, LIMITS } from './portal.logic'
+import { statusLabel, canReply, canAttach, replyNotice, validateNewTicket, validateReply, trackingPath, LIMITS } from './portal.logic'
 
 const ok = { name: 'Ann', email: 'ann@example.com', phone: '', subject: 'Printer', description: 'It is broken' }
 
@@ -12,7 +12,9 @@ describe('desk portal logic', () => {
   })
 
   it('does not allow replies on a closed ticket', () => {
-    expect(canReply('CLOSED')).toBe(false)
+    expect(canReply('CLOSED')).toBe(true)
+    expect(canAttach('CLOSED')).toBe(false)
+    expect(canAttach('RESOLVED')).toBe(true)
     expect(canReply('RESOLVED')).toBe(true)
     expect(canReply('OPEN')).toBe(true)
   })
@@ -43,5 +45,20 @@ describe('desk portal logic', () => {
   it('builds a safe tracking path', () => {
     expect(trackingPath('abc123')).toBe('/support/abc123')
     expect(trackingPath('a/b')).toBe('/support/a%2Fb')
+  })
+})
+
+describe('replyNotice', () => {
+  it('says nothing for an ordinary reply', () => {
+    expect(replyNotice(null)).toBeNull()
+    expect(replyNotice({ reopened: false, followUpCreated: false })).toBeNull()
+  })
+  it('explains a reopening', () => {
+    expect(replyNotice({ reopened: true, followUpCreated: false })).toContain('reopened')
+  })
+  it('explains a follow-up and names it', () => {
+    const t = replyNotice({ followUpCreated: true, followUpNumber: 'HD-2026-000124' })
+    expect(t).toContain('follow-up')
+    expect(t).toContain('HD-2026-000124')
   })
 })

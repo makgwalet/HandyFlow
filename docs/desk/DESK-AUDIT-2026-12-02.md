@@ -38,7 +38,7 @@ It also had real safety defects, found by reading, not by running:
 | Area | Status | Evidence / gap |
 |---|---|---|
 | Ticket record (requester, subject, description, category, priority, status, assignee) | PARTIAL | `desk_tickets`; no ticket type, no impact/urgency/severity, no tags UI, no parent/child, no watchers |
-| Ticket numbering | PARTIAL | `TKT-0001` per tenant; fixed in 0273 to be concurrency-safe; not configurable (no prefix/year) |
+| Ticket numbering | DONE (0282) | `HD-2026-000123`, atomic per-company-per-year counter, configurable prefix; older `TKT-0001` numbers kept |
 | Lifecycle / workflow | PARTIAL | 6 statuses, 6 actions; guarded in 0273; no per-type workflow, no mandatory resolution fields, no resolution codes |
 | Priority matrix | MISSING | one priority field (LOW/NORMAL/HIGH/URGENT); no matrix, no override record |
 | SLA engine | PARTIAL | hours per priority, due date at creation, pause on waiting (V145), hourly sweep. Missing: business calendars, holidays, time zones, policy snapshot on the ticket, separate first-response and resolution clocks, warning/escalation records, SLA history |
@@ -264,3 +264,47 @@ Public pages, no login, using the existing portal API:
 - Articles are plain text: no formatting, images or attachments yet. No categories screen, article versions or review dates.
 - Viewing an article counts a view each time it is opened, including by staff-written links shared widely.
 - Suggestions use words, not meaning, so a ticket worded very differently from the article will not match.
+
+## 20. Decisions taken (2026-12-02) and build order
+
+Decision D6 (where attachments are stored) is still open; the 0280 behaviour (existing document storage plus the scanner) stays until it is answered.
+
+| ID | Decision | Rules that bind the build | Patch |
+|---|---|---|---|
+| D4 | Ticket numbers become `HD-2026-000123` | Old `TKT-0001` numbers are never renumbered. New numbers come from a concurrency-safe counter, never `MAX + 1`. Unique within a company, never reused. The database id stays separate from the shown reference. Prefix is configurable, default `HD`. The reference is stored permanently. | 0282 |
+| D5 | INTERNAL tickets: restricted access | INTERNAL is a channel, not a permission to see everything. Creator sees own tickets; assigned agent sees assigned; assigned team sees authorised queues; Desk Manager sees all in authorised Desk environments; Desk Administrator by granted permission; Tenant Owner by explicit administrative permission; ordinary employees only what they are authorised for; HandyFlow support only through the separate admin inbox, with audited access. Internal notes are always staff-only; customer-facing users never get internal notes or attachments. Record-level restriction for sensitive HR, payroll, legal and other confidential tickets. | 0283 (needs a teams/queues model) |
+| D7 | Entitlements and meters | Use the shared platform entitlement architecture; no separate billing engine. Tiers Starter, Growth, Business, Enterprise. Meters: active agents, monthly tickets, attachment storage, automation executions, API usage, optional knowledge articles. No charge per status change, message or internal note; a ticket counts once at creation, not on updates; drafts do not count as issued; whether spam, test and deleted tickets count must be defined before building. Usage visible, warnings before limits, enforced through the shared entitlement services, existing records kept on expiry or downgrade. Major incident, advanced automation, change management and enterprise reporting are tier features, subject to final pricing approval. | 0284 |
+| D8 | Admin inbox | A separate HandyFlow platform-admin facade, not mixed into a company's Desk inbox. Cross-tenant INTERNAL ticket monitoring, assignment to HandyFlow support staff, internal conversations, escalation and resolution, tenant context, search by company, priority, status and age, audit history of every platform-staff action. Only authorised platform support roles; cross-tenant access explicitly authorised and logged; no implied access to unrelated company records; sensitive attachments need explicit permission and access logging. | 0285 |
+| D9 | A customer reply reopens a ticket | Waiting on customer becomes In progress; Resolved reopens as In progress; Closed creates a linked follow-up; In progress is unchanged. Record the previous status and the reason, keep the history, notify the agent or team, recalculate the SLA by a configured policy, treat the reply as the reopening event, ignore a repeated delivery of the same reply. Configurable window, 7 calendar days to start; past it, create a linked follow-up instead of silently reopening. | 0282 |
+
+## 21. Patch 0282 (what changed)
+
+**Ticket numbers (D4)**
+- New tickets are numbered `PREFIX-YYYY-NNNNNN`, for example `HD-2026-000123`. The number is taken with one atomic database statement on a counter row per company and year (`desk_ticket_counters`), so two tickets created at the same moment cannot share a number. The counter does not depend on the tickets table, so a deleted ticket's number is never handed out again. The year is the company's own local year (its Desk time zone, South African time if none is set).
+- The company's prefix (2 to 6 letters, default `HD`) is set in Desk, Settings. Changing it affects new tickets only; the reference is stored on the ticket and never rewritten.
+- Existing `TKT-0001` style numbers are untouched. The old and new formats sit side by side; the unique constraint on (company, number) still protects both.
+- Numbers can have gaps: if creating a ticket fails after the number was taken, the whole transaction rolls back, including the counter, so in practice there are none; a gap is only possible if the database itself is restored from a backup.
+
+**Reopening (D9)** - what a customer reply on the portal now does:
+
+| Ticket is | Result |
+|---|---|
+| Open, in progress, waiting on a third party | The reply is added; nothing else changes |
+| Waiting on customer | Work resumes (In progress); the pause is added back to the deadline as before |
+| Resolved, within the window | Reopens as In progress; the reopening is recorded with the previous status, resolution time and the reply that caused it; a system note says so; the assigned agent (or team) gets one email that says it was reopened |
+| Resolved, past the window (or window set to 0) | A new follow-up ticket is created, linked to the old one; the old ticket stays Resolved |
+| Closed | A follow-up ticket as above; the old ticket stays Closed |
+
+- The follow-up copies the requester, category, type and impact/urgency (or priority) of the old ticket, starts with its own number and its own SLA, is not assigned, and has a note pointing at the old ticket; the old ticket gets a note pointing at the new one. The customer sees a link to the follow-up on the page after replying. The team is told about it as for any new ticket; an assigned agent on the old ticket is told as well.
+- SLA on reopening is a company setting: **Restart** (default) gives a fresh resolution deadline from the moment of reopening, measured with the company's working hours; **Continue** keeps the original deadline, which may already be past. Warning emails (patch 0278) are tracked per reopening, so a reopened ticket can warn again.
+- A repeated delivery of the same reply (same ticket, same text, within two minutes) is ignored, so it cannot reopen twice or add two comments. For a follow-up, the same repeat returns the follow-up that already exists.
+- Staff see "Reopened n times" and "Follow-up to ..." on the ticket details. The customer portal no longer shows "closed, submit a new request": a reply to a closed request starts the follow-up for them. Files can still be added only to open tickets.
+- Settings (Desk, Settings): prefix, reopening window (0 to 90 days) and the SLA policy, with a preview of the number. Changes are audited.
+
+**Checked here:** `DeskTicketNumbers` (14 checks), `DeskReopenRules` (16) and `DeskFollowUps` (7) were compiled and run with `javac`; the frontend logic tests pass (38 Desk tests). The service, controller, migration SQL and the new Mockito tests were not compiled or run (Maven Central is not reachable from this workspace).
+
+**Known limits**
+- A staff member moving a ticket back to Open by hand ("Reopen" button) is unchanged and does not count as a customer reopening.
+- Replies by email are not wired to this yet (only the portal reply endpoint is); the rule and the duplicate guard are in the service ready for it.
+- The two-minute duplicate guard compares exact text, so a customer who edits one word and sends again is treated as a new reply.
+- The reopening rule uses the resolution time held on the ticket; a ticket resolved before this patch and reopened by staff keeps its original history.

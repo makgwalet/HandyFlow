@@ -13,7 +13,7 @@ import { ApprovalDecision } from './ApprovalDecision'
 import { TicketFiles } from './TicketFiles'
 import { KnowledgeBasePanel } from './KnowledgeBasePanel'
 import { KbSuggestions } from './KbSuggestions'
-import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, approvalLabel, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
+import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, approvalLabel, reopenedLabel, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface Ticket {
@@ -33,6 +33,7 @@ interface Ticket {
   priorityOverridden?: boolean; priorityOverrideReason?: string | null
   firstResponseDueAt?: string | null; firstResponseBreached?: boolean; slaBusinessHours?: boolean
   catalogueItemId?: string | null; approvalStatus?: string | null; approvalComment?: string | null
+  parentTicketId?: string | null; parentTicketNumber?: string | null; reopenCount?: number
 }
 interface Comment {
   id: string; authorName: string; authorType: string
@@ -400,6 +401,8 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
                 ['First response',ticket.firstResponseAt ? fmtDT(ticket.firstResponseAt) : 'Not yet'],
                 ['Resolved',      ticket.resolvedAt ? fmtDT(ticket.resolvedAt) : '—'],
                 ['Closed',        ticket.closedAt ? fmtDT(ticket.closedAt) : '—'],
+                ...(reopenedLabel(ticket.reopenCount) ? [['Reopened', reopenedLabel(ticket.reopenCount) as string]] : []),
+                ...(ticket.parentTicketNumber ? [['Follow-up to', ticket.parentTicketNumber]] : []),
                 ['Created',       fmtDT(ticket.createdAt)],
                 ['Updated',       fmtDT(ticket.updatedAt)],
               ].map(([k, v]) => (

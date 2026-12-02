@@ -80,6 +80,11 @@ public class DeskTicket {
     @Column(name = "approval_decided_at") private Instant approvalDecidedAt;
     @Column(name = "approval_comment") private String approvalComment;
 
+    // Reopening and follow-ups (V1050)
+    @Column(name = "parent_ticket_id") private UUID parentTicketId;
+    @Column(name = "reopen_count", nullable = false) private int reopenCount = 0;
+    @Column(name = "last_reopened_at") private Instant lastReopenedAt;
+
     @Column(name = "public_token", unique = true) private String publicToken;
 
     private String notes;
@@ -165,6 +170,31 @@ public class DeskTicket {
     public void reopen() {
         this.status     = "OPEN";
         this.resolvedAt = null;
+        touch();
+    }
+
+    /** A customer's reply brought a resolved ticket back: in progress again, with a record of how often. */
+    public void reopenByCustomer() {
+        resumeIfPaused();
+        this.status = "IN_PROGRESS";
+        this.resolvedAt = null;
+        this.closedAt = null;
+        this.reopenCount++;
+        this.lastReopenedAt = Instant.now();
+        touch();
+    }
+
+    /** Restarts the resolution clock for a reopened ticket; the first-response deadline is left as it was. */
+    public void restartResolutionClock(Instant newDueAt, Integer resolutionHours, boolean businessHours) {
+        this.dueAt = newDueAt;
+        this.slaResolutionHours = resolutionHours;
+        this.slaBusinessHours = businessHours;
+        this.slaBreached = this.firstResponseBreached;
+        touch();
+    }
+
+    public void linkToParent(UUID parentId) {
+        this.parentTicketId = parentId;
         touch();
     }
 

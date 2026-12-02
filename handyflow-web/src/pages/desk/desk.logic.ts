@@ -281,3 +281,32 @@ export function helpfulLabel(yes: number, no: number): string | null {
   const total = yes + no
   return total === 0 ? null : `${Math.round((yes / total) * 100)}% found this helpful (${total} vote${total === 1 ? '' : 's'})`
 }
+
+export const REOPEN_SLA_LABELS: Record<string, string> = {
+  RESTART: 'Start the resolution clock again',
+  CONTINUE: 'Keep the original deadline',
+}
+
+/** The prefix upper-cased, or null when it is not 2 to 6 letters. */
+export function cleanPrefix(raw: string): string | null {
+  const p = raw.trim().toUpperCase()
+  return /^[A-Z]{2,6}$/.test(p) ? p : null
+}
+
+/** What a ticket number will look like, for the settings preview. */
+export function exampleTicketNumber(prefix: string, year: number, seq = 123): string | null {
+  const p = cleanPrefix(prefix)
+  return p ? `${p}-${year}-${String(seq).padStart(6, '0')}` : null
+}
+
+export function validateTicketSettings(prefix: string, windowDays: number): string | null {
+  if (!cleanPrefix(prefix)) return 'The ticket prefix must be 2 to 6 letters (for example HD or SUP).'
+  if (!Number.isInteger(windowDays) || windowDays < 0 || windowDays > 90) return 'The reopening window must be a whole number from 0 to 90 days.'
+  return null
+}
+
+/** "Reopened 2 times" or null when never reopened. */
+export function reopenedLabel(count: number | null | undefined): string | null {
+  if (!count || count < 1) return null
+  return count === 1 ? 'Reopened once' : `Reopened ${count} times`
+}

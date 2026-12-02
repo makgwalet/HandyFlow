@@ -38,8 +38,4 @@ public final class DeskStatusRules {
         return !"CLOSED".equals(status);
     }
 
-    /** True when a customer may still reply through the portal (not closed). */
-    public static boolean acceptsCustomerReply(String status) {
-        return !"CLOSED".equals(status);
-    }
 }

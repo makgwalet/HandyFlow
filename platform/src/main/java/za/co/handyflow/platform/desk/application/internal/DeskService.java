@@ -56,14 +56,20 @@ public class DeskService {
         return new HandyFlowException(message, HttpStatus.BAD_REQUEST, code);
     }
 
-    /** Next ticket number for the tenant. Serialised per tenant so two tickets created together cannot get the same number. */
+    /**
+     * Next ticket reference, for example HD-2026-000123. Taking the number is one atomic upsert on the company's counter
+     * for the year, so two tickets created together cannot share a number and a number is never handed out twice (even if
+     * a ticket is later deleted). The year is the company's local year. Older TKT-0001 numbers are left as they are.
+     */
     private String nextTicketNumber(TenantId tenantId) {
-        jdbc.queryForList("SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(?))) t", "desk-ticket-number:" + tenantId.getValue());
-        Integer max = jdbc.queryForObject(
-                "SELECT COALESCE(MAX(CAST(SUBSTRING(ticket_number FROM 5) AS INTEGER)), 0) FROM desk_tickets "
-                        + "WHERE tenant_id = ? AND ticket_number ~ '^TKT-[0-9]+$'",
-                Integer.class, tenantId.getValue());
-        return "TKT-%04d".formatted((max == null ? 0 : max) + 1);
+        String prefix = settingsOf(tenantId).prefix();
+        int year = java.time.ZonedDateTime.now(calendarOf(tenantId).calendar().zone()).getYear();
+        Long next = jdbc.queryForObject("""
+                INSERT INTO desk_ticket_counters (tenant_id, year, last_value) VALUES (?, ?, 1)
+                ON CONFLICT (tenant_id, year) DO UPDATE SET last_value = desk_ticket_counters.last_value + 1
+                RETURNING last_value
+                """, Long.class, tenantId.getValue(), year);
+        return DeskTicketNumbers.format(prefix, year, next == null ? 1 : next);
     }
 
     private void requireUserInTenant(TenantId tenantId, UUID userId) {
@@ -135,7 +141,7 @@ public class DeskService {
         if (req.categoryId() != null) requireCategoryInTenant(tenantId, req.categoryId());
         if (req.assignedTo() != null) requireUserInTenant(tenantId, req.assignedTo());
 
-        // Generate ticket number: TKT-0001, TKT-0002, ... (serialised per tenant)
+        // Generate the ticket reference: HD-2026-000123 (atomic counter per company and year)
         String ticketNumber = nextTicketNumber(tenantId);
 
         // SLA deadlines from the company's policy (working time when the company uses business hours)
@@ -310,39 +316,115 @@ public class DeskService {
                 ticket.getCreatedAt(), ticket.getUpdatedAt(), comments);
     }
 
+    /**
+     * A customer's reply from the portal. What it does depends on the ticket's status (see DeskReopenRules): it just
+     * joins the thread, resumes a ticket that was waiting on the customer, reopens a recently resolved ticket, or - for a
+     * closed ticket or one resolved past the reopening window - starts a linked follow-up ticket.
+     */
     @Transactional
-    public void addCustomerComment(String token, DeskAddCommentRequest req) {
+    public PortalReplyResult addCustomerComment(String token, DeskAddCommentRequest req) {
         DeskTicket ticket = ticketRepo.findByPublicToken(token)
                 .orElseThrow(() -> new HandyFlowException(
                         "Ticket not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
-        if (!DeskStatusRules.acceptsCustomerReply(ticket.getStatus())) {
-            throw new HandyFlowException("This ticket is closed. Please submit a new ticket.",
-                    HttpStatus.CONFLICT, "DESK_TICKET_CLOSED");
-        }
 
         String authorName = PublicTicketIntake.replyAuthor(req.authorName());
         String body = PublicTicketIntake.replyBody(req.body());
-        DeskComment comment = DeskComment.create(
-                ticket.getId(), ticket.getTenantId().getValue(),
-                authorName, "CUSTOMER", false, body);
-        commentRepo.save(comment);
+        TenantId tenantId = ticket.getTenantId();
+        Settings st = settingsOf(tenantId);
+        DeskReopenRules.Action action = DeskReopenRules.onCustomerReply(
+                ticket.getStatus(), ticket.getResolvedAt(), Instant.now(), st.reopenWindowDays());
 
-        // Move ticket back to OPEN if it was waiting
-        if ("WAITING_ON_CUSTOMER".equals(ticket.getStatus())) {
-            extendForWorkingTimePause(ticket.getTenantId(), ticket);
-            ticket.startProgress();
-            ticketRepo.save(ticket);
+        if (action == DeskReopenRules.Action.FOLLOW_UP) return createFollowUp(ticket, authorName, body);
+
+        // The same message delivered twice (an email or webhook retry) must not add a second comment or reopen twice.
+        Integer same = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM desk_comments WHERE ticket_id = ? AND author_type = 'CUSTOMER' AND body = ?
+                AND created_at > NOW() - INTERVAL '2 minutes'
+                """, Integer.class, ticket.getId(), body);
+        if (same != null && same > 0) {
+            log.info("Ignored repeated customer reply on ticket={}", ticket.getTicketNumber());
+            return PortalReplyResult.plain();
         }
 
-        // NEW: previously nothing told anyone a customer had replied at
-        // all — the comment just sat in the thread until someone happened
-        // to open the ticket. Notifies the assigned agent directly if
-        // there is one; falls back to the team if the ticket is still
-        // unassigned, since a reply going completely unnoticed on an
-        // unassigned ticket is worse than a slightly broader alert.
-        notifyOfCustomerReply(ticket, body, authorName);
+        DeskComment comment = DeskComment.create(
+                ticket.getId(), tenantId.getValue(), authorName, "CUSTOMER", false, body);
+        commentRepo.save(comment);
 
-        log.info("Customer comment added to ticket={}", ticket.getTicketNumber());
+        String note = null;
+        boolean reopened = false;
+        String previous = ticket.getStatus();
+        if (action == DeskReopenRules.Action.RESUME) {
+            extendForWorkingTimePause(tenantId, ticket);
+            ticket.startProgress();
+            ticketRepo.save(ticket);
+        } else if (action == DeskReopenRules.Action.REOPEN) {
+            Instant resolvedAt = ticket.getResolvedAt();
+            ticket.reopenByCustomer();
+            if ("RESTART".equals(st.reopenSlaPolicy())) {
+                SlaTimes sla = computeSla(tenantId, ticket.getPriority(), Instant.now());
+                ticket.restartResolutionClock(sla.due(), sla.resolutionHours(), sla.business());
+            }
+            ticketRepo.save(ticket);
+            jdbc.update("""
+                    INSERT INTO desk_reopen_events (tenant_id, ticket_id, from_status, resolved_at, reason, comment_id)
+                    VALUES (?, ?, ?, ?, 'CUSTOMER_REPLY', ?)
+                    """, tenantId.getValue(), ticket.getId(), previous,
+                    resolvedAt == null ? null : java.sql.Timestamp.from(resolvedAt), comment.getId());
+            addSystemComment(ticket.getId(), tenantId.getValue(),
+                    "Reopened by the customer's reply (it was " + previous + "). Status is now IN_PROGRESS.");
+            auditTrail.record(tenantId, "DESK_TICKET_REOPENED", "DESK_TICKET", ticket.getId(),
+                    Map.of("status", previous), Map.of("status", "IN_PROGRESS", "reason", "CUSTOMER_REPLY"));
+            reopened = true;
+            note = "[This ticket was resolved and has been reopened by this reply.]";
+        }
+
+        // Tells the assigned agent, or the team when nobody is assigned, in one message (also when the reply reopened it).
+        notifyOfCustomerReply(ticket, note == null ? body : note + "\n\n" + body, authorName);
+
+        log.info("Customer comment added to ticket={} reopened={}", ticket.getTicketNumber(), reopened);
+        return new PortalReplyResult(reopened, false, null, null);
+    }
+
+    /** A customer replied to a closed (or long-resolved) ticket: start a linked follow-up and leave the old case as it was. */
+    private PortalReplyResult createFollowUp(DeskTicket parent, String authorName, String body) {
+        TenantId tenantId = parent.getTenantId();
+        String description = DeskFollowUps.description(parent.getTicketNumber(), parent.getStatus(), body);
+
+        // A repeated delivery of the same reply returns the follow-up that already exists.
+        List<String[]> existing = jdbc.query("""
+                SELECT ticket_number, public_token FROM desk_tickets
+                WHERE tenant_id = ? AND parent_ticket_id = ? AND description = ? AND created_at > NOW() - INTERVAL '2 minutes'
+                ORDER BY created_at LIMIT 1
+                """, (rs, i) -> new String[]{rs.getString(1), rs.getString(2)}, tenantId.getValue(), parent.getId(), description);
+        if (existing != null && !existing.isEmpty()) {
+            return new PortalReplyResult(false, true, existing.get(0)[1], existing.get(0)[0]);
+        }
+
+        boolean fromMatrix = parent.getImpact() != null && parent.getUrgency() != null;
+        String type = DeskProfiles.isTypeAllowed(profileOf(tenantId), parent.getTicketType()) ? parent.getTicketType() : null;
+        CreateTicketRequest req = new CreateTicketRequest(parent.getChannel(), parent.getRequesterName(),
+                parent.getRequesterEmail(), parent.getRequesterPhone(), parent.getCustomerId(),
+                DeskFollowUps.subject(parent.getSubject()), description, parent.getCategoryId(),
+                fromMatrix ? null : parent.getPriority(), null, type,
+                fromMatrix ? parent.getImpact() : null, fromMatrix ? parent.getUrgency() : null, null);
+        TicketResponse created = createTicket(tenantId, null, req);
+
+        DeskTicket child = findTicket(tenantId, created.id());
+        child.linkToParent(parent.getId());
+        ticketRepo.save(child);
+        addSystemComment(child.getId(), tenantId.getValue(),
+                "Follow-up to " + parent.getTicketNumber() + ", which was " + parent.getStatus() + " when the customer replied.");
+        addSystemComment(parent.getId(), tenantId.getValue(),
+                "The customer replied while this ticket was " + parent.getStatus()
+                        + ", so a follow-up ticket (" + child.getTicketNumber() + ") was created.");
+        auditTrail.record(tenantId, "DESK_FOLLOW_UP_CREATED", "DESK_TICKET", child.getId(), null,
+                Map.of("parentTicketNumber", parent.getTicketNumber(), "ticketNumber", child.getTicketNumber()));
+        // With nobody assigned the team has just been told about the new ticket; an assigned agent is told directly.
+        if (parent.getAssignedTo() != null) {
+            notifyOfCustomerReply(parent, "[Follow-up " + child.getTicketNumber() + " was created for this reply.]\n\n" + body, authorName);
+        }
+        log.info("Follow-up {} created for ticket={}", child.getTicketNumber(), parent.getTicketNumber());
+        return new PortalReplyResult(false, true, child.getPublicToken(), child.getTicketNumber());
     }
 
     // ── Categories ────────────────────────────────────────────────────────────
@@ -502,10 +584,28 @@ public class DeskService {
         return new Classification(impact, urgency, explicitPriority, true, overrideReason.strip());
     }
 
+    private record Settings(String profile, String prefix, int reopenWindowDays, String reopenSlaPolicy) {}
+
+    /** The company's Desk settings, with the defaults for a company that has never saved any. */
+    private Settings settingsOf(TenantId tenantId) {
+        List<Settings> r = jdbc.query(
+                "SELECT operating_profile, ticket_prefix, reopen_window_days, reopen_sla_policy FROM desk_settings WHERE tenant_id = ?",
+                (rs, i) -> new Settings(rs.getString(1), rs.getString(2), rs.getInt(3), rs.getString(4)), tenantId.getValue());
+        return r == null || r.isEmpty()
+                ? new Settings(DeskProfiles.BUSINESS_HELPDESK, DeskTicketNumbers.DEFAULT_PREFIX,
+                        DeskReopenRules.DEFAULT_WINDOW_DAYS, DeskReopenRules.DEFAULT_SLA_POLICY)
+                : r.get(0);
+    }
+
+    private DeskSettingsResponse settingsResponse(TenantId tenantId, Settings st) {
+        int year = java.time.ZonedDateTime.now(calendarOf(tenantId).calendar().zone()).getYear();
+        return new DeskSettingsResponse(st.profile(), DeskProfiles.typesFor(st.profile()), portalSlugOf(tenantId),
+                st.prefix(), DeskTicketNumbers.format(st.prefix(), year, 123), st.reopenWindowDays(), st.reopenSlaPolicy());
+    }
+
     @Transactional(readOnly = true)
     public DeskSettingsResponse getSettings(TenantId tenantId) {
-        String profile = profileOf(tenantId);
-        return new DeskSettingsResponse(profile, DeskProfiles.typesFor(profile), portalSlugOf(tenantId));
+        return settingsResponse(tenantId, settingsOf(tenantId));
     }
 
     @Transactional
@@ -514,14 +614,43 @@ public class DeskService {
         if (!DeskProfiles.isValidProfile(profile)) {
             throw bad("Profile must be BUSINESS_HELPDESK or IT_ESM", "DESK_INVALID_INPUT");
         }
-        String before = profileOf(tenantId);
+        Settings before = settingsOf(tenantId);
+        String prefix = before.prefix();
+        if (req.ticketPrefix() != null) {
+            String problem = DeskTicketNumbers.prefixProblem(req.ticketPrefix());
+            if (problem != null) throw bad(problem, "DESK_INVALID_INPUT");
+            prefix = DeskTicketNumbers.cleanPrefix(req.ticketPrefix());
+        }
+        int window = before.reopenWindowDays();
+        if (req.reopenWindowDays() != null) {
+            String problem = DeskReopenRules.windowProblem(req.reopenWindowDays());
+            if (problem != null) throw bad(problem, "DESK_INVALID_INPUT");
+            window = req.reopenWindowDays();
+        }
+        String slaPolicy = before.reopenSlaPolicy();
+        if (req.reopenSlaPolicy() != null) {
+            String p = req.reopenSlaPolicy().strip().toUpperCase();
+            if (!DeskReopenRules.SLA_POLICIES.contains(p)) throw bad("Reopen SLA policy must be RESTART or CONTINUE", "DESK_INVALID_INPUT");
+            slaPolicy = p;
+        }
         jdbc.update("""
-                INSERT INTO desk_settings (tenant_id, operating_profile, updated_at) VALUES (?, ?, NOW())
-                ON CONFLICT (tenant_id) DO UPDATE SET operating_profile = EXCLUDED.operating_profile, updated_at = NOW()
-                """, tenantId.getValue(), profile);
-        auditTrail.record(tenantId, "DESK_PROFILE_CHANGED", "DESK_SETTINGS", tenantId.getValue(),
-                Map.of("profile", before), Map.of("profile", profile));
-        return new DeskSettingsResponse(profile, DeskProfiles.typesFor(profile), portalSlugOf(tenantId));
+                INSERT INTO desk_settings (tenant_id, operating_profile, ticket_prefix, reopen_window_days, reopen_sla_policy, updated_at)
+                VALUES (?, ?, ?, ?, ?, NOW())
+                ON CONFLICT (tenant_id) DO UPDATE SET operating_profile = EXCLUDED.operating_profile,
+                    ticket_prefix = EXCLUDED.ticket_prefix, reopen_window_days = EXCLUDED.reopen_window_days,
+                    reopen_sla_policy = EXCLUDED.reopen_sla_policy, updated_at = NOW()
+                """, tenantId.getValue(), profile, prefix, window, slaPolicy);
+        Settings after = new Settings(profile, prefix, window, slaPolicy);
+        if (!before.profile().equals(profile)) {
+            auditTrail.record(tenantId, "DESK_PROFILE_CHANGED", "DESK_SETTINGS", tenantId.getValue(),
+                    Map.of("profile", before.profile()), Map.of("profile", profile));
+        }
+        if (!before.prefix().equals(prefix) || before.reopenWindowDays() != window || !before.reopenSlaPolicy().equals(slaPolicy)) {
+            auditTrail.record(tenantId, "DESK_TICKET_SETTINGS_CHANGED", "DESK_SETTINGS", tenantId.getValue(),
+                    Map.of("ticketPrefix", before.prefix(), "reopenWindowDays", before.reopenWindowDays(), "reopenSlaPolicy", before.reopenSlaPolicy()),
+                    Map.of("ticketPrefix", prefix, "reopenWindowDays", window, "reopenSlaPolicy", slaPolicy));
+        }
+        return settingsResponse(tenantId, after);
     }
 
     private String portalSlugOf(TenantId tenantId) {
@@ -725,12 +854,12 @@ public class DeskService {
     private static final List<String> CLOCKS = List.of("FIRST_RESPONSE", "RESOLUTION");
     private static final List<String> TARGETS = List.of("ASSIGNEE", "ADMIN");
 
-    /** Records a warning or breach once per ticket, clock and percent. Returns true only the first time. */
+    /** Records a warning or breach once per ticket, reopening cycle, clock and percent. Returns true only the first time. */
     private boolean recordSlaEvent(DeskTicket t, String clock, String kind, int percent) {
         return jdbc.update("""
-                INSERT INTO desk_sla_events (tenant_id, ticket_id, clock, kind, percent) VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT (ticket_id, clock, percent) DO NOTHING
-                """, t.getTenantId().getValue(), t.getId(), clock, kind, percent) > 0;
+                INSERT INTO desk_sla_events (tenant_id, ticket_id, cycle, clock, kind, percent) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (ticket_id, cycle, clock, percent) DO NOTHING
+                """, t.getTenantId().getValue(), t.getId(), t.getReopenCount(), clock, kind, percent) > 0;
     }
 
     private record Rule(UUID tenant, String clock, int percent, String target) {}
@@ -1017,12 +1146,20 @@ public class DeskService {
                 t.getTicketType(), t.getImpact(), t.getUrgency(),
                 t.isPriorityOverridden(), t.getPriorityOverrideReason(),
                 t.getFirstResponseDueAt(), t.isFirstResponseBreached(), t.isSlaBusinessHours(),
-                t.getCatalogueItemId(), t.getApprovalStatus(), t.getApprovalComment(), t.getApproverId());
+                t.getCatalogueItemId(), t.getApprovalStatus(), t.getApprovalComment(), t.getApproverId(),
+                t.getParentTicketId(), t.getParentTicketId() == null ? null : fetchTicketNumber(t.getParentTicketId()),
+                t.getReopenCount());
     }
 
     private DeskCommentResponse toCommentResponse(DeskComment c) {
         return new DeskCommentResponse(c.getId(), c.getAuthorName(),
                 c.getAuthorType(), c.isInternal(), c.getBody(), c.getCreatedAt());
+    }
+
+    private String fetchTicketNumber(UUID ticketId) {
+        try {
+            return jdbc.queryForObject("SELECT ticket_number FROM desk_tickets WHERE id = ?", String.class, ticketId);
+        } catch (Exception e) { return null; }
     }
 
     private String fetchCategoryName(UUID categoryId) {

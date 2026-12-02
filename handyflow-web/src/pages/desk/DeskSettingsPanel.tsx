@@ -3,9 +3,12 @@ import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Copy } from 'lucide-react'
 import { apiClient } from '../../api/client'
-import { LEVELS, PRIORITIES, PROFILE_LABELS, TYPE_LABELS, DAY_CODES, DAY_LABELS, levelLabel, portalSubmitUrl, toggleDay, validateCalendar, validateRules, CLOCK_LABELS, TARGET_LABELS, type MatrixCell, type BusinessCalendar, type EscalationRule } from './desk.logic'
+import { LEVELS, PRIORITIES, PROFILE_LABELS, TYPE_LABELS, DAY_CODES, DAY_LABELS, levelLabel, portalSubmitUrl, toggleDay, validateCalendar, validateRules, validateTicketSettings, exampleTicketNumber, REOPEN_SLA_LABELS, CLOCK_LABELS, TARGET_LABELS, type MatrixCell, type BusinessCalendar, type EscalationRule } from './desk.logic'
 
-interface DeskSettings { operatingProfile: string; ticketTypes: string[]; portalSlug: string | null }
+interface DeskSettings {
+  operatingProfile: string; ticketTypes: string[]; portalSlug: string | null
+  ticketPrefix: string; exampleTicketNumber: string; reopenWindowDays: number; reopenSlaPolicy: string
+}
 
 const box: React.CSSProperties = { background: 'var(--hf-surface)', border: '1px solid var(--hf-border)', borderRadius: 12, padding: '18px 20px', marginBottom: 18 }
 const sel: React.CSSProperties = { padding: '8px 10px', border: '1.5px solid var(--hf-border)', borderRadius: 8, fontSize: 13, background: 'var(--hf-surface)' }
@@ -16,6 +19,9 @@ const hint: React.CSSProperties = { margin: '0 0 14px', fontSize: 13, color: 'va
 export function DeskSettingsPanel() {
   const qc = useQueryClient()
   const [profile, setProfile] = useState('')
+  const [prefix, setPrefix] = useState('HD')
+  const [windowDays, setWindowDays] = useState(7)
+  const [slaPolicy, setSlaPolicy] = useState('RESTART')
   const [grid, setGrid] = useState<MatrixCell[]>([])
   const [cal, setCal] = useState<BusinessCalendar | null>(null)
   const [rules, setRules] = useState<EscalationRule[]>([])
@@ -30,7 +36,11 @@ export function DeskSettingsPanel() {
     queryKey: ['desk-matrix'],
     queryFn: async () => { const r = await apiClient.get('/api/v1/desk/priority-matrix'); return r.data?.data ?? r.data },
   })
-  useEffect(() => { if (settings) setProfile(settings.operatingProfile) }, [settings])
+  useEffect(() => {
+    if (!settings) return
+    setProfile(settings.operatingProfile)
+    setPrefix(settings.ticketPrefix ?? 'HD'); setWindowDays(settings.reopenWindowDays ?? 7); setSlaPolicy(settings.reopenSlaPolicy ?? 'RESTART')
+  }, [settings])
   useEffect(() => { if (matrix) setGrid(matrix) }, [matrix])
   const { data: calendar } = useQuery<BusinessCalendar>({
     queryKey: ['desk-calendar'],
@@ -70,6 +80,18 @@ export function DeskSettingsPanel() {
 
   function fail(e: any) { setMsg(''); setErr(e?.response?.data?.message ?? 'Could not save. Please try again.') }
 
+  const saveTickets = useMutation({
+    mutationFn: () => apiClient.put('/api/v1/desk/settings', {
+      operatingProfile: settings?.operatingProfile ?? profile, ticketPrefix: prefix.trim(), reopenWindowDays: windowDays, reopenSlaPolicy: slaPolicy,
+    }),
+    onSuccess: () => { setErr(''); setMsg('Ticket numbers and reopening saved.'); qc.invalidateQueries({ queryKey: ['desk-settings'] }) },
+    onError: fail,
+  })
+  const trySaveTickets = () => {
+    const problem = validateTicketSettings(prefix, windowDays)
+    if (problem) { setMsg(''); setErr(problem); return }
+    setErr(''); saveTickets.mutate()
+  }
   const saveProfile = useMutation({
     mutationFn: () => apiClient.put('/api/v1/desk/settings', { operatingProfile: profile }),
     onSuccess: () => { setErr(''); setMsg('Profile saved.'); qc.invalidateQueries({ queryKey: ['desk-settings'] }) },
@@ -106,6 +128,26 @@ export function DeskSettingsPanel() {
             Ticket types now offered: {settings.ticketTypes.map(t => TYPE_LABELS[t] ?? t).join(', ')}.
           </p>
         )}
+      </div>
+
+      <div style={box}>
+        <h3 style={h}>Ticket numbers and reopening</h3>
+        <p style={hint}>
+          New tickets are numbered like {exampleTicketNumber(prefix, new Date().getFullYear()) ?? 'HD-2026-000123'}. Tickets that already have a number keep it,
+          and a number is never used twice. A customer reply on a resolved ticket reopens it for the number of days below; after that, or when the ticket is closed,
+          a new linked follow-up ticket is created instead.
+        </p>
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
+          <label style={{ fontSize: 12 }}>Ticket prefix<br /><input aria-label="Ticket prefix" style={{ ...sel, width: 90, textTransform: 'uppercase' }} value={prefix} maxLength={6} onChange={e => setPrefix(e.target.value)} /></label>
+          <label style={{ fontSize: 12 }}>Reopening window (days)<br /><input aria-label="Reopening window in days" type="number" min={0} max={90} style={{ ...sel, width: 90 }} value={windowDays} onChange={e => setWindowDays(Number(e.target.value))} /></label>
+          <label style={{ fontSize: 12 }}>When reopened<br />
+            <select aria-label="Reopen SLA policy" style={sel} value={slaPolicy} onChange={e => setSlaPolicy(e.target.value)}>
+              {Object.entries(REOPEN_SLA_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </label>
+          <button style={{ ...btn, opacity: saveTickets.isPending ? 0.6 : 1 }} disabled={saveTickets.isPending || !settings} onClick={trySaveTickets}>Save</button>
+        </div>
+        <p style={{ ...hint, margin: 0 }}>A window of 0 means resolved tickets are never reopened by a reply; the customer gets a follow-up ticket instead.</p>
       </div>
 
       <div style={box}>

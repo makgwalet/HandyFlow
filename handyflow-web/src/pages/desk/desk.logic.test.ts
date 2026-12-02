@@ -206,3 +206,31 @@ describe('knowledge base', () => {
     expect(helpfulLabel(1, 0)).toBe('100% found this helpful (1 vote)')
   })
 })
+
+import { cleanPrefix, exampleTicketNumber, validateTicketSettings, reopenedLabel } from './desk.logic'
+
+describe('ticket numbers and reopening settings', () => {
+  it('cleans the prefix', () => {
+    expect(cleanPrefix(' hd ')).toBe('HD')
+    expect(cleanPrefix('H')).toBeNull()
+    expect(cleanPrefix('H1')).toBeNull()
+    expect(cleanPrefix('TOOLONGX')).toBeNull()
+  })
+  it('previews a number', () => {
+    expect(exampleTicketNumber('hd', 2026)).toBe('HD-2026-000123')
+    expect(exampleTicketNumber('x', 2026)).toBeNull()
+  })
+  it('validates the settings', () => {
+    expect(validateTicketSettings('HD', 7)).toBeNull()
+    expect(validateTicketSettings('HD', 0)).toBeNull()
+    expect(validateTicketSettings('1', 7)).toContain('prefix')
+    expect(validateTicketSettings('HD', 91)).toContain('window')
+    expect(validateTicketSettings('HD', 2.5)).toContain('window')
+  })
+  it('labels reopenings', () => {
+    expect(reopenedLabel(0)).toBeNull()
+    expect(reopenedLabel(undefined)).toBeNull()
+    expect(reopenedLabel(1)).toBe('Reopened once')
+    expect(reopenedLabel(3)).toBe('Reopened 3 times')
+  })
+})

@@ -40,10 +40,8 @@ class DeskStatusRulesTest {
         assertThat(DeskStatusRules.allowed("OPEN", null)).isFalse();
     }
 
-    @Test void closedTicketsAreNotEditableAndRefuseCustomerReplies() {
+    @Test void closedTicketsAreNotEditable() {
         assertThat(DeskStatusRules.isEditable("CLOSED")).isFalse();
         assertThat(DeskStatusRules.isEditable("RESOLVED")).isTrue();
-        assertThat(DeskStatusRules.acceptsCustomerReply("CLOSED")).isFalse();
-        assertThat(DeskStatusRules.acceptsCustomerReply("RESOLVED")).isTrue();
     }
 }

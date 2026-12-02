@@ -50,13 +50,65 @@ class DeskServiceSafetyTest {
     }
 
     @Test
-    void customerCannotReplyToAClosedTicket() {
+    void customerReplyToAClosedTicketStartsALinkedFollowUpAndLeavesTheOldTicketClosed() {
         DeskTicket t = ticket();
         t.close();
         when(tickets.findByPublicToken(t.getPublicToken())).thenReturn(Optional.of(t));
-        assertThatThrownBy(() -> service.addCustomerComment(t.getPublicToken(), new DeskAddCommentRequest("hi", false, null)))
-                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getErrorCode()).isEqualTo("DESK_TICKET_CLOSED"));
+        java.util.List<DeskTicket> saved = new java.util.ArrayList<>();
+        when(tickets.save(any())).thenAnswer(i -> { saved.add(i.getArgument(0)); return i.getArgument(0); });
+        when(tickets.findByIdAndTenantId(any(), eq(tenant))).thenAnswer(i -> saved.stream()
+                .filter(x -> x.getId().equals(i.getArgument(0))).findFirst());
+
+        var result = service.addCustomerComment(t.getPublicToken(), new DeskAddCommentRequest("still broken", false, "Ann"));
+
+        assertThat(result.followUpCreated()).isTrue();
+        assertThat(result.reopened()).isFalse();
+        assertThat(result.followUpNumber()).startsWith("HD-");
+        assertThat(t.getStatus()).isEqualTo("CLOSED");
+        DeskTicket child = saved.stream().filter(x -> x != t).findFirst().orElseThrow();
+        assertThat(child.getParentTicketId()).isEqualTo(t.getId());
+        assertThat(child.getSubject()).startsWith("Follow-up: ");
+        assertThat(child.getDescription()).contains("TKT-0001").contains("still broken");
+    }
+
+    @Test
+    void customerReplyToARecentlyResolvedTicketReopensIt() {
+        DeskTicket t = ticket();
+        t.resolve();
+        when(tickets.findByPublicToken(t.getPublicToken())).thenReturn(Optional.of(t));
+
+        var result = service.addCustomerComment(t.getPublicToken(), new DeskAddCommentRequest("not fixed", false, "Ann"));
+
+        assertThat(result.reopened()).isTrue();
+        assertThat(t.getStatus()).isEqualTo("IN_PROGRESS");
+        assertThat(t.getResolvedAt()).isNull();
+        assertThat(t.getReopenCount()).isEqualTo(1);
+        verify(jdbc).update(contains("desk_reopen_events"), any(Object[].class));
+        verify(audit).record(any(), eq("DESK_TICKET_REOPENED"), anyString(), any(), any(), any());
+    }
+
+    @Test
+    void aRepeatedDeliveryOfTheSameReplyDoesNotReopenTwice() {
+        DeskTicket t = ticket();
+        t.resolve();
+        when(tickets.findByPublicToken(t.getPublicToken())).thenReturn(Optional.of(t));
+        when(jdbc.queryForObject(contains("desk_comments"), eq(Integer.class), any(Object[].class))).thenReturn(1);
+
+        var result = service.addCustomerComment(t.getPublicToken(), new DeskAddCommentRequest("not fixed", false, "Ann"));
+
+        assertThat(result.reopened()).isFalse();
+        assertThat(t.getStatus()).isEqualTo("RESOLVED");
         verify(comments, never()).save(any());
+    }
+
+    @Test
+    void replyToAnOpenTicketJustJoinsTheThread() {
+        DeskTicket t = ticket();
+        when(tickets.findByPublicToken(t.getPublicToken())).thenReturn(Optional.of(t));
+        var result = service.addCustomerComment(t.getPublicToken(), new DeskAddCommentRequest("any news?", false, "Ann"));
+        assertThat(result.reopened()).isFalse();
+        assertThat(result.followUpCreated()).isFalse();
+        verify(comments).save(any());
     }
 
     @Test
