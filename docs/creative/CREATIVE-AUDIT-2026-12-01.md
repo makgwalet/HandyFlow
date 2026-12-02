@@ -309,3 +309,13 @@ Limits: hours with no rate are still counted for them, which says nothing about 
 - Screen: a "Workload" section with a people-by-weeks table and the percentage of the week used.
 
 Limits: it plans by estimated hours and due date only; a task is counted wholly in its due week rather than spread across the days before it; no leave, public holidays, part-time hours or per-person capacity (one hours-per-week figure applies to everyone); logged time is shown for the current week only; the capacity of freelancers is not separate.
+
+## 27. Phase 6, patch 2 (0264): job templates
+
+- Tables `cre_job_templates` and `cre_template_items` (migration `V1039__creative_job_templates.sql`). A template has a name, an optional job type and description, and up to 100 tasks. Each task has an optional stage, optional estimated hours and an optional number of days after the start date it is due. At most 200 templates per company.
+- Applying (`POST /api/v1/creative/templates/{id}/apply`): adds the template's tasks to a job's plan after what is already there. Tasks with a stage go under a milestone of that name, stages in the order they first appear; a stage's due date is the latest due date of its tasks. Due dates are the start date (today when none is given) plus each task's days. Nothing is assigned. A job that is delivered, invoiced or cancelled is refused (409), like any other plan change.
+- Saving a job's plan as a template (`POST /templates/from-job/{jobId}`): copies its tasks, stages and estimates, and turns due dates into days counted from the earliest due date. A job with no tasks is refused. The job's type is kept.
+- Also: list, open, replace (`PUT`) and delete. Creating, changing, deleting and applying are audited. Reading needs CREATIVE_READ; everything else needs CREATIVE_MANAGE. The module guard is on every method.
+- Screen: a bar at the top of a job's Plan tab to pick a template, set a start date and add its tasks, delete a template, or save this plan as a template.
+
+Limits: no screen to edit a template's tasks by hand (the API allows it); templates are not linked to jobs, so changing one does not change jobs that used it; applying twice adds the tasks twice; no default assignees, descriptions or checklists on template tasks; saving a plan does not keep who it was assigned to; a template cannot yet create the job itself (create the job, then apply).

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import { useUsers } from '../contracting/useContractUsers'
+import { CreativeTemplateBar } from './CreativeTemplateBar'
 
 interface TaskView { id: string; milestoneId: string | null; title: string; description: string | null; status: 'TODO' | 'IN_PROGRESS' | 'DONE'; assignedTo: string | null; dueDate: string | null; estimatedHours: number | null }
 interface MilestoneView { id: string; title: string; dueDate: string | null; status: 'OPEN' | 'DONE'; tasks: TaskView[] }
@@ -74,6 +75,7 @@ export function CreativePlanPanel({ jobId }: { jobId: string }) {
 
   return (
     <div>
+      <CreativeTemplateBar jobId={jobId} editable={editable} hasTasks={plan.totalTasks > 0} onChanged={() => qc.invalidateQueries({ queryKey: ['creative-plan', jobId] })} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
         <div style={{ flex: 1, height: 8, background: 'var(--hf-surface-muted)', borderRadius: 4, overflow: 'hidden' }} aria-hidden>
           <div style={{ width: `${plan.progressPercent}%`, height: '100%', background: 'var(--hf-accent)' }} />
