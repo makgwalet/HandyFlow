@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 
-interface Row { key: string; label: string; jobs: number; jobsWithoutRevenue: number; revenue: number; cost: number; margin: number; marginPercent: number | null; hours: number; unratedHours: number; lossMaking: boolean }
+interface Row { key: string; label: string; jobs: number; jobsWithoutRevenue: number; revenue: number; cost: number; margin: number; marginPercent: number | null; hours: number; unratedHours: number; lossMaking: boolean; freelancerCost: number }
 interface Report { from: string; to: string; groupBy: 'CLIENT' | 'TYPE' | 'JOB'; truncated: boolean; total: Row; rows: Row[] }
 type ApiError = { response?: { data?: { message?: string } } }
 
@@ -31,8 +31,8 @@ export function CreativeReportsPanel() {
   const exportCsv = () => {
     if (!data) return
     const cell = (v: string | number | null) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`
-    const lines = [['Name', 'Jobs', 'Jobs without revenue', 'Revenue', 'Cost', 'Margin', 'Margin %', 'Hours', 'Hours without a rate'].map(cell).join(',')]
-    for (const r of [...data.rows, data.total]) lines.push([r.label, r.jobs, r.jobsWithoutRevenue, r.revenue, r.cost, r.margin, r.marginPercent, r.hours, r.unratedHours].map(cell).join(','))
+    const lines = [['Name', 'Jobs', 'Jobs without revenue', 'Revenue', 'Cost', 'Of which freelancers', 'Margin', 'Margin %', 'Hours', 'Hours without a rate'].map(cell).join(',')]
+    for (const r of [...data.rows, data.total]) lines.push([r.label, r.jobs, r.jobsWithoutRevenue, r.revenue, r.cost, r.freelancerCost, r.margin, r.marginPercent, r.hours, r.unratedHours].map(cell).join(','))
     const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
     const a = document.createElement('a')
     a.href = url; a.download = `creative-profitability-${from}-to-${to}.csv`
@@ -52,7 +52,7 @@ export function CreativeReportsPanel() {
         <button onClick={exportCsv} disabled={!data} style={{ ...btn2, marginLeft: 'auto' }}>Export CSV</button>
       </div>
       <div style={{ fontSize: 12, color: 'var(--hf-text-muted)' }}>
-        Jobs created in the period, cancelled jobs left out. Revenue is the quote plus approved scope changes. Cost is logged time at its rate plus other costs. Excludes VAT.
+        Jobs created in the period, cancelled jobs left out. Revenue is the quote plus approved scope changes. Cost is logged time at its rate, other costs and approved freelancer cost. Excludes VAT.
       </div>
 
       {message && <div role="alert" style={{ color: danger, fontSize: 13 }}>{message}</div>}
@@ -62,7 +62,7 @@ export function CreativeReportsPanel() {
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
             <div style={card}><div style={{ fontSize: 11, color: 'var(--hf-text-muted)' }}>Revenue</div><div style={{ fontSize: 16, fontWeight: 700 }}>{money(data.total.revenue)}</div></div>
-            <div style={card}><div style={{ fontSize: 11, color: 'var(--hf-text-muted)' }}>Cost</div><div style={{ fontSize: 16, fontWeight: 700 }}>{money(data.total.cost)}</div></div>
+            <div style={card}><div style={{ fontSize: 11, color: 'var(--hf-text-muted)' }}>Cost</div><div style={{ fontSize: 16, fontWeight: 700 }}>{money(data.total.cost)}</div>{data.total.freelancerCost > 0 && <div style={{ fontSize: 11, color: 'var(--hf-text-muted)' }}>incl. {money(data.total.freelancerCost)} freelancers</div>}</div>
             <div style={card}>
               <div style={{ fontSize: 11, color: 'var(--hf-text-muted)' }}>Margin</div>
               <div style={{ fontSize: 16, fontWeight: 700, color: data.total.lossMaking ? danger : 'var(--hf-text)' }}>{money(data.total.margin)}</div>

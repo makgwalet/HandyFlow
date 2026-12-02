@@ -30,6 +30,7 @@ public class CreTimeEntry {
     @Column(nullable = false, precision = 5, scale = 2) private BigDecimal hours;
     @Column(name = "hourly_rate", precision = 10, scale = 2) private BigDecimal hourlyRate;
     private String description;
+    @Column(nullable = false) private boolean billable = true;
     @Column(name = "created_by") private UUID createdBy;
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
@@ -52,6 +53,8 @@ public class CreTimeEntry {
         e.updatedAt = e.createdAt;
         return e;
     }
+
+    public void setBillable(boolean billable) { this.billable = billable; }
 
     public void update(UUID taskId, UUID userId, LocalDate workDate, BigDecimal hours, BigDecimal hourlyRate, String description) {
         this.taskId = taskId;

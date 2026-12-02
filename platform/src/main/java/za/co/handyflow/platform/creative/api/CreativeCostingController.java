@@ -37,7 +37,7 @@ public class CreativeCostingController {
 
     /** Only finance sets a rate on an entry; for anyone else the entry takes the job's default (or keeps the rate it had). */
     private static TimeEntryRequest allowed(Authentication auth, TimeEntryRequest r) {
-        return seesMoney(auth) ? r : new TimeEntryRequest(r.taskId(), r.userId(), r.workDate(), r.hours(), null, r.description());
+        return seesMoney(auth) ? r : new TimeEntryRequest(r.taskId(), r.userId(), r.workDate(), r.hours(), null, r.description(), r.billable());
     }
 
     @GetMapping

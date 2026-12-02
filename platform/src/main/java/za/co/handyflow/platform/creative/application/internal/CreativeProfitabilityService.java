@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.creative.domain.model.CreJob;
+import za.co.handyflow.platform.creative.domain.repository.CreFreelancerEntryRepository;
 import za.co.handyflow.platform.creative.domain.repository.CreJobCostRepository;
 import za.co.handyflow.platform.creative.domain.repository.CreJobRepository;
 import za.co.handyflow.platform.creative.domain.repository.CreScopeChangeRepository;
@@ -22,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** What jobs earned and cost, by client, job type or job. Revenue is the quote plus approved scope changes; cost is time at its rate plus other costs. */
+/** What jobs earned and cost, by client, job type or job. Revenue is the quote plus approved scope changes; cost is time at its rate, other costs and approved freelancer cost. */
 @Service
 @RequiredArgsConstructor
 public class CreativeProfitabilityService {
@@ -34,6 +35,7 @@ public class CreativeProfitabilityService {
     private final CreTimeEntryRepository timeRepo;
     private final CreJobCostRepository costRepo;
     private final CreScopeChangeRepository scopeRepo;
+    private final CreFreelancerEntryRepository freelancerRepo;
 
     @Transactional(readOnly = true)
     public ProfitabilityResponse report(TenantId tenantId, LocalDate from, LocalDate to, String groupBy) {
@@ -54,6 +56,7 @@ public class CreativeProfitabilityService {
         Map<UUID, Object[]> time = byJob(timeRepo.sumsByJob(tenantId));
         Map<UUID, Object[]> other = byJob(costRepo.sumsByJob(tenantId));
         Map<UUID, Object[]> scope = byJob(scopeRepo.approvedByJob(tenantId));
+        Map<UUID, Object[]> freelancer = byJob(freelancerRepo.approvedCostByJob(tenantId));
 
         List<CreProfitRules.JobFacts> facts = jobs.stream().<CreProfitRules.JobFacts>map(j -> {
             Object[] t = time.get(j.getId());
@@ -61,7 +64,8 @@ public class CreativeProfitabilityService {
             return new CreProfitRules.JobFacts(j.getId(), j.getTitle(), j.getCustomerId(), j.getClientName(), j.getJobType(),
                     CreScopeRules.revenue(j.getQuotedAmount(), approved),
                     t == null ? BigDecimal.ZERO : num(t[1]), t == null ? BigDecimal.ZERO : num(t[3]), t == null ? BigDecimal.ZERO : num(t[2]),
-                    other.containsKey(j.getId()) ? num(other.get(j.getId())[1]) : BigDecimal.ZERO);
+                    other.containsKey(j.getId()) ? num(other.get(j.getId())[1]) : BigDecimal.ZERO,
+                    freelancer.containsKey(j.getId()) ? num(freelancer.get(j.getId())[1]) : BigDecimal.ZERO);
         }).toList();
 
         return new ProfitabilityResponse(start, end, by.name(), jobs.size() >= JOB_LIMIT, view(CreProfitRules.total(facts)),
@@ -81,6 +85,6 @@ public class CreativeProfitabilityService {
 
     private static ProfitabilityResponse.Row view(CreProfitRules.Row r) {
         return new ProfitabilityResponse.Row(r.key(), r.label(), r.jobs(), r.jobsWithoutRevenue(), r.revenue(), r.cost(), r.margin(), r.marginPercent(),
-                r.hours(), r.unratedHours(), r.lossMaking());
+                r.hours(), r.unratedHours(), r.lossMaking(), r.freelancerCost());
     }
 }

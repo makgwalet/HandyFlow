@@ -42,19 +42,22 @@ class CreativeCostingServiceTest {
     @Mock private CreTaskRepository taskRepo;
     @Mock private CreJobRepository jobRepo;
     @Mock private CreScopeChangeRepository scopeRepo;
+    @Mock private CreFreelancerEntryRepository freelancerRepo;
     @Mock private AuditTrailFacade auditTrail;
 
     private static final TenantId MINE = TenantId.of(UUID.randomUUID());
     private final List<CreTimeEntry> time = new ArrayList<>();
     private final List<CreJobCost> costs = new ArrayList<>();
     private final List<CreTask> tasks = new ArrayList<>();
+    private BigDecimal freelancer = BigDecimal.ZERO;
 
     private CreativeCostingService service() {
         lenient().when(timeRepo.findByJobIdOrderByWorkDateDescCreatedAtDesc(any())).thenAnswer(i -> List.copyOf(time));
         lenient().when(costRepo.findByJobIdOrderByCostDateDescCreatedAtDesc(any())).thenAnswer(i -> List.copyOf(costs));
         lenient().when(scopeRepo.findByJobIdOrderByCreatedAtDesc(any())).thenAnswer(i -> List.<za.co.handyflow.platform.creative.domain.model.CreScopeChange>of());
+        lenient().when(freelancerRepo.approvedCost(any(), any())).thenAnswer(i -> freelancer);
         lenient().when(taskRepo.findByJobIdOrderBySortOrderAscCreatedAtAsc(any())).thenAnswer(i -> List.copyOf(tasks));
-        return new CreativeCostingService(timeRepo, costRepo, taskRepo, jobRepo, scopeRepo, auditTrail);
+        return new CreativeCostingService(timeRepo, costRepo, taskRepo, jobRepo, scopeRepo, freelancerRepo, auditTrail);
     }
 
     private CreJob job() {
@@ -167,5 +170,41 @@ class CreativeCostingServiceTest {
         assertThat(r.time()).hasSize(1);
         assertThat(r.time().get(0).cost()).isEqualByComparingTo("200");
         assertThat(r.editable()).isTrue();
+    }
+
+    @Test @DisplayName("approved freelancer cost is part of the total cost and comes off the margin; the job has revenue 25000, staff 4000, freelancer 5000, other 2000")
+    void freelancerCostInMargin() {
+        CreativeCostingService s = service();
+        CreJob j = CreJob.create(MINE, null, "Client", null, "Logo", "OTHER", null, null, null, null, null, new BigDecimal("25000"), null, null, UUID.randomUUID());
+        when(jobRepo.findByIdAndTenantId(j.getId(), MINE)).thenReturn(Optional.of(j));
+        time.add(CreTimeEntry.create(MINE, j.getId(), null, UUID.randomUUID(), LocalDate.of(2026, 12, 1), new BigDecimal("10"), new BigDecimal("400"), null, UUID.randomUUID()));
+        costs.add(CreJobCost.create(MINE, j.getId(), "Stock images", null, new BigDecimal("2000"), LocalDate.of(2026, 12, 1), UUID.randomUUID()));
+        freelancer = new BigDecimal("5000.00");
+
+        var r = s.get(MINE, j.getId());
+
+        assertThat(r.summary().timeCost()).isEqualByComparingTo("4000");
+        assertThat(r.summary().freelancerCost()).isEqualByComparingTo("5000");
+        assertThat(r.summary().otherCost()).isEqualByComparingTo("2000");
+        assertThat(r.summary().totalCost()).isEqualByComparingTo("11000");
+        assertThat(r.summary().margin()).isEqualByComparingTo("14000");
+    }
+
+    @Test @DisplayName("time marked non-billable still costs, but is counted apart from billable hours")
+    void nonBillableHours() {
+        CreativeCostingService s = service();
+        CreJob j = job();
+        UUID me = UUID.randomUUID();
+        s.addTime(MINE, j.getId(), req(null, "100"), me);
+        s.addTime(MINE, j.getId(), new TimeEntryRequest(null, null, LocalDate.of(2026, 12, 1), new BigDecimal("3"), new BigDecimal("100"), "internal review", false), me);
+        ArgumentCaptor<CreTimeEntry> saved = ArgumentCaptor.forClass(CreTimeEntry.class);
+        verify(timeRepo, org.mockito.Mockito.times(2)).save(saved.capture());
+        time.addAll(saved.getAllValues());
+
+        var r = s.get(MINE, j.getId());
+
+        assertThat(r.summary().billableHours()).isEqualByComparingTo("2");
+        assertThat(r.summary().nonBillableHours()).isEqualByComparingTo("3");
+        assertThat(r.summary().timeCost()).isEqualByComparingTo("500");
     }
 }

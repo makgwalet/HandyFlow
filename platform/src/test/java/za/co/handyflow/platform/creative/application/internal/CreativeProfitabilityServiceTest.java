@@ -9,6 +9,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import za.co.handyflow.platform.creative.domain.model.CreJob;
+import za.co.handyflow.platform.creative.domain.repository.CreFreelancerEntryRepository;
 import za.co.handyflow.platform.creative.domain.repository.CreJobCostRepository;
 import za.co.handyflow.platform.creative.domain.repository.CreJobRepository;
 import za.co.handyflow.platform.creative.domain.repository.CreScopeChangeRepository;
@@ -37,6 +38,7 @@ class CreativeProfitabilityServiceTest {
     @Mock private CreTimeEntryRepository timeRepo;
     @Mock private CreJobCostRepository costRepo;
     @Mock private CreScopeChangeRepository scopeRepo;
+    @Mock private CreFreelancerEntryRepository freelancerRepo;
 
     private static final TenantId MINE = TenantId.of(UUID.randomUUID());
 
@@ -44,7 +46,8 @@ class CreativeProfitabilityServiceTest {
         lenient().when(timeRepo.sumsByJob(MINE)).thenReturn(List.of());
         lenient().when(costRepo.sumsByJob(MINE)).thenReturn(List.of());
         lenient().when(scopeRepo.approvedByJob(MINE)).thenReturn(List.of());
-        return new CreativeProfitabilityService(jobRepo, timeRepo, costRepo, scopeRepo);
+        lenient().when(freelancerRepo.approvedCostByJob(MINE)).thenReturn(List.of());
+        return new CreativeProfitabilityService(jobRepo, timeRepo, costRepo, scopeRepo, freelancerRepo);
     }
 
     private CreJob job(String client, String quoted) {
@@ -118,5 +121,21 @@ class CreativeProfitabilityServiceTest {
         for (int i = 0; i < CreativeProfitabilityService.JOB_LIMIT; i++) many.add(job("C" + i, "1"));
         when(jobRepo.findForReport(eq(MINE), any(Instant.class), any(Instant.class), any(Pageable.class))).thenReturn(many);
         assertThat(s.report(MINE, null, null, "type").truncated()).isTrue();
+    }
+
+    @Test @DisplayName("approved freelancer cost is part of a job's cost in the report")
+    void includesFreelancerCost() {
+        CreativeProfitabilityService s = service();
+        CreJob j = job("Acme", "25000");
+        when(jobRepo.findForReport(eq(MINE), any(Instant.class), any(Instant.class), any(Pageable.class))).thenReturn(List.of(j));
+        when(timeRepo.sumsByJob(MINE)).thenReturn(List.<Object[]>of(new Object[]{j.getId(), new BigDecimal("10"), new BigDecimal("4000"), BigDecimal.ZERO}));
+        when(costRepo.sumsByJob(MINE)).thenReturn(List.<Object[]>of(new Object[]{j.getId(), new BigDecimal("2000")}));
+        when(freelancerRepo.approvedCostByJob(MINE)).thenReturn(List.<Object[]>of(new Object[]{j.getId(), new BigDecimal("5000")}));
+
+        var r = s.report(MINE, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 1), "job");
+
+        assertThat(r.total().cost()).isEqualByComparingTo("11000");
+        assertThat(r.total().freelancerCost()).isEqualByComparingTo("5000");
+        assertThat(r.total().margin()).isEqualByComparingTo("14000");
     }
 }

@@ -2,13 +2,15 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import { useUsers } from '../contracting/useContractUsers'
+import { CreativeFreelancerPanel } from './CreativeFreelancerPanel'
 
-interface TimeView { id: string; taskId: string | null; userId: string | null; workDate: string; hours: number; hourlyRate: number | null; cost: number | null; description: string | null }
+interface TimeView { id: string; taskId: string | null; userId: string | null; workDate: string; hours: number; hourlyRate: number | null; cost: number | null; description: string | null; billable: boolean }
 interface CostView { id: string; description: string; supplier: string | null; amount: number; costDate: string }
 interface Summary {
   revenue: number | null; budget: number | null; loggedHours: number; estimatedHours: number; unratedHours: number
   timeCost: number; otherCost: number; totalCost: number; margin: number | null; marginPercent: number | null
   budgetUsedPercent: number | null; remainingBudget: number | null; overBudget: boolean
+  freelancerCost: number | null; billableHours: number; nonBillableHours: number
 }
 interface Costing { defaultHourlyRate: number | null; editable: boolean; moneyHidden: boolean; summary: Summary; time: TimeView[]; costs: CostView[] }
 interface TaskLite { id: string; title: string }
@@ -39,7 +41,7 @@ export function CreativeCostingPanel({ jobId }: { jobId: string }) {
   const qc = useQueryClient()
   const { users, nameOf } = useUsers()
   const [error, setError] = useState('')
-  const [t, setT] = useState({ workDate: today(), hours: '', taskId: '', userId: '', rate: '', description: '' })
+  const [t, setT] = useState({ workDate: today(), hours: '', taskId: '', userId: '', rate: '', description: '', billable: true })
   const [c, setC] = useState({ description: '', supplier: '', amount: '', costDate: today() })
   const [rate, setRate] = useState<string | null>(null)
   const base = `/api/v1/creative/jobs/${jobId}/costing`
@@ -54,7 +56,7 @@ export function CreativeCostingPanel({ jobId }: { jobId: string }) {
   const fail = (e: ApiError) => setError(e.response?.data?.message || 'That did not work')
 
   const addTime = useMutation({
-    mutationFn: () => apiClient.post(`${base}/time`, { workDate: t.workDate, hours: Number(t.hours), taskId: t.taskId || null, userId: t.userId || null, hourlyRate: t.rate ? Number(t.rate) : null, description: t.description || null }),
+    mutationFn: () => apiClient.post(`${base}/time`, { workDate: t.workDate, hours: Number(t.hours), taskId: t.taskId || null, userId: t.userId || null, hourlyRate: t.rate ? Number(t.rate) : null, description: t.description || null, billable: t.billable }),
     onSuccess: r => { done(r); setT({ ...t, hours: '', description: '' }) }, onError: fail,
   })
   const delTime = useMutation({ mutationFn: (id: string) => apiClient.delete(`${base}/time/${id}`), onSuccess: done, onError: fail })
@@ -83,11 +85,11 @@ export function CreativeCostingPanel({ jobId }: { jobId: string }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
         {money_ && <>
         <Stat label="Quoted (excl. VAT)" value={money(s.revenue)} sub={s.revenue == null ? 'No quote yet' : undefined} />
-        <Stat label="Cost so far" value={money(s.totalCost)} sub={`Time ${money(s.timeCost)} · Other ${money(s.otherCost)}`} />
+        <Stat label="Cost so far" value={money(s.totalCost)} sub={`Staff ${money(s.timeCost)} · Freelancers ${money(s.freelancerCost ?? 0)} · Other ${money(s.otherCost)}`} />
         <Stat label="Margin" value={money(s.margin)} sub={s.marginPercent != null ? `${pct(s.marginPercent)} of quote` : undefined} warn={s.margin != null && s.margin < 0} />
         <Stat label="Budget" value={money(s.budget)} sub={s.budget == null ? 'No budget set' : s.overBudget ? `Over by ${money(Math.abs(s.remainingBudget ?? 0))}` : `${pct(s.budgetUsedPercent)} used · ${money(s.remainingBudget)} left`} warn={s.overBudget} />
         </>}
-        <Stat label="Hours" value={`${s.loggedHours}h`} sub={s.estimatedHours > 0 ? `of ${s.estimatedHours}h estimated` : 'No estimate on tasks'} warn={s.estimatedHours > 0 && s.loggedHours > s.estimatedHours} />
+        <Stat label="Hours" value={`${s.loggedHours}h`} sub={s.nonBillableHours > 0 ? `${s.billableHours}h billable · ${s.nonBillableHours}h not` : s.estimatedHours > 0 ? `of ${s.estimatedHours}h estimated` : 'No estimate on tasks'} warn={s.estimatedHours > 0 && s.loggedHours > s.estimatedHours} />
       </div>
       {money_ && s.unratedHours > 0 && (
         <div style={{ fontSize: 12, color: 'var(--hf-danger, #b42318)' }}>
@@ -119,6 +121,9 @@ export function CreativeCostingPanel({ jobId }: { jobId: string }) {
               {tasks.map(x => <option key={x.id} value={x.id}>{x.title}</option>)}
             </select>
             {money_ && <input aria-label="Rate override" type="number" min="0" placeholder="Rate (optional)" value={t.rate} onChange={e => setT({ ...t, rate: e.target.value })} style={{ ...inp, width: 120 }} />}
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+              <input type="checkbox" checked={t.billable} onChange={e => setT({ ...t, billable: e.target.checked })} /> Billable to client
+            </label>
             <input aria-label="Note" placeholder="Note" value={t.description} onChange={e => setT({ ...t, description: e.target.value })} style={{ ...inp, flex: 1, minWidth: 120 }} />
             <button disabled={!hoursOk || addTime.isPending} onClick={() => addTime.mutate()} style={btn}>Log time</button>
           </div>
@@ -126,7 +131,7 @@ export function CreativeCostingPanel({ jobId }: { jobId: string }) {
         {data.time.length === 0 ? <div style={{ fontSize: 12, color: 'var(--hf-text-muted)' }}>No time logged yet.</div> : data.time.map(x => (
           <div key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderTop: '1px solid var(--hf-border)' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13 }}>{x.hours}h · {x.userId ? nameOf(x.userId) : 'Unknown'}{taskName(x.taskId) ? ` · ${taskName(x.taskId)}` : ''}</div>
+              <div style={{ fontSize: 13 }}>{x.hours}h{x.billable ? '' : ' (not billable)'} · {x.userId ? nameOf(x.userId) : 'Unknown'}{taskName(x.taskId) ? ` · ${taskName(x.taskId)}` : ''}</div>
               <div style={{ fontSize: 11, color: 'var(--hf-text-muted)' }}>{fmtDate(x.workDate)}{x.description ? ` · ${x.description}` : ''}</div>
             </div>
             {money_ && <div style={{ fontSize: 12, color: x.cost == null ? 'var(--hf-danger, #b42318)' : 'var(--hf-text-secondary)' }}>{x.cost == null ? 'No rate' : money(x.cost)}</div>}
@@ -134,6 +139,8 @@ export function CreativeCostingPanel({ jobId }: { jobId: string }) {
           </div>
         ))}
       </section>
+
+      {money_ && <CreativeFreelancerPanel jobId={jobId} onChanged={() => qc.invalidateQueries({ queryKey: key })} />}
 
       {money_ && <section>
         <h4 style={{ margin: '0 0 6px', fontSize: 13 }}>Other costs (excl. VAT)</h4>

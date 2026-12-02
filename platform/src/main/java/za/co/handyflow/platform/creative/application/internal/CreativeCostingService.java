@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Time and other costs of a job, and what they add up to against the budget and the quote. */
+/** Time, other costs and approved freelancer cost of a job, and what they add up to against the budget and the quote. */
 @Service
 @RequiredArgsConstructor
 public class CreativeCostingService {
@@ -31,6 +31,7 @@ public class CreativeCostingService {
     private final CreTaskRepository taskRepo;
     private final CreJobRepository jobRepo;
     private final CreScopeChangeRepository scopeRepo;
+    private final CreFreelancerEntryRepository freelancerRepo;
     private final AuditTrailFacade auditTrail;
 
     @Transactional(readOnly = true)
@@ -55,6 +56,7 @@ public class CreativeCostingService {
         checkTask(jobId, req.taskId());
         CreTimeEntry e = CreTimeEntry.create(tenantId, jobId, req.taskId(), req.userId() != null ? req.userId() : loggedBy, req.workDate(),
                 req.hours(), req.hourlyRate() != null ? req.hourlyRate() : job.getDefaultHourlyRate(), blankToNull(req.description()), loggedBy);
+        e.setBillable(!Boolean.FALSE.equals(req.billable()));
         timeRepo.save(e);
         auditTrail.record(tenantId, "CREATIVE_TIME_LOGGED", "CREATIVE_JOB", jobId, null, Map.of("entryId", e.getId().toString(), "hours", e.getHours().toPlainString()));
         return build(job);
@@ -68,6 +70,7 @@ public class CreativeCostingService {
         // An edit that names no rate keeps the rate the entry already had; it does not fall back to today's default.
         e.update(req.taskId(), req.userId() != null ? req.userId() : e.getUserId(), req.workDate(), req.hours(),
                 req.hourlyRate() != null ? req.hourlyRate() : e.getHourlyRate(), blankToNull(req.description()));
+        if (req.billable() != null) e.setBillable(req.billable());
         timeRepo.save(e);
         auditTrail.record(tenantId, "CREATIVE_TIME_UPDATED", "CREATIVE_JOB", jobId, null, Map.of("entryId", entryId.toString(), "hours", e.getHours().toPlainString()));
         return build(job);
@@ -121,13 +124,16 @@ public class CreativeCostingService {
                 .map(CreTask::getEstimatedHours).filter(h -> h != null).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal approvedScope = scopeRepo.findByJobIdOrderByCreatedAtDesc(job.getId()).stream()
                 .filter(c -> "APPROVED".equals(c.getStatus())).map(c -> c.getExtraAmount()).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal freelancer = freelancerRepo.approvedCost(job.getTenantId(), job.getId());
         var s = CreCostingRules.summarise(CreScopeRules.revenue(job.getQuotedAmount(), approvedScope), job.getBudget(), estimated,
                 time.stream().map(t -> new CreCostingRules.Entry(t.getHours(), t.getHourlyRate())).toList(),
-                costs.stream().map(CreJobCost::getAmount).toList());
+                costs.stream().map(CreJobCost::getAmount).toList(), freelancer);
+        BigDecimal billableHours = time.stream().filter(CreTimeEntry::isBillable).map(CreTimeEntry::getHours).reduce(BigDecimal.ZERO, BigDecimal::add);
         var summary = new CostingResponse.Summary(s.revenue(), s.budget(), s.loggedHours(), s.estimatedHours(), s.unratedHours(), s.timeCost(), s.otherCost(),
-                s.totalCost(), s.margin(), s.marginPercent(), s.budgetUsedPercent(), s.remainingBudget(), s.overBudget());
+                s.totalCost(), s.margin(), s.marginPercent(), s.budgetUsedPercent(), s.remainingBudget(), s.overBudget(),
+                s.freelancerCost(), billableHours, s.loggedHours().subtract(billableHours));
         var timeViews = time.stream().map(t -> new CostingResponse.TimeView(t.getId(), t.getTaskId(), t.getUserId(), t.getWorkDate(), t.getHours(), t.getHourlyRate(),
-                t.getHourlyRate() == null ? null : t.getHours().multiply(t.getHourlyRate()).setScale(2, RoundingMode.HALF_UP), t.getDescription(), t.getCreatedAt())).toList();
+                t.getHourlyRate() == null ? null : t.getHours().multiply(t.getHourlyRate()).setScale(2, RoundingMode.HALF_UP), t.getDescription(), t.getCreatedAt(), t.isBillable())).toList();
         var costViews = costs.stream().map(c -> new CostingResponse.CostView(c.getId(), c.getDescription(), c.getSupplier(), c.getAmount(), c.getCostDate(), c.getCreatedAt())).toList();
         return new CostingResponse(job.getDefaultHourlyRate(), CreCostingRules.costingOpen(job.getStatus()), approvedScope, summary, timeViews, costViews, false);
     }
