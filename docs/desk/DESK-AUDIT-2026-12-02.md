@@ -1,0 +1,128 @@
+# Desk module audit and phased plan (2026-12-02)
+
+Scope: the existing Desk module against `desk.txt` (the Service Desk / Helpdesk / ESM product and implementation plan).
+Method: read the backend (about 1,350 lines), migrations V36 and V145, security paths, entitlement paths and the one test. The frontend page (`DeskPage.tsx`, 710 lines) was searched for endpoints and routes only, not read line by line.
+**Nothing here was compiled or run.** Per the plan, only clear safety defects were fixed (patch 0273, section 9); the rest waits for your review.
+
+Status words: COMPLETE, PARTIAL, MISSING, BROKEN, UNKNOWN.
+
+## 1. Executive assessment
+
+Desk today is a small first-generation ticket tool: 4 tables in use, one controller, one service. It does the basics (create, assign, status, comments, an anonymous portal API, wall-clock SLA with a pause fix, an hourly breach sweep). It is a long way from the 18-engine platform in the plan: no queues, no catalogue, no attachments, no knowledge base, no problem/change management, no reporting, no business calendars, no automation.
+
+It also had real safety defects, found by reading, not by running:
+
+| # | Defect | Evidence | Fixed in 0273 |
+|---|---|---|---|
+| 1 | Anonymous portal caller could set priority, channel, assignee and customer link | `DeskService.createPublicTicket` passes the whole `CreateTicketRequest` to `createTicket` | Yes |
+| 2 | An anonymous caller could name any user id as assignee, so staff-style emails (ticket subject, requester text) went to a user of another company | `notifyAssignee` looked up `users` by id only | Yes (tenant-checked) |
+| 3 | Stored HTML injection: requester name, subject, customer reply and staff reply were pasted unescaped into emails | all `notify*` methods | Yes |
+| 4 | Email links hardcoded to `https://app.handyflow.co.za` | same methods | Yes (uses `app.frontend.url`) |
+| 5 | Any status action from any status (a CLOSED ticket could be resolved; RESOLVED could be started) | `updateStatus` switch with no guard | Yes |
+| 6 | Ticket number = row count + 1: two tickets created together collide (the unique constraint turns the second into a 500) | `findMaxTicketSequence` is a `COUNT` | Yes (per-tenant lock, real max) |
+| 7 | Public create swallowed every exception as "Company not found" (bad input looked like a missing company; the slug was echoed back) | `createPublicTicketBySlug` | Yes |
+| 8 | No rate limit and no size limits on the three public endpoints | `RateLimitFilter` had no desk entry; DTOs had no `@Size` | Yes |
+| 9 | Customer could reply to a CLOSED ticket | `addCustomerComment` | Yes (409) |
+| 10 | No audit trail for create, assign, status, priority or SLA policy changes | no `AuditTrailFacade` in the module | Yes |
+| 11 | Assignee, category and priority not validated (a bad priority hit the DB check and returned 500) | `createTicket`, `updateTicket`, `assignTicket` | Yes |
+| 12 | Customer portal has no web page: emailed `/support/{token}` links and the ticket form have no frontend route | `App.tsx` has only `/desk/:section?` | **No** (needs a decision, section 8) |
+| 13 | Admin incident inbox writes straight into `desk_tickets` / `desk_comments` with JDBC (cross-module) | `AdminService` lines 347-620 | No (Phase 1 design item) |
+| 14 | `customerId` is stored without checking it belongs to the company | `createTicket` | No (needs the CRM/customer facade) |
+| 15 | Attachments table exists (base64 in a TEXT column) but nothing uses it | V36, no endpoint | No |
+| 16 | Changing priority does not recompute the SLA due date | `DeskTicket.updateDetails` | No (SLA design, Phase 2) |
+| 17 | Summary counts swallow all errors and return 0 | `countUrgentOpen`, `countByChannel` | No |
+| 18 | V36 seeds the module and SLA rows for one pilot tenant only; permissions were inserted before the metadata columns existed (later fixed by V590) | V36, V590 | n/a |
+
+## 2. Capability matrix (against the 16 areas in the plan)
+
+| Area | Status | Evidence / gap |
+|---|---|---|
+| Ticket record (requester, subject, description, category, priority, status, assignee) | PARTIAL | `desk_tickets`; no ticket type, no impact/urgency/severity, no tags UI, no parent/child, no watchers |
+| Ticket numbering | PARTIAL | `TKT-0001` per tenant; fixed in 0273 to be concurrency-safe; not configurable (no prefix/year) |
+| Lifecycle / workflow | PARTIAL | 6 statuses, 6 actions; guarded in 0273; no per-type workflow, no mandatory resolution fields, no resolution codes |
+| Priority matrix | MISSING | one priority field (LOW/NORMAL/HIGH/URGENT); no matrix, no override record |
+| SLA engine | PARTIAL | hours per priority, due date at creation, pause on waiting (V145), hourly sweep. Missing: business calendars, holidays, time zones, policy snapshot on the ticket, separate first-response and resolution clocks, warning/escalation records, SLA history |
+| Queues, skills routing, assignment rules | MISSING | assignee only |
+| Communication (public vs internal) | PARTIAL | comments have `is_internal`; portal view filters internal notes (checked). No email-in, no templates, no CC, no merge |
+| Attachments | MISSING | table only |
+| Service catalogue / requests / fulfilment | MISSING | |
+| Customer portal | PARTIAL / BROKEN | API exists (3 endpoints); no web page; links in emails dead |
+| Staff workspace | PARTIAL | `DeskPage.tsx` (UNKNOWN in detail): list, detail, create, actions, comment |
+| Knowledge base | MISSING | |
+| Problem / change / major incident | MISSING | |
+| Automation / workflow engine | MISSING | |
+| CSAT / surveys | MISSING | |
+| Reporting and analytics | MISSING | one summary endpoint |
+| Integrations (CRM, assets, fleet, projects, billing) | MISSING | only a loose `customer_id` |
+| Security: permissions | PARTIAL | `DESK_READ/MANAGE/ADMIN` (V590 metadata present). No record-level visibility, no agent vs lead vs customer-contact split |
+| Entitlement / tiers / meters | PARTIAL | module key `desk` in `ModuleEntitlementPaths`; no tiers or usage meters |
+| Audit | MISSING before 0273, PARTIAL after | status, assign, priority, SLA policy, create |
+| Domain events / webhooks | MISSING | |
+| Tests | PARTIAL | 1 test class (7 tests, SLA pause) before 0273; 2 more classes added (about 17 tests) |
+
+## 3. Ownership boundaries (to confirm)
+
+Desk owns the request, conversation, SLA and fulfilment tracking. Other modules own the record: assets (Fleet, Facilities), customers (CRM), invoices (Billing), projects. Desk should hold a typed reference plus a snapshot of the label, never a copy of the record. Today the only reference is `customer_id`, unvalidated.
+
+## 4. Ticket lifecycle (as built, and as guarded after 0273)
+
+OPEN to IN_PROGRESS (START), WAITING_ON_CUSTOMER / WAITING_ON_THIRD_PARTY (WAIT_*), RESOLVED (RESOLVE), CLOSED (CLOSE), REOPEN from RESOLVED or CLOSED. Table in `DeskStatusRules`. The plan's per-type workflows, approval states and resolution codes are not built.
+
+## 5. SLA architecture notes
+
+Built: due date computed once from hours per priority (default 72h if no policy); `paused_at` pause with the due date pushed out on resume; breach sweep hourly excludes paused tickets.
+Gaps against the plan: wall-clock only; no calendar; no snapshot (editing the policy later affects nothing already created, which is fine, but nothing records which policy applied); first response has no deadline of its own (the policy has `first_response_hours` but the ticket has only `due_at`); close while paused leaves `paused_at` set; priority change does not move the deadline; breach is a flag, with no history or warning stage.
+
+## 6. Security and permission notes
+
+- Controller uses `@PreAuthorize` on all authenticated endpoints; the three portal endpoints are public by design (`SecurityConfig`).
+- Portal token is two UUIDs without dashes (about 244 bits): fine. Staff list responses include the token, so anyone with DESK_READ can open a customer's tracking page; acceptable, but note it.
+- No record-level visibility: every DESK_READ user sees every ticket in the company, including INTERNAL channel.
+- `fetchUserName` is not tenant-scoped (safe now that assignees are validated).
+- File storage is not used by Desk. Malware scanning would be needed before attachments (the ClamAV scanner from patch 0270 can be reused).
+
+## 7. Screens and UX gaps
+
+One page with sections. Missing: portal pages (submit, track, reply), queue views, SLA indicators with time left, templates/macros, bulk actions, attachment upload, reports, admin screens for categories (create exists on the API), SLA and calendars.
+
+## 8. Decisions needed from you
+
+| ID | Decision | My recommendation |
+|---|---|---|
+| D1 | Build the customer portal web pages now? (the API exists; emails link to pages that do not exist) | Yes, first: three small pages |
+| D2 | Which ticket types first? | Incident, service request, enquiry, complaint; add the rest later |
+| D3 | SLA scope for Phase 2 | Business calendar per company (hours, holidays, time zone), separate first-response and resolution clocks, policy snapshot on the ticket |
+| D4 | Ticket number format | `HD-2026-000123` as in the plan, or keep `TKT-0001`? Changing the format needs a decision on existing numbers |
+| D5 | Who sees INTERNAL tickets? | A separate permission `DESK_INTERNAL` |
+| D6 | Attachments storage | Use the existing document storage (database today) with the 0270 scanner |
+| D7 | Entitlement tiers and meters | Needs your commercial input (R249/month today) |
+| D8 | Admin incident inbox: keep writing to Desk tables directly, or move to a Desk facade? | Facade |
+| D9 | Customer reply on a RESOLVED ticket: reopen automatically? | Yes (today it stays RESOLVED) |
+
+## 9. Patch 0273 (what changed)
+
+- `DeskStatusRules` (new): allowed actions per status. Refusals return 409 `DESK_INVALID_TRANSITION`.
+- `PublicTicketIntake` (new): portal tickets are forced to HELPDESK, NORMAL, no assignee, no customer; text trimmed; line breaks removed from single-line fields; length and email checks (400 `DESK_INVALID_INPUT`).
+- `DeskService`: email escaping, configurable links (`app.frontend.url`), tenant-checked assignee and category, validated priority/channel, per-tenant ticket numbering (advisory lock plus real max), closed-ticket rules (409 `DESK_TICKET_CLOSED`), SLA policy validation, audit calls, company-not-found no longer hides other errors.
+- `CreateTicketRequest`, `DeskAddCommentRequest`: size limits.
+- `RateLimitFilter`: portal submit 20/hour, reply 30/hour, track 120/10 min per address.
+- `package-info.java`: Desk may now depend on `audittrail`.
+- No migrations. Behaviour changes to know about: invalid status actions now fail instead of silently working; closed tickets cannot be edited, assigned or replied to by customers; anonymous tickets are always NORMAL priority (staff change it after triage).
+
+Not verified: whether the existing frontend relies on any of the now-refused transitions; Mockito varargs matching in the new service test; the SQL in `nextTicketNumber` (PostgreSQL `pg_advisory_xact_lock`, `SUBSTRING ... FROM 5`).
+
+## 10. Phased roadmap (follows the plan, sized for review)
+
+| Phase | Content | Needs |
+|---|---|---|
+| 0 | This audit; patch 0273 | done pending review |
+| 1 Foundation | Portal pages (D1); attachments with scanning; ticket types and impact/urgency/priority matrix; configurable numbering; record-level visibility; Desk facade for the admin inbox; audit and events | D1, D2, D4, D5, D6, D8 |
+| 2 SLA, queues, catalogue | Business calendars; two clocks; snapshot; warning and breach history; queues and skills routing; service catalogue and request forms; simple rules (no scripts) | D3 |
+| 3 Portals, communication, knowledge | Email-in and templates; knowledge base with review; CSAT | |
+| 4 Problem, change, major incident, integrations | Links to Fleet, Facilities, CRM, Billing | |
+| 5 Analytics and AI | Reports, dashboards; AI only after your decision | |
+
+## 11. Acceptance tests (from the plan, status)
+
+Covered by 0273 unit tests: portal cannot set priority/assignee; closed ticket rules; transitions; escaping; tenant-checked assignee; bad slug vs bad input; audit on status change.
+Still to write with the phases: concurrent ticket creation (needs a database), SLA across DST and time zones, malicious uploads, duplicate webhooks, record-level visibility, calendar pauses.

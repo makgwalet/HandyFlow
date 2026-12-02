@@ -8,6 +8,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.web.util.HtmlUtils;
+import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
 import za.co.handyflow.platform.desk.domain.model.*;
 import za.co.handyflow.platform.desk.domain.repository.*;
 import za.co.handyflow.platform.desk.dto.*;
@@ -15,6 +19,7 @@ import za.co.handyflow.platform.shared.*;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -28,6 +33,56 @@ public class DeskService {
     private final DeskSlaPolicyRepository slaRepo;
     private final EmailService           emailService;
     private final JdbcTemplate           jdbc;
+    private final AuditTrailFacade       auditTrail;
+
+    /** Base address for links in emails. Uses the same setting as the rest of the platform (FRONTEND_URL). */
+    @Value("${app.frontend.url:https://app.handyflow.co.za}")
+    private String frontendUrl = "https://app.handyflow.co.za";
+
+    private static final java.util.Set<String> PRIORITIES = java.util.Set.of("LOW", "NORMAL", "HIGH", "URGENT");
+    private static final java.util.Set<String> CHANNELS = java.util.Set.of("INTERNAL", "HELPDESK");
+
+    private static String oneLine(String v) { return v == null ? "" : v.replaceAll("[\\r\\n\\t]+", " "); }
+    private static String esc(String v) { return v == null ? "" : HtmlUtils.htmlEscape(v); }
+    private static String escMultiline(String v) { return esc(v).replace("\n", "<br/>"); }
+    private String appUrl(String path) {
+        String base = frontendUrl == null ? "" : frontendUrl.replaceAll("/+$", "");
+        return base + path;
+    }
+    private String staffTicketUrl(DeskTicket t) { return esc(appUrl("/desk/tickets/" + t.getId())); }
+    private String customerTicketUrl(DeskTicket t) { return esc(appUrl("/support/" + t.getPublicToken())); }
+
+    private static HandyFlowException bad(String message, String code) {
+        return new HandyFlowException(message, HttpStatus.BAD_REQUEST, code);
+    }
+
+    /** Next ticket number for the tenant. Serialised per tenant so two tickets created together cannot get the same number. */
+    private String nextTicketNumber(TenantId tenantId) {
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtext(?))", rs -> {}, "desk-ticket-number:" + tenantId.getValue());
+        Integer max = jdbc.queryForObject(
+                "SELECT COALESCE(MAX(CAST(SUBSTRING(ticket_number FROM 5) AS INTEGER)), 0) FROM desk_tickets "
+                        + "WHERE tenant_id = ? AND ticket_number ~ '^TKT-[0-9]+$'",
+                Integer.class, tenantId.getValue());
+        return "TKT-%04d".formatted((max == null ? 0 : max) + 1);
+    }
+
+    private void requireUserInTenant(TenantId tenantId, UUID userId) {
+        Integer n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM users WHERE id = ? AND tenant_id = ? AND status = 'ACTIVE'",
+                Integer.class, userId, tenantId.getValue());
+        if (n == null || n == 0) {
+            throw bad("That user is not an active member of this company", "DESK_ASSIGNEE_INVALID");
+        }
+    }
+
+    private void requireCategoryInTenant(TenantId tenantId, UUID categoryId) {
+        Integer n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM desk_categories WHERE id = ? AND tenant_id = ?",
+                Integer.class, categoryId, tenantId.getValue());
+        if (n == null || n == 0) {
+            throw bad("Category not found", "DESK_CATEGORY_INVALID");
+        }
+    }
 
     // ── Summary ───────────────────────────────────────────────────────────────
 
@@ -65,21 +120,26 @@ public class DeskService {
     @Transactional
     public TicketResponse createTicket(TenantId tenantId, UUID createdBy,
                                        CreateTicketRequest req) {
-        // Generate ticket number: TKT-0001, TKT-0002, ...
-        int seq = ticketRepo.findMaxTicketSequence(tenantId) + 1;
-        String ticketNumber = "TKT-%04d".formatted(seq);
+        String channelIn = req.channel() == null ? "HELPDESK" : req.channel().toUpperCase();
+        if (!CHANNELS.contains(channelIn)) throw bad("Channel must be INTERNAL or HELPDESK", "DESK_INVALID_INPUT");
+        String priorityIn = req.priority() == null ? "NORMAL" : req.priority().toUpperCase();
+        if (!PRIORITIES.contains(priorityIn)) throw bad("Priority must be LOW, NORMAL, HIGH or URGENT", "DESK_INVALID_INPUT");
+        if (req.categoryId() != null) requireCategoryInTenant(tenantId, req.categoryId());
+        if (req.assignedTo() != null) requireUserInTenant(tenantId, req.assignedTo());
+
+        // Generate ticket number: TKT-0001, TKT-0002, ... (serialised per tenant)
+        String ticketNumber = nextTicketNumber(tenantId);
 
         // Calculate SLA due date based on priority
-        Instant dueAt = slaRepo.findByTenantIdAndPriority(tenantId,
-                        req.priority() != null ? req.priority() : "NORMAL")
+        Instant dueAt = slaRepo.findByTenantIdAndPriority(tenantId, priorityIn)
                 .map(sla -> sla.calculateDueAt(Instant.now()))
                 .orElse(Instant.now().plusSeconds(72 * 3600)); // default 72h
 
         DeskTicket ticket = DeskTicket.create(
-                tenantId, ticketNumber, req.channel(),
+                tenantId, ticketNumber, channelIn,
                 req.requesterName(), req.requesterEmail(), req.requesterPhone(),
                 req.customerId(), req.subject(), req.description(),
-                req.categoryId(), req.priority(), dueAt, createdBy);
+                req.categoryId(), priorityIn, dueAt, createdBy);
 
         if (req.assignedTo() != null) ticket.assign(req.assignedTo());
         ticketRepo.save(ticket);
@@ -104,27 +164,53 @@ public class DeskService {
         // not a redundant pair.
         notifyTeamNewTicket(ticket);
 
-        log.info("Created ticket={} priority={} channel={}", ticketNumber,
-                req.priority(), req.channel());
+        if (createdBy != null) {
+            auditTrail.record(tenantId, "DESK_TICKET_CREATED", "DESK_TICKET", ticket.getId(), null,
+                    Map.of("ticketNumber", ticketNumber, "priority", priorityIn, "channel", channelIn));
+        }
+        log.info("Created ticket={} priority={} channel={}", ticketNumber, priorityIn, channelIn);
         return toTicketResponse(ticket, false);
     }
 
     @Transactional
     public TicketResponse updateTicket(TenantId tenantId, UUID id, UpdateTicketRequest req) {
         DeskTicket ticket = findTicket(tenantId, id);
+        if (!DeskStatusRules.isEditable(ticket.getStatus())) {
+            throw new HandyFlowException("A closed ticket cannot be edited; reopen it first",
+                    HttpStatus.CONFLICT, "DESK_TICKET_CLOSED");
+        }
+        String newPriority = req.priority() == null ? null : req.priority().toUpperCase();
+        if (newPriority != null && !PRIORITIES.contains(newPriority)) {
+            throw bad("Priority must be LOW, NORMAL, HIGH or URGENT", "DESK_INVALID_INPUT");
+        }
+        if (req.categoryId() != null) requireCategoryInTenant(tenantId, req.categoryId());
+        String before = ticket.getPriority();
         ticket.updateDetails(req.subject(), req.description(),
-                req.categoryId(), req.priority(), req.notes());
+                req.categoryId(), newPriority, req.notes());
         ticketRepo.save(ticket);
+        if (newPriority != null && !newPriority.equals(before)) {
+            auditTrail.record(tenantId, "DESK_TICKET_PRIORITY_CHANGED", "DESK_TICKET", ticket.getId(),
+                    Map.of("priority", before), Map.of("priority", newPriority));
+        }
         return toTicketResponse(ticket, false);
     }
 
     @Transactional
     public TicketResponse assignTicket(TenantId tenantId, UUID id, UUID assigneeId) {
         DeskTicket ticket = findTicket(tenantId, id);
+        if (!DeskStatusRules.isEditable(ticket.getStatus())) {
+            throw new HandyFlowException("A closed ticket cannot be assigned; reopen it first",
+                    HttpStatus.CONFLICT, "DESK_TICKET_CLOSED");
+        }
+        requireUserInTenant(tenantId, assigneeId);
+        UUID previous = ticket.getAssignedTo();
         ticket.assign(assigneeId);
         ticketRepo.save(ticket);
         addSystemComment(ticket.getId(), tenantId.getValue(),
                 "Ticket assigned to agent");
+        auditTrail.record(tenantId, "DESK_TICKET_ASSIGNED", "DESK_TICKET", ticket.getId(),
+                previous == null ? null : Map.of("assignedTo", previous.toString()),
+                Map.of("assignedTo", assigneeId.toString()));
         notifyAssignee(ticket, assigneeId);
         return toTicketResponse(ticket, false);
     }
@@ -132,7 +218,16 @@ public class DeskService {
     @Transactional
     public TicketResponse updateStatus(TenantId tenantId, UUID id, String action) {
         DeskTicket ticket = findTicket(tenantId, id);
-        switch (action.toUpperCase()) {
+        String act = action == null ? "" : action.toUpperCase();
+        if (!DeskStatusRules.isKnownAction(act)) {
+            throw new HandyFlowException("Unknown action: " + action, HttpStatus.BAD_REQUEST, "INVALID_ACTION");
+        }
+        if (!DeskStatusRules.allowed(ticket.getStatus(), act)) {
+            throw new HandyFlowException("Cannot " + act + " a ticket that is " + ticket.getStatus(),
+                    HttpStatus.CONFLICT, "DESK_INVALID_TRANSITION");
+        }
+        String fromStatus = ticket.getStatus();
+        switch (act) {
             case "START"           -> ticket.startProgress();
             case "WAIT_CUSTOMER"   -> ticket.waitOnCustomer();
             case "WAIT_THIRD_PARTY"-> ticket.waitOnThirdParty();
@@ -145,6 +240,8 @@ public class DeskService {
         ticketRepo.save(ticket);
         addSystemComment(ticket.getId(), tenantId.getValue(),
                 "Status changed to " + ticket.getStatus());
+        auditTrail.record(tenantId, "DESK_TICKET_STATUS_CHANGED", "DESK_TICKET", ticket.getId(),
+                Map.of("status", fromStatus), Map.of("status", ticket.getStatus(), "action", act));
         return toTicketResponse(ticket, false);
     }
 
@@ -203,11 +300,16 @@ public class DeskService {
         DeskTicket ticket = ticketRepo.findByPublicToken(token)
                 .orElseThrow(() -> new HandyFlowException(
                         "Ticket not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
+        if (!DeskStatusRules.acceptsCustomerReply(ticket.getStatus())) {
+            throw new HandyFlowException("This ticket is closed. Please submit a new ticket.",
+                    HttpStatus.CONFLICT, "DESK_TICKET_CLOSED");
+        }
 
-        String authorName = req.authorName() != null ? req.authorName() : "Customer";
+        String authorName = PublicTicketIntake.replyAuthor(req.authorName());
+        String body = PublicTicketIntake.replyBody(req.body());
         DeskComment comment = DeskComment.create(
                 ticket.getId(), ticket.getTenantId().getValue(),
-                authorName, "CUSTOMER", false, req.body());
+                authorName, "CUSTOMER", false, body);
         commentRepo.save(comment);
 
         // Move ticket back to OPEN if it was waiting
@@ -222,7 +324,7 @@ public class DeskService {
         // there is one; falls back to the team if the ticket is still
         // unassigned, since a reply going completely unnoticed on an
         // unassigned ticket is worse than a slightly broader alert.
-        notifyOfCustomerReply(ticket, req.body(), authorName);
+        notifyOfCustomerReply(ticket, body, authorName);
 
         log.info("Customer comment added to ticket={}", ticket.getTicketNumber());
     }
@@ -257,6 +359,14 @@ public class DeskService {
     @Transactional
     public void updateSlaPolicies(TenantId tenantId, List<UpdateSlaPolicyRequest> policies) {
         for (UpdateSlaPolicyRequest req : policies) {
+            if (req.priority() == null || !PRIORITIES.contains(req.priority().toUpperCase())) {
+                throw bad("Priority must be LOW, NORMAL, HIGH or URGENT", "DESK_INVALID_INPUT");
+            }
+            if (req.firstResponseHours() > req.resolutionHours()) {
+                throw bad("First response hours cannot exceed resolution hours", "DESK_INVALID_INPUT");
+            }
+        }
+        for (UpdateSlaPolicyRequest req : policies) {
             slaRepo.findByTenantIdAndPriority(tenantId, req.priority())
                     .ifPresentOrElse(existing -> {
                         // Update via JDBC — no setters on entity
@@ -270,6 +380,9 @@ public class DeskService {
                                 req.priority(), req.firstResponseHours(), req.resolutionHours());
                         slaRepo.save(policy);
                     });
+            auditTrail.record(tenantId, "DESK_SLA_POLICY_CHANGED", "DESK_SLA_POLICY", tenantId.getValue(), null,
+                    Map.of("priority", req.priority(), "firstResponseHours", req.firstResponseHours(),
+                            "resolutionHours", req.resolutionHours()));
         }
     }
 
@@ -299,14 +412,16 @@ public class DeskService {
     // FIX: slug resolution moved from controller to service.
     @Transactional
     public TicketResponse createPublicTicketBySlug(String slug, CreateTicketRequest req) {
+        String tenantIdStr;
         try {
-            String tenantIdStr = jdbc.queryForObject(
+            tenantIdStr = jdbc.queryForObject(
                     "SELECT id::text FROM tenants WHERE slug = ?", String.class, slug);
-            return createPublicTicket(TenantId.of(tenantIdStr), req);
-        } catch (Exception e) {
-            throw new HandyFlowException("Company not found: " + slug,
+        } catch (EmptyResultDataAccessException e) {
+            throw new HandyFlowException("Company not found",
                     org.springframework.http.HttpStatus.NOT_FOUND, "NOT_FOUND");
         }
+        // The caller is anonymous: keep only what they may set (see PublicTicketIntake).
+        return createPublicTicket(TenantId.of(tenantIdStr), PublicTicketIntake.sanitise(req));
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────
@@ -325,15 +440,14 @@ public class DeskService {
     private void notifyAssignee(DeskTicket ticket, UUID assigneeId) {
         try {
             String email = jdbc.queryForObject(
-                    "SELECT email FROM users WHERE id = ?", String.class, assigneeId);
+                    "SELECT email FROM users WHERE id = ? AND tenant_id = ?", String.class, assigneeId, ticket.getTenantId().getValue());
             if (email != null) {
                 emailService.send(email,
                         "Ticket assigned to you: " + ticket.getTicketNumber(),
-                        "<p>You have been assigned ticket <strong>" + ticket.getTicketNumber()
-                                + "</strong>: " + ticket.getSubject() + "</p>"
-                                + "<p>Priority: <strong>" + ticket.getPriority() + "</strong></p>"
-                                + "<p><a href=\"https://app.handyflow.co.za/desk/tickets/"
-                                + ticket.getId() + "\">View ticket</a></p>");
+                        "<p>You have been assigned ticket <strong>" + esc(ticket.getTicketNumber())
+                                + "</strong>: " + esc(ticket.getSubject()) + "</p>"
+                                + "<p>Priority: <strong>" + esc(ticket.getPriority()) + "</strong></p>"
+                                + "<p><a href=\"" + staffTicketUrl(ticket) + "\">View ticket</a></p>");
             }
         } catch (Exception e) {
             log.warn("Could not notify assignee: {}", e.getMessage());
@@ -356,15 +470,14 @@ public class DeskService {
             if (email == null || email.isBlank()) return;
             String channelLabel = "INTERNAL".equals(ticket.getChannel()) ? "Internal issue" : "Customer support";
             emailService.send(email,
-                    "New ticket: " + ticket.getTicketNumber() + " — " + ticket.getSubject(),
+                    "New ticket: " + ticket.getTicketNumber() + " — " + oneLine(ticket.getSubject()),
                     "<p>A new " + channelLabel.toLowerCase() + " ticket has been submitted"
                             + ("HELPDESK".equals(ticket.getChannel()) ? " via the customer portal." : ".") + "</p>"
-                            + "<p><strong>" + ticket.getTicketNumber() + "</strong>: " + ticket.getSubject() + "</p>"
-                            + "<p>From: " + ticket.getRequesterName()
-                            + (ticket.getRequesterEmail() != null ? " (" + ticket.getRequesterEmail() + ")" : "") + "<br/>"
-                            + "Priority: <strong>" + ticket.getPriority() + "</strong> &middot; Channel: " + channelLabel + "</p>"
-                            + "<p><a href=\"https://app.handyflow.co.za/desk/tickets/"
-                            + ticket.getId() + "\">View ticket</a></p>");
+                            + "<p><strong>" + esc(ticket.getTicketNumber()) + "</strong>: " + esc(ticket.getSubject()) + "</p>"
+                            + "<p>From: " + esc(ticket.getRequesterName())
+                            + (ticket.getRequesterEmail() != null ? " (" + esc(ticket.getRequesterEmail()) + ")" : "") + "<br/>"
+                            + "Priority: <strong>" + esc(ticket.getPriority()) + "</strong> &middot; Channel: " + channelLabel + "</p>"
+                            + "<p><a href=\"" + staffTicketUrl(ticket) + "\">View ticket</a></p>");
         } catch (Exception e) {
             log.warn("Could not notify team of new ticket={}: {}", ticket.getTicketNumber(), e.getMessage());
         }
@@ -379,16 +492,15 @@ public class DeskService {
         if (ticket.getAssignedTo() != null) {
             try {
                 String email = jdbc.queryForObject(
-                        "SELECT email FROM users WHERE id = ?", String.class, ticket.getAssignedTo());
+                        "SELECT email FROM users WHERE id = ? AND tenant_id = ?", String.class, ticket.getAssignedTo(), ticket.getTenantId().getValue());
                 if (email != null) {
                     emailService.send(email,
                             "Customer replied — " + ticket.getTicketNumber(),
-                            "<p><strong>" + customerName + "</strong> has replied to ticket <strong>"
-                                    + ticket.getTicketNumber() + "</strong>: " + ticket.getSubject() + "</p>"
+                            "<p><strong>" + esc(customerName) + "</strong> has replied to ticket <strong>"
+                                    + esc(ticket.getTicketNumber()) + "</strong>: " + esc(ticket.getSubject()) + "</p>"
                                     + "<blockquote style=\"border-left:3px solid #0D9488;padding-left:12px\">"
-                                    + replyBody + "</blockquote>"
-                                    + "<p><a href=\"https://app.handyflow.co.za/desk/tickets/"
-                                    + ticket.getId() + "\">View ticket</a></p>");
+                                    + escMultiline(replyBody) + "</blockquote>"
+                                    + "<p><a href=\"" + staffTicketUrl(ticket) + "\">View ticket</a></p>");
                 }
             } catch (Exception e) {
                 log.warn("Could not notify assignee of customer reply on ticket={}: {}",
@@ -401,12 +513,11 @@ public class DeskService {
                 if (email == null || email.isBlank()) return;
                 emailService.send(email,
                         "Customer replied (unassigned) — " + ticket.getTicketNumber(),
-                        "<p><strong>" + customerName + "</strong> has replied to an unassigned ticket <strong>"
-                                + ticket.getTicketNumber() + "</strong>: " + ticket.getSubject() + "</p>"
+                        "<p><strong>" + esc(customerName) + "</strong> has replied to an unassigned ticket <strong>"
+                                + esc(ticket.getTicketNumber()) + "</strong>: " + esc(ticket.getSubject()) + "</p>"
                                 + "<blockquote style=\"border-left:3px solid #0D9488;padding-left:12px\">"
-                                + replyBody + "</blockquote>"
-                                + "<p><a href=\"https://app.handyflow.co.za/desk/tickets/"
-                                + ticket.getId() + "\">View and assign ticket</a></p>");
+                                + escMultiline(replyBody) + "</blockquote>"
+                                + "<p><a href=\"" + staffTicketUrl(ticket) + "\">View and assign ticket</a></p>");
             } catch (Exception e) {
                 log.warn("Could not notify team of customer reply on ticket={}: {}",
                         ticket.getTicketNumber(), e.getMessage());
@@ -416,14 +527,13 @@ public class DeskService {
 
     private void notifyRequesterReply(DeskTicket ticket, String reply, String staffName) {
         try {
-            String publicUrl = "https://app.handyflow.co.za/support/"
-                    + ticket.getPublicToken();
+            String publicUrl = customerTicketUrl(ticket);
             emailService.send(ticket.getRequesterEmail(),
                     "Update on your ticket: " + ticket.getTicketNumber(),
-                    "<p>Hi " + ticket.getRequesterName() + ",</p>"
-                            + "<p>" + staffName + " has replied to your support ticket.</p>"
+                    "<p>Hi " + esc(ticket.getRequesterName()) + ",</p>"
+                            + "<p>" + esc(staffName) + " has replied to your support ticket.</p>"
                             + "<blockquote style=\"border-left:3px solid #0D9488;padding-left:12px\">"
-                            + reply + "</blockquote>"
+                            + escMultiline(reply) + "</blockquote>"
                             + "<p><a href=\"" + publicUrl + "\">View ticket and reply</a></p>");
         } catch (Exception e) {
             log.warn("Could not notify requester of reply: {}", e.getMessage());
@@ -433,12 +543,11 @@ public class DeskService {
     private void notifyRequesterResolved(DeskTicket ticket) {
         if (ticket.getRequesterEmail() == null) return;
         try {
-            String publicUrl = "https://app.handyflow.co.za/support/"
-                    + ticket.getPublicToken();
+            String publicUrl = customerTicketUrl(ticket);
             emailService.send(ticket.getRequesterEmail(),
                     "Ticket resolved: " + ticket.getTicketNumber(),
-                    "<p>Hi " + ticket.getRequesterName() + ",</p>"
-                            + "<p>Your support ticket <strong>" + ticket.getTicketNumber()
+                    "<p>Hi " + esc(ticket.getRequesterName()) + ",</p>"
+                            + "<p>Your support ticket <strong>" + esc(ticket.getTicketNumber())
                             + "</strong> has been resolved.</p>"
                             + "<p>If you're not satisfied with the resolution, you can reopen it:</p>"
                             + "<p><a href=\"" + publicUrl + "\">View and respond to ticket</a></p>");

@@ -178,6 +178,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // vacancies, and an office may share one address, so this is generous; it stops scripted floods.
             new PatternLimit("recruiter:apply", java.util.regex.Pattern.compile("^/api/v1/recruiter/careers/[^/]+/jobs/[^/]+/apply$"), 20, 60 * 60 * 1_000L),
             // Candidate tracking link: reading, updating the profile and CV, withdrawing.
+            // Desk portal: anonymous ticket submission (a database row and a staff email each time) and customer replies.
+            // An office may share one address, so these are generous; they stop scripted floods.
+            new PatternLimit("desk:submit", java.util.regex.Pattern.compile("^/api/v1/desk/portal/[^/]+/tickets$"), 20, 60 * 60 * 1_000L),
+            new PatternLimit("desk:reply", java.util.regex.Pattern.compile("^/api/v1/desk/portal/tickets/[^/]+/comments$"), 30, 60 * 60 * 1_000L),
+            new PatternLimit("desk:track", java.util.regex.Pattern.compile("^/api/v1/desk/portal/tickets/[^/]+$"), 120, 10 * 60 * 1_000L),
             new PatternLimit("recruiter:portal", java.util.regex.Pattern.compile("^/api/v1/recruiter/portal/[^/]+(/.*)?$"), 60, 10 * 60 * 1_000L),
     };
 

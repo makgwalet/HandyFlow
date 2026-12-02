@@ -1,0 +1,129 @@
+package za.co.handyflow.platform.desk.application.internal;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
+import za.co.handyflow.platform.desk.domain.model.DeskTicket;
+import za.co.handyflow.platform.desk.domain.repository.*;
+import za.co.handyflow.platform.desk.dto.CreateTicketRequest;
+import za.co.handyflow.platform.desk.dto.DeskAddCommentRequest;
+import za.co.handyflow.platform.shared.EmailService;
+import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.TenantId;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+/** Safety rules added in patch 0273. Mocks only; no database. */
+class DeskServiceSafetyTest {
+
+    DeskTicketRepository tickets = mock(DeskTicketRepository.class);
+    DeskCommentRepository comments = mock(DeskCommentRepository.class);
+    DeskCategoryRepository categories = mock(DeskCategoryRepository.class);
+    DeskSlaPolicyRepository sla = mock(DeskSlaPolicyRepository.class);
+    EmailService email = mock(EmailService.class);
+    JdbcTemplate jdbc = mock(JdbcTemplate.class);
+    AuditTrailFacade audit = mock(AuditTrailFacade.class);
+    DeskService service;
+    TenantId tenant = TenantId.generate();
+
+    @BeforeEach
+    void setUp() {
+        service = new DeskService(tickets, comments, categories, sla, email, jdbc, audit);
+        when(tickets.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(comments.save(any())).thenAnswer(i -> i.getArgument(0));
+    }
+
+    private DeskTicket ticket() {
+        return DeskTicket.create(tenant, "TKT-0001", "HELPDESK", "Ann", "ann@example.com", null, null,
+                "Printer <b>down</b>", "Broken", null, "NORMAL", Instant.now().plusSeconds(3600), null);
+    }
+
+    @Test
+    void customerCannotReplyToAClosedTicket() {
+        DeskTicket t = ticket();
+        t.close();
+        when(tickets.findByPublicToken(t.getPublicToken())).thenReturn(Optional.of(t));
+        assertThatThrownBy(() -> service.addCustomerComment(t.getPublicToken(), new DeskAddCommentRequest("hi", false, null)))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getErrorCode()).isEqualTo("DESK_TICKET_CLOSED"));
+        verify(comments, never()).save(any());
+    }
+
+    @Test
+    void customerReplyIsEscapedInTheStaffEmail() {
+        DeskTicket t = ticket();
+        when(tickets.findByPublicToken(t.getPublicToken())).thenReturn(Optional.of(t));
+        when(jdbc.queryForObject(anyString(), eq(String.class), any(Object[].class))).thenReturn("team@example.com");
+
+        service.addCustomerComment(t.getPublicToken(),
+                new DeskAddCommentRequest("<script>alert(1)</script>\nsecond", false, "<img src=x>"));
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(email).send(eq("team@example.com"), anyString(), body.capture());
+        assertThat(body.getValue()).doesNotContain("<script>").doesNotContain("<img").doesNotContain("<b>down");
+        assertThat(body.getValue()).contains("&lt;script&gt;").contains("&lt;img src=x&gt;").contains("<br/>");
+    }
+
+    @Test
+    void closeOnAClosedTicketIsRefused() {
+        DeskTicket t = ticket();
+        t.close();
+        when(tickets.findByIdAndTenantId(t.getId(), tenant)).thenReturn(Optional.of(t));
+        assertThatThrownBy(() -> service.updateStatus(tenant, t.getId(), "close"))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo("DESK_INVALID_TRANSITION");
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                });
+        verify(audit, never()).record(any(), anyString(), anyString(), any(), any(), any());
+    }
+
+    @Test
+    void validTransitionIsAuditedWithBeforeAndAfter() {
+        DeskTicket t = ticket();
+        when(tickets.findByIdAndTenantId(t.getId(), tenant)).thenReturn(Optional.of(t));
+        service.updateStatus(tenant, t.getId(), "START");
+        assertThat(t.getStatus()).isEqualTo("IN_PROGRESS");
+        verify(audit).record(eq(tenant), eq("DESK_TICKET_STATUS_CHANGED"), eq("DESK_TICKET"), eq(t.getId()), any(), any());
+    }
+
+    @Test
+    void staffCreateRefusesAnUnknownPriorityBeforeTouchingTheDatabase() {
+        CreateTicketRequest req = new CreateTicketRequest("HELPDESK", "Ann", null, null, null, "S", "D", null, "SUPER", null);
+        assertThatThrownBy(() -> service.createTicket(tenant, UUID.randomUUID(), req))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getErrorCode()).isEqualTo("DESK_INVALID_INPUT"));
+        verify(tickets, never()).save(any());
+    }
+
+    @Test
+    void assigningToAUserOutsideTheTenantIsRefused() {
+        DeskTicket t = ticket();
+        when(tickets.findByIdAndTenantId(t.getId(), tenant)).thenReturn(Optional.of(t));
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(0);
+        assertThatThrownBy(() -> service.assignTicket(tenant, t.getId(), UUID.randomUUID()))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getErrorCode()).isEqualTo("DESK_ASSIGNEE_INVALID"));
+        assertThat(t.getAssignedTo()).isNull();
+    }
+
+    @Test
+    void unknownCompanySlugIsNotFoundButBadInputIsNot404() {
+        when(jdbc.queryForObject(anyString(), eq(String.class), any(Object[].class))).thenThrow(new EmptyResultDataAccessException(1));
+        CreateTicketRequest ok = new CreateTicketRequest(null, "Ann", null, null, null, "S", "D", null, null, null);
+        assertThatThrownBy(() -> service.createPublicTicketBySlug("nope", ok))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+
+        when(jdbc.queryForObject(anyString(), eq(String.class), any(Object[].class))).thenReturn(tenant.getValue().toString());
+        CreateTicketRequest bad = new CreateTicketRequest(null, "Ann", "bad-email", null, null, "S", "D", null, null, null);
+        assertThatThrownBy(() -> service.createPublicTicketBySlug("acme", bad))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+}
