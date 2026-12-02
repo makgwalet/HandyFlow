@@ -25,7 +25,7 @@ It also had real safety defects, found by reading, not by running:
 | 9 | Customer could reply to a CLOSED ticket | `addCustomerComment` | Yes (409) |
 | 10 | No audit trail for create, assign, status, priority or SLA policy changes | no `AuditTrailFacade` in the module | Yes |
 | 11 | Assignee, category and priority not validated (a bad priority hit the DB check and returned 500) | `createTicket`, `updateTicket`, `assignTicket` | Yes |
-| 12 | Customer portal has no web page: emailed `/support/{token}` links and the ticket form have no frontend route | `App.tsx` has only `/desk/:section?` | **No** (needs a decision, section 8) |
+| 12 | Customer portal has no web page: emailed `/support/{token}` links and the ticket form have no frontend route | `App.tsx` has only `/desk/:section?` | Fixed in patch 0275 (section 13) |
 | 13 | Admin incident inbox writes straight into `desk_tickets` / `desk_comments` with JDBC (cross-module) | `AdminService` lines 347-620 | No (Phase 1 design item) |
 | 14 | `customerId` is stored without checking it belongs to the company | `createTicket` | No (needs the CRM/customer facade) |
 | 15 | Attachments table exists (base64 in a TEXT column) but nothing uses it | V36, no endpoint | No |
@@ -156,3 +156,13 @@ Mock-up points I would not copy blindly: AI action recommendations and agent bur
 - Impact and urgency set the priority through the matrix (built-in 3x3 grid, any cell changeable per company). A different priority needs a written reason, recorded on the ticket.
 - Endpoints: `GET/PUT /settings`, `GET/PUT /priority-matrix`, `POST /tickets/{id}/classify`. Create accepts `ticketType`, `impact`, `urgency`, `priorityOverrideReason`. Types outside the company's profile are refused.
 - Not in 0274: screens for any of this, SLA recompute when priority changes (gap 16), the portal pages, attachments.
+
+## 13. Patch 0275: customer portal pages (D1)
+
+Public pages, no login, using the existing portal API:
+- `/support/new/:tenantSlug`: submit a request (name, email or phone, subject, description). Checks mirror the server rules. Shows the reference and a tracking link on success.
+- `/support/:token`: the link already used in ticket emails and by the staff "copy link" button. Shows status in plain words, the public conversation (internal notes never reach it), and a reply box; closed tickets show a message instead of the box.
+- All text is shown as plain text, never HTML. Rate-limit and closed-ticket errors give readable messages.
+- Files: `DeskPortalShell.tsx`, `DeskPortalSubmitPage.tsx`, `DeskPortalTrackPage.tsx`, `portal.logic.ts` (+ 7 unit tests), two routes in `App.tsx`.
+- Checked here: the 7 unit tests pass and the TypeScript check shows no errors in these files (it does show two existing unused-variable errors in `fuel/TanksTab.tsx`). The pages were not opened in a browser.
+- Not done: staff have no screen yet that shows or copies the company's submit link (`/support/new/<company slug>`); the Desk API has no endpoint that returns the slug. Until then, build the link by hand from the company slug.

@@ -1,0 +1,109 @@
+// PUBLIC route: /support/:token  (the link in ticket emails)
+// Shows the customer's ticket and the public part of the conversation, and takes replies.
+// Text is rendered as plain text by React, never as HTML.
+import { useState } from 'react'
+import { useParams } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Loader2, XCircle } from 'lucide-react'
+import { apiClient } from '../../api/client'
+import { DeskPortalShell, inp, lbl, card, primaryBtn } from './DeskPortalShell'
+import { statusLabel, canReply, validateReply, LIMITS } from './portal.logic'
+
+interface PublicComment { id: string; authorName: string; authorType: string; body: string; createdAt: string }
+interface PublicTicket {
+  id: string; ticketNumber: string; subject: string; status: string
+  createdAt: string; updatedAt: string; comments: PublicComment[]
+}
+
+const when = (iso: string) => { try { return new Date(iso).toLocaleString() } catch { return iso } }
+
+export function DeskPortalTrackPage() {
+  const { token } = useParams<{ token: string }>()
+  const qc = useQueryClient()
+  const [body, setBody] = useState('')
+  const [name, setName] = useState('')
+  const [error, setError] = useState('')
+
+  const { data: ticket, isLoading, isError } = useQuery<PublicTicket>({
+    queryKey: ['desk-portal-ticket', token],
+    queryFn: async () => {
+      const r = await apiClient.get(`/api/v1/desk/portal/tickets/${encodeURIComponent(token ?? '')}`)
+      return r.data?.data ?? r.data
+    },
+    retry: false,
+    enabled: !!token,
+  })
+
+  const reply = useMutation({
+    mutationFn: () => apiClient.post(`/api/v1/desk/portal/tickets/${encodeURIComponent(token ?? '')}/comments`, {
+      body: body.trim(), internal: false, authorName: name.trim() || null,
+    }),
+    onSuccess: () => { setBody(''); setError(''); qc.invalidateQueries({ queryKey: ['desk-portal-ticket', token] }) },
+    onError: (e: any) => setError(e?.response?.status === 429 ? 'Too many replies from your address. Please try again later.'
+      : e?.response?.data?.message ?? 'Your reply could not be sent. Please try again.'),
+  })
+
+  if (isLoading) {
+    return <DeskPortalShell><div style={{ ...card, textAlign: 'center', color: 'var(--hf-text-muted)' }}><Loader2 size={30} /> <div>Loading your request...</div></div></DeskPortalShell>
+  }
+  if (isError || !ticket) {
+    return (
+      <DeskPortalShell>
+        <div style={{ ...card, textAlign: 'center', padding: '44px 28px' }}>
+          <XCircle size={48} style={{ color: 'var(--hf-danger-text)' }} />
+          <h2 style={{ margin: '14px 0 8px', fontSize: 22, fontWeight: 800 }}>We could not find that request</h2>
+          <p style={{ margin: 0, fontSize: 14, color: 'var(--hf-text-muted)' }}>Please check the link in your email, or ask the support team to resend it.</p>
+        </div>
+      </DeskPortalShell>
+    )
+  }
+
+  const onReply = (e: React.FormEvent) => {
+    e.preventDefault()
+    const problem = validateReply(body)
+    if (problem) { setError(problem); return }
+    setError('')
+    reply.mutate()
+  }
+
+  return (
+    <DeskPortalShell title={`Request ${ticket.ticketNumber}`}>
+      <div style={card}>
+        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--hf-text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{ticket.ticketNumber}</div>
+        <h2 style={{ margin: '4px 0 10px', fontSize: 20, fontWeight: 800 }}>{ticket.subject}</h2>
+        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13, color: 'var(--hf-text-muted)' }}>
+          <span>Status: <strong>{statusLabel(ticket.status)}</strong></span>
+          <span>Logged: {when(ticket.createdAt)}</span>
+          <span>Last update: {when(ticket.updatedAt)}</span>
+        </div>
+      </div>
+
+      <div style={card}>
+        <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 800 }}>Conversation</h3>
+        {ticket.comments.length === 0 && <div style={{ fontSize: 13, color: 'var(--hf-text-muted)' }}>No messages yet.</div>}
+        {ticket.comments.map(c => (
+          <div key={c.id} style={{ padding: '10px 0', borderTop: '1px solid var(--hf-border)' }}>
+            <div style={{ fontSize: 12, color: 'var(--hf-text-muted)', marginBottom: 4 }}>
+              <strong>{c.authorName}</strong>{c.authorType === 'TEAM' ? ' (support team)' : ''} · {when(c.createdAt)}
+            </div>
+            <div style={{ fontSize: 14, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{c.body}</div>
+          </div>
+        ))}
+      </div>
+
+      {canReply(ticket.status) ? (
+        <form onSubmit={onReply} style={card} noValidate>
+          <h3 style={{ margin: '0 0 14px', fontSize: 15, fontWeight: 800 }}>Add a reply</h3>
+          <div style={{ marginBottom: 14 }}><label style={lbl} htmlFor="dp-reply-name">Your name (optional)</label>
+            <input id="dp-reply-name" style={inp} value={name} onChange={e => setName(e.target.value)} maxLength={LIMITS.name} /></div>
+          <div style={{ marginBottom: 14 }}><label style={lbl} htmlFor="dp-reply">Message</label>
+            <textarea id="dp-reply" style={{ ...inp, minHeight: 110, resize: 'vertical' }} value={body} onChange={e => setBody(e.target.value)} maxLength={LIMITS.reply} /></div>
+          {error && <div role="alert" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 8, background: 'var(--hf-danger-soft)', color: 'var(--hf-danger-text)', fontSize: 13 }}>{error}</div>}
+          <button type="submit" style={{ ...primaryBtn, opacity: reply.isPending ? 0.6 : 1 }} disabled={reply.isPending}>{reply.isPending ? 'Sending...' : 'Send reply'}</button>
+        </form>
+      ) : (
+        <div style={{ ...card, fontSize: 14, color: 'var(--hf-text-muted)' }}>This request is closed. If you still need help, please submit a new request.</div>
+      )}
+    </DeskPortalShell>
+  )
+}
