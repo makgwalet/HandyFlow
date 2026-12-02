@@ -253,3 +253,14 @@ Limits: a deliverable uploaded before file storage existed (base64 in the databa
 Limits: the certificate is not digitally signed (it says so); it records the person who completed the approval and, for multi-approver proofs, not yet each approver's step; there is no stored copy of the certificate, each download is made fresh from current data; proofs uploaded before checksums existed show "not available".
 
 Phase 4 is now complete apart from the client portal as a single place to see everything (proofs, deliveries, quotes and invoices), which is left for a later patch.
+
+## 21. Phase 5, patch 1 (0258): profitability report
+
+- No new tables. Three aggregate queries (time, other costs, approved scope changes, each summed per job for the company) and one job query (`findForReport`) feed a pure grouping class, `CreProfitRules`.
+- `GET /api/v1/creative/reports/profitability?from=&to=&groupBy=CLIENT|TYPE|JOB`, module guard, CREATIVE_MANAGE (margins and rates are sensitive; role templates are still to come). Jobs are those created in the period (whole days in South African time, both ends included), default the last 12 months, at most 5 years; cancelled and deleted jobs are left out. A reversed or over-long range, or an unknown grouping, answers 400.
+- Figures, all excluding VAT: revenue is the quote plus approved scope changes (same rule as the Costing tab); cost is rated hours at their rate plus other costs; margin is revenue less cost; margin percent is of revenue and empty when there is none. Hours with no rate add no cost and are shown as their own count so a flattering margin is not hidden. A job with no quote counts its cost but no revenue, is counted as "no quote", and a negative margin is flagged as a loss.
+- Grouping by client uses the linked customer when the job has one, otherwise the typed name ignoring case and spaces. Rows are ordered by revenue.
+- At most 2,000 jobs are read; the report says so when it hits that.
+- A "Reports" section with date range, grouping buttons, totals cards, a table and CSV export (cells starting with a formula character are quoted so a spreadsheet does not run them).
+
+Limits: the period is by job creation date, not by when work was done or invoiced; revenue is the quote and approved extras, not what was invoiced or paid; internal costs use the rate stored on each time entry; no comparison with the previous period, no trend chart, no budget-versus-actual across jobs; the executive dashboard, retainers and per-service (catalogue item) profitability are still to do.

@@ -1135,7 +1135,7 @@ export const CREATIVE_SECTIONS: ModuleSections = {
   title: 'Creative',
   icon: Palette,
   defaultSection: 'jobs',
-  groups: [{ label: 'Overview', sections: [{ id: 'enquiries', label: 'Enquiries', icon: Palette }, { id: 'jobs', label: 'Jobs', icon: Palette }, { id: 'assets', label: 'Assets', icon: Palette }] }],
+  groups: [{ label: 'Overview', sections: [{ id: 'enquiries', label: 'Enquiries', icon: Palette }, { id: 'jobs', label: 'Jobs', icon: Palette }, { id: 'assets', label: 'Assets', icon: Palette }, { id: 'reports', label: 'Reports', icon: Palette }] }],
 }
 
 export const CATALOGUE_SECTIONS: ModuleSections = {

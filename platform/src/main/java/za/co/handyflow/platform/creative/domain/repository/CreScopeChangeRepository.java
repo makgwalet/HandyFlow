@@ -7,5 +7,13 @@ import java.util.List;
 import java.util.UUID;
 
 public interface CreScopeChangeRepository extends JpaRepository<CreScopeChange, UUID> {
+    /** Per job: [jobId, total of approved scope changes]. */
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT s.jobId, SUM(s.extraAmount) FROM CreScopeChange s
+        WHERE s.tenantId = :tenantId AND s.status = 'APPROVED'
+        GROUP BY s.jobId
+        """)
+    List<Object[]> approvedByJob(za.co.handyflow.platform.shared.TenantId tenantId);
+
     List<CreScopeChange> findByJobIdOrderByCreatedAtDesc(UUID jobId);
 }
