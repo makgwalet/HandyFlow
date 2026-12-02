@@ -29,6 +29,8 @@ import java.util.UUID;
 public class CreativeController {
 
     private final CreativeService creativeService;
+    private final za.co.handyflow.platform.creative.application.internal.CreativeDeliveryService deliveryService;
+    private final za.co.handyflow.platform.shared.RateLimiter rateLimiter;
 
     // ── Summary ───────────────────────────────────────────────────────────────
 
@@ -288,6 +290,30 @@ public class CreativeController {
             @Valid @RequestBody AddCommentRequest req) {
         creativeService.addClientComment(token, req);
         return ResponseEntity.ok(ApiResponse.success("Comment added", null));
+    }
+
+    // ── PUBLIC delivery endpoints (no auth: the 64-character token in the link is the key) ──
+    // They sit under /approve/ so the existing permitAll rule covers them. Limited per client address.
+
+    @GetMapping("/approve/delivery/{token}")
+    @Operation(summary = "PUBLIC — View a delivery package by link")
+    public ResponseEntity<ApiResponse<PublicDeliveryResponse>> viewDelivery(@PathVariable String token, HttpServletRequest httpRequest) {
+        limitDelivery(httpRequest);
+        return ResponseEntity.ok(ApiResponse.success(deliveryService.view(token)));
+    }
+
+    @GetMapping("/approve/delivery/{token}/files/{itemId}")
+    @Operation(summary = "PUBLIC — Download one file of a delivery package")
+    public ResponseEntity<byte[]> downloadDelivery(@PathVariable String token, @PathVariable UUID itemId, HttpServletRequest httpRequest) {
+        limitDelivery(httpRequest);
+        return fileResponse(deliveryService.download(token, itemId));
+    }
+
+    private void limitDelivery(HttpServletRequest req) {
+        if (!rateLimiter.tryConsume("creative:delivery:" + getClientIp(req), 120, 60_000)) {
+            throw new za.co.handyflow.platform.shared.HandyFlowException("Too many requests. Please try again in a minute.",
+                    org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED");
+        }
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────
