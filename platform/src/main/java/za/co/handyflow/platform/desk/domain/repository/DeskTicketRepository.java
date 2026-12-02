@@ -25,6 +25,7 @@ public interface DeskTicketRepository extends JpaRepository<DeskTicket, UUID> {
         AND (:status IS NULL OR t.status = :status)
         AND (:channel IS NULL OR t.channel = :channel)
         AND (:priority IS NULL OR t.priority = :priority)
+        AND (:ticketType IS NULL OR t.ticketType = :ticketType)
         AND (
             (t.restricted = false AND (:viewAll = true
                 OR t.createdBy = :userId OR t.assignedTo = :userId OR t.approverId = :userId
@@ -38,7 +39,7 @@ public interface DeskTicketRepository extends JpaRepository<DeskTicket, UUID> {
             CASE t.priority WHEN 'URGENT' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'NORMAL' THEN 3 ELSE 4 END,
             t.createdAt DESC
         """)
-    Page<DeskTicket> findVisible(TenantId tenantId, String status, String channel, String priority,
+    Page<DeskTicket> findVisible(TenantId tenantId, String status, String channel, String priority, String ticketType,
                                  boolean viewAll, boolean confidential, UUID userId, Pageable pageable);
 
     Optional<DeskTicket> findByIdAndTenantId(UUID id, TenantId tenantId);

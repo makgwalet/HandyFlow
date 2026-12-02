@@ -126,15 +126,16 @@ public class DeskController {
 
     @GetMapping("/tickets")
     @PreAuthorize("hasAuthority('DESK_READ')")
-    @Operation(summary = "List tickets — filter by status, channel (INTERNAL|HELPDESK), priority")
+    @Operation(summary = "List tickets — filter by status, channel (INTERNAL|HELPDESK), priority, type")
     public ResponseEntity<ApiResponse<Page<TicketResponse>>> getTickets(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String channel,
             @RequestParam(required = false) String priority,
+            @RequestParam(required = false) String type,
             Pageable pageable) {
         return ResponseEntity.ok(ApiResponse.success(
                 deskService.getTickets(TenantContext.getTenantIdAsObject(),
-                        status, channel, priority, pageable)));
+                        status, channel, priority, type, pageable)));
     }
 
     @GetMapping("/tickets/{id}")
@@ -222,6 +223,20 @@ public class DeskController {
             @Valid @RequestBody CreateCategoryRequest req) {
         return ResponseEntity.status(201).body(ApiResponse.success("Category created",
                 deskService.createCategory(TenantContext.getTenantIdAsObject(), req)));
+    }
+
+    @GetMapping("/categories/all")
+    @PreAuthorize("hasAuthority('DESK_ADMIN')")
+    @Operation(summary = "Every category, including switched-off ones, with how many tickets use each")
+    public ResponseEntity<ApiResponse<List<DeskCategoryAdminResponse>>> getAllCategories() {
+        return ResponseEntity.ok(ApiResponse.success(deskService.getAllCategories(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PutMapping("/categories/{id}")
+    @PreAuthorize("hasAuthority('DESK_ADMIN')")
+    @Operation(summary = "Rename, recolour, reorder or switch off a ticket category")
+    public ResponseEntity<ApiResponse<DeskCategoryAdminResponse>> updateCategory(@PathVariable UUID id, @RequestBody UpdateCategoryRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Category saved", deskService.updateCategory(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
     // ── SLA policies ──────────────────────────────────────────────────────────

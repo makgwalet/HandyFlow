@@ -39,4 +39,12 @@ public class DeskCategory {
         c.createdAt    = Instant.now();
         return c;
     }
+
+    public void update(String name, String description, String color, int sortOrder, boolean active) {
+        this.name = name;
+        this.description = description;
+        this.color = color;
+        this.sortOrder = sortOrder;
+        this.active = active;
+    }
 }

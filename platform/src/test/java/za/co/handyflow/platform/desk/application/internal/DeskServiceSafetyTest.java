@@ -271,4 +271,47 @@ class DeskServiceSafetyTest {
         var res = service.createTicket(tenant, null, req);
         assertThat(res.restricted()).isFalse();
     }
+
+    // ── 0288: type filter and category admin ──────────────────────────────────
+
+    @Test
+    void ticketTypeFilterIsPassedToTheVisibleQueryInCapitals() {
+        when(tickets.findVisible(any(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), any(), any()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+        service.getTickets(tenant, null, null, null, " complaint ", org.springframework.data.domain.Pageable.unpaged());
+        verify(tickets).findVisible(eq(tenant), isNull(), isNull(), isNull(), eq("COMPLAINT"), anyBoolean(), anyBoolean(), any(), any());
+        service.getTickets(tenant, null, null, null, "  ", org.springframework.data.domain.Pageable.unpaged());
+        verify(tickets).findVisible(eq(tenant), isNull(), isNull(), isNull(), isNull(), anyBoolean(), anyBoolean(), any(), any());
+    }
+
+    private za.co.handyflow.platform.desk.domain.model.DeskCategory category(TenantId t) {
+        return za.co.handyflow.platform.desk.domain.model.DeskCategory.create(t, "Billing", null, null, 0);
+    }
+
+    @Test
+    void renamingToAnExistingNameIsRefused() {
+        var cat = category(tenant);
+        when(categories.findById(cat.getId())).thenReturn(Optional.of(cat));
+        when(jdbc.queryForObject(contains("LOWER(name)"), eq(Integer.class), any(Object[].class))).thenReturn(1);
+        var req = new za.co.handyflow.platform.desk.dto.UpdateCategoryRequest("Sales", null, null, 0, true);
+        assertThatThrownBy(() -> service.updateCategory(tenant, cat.getId(), req))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getErrorCode()).isEqualTo("DESK_CATEGORY_DUPLICATE"));
+        verify(categories, never()).save(any());
+    }
+
+    @Test
+    void aCategoryOfAnotherCompanyIsNotFound() {
+        var cat = category(TenantId.generate());
+        when(categories.findById(cat.getId())).thenReturn(Optional.of(cat));
+        var req = new za.co.handyflow.platform.desk.dto.UpdateCategoryRequest("Sales", null, null, 0, true);
+        assertThatThrownBy(() -> service.updateCategory(tenant, cat.getId(), req))
+                .isInstanceOfSatisfying(HandyFlowException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    void invalidCategoryDetailsAreRefusedBeforeAnyLookup() {
+        var req = new za.co.handyflow.platform.desk.dto.CreateCategoryRequest("Billing", null, "blue", 0);
+        assertThatThrownBy(() -> service.createCategory(tenant, req)).isInstanceOf(HandyFlowException.class);
+        verify(categories, never()).save(any());
+    }
 }

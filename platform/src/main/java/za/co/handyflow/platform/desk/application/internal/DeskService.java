@@ -138,8 +138,15 @@ public class DeskService {
     public Page<TicketResponse> getTickets(TenantId tenantId, String status,
                                            String channel, String priority,
                                            Pageable pageable) {
+        return getTickets(tenantId, status, channel, priority, null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<TicketResponse> getTickets(TenantId tenantId, String status, String channel, String priority,
+                                           String ticketType, Pageable pageable) {
         var v = DeskAccess.viewerOrSystem();
-        return ticketRepo.findVisible(tenantId, status, channel, priority, v.viewAll(), v.confidential(), v.userId(), pageable)
+        String type = ticketType == null || ticketType.isBlank() ? null : ticketType.strip().toUpperCase();
+        return ticketRepo.findVisible(tenantId, status, channel, priority, type, v.viewAll(), v.confidential(), v.userId(), pageable)
                 .map(t -> toTicketResponse(t, false));
     }
 
@@ -489,13 +496,51 @@ public class DeskService {
                 .toList();
     }
 
+    /** Every category, switched-off ones too, with how many tickets use each (for the category screen). */
+    @Transactional(readOnly = true)
+    public List<DeskCategoryAdminResponse> getAllCategories(TenantId tenantId) {
+        List<DeskCategoryAdminResponse> r = jdbc.query("""
+                SELECT c.id, c.name, c.description, c.color, c.sort_order, c.active,
+                       (SELECT COUNT(*) FROM desk_tickets t WHERE t.category_id = c.id AND t.deleted_at IS NULL)
+                FROM desk_categories c WHERE c.tenant_id = ? ORDER BY c.active DESC, c.sort_order, c.name
+                """, (rs, i) -> new DeskCategoryAdminResponse(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
+                rs.getString(4), rs.getInt(5), rs.getBoolean(6), rs.getLong(7)), tenantId.getValue());
+        return r == null ? List.of() : r;
+    }
+
+    private void requireCategoryDetails(TenantId tenantId, UUID selfId, String name, String description, String color, int sortOrder) {
+        String problem = DeskCategoryRules.problem(name, description, color, sortOrder);
+        if (problem != null) throw bad(problem, "DESK_INVALID_INPUT");
+        Integer same = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM desk_categories WHERE tenant_id = ? AND LOWER(name) = LOWER(?) AND (?::uuid IS NULL OR id <> ?::uuid)",
+                Integer.class, tenantId.getValue(), name.strip(), selfId, selfId);
+        if (same != null && same > 0) {
+            throw new HandyFlowException("There is already a category with that name", HttpStatus.CONFLICT, "DESK_CATEGORY_DUPLICATE");
+        }
+    }
+
     @Transactional
     public DeskCategoryResponse createCategory(TenantId tenantId, CreateCategoryRequest req) {
-        DeskCategory cat = DeskCategory.create(tenantId, req.name(),
-                req.description(), req.color(), req.sortOrder());
+        requireCategoryDetails(tenantId, null, req.name(), req.description(), req.color(), req.sortOrder());
+        DeskCategory cat = DeskCategory.create(tenantId, req.name().strip(),
+                DeskCategoryRules.blankToNull(req.description()), DeskCategoryRules.blankToNull(req.color()), req.sortOrder());
         categoryRepo.save(cat);
         return new DeskCategoryResponse(cat.getId(), cat.getName(),
                 cat.getDescription(), cat.getColor(), cat.getSortOrder());
+    }
+
+    /** Rename, recolour, reorder, or switch a category off. Tickets keep a category that is switched off; it just stops being offered. */
+    @Transactional
+    public DeskCategoryAdminResponse updateCategory(TenantId tenantId, UUID id, UpdateCategoryRequest req) {
+        DeskCategory cat = categoryRepo.findById(id).filter(c -> c.getTenantId().equals(tenantId))
+                .orElseThrow(() -> new HandyFlowException("Category not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
+        requireCategoryDetails(tenantId, id, req.name(), req.description(), req.color(), req.sortOrder());
+        cat.update(req.name().strip(), DeskCategoryRules.blankToNull(req.description()), DeskCategoryRules.blankToNull(req.color()),
+                req.sortOrder(), req.active() == null || req.active());
+        categoryRepo.save(cat);
+        auditTrail.record(tenantId, "DESK_CATEGORY_UPDATED", "DESK_CATEGORY", cat.getId(), null,
+                Map.of("name", cat.getName(), "active", cat.isActive()));
+        return getAllCategories(tenantId).stream().filter(c -> c.id().equals(id)).findFirst().orElseThrow();
     }
 
     // ── SLA policies ──────────────────────────────────────────────────────────

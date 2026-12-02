@@ -439,3 +439,20 @@ Notification emails to staff link to `/desk/tickets/<id>`, but the app only had 
 **Known limits**
 - The summary query is a second written copy of the visibility rule in SQL; there is no automatic check that it stays in step with the repository query.
 - Whoever creates a confidential ticket can change it later (creator rule from 0283); there is still no "confidential" template or default per category.
+
+## 27. Patch 0288 (what changed): type column and filter, category screen
+
+**Ticket list.** A Type column (Incident, Service request, Complaint and so on) and a Type filter sit beside the existing filters. The filter is applied by the server (`GET /tickets?type=COMPLAINT`) together with the visibility rule, so it never widens what a person can see. The choices come from the types the company's profile offers.
+
+**Categories screen (Desk, Setup, Categories; `DESK_ADMIN`).** Until now categories could only be created through the API and never changed. The screen lists every category, including switched-off ones, with how many tickets use each, and lets an admin add, rename, recolour, describe, reorder or switch off a category (`GET /categories/all`, `PUT /categories/{id}`, existing `POST /categories`).
+- Names are required (up to 100 characters) and unique ignoring capitals; a duplicate is refused with 409 `DESK_CATEGORY_DUPLICATE` (before, it failed with an unfriendly database error).
+- Colour must be `#RRGGBB`; order 0–9999; description up to 500 characters. The screen checks the same rules before saving.
+- Switching a category off stops it being offered on new tickets; tickets already filed under it keep it. Categories cannot be deleted, because tickets point to them.
+- Changes are written to the audit trail.
+
+**Checked here:** `DeskCategoryRules` was compiled with `javac`; vitest passes (89 tests across Desk and navigation); the type check shows only the two existing `TanksTab.tsx` errors. The Spring changes (`DeskService`, controller, repository query, entity) and the Mockito tests (`DeskServiceSafetyTest` additions, `DeskCategoryRulesTest`) were not compiled against Spring or run here. No migration.
+
+**Known limits**
+- The filter does not offer types the company's profile no longer allows but old tickets still carry.
+- A new ticket can still be filed under a switched-off category if its id is sent directly; the screen does not offer it.
+- The list still loads up to 200 tickets and searches by text in the browser; paging is unchanged.

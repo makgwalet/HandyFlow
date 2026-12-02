@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { matrixPriority, needsOverrideReason, validateClassification, portalSubmitUrl, typeLabel, levelLabel, ticketIdFromParam } from './desk.logic'
+import { matrixPriority, needsOverrideReason, validateClassification, portalSubmitUrl, typeLabel, levelLabel, ticketIdFromParam, validateCategory, categoryUsage } from './desk.logic'
 
 const grid = [
   { impact: 'HIGH', urgency: 'HIGH', priority: 'URGENT' },
@@ -290,5 +290,24 @@ describe('staff ticket links', () => {
     expect(ticketIdFromParam('')).toBeNull()
     expect(ticketIdFromParam(undefined)).toBeNull()
     expect(ticketIdFromParam('../settings')).toBeNull()
+  })
+})
+
+describe('categories', () => {
+  it('accepts a good category', () => {
+    expect(validateCategory('Billing', '#1A2B3C', 10)).toBeNull()
+    expect(validateCategory('Billing', '', 0)).toBeNull()
+  })
+  it('refuses a missing name, a bad colour and a bad order', () => {
+    expect(validateCategory('  ', '', 0)).toContain('name')
+    expect(validateCategory('x'.repeat(101), '', 0)).toContain('100')
+    expect(validateCategory('A', 'red', 0)).toContain('colour')
+    expect(validateCategory('A', '', -1)).toContain('order')
+    expect(validateCategory('A', '', 1.5)).toContain('order')
+  })
+  it('words how much a category is used', () => {
+    expect(categoryUsage(0)).toBe('Not used yet')
+    expect(categoryUsage(1)).toBe('Used on 1 ticket')
+    expect(categoryUsage(12)).toBe('Used on 12 tickets')
   })
 })

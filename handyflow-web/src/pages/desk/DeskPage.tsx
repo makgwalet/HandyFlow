@@ -16,6 +16,7 @@ import { TicketAccess } from './TicketAccess'
 import { UsageBanner } from './DeskUsagePanel'
 import { DeskTeamsPanel } from './DeskTeamsPanel'
 import { UserPicker } from './UserPicker'
+import { DeskCategoriesPanel } from './DeskCategoriesPanel'
 import { KnowledgeBasePanel } from './KnowledgeBasePanel'
 import { KbSuggestions } from './KbSuggestions'
 import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, approvalLabel, reopenedLabel, restrictionLabel, ticketIdFromParam, validateRestriction, RESTRICTION_LABELS, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
@@ -627,6 +628,7 @@ export function DeskPage() {
   const qc = useQueryClient()
   const [statusFilter,   setStatusFilter]   = useState('')
   const [channelFilter,  setChannelFilter]  = useState('')
+  const [typeFilter,     setTypeFilter]     = useState('')
   const [priorityFilter, setPriorityFilter] = useState('')
   const [search,         setSearch]         = useState('')
   const [showCreate,     setShowCreate]     = useState(false)
@@ -650,16 +652,21 @@ export function DeskPage() {
     qc.invalidateQueries({ queryKey: ['desk-summary'] })
   }
 
+  const { data: deskSettings } = useQuery<{ ticketTypes: string[] }>({
+    queryKey: ['desk-settings'],
+    queryFn: async () => { const r = await apiClient.get('/api/v1/desk/settings'); return r.data?.data ?? r.data },
+  })
   const { data: summary }    = useQuery<Summary>({ queryKey: ['desk-summary'], queryFn: async () => { const r = await apiClient.get('/api/v1/desk/summary'); return r.data?.data ?? r.data } })
   const { data: categories = [] } = useQuery<Category[]>({ queryKey: ['desk-categories'], queryFn: async () => { const r = await apiClient.get('/api/v1/desk/categories'); return r.data?.data ?? r.data ?? [] } })
 
   const { data: page, isLoading } = useQuery({
-    queryKey: ['desk-tickets', statusFilter, channelFilter, priorityFilter],
+    queryKey: ['desk-tickets', statusFilter, channelFilter, priorityFilter, typeFilter],
     queryFn: async () => {
       const params = new URLSearchParams({ size: '200' })
       if (statusFilter)   params.set('status',   statusFilter)
       if (channelFilter)  params.set('channel',  channelFilter)
       if (priorityFilter) params.set('priority', priorityFilter)
+      if (typeFilter)     params.set('type',     typeFilter)
       const r = await apiClient.get(`/api/v1/desk/tickets?${params}`)
       return r.data?.data ?? r.data
     },
@@ -770,8 +777,13 @@ export function DeskPage() {
                     <option value="HELPDESK">Helpdesk</option>
                     <option value="INTERNAL">Internal</option>
                   </select>
-                  {(search || statusFilter || priorityFilter || channelFilter) && (
-                    <button onClick={() => { setSearch(''); setStatusFilter(''); setPriorityFilter(''); setChannelFilter('') }}
+                  <select aria-label="Type" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}
+                    style={{ padding: '7px 10px', border: '1.5px solid var(--hf-border)', borderRadius: 8, fontSize: 13, outline: 'none', background: 'var(--hf-surface)' }}>
+                    <option value="">All types</option>
+                    {(deskSettings?.ticketTypes ?? Object.keys(TYPE_LABELS)).map(t => <option key={t} value={t}>{typeLabel(t)}</option>)}
+                  </select>
+                  {(search || statusFilter || priorityFilter || channelFilter || typeFilter) && (
+                    <button onClick={() => { setSearch(''); setStatusFilter(''); setPriorityFilter(''); setChannelFilter(''); setTypeFilter('') }}
                       style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', border: '1px solid var(--hf-border)', borderRadius: 8, fontSize: 12, background: 'var(--hf-surface-muted)', color: 'var(--hf-text-muted)', cursor: 'pointer' }}>
                       <X size={11} /> Clear
                     </button>
@@ -795,7 +807,7 @@ export function DeskPage() {
                   <table style={{ width: '100%', borderCollapse: 'collapse' as const, fontSize: 13 }}>
                     <thead>
                       <tr style={{ background: 'var(--hf-surface-muted)', borderBottom: '1px solid var(--hf-border)' }}>
-                        {['Subject', 'Requester', 'Category', 'Priority', 'Status', 'SLA', 'Updated', ''].map(h => (
+                        {['Subject', 'Requester', 'Type', 'Category', 'Priority', 'Status', 'SLA', 'Updated', ''].map(h => (
                           <th key={h} style={{ padding: '10px 16px', textAlign: 'left' as const, fontSize: 11, fontWeight: 700, color: 'var(--hf-text-muted)', letterSpacing: '0.05em' }}>{h}</th>
                         ))}
                       </tr>
@@ -823,6 +835,7 @@ export function DeskPage() {
                               <div style={{ fontWeight: 500, color: 'var(--hf-text-secondary)', fontSize: 13 }}>{t.requesterName ?? '—'}</div>
                               <div style={{ fontSize: 11, color: 'var(--hf-text-faint)' }}>{t.requesterEmail ?? ''}</div>
                             </td>
+                            <td style={{ padding: '12px 16px', fontSize: 12, color: 'var(--hf-text-muted)' }}>{typeLabel(t.ticketType)}</td>
                             <td style={{ padding: '12px 16px', fontSize: 12, color: 'var(--hf-text-muted)' }}>
                               {t.categoryName ? <span style={{ background: 'var(--hf-surface-sunken)', padding: '2px 8px', borderRadius: 20, fontSize: 11 }}>{t.categoryName}</span> : '—'}
                             </td>
@@ -854,6 +867,7 @@ export function DeskPage() {
           case 'catalogue': return <DeskCataloguePanel />
           case 'approvals': return <DeskApprovalsPanel />
           case 'teams': return <DeskTeamsPanel />
+          case 'categories': return <DeskCategoriesPanel />
           case 'settings': return <DeskSettingsPanel />
           default: return null
         }

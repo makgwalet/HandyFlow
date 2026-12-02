@@ -370,3 +370,19 @@ export function ticketIdFromParam(param: string | undefined | null): string | nu
   const v = (param ?? '').trim()
   return UUID_RE.test(v) ? v.toLowerCase() : null
 }
+
+export const CATEGORY_MAX_NAME = 100
+const HEX_COLOUR = /^#[0-9a-fA-F]{6}$/
+
+/** Mirrors the server's category rules so the screen can say what is wrong before saving. */
+export function validateCategory(name: string, color: string, sortOrder: number): string | null {
+  if (!name.trim()) return 'A category needs a name.'
+  if (name.trim().length > CATEGORY_MAX_NAME) return `A category name can be at most ${CATEGORY_MAX_NAME} characters.`
+  if (color.trim() && !HEX_COLOUR.test(color.trim())) return 'The colour must look like #1A2B3C.'
+  if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 9999) return 'The order must be a whole number from 0 to 9999.'
+  return null
+}
+
+export function categoryUsage(count: number): string {
+  return count === 0 ? 'Not used yet' : count === 1 ? 'Used on 1 ticket' : `Used on ${count} tickets`
+}
