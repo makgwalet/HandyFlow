@@ -88,4 +88,8 @@ public interface RecAgencyCandidateRepository extends JpaRepository<RecAgencyCan
                    @Param("city") String city, @Param("province") String province, @Param("notice") String notice,
                    @Param("workAuth") String workAuth, @Param("minYears") int minYears, @Param("hasCv") String hasCv,
                    @Param("skillA") String skillA, @Param("skillB") String skillB, @Param("skillC") String skillC);
+
+    /** The people a role can be matched against: active candidates, most recently touched first. */
+    @Query("SELECT c FROM RecAgencyCandidate c WHERE c.tenantId = :tenantId AND c.status = 'ACTIVE' ORDER BY c.updatedAt DESC")
+    java.util.List<RecAgencyCandidate> findActiveForMatching(@Param("tenantId") UUID tenantId, Pageable pageable);
 }

@@ -3,7 +3,7 @@ import { apiClient } from "./client"
 import type {
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
-  AdvertCheck, RequisitionBriefData, CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow,
+  AdvertCheck, RequisitionBriefData, CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow, RoleMatches,
 } from "../types/recruitmentAgency.types"
 
 export type PoolView = "AVAILABLE" | "IN_PROCESS" | "PLACED" | "DNC" | "ALL"
@@ -87,6 +87,8 @@ export const recruitmentAgencyApi = {
     apiClient.get(`/api/v1/recruitment-agency/candidates?search=${encodeURIComponent(p.search)}&view=${p.view}&sort=${p.sort}&page=${p.page}&size=${p.size}${filterQuery(p.filters)}`).then(r => r.data as PageResponse<Candidate>),
   candidatePoolCounts: (search: string, filters: PoolFilters) =>
     apiClient.get(`/api/v1/recruitment-agency/candidates/counts?search=${encodeURIComponent(search)}${filterQuery(filters)}`).then(r => r.data as Record<PoolView, number>),
+  getRoleMatches: (requisitionId: string, limit = 20) =>
+    apiClient.get(`/api/v1/recruitment-agency/requisitions/${requisitionId}/matches?limit=${limit}`).then(r => r.data as RoleMatches),
   createCandidate: (body: Partial<Candidate>) =>
     apiClient.post("/api/v1/recruitment-agency/candidates", body).then(r => r.data as Candidate),
   uploadCv: (candidateId: string, file: File) => {

@@ -382,3 +382,10 @@ export interface RequisitionBriefData {
 }
 
 export const SA_PROVINCES = ["Eastern Cape", "Free State", "Gauteng", "KwaZulu-Natal", "Limpopo", "Mpumalanga", "Northern Cape", "North West", "Western Cape"]
+
+export interface RoleMatch {
+  candidateId: string; fullName: string; currentTitle: string | null; city: string | null; yearsExperience: number | null
+  noticePeriod: string | null; skills: string | null; hasCv: boolean; score: number
+  matchedMust: string[]; missingMust: string[]; reasons: string[]; warnings: string[]
+}
+export interface RoleMatches { requisitionId: string; title: string; hasCriteria: boolean; considered: number; alreadyOnRole: number; matches: RoleMatch[] }

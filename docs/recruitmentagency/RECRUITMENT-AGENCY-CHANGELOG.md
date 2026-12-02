@@ -207,4 +207,17 @@ Not done: no saved filters (town, skills, notice period) beyond free-text search
 
 Not done: no saved filter sets, and skills are not a fixed list, so "MS Excel" and "Excel" are different skills until matching learns synonyms.
 
+## Phase 6b (2026-12-02) – best matches for a role, no migration
+
+| What | How it works |
+|---|---|
+| Where | On a role, "Add a candidate" opens on **Best matches**; **Search the pool** is the other tab. |
+| Who is compared | The 2000 most recently updated active candidates, leaving out anyone already on the role (applied, submitted or placed). Do-not-contact, placed and erased people are never suggested. |
+| Score | Out of 100, counting only what the role asks about. Must-have skills 45, nice-to-have 10, years of experience 15, location 15 (same town full, same province 80%, willing to relocate 50%, remote counts as full), start date against notice period 10, pay against the role's maximum 5 (read per month). A role that says nothing to match on gets no list, and the screen says what to add. |
+| Reasons and warnings | Every score comes with plain reasons ("Has 2 of 4 must-have skills (missing SQL, Power BI)"). Things to check sit beside the score, not inside it: needs a permit, permit expired or ending within 90 days, location or notice not recorded, expects more than the role pays. |
+| Fairness | Nothing about who a person is is used: no age, gender, race, ID number or marital status exists in the data. |
+| Backend | `GET /requisitions/{id}/matches?limit=` (default 20, never above 50). Candidate-read permission. Nothing is saved. |
+
+Not done: skills match by name (one containing the other, 3 letters or more), so "Java" also matches "JavaScript" and "MS Excel" matches "Excel"; there are no synonyms or levels. Qualification is not scored because it is free text. The weights are a first guess and should be tuned with real placements.
+
 Next free migration: V1069.
