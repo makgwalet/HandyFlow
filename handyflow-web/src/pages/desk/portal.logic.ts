@@ -66,3 +66,17 @@ export function validateReply(body: string): string | null {
 export function trackingPath(token: string): string {
   return `/support/${encodeURIComponent(token)}`
 }
+
+export const RATING_WORDS: Record<number, string> = { 1: 'Very unhappy', 2: 'Unhappy', 3: 'Okay', 4: 'Happy', 5: 'Very happy' }
+
+/** The rating chosen in an emailed link such as ?rating=4, or null when absent or not 1 to 5. */
+export function ratingFromQuery(search: string | null | undefined): number | null {
+  const v = new URLSearchParams(search ?? '').get('rating')
+  if (v === null || !/^[1-5]$/.test(v)) return null
+  return Number(v)
+}
+
+/** Text shown for a rating a customer already gave. */
+export function ratingSummary(rating: number | null | undefined): string {
+  return rating && RATING_WORDS[rating] ? `You rated this request ${rating} out of 5 (${RATING_WORDS[rating].toLowerCase()}).` : ''
+}

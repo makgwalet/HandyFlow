@@ -16,6 +16,7 @@ import za.co.handyflow.platform.desk.application.internal.DeskService;
 import za.co.handyflow.platform.desk.domain.model.DeskSlaPolicy;
 import za.co.handyflow.platform.desk.dto.*;
 import za.co.handyflow.platform.desk.dto.DeskAccessDtos.*;
+import za.co.handyflow.platform.desk.dto.DeskCsatDtos;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
@@ -49,6 +50,8 @@ public class DeskController {
     private final DeskCatalogueService catalogueService;
     private final DeskAttachmentService attachmentService;
     private final DeskKbService kbService;
+    private final za.co.handyflow.platform.desk.application.internal.DeskCsatService csatService;
+    private final za.co.handyflow.platform.desk.application.internal.DeskInboundEmailService inboundEmailService;
     private final za.co.handyflow.platform.usage.DeskUsageFacade usage;
 
     // ── Summary ───────────────────────────────────────────────────────────────
@@ -204,6 +207,22 @@ public class DeskController {
         return ResponseEntity.ok(ApiResponse.success("Comment added",
                 deskService.addComment(TenantContext.getTenantIdAsObject(),
                         id, req, TenantContext.getCurrentUserId())));
+    }
+
+    // ── Customer satisfaction ─────────────────────────────────────────────────
+
+    @GetMapping("/csat")
+    @PreAuthorize("hasAuthority('DESK_MANAGE')")
+    @Operation(summary = "Customer satisfaction over the last 30 days, for the tickets you can see")
+    public ResponseEntity<ApiResponse<DeskCsatDtos.CsatSummary>> csat() {
+        return ResponseEntity.ok(ApiResponse.success(csatService.summary(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/tickets/{id}/csat")
+    @PreAuthorize("hasAuthority('DESK_READ')")
+    @Operation(summary = "The customer's rating of one ticket, if any")
+    public ResponseEntity<ApiResponse<DeskCsatDtos.TicketRating>> ticketCsat(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(csatService.forStaff(TenantContext.getTenantIdAsObject(), id)));
     }
 
     // ── Categories ────────────────────────────────────────────────────────────
@@ -520,6 +539,32 @@ public class DeskController {
             @PathVariable String token) {
         return ResponseEntity.ok(ApiResponse.success(
                 deskService.getTicketByToken(token)));
+    }
+
+    @GetMapping("/portal/tickets/{token}/rating")
+    @Operation(summary = "PUBLIC — The customer's rating of their resolved ticket, and whether they can rate it now")
+    public ResponseEntity<ApiResponse<DeskCsatDtos.PortalRating>> portalRating(@PathVariable String token) {
+        return ResponseEntity.ok(ApiResponse.success(csatService.forCustomer(token)));
+    }
+
+    @PostMapping("/portal/tickets/{token}/rating")
+    @Operation(summary = "PUBLIC — Customer rates how their ticket was handled (1 to 5, with an optional comment)")
+    public ResponseEntity<ApiResponse<DeskCsatDtos.PortalRating>> rate(@PathVariable String token, @Valid @RequestBody DeskCsatDtos.RatingRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Thank you for your feedback", csatService.rate(token, req)));
+    }
+
+    /**
+     * PUBLIC but not open: the mail provider must send the shared secret in X-Desk-Inbound-Secret. Switched off (404) until
+     * handyflow.desk.inbound-email.secret and .domain are set.
+     */
+    @PostMapping("/portal/inbound-email")
+    @Operation(summary = "Mail provider hands over an email reply to a ticket")
+    public ResponseEntity<ApiResponse<DeskCsatDtos.InboundResult>> inboundEmail(
+            @RequestHeader(value = "X-Desk-Inbound-Secret", required = false) String secret,
+            @RequestBody DeskCsatDtos.InboundEmail body) {
+        if (!inboundEmailService.enabled()) return ResponseEntity.notFound().build();
+        if (!inboundEmailService.secretMatches(secret)) return ResponseEntity.status(401).build();
+        return ResponseEntity.ok(ApiResponse.success(new DeskCsatDtos.InboundResult(inboundEmailService.receive(body))));
     }
 
     @PostMapping("/portal/tickets/{token}/comments")

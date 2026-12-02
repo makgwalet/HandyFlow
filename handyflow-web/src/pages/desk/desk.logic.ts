@@ -386,3 +386,9 @@ export function validateCategory(name: string, color: string, sortOrder: number)
 export function categoryUsage(count: number): string {
   return count === 0 ? 'Not used yet' : count === 1 ? 'Used on 1 ticket' : `Used on ${count} tickets`
 }
+
+/** "4.3 (12)" for an average rating and its number of ratings, or a dash when nobody has rated. */
+export function csatLabel(average: number | null | undefined, responses: number | null | undefined): string {
+  if (average === null || average === undefined || !responses) return '—'
+  return `${average.toFixed(1)} (${responses})`
+}

@@ -189,6 +189,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
             new PatternLimit("desk:kb", java.util.regex.Pattern.compile("^/api/v1/desk/portal/[^/]+/kb(/[^/]+)?$"), 240, 10 * 60 * 1_000L),
             new PatternLimit("desk:kbvote", java.util.regex.Pattern.compile("^/api/v1/desk/portal/[^/]+/kb/[^/]+/feedback$"), 30, 60 * 60 * 1_000L),
             new PatternLimit("desk:reply", java.util.regex.Pattern.compile("^/api/v1/desk/portal/tickets/[^/]+/comments$"), 30, 60 * 60 * 1_000L),
+            new PatternLimit("desk:rating", java.util.regex.Pattern.compile("^/api/v1/desk/portal/tickets/[^/]+/rating$"), 30, 60 * 60 * 1_000L),
+            // A mail provider delivers every customer reply from one address, so this is high; the shared secret is the real gate.
+            new PatternLimit("desk:inbound", java.util.regex.Pattern.compile("^/api/v1/desk/portal/inbound-email$"), 3000, 60 * 60 * 1_000L),
             new PatternLimit("desk:track", java.util.regex.Pattern.compile("^/api/v1/desk/portal/tickets/[^/]+$"), 120, 10 * 60 * 1_000L),
             new PatternLimit("recruiter:portal", java.util.regex.Pattern.compile("^/api/v1/recruiter/portal/[^/]+(/.*)?$"), 60, 10 * 60 * 1_000L),
     };

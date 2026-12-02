@@ -19,7 +19,7 @@ import { UserPicker } from './UserPicker'
 import { DeskCategoriesPanel } from './DeskCategoriesPanel'
 import { KnowledgeBasePanel } from './KnowledgeBasePanel'
 import { KbSuggestions } from './KbSuggestions'
-import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, approvalLabel, reopenedLabel, restrictionLabel, ticketIdFromParam, validateRestriction, RESTRICTION_LABELS, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
+import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, csatLabel, eventLabel, approvalLabel, reopenedLabel, restrictionLabel, ticketIdFromParam, validateRestriction, RESTRICTION_LABELS, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface Ticket {
@@ -108,6 +108,11 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
   const qc = useQueryClient()
   const [ticket, setTicket] = useState<Ticket>(initial)
   const [tab, setTab]       = useState<'thread'|'details'|'files'|'notes'|'access'>('thread')
+  const { data: csat } = useQuery<{ rating: number | null; comment: string | null } | null>({
+    queryKey: ['desk-ticket-csat', initial.id],
+    enabled: ['RESOLVED', 'CLOSED'].includes(initial.status),
+    queryFn: async () => { const r = await apiClient.get(`/api/v1/desk/tickets/${initial.id}/csat`); return r.data?.data ?? r.data ?? null },
+  })
   const [commentText, setCommentText] = useState('')
   const [isInternal, setIsInternal]   = useState(false)
   const [showCopyToast, setShowCopyToast] = useState(false)
@@ -404,6 +409,7 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
                 ['Category',      ticket.categoryName ?? '—'],
                 ['Assigned to',   ticket.assignedToName ?? 'Unassigned'],
                 ['Team',          ticket.teamName ?? '—'],
+                ...(csat?.rating ? [['Customer rating', `${csat.rating} out of 5` + (csat.comment ? ` - ${csat.comment}` : '')]] : []),
                 ...(ticket.restricted ? [['Confidential', restrictionLabel(ticket.restrictionCategory)]] : []),
                 ['First response due', ticket.firstResponseDueAt ? fmtDT(ticket.firstResponseDueAt) + (ticket.firstResponseBreached ? ' (overdue)' : '') : '—'],
                 ['SLA due',       ticket.dueAt ? fmtDT(ticket.dueAt) : '—'],
@@ -656,6 +662,11 @@ export function DeskPage() {
     queryKey: ['desk-settings'],
     queryFn: async () => { const r = await apiClient.get('/api/v1/desk/settings'); return r.data?.data ?? r.data },
   })
+  const mayManageDesk = usePermission('DESK_MANAGE')
+  const { data: csatSummary } = useQuery<{ average: number | null; percentSatisfied: number | null; responses: number }>({
+    queryKey: ['desk-csat-summary'], enabled: mayManageDesk,
+    queryFn: async () => { const r = await apiClient.get('/api/v1/desk/csat'); return r.data?.data ?? r.data },
+  })
   const { data: summary }    = useQuery<Summary>({ queryKey: ['desk-summary'], queryFn: async () => { const r = await apiClient.get('/api/v1/desk/summary'); return r.data?.data ?? r.data } })
   const { data: categories = [] } = useQuery<Category[]>({ queryKey: ['desk-categories'], queryFn: async () => { const r = await apiClient.get('/api/v1/desk/categories'); return r.data?.data ?? r.data ?? [] } })
 
@@ -702,6 +713,7 @@ export function DeskPage() {
     { label: 'SLA breaches',  value: summary?.slaBreachedCount ?? 0, color: summary?.slaBreachedCount ? 'var(--hf-danger-text)' : 'var(--hf-text-faint)', bg: summary?.slaBreachedCount ? 'var(--hf-danger-soft)' : 'var(--hf-surface-muted)', icon: <Shield size={16} /> },
     { label: 'Helpdesk',      value: summary?.helpdeskCount ?? 0,    color: 'var(--hf-accent-text)', bg: 'var(--hf-accent-soft)', icon: <MessageSquare size={16} /> },
     { label: 'SLA met (30 days)', value: complianceLabel(summary?.slaCompliancePercent) as any, color: 'var(--hf-success-text-strong)', bg: 'var(--hf-success-soft)', icon: <CheckCircle size={16} /> },
+    ...(mayManageDesk ? [{ label: 'Customer rating (30 days)', value: csatLabel(csatSummary?.average, csatSummary?.responses) as any, color: 'var(--hf-success-text-strong)', bg: 'var(--hf-success-soft)', icon: <UserCheck size={16} /> }] : []),
     { label: 'Internal',      value: summary?.internalCount ?? 0,    color: 'var(--hf-primary-text)', bg: 'var(--hf-indigo-soft)', icon: <BarChart2 size={16} /> },
   ]
 

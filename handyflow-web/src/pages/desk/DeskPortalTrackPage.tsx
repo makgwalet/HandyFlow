@@ -2,12 +2,12 @@
 // Shows the customer's ticket and the public part of the conversation, and takes replies.
 // Text is rendered as plain text by React, never as HTML.
 import { useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, Link, useLocation } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Loader2, XCircle } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { DeskPortalShell, inp, lbl, card, primaryBtn } from './DeskPortalShell'
-import { statusLabel, canAttach, replyNotice, trackingPath, validateReply, LIMITS, type ReplyResult } from './portal.logic'
+import { statusLabel, canAttach, replyNotice, trackingPath, validateReply, LIMITS, RATING_WORDS, ratingFromQuery, ratingSummary, type ReplyResult } from './portal.logic'
 import { PortalFiles } from './PortalFiles'
 
 interface PublicComment { id: string; authorName: string; authorType: string; body: string; createdAt: string }
@@ -16,10 +16,52 @@ interface PublicTicket {
   createdAt: string; updatedAt: string; comments: PublicComment[]
 }
 
+interface PortalRating { rating: number | null; comment: string | null; canRate: boolean }
+
+function RatingCard({ token, preset }: { token: string; preset: number | null }) {
+  const qc = useQueryClient()
+  const [choice, setChoice] = useState<number | null>(preset)
+  const [comment, setComment] = useState('')
+  const [err, setErr] = useState('')
+  const { data: current } = useQuery<PortalRating>({
+    queryKey: ['desk-portal-rating', token],
+    queryFn: async () => { const r = await apiClient.get(`/api/v1/desk/portal/tickets/${encodeURIComponent(token)}/rating`); return r.data?.data ?? r.data },
+    retry: false,
+  })
+  const save = useMutation({
+    mutationFn: () => apiClient.post(`/api/v1/desk/portal/tickets/${encodeURIComponent(token)}/rating`, { rating: choice, comment: comment.trim() || null }),
+    onSuccess: () => { setErr(''); qc.invalidateQueries({ queryKey: ['desk-portal-rating', token] }) },
+    onError: (e: any) => setErr(e?.response?.data?.message ?? 'Your rating could not be saved. Please try again.'),
+  })
+  if (!current?.canRate) return null
+  const given = current.rating
+  return (
+    <div style={card}>
+      <h3 style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 800 }}>How did we do?</h3>
+      {given ? <p role="status" style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--hf-success-text-strong)' }}>{ratingSummary(given)} Thank you. You can change it below.</p> : null}
+      <div role="radiogroup" aria-label="Rating" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        {[1, 2, 3, 4, 5].map(n => (
+          <button key={n} type="button" role="radio" aria-checked={choice === n} onClick={() => setChoice(n)}
+            style={{ padding: '8px 12px', borderRadius: 8, border: `1.5px solid ${choice === n ? 'var(--hf-primary)' : 'var(--hf-border)'}`, background: choice === n ? 'var(--hf-primary)' : 'var(--hf-surface)', color: choice === n ? 'var(--hf-text-on-solid)' : 'inherit', cursor: 'pointer', fontSize: 13 }}>
+            {n} · {RATING_WORDS[n]}
+          </button>
+        ))}
+      </div>
+      <textarea aria-label="Comment (optional)" style={{ ...inp, minHeight: 70, resize: 'vertical', marginBottom: 10 }} maxLength={1000}
+        placeholder="Anything you'd like to add? (optional)" value={comment} onChange={e => setComment(e.target.value)} />
+      {err && <div role="alert" style={{ marginBottom: 10, color: 'var(--hf-danger-text)', fontSize: 13 }}>{err}</div>}
+      <button type="button" style={{ ...primaryBtn, opacity: choice && !save.isPending ? 1 : 0.5 }} disabled={!choice || save.isPending} onClick={() => save.mutate()}>
+        {save.isPending ? 'Saving...' : given ? 'Update my rating' : 'Send my rating'}
+      </button>
+    </div>
+  )
+}
+
 const when = (iso: string) => { try { return new Date(iso).toLocaleString() } catch { return iso } }
 
 export function DeskPortalTrackPage() {
   const { token } = useParams<{ token: string }>()
+  const location = useLocation()
   const qc = useQueryClient()
   const [body, setBody] = useState('')
   const [name, setName] = useState('')
@@ -98,6 +140,8 @@ export function DeskPortalTrackPage() {
       </div>
 
       <PortalFiles token={token ?? ''} canAdd={canAttach(ticket.status)} />
+
+      <RatingCard token={token ?? ''} preset={ratingFromQuery(location.search)} />
 
       {replyNotice(result) && (
         <div role="status" style={{ ...card, background: 'var(--hf-success-soft)', color: 'var(--hf-success-text-strong)', fontSize: 14 }}>

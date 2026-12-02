@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { matrixPriority, needsOverrideReason, validateClassification, portalSubmitUrl, typeLabel, levelLabel, ticketIdFromParam, validateCategory, categoryUsage } from './desk.logic'
+import { matrixPriority, needsOverrideReason, validateClassification, portalSubmitUrl, typeLabel, levelLabel, ticketIdFromParam, validateCategory, categoryUsage, csatLabel } from './desk.logic'
 
 const grid = [
   { impact: 'HIGH', urgency: 'HIGH', priority: 'URGENT' },
@@ -309,5 +309,16 @@ describe('categories', () => {
     expect(categoryUsage(0)).toBe('Not used yet')
     expect(categoryUsage(1)).toBe('Used on 1 ticket')
     expect(categoryUsage(12)).toBe('Used on 12 tickets')
+  })
+})
+
+describe('customer rating label', () => {
+  it('shows the average with the number of ratings', () => {
+    expect(csatLabel(4.3, 12)).toBe('4.3 (12)')
+    expect(csatLabel(5, 1)).toBe('5.0 (1)')
+  })
+  it('shows a dash when nobody has rated', () => {
+    expect(csatLabel(null, 0)).toBe('—')
+    expect(csatLabel(undefined, undefined)).toBe('—')
   })
 })

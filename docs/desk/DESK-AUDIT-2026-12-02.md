@@ -456,3 +456,34 @@ Notification emails to staff link to `/desk/tickets/<id>`, but the app only had 
 - The filter does not offer types the company's profile no longer allows but old tickets still carry.
 - A new ticket can still be filed under a switched-off category if its id is sent directly; the screen does not offer it.
 - The list still loads up to 200 tickets and searches by text in the browser; paging is unchanged.
+
+## 28. Patch 0289 (what changed): email replies and customer ratings
+
+### Replying to a ticket by email
+
+**What exists now.** HandyFlow had no way to receive email at all, so "email replies" could not reopen anything. This patch adds the receiving side: a protected endpoint, `POST /api/v1/desk/portal/inbound-email`, that a mail provider (or a small relay) calls once for each incoming message. A reply goes through exactly the same path as a reply typed in the customer portal, so the rules from 0282 apply unchanged: it joins the thread, resumes a ticket waiting on the customer, reopens a recently resolved ticket, or starts a linked follow-up for a closed one, and staff are notified as usual.
+
+**How a reply finds its ticket.** Emails to customers now carry a reply address of the form `desk+<ticket token>@<your mail domain>`. The token is the same secret the customer's portal link already uses, so only someone who received the email can answer into the ticket. Tickets are never matched by subject line or sender address, because those can be forged.
+
+**Safeguards.** Switched off until set up (the endpoint answers 404). The provider must send a shared secret in `X-Desk-Inbound-Secret`. A message id seen before is ignored, so a provider that delivers twice cannot add two comments (table `desk_inbound_messages`, V1054). Automatic messages (out-of-office, delivery failures, bulk mail) are recorded and ignored. Quoted earlier messages and signatures are removed, leaving only the new text. An empty reply (only quotes) is ignored.
+
+**Setting it up (you or whoever runs your mail):**
+1. Choose a mail domain that your provider can receive for, for example `support.handyflow.co.za`.
+2. Configure the provider (Mailgun, SendGrid, Postmark, or a small forwarder) to POST every message sent to `desk+*@thatdomain` as JSON to `/api/v1/desk/portal/inbound-email` with the header `X-Desk-Inbound-Secret`. The body fields are `from`, `fromName`, `to`, `subject`, `text`, `messageId`, and optionally `autoSubmitted` and `precedence` (the `Auto-Submitted` and `Precedence` headers). Providers use their own field names, so a few lines of mapping are likely needed; I have not built an adapter for any particular provider.
+3. Set `handyflow.desk.inbound-email.secret` and `handyflow.desk.inbound-email.domain` (and `.prefix` if not `desk`). With both set, emails to customers carry the reply address and a line saying they can reply to the email.
+
+**Not checked:** the sender's address is not compared with the ticket's requester, so a customer who forwards the email to a colleague, who then replies, is accepted (the reply shows the colleague's name). Attachments on incoming emails are ignored. The tickets' text-only body is used; HTML-only emails come through empty unless the provider also supplies text.
+
+### Customer satisfaction (CSAT)
+
+- **Asking.** The "ticket resolved" email now shows links 1 to 5. A link opens the portal ticket page with that score ready to confirm; it does not save anything by itself, so email scanners that open links cannot rate for the customer.
+- **Rating.** Once a ticket is resolved or closed, its portal page shows "How did we do?" with 1 to 5 and an optional comment (up to 1,000 characters). One rating per ticket; the customer can change it. Before the ticket is resolved the request is refused (409 `DESK_CSAT_NOT_YET`).
+- **Reading.** Staff see "Customer rating" in a ticket's details, and people with `DESK_MANAGE` get a "Customer rating (30 days)" card with the average and the number of ratings (`GET /csat` also returns the share rating 4 or 5, and the spread). Like the other counts it only covers tickets the person can see.
+- Table `desk_csat` (V1054).
+
+**Checked here:** `DeskInboundEmail` and `DeskCsatRules` were compiled and exercised with `javac` (all checks passed, including the quote-stripping and address parsing); vitest passes (54 Desk tests). The services, controller, email changes and the Mockito tests (`DeskCsatAndInboundTest`, `DeskInboundEmailTest`, `DeskCsatRulesTest`) were not compiled against Spring or run here, and nothing was tested against a real mail provider.
+
+**Known limits**
+- Processed message ids are kept forever; there is no clean-up job yet.
+- Rating requests are only emailed when the ticket has a requester email; tickets resolved after a long pause are still ratable from the link.
+- A reopened ticket keeps its old rating until the customer rates again.

@@ -36,6 +36,11 @@ public class DeskService {
     private final AuditTrailFacade       auditTrail;
 
     /** Base address for links in emails. Uses the same setting as the rest of the platform (FRONTEND_URL). */
+    @Value("${handyflow.desk.inbound-email.domain:}")
+    private String inboundDomain = "";
+    @Value("${handyflow.desk.inbound-email.prefix:desk}")
+    private String inboundPrefix = "desk";
+
     @Value("${app.frontend.url:https://app.handyflow.co.za}")
     private String frontendUrl = "https://app.handyflow.co.za";
 
@@ -1147,10 +1152,25 @@ public class DeskService {
         }
     }
 
+    /**
+     * An email to the requester. When inbound email is set up it carries a reply address, so answering the email answers
+     * the ticket; otherwise it is sent as before.
+     */
+    private void sendToRequester(DeskTicket ticket, String subject, String html) {
+        String replyTo = DeskInboundEmail.replyAddress(inboundPrefix, ticket.getPublicToken(), inboundDomain);
+        if (replyTo == null) {
+            emailService.send(ticket.getRequesterEmail(), subject, html);
+        } else {
+            emailService.sendMessage(new EmailService.Outgoing(ticket.getRequesterEmail(), subject,
+                    html + "<p style=\"color:#64748b;font-size:12px\">You can also reply to this email and your reply will be added to the ticket.</p>",
+                    null, null, replyTo, null, null));
+        }
+    }
+
     private void notifyRequesterReply(DeskTicket ticket, String reply, String staffName) {
         try {
             String publicUrl = customerTicketUrl(ticket);
-            emailService.send(ticket.getRequesterEmail(),
+            sendToRequester(ticket,
                     "Update on your ticket: " + ticket.getTicketNumber(),
                     "<p>Hi " + esc(ticket.getRequesterName()) + ",</p>"
                             + "<p>" + esc(staffName) + " has replied to your support ticket.</p>"
@@ -1166,11 +1186,17 @@ public class DeskService {
         if (ticket.getRequesterEmail() == null) return;
         try {
             String publicUrl = customerTicketUrl(ticket);
-            emailService.send(ticket.getRequesterEmail(),
+            StringBuilder stars = new StringBuilder();
+            for (int n = 1; n <= 5; n++) {
+                stars.append("<a href=\"").append(publicUrl).append("?rating=").append(n).append("\" style=\"margin-right:8px\">")
+                        .append(n).append(n == 1 ? " (poor)" : n == 5 ? " (excellent)" : "").append("</a>");
+            }
+            sendToRequester(ticket,
                     "Ticket resolved: " + ticket.getTicketNumber(),
                     "<p>Hi " + esc(ticket.getRequesterName()) + ",</p>"
                             + "<p>Your support ticket <strong>" + esc(ticket.getTicketNumber())
                             + "</strong> has been resolved.</p>"
+                            + "<p>How did we do? " + stars + "</p>"
                             + "<p>If you're not satisfied with the resolution, you can reopen it:</p>"
                             + "<p><a href=\"" + publicUrl + "\">View and respond to ticket</a></p>");
         } catch (Exception e) {
