@@ -527,3 +527,24 @@ A new "Problems & changes" section appears in Desk (anyone with `DESK_READ` can 
 - Resolving a problem does not resolve its linked tickets; do that from the tickets.
 - No search across records beyond title and number, no calendar view of changes, and no reopening a finished record.
 - Record numbers are not reused if a creation fails after the number was taken inside a rolled-back transaction (the counter rolls back with it), but there is no cap on records per company.
+
+## 30. Patch 0291 (what changed): reports and analytics
+
+A new **Reports** section in Desk (needs `DESK_MANAGE`). Pick a period (last 7, 30 or 90 days, or your own dates; up to 366 days, not in the future) and it shows:
+
+- **Every plan:** tickets created, tickets resolved, open now, share of resolved tickets that met their SLA, first responses that were late, a per-day chart of created and resolved (with a "show as a table" view), breakdowns by priority, type and status for tickets created in the period, and open tickets by age (0-1, 2-7, 8-30, over 30 days).
+- **Enterprise plan only** (`DESK_ENTERPRISE_REPORTING`): average first response, average and median time to resolve, average customer rating, tickets and resolve time per category (top 20), agent workload (open now, resolved in the period, average resolve time), and **Download tickets (CSV)**. On other plans the page shows a note instead of these, and the CSV is refused with 403.
+
+**Who sees what.** Every figure uses the same visibility rule as the ticket list, so a person only gets numbers for tickets they may see; a confidential ticket never counts toward someone without access. Two people can therefore see different totals. Days are South African days.
+
+**CSV.** Tickets created in the period: number, type, subject, status, priority, category, assigned to, created, resolved, SLA breached. At most 5,000 rows (409 `DESK_REPORT_TOO_LARGE` otherwise). Cells starting with `=`, `+`, `-` or `@` get a leading apostrophe so a spreadsheet does not run them as formulas; this also means a subject starting with a minus sign shows with the apostrophe.
+
+**API.** `GET /api/v1/desk/reports?from=&to=` and `GET /api/v1/desk/reports/tickets.csv?from=&to=`. No new tables.
+
+**Checked here:** `DeskReportRules` compiled and run with `javac` (all checks passed, matching `DeskReportRulesTest`); `tsc` clean; vitest passes (64 Desk tests). **The Spring Java (`DeskReportService`, controller) and the Mockito test were not compiled against Spring or run here, and none of the SQL was run against PostgreSQL.** The queries (filtered counts, percentile, grouping) are the part most worth checking on real data.
+
+**Known limits**
+- Day buckets assume timestamps are stored in UTC (as the rest of Desk does).
+- "Resolved within SLA" counts tickets resolved in the period whose SLA was not breached; a ticket that was reopened and resolved again counts at its latest resolution.
+- Agent workload groups by name, so two people with the same name would be merged.
+- No scheduled or emailed reports, no saved report views, and no breakdown by team or customer yet.

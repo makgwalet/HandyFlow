@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { matrixPriority, needsOverrideReason, validateClassification, portalSubmitUrl, typeLabel, levelLabel, ticketIdFromParam, validateCategory, categoryUsage, csatLabel, recordKindLabel, recordStatusLabel, validateRecordDraft, transitionNeeds, linkedTicketsLabel, conflictsLabel, toLocalInput, fromLocalInput, type RecordDraft } from './desk.logic'
+import { matrixPriority, needsOverrideReason, validateClassification, portalSubmitUrl, typeLabel, levelLabel, ticketIdFromParam, validateCategory, categoryUsage, csatLabel, recordKindLabel, recordStatusLabel, validateRecordDraft, transitionNeeds, linkedTicketsLabel, conflictsLabel, toLocalInput, fromLocalInput, type RecordDraft, presetRange, reportPeriodProblem, hoursLabel, percentLabel, barPercent } from './desk.logic'
 
 const grid = [
   { impact: 'HIGH', urgency: 'HIGH', priority: 'URGENT' },
@@ -366,5 +366,38 @@ describe('desk records', () => {
     const iso = fromLocalInput('2026-12-10T20:00') as string
     expect(toLocalInput(iso)).toBe('2026-12-10T20:00')
     expect(toLocalInput(null)).toBe('')
+  })
+})
+
+describe('desk reports', () => {
+  const today = new Date(2026, 11, 2)
+
+  it('builds preset ranges ending today', () => {
+    expect(presetRange(30, today)).toEqual({ from: '2026-11-03', to: '2026-12-02' })
+    expect(presetRange(1, today)).toEqual({ from: '2026-12-02', to: '2026-12-02' })
+  })
+
+  it('checks the period', () => {
+    expect(reportPeriodProblem('', '2026-12-01', today)).toMatch(/Choose/)
+    expect(reportPeriodProblem('2026-12-02', '2026-12-01', today)).toMatch(/before/)
+    expect(reportPeriodProblem('2026-12-01', '2026-12-03', today)).toMatch(/future/)
+    expect(reportPeriodProblem('2025-01-01', '2026-12-02', today)).toMatch(/366/)
+    expect(reportPeriodProblem('2026-11-01', '2026-12-02', today)).toBeNull()
+  })
+
+  it('words durations and percentages', () => {
+    expect(hoursLabel(null)).toBe('—')
+    expect(hoursLabel(0.5)).toBe('30 min')
+    expect(hoursLabel(5.25)).toBe('5.3 h')
+    expect(hoursLabel(72)).toBe('3.0 days')
+    expect(percentLabel(null)).toBe('—')
+    expect(percentLabel(93)).toBe('93%')
+  })
+
+  it('sizes bars', () => {
+    expect(barPercent(0, 10)).toBe(0)
+    expect(barPercent(10, 10)).toBe(100)
+    expect(barPercent(1, 1000)).toBe(2)
+    expect(barPercent(5, 0)).toBe(0)
   })
 })

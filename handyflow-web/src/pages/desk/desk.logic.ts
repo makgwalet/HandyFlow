@@ -460,3 +460,40 @@ export function fromLocalInput(v: string): string | null {
   const d = new Date(v)
   return Number.isNaN(d.getTime()) ? null : d.toISOString()
 }
+
+// ── Reports ──────────────────────────────────────────────────────────────────
+
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** The last `days` days ending today, as yyyy-mm-dd strings (both ends included). */
+export function presetRange(days: number, today: Date = new Date()): { from: string; to: string } {
+  const from = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1))
+  return { from: isoDay(from), to: isoDay(today) }
+}
+
+/** What is wrong with a report period, or null. Mirrors the server so the person is told before asking. */
+export function reportPeriodProblem(from: string, to: string, today: Date = new Date()): string | null {
+  if (!from || !to) return 'Choose a start and an end date.'
+  if (to < from) return 'The end date cannot be before the start date.'
+  if (to > isoDay(today)) return 'The end date cannot be in the future.'
+  const ms = new Date(to).getTime() - new Date(from).getTime()
+  if (ms / 86_400_000 > 365) return 'A report can cover at most 366 days.'
+  return null
+}
+
+export function hoursLabel(h: number | null | undefined): string {
+  if (h === null || h === undefined) return '—'
+  if (h < 1) return `${Math.round(h * 60)} min`
+  if (h < 48) return `${h.toFixed(1)} h`
+  return `${(h / 24).toFixed(1)} days`
+}
+
+export function percentLabel(p: number | null | undefined): string {
+  return p === null || p === undefined ? '—' : `${p}%`
+}
+
+/** Width of a bar as a whole percent of the widest, never invisible for a non-zero value. */
+export function barPercent(value: number, max: number): number {
+  if (max <= 0 || value <= 0) return 0
+  return Math.max(2, Math.round((value / max) * 100))
+}

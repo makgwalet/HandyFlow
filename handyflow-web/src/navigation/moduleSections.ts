@@ -1193,6 +1193,7 @@ export const DESK_SECTIONS: ModuleSections = {
         { id: 'knowledge', label: 'Knowledge base', icon: BookOpen },
         { id: 'approvals', label: 'Approvals', icon: ShieldCheck, permission: 'DESK_MANAGE' },
         { id: 'records', label: 'Problems & changes', icon: AlertTriangle, permission: 'DESK_READ' },
+        { id: 'reports', label: 'Reports', icon: BarChart2, permission: 'DESK_MANAGE' },
       ],
     },
     {
