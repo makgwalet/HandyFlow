@@ -1,12 +1,16 @@
 // Desk > Problems & changes: problem records, change requests and major incidents, linked to the tickets they explain.
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, ClipboardList, Link2, Plus, ShieldAlert, Siren, Wrench } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { usePermission } from '../../hooks/usePermission'
+import { toast, errorMessage } from '../../store/toast.store'
+import Chip from '../../components/ui/Chip'
 import { useCompanyUsers } from './UserPicker'
+import { DButton, Field, Card, EmptyState, SkeletonRows, Intro, ConfirmDialog, StatusChip } from './deskUi'
 import {
   RECORD_KINDS, recordKindLabel, recordStatusLabel, validateRecordDraft, transitionNeeds, linkedTicketsLabel, conflictsLabel,
-  toLocalInput, fromLocalInput, type RecordDraft, type RecordKind,
+  fromLocalInput, type RecordDraft, type RecordKind, updateText,
 } from './desk.logic'
 
 interface Summary {
@@ -23,18 +27,27 @@ interface Detail {
   conflicts: string[]; allowedNext: string[]; canDecide: boolean; planEditable: boolean
 }
 
-const box: React.CSSProperties = { background: 'var(--hf-surface)', border: '1px solid var(--hf-border)', borderRadius: 12, padding: '14px 18px', marginBottom: 12 }
-const inp: React.CSSProperties = { padding: '8px 10px', border: '1.5px solid var(--hf-border)', borderRadius: 8, fontSize: 13, background: 'var(--hf-surface)', width: '100%', boxSizing: 'border-box' }
-const btn: React.CSSProperties = { padding: '8px 14px', borderRadius: 8, border: 'none', background: 'var(--hf-primary)', color: 'var(--hf-text-on-solid)', fontWeight: 600, fontSize: 13, cursor: 'pointer' }
-const ghost: React.CSSProperties = { padding: '8px 14px', borderRadius: 8, border: '1.5px solid var(--hf-border)', background: 'var(--hf-surface)', fontSize: 13, cursor: 'pointer' }
-const lab: React.CSSProperties = { fontSize: 11, fontWeight: 700, color: 'var(--hf-text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4, display: 'block' }
-
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' }) : '—')
 const unwrap = (r: any) => r.data?.data ?? r.data
-const msg = (e: any, fallback: string) => e?.response?.data?.message ?? fallback
+const KIND_ICON = { PROBLEM: <ClipboardList size={20} />, CHANGE: <Wrench size={20} />, MAJOR_INCIDENT: <Siren size={20} /> }
+const DESTRUCTIVE = new Set(['CANCELLED', 'FAILED'])
 
 const blank = (kind: RecordKind): RecordDraft => ({ kind, title: '', severity: '', changeType: 'NORMAL', risk: 'MEDIUM',
   plannedStart: '', plannedEnd: '', approverId: '', implementationPlan: '', backoutPlan: '', testPlan: '' })
+
+function Meta({ r }: { r: Summary }) {
+  return (
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+      {r.severity && <Chip tone={r.severity === 'SEV1' ? 'bad' : r.severity === 'SEV2' ? 'warn' : 'info'}>{r.severity}</Chip>}
+      {r.changeType && <Chip tone="accent">{recordStatusLabel(r.changeType)} change</Chip>}
+      {r.risk && <Chip tone={r.risk === 'HIGH' ? 'bad' : r.risk === 'MEDIUM' ? 'warn' : 'ok'}>{recordStatusLabel(r.risk)} risk</Chip>}
+      {r.kind === 'CHANGE' && r.approvalStatus !== 'NOT_REQUIRED' && <Chip tone={r.approvalStatus === 'APPROVED' ? 'ok' : r.approvalStatus === 'REJECTED' ? 'bad' : 'warn'}>Approval: {recordStatusLabel(r.approvalStatus).toLowerCase()}</Chip>}
+      <span style={{ fontSize: 12, color: 'var(--hf-text-muted)' }}>
+        {[r.plannedStart ? fmt(r.plannedStart) : '', r.ownerName ?? '', linkedTicketsLabel(r.ticketCount, 0)].filter(Boolean).join(' · ')}
+      </span>
+    </div>
+  )
+}
 
 export function DeskRecordsPanel() {
   const qc = useQueryClient()
@@ -46,7 +59,7 @@ export function DeskRecordsPanel() {
   const [err, setErr] = useState('')
   const users = useCompanyUsers()
 
-  const { data: rows = [], error: listError } = useQuery<Summary[]>({
+  const { data: rows = [], isLoading, error: listError } = useQuery<Summary[]>({
     queryKey: ['desk-records', kind],
     queryFn: async () => unwrap(await apiClient.get('/api/v1/desk/records', { params: { kind } })) ?? [],
   })
@@ -61,8 +74,11 @@ export function DeskRecordsPanel() {
         implementationPlan: d.implementationPlan.trim() || null, backoutPlan: d.backoutPlan.trim() || null, testPlan: d.testPlan.trim() || null,
       })) as Detail
     },
-    onSuccess: (d) => { setDraft(null); setDescription(''); setErr(''); qc.invalidateQueries({ queryKey: ['desk-records'] }); setOpenId(d.summary.id) },
-    onError: (e: any) => setErr(msg(e, 'Could not save.')),
+    onSuccess: (d) => {
+      toast.success(`${d.summary.number} created`)
+      setDraft(null); setDescription(''); setErr(''); qc.invalidateQueries({ queryKey: ['desk-records'] }); setOpenId(d.summary.id)
+    },
+    onError: (e) => setErr(errorMessage(e, 'Could not save.')),
   })
   const trySave = () => {
     if (!draft) return
@@ -74,70 +90,91 @@ export function DeskRecordsPanel() {
   if (openId) return <RecordDetail id={openId} onBack={() => { setOpenId(null); qc.invalidateQueries({ queryKey: ['desk-records'] }) }} />
 
   const one = recordKindLabel(kind)
+  const set = (patch: Partial<RecordDraft>) => setDraft(d => (d ? { ...d, ...patch } : d))
+  const tierBlocked = (listError as any)?.response?.status === 403
   return (
     <div style={{ maxWidth: 980 }}>
-      <div role="tablist" aria-label="Record type" style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
+      <div role="tablist" aria-label="Record type" className="hf-dk-tabs">
         {RECORD_KINDS.map(k => (
-          <button key={k.kind} role="tab" aria-selected={kind === k.kind}
-            style={{ ...ghost, ...(kind === k.kind ? { background: 'var(--hf-primary)', color: 'var(--hf-text-on-solid)', border: '1.5px solid var(--hf-primary)' } : {}) }}
+          <button key={k.kind} role="tab" aria-selected={kind === k.kind} className="hf-dk-tab"
             onClick={() => { setKind(k.kind); setDraft(null); setErr('') }}>{k.tab}</button>
         ))}
       </div>
-      <p style={{ fontSize: 13, color: 'var(--hf-text-muted)', marginTop: 0 }}>
+      <Intro>
         {kind === 'PROBLEM' && 'A problem is the underlying cause behind several tickets. Link the tickets, find the cause, and record the workaround and the fix.'}
         {kind === 'CHANGE' && 'A change is planned work that could affect service. Draft the plan, send it for approval, and record how it went.'}
         {kind === 'MAJOR_INCIDENT' && 'A major incident is a serious outage being handled right now. Declare it, link the affected tickets, keep the timeline, then review it.'}
-      </p>
-      {(listError as any)?.response?.status === 403 && (
-        <div role="alert" style={{ ...box, color: 'var(--hf-danger-text)', fontSize: 13 }}>{msg(listError, 'Your plan does not include this.')}</div>
+      </Intro>
+
+      {tierBlocked && <EmptyState icon={<ShieldAlert size={20} />} title="Not part of your plan" text={errorMessage(listError, 'Your plan does not include this.')} />}
+      {isLoading && <SkeletonRows />}
+      {!isLoading && !tierBlocked && (
+        <div className="hf-dk-stack">
+          {rows.map(r => (
+            <button key={r.id} className="hf-dk-row" onClick={() => setOpenId(r.id)}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center' }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--hf-text-muted)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{r.number}</div>
+                  <strong style={{ fontSize: 14 }}>{r.title}</strong>
+                </div>
+                <StatusChip status={r.status} label={recordStatusLabel(r.status)} />
+              </div>
+              <Meta r={r} />
+            </button>
+          ))}
+          {rows.length === 0 && !draft && (
+            <EmptyState icon={KIND_ICON[kind]} title={`No ${one}s yet`}
+              text={mayManage ? `When you create one it will appear here.` : 'Nothing has been recorded yet.'}
+              action={mayManage ? <DButton variant="primary" onClick={() => { setErr(''); setDraft(blank(kind)) }}><Plus size={14} />{kind === 'MAJOR_INCIDENT' ? 'Declare a major incident' : `New ${one}`}</DButton> : undefined} />
+          )}
+          {mayManage && !draft && rows.length > 0 && (
+            <div><DButton variant="primary" onClick={() => { setErr(''); setDraft(blank(kind)) }}><Plus size={14} />{kind === 'MAJOR_INCIDENT' ? 'Declare a major incident' : `New ${one}`}</DButton></div>
+          )}
+        </div>
       )}
-      {rows.map(r => (
-        <button key={r.id} onClick={() => setOpenId(r.id)} style={{ ...box, width: '100%', textAlign: 'left', cursor: 'pointer', display: 'block' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
-            <div><strong>{r.number}</strong> · {r.title}</div>
-            <span style={{ fontSize: 12, fontWeight: 700 }}>{recordStatusLabel(r.status)}</span>
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--hf-text-muted)', marginTop: 4 }}>
-            {r.severity ? `${r.severity} · ` : ''}{r.changeType ? `${recordStatusLabel(r.changeType)} change · ` : ''}
-            {r.plannedStart ? `${fmt(r.plannedStart)} · ` : ''}{r.ownerName ? `${r.ownerName} · ` : ''}{linkedTicketsLabel(r.ticketCount, 0)}
-          </div>
-        </button>
-      ))}
-      {rows.length === 0 && !draft && <div style={{ ...box, fontSize: 13, color: 'var(--hf-text-muted)' }}>No {one}s yet.</div>}
-      {mayManage && !draft && <button style={btn} onClick={() => { setErr(''); setDraft(blank(kind)) }}>{kind === 'MAJOR_INCIDENT' ? 'Declare a major incident' : `New ${one}`}</button>}
+
       {draft && (
-        <div style={box}>
-          {err && <div role="alert" style={{ marginBottom: 10, color: 'var(--hf-danger-text)', fontSize: 13 }}>{err}</div>}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <input aria-label="Title" style={{ ...inp, gridColumn: '1/-1' }} maxLength={200} placeholder="Title" value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} />
-            <textarea aria-label="Description" style={{ ...inp, gridColumn: '1/-1', minHeight: 70 }} placeholder="What is happening? (optional)" value={description} onChange={e => setDescription(e.target.value)} />
-            {kind === 'MAJOR_INCIDENT' && (
-              <select aria-label="Severity" style={inp} value={draft.severity} onChange={e => setDraft({ ...draft, severity: e.target.value })}>
-                <option value="">Severity...</option><option value="SEV1">SEV1 - everything down</option><option value="SEV2">SEV2 - major part down</option><option value="SEV3">SEV3 - degraded</option>
-              </select>
-            )}
-            {kind === 'CHANGE' && (<>
-              <select aria-label="Change type" style={inp} value={draft.changeType} onChange={e => setDraft({ ...draft, changeType: e.target.value })}>
-                <option value="STANDARD">Standard (pre-approved, low risk)</option><option value="NORMAL">Normal</option><option value="EMERGENCY">Emergency</option>
-              </select>
-              <select aria-label="Risk" style={inp} value={draft.risk} onChange={e => setDraft({ ...draft, risk: e.target.value })}>
-                <option value="LOW">Low risk</option><option value="MEDIUM">Medium risk</option><option value="HIGH">High risk</option>
-              </select>
-              <label style={{ fontSize: 12 }}>Planned start<input type="datetime-local" style={inp} value={draft.plannedStart} onChange={e => setDraft({ ...draft, plannedStart: e.target.value })} /></label>
-              <label style={{ fontSize: 12 }}>Planned end<input type="datetime-local" style={inp} value={draft.plannedEnd} onChange={e => setDraft({ ...draft, plannedEnd: e.target.value })} /></label>
-              <select aria-label="Approver" style={{ ...inp, gridColumn: '1/-1' }} value={draft.approverId} onChange={e => setDraft({ ...draft, approverId: e.target.value })}>
-                <option value="">Approver (not needed for a standard change)</option>
-                {users.map(u => <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>)}
-              </select>
-              <textarea aria-label="Implementation plan" style={{ ...inp, gridColumn: '1/-1' }} placeholder="Implementation plan" value={draft.implementationPlan} onChange={e => setDraft({ ...draft, implementationPlan: e.target.value })} />
-              <textarea aria-label="Back-out plan" style={{ ...inp, gridColumn: '1/-1' }} placeholder="Back-out plan: how to undo it" value={draft.backoutPlan} onChange={e => setDraft({ ...draft, backoutPlan: e.target.value })} />
-              <textarea aria-label="Test plan" style={{ ...inp, gridColumn: '1/-1' }} placeholder="Test plan (needed for high risk)" value={draft.testPlan} onChange={e => setDraft({ ...draft, testPlan: e.target.value })} />
-            </>)}
-          </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            <button style={btn} disabled={create.isPending} onClick={trySave}>{create.isPending ? 'Saving...' : kind === 'MAJOR_INCIDENT' ? 'Declare' : 'Save'}</button>
-            <button style={ghost} onClick={() => { setDraft(null); setErr('') }}>Cancel</button>
-          </div>
+        <div style={{ marginTop: 14 }}>
+          <Card title={kind === 'MAJOR_INCIDENT' ? 'Declare a major incident' : `New ${one}`}>
+            {err && <div role="alert" style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 8, background: 'var(--hf-danger-soft)', color: 'var(--hf-danger-text)', fontSize: 13 }}>{err}</div>}
+            <div className="hf-dk-grid2">
+              <Field label="Title" htmlFor="rec-title" wide><input id="rec-title" className="hf-dk-field" maxLength={200} value={draft.title} onChange={e => set({ title: e.target.value })} autoFocus /></Field>
+              <Field label="What is happening? (optional)" htmlFor="rec-desc" wide><textarea id="rec-desc" className="hf-dk-field" value={description} onChange={e => setDescription(e.target.value)} /></Field>
+              {kind === 'MAJOR_INCIDENT' && (
+                <Field label="Severity" htmlFor="rec-sev">
+                  <select id="rec-sev" className="hf-dk-field" value={draft.severity} onChange={e => set({ severity: e.target.value })}>
+                    <option value="">Choose...</option><option value="SEV1">SEV1 - everything down</option><option value="SEV2">SEV2 - a major part down</option><option value="SEV3">SEV3 - degraded</option>
+                  </select>
+                </Field>
+              )}
+              {kind === 'CHANGE' && (<>
+                <Field label="Change type" htmlFor="rec-type" hint="A standard change is pre-approved and must be low risk.">
+                  <select id="rec-type" className="hf-dk-field" value={draft.changeType} onChange={e => set({ changeType: e.target.value })}>
+                    <option value="STANDARD">Standard</option><option value="NORMAL">Normal</option><option value="EMERGENCY">Emergency</option>
+                  </select>
+                </Field>
+                <Field label="Risk" htmlFor="rec-risk">
+                  <select id="rec-risk" className="hf-dk-field" value={draft.risk} onChange={e => set({ risk: e.target.value })}>
+                    <option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option>
+                  </select>
+                </Field>
+                <Field label="Planned start" htmlFor="rec-start"><input id="rec-start" type="datetime-local" className="hf-dk-field" value={draft.plannedStart} onChange={e => set({ plannedStart: e.target.value })} /></Field>
+                <Field label="Planned end" htmlFor="rec-end"><input id="rec-end" type="datetime-local" className="hf-dk-field" value={draft.plannedEnd} onChange={e => set({ plannedEnd: e.target.value })} /></Field>
+                <Field label="Approver" htmlFor="rec-appr" wide hint="Not needed for a standard change. Pick someone who can manage Desk, or they will not be able to approve.">
+                  <select id="rec-appr" className="hf-dk-field" value={draft.approverId} onChange={e => set({ approverId: e.target.value })}>
+                    <option value="">No approver</option>{users.map(u => <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>)}
+                  </select>
+                </Field>
+                <Field label="Implementation plan" htmlFor="rec-impl" wide><textarea id="rec-impl" className="hf-dk-field" value={draft.implementationPlan} onChange={e => set({ implementationPlan: e.target.value })} /></Field>
+                <Field label="Back-out plan" htmlFor="rec-back" wide hint="How to undo the change if it goes wrong."><textarea id="rec-back" className="hf-dk-field" value={draft.backoutPlan} onChange={e => set({ backoutPlan: e.target.value })} /></Field>
+                <Field label="Test plan" htmlFor="rec-test" wide hint="Needed for high-risk changes."><textarea id="rec-test" className="hf-dk-field" value={draft.testPlan} onChange={e => set({ testPlan: e.target.value })} /></Field>
+              </>)}
+            </div>
+            <div className="hf-dk-actions" style={{ marginTop: 16 }}>
+              <DButton variant="primary" loading={create.isPending} onClick={trySave}>{kind === 'MAJOR_INCIDENT' ? 'Declare' : 'Save'}</DButton>
+              <DButton variant="ghost" onClick={() => { setDraft(null); setErr('') }}>Cancel</DButton>
+            </div>
+          </Card>
         </div>
       )}
     </div>
@@ -147,134 +184,166 @@ export function DeskRecordsPanel() {
 function RecordDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const qc = useQueryClient()
   const mayManage = usePermission('DESK_MANAGE')
-  const [err, setErr] = useState('')
   const [note, setNote] = useState('')
+  const [noteErr, setNoteErr] = useState('')
   const [ticketNo, setTicketNo] = useState('')
   const [comment, setComment] = useState('')
   const [fields, setFields] = useState<Record<string, string>>({})
-  const { data: d, isLoading } = useQuery<Detail>({
+  const [confirm, setConfirm] = useState<string | null>(null)
+  const { data: d, isLoading, error } = useQuery<Detail>({
     queryKey: ['desk-record', id],
     queryFn: async () => unwrap(await apiClient.get(`/api/v1/desk/records/${id}`)),
   })
-  const refresh = (data: Detail) => { qc.setQueryData(['desk-record', id], data); qc.invalidateQueries({ queryKey: ['desk-records'] }); qc.invalidateQueries({ queryKey: ['desk-ticket-records'] }); setErr('') }
   const run = useMutation({
-    mutationFn: async (f: () => Promise<any>) => unwrap(await f()) as Detail,
-    onSuccess: refresh,
-    onError: (e: any) => setErr(msg(e, 'That did not work.')),
+    mutationFn: async (v: { f: () => Promise<any>; ok?: string }) => ({ data: unwrap(await v.f()) as Detail, ok: v.ok }),
+    onSuccess: ({ data, ok }) => {
+      qc.setQueryData(['desk-record', id], data)
+      qc.invalidateQueries({ queryKey: ['desk-records'] }); qc.invalidateQueries({ queryKey: ['desk-ticket-records'] })
+      if (ok) toast.success(ok)
+    },
+    onError: (e) => toast.error(errorMessage(e, 'That did not work.')),
   })
-  if (isLoading || !d) return <div style={{ fontSize: 13, color: 'var(--hf-text-muted)' }}>Loading...</div>
+
+  if (error) return <div><DButton variant="ghost" onClick={onBack}><ArrowLeft size={14} />Back</DButton><EmptyState title="Could not open this record" text={errorMessage(error)} /></div>
+  if (isLoading || !d) return <SkeletonRows rows={4} height={90} />
   const s = d.summary
   const edit = (k: string, current: string | null) => fields[k] ?? current ?? ''
   const dirty = Object.keys(fields).length > 0
+  const doMove = (to: string) => {
+    run.mutate({ f: () => apiClient.post(`/api/v1/desk/records/${id}/transition`, { status: to, note: note.trim() || null }), ok: `Moved to ${recordStatusLabel(to).toLowerCase()}` })
+    setNote(''); setNoteErr(''); setConfirm(null)
+  }
   const move = (to: string) => {
     const needs = transitionNeeds(s.kind, s.status, to)
-    if (needs && !note.trim()) { setErr(needs + ' Write it in the note box first.'); return }
-    run.mutate(() => apiClient.post(`/api/v1/desk/records/${id}/transition`, { status: to, note: note.trim() || null }))
-    setNote('')
+    if (needs && !note.trim()) { setNoteErr(needs + ' Write it here first.'); return }
+    if (DESTRUCTIVE.has(to)) { setConfirm(to); return }
+    doMove(to)
   }
-  const textField = (key: string, label: string, current: string | null, show = true) => show && (
-    <div style={{ marginBottom: 10 }}>
-      <label style={lab} htmlFor={`f-${key}`}>{label}</label>
-      <textarea id={`f-${key}`} style={{ ...inp, minHeight: 60 }} disabled={!mayManage} value={edit(key, current)} onChange={e => setFields({ ...fields, [key]: e.target.value })} />
-    </div>
+  const area = (key: string, label: string, current: string | null, show = true, locked = false, hint?: string) => show && (
+    <Field label={label} htmlFor={`f-${key}`} hint={hint}>
+      <textarea id={`f-${key}`} className="hf-dk-field" disabled={!mayManage || locked} value={edit(key, current)} onChange={e => setFields({ ...fields, [key]: e.target.value })} />
+    </Field>
   )
   const planLocked = s.kind === 'CHANGE' && !d.planEditable
   const conflict = conflictsLabel(d.conflicts)
+  const forward = d.allowedNext.filter(t => !DESTRUCTIVE.has(t))
+  const stop = d.allowedNext.filter(t => DESTRUCTIVE.has(t))
 
   return (
-    <div style={{ maxWidth: 980 }}>
-      <button style={{ ...ghost, marginBottom: 12 }} onClick={onBack}>Back</button>
-      {err && <div role="alert" style={{ ...box, color: 'var(--hf-danger-text)', fontSize: 13 }}>{err}</div>}
-      <div style={box}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-          <div><strong>{s.number}</strong> · {s.title}</div>
-          <strong>{recordStatusLabel(s.status)}</strong>
-        </div>
-        <div style={{ fontSize: 12, color: 'var(--hf-text-muted)', marginTop: 4 }}>
-          {s.severity ? `${s.severity} · ` : ''}{s.changeType ? `${recordStatusLabel(s.changeType)} change, ${s.risk?.toLowerCase()} risk · ` : ''}
-          {s.plannedStart ? `${fmt(s.plannedStart)} to ${fmt(s.plannedEnd)} · ` : ''}{s.kind === 'CHANGE' ? `Approval: ${recordStatusLabel(s.approvalStatus)}${d.approverName ? ` (${d.approverName})` : ''}` : ''}
-        </div>
-        {d.description && <p style={{ fontSize: 13 }}>{d.description}</p>}
-        {d.approvalComment && <div style={{ fontSize: 12 }}>Approver said: {d.approvalComment}</div>}
-        {conflict && <div role="alert" style={{ marginTop: 8, fontSize: 12, color: 'var(--hf-danger-text)', fontWeight: 600 }}>{conflict}</div>}
-      </div>
+    <div style={{ maxWidth: 980 }} className="hf-dk-stack">
+      <div><DButton variant="ghost" size="sm" onClick={onBack}><ArrowLeft size={14} />All {recordKindLabel(s.kind)}s</DButton></div>
 
-      <div style={box}>
-        {textField('rootCause', 'Root cause', d.rootCause, s.kind === 'PROBLEM')}
-        {textField('workaround', 'Workaround', d.workaround, s.kind === 'PROBLEM')}
-        {textField('resolution', s.kind === 'MAJOR_INCIDENT' ? 'How it was resolved' : 'Resolution', d.resolution, s.kind !== 'CHANGE')}
-        {textField('review', 'Review: what happened and what changes', d.review, s.kind === 'MAJOR_INCIDENT')}
-        {s.kind === 'CHANGE' && (<>
-          {planLocked && <div style={{ fontSize: 12, color: 'var(--hf-text-muted)', marginBottom: 8 }}>The plan is locked while the change is {recordStatusLabel(s.status).toLowerCase()}.</div>}
-          {(
-            <>
-              <div style={{ marginBottom: 10 }}><label style={lab} htmlFor="f-impl">Implementation plan</label>
-                <textarea id="f-impl" style={{ ...inp, minHeight: 60 }} disabled={!mayManage || planLocked} value={edit('implementationPlan', d.implementationPlan)} onChange={e => setFields({ ...fields, implementationPlan: e.target.value })} /></div>
-              <div style={{ marginBottom: 10 }}><label style={lab} htmlFor="f-back">Back-out plan</label>
-                <textarea id="f-back" style={{ ...inp, minHeight: 60 }} disabled={!mayManage || planLocked} value={edit('backoutPlan', d.backoutPlan)} onChange={e => setFields({ ...fields, backoutPlan: e.target.value })} /></div>
-              <div style={{ marginBottom: 10 }}><label style={lab} htmlFor="f-test">Test plan</label>
-                <textarea id="f-test" style={{ ...inp, minHeight: 60 }} disabled={!mayManage || planLocked} value={edit('testPlan', d.testPlan)} onChange={e => setFields({ ...fields, testPlan: e.target.value })} /></div>
-            </>
-          )}
-          {d.outcomeNote && <div style={{ fontSize: 13 }}>Outcome: {d.outcomeNote}</div>}
-        </>)}
-        {mayManage && dirty && (
-          <button style={btn} disabled={run.isPending}
-            onClick={() => { run.mutate(() => apiClient.put(`/api/v1/desk/records/${id}`, fields)); setFields({}) }}>Save changes</button>
-        )}
-      </div>
-
-      {mayManage && (
-        <div style={box}>
-          <label style={lab} htmlFor="f-note">Note (shown on the timeline; needed for some moves)</label>
-          <textarea id="f-note" style={{ ...inp, minHeight: 50 }} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} />
-          <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-            {d.allowedNext.map(to => (
-              <button key={to} style={ghost} disabled={run.isPending} onClick={() => move(to)}>{s.kind === 'CHANGE' && to === 'SUBMITTED' ? 'Send for approval' : `Move to ${recordStatusLabel(to).toLowerCase()}`}</button>
-            ))}
-            <button style={ghost} disabled={!note.trim() || run.isPending}
-              onClick={() => { run.mutate(() => apiClient.post(`/api/v1/desk/records/${id}/notes`, { body: note.trim() })); setNote('') }}>Add note only</button>
+      <Card>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--hf-text-muted)' }}>{s.number}</div>
+            <h2 style={{ fontSize: 18, fontWeight: 700, margin: '2px 0 0' }}>{s.title}</h2>
           </div>
-          {d.canDecide && (
-            <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--hf-border-subtle)' }}>
-              <strong style={{ fontSize: 13 }}>This change is waiting for your decision</strong>
-              <input aria-label="Reason" style={{ ...inp, margin: '8px 0' }} maxLength={500} placeholder="Comment (needed to reject)" value={comment} onChange={e => setComment(e.target.value)} />
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button style={btn} disabled={run.isPending} onClick={() => run.mutate(() => apiClient.post(`/api/v1/desk/records/${id}/decision`, { approve: true, comment: comment.trim() || null }))}>Approve</button>
-                <button style={ghost} disabled={run.isPending} onClick={() => run.mutate(() => apiClient.post(`/api/v1/desk/records/${id}/decision`, { approve: false, comment: comment.trim() || null }))}>Reject</button>
-              </div>
-            </div>
-          )}
+          <StatusChip status={s.status} label={recordStatusLabel(s.status)} />
         </div>
+        <Meta r={s} />
+        {d.description && <p style={{ fontSize: 13, margin: '12px 0 0', lineHeight: 1.5, color: 'var(--hf-text-secondary)' }}>{d.description}</p>}
+        {s.kind === 'CHANGE' && d.approverName && <div style={{ fontSize: 12, color: 'var(--hf-text-muted)', marginTop: 10 }}>Approver: {d.approverName}{d.approvalComment ? ` said "${d.approvalComment}"` : ''}</div>}
+        {conflict && <div role="alert" style={{ marginTop: 12, padding: '8px 12px', borderRadius: 8, background: 'var(--hf-warning-soft)', color: 'var(--hf-warning-text)', fontSize: 13, fontWeight: 600 }}>{conflict}</div>}
+      </Card>
+
+      {mayManage && d.canDecide && (
+        <Card title="Waiting for your decision">
+          <Field label="Comment" htmlFor="dec-comment" hint="Needed if you reject.">
+            <input id="dec-comment" className="hf-dk-field" maxLength={500} value={comment} onChange={e => setComment(e.target.value)} />
+          </Field>
+          <div className="hf-dk-actions" style={{ marginTop: 12 }}>
+            <DButton variant="primary" loading={run.isPending} onClick={() => run.mutate({ f: () => apiClient.post(`/api/v1/desk/records/${id}/decision`, { approve: true, comment: comment.trim() || null }), ok: 'Change approved' })}>Approve</DButton>
+            <DButton variant="danger" loading={run.isPending} onClick={() => run.mutate({ f: () => apiClient.post(`/api/v1/desk/records/${id}/decision`, { approve: false, comment: comment.trim() || null }), ok: 'Change rejected' })}>Reject</DButton>
+          </div>
+        </Card>
       )}
 
-      <div style={box}>
-        <strong style={{ fontSize: 13 }}>Linked tickets: {linkedTicketsLabel(d.tickets.length, d.hiddenTickets)}</strong>
-        {d.tickets.map(t => (
-          <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '6px 0', borderBottom: '1px solid var(--hf-border-subtle)' }}>
-            <a href={`/desk/tickets/${t.id}`}>{t.ticketNumber}</a><span>{t.subject}</span><span>{recordStatusLabel(t.status)}</span>
-            {mayManage && <button style={{ ...ghost, padding: '2px 8px' }} onClick={() => run.mutate(() => apiClient.delete(`/api/v1/desk/records/${id}/tickets/${t.id}`))}>Unlink</button>}
+      <Card title="Details" action={mayManage && dirty ? (
+        <div className="hf-dk-actions">
+          <DButton size="sm" variant="ghost" onClick={() => setFields({})}>Discard</DButton>
+          <DButton size="sm" variant="primary" loading={run.isPending}
+            onClick={() => { run.mutate({ f: () => apiClient.put(`/api/v1/desk/records/${id}`, fields), ok: 'Saved' }); setFields({}) }}>Save changes</DButton>
+        </div>) : undefined}>
+        <div className="hf-dk-stack">
+          {area('rootCause', 'Root cause', d.rootCause, s.kind === 'PROBLEM')}
+          {area('workaround', 'Workaround', d.workaround, s.kind === 'PROBLEM', false, 'Needed before this can become a known error.')}
+          {area('resolution', s.kind === 'MAJOR_INCIDENT' ? 'How it was resolved' : 'Resolution', d.resolution, s.kind !== 'CHANGE')}
+          {area('review', 'Review: what happened and what changes', d.review, s.kind === 'MAJOR_INCIDENT', false, 'Needed before this can be closed.')}
+          {s.kind === 'CHANGE' && (<>
+            {planLocked && <div style={{ fontSize: 12, color: 'var(--hf-text-muted)' }}>The plan is locked while the change is {recordStatusLabel(s.status).toLowerCase()}.</div>}
+            {area('implementationPlan', 'Implementation plan', d.implementationPlan, true, planLocked)}
+            {area('backoutPlan', 'Back-out plan', d.backoutPlan, true, planLocked)}
+            {area('testPlan', 'Test plan', d.testPlan, true, planLocked)}
+            {d.outcomeNote && <div style={{ fontSize: 13 }}><strong>Outcome:</strong> {d.outcomeNote}</div>}
+          </>)}
+        </div>
+      </Card>
+
+      {mayManage && d.allowedNext.length > 0 && (
+        <Card title="Move on">
+          <Field label="Note (shown on the timeline)" htmlFor="f-note" hint={noteErr ? undefined : 'Some moves need a note, such as why a change failed or was cancelled.'}>
+            <textarea id="f-note" className="hf-dk-field" maxLength={2000} style={{ minHeight: 56 }} value={note} aria-invalid={!!noteErr}
+              onChange={e => { setNote(e.target.value); setNoteErr('') }} />
+          </Field>
+          {noteErr && <div role="alert" style={{ color: 'var(--hf-danger-text)', fontSize: 12, marginTop: 4 }}>{noteErr}</div>}
+          <div className="hf-dk-actions" style={{ marginTop: 12 }}>
+            {forward.map((to, i) => (
+              <DButton key={to} variant={i === 0 ? 'primary' : 'secondary'} disabled={run.isPending} onClick={() => move(to)}>
+                {s.kind === 'CHANGE' && to === 'SUBMITTED' ? 'Send for approval' : `Move to ${recordStatusLabel(to).toLowerCase()}`}
+              </DButton>
+            ))}
+            {stop.map(to => <DButton key={to} variant="danger" disabled={run.isPending} onClick={() => move(to)}>Mark as {recordStatusLabel(to).toLowerCase()}</DButton>)}
+            <DButton variant="ghost" disabled={!note.trim() || run.isPending}
+              onClick={() => { run.mutate({ f: () => apiClient.post(`/api/v1/desk/records/${id}/notes`, { body: note.trim() }), ok: 'Note added' }); setNote('') }}>Add note only</DButton>
           </div>
-        ))}
-        {mayManage && (
-          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-            <input aria-label="Ticket number" style={inp} placeholder="Ticket number, e.g. HD-2026-000123" value={ticketNo} onChange={e => setTicketNo(e.target.value)} />
-            <button style={btn} disabled={!ticketNo.trim() || run.isPending}
-              onClick={() => { run.mutate(() => apiClient.post(`/api/v1/desk/records/${id}/tickets`, { ticketNumber: ticketNo.trim() })); setTicketNo('') }}>Link</button>
+        </Card>
+      )}
+
+      <Card title={`Linked tickets: ${linkedTicketsLabel(d.tickets.length, d.hiddenTickets)}`}>
+        {d.tickets.length === 0 && <div style={{ fontSize: 13, color: 'var(--hf-text-muted)' }}>No tickets are linked yet.</div>}
+        {d.tickets.length > 0 && (
+          <div className="hf-dk-tablewrap">
+            <table className="hf-dk-table"><tbody>
+              {d.tickets.map(t => (
+                <tr key={t.id}>
+                  <td style={{ whiteSpace: 'nowrap' }}><a href={`/desk/tickets/${t.id}`} style={{ color: 'var(--hf-accent-text)', fontWeight: 600 }}>{t.ticketNumber}</a></td>
+                  <td>{t.subject}</td>
+                  <td><StatusChip status={t.status} label={recordStatusLabel(t.status)} /></td>
+                  {mayManage && <td className="num"><DButton size="sm" variant="ghost" onClick={() => run.mutate({ f: () => apiClient.delete(`/api/v1/desk/records/${id}/tickets/${t.id}`), ok: 'Ticket unlinked' })}>Unlink</DButton></td>}
+                </tr>
+              ))}
+            </tbody></table>
           </div>
         )}
-        <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', marginTop: 6 }}>Confidential tickets cannot be linked.</div>
-      </div>
+        {mayManage && (
+          <form className="hf-dk-actions" style={{ marginTop: 12 }} onSubmit={e => { e.preventDefault(); if (ticketNo.trim()) { run.mutate({ f: () => apiClient.post(`/api/v1/desk/records/${id}/tickets`, { ticketNumber: ticketNo.trim() }), ok: 'Ticket linked' }); setTicketNo('') } }}>
+            <input aria-label="Ticket number" className="hf-dk-field" style={{ maxWidth: 280 }} placeholder="Ticket number, e.g. HD-2026-000123" value={ticketNo} onChange={e => setTicketNo(e.target.value)} />
+            <DButton type="submit" variant="secondary" disabled={!ticketNo.trim() || run.isPending}><Link2 size={14} />Link ticket</DButton>
+          </form>
+        )}
+        <div className="hf-dk-hint" style={{ marginTop: 8 }}>Confidential tickets cannot be linked.</div>
+      </Card>
 
-      <div style={box}>
-        <strong style={{ fontSize: 13 }}>Timeline</strong>
-        {[...d.updates].reverse().map(u => (
-          <div key={u.id} style={{ fontSize: 13, padding: '6px 0', borderBottom: '1px solid var(--hf-border-subtle)' }}>
-            <span style={{ color: 'var(--hf-text-faint)', fontSize: 11 }}>{fmt(u.createdAt)} · {u.authorName}</span>
-            <div style={{ fontStyle: u.kind === 'NOTE' ? 'normal' : 'italic' }}>{u.body}</div>
-          </div>
-        ))}
-      </div>
+      <Card title="Timeline">
+        <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+          {[...d.updates].reverse().map(u => (
+            <li key={u.id} style={{ display: 'grid', gridTemplateColumns: '14px 1fr', gap: 12, paddingBottom: 14 }}>
+              <span aria-hidden style={{ width: 8, height: 8, borderRadius: '50%', marginTop: 6, background: u.kind === 'NOTE' ? 'var(--hf-primary)' : u.kind === 'STATUS' ? 'var(--hf-warning)' : 'var(--hf-border-strong)' }} />
+              <div>
+                <div style={{ fontSize: 11, color: 'var(--hf-text-faint)' }}>{fmt(u.createdAt)} · {u.authorName}</div>
+                <div style={{ fontSize: 13, color: u.kind === 'NOTE' ? 'var(--hf-text)' : 'var(--hf-text-secondary)', lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>{updateText(u.kind, u.body)}</div>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </Card>
+
+      {confirm && (
+        <ConfirmDialog title={`Mark this ${recordKindLabel(s.kind)} as ${recordStatusLabel(confirm).toLowerCase()}?`}
+          message="This is final: it cannot be moved on afterwards. Your note is recorded on the timeline." confirmLabel={`Mark as ${recordStatusLabel(confirm).toLowerCase()}`}
+          danger busy={run.isPending} onConfirm={() => doMove(confirm)} onCancel={() => setConfirm(null)} />
+      )}
     </div>
   )
 }
@@ -289,10 +358,10 @@ export function TicketRecords({ ticketId }: { ticketId: string }) {
   if (data.length === 0) return null
   return (
     <div style={{ marginTop: 16 }}>
-      <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--hf-text-faint)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Linked records</div>
+      <div className="hf-dk-section" style={{ marginBottom: 6 }}>Linked records</div>
       {data.map(r => (
-        <div key={r.id} style={{ fontSize: 12, padding: '4px 0', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-          <span><strong>{r.number}</strong> {r.title}</span><span>{recordStatusLabel(r.status)}</span>
+        <div key={r.id} style={{ fontSize: 12, padding: '5px 0', display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+          <span style={{ minWidth: 0 }}><strong>{r.number}</strong> {r.title}</span><StatusChip status={r.status} label={recordStatusLabel(r.status)} />
         </div>
       ))}
     </div>

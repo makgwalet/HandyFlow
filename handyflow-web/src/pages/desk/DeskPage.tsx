@@ -645,7 +645,8 @@ export function DeskPage() {
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null)
 
   // A staff link such as /desk/tickets/<id> (the one in notification emails) opens that ticket over the list.
-  const { ticketId: linkedParam } = useParams<{ ticketId?: string }>()
+  const { ticketId: linkedParam, section: routeSection } = useParams<{ ticketId?: string; section?: string }>()
+  const onTickets = !routeSection || routeSection === 'tickets'
   const navigate = useNavigate()
   const linkedId = ticketIdFromParam(linkedParam)
   const { data: linked, isError: linkedMissing } = useQuery<Ticket>({
@@ -724,13 +725,13 @@ export function DeskPage() {
   return (
     <SectionedModulePage config={DESK_SECTIONS}
       subtitle="Support tickets · SLA tracking · Customer portal · Internal issues"
-      action={(
+      action={!onTickets ? undefined : (
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={exportCSV} style={btnS}><Download size={13} /> Export</button>
           <button onClick={() => setShowCreate(true)} style={btnP}><Plus size={14} /> New Ticket</button>
         </div>
       )}
-      banner={(
+      banner={!onTickets ? undefined : (
         <>
           {/* KPI strip */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 10 }}>

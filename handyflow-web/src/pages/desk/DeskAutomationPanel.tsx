@@ -1,8 +1,12 @@
 // Desk > Automation (DESK_ADMIN): rules that act on tickets when something happens, and a log of what they did.
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Pencil, Plus, Trash2, Workflow, X } from 'lucide-react'
 import { apiClient } from '../../api/client'
+import { toast, errorMessage } from '../../store/toast.store'
+import Chip from '../../components/ui/Chip'
 import { useCompanyUsers } from './UserPicker'
+import { DButton, Field, Card, EmptyState, SkeletonRows, Intro, ConfirmDialog, statusTone } from './deskUi'
 import {
   AUTOMATION_TRIGGERS, AUTOMATION_ACTIONS, triggerLabel, validateAutomation, conditionSummary, outcomeLabel,
   type AutomationAction, type AutomationDraft,
@@ -15,22 +19,19 @@ interface Rule {
 interface Run { id: string; ruleName: string; ticketId: string; ticketNumber: string | null; trigger: string; outcome: string; detail: string | null; createdAt: string }
 interface Named { id: string; name: string }
 
-const box: React.CSSProperties = { background: 'var(--hf-surface)', border: '1px solid var(--hf-border)', borderRadius: 12, padding: '14px 18px', marginBottom: 10 }
-const inp: React.CSSProperties = { padding: '8px 10px', border: '1.5px solid var(--hf-border)', borderRadius: 8, fontSize: 13, background: 'var(--hf-surface)', width: '100%', boxSizing: 'border-box' }
-const btn: React.CSSProperties = { padding: '8px 14px', borderRadius: 8, border: 'none', background: 'var(--hf-primary)', color: 'var(--hf-text-on-solid)', fontWeight: 600, fontSize: 13, cursor: 'pointer' }
-const ghost: React.CSSProperties = { padding: '8px 14px', borderRadius: 8, border: '1.5px solid var(--hf-border)', background: 'var(--hf-surface)', fontSize: 13, cursor: 'pointer' }
 const unwrap = (r: any) => r.data?.data ?? r.data
-
 const blank: AutomationDraft = { name: '', trigger: 'TICKET_CREATED', channel: '', ticketType: '', priority: '', categoryId: '', textContains: '', newStatus: '', actions: [{ type: 'ASSIGN_USER' }] }
 const STATUSES = ['OPEN', 'IN_PROGRESS', 'WAITING_ON_CUSTOMER', 'WAITING_ON_THIRD_PARTY', 'RESOLVED', 'CLOSED']
+const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT']
 
 export function DeskAutomationPanel() {
   const qc = useQueryClient()
   const users = useCompanyUsers()
   const [editing, setEditing] = useState<{ id: string | null; draft: AutomationDraft; active: boolean } | null>(null)
   const [err, setErr] = useState('')
-  const { data: rules = [], error: rulesError } = useQuery<Rule[]>({ queryKey: ['desk-automation-rules'], queryFn: async () => unwrap(await apiClient.get('/api/v1/desk/automation/rules')) ?? [] })
-  const { data: runs = [] } = useQuery<Run[]>({ queryKey: ['desk-automation-runs'], queryFn: async () => unwrap(await apiClient.get('/api/v1/desk/automation/runs')) ?? [] })
+  const [deleting, setDeleting] = useState<Rule | null>(null)
+  const { data: rules = [], isLoading, error: rulesError } = useQuery<Rule[]>({ queryKey: ['desk-automation-rules'], queryFn: async () => unwrap(await apiClient.get('/api/v1/desk/automation/rules')) ?? [] })
+  const { data: runs = [], isLoading: runsLoading } = useQuery<Run[]>({ queryKey: ['desk-automation-runs'], queryFn: async () => unwrap(await apiClient.get('/api/v1/desk/automation/runs')) ?? [] })
   const { data: teams = [] } = useQuery<Named[]>({ queryKey: ['desk-teams-simple'], queryFn: async () => unwrap(await apiClient.get('/api/v1/desk/teams')) ?? [] })
   const { data: cats = [] } = useQuery<Named[]>({ queryKey: ['desk-categories'], queryFn: async () => unwrap(await apiClient.get('/api/v1/desk/categories')) ?? [] })
 
@@ -41,17 +42,18 @@ export function DeskAutomationPanel() {
         categoryId: d.categoryId || null, textContains: d.textContains.trim() || null, newStatus: d.newStatus || null, actions: d.actions }
       return e.id ? apiClient.put(`/api/v1/desk/automation/rules/${e.id}`, body) : apiClient.post('/api/v1/desk/automation/rules', body)
     },
-    onSuccess: () => { setEditing(null); setErr(''); qc.invalidateQueries({ queryKey: ['desk-automation-rules'] }) },
-    onError: (e: any) => setErr(e?.response?.data?.message ?? 'Could not save the rule.'),
+    onSuccess: () => { toast.success(editing?.id ? 'Rule saved' : 'Rule added'); setEditing(null); setErr(''); qc.invalidateQueries({ queryKey: ['desk-automation-rules'] }) },
+    onError: (e) => setErr(errorMessage(e, 'Could not save the rule.')),
   })
   const toggle = useMutation({
     mutationFn: (r: Rule) => apiClient.put(`/api/v1/desk/automation/rules/${r.id}`, { ...r, active: !r.active }),
-    onSuccess: () => { setErr(''); qc.invalidateQueries({ queryKey: ['desk-automation-rules'] }) },
-    onError: (e: any) => setErr(e?.response?.data?.message ?? 'Could not change the rule.'),
+    onSuccess: (_d, r) => { toast.success(r.active ? 'Rule switched off' : 'Rule switched on'); qc.invalidateQueries({ queryKey: ['desk-automation-rules'] }) },
+    onError: (e) => toast.error(errorMessage(e, 'Could not change the rule.')),
   })
   const remove = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/api/v1/desk/automation/rules/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['desk-automation-rules'] }),
+    onSuccess: () => { toast.success('Rule deleted'); setDeleting(null); qc.invalidateQueries({ queryKey: ['desk-automation-rules'] }) },
+    onError: (e) => { toast.error(errorMessage(e, 'Could not delete the rule.')); setDeleting(null) },
   })
 
   const nameOf = (list: Named[], id?: string | null) => list.find(x => x.id === id)?.name ?? 'unknown'
@@ -71,102 +73,126 @@ export function DeskAutomationPanel() {
     if (p) { setErr(p); return }
     setErr(''); save.mutate()
   }
-  const setAction = (i: number, a: AutomationAction) => editing && setEditing({ ...editing, draft: { ...editing.draft, actions: editing.draft.actions.map((x, j) => (j === i ? a : x)) } })
+  const patch = (p: Partial<AutomationDraft>) => setEditing(e => (e ? { ...e, draft: { ...e.draft, ...p } } : e))
+  const setAction = (i: number, a: AutomationAction) => editing && patch({ actions: editing.draft.actions.map((x, j) => (j === i ? a : x)) })
+  const forbidden = (rulesError as any)?.response?.status === 403
 
   return (
-    <div style={{ maxWidth: 900 }}>
-      <p style={{ fontSize: 13, color: 'var(--hf-text-muted)', marginTop: 0 }}>
-        A rule runs when something happens to a ticket, if every condition you set matches, and then does the actions in order.
+    <div style={{ maxWidth: 940 }} className="hf-dk-stack">
+      <Intro>
+        A rule runs when something happens to a ticket, if every condition you set matches, and then does its actions in order.
         Rules never touch confidential or closed tickets, and what a rule does never starts another rule.
-      </p>
-      {err && !editing && <div role="alert" style={{ ...box, color: 'var(--hf-danger-text)', fontSize: 13 }}>{err}</div>}
-      {(rulesError as any)?.response?.status === 403 && <div role="alert" style={{ ...box, color: 'var(--hf-danger-text)', fontSize: 13 }}>You need to be a Desk administrator to manage rules.</div>}
-      {rules.map(r => (
-        <div key={r.id} style={{ ...box, opacity: r.active ? 1 : 0.65 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
-            <div>
-              <strong>{r.name}</strong>{!r.active && <span style={{ marginLeft: 8, fontSize: 11, color: 'var(--hf-text-faint)' }}>switched off</span>}
-              <div style={{ fontSize: 12, color: 'var(--hf-text-muted)', marginTop: 3 }}>
-                {triggerLabel(r.trigger)}, {conditionSummary({ ...r, hasCategory: !!r.categoryId })}: {r.actions.map(actionText).join(', then ')}
+      </Intro>
+
+      {forbidden && <EmptyState title="Administrators only" text={errorMessage(rulesError)} />}
+      {isLoading && <SkeletonRows />}
+      {!isLoading && !forbidden && (<>
+        {rules.map(r => (
+          <div key={r.id} className="hf-dk-card" style={{ opacity: r.active ? 1 : 0.7 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+              <div style={{ minWidth: 0, flex: '1 1 320px' }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <strong style={{ fontSize: 14 }}>{r.name}</strong>
+                  <Chip tone={r.active ? 'ok' : 'neutral'}>{r.active ? 'On' : 'Off'}</Chip>
+                </div>
+                <div style={{ fontSize: 13, color: 'var(--hf-text-secondary)', marginTop: 6, lineHeight: 1.5 }}>
+                  <strong>{triggerLabel(r.trigger)}</strong>, {conditionSummary({ ...r, hasCategory: !!r.categoryId })}
+                </div>
+                <div style={{ fontSize: 13, color: 'var(--hf-text-muted)', marginTop: 2 }}>Then: {r.actions.map(actionText).join(', then ')}</div>
+              </div>
+              <div className="hf-dk-actions">
+                <DButton size="sm" loading={toggle.isPending && toggle.variables?.id === r.id} onClick={() => toggle.mutate(r)}>{r.active ? 'Switch off' : 'Switch on'}</DButton>
+                <DButton size="sm" aria-label={`Edit ${r.name}`} onClick={() => { setErr(''); setEditing({ id: r.id, active: r.active, draft: {
+                  name: r.name, trigger: r.trigger, channel: r.channel ?? '', ticketType: r.ticketType ?? '', priority: r.priority ?? '', categoryId: r.categoryId ?? '',
+                  textContains: r.textContains ?? '', newStatus: r.newStatus ?? '', actions: r.actions } }) }}><Pencil size={13} />Edit</DButton>
+                <DButton size="sm" variant="ghost" aria-label={`Delete ${r.name}`} onClick={() => setDeleting(r)}><Trash2 size={13} /></DButton>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <button style={ghost} disabled={toggle.isPending} onClick={() => toggle.mutate(r)}>{r.active ? 'Switch off' : 'Switch on'}</button>
-              <button style={ghost} onClick={() => { setErr(''); setEditing({ id: r.id, active: r.active, draft: {
-                name: r.name, trigger: r.trigger, channel: r.channel ?? '', ticketType: r.ticketType ?? '', priority: r.priority ?? '', categoryId: r.categoryId ?? '',
-                textContains: r.textContains ?? '', newStatus: r.newStatus ?? '', actions: r.actions } }) }}>Edit</button>
-              <button style={ghost} onClick={() => { if (window.confirm(`Delete the rule "${r.name}"? Its history stays in the log.`)) remove.mutate(r.id) }}>Delete</button>
-            </div>
-          </div>
-        </div>
-      ))}
-      {rules.length === 0 && !editing && <div style={{ ...box, fontSize: 13, color: 'var(--hf-text-muted)' }}>No rules yet.</div>}
-
-      {editing ? (
-        <div style={box}>
-          {err && <div role="alert" style={{ marginBottom: 10, color: 'var(--hf-danger-text)', fontSize: 13 }}>{err}</div>}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <input aria-label="Rule name" style={{ ...inp, gridColumn: '1/-1' }} maxLength={100} placeholder="Rule name" value={editing.draft.name}
-              onChange={e => setEditing({ ...editing, draft: { ...editing.draft, name: e.target.value } })} />
-            <select aria-label="When" style={{ ...inp, gridColumn: '1/-1' }} value={editing.draft.trigger}
-              onChange={e => setEditing({ ...editing, draft: { ...editing.draft, trigger: e.target.value, newStatus: e.target.value === 'STATUS_CHANGED' ? editing.draft.newStatus : '' } })}>
-              {AUTOMATION_TRIGGERS.map(t => <option key={t.value} value={t.value}>When: {t.label}</option>)}
-            </select>
-            <select aria-label="Channel" style={inp} value={editing.draft.channel} onChange={e => setEditing({ ...editing, draft: { ...editing.draft, channel: e.target.value } })}>
-              <option value="">Any channel</option><option value="HELPDESK">Helpdesk (customers)</option><option value="INTERNAL">Internal</option>
-            </select>
-            <select aria-label="Priority" style={inp} value={editing.draft.priority} onChange={e => setEditing({ ...editing, draft: { ...editing.draft, priority: e.target.value } })}>
-              <option value="">Any priority</option>{['LOW', 'NORMAL', 'HIGH', 'URGENT'].map(p => <option key={p} value={p}>{p.toLowerCase()}</option>)}
-            </select>
-            <select aria-label="Category" style={inp} value={editing.draft.categoryId} onChange={e => setEditing({ ...editing, draft: { ...editing.draft, categoryId: e.target.value } })}>
-              <option value="">Any category</option>{cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-            <input aria-label="Text contains" style={inp} maxLength={100} placeholder="Subject or description contains (optional)" value={editing.draft.textContains}
-              onChange={e => setEditing({ ...editing, draft: { ...editing.draft, textContains: e.target.value } })} />
-            {editing.draft.trigger === 'STATUS_CHANGED' && (
-              <select aria-label="New status" style={inp} value={editing.draft.newStatus} onChange={e => setEditing({ ...editing, draft: { ...editing.draft, newStatus: e.target.value } })}>
-                <option value="">Any new status</option>{STATUSES.map(s => <option key={s} value={s}>{s.toLowerCase().replace(/_/g, ' ')}</option>)}
-              </select>
-            )}
-          </div>
-          <div style={{ marginTop: 14, fontSize: 12, fontWeight: 700, color: 'var(--hf-text-faint)' }}>THEN</div>
-          {editing.draft.actions.map((a, i) => (
-            <div key={i} style={{ display: 'grid', gridTemplateColumns: '200px 1fr auto', gap: 8, marginTop: 8 }}>
-              <select aria-label={`Action ${i + 1}`} style={inp} value={a.type} onChange={e => setAction(i, { type: e.target.value })}>
-                {AUTOMATION_ACTIONS.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}
-              </select>
-              {a.type === 'ASSIGN_USER' && <select aria-label="Person" style={inp} value={a.userId ?? ''} onChange={e => setAction(i, { ...a, userId: e.target.value })}><option value="">Choose...</option>{users.map(u => <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>)}</select>}
-              {a.type === 'ASSIGN_TEAM' && <select aria-label="Team" style={inp} value={a.teamId ?? ''} onChange={e => setAction(i, { ...a, teamId: e.target.value })}><option value="">Choose...</option>{teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
-              {a.type === 'SET_CATEGORY' && <select aria-label="New category" style={inp} value={a.categoryId ?? ''} onChange={e => setAction(i, { ...a, categoryId: e.target.value })}><option value="">Choose...</option>{cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
-              {a.type === 'SET_PRIORITY' && <select aria-label="New priority" style={inp} value={a.priority ?? ''} onChange={e => setAction(i, { ...a, priority: e.target.value })}><option value="">Choose...</option>{['LOW', 'NORMAL', 'HIGH', 'URGENT'].map(p => <option key={p} value={p}>{p.toLowerCase()}</option>)}</select>}
-              {a.type === 'ADD_NOTE' && <input aria-label="Note" style={inp} maxLength={2000} placeholder="Internal note" value={a.text ?? ''} onChange={e => setAction(i, { ...a, text: e.target.value })} />}
-              <button style={ghost} aria-label={`Remove action ${i + 1}`} onClick={() => setEditing({ ...editing, draft: { ...editing.draft, actions: editing.draft.actions.filter((_, j) => j !== i) } })}>Remove</button>
-            </div>
-          ))}
-          {editing.draft.actions.length < 5 && <button style={{ ...ghost, marginTop: 10 }} onClick={() => setEditing({ ...editing, draft: { ...editing.draft, actions: [...editing.draft.actions, { type: 'ADD_NOTE' }] } })}>Add another action</button>}
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, marginTop: 12 }}>
-            <input type="checkbox" checked={editing.active} onChange={e => setEditing({ ...editing, active: e.target.checked })} /> Switched on
-          </label>
-          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            <button style={btn} disabled={save.isPending} onClick={trySave}>{save.isPending ? 'Saving...' : 'Save rule'}</button>
-            <button style={ghost} onClick={() => { setEditing(null); setErr('') }}>Cancel</button>
-          </div>
-        </div>
-      ) : (
-        <button style={btn} onClick={() => { setErr(''); setEditing({ id: null, active: true, draft: blank }) }}>Add a rule</button>
-      )}
-
-      <h3 style={{ fontSize: 12, fontWeight: 700, color: 'var(--hf-text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '24px 0 8px' }}>What ran recently</h3>
-      <div style={box}>
-        {runs.length === 0 && <div style={{ fontSize: 13, color: 'var(--hf-text-muted)' }}>Nothing has run yet.</div>}
-        {runs.map(r => (
-          <div key={r.id} style={{ display: 'grid', gridTemplateColumns: '150px 1fr 90px', gap: 8, fontSize: 12, padding: '5px 0', borderBottom: '1px solid var(--hf-border-subtle)' }}>
-            <span style={{ color: 'var(--hf-text-faint)' }}>{new Date(r.createdAt).toLocaleString('en-ZA', { dateStyle: 'short', timeStyle: 'short' })}</span>
-            <span><strong>{r.ruleName}</strong> on <a href={`/desk/tickets/${r.ticketId}`}>{r.ticketNumber ?? 'a ticket'}</a>{r.detail ? ` - ${r.detail}` : ''}</span>
-            <span style={{ textAlign: 'right', fontWeight: 700, color: r.outcome === 'OK' ? 'var(--hf-success-text-strong)' : 'var(--hf-danger-text)' }}>{outcomeLabel(r.outcome)}</span>
           </div>
         ))}
-      </div>
+        {rules.length === 0 && !editing && (
+          <EmptyState icon={<Workflow size={20} />} title="No rules yet" text="For example: when a ticket mentioning “printer” arrives, put it in the IT team and note it for the on-call agent."
+            action={<DButton variant="primary" onClick={() => { setErr(''); setEditing({ id: null, active: true, draft: blank }) }}><Plus size={14} />Add a rule</DButton>} />
+        )}
+        {rules.length > 0 && !editing && <div><DButton variant="primary" onClick={() => { setErr(''); setEditing({ id: null, active: true, draft: blank }) }}><Plus size={14} />Add a rule</DButton></div>}
+      </>)}
+
+      {editing && (
+        <Card title={editing.id ? 'Edit rule' : 'New rule'}>
+          {err && <div role="alert" style={{ marginBottom: 12, padding: '8px 12px', borderRadius: 8, background: 'var(--hf-danger-soft)', color: 'var(--hf-danger-text)', fontSize: 13 }}>{err}</div>}
+          <div className="hf-dk-grid2">
+            <Field label="Rule name" htmlFor="au-name" wide><input id="au-name" className="hf-dk-field" maxLength={100} value={editing.draft.name} onChange={e => patch({ name: e.target.value })} autoFocus /></Field>
+            <Field label="When" htmlFor="au-when" wide>
+              <select id="au-when" className="hf-dk-field" value={editing.draft.trigger} onChange={e => patch({ trigger: e.target.value, newStatus: e.target.value === 'STATUS_CHANGED' ? editing.draft.newStatus : '' })}>
+                {AUTOMATION_TRIGGERS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
+            </Field>
+          </div>
+          <h4 className="hf-dk-section" style={{ margin: '18px 0 8px' }}>If (leave blank to match any)</h4>
+          <div className="hf-dk-grid2">
+            <Field label="Channel" htmlFor="au-ch"><select id="au-ch" className="hf-dk-field" value={editing.draft.channel} onChange={e => patch({ channel: e.target.value })}>
+              <option value="">Any channel</option><option value="HELPDESK">Helpdesk (customers)</option><option value="INTERNAL">Internal</option></select></Field>
+            <Field label="Priority" htmlFor="au-pr"><select id="au-pr" className="hf-dk-field" value={editing.draft.priority} onChange={e => patch({ priority: e.target.value })}>
+              <option value="">Any priority</option>{PRIORITIES.map(p => <option key={p} value={p}>{p.toLowerCase()}</option>)}</select></Field>
+            <Field label="Category" htmlFor="au-cat"><select id="au-cat" className="hf-dk-field" value={editing.draft.categoryId} onChange={e => patch({ categoryId: e.target.value })}>
+              <option value="">Any category</option>{cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+            <Field label="Subject or description contains" htmlFor="au-txt"><input id="au-txt" className="hf-dk-field" maxLength={100} value={editing.draft.textContains} onChange={e => patch({ textContains: e.target.value })} /></Field>
+            {editing.draft.trigger === 'STATUS_CHANGED' && (
+              <Field label="New status" htmlFor="au-st"><select id="au-st" className="hf-dk-field" value={editing.draft.newStatus} onChange={e => patch({ newStatus: e.target.value })}>
+                <option value="">Any new status</option>{STATUSES.map(s => <option key={s} value={s}>{s.toLowerCase().replace(/_/g, ' ')}</option>)}</select></Field>
+            )}
+          </div>
+          <h4 className="hf-dk-section" style={{ margin: '18px 0 8px' }}>Then do</h4>
+          <div className="hf-dk-stack">
+            {editing.draft.actions.map((a, i) => (
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 220px) minmax(0, 1fr) auto', gap: 8, alignItems: 'center' }}>
+                <select aria-label={`Action ${i + 1}`} className="hf-dk-field" value={a.type} onChange={e => setAction(i, { type: e.target.value })}>
+                  {AUTOMATION_ACTIONS.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}
+                </select>
+                {a.type === 'ASSIGN_USER' && <select aria-label="Person" className="hf-dk-field" value={a.userId ?? ''} onChange={e => setAction(i, { ...a, userId: e.target.value })}><option value="">Choose a person...</option>{users.map(u => <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>)}</select>}
+                {a.type === 'ASSIGN_TEAM' && <select aria-label="Team" className="hf-dk-field" value={a.teamId ?? ''} onChange={e => setAction(i, { ...a, teamId: e.target.value })}><option value="">Choose a team...</option>{teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
+                {a.type === 'SET_CATEGORY' && <select aria-label="New category" className="hf-dk-field" value={a.categoryId ?? ''} onChange={e => setAction(i, { ...a, categoryId: e.target.value })}><option value="">Choose a category...</option>{cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
+                {a.type === 'SET_PRIORITY' && <select aria-label="New priority" className="hf-dk-field" value={a.priority ?? ''} onChange={e => setAction(i, { ...a, priority: e.target.value })}><option value="">Choose a priority...</option>{PRIORITIES.map(p => <option key={p} value={p}>{p.toLowerCase()}</option>)}</select>}
+                {a.type === 'ADD_NOTE' && <input aria-label="Note" className="hf-dk-field" maxLength={2000} placeholder="Internal note" value={a.text ?? ''} onChange={e => setAction(i, { ...a, text: e.target.value })} />}
+                <DButton variant="ghost" size="sm" aria-label={`Remove action ${i + 1}`} onClick={() => patch({ actions: editing.draft.actions.filter((_, j) => j !== i) })}><X size={14} /></DButton>
+              </div>
+            ))}
+            {editing.draft.actions.length < 5 && <div><DButton size="sm" onClick={() => patch({ actions: [...editing.draft.actions, { type: 'ADD_NOTE' }] })}><Plus size={13} />Add another action</DButton></div>}
+          </div>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, marginTop: 18, cursor: 'pointer' }}>
+            <input type="checkbox" checked={editing.active} onChange={e => setEditing({ ...editing, active: e.target.checked })} /> Switched on
+          </label>
+          <div className="hf-dk-actions" style={{ marginTop: 16 }}>
+            <DButton variant="primary" loading={save.isPending} onClick={trySave}>Save rule</DButton>
+            <DButton variant="ghost" onClick={() => { setEditing(null); setErr('') }}>Cancel</DButton>
+          </div>
+        </Card>
+      )}
+
+      {!forbidden && (
+        <Card title="What ran recently">
+          {runsLoading && <SkeletonRows rows={2} height={32} />}
+          {!runsLoading && runs.length === 0 && <div style={{ fontSize: 13, color: 'var(--hf-text-muted)' }}>Nothing has run yet.</div>}
+          {runs.length > 0 && (
+            <div className="hf-dk-tablewrap"><table className="hf-dk-table stack">
+              <thead><tr><th>When</th><th>Rule</th><th>Ticket</th><th>Result</th></tr></thead>
+              <tbody>{runs.map(r => (
+                <tr key={r.id}>
+                  <td style={{ whiteSpace: 'nowrap', color: 'var(--hf-text-muted)' }}>{new Date(r.createdAt).toLocaleString('en-ZA', { dateStyle: 'short', timeStyle: 'short' })}</td>
+                  <td><strong>{r.ruleName}</strong>{r.detail && <div style={{ fontSize: 12, color: 'var(--hf-text-muted)' }}>{r.detail}</div>}</td>
+                  <td><a href={`/desk/tickets/${r.ticketId}`} style={{ color: 'var(--hf-accent-text)', fontWeight: 600 }}>{r.ticketNumber ?? 'a ticket'}</a></td>
+                  <td><Chip tone={statusTone(r.outcome)}>{outcomeLabel(r.outcome)}</Chip></td>
+                </tr>))}
+              </tbody>
+            </table></div>
+          )}
+        </Card>
+      )}
+
+      {deleting && (
+        <ConfirmDialog title={`Delete "${deleting.name}"?`} message="The rule stops running straight away. Its past runs stay in the log." confirmLabel="Delete rule"
+          danger busy={remove.isPending} onConfirm={() => remove.mutate(deleting.id)} onCancel={() => setDeleting(null)} />
+      )}
     </div>
   )
 }

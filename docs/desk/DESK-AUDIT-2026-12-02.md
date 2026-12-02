@@ -569,3 +569,13 @@ A new **Automation** section in Desk (Setup group, `DESK_ADMIN`). A rule says: *
 - Customer-reply rules do not fire when a reply starts a linked follow-up ticket; the new follow-up fires "ticket created" instead.
 - A reply that reopens a ticket fires "customer replied" but not "status changed".
 - No scheduled or time-based rules (for example "no reply for 3 days"), no emails or notifications as actions, and no per-rule run limit.
+
+## 32. Frontend polish (patch 0294)
+
+The screens added in this round (Problems & changes, Reports, Automation, Categories) were rebuilt on a small shared kit in `handyflow-web/src/pages/desk/`: `desk.css` (buttons, fields, cards, tabs, tables, dialogs, loading skeletons) and `deskUi.tsx` (buttons, labelled fields, cards, empty states, a confirm dialog, status chips). They use the app's theme tokens, so light and dark follow the rest of the product.
+
+- **Feedback.** Saves, moves and deletes show a toast; failures show the server's message. Destructive moves (deleting a rule, finishing a record for good) ask first in a dialog that Escape cancels. Lists show loading skeletons and friendly empty states instead of blank space.
+- **Reports.** Summary tiles, a daily chart with gridlines, axis numbers and a tooltip that follows the pointer and the arrow keys, plus a "Show as a table" fallback. The Enterprise-only part shows a plain "not part of your plan" panel.
+- **Fixes found while looking at the screens.** The ticket KPI strip and the New Ticket / Export buttons appeared on every Desk section; they now show on Tickets only. Record numbers no longer break across lines on a phone. The automation run log turns into small cards on a phone. Status lines on a record's timeline read "New to investigating" instead of raw codes.
+
+**Actually looked at (screenshots of the real app against fake data, light 1280px, dark 1280px, phone 390px):** Tickets, Problems & changes list, one problem's detail, Reports, Automation, Categories. **Not looked at:** the create/edit forms and dialogs open, the Changes and Major incidents tabs, the customer portal rating card, the ticket detail screen's linked-records and rating rows, and the empty states in dark/phone. The fake data does not prove the real server's replies match; `tsc` and 70 Desk vitest tests pass. No Java was touched.

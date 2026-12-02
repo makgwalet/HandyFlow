@@ -413,6 +413,14 @@ export function recordStatusLabel(status: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
+/** A status line from the server ("NEW to KNOWN_ERROR: note") in plain words ("New to known error: note"). Anything else is left alone. */
+export function updateText(kind: string, body: string): string {
+  if (kind !== 'STATUS') return body
+  const m = /^([A-Z_]+) to ([A-Z_]+)(: [\s\S]*)?$/.exec(body)
+  if (!m) return body
+  return `${recordStatusLabel(m[1])} to ${recordStatusLabel(m[2]).toLowerCase()}${m[3] ?? ''}`
+}
+
 export interface RecordDraft {
   kind: RecordKind; title: string; severity: string; changeType: string; risk: string
   plannedStart: string; plannedEnd: string; approverId: string; implementationPlan: string; backoutPlan: string; testPlan: string

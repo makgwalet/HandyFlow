@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { matrixPriority, needsOverrideReason, validateClassification, portalSubmitUrl, typeLabel, levelLabel, ticketIdFromParam, validateCategory, categoryUsage, csatLabel, recordKindLabel, recordStatusLabel, validateRecordDraft, transitionNeeds, linkedTicketsLabel, conflictsLabel, toLocalInput, fromLocalInput, type RecordDraft, presetRange, reportPeriodProblem, hoursLabel, percentLabel, barPercent, triggerLabel, automationActionProblem, validateAutomation, conditionSummary, outcomeLabel, type AutomationDraft } from './desk.logic'
+import { updateText } from './desk.logic'
 
 const grid = [
   { impact: 'HIGH', urgency: 'HIGH', priority: 'URGENT' },
@@ -437,5 +438,16 @@ describe('desk automation', () => {
     expect(conditionSummary({})).toBe('for every ticket')
     expect(conditionSummary({ priority: 'HIGH', textContains: 'printer' })).toBe('when priority is high and the text contains "printer"')
     expect(conditionSummary({ newStatus: 'WAITING_ON_CUSTOMER' })).toBe('when the new status is waiting on customer')
+  })
+})
+
+describe('updateText', () => {
+  it('puts status moves in plain words and keeps the note', () => {
+    expect(updateText('STATUS', 'NEW to INVESTIGATING')).toBe('New to investigating')
+    expect(updateText('STATUS', 'KNOWN_ERROR to RESOLVED: patched')).toBe('Known error to resolved: patched')
+  })
+  it('leaves notes and other lines alone', () => {
+    expect(updateText('NOTE', 'NEW to INVESTIGATING')).toBe('NEW to INVESTIGATING')
+    expect(updateText('STATUS', 'Approved: fine')).toBe('Approved: fine')
   })
 })
