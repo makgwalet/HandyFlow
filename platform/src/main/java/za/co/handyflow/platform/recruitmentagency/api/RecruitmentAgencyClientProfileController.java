@@ -47,6 +47,13 @@ public class RecruitmentAgencyClientProfileController {
         return ResponseEntity.ok(ApiResponse.success("Client details saved", null));
     }
 
+    @GetMapping("/contacts")
+    @PreAuthorize(READ)
+    public ResponseEntity<ApiResponse<List<ContactResponse>>> contacts(@PathVariable UUID clientId) {
+        featureGuard.requireModule("recruitmentagency");
+        return ResponseEntity.ok(ApiResponse.success(service.contacts(TenantContext.getTenantIdAsObject(), clientId)));
+    }
+
     @PostMapping("/contacts")
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<ContactResponse>> addContact(@PathVariable UUID clientId,

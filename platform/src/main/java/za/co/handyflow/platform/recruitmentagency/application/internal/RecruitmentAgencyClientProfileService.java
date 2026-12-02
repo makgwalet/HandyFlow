@@ -60,6 +60,12 @@ public class RecruitmentAgencyClientProfileService {
         clientRepo.save(client);
     }
 
+    @Transactional(readOnly = true)
+    public List<ContactResponse> contacts(TenantId tenantId, UUID clientId) {
+        find(tenantId, clientId);
+        return contactRepo.findForClient(tenantId.getValue(), clientId).stream().map(this::toContact).toList();
+    }
+
     // ── Contacts ──────────────────────────────────────────────────────────────
 
     @Transactional

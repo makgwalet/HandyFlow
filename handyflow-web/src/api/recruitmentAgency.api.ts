@@ -3,7 +3,7 @@ import { apiClient } from "./client"
 import type {
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
-  CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow,
+  AdvertCheck, RequisitionBriefData, CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow,
 } from "../types/recruitmentAgency.types"
 
 interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
@@ -44,6 +44,19 @@ export const recruitmentAgencyApi = {
     apiClient.get(`/api/v1/recruitment-agency/candidates/${id}/profile`).then(r => r.data as CandidateProfileData),
   updateCandidateProfile: (id: string, body: Record<string, unknown>) =>
     apiClient.put(`/api/v1/recruitment-agency/candidates/${id}/profile`, body).then(r => r.data as CandidateProfileData),
+
+  // Role brief and advert check
+  getRequisitionBrief: (id: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/requisitions/${id}/brief`).then(r => r.data as RequisitionBriefData),
+  createRequisitionBrief: (body: Record<string, unknown>) =>
+    apiClient.post("/api/v1/recruitment-agency/requisitions/brief", body).then(r => r.data as RequisitionBriefData),
+  updateRequisitionBrief: (id: string, body: Record<string, unknown>) =>
+    apiClient.put(`/api/v1/recruitment-agency/requisitions/${id}/brief`, body).then(r => r.data as RequisitionBriefData),
+  checkAdvert: (body: Record<string, unknown>, requisitionId?: string) =>
+    apiClient.post(`/api/v1/recruitment-agency/requisitions/advert-check${requisitionId ? `?requisitionId=${requisitionId}` : ""}`, body)
+      .then(r => r.data as { check: AdvertCheck; advertPreview: string }),
+  getClientContacts: (id: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/clients/${id}/contacts`).then(r => r.data as ClientContact[]),
 
   // Requisitions
   getRequisitionsForClient: (clientId: string) =>

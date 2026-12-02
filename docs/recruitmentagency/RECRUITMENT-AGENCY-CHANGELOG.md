@@ -164,3 +164,24 @@ A recruiter no longer has to open the CV to know who someone is.
 Not done: the candidate cannot yet edit these fields themselves in their portal; skills are still free text, so "Excel" and "MS Excel" are different skills; the profile does not yet show which roles would suit the person.
 
 Next free migration: V1068.
+
+## Phase 5c (2026-12-02) – role brief and South African advert checks, migration V1068
+
+Opening a role now collects what a candidate or recruiter would otherwise have to ask, and checks the advert against the common South African rules.
+
+| Area | Change |
+|---|---|
+| Role form | One form replaces the short pop-ups: type (permanent, contract with months, temporary), positions, start and closing dates, town, province, on-site/hybrid/remote, working hours, reports to, what the person will do, requirements, must-have and nice-to-have skills, years of experience, qualification, pay range per month/year/hour, probation, benefits, hiring contact (from the client's contacts), internal notes. New columns on `reca_requisitions`. |
+| Completeness | A live panel scores how many of ten things candidates ask about are filled in and lists what is missing. |
+| Wording check | Flags wording that may be unlawful: only affirmative-action candidates, naming a race, gender, age limits, marital status, pregnancy, religion, HIV, "able-bodied", and fees charged to candidates. Softer flags (age hints such as "young", gendered job titles, fitness wording, citizens only, native speakers, asking for ID numbers) are warnings. Each flag explains why. |
+| Confirming | A role with flagged wording is not saved unless the person ticks that they have checked it; who confirmed and when is stored on the role. Cleaning the wording clears it. The older quick create and edit calls refuse flagged title or description outright. |
+| Fair hiring section | Employment equity: tick that the client applies its plan, with suggested wording that encourages designated groups without shutting anyone out. Inherent requirements (what the job physically or otherwise needs, and why). Whether people who are not South African citizens are considered. Checks the client will run, with a note to tell candidates and get consent (POPIA). |
+| Agency registration | Private employment agency registration number in Settings. Roles warn when it is missing and the advert text shows it. |
+| Advert text | Built from the brief so it always matches: no client name, no pay, equity statement, registration number and "we never charge candidates a fee". Copy it into Candidates on the role to show it in the candidate portal. |
+| Backend | `POST /requisitions/brief`, `GET` and `PUT /requisitions/{id}/brief`, `POST /requisitions/advert-check` (checks without saving), `GET /clients/{id}/contacts`. Manage permission to change or check; read to view. |
+
+What the law behind this says, as found: the Employment Services Act requires private employment agencies to be registered and bars charging work seekers; the Employment Equity Act forbids unfair discrimination but allows lawful affirmative action and inherent job requirements, and an advert that says only affirmative-action candidates will be considered can be unfair discrimination; the Act also restricts medical and HIV testing. POPIA is applied as "collect no more than needed".
+
+Not done, and worth saying plainly: this is a word-and-field checker, not legal advice. It will miss things (other languages, creative phrasing) and will sometimes flag harmless wording; that is why a person can confirm it. Whether a given equity preference is lawful for a given client depends on the client's own equity plan and sector, which this does not know. Have an employment lawyer review the rule list and the suggested wording before relying on it. Pay is optional on the form; some clients will not want it shown, and the advert text leaves it out either way.
+
+Next free migration: V1069.

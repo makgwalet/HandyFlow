@@ -89,6 +89,7 @@ public class RecruitmentAgencyService {
                 .orElseGet(() -> RecAgencyProfile.create(tenantId.getValue(), req.agencyName()));
         profile.update(req.agencyName(), req.registrationNumber(), req.email(), req.phone(),
                 req.physicalAddress(), req.logoUrl(), req.defaultPlacementFeePct());
+        profile.setPeaRegistrationNumber(req.peaRegistrationNumber());
         profileRepo.save(profile);
         log.info("Agency profile upserted tenant={} agencyName={}", tenantId.getValue(), req.agencyName());
         return toProfileResponse(profile);
@@ -158,6 +159,7 @@ public class RecruitmentAgencyService {
 
     @Transactional
     public RequisitionResponse createRequisition(TenantId tenantId, CreateRequisitionRequest req) {
+        rejectUnlawfulWording(req.title(), req.description());
         RecAgencyClient client = findActiveClient(tenantId, req.clientId());
         String number = "REQ" + String.format("%04d",
                 sequenceService.nextValue(tenantId, "RECRUITMENTAGENCY_REQUISITION"));
@@ -644,6 +646,7 @@ public class RecruitmentAgencyService {
 
     @Transactional
     public RequisitionResponse updateRequisition(TenantId tenantId, UUID id, UpdateRequisitionRequest req) {
+        rejectUnlawfulWording(req.title(), req.description());
         RecAgencyRequisition r = findRequisition(tenantId, id);
         r.update(req.title(), req.description(), req.salaryMin(), req.salaryMax(),
                 req.location(), req.employmentType(), req.targetStartDate(), req.notes());
@@ -698,7 +701,15 @@ public class RecruitmentAgencyService {
     private AgencyProfileResponse toProfileResponse(RecAgencyProfile p) {
         return new AgencyProfileResponse(p.getId(), p.getAgencyName(), p.getRegistrationNumber(),
                 p.getEmail(), p.getPhone(), p.getPhysicalAddress(), p.getLogoUrl(),
-                p.getDefaultPlacementFeePct(), p.isRequireSubmissionConsent(), p.isRequireClientAgreement());
+                p.getDefaultPlacementFeePct(), p.isRequireSubmissionConsent(), p.isRequireClientAgreement(), p.getPeaRegistrationNumber());
+    }
+
+    /** The quick create and edit calls carry no confirmation, so flagged wording is refused outright; the full role form has the way to confirm it. */
+    private static void rejectUnlawfulWording(String title, String description) {
+        RecAgencyAdvertRules.firstBlock(title, description).ifPresent(f -> {
+            throw new HandyFlowException("This wording may be unlawful. " + f.text() + " Use the full role form to confirm wording you have checked.",
+                    HttpStatus.UNPROCESSABLE_ENTITY, "ADVERT_WORDING");
+        });
     }
 
     private AgencyClientResponse toClientResponse(RecAgencyClient c, BigDecimal agencyDefault) {

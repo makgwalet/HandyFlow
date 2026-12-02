@@ -18,7 +18,7 @@ class RecruitmentAgencyClientProfileControllerPermissionsTest {
 
     @Test
     void readingTheProfileAndHistoryNeedsOnlyRead() {
-        for (String m : new String[]{"profile", "interactions"}) {
+        for (String m : new String[]{"profile", "interactions", "contacts"}) {
             assertThat(on(m).value()).contains("RECRUITMENTAGENCY_READ");
         }
     }

@@ -10,5 +10,6 @@ public record UpdateAgencyProfileRequest(
         String phone,
         String physicalAddress,
         String logoUrl,
-        BigDecimal defaultPlacementFeePct
+        BigDecimal defaultPlacementFeePct,
+        String peaRegistrationNumber
 ) {}

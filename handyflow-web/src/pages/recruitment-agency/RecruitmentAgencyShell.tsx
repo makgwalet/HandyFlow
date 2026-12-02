@@ -13,6 +13,7 @@ import type { Requisition } from "../../types/recruitmentAgency.types"
 import { ClientActivityTab, ClientContactsTab, ClientDetailsModal, ClientOverviewTab, ClientSummary } from "./ClientProfile"
 import type { ClientProfileUi } from "./RecruitmentAgencyPage"
 import { CandidateProfilePage } from "./CandidateProfile"
+import { RequisitionForm } from "./RequisitionForm"
 import { AgencyProfileModal, CandidatePoolSection, ClientsSection, Empty, ErrorBox, PlacementsView } from "./RecruitmentAgencyPage"
 import { AgencyBillingView, AgencyDashboardView, AgencyPipelineView, AgencyReportsView, AgencyRolesView, ErasureRequestsPanel } from "./AgencyViews"
 
@@ -43,6 +44,7 @@ function CandidatesSection() {
 const CLIENT_PROFILE_UI: ClientProfileUi = {
   Summary: ClientSummary,
   DetailsModal: ClientDetailsModal,
+  RequisitionForm,
   tabs: [
     { id: "overview", label: "Overview", render: c => <ClientOverviewTab profile={c.profile} onEditDetails={c.editDetails} onOpenActivity={() => c.openTab("activity")} /> },
     { id: "contacts", label: "Contacts", render: c => <ClientContactsTab clientId={c.client.id} contacts={c.profile.contacts} onChanged={c.reload} /> },

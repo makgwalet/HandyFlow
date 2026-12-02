@@ -13,5 +13,6 @@ public record AgencyProfileResponse(
         String logoUrl,
         BigDecimal defaultPlacementFeePct,
         boolean requireSubmissionConsent,
-        boolean requireClientAgreement
+        boolean requireClientAgreement,
+        String peaRegistrationNumber
 ) {}

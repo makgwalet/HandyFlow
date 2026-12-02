@@ -56,6 +56,9 @@ public class RecAgencyProfile {
     @Column(name = "require_client_agreement", nullable = false)
     private boolean requireClientAgreement = false;
 
+    @Column(name = "pea_registration_number")
+    private String peaRegistrationNumber;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -87,6 +90,12 @@ public class RecAgencyProfile {
         this.physicalAddress = physicalAddress;
         this.logoUrl = logoUrl;
         if (defaultPlacementFeePct != null) this.defaultPlacementFeePct = defaultPlacementFeePct;
+        this.updatedAt = Instant.now();
+    }
+
+    /** The agency's registration number as a private employment agency (Employment Services Act). */
+    public void setPeaRegistrationNumber(String number) {
+        this.peaRegistrationNumber = number == null || number.isBlank() ? null : number.trim();
         this.updatedAt = Instant.now();
     }
 }

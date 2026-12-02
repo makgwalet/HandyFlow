@@ -88,9 +88,119 @@ public class RecAgencyRequisition {
         this.updatedAt = Instant.now();
     }
 
+    @Column(name = "requirements", columnDefinition = "TEXT")
+    private String requirements;
+
+    @Column(name = "must_have_skills", columnDefinition = "TEXT")
+    private String mustHaveSkills;
+
+    @Column(name = "nice_to_have_skills", columnDefinition = "TEXT")
+    private String niceToHaveSkills;
+
+    @Column(name = "min_experience_years")
+    private Integer minExperienceYears;
+
+    @Column(name = "min_qualification")
+    private String minQualification;
+
+    @Column(name = "salary_period", nullable = false)
+    private String salaryPeriod = "MONTH"; // MONTH | YEAR | HOUR
+
+    @Column(name = "benefits", columnDefinition = "TEXT")
+    private String benefits;
+
+    @Column(name = "work_arrangement")
+    private String workArrangement; // ONSITE | HYBRID | REMOTE
+
+    @Column(name = "province")
+    private String province;
+
+    @Column(name = "contract_months")
+    private Integer contractMonths;
+
+    @Column(name = "headcount", nullable = false)
+    private int headcount = 1;
+
+    @Column(name = "hiring_contact_id")
+    private UUID hiringContactId;
+
+    @Column(name = "closing_date")
+    private LocalDate closingDate;
+
+    @Column(name = "probation_months")
+    private Integer probationMonths;
+
+    @Column(name = "reports_to")
+    private String reportsTo;
+
+    @Column(name = "work_hours")
+    private String workHours;
+
+    @Column(name = "designated_group_preference", nullable = false)
+    private boolean designatedGroupPreference;
+
+    @Column(name = "ee_statement", columnDefinition = "TEXT")
+    private String eeStatement;
+
+    @Column(name = "inherent_requirements", columnDefinition = "TEXT")
+    private String inherentRequirements;
+
+    @Column(name = "vetting_checks", columnDefinition = "TEXT")
+    private String vettingChecks;
+
+    @Column(name = "foreign_nationals_considered", nullable = false)
+    private boolean foreignNationalsConsidered = true;
+
+    @Column(name = "wording_confirmed_by")
+    private String wordingConfirmedBy;
+
+    @Column(name = "wording_confirmed_at")
+    private Instant wordingConfirmedAt;
+
     /** Optimistic lock: two people saving the same record at once no longer overwrite each other (hardening patch). */
     @Version
     private Long version;
+
+    /** Saves the full brief. Blank text is stored as nothing. */
+    public void applyBrief(RecAgencyRequisitionBrief b) {
+        this.requirements = blank(b.requirements());
+        this.mustHaveSkills = blank(b.mustHaveSkills());
+        this.niceToHaveSkills = blank(b.niceToHaveSkills());
+        this.minExperienceYears = b.minExperienceYears();
+        this.minQualification = blank(b.minQualification());
+        this.salaryPeriod = b.salaryPeriod() == null || b.salaryPeriod().isBlank() ? "MONTH" : b.salaryPeriod();
+        this.benefits = blank(b.benefits());
+        this.workArrangement = blank(b.workArrangement());
+        this.province = blank(b.province());
+        this.contractMonths = b.contractMonths();
+        this.headcount = b.headcount();
+        this.hiringContactId = b.hiringContactId();
+        this.closingDate = b.closingDate();
+        this.probationMonths = b.probationMonths();
+        this.reportsTo = blank(b.reportsTo());
+        this.workHours = blank(b.workHours());
+        this.designatedGroupPreference = b.designatedGroupPreference();
+        this.eeStatement = blank(b.eeStatement());
+        this.inherentRequirements = blank(b.inherentRequirements());
+        this.vettingChecks = blank(b.vettingChecks());
+        this.foreignNationalsConsidered = b.foreignNationalsConsidered();
+        this.updatedAt = Instant.now();
+    }
+
+    /** Records who accepted advert wording the checker flagged, so it can be answered for later. Cleared when the wording is clean. */
+    public void recordWordingConfirmation(String by) {
+        this.wordingConfirmedBy = by;
+        this.wordingConfirmedAt = Instant.now();
+    }
+
+    public void clearWordingConfirmation() {
+        this.wordingConfirmedBy = null;
+        this.wordingConfirmedAt = null;
+    }
+
+    private static String blank(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
+    }
 
     public static RecAgencyRequisition create(UUID tenantId, UUID clientId, String requisitionNumber,
                                               String title, String description,

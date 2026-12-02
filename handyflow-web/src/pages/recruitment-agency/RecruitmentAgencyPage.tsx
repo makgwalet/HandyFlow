@@ -31,6 +31,8 @@ export interface ClientProfileUi {
   tabs: { id: string; label: string; render: (ctx: { client: AgencyClient; profile: ClientProfileData; reload: () => void; openTab: (id: string) => void; editDetails: () => void }) => React.ReactNode }[]
   Summary: React.ComponentType<{ profile: ClientProfileData; onEditDetails: () => void }>
   DetailsModal: React.ComponentType<{ profile: ClientProfileData; onClose: () => void; onSaved: () => void }>
+  /** The full role form: brief, pay, hours, equity statement and the advert check. Replaces the short create and edit pop-ups. */
+  RequisitionForm: React.ComponentType<{ clientId: string; requisition?: Requisition; onClose: () => void; onSaved: () => void }>
 }
 
 const TAB_ORDER = ["overview", "contacts", "requisitions", "agreements", "invoices", "activity", "portal"]
@@ -40,6 +42,7 @@ export function AgencyProfileModal({ onClose, inline }: { onClose: () => void; i
   const [saved, setSaved] = useState(false)
   const [agencyName, setAgencyName] = useState("")
   const [registrationNumber, setRegistrationNumber] = useState("")
+  const [peaRegistrationNumber, setPeaRegistrationNumber] = useState("")
   const [defaultPlacementFeePct, setDefaultPlacementFeePct] = useState("")
   const [email, setEmail] = useState("")
   const [phone, setPhone] = useState("")
@@ -54,6 +57,7 @@ export function AgencyProfileModal({ onClose, inline }: { onClose: () => void; i
       .then((p: any) => {
         setAgencyName(p.agencyName ?? "")
         setRegistrationNumber(p.registrationNumber ?? "")
+        setPeaRegistrationNumber(p.peaRegistrationNumber ?? "")
         setDefaultPlacementFeePct(p.defaultPlacementFeePct != null ? String(p.defaultPlacementFeePct) : "")
         setEmail(p.email ?? "")
         setPhone(p.phone ?? "")
@@ -69,7 +73,7 @@ export function AgencyProfileModal({ onClose, inline }: { onClose: () => void; i
     setSaving(true); setError("")
     try {
       await recruitmentAgencyApi.upsertProfile({
-        agencyName, registrationNumber: registrationNumber || undefined,
+        agencyName, registrationNumber: registrationNumber || undefined, peaRegistrationNumber: peaRegistrationNumber || undefined,
         defaultPlacementFeePct: defaultPlacementFeePct ? Number(defaultPlacementFeePct) : undefined,
         email: email || undefined, phone: phone || undefined,
         physicalAddress: physicalAddress || undefined, logoUrl: logoUrl || undefined,
@@ -87,7 +91,11 @@ export function AgencyProfileModal({ onClose, inline }: { onClose: () => void; i
       ) : (
         <>
           <Field label="Agency name *"><input value={agencyName} onChange={e => setAgencyName(e.target.value)} style={inputStyle} /></Field>
-          <Field label="Registration number (optional)"><input value={registrationNumber} onChange={e => setRegistrationNumber(e.target.value)} style={inputStyle} /></Field>
+          <Field label="Company registration number (optional)"><input value={registrationNumber} onChange={e => setRegistrationNumber(e.target.value)} style={inputStyle} /></Field>
+          <Field label="Private employment agency registration number">
+            <input value={peaRegistrationNumber} onChange={e => setPeaRegistrationNumber(e.target.value)} style={inputStyle} />
+            <div style={{ fontSize: 11, color: FAINT, marginTop: 3 }}>Agencies must be registered under the Employment Services Act. It is shown on the advert text for each role.</div>
+          </Field>
           <Field label="Default placement fee % (used when a client has no override set)">
             <input type="number" value={defaultPlacementFeePct} onChange={e => setDefaultPlacementFeePct(e.target.value)} style={inputStyle} placeholder="e.g. 15" />
           </Field>
@@ -234,7 +242,7 @@ export function ClientsSection({ initialClientId, profileUi }: { initialClientId
             </div>
             {extraTab && (profile ? extraTab.render({ client: selected, profile, reload: reloadProfile, openTab: setTab, editDetails: () => setShowDetails(true) })
               : !profileError && <Empty text="Loading…" />)}
-            {tab === "requisitions" && <RequisitionsTab client={selected} onSelectRequisition={setSelectedRequisition} />}
+            {tab === "requisitions" && <RequisitionsTab client={selected} onSelectRequisition={setSelectedRequisition} Form={profileUi?.RequisitionForm} />}
             {tab === "agreements" && <AgreementsTab clientId={selected.id} />}
             {tab === "invoices" && <InvoicesTab client={selected} />}
             {tab === "portal" && <PortalAccessTab client={selected} />}
@@ -291,7 +299,7 @@ function EditClientModal({ client, onClose, onSaved }: { client: AgencyClient; o
   )
 }
 
-function RequisitionsTab({ client, onSelectRequisition }: { client: AgencyClient; onSelectRequisition: (r: Requisition) => void }) {
+function RequisitionsTab({ client, onSelectRequisition, Form }: { client: AgencyClient; onSelectRequisition: (r: Requisition) => void; Form?: ClientProfileUi["RequisitionForm"] }) {
   const [requisitions, setRequisitions] = useState<Requisition[]>([])
   const [loading, setLoading] = useState(true)
   const [showNew, setShowNew] = useState(false)
@@ -378,10 +386,13 @@ function RequisitionsTab({ client, onSelectRequisition }: { client: AgencyClient
           ))}
         </div>
       )}
-      {showNew && <NewRequisitionModal clientId={client.id} onClose={() => setShowNew(false)} onCreated={() => { setShowNew(false); refetch() }} />}
+      {showNew && (Form
+        ? <Form clientId={client.id} onClose={() => setShowNew(false)} onSaved={() => { setShowNew(false); refetch() }} />
+        : <NewRequisitionModal clientId={client.id} onClose={() => setShowNew(false)} onCreated={() => { setShowNew(false); refetch() }} />)}
       {sharing && <RoleVisibilityModal requisitionId={sharing.id} title={sharing.title} onClose={() => setSharing(null)} />}
-      {editing && <EditRequisitionModal requisition={editing} onClose={() => setEditing(null)}
-        onSaved={() => { setEditing(null); refetch() }} />}
+      {editing && (Form
+        ? <Form clientId={client.id} requisition={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refetch() }} />
+        : <EditRequisitionModal requisition={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refetch() }} />)}
     </div>
   )
 }

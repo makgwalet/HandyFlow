@@ -360,3 +360,23 @@ export interface CandidateProfileData {
   consents: { purpose: string; grantedOn: string; expiresOn: string; status: "ACTIVE" | "EXPIRED" | "WITHDRAWN" }[]
   activity: { at: string; text: string }[]
 }
+
+// ── Role brief and advert check ──────────────────────────────────────────────
+
+export interface AdvertFinding { level: "BLOCK" | "WARN" | "INFO"; field: string; text: string }
+export interface AdvertCheck { hasBlocks: boolean; findings: AdvertFinding[]; readinessPct: number; missing: string[] }
+
+export interface RequisitionBrief {
+  requirements: string | null; mustHaveSkills: string | null; niceToHaveSkills: string | null
+  minExperienceYears: number | null; minQualification: string | null; salaryPeriod: "MONTH" | "YEAR" | "HOUR"
+  benefits: string | null; workArrangement: "ONSITE" | "HYBRID" | "REMOTE" | null; province: string | null
+  contractMonths: number | null; headcount: number; hiringContactId: string | null; closingDate: string | null
+  probationMonths: number | null; reportsTo: string | null; workHours: string | null
+  designatedGroupPreference: boolean; eeStatement: string | null; inherentRequirements: string | null
+  vettingChecks: string | null; foreignNationalsConsidered: boolean
+}
+
+export interface RequisitionBriefData {
+  requisition: Requisition; brief: RequisitionBrief; check: AdvertCheck
+  wordingConfirmedBy: string | null; wordingConfirmedAt: string | null; advertPreview: string
+}
