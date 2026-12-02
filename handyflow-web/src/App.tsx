@@ -481,6 +481,7 @@ export default function App() {
             <Route path="/expenses/:section?" element={<ExpensesPage />} />
             <Route path="/invite/accept"          element={<AcceptInvitePage />} />
             <Route path="/creative/:section?" element={<CreativePage />} />
+            <Route path="/desk/tickets/:ticketId" element={<DeskPage />} />
             <Route path="/desk/:section?" element={<DeskPage />} />
             <Route path="/tasks/:section?" element={<TasksPage />} />
             <Route path="/marketing/:section?" element={<MarketingPage />} />

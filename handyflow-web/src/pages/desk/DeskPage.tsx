@@ -1,5 +1,6 @@
 // src/pages/desk/DeskPage.tsx
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import { Plus, X, MessageSquare, AlertTriangle, CheckCircle, Clock, Search, ChevronRight, User, Tag, Shield, Link2, Send, Lock, Inbox, BarChart2, RefreshCw, UserCheck, Download } from 'lucide-react'
@@ -16,7 +17,7 @@ import { UsageBanner } from './DeskUsagePanel'
 import { DeskTeamsPanel } from './DeskTeamsPanel'
 import { KnowledgeBasePanel } from './KnowledgeBasePanel'
 import { KbSuggestions } from './KbSuggestions'
-import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, approvalLabel, reopenedLabel, restrictionLabel, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
+import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, approvalLabel, reopenedLabel, restrictionLabel, ticketIdFromParam, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface Ticket {
@@ -602,6 +603,19 @@ export function DeskPage() {
   const [showCreate,     setShowCreate]     = useState(false)
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null)
 
+  // A staff link such as /desk/tickets/<id> (the one in notification emails) opens that ticket over the list.
+  const { ticketId: linkedParam } = useParams<{ ticketId?: string }>()
+  const navigate = useNavigate()
+  const linkedId = ticketIdFromParam(linkedParam)
+  const { data: linked, isError: linkedMissing } = useQuery<Ticket>({
+    queryKey: ['desk-linked-ticket', linkedId],
+    enabled: !!linkedId,
+    retry: false,
+    queryFn: async () => { const r = await apiClient.get(`/api/v1/desk/tickets/${linkedId}`); return r.data?.data ?? r.data },
+  })
+  useEffect(() => { if (linked) setSelectedTicket(linked) }, [linked])
+  const closeTicket = () => { setSelectedTicket(null); if (linkedParam) navigate('/desk', { replace: true }) }
+
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['desk-tickets'] })
     qc.invalidateQueries({ queryKey: ['desk-summary'] })
@@ -820,8 +834,15 @@ export function DeskPage() {
           onSaved={invalidate} />
       )}
 
+      {linkedParam && (!linkedId || linkedMissing) && !selectedTicket && (
+        <div role="alert" style={{ margin: '0 0 12px', padding: '10px 14px', borderRadius: 8, background: 'var(--hf-amber-soft, #fef3c7)', fontSize: 13 }}>
+          That ticket could not be opened. It may not exist, or you may not have access to it.
+          {' '}<button onClick={() => navigate('/desk', { replace: true })} style={{ background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}>Back to tickets</button>
+        </div>
+      )}
+
       {selectedTicket && (
-        <TicketDetail ticket={selectedTicket} onClose={() => setSelectedTicket(null)}
+        <TicketDetail ticket={selectedTicket} onClose={closeTicket}
           onUpdated={updated => { setSelectedTicket(updated); invalidate() }} />
       )}
     </SectionedModulePage>

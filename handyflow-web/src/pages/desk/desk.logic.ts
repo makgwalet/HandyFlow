@@ -362,3 +362,11 @@ export function usageBanner(meters: UsageMeter[]): string | null {
     ? `Your plan's limit has been reached: ${meterText(worst)} for ${worst.label.toLowerCase()}.`
     : `You are close to your plan's limit: ${meterText(worst)} for ${worst.label.toLowerCase()}.`
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The ticket id from a staff link such as /desk/tickets/<id>, or null when it is not a ticket id. */
+export function ticketIdFromParam(param: string | undefined | null): string | null {
+  const v = (param ?? '').trim()
+  return UUID_RE.test(v) ? v.toLowerCase() : null
+}

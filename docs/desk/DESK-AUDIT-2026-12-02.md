@@ -417,3 +417,11 @@ Nothing else of a company's Desk (other channels, knowledge, teams, settings, re
 3. **Assignee filter limits.** "Unassigned" and "escalated" filters pass up to 2,000 ticket ids to the query; beyond that the filter is incomplete.
 4. **File grants** start switched off for everyone; a superadmin must grant them.
 5. Platform replies do not send email to the requester yet; they appear in the thread, and the company's existing notifications decide whether anyone is told.
+
+## 25. Patch 0286 (what changed): the staff ticket link now works
+
+Notification emails to staff link to `/desk/tickets/<id>`, but the app only had a route for `/desk/<section>`, so the link landed on nothing useful. Added the route `/desk/tickets/:ticketId`: it opens Desk and shows that ticket over the list, loaded through the normal ticket call, so the visibility rules from 0283 apply. A ticket that does not exist, or that the person may not see, shows "That ticket could not be opened" with a link back; closing the ticket returns to `/desk`. The id is checked as a UUID before any request (`ticketIdFromParam`). No backend change: the link the server writes was already correct.
+
+**Checked here:** the new helper has vitest tests (47 Desk tests pass). The page change is covered by the type check only; I have not clicked through it in a browser.
+
+**Known limit:** if the person is signed out, the sign-in page may not return them to the ticket afterwards. That depends on the app's general sign-in redirect, which I have not changed.

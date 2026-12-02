@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { matrixPriority, needsOverrideReason, validateClassification, portalSubmitUrl, typeLabel, levelLabel } from './desk.logic'
+import { matrixPriority, needsOverrideReason, validateClassification, portalSubmitUrl, typeLabel, levelLabel, ticketIdFromParam } from './desk.logic'
 
 const grid = [
   { impact: 'HIGH', urgency: 'HIGH', priority: 'URGENT' },
@@ -277,5 +277,18 @@ describe('usage meters', () => {
     expect(usageBanner([m({})])).toBeNull()
     expect(usageBanner([m({ level: 'CLOSE_TO_LIMIT', used: 185, percent: 92 })])).toContain('close to')
     expect(usageBanner([m({ level: 'AT_LIMIT', used: 200, percent: 100 })])).toContain('reached')
+  })
+})
+
+describe('staff ticket links', () => {
+  it('reads a ticket id from the link', () => {
+    expect(ticketIdFromParam('3F2504E0-4F89-41D3-9A0C-0305E82C3301')).toBe('3f2504e0-4f89-41d3-9a0c-0305e82c3301')
+    expect(ticketIdFromParam(' 3f2504e0-4f89-41d3-9a0c-0305e82c3301 ')).toBe('3f2504e0-4f89-41d3-9a0c-0305e82c3301')
+  })
+  it('refuses anything else', () => {
+    expect(ticketIdFromParam('not-an-id')).toBeNull()
+    expect(ticketIdFromParam('')).toBeNull()
+    expect(ticketIdFromParam(undefined)).toBeNull()
+    expect(ticketIdFromParam('../settings')).toBeNull()
   })
 })
