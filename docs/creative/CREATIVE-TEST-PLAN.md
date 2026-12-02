@@ -51,6 +51,8 @@ Create a scratch company with: one ADMIN; users with roles PRODUCER, CLIENT-SERV
 
 ## 4. Acceptance scripts (manual)
 
+Exact values to key in, expected figures and the attachment files are in [Test data](CREATIVE-TEST-DATA.md). The steps below are the outline; the data page is the detail and has a run order.
+
 Each script lists steps and what must happen. Mark pass or fail and note the date and tester.
 
 ### A. Enquiry to job

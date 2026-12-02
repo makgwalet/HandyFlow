@@ -28,6 +28,7 @@ Written 2 December 2026 from the code on branch `claude/compliance-tender-audit`
 8. [Architecture](CREATIVE-ARCHITECTURE.md): module boundaries, layers, storage, jobs, extension points (including the deferred AI hook).
 9. [Security and privacy](CREATIVE-SECURITY-AND-PRIVACY.md): tenant isolation, secret links, files, audit, personal information.
 10. [Test and UAT plan](CREATIVE-TEST-PLAN.md): the automated tests that exist, what they cover, manual acceptance scripts, regression checklist.
+10a. [Test data to key in](CREATIVE-TEST-DATA.md): exact values, expected results and attachments for every acceptance script (attachments are a separate zip).
 11. [Operations runbook](CREATIVE-OPERATIONS-RUNBOOK.md): deployment and migration order, settings, scheduled jobs, audit events, troubleshooting.
 12. [Limits and roadmap](CREATIVE-LIMITS-AND-ROADMAP.md): every known limit in one place, open decisions, suggested next work.
 13. [Glossary](CREATIVE-GLOSSARY.md).
