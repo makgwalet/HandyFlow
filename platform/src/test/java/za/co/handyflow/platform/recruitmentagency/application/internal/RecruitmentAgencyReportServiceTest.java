@@ -77,7 +77,14 @@ class RecruitmentAgencyReportServiceTest {
         for (var info : RecruitmentAgencyReportService.CATALOGUE) {
             ReportTable t = service.report(TENANT, info.type(), null, null);
             assertThat(t.columns()).isNotEmpty();
-            assertThat(t.rows()).as(info.type()).isEmpty();
+            // Some reports (the funnel, ageing buckets) always list their fixed rows; with no records every number in them must be zero.
+            for (var row : t.rows()) {
+                for (Object cell : row) {
+                    if (cell instanceof Number n) {
+                        assertThat(n.doubleValue()).as(info.type() + " " + row).isZero();
+                    }
+                }
+            }
         }
         assertThat(service.pipeline(TENANT)).isEmpty();
         assertThat(service.roles(TENANT, null)).isEmpty();
