@@ -65,7 +65,7 @@ public class CreativeController {
     }
 
     @PostMapping("/jobs")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     @Operation(summary = "Create a new creative job")
     public ResponseEntity<ApiResponse<JobResponse>> createJob(
             @Valid @RequestBody CreateJobRequest req) {
@@ -75,7 +75,7 @@ public class CreativeController {
     }
 
     @PutMapping("/jobs/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     @Operation(summary = "Update job details")
     public ResponseEntity<ApiResponse<JobResponse>> updateJob(
             @PathVariable UUID id,
@@ -85,7 +85,7 @@ public class CreativeController {
     }
 
     @PostMapping("/jobs/{id}/action/{action}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     @Operation(summary = "Update job status — action: START | SEND | REVISE | APPROVE | DELIVER | CANCEL")
     public ResponseEntity<ApiResponse<JobResponse>> updateStatus(
             @PathVariable UUID id,
@@ -96,7 +96,7 @@ public class CreativeController {
     }
 
     @DeleteMapping("/jobs/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     @Operation(summary = "Soft delete a job")
     public ResponseEntity<ApiResponse<Void>> deleteJob(@PathVariable UUID id) {
         creativeService.deleteJob(TenantContext.getTenantIdAsObject(), id);
@@ -106,7 +106,7 @@ public class CreativeController {
     // ── Quote ─────────────────────────────────────────────────────────────────
 
     @PostMapping("/jobs/{jobId}/quote")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_FINANCE')")
     @Operation(summary = "Raise a draft quote in Invoicing for this job. It is not sent; a person reviews and sends it there")
     public ResponseEntity<ApiResponse<JobQuoteResponse>> createQuote(
             @PathVariable UUID jobId, @Valid @RequestBody CreateJobQuoteRequest req) {
@@ -124,7 +124,7 @@ public class CreativeController {
     }
 
     @PostMapping("/jobs/{jobId}/invoice")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_FINANCE')")
     @Operation(summary = "Raise a draft invoice from the job's accepted quote: the whole remainder, or a part such as a deposit")
     public ResponseEntity<ApiResponse<JobInvoiceResponse>> invoiceJob(
             @PathVariable UUID jobId, @Valid @RequestBody(required = false) InvoiceJobRequest req) {
@@ -144,7 +144,7 @@ public class CreativeController {
     }
 
     @PostMapping("/jobs/{jobId}/proofs")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     @Operation(summary = "Upload a new proof version — supersedes any pending proofs, auto-advances job to AWAITING_APPROVAL")
     public ResponseEntity<ApiResponse<ProofResponse>> uploadProof(
             @PathVariable UUID jobId,
@@ -181,7 +181,7 @@ public class CreativeController {
     // for why. SINGLE-mode proofs (the default, unchanged existing
     // behaviour) never need this called at all.
     @PostMapping("/jobs/{jobId}/proofs/{proofId}/approvers")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')")
     @Operation(summary = "Configure multi-stakeholder approval (SEQUENTIAL or PARALLEL) for a proof before sending it")
     public ResponseEntity<ApiResponse<ProofResponse>> configureApprovers(
             @PathVariable UUID jobId,
@@ -193,7 +193,7 @@ public class CreativeController {
     }
 
     @PostMapping("/jobs/{jobId}/proofs/{proofId}/send")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')")
     @Operation(summary = "Send proof to client via email with approval link")
     public ResponseEntity<ApiResponse<ProofResponse>> sendProof(
             @PathVariable UUID jobId,
@@ -205,7 +205,7 @@ public class CreativeController {
     }
 
     @PostMapping("/jobs/{jobId}/proofs/{proofId}/comments")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')")
     @Operation(summary = "Add a team comment on a proof")
     public ResponseEntity<ApiResponse<ProofResponse>> addTeamComment(
             @PathVariable UUID jobId,
@@ -254,7 +254,7 @@ public class CreativeController {
     }
 
     @PostMapping("/jobs/{jobId}/deliverables")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     @Operation(summary = "Upload a final deliverable file — auto-advances APPROVED jobs to DELIVERED")
     public ResponseEntity<ApiResponse<DeliverableResponse>> addDeliverable(
             @PathVariable UUID jobId,

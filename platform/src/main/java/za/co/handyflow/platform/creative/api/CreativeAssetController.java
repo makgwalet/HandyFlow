@@ -48,21 +48,21 @@ public class CreativeAssetController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     public ResponseEntity<ApiResponse<AssetResponse>> create(@Valid @RequestBody CreateAssetRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.status(201).body(ApiResponse.success(assets.create(TenantContext.getTenantIdAsObject(), req, TenantContext.getCurrentUserId())));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     public ResponseEntity<ApiResponse<AssetResponse>> update(@PathVariable UUID id, @Valid @RequestBody UpdateAssetRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(assets.update(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
     @PostMapping("/{id}/versions")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     @Operation(summary = "Add a new version. Earlier versions are never changed.")
     public ResponseEntity<ApiResponse<AssetResponse>> addVersion(@PathVariable UUID id, @Valid @RequestBody AddAssetVersionRequest req) {
         featureGuard.requireModule("creative");
@@ -86,7 +86,7 @@ public class CreativeAssetController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable UUID id) {
         featureGuard.requireModule("creative");
         assets.delete(TenantContext.getTenantIdAsObject(), id);

@@ -25,7 +25,7 @@ public class CreativePortalController {
     private final FeatureGuard featureGuard;
 
     @GetMapping
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')") // the response holds the secret link
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')") // the response holds the secret link
     @Operation(summary = "The job's working client link, or null when it has none")
     public ResponseEntity<ApiResponse<PortalResponse>> get(@PathVariable UUID jobId) {
         featureGuard.requireModule("creative");
@@ -33,7 +33,7 @@ public class CreativePortalController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')")
     @Operation(summary = "Make a new client link. A link that already works is withdrawn.")
     public ResponseEntity<ApiResponse<PortalResponse>> create(@PathVariable UUID jobId, @RequestBody(required = false) PortalSettingsRequest req) {
         featureGuard.requireModule("creative");
@@ -41,7 +41,7 @@ public class CreativePortalController {
     }
 
     @PutMapping
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')")
     @Operation(summary = "Change what the link allows or how long it lasts")
     public ResponseEntity<ApiResponse<PortalResponse>> update(@PathVariable UUID jobId, @RequestBody PortalSettingsRequest req) {
         featureGuard.requireModule("creative");
@@ -49,7 +49,7 @@ public class CreativePortalController {
     }
 
     @DeleteMapping
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')")
     @Operation(summary = "Withdraw the client link at once")
     public ResponseEntity<Void> revoke(@PathVariable UUID jobId) {
         featureGuard.requireModule("creative");

@@ -44,7 +44,7 @@ public class CreativeEnquiryController {
     }
 
     @PostMapping("/enquiries")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_CLIENT')")
     public ResponseEntity<ApiResponse<EnquiryResponse>> create(@Valid @RequestBody EnquiryRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.status(201).body(ApiResponse.success("Enquiry created",
@@ -52,14 +52,14 @@ public class CreativeEnquiryController {
     }
 
     @PutMapping("/enquiries/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_CLIENT')")
     public ResponseEntity<ApiResponse<EnquiryResponse>> update(@PathVariable UUID id, @Valid @RequestBody EnquiryRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(enquiries.update(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
     @PostMapping("/enquiries/{id}/convert")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')")
     @Operation(summary = "Turn a new enquiry into a job (the response carries the job id)")
     public ResponseEntity<ApiResponse<EnquiryResponse>> convert(@PathVariable UUID id) {
         featureGuard.requireModule("creative");
@@ -68,14 +68,14 @@ public class CreativeEnquiryController {
     }
 
     @PostMapping("/enquiries/{id}/lost")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_CLIENT')")
     public ResponseEntity<ApiResponse<EnquiryResponse>> lost(@PathVariable UUID id, @Valid @RequestBody LostEnquiryRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(enquiries.markLost(TenantContext.getTenantIdAsObject(), id, req.reason())));
     }
 
     @PostMapping("/enquiries/{id}/reopen")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_CLIENT')")
     public ResponseEntity<ApiResponse<EnquiryResponse>> reopen(@PathVariable UUID id) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(enquiries.reopen(TenantContext.getTenantIdAsObject(), id)));
@@ -90,7 +90,7 @@ public class CreativeEnquiryController {
     }
 
     @PutMapping("/jobs/{jobId}/brief")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_CLIENT')")
     @Operation(summary = "Save the whole structured brief; a field left empty is cleared")
     public ResponseEntity<ApiResponse<BriefResponse>> saveBrief(@PathVariable UUID jobId, @Valid @RequestBody BriefRequest req) {
         featureGuard.requireModule("creative");

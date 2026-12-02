@@ -33,7 +33,7 @@ public class CreativeDeliveryController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     @Operation(summary = "Share job deliverables and/or pinned asset versions through an expiring link, optionally emailed to the client")
     public ResponseEntity<ApiResponse<DeliveryResponse>> create(@PathVariable UUID jobId, @Valid @RequestBody CreateDeliveryRequest req) {
         featureGuard.requireModule("creative");
@@ -41,7 +41,7 @@ public class CreativeDeliveryController {
     }
 
     @PostMapping("/{id}/revoke")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     @Operation(summary = "Withdraw a link so it stops working at once")
     public ResponseEntity<ApiResponse<DeliveryResponse>> revoke(@PathVariable UUID jobId, @PathVariable UUID id) {
         featureGuard.requireModule("creative");
@@ -49,7 +49,7 @@ public class CreativeDeliveryController {
     }
 
     @PostMapping("/{id}/extend")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     public ResponseEntity<ApiResponse<DeliveryResponse>> extend(@PathVariable UUID jobId, @PathVariable UUID id, @Valid @RequestBody ExtendDeliveryRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(delivery.extend(TenantContext.getTenantIdAsObject(), jobId, id, req.expiresInDays())));

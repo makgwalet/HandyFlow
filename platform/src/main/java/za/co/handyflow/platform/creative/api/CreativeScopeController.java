@@ -40,14 +40,14 @@ public class CreativeScopeController {
     }
 
     @PostMapping("/scope-changes")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')")
     public ResponseEntity<ApiResponse<ScopeChangeResponse>> create(@PathVariable UUID jobId, @Valid @RequestBody ScopeChangeRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.status(201).body(ApiResponse.success(scope.create(TenantContext.getTenantIdAsObject(), jobId, req, TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/scope-changes/{id}/approve")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')")
     @Operation(summary = "Record that the client agreed to the extra work; its price then counts as revenue in costing")
     public ResponseEntity<ApiResponse<ScopeChangeResponse>> approve(@PathVariable UUID jobId, @PathVariable UUID id, @Valid @RequestBody(required = false) DecisionRequest req) {
         featureGuard.requireModule("creative");
@@ -55,14 +55,14 @@ public class CreativeScopeController {
     }
 
     @PostMapping("/scope-changes/{id}/reject")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')")
     public ResponseEntity<ApiResponse<ScopeChangeResponse>> reject(@PathVariable UUID jobId, @PathVariable UUID id, @Valid @RequestBody(required = false) DecisionRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(scope.reject(TenantContext.getTenantIdAsObject(), jobId, id, req == null ? null : req.note(), TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/scope-changes/{id}/withdraw")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')")
     public ResponseEntity<ApiResponse<ScopeChangeResponse>> withdraw(@PathVariable UUID jobId, @PathVariable UUID id, @Valid @RequestBody(required = false) DecisionRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(scope.withdraw(TenantContext.getTenantIdAsObject(), jobId, id, req == null ? null : req.note(), TenantContext.getCurrentUserId())));

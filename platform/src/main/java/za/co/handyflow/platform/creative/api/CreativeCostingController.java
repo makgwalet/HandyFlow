@@ -57,21 +57,21 @@ public class CreativeCostingController {
     }
 
     @PostMapping("/time")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')")
     public ResponseEntity<ApiResponse<CostingResponse>> addTime(@PathVariable UUID jobId, @Valid @RequestBody TimeEntryRequest req, Authentication auth) {
         featureGuard.requireModule("creative");
         return ResponseEntity.status(201).body(ApiResponse.success(view(auth, costing.addTime(TenantContext.getTenantIdAsObject(), jobId, allowed(auth, req), TenantContext.getCurrentUserId()))));
     }
 
     @PutMapping("/time/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')")
     public ResponseEntity<ApiResponse<CostingResponse>> updateTime(@PathVariable UUID jobId, @PathVariable UUID id, @Valid @RequestBody TimeEntryRequest req, Authentication auth) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(view(auth, costing.updateTime(TenantContext.getTenantIdAsObject(), jobId, id, allowed(auth, req)))));
     }
 
     @DeleteMapping("/time/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE','CREATIVE_CLIENT')")
     public ResponseEntity<ApiResponse<CostingResponse>> deleteTime(@PathVariable UUID jobId, @PathVariable UUID id, Authentication auth) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(view(auth, costing.deleteTime(TenantContext.getTenantIdAsObject(), jobId, id))));

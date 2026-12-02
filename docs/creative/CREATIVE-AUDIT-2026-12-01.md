@@ -363,3 +363,17 @@ Decision (user, 2 December): three editable starting roles for every company, ke
 - Enforcement is in the backend: the roles carry the existing authorities, and every Creative endpoint already checks CREATIVE_READ, CREATIVE_MANAGE or CREATIVE_FINANCE.
 
 Limits: Creative has only three permissions, so PRODUCER and CLIENT-SERVICE start with the same Creative access (the descriptions differ, the permissions do not); telling them apart needs finer Creative permissions, for example one for plan and deliveries and one for briefs and client messages, which is a decision for you. A starting role that a company deleted cannot be brought back from a screen (the company creates a new role, or clones one). A role that was ever named by an invitation cannot be deleted. The Roles screen does not mark which roles started as templates. Renaming does not sign anyone out. Companies that already had a role called PRODUCER, FINANCE or CLIENT-SERVICE get no starting role of that name.
+
+## 31. Producer and client-service made different (0268)
+
+Decision (user, 2 December): fix the sameness noted in section 30.
+
+- Migration `V1043__creative_produce_and_client_permissions.sql` adds `CREATIVE_PRODUCE` (running a job) and `CREATIVE_CLIENT` (client-facing work), with module and sensitivity metadata, and gives both to each company's ADMIN role.
+- `CREATIVE_MANAGE` still opens everything it did, so no existing role loses access and no existing role is given the new ones. A test reads every Creative controller's `@PreAuthorize` and fails if a produce or client method does not also accept `CREATIVE_MANAGE`.
+- Production only: create, change, move and delete jobs; upload a proof; add a deliverable; plan, milestones and tasks; deliveries; assets; templates.
+- Client only: create, change, lose and reopen enquiries; save a brief.
+- Either: convert an enquiry; set proof approvers and send a proof; team comments on a proof; scope changes and revisions; the client page link; logging time.
+- Money: quote and invoice from a job also open to `CREATIVE_FINANCE`, because the finance role is meant to handle quotes and invoice references. Reading everything still needs `CREATIVE_READ`.
+- Starting roles: PRODUCER is now CREATIVE_READ, CREATIVE_PRODUCE, CUSTOMER_READ and CLIENT-SERVICE is CREATIVE_READ, CREATIVE_CLIENT, CUSTOMER_READ. Companies registered later get these. Roles seeded by V1042 are moved over only when they are still exactly as seeded and nobody holds them or has been invited to them; any role a company changed is left alone, and a role already in use keeps CREATIVE_MANAGE.
+
+Limits: the screens still show every button to anyone who can read, so a producer who clicks an enquiry button gets a refusal from the server rather than a hidden button; this is a gap to close next. Which methods fall on which side is my reading of the descriptions (for example, quotes and invoices are with finance, the plan is with production) and is easy to move: change the annotation and the test. A person who needs both kinds of work holds both permissions.

@@ -44,14 +44,14 @@ public class CreativeTemplateController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     public ResponseEntity<ApiResponse<TemplateResponse>> create(@Valid @RequestBody TemplateRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.status(201).body(ApiResponse.success(templates.create(TenantContext.getTenantIdAsObject(), req, TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/from-job/{jobId}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     @Operation(summary = "Save a job's plan (stages, tasks, estimates, spacing of due dates) as a template")
     public ResponseEntity<ApiResponse<TemplateResponse>> fromJob(@PathVariable UUID jobId, @Valid @RequestBody SaveTemplateRequest req) {
         featureGuard.requireModule("creative");
@@ -59,14 +59,14 @@ public class CreativeTemplateController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     public ResponseEntity<ApiResponse<TemplateResponse>> update(@PathVariable UUID id, @Valid @RequestBody TemplateRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(templates.update(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
         featureGuard.requireModule("creative");
         templates.delete(TenantContext.getTenantIdAsObject(), id);
@@ -74,7 +74,7 @@ public class CreativeTemplateController {
     }
 
     @PostMapping("/{id}/apply")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     @Operation(summary = "Add the template's stages and tasks to a job's plan; due dates are the start date plus each task's day offset")
     public ResponseEntity<ApiResponse<Map<String, Integer>>> apply(@PathVariable UUID id, @Valid @RequestBody ApplyTemplateRequest req) {
         featureGuard.requireModule("creative");

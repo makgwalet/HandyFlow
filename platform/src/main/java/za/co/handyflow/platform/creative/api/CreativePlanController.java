@@ -33,21 +33,21 @@ public class CreativePlanController {
     }
 
     @PostMapping("/milestones")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     public ResponseEntity<ApiResponse<PlanResponse>> addMilestone(@PathVariable UUID jobId, @Valid @RequestBody MilestoneRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.status(201).body(ApiResponse.success(plan.addMilestone(TenantContext.getTenantIdAsObject(), jobId, req, TenantContext.getCurrentUserId())));
     }
 
     @PutMapping("/milestones/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     public ResponseEntity<ApiResponse<PlanResponse>> updateMilestone(@PathVariable UUID jobId, @PathVariable UUID id, @Valid @RequestBody MilestoneRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(plan.updateMilestone(TenantContext.getTenantIdAsObject(), jobId, id, req)));
     }
 
     @PostMapping("/milestones/{id}/complete")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     @Operation(summary = "Mark a milestone done; refused while any of its tasks is not done")
     public ResponseEntity<ApiResponse<PlanResponse>> completeMilestone(@PathVariable UUID jobId, @PathVariable UUID id) {
         featureGuard.requireModule("creative");
@@ -55,28 +55,28 @@ public class CreativePlanController {
     }
 
     @PostMapping("/milestones/{id}/reopen")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     public ResponseEntity<ApiResponse<PlanResponse>> reopenMilestone(@PathVariable UUID jobId, @PathVariable UUID id) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(plan.reopenMilestone(TenantContext.getTenantIdAsObject(), jobId, id)));
     }
 
     @DeleteMapping("/milestones/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     public ResponseEntity<ApiResponse<PlanResponse>> deleteMilestone(@PathVariable UUID jobId, @PathVariable UUID id) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(plan.deleteMilestone(TenantContext.getTenantIdAsObject(), jobId, id)));
     }
 
     @PostMapping("/tasks")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     public ResponseEntity<ApiResponse<PlanResponse>> addTask(@PathVariable UUID jobId, @Valid @RequestBody TaskRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.status(201).body(ApiResponse.success(plan.addTask(TenantContext.getTenantIdAsObject(), jobId, req, TenantContext.getCurrentUserId())));
     }
 
     @PutMapping("/tasks/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     @Operation(summary = "Replace a task's details; an empty field is cleared")
     public ResponseEntity<ApiResponse<PlanResponse>> updateTask(@PathVariable UUID jobId, @PathVariable UUID id, @Valid @RequestBody TaskRequest req) {
         featureGuard.requireModule("creative");
@@ -84,14 +84,14 @@ public class CreativePlanController {
     }
 
     @PostMapping("/tasks/{id}/status")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     public ResponseEntity<ApiResponse<PlanResponse>> setTaskStatus(@PathVariable UUID jobId, @PathVariable UUID id, @Valid @RequestBody TaskStatusRequest req) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(plan.setTaskStatus(TenantContext.getTenantIdAsObject(), jobId, id, req.status())));
     }
 
     @DeleteMapping("/tasks/{id}")
-    @PreAuthorize("hasAuthority('CREATIVE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('CREATIVE_MANAGE','CREATIVE_PRODUCE')")
     public ResponseEntity<ApiResponse<PlanResponse>> deleteTask(@PathVariable UUID jobId, @PathVariable UUID id) {
         featureGuard.requireModule("creative");
         return ResponseEntity.ok(ApiResponse.success(plan.deleteTask(TenantContext.getTenantIdAsObject(), jobId, id)));
