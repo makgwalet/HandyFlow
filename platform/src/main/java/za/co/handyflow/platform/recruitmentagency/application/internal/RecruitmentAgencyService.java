@@ -67,6 +67,7 @@ public class RecruitmentAgencyService {
     // confirmed via its own doc comment and left untouched.
     private final VatRateProvider vatRateProvider;
     private final RecAgencyCvAccessLogRepository cvAccessRepo;
+    private final RecAgencySubmissionGate submissionGate;
 
     private static final String AR_ACCOUNT_CODE      = "1100";
     private static final String REVENUE_ACCOUNT_CODE = "4000";
@@ -279,7 +280,7 @@ public class RecruitmentAgencyService {
     }
 
     @Transactional
-    public PlacementResponse submitCandidate(TenantId tenantId, UUID requisitionId, SubmitCandidateRequest req) {
+    public PlacementResponse submitCandidate(TenantId tenantId, UUID requisitionId, SubmitCandidateRequest req, UUID submittedBy) {
         RecAgencyRequisition requisition = findRequisition(tenantId, requisitionId);
         if (!"OPEN".equals(requisition.getStatus())) {
             throw new HandyFlowException("Can only submit candidates to an OPEN requisition — this one is "
@@ -292,11 +293,19 @@ public class RecruitmentAgencyService {
                     HttpStatus.CONFLICT, "ALREADY_SUBMITTED");
         }
 
+        if ("DO_NOT_CONTACT".equals(candidate.getStatus())) {
+            throw new HandyFlowException("This candidate is marked do-not-contact and cannot be submitted",
+                    HttpStatus.CONFLICT, "CANDIDATE_DO_NOT_CONTACT");
+        }
+        // The agency's own settings decide whether consent and an agreement must be on file; what is on file is kept on the placement.
+        RecAgencySubmissionGate.Evidence evidence = submissionGate.assess(tenantId.getValue(), candidate.getId(), requisition.getClientId());
+
         RecAgencyPlacement placement = RecAgencyPlacement.create(tenantId.getValue(), requisitionId,
                 req.candidateId(), requisition.getClientId());
+        placement.recordSubmissionEvidence(evidence.consentId(), evidence.agreementId(), candidate.getCvEvidenceId(), submittedBy);
         placementRepo.save(placement);
         stageHistoryRepo.save(RecAgencyPlacementStageHistory.record(
-                placement.getId(), null, "SUBMITTED", "Initial submission", null));
+                placement.getId(), null, "SUBMITTED", "Initial submission", submittedBy));
 
         log.info("Candidate={} submitted to requisition={} tenant={}",
                 candidate.getFullName(), requisition.getRequisitionNumber(), tenantId.getValue());
@@ -651,7 +660,7 @@ public class RecruitmentAgencyService {
     private AgencyProfileResponse toProfileResponse(RecAgencyProfile p) {
         return new AgencyProfileResponse(p.getId(), p.getAgencyName(), p.getRegistrationNumber(),
                 p.getEmail(), p.getPhone(), p.getPhysicalAddress(), p.getLogoUrl(),
-                p.getDefaultPlacementFeePct());
+                p.getDefaultPlacementFeePct(), p.isRequireSubmissionConsent(), p.isRequireClientAgreement());
     }
 
     private AgencyClientResponse toClientResponse(RecAgencyClient c, BigDecimal agencyDefault) {
@@ -681,7 +690,8 @@ public class RecruitmentAgencyService {
         return new PlacementResponse(p.getId(), p.getRequisitionId(), requisitionTitle,
                 p.getCandidateId(), candidateName, p.getClientId(), p.getStage(),
                 p.getOfferedSalary(), p.getPlacementFeeAmount(), p.getPlacedAt(),
-                p.getGuaranteeEndsAt(), p.getNotes(), p.getCreatedAt());
+                p.getGuaranteeEndsAt(), p.getNotes(), p.getCreatedAt(),
+                p.getSubmissionConsentId() != null, p.getSubmissionAgreementId() != null);
     }
 
     private AgencyInvoiceResponse toInvoiceResponse(RecAgencyInvoice inv) {

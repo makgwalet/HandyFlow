@@ -48,6 +48,14 @@ public class RecAgencyProfile {
     @Column(name = "default_placement_fee_pct", nullable = false, precision = 5, scale = 2)
     private java.math.BigDecimal defaultPlacementFeePct = new java.math.BigDecimal("15.00");
 
+    /** When on, a candidate can only be submitted to a client with a valid consent on file. Off by default so existing agencies are not stopped. */
+    @Column(name = "require_submission_consent", nullable = false)
+    private boolean requireSubmissionConsent = false;
+
+    /** When on, a candidate can only be submitted to a client that has an agreement in force. */
+    @Column(name = "require_client_agreement", nullable = false)
+    private boolean requireClientAgreement = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -61,6 +69,12 @@ public class RecAgencyProfile {
         p.createdAt = Instant.now();
         p.updatedAt = Instant.now();
         return p;
+    }
+
+    public void setSubmissionRules(boolean requireSubmissionConsent, boolean requireClientAgreement) {
+        this.requireSubmissionConsent = requireSubmissionConsent;
+        this.requireClientAgreement = requireClientAgreement;
+        this.updatedAt = Instant.now();
     }
 
     public void update(String agencyName, String registrationNumber, String email,

@@ -2,6 +2,7 @@
 import { apiClient } from "./client"
 import type {
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, PortalAccessGrant,
+  Agreement, AgreementInput, Consent, ConsentStatement,
 } from "../types/recruitmentAgency.types"
 
 interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
@@ -79,4 +80,30 @@ export const recruitmentAgencyApi = {
     apiClient.post(`/api/v1/recruitment-agency/clients/${clientId}/portal-invites`, { email }).then(r => r.data as PortalAccessGrant),
    revokePortalAccess: (clientId: string, grantId: string) =>
     apiClient.post(`/api/v1/recruitment-agency/clients/${clientId}/portal-invites/${grantId}/revoke`).then(r => r.data as PortalAccessGrant),
+
+  // Agreements
+  getAgreements: (clientId: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/clients/${clientId}/agreements`).then(r => r.data as Agreement[]),
+  createAgreement: (clientId: string, body: AgreementInput) =>
+    apiClient.post(`/api/v1/recruitment-agency/clients/${clientId}/agreements`, body).then(r => r.data as Agreement),
+  updateAgreement: (id: string, body: AgreementInput) =>
+    apiClient.put(`/api/v1/recruitment-agency/agreements/${id}`, body).then(r => r.data as Agreement),
+  activateAgreement: (id: string) =>
+    apiClient.post(`/api/v1/recruitment-agency/agreements/${id}/activate`).then(r => r.data as Agreement),
+  terminateAgreement: (id: string, reason: string) =>
+    apiClient.post(`/api/v1/recruitment-agency/agreements/${id}/terminate`, { reason }).then(r => r.data as Agreement),
+
+  // Candidate consent
+  getConsentStatement: () =>
+    apiClient.get("/api/v1/recruitment-agency/consent-statement").then(r => r.data as ConsentStatement),
+  getConsents: (candidateId: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/candidates/${candidateId}/consents`).then(r => r.data as Consent[]),
+  recordConsent: (candidateId: string, body: { purpose: string; source: string; grantedOn: string; expiresOn?: string | null; reference?: string | null }) =>
+    apiClient.post(`/api/v1/recruitment-agency/candidates/${candidateId}/consents`, body).then(r => r.data as Consent),
+  withdrawConsent: (id: string, reason: string) =>
+    apiClient.post(`/api/v1/recruitment-agency/consents/${id}/withdraw`, { reason }).then(r => r.data as Consent),
+
+  // Settings
+  updateSubmissionRules: (body: { requireSubmissionConsent: boolean; requireClientAgreement: boolean }) =>
+    apiClient.put("/api/v1/recruitment-agency/profile/submission-rules", body).then(r => r.data),
 }

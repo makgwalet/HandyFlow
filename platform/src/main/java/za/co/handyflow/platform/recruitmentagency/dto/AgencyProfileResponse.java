@@ -11,5 +11,7 @@ public record AgencyProfileResponse(
         String phone,
         String physicalAddress,
         String logoUrl,
-        BigDecimal defaultPlacementFeePct
+        BigDecimal defaultPlacementFeePct,
+        boolean requireSubmissionConsent,
+        boolean requireClientAgreement
 ) {}

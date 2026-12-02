@@ -100,7 +100,8 @@ public class RecruitmentAgencyPortalDataService {
         return new PlacementResponse(p.getId(), p.getRequisitionId(), requisitionTitle,
                 p.getCandidateId(), candidateName, p.getClientId(), p.getStage(),
                 p.getOfferedSalary(), p.getPlacementFeeAmount(), p.getPlacedAt(),
-                p.getGuaranteeEndsAt(), null, p.getCreatedAt()); // notes hold internal reasons (withdrawals, guarantee failures): never sent to the client
+                p.getGuaranteeEndsAt(), null, p.getCreatedAt(),
+                false, false); // internal evidence flags are never sent to the client // notes hold internal reasons (withdrawals, guarantee failures): never sent to the client
     }
 
     private AgencyInvoiceResponse toInvoiceResponse(RecAgencyInvoice inv) {

@@ -87,6 +87,22 @@ public class RecAgencyPlacement {
     private static final java.util.Set<String> TERMINAL_STAGES = java.util.Set.of(
             "REJECTED_BY_CLIENT", "WITHDRAWN", "CANDIDATE_DECLINED", "FAILED_GUARANTEE", "COMPLETED");
 
+    /** What was in place when the candidate was submitted (kept as evidence: it does not change afterwards). */
+    @Column(name = "submission_consent_id")
+    private UUID submissionConsentId;
+
+    @Column(name = "submission_agreement_id")
+    private UUID submissionAgreementId;
+
+    @Column(name = "submission_cv_evidence_id")
+    private UUID submissionCvEvidenceId;
+
+    @Column(name = "submitted_by")
+    private UUID submittedBy;
+
+    @Column(name = "submitted_at")
+    private Instant submittedAt;
+
     /** Optimistic lock: two people saving the same record at once no longer overwrite each other (hardening patch). */
     @Version
     private Long version;
@@ -101,6 +117,14 @@ public class RecAgencyPlacement {
         p.createdAt = Instant.now();
         p.updatedAt = Instant.now();
         return p;
+    }
+
+    public void recordSubmissionEvidence(UUID consentId, UUID agreementId, UUID cvEvidenceId, UUID submittedBy) {
+        this.submissionConsentId = consentId;
+        this.submissionAgreementId = agreementId;
+        this.submissionCvEvidenceId = cvEvidenceId;
+        this.submittedBy = submittedBy;
+        this.submittedAt = Instant.now();
     }
 
     public boolean isTerminal() {

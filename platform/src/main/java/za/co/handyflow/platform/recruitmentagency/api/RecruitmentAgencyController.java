@@ -218,7 +218,8 @@ public class RecruitmentAgencyController {
             @PathVariable UUID requisitionId, @Valid @RequestBody SubmitCandidateRequest req) {
         featureGuard.requireModule("recruitmentagency");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Candidate submitted",
-                agencyService.submitCandidate(TenantContext.getTenantIdAsObject(), requisitionId, req)));
+                agencyService.submitCandidate(TenantContext.getTenantIdAsObject(), requisitionId, req,
+                        TenantContext.getCurrentUserId())));
     }
 
     @GetMapping("/requisitions/{requisitionId}/placements")

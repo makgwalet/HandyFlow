@@ -9,5 +9,6 @@ public record PlacementResponse(
         UUID id, UUID requisitionId, String requisitionTitle,
         UUID candidateId, String candidateName, UUID clientId,
         String stage, BigDecimal offeredSalary, BigDecimal placementFeeAmount,
-        Instant placedAt, LocalDate guaranteeEndsAt, String notes, Instant createdAt
+        Instant placedAt, LocalDate guaranteeEndsAt, String notes, Instant createdAt,
+        boolean consentOnFile, boolean agreementOnFile
 ) {}

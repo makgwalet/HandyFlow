@@ -18,4 +18,18 @@ Fixes audit findings F1, F2, F3, F4, F6, F8, F9, F11 (see RECRUITMENT-AGENCY-AUD
 
 Not changed: F5 (ledger failures swallowed), F7 (claim/credit-note process), F10, F13, F14-F18; guarantee end date still counts from the placement date.
 
-Next free migration: V1058.
+Next free migration: V1061 (V1058 and V1059 are the module tiles, V1060 is Phase 1A).
+
+## Phase 1A (2026-12-02) – migration V1060
+
+Client agreements, candidate consent records, and evidence kept at submission (audit engines 3, 12 and part of 24).
+
+| Area | Change |
+|---|---|
+| Agreements | Per client: type (terms of business, retainer, exclusive or contingent mandate), fee %, guarantee days, payment terms, exclusivity, replacement terms, dates, who signed. Draft, then Activate (editing locks), then Terminate with a reason. "In force" = active and inside its dates. |
+| Consent | Per candidate: what was agreed (keep details / send to clients), how it was given, date, end date (default 24 months, maximum 60), reference, who recorded it, the wording version shown. Never edited, only withdrawn with a reason. |
+| Submission check | Two agency settings, both OFF by default: require valid consent to submit, require an agreement in force. When on, a submission without them is refused (CONSENT_REQUIRED, AGREEMENT_REQUIRED). Do-not-contact candidates can never be submitted. |
+| Evidence | Each placement keeps the consent, agreement and CV that were in place when the candidate was submitted, who submitted and when. Recorded even when the checks are off. |
+| Screens | Client: Agreements tab. Candidate pool: Consent button. Agency profile: the two settings. Placement list: consent and agreement shown at submission. |
+
+Not yet: agreement fee/guarantee do not yet drive the fee calculation (client override or agency default still decides); signed agreement file upload; candidate self-service consent (needs the candidate portal); consent expiry reminders; duplicate candidate detection.

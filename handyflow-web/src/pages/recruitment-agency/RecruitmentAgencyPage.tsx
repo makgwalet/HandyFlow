@@ -19,6 +19,7 @@ import { useEffect, useState } from "react"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
 import type { AgencyClient, Requisition, Candidate, Placement, AgencyInvoice, PortalAccessGrant } from "../../types/recruitmentAgency.types"
 import { ADVANCE_STAGE_CHOICES, TERMINAL_STAGES } from "../../types/recruitmentAgency.types"
+import { AgreementsTab, ConsentModal, SubmissionSettings } from "./AgencyCompliance"
 
 const fmtR = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
 const fmtD = (d: any) => (d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—")
@@ -32,7 +33,7 @@ const MUTED = "var(--hf-text-muted)"
 const FAINT = "var(--hf-text-faint)"
 
 type Section = "clients" | "candidates"
-type ClientTab = "requisitions" | "invoices" | "portal"
+type ClientTab = "requisitions" | "agreements" | "invoices" | "portal"
 
 function AgencyProfileModal({ onClose }: { onClose: () => void }) {
   const [agencyName, setAgencyName] = useState("")
@@ -101,6 +102,7 @@ function AgencyProfileModal({ onClose }: { onClose: () => void }) {
           </Field>
           {error && <ErrorBox text={error} />}
           <ModalActions onClose={onClose} onSubmit={submit} saving={saving} submitLabel="Save Profile" />
+          <SubmissionSettings />
         </>
       )}
     </Modal>
@@ -217,7 +219,7 @@ function ClientsSection() {
             </div>
             <p style={{ fontSize: 12, color: MUTED, marginBottom: 16 }}>{selected.industry ?? "No industry set"}</p>
             <div style={{ display: "flex", gap: 4, borderBottom: `1px solid ${BORDER}`, marginBottom: 16 }}>
-              {([["requisitions", "Requisitions"], ["invoices", "Invoices"], ["portal", "Portal Access"]] as [ClientTab, string][]).map(([id, label]) => (
+              {([["requisitions", "Requisitions"], ["agreements", "Agreements"], ["invoices", "Invoices"], ["portal", "Portal Access"]] as [ClientTab, string][]).map(([id, label]) => (
                 <button key={id} onClick={() => setTab(id)} style={{
                   padding: "7px 12px", background: "none", border: "none",
                   borderBottom: tab === id ? `2px solid ${NAVY}` : "2px solid transparent",
@@ -226,6 +228,7 @@ function ClientsSection() {
               ))}
             </div>
             {tab === "requisitions" && <RequisitionsTab client={selected} onSelectRequisition={setSelectedRequisition} />}
+            {tab === "agreements" && <AgreementsTab clientId={selected.id} />}
             {tab === "invoices" && <InvoicesTab client={selected} />}
             {tab === "portal" && <PortalAccessTab client={selected} />}
           </>
@@ -498,6 +501,9 @@ function PlacementsView({ requisition, onBack }: { requisition: Requisition; onB
                   </button>
                   <StatusBadge status={p.stage} />
                 </div>
+              </div>
+              <div style={{ fontSize: 11.5, color: FAINT, marginTop: 4 }}>
+                {p.consentOnFile ? "✓ Consent on file" : "No consent on file"} · {p.agreementOnFile ? "✓ Agreement in force" : "No agreement in force"} at submission
               </div>
               {p.placementFeeAmount != null && (
                 <div style={{ fontSize: 12, color: MUTED, marginTop: 4 }}>
@@ -864,6 +870,7 @@ function CandidatePoolSection() {
   const [loading, setLoading] = useState(true)
   const [showNew, setShowNew] = useState(false)
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
+  const [consentFor, setConsentFor] = useState<Candidate | null>(null)
 
   const refetch = () => {
     setLoading(true)
@@ -920,12 +927,17 @@ function CandidatePoolSection() {
                       onChange={e => { const f = e.target.files?.[0]; if (f) handleUploadCv(c.id, f) }} />
                   </label>
                 )}
+                <button onClick={() => setConsentFor(c)}
+                  style={{ fontSize: 11, color: NAVY_TEXT, background: "none", border: "none", cursor: "pointer", fontWeight: 600, padding: 0, marginLeft: "auto" }}>
+                  Consent
+                </button>
               </div>
             </div>
           ))}
         </div>
       )}
       {showNew && <NewCandidateModal onClose={() => setShowNew(false)} onCreated={() => { setShowNew(false); refetch() }} />}
+      {consentFor && <ConsentModal candidateId={consentFor.id} candidateName={consentFor.fullName} onClose={() => setConsentFor(null)} />}
     </div>
   )
 }

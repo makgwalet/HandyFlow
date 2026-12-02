@@ -37,6 +37,7 @@ class RecruitmentAgencyHardeningTest {
     private final RecAgencyPaymentRepository payments = mock(RecAgencyPaymentRepository.class);
     private final RecAgencyCvAccessLogRepository cvTrail = mock(RecAgencyCvAccessLogRepository.class);
     private final EvidenceFacade evidence = mock(EvidenceFacade.class);
+    private final RecAgencySubmissionGate gate = mock(RecAgencySubmissionGate.class);
 
     private final TenantId tenant = TenantId.of(UUID.randomUUID());
     private final UUID user = UUID.randomUUID();
@@ -47,7 +48,7 @@ class RecruitmentAgencyHardeningTest {
     void setUp() {
         service = new RecruitmentAgencyService(mock(RecAgencyProfileRepository.class), clients, requisitions, candidates, placements, history,
                 mock(TenantSequenceService.class), mock(FileStorageService.class), invoices, payments, mock(EmailService.class),
-                mock(RecPortalAccessGrantRepository.class), evidence, mock(AccountingFacade.class), mock(VatRateProvider.class), cvTrail);
+                mock(RecPortalAccessGrantRepository.class), evidence, mock(AccountingFacade.class), mock(VatRateProvider.class), cvTrail, gate);
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────
@@ -274,5 +275,45 @@ class RecruitmentAgencyHardeningTest {
         assertThatThrownBy(() -> service.downloadCv(tenant, candidateId, user, "Sam")).isInstanceOf(ResourceNotFoundException.class);
         verify(evidence, never()).downloadScoped(any(), any(), any(), any());
         verify(cvTrail, never()).save(any());
+    }
+
+    // ── submitting a candidate ──────────────────────────────────────────────
+
+    @Test
+    void aSubmissionKeepsTheConsentAgreementAndCvThatWereInPlace() {
+        RecAgencyRequisition r = requisition();
+        RecAgencyCandidate c = candidate();
+        UUID cvId = UUID.randomUUID(), consentId = UUID.randomUUID(), agreementId = UUID.randomUUID();
+        c.attachCvEvidence(cvId, "cv.pdf");
+        when(placements.existsByRequisitionIdAndCandidateId(any(), any())).thenReturn(false);
+        when(gate.assess(any(), any(), any())).thenReturn(new RecAgencySubmissionGate.Evidence(consentId, agreementId));
+
+        PlacementResponse out = service.submitCandidate(tenant, requisitionId, new SubmitCandidateRequest(candidateId), user);
+
+        assertThat(out.consentOnFile()).isTrue();
+        assertThat(out.agreementOnFile()).isTrue();
+        verify(placements).save(argThat(p -> consentId.equals(p.getSubmissionConsentId()) && agreementId.equals(p.getSubmissionAgreementId())
+                && cvId.equals(p.getSubmissionCvEvidenceId()) && user.equals(p.getSubmittedBy()) && p.getSubmittedAt() != null));
+    }
+
+    @Test
+    void aSubmissionTheAgencyRulesRefuseSavesNothing() {
+        requisition(); candidate();
+        when(placements.existsByRequisitionIdAndCandidateId(any(), any())).thenReturn(false);
+        when(gate.assess(any(), any(), any())).thenThrow(new HandyFlowException("no consent", org.springframework.http.HttpStatus.CONFLICT, "CONSENT_REQUIRED"));
+        refused(() -> service.submitCandidate(tenant, requisitionId, new SubmitCandidateRequest(candidateId), user), "CONSENT_REQUIRED");
+        verify(placements, never()).save(any());
+        verify(history, never()).save(any());
+    }
+
+    @Test
+    void aDoNotContactCandidateIsNeverSubmitted() {
+        requisition();
+        RecAgencyCandidate c = candidate();
+        c.markDoNotContact();
+        when(placements.existsByRequisitionIdAndCandidateId(any(), any())).thenReturn(false);
+        refused(() -> service.submitCandidate(tenant, requisitionId, new SubmitCandidateRequest(candidateId), user), "CANDIDATE_DO_NOT_CONTACT");
+        verifyNoInteractions(gate);
+        verify(placements, never()).save(any());
     }
 }

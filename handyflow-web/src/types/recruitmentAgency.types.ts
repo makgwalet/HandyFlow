@@ -65,6 +65,8 @@ export interface Placement {
   guaranteeEndsAt: string | null
   notes: string | null
   createdAt: string
+  consentOnFile?: boolean
+  agreementOnFile?: boolean
 }
 
 export interface StageHistory {
@@ -109,3 +111,79 @@ export const PLACEMENT_STAGES = [
 // every other stage name, and refuses PLACED here, so nothing else is offered.
 export const ADVANCE_STAGE_CHOICES = ["SUBMITTED", "CLIENT_REVIEW", "CLIENT_INTERVIEW", "OFFERED", "PLACED"] as const
 export const TERMINAL_STAGES = ["REJECTED_BY_CLIENT", "WITHDRAWN", "CANDIDATE_DECLINED", "FAILED_GUARANTEE", "COMPLETED"]
+
+// ── Phase 1A: agreements, consent, submission settings ──────────────────────
+
+export const AGREEMENT_TYPES: { value: string; label: string }[] = [
+  { value: "TERMS_OF_BUSINESS", label: "Terms of business" },
+  { value: "RETAINER", label: "Retainer" },
+  { value: "EXCLUSIVE_MANDATE", label: "Exclusive mandate" },
+  { value: "CONTINGENT_MANDATE", label: "Contingent mandate" },
+]
+
+export const CONSENT_PURPOSES: { value: string; label: string }[] = [
+  { value: "SUBMISSION_TO_CLIENTS", label: "Send my CV and details to clients" },
+  { value: "TALENT_DATABASE", label: "Keep my CV and details on file" },
+]
+
+export const CONSENT_SOURCES: { value: string; label: string }[] = [
+  { value: "WRITTEN", label: "Signed form" },
+  { value: "EMAIL", label: "Email" },
+  { value: "ONLINE", label: "Online form" },
+  { value: "VERBAL", label: "Verbal (note who and when)" },
+]
+
+export interface Agreement {
+  id: string
+  clientId: string
+  agreementType: string
+  title: string
+  status: "DRAFT" | "ACTIVE" | "TERMINATED"
+  inForce: boolean
+  feePct: number | null
+  guaranteeDays: number | null
+  paymentTermsDays: number | null
+  exclusive: boolean
+  replacementTerms: string | null
+  validFrom: string
+  validTo: string | null
+  signedOn: string | null
+  signedByName: string | null
+  notes: string | null
+  terminatedAt: string | null
+  terminationReason: string | null
+  createdAt: string
+}
+
+export interface AgreementInput {
+  agreementType: string
+  title: string
+  feePct?: number | null
+  guaranteeDays?: number | null
+  paymentTermsDays?: number | null
+  exclusive: boolean
+  replacementTerms?: string | null
+  validFrom: string
+  validTo?: string | null
+  signedOn?: string | null
+  signedByName?: string | null
+  notes?: string | null
+}
+
+export interface Consent {
+  id: string
+  purpose: string
+  source: string
+  statementVersion: string
+  reference: string | null
+  grantedOn: string
+  expiresOn: string
+  valid: boolean
+  state: "VALID" | "EXPIRED" | "WITHDRAWN" | "NOT_YET_VALID"
+  withdrawnAt: string | null
+  withdrawalReason: string | null
+  recordedByName: string | null
+  createdAt: string
+}
+
+export interface ConsentStatement { version: string; statement: string; defaultMonths: number }
