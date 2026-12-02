@@ -246,4 +246,8 @@ Not done: skills match by name (one containing the other, 3 letters or more), so
 
 Not done: no email or calendar invite is sent to the candidate and no reminder goes out. Messages are notes typed in, not copies of the real email or WhatsApp.
 
+## Phase 6e (2026-12-02) – saved searches, no migration
+
+In the candidate Filters panel, **Save these filters** names the current set (up to 12, newest kept), **Saved searches** applies one and **Delete a saved search** removes one. They are kept in the browser, so they belong to that computer and are not shared with colleagues. Search words and the view tab are not saved, only the filters.
+
 Next free migration: V1070.

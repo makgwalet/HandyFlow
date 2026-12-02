@@ -1084,6 +1084,19 @@ export function CandidatePoolSection({ onOpen }: { onOpen?: (id: string) => void
   useEffect(() => { const t = setTimeout(refetch, 250); return () => clearTimeout(t) }, [search, view, sort, page, filters])
   // A new search, view or sort starts again from the first page.
   const changeSearch = (v: string) => { setSearch(v); setPage(0) }
+  // Saved filter sets live in this browser only: a convenience for the recruiter, not shared with the team.
+  const [saved, setSaved] = useState<{ name: string; filters: PoolFilters }[]>(() => {
+    try { const v = JSON.parse(localStorage.getItem("reca.pool.saved") ?? "[]"); return Array.isArray(v) ? v : [] } catch { return [] }
+  })
+  const storeSaved = (next: { name: string; filters: PoolFilters }[]) => {
+    setSaved(next)
+    try { localStorage.setItem("reca.pool.saved", JSON.stringify(next)) } catch { /* storage is a convenience only */ }
+  }
+  const saveCurrent = () => {
+    const name = window.prompt("Name this search (for example: Joburg bookkeepers)")?.trim()
+    if (!name) return
+    storeSaved([...saved.filter(x => x.name.toLowerCase() !== name.toLowerCase()), { name: name.slice(0, 40), filters }].slice(-12))
+  }
   const changeFilter = (patch: Partial<PoolFilters>) => { setFilters(f => ({ ...f, ...patch })); setPage(0) }
   const activeFilters = [filters.city, filters.province, filters.notice, filters.workAuth, filters.minYears, filters.skills].filter(Boolean).length + (filters.hasCv ? 1 : 0)
   const changeView = (v: PoolView) => { setView(v); setPage(0) }
@@ -1185,6 +1198,24 @@ export function CandidatePoolSection({ onOpen }: { onOpen?: (id: string) => void
           <label style={{ fontSize: 12, color: INK, display: "flex", alignItems: "center", gap: 6, alignSelf: "end", paddingBottom: 8 }}>
             <input type="checkbox" checked={filters.hasCv} onChange={e => changeFilter({ hasCv: e.target.checked })} /> Has a CV
           </label>
+          <div style={{ gridColumn: "1 / -1", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12, color: MUTED }}>
+            {saved.length > 0 && (
+              <select value="" onChange={e => { const f = saved.find(x => x.name === e.target.value); if (f) { setFilters({ ...NO_FILTERS, ...f.filters }); setPage(0) } }}
+                style={{ ...inputStyle, width: "auto" }} aria-label="Saved searches">
+                <option value="">Saved searches…</option>
+                {saved.map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
+              </select>
+            )}
+            {activeFilters > 0 && <button onClick={saveCurrent} style={btnSecondary}>Save these filters</button>}
+            {saved.length > 0 && (
+              <select value="" onChange={e => { if (e.target.value) storeSaved(saved.filter(x => x.name !== e.target.value)) }}
+                style={{ ...inputStyle, width: "auto" }} aria-label="Delete a saved search">
+                <option value="">Delete a saved search…</option>
+                {saved.map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
+              </select>
+            )}
+            <span style={{ color: FAINT }}>Saved on this computer only.</span>
+          </div>
           {activeFilters > 0 && (
             <button onClick={() => { setFilters(NO_FILTERS); setPage(0) }} style={{ fontSize: 12, color: NAVY_TEXT, background: "none", border: "none", cursor: "pointer", fontWeight: 600, alignSelf: "end", paddingBottom: 8, textAlign: "left" }}>
               Clear filters
