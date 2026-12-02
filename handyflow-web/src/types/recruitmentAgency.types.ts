@@ -187,3 +187,31 @@ export interface Consent {
 }
 
 export interface ConsentStatement { version: string; statement: string; defaultMonths: number }
+
+// ── Phase 1B: applications (candidates being considered for a role) ─────────
+
+export type ApplicationStage = "APPLIED" | "SCREENING" | "SHORTLISTED" | "SUBMITTED" | "REJECTED" | "WITHDRAWN"
+
+export const APPLICATION_SOURCES: { value: string; label: string }[] = [
+  { value: "DATABASE", label: "Our database" },
+  { value: "REFERRAL", label: "Referral" },
+  { value: "LINKEDIN", label: "LinkedIn" },
+  { value: "JOB_BOARD", label: "Job board" },
+  { value: "OTHER", label: "Other" },
+]
+
+export interface Application {
+  id: string
+  requisitionId: string
+  candidateId: string
+  candidateName: string
+  candidateTitle: string | null
+  stage: ApplicationStage
+  source: string | null
+  screeningScore: number | null
+  screeningNotes: string | null
+  rejectionReason: string | null
+  placementId: string | null
+  createdAt: string
+  updatedAt: string
+}

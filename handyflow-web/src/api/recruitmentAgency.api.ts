@@ -2,7 +2,7 @@
 import { apiClient } from "./client"
 import type {
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, PortalAccessGrant,
-  Agreement, AgreementInput, Consent, ConsentStatement,
+  Agreement, AgreementInput, Consent, ConsentStatement, Application,
 } from "../types/recruitmentAgency.types"
 
 interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
@@ -106,4 +106,16 @@ export const recruitmentAgencyApi = {
   // Settings
   updateSubmissionRules: (body: { requireSubmissionConsent: boolean; requireClientAgreement: boolean }) =>
     apiClient.put("/api/v1/recruitment-agency/profile/submission-rules", body).then(r => r.data),
+
+  // Applications: candidates being considered for a role, before they are submitted to the client
+  getApplications: (requisitionId: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/requisitions/${requisitionId}/applications`).then(r => r.data as Application[]),
+  addApplication: (requisitionId: string, candidateId: string, source?: string) =>
+    apiClient.post(`/api/v1/recruitment-agency/requisitions/${requisitionId}/applications`, { candidateId, source: source || null }).then(r => r.data as Application),
+  screenApplication: (id: string, score: number | null, notes: string | null) =>
+    apiClient.put(`/api/v1/recruitment-agency/applications/${id}/screening`, { score, notes }).then(r => r.data as Application),
+  moveApplication: (id: string, toStage: string, reason?: string) =>
+    apiClient.post(`/api/v1/recruitment-agency/applications/${id}/move`, { toStage, reason: reason || null }).then(r => r.data as Application),
+  submitApplication: (id: string) =>
+    apiClient.post(`/api/v1/recruitment-agency/applications/${id}/submit`).then(r => r.data as Application),
 }

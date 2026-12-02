@@ -18,7 +18,7 @@ Fixes audit findings F1, F2, F3, F4, F6, F8, F9, F11 (see RECRUITMENT-AGENCY-AUD
 
 Not changed: F5 (ledger failures swallowed), F7 (claim/credit-note process), F10, F13, F14-F18; guarantee end date still counts from the placement date.
 
-Next free migration: V1061 (V1058 and V1059 are the module tiles, V1060 is Phase 1A).
+Next free migration: V1062 (V1058 and V1059 are the module tiles, V1060 is Phase 1A, V1061 is Phase 1B).
 
 ## Phase 1A (2026-12-02) – migration V1060
 
@@ -33,3 +33,16 @@ Client agreements, candidate consent records, and evidence kept at submission (a
 | Screens | Client: Agreements tab. Candidate pool: Consent button. Agency profile: the two settings. Placement list: consent and agreement shown at submission. |
 
 Not yet: agreement fee/guarantee do not yet drive the fee calculation (client override or agency default still decides); signed agreement file upload; candidate self-service consent (needs the candidate portal); consent expiry reminders; duplicate candidate detection.
+
+## Phase 1B (2026-12-02) – migration V1061
+
+Candidate and application split (audit section 2): being considered for a role is now its own record, before anything goes to the client.
+
+| Area | Change |
+|---|---|
+| Applications | A candidate is added to a role (from the pool, with where they came from), then moves APPLIED, SCREENING, SHORTLISTED. Screening keeps a 1 to 5 score and notes. Rejecting needs a reason; withdrawing does not. SUBMITTED, REJECTED and WITHDRAWN are final. One application per candidate per role. |
+| Submitting | Only a shortlisted candidate can be submitted. It runs the same consent and agreement checks as a direct submission and creates the placement, linked back to the application. If the checks refuse, the application stays shortlisted. |
+| Direct submit | The old "submit directly" route still works (shown as "skip screening") so nothing live breaks. |
+| Screens | Role view: "Being considered" list above "Submitted to the client". |
+
+Not yet: stage history for applications (only the current stage, score, notes and rejection reason are kept), a closing sweep when a role is filled (other open applications stay open until someone closes them), a direct submission made for a candidate who has an open application does not update that application, candidate self-apply (needs the candidate portal), duplicate detection, matching and search beyond name and skills.

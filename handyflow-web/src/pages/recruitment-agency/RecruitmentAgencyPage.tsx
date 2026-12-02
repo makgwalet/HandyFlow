@@ -20,6 +20,7 @@ import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
 import type { AgencyClient, Requisition, Candidate, Placement, AgencyInvoice, PortalAccessGrant } from "../../types/recruitmentAgency.types"
 import { ADVANCE_STAGE_CHOICES, TERMINAL_STAGES } from "../../types/recruitmentAgency.types"
 import { AgreementsTab, ConsentModal, SubmissionSettings } from "./AgencyCompliance"
+import { ApplicationsPanel } from "./ApplicationsPanel"
 
 const fmtR = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
 const fmtD = (d: any) => (d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—")
@@ -481,8 +482,11 @@ function PlacementsView({ requisition, onBack }: { requisition: Requisition; onB
       <h2 style={{ fontSize: 16, fontWeight: 800, color: INK, marginBottom: 2 }}>{requisition.title}</h2>
       <p style={{ fontSize: 12, color: MUTED, marginBottom: 16 }}>{requisition.requisitionNumber} · <StatusBadge status={requisition.status} /></p>
 
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
-        <button onClick={() => setShowSubmit(true)} style={btnPrimary} disabled={requisition.status !== "OPEN"}>+ Submit Candidate</button>
+      <ApplicationsPanel requisitionId={requisition.id} open={requisition.status === "OPEN"} onSubmitted={refetch} />
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+        <h3 style={{ fontSize: 13.5, fontWeight: 800, color: INK, margin: 0 }}>Submitted to the client</h3>
+        <button onClick={() => setShowSubmit(true)} style={btnSecondary} disabled={requisition.status !== "OPEN"}>Submit directly (skip screening)</button>
       </div>
       {stageError && <ErrorBox text={stageError} />}
 
