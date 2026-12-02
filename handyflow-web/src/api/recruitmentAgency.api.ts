@@ -3,7 +3,7 @@ import { apiClient } from "./client"
 import type {
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
-  AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow,
+  ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow,
 } from "../types/recruitmentAgency.types"
 
 interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
@@ -22,6 +22,22 @@ export const recruitmentAgencyApi = {
     apiClient.put(`/api/v1/recruitment-agency/clients/${id}`, body).then(r => r.data as AgencyClient),
   deactivateClient: (id: string) => apiClient.post(`/api/v1/recruitment-agency/clients/${id}/deactivate`).then(r => r.data),
   reactivateClient: (id: string) => apiClient.post(`/api/v1/recruitment-agency/clients/${id}/reactivate`).then(r => r.data),
+
+  // Client profile
+  getClientProfile: (id: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/clients/${id}/profile`).then(r => r.data as ClientProfileData),
+  updateClientDetails: (id: string, body: Record<string, string | null | undefined>) =>
+    apiClient.put(`/api/v1/recruitment-agency/clients/${id}/details`, body).then(r => r.data),
+  addClientContact: (id: string, body: Partial<ClientContact>) =>
+    apiClient.post(`/api/v1/recruitment-agency/clients/${id}/contacts`, body).then(r => r.data as ClientContact),
+  updateClientContact: (id: string, contactId: string, body: Partial<ClientContact>) =>
+    apiClient.put(`/api/v1/recruitment-agency/clients/${id}/contacts/${contactId}`, body).then(r => r.data as ClientContact),
+  removeClientContact: (id: string, contactId: string) =>
+    apiClient.delete(`/api/v1/recruitment-agency/clients/${id}/contacts/${contactId}`).then(r => r.data),
+  getClientInteractions: (id: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/clients/${id}/interactions`).then(r => r.data as ClientInteraction[]),
+  logClientInteraction: (id: string, body: { contactId?: string; kind: string; summary: string; occurredAt?: string; followUpOn?: string }) =>
+    apiClient.post(`/api/v1/recruitment-agency/clients/${id}/interactions`, body).then(r => r.data as ClientInteraction),
 
   // Requisitions
   getRequisitionsForClient: (clientId: string) =>

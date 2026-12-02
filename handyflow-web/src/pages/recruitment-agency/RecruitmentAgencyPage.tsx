@@ -6,7 +6,7 @@
 // pieces they reuse.
 import { useEffect, useState } from "react"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
-import type { AgencyClient, Requisition, Candidate, Placement, AgencyInvoice, CreditNote, PortalAccessGrant } from "../../types/recruitmentAgency.types"
+import type { AgencyClient, ClientProfileData, Requisition, Candidate, Placement, AgencyInvoice, CreditNote, PortalAccessGrant } from "../../types/recruitmentAgency.types"
 import { ADVANCE_STAGE_CHOICES, TERMINAL_STAGES } from "../../types/recruitmentAgency.types"
 import { AgreementsTab, CandidatePortalAccessModal, ConsentModal, RoleVisibilityModal, SubmissionSettings } from "./AgencyCompliance"
 import { ApplicationsPanel } from "./ApplicationsPanel"
@@ -24,7 +24,17 @@ export const INK = "var(--hf-text)"
 export const MUTED = "var(--hf-text-muted)"
 export const FAINT = "var(--hf-text-faint)"
 
-type ClientTab = "requisitions" | "agreements" | "invoices" | "portal"
+type ClientTab = string
+
+/** What ClientProfile.tsx hands to the client page: tabs, the summary strip and the details form, all driven by one profile load. */
+export interface ClientProfileUi {
+  tabs: { id: string; label: string; render: (ctx: { client: AgencyClient; profile: ClientProfileData; reload: () => void; openTab: (id: string) => void; editDetails: () => void }) => React.ReactNode }[]
+  Summary: React.ComponentType<{ profile: ClientProfileData; onEditDetails: () => void }>
+  DetailsModal: React.ComponentType<{ profile: ClientProfileData; onClose: () => void; onSaved: () => void }>
+}
+
+const TAB_ORDER = ["overview", "contacts", "requisitions", "agreements", "invoices", "activity", "portal"]
+const BUILT_IN_TABS: Record<string, string> = { requisitions: "Requisitions", agreements: "Agreements", invoices: "Invoices", portal: "Portal Access" }
 
 export function AgencyProfileModal({ onClose, inline }: { onClose: () => void; inline?: boolean }) {
   const [saved, setSaved] = useState(false)
@@ -110,16 +120,27 @@ export function AgencyProfileModal({ onClose, inline }: { onClose: () => void; i
 
 // ── Clients & Requisitions section ────────────────────────────────────────────
 
-export function ClientsSection({ initialClientId }: { initialClientId?: string | null }) {
+export function ClientsSection({ initialClientId, profileUi }: { initialClientId?: string | null; profileUi?: ClientProfileUi }) {
   const [clients, setClients] = useState<AgencyClient[]>([])
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<AgencyClient | null>(null)
   const [showNewClient, setShowNewClient] = useState(false)
   const [showEditClient, setShowEditClient] = useState(false)
-  const [tab, setTab] = useState<ClientTab>("requisitions")
+  const defaultTab = profileUi ? "overview" : "requisitions"
+  const [tab, setTab] = useState<ClientTab>(defaultTab)
   const [selectedRequisition, setSelectedRequisition] = useState<Requisition | null>(null)
   const [search, setSearch] = useState("")
   const [archiving, setArchiving] = useState(false)
+  const [profile, setProfile] = useState<ClientProfileData | null>(null)
+  const [profileError, setProfileError] = useState("")
+  const [showDetails, setShowDetails] = useState(false)
+
+  const reloadProfile = () => {
+    if (!selected || !profileUi) return
+    recruitmentAgencyApi.getClientProfile(selected.id).then(p => { setProfile(p); setProfileError("") })
+      .catch((e: any) => setProfileError(e?.response?.data?.message ?? "Could not load this client's profile"))
+  }
+  useEffect(() => { setProfile(null); reloadProfile() }, [selected?.id])
 
   const refetch = () => {
     setLoading(true)
@@ -145,6 +166,12 @@ export function ClientsSection({ initialClientId }: { initialClientId?: string |
     } finally { setArchiving(false) }
   }
 
+  const extras = profileUi?.tabs ?? []
+  const tabList: [string, string][] = TAB_ORDER
+    .filter(id => BUILT_IN_TABS[id] || extras.some(t => t.id === id))
+    .map(id => [id, BUILT_IN_TABS[id] ?? extras.find(t => t.id === id)!.label])
+  const extraTab = extras.find(t => t.id === tab)
+
   return (
     <div style={{ display: "flex", minHeight: 560, border: `1px solid ${BORDER}`, borderRadius: 10, overflow: "hidden" }}>
       <div style={{ width: 280, borderRight: `1px solid ${BORDER}`, background: "var(--hf-surface)", display: "flex", flexDirection: "column" }}>
@@ -160,7 +187,7 @@ export function ClientsSection({ initialClientId }: { initialClientId?: string |
           {loading ? <div style={{ padding: 16, color: FAINT, fontSize: 13 }}>Loading…</div> :
             visibleClients.length === 0 ? <div style={{ padding: 16, color: FAINT, fontSize: 13 }}>No clients match "{search}"</div> :
             visibleClients.map(c => (
-              <button key={c.id} onClick={() => { setSelected(c); setTab("requisitions"); setSelectedRequisition(null) }}
+              <button key={c.id} onClick={() => { setSelected(c); setTab(defaultTab); setSelectedRequisition(null) }}
                 style={{ display: "block", width: "100%", textAlign: "left" as const, padding: "10px 14px",
                   background: selected?.id === c.id ? "var(--hf-info-soft)" : "none", border: "none", borderBottom: `1px solid ${BORDER}`, cursor: "pointer",
                   opacity: c.status === "INACTIVE" ? 0.55 : 1 }}>
@@ -194,8 +221,10 @@ export function ClientsSection({ initialClientId }: { initialClientId?: string |
               </div>
             </div>
             <p style={{ fontSize: 12, color: MUTED, marginBottom: 16 }}>{selected.industry ?? "No industry set"}</p>
-            <div style={{ display: "flex", gap: 4, borderBottom: `1px solid ${BORDER}`, marginBottom: 16 }}>
-              {([["requisitions", "Requisitions"], ["agreements", "Agreements"], ["invoices", "Invoices"], ["portal", "Portal Access"]] as [ClientTab, string][]).map(([id, label]) => (
+            {profileUi && profile && <profileUi.Summary profile={profile} onEditDetails={() => setShowDetails(true)} />}
+            {profileUi && !profile && profileError && <ErrorBox text={profileError} />}
+            <div style={{ display: "flex", gap: 4, borderBottom: `1px solid ${BORDER}`, marginBottom: 16, flexWrap: "wrap" as const }}>
+              {tabList.map(([id, label]) => (
                 <button key={id} onClick={() => setTab(id)} style={{
                   padding: "7px 12px", background: "none", border: "none",
                   borderBottom: tab === id ? `2px solid ${NAVY}` : "2px solid transparent",
@@ -203,6 +232,8 @@ export function ClientsSection({ initialClientId }: { initialClientId?: string |
                 }}>{label}</button>
               ))}
             </div>
+            {extraTab && (profile ? extraTab.render({ client: selected, profile, reload: reloadProfile, openTab: setTab, editDetails: () => setShowDetails(true) })
+              : !profileError && <Empty text="Loading…" />)}
             {tab === "requisitions" && <RequisitionsTab client={selected} onSelectRequisition={setSelectedRequisition} />}
             {tab === "agreements" && <AgreementsTab clientId={selected.id} />}
             {tab === "invoices" && <InvoicesTab client={selected} />}
@@ -212,9 +243,12 @@ export function ClientsSection({ initialClientId }: { initialClientId?: string |
       </div>
 
       {showNewClient && <NewClientModal onClose={() => setShowNewClient(false)} onCreated={() => { setShowNewClient(false); refetch() }} />}
+      {showDetails && profile && profileUi && (
+        <profileUi.DetailsModal profile={profile} onClose={() => setShowDetails(false)} onSaved={() => { setShowDetails(false); reloadProfile() }} />
+      )}
       {showEditClient && selected && (
         <EditClientModal client={selected} onClose={() => setShowEditClient(false)}
-          onSaved={updated => { setShowEditClient(false); setSelected(updated); refetch() }} />
+          onSaved={updated => { setShowEditClient(false); setSelected(updated); refetch(); reloadProfile() }} />
       )}
     </div>
   )
@@ -1170,7 +1204,7 @@ export function ErrorBox({ text }: { text: string }) {
   return <div style={{ padding: "8px 12px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 6, fontSize: 12.5, color: "var(--hf-danger-text)", marginBottom: 12 }}>{text}</div>
 }
 
-function ModalActions({ onClose, onSubmit, saving, submitLabel }: { onClose: () => void; onSubmit: () => void; saving: boolean; submitLabel: string }) {
+export function ModalActions({ onClose, onSubmit, saving, submitLabel }: { onClose: () => void; onSubmit: () => void; saving: boolean; submitLabel: string }) {
   return <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}><button onClick={onClose} style={btnSecondary}>Cancel</button><button onClick={onSubmit} disabled={saving} style={btnPrimary}>{saving ? "Saving…" : submitLabel}</button></div>
 }
 

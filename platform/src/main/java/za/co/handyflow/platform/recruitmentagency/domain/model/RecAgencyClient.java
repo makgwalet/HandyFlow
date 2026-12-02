@@ -78,6 +78,33 @@ public class RecAgencyClient {
     @Column(name = "notes", columnDefinition = "TEXT")
     private String notes;
 
+    @Column(name = "physical_address", columnDefinition = "TEXT")
+    private String physicalAddress;
+
+    @Column(name = "city")
+    private String city;
+
+    @Column(name = "province")
+    private String province;
+
+    @Column(name = "postal_code")
+    private String postalCode;
+
+    @Column(name = "website")
+    private String website;
+
+    @Column(name = "business_focus", columnDefinition = "TEXT")
+    private String businessFocus;
+
+    @Column(name = "company_size")
+    private String companySize;
+
+    @Column(name = "preferred_contact_method")
+    private String preferredContactMethod;
+
+    @Column(name = "account_owner_name")
+    private String accountOwnerName;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -123,6 +150,27 @@ public class RecAgencyClient {
         this.contactPhone = contactPhone;
         this.notes = notes;
         this.updatedAt = Instant.now();
+    }
+
+    /** Where they are, what they do, and who here looks after them. Blank text is stored as nothing. */
+    public void updateProfile(String physicalAddress, String city, String province, String postalCode,
+                              String website, String businessFocus, String companySize,
+                              String preferredContactMethod, String accountOwnerName, String notes) {
+        this.physicalAddress = blankToNull(physicalAddress);
+        this.city = blankToNull(city);
+        this.province = blankToNull(province);
+        this.postalCode = blankToNull(postalCode);
+        this.website = blankToNull(website);
+        this.businessFocus = blankToNull(businessFocus);
+        this.companySize = blankToNull(companySize);
+        this.preferredContactMethod = blankToNull(preferredContactMethod);
+        this.accountOwnerName = blankToNull(accountOwnerName);
+        this.notes = blankToNull(notes);
+        this.updatedAt = Instant.now();
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
     }
 
     public void deactivate() {

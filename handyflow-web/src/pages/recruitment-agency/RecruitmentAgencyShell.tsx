@@ -10,6 +10,8 @@ import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { RECRUITMENT_AGENCY_SECTIONS } from "../../navigation/moduleSections"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
 import type { Requisition } from "../../types/recruitmentAgency.types"
+import { ClientActivityTab, ClientContactsTab, ClientDetailsModal, ClientOverviewTab, ClientSummary } from "./ClientProfile"
+import type { ClientProfileUi } from "./RecruitmentAgencyPage"
 import { AgencyProfileModal, CandidatePoolSection, ClientsSection, Empty, ErrorBox, PlacementsView } from "./RecruitmentAgencyPage"
 import { AgencyBillingView, AgencyDashboardView, AgencyPipelineView, AgencyReportsView, AgencyRolesView, ErasureRequestsPanel } from "./AgencyViews"
 
@@ -31,6 +33,16 @@ function CandidatesSection() {
       <CandidatePoolSection key={version} />
     </>
   )
+}
+
+const CLIENT_PROFILE_UI: ClientProfileUi = {
+  Summary: ClientSummary,
+  DetailsModal: ClientDetailsModal,
+  tabs: [
+    { id: "overview", label: "Overview", render: c => <ClientOverviewTab profile={c.profile} onEditDetails={c.editDetails} onOpenActivity={() => c.openTab("activity")} /> },
+    { id: "contacts", label: "Contacts", render: c => <ClientContactsTab clientId={c.client.id} contacts={c.profile.contacts} onChanged={c.reload} /> },
+    { id: "activity", label: "Activity", render: c => <ClientActivityTab clientId={c.client.id} contacts={c.profile.contacts} activity={c.profile.recentActivity} onChanged={c.reload} /> },
+  ],
 }
 
 export function RecruitmentAgencyPage() {
@@ -55,7 +67,7 @@ export function RecruitmentAgencyPage() {
           case "pipeline":  return <AgencyPipelineView openRole={openRole} />
           case "roles":     return roleId ? <OpenRole id={roleId} onBack={closeRole} /> : <AgencyRolesView openRole={openRole} />
           case "candidates": return <CandidatesSection />
-          case "clients":   return <ClientsSection key={clientId ?? "none"} initialClientId={clientId} />
+          case "clients":   return <ClientsSection key={clientId ?? "none"} initialClientId={clientId} profileUi={CLIENT_PROFILE_UI} />
           case "billing":   return <AgencyBillingView openClient={openClient} />
           case "reports":   return <AgencyReportsView />
           case "settings":  return <AgencyProfileModal inline onClose={() => {}} />

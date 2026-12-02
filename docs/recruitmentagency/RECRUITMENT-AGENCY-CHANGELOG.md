@@ -127,3 +127,22 @@ Closes the remaining known gaps.
 Not done: refund payouts through the bank (this records a refund you paid; it does not send money); erasure does not search other modules or backups; password reset for the candidate portal belongs to the shared portal login.
 
 Next free migration: V1066.
+
+## Phase 5a (2026-12-02) – client profile, migration V1066
+
+The client page now answers: who do we speak to, where are they, what do they do, what has passed between us, and how has it gone.
+
+| Area | Change |
+|---|---|
+| Summary strip | Top of every client: where they are, what they do, who to speak to (main contact with phone and email links, preferred way to be contacted), new or established, client since, and which recruiter looks after them. |
+| Contacts | Any number of people per client with their part in hiring (hiring manager, HR, finance, decision maker), one main contact, and who receives invoices. Table `reca_client_contacts`. |
+| Activity | A log of calls, emails, meetings and notes, with who it was with, who logged it, and an optional follow-up date. Table `reca_client_interactions`. |
+| Overview | Roles open and filled, fill rate, average days to fill, submissions, reach-interview rate, placements, guarantee failures, billed, collected, outstanding, average days to pay, why candidates were turned down, and plain-language signals (going well / keep an eye on / needs action). |
+| Details | Address, city, province, postal code, website, what the business does, company size, preferred contact method, account owner. New columns on `reca_agency_clients`. |
+| Backend | `GET /clients/{id}/profile` (one call for the whole page), `PUT /clients/{id}/details`, contact add/update/remove, interactions list and log. Read needs the read permission; changes need manage. |
+
+How the figures are worked out: interview, offer and placement counts come from each submission's full stage history, not its current stage, so a candidate who was interviewed and then rejected still counts as interviewed. Fall-out and fit warnings only appear once there are enough placements or submissions to judge fairly (4 placements, 5 submissions). A client is "new" until it has a placement or is a few months old. A follow-up counts as due when the most recent log entry asked for one and its date has come.
+
+Not done: no placements tab of its own (placements are reached through each role); the activity log is added to, not edited; the recruiter on a client is typed in, not picked from users.
+
+Next free migration: V1067.

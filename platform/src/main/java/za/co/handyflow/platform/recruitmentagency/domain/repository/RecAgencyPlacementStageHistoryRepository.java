@@ -12,4 +12,8 @@ public interface RecAgencyPlacementStageHistoryRepository extends JpaRepository<
 
     @Query("SELECT h FROM RecAgencyPlacementStageHistory h WHERE h.placementId = :placementId ORDER BY h.changedAt ASC")
     List<RecAgencyPlacementStageHistory> findByPlacement(@Param("placementId") UUID placementId);
+
+    /** Every stage change for a set of placements, so a client's interview and rejection figures come from what happened, not the current stage. */
+    @Query("SELECT h FROM RecAgencyPlacementStageHistory h WHERE h.placementId IN (:placementIds) ORDER BY h.changedAt ASC")
+    List<RecAgencyPlacementStageHistory> findForPlacements(@Param("placementIds") java.util.Collection<UUID> placementIds);
 }

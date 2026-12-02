@@ -282,3 +282,49 @@ export interface ErasureRequestRow {
   id: string; candidateId: string; candidateName: string; status: "PENDING" | "COMPLETED" | "REFUSED"; requestedAt: string; reason: string | null
   decidedAt: string | null; decidedByName: string | null; decisionNote: string | null; openApplications: number; liveEngagements: number; blocker: string | null
 }
+
+// ── Client profile ───────────────────────────────────────────────────────────
+
+export type ContactRole = "HIRING_MANAGER" | "HR" | "FINANCE" | "DECISION_MAKER" | "OTHER"
+export const CONTACT_ROLE_LABEL: Record<ContactRole, string> = {
+  HIRING_MANAGER: "Hiring manager", HR: "HR", FINANCE: "Finance / accounts", DECISION_MAKER: "Decision maker", OTHER: "Other",
+}
+
+export interface ClientDetails {
+  physicalAddress: string | null; city: string | null; province: string | null; postalCode: string | null
+  website: string | null; businessFocus: string | null; companySize: string | null
+  preferredContactMethod: string | null; accountOwnerName: string | null
+}
+
+export interface ClientContact {
+  id: string; fullName: string; jobTitle: string | null; email: string | null; phone: string | null
+  role: ContactRole; primary: boolean; receivesInvoices: boolean
+}
+
+export type InteractionKind = "CALL" | "EMAIL" | "MEETING" | "NOTE" | "OTHER"
+
+export interface ClientInteraction {
+  id: string; contactId: string | null; contactName: string | null; kind: InteractionKind; summary: string
+  occurredAt: string; followUpOn: string | null; createdByName: string | null
+}
+
+export interface ClientSignal { level: "GOOD" | "WATCH" | "RISK" | "INFO"; text: string }
+
+export interface ClientScorecard {
+  rolesTotal: number; rolesOpen: number; rolesFilled: number; fillRatePct: number | null; avgDaysToFill: number | null
+  submissions: number; interviews: number; offers: number; placements: number
+  interviewRatePct: number | null; placementRatePct: number | null
+  guaranteeFailures: number; guaranteeFailurePct: number | null
+  billed: number; collected: number; outstanding: number; avgDaysToPay: number | null; overdueInvoices: number
+  clientSince: string | null; isNew: boolean; daysSinceContact: number | null; followUpsDue: number
+  topRejectionReasons: { reason: string; count: number }[]
+  signals: ClientSignal[]
+}
+
+export interface ClientProfileData {
+  client: AgencyClient
+  details: ClientDetails
+  contacts: ClientContact[]
+  scorecard: ClientScorecard
+  recentActivity: ClientInteraction[]
+}
