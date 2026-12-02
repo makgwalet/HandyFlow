@@ -13,6 +13,7 @@ import za.co.handyflow.platform.compliancetender.dto.CreateTenderRequest;
 import za.co.handyflow.platform.compliancetender.dto.CreateTenderRequirementRequest;
 import za.co.handyflow.platform.compliancetender.dto.TransitionTenderRequest;
 import za.co.handyflow.platform.compliancetender.dto.UpdateTenderRequest;
+import za.co.handyflow.platform.compliancetender.dto.UpdateTenderRequirementFlagsRequest;
 import za.co.handyflow.platform.compliancetender.dto.UpdateTenderRequirementRequest;
 import za.co.handyflow.platform.compliancetender.domain.model.TenderRequirement;
 import java.util.List;

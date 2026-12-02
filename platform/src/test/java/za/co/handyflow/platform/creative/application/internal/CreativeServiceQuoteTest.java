@@ -202,7 +202,7 @@ class CreativeServiceQuoteTest {
     }
 
     @Test @DisplayName("Invoicing refusing the percentage becomes a 409 and the job is not changed")
-    void invoicingRefuses() {
+    void invoicingRefusesThePercentage() {
         UUID q = UUID.randomUUID();
         CreJob j = quotedJob(q);
         when(invoicing.findQuoteStatus(MINE, q)).thenReturn(Optional.of("ACCEPTED"));

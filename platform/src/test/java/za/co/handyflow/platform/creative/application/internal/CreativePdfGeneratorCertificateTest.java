@@ -73,7 +73,7 @@ class CreativePdfGeneratorCertificateTest {
         assertThat(new String(pdf, 0, 5)).isEqualTo("%PDF-");
         ArgumentCaptor<Map<String, ?>> after = ArgumentCaptor.forClass(Map.class);
         verify(auditTrail).record(eq(MINE), eq("CREATIVE_CERTIFICATE_ISSUED"), eq("CREATIVE_PROOF"), eq(p.getId()), any(), after.capture());
-        assertThat(after.getValue()).containsEntry("integrity", "VERIFIED");
+        assertThat(after.getValue().get("integrity")).isEqualTo("VERIFIED");
     }
 
     @Test @DisplayName("a changed stored file is reported as a mismatch, and an unreadable one as unreadable, but the certificate is still issued")

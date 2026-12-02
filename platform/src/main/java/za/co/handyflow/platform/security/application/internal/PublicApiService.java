@@ -57,7 +57,23 @@ public class PublicApiService {
     private final WebhookSubscriptionRepository webhookRepository;
     private final WebhookDeliveryRepository     deliveryRepository;
 
-    private final RestClient restClient = RestClient.create();
+    /**
+     * Customers' endpoints are slow, broken or hostile in turn: a short connect timeout, a bounded read timeout and no redirects
+     * (a redirect would send the signed payload somewhere the URL check never saw).
+     */
+    private final RestClient restClient = RestClient.builder()
+            .requestFactory(webhookRequestFactory())
+            .build();
+
+    private static org.springframework.http.client.JdkClientHttpRequestFactory webhookRequestFactory() {
+        var http = java.net.http.HttpClient.newBuilder()
+                .connectTimeout(WebhookSendGuard.CONNECT_TIMEOUT)
+                .followRedirects(java.net.http.HttpClient.Redirect.NEVER)
+                .build();
+        var f = new org.springframework.http.client.JdkClientHttpRequestFactory(http);
+        f.setReadTimeout(WebhookSendGuard.READ_TIMEOUT);
+        return f;
+    }
 
     // ── API Key Management ─────────────────────────────────────────────────────
 
@@ -224,6 +240,16 @@ public class PublicApiService {
                 sub.getTenantId(), sub.getId(), eventType, eventId, payloadHash, payloadJson, attempt);
         deliveryRepository.save(delivery);
 
+        // The address was checked when the URL was saved; names can change since, so check again now.
+        var blocked = WebhookSendGuard.problem(sub.getEndpointUrl(), java.net.InetAddress::getAllByName);
+        if (blocked.isPresent()) {
+            delivery.markNetworkFailed(blocked.get(), WebhookRetryRules.nextRetryAt(attempt, Instant.now()));
+            sub.recordFailure();
+            log.warn("[Webhook] Not sent eventType={} sub={} reason={} attempt={}", eventType, sub.getId(), blocked.get(), attempt);
+            deliveryRepository.save(delivery);
+            webhookRepository.save(sub);
+            return;
+        }
         try {
             var response = restClient.post()
                     .uri(URI.create(sub.getEndpointUrl()))
@@ -237,7 +263,7 @@ public class PublicApiService {
 
             int status = response.getStatusCode().value();
             if (status >= 200 && status < 300) {
-                delivery.markDelivered(status, response.getBody());
+                delivery.markDelivered(status, WebhookSendGuard.clip(response.getBody()));
                 sub.recordSuccess();
                 log.info("[Webhook] Delivered eventType={} sub={} status={}", eventType, sub.getId(), status);
             } else {
