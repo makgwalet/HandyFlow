@@ -246,10 +246,6 @@ Not done: skills match by name (one containing the other, 3 letters or more), so
 
 Not done: no email or calendar invite is sent to the candidate and no reminder goes out. Messages are notes typed in, not copies of the real email or WhatsApp.
 
-## Phase 6e (2026-12-02) – saved searches, no migration
-
-In the candidate Filters panel, **Save these filters** names the current set (up to 12, newest kept), **Saved searches** applies one and **Delete a saved search** removes one. They are kept in the browser, so they belong to that computer and are not shared with colleagues. Search words and the view tab are not saved, only the filters.
-
 ## Phase 6f (2026-12-02) – qualification and skill synonyms in matching, no migration
 
 | What | How it works |
@@ -261,4 +257,14 @@ In the candidate Filters panel, **Save these filters** names the current set (up
 
 Not done: "Java" still matches "JavaScript" because a skill containing another counts (an old rule, kept). The synonym list is in `RecAgencySkills` and is meant to grow with real use.
 
-Next free migration: V1070.
+## Phase 6g (2026-12-02) – saved searches shared across the agency, migration V1070
+
+| What | How it works |
+|---|---|
+| What changes | The saved searches from the candidate Filters panel are now kept on the server and shared with everyone in the agency, instead of in one browser. Any kept in the browser by the earlier version are moved up automatically the first time the page opens. |
+| Saving | **Save these filters** asks for a name. Using a name that exists replaces that search, so a set can be kept up to date. Names are not case-sensitive, up to 60 characters; an empty filter set can't be saved; at most 50 per agency. |
+| Using and deleting | **Saved searches** applies one; **Delete a saved search** removes it for everyone. Anyone who can manage placements can save or delete; anyone who can read candidates can use them. |
+| What is saved | City, province, notice period, right to work, minimum years, has a CV, and up to 3 skills. Not the search words or the view tab. |
+| Backend | `GET /saved-searches`, `PUT /saved-searches` (save or replace by name), `DELETE /saved-searches/{id}`. |
+
+Next free migration: V1071.

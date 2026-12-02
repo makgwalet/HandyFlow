@@ -6,7 +6,7 @@
 // pieces they reuse.
 import { useEffect, useState } from "react"
 import { recruitmentAgencyApi, NO_FILTERS, type PoolFilters, type PoolSort, type PoolView } from "../../api/recruitmentAgency.api"
-import type { AgencyClient, ClientProfileData, Requisition, Candidate, Placement, AgencyInvoice, CreditNote, PortalAccessGrant } from "../../types/recruitmentAgency.types"
+import type { SavedSearch, AgencyClient, ClientProfileData, Requisition, Candidate, Placement, AgencyInvoice, CreditNote, PortalAccessGrant } from "../../types/recruitmentAgency.types"
 import { ADVANCE_STAGE_CHOICES, NOTICE_LABEL, SA_PROVINCES, TERMINAL_STAGES, WORK_AUTH_LABEL } from "../../types/recruitmentAgency.types"
 import { AgreementsTab, CandidatePortalAccessModal, ConsentModal, RoleVisibilityModal, SubmissionSettings } from "./AgencyCompliance"
 import { ApplicationsPanel } from "./ApplicationsPanel"
@@ -1084,18 +1084,34 @@ export function CandidatePoolSection({ onOpen }: { onOpen?: (id: string) => void
   useEffect(() => { const t = setTimeout(refetch, 250); return () => clearTimeout(t) }, [search, view, sort, page, filters])
   // A new search, view or sort starts again from the first page.
   const changeSearch = (v: string) => { setSearch(v); setPage(0) }
-  // Saved filter sets live in this browser only: a convenience for the recruiter, not shared with the team.
-  const [saved, setSaved] = useState<{ name: string; filters: PoolFilters }[]>(() => {
-    try { const v = JSON.parse(localStorage.getItem("reca.pool.saved") ?? "[]"); return Array.isArray(v) ? v : [] } catch { return [] }
-  })
-  const storeSaved = (next: { name: string; filters: PoolFilters }[]) => {
-    setSaved(next)
-    try { localStorage.setItem("reca.pool.saved", JSON.stringify(next)) } catch { /* storage is a convenience only */ }
-  }
-  const saveCurrent = () => {
-    const name = window.prompt("Name this search (for example: Joburg bookkeepers)")?.trim()
+  // Saved filter sets are shared by the whole agency. Any kept in this browser by the earlier version are moved up once.
+  const [saved, setSaved] = useState<SavedSearch[]>([])
+  const [savedError, setSavedError] = useState("")
+  const loadSaved = () => { recruitmentAgencyApi.getSavedSearches().then(setSaved).catch(() => setSaved([])) }
+  useEffect(() => {
+    let old: { name: string; filters: PoolFilters }[] = []
+    try { const v = JSON.parse(localStorage.getItem("reca.pool.saved") ?? "[]"); if (Array.isArray(v)) old = v } catch { /* nothing kept */ }
+    if (old.length === 0) { loadSaved(); return }
+    Promise.allSettled(old.map(o => recruitmentAgencyApi.saveSearch(o.name, { ...NO_FILTERS, ...o.filters })))
+      .then(() => { try { localStorage.removeItem("reca.pool.saved") } catch { /* storage is a convenience only */ } })
+      .finally(loadSaved)
+  }, [])
+  const saveCurrent = async () => {
+    const name = window.prompt("Name this search (for example: Joburg bookkeepers). Everyone in the agency will see it.")?.trim()
     if (!name) return
-    storeSaved([...saved.filter(x => x.name.toLowerCase() !== name.toLowerCase()), { name: name.slice(0, 40), filters }].slice(-12))
+    setSavedError("")
+    try { await recruitmentAgencyApi.saveSearch(name, filters); loadSaved() }
+    catch (e: any) { setSavedError(e?.response?.data?.message ?? "Could not save this search") }
+  }
+  const removeSaved = async (id: string) => {
+    setSavedError("")
+    try { await recruitmentAgencyApi.deleteSavedSearch(id); loadSaved() }
+    catch (e: any) { setSavedError(e?.response?.data?.message ?? "Could not delete this search") }
+  }
+  const applySaved = (s: SavedSearch) => {
+    setFilters({ city: s.city ?? "", province: s.province ?? "", notice: s.notice ?? "", workAuth: s.workAuth ?? "",
+      minYears: s.minYears ? String(s.minYears) : "", hasCv: s.hasCv, skills: s.skills ?? "" })
+    setPage(0)
   }
   const changeFilter = (patch: Partial<PoolFilters>) => { setFilters(f => ({ ...f, ...patch })); setPage(0) }
   const activeFilters = [filters.city, filters.province, filters.notice, filters.workAuth, filters.minYears, filters.skills].filter(Boolean).length + (filters.hasCv ? 1 : 0)
@@ -1200,21 +1216,22 @@ export function CandidatePoolSection({ onOpen }: { onOpen?: (id: string) => void
           </label>
           <div style={{ gridColumn: "1 / -1", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12, color: MUTED }}>
             {saved.length > 0 && (
-              <select value="" onChange={e => { const f = saved.find(x => x.name === e.target.value); if (f) { setFilters({ ...NO_FILTERS, ...f.filters }); setPage(0) } }}
+              <select value="" onChange={e => { const f = saved.find(x => x.id === e.target.value); if (f) applySaved(f) }}
                 style={{ ...inputStyle, width: "auto" }} aria-label="Saved searches">
                 <option value="">Saved searches…</option>
-                {saved.map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
+                {saved.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
               </select>
             )}
             {activeFilters > 0 && <button onClick={saveCurrent} style={btnSecondary}>Save these filters</button>}
             {saved.length > 0 && (
-              <select value="" onChange={e => { if (e.target.value) storeSaved(saved.filter(x => x.name !== e.target.value)) }}
+              <select value="" onChange={e => { if (e.target.value) removeSaved(e.target.value) }}
                 style={{ ...inputStyle, width: "auto" }} aria-label="Delete a saved search">
                 <option value="">Delete a saved search…</option>
-                {saved.map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
+                {saved.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
               </select>
             )}
-            <span style={{ color: FAINT }}>Saved on this computer only.</span>
+            <span style={{ color: FAINT }}>Shared with everyone in the agency.</span>
+            {savedError && <span role="alert" style={{ color: "var(--hf-danger-text)" }}>{savedError}</span>}
           </div>
           {activeFilters > 0 && (
             <button onClick={() => { setFilters(NO_FILTERS); setPage(0) }} style={{ fontSize: 12, color: NAVY_TEXT, background: "none", border: "none", cursor: "pointer", fontWeight: 600, alignSelf: "end", paddingBottom: 8, textAlign: "left" }}>

@@ -454,3 +454,16 @@ export interface CandidateMessage {
   occurredAt: string
   loggedBy: string | null
 }
+
+export interface SavedSearch {
+  id: string
+  name: string
+  city: string | null
+  province: string | null
+  notice: string | null
+  workAuth: string | null
+  minYears: number | null
+  hasCv: boolean
+  skills: string | null
+  savedBy: string | null
+}

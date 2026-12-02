@@ -1,6 +1,6 @@
 // src/api/recruitmentAgency.api.ts — staff-facing API client
 import { apiClient } from "./client"
-import type { ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
+import type { SavedSearch, ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
   AdvertCheck, RequisitionBriefData, CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow, RoleMatches,
@@ -50,6 +50,16 @@ export const recruitmentAgencyApi = {
     apiClient.get(`/api/v1/recruitment-agency/candidates/${candidateId}/messages`).then(r => r.data as CandidateMessage[]),
   logCandidateMessage: (candidateId: string, body: { requisitionId?: string; channel: MessageChannel; direction: "SENT" | "RECEIVED"; summary: string; occurredAt?: string }) =>
     apiClient.post(`/api/v1/recruitment-agency/candidates/${candidateId}/messages`, body).then(r => r.data as CandidateMessage),
+
+  getSavedSearches: () =>
+    apiClient.get(`/api/v1/recruitment-agency/saved-searches`).then(r => r.data as SavedSearch[]),
+  saveSearch: (name: string, f: PoolFilters) =>
+    apiClient.put(`/api/v1/recruitment-agency/saved-searches`, {
+      name, city: f.city, province: f.province, notice: f.notice, workAuth: f.workAuth,
+      minYears: f.minYears ? Number(f.minYears) : null, hasCv: f.hasCv, skills: f.skills,
+    }).then(r => r.data as SavedSearch),
+  deleteSavedSearch: (id: string) =>
+    apiClient.delete(`/api/v1/recruitment-agency/saved-searches/${id}`).then(r => r.data),
 
   getClientPlacements: (id: string) =>
     apiClient.get(`/api/v1/recruitment-agency/clients/${id}/placements`).then(r => r.data as ClientPlacementRow[]),
