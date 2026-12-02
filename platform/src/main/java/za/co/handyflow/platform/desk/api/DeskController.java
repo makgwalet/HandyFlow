@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.desk.application.internal.DeskAttachmentService;
 import za.co.handyflow.platform.desk.application.internal.DeskCatalogueService;
 import za.co.handyflow.platform.desk.application.internal.DeskService;
 import za.co.handyflow.platform.desk.domain.model.DeskSlaPolicy;
@@ -43,6 +44,7 @@ public class DeskController {
 
     private final DeskService deskService;
     private final DeskCatalogueService catalogueService;
+    private final DeskAttachmentService attachmentService;
 
     // ── Summary ───────────────────────────────────────────────────────────────
 
@@ -313,6 +315,61 @@ public class DeskController {
                 TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), isDeskAdmin(auth), req)));
     }
 
+    // ── Attachments ───────────────────────────────────────────────────────────
+
+    private static ResponseEntity<byte[]> fileResponse(AttachmentFile f) {
+        return ResponseEntity.ok()
+                .header("Content-Disposition", org.springframework.http.ContentDisposition.attachment()
+                        .filename(f.fileName(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                .contentType(org.springframework.http.MediaType.parseMediaType(f.contentType()))
+                .body(f.bytes());
+    }
+
+    @GetMapping("/tickets/{id}/attachments")
+    @PreAuthorize("hasAuthority('DESK_READ')")
+    @Operation(summary = "Files attached to a ticket")
+    public ResponseEntity<ApiResponse<List<AttachmentDto>>> listAttachments(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(attachmentService.list(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping(value = "/tickets/{id}/attachments", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('DESK_MANAGE')")
+    @Operation(summary = "Attach a file to a ticket (checked and virus-scanned; shared=true lets the customer see it)")
+    public ResponseEntity<ApiResponse<AttachmentDto>> uploadAttachment(
+            @PathVariable UUID id,
+            @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            @RequestParam(defaultValue = "false") boolean shared) {
+        return ResponseEntity.status(201).body(ApiResponse.success("File attached",
+                attachmentService.uploadAsStaff(TenantContext.getTenantIdAsObject(), id, file,
+                        deskService.currentUserName(TenantContext.getCurrentUserId()), shared)));
+    }
+
+    @GetMapping("/attachments/{attachmentId}/download")
+    @PreAuthorize("hasAuthority('DESK_READ')")
+    @Operation(summary = "Download a ticket attachment")
+    public ResponseEntity<byte[]> downloadAttachment(@PathVariable UUID attachmentId) {
+        return fileResponse(attachmentService.download(TenantContext.getTenantIdAsObject(), attachmentId));
+    }
+
+    @PostMapping("/attachments/{attachmentId}/sharing")
+    @PreAuthorize("hasAuthority('DESK_MANAGE')")
+    @Operation(summary = "Show or hide an attachment from the customer")
+    public ResponseEntity<ApiResponse<Void>> shareAttachment(
+            @PathVariable UUID attachmentId, @Valid @RequestBody ShareAttachmentRequest req) {
+        attachmentService.setShared(TenantContext.getTenantIdAsObject(), attachmentId, Boolean.TRUE.equals(req.shared()));
+        return ResponseEntity.ok(ApiResponse.success("Saved", null));
+    }
+
+    @DeleteMapping("/attachments/{attachmentId}")
+    @PreAuthorize("hasAuthority('DESK_MANAGE')")
+    @Operation(summary = "Remove a ticket attachment")
+    public ResponseEntity<ApiResponse<Void>> deleteAttachment(@PathVariable UUID attachmentId) {
+        attachmentService.delete(TenantContext.getTenantIdAsObject(), attachmentId);
+        return ResponseEntity.ok(ApiResponse.success("File removed", null));
+    }
+
     // ── PUBLIC endpoints — customer portal (no auth, token in URL) ────────────
     // SecurityConfig must have /api/v1/desk/portal/** in permitAll()
 
@@ -356,5 +413,24 @@ public class DeskController {
             @PathVariable String tenantSlug, @PathVariable UUID itemId, @Valid @RequestBody CatalogueRequestBody req) {
         return ResponseEntity.status(201).body(ApiResponse.success("Request submitted",
                 catalogueService.requestFromPortal(tenantSlug, itemId, req)));
+    }
+
+    @GetMapping("/portal/tickets/{token}/attachments")
+    @Operation(summary = "PUBLIC — Files shared on a customer's ticket")
+    public ResponseEntity<ApiResponse<List<PortalAttachmentDto>>> portalAttachments(@PathVariable String token) {
+        return ResponseEntity.ok(ApiResponse.success(attachmentService.listForCustomer(token)));
+    }
+
+    @PostMapping(value = "/portal/tickets/{token}/attachments", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "PUBLIC — Customer attaches a file to their ticket")
+    public ResponseEntity<ApiResponse<PortalAttachmentDto>> portalUpload(
+            @PathVariable String token, @RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+        return ResponseEntity.status(201).body(ApiResponse.success("File attached", attachmentService.uploadAsCustomer(token, file)));
+    }
+
+    @GetMapping("/portal/tickets/{token}/attachments/{attachmentId}")
+    @Operation(summary = "PUBLIC — Customer downloads a file shared on their ticket")
+    public ResponseEntity<byte[]> portalDownload(@PathVariable String token, @PathVariable UUID attachmentId) {
+        return fileResponse(attachmentService.downloadForCustomer(token, attachmentId));
     }
 }

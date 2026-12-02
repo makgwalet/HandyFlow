@@ -8,6 +8,7 @@ import { Loader2, XCircle } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { DeskPortalShell, inp, lbl, card, primaryBtn } from './DeskPortalShell'
 import { statusLabel, canReply, validateReply, LIMITS } from './portal.logic'
+import { PortalFiles } from './PortalFiles'
 
 interface PublicComment { id: string; authorName: string; authorType: string; body: string; createdAt: string }
 interface PublicTicket {
@@ -90,6 +91,8 @@ export function DeskPortalTrackPage() {
           </div>
         ))}
       </div>
+
+      <PortalFiles token={token ?? ''} canAdd={canReply(ticket.status)} />
 
       {canReply(ticket.status) ? (
         <form onSubmit={onReply} style={card} noValidate>

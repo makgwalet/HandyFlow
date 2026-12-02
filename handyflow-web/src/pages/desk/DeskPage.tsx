@@ -10,6 +10,7 @@ import { DeskSettingsPanel } from './DeskSettingsPanel'
 import { DeskCataloguePanel } from './DeskCataloguePanel'
 import { DeskApprovalsPanel } from './DeskApprovalsPanel'
 import { ApprovalDecision } from './ApprovalDecision'
+import { TicketFiles } from './TicketFiles'
 import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, approvalLabel, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -96,7 +97,7 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
 }) {
   const qc = useQueryClient()
   const [ticket, setTicket] = useState<Ticket>(initial)
-  const [tab, setTab]       = useState<'thread'|'details'|'notes'>('thread')
+  const [tab, setTab]       = useState<'thread'|'details'|'files'|'notes'>('thread')
   const [commentText, setCommentText] = useState('')
   const [isInternal, setIsInternal]   = useState(false)
   const [showCopyToast, setShowCopyToast] = useState(false)
@@ -251,10 +252,10 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
 
           {/* Tabs */}
           <div style={{ display: 'flex', gap: 0, marginTop: 14 }}>
-            {(['thread','details','notes'] as const).map(t => (
+            {(['thread','details','files','notes'] as const).map(t => (
               <button key={t} onClick={() => setTab(t)}
                 style={{ padding: '8px 16px', fontSize: 12, fontWeight: 600, cursor: 'pointer', border: 'none', background: 'none', color: tab === t ? 'var(--hf-primary-text)' : 'var(--hf-text-faint)', borderBottom: `2px solid ${tab === t ? 'var(--hf-primary)' : 'transparent'}`, marginBottom: -1, textTransform: 'capitalize' }}>
-                {t === 'thread' ? `Thread (${comments.filter(c => !c.internal).length})` : t === 'notes' ? `Notes (${comments.filter(c => c.internal).length})` : 'Details'}
+                {t === 'thread' ? `Thread (${comments.filter(c => !c.internal).length})` : t === 'notes' ? `Notes (${comments.filter(c => c.internal).length})` : t === 'files' ? 'Files' : 'Details'}
               </button>
             ))}
           </div>
@@ -363,6 +364,8 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
               </div>
             </div>
           )}
+
+          {tab === 'files' && <TicketFiles ticketId={ticket.id} closed={ticket.status === 'CLOSED'} />}
 
           {tab === 'details' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>

@@ -183,6 +183,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
             new PatternLimit("desk:submit", java.util.regex.Pattern.compile("^/api/v1/desk/portal/[^/]+/tickets$"), 20, 60 * 60 * 1_000L),
             new PatternLimit("desk:request", java.util.regex.Pattern.compile("^/api/v1/desk/portal/[^/]+/catalogue/[^/]+/request$"), 20, 60 * 60 * 1_000L),
             new PatternLimit("desk:catalogue", java.util.regex.Pattern.compile("^/api/v1/desk/portal/[^/]+/catalogue$"), 120, 10 * 60 * 1_000L),
+            // One path serves both listing and uploading, so this is shared; each ticket also caps how many files a customer may add.
+            new PatternLimit("desk:attach", java.util.regex.Pattern.compile("^/api/v1/desk/portal/tickets/[^/]+/attachments$"), 60, 60 * 60 * 1_000L),
+            new PatternLimit("desk:files", java.util.regex.Pattern.compile("^/api/v1/desk/portal/tickets/[^/]+/attachments/[^/]+$"), 120, 10 * 60 * 1_000L),
             new PatternLimit("desk:reply", java.util.regex.Pattern.compile("^/api/v1/desk/portal/tickets/[^/]+/comments$"), 30, 60 * 60 * 1_000L),
             new PatternLimit("desk:track", java.util.regex.Pattern.compile("^/api/v1/desk/portal/tickets/[^/]+$"), 120, 10 * 60 * 1_000L),
             new PatternLimit("recruiter:portal", java.util.regex.Pattern.compile("^/api/v1/recruiter/portal/[^/]+(/.*)?$"), 60, 10 * 60 * 1_000L),

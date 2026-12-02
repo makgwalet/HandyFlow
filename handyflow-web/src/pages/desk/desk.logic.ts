@@ -201,3 +201,37 @@ export function decisionError(approve: boolean, comment: string): string | null 
   if (comment.trim().length > 500) return 'The comment is too long (maximum 500 characters).'
   return null
 }
+
+// ── Attachments ────────────────────────────────────────────────────────────
+
+export const ATTACH_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'doc', 'docx', 'xls', 'xlsx']
+export const ATTACH_ACCEPT = ATTACH_EXTENSIONS.map(e => `.${e}`).join(',')
+export const MAX_STAFF_MB = 10
+export const MAX_CUSTOMER_MB = 5
+
+export interface TicketFile {
+  id: string; fileName: string; contentType: string; size: number; uploadedBy: string | null
+  uploadedByType: string; shared: boolean; scanStatus: string; createdAt: string
+}
+export interface PortalFile { id: string; fileName: string; size: number; mine: boolean; createdAt: string }
+
+/** "850 KB", "2.4 MB". */
+export function formatSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '—'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+/** Message when a chosen file cannot be attached, or null (mirrors the server's first checks; the server still checks the contents). */
+export function validateFile(file: { name: string; size: number }, customer: boolean): string | null {
+  if (!file.size) return 'The file is empty.'
+  const maxMb = customer ? MAX_CUSTOMER_MB : MAX_STAFF_MB
+  if (file.size > maxMb * 1024 * 1024) return `The file is too large (maximum ${maxMb} MB).`
+  const dot = file.name.lastIndexOf('.')
+  const ext = dot >= 0 ? file.name.slice(dot + 1).toLowerCase() : ''
+  if (!ATTACH_EXTENSIONS.includes(ext)) return `Attach a PDF, image, Word or Excel file (${ATTACH_EXTENSIONS.map(e => '.' + e).join(', ')}).`
+  return null
+}
+
+export const scanLabel = (s: string) => (s === 'CLEAN' ? 'Scanned' : 'Not scanned')

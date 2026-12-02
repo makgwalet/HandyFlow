@@ -149,3 +149,27 @@ describe('service catalogue', () => {
     expect(approvalLabel(undefined)).toBe('—')
   })
 })
+
+import { formatSize, validateFile, scanLabel } from './desk.logic'
+
+describe('attachments', () => {
+  it('formats sizes', () => {
+    expect(formatSize(500)).toBe('500 B')
+    expect(formatSize(2048)).toBe('2 KB')
+    expect(formatSize(2.5 * 1024 * 1024)).toBe('2.5 MB')
+    expect(formatSize(-1)).toBe('—')
+  })
+
+  it('checks a chosen file before sending', () => {
+    expect(validateFile({ name: 'a.pdf', size: 1000 }, true)).toBeNull()
+    expect(validateFile({ name: 'a.PDF', size: 1000 }, false)).toBeNull()
+    expect(validateFile({ name: 'a.pdf', size: 0 }, false)).toMatch(/empty/)
+    expect(validateFile({ name: 'a.exe', size: 1000 }, false)).toMatch(/Attach a PDF/)
+    expect(validateFile({ name: 'noext', size: 1000 }, false)).toMatch(/Attach a PDF/)
+    expect(validateFile({ name: 'a.pdf', size: 6 * 1024 * 1024 }, true)).toMatch(/maximum 5 MB/)
+    expect(validateFile({ name: 'a.pdf', size: 6 * 1024 * 1024 }, false)).toBeNull()
+    expect(validateFile({ name: 'a.pdf', size: 11 * 1024 * 1024 }, false)).toMatch(/maximum 10 MB/)
+    expect(scanLabel('CLEAN')).toBe('Scanned')
+    expect(scanLabel('SKIPPED')).toBe('Not scanned')
+  })
+})

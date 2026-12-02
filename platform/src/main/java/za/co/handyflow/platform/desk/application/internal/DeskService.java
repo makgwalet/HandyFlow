@@ -1033,6 +1033,12 @@ public class DeskService {
         } catch (Exception e) { return null; }
     }
 
+    /** The signed-in user's name for notes such as "uploaded by" (a placeholder when it cannot be found). */
+    public String currentUserName(UUID userId) {
+        String n = userId == null ? null : fetchUserName(userId);
+        return n == null || n.isBlank() ? "Staff" : n;
+    }
+
     private String fetchUserName(UUID userId) {
         try {
             return jdbc.queryForObject(

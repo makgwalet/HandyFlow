@@ -228,3 +228,22 @@ Public pages, no login, using the existing portal API:
 - Attachments, per-item SLA policies, and linking a request to a customer record are not in this patch.
 - Emailed staff links to a single ticket (`/desk/tickets/<id>`) have no matching page yet; the approval email links to the Approvals screen instead.
 - If the company's Desk profile later stops offering an item's ticket type, requests for that item are refused until the item is edited.
+
+## 18. Patch 0280: ticket attachments (Phase 3b)
+
+- **Before:** the attachments table from the original Desk migration existed but nothing in the code used it, and it was built to hold base64 text. Customers and staff could not attach anything.
+- **Now (V1048):** files go to the platform file store; the row keeps the storage key, a SHA-256 checksum, the scan result, who uploaded it (staff or customer) and whether the customer may see it.
+- **Every file passes one gate** before anything is stored: size limit (staff 10 MB, customer 5 MB), file count limit (20 per ticket, 10 from the customer), a check that the contents match the name (PDF, PNG, JPEG, Word, Excel only; programs and scripts are refused whatever they are called), then the platform malware scanner. A file the scanner flags is always refused. With `app.desk.attachments.scan-required=true`, a file that could not be scanned is refused too; by default it is kept and marked "Not scanned". No scanner is configured by default (`documents.scan.provider=clamav` switches the existing ClamAV scanner on).
+- **Names and downloads:** file names are cleaned (no folders, control characters or leading dots, 150 characters). The type served is decided from the bytes, never from the browser's claim. Downloads are forced to save, not open, with `nosniff` and a sandboxing content policy.
+- **Customer privacy:** a customer sees only files marked shared (their own uploads are shared automatically). Asking for an unshared file, or one on someone else's ticket, looks the same as asking for a file that does not exist. Customers can add files only through their ticket's private link, and not once it is closed.
+- **Staff:** new Files tab on the ticket: attach (with "let the customer see it"), download, share or hide, remove. Adding, sharing changes and removals are audited. Each upload adds a line to the ticket thread (internal when the file is not shared).
+- **Limits on abuse:** the customer attachment path is rate limited (60 an hour per address, shared with listing) and capped per ticket.
+
+**Checked here:** the upload rules (`DeskAttachmentRules`) were compiled with `javac` and 25 cases pass (path tricks, long names, a program renamed `.pdf`, a PNG named `.pdf`, size limits, content types). The new Java files have no syntax errors. The service, controller, SQL and Mockito tests could not be compiled or run here because Maven Central is not reachable. Desk frontend tests pass.
+
+**Known limits**
+- Files are stored through the default file-store implementation (database or local disk); moving to an object store is a platform change, not a Desk one.
+- Text and CSV files are not accepted (they cannot be told apart from scripts reliably); PDF, image, Word and Excel only.
+- A file is scanned once, on arrival. Nothing rescans stored files when signatures update.
+- Removing a file deletes it for good; there is no recycle bin.
+- Attachments on individual comments are not separate: files belong to the ticket.
