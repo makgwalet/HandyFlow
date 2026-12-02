@@ -50,4 +50,9 @@ class RecAgencyPaymentRulesTest {
     void anInvoiceWaitingForACreditNoteTakesNoPayments() {
         refused("SENT", true, BALANCE, new BigDecimal("100"), "CREDIT_NOTE_PENDING");
     }
+
+    @Test
+    void aFullyCreditedInvoiceTakesNothing() {
+        refused("CREDITED", false, BigDecimal.ZERO, new BigDecimal("1"), "INVOICE_CREDITED");
+    }
 }

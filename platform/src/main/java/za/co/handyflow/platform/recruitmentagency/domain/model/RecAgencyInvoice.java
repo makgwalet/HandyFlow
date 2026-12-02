@@ -65,6 +65,10 @@ public class RecAgencyInvoice {
     @Column(name = "amount_paid", nullable = false, precision = 15, scale = 2)
     private BigDecimal amountPaid = BigDecimal.ZERO;
 
+    /** Total of credit notes issued against this invoice. */
+    @Column(name = "credited_amount", nullable = false, precision = 15, scale = 2)
+    private BigDecimal creditedAmount = BigDecimal.ZERO;
+
     @Column(name = "status", nullable = false)
     private String status = "DRAFT"; // DRAFT | SENT | PARTIAL | PAID | OVERDUE
 
@@ -115,7 +119,7 @@ public class RecAgencyInvoice {
 
     public void recordPayment(BigDecimal amount) {
         this.amountPaid = this.amountPaid.add(amount);
-        if (this.amountPaid.compareTo(this.total) >= 0) {
+        if (this.amountPaid.add(this.creditedAmount).compareTo(this.total) >= 0) {
             this.status = "PAID";
             this.paidAt = Instant.now();
         } else if (this.amountPaid.compareTo(BigDecimal.ZERO) > 0) {
@@ -124,7 +128,26 @@ public class RecAgencyInvoice {
     }
 
     public BigDecimal balance() {
-        return total.subtract(amountPaid);
+        return total.subtract(amountPaid).subtract(creditedAmount).max(BigDecimal.ZERO);
+    }
+
+    /** Money the client has paid beyond what they now owe, after credit notes. Zero unless an already-paid invoice was credited. */
+    public BigDecimal refundDue() {
+        return amountPaid.add(creditedAmount).subtract(total).max(BigDecimal.ZERO);
+    }
+
+    /** Applies a credit note. A credit settles the guarantee question, so the "credit note needed" flag is cleared. */
+    public void applyCredit(BigDecimal amount) {
+        this.creditedAmount = this.creditedAmount.add(amount);
+        this.creditNoteRequired = false;
+        this.creditNoteReason = null;
+        if (this.creditedAmount.compareTo(this.total) >= 0) {
+            this.status = "CREDITED";
+        } else if (!"PAID".equals(this.status) && !"DRAFT".equals(this.status)
+                && this.amountPaid.add(this.creditedAmount).compareTo(this.total) >= 0) {
+            this.status = "PAID";
+            this.paidAt = Instant.now();
+        }
     }
 
     public void flagForCreditNote(String reason) {

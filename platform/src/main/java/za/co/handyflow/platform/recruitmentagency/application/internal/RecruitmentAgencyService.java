@@ -68,6 +68,7 @@ public class RecruitmentAgencyService {
     private final VatRateProvider vatRateProvider;
     private final RecAgencyCvAccessLogRepository cvAccessRepo;
     private final RecAgencySubmissionGate submissionGate;
+    private final RecAgencyFeeResolver feeResolver;
 
     private static final String AR_ACCOUNT_CODE      = "1100";
     private static final String REVENUE_ACCOUNT_CODE = "4000";
@@ -352,15 +353,15 @@ public class RecruitmentAgencyService {
             throw new HandyFlowException("This role is " + openCheck.getStatus() + ", so a candidate cannot be placed on it",
                     HttpStatus.CONFLICT, "REQUISITION_NOT_OPEN");
         }
-        BigDecimal effectiveFeePct = client.getPlacementFeePct() != null
-                ? client.getPlacementFeePct() : defaultFeePct(tenantId);
+        // Fee and guarantee: the client's agreement in force, else the client's own override, else the agency default.
+        RecAgencyFeeRules.Resolved fee = feeResolver.resolve(tenantId.getValue(), client, defaultFeePct(tenantId));
 
         String fromStage = placement.getStage();
-        placement.markPlaced(req.offeredSalary(), effectiveFeePct, client.getGuaranteePeriodDays());
+        placement.markPlaced(req.offeredSalary(), fee.pct(), fee.guaranteeDays(), fee.source(), fee.agreementId());
         placementRepo.save(placement);
         stageHistoryRepo.save(RecAgencyPlacementStageHistory.record(
                 placementId, fromStage, "PLACED",
-                "Offered salary " + req.offeredSalary() + ", fee " + effectiveFeePct + "%", changedBy));
+                "Offered salary " + req.offeredSalary() + ", fee " + fee.pct() + "% (" + fee.source() + ")", changedBy));
 
         RecAgencyRequisition requisition = requisitionRepo.findById(placement.getRequisitionId()).orElseThrow();
         requisition.markFilled();
@@ -691,14 +692,16 @@ public class RecruitmentAgencyService {
                 p.getCandidateId(), candidateName, p.getClientId(), p.getStage(),
                 p.getOfferedSalary(), p.getPlacementFeeAmount(), p.getPlacedAt(),
                 p.getGuaranteeEndsAt(), p.getNotes(), p.getCreatedAt(),
-                p.getSubmissionConsentId() != null, p.getSubmissionAgreementId() != null);
+                p.getSubmissionConsentId() != null, p.getSubmissionAgreementId() != null,
+                p.getPlacementFeePct(), p.getFeeSource());
     }
 
     private AgencyInvoiceResponse toInvoiceResponse(RecAgencyInvoice inv) {
         return new AgencyInvoiceResponse(inv.getId(), inv.getInvoiceNumber(), inv.getDescription(),
                 inv.getInvoiceDate(), inv.getDueDate(), inv.getSubtotal(), inv.getVatAmount(),
                 inv.getTotal(), inv.getAmountPaid(), inv.balance(), inv.getStatus(),
-                inv.getSentAt(), inv.getPaidAt(), inv.getPlacementId());
+                inv.getSentAt(), inv.getPaidAt(), inv.getPlacementId(),
+                inv.getCreditedAmount(), inv.refundDue(), inv.isCreditNoteRequired(), inv.getCreditNoteReason());
     }
 
     private PortalAccessGrantResponse toGrantResponse(RecPortalAccessGrant g) {

@@ -18,7 +18,7 @@ Fixes audit findings F1, F2, F3, F4, F6, F8, F9, F11 (see RECRUITMENT-AGENCY-AUD
 
 Not changed: F5 (ledger failures swallowed), F7 (claim/credit-note process), F10, F13, F14-F18; guarantee end date still counts from the placement date.
 
-Next free migration: V1062 (V1058 and V1059 are the module tiles, V1060 is Phase 1A, V1061 is Phase 1B).
+Next free migration: V1063 (V1058 and V1059 are the module tiles, V1060 is Phase 1A, V1061 is Phase 1B, V1062 is Phase 1C).
 
 ## Phase 1A (2026-12-02) – migration V1060
 
@@ -46,3 +46,17 @@ Candidate and application split (audit section 2): being considered for a role i
 | Screens | Role view: "Being considered" list above "Submitted to the client". |
 
 Not yet: stage history for applications (only the current stage, score, notes and rejection reason are kept), a closing sweep when a role is filled (other open applications stay open until someone closes them), a direct submission made for a candidate who has an open application does not update that application, candidate self-apply (needs the candidate portal), duplicate detection, matching and search beyond name and skills.
+
+## Phase 1C (2026-12-02) – migration V1062
+
+Fee engine and credit notes.
+
+- A placement's fee % and guarantee days now come from the client agreement in force first, then the client's own rate, then the agency default. The source is stored on the placement and shown on the placement row.
+- Credit notes against placement-fee invoices (any invoice that is not already fully credited, including drafts, since revenue is posted when the invoice is generated). Part or full credit, with a reason; VAT is credited pro rata. Numbers RCN00001 onward.
+- Issuing a credit note reduces the invoice balance, clears the "credit note needed" flag set by a guarantee failure, sets status CREDITED when fully credited, and posts the reverse journal (debit revenue and VAT output, credit receivables).
+- Crediting an invoice that was already paid shows "refund due to client".
+- Endpoints: GET/POST /api/v1/recruitment-agency/invoices/{id}/credit-notes (issue needs RECRUITMENTAGENCY_BILLING_MANAGE or ADMIN).
+
+Not built yet: replacement search after a guarantee failure, paying a refund out, uploading the signed agreement, payment terms driving the invoice due date, ledger posting failures being swallowed in the older invoice and payment code.
+
+Next free migration: V1063.

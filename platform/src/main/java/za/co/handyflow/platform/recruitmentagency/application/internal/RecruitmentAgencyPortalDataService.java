@@ -101,13 +101,14 @@ public class RecruitmentAgencyPortalDataService {
                 p.getCandidateId(), candidateName, p.getClientId(), p.getStage(),
                 p.getOfferedSalary(), p.getPlacementFeeAmount(), p.getPlacedAt(),
                 p.getGuaranteeEndsAt(), null, p.getCreatedAt(),
-                false, false); // internal evidence flags are never sent to the client // notes hold internal reasons (withdrawals, guarantee failures): never sent to the client
+                false, false, null, null); // internal evidence and fee-source details are never sent to the client // notes hold internal reasons (withdrawals, guarantee failures): never sent to the client
     }
 
     private AgencyInvoiceResponse toInvoiceResponse(RecAgencyInvoice inv) {
         return new AgencyInvoiceResponse(inv.getId(), inv.getInvoiceNumber(), inv.getDescription(),
                 inv.getInvoiceDate(), inv.getDueDate(), inv.getSubtotal(), inv.getVatAmount(),
                 inv.getTotal(), inv.getAmountPaid(), inv.balance(), inv.getStatus(),
-                inv.getSentAt(), inv.getPaidAt(), inv.getPlacementId());
+                inv.getSentAt(), inv.getPaidAt(), inv.getPlacementId(),
+                inv.getCreditedAmount(), inv.refundDue(), false, null); // the agency's internal credit-note reason is never sent
     }
 }

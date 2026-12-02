@@ -139,7 +139,7 @@ class RecruitmentAgencyApplicationServiceTest {
         UUID placementId = UUID.randomUUID();
         when(agency.submitCandidate(eq(tenant), eq(requisition.getId()), any(SubmitCandidateRequest.class), eq(user)))
                 .thenReturn(new PlacementResponse(placementId, requisition.getId(), "Accountant", candidate.getId(), "Jane", clientId,
-                        "SUBMITTED", null, null, null, null, null, Instant.now(), true, true));
+                        "SUBMITTED", null, null, null, null, null, Instant.now(), true, true, null, null));
         ApplicationResponse r = service.submit(tenant, a.getId(), user);
         assertThat(r.stage()).isEqualTo("SUBMITTED");
         assertThat(r.placementId()).isEqualTo(placementId);

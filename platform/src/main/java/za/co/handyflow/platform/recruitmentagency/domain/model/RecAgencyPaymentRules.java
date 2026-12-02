@@ -26,6 +26,9 @@ public final class RecAgencyPaymentRules {
         if ("PAID".equals(status)) {
             throw new HandyFlowException("This invoice is already paid in full", HttpStatus.CONFLICT, "ALREADY_PAID");
         }
+        if ("CREDITED".equals(status)) {
+            throw new HandyFlowException("This invoice has been credited in full and takes no payments", HttpStatus.CONFLICT, "INVOICE_CREDITED");
+        }
         if (!PAYABLE_STATUSES.contains(status)) {
             throw new HandyFlowException("Send the invoice before recording a payment: it is " + status,
                     HttpStatus.CONFLICT, "INVOICE_NOT_SENT");

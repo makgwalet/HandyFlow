@@ -17,7 +17,7 @@
 // despite referencing it in JSX — both fixed here.
 import { useEffect, useState } from "react"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
-import type { AgencyClient, Requisition, Candidate, Placement, AgencyInvoice, PortalAccessGrant } from "../../types/recruitmentAgency.types"
+import type { AgencyClient, Requisition, Candidate, Placement, AgencyInvoice, CreditNote, PortalAccessGrant } from "../../types/recruitmentAgency.types"
 import { ADVANCE_STAGE_CHOICES, TERMINAL_STAGES } from "../../types/recruitmentAgency.types"
 import { AgreementsTab, ConsentModal, SubmissionSettings } from "./AgencyCompliance"
 import { ApplicationsPanel } from "./ApplicationsPanel"
@@ -512,6 +512,7 @@ function PlacementsView({ requisition, onBack }: { requisition: Requisition; onB
               {p.placementFeeAmount != null && (
                 <div style={{ fontSize: 12, color: MUTED, marginTop: 4 }}>
                   Offered {fmtR(p.offeredSalary)} · Fee {fmtR(p.placementFeeAmount)}
+                  {p.feePct != null && ` (${p.feePct}%${p.feeSource ? `, ${p.feeSource === "AGREEMENT" ? "from agreement" : p.feeSource === "CLIENT" ? "client rate" : "agency default"}` : ""})`}
                   {p.guaranteeEndsAt && ` · Guarantee ends ${fmtD(p.guaranteeEndsAt)}`}
                 </div>
               )}
@@ -684,6 +685,7 @@ function InvoicesTab({ client }: { client: AgencyClient }) {
   const [invoices, setInvoices] = useState<AgencyInvoice[]>([])
   const [loading, setLoading] = useState(true)
   const [payingInvoice, setPayingInvoice] = useState<AgencyInvoice | null>(null)
+  const [creditingInvoice, setCreditingInvoice] = useState<AgencyInvoice | null>(null)
 
   const refetch = () => {
     setLoading(true)
@@ -703,13 +705,23 @@ function InvoicesTab({ client }: { client: AgencyClient }) {
               <td style={cellStyle}>{inv.invoiceNumber}</td>
               <td style={cellStyle}>{inv.description}</td>
               <td style={cellStyle}>{fmtR(inv.total)}</td>
-              <td style={cellStyle}>{fmtR(inv.balance)}</td>
-              <td style={cellStyle}><StatusBadge status={inv.status} /></td>
+              <td style={cellStyle}>
+                {fmtR(inv.balance)}
+                {!!inv.creditedAmount && <div style={{ fontSize: 11, color: MUTED }}>Credited {fmtR(inv.creditedAmount)}</div>}
+                {!!inv.refundDue && <div style={{ fontSize: 11, fontWeight: 700 }}>Refund due to client {fmtR(inv.refundDue)}</div>}
+              </td>
+              <td style={cellStyle}>
+                <StatusBadge status={inv.status} />
+                {inv.creditNoteRequired && <div style={{ fontSize: 11, fontWeight: 700, marginTop: 3 }}>Credit note needed{inv.creditNoteReason ? `: ${inv.creditNoteReason}` : ""}</div>}
+              </td>
               <td style={cellStyle}>
                 <div style={{ display: "flex", gap: 6 }}>
                   {inv.status === "DRAFT" && <button onClick={() => handleSend(inv.id)} style={btnSecondary}>Send</button>}
                   {["SENT", "PARTIAL", "OVERDUE"].includes(inv.status) && inv.balance > 0 && (
                     <button onClick={() => setPayingInvoice(inv)} style={btnSecondary}>Record Payment</button>
+                  )}
+                  {inv.status !== "CREDITED" && (
+                    <button onClick={() => setCreditingInvoice(inv)} style={btnSecondary}>Credit note</button>
                   )}
                 </div>
               </td>
@@ -721,7 +733,56 @@ function InvoicesTab({ client }: { client: AgencyClient }) {
         <RecordPaymentModal invoice={payingInvoice} onClose={() => setPayingInvoice(null)}
           onRecorded={() => { setPayingInvoice(null); refetch() }} />
       )}
+      {creditingInvoice && (
+        <CreditNoteModal invoice={creditingInvoice} onClose={() => setCreditingInvoice(null)}
+          onIssued={() => { setCreditingInvoice(null); refetch() }} />
+      )}
     </div>
+  )
+}
+
+function CreditNoteModal({ invoice, onClose, onIssued }: { invoice: AgencyInvoice; onClose: () => void; onIssued: () => void }) {
+  const creditable = Math.max(0, invoice.total - (invoice.creditedAmount ?? 0))
+  const [amount, setAmount] = useState(String(creditable))
+  const [reason, setReason] = useState(invoice.creditNoteReason ?? "")
+  const [notes, setNotes] = useState<CreditNote[]>([])
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+  useEffect(() => { recruitmentAgencyApi.getCreditNotes(invoice.id).then(setNotes).catch(() => {}) }, [invoice.id])
+
+  const submit = async () => {
+    const n = Number(amount)
+    if (!n || n <= 0) { setError("Enter the amount to credit"); return }
+    if (n > creditable) { setError(`The most you can credit is ${fmtR(creditable)}`); return }
+    if (!reason.trim()) { setError("Say why the credit note is being issued"); return }
+    setSaving(true); setError("")
+    try {
+      await recruitmentAgencyApi.issueCreditNote(invoice.id, { amount: n, reason: reason.trim() })
+      onIssued()
+    } catch (e: any) {
+      setError(e.response?.data?.message ?? "Failed to issue the credit note")
+    } finally { setSaving(false) }
+  }
+
+  return (
+    <Modal title={`Credit note — ${invoice.invoiceNumber}`} onClose={onClose}>
+      <p style={{ fontSize: 12.5, color: MUTED, marginBottom: 8 }}>
+        Invoice total {fmtR(invoice.total)} · can still be credited: {fmtR(creditable)} (VAT is credited in proportion).
+      </p>
+      <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+        <button type="button" style={btnSecondary} onClick={() => setAmount(String(creditable))}>Full</button>
+        <button type="button" style={btnSecondary} onClick={() => setAmount((creditable / 2).toFixed(2))}>Half</button>
+      </div>
+      <Field label="Amount to credit (incl. VAT)"><input type="number" value={amount} onChange={e => setAmount(e.target.value)} style={inputStyle} /></Field>
+      <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} style={inputStyle} placeholder="e.g. Candidate left on day 20 of the guarantee" /></Field>
+      {notes.length > 0 && (
+        <div style={{ fontSize: 12, color: MUTED, marginBottom: 8 }}>
+          Already issued: {notes.map(n => `${n.creditNoteNumber} (${fmtR(n.total)})`).join(", ")}
+        </div>
+      )}
+      {error && <ErrorBox text={error} />}
+      <ModalActions onClose={onClose} onSubmit={submit} saving={saving} submitLabel="Issue credit note" />
+    </Modal>
   )
 }
 

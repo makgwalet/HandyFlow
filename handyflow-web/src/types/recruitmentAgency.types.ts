@@ -67,6 +67,8 @@ export interface Placement {
   createdAt: string
   consentOnFile?: boolean
   agreementOnFile?: boolean
+  feePct?: number | null
+  feeSource?: "AGREEMENT" | "CLIENT" | "AGENCY_DEFAULT" | null
 }
 
 export interface StageHistory {
@@ -88,9 +90,25 @@ export interface AgencyInvoice {
   total: number
   amountPaid: number
   balance: number
-  status: "DRAFT" | "SENT" | "PARTIAL" | "PAID" | "OVERDUE"
+  status: "DRAFT" | "SENT" | "PARTIAL" | "PAID" | "OVERDUE" | "CREDITED"
   sentAt: string | null
   paidAt: string | null
+  creditedAmount?: number
+  refundDue?: number
+  creditNoteRequired?: boolean
+  creditNoteReason?: string | null
+}
+
+export interface CreditNote {
+  id: string
+  invoiceId: string
+  creditNoteNumber: string
+  reason: string
+  subtotal: number
+  vatAmount: number
+  total: number
+  issuedByName: string | null
+  issuedAt: string
 }
 
 export interface PortalAccessGrant {

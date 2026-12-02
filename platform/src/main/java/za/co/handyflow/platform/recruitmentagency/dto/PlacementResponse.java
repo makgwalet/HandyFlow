@@ -10,5 +10,6 @@ public record PlacementResponse(
         UUID candidateId, String candidateName, UUID clientId,
         String stage, BigDecimal offeredSalary, BigDecimal placementFeeAmount,
         Instant placedAt, LocalDate guaranteeEndsAt, String notes, Instant createdAt,
-        boolean consentOnFile, boolean agreementOnFile
+        boolean consentOnFile, boolean agreementOnFile,
+        BigDecimal feePct, String feeSource
 ) {}

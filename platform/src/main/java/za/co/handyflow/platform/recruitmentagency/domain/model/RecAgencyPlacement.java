@@ -87,6 +87,13 @@ public class RecAgencyPlacement {
     private static final java.util.Set<String> TERMINAL_STAGES = java.util.Set.of(
             "REJECTED_BY_CLIENT", "WITHDRAWN", "CANDIDATE_DECLINED", "FAILED_GUARANTEE", "COMPLETED");
 
+    /** Where the fee percentage came from: AGREEMENT | CLIENT | AGENCY_DEFAULT. */
+    @Column(name = "fee_source")
+    private String feeSource;
+
+    @Column(name = "fee_agreement_id")
+    private UUID feeAgreementId;
+
     /** What was in place when the candidate was submitted (kept as evidence: it does not change afterwards). */
     @Column(name = "submission_consent_id")
     private UUID submissionConsentId;
@@ -147,6 +154,11 @@ public class RecAgencyPlacement {
     }
 
     public void markPlaced(BigDecimal offeredSalary, BigDecimal effectiveFeePct, Integer guaranteePeriodDays) {
+        markPlaced(offeredSalary, effectiveFeePct, guaranteePeriodDays, null, null);
+    }
+
+    public void markPlaced(BigDecimal offeredSalary, BigDecimal effectiveFeePct, Integer guaranteePeriodDays,
+                           String feeSource, UUID feeAgreementId) {
         // Defence in depth: the service checks this first and answers with a clear 409; this stops any other caller.
         if (isTerminal() || "PLACED".equals(stage)) {
             throw new IllegalStateException("A " + stage + " placement cannot be placed");
@@ -154,6 +166,8 @@ public class RecAgencyPlacement {
         this.stage = "PLACED";
         this.offeredSalary = offeredSalary;
         this.placementFeePct = effectiveFeePct;
+        this.feeSource = feeSource;
+        this.feeAgreementId = feeAgreementId;
         this.placementFeeAmount = offeredSalary
                 .multiply(effectiveFeePct)
                 .divide(java.math.BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
