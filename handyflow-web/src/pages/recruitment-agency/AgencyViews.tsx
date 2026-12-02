@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Card, Tile, TileRow } from "../../components/DashboardBits"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
-import type { AgencyDashboard, AttentionItem, ErasureRequestRow, InvoiceRow, PipelineCard, ReportInfo, ReportTable, RoleRow } from "../../types/recruitmentAgency.types"
+import type { Interview, AgencyDashboard, AttentionItem, ErasureRequestRow, InvoiceRow, PipelineCard, ReportInfo, ReportTable, RoleRow } from "../../types/recruitmentAgency.types"
 import {
   BORDER, CANVAS, FAINT, INK, MUTED, NAVY, NAVY_TEXT, StatusBadge, Table, Empty, ErrorBox,
   btnPrimary, btnSecondary, cellStyle, fmtD, fmtR, inputStyle, rowStyle, CreditNoteModal, RecordPaymentModal, RefundModal, Modal, Field,
@@ -42,7 +42,10 @@ function Jump({ onClick, children }: { onClick: () => void; children: React.Reac
 export function AgencyDashboardView({ goTo, openClient }: { goTo: (section: string) => void; openClient: (clientId: string) => void }) {
   const [d, setD] = useState<AgencyDashboard | null>(null)
   const [error, setError] = useState("")
+  const [interviews, setInterviews] = useState<Interview[]>([])
   useEffect(() => { recruitmentAgencyApi.getDashboard().then(setD).catch(e => setError(msg(e, "Could not load the dashboard"))) }, [])
+  // The week's interviews are a convenience: if they cannot be loaded the rest of the dashboard still shows.
+  useEffect(() => { recruitmentAgencyApi.getUpcomingInterviews(7).then(setInterviews).catch(() => setInterviews([])) }, [])
 
   if (error) return <ErrorBox text={error} />
   if (!d) return <Loading />
@@ -73,6 +76,21 @@ export function AgencyDashboardView({ goTo, openClient }: { goTo: (section: stri
             </button>
           ))}
         </div>
+      )}
+
+      {interviews.length > 0 && (
+        <>
+          <h3 style={{ margin: "0 0 8px", fontSize: 14, fontWeight: 800, color: INK }}>Interviews in the next 7 days <span style={{ fontWeight: 500, color: FAINT }}>({interviews.length})</span></h3>
+          <div style={{ border: `1px solid ${BORDER}`, borderRadius: 8, overflow: "hidden", marginBottom: 20 }}>
+            {interviews.map((i, n) => (
+              <div key={i.id} style={{ display: "flex", gap: 12, padding: "9px 14px", background: "var(--hf-surface)", borderTop: n ? `1px solid ${BORDER}` : "none", fontSize: 12.5 }}>
+                <span style={{ minWidth: 130, color: MUTED }}>{new Date(i.scheduledAt).toLocaleString("en-ZA", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+                <span style={{ fontWeight: 700, color: INK }}>{i.candidateName}</span>
+                <span style={{ color: MUTED }}>{i.roleTitle}</span>
+              </div>
+            ))}
+          </div>
+        </>
       )}
 
       <h3 style={{ margin: "0 0 8px", fontSize: 14, fontWeight: 800, color: INK }}>Work in progress</h3>

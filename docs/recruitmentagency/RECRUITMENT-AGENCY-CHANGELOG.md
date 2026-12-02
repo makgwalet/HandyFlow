@@ -241,8 +241,9 @@ Not done: skills match by name (one containing the other, 3 letters or more), so
 | Who can do it | Booking, moving, closing and logging need placement-manage; reading the candidate's interviews and messages needs candidate-read; the role's interviews need the normal agency read permission. |
 | Not possible | Nobody who is erased or marked do-not-contact can be booked or logged against. |
 | Erasure | When a candidate is erased, their message log is deleted and the notes and location on their interviews are cleared. The bookings stay so the role's history is whole. |
+| Dashboard | A list of the next 7 days' booked interviews shows under "Needs your attention" when there are any. |
 | Backend | `GET/POST /requisitions/{id}/interviews`, `PUT /interviews/{id}`, `POST /interviews/{id}/done|cancel|no-show`, `GET /interviews/upcoming?days=` (up to 90), `GET /candidates/{id}/interviews`, `GET/POST /candidates/{id}/messages`. |
 
-Not done: no email or calendar invite is sent to the candidate and no reminder goes out; the upcoming list exists in the API but is not on the dashboard yet. Messages are notes typed in, not copies of the real email or WhatsApp.
+Not done: no email or calendar invite is sent to the candidate and no reminder goes out. Messages are notes typed in, not copies of the real email or WhatsApp.
 
 Next free migration: V1070.
