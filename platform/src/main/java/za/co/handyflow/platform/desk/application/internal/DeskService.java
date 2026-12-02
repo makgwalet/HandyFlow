@@ -236,6 +236,10 @@ public class DeskService {
             throw new HandyFlowException("Cannot " + act + " a ticket that is " + ticket.getStatus(),
                     HttpStatus.CONFLICT, "DESK_INVALID_TRANSITION");
         }
+        if (ticket.isAwaitingApproval() && ("START".equals(act) || "RESOLVE".equals(act))) {
+            throw new HandyFlowException("This request is waiting for approval and cannot be started or resolved yet",
+                    HttpStatus.CONFLICT, "DESK_APPROVAL_PENDING");
+        }
         String fromStatus = ticket.getStatus();
         if ("START".equals(act) || "RESOLVE".equals(act)) extendForWorkingTimePause(tenantId, ticket);
         switch (act) {
@@ -1012,7 +1016,8 @@ public class DeskService {
                 comments, t.getCreatedAt(), t.getUpdatedAt(),
                 t.getTicketType(), t.getImpact(), t.getUrgency(),
                 t.isPriorityOverridden(), t.getPriorityOverrideReason(),
-                t.getFirstResponseDueAt(), t.isFirstResponseBreached(), t.isSlaBusinessHours());
+                t.getFirstResponseDueAt(), t.isFirstResponseBreached(), t.isSlaBusinessHours(),
+                t.getCatalogueItemId(), t.getApprovalStatus(), t.getApprovalComment(), t.getApproverId());
     }
 
     private DeskCommentResponse toCommentResponse(DeskComment c) {

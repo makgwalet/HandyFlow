@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.desk.application.internal.DeskCatalogueService;
 import za.co.handyflow.platform.desk.application.internal.DeskService;
 import za.co.handyflow.platform.desk.domain.model.DeskSlaPolicy;
 import za.co.handyflow.platform.desk.dto.*;
@@ -41,6 +42,7 @@ import java.util.UUID;
 public class DeskController {
 
     private final DeskService deskService;
+    private final DeskCatalogueService catalogueService;
 
     // ── Summary ───────────────────────────────────────────────────────────────
 
@@ -252,6 +254,65 @@ public class DeskController {
                 deskService.classifyTicket(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
+    // ── Service catalogue and approvals ───────────────────────────────────────
+
+    private static boolean isDeskAdmin(org.springframework.security.core.Authentication auth) {
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> "DESK_ADMIN".equals(a.getAuthority()));
+    }
+
+    @GetMapping("/catalogue")
+    @PreAuthorize("hasAuthority('DESK_READ')")
+    @Operation(summary = "Service catalogue items (staff view; includeInactive shows retired items)")
+    public ResponseEntity<ApiResponse<List<CatalogueItemDto>>> listCatalogue(
+            @RequestParam(defaultValue = "false") boolean includeInactive) {
+        return ResponseEntity.ok(ApiResponse.success(
+                catalogueService.listItems(TenantContext.getTenantIdAsObject(), includeInactive)));
+    }
+
+    @PostMapping("/catalogue")
+    @PreAuthorize("hasAuthority('DESK_ADMIN')")
+    @Operation(summary = "Add a service catalogue item")
+    public ResponseEntity<ApiResponse<CatalogueItemDto>> createCatalogueItem(@Valid @RequestBody CatalogueItemRequest req) {
+        return ResponseEntity.status(201).body(ApiResponse.success("Item added",
+                catalogueService.saveItem(TenantContext.getTenantIdAsObject(), null, req)));
+    }
+
+    @PutMapping("/catalogue/{id}")
+    @PreAuthorize("hasAuthority('DESK_ADMIN')")
+    @Operation(summary = "Change a service catalogue item (set active=false to retire it)")
+    public ResponseEntity<ApiResponse<CatalogueItemDto>> updateCatalogueItem(
+            @PathVariable UUID id, @Valid @RequestBody CatalogueItemRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Item saved",
+                catalogueService.saveItem(TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
+    @PostMapping("/catalogue/{id}/request")
+    @PreAuthorize("hasAuthority('DESK_MANAGE')")
+    @Operation(summary = "Raise a request from a catalogue item on someone's behalf")
+    public ResponseEntity<ApiResponse<TicketResponse>> requestFromCatalogue(
+            @PathVariable UUID id, @Valid @RequestBody CatalogueRequestBody req) {
+        return ResponseEntity.status(201).body(ApiResponse.success("Request raised",
+                catalogueService.requestAsStaff(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(), id, req)));
+    }
+
+    @GetMapping("/approvals")
+    @PreAuthorize("hasAuthority('DESK_MANAGE')")
+    @Operation(summary = "Requests waiting for my approval (a Desk administrator sees all)")
+    public ResponseEntity<ApiResponse<List<ApprovalQueueItem>>> approvalQueue(org.springframework.security.core.Authentication auth) {
+        return ResponseEntity.ok(ApiResponse.success(catalogueService.approvalQueue(
+                TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(), isDeskAdmin(auth))));
+    }
+
+    @PostMapping("/tickets/{id}/approval")
+    @PreAuthorize("hasAuthority('DESK_MANAGE')")
+    @Operation(summary = "Approve or decline a request waiting for approval (a decline needs a reason)")
+    public ResponseEntity<ApiResponse<TicketResponse>> decideApproval(
+            @PathVariable UUID id, @Valid @RequestBody ApprovalDecisionRequest req,
+            org.springframework.security.core.Authentication auth) {
+        return ResponseEntity.ok(ApiResponse.success(catalogueService.decide(
+                TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), isDeskAdmin(auth), req)));
+    }
+
     // ── PUBLIC endpoints — customer portal (no auth, token in URL) ────────────
     // SecurityConfig must have /api/v1/desk/portal/** in permitAll()
 
@@ -281,5 +342,19 @@ public class DeskController {
             @Valid @RequestBody DeskAddCommentRequest req) {
         deskService.addCustomerComment(token, req);
         return ResponseEntity.ok(ApiResponse.success("Reply submitted", null));
+    }
+
+    @GetMapping("/portal/{tenantSlug}/catalogue")
+    @Operation(summary = "PUBLIC — Services a customer can request through the portal")
+    public ResponseEntity<ApiResponse<List<PortalCatalogueItemDto>>> portalCatalogue(@PathVariable String tenantSlug) {
+        return ResponseEntity.ok(ApiResponse.success(catalogueService.portalItems(tenantSlug)));
+    }
+
+    @PostMapping("/portal/{tenantSlug}/catalogue/{itemId}/request")
+    @Operation(summary = "PUBLIC — Customer requests a catalogue item")
+    public ResponseEntity<ApiResponse<PortalRequestReceipt>> portalRequest(
+            @PathVariable String tenantSlug, @PathVariable UUID itemId, @Valid @RequestBody CatalogueRequestBody req) {
+        return ResponseEntity.status(201).body(ApiResponse.success("Request submitted",
+                catalogueService.requestFromPortal(tenantSlug, itemId, req)));
     }
 }

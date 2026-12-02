@@ -97,3 +97,55 @@ describe('sla warnings', () => {
     expect(complianceLabel(0)).toBe('0%')
   })
 })
+
+import { keyFromLabel, validateItemDraft, validateAnswers, cleanAnswers, portalCatalogueUrl, decisionError, approvalLabel, type CatalogueField } from './desk.logic'
+
+describe('service catalogue', () => {
+  const model: CatalogueField = { key: 'model', label: 'Model', type: 'SELECT', required: true, options: ['Standard', 'Developer'] }
+  const start: CatalogueField = { key: 'start', label: 'Start date', type: 'DATE', required: true }
+  const qty: CatalogueField = { key: 'qty', label: 'Quantity', type: 'NUMBER', required: false }
+
+  it('makes unique question keys', () => {
+    expect(keyFromLabel('Laptop model', [])).toBe('laptop_model')
+    expect(keyFromLabel('Laptop model', ['laptop_model'])).toBe('laptop_model_2')
+    expect(keyFromLabel('2nd choice!', [])).toBe('q_2nd_choice')
+    expect(keyFromLabel('???', [])).toBe('question')
+  })
+
+  it('checks the item draft', () => {
+    const ok = { name: 'New laptop', requiresApproval: false, approverId: null, form: [model] }
+    expect(validateItemDraft(ok)).toBeNull()
+    expect(validateItemDraft({ ...ok, name: ' ' })).toMatch(/name/)
+    expect(validateItemDraft({ ...ok, requiresApproval: true })).toMatch(/approves/)
+    expect(validateItemDraft({ ...ok, requiresApproval: true, approverId: 'u1' })).toBeNull()
+    expect(validateItemDraft({ ...ok, form: [{ ...model, options: ['One'] }] })).toMatch(/two choices/)
+    expect(validateItemDraft({ ...ok, form: [{ ...model, options: ['A', 'A'] }] })).toMatch(/twice/)
+    expect(validateItemDraft({ ...ok, form: [model, model] })).toMatch(/share the key/)
+    expect(validateItemDraft({ ...ok, form: [{ ...model, label: '' }] })).toMatch(/label/)
+  })
+
+  it('checks answers like the server', () => {
+    const form = [model, start, qty]
+    expect(validateAnswers(form, { model: 'Standard', start: '2026-12-15' })).toBeNull()
+    expect(validateAnswers(form, { start: '2026-12-15' })).toBe('Model is required.')
+    expect(validateAnswers(form, { model: 'Gaming', start: '2026-12-15' })).toMatch(/choices/)
+    expect(validateAnswers(form, { model: 'Standard', start: '15/12/2026' })).toMatch(/date/)
+    expect(validateAnswers(form, { model: 'Standard', start: '2026-12-15', qty: 'two' })).toMatch(/number/)
+    expect(validateAnswers(form, { model: 'Standard', start: '2026-12-15', qty: '2.5' })).toBeNull()
+    expect(validateAnswers([{ key: 'ok', label: 'OK', type: 'YES_NO', required: false }], { ok: 'maybe' })).toMatch(/Yes or No/)
+  })
+
+  it('keeps only given answers', () => {
+    expect(cleanAnswers([model, start, qty], { model: ' Standard ', start: '', qty: '3' })).toEqual({ model: 'Standard', qty: '3' })
+  })
+
+  it('builds the portal catalogue link and decision messages', () => {
+    expect(portalCatalogueUrl('https://x.test/', 'acme')).toBe('https://x.test/support/catalogue/acme')
+    expect(portalCatalogueUrl('https://x.test', null)).toBeNull()
+    expect(decisionError(true, '')).toBeNull()
+    expect(decisionError(false, '  ')).toMatch(/reason/)
+    expect(decisionError(false, 'No budget')).toBeNull()
+    expect(approvalLabel('PENDING')).toBe('Waiting for approval')
+    expect(approvalLabel(undefined)).toBe('—')
+  })
+})

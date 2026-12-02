@@ -119,3 +119,85 @@ export function eventLabel(e: SlaEvent): string {
 export function complianceLabel(p: number | null | undefined): string {
   return p === null || p === undefined ? '—' : `${p}%`
 }
+
+// ── Service catalogue ──────────────────────────────────────────────────────
+
+export interface CatalogueField { key: string; label: string; type: string; required: boolean; options?: string[] | null }
+export interface CatalogueItem {
+  id: string; name: string; description: string | null; categoryId: string | null; ticketType: string
+  impact: string; urgency: string; form: CatalogueField[]; requiresApproval: boolean
+  approverId: string | null; approverName: string | null; portalVisible: boolean; active: boolean; sortOrder: number
+}
+export interface PortalCatalogueItem { id: string; name: string; description: string | null; needsApproval: boolean; form: CatalogueField[] }
+
+export const FIELD_TYPE_LABELS: Record<string, string> = {
+  TEXT: 'Short text', TEXTAREA: 'Long text', NUMBER: 'Number', DATE: 'Date', SELECT: 'Choice list', YES_NO: 'Yes / No',
+}
+export const APPROVAL_LABELS: Record<string, string> = {
+  NOT_REQUIRED: 'No approval needed', PENDING: 'Waiting for approval', APPROVED: 'Approved', REJECTED: 'Declined',
+}
+export const approvalLabel = (s: string | null | undefined) => APPROVAL_LABELS[s ?? ''] ?? '—'
+
+/** A question key from its label: lower-case, underscores, unique among the existing keys. */
+export function keyFromLabel(label: string, existing: string[]): string {
+  let base = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36)
+  if (!/^[a-z]/.test(base)) base = `q_${base}`.replace(/_+$/, '')
+  if (base === 'q') base = 'question'
+  let key = base, n = 2
+  while (existing.includes(key)) key = `${base}_${n++}`
+  return key
+}
+
+/** Message for the item form, or null when it can be saved (mirrors the server). */
+export function validateItemDraft(d: { name: string; requiresApproval: boolean; approverId: string | null; form: CatalogueField[] }): string | null {
+  if (!d.name.trim()) return 'Give the item a name.'
+  if (d.name.trim().length > 150) return 'The name is too long (maximum 150 characters).'
+  if (d.requiresApproval && !d.approverId) return 'Choose who approves requests for this item.'
+  if (d.form.length > 20) return 'A form can have at most 20 questions.'
+  const keys = new Set<string>()
+  for (const f of d.form) {
+    if (!f.label.trim()) return 'Every question needs a label.'
+    if (keys.has(f.key)) return `Two questions share the key '${f.key}'.`
+    keys.add(f.key)
+    if (f.type === 'SELECT') {
+      const o = (f.options ?? []).map(s => s.trim())
+      if (o.length < 2 || o.some(s => !s)) return `'${f.label.trim()}' needs at least two choices.`
+      if (new Set(o).size !== o.length) return `'${f.label.trim()}' lists a choice twice.`
+    }
+  }
+  return null
+}
+
+/** Message for the answers given to a catalogue form, or null when they can be sent (mirrors the server). */
+export function validateAnswers(form: CatalogueField[], answers: Record<string, string>): string | null {
+  for (const f of form) {
+    const v = (answers[f.key] ?? '').trim()
+    if (!v) { if (f.required) return `${f.label} is required.`; continue }
+    if (f.type === 'TEXT' && v.length > 200) return `${f.label} is too long (maximum 200 characters).`
+    if (f.type === 'TEXTAREA' && v.length > 2000) return `${f.label} is too long (maximum 2000 characters).`
+    if (f.type === 'NUMBER' && (v.length > 20 || !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(v))) return `${f.label} must be a number.`
+    if (f.type === 'DATE' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return `${f.label} must be a date.`
+    if (f.type === 'SELECT' && !(f.options ?? []).some(o => o.trim() === v)) return `${f.label} is not one of the choices.`
+    if (f.type === 'YES_NO' && v !== 'YES' && v !== 'NO') return `${f.label} must be Yes or No.`
+  }
+  return null
+}
+
+/** Only answers with a value, trimmed, ready to send. */
+export function cleanAnswers(form: CatalogueField[], answers: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const f of form) { const v = (answers[f.key] ?? '').trim(); if (v) out[f.key] = v }
+  return out
+}
+
+export function portalCatalogueUrl(origin: string, slug: string | null | undefined): string | null {
+  const s = (slug ?? '').trim()
+  return s ? `${origin.replace(/\/+$/, '')}/support/catalogue/${encodeURIComponent(s)}` : null
+}
+
+/** A decision can only be sent when a decline has a reason. */
+export function decisionError(approve: boolean, comment: string): string | null {
+  if (!approve && !comment.trim()) return 'Give a reason when declining a request.'
+  if (comment.trim().length > 500) return 'The comment is too long (maximum 500 characters).'
+  return null
+}

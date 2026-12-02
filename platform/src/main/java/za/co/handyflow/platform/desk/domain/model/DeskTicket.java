@@ -72,6 +72,14 @@ public class DeskTicket {
     @Column(name = "sla_business_hours", nullable = false) private boolean slaBusinessHours = false;
 
     // Public portal
+    // Service-catalogue request and approval (V1047)
+    @Column(name = "catalogue_item_id") private UUID catalogueItemId;
+    @Column(name = "approval_status", nullable = false) private String approvalStatus = "NOT_REQUIRED";
+    @Column(name = "approver_id") private UUID approverId;
+    @Column(name = "approval_decided_by") private UUID approvalDecidedBy;
+    @Column(name = "approval_decided_at") private Instant approvalDecidedAt;
+    @Column(name = "approval_comment") private String approvalComment;
+
     @Column(name = "public_token", unique = true) private String publicToken;
 
     private String notes;
@@ -117,7 +125,8 @@ public class DeskTicket {
 
     public void assign(UUID userId) {
         this.assignedTo = userId;
-        if ("OPEN".equals(status)) this.status = "IN_PROGRESS";
+        // A request still waiting for approval is not started by assigning it.
+        if ("OPEN".equals(status) && !isAwaitingApproval()) this.status = "IN_PROGRESS";
         touch();
     }
 
@@ -213,6 +222,31 @@ public class DeskTicket {
     public void markFirstResponseBreached() {
         this.firstResponseBreached = true;
         this.slaBreached = true;
+        touch();
+    }
+
+    /** Marks this ticket as raised from a catalogue item; with an approver it waits for approval. */
+    public void fromCatalogue(UUID itemId, UUID approverId) {
+        this.catalogueItemId = itemId;
+        if (approverId != null) {
+            this.approvalStatus = "PENDING";
+            this.approverId = approverId;
+        }
+        touch();
+    }
+
+    public boolean isAwaitingApproval() { return "PENDING".equals(approvalStatus); }
+
+    /** Records the approver's decision. A rejection closes the ticket. */
+    public void decideApproval(boolean approve, UUID decidedBy, String comment) {
+        this.approvalStatus = approve ? "APPROVED" : "REJECTED";
+        this.approvalDecidedBy = decidedBy;
+        this.approvalDecidedAt = Instant.now();
+        this.approvalComment = comment;
+        if (!approve) {
+            this.status = "CLOSED";
+            this.closedAt = Instant.now();
+        }
         touch();
     }
 

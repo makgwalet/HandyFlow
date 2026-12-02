@@ -37,5 +37,9 @@ public record TicketResponse(
         String  priorityOverrideReason,
         Instant firstResponseDueAt,
         boolean firstResponseBreached,
-        boolean slaBusinessHours
+        boolean slaBusinessHours,
+        UUID    catalogueItemId,
+        String  approvalStatus,
+        String  approvalComment,
+        UUID    approverId
 ) {}

@@ -210,3 +210,21 @@ Public pages, no login, using the existing portal API:
 - The sweep runs hourly, so a warning can arrive up to an hour late.
 - Warnings go by email only; no in-app notice yet. Escalation is a warning, not an automatic reassignment.
 - No per-customer or per-category SLA policies yet.
+
+## 17. Patch 0279: service catalogue and approvals (Phase 3a)
+
+- **Catalogue items (V1047):** each item has a name, description, ticket type (default service request), impact and urgency (so the priority grid sets the priority), an optional category, a small form of up to 20 questions, and whether it shows on the customer page. Items are retired by switching them off, never deleted, so old requests keep their meaning.
+- **Form questions:** short text, long text, number, date, choice list, yes/no; required or optional. The same checks run in the browser and on the server, for staff and for the anonymous portal. Unknown questions, bad dates, numbers or choices are refused before any ticket exists.
+- **A request is an ordinary ticket:** type, impact, urgency and category come from the item; the answers are written into the description as "Question: answer" lines. The queue, SLA clocks (including working hours and warnings), emails and reports all work unchanged.
+- **Approval:** an item can name one approver. The ticket then shows "waiting for approval", cannot be started or resolved (and assigning it does not start it) until the approver or a Desk administrator decides. A decline needs a reason and closes the ticket. Nobody can approve a request they raised themselves. Each decision is a system comment, an audit entry (`DESK_APPROVAL_APPROVED` / `DESK_APPROVAL_REJECTED`), and an email to the requester when they gave an address.
+- **Screens:** Desk now has a Service group: Service catalogue (everyone with Desk read access sees it; Desk administrators edit; Desk managers can raise a request for someone) and Approvals (my queue; administrators see all). The ticket's Details tab shows the approval state and the approve/decline box. Customers get `/support/catalogue/<company>`, listing only items marked for the customer page, with no approver or internal settings shown. A customer who submits gets only a reference and a tracking link.
+- **Limits and protection:** portal requests are limited to 20 an hour and the listing to 120 per ten minutes per address; contact details and length checks are the same as an ordinary portal ticket.
+
+**Checked here:** the form rules (`DeskCatalogueForm`) were compiled with `javac` and 20 cases pass; the new Java files have no syntax errors (the rest could not be compiled because Maven Central is not reachable from this workspace, so the Spring service, controller, SQL and the new Mockito tests have not been run). Desk frontend tests pass.
+
+**Known limits**
+- One approver per item; no multi-step or "any of these people" approval, no delegation while away, no approval timeouts or reminders.
+- A very long form (many long-text answers) can exceed the 10 000-character ticket description limit and is then refused with "Description is too long".
+- Attachments, per-item SLA policies, and linking a request to a customer record are not in this patch.
+- Emailed staff links to a single ticket (`/desk/tickets/<id>`) have no matching page yet; the approval email links to the Approvals screen instead.
+- If the company's Desk profile later stops offering an item's ticket type, requests for that item are refused until the item is edited.

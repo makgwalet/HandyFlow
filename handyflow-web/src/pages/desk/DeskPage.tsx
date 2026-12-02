@@ -3,10 +3,14 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import { Plus, X, MessageSquare, AlertTriangle, CheckCircle, Clock, Search, ChevronRight, User, Tag, Shield, Link2, Send, Lock, Inbox, BarChart2, RefreshCw, UserCheck, Download } from 'lucide-react'
+import { usePermission } from '../../hooks/usePermission'
 import { SectionedModulePage } from '../../components/shell/SectionedModulePage'
 import { DESK_SECTIONS } from '../../navigation/moduleSections'
 import { DeskSettingsPanel } from './DeskSettingsPanel'
-import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
+import { DeskCataloguePanel } from './DeskCataloguePanel'
+import { DeskApprovalsPanel } from './DeskApprovalsPanel'
+import { ApprovalDecision } from './ApprovalDecision'
+import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, approvalLabel, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface Ticket {
@@ -25,6 +29,7 @@ interface Ticket {
   ticketType?: string | null; impact?: string | null; urgency?: string | null
   priorityOverridden?: boolean; priorityOverrideReason?: string | null
   firstResponseDueAt?: string | null; firstResponseBreached?: boolean; slaBusinessHours?: boolean
+  catalogueItemId?: string | null; approvalStatus?: string | null; approvalComment?: string | null
 }
 interface Comment {
   id: string; authorName: string; authorType: string
@@ -138,7 +143,9 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
 
   const sc  = STATUS[ticket.status] ?? STATUS.OPEN
   const pc  = PRIORITY[ticket.priority] ?? PRIORITY.NORMAL
-  const availableActions = STATUS_ACTIONS.filter(a => a.from.includes(ticket.status))
+  const mayManageDesk = usePermission('DESK_MANAGE')
+  const awaitingApproval = ticket.approvalStatus === 'PENDING'
+  const availableActions = STATUS_ACTIONS.filter(a => a.from.includes(ticket.status) && !(awaitingApproval && (a.action === 'START' || a.action === 'RESOLVE')))
   const comments = (full?.comments ?? ticket.comments ?? [])
 
   const copyPublicLink = () => {
@@ -359,6 +366,12 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
 
           {tab === 'details' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+              {awaitingApproval && mayManageDesk && (
+                <div style={{ marginBottom: 16, padding: '12px 14px', background: 'var(--hf-warning-soft)', border: '1px solid var(--hf-warning-border)', borderRadius: 9 }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--hf-warning-text)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Waiting for approval</div>
+                  <ApprovalDecision ticketId={ticket.id} />
+                </div>
+              )}
               {[
                 ['Requester',     ticket.requesterName ?? '—'],
                 ['Email',         ticket.requesterEmail ?? '—'],
@@ -373,6 +386,7 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
                 ['Assigned to',   ticket.assignedToName ?? 'Unassigned'],
                 ['First response due', ticket.firstResponseDueAt ? fmtDT(ticket.firstResponseDueAt) + (ticket.firstResponseBreached ? ' (overdue)' : '') : '—'],
                 ['SLA due',       ticket.dueAt ? fmtDT(ticket.dueAt) : '—'],
+                ...(ticket.approvalStatus && ticket.approvalStatus !== 'NOT_REQUIRED' ? [['Approval', approvalLabel(ticket.approvalStatus) + (ticket.approvalComment ? ` - ${ticket.approvalComment}` : '')]] : []),
                 ['SLA clock',     ticket.slaBusinessHours ? 'Working hours only' : 'Around the clock'],
                 ['First response',ticket.firstResponseAt ? fmtDT(ticket.firstResponseAt) : 'Not yet'],
                 ['Resolved',      ticket.resolvedAt ? fmtDT(ticket.resolvedAt) : '—'],
@@ -772,6 +786,8 @@ export function DeskPage() {
               )}
             </>
           )
+          case 'catalogue': return <DeskCataloguePanel />
+          case 'approvals': return <DeskApprovalsPanel />
           case 'settings': return <DeskSettingsPanel />
           default: return null
         }

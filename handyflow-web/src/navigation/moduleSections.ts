@@ -1186,6 +1186,13 @@ export const DESK_SECTIONS: ModuleSections = {
   defaultSection: 'tickets',
   groups: [
     { label: 'Overview', sections: [{ id: 'tickets', label: 'Tickets', icon: Headphones }] },
+    {
+      label: 'Service',
+      sections: [
+        { id: 'catalogue', label: 'Service catalogue', icon: ListChecks },
+        { id: 'approvals', label: 'Approvals', icon: ShieldCheck, permission: 'DESK_MANAGE' },
+      ],
+    },
     { label: 'Setup', sections: [{ id: 'settings', label: 'Settings', icon: Settings, permission: 'DESK_ADMIN' }] },
   ],
 }
