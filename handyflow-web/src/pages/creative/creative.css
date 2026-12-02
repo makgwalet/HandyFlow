@@ -1,0 +1,46 @@
+/* Creative job page: layout, tabs, menu. Colours come from the --hf-* tokens. */
+.hf-cr-page { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 28px; align-items: start; }
+.hf-cr-main { min-width: 0; }
+.hf-cr-body { padding: 22px 0 8px; }
+
+.hf-cr-rail { display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 12px;
+  background: var(--hf-surface-muted); border: 1px solid var(--hf-border-subtle); position: sticky; top: 16px; }
+
+.hf-cr-back { display: inline-flex; align-items: center; gap: 5px; margin: 0 0 10px; padding: 4px 8px 4px 4px;
+  background: none; border: none; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--hf-text-muted); }
+.hf-cr-back:hover { color: var(--hf-text); background: var(--hf-surface-muted); }
+
+/* progress */
+.hf-cr-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-bottom: 16px; }
+.hf-cr-step .bar { display: block; height: 4px; border-radius: 4px; background: var(--hf-border); margin-bottom: 5px; }
+.hf-cr-step.past .bar { background: var(--hf-success-border, var(--hf-primary)); }
+.hf-cr-step .lbl { display: block; font-size: 10.5px; font-weight: 700; color: var(--hf-text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hf-cr-step.past .lbl { color: var(--hf-success-text-strong); }
+
+/* tabs: five short labels, scroll only if the screen is tiny, and never show a scrollbar */
+.hf-cr-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--hf-border-subtle); overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; }
+.hf-cr-tabs::-webkit-scrollbar { display: none; }
+.hf-cr-tabs button { flex-shrink: 0; padding: 9px 16px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; background: none;
+  color: var(--hf-text-faint); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.hf-cr-tabs button:hover { color: var(--hf-text-secondary); }
+.hf-cr-tabs button.on { color: var(--hf-primary-text); border-bottom-color: var(--hf-primary); }
+
+/* "..." menu */
+.hf-cr-menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 200px; padding: 4px; z-index: 30;
+  background: var(--hf-surface); border: 1px solid var(--hf-border); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); }
+.hf-cr-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: none; background: none;
+  border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--hf-text-secondary); cursor: pointer; text-align: left; }
+.hf-cr-menu button:hover { background: var(--hf-surface-muted); }
+.hf-cr-menu button.danger { color: var(--hf-danger-text); }
+.hf-cr-menu button.danger:hover { background: var(--hf-danger-soft); }
+.hf-cr-menu-sep { height: 1px; margin: 4px 2px; background: var(--hf-border-subtle); }
+
+@media (max-width: 960px) {
+  .hf-cr-page { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .hf-cr-rail { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); order: 2; }
+}
+@media (max-width: 640px) {
+  .hf-cr-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; }
+  .hf-cr-tabs button { padding: 9px 5px; font-size: 12px; }
+  .hf-cr-actions { width: 100%; }
+}

@@ -1,11 +1,12 @@
 // src/pages/creative/CreativePage.tsx
-import { useState, useEffect, useRef } from 'react'
-import { useParams } from 'react-router-dom'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
-import { Plus, Palette, X, CheckCircle, AlertTriangle, Send, Upload, FileText, Eye, MessageSquare, ChevronRight, BarChart2, Search, Package, Image, Video, Camera, Layers, Globe, Film, PenTool, Box, Monitor, Trash2, Link2, Star } from 'lucide-react'
+import { Plus, Palette, X, CheckCircle, AlertTriangle, Send, Upload, FileText, Eye, MessageSquare, ChevronRight, BarChart2, Search, Package, Image, Video, Camera, Layers, Globe, Film, PenTool, Box, Monitor, Trash2, Link2, Star, MoreHorizontal, ArrowLeft } from 'lucide-react'
 import { SectionedModulePage } from '../../components/shell/SectionedModulePage'
 import { CREATIVE_SECTIONS } from '../../navigation/moduleSections'
+import './creative.css'
 
 import { CreativeBriefForm } from './CreativeBriefForm'
 import { CreativeEnquiriesPanel } from './CreativeEnquiriesPanel'
@@ -229,9 +230,184 @@ function ProofFilePreview({ jobId, proofId, fileType, maxHeight = 400, onVideoRe
 }
 
 
-function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => void; onRefresh: () => void }) {
+
+type JobTab = 'overview' | 'work' | 'proofs' | 'delivery' | 'money'
+const JOB_TABS: { id: JobTab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'work',     label: 'Work' },
+  { id: 'proofs',   label: 'Proofs' },
+  { id: 'delivery', label: 'Delivery' },
+  { id: 'money',    label: 'Money' },
+]
+
+function SectionTitle({ children }: { children: ReactNode }) {
+  return <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 800, color: 'var(--hf-text)' }}>{children}</h3>
+}
+
+/** What should happen next on this job, in one sentence and one button. */
+function NextStepCard({ job, proofCount, onGo, onAct, busy }: {
+  job: Job; proofCount: number; onGo: (t: JobTab) => void; onAct: (a: string) => void; busy: boolean
+}) {
+  let text = ''; let label = ''; let run: (() => void) | null = null
+  switch (job.status) {
+    case 'BRIEFING':
+      text = 'Agree the brief with the client, then start the work.'
+      label = 'Start work'; run = () => onAct('START'); break
+    case 'IN_PROGRESS':
+      if (proofCount === 0) { text = 'No proof has been uploaded yet. Upload the first version for the client to review.'; label = 'Go to proofs'; run = () => onGo('proofs') }
+      else { text = 'A proof is ready. Send it to the client for approval.'; label = 'Send for approval'; run = () => onAct('SEND') }
+      break
+    case 'AWAITING_APPROVAL':
+      text = 'Waiting for the client to approve. You can mark it approved yourself if they replied outside the portal.'
+      label = 'Open proofs'; run = () => onGo('proofs'); break
+    case 'IN_REVISION':
+      text = 'The client asked for changes. Make them, then upload the next version.'
+      label = 'Go to proofs'; run = () => onGo('proofs'); break
+    case 'APPROVED':
+      text = 'Approved. Add the final files and deliver them to the client.'
+      label = 'Go to delivery'; run = () => onGo('delivery'); break
+    case 'DELIVERED':
+      text = job.quoteId ? 'Delivered. Invoice the client from the Money tab.' : 'Delivered. Nothing left to do on this job.'
+      if (job.quoteId) { label = 'Go to money'; run = () => onGo('money') }
+      break
+    default: text = ''
+  }
+  if (!text) return null
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', padding: '14px 16px', borderRadius: 12, background: 'var(--hf-primary-soft, var(--hf-surface-muted))', border: '1px solid var(--hf-border)' }}>
+      <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+        <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--hf-text-faint)', marginBottom: 3 }}>Next step</div>
+        <div style={{ fontSize: 14, color: 'var(--hf-text)', lineHeight: 1.5 }}>{text}</div>
+      </div>
+      {run && <button onClick={run} disabled={busy} style={btnPrimary}>{label} <ChevronRight size={13} /></button>}
+    </div>
+  )
+}
+
+/** Title, status, progress, the one main action, and the tabs. */
+function JobHeader({ job, sc, overdue, currentActions, proofCount, tab, setTab, onAct, busy, onUpload, onAddDeliverable, onDelete, onBack }: {
+  job: Job
+  sc: { label: string; color: string; bg: string; border: string; dot: string }
+  overdue: boolean
+  currentActions: { label: string; action: string; color: string; bg: string; next: string }[]
+  proofCount: number
+  tab: JobTab; setTab: (t: JobTab) => void
+  onAct: (a: string) => void; busy: boolean
+  onUpload: () => void; onAddDeliverable: () => void; onDelete: () => void; onBack: () => void
+}) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
+  }, [menuOpen])
+
+  const [primary, ...others] = currentActions
+  const open = !['DELIVERED', 'INVOICED', 'CANCELLED'].includes(job.status)
+  const pick = (fn: () => void) => () => { setMenuOpen(false); fn() }
+
+  return (
+    <div>
+      <button onClick={onBack} className="hf-cr-back"><ArrowLeft size={14} /> All jobs</button>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+        <div style={{ flex: '1 1 320px', minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: sc.bg, color: sc.color, border: `1px solid ${sc.border}`, padding: '2px 9px', borderRadius: 20, fontSize: 11, fontWeight: 700 }}>
+              <span style={{ width: 5, height: 5, borderRadius: '50%', background: sc.dot }} />{sc.label}
+            </span>
+            {overdue && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--hf-danger-soft)', color: 'var(--hf-danger-text)', padding: '2px 8px', borderRadius: 20, fontSize: 11, fontWeight: 700 }}><AlertTriangle size={10} /> Overdue</span>}
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--hf-text-muted)' }}>
+            {job.dueDate ? `Due ${fmtDate(job.dueDate)}` : 'No due date'}{job.quotedAmount ? ` · Quoted ${fmtR(job.quotedAmount)}` : ''}
+          </div>
+        </div>
+
+        <div className="hf-cr-actions" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {primary && (
+            <button onClick={() => onAct(primary.action)} disabled={busy} style={btnPrimary}>
+              {primary.label} <ChevronRight size={13} />
+            </button>
+          )}
+          {open && (
+            <button onClick={onUpload} style={btnSecondary}><Upload size={13} /> Upload proof</button>
+          )}
+          <div ref={menuRef} style={{ position: 'relative' }}>
+            <button aria-label="More actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(o => !o)}
+              style={{ ...btnSecondary, padding: '8px 9px' }}>
+              <MoreHorizontal size={16} />
+            </button>
+            {menuOpen && (
+              <div role="menu" className="hf-cr-menu">
+                {others.map(a => (
+                  <button key={a.action} role="menuitem" onClick={pick(() => onAct(a.action))}><ChevronRight size={13} /> {a.label}</button>
+                ))}
+                {job.status === 'APPROVED' && (
+                  <button role="menuitem" onClick={pick(onAddDeliverable)}><Package size={13} /> Add deliverable</button>
+                )}
+                {(others.length > 0 || job.status === 'APPROVED') && <div className="hf-cr-menu-sep" />}
+                <button role="menuitem" className="danger" onClick={pick(onDelete)}><Trash2 size={13} /> Delete job</button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Progress */}
+      <div className="hf-cr-steps" aria-label="Job progress">
+        {PIPELINE_STATUSES.map((st, i) => {
+          const cfg = STATUS[st]
+          const isCurrent = job.status === st
+          const isPast = PIPELINE_STATUSES.indexOf(job.status) > i
+          return (
+            <div key={st} className={`hf-cr-step${isCurrent ? ' current' : isPast ? ' past' : ''}`} aria-current={isCurrent ? 'step' : undefined}>
+              <span className="bar" style={isCurrent ? { background: cfg.dot } : undefined} />
+              <span className="lbl" style={isCurrent ? { color: cfg.color } : undefined}>{isPast ? '✓ ' : ''}{cfg.label}</span>
+            </div>
+          )
+        })}
+      </div>
+
+      <div role="tablist" className="hf-cr-tabs">
+        {JOB_TABS.map(t => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={tab === t.id ? 'on' : ''}>
+            {t.label}{t.id === 'proofs' && proofCount > 0 ? ` (${proofCount})` : ''}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** The facts that used to sit in the right column of the old popup. */
+function JobSummary({ job, proofCount }: { job: Job; proofCount: number }) {
+  const rows: { label: string; value: ReactNode }[] = [
+    { label: 'Client',   value: job.clientName },
+    { label: 'Email',    value: job.clientEmail ?? '—' },
+    { label: 'Priority', value: <span style={{ background: PRIORITY[job.priority]?.bg ?? 'var(--hf-surface-muted)', color: PRIORITY[job.priority]?.color ?? 'var(--hf-text-muted)', padding: '1px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700 }}>{job.priority}</span> },
+    { label: 'Due date', value: fmtDate(job.dueDate) },
+    { label: 'Budget',   value: fmtR(job.budget) },
+    { label: 'Quoted',   value: fmtR(job.quotedAmount) },
+    { label: 'Proofs',   value: `${proofCount} ${proofCount === 1 ? 'version' : 'versions'}` },
+    { label: 'Created',  value: fmtDate(job.createdAt) },
+  ]
+  return (
+    <aside className="hf-cr-rail" aria-label="Job summary">
+      {rows.map(r => (
+        <div key={r.label} style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 10, color: 'var(--hf-text-faint)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{r.label}</div>
+          <div style={{ fontSize: 13, color: 'var(--hf-text-secondary)', fontWeight: 600, marginTop: 2, overflowWrap: 'anywhere' }}>{r.value}</div>
+        </div>
+      ))}
+    </aside>
+  )
+}
+
+function JobDetailView({ job, onBack, onRefresh }: { job: Job; onBack: () => void; onRefresh: () => void }) {
   const qc = useQueryClient()
-  const [tab, setTab]               = useState<'details'|'plan'|'costing'|'scope'|'proofs'|'deliverables'|'delivery'|'portal'|'brief'>('details')
+  const [tab, setTab]               = useState<JobTab>('overview')
   const [showUploadProof, setShowUploadProof] = useState(false)
   const [showCompare, setShowCompare] = useState(false)
   const [expandedPreview, setExpandedPreview] = useState<string | null>(null)
@@ -240,7 +416,7 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
   const [pendingPin, setPendingPin] = useState<{ x: number; y: number } | null>(null)
   const [highlightedCommentId, setHighlightedCommentId] = useState<string | null>(null)
 
-  // FIX: pendingPin is shared state at the modal level (one JobDetailModal
+  // FIX: pendingPin is shared state at the modal level (one JobDetailView
   // handles every proof version), not scoped per-proof — without this, a
   // pin placed while viewing Version 1 would incorrectly still appear if
   // the user then expanded Version 2's preview without submitting first.
@@ -386,7 +562,7 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
 
   const deleteJob = useMutation({
     mutationFn: () => apiClient.delete(`/api/v1/creative/jobs/${job.id}`),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['creative-jobs'] }); qc.invalidateQueries({ queryKey: ['creative-summary'] }); onClose() },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['creative-jobs'] }); qc.invalidateQueries({ queryKey: ['creative-summary'] }); onBack() },
   })
 
   // File input handler — convert to base64
@@ -403,7 +579,6 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
 
   const sc = STATUS[job.status] ?? STATUS.BRIEFING
   const overdue = isOverdue(job.dueDate, job.status)
-  const TABS = ['details','plan','scope','costing','proofs','brief','deliverables','delivery','portal'] as const
 
   const ACTIONS: Record<string, { label: string; action: string; color: string; bg: string; next: string }[]> = {
     BRIEFING:          [{ label: 'Start work', action: 'START', color: 'var(--hf-warning-text)', bg: 'var(--hf-warning-soft)', next: 'IN_PROGRESS' }],
@@ -416,126 +591,16 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
   const currentActions = ACTIONS[job.status] ?? []
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.6)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', zIndex: 1000, padding: '28px 20px', overflowY: 'auto' }}>
-      <div style={{ background: 'var(--hf-surface)', borderRadius: 16, width: '100%', maxWidth: 860, boxShadow: '0 25px 80px rgba(0,0,0,0.25)' }} onClick={e => e.stopPropagation()}>
-
-        {/* Header */}
-        <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--hf-border-subtle)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
-            <div style={{ flex: 1, marginRight: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--hf-text)' }}>{job.title}</h2>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: sc.bg, color: sc.color, border: `1px solid ${sc.border}`, padding: '2px 9px', borderRadius: 20, fontSize: 11, fontWeight: 700 }}>
-                  <span style={{ width: 5, height: 5, borderRadius: '50%', background: sc.dot }} />{sc.label}
-                </span>
-                {overdue && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--hf-danger-soft)', color: 'var(--hf-danger-text)', padding: '2px 8px', borderRadius: 20, fontSize: 11, fontWeight: 700 }}><AlertTriangle size={10} /> Overdue</span>}
-              </div>
-              <div style={{ display: 'flex', gap: 16, fontSize: 12, color: 'var(--hf-text-muted)', flexWrap: 'wrap' }}>
-                <span>{job.jobType.replace('_', ' ')}</span>
-                <span>Client: <strong style={{ color: 'var(--hf-text-secondary)' }}>{job.clientName}</strong></span>
-                {job.dueDate && <span style={{ color: overdue ? 'var(--hf-danger-text)' : 'var(--hf-text-muted)' }}>Due: {fmtDate(job.dueDate)}</span>}
-                {job.quotedAmount && <span>Quoted: <strong style={{ color: 'var(--hf-accent-text)' }}>{fmtR(job.quotedAmount)}</strong></span>}
-                <span style={{ background: PRIORITY[job.priority]?.bg ?? 'var(--hf-surface-muted)', color: PRIORITY[job.priority]?.color ?? 'var(--hf-text-muted)', padding: '1px 7px', borderRadius: 10, fontSize: 10, fontWeight: 700 }}>{job.priority}</span>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-              <button onClick={() => setShowDeleteConfirm(true)} style={{ background: 'none', border: '1.5px solid var(--hf-border)', borderRadius: 7, padding: '6px 8px', cursor: 'pointer', color: 'var(--hf-text-faint)', display: 'flex' }}>
-                <Trash2 size={14} />
-              </button>
-              <button onClick={onClose} style={{ background: 'var(--hf-surface-sunken)', border: 'none', borderRadius: 7, padding: '6px 8px', cursor: 'pointer', color: 'var(--hf-text-muted)', display: 'flex' }}>
-                <X size={16} />
-              </button>
-            </div>
-          </div>
-
-          {/* Pipeline status bar */}
-          <div style={{ display: 'flex', gap: 4, marginBottom: 14, overflowX: 'auto' }}>
-            {PIPELINE_STATUSES.map((s, i) => {
-              const cfg      = STATUS[s]
-              const isCurrent = job.status === s
-              const isPast   = PIPELINE_STATUSES.indexOf(job.status) > i
-              return (
-                <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 1, minWidth: 0 }}>
-                  <div style={{ flex: 1, padding: '4px 8px', borderRadius: 6, background: isCurrent ? cfg.bg : isPast ? 'var(--hf-success-soft)' : 'var(--hf-surface-muted)', border: `1px solid ${isCurrent ? cfg.border : isPast ? 'var(--hf-success-border)' : 'var(--hf-border)'}`, textAlign: 'center' as const }}>
-                    <div style={{ fontSize: 10, fontWeight: 700, color: isCurrent ? cfg.color : isPast ? 'var(--hf-success-text-strong)' : 'var(--hf-text-faint)', whiteSpace: 'nowrap' as const, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {isPast && !isCurrent ? '✓ ' : ''}{cfg.label}
-                    </div>
-                  </div>
-                  {i < PIPELINE_STATUSES.length - 1 && <ChevronRight size={10} style={{ color: 'var(--hf-text-disabled)', flexShrink: 0 }} />}
-                </div>
-              )
-            })}
-          </div>
-
-          {/* Action buttons */}
-          {currentActions.length > 0 && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {currentActions.map(a => (
-                <button key={a.action} onClick={() => doAction.mutate(a.action)}
-                  disabled={doAction.isPending}
-                  style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '7px 14px', background: a.bg, color: a.color, border: `1px solid`, borderColor: STATUS[a.next]?.border ?? 'var(--hf-border)', borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                  <ChevronRight size={12} /> {a.label}
-                </button>
-              ))}
-              {!['DELIVERED','INVOICED','CANCELLED'].includes(job.status) && (
-                <button onClick={() => setShowUploadProof(true)}
-                  style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '7px 14px', background: 'var(--hf-info-soft)', color: 'var(--hf-info-text)', border: '1px solid var(--hf-info-border)', borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                  <Upload size={12} /> Upload Proof
-                </button>
-              )}
-              {job.status === 'APPROVED' && (
-                <button onClick={() => setShowAddDeliverable(true)}
-                  style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '7px 14px', background: 'var(--hf-accent-soft)', color: 'var(--hf-accent-text)', border: '1px solid var(--hf-accent-border)', borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                  <Package size={12} /> Add Deliverable
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Tabs */}
-          <div role="tablist" style={{ display: 'flex', gap: 0, marginTop: 16, overflowX: 'auto' }}>
-            {TABS.map(t => (
-              <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-                style={{ whiteSpace: 'nowrap', flexShrink: 0, padding: '9px 18px', fontSize: 13, fontWeight: 600, cursor: 'pointer', border: 'none', background: 'none', color: tab === t ? 'var(--hf-primary-text)' : 'var(--hf-text-faint)', borderBottom: `2px solid ${tab === t ? 'var(--hf-primary)' : 'transparent'}`, marginBottom: -1, textTransform: 'capitalize' }}>
-                {t === 'proofs' ? `Proofs (${(proofs as Proof[]).length})` : t === 'deliverables' ? `Deliverables (${(deliverables as Deliverable[]).length})` : t === 'portal' ? 'Client page' : t}
-              </button>
-            ))}
-          </div>
-        </div>
-
+    <div className="hf-cr-page">
+      <div className="hf-cr-main">
+        <JobHeader job={job} sc={sc} overdue={!!overdue} currentActions={currentActions} proofCount={(proofs as Proof[]).length} tab={tab} setTab={setTab} onAct={a => doAction.mutate(a)} busy={doAction.isPending} onUpload={() => setShowUploadProof(true)} onAddDeliverable={() => setShowAddDeliverable(true)} onDelete={() => setShowDeleteConfirm(true)} onBack={onBack} />
         {/* Body */}
-        <div style={{ padding: '22px 24px 26px' }}>
+        <div className="hf-cr-body">
           {error && <div style={{ marginBottom: 14, padding: '10px 14px', background: 'var(--hf-danger-soft)', border: '1px solid var(--hf-danger-border)', borderRadius: 8, fontSize: 13, color: 'var(--hf-danger-text)' }}>{error}</div>}
 
-          {tab === 'details' && (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 200px', gap: 24 }}>
-              <div>
-                <div style={{ marginBottom: 18, border: '1px solid var(--hf-border)', borderRadius: 10, padding: '12px 14px', background: 'var(--hf-surface)' }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--hf-text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Quote</div>
-                  {job.quoteId ? (
-                    <div style={{ fontSize: 13, color: 'var(--hf-text-secondary)', lineHeight: 1.7 }}>
-                      <div><strong>{job.quoteNumber}</strong>{jobQuote?.status ? ` · ${jobQuote.status.toLowerCase()}` : ''}</div>
-                      <div>Excl. VAT {fmtR(jobQuote?.subtotal ?? job.quotedAmount)}{jobQuote?.total ? ` · incl. VAT ${fmtR(jobQuote.total)}` : ''}</div>
-                      {jobQuote?.includedRevisions != null && <div>{jobQuote.includedRevisions} revision round(s) included</div>}
-                      {jobQuote?.inclusions && <div><strong>Included:</strong> {jobQuote.inclusions}</div>}
-                      {jobQuote?.exclusions && <div><strong>Not included:</strong> {jobQuote.exclusions}</div>}
-                      {jobQuote?.billedPercent != null && <div>{Number(jobQuote.billedPercent)}% invoiced · {Number(jobQuote.remainingPercent ?? 0)}% left</div>}
-                      {jobQuote?.status === 'ACCEPTED' && Number(jobQuote.remainingPercent ?? 100) > 0 && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                          <input aria-label="Percent to invoice" type="number" min="1" max="100" value={depositPct} onChange={e => setDepositPct(e.target.value)} style={{ ...inp, width: 70 }} />
-                          <button disabled={invoiceJob.isPending || !(Number(depositPct) > 0)} onClick={() => invoiceJob.mutate(Number(depositPct))} style={btnSecondary}>Invoice this % (deposit)</button>
-                          <button disabled={invoiceJob.isPending} onClick={() => invoiceJob.mutate(null)} style={btnSecondary}>Invoice what is left</button>
-                        </div>
-                      )}
-                      {error && <div style={{ marginTop: 6, fontSize: 12, color: 'var(--hf-danger-text)' }}>{error}</div>}
-                      <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', marginTop: 4 }}>Review and send the quote and invoices from Invoicing. Invoices are created as drafts.</div>
-                    </div>
-                  ) : job.customerId ? (
-                    <button onClick={() => setShowQuote(true)} style={btnPrimary}>Create quote</button>
-                  ) : (
-                    <div style={{ fontSize: 12, color: 'var(--hf-text-muted)' }}>Link this job to a customer to quote it.</div>
-                  )}
-                </div>
+          {tab === 'overview' && (
+            <div style={{ display: 'grid', gap: 18 }}>
+              <NextStepCard job={job} proofCount={(proofs as Proof[]).length} onGo={setTab} onAct={a => doAction.mutate(a)} busy={doAction.isPending} />
                 {job.description && (
                   <div style={{ marginBottom: 18 }}>
                     <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--hf-text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Description</div>
@@ -548,45 +613,21 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
                     <div style={{ fontSize: 13, color: 'var(--hf-text-secondary)', lineHeight: 1.6, background: 'var(--hf-warning-soft)', borderRadius: 9, padding: '12px 14px', border: '1px solid var(--hf-warning-border)' }}>{job.notes}</div>
                   </div>
                 )}
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                {[
-                  { label: 'Client',    value: job.clientName },
-                  { label: 'Email',     value: job.clientEmail ?? '—' },
-                  { label: 'Type',      value: job.jobType.replace('_',' ') },
-                  { label: 'Priority',  value: job.priority },
-                  { label: 'Due date',  value: fmtDate(job.dueDate) },
-                  { label: 'Budget',    value: fmtR(job.budget) },
-                  { label: 'Quoted',    value: fmtR(job.quotedAmount) },
-                  { label: 'Proofs',    value: `${(proofs as Proof[]).length} versions` },
-                  { label: 'Created',   value: fmtDate(job.createdAt) },
-                ].map(r => (
-                  <div key={r.label}>
-                    <div style={{ fontSize: 10, color: 'var(--hf-text-faint)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{r.label}</div>
-                    <div style={{ fontSize: 13, color: 'var(--hf-text-secondary)', fontWeight: 600, marginTop: 2 }}>{r.value}</div>
-                  </div>
-                ))}
-              </div>
             </div>
           )}
 
-          {tab === 'plan' && <CreativePlanPanel jobId={job.id} />}
-          {tab === 'delivery' && <CreativeDeliveryPanel jobId={job.id} />}
-          {tab === 'portal' && <CreativePortalPanel jobId={job.id} />}
-          {tab === 'scope' && <CreativeScopePanel jobId={job.id} />}
-          {tab === 'costing' && <CreativeCostingPanel jobId={job.id} />}
-
-          {tab === 'brief' && (
+          {tab === 'work' && (
+            <div style={{ display: 'grid', gap: 28 }}>
+              <section><SectionTitle>Plan</SectionTitle><CreativePlanPanel jobId={job.id} /></section>
+              <section><SectionTitle>Scope and revisions</SectionTitle><CreativeScopePanel jobId={job.id} /></section>
+              <section><SectionTitle>Brief</SectionTitle>
             <div>
               <CreativeBriefForm jobId={job.id} readOnly={['DELIVERED', 'INVOICED', 'CANCELLED'].includes(job.status)} />
-              {job.brief ? (
+              {job.brief && (
                 <div style={{ fontSize: 14, color: 'var(--hf-text-secondary)', lineHeight: 1.8, background: 'var(--hf-surface-muted)', borderRadius: 10, padding: '16px 18px', border: '1px solid var(--hf-border)', whiteSpace: 'pre-wrap' as const }}>{job.brief}</div>
-              ) : (
-                <div style={{ textAlign: 'center', padding: '40px', color: 'var(--hf-text-faint)' }}>
-                  <FileText size={32} style={{ marginBottom: 10, opacity: 0.3 }} />
-                  <div style={{ fontWeight: 600, color: 'var(--hf-text-tertiary)' }}>No brief added yet</div>
-                </div>
               )}
+            </div>
+              </section>
             </div>
           )}
 
@@ -825,7 +866,9 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
             </div>
           )}
 
-          {tab === 'deliverables' && (
+          {tab === 'delivery' && (
+            <div style={{ display: 'grid', gap: 28 }}>
+              <section><SectionTitle>Deliverables</SectionTitle>
             <div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 14 }}>
                 {['APPROVED','DELIVERED'].includes(job.status) && (
@@ -868,9 +911,49 @@ function JobDetailModal({ job, onClose, onRefresh }: { job: Job; onClose: () => 
                 </div>
               )}
             </div>
+              </section>
+              <section><SectionTitle>Delivery package</SectionTitle><CreativeDeliveryPanel jobId={job.id} /></section>
+              <section><SectionTitle>Client page</SectionTitle><CreativePortalPanel jobId={job.id} /></section>
+            </div>
+          )}
+
+          {tab === 'money' && (
+            <div style={{ display: 'grid', gap: 28 }}>
+              <section>
+                <SectionTitle>Quote and invoicing</SectionTitle>
+                <div style={{ marginBottom: 18, border: '1px solid var(--hf-border)', borderRadius: 10, padding: '12px 14px', background: 'var(--hf-surface)' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--hf-text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Quote</div>
+                  {job.quoteId ? (
+                    <div style={{ fontSize: 13, color: 'var(--hf-text-secondary)', lineHeight: 1.7 }}>
+                      <div><strong>{job.quoteNumber}</strong>{jobQuote?.status ? ` · ${jobQuote.status.toLowerCase()}` : ''}</div>
+                      <div>Excl. VAT {fmtR(jobQuote?.subtotal ?? job.quotedAmount)}{jobQuote?.total ? ` · incl. VAT ${fmtR(jobQuote.total)}` : ''}</div>
+                      {jobQuote?.includedRevisions != null && <div>{jobQuote.includedRevisions} revision round(s) included</div>}
+                      {jobQuote?.inclusions && <div><strong>Included:</strong> {jobQuote.inclusions}</div>}
+                      {jobQuote?.exclusions && <div><strong>Not included:</strong> {jobQuote.exclusions}</div>}
+                      {jobQuote?.billedPercent != null && <div>{Number(jobQuote.billedPercent)}% invoiced · {Number(jobQuote.remainingPercent ?? 0)}% left</div>}
+                      {jobQuote?.status === 'ACCEPTED' && Number(jobQuote.remainingPercent ?? 100) > 0 && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                          <input aria-label="Percent to invoice" type="number" min="1" max="100" value={depositPct} onChange={e => setDepositPct(e.target.value)} style={{ ...inp, width: 70 }} />
+                          <button disabled={invoiceJob.isPending || !(Number(depositPct) > 0)} onClick={() => invoiceJob.mutate(Number(depositPct))} style={btnSecondary}>Invoice this % (deposit)</button>
+                          <button disabled={invoiceJob.isPending} onClick={() => invoiceJob.mutate(null)} style={btnSecondary}>Invoice what is left</button>
+                        </div>
+                      )}
+                      {error && <div style={{ marginTop: 6, fontSize: 12, color: 'var(--hf-danger-text)' }}>{error}</div>}
+                      <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', marginTop: 4 }}>Review and send the quote and invoices from Invoicing. Invoices are created as drafts.</div>
+                    </div>
+                  ) : job.customerId ? (
+                    <button onClick={() => setShowQuote(true)} style={btnPrimary}>Create quote</button>
+                  ) : (
+                    <div style={{ fontSize: 12, color: 'var(--hf-text-muted)' }}>Link this job to a customer to quote it.</div>
+                  )}
+                </div>
+              </section>
+              <section><SectionTitle>Costing</SectionTitle><CreativeCostingPanel jobId={job.id} /></section>
+            </div>
           )}
         </div>
       </div>
+      <JobSummary job={job} proofCount={(proofs as Proof[]).length} />
 
       {/* Send Proof Modal */}
       {showSendProof && (
@@ -1274,14 +1357,15 @@ function CreateJobModal({ onClose, onSaved }: { onClose: () => void; onSaved: ()
 // ── Main Page ──────────────────────────────────────────────────────────────
 export function CreativePage() {
   const qc = useQueryClient()
-  const { section: routeSection } = useParams<{ section?: string }>()
+  const { section: routeSection, jobId } = useParams<{ section?: string; jobId?: string }>()
+  const navigate = useNavigate()
   const onJobs = !routeSection || routeSection === 'jobs'
+  const openJob = !!jobId && onJobs
   const [view,         setView]         = useState<'grid'|'pipeline'>('grid')
   const [statusFilter, setStatusFilter] = useState('')
   const [search,       setSearch]       = useState('')
   const [typeFilter,   setTypeFilter]   = useState('')
   const [showCreate,   setShowCreate]   = useState(false)
-  const [selectedJob,  setSelectedJob]  = useState<Job | null>(null)
 
   const { data: jobs = [], isLoading } = useQuery<Job[]>({
     queryKey: ['creative-jobs', statusFilter],
@@ -1303,11 +1387,20 @@ export function CreativePage() {
     refetchInterval: 30_000,
   })
 
-  const refreshJob = async (id: string) => {
-    const r = await apiClient.get(`/api/v1/creative/jobs/${id}`)
-    setSelectedJob(r.data?.data ?? r.data)
+  const { data: openedJob, isLoading: jobLoading, isError: jobMissing } = useQuery<Job>({
+    queryKey: ['creative-job', jobId],
+    enabled: openJob,
+    retry: false,
+    queryFn: async () => {
+      const r = await apiClient.get(`/api/v1/creative/jobs/${jobId}`)
+      return r.data?.data ?? r.data
+    },
+  })
+  const refreshJob = () => {
+    qc.invalidateQueries({ queryKey: ['creative-job', jobId] })
     qc.invalidateQueries({ queryKey: ['creative-jobs'] })
   }
+  const backToJobs = () => navigate('/creative/jobs')
 
   const filtered = (jobs as Job[]).filter(j => {
     if (search && !j.title.toLowerCase().includes(search.toLowerCase()) &&
@@ -1329,10 +1422,11 @@ export function CreativePage() {
   return (
     <SectionedModulePage config={CREATIVE_SECTIONS}
       subtitle="Design briefs · Proof approvals · Client sign-off portal · Deliverables"
-      action={!onJobs ? undefined : (
+      detail={openJob ? { label: openedJob?.title ?? 'Job', subtitle: openedJob ? `${openedJob.clientName} · ${openedJob.jobType.replace('_', ' ')}` : undefined } : undefined}
+      action={!onJobs || openJob ? undefined : (
         <button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={14} /> New Job</button>
       )}
-      banner={!onJobs ? undefined : (
+      banner={!onJobs || openJob ? undefined : (
         <>
           {/* KPI strip */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 10, marginBottom: 22 }}>
@@ -1348,7 +1442,19 @@ export function CreativePage() {
       )}
       render={id => {
         switch (id) {
-          case 'jobs': return (
+          case 'jobs':
+            if (openJob) {
+              if (jobLoading) return <div style={{ textAlign: 'center', padding: 48, color: 'var(--hf-text-faint)' }}>Loading job...</div>
+              if (jobMissing || !openedJob) return (
+                <div style={{ textAlign: 'center', padding: '48px 20px' }}>
+                  <div style={{ fontWeight: 700, color: 'var(--hf-text-tertiary)', fontSize: 16, marginBottom: 6 }}>This job could not be found</div>
+                  <div style={{ fontSize: 13, color: 'var(--hf-text-faint)', marginBottom: 18 }}>It may have been deleted.</div>
+                  <button onClick={backToJobs} style={btnSecondary}>Back to all jobs</button>
+                </div>
+              )
+              return <JobDetailView key={openedJob.id} job={openedJob} onBack={backToJobs} onRefresh={refreshJob} />
+            }
+            return (
             <>
               {/* Toolbar */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 10 }}>
@@ -1401,7 +1507,7 @@ export function CreativePage() {
                     const Icon = TYPE_ICON[job.jobType] ?? Palette
                     const overdue = isOverdue(job.dueDate, job.status)
                     return (
-                      <div key={job.id} onClick={() => setSelectedJob(job)}
+                      <div key={job.id} onClick={() => navigate(`/creative/jobs/${job.id}`)}
                         style={{ border: `1px solid ${overdue ? 'var(--hf-danger-border)' : 'var(--hf-border)'}`, borderLeft: `3px solid ${cfg.dot}`, borderRadius: 12, padding: '18px 20px', cursor: 'pointer', background: 'var(--hf-surface)', transition: 'box-shadow 0.15s' }}
                         onMouseEnter={e => (e.currentTarget as HTMLElement).style.boxShadow = '0 4px 16px rgba(0,0,0,0.08)'}
                         onMouseLeave={e => (e.currentTarget as HTMLElement).style.boxShadow = 'none'}>
@@ -1454,7 +1560,7 @@ export function CreativePage() {
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                           {col.map(job => (
-                            <div key={job.id} onClick={() => setSelectedJob(job)}
+                            <div key={job.id} onClick={() => navigate(`/creative/jobs/${job.id}`)}
                               style={{ border: '1px solid var(--hf-border)', borderRadius: 9, padding: '12px 14px', cursor: 'pointer', background: 'var(--hf-surface)', transition: 'box-shadow 0.15s' }}
                               onMouseEnter={e => (e.currentTarget as HTMLElement).style.boxShadow = '0 4px 12px rgba(0,0,0,0.08)'}
                               onMouseLeave={e => (e.currentTarget as HTMLElement).style.boxShadow = 'none'}>
@@ -1477,7 +1583,7 @@ export function CreativePage() {
                 </div>
               )}
             </>
-          )
+            )
           case 'enquiries': return (
             <CreativeEnquiriesPanel onJobCreated={() => { qc.invalidateQueries({ queryKey: ['creative-jobs'] }); qc.invalidateQueries({ queryKey: ['creative-summary'] }) }} />
           )
@@ -1492,11 +1598,6 @@ export function CreativePage() {
       {showCreate && (
         <CreateJobModal onClose={() => setShowCreate(false)}
           onSaved={() => { qc.invalidateQueries({ queryKey: ['creative-jobs'] }); qc.invalidateQueries({ queryKey: ['creative-summary'] }) }} />
-      )}
-
-      {selectedJob && (
-        <JobDetailModal job={selectedJob} onClose={() => setSelectedJob(null)}
-          onRefresh={() => refreshJob(selectedJob.id)} />
       )}
     </SectionedModulePage>
   )

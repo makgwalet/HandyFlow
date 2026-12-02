@@ -32,6 +32,7 @@ One line per patch. Detail is in the [audit and build notes](CREATIVE-AUDIT-2026
 | 0270 | (Documents) ClamAV scanner adapter. Not Creative |
 | 0271 | This documentation set |
 | 0295 | Screen polish and a blank-screen fix (frontend only). See below |
+| 0298 | Job detail is now a full page instead of a popup (frontend only). See below |
 
 Patches 0222 to 0244 belong to other modules. Apply all in order.
 
@@ -43,3 +44,12 @@ Patches 0222 to 0244 belong to other modules. Apply all in order.
 - **Looked at (screenshots of the real app against made-up data; light and dark at desktop width, light at phone width):** Jobs list, job window (Details, Plan, Costing), Overview, Enquiries, Workload, Assets, Retainers, Reports, client proof approval page. **Not looked at:** the Scope, Proofs, Brief, Deliverables, Delivery and Client page tabs, the create forms, the pipeline view, the client portal and delivery pages, and the new-job form.
 - No Java was changed.
 
+## 0298: the job is a page, not a popup (frontend only)
+
+- **Own page at `/creative/jobs/<id>`.** Opening a job from the list goes to its page, so it can be bookmarked, shared, and the browser Back button returns to the list. The breadcrumb and an "All jobs" link also go back.
+- **One main action.** The header shows the next step for the job's status (for example "Send for approval") and "Upload proof". Everything else, including "Request revision", "Add deliverable" and **Delete job**, is in the "..." menu. Delete still asks for confirmation.
+- **Five tabs instead of nine:** Overview (next-step card, description, notes), Work (plan, scope and revisions, brief), Proofs, Delivery (deliverables, delivery package, client page), Money (quote and invoicing, costing). The tab strip no longer shows a scrollbar.
+- **Summary column** with client, email, priority, dates, budget, quoted and proof count; on a phone it moves below the content.
+- A job that cannot be found shows a message with a way back. The empty "No brief added yet" box under the brief form is gone.
+- **Looked at (screenshots of the real app against made-up data):** every tab at desktop width in light and dark, and at phone width in light. The "..." menu opening and the delete confirmation were not clicked through in a browser.
+- No Java was changed.
