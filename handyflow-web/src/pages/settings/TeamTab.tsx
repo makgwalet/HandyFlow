@@ -17,6 +17,8 @@ interface User {
   status: 'ACTIVE' | 'INACTIVE' | 'LOCKED'
   roles: string[]; permissions: string[]; createdAt: string
 }
+type RoleApiError = { response?: { data?: { message?: string } } }
+
 interface Role {
   id: string; name: string; description: string
   permissions: string[]; userCount: number
@@ -70,6 +72,8 @@ export default function TeamTab() {
   const canSiteAccess = usePermission('SECURITY_ADMIN')
   const myUserId = useAuthStore(s => s.user?.userId)
   const [editRole, setEditRole]       = useState<Role | null>(null)
+  const [renameRole, setRenameRole]   = useState<Role | null>(null)
+  const [renameForm, setRenameForm]   = useState({ name: '', description: '' })
   const [error, setError]             = useState('')
   const [notice, setNotice]           = useState('')
   const [expandedRole, setExpandedRole] = useState<string | null>(null)
@@ -196,6 +200,22 @@ export default function TeamTab() {
       apiClient.put(`/api/v1/identity/roles/${id}/permissions`, permIds),
     onSuccess: () => { invalidate(); setEditRole(null); setSelectedPerms(new Set()) },
     onError: (e: any) => setError(e.response?.data?.message || 'Failed to update role'),
+  })
+
+  const renameRoleMutation = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: { name: string; description: string } }) => apiClient.put(`/api/v1/identity/roles/${id}`, body),
+    onSuccess: () => { invalidate(); setRenameRole(null); setError('') },
+    onError: (e: RoleApiError) => setError(e.response?.data?.message || 'Failed to update role'),
+  })
+  const cloneRoleMutation = useMutation({
+    mutationFn: (id: string) => apiClient.post(`/api/v1/identity/roles/${id}/clone`, {}),
+    onSuccess: () => { invalidate(); setError('') },
+    onError: (e: RoleApiError) => setError(e.response?.data?.message || 'Failed to clone role'),
+  })
+  const deleteRoleMutation = useMutation({
+    mutationFn: (id: string) => apiClient.delete(`/api/v1/identity/roles/${id}`),
+    onSuccess: () => { invalidate(); setConfirmAction(null); setConfirmError('') },
+    onError: (e: RoleApiError) => setConfirmError(e.response?.data?.message || 'Failed to delete role'),
   })
 
   // ── Helpers ───────────────────────────────────────────────────────────────
@@ -367,6 +387,26 @@ export default function TeamTab() {
                           style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', background: 'var(--hf-info-soft)', border: '1px solid var(--hf-info-border)', borderRadius: 7, fontSize: 12, color: 'var(--hf-info-text)', cursor: 'pointer' }}>
                           <Pencil size={12} /> Edit permissions
                         </button>
+                      )}
+                      {!isAdmin && (
+                        <>
+                          <button onClick={e => { e.stopPropagation(); setRenameRole(role); setRenameForm({ name: role.name, description: role.description ?? '' }); setError('') }}
+                            style={{ padding: '5px 10px', background: 'var(--hf-surface)', border: '1px solid var(--hf-border)', borderRadius: 7, fontSize: 12, color: 'var(--hf-text-secondary)', cursor: 'pointer' }}>
+                            Rename
+                          </button>
+                          <button disabled={cloneRoleMutation.isPending} onClick={e => { e.stopPropagation(); cloneRoleMutation.mutate(role.id) }}
+                            style={{ padding: '5px 10px', background: 'var(--hf-surface)', border: '1px solid var(--hf-border)', borderRadius: 7, fontSize: 12, color: 'var(--hf-text-secondary)', cursor: 'pointer' }}>
+                            Clone
+                          </button>
+                          <button onClick={e => {
+                            e.stopPropagation()
+                            setConfirmError('')
+                            setConfirmAction({ title: `Delete ${role.name}?`, message: role.userCount > 0 ? `${role.userCount} user${role.userCount === 1 ? ' holds' : 's hold'} this role, so it cannot be deleted until they are moved to another role.` : 'This removes the role. Nobody holds it.', confirmLabel: 'Delete role', onConfirm: () => deleteRoleMutation.mutate(role.id) })
+                          }}
+                            style={{ padding: '5px 10px', background: 'var(--hf-surface)', border: '1px solid var(--hf-border)', borderRadius: 7, fontSize: 12, color: 'var(--hf-danger, #b42318)', cursor: 'pointer' }}>
+                            Delete
+                          </button>
+                        </>
                       )}
                       {isExpanded ? <ChevronUp size={15} style={{ color: 'var(--hf-text-faint)' }} /> : <ChevronDown size={15} style={{ color: 'var(--hf-text-faint)' }} />}
                     </div>
@@ -596,6 +636,23 @@ export default function TeamTab() {
         </Modal>
       )}
 
+      {renameRole && (
+        <Modal title={`Rename — ${renameRole.name}`} onClose={() => { setRenameRole(null); setError('') }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 20 }}>
+            <Field label="Role name *"><input value={renameForm.name} onChange={e => setRenameForm(f => ({ ...f, name: e.target.value }))} style={inp} autoFocus /></Field>
+            <Field label="Description"><input value={renameForm.description} onChange={e => setRenameForm(f => ({ ...f, description: e.target.value }))} style={inp} /></Field>
+          </div>
+          {error && <ErrMsg msg={error} />}
+          <Footer
+            onCancel={() => { setRenameRole(null); setError('') }}
+            onSubmit={() => renameRoleMutation.mutate({ id: renameRole.id, body: renameForm })}
+            loading={renameRoleMutation.isPending}
+            disabled={!renameForm.name.trim()}
+            label="Save"
+          />
+        </Modal>
+      )}
+
       {/* ── EDIT ROLE PERMISSIONS MODAL ────────────────────────────────── */}
       {editRole && (
         <Modal title={`Permissions — ${editRole.name}`} onClose={() => { setEditRole(null); setError('') }} wide>
@@ -632,7 +689,7 @@ export default function TeamTab() {
           confirmLabel={confirmAction.confirmLabel}
           onConfirm={confirmAction.onConfirm}
           onCancel={() => { setConfirmAction(null); setConfirmError('') }}
-          loading={deactivateMutation.isPending || cancelInviteMutation.isPending}
+          loading={deactivateMutation.isPending || cancelInviteMutation.isPending || deleteRoleMutation.isPending}
           error={confirmError}
         />
       )}

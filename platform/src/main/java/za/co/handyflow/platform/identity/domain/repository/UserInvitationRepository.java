@@ -22,6 +22,9 @@ public interface UserInvitationRepository extends JpaRepository<UserInvitation, 
                     @org.springframework.data.repository.query.Param("pending") UserInvitation.InvitationStatus pending,
                     @org.springframework.data.repository.query.Param("expired") UserInvitation.InvitationStatus expired);
 
+    /** Whether any invitation, pending or not, names this role. Invitations are kept, so such a role cannot be deleted. */
+    boolean existsByRoleId(UUID roleId);
+
     boolean existsByTenantIdAndEmailAndStatus(
             TenantId tenantId, String email,
             UserInvitation.InvitationStatus status);

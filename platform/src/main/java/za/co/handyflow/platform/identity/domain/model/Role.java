@@ -48,6 +48,12 @@ public class Role {
         return role;
     }
 
+    /** Renames the role. The name is kept in capitals, as on creation. */
+    public void rename(String name, String description) {
+        this.name        = name.toUpperCase().trim();
+        this.description = description;
+    }
+
     public void addPermission(Permission permission) {
         this.permissions.add(permission);
     }

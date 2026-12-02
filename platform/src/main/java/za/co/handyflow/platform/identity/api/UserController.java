@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.identity.application.internal.RefreshTokenService;
+import za.co.handyflow.platform.identity.application.internal.RoleAdminService;
 import za.co.handyflow.platform.identity.application.internal.UserManagementService;
 import za.co.handyflow.platform.identity.dto.request.*;
 import za.co.handyflow.platform.identity.dto.response.*;
@@ -47,6 +48,7 @@ public class UserController {
     // NEW: see class-level Javadoc — only used by acceptInvitation()'s
     // issueRefreshCookie() call below.
     private final RefreshTokenService refreshTokenService;
+    private final RoleAdminService roleAdmin;
     private final RefreshCookieUtil   refreshCookieUtil;
 
     // ── Users ─────────────────────────────────────────────────────────────────
@@ -194,6 +196,29 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success("Role permissions updated",
                 userService.updateRolePermissions(
                         TenantContext.getTenantIdAsObject(), id, permissionIds)));
+    }
+
+    @PutMapping("/roles/{id}")
+    @PreAuthorize("hasAuthority('ROLE_MANAGE')")
+    @Operation(summary = "Rename a role and change its description. The ADMIN role cannot be renamed.")
+    public ResponseEntity<ApiResponse<RoleResponse>> updateRole(@PathVariable UUID id, @Valid @RequestBody UpdateRoleRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Role updated", roleAdmin.update(TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
+    @PostMapping("/roles/{id}/clone")
+    @PreAuthorize("hasAuthority('ROLE_MANAGE')")
+    @Operation(summary = "Copy a role with its permissions under a new name. Nobody is given the copy.")
+    public ResponseEntity<ApiResponse<RoleResponse>> cloneRole(@PathVariable UUID id, @Valid @RequestBody(required = false) CloneRoleRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Role cloned", roleAdmin.clone(TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
+    @DeleteMapping("/roles/{id}")
+    @PreAuthorize("hasAuthority('ROLE_MANAGE')")
+    @Operation(summary = "Delete a role that no user holds. The ADMIN role cannot be deleted.")
+    public ResponseEntity<ApiResponse<Void>> deleteRole(@PathVariable UUID id) {
+        roleAdmin.delete(TenantContext.getTenantIdAsObject(), id);
+        return ResponseEntity.ok(ApiResponse.success("Role deleted", null));
     }
 
     @GetMapping("/permissions")

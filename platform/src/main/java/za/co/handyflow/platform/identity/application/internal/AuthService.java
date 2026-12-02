@@ -99,6 +99,8 @@ public class AuthService {
         tenantRepository.save(tenant);
 
         Role adminRole = roleService.createDefaultAdminRole(tenant.getTenantId());
+        // The three Creative Studio starting roles. Nobody is given them; the owner holds ADMIN.
+        roleService.seedStartingRoles(tenant.getTenantId());
 
         User owner = User.create(
                 tenant.getTenantId(),
