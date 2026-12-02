@@ -255,4 +255,13 @@ class RecAgencyAdvertRulesTest {
         assertThat(t).doesNotContain("The role").doesNotContain("Benefits").doesNotContain("registered private employment agency");
         assertThat(t).contains("Advertised by the agency.").contains("We never charge candidates a fee.");
     }
+
+    @Test
+    void anEmptySkillsBoxDoesNotLeaveAnEmptyMustHaveLine() {
+        Advert a = new Advert("Clerk", null, null, "", null, null, null, null, null, null, "PERMANENT",
+                null, null, null, 1, "ONSITE", "Cape Town", true, null, null, null, null,
+                null, false, true, true);
+        String t = RecAgencyAdvertRules.advertText(a, null, null);
+        assertThat(t).doesNotContain("Must have").doesNotContain("What you need");
+    }
 }

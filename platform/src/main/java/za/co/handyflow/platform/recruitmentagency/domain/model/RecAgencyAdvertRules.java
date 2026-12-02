@@ -222,7 +222,7 @@ public final class RecAgencyAdvertRules {
         }
         if (!facts.isEmpty()) sb.append(String.join(" · ", facts)).append('\n');
         section(sb, "The role", a.description());
-        section(sb, "What you need", join(a.requirements(), a.mustHaveSkills() == null ? null : "Must have: " + a.mustHaveSkills().trim(),
+        section(sb, "What you need", join(a.requirements(), isBlank(a.mustHaveSkills()) ? null : "Must have: " + a.mustHaveSkills().trim(),
                 a.minExperienceYears() == null ? null : "At least " + a.minExperienceYears() + " years' experience",
                 isBlank(a.minQualification()) ? null : "Qualification: " + a.minQualification().trim()));
         section(sb, "Helpful to have", a.niceToHaveSkills());

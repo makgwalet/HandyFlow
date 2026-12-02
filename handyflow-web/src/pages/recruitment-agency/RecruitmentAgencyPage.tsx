@@ -36,7 +36,7 @@ export interface ClientProfileUi {
 }
 
 const TAB_ORDER = ["overview", "contacts", "requisitions", "agreements", "invoices", "activity", "portal"]
-const BUILT_IN_TABS: Record<string, string> = { requisitions: "Requisitions", agreements: "Agreements", invoices: "Invoices", portal: "Portal Access" }
+const BUILT_IN_TABS: Record<string, string> = { requisitions: "Roles", agreements: "Agreements", invoices: "Invoices", portal: "Portal Access" }
 
 export function AgencyProfileModal({ onClose, inline }: { onClose: () => void; inline?: boolean }) {
   const [saved, setSaved] = useState(false)
@@ -344,7 +344,7 @@ function RequisitionsTab({ client, onSelectRequisition, Form }: { client: Agency
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
-        <button onClick={() => setShowNew(true)} style={btnPrimary}>+ New Requisition</button>
+        <button onClick={() => setShowNew(true)} style={btnPrimary}>+ New role</button>
       </div>
       {loading ? <Empty text="Loading…" /> : requisitions.length === 0 ? <Empty text="No requisitions yet." /> : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -421,7 +421,7 @@ function NewRequisitionModal({ clientId, onClose, onCreated }: { clientId: strin
   }
 
   return (
-    <Modal title="New Requisition" onClose={onClose}>
+    <Modal title="New role" onClose={onClose}>
       <Field label="Job title"><input value={title} onChange={e => setTitle(e.target.value)} style={inputStyle} /></Field>
       <Field label="Location (optional)"><input value={location} onChange={e => setLocation(e.target.value)} style={inputStyle} /></Field>
       <div style={{ display: "flex", gap: 10 }}>
@@ -744,7 +744,7 @@ function InvoicesTab({ client }: { client: AgencyClient }) {
 
   return (
     <div>
-      <p style={{ fontSize: 12, color: MUTED, marginBottom: 10 }}>Generate invoices from a placement's row once it's PLACED (Requisitions tab).</p>
+      <p style={{ fontSize: 12, color: MUTED, marginBottom: 10 }}>Generate invoices from a placement's row once it's PLACED (Roles tab).</p>
       {loading ? <Empty text="Loading…" /> : invoices.length === 0 ? <Empty text="No invoices yet." /> : (
         <Table headers={["Invoice #", "Description", "Total", "Balance", "Status", ""]}>
           {invoices.map(inv => (
