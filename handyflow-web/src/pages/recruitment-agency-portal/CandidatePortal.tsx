@@ -1,0 +1,262 @@
+// src/pages/recruitment-agency-portal/CandidatePortal.tsx
+//
+// The candidate's own portal: sign in, accept an invite, then look at their details, what they have agreed to, their applications,
+// and download their data. Candidates never see screening scores, notes, or client names.
+import { useEffect, useState } from "react"
+import { useNavigate, useSearchParams } from "react-router-dom"
+import { recruitmentAgencyCandidateApi as api, type AgencyLink, type MyApplication, type MyProfile } from "../../api/recruitmentAgencyCandidate.api"
+import { usePortalAuthStore } from "../../store/portalAuth.store"
+import { CONSENT_PURPOSES, type Consent, type ConsentStatement } from "../../types/recruitmentAgency.types"
+import { color, radius, shadow, space, type } from "../accountant-portal/portal-theme"
+
+const HOME = "/recruitment-agency/candidate-portal"
+const msg = (e: any, fallback: string) => e?.response?.data?.message ?? fallback
+const fmtD = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—")
+
+const labelStyle: React.CSSProperties = { display: "block", fontSize: 12.5, fontWeight: 600, color: color.slate, marginBottom: space(1.5) }
+const inputStyle: React.CSSProperties = { width: "100%", padding: "11px 13px", border: `1.5px solid ${color.border}`, borderRadius: 8, fontSize: 14, boxSizing: "border-box", fontFamily: type.family, color: color.ink }
+const primaryBtn: React.CSSProperties = { padding: "10px 18px", background: color.navy, color: "var(--hf-text-on-solid)", border: "none", borderRadius: radius.sm, fontSize: 14, fontWeight: 700, cursor: "pointer" }
+const linkBtn: React.CSSProperties = { background: "none", border: "none", color: color.navyText, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: 0, textDecoration: "underline" }
+const errorBox = (text: string) => <div role="alert" style={{ margin: `${space(3)} 0`, padding: `${space(2.5)} ${space(3.5)}`, background: color.redBg, borderRadius: radius.sm, fontSize: 13, color: color.redText }}>{text}</div>
+
+function Card({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
+  return (
+    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: color.canvas, fontFamily: type.family, padding: space(4) }}>
+      <div style={{ width: 420, maxWidth: "100%", background: color.surface, borderRadius: radius.lg, padding: space(9), boxShadow: shadow.modal, border: `1px solid ${color.border}` }}>
+        <h1 style={{ fontSize: 20, fontWeight: 800, color: color.ink, margin: 0 }}>{title}</h1>
+        {subtitle && <p style={{ fontSize: 13.5, color: color.muted, margin: `${space(1.5)} 0 ${space(6)}` }}>{subtitle}</p>}
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function CandidatePortalLoginPage() {
+  const navigate = useNavigate()
+  const setAuth = usePortalAuthStore(s => s.setAuth)
+  const [email, setEmail] = useState(""), [password, setPassword] = useState("")
+  const [error, setError] = useState(""), [loading, setLoading] = useState(false)
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(""); setLoading(true)
+    try {
+      const r = await api.login({ email, password })
+      setAuth(r.token, { portalUserId: r.portalUserId, email: r.email, fullName: r.fullName })
+      navigate(HOME, { replace: true })
+    } catch (err) { setError(msg(err, "Invalid email or password")) } finally { setLoading(false) }
+  }
+  return (
+    <Card title="Candidate portal" subtitle="Sign in to see your details and applications">
+      <form onSubmit={submit}>
+        <div style={{ marginBottom: space(4) }}><label style={labelStyle}>Email</label><input type="email" required autoFocus value={email} onChange={e => setEmail(e.target.value)} style={inputStyle} /></div>
+        <div style={{ marginBottom: space(5) }}><label style={labelStyle}>Password</label><input type="password" required value={password} onChange={e => setPassword(e.target.value)} style={inputStyle} /></div>
+        {error && errorBox(error)}
+        <button type="submit" disabled={loading} style={{ ...primaryBtn, width: "100%" }}>{loading ? "Signing in…" : "Sign in"}</button>
+      </form>
+    </Card>
+  )
+}
+
+export function CandidatePortalAcceptInvitePage() {
+  const navigate = useNavigate()
+  const token = useSearchParams()[0].get("token") ?? ""
+  const setAuth = usePortalAuthStore(s => s.setAuth)
+  const [existing, setExisting] = useState(false)
+  const [fullName, setFullName] = useState(""), [email, setEmail] = useState("")
+  const [password, setPassword] = useState(""), [confirm, setConfirm] = useState("")
+  const [error, setError] = useState(""), [loading, setLoading] = useState(false)
+
+  if (!token) return <Card title="Invite link"><p style={{ color: color.slate, fontSize: 14 }}>This link is missing its token. Please use the link from your invitation email.</p></Card>
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setError("")
+    if (!existing && password !== confirm) { setError("The two passwords don't match"); return }
+    if (!existing && password.length < 8) { setError("Use at least 8 characters"); return }
+    setLoading(true)
+    try {
+      if (existing) {
+        const r = await api.login({ email, password })
+        setAuth(r.token, { portalUserId: r.portalUserId, email: r.email, fullName: r.fullName })
+        await api.acceptInvite(token)
+      } else {
+        const r = await api.register({ inviteToken: token, password, fullName })
+        setAuth(r.token, { portalUserId: r.portalUserId, email: r.email, fullName: r.fullName })
+      }
+      navigate(HOME, { replace: true })
+    } catch (err: any) {
+      if (err?.response?.data?.errorCode === "ACCOUNT_EXISTS") setExisting(true)
+      setError(msg(err, "That didn't work. The invite may have expired."))
+    } finally { setLoading(false) }
+  }
+
+  return (
+    <Card title={existing ? "Sign in to accept" : "Set up your account"} subtitle={existing ? "Use the account you already have" : "Create a password to open your candidate portal"}>
+      <form onSubmit={submit}>
+        {!existing && <div style={{ marginBottom: space(4) }}><label style={labelStyle}>Your full name</label><input required autoFocus value={fullName} onChange={e => setFullName(e.target.value)} style={inputStyle} /></div>}
+        {existing && <div style={{ marginBottom: space(4) }}><label style={labelStyle}>Email</label><input type="email" required value={email} onChange={e => setEmail(e.target.value)} style={inputStyle} /></div>}
+        <div style={{ marginBottom: space(4) }}><label style={labelStyle}>Password</label><input type="password" required value={password} onChange={e => setPassword(e.target.value)} style={inputStyle} /></div>
+        {!existing && <div style={{ marginBottom: space(5) }}><label style={labelStyle}>Confirm password</label><input type="password" required value={confirm} onChange={e => setConfirm(e.target.value)} style={inputStyle} /></div>}
+        {error && errorBox(error)}
+        <button type="submit" disabled={loading} style={{ ...primaryBtn, width: "100%" }}>{loading ? "Please wait…" : existing ? "Sign in and accept" : "Create account"}</button>
+        <p style={{ textAlign: "center", marginTop: space(4) }}>
+          <button type="button" style={linkBtn} onClick={() => { setExisting(!existing); setError("") }}>{existing ? "I'm new, create an account" : "I already have an account"}</button>
+        </p>
+      </form>
+    </Card>
+  )
+}
+
+type Tab = "details" | "consent" | "applications" | "data"
+
+export function CandidatePortalHomePage() {
+  const navigate = useNavigate()
+  const user = usePortalAuthStore(s => s.user)
+  const logout = usePortalAuthStore(s => s.logout)
+  const [agencies, setAgencies] = useState<AgencyLink[] | null>(null)
+  const [grantId, setGrantId] = useState<string>("")
+  const [tab, setTab] = useState<Tab>("details")
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    api.agencies().then(a => { setAgencies(a); if (a[0]) setGrantId(a[0].grantId) }).catch(e => setError(msg(e, "Could not load your portal")))
+  }, [])
+
+  const signOut = () => { logout(); navigate(`${HOME}/login`, { replace: true }) }
+  const tabBtn = (t: Tab, label: string) => (
+    <button key={t} onClick={() => setTab(t)} style={{ padding: "8px 14px", border: "none", background: "none", cursor: "pointer", fontSize: 13.5, fontWeight: 700,
+      color: tab === t ? color.navyText : color.muted, borderBottom: `2px solid ${tab === t ? color.navy : "transparent"}` }}>{label}</button>
+  )
+
+  return (
+    <div style={{ minHeight: "100vh", background: color.canvas, fontFamily: type.family }}>
+      <div style={{ maxWidth: 760, margin: "0 auto", padding: space(6) }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: space(4) }}>
+          <div>
+            <h1 style={{ fontSize: 20, fontWeight: 800, color: color.ink, margin: 0 }}>Candidate portal</h1>
+            <div style={{ fontSize: 13, color: color.muted }}>{user?.fullName}</div>
+          </div>
+          <button style={linkBtn} onClick={signOut}>Sign out</button>
+        </div>
+        {error && errorBox(error)}
+        {agencies && agencies.length === 0 && (
+          <div style={{ background: color.surface, padding: space(6), borderRadius: radius.md }}>
+            You don't have access to an agency yet. Use the link in your invitation email to join one.
+          </div>
+        )}
+        {agencies && agencies.length > 1 && (
+          <select value={grantId} onChange={e => setGrantId(e.target.value)} style={{ ...inputStyle, width: "auto", marginBottom: space(3) }}>
+            {agencies.map(a => <option key={a.grantId} value={a.grantId}>{a.agencyName}</option>)}
+          </select>
+        )}
+        {grantId && (
+          <div style={{ background: color.surface, borderRadius: radius.md, border: `1px solid ${color.border}`, padding: space(5) }}>
+            <div style={{ borderBottom: `1px solid ${color.border}`, marginBottom: space(4), display: "flex", flexWrap: "wrap" }}>
+              {tabBtn("details", "My details")}{tabBtn("consent", "What I've agreed to")}{tabBtn("applications", "My applications")}{tabBtn("data", "My data")}
+            </div>
+            {tab === "details" && <DetailsTab grantId={grantId} />}
+            {tab === "consent" && <ConsentTab grantId={grantId} />}
+            {tab === "applications" && <ApplicationsTab grantId={grantId} />}
+            {tab === "data" && <DataTab grantId={grantId} />}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function DetailsTab({ grantId }: { grantId: string }) {
+  const [p, setP] = useState<MyProfile | null>(null)
+  const [form, setForm] = useState({ phone: "", currentTitle: "", currentEmployer: "", skills: "" })
+  const [note, setNote] = useState(""), [error, setError] = useState(""), [saving, setSaving] = useState(false)
+  useEffect(() => {
+    api.profile(grantId).then(r => { setP(r); setForm({ phone: r.phone ?? "", currentTitle: r.currentTitle ?? "", currentEmployer: r.currentEmployer ?? "", skills: r.skills ?? "" }) })
+      .catch(e => setError(msg(e, "Could not load your details")))
+  }, [grantId])
+  const save = async () => {
+    setSaving(true); setError(""); setNote("")
+    try { setP(await api.updateProfile(grantId, form)); setNote("Saved") } catch (e) { setError(msg(e, "Could not save")) } finally { setSaving(false) }
+  }
+  if (!p) return error ? errorBox(error) : <p>Loading…</p>
+  const field = (key: keyof typeof form, label: string) => (
+    <div style={{ marginBottom: space(3) }}><label style={labelStyle}>{label}</label>
+      <input value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value })} style={inputStyle} /></div>
+  )
+  return (
+    <div>
+      <p style={{ fontSize: 13, color: color.muted, marginTop: 0 }}>{p.fullName} · {p.email} · {p.hasCv ? "CV on file" : "No CV on file yet"}. To change your name or email, ask {p.agencyName}.</p>
+      {field("phone", "Phone")}{field("currentTitle", "Current job title")}{field("currentEmployer", "Current employer")}{field("skills", "Skills")}
+      {error && errorBox(error)}
+      <button style={primaryBtn} disabled={saving} onClick={save}>{saving ? "Saving…" : "Save changes"}</button>
+      {note && <span style={{ marginLeft: space(3), fontSize: 13, color: color.greenText }}>{note}</span>}
+    </div>
+  )
+}
+
+function ConsentTab({ grantId }: { grantId: string }) {
+  const [items, setItems] = useState<Consent[]>([])
+  const [statement, setStatement] = useState<ConsentStatement | null>(null)
+  const [error, setError] = useState(""), [busy, setBusy] = useState(false)
+  const load = () => api.consents(grantId).then(setItems).catch(e => setError(msg(e, "Could not load")))
+  useEffect(() => { load(); api.statement().then(setStatement).catch(() => {}) }, [grantId])
+  const run = async (fn: () => Promise<unknown>, failure: string) => {
+    setBusy(true); setError("")
+    try { await fn(); await load() } catch (e) { setError(msg(e, failure)) } finally { setBusy(false) }
+  }
+  const active = (purpose: string) => items.find(c => c.purpose === purpose && (c.state === "VALID" || c.state === "NOT_YET_VALID"))
+  return (
+    <div>
+      {statement && <p style={{ fontSize: 13, color: color.slate, marginTop: 0 }}>{statement.statement}</p>}
+      {error && errorBox(error)}
+      {CONSENT_PURPOSES.map(({ value, label }) => {
+        const c = active(value)
+        return (
+          <div key={value} style={{ padding: `${space(3)} 0`, borderTop: `1px solid ${color.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: space(3) }}>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 14, color: color.ink }}>{label}</div>
+              <div style={{ fontSize: 12.5, color: color.muted }}>{c ? `Agreed ${fmtD(c.grantedOn)}, runs to ${fmtD(c.expiresOn)}` : "Not agreed"}</div>
+            </div>
+            {c
+              ? <button style={linkBtn} disabled={busy} onClick={() => run(() => api.withdrawConsent(grantId, c.id, ""), "Could not withdraw")}>Withdraw</button>
+              : <button style={primaryBtn} disabled={busy} onClick={() => run(() => api.giveConsent(grantId, value), "Could not record your agreement")}>I agree</button>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function ApplicationsTab({ grantId }: { grantId: string }) {
+  const [items, setItems] = useState<MyApplication[] | null>(null)
+  const [error, setError] = useState("")
+  useEffect(() => { api.applications(grantId).then(setItems).catch(e => setError(msg(e, "Could not load"))) }, [grantId])
+  if (error) return errorBox(error)
+  if (!items) return <p>Loading…</p>
+  if (items.length === 0) return <p style={{ color: color.muted }}>No applications yet.</p>
+  return (
+    <div>{items.map(a => (
+      <div key={a.id} style={{ padding: `${space(3)} 0`, borderTop: `1px solid ${color.border}`, display: "flex", justifyContent: "space-between" }}>
+        <div><div style={{ fontWeight: 700, fontSize: 14, color: color.ink }}>{a.jobTitle}</div><div style={{ fontSize: 12.5, color: color.muted }}>Since {fmtD(a.appliedAt)}</div></div>
+        <div style={{ fontSize: 13, fontWeight: 700, color: color.navyText }}>{a.status}</div>
+      </div>
+    ))}</div>
+  )
+}
+
+function DataTab({ grantId }: { grantId: string }) {
+  const [error, setError] = useState("")
+  const download = async () => {
+    setError("")
+    try {
+      const d = await api.myData(grantId)
+      const url = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" }))
+      const a = document.createElement("a"); a.href = url; a.download = "my-data.json"; a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+    } catch (e) { setError(msg(e, "Could not prepare your data")) }
+  }
+  return (
+    <div>
+      <p style={{ fontSize: 13.5, color: color.slate, marginTop: 0 }}>You can download a copy of the details, agreements and applications this agency holds for you. To have your details deleted, withdraw your agreements and ask the agency.</p>
+      {error && errorBox(error)}
+      <button style={primaryBtn} onClick={download}>Download my data</button>
+    </div>
+  )
+}

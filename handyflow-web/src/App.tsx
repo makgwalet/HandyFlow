@@ -133,6 +133,7 @@ import { RecruitmentAgencyPortalAcceptInvitePage } from "./pages/recruitment-age
 import { RecruitmentAgencyPortalClientDetailPage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalClientDetailPage"
 import { RecruitmentAgencyPortalHomePage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalHomePage"
 import { RecruitmentAgencyPortalLoginPage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalLoginPage"
+import { CandidatePortalAcceptInvitePage, CandidatePortalHomePage, CandidatePortalLoginPage } from "./pages/recruitment-agency-portal/CandidatePortal"
 import { RecruitmentAgencyPage } from "./pages/recruitment-agency/RecruitmentAgencyPage"
 import { BookingAgencyPortalAcceptInvitePage } from "./pages/booking-agency-portal/BookingAgencyPortalAcceptInvitePage"
 import { BookingAgencyPortalClientDetailPage } from "./pages/booking-agency-portal/BookingAgencyPortalClientDetailPage"
@@ -205,6 +206,12 @@ function RecruitmentAgencyPortalProtectedRoute({ children }: { children: React.R
       if (!token) return <Navigate to="/recruitment-agency/portal/login" replace />
       return <>{children}</>
     }
+
+function CandidatePortalProtectedRoute({ children }: { children: React.ReactNode }) {
+  const token = usePortalAuthStore(s => s.token)
+  if (!token) return <Navigate to="/recruitment-agency/candidate-portal/login" replace />
+  return <>{children}</>
+}
 
 function BkPortalProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = usePortalAuthStore(s => s.token)
@@ -346,6 +353,9 @@ export default function App() {
           <Route path="/compliance-services/portal/login" element={<CsPortalLoginPage />} />
           <Route path="/compliance-services/portal/auth/accept-invite" element={<CsPortalAcceptInvitePage />} />
           <Route path="/compliance-services/portal/home" element={<CsPortalProtectedRoute><CsPortalHomePage /></CsPortalProtectedRoute>} />
+          <Route path="/recruitment-agency/candidate-portal/login" element={<CandidatePortalLoginPage />} />
+          <Route path="/recruitment-agency/candidate-portal/accept-invite" element={<CandidatePortalAcceptInvitePage />} />
+          <Route path="/recruitment-agency/candidate-portal" element={<CandidatePortalProtectedRoute><CandidatePortalHomePage /></CandidatePortalProtectedRoute>} />
           <Route path="/recruitment-agency/portal/login"              element={<RecruitmentAgencyPortalLoginPage />} />
             <Route path="/recruitment-agency/portal/auth/accept-invite" element={<RecruitmentAgencyPortalAcceptInvitePage />} />
             <Route path="/recruitment-agency/portal" element={<RecruitmentAgencyPortalProtectedRoute><RecruitmentAgencyPortalHomePage /></RecruitmentAgencyPortalProtectedRoute>} />

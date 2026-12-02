@@ -59,4 +59,16 @@ Fee engine and credit notes.
 
 Not built yet: replacement search after a guarantee failure, paying a refund out, uploading the signed agreement, payment terms driving the invoice due date, ledger posting failures being swallowed in the older invoice and payment code.
 
-Next free migration: V1063.
+## Phase 2A (2026-12-02) – migration V1063
+
+Candidate portal.
+
+- The agency invites a candidate from the candidate card ("Portal"). The invite goes to the email on the candidate's record, lasts 7 days, and only that address can accept it. One live invite per candidate. Do-not-contact candidates cannot be invited. Access can be removed at any time.
+- The candidate signs up from the emailed link (or, if they already have a portal login, signs in and accepts), then signs in at /recruitment-agency/candidate-portal/login.
+- In the portal a candidate can: update phone, title, employer and skills (not name, email or the agency's notes); agree to or withdraw "keep my details" and "send my details to clients" (recorded with source ONLINE and the wording version shown); see their applications as plain statuses (Under review, Put forward to the employer, Not progressed, Withdrawn) with no scores, notes or client names; and download their data as a file.
+- Every portal call is tied to the signed-in person's own active access, so one candidate cannot reach another's record, and a candidate cannot withdraw a consent that is not theirs.
+- Sign-up is rate limited (5 per hour per address range, same as the client portal).
+
+Not built: candidates applying to open roles themselves (needs a decision on publishing roles), uploading or replacing their own CV, a deletion-request workflow (today they withdraw consent and ask the agency), password reset for portal logins (see the shared portal login).
+
+Next free migration: V1064.

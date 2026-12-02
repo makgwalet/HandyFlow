@@ -1,0 +1,54 @@
+// The candidate's own portal. Uses the shared portal login (same token store as every other portal) but sends a
+// lost session to the candidate sign-in page, not the client one.
+import axios from "axios"
+import { usePortalAuthStore } from "../store/portalAuth.store"
+import type { Consent, ConsentStatement } from "../types/recruitmentAgency.types"
+
+const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8080"
+const P = "/api/v1/recruitment-agency/portal"
+
+const client = axios.create({ baseURL: BASE_URL, headers: { "Content-Type": "application/json" } })
+client.interceptors.request.use(config => {
+  const token = usePortalAuthStore.getState().token
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
+})
+client.interceptors.response.use(
+  response => (response.data && "data" in response.data ? { ...response, data: response.data.data } : response),
+  error => {
+    const url = error.config?.url as string | undefined
+    const isAuth = url?.includes("/auth/")
+    if (error.response?.status === 401 && !isAuth) {
+      usePortalAuthStore.getState().logout()
+      window.location.href = "/recruitment-agency/candidate-portal/login"
+    }
+    return Promise.reject(error)
+  },
+)
+
+export interface CandidateAuth { token: string; portalUserId: string; email: string; fullName: string }
+export interface AgencyLink { grantId: string; agencyName: string }
+export interface MyProfile {
+  grantId: string; agencyName: string; fullName: string; email: string | null; phone: string | null
+  currentTitle: string | null; currentEmployer: string | null; skills: string | null; hasCv: boolean
+}
+export interface MyApplication { id: string; jobTitle: string; status: string; appliedAt: string; updatedAt: string }
+export interface MyDataExport { agencyName: string; exportedAt: string; profile: MyProfile; consents: Consent[]; applications: MyApplication[] }
+
+export const recruitmentAgencyCandidateApi = {
+  login: (body: { email: string; password: string }) => client.post(`${P}/auth/login`, body).then(r => r.data as CandidateAuth),
+  register: (body: { inviteToken: string; password: string; fullName: string }) =>
+    client.post(`${P}/auth/candidate/register`, body).then(r => r.data as CandidateAuth),
+  acceptInvite: (inviteToken: string) => client.post(`${P}/candidate/accept-invite`, { inviteToken }).then(r => r.data as AgencyLink),
+  agencies: () => client.get(`${P}/candidate/agencies`).then(r => r.data as AgencyLink[]),
+  profile: (g: string) => client.get(`${P}/candidate/${g}/profile`).then(r => r.data as MyProfile),
+  updateProfile: (g: string, body: { phone: string; currentTitle: string; currentEmployer: string; skills: string }) =>
+    client.put(`${P}/candidate/${g}/profile`, body).then(r => r.data as MyProfile),
+  statement: () => client.get(`${P}/candidate/consent-statement`).then(r => r.data as ConsentStatement),
+  consents: (g: string) => client.get(`${P}/candidate/${g}/consents`).then(r => r.data as Consent[]),
+  giveConsent: (g: string, purpose: string) => client.post(`${P}/candidate/${g}/consents`, { purpose }).then(r => r.data as Consent),
+  withdrawConsent: (g: string, id: string, reason: string) =>
+    client.post(`${P}/candidate/${g}/consents/${id}/withdraw`, { reason }).then(r => r.data as Consent),
+  applications: (g: string) => client.get(`${P}/candidate/${g}/applications`).then(r => r.data as MyApplication[]),
+  myData: (g: string) => client.get(`${P}/candidate/${g}/my-data`).then(r => r.data as MyDataExport),
+}

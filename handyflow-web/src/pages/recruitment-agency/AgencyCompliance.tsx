@@ -6,7 +6,7 @@ import { useEffect, useState } from "react"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
 import {
   AGREEMENT_TYPES, CONSENT_PURPOSES, CONSENT_SOURCES,
-  type Agreement, type AgreementInput, type Consent, type ConsentStatement,
+  type Agreement, type AgreementInput, type Consent, type ConsentStatement, type CandidateAccess,
 } from "../../types/recruitmentAgency.types"
 
 const BORDER = "var(--hf-border)"
@@ -387,5 +387,56 @@ export function SubmissionSettings() {
         </>
       )}
     </div>
+  )
+}
+
+
+/** Invite a candidate to their own portal, see whether they have joined, and take access away. */
+export function CandidatePortalAccessModal({ candidateId, candidateName, onClose }: { candidateId: string; candidateName: string; onClose: () => void }) {
+  const [items, setItems] = useState<CandidateAccess[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+
+  const refetch = () => {
+    setLoading(true)
+    recruitmentAgencyApi.getCandidateAccess(candidateId).then(setItems).catch(e => setError(message(e, "Could not load portal access"))).finally(() => setLoading(false))
+  }
+  useEffect(refetch, [candidateId])
+
+  const live = items.find(i => i.status === "PENDING" || i.status === "ACTIVE")
+  const run = async (fn: () => Promise<unknown>, failure: string) => {
+    setBusy(true); setError("")
+    try { await fn(); refetch() } catch (e: any) { setError(message(e, failure)) } finally { setBusy(false) }
+  }
+
+  return (
+    <Modal title={`Candidate portal: ${candidateName}`} onClose={onClose}>
+      <p style={{ fontSize: 12.5, color: MUTED, marginTop: 0 }}>
+        The candidate gets a login where they can check their details, choose what they agree to, and follow their applications.
+        The invite goes to the email address on their record and lasts 7 days.
+      </p>
+      {loading ? <p style={{ fontSize: 12.5, color: MUTED }}>Loading…</p> : items.length === 0 ? (
+        <p style={{ fontSize: 12.5, color: MUTED }}>Not invited yet.</p>
+      ) : items.map(i => (
+        <div key={i.id} style={{ padding: "8px 0", borderBottom: `1px solid ${BORDER}`, fontSize: 12.5, color: INK }}>
+          <b>{i.status === "ACTIVE" ? "Has access" : i.status === "PENDING" ? "Invite sent, not yet accepted" : "Access removed"}</b>
+          <div style={{ fontSize: 11.5, color: MUTED }}>
+            {i.inviteEmail} · invited {fmtD(i.invitedAt)}{i.acceptedAt ? ` · joined ${fmtD(i.acceptedAt)}` : ""}{i.revokedAt ? ` · removed ${fmtD(i.revokedAt)}` : ""}
+          </div>
+          {(i.status === "PENDING" || i.status === "ACTIVE") && (
+            <button disabled={busy} onClick={() => run(() => recruitmentAgencyApi.revokeCandidateAccess(i.id), "Could not remove access")}
+              style={{ fontSize: 11, color: "var(--hf-danger-text)", background: "none", border: "none", cursor: "pointer", textDecoration: "underline", padding: 0, marginTop: 4 }}>
+              {i.status === "PENDING" ? "Cancel invite" : "Remove access"}
+            </button>
+          )}
+        </div>
+      ))}
+      {error && <div role="alert" style={{ fontSize: 12.5, color: "var(--hf-danger-text)", margin: "10px 0" }}>{error}</div>}
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+        <button onClick={onClose} style={btnSecondary}>Close</button>
+        {!live && <button disabled={busy} onClick={() => run(() => recruitmentAgencyApi.inviteCandidate(candidateId), "Could not send the invite")} style={btnPrimary}>{busy ? "Sending…" : "Send invite"}</button>}
+      </div>
+    </Modal>
   )
 }

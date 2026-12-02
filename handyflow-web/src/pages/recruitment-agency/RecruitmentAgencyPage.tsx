@@ -19,7 +19,7 @@ import { useEffect, useState } from "react"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
 import type { AgencyClient, Requisition, Candidate, Placement, AgencyInvoice, CreditNote, PortalAccessGrant } from "../../types/recruitmentAgency.types"
 import { ADVANCE_STAGE_CHOICES, TERMINAL_STAGES } from "../../types/recruitmentAgency.types"
-import { AgreementsTab, ConsentModal, SubmissionSettings } from "./AgencyCompliance"
+import { AgreementsTab, CandidatePortalAccessModal, ConsentModal, SubmissionSettings } from "./AgencyCompliance"
 import { ApplicationsPanel } from "./ApplicationsPanel"
 
 const fmtR = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
@@ -936,6 +936,7 @@ function CandidatePoolSection() {
   const [showNew, setShowNew] = useState(false)
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
   const [consentFor, setConsentFor] = useState<Candidate | null>(null)
+  const [portalFor, setPortalFor] = useState<Candidate | null>(null)
 
   const refetch = () => {
     setLoading(true)
@@ -996,12 +997,17 @@ function CandidatePoolSection() {
                   style={{ fontSize: 11, color: NAVY_TEXT, background: "none", border: "none", cursor: "pointer", fontWeight: 600, padding: 0, marginLeft: "auto" }}>
                   Consent
                 </button>
+                <button onClick={() => setPortalFor(c)}
+                  style={{ fontSize: 11, color: NAVY_TEXT, background: "none", border: "none", cursor: "pointer", fontWeight: 600, padding: 0, marginLeft: 8 }}>
+                  Portal
+                </button>
               </div>
             </div>
           ))}
         </div>
       )}
       {showNew && <NewCandidateModal onClose={() => setShowNew(false)} onCreated={() => { setShowNew(false); refetch() }} />}
+      {portalFor && <CandidatePortalAccessModal candidateId={portalFor.id} candidateName={portalFor.fullName} onClose={() => setPortalFor(null)} />}
       {consentFor && <ConsentModal candidateId={consentFor.id} candidateName={consentFor.fullName} onClose={() => setConsentFor(null)} />}
     </div>
   )

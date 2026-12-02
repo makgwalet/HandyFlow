@@ -1150,6 +1150,20 @@ public class EmailTemplates {
      * the namespace already agreed for this feature — confirm/adjust
      * once real frontend routing exists.
      */
+    public static String candidatePortalInvite(String candidateName, String agencyName, String acceptUrl) {
+        return wrap("""
+            <p>Dear <strong>%s</strong>,</p>
+            <p><strong>%s</strong> has invited you to their candidate portal, where you can check your details,
+               choose what you agree to, and follow your applications.</p>
+            <p style="text-align:center;margin:24px 0;">
+              <a href="%s" class="btn">Accept Invite &amp; Set Up Your Account</a>
+            </p>
+            <p style="color:#94A3B8;font-size:13px;">This invite link expires in 7 days.
+               If you weren't expecting this invitation, you can safely ignore this email.</p>
+            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(candidateName),
+                org.springframework.web.util.HtmlUtils.htmlEscape(agencyName), acceptUrl));
+    }
+
     public static String portalInvite(String clientName, String firmName, String acceptUrl) {
         return wrap("""
             <p>Dear <strong>%s</strong>,</p>

@@ -233,3 +233,12 @@ export interface Application {
   createdAt: string
   updatedAt: string
 }
+
+export interface CandidateAccess {
+  id: string
+  inviteEmail: string
+  status: "PENDING" | "ACTIVE" | "REVOKED"
+  invitedAt: string
+  acceptedAt: string | null
+  revokedAt: string | null
+}
