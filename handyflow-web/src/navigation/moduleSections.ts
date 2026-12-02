@@ -27,7 +27,7 @@ import {
   Columns3, Zap, History, Plug, Filter, Copy, SlidersHorizontal, Tags, Target, Ruler,
   UserPlus, Mail, KeyRound, Layers,
   BarChart3, FileSignature, Undo2, ShieldAlert, PackageSearch,
-  Workflow,
+  Workflow, UserSearch,
   GitCompare, BookMarked, ShieldHalf, ScrollText, HeartHandshake, BadgeCheck, LifeBuoy, Leaf, Flag,
   Radar,
   Network,
@@ -1277,6 +1277,44 @@ export const PROJECTS_SECTIONS: ModuleSections = {
   ],
 }
 
+export const RECRUITMENT_AGENCY_SECTIONS: ModuleSections = {
+  moduleKey: 'recruitmentagency',
+  basePath: '/recruitment-agency',
+  title: 'Recruitment Agency',
+  icon: UserSearch,
+  defaultSection: 'dashboard',
+  groups: [
+    {
+      label: 'Overview',
+      sections: [
+        { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+        { id: 'pipeline', label: 'Pipeline', icon: Columns3 },
+      ],
+    },
+    {
+      label: 'Work',
+      sections: [
+        { id: 'roles', label: 'Roles', icon: Briefcase },
+        { id: 'candidates', label: 'Candidates', icon: Users },
+        { id: 'clients', label: 'Clients', icon: Building2 },
+      ],
+    },
+    {
+      label: 'Money and reports',
+      sections: [
+        { id: 'billing', label: 'Billing', icon: Receipt },
+        { id: 'reports', label: 'Reports', icon: FileBarChart },
+      ],
+    },
+    {
+      label: 'Settings',
+      sections: [
+        { id: 'settings', label: 'Agency settings', icon: Settings },
+      ],
+    },
+  ],
+}
+
 export const TASKS_SECTIONS: ModuleSections = {
   moduleKey: 'tasks',
   basePath: '/tasks',
@@ -1506,7 +1544,7 @@ const REGISTRY: ModuleSections[] = [
   DEBT_COLLECTION_SECTIONS, MARKETING_SECTIONS, TRAINING_SECTIONS, WAREHOUSING_SECTIONS, COLLECTIONS_AGENCY_SECTIONS,
   INTERNAL_AUDIT_SECTIONS,
   RECRUITER_SECTIONS, CREATIVE_SECTIONS, CATALOGUE_SECTIONS, COMPLIANCE_SERVICES_SECTIONS, DESK_SECTIONS,
-  EXPENSES_SECTIONS, POS_SECTIONS, PROJECTS_SECTIONS, TASKS_SECTIONS, CRM_SECTIONS, FM_SECTIONS,
+  EXPENSES_SECTIONS, POS_SECTIONS, PROJECTS_SECTIONS, TASKS_SECTIONS, CRM_SECTIONS, FM_SECTIONS, RECRUITMENT_AGENCY_SECTIONS,
   INSURANCE_SECTIONS, INSURANCE_BROKERAGE_SECTIONS, LEGAL_PRACTICE_SECTIONS,
 ]
 

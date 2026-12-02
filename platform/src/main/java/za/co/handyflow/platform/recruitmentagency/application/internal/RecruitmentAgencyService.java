@@ -441,8 +441,12 @@ public class RecruitmentAgencyService {
 
         String description = "Placement fee — " + candidate.getFullName() + " for " + requisition.getTitle();
 
+        // The invoice falls due on the date chosen, else on the payment terms of the client's agreement, else in 30 days.
+        LocalDate dueDate = RecAgencyFeeRules.dueDate(req.invoiceDate(), req.dueDate(),
+                req.dueDate() == null ? feeResolver.paymentTermsDays(tenantId.getValue(), placement.getClientId(), req.invoiceDate()) : null);
+
         RecAgencyInvoice invoice = RecAgencyInvoice.create(tenantId.getValue(), placement.getClientId(),
-                placementId, invoiceNumber, description, req.invoiceDate(), req.dueDate(), subtotal, vatAmount);
+                placementId, invoiceNumber, description, req.invoiceDate(), dueDate, subtotal, vatAmount);
         invoiceRepo.save(invoice);
 
         postInvoiceRevenueJournal(tenantId, invoice, subtotal, vatAmount);

@@ -21,4 +21,7 @@ public interface RecAgencyApplicationRepository extends JpaRepository<RecAgencyA
     Optional<RecAgencyApplication> findByTenantAndId(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 
     boolean existsByRequisitionIdAndCandidateId(UUID requisitionId, UUID candidateId);
+
+    @Query("SELECT a FROM RecAgencyApplication a WHERE a.tenantId = :tenantId ORDER BY a.createdAt DESC")
+    List<RecAgencyApplication> findAllForTenant(@Param("tenantId") UUID tenantId);
 }

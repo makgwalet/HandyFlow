@@ -5,6 +5,7 @@ import java.time.LocalDate;
 
 public record CreateAgencyInvoiceRequest(
         @NotNull LocalDate invoiceDate,
-        @NotNull LocalDate dueDate,
+        /** Optional: when left out, the client's agreement payment terms apply (else 30 days). */
+        LocalDate dueDate,
         boolean includeVat
 ) {}

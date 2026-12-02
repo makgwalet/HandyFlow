@@ -30,4 +30,7 @@ public interface RecAgencyInvoiceRepository extends JpaRepository<RecAgencyInvoi
     Optional<RecAgencyInvoice> findByTenantAndPlacementId(@Param("tenantId") UUID tenantId, @Param("placementId") UUID placementId);
 
     boolean existsByPlacementId(UUID placementId);
+
+    @Query("SELECT i FROM RecAgencyInvoice i WHERE i.tenantId = :tenantId ORDER BY i.invoiceDate DESC, i.createdAt DESC")
+    java.util.List<RecAgencyInvoice> findAllForTenant(@Param("tenantId") UUID tenantId);
 }

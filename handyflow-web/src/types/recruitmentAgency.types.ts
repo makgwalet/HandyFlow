@@ -244,3 +244,33 @@ export interface CandidateAccess {
 }
 
 export interface RoleVisibility { requisitionId: string; visible: boolean; summary: string | null }
+
+// ── Overview and reports ─────────────────────────────────────────────────────
+
+export interface AttentionItem { kind: string; severity: "HIGH" | "MEDIUM" | "LOW"; title: string; detail: string; section: string; refId: string | null }
+
+export interface AgencyDashboard {
+  openRoles: number; quietRoles: number; applicationsToScreen: number; activeApplications: number; atClient: number
+  inGuarantee: number; guaranteesEndingSoon: number
+  placementsThisMonth: number; feesThisMonth: number
+  outstanding: number; overdue: number; invoicesNeedingCredit: number
+  consentsExpiring: number; agreementsExpiring: number
+  attention: AttentionItem[]
+}
+
+export interface PipelineCard {
+  kind: "APPLICATION" | "PLACEMENT"; id: string; stage: string; candidateId: string; candidateName: string
+  requisitionId: string; roleTitle: string; clientName: string; daysInStage: number; score: number | null; source: string | null; warning: string | null
+}
+
+export interface RoleRow {
+  id: string; number: string; title: string; clientId: string; clientName: string; status: Requisition["status"]
+  location: string | null; employmentType: string | null; applications: number; atClient: number; placed: number
+  daysOpen: number; shownToCandidates: boolean; createdAt: string
+}
+
+export interface InvoiceRow extends AgencyInvoice { clientId: string; clientName: string; overdue: boolean; daysLate: number }
+
+export interface ReportInfo { type: string; title: string; description: string; group: string; usesDates: boolean }
+export interface ReportColumn { key: string; label: string; type: "TEXT" | "NUMBER" | "MONEY" | "PERCENT" | "DATE" }
+export interface ReportTable { type: string; title: string; note: string; columns: ReportColumn[]; rows: (string | number | null)[][]; totals: (string | number | null)[] | null }

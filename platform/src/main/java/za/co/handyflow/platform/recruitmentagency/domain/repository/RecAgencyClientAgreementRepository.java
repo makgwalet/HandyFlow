@@ -16,4 +16,7 @@ public interface RecAgencyClientAgreementRepository extends JpaRepository<RecAge
 
     @Query("SELECT a FROM RecAgencyClientAgreement a WHERE a.tenantId = :tenantId AND a.id = :id")
     Optional<RecAgencyClientAgreement> findByTenantAndId(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
+
+    @Query("SELECT a FROM RecAgencyClientAgreement a WHERE a.tenantId = :tenantId")
+    List<RecAgencyClientAgreement> findAllForTenant(@Param("tenantId") UUID tenantId);
 }

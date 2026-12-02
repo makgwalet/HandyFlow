@@ -3,6 +3,7 @@ import { apiClient } from "./client"
 import type {
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
+  AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable,
 } from "../types/recruitmentAgency.types"
 
 interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
@@ -65,7 +66,7 @@ export const recruitmentAgencyApi = {
 
 
   // Billing
-  generateInvoice: (placementId: string, body: { invoiceDate: string; dueDate: string; includeVat: boolean }) =>
+  generateInvoice: (placementId: string, body: { invoiceDate: string; dueDate?: string; includeVat: boolean }) =>
     apiClient.post(`/api/v1/recruitment-agency/placements/${placementId}/invoice`, body).then(r => r.data as AgencyInvoice),
   getInvoices: (clientId: string, page = 0) =>
     apiClient.get(`/api/v1/recruitment-agency/clients/${clientId}/invoices?page=${page}`).then(r => r.data as PageResponse<AgencyInvoice>),
@@ -132,4 +133,15 @@ export const recruitmentAgencyApi = {
     apiClient.post(`/api/v1/recruitment-agency/applications/${id}/move`, { toStage, reason: reason || null }).then(r => r.data as Application),
   submitApplication: (id: string) =>
     apiClient.post(`/api/v1/recruitment-agency/applications/${id}/submit`).then(r => r.data as Application),
+
+  // Overview and reports (read only)
+  getDashboard: () => apiClient.get("/api/v1/recruitment-agency/dashboard").then(r => r.data as AgencyDashboard),
+  getPipeline: () => apiClient.get("/api/v1/recruitment-agency/pipeline").then(r => r.data as PipelineCard[]),
+  getAllRoles: (status?: string) =>
+    apiClient.get("/api/v1/recruitment-agency/roles", { params: status && status !== "ALL" ? { status } : {} }).then(r => r.data as RoleRow[]),
+  getAllInvoices: (filter: string) =>
+    apiClient.get("/api/v1/recruitment-agency/invoices", { params: { filter } }).then(r => r.data as InvoiceRow[]),
+  getReportCatalogue: () => apiClient.get("/api/v1/recruitment-agency/reports").then(r => r.data as ReportInfo[]),
+  getReport: (type: string, from?: string, to?: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/reports/${type}`, { params: { ...(from ? { from } : {}), ...(to ? { to } : {}) } }).then(r => r.data as ReportTable),
 }

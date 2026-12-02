@@ -32,4 +32,7 @@ public interface RecAgencyPlacementRepository extends JpaRepository<RecAgencyPla
     List<RecAgencyPlacement> findAllPlaced(@Param("tenantId") UUID tenantId);
 
     boolean existsByRequisitionIdAndCandidateId(UUID requisitionId, UUID candidateId);
+
+    @Query("SELECT p FROM RecAgencyPlacement p WHERE p.tenantId = :tenantId ORDER BY p.createdAt DESC")
+    List<RecAgencyPlacement> findAllForTenant(@Param("tenantId") UUID tenantId);
 }

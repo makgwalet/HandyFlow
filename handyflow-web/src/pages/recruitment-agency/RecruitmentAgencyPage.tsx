@@ -1,20 +1,9 @@
 // src/pages/recruitment-agency/RecruitmentAgencyPage.tsx
 //
-// Two top-level sections — candidates are the agency's OWN pool
-// (RecAgencyCandidate has no clientId), submitted against requisitions
-// as needed, not scoped to one client the way employees/resources are
-// in the other two modules.
-//
-// UPDATED: added requisition Edit + Reopen (real backend endpoints —
-// PUT /requisitions/{id}, POST /requisitions/{id}/reopen, both new;
-// updateRequisition()/reopenRequisition() didn't exist on the backend
-// before this pass) and placement stage history (getStageHistory()
-// already existed fully on both backend and in this file's own API
-// client with zero UI before this change).
-//
-// FIX: the previous merge of the Reopen button left a stray extra
-// </button> closing tag and never actually defined EditRequisitionModal
-// despite referencing it in JSX — both fixed here.
+// The working parts of the Recruitment Agency module: clients and their roles, placements, invoices and payments,
+// the candidate pool, and the agency profile. The module's sections (dashboard, pipeline, roles, billing, reports...)
+// are laid out by RecruitmentAgencyShell.tsx, with the cross-client views in AgencyViews.tsx; this file exports the
+// pieces they reuse.
 import { useEffect, useState } from "react"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
 import type { AgencyClient, Requisition, Candidate, Placement, AgencyInvoice, CreditNote, PortalAccessGrant } from "../../types/recruitmentAgency.types"
@@ -22,21 +11,21 @@ import { ADVANCE_STAGE_CHOICES, TERMINAL_STAGES } from "../../types/recruitmentA
 import { AgreementsTab, CandidatePortalAccessModal, ConsentModal, RoleVisibilityModal, SubmissionSettings } from "./AgencyCompliance"
 import { ApplicationsPanel } from "./ApplicationsPanel"
 
-const fmtR = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
-const fmtD = (d: any) => (d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—")
+export const fmtR = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
+export const fmtD = (d: any) => (d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—")
 
-const NAVY = "var(--hf-primary)"
-const NAVY_TEXT = "var(--hf-primary-text)";
-const BORDER = "var(--hf-border)"
-const CANVAS = "var(--hf-surface-muted)"
-const INK = "var(--hf-text)"
-const MUTED = "var(--hf-text-muted)"
-const FAINT = "var(--hf-text-faint)"
+export const NAVY = "var(--hf-primary)"
+export const NAVY_TEXT = "var(--hf-primary-text)";
+export const BORDER = "var(--hf-border)"
+export const CANVAS = "var(--hf-surface-muted)"
+export const INK = "var(--hf-text)"
+export const MUTED = "var(--hf-text-muted)"
+export const FAINT = "var(--hf-text-faint)"
 
-type Section = "clients" | "candidates"
 type ClientTab = "requisitions" | "agreements" | "invoices" | "portal"
 
-function AgencyProfileModal({ onClose }: { onClose: () => void }) {
+export function AgencyProfileModal({ onClose, inline }: { onClose: () => void; inline?: boolean }) {
+  const [saved, setSaved] = useState(false)
   const [agencyName, setAgencyName] = useState("")
   const [registrationNumber, setRegistrationNumber] = useState("")
   const [defaultPlacementFeePct, setDefaultPlacementFeePct] = useState("")
@@ -73,14 +62,14 @@ function AgencyProfileModal({ onClose }: { onClose: () => void }) {
         email: email || undefined, phone: phone || undefined,
         physicalAddress: physicalAddress || undefined, logoUrl: logoUrl || undefined,
       })
-      onClose()
+      if (inline) setSaved(true); else onClose()
     } catch (e: any) {
       setError(e.response?.data?.message ?? "Failed to save profile")
     } finally { setSaving(false) }
   }
 
-  return (
-    <Modal title="Agency Profile" onClose={onClose}>
+  const content = (
+    <>
       {loading ? (
         <div style={{ color: FAINT, fontSize: 13, padding: "12px 0" }}>Loading…</div>
       ) : (
@@ -102,43 +91,24 @@ function AgencyProfileModal({ onClose }: { onClose: () => void }) {
             <input value={logoUrl} onChange={e => setLogoUrl(e.target.value)} style={inputStyle} placeholder="https://..." />
           </Field>
           {error && <ErrorBox text={error} />}
-          <ModalActions onClose={onClose} onSubmit={submit} saving={saving} submitLabel="Save Profile" />
+          {inline ? (
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <button onClick={() => { setSaved(false); submit() }} disabled={saving} style={btnPrimary}>{saving ? "Saving…" : "Save profile"}</button>
+              {saved && <span style={{ fontSize: 12.5, color: "var(--hf-success-text-strong)", fontWeight: 600 }}>Saved</span>}
+            </div>
+          ) : <ModalActions onClose={onClose} onSubmit={submit} saving={saving} submitLabel="Save Profile" />}
           <SubmissionSettings />
         </>
       )}
-    </Modal>
+    </>
   )
-}
-
-export function RecruitmentAgencyPage() {
-  const [section, setSection] = useState<Section>("clients")
-  const [showProfile, setShowProfile] = useState(false)
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - var(--hf-topbar-h) - 64px)", fontFamily: "'Inter', system-ui, sans-serif" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: `1px solid ${BORDER}`, background: "var(--hf-surface)", padding: "0 16px" }}>
-        <div style={{ display: "flex", gap: 4 }}>
-          {([["clients", "Clients & Requisitions"], ["candidates", "Candidate Pool"]] as [Section, string][]).map(([id, label]) => (
-            <button key={id} onClick={() => setSection(id)} style={{
-              padding: "12px 16px", background: "none", border: "none",
-              borderBottom: section === id ? `2px solid ${NAVY}` : "2px solid transparent",
-              color: section === id ? NAVY_TEXT : MUTED, fontWeight: section === id ? 700 : 500, fontSize: 13.5, cursor: "pointer", marginBottom: -1,
-            }}>{label}</button>
-          ))}
-        </div>
-        <button onClick={() => setShowProfile(true)} style={btnSecondary}>Agency Profile</button>
-      </div>
-      <div style={{ flex: 1, overflow: "hidden" }}>
-        {section === "clients" ? <ClientsSection /> : <CandidatePoolSection />}
-      </div>
-      {showProfile && <AgencyProfileModal onClose={() => setShowProfile(false)} />}
-    </div>
-  )
+  if (inline) return <div style={{ maxWidth: 620 }}>{content}</div>
+  return <Modal title="Agency Profile" onClose={onClose}>{content}</Modal>
 }
 
 // ── Clients & Requisitions section ────────────────────────────────────────────
 
-function ClientsSection() {
+export function ClientsSection({ initialClientId }: { initialClientId?: string | null }) {
   const [clients, setClients] = useState<AgencyClient[]>([])
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<AgencyClient | null>(null)
@@ -151,7 +121,10 @@ function ClientsSection() {
 
   const refetch = () => {
     setLoading(true)
-    recruitmentAgencyApi.getClients().then(res => setClients(res.content)).finally(() => setLoading(false))
+    recruitmentAgencyApi.getClients().then(res => {
+      setClients(res.content)
+      if (initialClientId) setSelected(cur => cur ?? res.content.find(c => c.id === initialClientId) ?? null)
+    }).finally(() => setLoading(false))
   }
   useEffect(refetch, [])
 
@@ -171,7 +144,7 @@ function ClientsSection() {
   }
 
   return (
-    <div style={{ display: "flex", height: "100%" }}>
+    <div style={{ display: "flex", minHeight: 560, border: `1px solid ${BORDER}`, borderRadius: 10, overflow: "hidden" }}>
       <div style={{ width: 280, borderRight: `1px solid ${BORDER}`, background: "var(--hf-surface)", display: "flex", flexDirection: "column" }}>
         <div style={{ padding: 14, borderBottom: `1px solid ${BORDER}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <h2 style={{ fontSize: 14, fontWeight: 800, color: INK, margin: 0 }}>Clients</h2>
@@ -200,7 +173,7 @@ function ClientsSection() {
 
       <div style={{ flex: 1, overflowY: "auto" as const, background: CANVAS, padding: "20px 28px" }}>
         {!selected ? (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", color: FAINT, fontSize: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 300, color: FAINT, fontSize: 14 }}>
             Select a client, or add a new one
           </div>
         ) : selectedRequisition ? (
@@ -455,7 +428,7 @@ function EditRequisitionModal({ requisition, onClose, onSaved }: { requisition: 
   )
 }
 
-function PlacementsView({ requisition, onBack }: { requisition: Requisition; onBack: () => void }) {
+export function PlacementsView({ requisition, onBack }: { requisition: Requisition; onBack: () => void }) {
   const [placements, setPlacements] = useState<Placement[]>([])
   const [loading, setLoading] = useState(true)
   const [showSubmit, setShowSubmit] = useState(false)
@@ -596,8 +569,8 @@ function GenerateInvoiceButton({ placement }: { placement: Placement }) {
     setGenerating(true)
     try {
       const today = new Date().toISOString().slice(0, 10)
-      const due = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
-      await recruitmentAgencyApi.generateInvoice(placement.id, { invoiceDate: today, dueDate: due, includeVat: true })
+      // No due date is sent: the client's agreement payment terms decide it (30 days when there is no agreement).
+      await recruitmentAgencyApi.generateInvoice(placement.id, { invoiceDate: today, includeVat: true })
       setDone(true)
     } catch (e: any) {
       alert(e.response?.data?.message ?? "Failed to generate invoice")
@@ -745,7 +718,7 @@ function InvoicesTab({ client }: { client: AgencyClient }) {
   )
 }
 
-function CreditNoteModal({ invoice, onClose, onIssued }: { invoice: AgencyInvoice; onClose: () => void; onIssued: () => void }) {
+export function CreditNoteModal({ invoice, onClose, onIssued }: { invoice: AgencyInvoice; onClose: () => void; onIssued: () => void }) {
   const creditable = Math.max(0, invoice.total - (invoice.creditedAmount ?? 0))
   const [amount, setAmount] = useState(String(creditable))
   const [reason, setReason] = useState(invoice.creditNoteReason ?? "")
@@ -790,7 +763,7 @@ function CreditNoteModal({ invoice, onClose, onIssued }: { invoice: AgencyInvoic
   )
 }
 
-function RecordPaymentModal({ invoice, onClose, onRecorded }: { invoice: AgencyInvoice; onClose: () => void; onRecorded: () => void }) {
+export function RecordPaymentModal({ invoice, onClose, onRecorded }: { invoice: AgencyInvoice; onClose: () => void; onRecorded: () => void }) {
   const [amount, setAmount] = useState(String(invoice.balance))
   const [paidDate, setPaidDate] = useState(new Date().toISOString().slice(0, 10))
   const [method, setMethod] = useState("EFT")
@@ -933,7 +906,7 @@ function NewClientModal({ onClose, onCreated }: { onClose: () => void; onCreated
 
 // ── Candidate Pool section (agency-wide, not client-scoped) ──────────────────
 
-function CandidatePoolSection() {
+export function CandidatePoolSection() {
   const [search, setSearch] = useState("")
   const [candidates, setCandidates] = useState<Candidate[]>([])
   const [loading, setLoading] = useState(true)
@@ -971,7 +944,7 @@ function CandidatePoolSection() {
   }
 
   return (
-    <div style={{ padding: "20px 28px", height: "100%", overflowY: "auto" as const, background: CANVAS }}>
+    <div style={{ padding: "4px 0", background: "var(--hf-surface)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <input placeholder="Search candidates by name or skills…" value={search} onChange={e => setSearch(e.target.value)} style={{ ...inputStyle, width: 320 }} />
         <button onClick={() => setShowNew(true)} style={btnPrimary}>+ Add Candidate</button>
@@ -1054,7 +1027,7 @@ function NewCandidateModal({ onClose, onCreated }: { onClose: () => void; onCrea
 
 // ── Shared small components ──────────────────────────────────────────────────
 
-function StatusBadge({ status }: { status: string }) {
+export function StatusBadge({ status }: { status: string }) {
   const tones: Record<string, { c: string; bg: string }> = {
     ACTIVE: { c: "var(--hf-success-text-strong)", bg: "var(--hf-success-soft-strong)" }, OPEN: { c: "var(--hf-info-text)", bg: "var(--hf-info-soft)" },
     FILLED: { c: "var(--hf-success-text-strong)", bg: "var(--hf-success-soft-strong)" }, CANCELLED: { c: "var(--hf-text-muted)", bg: "var(--hf-surface-sunken)" },
@@ -1074,7 +1047,7 @@ function StatusBadge({ status }: { status: string }) {
   return <span style={{ background: t.bg, color: t.c, padding: "2px 8px", borderRadius: 20, fontSize: 10, fontWeight: 700, whiteSpace: "nowrap" as const }}>{status.replace(/_/g, " ")}</span>
 }
 
-function Table({ headers, children }: { headers: string[]; children: React.ReactNode }) {
+export function Table({ headers, children }: { headers: string[]; children: React.ReactNode }) {
   return (
     <table style={{ width: "100%", borderCollapse: "collapse" as const, background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, overflow: "hidden" }}>
       <thead><tr style={{ background: CANVAS }}>{headers.map(h => <th key={h} style={{ textAlign: "left" as const, padding: "8px 12px", fontSize: 11, fontWeight: 700, color: MUTED, textTransform: "uppercase" as const, letterSpacing: "0.03em" }}>{h}</th>)}</tr></thead>
@@ -1083,9 +1056,9 @@ function Table({ headers, children }: { headers: string[]; children: React.React
   )
 }
 
-function Empty({ text }: { text: string }) { return <div style={{ padding: 32, textAlign: "center" as const, color: FAINT, fontSize: 13 }}>{text}</div> }
+export function Empty({ text }: { text: string }) { return <div style={{ padding: 32, textAlign: "center" as const, color: FAINT, fontSize: 13 }}>{text}</div> }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }} onClick={onClose}>
       <div style={{ background: "var(--hf-surface)", borderRadius: 12, padding: 24, width: 440, maxHeight: "80vh", overflowY: "auto" as const, boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }} onClick={e => e.stopPropagation()}>
@@ -1096,11 +1069,11 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   )
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div style={{ marginBottom: 12, flex: 1 }}><label style={{ display: "block", fontSize: 12, fontWeight: 600, color: MUTED, marginBottom: 4 }}>{label}</label>{children}</div>
 }
 
-function ErrorBox({ text }: { text: string }) {
+export function ErrorBox({ text }: { text: string }) {
   return <div style={{ padding: "8px 12px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 6, fontSize: 12.5, color: "var(--hf-danger-text)", marginBottom: 12 }}>{text}</div>
 }
 
@@ -1108,8 +1081,8 @@ function ModalActions({ onClose, onSubmit, saving, submitLabel }: { onClose: () 
   return <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}><button onClick={onClose} style={btnSecondary}>Cancel</button><button onClick={onSubmit} disabled={saving} style={btnPrimary}>{saving ? "Saving…" : submitLabel}</button></div>
 }
 
-const inputStyle: React.CSSProperties = { width: "100%", padding: "8px 10px", border: `1.5px solid ${BORDER}`, borderRadius: 6, fontSize: 13, boxSizing: "border-box" }
-const btnPrimary: React.CSSProperties = { padding: "7px 14px", background: NAVY, color: "var(--hf-text-on-solid)", border: "none", borderRadius: 6, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }
-const btnSecondary: React.CSSProperties = { padding: "6px 12px", background: "var(--hf-surface)", color: NAVY_TEXT, border: `1px solid ${NAVY}`, borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer" }
-const rowStyle: React.CSSProperties = { borderTop: `1px solid ${BORDER}` }
-const cellStyle: React.CSSProperties = { padding: "8px 12px", fontSize: 12.5, color: INK }
+export const inputStyle: React.CSSProperties = { width: "100%", padding: "8px 10px", border: `1.5px solid ${BORDER}`, borderRadius: 6, fontSize: 13, boxSizing: "border-box" }
+export const btnPrimary: React.CSSProperties = { padding: "7px 14px", background: NAVY, color: "var(--hf-text-on-solid)", border: "none", borderRadius: 6, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }
+export const btnSecondary: React.CSSProperties = { padding: "6px 12px", background: "var(--hf-surface)", color: NAVY_TEXT, border: `1px solid ${NAVY}`, borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer" }
+export const rowStyle: React.CSSProperties = { borderTop: `1px solid ${BORDER}` }
+export const cellStyle: React.CSSProperties = { padding: "8px 12px", fontSize: 12.5, color: INK }

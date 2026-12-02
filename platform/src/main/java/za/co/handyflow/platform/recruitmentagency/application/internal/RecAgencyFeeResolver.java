@@ -32,4 +32,12 @@ public class RecAgencyFeeResolver {
                 agreement != null ? agreement.getGuaranteeDays() : null,
                 client.getPlacementFeePct(), client.getGuaranteePeriodDays(), agencyDefaultPct);
     }
+
+    /** Payment terms (days) of the newest agreement in force for the client that sets them, or null when none does. */
+    @Transactional(readOnly = true)
+    public Integer paymentTermsDays(UUID tenantId, UUID clientId, LocalDate on) {
+        return agreementRepo.findForClient(tenantId, clientId).stream()
+                .filter(a -> a.isInForce(on) && a.getPaymentTermsDays() != null)
+                .map(RecAgencyClientAgreement::getPaymentTermsDays).findFirst().orElse(null);
+    }
 }

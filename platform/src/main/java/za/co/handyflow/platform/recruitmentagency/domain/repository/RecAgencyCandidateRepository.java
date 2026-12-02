@@ -22,4 +22,7 @@ public interface RecAgencyCandidateRepository extends JpaRepository<RecAgencyCan
         ORDER BY c.updatedAt DESC
     """)
     Page<RecAgencyCandidate> search(@Param("tenantId") UUID tenantId, @Param("search") String search, Pageable pageable);
+
+    @Query("SELECT c FROM RecAgencyCandidate c WHERE c.tenantId = :tenantId")
+    java.util.List<RecAgencyCandidate> findAllForTenant(@Param("tenantId") UUID tenantId);
 }

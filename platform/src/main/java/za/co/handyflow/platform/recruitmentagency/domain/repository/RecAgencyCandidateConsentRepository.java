@@ -16,4 +16,7 @@ public interface RecAgencyCandidateConsentRepository extends JpaRepository<RecAg
 
     @Query("SELECT c FROM RecAgencyCandidateConsent c WHERE c.tenantId = :tenantId AND c.id = :id")
     Optional<RecAgencyCandidateConsent> findByTenantAndId(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
+
+    @Query("SELECT c FROM RecAgencyCandidateConsent c WHERE c.tenantId = :tenantId")
+    List<RecAgencyCandidateConsent> findAllForTenant(@Param("tenantId") UUID tenantId);
 }

@@ -24,4 +24,7 @@ public interface RecAgencyClientRepository extends JpaRepository<RecAgencyClient
         WHERE c.tenantId = :tenantId AND c.id = :id AND c.deletedAt IS NULL
     """)
     Optional<RecAgencyClient> findActiveById(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
+
+    @Query("SELECT c FROM RecAgencyClient c WHERE c.tenantId = :tenantId AND c.deletedAt IS NULL")
+    java.util.List<RecAgencyClient> findAllForTenant(@Param("tenantId") UUID tenantId);
 }

@@ -89,3 +89,23 @@ Emails when a candidate applies through the portal: one to the agency (at the em
 
 Next free migration: V1065.
 
+
+## Phase 3 (2026-12-02) – no migration
+
+The module is now laid out the way an agency works through a day: what needs attention, who is in play, what money is owed, and the numbers. Before this it was two tabs (clients, candidates) with everything hidden inside a client.
+
+| Area | Change |
+|---|---|
+| Navigation | The page is now sections in the sidebar: Dashboard, Pipeline, Roles, Candidates, Clients, Billing, Reports, Agency settings. Each is its own address (`/recruitment-agency/<section>`); an open role is `roles?role=<id>`, an open client is `clients?client=<id>`. |
+| Dashboard | A "Needs your attention" list (overdue invoices, credit notes needed, guarantees ending within 2 weeks, applications waiting to be screened, roles quiet for 2 weeks, agreements and candidate consents ending within 30 days), each linking to where it is dealt with, then tiles for work, money and compliance. |
+| Pipeline | Every candidate in play across all clients in one board: To screen, Screening, Shortlisted, Submitted, Client review, Interview, Offered. Oldest first, days in stage shown, warning when there is no valid consent. Opening a card opens the role. |
+| Roles | Every role across every client with status filter and search; applications, with-client and placed counts; days open. |
+| Billing | Every invoice across clients (owed, overdue, credit note needed, drafts, paid, all) with Send, Record payment and Credit note in place. |
+| Reports | Eight reports: application funnel, where placements come from, time to fill, placements and fees, billing by client, guarantee watch, money owed (ageing), compliance exceptions. Date presets and range where it makes sense; totals row; CSV download (spreadsheet formulas are defused). |
+| Settings | Agency profile and submission settings now live in their own section instead of a pop-up. |
+| Backend | New read-only endpoints `/dashboard`, `/pipeline`, `/roles`, `/invoices`, `/reports`, `/reports/{type}`, `/reports/{type}/csv`, all needing only the existing read permission. No new permissions or tables. |
+| Invoice due date | The invoice now falls due on the client's agreement payment terms (30 days when there is no agreement) instead of a fixed 30 days; a due date can still be chosen. |
+
+Not done: reports are computed in memory per request, which suits agencies with up to a few thousand records; a very large agency would need the sums done in the database. The CSV endpoint exists but the screen builds its own CSV from the table already on screen.
+
+Next free migration: V1065.

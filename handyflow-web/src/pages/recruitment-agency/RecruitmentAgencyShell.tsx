@@ -1,0 +1,55 @@
+// src/pages/recruitment-agency/RecruitmentAgencyShell.tsx
+//
+// The Recruitment Agency module as sections (/recruitment-agency/:section), with navigation in the sidebar (see
+// RECRUITMENT_AGENCY_SECTIONS in navigation/moduleSections.ts). Opening a role (from the pipeline or the roles list)
+// is /recruitment-agency/roles?role=<id>, and opening a client is /recruitment-agency/clients?client=<id>, so both
+// can be bookmarked and survive a refresh.
+import { useEffect, useState } from "react"
+import { useNavigate, useParams, useSearchParams } from "react-router-dom"
+import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
+import { RECRUITMENT_AGENCY_SECTIONS } from "../../navigation/moduleSections"
+import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
+import type { Requisition } from "../../types/recruitmentAgency.types"
+import { AgencyProfileModal, CandidatePoolSection, ClientsSection, Empty, ErrorBox, PlacementsView } from "./RecruitmentAgencyPage"
+import { AgencyBillingView, AgencyDashboardView, AgencyPipelineView, AgencyReportsView, AgencyRolesView } from "./AgencyViews"
+
+function OpenRole({ id, onBack }: { id: string; onBack: () => void }) {
+  const [role, setRole] = useState<Requisition | null>(null)
+  const [error, setError] = useState("")
+  useEffect(() => { recruitmentAgencyApi.getRequisition(id).then(setRole).catch(e => setError(e?.response?.data?.message ?? "Could not open that role")) }, [id])
+  if (error) return <div><ErrorBox text={error} /><button onClick={onBack}>Back</button></div>
+  if (!role) return <Empty text="Loading…" />
+  return <PlacementsView requisition={role} onBack={onBack} />
+}
+
+export function RecruitmentAgencyPage() {
+  const { section } = useParams<{ section?: string }>()
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const base = RECRUITMENT_AGENCY_SECTIONS.basePath
+  const roleId = params.get("role")
+  const clientId = params.get("client")
+
+  const openRole = (id: string) => navigate(`${base}/roles?role=${id}`)
+  const closeRole = () => navigate(`${base}/roles`)
+  const openClient = (id: string) => navigate(`${base}/clients?client=${id}`)
+
+  return (
+    <SectionedModulePage config={RECRUITMENT_AGENCY_SECTIONS}
+      subtitle="Roles · Candidates · Placements · Billing"
+      detail={section === "roles" && roleId ? { label: "Role", subtitle: "Candidates and placements" } : undefined}
+      render={(id, goTo) => {
+        switch (id) {
+          case "dashboard": return <AgencyDashboardView goTo={goTo} openClient={openClient} />
+          case "pipeline":  return <AgencyPipelineView openRole={openRole} />
+          case "roles":     return roleId ? <OpenRole id={roleId} onBack={closeRole} /> : <AgencyRolesView openRole={openRole} />
+          case "candidates": return <CandidatePoolSection />
+          case "clients":   return <ClientsSection key={clientId ?? "none"} initialClientId={clientId} />
+          case "billing":   return <AgencyBillingView openClient={openClient} />
+          case "reports":   return <AgencyReportsView />
+          case "settings":  return <AgencyProfileModal inline onClose={() => {}} />
+          default:          return null
+        }
+      }} />
+  )
+}

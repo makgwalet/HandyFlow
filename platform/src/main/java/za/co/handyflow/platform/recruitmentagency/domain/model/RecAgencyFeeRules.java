@@ -29,4 +29,22 @@ public final class RecAgencyFeeRules {
         boolean usedAgreement = agreementPct != null || agreementGuaranteeDays != null;
         return new Resolved(pct, days, source, usedAgreement ? agreementId : null);
     }
+
+    /** Payment terms used when neither the invoice nor an agreement in force says otherwise. */
+    public static final int DEFAULT_PAYMENT_TERMS_DAYS = 30;
+
+    /**
+     * When an invoice falls due: the date the user chose, otherwise the payment terms of the client's agreement in force, otherwise
+     * {@value #DEFAULT_PAYMENT_TERMS_DAYS} days. A chosen date before the invoice date is refused.
+     */
+    public static java.time.LocalDate dueDate(java.time.LocalDate invoiceDate, java.time.LocalDate requested, Integer agreementTermsDays) {
+        if (requested != null) {
+            if (requested.isBefore(invoiceDate)) {
+                throw new za.co.handyflow.platform.shared.HandyFlowException("The due date cannot be before the invoice date",
+                        org.springframework.http.HttpStatus.BAD_REQUEST, "INVALID_DUE_DATE");
+            }
+            return requested;
+        }
+        return invoiceDate.plusDays(agreementTermsDays != null && agreementTermsDays >= 0 ? agreementTermsDays : DEFAULT_PAYMENT_TERMS_DAYS);
+    }
 }

@@ -134,7 +134,7 @@ import { RecruitmentAgencyPortalClientDetailPage } from "./pages/recruitment-age
 import { RecruitmentAgencyPortalHomePage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalHomePage"
 import { RecruitmentAgencyPortalLoginPage } from "./pages/recruitment-agency-portal/RecruitmentAgencyPortalLoginPage"
 import { CandidatePortalAcceptInvitePage, CandidatePortalHomePage, CandidatePortalLoginPage } from "./pages/recruitment-agency-portal/CandidatePortal"
-import { RecruitmentAgencyPage } from "./pages/recruitment-agency/RecruitmentAgencyPage"
+import { RecruitmentAgencyPage } from "./pages/recruitment-agency/RecruitmentAgencyShell"
 import { BookingAgencyPortalAcceptInvitePage } from "./pages/booking-agency-portal/BookingAgencyPortalAcceptInvitePage"
 import { BookingAgencyPortalClientDetailPage } from "./pages/booking-agency-portal/BookingAgencyPortalClientDetailPage"
 import { BookingAgencyPortalHomePage } from "./pages/booking-agency-portal/BookingAgencyPortalHomePage"
@@ -521,7 +521,7 @@ export default function App() {
             <Route path="/complianceservices/tenders/:id"              element={<ClientTenderDetailPage />} />
             <Route path="/complianceservices/tenders/:id/pricing"      element={<ClientTenderPricingPage />} />
             <Route path="/debtcollection/:section?" element={<DebtCollectionPage />} />
-            <Route path="/recruitment-agency" element={<RecruitmentAgencyPage />} />
+            <Route path="/recruitment-agency/:section?" element={<RecruitmentAgencyPage />} />
             <Route path="/collections-agency/:section?" element={<CollectionsAgencyPage />} />
             <Route path="/warehousing/:section?" element={<WarehousingPage />} />
             <Route path="/training/:section?" element={<TrainingPage />} />
