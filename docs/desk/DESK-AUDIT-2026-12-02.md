@@ -487,3 +487,43 @@ Notification emails to staff link to `/desk/tickets/<id>`, but the app only had 
 - Processed message ids are kept forever; there is no clean-up job yet.
 - Rating requests are only emailed when the ticket has a requester email; tickets resolved after a long pause are still ratable from the link.
 - A reopened ticket keeps its old rating until the customer rates again.
+
+## 29. Patch 0290 (what changed): problem, change and major-incident records
+
+### What these are
+
+- **Problem** (`PRB-2026-000001`): the underlying cause behind several tickets. Goes New, Investigating, Known error (needs a workaround) or Resolved (needs the root cause and the resolution), then Closed.
+- **Change** (`CHG-...`): planned work that could affect service. Goes Draft, Submitted, Approved or Rejected, Scheduled, Implementing, Completed, Failed or Cancelled.
+- **Major incident** (`MI-...`): a serious outage being handled now. Declared on creation (severity SEV1 to SEV3), Investigating, Mitigated, Resolved (needs the resolution), then Closed (needs a review; a declared incident closed without ever being resolved needs a reason, for a false alarm).
+
+A new "Problems & changes" section appears in Desk (anyone with `DESK_READ` can read; `DESK_MANAGE` is needed to create, edit, move, link and add notes). Each record has a timeline of notes and status moves, and each linked ticket shows the records it belongs to ("Linked records" in the ticket's details).
+
+### Rules worth knowing
+
+- **Plan tiers.** Creating a change needs the Enterprise tier (change management); declaring a major incident needs Business or Enterprise. Problems are in every tier. Existing records can always be read and finished if a company later drops a tier.
+- **Change approval.** A *standard* change (must be low risk) is approved the moment it is sent. A *normal* or *emergency* change needs a named approver, and only that person can approve or reject it; whoever raised the change cannot be its approver. Rejecting needs a reason. A rejected change goes back to draft-style editing.
+- **Plan is locked** once a change is sent for approval (it can be edited again if rejected). A change cannot be sent without an implementation plan, a back-out plan, a planned window (end after start); a high-risk change also needs a test plan.
+- **Clashing windows.** A change shows "Overlaps with CHG-..." when its window overlaps another approved, scheduled or implementing change. It is a warning, not a block.
+- **Linking tickets.** Up to 200 per record, by ticket number. You can only link a ticket you can see, and **confidential tickets cannot be linked at all**. If you can see a record but not all of its tickets, you see how many you cannot see ("3 tickets (1 you cannot see)"), not what they are.
+- **Concurrent edits.** Two people moving the same record at once: the second is told "Someone else changed this record" instead of overwriting.
+- Everything is written to the audit trail (`DESK_RECORD_CREATED`, `_UPDATED`, `_STATUS_CHANGED`, `_APPROVAL`).
+
+### Tables (V1055)
+
+`desk_records`, `desk_record_counters` (numbering per company, type and year), `desk_record_tickets`, `desk_record_updates`.
+
+### API
+
+`/api/v1/desk/records` (list with `kind`, `status`, `q`; get; create; update; `/transition`; `/decision`; `/notes`; `/tickets` link and unlink) and `GET /api/v1/desk/tickets/{id}/records`.
+
+### Checked here
+
+`DeskRecordRules` was compiled and run with `javac` (36 checks, all passed, matching `DeskRecordRulesTest`). Frontend: `tsc` is clean and vitest passes (60 Desk tests). **The Spring Java (service, controller, DTOs, migration SQL) and the Mockito tests (`DeskRecordServiceTest`, `DeskRecordRulesTest`) were not compiled against Spring or run here, and the SQL was not run against PostgreSQL.** Please run `mvn test` from `platform` and apply the migration on a copy first.
+
+### Known limits
+
+- The approver is only checked to be an active user. If they lack `DESK_MANAGE` they cannot press Approve, and the change sits in Submitted until someone moves it to Cancelled or the approver is given the permission. Pick approvers who can manage Desk.
+- Nobody is emailed or notified about major incidents, approval requests or decisions yet.
+- Resolving a problem does not resolve its linked tickets; do that from the tickets.
+- No search across records beyond title and number, no calendar view of changes, and no reopening a finished record.
+- Record numbers are not reused if a creation fails after the number was taken inside a rolled-back transaction (the counter rolls back with it), but there is no cap on records per company.

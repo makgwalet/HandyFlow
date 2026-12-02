@@ -392,3 +392,71 @@ export function csatLabel(average: number | null | undefined, responses: number 
   if (average === null || average === undefined || !responses) return '—'
   return `${average.toFixed(1)} (${responses})`
 }
+
+// ── Problem, change and major-incident records ───────────────────────────────
+
+export type RecordKind = 'PROBLEM' | 'CHANGE' | 'MAJOR_INCIDENT'
+
+export const RECORD_KINDS: { kind: RecordKind; tab: string; one: string }[] = [
+  { kind: 'PROBLEM', tab: 'Problems', one: 'problem' },
+  { kind: 'CHANGE', tab: 'Changes', one: 'change' },
+  { kind: 'MAJOR_INCIDENT', tab: 'Major incidents', one: 'major incident' },
+]
+
+export function recordKindLabel(kind: string): string {
+  return RECORD_KINDS.find(k => k.kind === kind)?.one ?? kind.toLowerCase()
+}
+
+/** "KNOWN_ERROR" becomes "Known error". */
+export function recordStatusLabel(status: string): string {
+  const s = status.replace(/_/g, ' ').toLowerCase()
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+export interface RecordDraft {
+  kind: RecordKind; title: string; severity: string; changeType: string; risk: string
+  plannedStart: string; plannedEnd: string; approverId: string; implementationPlan: string; backoutPlan: string; testPlan: string
+}
+
+/** What is wrong with a new record, or null when it can be saved. A change's full plan is checked later, when it is submitted. */
+export function validateRecordDraft(d: RecordDraft): string | null {
+  if (!d.title.trim()) return 'Give it a title.'
+  if (d.title.trim().length > 200) return 'The title can be at most 200 characters.'
+  if (d.kind === 'MAJOR_INCIDENT' && !['SEV1', 'SEV2', 'SEV3'].includes(d.severity)) return 'Choose how severe the incident is.'
+  if (d.kind === 'CHANGE') {
+    if (d.plannedStart && d.plannedEnd && new Date(d.plannedEnd) <= new Date(d.plannedStart)) return 'The planned end must be after the planned start.'
+  }
+  return null
+}
+
+/** The note a move needs before it is sent, or null when none is needed. Mirrors the server so the person is asked up front. */
+export function transitionNeeds(kind: string, from: string, to: string): string | null {
+  if (kind === 'CHANGE' && (to === 'FAILED' || to === 'CANCELLED')) return 'Say what happened.'
+  if (kind === 'MAJOR_INCIDENT' && from === 'DECLARED' && to === 'CLOSED') return 'Say why this is being closed without a resolution.'
+  return null
+}
+
+/** "3 tickets" or "3 tickets (1 you cannot see)". */
+export function linkedTicketsLabel(shown: number, hidden: number): string {
+  const total = shown + hidden
+  const base = total === 1 ? '1 ticket' : `${total} tickets`
+  return hidden > 0 ? `${base} (${hidden} you cannot see)` : base
+}
+
+export function conflictsLabel(numbers: string[]): string | null {
+  return numbers.length === 0 ? null : `Overlaps with ${numbers.join(', ')}`
+}
+
+export function toLocalInput(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+export function fromLocalInput(v: string): string | null {
+  if (!v) return null
+  const d = new Date(v)
+  return Number.isNaN(d.getTime()) ? null : d.toISOString()
+}

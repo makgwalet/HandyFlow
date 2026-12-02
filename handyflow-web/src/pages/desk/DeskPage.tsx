@@ -17,6 +17,7 @@ import { UsageBanner } from './DeskUsagePanel'
 import { DeskTeamsPanel } from './DeskTeamsPanel'
 import { UserPicker } from './UserPicker'
 import { DeskCategoriesPanel } from './DeskCategoriesPanel'
+import { DeskRecordsPanel, TicketRecords } from './DeskRecordsPanel'
 import { KnowledgeBasePanel } from './KnowledgeBasePanel'
 import { KbSuggestions } from './KbSuggestions'
 import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, csatLabel, eventLabel, approvalLabel, reopenedLabel, restrictionLabel, ticketIdFromParam, validateRestriction, RESTRICTION_LABELS, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
@@ -428,6 +429,7 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
                   <span style={{ color: 'var(--hf-text-secondary)', fontWeight: 500, textAlign: 'right' as const }}>{v}</span>
                 </div>
               ))}
+              <TicketRecords ticketId={ticket.id} />
               {slaEvents && slaEvents.length > 0 && (
                 <div style={{ marginTop: 16 }}>
                   <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--hf-text-faint)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>SLA history</div>
@@ -879,6 +881,7 @@ export function DeskPage() {
           case 'catalogue': return <DeskCataloguePanel />
           case 'approvals': return <DeskApprovalsPanel />
           case 'teams': return <DeskTeamsPanel />
+          case 'records': return <DeskRecordsPanel />
           case 'categories': return <DeskCategoriesPanel />
           case 'settings': return <DeskSettingsPanel />
           default: return null

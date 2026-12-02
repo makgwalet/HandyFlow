@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { matrixPriority, needsOverrideReason, validateClassification, portalSubmitUrl, typeLabel, levelLabel, ticketIdFromParam, validateCategory, categoryUsage, csatLabel } from './desk.logic'
+import { matrixPriority, needsOverrideReason, validateClassification, portalSubmitUrl, typeLabel, levelLabel, ticketIdFromParam, validateCategory, categoryUsage, csatLabel, recordKindLabel, recordStatusLabel, validateRecordDraft, transitionNeeds, linkedTicketsLabel, conflictsLabel, toLocalInput, fromLocalInput, type RecordDraft } from './desk.logic'
 
 const grid = [
   { impact: 'HIGH', urgency: 'HIGH', priority: 'URGENT' },
@@ -320,5 +320,51 @@ describe('customer rating label', () => {
   it('shows a dash when nobody has rated', () => {
     expect(csatLabel(null, 0)).toBe('—')
     expect(csatLabel(undefined, undefined)).toBe('—')
+  })
+})
+
+describe('desk records', () => {
+  const draft: RecordDraft = { kind: 'PROBLEM', title: 'Printers drop off', severity: '', changeType: 'NORMAL', risk: 'LOW',
+    plannedStart: '', plannedEnd: '', approverId: '', implementationPlan: '', backoutPlan: '', testPlan: '' }
+
+  it('names kinds and statuses', () => {
+    expect(recordKindLabel('MAJOR_INCIDENT')).toBe('major incident')
+    expect(recordStatusLabel('KNOWN_ERROR')).toBe('Known error')
+  })
+
+  it('checks a new record', () => {
+    expect(validateRecordDraft(draft)).toBeNull()
+    expect(validateRecordDraft({ ...draft, title: '  ' })).toMatch(/title/)
+    expect(validateRecordDraft({ ...draft, title: 'x'.repeat(201) })).toMatch(/200/)
+    expect(validateRecordDraft({ ...draft, kind: 'MAJOR_INCIDENT' })).toMatch(/severe/)
+    expect(validateRecordDraft({ ...draft, kind: 'MAJOR_INCIDENT', severity: 'SEV1' })).toBeNull()
+    expect(validateRecordDraft({ ...draft, kind: 'CHANGE', plannedStart: '2026-12-10T20:00', plannedEnd: '2026-12-10T19:00' })).toMatch(/after/)
+    expect(validateRecordDraft({ ...draft, kind: 'CHANGE', plannedStart: '2026-12-10T20:00', plannedEnd: '2026-12-10T21:00' })).toBeNull()
+  })
+
+  it('asks for a note up front when the server will need one', () => {
+    expect(transitionNeeds('CHANGE', 'IMPLEMENTING', 'FAILED')).toMatch(/what happened/)
+    expect(transitionNeeds('CHANGE', 'APPROVED', 'CANCELLED')).not.toBeNull()
+    expect(transitionNeeds('MAJOR_INCIDENT', 'DECLARED', 'CLOSED')).not.toBeNull()
+    expect(transitionNeeds('PROBLEM', 'NEW', 'INVESTIGATING')).toBeNull()
+  })
+
+  it('describes linked tickets, including ones the viewer cannot see', () => {
+    expect(linkedTicketsLabel(1, 0)).toBe('1 ticket')
+    expect(linkedTicketsLabel(3, 0)).toBe('3 tickets')
+    expect(linkedTicketsLabel(2, 1)).toBe('3 tickets (1 you cannot see)')
+  })
+
+  it('describes clashes in the change calendar', () => {
+    expect(conflictsLabel([])).toBeNull()
+    expect(conflictsLabel(['CHG-2026-000002', 'CHG-2026-000003'])).toBe('Overlaps with CHG-2026-000002, CHG-2026-000003')
+  })
+
+  it('converts between the date field and the server', () => {
+    expect(fromLocalInput('')).toBeNull()
+    expect(fromLocalInput('nonsense')).toBeNull()
+    const iso = fromLocalInput('2026-12-10T20:00') as string
+    expect(toLocalInput(iso)).toBe('2026-12-10T20:00')
+    expect(toLocalInput(null)).toBe('')
   })
 })
