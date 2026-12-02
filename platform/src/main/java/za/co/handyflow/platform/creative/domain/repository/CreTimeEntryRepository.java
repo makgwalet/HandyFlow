@@ -18,6 +18,14 @@ public interface CreTimeEntryRepository extends JpaRepository<CreTimeEntry, UUID
         """)
     List<Object[]> sumsByJob(za.co.handyflow.platform.shared.TenantId tenantId);
 
+    /** Per person: [userId, hours] logged with a work date in [from, to). */
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT t.userId, SUM(t.hours) FROM CreTimeEntry t
+        WHERE t.tenantId = :tenantId AND t.workDate >= :from AND t.workDate < :to
+        GROUP BY t.userId
+        """)
+    List<Object[]> hoursByUser(za.co.handyflow.platform.shared.TenantId tenantId, java.time.LocalDate from, java.time.LocalDate to);
+
     /** Hours logged on the retainer's jobs with a work date in [from, to). */
     @org.springframework.data.jpa.repository.Query("""
         SELECT COALESCE(SUM(t.hours), 0) FROM CreTimeEntry t

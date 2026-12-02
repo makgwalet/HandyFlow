@@ -1135,7 +1135,7 @@ export const CREATIVE_SECTIONS: ModuleSections = {
   title: 'Creative',
   icon: Palette,
   defaultSection: 'jobs',
-  groups: [{ label: 'Overview', sections: [{ id: 'overview', label: 'Overview', icon: Palette, permission: 'CREATIVE_FINANCE' }, { id: 'enquiries', label: 'Enquiries', icon: Palette }, { id: 'jobs', label: 'Jobs', icon: Palette }, { id: 'assets', label: 'Assets', icon: Palette }, { id: 'retainers', label: 'Retainers', icon: Palette, permission: 'CREATIVE_FINANCE' }, { id: 'reports', label: 'Reports', icon: Palette, permission: 'CREATIVE_FINANCE' }] }],
+  groups: [{ label: 'Overview', sections: [{ id: 'overview', label: 'Overview', icon: Palette, permission: 'CREATIVE_FINANCE' }, { id: 'enquiries', label: 'Enquiries', icon: Palette }, { id: 'jobs', label: 'Jobs', icon: Palette }, { id: 'workload', label: 'Workload', icon: Palette }, { id: 'assets', label: 'Assets', icon: Palette }, { id: 'retainers', label: 'Retainers', icon: Palette, permission: 'CREATIVE_FINANCE' }, { id: 'reports', label: 'Reports', icon: Palette, permission: 'CREATIVE_FINANCE' }] }],
 }
 
 export const CATALOGUE_SECTIONS: ModuleSections = {

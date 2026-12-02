@@ -301,3 +301,11 @@ Limits: the Costing tab leak is closed in section 25. No ready-made role templat
 - The Costing tab shows only hours and the time list for those people: no rate field, cost column, other costs or money tiles.
 
 Limits: hours with no rate are still counted for them, which says nothing about money; a user who can read the job itself still sees its budget and quoted amount on the job (the job response, not the Costing tab); that field set is still to be reviewed.
+
+## 26. Phase 6, patch 1 (0263): workload
+
+- No new tables. `GET /api/v1/creative/capacity?weeks=&hoursPerWeek=` (module guard, CREATIVE_READ, no money in it). It reads tasks that are not done on jobs still being worked (not delivered, invoiced, cancelled or deleted), at most 5,000, and the hours each person logged this week.
+- Per person, estimated hours are placed in the week the task is due (weeks start on Monday, 1 to 8 weeks from this week, default 4). Tasks due before today are "late", tasks beyond the last week are "later", tasks with no due date are "no date", and tasks with no estimate add no hours and are counted. Tasks nobody is assigned to are their own row, last. A person is "over capacity" when any week has more estimated hours than the hours per week set (default 40, 1 to 168).
+- Screen: a "Workload" section with a people-by-weeks table and the percentage of the week used.
+
+Limits: it plans by estimated hours and due date only; a task is counted wholly in its due week rather than spread across the days before it; no leave, public holidays, part-time hours or per-person capacity (one hours-per-week figure applies to everyone); logged time is shown for the current week only; the capacity of freelancers is not separate.
