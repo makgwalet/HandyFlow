@@ -184,4 +184,17 @@ What the law behind this says, as found: the Employment Services Act requires pr
 
 Not done, and worth saying plainly: this is a word-and-field checker, not legal advice. It will miss things (other languages, creative phrasing) and will sometimes flag harmless wording; that is why a person can confirm it. Whether a given equity preference is lawful for a given client depends on the client's own equity plan and sector, which this does not know. Have an employment lawyer review the rule list and the suggested wording before relying on it. Pay is optional on the form; some clients will not want it shown, and the advert text leaves it out either way.
 
+## Phase 5d (2026-12-02) – candidate pool at scale, no migration
+
+| What | How it works |
+|---|---|
+| Views | Tabs with counts: Available (default: active and not in a live process), In process (a live application or a submission at a client), Placed, Do not contact (only shown when someone is in it), Everyone. Erased candidates are never listed. |
+| Sorting | Recently updated, newest added, name A–Z, most experience. The list of sorts is fixed on the server. |
+| Paging | 24 at a time, with "Showing 1–24 of N" and Previous and Next. The server caps a page at 100. Search, view or sort changes go back to page 1. |
+| Layout | Cards or a compact list, remembered per browser. The list is for scanning hundreds of people. |
+| Pickers | Add-to-role and apply-to-role searches still look at everyone (view ALL). |
+| Backend | `GET /candidates?view=&sort=&page=&size=` and `GET /candidates/counts`. |
+
+Not done: no saved filters (town, skills, notice period) beyond free-text search, and no "best matches for this role" ranking.
+
 Next free migration: V1069.

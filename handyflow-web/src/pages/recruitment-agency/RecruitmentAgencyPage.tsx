@@ -5,7 +5,7 @@
 // are laid out by RecruitmentAgencyShell.tsx, with the cross-client views in AgencyViews.tsx; this file exports the
 // pieces they reuse.
 import { useEffect, useState } from "react"
-import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
+import { recruitmentAgencyApi, type PoolSort, type PoolView } from "../../api/recruitmentAgency.api"
 import type { AgencyClient, ClientProfileData, Requisition, Candidate, Placement, AgencyInvoice, CreditNote, PortalAccessGrant } from "../../types/recruitmentAgency.types"
 import { ADVANCE_STAGE_CHOICES, NOTICE_LABEL, TERMINAL_STAGES } from "../../types/recruitmentAgency.types"
 import { AgreementsTab, CandidatePortalAccessModal, ConsentModal, RoleVisibilityModal, SubmissionSettings } from "./AgencyCompliance"
@@ -1044,9 +1044,26 @@ function NewClientModal({ onClose, onCreated }: { onClose: () => void; onCreated
 
 // ── Candidate Pool section (agency-wide, not client-scoped) ──────────────────
 
+const POOL_TABS: { view: PoolView; label: string; hint: string }[] = [
+  { view: "AVAILABLE", label: "Available", hint: "Active candidates not in a live process: the ones you can offer to a new role" },
+  { view: "IN_PROCESS", label: "In process", hint: "Active candidates with a live application or a submission at a client" },
+  { view: "PLACED", label: "Placed", hint: "Candidates currently placed with a client" },
+  { view: "DNC", label: "Do not contact", hint: "Candidates who asked not to be contacted" },
+  { view: "ALL", label: "Everyone", hint: "Every candidate except erased ones" },
+]
+const POOL_PAGE_SIZE = 24
+
 export function CandidatePoolSection({ onOpen }: { onOpen?: (id: string) => void }) {
   const [search, setSearch] = useState("")
+  const [view, setView] = useState<PoolView>("AVAILABLE")
+  const [sort, setSort] = useState<PoolSort>("recent")
+  const [page, setPage] = useState(0)
+  const [layout, setLayout] = useState<"cards" | "list">(() => {
+    try { return localStorage.getItem("reca.pool.layout") === "list" ? "list" : "cards" } catch { return "cards" }
+  })
   const [candidates, setCandidates] = useState<Candidate[]>([])
+  const [total, setTotal] = useState(0)
+  const [counts, setCounts] = useState<Partial<Record<PoolView, number>>>({})
   const [loading, setLoading] = useState(true)
   const [showNew, setShowNew] = useState(false)
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
@@ -1055,9 +1072,23 @@ export function CandidatePoolSection({ onOpen }: { onOpen?: (id: string) => void
 
   const refetch = () => {
     setLoading(true)
-    recruitmentAgencyApi.searchCandidates(search).then(res => setCandidates(res.content)).finally(() => setLoading(false))
+    recruitmentAgencyApi.candidatePool({ search, view, sort, page, size: POOL_PAGE_SIZE })
+      .then(res => { setCandidates(res.content); setTotal(res.totalElements) })
+      .finally(() => setLoading(false))
+    recruitmentAgencyApi.candidatePoolCounts(search).then(setCounts).catch(() => setCounts({}))
   }
-  useEffect(() => { const t = setTimeout(refetch, 250); return () => clearTimeout(t) }, [search])
+  useEffect(() => { const t = setTimeout(refetch, 250); return () => clearTimeout(t) }, [search, view, sort, page])
+  // A new search, view or sort starts again from the first page.
+  const changeSearch = (v: string) => { setSearch(v); setPage(0) }
+  const changeView = (v: PoolView) => { setView(v); setPage(0) }
+  const changeSort = (v: PoolSort) => { setSort(v); setPage(0) }
+  const changeLayout = (v: "cards" | "list") => {
+    setLayout(v)
+    try { localStorage.setItem("reca.pool.layout", v) } catch { /* storage is a convenience only */ }
+  }
+  const pages = Math.max(1, Math.ceil(total / POOL_PAGE_SIZE))
+  const from = total === 0 ? 0 : page * POOL_PAGE_SIZE + 1
+  const to = Math.min(total, (page + 1) * POOL_PAGE_SIZE)
 
   const handleUploadCv = async (candidateId: string, file: File) => {
     await recruitmentAgencyApi.uploadCv(candidateId, file)
@@ -1081,21 +1112,78 @@ export function CandidatePoolSection({ onOpen }: { onOpen?: (id: string) => void
     } finally { setDownloadingId(null) }
   }
 
+  const facts = (c: Candidate) =>
+    [c.city, c.yearsExperience != null && `${c.yearsExperience} yrs`, c.noticePeriod && NOTICE_LABEL[c.noticePeriod], c.expectedSalary != null && `${fmtR(c.expectedSalary)}/m`].filter(Boolean).join(" · ") || "Open to see their details"
+
+  const emptyText = search ? "Nobody matches that search in this view. Try Everyone." :
+    view === "AVAILABLE" ? "No available candidates. Everyone is in a process or placed — see Everyone." :
+    view === "IN_PROCESS" ? "Nobody is in a live process right now." :
+    view === "PLACED" ? "No placed candidates yet." : view === "DNC" ? "Nobody is marked do-not-contact." : "No candidates in the pool yet."
+
   return (
     <div style={{ padding: "4px 0", background: "var(--hf-surface)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <input placeholder="Search by name, skills, job title or town…" value={search} onChange={e => setSearch(e.target.value)} style={{ ...inputStyle, width: 320 }} />
-        <button onClick={() => setShowNew(true)} style={btnPrimary}>+ Add Candidate</button>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, gap: 12, flexWrap: "wrap" }}>
+        <input placeholder="Search by name, skills, job title or town…" value={search} onChange={e => changeSearch(e.target.value)} style={{ ...inputStyle, width: 320 }} />
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <label style={{ fontSize: 12, color: MUTED }}>Sort
+            <select value={sort} onChange={e => changeSort(e.target.value as PoolSort)} style={{ ...inputStyle, width: "auto", marginLeft: 6, padding: "6px 8px" }}>
+              <option value="recent">Recently updated</option>
+              <option value="added">Newest added</option>
+              <option value="name">Name A–Z</option>
+              <option value="experience">Most experience</option>
+            </select>
+          </label>
+          <div style={{ display: "flex", border: `1px solid ${BORDER}`, borderRadius: 6, overflow: "hidden" }}>
+            {(["cards", "list"] as const).map(l => (
+              <button key={l} onClick={() => changeLayout(l)} aria-pressed={layout === l}
+                style={{ padding: "6px 10px", fontSize: 12, border: "none", cursor: "pointer", background: layout === l ? NAVY : "var(--hf-surface)", color: layout === l ? "var(--hf-text-on-solid)" : MUTED, fontWeight: 600 }}>
+                {l === "cards" ? "Cards" : "List"}
+              </button>
+            ))}
+          </div>
+          <button onClick={() => setShowNew(true)} style={btnPrimary}>+ Add Candidate</button>
+        </div>
       </div>
-      {loading ? <Empty text="Loading…" /> : candidates.length === 0 ? <Empty text="No candidates in the pool yet." /> : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 12 }}>
+      <div role="tablist" style={{ display: "flex", gap: 4, borderBottom: `1px solid ${BORDER}`, marginBottom: 14, flexWrap: "wrap" }}>
+        {POOL_TABS.filter(t => t.view !== "DNC" || (counts.DNC ?? 0) > 0 || view === "DNC").map(t => (
+          <button key={t.view} role="tab" aria-selected={view === t.view} title={t.hint} onClick={() => changeView(t.view)}
+            style={{ padding: "8px 12px", fontSize: 12.5, fontWeight: view === t.view ? 700 : 500, color: view === t.view ? NAVY_TEXT : MUTED, background: "none", border: "none", cursor: "pointer",
+              borderBottom: view === t.view ? `2px solid ${NAVY}` : "2px solid transparent", marginBottom: -1 }}>
+            {t.label}{counts[t.view] != null && <span style={{ marginLeft: 6, fontSize: 11.5, color: FAINT }}>{counts[t.view]}</span>}
+          </button>
+        ))}
+      </div>
+      {loading && candidates.length === 0 ? <Empty text="Loading…" /> : candidates.length === 0 ? <Empty text={emptyText} /> : layout === "list" ? (
+        <div style={{ border: `1px solid ${BORDER}`, borderRadius: 8, overflow: "hidden", opacity: loading ? 0.6 : 1 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+            <thead>
+              <tr style={{ textAlign: "left", color: MUTED, fontSize: 11.5, background: "var(--hf-surface-subtle, transparent)" }}>
+                {["Name", "Role now", "Town", "Experience", "Notice", "Expects", "Status", "CV"].map(h => <th key={h} style={{ padding: "8px 10px", fontWeight: 600 }}>{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {candidates.map(c => (
+                <tr key={c.id} onClick={() => onOpen?.(c.id)} style={{ borderTop: `1px solid ${BORDER}`, cursor: onOpen ? "pointer" : "default" }}>
+                  <td style={{ padding: "8px 10px", fontWeight: 600, color: INK }}>{c.fullName}</td>
+                  <td style={{ padding: "8px 10px", color: MUTED }}>{c.currentTitle ?? "—"}</td>
+                  <td style={{ padding: "8px 10px", color: MUTED }}>{c.city ?? "—"}</td>
+                  <td style={{ padding: "8px 10px", color: MUTED }}>{c.yearsExperience != null ? `${c.yearsExperience} yrs` : "—"}</td>
+                  <td style={{ padding: "8px 10px", color: MUTED }}>{c.noticePeriod ? NOTICE_LABEL[c.noticePeriod] : "—"}</td>
+                  <td style={{ padding: "8px 10px", color: MUTED }}>{c.expectedSalary != null ? `${fmtR(c.expectedSalary)}/m` : "—"}</td>
+                  <td style={{ padding: "8px 10px" }}><StatusBadge status={c.status} /></td>
+                  <td style={{ padding: "8px 10px", color: c.hasCv ? "var(--hf-success-text-strong)" : FAINT }}>{c.hasCv ? "✓" : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 12, opacity: loading ? 0.6 : 1 }}>
           {candidates.map(c => (
             <div key={c.id} onClick={() => onOpen?.(c.id)} style={{ padding: 14, background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, cursor: onOpen ? "pointer" : "default" }}>
               <div style={{ fontWeight: 700, fontSize: 13.5, color: INK }}>{c.fullName}</div>
               <div style={{ fontSize: 12, color: MUTED, marginTop: 2 }}>{c.currentTitle ?? "No title"} {c.currentEmployer && `at ${c.currentEmployer}`}</div>
-              <div style={{ fontSize: 11.5, color: MUTED, marginTop: 4 }}>
-                {[c.city, c.yearsExperience != null && `${c.yearsExperience} yrs`, c.noticePeriod && NOTICE_LABEL[c.noticePeriod], c.expectedSalary != null && `${fmtR(c.expectedSalary)}/m`].filter(Boolean).join(" · ") || "Open to see their details"}
-              </div>
+              <div style={{ fontSize: 11.5, color: MUTED, marginTop: 4 }}>{facts(c)}</div>
               {c.skills && <div style={{ fontSize: 11.5, color: FAINT, marginTop: 6 }}>{c.skills}</div>}
               <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8 }}>
                 <StatusBadge status={c.status} />
@@ -1122,6 +1210,16 @@ export function CandidatePoolSection({ onOpen }: { onOpen?: (id: string) => void
               </div>
             </div>
           ))}
+        </div>
+      )}
+      {total > 0 && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 14, fontSize: 12, color: MUTED }}>
+          <span>Showing {from}–{to} of {total}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <button disabled={page === 0} onClick={() => setPage(p => p - 1)} style={{ ...btnPrimary, background: "var(--hf-surface)", color: NAVY_TEXT, border: `1px solid ${BORDER}`, opacity: page === 0 ? 0.5 : 1 }}>Previous</button>
+            <span>Page {page + 1} of {pages}</span>
+            <button disabled={page + 1 >= pages} onClick={() => setPage(p => p + 1)} style={{ ...btnPrimary, background: "var(--hf-surface)", color: NAVY_TEXT, border: `1px solid ${BORDER}`, opacity: page + 1 >= pages ? 0.5 : 1 }}>Next</button>
+          </div>
         </div>
       )}
       {showNew && <NewCandidateModal onClose={() => setShowNew(false)} onCreated={() => { setShowNew(false); refetch() }} />}

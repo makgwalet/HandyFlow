@@ -234,6 +234,48 @@ public class RecruitmentAgencyService {
         return toCandidateResponse(candidate);
     }
 
+    /** The views of the candidate pool, in the order the screen shows them. */
+    public static final java.util.List<String> POOL_VIEWS = java.util.List.of("AVAILABLE", "IN_PROCESS", "PLACED", "DNC", "ALL");
+
+    /** Page size is capped so one request can never pull the whole pool. */
+    @Transactional(readOnly = true)
+    public Page<CandidateResponse> searchCandidatePool(TenantId tenantId, String search, String view,
+                                                       String sort, int page, int size) {
+        org.springframework.data.domain.Sort order = switch (sort == null ? "recent" : sort) {
+            case "name" -> org.springframework.data.domain.Sort.by("fullName").ascending();
+            case "experience" -> org.springframework.data.domain.Sort.by(
+                    org.springframework.data.domain.Sort.Order.desc("yearsExperience").nullsLast(),
+                    org.springframework.data.domain.Sort.Order.asc("fullName"));
+            case "added" -> org.springframework.data.domain.Sort.by("createdAt").descending();
+            case "recent" -> org.springframework.data.domain.Sort.by("updatedAt").descending();
+            default -> throw new IllegalArgumentException("Unknown sort: " + sort);
+        };
+        Pageable pageable = org.springframework.data.domain.PageRequest.of(Math.max(page, 0),
+                Math.min(Math.max(size, 1), 100), order);
+        return candidateRepo.searchView(tenantId.getValue(), normaliseSearch(search), normaliseView(view), pageable)
+                .map(this::toCandidateResponse);
+    }
+
+    /** How many candidates each view holds for the current search — drives the numbers on the tabs. */
+    @Transactional(readOnly = true)
+    public java.util.Map<String, Long> candidatePoolCounts(TenantId tenantId, String search) {
+        java.util.Map<String, Long> counts = new java.util.LinkedHashMap<>();
+        for (String v : POOL_VIEWS) {
+            counts.put(v, candidateRepo.countView(tenantId.getValue(), normaliseSearch(search), v));
+        }
+        return counts;
+    }
+
+    private static String normaliseSearch(String search) {
+        return search == null ? "" : search.trim();
+    }
+
+    private static String normaliseView(String view) {
+        String v = view == null ? "AVAILABLE" : view.trim().toUpperCase();
+        if (!POOL_VIEWS.contains(v)) throw new IllegalArgumentException("Unknown view: " + view);
+        return v;
+    }
+
     @Transactional(readOnly = true)
     public Page<CandidateResponse> searchCandidates(TenantId tenantId, String search, Pageable pageable) {
         return candidateRepo.search(tenantId.getValue(), search, pageable).map(this::toCandidateResponse);

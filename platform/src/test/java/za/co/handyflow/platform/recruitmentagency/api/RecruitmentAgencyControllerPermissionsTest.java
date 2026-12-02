@@ -67,6 +67,7 @@ class RecruitmentAgencyControllerPermissionsTest {
         assertThat(rule("downloadCv")).contains("RECRUITMENTAGENCY_CV");
         assertThat(rule("uploadCv")).contains("RECRUITMENTAGENCY_CV");
         assertThat(rule("searchCandidates")).contains("RECRUITMENTAGENCY_CANDIDATE_READ");
+        assertThat(rule("candidateCounts")).contains("RECRUITMENTAGENCY_CANDIDATE_READ");
         assertThat(rule("getCvAccess")).contains("RECRUITMENTAGENCY_AUDIT");
     }
 

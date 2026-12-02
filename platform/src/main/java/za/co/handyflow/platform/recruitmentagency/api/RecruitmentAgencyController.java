@@ -166,12 +166,26 @@ public class RecruitmentAgencyController {
 
     @GetMapping("/candidates")
     @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_CANDIDATE_READ','RECRUITMENTAGENCY_ADMIN')")
+    @Operation(summary = "Candidate pool — one page at a time, by view (AVAILABLE, IN_PROCESS, PLACED, DNC, ALL) and sort (recent, name, experience, added)")
     public ResponseEntity<ApiResponse<Page<CandidateResponse>>> searchCandidates(
             @RequestParam(required = false) String search,
-            @PageableDefault(size = 50) Pageable pageable) {
+            @RequestParam(defaultValue = "AVAILABLE") String view,
+            @RequestParam(defaultValue = "recent") String sort,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "24") int size) {
         featureGuard.requireModule("recruitmentagency");
         return ResponseEntity.ok(ApiResponse.success(
-                agencyService.searchCandidates(TenantContext.getTenantIdAsObject(), search, pageable)));
+                agencyService.searchCandidatePool(TenantContext.getTenantIdAsObject(), search, view, sort, page, size)));
+    }
+
+    @GetMapping("/candidates/counts")
+    @PreAuthorize("hasAnyAuthority('RECRUITMENTAGENCY_CANDIDATE_READ','RECRUITMENTAGENCY_ADMIN')")
+    @Operation(summary = "How many candidates are in each pool view for the current search")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Long>>> candidateCounts(
+            @RequestParam(required = false) String search) {
+        featureGuard.requireModule("recruitmentagency");
+        return ResponseEntity.ok(ApiResponse.success(
+                agencyService.candidatePoolCounts(TenantContext.getTenantIdAsObject(), search)));
     }
 
     @PostMapping(value = "/candidates/{id}/cv", consumes = "multipart/form-data")

@@ -6,6 +6,8 @@ import type {
   AdvertCheck, RequisitionBriefData, CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow,
 } from "../types/recruitmentAgency.types"
 
+export type PoolView = "AVAILABLE" | "IN_PROCESS" | "PLACED" | "DNC" | "ALL"
+export type PoolSort = "recent" | "name" | "experience" | "added"
 interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
 
 export const recruitmentAgencyApi = {
@@ -72,8 +74,14 @@ export const recruitmentAgencyApi = {
     apiClient.post(`/api/v1/recruitment-agency/requisitions/${id}/reopen`).then(r => r.data as Requisition),
 
   // Candidates — agency-wide pool, NOT client-scoped
+  // Pickers (add to a role, apply to a role) search everyone, so they ask for the ALL view.
   searchCandidates: (search: string, page = 0) =>
-    apiClient.get(`/api/v1/recruitment-agency/candidates?search=${encodeURIComponent(search)}&page=${page}`).then(r => r.data as PageResponse<Candidate>),
+    apiClient.get(`/api/v1/recruitment-agency/candidates?search=${encodeURIComponent(search)}&view=ALL&size=50&page=${page}`).then(r => r.data as PageResponse<Candidate>),
+  // The pool screen: one view, one sort, one page at a time.
+  candidatePool: (p: { search: string; view: PoolView; sort: PoolSort; page: number; size: number }) =>
+    apiClient.get(`/api/v1/recruitment-agency/candidates?search=${encodeURIComponent(p.search)}&view=${p.view}&sort=${p.sort}&page=${p.page}&size=${p.size}`).then(r => r.data as PageResponse<Candidate>),
+  candidatePoolCounts: (search: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/candidates/counts?search=${encodeURIComponent(search)}`).then(r => r.data as Record<PoolView, number>),
   createCandidate: (body: Partial<Candidate>) =>
     apiClient.post("/api/v1/recruitment-agency/candidates", body).then(r => r.data as Candidate),
   uploadCv: (candidateId: string, file: File) => {
