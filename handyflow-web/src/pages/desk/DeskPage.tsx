@@ -5,6 +5,8 @@ import { apiClient } from '../../api/client'
 import { Plus, X, MessageSquare, AlertTriangle, CheckCircle, Clock, Search, ChevronRight, User, Tag, Shield, Link2, Send, Lock, Inbox, BarChart2, RefreshCw, UserCheck, Download } from 'lucide-react'
 import { SectionedModulePage } from '../../components/shell/SectionedModulePage'
 import { DESK_SECTIONS } from '../../navigation/moduleSections'
+import { DeskSettingsPanel } from './DeskSettingsPanel'
+import { matrixPriority, validateClassification, typeLabel, levelLabel, LEVELS, TYPE_LABELS, type MatrixCell } from './desk.logic'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface Ticket {
@@ -20,6 +22,8 @@ interface Ticket {
   closedAt: string | null; publicToken: string | null
   notes: string | null; comments: Comment[]
   createdAt: string; updatedAt: string
+  ticketType?: string | null; impact?: string | null; urgency?: string | null
+  priorityOverridden?: boolean; priorityOverrideReason?: string | null
 }
 interface Comment {
   id: string; authorName: string; authorType: string
@@ -354,6 +358,11 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
                 ['Email',         ticket.requesterEmail ?? '—'],
                 ['Phone',         ticket.requesterPhone ?? '—'],
                 ['Channel',       ticket.channel],
+                ['Type',          typeLabel(ticket.ticketType)],
+                ['Impact',        levelLabel(ticket.impact)],
+                ['Urgency',       levelLabel(ticket.urgency)],
+                ['Priority',      ticket.priority + (ticket.priorityOverridden ? ' (set by hand)' : '')],
+                ...(ticket.priorityOverridden && ticket.priorityOverrideReason ? [['Priority reason', ticket.priorityOverrideReason]] : []),
                 ['Category',      ticket.categoryName ?? '—'],
                 ['Assigned to',   ticket.assignedToName ?? 'Unassigned'],
                 ['SLA due',       ticket.dueAt ? fmtDT(ticket.dueAt) : '—'],
@@ -390,9 +399,26 @@ function CreateTicketModal({ categories, onClose, onSaved }: {
     subject: '', description: '', priority: 'NORMAL', channel: 'HELPDESK',
     requesterName: '', requesterEmail: '', requesterPhone: '',
     categoryId: '', notes: '',
+    ticketType: 'INCIDENT', impact: '', urgency: '', overrideReason: '',
   })
+  const { data: settings } = useQuery<{ ticketTypes: string[] }>({
+    queryKey: ['desk-settings'],
+    queryFn: async () => { const r = await apiClient.get('/api/v1/desk/settings'); return r.data?.data ?? r.data },
+  })
+  const { data: grid } = useQuery<MatrixCell[]>({
+    queryKey: ['desk-matrix'],
+    queryFn: async () => { const r = await apiClient.get('/api/v1/desk/priority-matrix'); return r.data?.data ?? r.data },
+  })
+  const calculated = matrixPriority(grid, form.impact, form.urgency)
+  const types = settings?.ticketTypes ?? Object.keys(TYPE_LABELS)
   const [error, setError] = useState('')
   const f = (k: string, v: string) => setForm(p => ({ ...p, [k]: v }))
+  // With impact and urgency chosen, the priority follows the grid until staff pick another one.
+  const changeLevel = (k: 'impact' | 'urgency', v: string) => setForm(p => {
+    const next = { ...p, [k]: v }
+    const calc = matrixPriority(grid, next.impact, next.urgency)
+    return calc ? { ...next, priority: calc } : next
+  })
 
   const create = useMutation({
     mutationFn: () => apiClient.post('/api/v1/desk/tickets', {
@@ -401,6 +427,9 @@ function CreateTicketModal({ categories, onClose, onSaved }: {
       requesterName: form.requesterName, requesterEmail: form.requesterEmail || null,
       requesterPhone: form.requesterPhone || null,
       categoryId: form.categoryId || null, notes: form.notes || null,
+      ticketType: form.ticketType,
+      impact: form.impact || null, urgency: form.urgency || null,
+      priorityOverrideReason: form.overrideReason.trim() || null,
     }),
     onSuccess: () => { onSaved(); onClose() },
     onError: (e: any) => setError(e.response?.data?.message || 'Failed to create ticket'),
@@ -442,11 +471,37 @@ function CreateTicketModal({ categories, onClose, onSaved }: {
             </select>
           </div>
           <div>
+            <label style={lbl}>Type</label>
+            <select value={form.ticketType} onChange={e => f('ticketType', e.target.value)} style={{ ...inp, background: 'var(--hf-surface)' }}>
+              {types.map(t => <option key={t} value={t}>{typeLabel(t)}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={lbl}>Impact</label>
+            <select value={form.impact} onChange={e => changeLevel('impact', e.target.value)} style={{ ...inp, background: 'var(--hf-surface)' }}>
+              <option value="">Not set</option>
+              {LEVELS.map(l => <option key={l} value={l}>{levelLabel(l)}</option>)}
+            </select>
+          </div>
+          <div>
+            <label style={lbl}>Urgency</label>
+            <select value={form.urgency} onChange={e => changeLevel('urgency', e.target.value)} style={{ ...inp, background: 'var(--hf-surface)' }}>
+              <option value="">Not set</option>
+              {LEVELS.map(l => <option key={l} value={l}>{levelLabel(l)}</option>)}
+            </select>
+          </div>
+          <div>
             <label style={lbl}>Priority</label>
             <select value={form.priority} onChange={e => f('priority', e.target.value)} style={{ ...inp, background: 'var(--hf-surface)' }}>
               {['URGENT','HIGH','NORMAL','LOW'].map(p => <option key={p} value={p}>{p}</option>)}
             </select>
           </div>
+          {calculated && form.priority !== calculated && (
+            <div style={{ gridColumn: '1/-1' }}>
+              <label style={lbl}>Why not {calculated}? *</label>
+              <input value={form.overrideReason} onChange={e => f('overrideReason', e.target.value)} placeholder={`The grid gives ${calculated}; say why you chose ${form.priority}`} style={inp} />
+            </div>
+          )}
           <div>
             <label style={lbl}>Category</label>
             <select value={form.categoryId} onChange={e => f('categoryId', e.target.value)} style={{ ...inp, background: 'var(--hf-surface)' }}>
@@ -470,7 +525,12 @@ function CreateTicketModal({ categories, onClose, onSaved }: {
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 22 }}>
           <button onClick={onClose} style={btnS}>Cancel</button>
           <button disabled={!form.subject || !form.requesterName || !form.description || create.isPending}
-            onClick={() => create.mutate()}
+            onClick={() => {
+              const problem = validateClassification(form.impact, form.urgency, calculated, form.priority, form.overrideReason)
+              if (problem) { setError(problem); return }
+              setError('')
+              create.mutate()
+            }}
             style={{ ...btnP, opacity: (!form.subject || !form.requesterName || !form.description) ? 0.5 : 1 }}>
             {create.isPending ? 'Creating...' : <><Plus size={13} /> Create ticket</>}
           </button>
@@ -693,6 +753,7 @@ export function DeskPage() {
               )}
             </>
           )
+          case 'settings': return <DeskSettingsPanel />
           default: return null
         }
       }}>

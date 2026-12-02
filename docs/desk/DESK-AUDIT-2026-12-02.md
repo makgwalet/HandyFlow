@@ -165,4 +165,12 @@ Public pages, no login, using the existing portal API:
 - All text is shown as plain text, never HTML. Rate-limit and closed-ticket errors give readable messages.
 - Files: `DeskPortalShell.tsx`, `DeskPortalSubmitPage.tsx`, `DeskPortalTrackPage.tsx`, `portal.logic.ts` (+ 7 unit tests), two routes in `App.tsx`.
 - Checked here: the 7 unit tests pass and the TypeScript check shows no errors in these files (it does show two existing unused-variable errors in `fuel/TanksTab.tsx`). The pages were not opened in a browser.
-- Not done: staff have no screen yet that shows or copies the company's submit link (`/support/new/<company slug>`); the Desk API has no endpoint that returns the slug. Until then, build the link by hand from the company slug.
+- The staff screen for the submit link arrives in patch 0276 (section 14).
+
+## 14. Patch 0276: staff screens for profile, type, impact/urgency
+
+- **New ticket form:** Type (only the types the company's profile offers), Impact, Urgency. When both are set, Priority follows the company's grid; choosing a different priority shows a required "Why not X?" box. The same rules the server enforces are checked first (`desk.logic.ts`).
+- **Ticket details:** shows type, impact, urgency, and "(set by hand)" with the reason when the priority was overridden.
+- **Desk > Settings** (needs `DESK_ADMIN`): choose the operating profile, edit the 3x3 priority grid, and copy the customer portal address. The settings endpoint now also returns `portalSlug`.
+- Checked here: 12 Desk unit tests pass; TypeScript shows no errors in these files (two existing errors remain in `fuel/TanksTab.tsx`). `SectionedModulePage.test.tsx` fails with "document is not defined" with and without this patch, so it is an environment issue in how I ran it, not caused by this change. Not opened in a browser. The Java side of 0273 to 0276 has not been compiled.
+- Still open: SLA deadline does not move when priority changes; the ticket list does not yet show or filter by type; no screen for categories.

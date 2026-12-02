@@ -484,7 +484,7 @@ public class DeskService {
     @Transactional(readOnly = true)
     public DeskSettingsResponse getSettings(TenantId tenantId) {
         String profile = profileOf(tenantId);
-        return new DeskSettingsResponse(profile, DeskProfiles.typesFor(profile));
+        return new DeskSettingsResponse(profile, DeskProfiles.typesFor(profile), portalSlugOf(tenantId));
     }
 
     @Transactional
@@ -500,7 +500,12 @@ public class DeskService {
                 """, tenantId.getValue(), profile);
         auditTrail.record(tenantId, "DESK_PROFILE_CHANGED", "DESK_SETTINGS", tenantId.getValue(),
                 Map.of("profile", before), Map.of("profile", profile));
-        return new DeskSettingsResponse(profile, DeskProfiles.typesFor(profile));
+        return new DeskSettingsResponse(profile, DeskProfiles.typesFor(profile), portalSlugOf(tenantId));
+    }
+
+    private String portalSlugOf(TenantId tenantId) {
+        List<String> r = jdbc.queryForList("SELECT slug FROM tenants WHERE id = ?", String.class, tenantId.getValue());
+        return r == null || r.isEmpty() ? null : r.get(0);
     }
 
     /** The full 3x3 grid, with the company's overrides applied. */

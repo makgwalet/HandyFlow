@@ -1184,7 +1184,10 @@ export const DESK_SECTIONS: ModuleSections = {
   title: 'Desk Support',
   icon: Headphones,
   defaultSection: 'tickets',
-  groups: [{ label: 'Overview', sections: [{ id: 'tickets', label: 'Tickets', icon: Headphones }] }],
+  groups: [
+    { label: 'Overview', sections: [{ id: 'tickets', label: 'Tickets', icon: Headphones }] },
+    { label: 'Setup', sections: [{ id: 'settings', label: 'Settings', icon: Settings, permission: 'DESK_ADMIN' }] },
+  ],
 }
 
 export const EXPENSES_SECTIONS: ModuleSections = {
