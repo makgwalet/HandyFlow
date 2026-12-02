@@ -11,9 +11,11 @@ import { DeskCataloguePanel } from './DeskCataloguePanel'
 import { DeskApprovalsPanel } from './DeskApprovalsPanel'
 import { ApprovalDecision } from './ApprovalDecision'
 import { TicketFiles } from './TicketFiles'
+import { TicketAccess } from './TicketAccess'
+import { DeskTeamsPanel } from './DeskTeamsPanel'
 import { KnowledgeBasePanel } from './KnowledgeBasePanel'
 import { KbSuggestions } from './KbSuggestions'
-import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, approvalLabel, reopenedLabel, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
+import { matrixPriority, validateClassification, typeLabel, levelLabel, complianceLabel, eventLabel, approvalLabel, reopenedLabel, restrictionLabel, LEVELS, TYPE_LABELS, type MatrixCell, type SlaEvent } from './desk.logic'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface Ticket {
@@ -34,6 +36,7 @@ interface Ticket {
   firstResponseDueAt?: string | null; firstResponseBreached?: boolean; slaBusinessHours?: boolean
   catalogueItemId?: string | null; approvalStatus?: string | null; approvalComment?: string | null
   parentTicketId?: string | null; parentTicketNumber?: string | null; reopenCount?: number
+  teamId?: string | null; teamName?: string | null; restricted?: boolean; restrictionCategory?: string | null
 }
 interface Comment {
   id: string; authorName: string; authorType: string
@@ -100,7 +103,7 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
 }) {
   const qc = useQueryClient()
   const [ticket, setTicket] = useState<Ticket>(initial)
-  const [tab, setTab]       = useState<'thread'|'details'|'files'|'notes'>('thread')
+  const [tab, setTab]       = useState<'thread'|'details'|'files'|'notes'|'access'>('thread')
   const [commentText, setCommentText] = useState('')
   const [isInternal, setIsInternal]   = useState(false)
   const [showCopyToast, setShowCopyToast] = useState(false)
@@ -180,6 +183,7 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
             <div style={{ flex: 1, marginRight: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 12, color: 'var(--hf-text-faint)', fontWeight: 600 }}>#{ticket.ticketNumber}</span>
+                {ticket.restricted && <span title={restrictionLabel(ticket.restrictionCategory)} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 700, color: 'var(--hf-danger-text)' }}><Lock size={11} />Confidential</span>}
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: sc.bg, color: sc.color, border: `1px solid ${sc.border}`, padding: '2px 8px', borderRadius: 20, fontSize: 11, fontWeight: 700 }}>
                   <span style={{ width: 5, height: 5, borderRadius: '50%', background: sc.dot }} />{sc.label}
                 </span>
@@ -255,10 +259,10 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
 
           {/* Tabs */}
           <div style={{ display: 'flex', gap: 0, marginTop: 14 }}>
-            {(['thread','details','files','notes'] as const).map(t => (
+            {(['thread','details','files','access','notes'] as const).map(t => (
               <button key={t} onClick={() => setTab(t)}
                 style={{ padding: '8px 16px', fontSize: 12, fontWeight: 600, cursor: 'pointer', border: 'none', background: 'none', color: tab === t ? 'var(--hf-primary-text)' : 'var(--hf-text-faint)', borderBottom: `2px solid ${tab === t ? 'var(--hf-primary)' : 'transparent'}`, marginBottom: -1, textTransform: 'capitalize' }}>
-                {t === 'thread' ? `Thread (${comments.filter(c => !c.internal).length})` : t === 'notes' ? `Notes (${comments.filter(c => c.internal).length})` : t === 'files' ? 'Files' : 'Details'}
+                {t === 'thread' ? `Thread (${comments.filter(c => !c.internal).length})` : t === 'notes' ? `Notes (${comments.filter(c => c.internal).length})` : t === 'files' ? 'Files' : t === 'access' ? (ticket.restricted ? 'Access (confidential)' : 'Access') : 'Details'}
               </button>
             ))}
           </div>
@@ -372,6 +376,7 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
             </div>
           )}
 
+          {tab === 'access' && <TicketAccess ticketId={ticket.id} teamId={ticket.teamId ?? null} />}
           {tab === 'files' && <TicketFiles ticketId={ticket.id} closed={ticket.status === 'CLOSED'} />}
 
           {tab === 'details' && (
@@ -394,6 +399,8 @@ function TicketDetail({ ticket: initial, onClose, onUpdated }: {
                 ...(ticket.priorityOverridden && ticket.priorityOverrideReason ? [['Priority reason', ticket.priorityOverrideReason]] : []),
                 ['Category',      ticket.categoryName ?? '—'],
                 ['Assigned to',   ticket.assignedToName ?? 'Unassigned'],
+                ['Team',          ticket.teamName ?? '—'],
+                ...(ticket.restricted ? [['Confidential', restrictionLabel(ticket.restrictionCategory)]] : []),
                 ['First response due', ticket.firstResponseDueAt ? fmtDT(ticket.firstResponseDueAt) + (ticket.firstResponseBreached ? ' (overdue)' : '') : '—'],
                 ['SLA due',       ticket.dueAt ? fmtDT(ticket.dueAt) : '—'],
                 ...(ticket.approvalStatus && ticket.approvalStatus !== 'NOT_REQUIRED' ? [['Approval', approvalLabel(ticket.approvalStatus) + (ticket.approvalComment ? ` - ${ticket.approvalComment}` : '')]] : []),
@@ -801,6 +808,7 @@ export function DeskPage() {
           case 'knowledge': return <KnowledgeBasePanel />
           case 'catalogue': return <DeskCataloguePanel />
           case 'approvals': return <DeskApprovalsPanel />
+          case 'teams': return <DeskTeamsPanel />
           case 'settings': return <DeskSettingsPanel />
           default: return null
         }

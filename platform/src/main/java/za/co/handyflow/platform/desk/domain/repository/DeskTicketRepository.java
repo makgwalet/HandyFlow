@@ -14,6 +14,10 @@ import java.util.UUID;
 
 public interface DeskTicketRepository extends JpaRepository<DeskTicket, UUID> {
 
+    /**
+     * The tickets this person may see (rules in DeskVisibility): ordinary tickets for managers and for people involved or in
+     * the ticket's team; confidential tickets only for people involved, on the access list, or holding the confidential permission.
+     */
     @Query("""
         SELECT t FROM DeskTicket t
         WHERE t.tenantId = :tenantId
@@ -21,12 +25,21 @@ public interface DeskTicketRepository extends JpaRepository<DeskTicket, UUID> {
         AND (:status IS NULL OR t.status = :status)
         AND (:channel IS NULL OR t.channel = :channel)
         AND (:priority IS NULL OR t.priority = :priority)
+        AND (
+            (t.restricted = false AND (:viewAll = true
+                OR t.createdBy = :userId OR t.assignedTo = :userId OR t.approverId = :userId
+                OR EXISTS (SELECT 1 FROM DeskTeamMember m WHERE m.teamId = t.teamId AND m.userId = :userId)))
+            OR
+            (t.restricted = true AND (:confidential = true
+                OR t.createdBy = :userId OR t.assignedTo = :userId OR t.approverId = :userId
+                OR EXISTS (SELECT 1 FROM DeskTicketAccess a WHERE a.ticketId = t.id AND a.userId = :userId)))
+        )
         ORDER BY
             CASE t.priority WHEN 'URGENT' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'NORMAL' THEN 3 ELSE 4 END,
             t.createdAt DESC
         """)
-    Page<DeskTicket> findAll(TenantId tenantId, String status,
-                             String channel, String priority, Pageable pageable);
+    Page<DeskTicket> findVisible(TenantId tenantId, String status, String channel, String priority,
+                                 boolean viewAll, boolean confidential, UUID userId, Pageable pageable);
 
     Optional<DeskTicket> findByIdAndTenantId(UUID id, TenantId tenantId);
 

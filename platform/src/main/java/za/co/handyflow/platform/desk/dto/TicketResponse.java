@@ -44,5 +44,9 @@ public record TicketResponse(
         UUID    approverId,
         UUID    parentTicketId,
         String  parentTicketNumber,
-        int     reopenCount
+        int     reopenCount,
+        UUID    teamId,
+        String  teamName,
+        boolean restricted,
+        String  restrictionCategory
 ) {}

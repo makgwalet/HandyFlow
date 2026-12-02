@@ -234,3 +234,27 @@ describe('ticket numbers and reopening settings', () => {
     expect(reopenedLabel(3)).toBe('Reopened 3 times')
   })
 })
+
+import { toggleId, validateRestriction, restrictionLabel, validateTeam } from './desk.logic'
+
+describe('teams and confidential tickets', () => {
+  it('toggles ids', () => {
+    expect(toggleId(['a'], 'b')).toEqual(['a', 'b'])
+    expect(toggleId(['a', 'b'], 'a')).toEqual(['b'])
+  })
+  it('needs a category only when confidential', () => {
+    expect(validateRestriction(false, '', 0)).toBeNull()
+    expect(validateRestriction(true, '', 0)).toContain('category')
+    expect(validateRestriction(true, 'HR', 3)).toBeNull()
+    expect(validateRestriction(true, 'HR', 26)).toContain('at most')
+  })
+  it('labels', () => {
+    expect(restrictionLabel('PAYROLL')).toBe('Confidential (Payroll)')
+    expect(restrictionLabel(null)).toBe('Confidential')
+  })
+  it('checks team names', () => {
+    expect(validateTeam('  ')).toContain('name')
+    expect(validateTeam('Support')).toBeNull()
+    expect(validateTeam('x'.repeat(101))).toContain('100')
+  })
+})

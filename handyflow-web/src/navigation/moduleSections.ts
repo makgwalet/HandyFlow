@@ -1194,7 +1194,13 @@ export const DESK_SECTIONS: ModuleSections = {
         { id: 'approvals', label: 'Approvals', icon: ShieldCheck, permission: 'DESK_MANAGE' },
       ],
     },
-    { label: 'Setup', sections: [{ id: 'settings', label: 'Settings', icon: Settings, permission: 'DESK_ADMIN' }] },
+    {
+      label: 'Setup',
+      sections: [
+        { id: 'teams', label: 'Teams', icon: Users, permission: 'DESK_ADMIN' },
+        { id: 'settings', label: 'Settings', icon: Settings, permission: 'DESK_ADMIN' },
+      ],
+    },
   ],
 }
 

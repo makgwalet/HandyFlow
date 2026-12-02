@@ -310,3 +310,29 @@ export function reopenedLabel(count: number | null | undefined): string | null {
   if (!count || count < 1) return null
   return count === 1 ? 'Reopened once' : `Reopened ${count} times`
 }
+
+export const RESTRICTION_LABELS: Record<string, string> = { HR: 'HR', PAYROLL: 'Payroll', LEGAL: 'Legal', OTHER: 'Other confidential' }
+export const MAX_ACCESS_LIST = 25
+
+/** Adds the id when absent, removes it when present. */
+export function toggleId(list: string[], id: string): string[] {
+  return list.includes(id) ? list.filter(x => x !== id) : [...list, id]
+}
+
+export function validateRestriction(restricted: boolean, category: string, accessCount: number): string | null {
+  if (!restricted) return null
+  if (!RESTRICTION_LABELS[category]) return 'Choose a category: HR, payroll, legal or other.'
+  if (accessCount > MAX_ACCESS_LIST) return `A confidential ticket can name at most ${MAX_ACCESS_LIST} people.`
+  return null
+}
+
+export function restrictionLabel(category: string | null | undefined): string {
+  return category ? `Confidential (${RESTRICTION_LABELS[category] ?? category})` : 'Confidential'
+}
+
+export function validateTeam(name: string): string | null {
+  const n = name.trim()
+  if (!n) return 'A team needs a name.'
+  if (n.length > 100) return 'Team names can be at most 100 characters.'
+  return null
+}

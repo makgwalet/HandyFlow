@@ -15,6 +15,7 @@ import za.co.handyflow.platform.desk.application.internal.DeskKbService;
 import za.co.handyflow.platform.desk.application.internal.DeskService;
 import za.co.handyflow.platform.desk.domain.model.DeskSlaPolicy;
 import za.co.handyflow.platform.desk.dto.*;
+import za.co.handyflow.platform.desk.dto.DeskAccessDtos.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
@@ -44,6 +45,7 @@ import java.util.UUID;
 public class DeskController {
 
     private final DeskService deskService;
+    private final za.co.handyflow.platform.desk.application.internal.DeskAccessService accessService;
     private final DeskCatalogueService catalogueService;
     private final DeskAttachmentService attachmentService;
     private final DeskKbService kbService;
@@ -56,6 +58,58 @@ public class DeskController {
     public ResponseEntity<ApiResponse<DeskSummaryResponse>> getSummary() {
         return ResponseEntity.ok(ApiResponse.success(
                 deskService.getSummary(TenantContext.getTenantIdAsObject())));
+    }
+
+    // ── Teams and confidential tickets ────────────────────────────────────────
+
+    @GetMapping("/teams")
+    @PreAuthorize("hasAuthority('DESK_READ')")
+    @Operation(summary = "Teams (queues) and their members")
+    public ResponseEntity<ApiResponse<List<TeamDto>>> teams() {
+        return ResponseEntity.ok(ApiResponse.success(accessService.listTeams(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PostMapping("/teams")
+    @PreAuthorize("hasAuthority('DESK_ADMIN')")
+    @Operation(summary = "Create a team")
+    public ResponseEntity<ApiResponse<TeamDto>> createTeam(@Valid @RequestBody SaveTeamRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Team created", accessService.saveTeam(TenantContext.getTenantIdAsObject(), null, req)));
+    }
+
+    @PutMapping("/teams/{id}")
+    @PreAuthorize("hasAuthority('DESK_ADMIN')")
+    @Operation(summary = "Change a team's name, switch it on or off, and replace its members")
+    public ResponseEntity<ApiResponse<TeamDto>> updateTeam(@PathVariable UUID id, @Valid @RequestBody SaveTeamRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Team saved", accessService.saveTeam(TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
+    @PostMapping("/tickets/{id}/team")
+    @PreAuthorize("hasAuthority('DESK_MANAGE')")
+    @Operation(summary = "Put a ticket in a team (null takes it out)")
+    public ResponseEntity<ApiResponse<Void>> setTicketTeam(@PathVariable UUID id, @RequestBody SetTeamRequest req) {
+        accessService.setTicketTeam(TenantContext.getTenantIdAsObject(), id, req.teamId());
+        return ResponseEntity.ok(ApiResponse.success("Team updated", null));
+    }
+
+    @GetMapping("/tickets/{id}/restriction")
+    @PreAuthorize("hasAuthority('DESK_READ')")
+    @Operation(summary = "Whether a ticket is confidential, who is on its access list, and whether you may change it")
+    public ResponseEntity<ApiResponse<RestrictionDto>> restriction(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(accessService.getRestriction(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PutMapping("/tickets/{id}/restriction")
+    @PreAuthorize("hasAuthority('DESK_MANAGE')")
+    @Operation(summary = "Mark a ticket confidential (HR, PAYROLL, LEGAL, OTHER) with an access list, or lift that")
+    public ResponseEntity<ApiResponse<RestrictionDto>> setRestriction(@PathVariable UUID id, @RequestBody RestrictionRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Saved", accessService.setRestriction(TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
+    @GetMapping("/tickets/{id}/access-log")
+    @PreAuthorize("hasAuthority('DESK_CONFIDENTIAL')")
+    @Operation(summary = "Who opened or downloaded from a confidential ticket")
+    public ResponseEntity<ApiResponse<List<AccessLogEntry>>> accessLog(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(accessService.accessLog(TenantContext.getTenantIdAsObject(), id)));
     }
 
     // ── Tickets ───────────────────────────────────────────────────────────────

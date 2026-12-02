@@ -153,6 +153,7 @@ public class DeskKbService {
     public List<KbListItem> suggestionsForTicket(TenantId tenantId, UUID ticketId) {
         DeskTicket t = ticketRepo.findByIdAndTenantId(ticketId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Ticket", ticketId.toString()));
+        DeskAccess.requireVisible(jdbc, tenantId, t);
         String d = t.getDescription() == null ? "" : t.getDescription();
         List<String> terms = DeskKbRules.terms(t.getSubject() + " " + d.substring(0, Math.min(d.length(), 300)));
         List<Row> rows = jdbc.query("SELECT " + COLS + " FROM desk_kb_articles WHERE tenant_id = ? AND status = 'PUBLISHED' "

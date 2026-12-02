@@ -80,6 +80,11 @@ public class DeskTicket {
     @Column(name = "approval_decided_at") private Instant approvalDecidedAt;
     @Column(name = "approval_comment") private String approvalComment;
 
+    // Team and confidential record (V1051)
+    @Column(name = "team_id") private UUID teamId;
+    @Column(name = "restricted", nullable = false) private boolean restricted = false;
+    @Column(name = "restriction_category") private String restrictionCategory;
+
     // Reopening and follow-ups (V1050)
     @Column(name = "parent_ticket_id") private UUID parentTicketId;
     @Column(name = "reopen_count", nullable = false) private int reopenCount = 0;
@@ -190,6 +195,18 @@ public class DeskTicket {
         this.slaResolutionHours = resolutionHours;
         this.slaBusinessHours = businessHours;
         this.slaBreached = this.firstResponseBreached;
+        touch();
+    }
+
+    public void assignTeam(UUID teamId) {
+        this.teamId = teamId;
+        touch();
+    }
+
+    /** Marks the ticket confidential (category required) or lifts that (category cleared). */
+    public void setRestriction(boolean restricted, String category) {
+        this.restricted = restricted;
+        this.restrictionCategory = restricted ? category : null;
         touch();
     }
 

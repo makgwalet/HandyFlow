@@ -116,13 +116,17 @@ public class DeskService {
     public Page<TicketResponse> getTickets(TenantId tenantId, String status,
                                            String channel, String priority,
                                            Pageable pageable) {
-        return ticketRepo.findAll(tenantId, status, channel, priority, pageable)
+        var v = DeskAccess.viewerOrSystem();
+        return ticketRepo.findVisible(tenantId, status, channel, priority, v.viewAll(), v.confidential(), v.userId(), pageable)
                 .map(t -> toTicketResponse(t, false));
     }
 
-    @Transactional(readOnly = true)
+    /** Not read-only: opening a confidential ticket is written to its access log. */
+    @Transactional
     public TicketResponse getTicket(TenantId tenantId, UUID id) {
-        return toTicketResponse(findTicket(tenantId, id), true);
+        DeskTicket t = findTicket(tenantId, id);
+        DeskAccess.logConfidential(jdbc, tenantId, t, "VIEW");
+        return toTicketResponse(t, true);
     }
 
     @Transactional
@@ -409,7 +413,7 @@ public class DeskService {
                 fromMatrix ? parent.getImpact() : null, fromMatrix ? parent.getUrgency() : null, null);
         TicketResponse created = createTicket(tenantId, null, req);
 
-        DeskTicket child = findTicket(tenantId, created.id());
+        DeskTicket child = ticketRepo.findByIdAndTenantId(created.id(), tenantId).orElseThrow();
         child.linkToParent(parent.getId());
         ticketRepo.save(child);
         addSystemComment(child.getId(), tenantId.getValue(),
@@ -892,7 +896,8 @@ public class DeskService {
                 to = jdbc.queryForObject("SELECT email FROM users WHERE id = ? AND tenant_id = ?", String.class,
                         t.getAssignedTo(), t.getTenantId().getValue());
             }
-            if (to == null || to.isBlank()) {
+            // A confidential ticket is only ever mailed to its assigned agent, never to the shared company inbox.
+            if ((to == null || to.isBlank()) && !t.isRestricted()) {
                 to = jdbc.queryForObject("SELECT email FROM tenants WHERE id = ?", String.class, t.getTenantId().getValue());
             }
             if (to == null || to.isBlank()) return;
@@ -969,9 +974,12 @@ public class DeskService {
 
     // ── Private helpers ───────────────────────────────────────────────────────
 
+    /** The ticket, if the signed-in person may see it (otherwise "not found"). */
     private DeskTicket findTicket(TenantId tenantId, UUID id) {
-        return ticketRepo.findByIdAndTenantId(id, tenantId)
+        DeskTicket t = ticketRepo.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Ticket", id.toString()));
+        DeskAccess.requireVisible(jdbc, tenantId, t);
+        return t;
     }
 
     private void addSystemComment(UUID ticketId, UUID tenantId, String message) {
@@ -1049,7 +1057,7 @@ public class DeskService {
                 log.warn("Could not notify assignee of customer reply on ticket={}: {}",
                         ticket.getTicketNumber(), e.getMessage());
             }
-        } else {
+        } else if (!ticket.isRestricted()) { // a confidential ticket is never mailed to the shared company inbox
             try {
                 String email = jdbc.queryForObject(
                         "SELECT email FROM tenants WHERE id = ?", String.class, ticket.getTenantId().getValue());
@@ -1148,12 +1156,19 @@ public class DeskService {
                 t.getFirstResponseDueAt(), t.isFirstResponseBreached(), t.isSlaBusinessHours(),
                 t.getCatalogueItemId(), t.getApprovalStatus(), t.getApprovalComment(), t.getApproverId(),
                 t.getParentTicketId(), t.getParentTicketId() == null ? null : fetchTicketNumber(t.getParentTicketId()),
-                t.getReopenCount());
+                t.getReopenCount(), t.getTeamId(), t.getTeamId() == null ? null : fetchTeamName(t.getTeamId()),
+                t.isRestricted(), t.getRestrictionCategory());
     }
 
     private DeskCommentResponse toCommentResponse(DeskComment c) {
         return new DeskCommentResponse(c.getId(), c.getAuthorName(),
                 c.getAuthorType(), c.isInternal(), c.getBody(), c.getCreatedAt());
+    }
+
+    private String fetchTeamName(UUID teamId) {
+        try {
+            return jdbc.queryForObject("SELECT name FROM desk_teams WHERE id = ?", String.class, teamId);
+        } catch (Exception e) { return null; }
     }
 
     private String fetchTicketNumber(UUID ticketId) {

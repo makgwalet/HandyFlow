@@ -57,8 +57,15 @@ public class DeskAttachmentService {
     }
 
     private DeskTicket ticketOf(TenantId tenantId, UUID ticketId) {
-        return ticketRepo.findByIdAndTenantId(ticketId, tenantId)
+        DeskTicket t = ticketRepo.findByIdAndTenantId(ticketId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Ticket", ticketId.toString()));
+        DeskAccess.requireVisible(jdbc, tenantId, t);
+        return t;
+    }
+
+    /** The ticket that owns a stored file, after checking the signed-in person may see it. */
+    private DeskTicket ticketOfFile(TenantId tenantId, UUID ticketId) {
+        return ticketOf(tenantId, ticketId);
     }
 
     private DeskTicket ticketByToken(String token) {
@@ -106,7 +113,7 @@ public class DeskAttachmentService {
     @Transactional
     public PortalAttachmentDto uploadAsCustomer(String token, MultipartFile file) {
         DeskTicket t = ticketByToken(token);
-        if (!DeskStatusRules.acceptsCustomerReply(t.getStatus())) {
+        if (!DeskStatusRules.isEditable(t.getStatus())) {
             throw new HandyFlowException("This request is closed", HttpStatus.CONFLICT, "DESK_TICKET_CLOSED");
         }
         String who = t.getRequesterName() == null || t.getRequesterName().isBlank() ? "Customer" : t.getRequesterName();
@@ -207,9 +214,13 @@ public class DeskAttachmentService {
         }
     }
 
-    @Transactional(readOnly = true)
+    /** Not read-only: a download from a confidential ticket is written to its access log. */
+    @Transactional
     public AttachmentFile download(TenantId tenantId, UUID attachmentId) {
-        return read(row(tenantId.getValue(), attachmentId));
+        Row r = row(tenantId.getValue(), attachmentId);
+        DeskTicket t = ticketOfFile(tenantId, r.ticketId());
+        DeskAccess.logConfidential(jdbc, tenantId, t, "DOWNLOAD");
+        return read(r);
     }
 
     @Transactional(readOnly = true)
@@ -226,6 +237,7 @@ public class DeskAttachmentService {
     @Transactional
     public void setShared(TenantId tenantId, UUID attachmentId, boolean shared) {
         Row r = row(tenantId.getValue(), attachmentId);
+        ticketOfFile(tenantId, r.ticketId());
         jdbc.update("UPDATE desk_attachments SET shared = ? WHERE id = ? AND tenant_id = ?", shared, attachmentId, tenantId.getValue());
         auditTrail.record(tenantId, "DESK_ATTACHMENT_SHARING_CHANGED", "DESK_TICKET", r.ticketId(), Map.of("shared", r.shared()),
                 Map.of("file", r.name(), "shared", shared));
@@ -234,6 +246,7 @@ public class DeskAttachmentService {
     @Transactional
     public void delete(TenantId tenantId, UUID attachmentId) {
         Row r = row(tenantId.getValue(), attachmentId);
+        ticketOfFile(tenantId, r.ticketId());
         jdbc.update("DELETE FROM desk_attachments WHERE id = ? AND tenant_id = ?", attachmentId, tenantId.getValue());
         try { storage.delete(r.key()); } catch (IOException e) { log.warn("Could not remove stored ticket file: {}", e.getMessage()); }
         auditTrail.record(tenantId, "DESK_ATTACHMENT_REMOVED", "DESK_TICKET", r.ticketId(), Map.of("file", r.name()), null);

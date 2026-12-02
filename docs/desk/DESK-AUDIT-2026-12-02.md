@@ -308,3 +308,37 @@ Decision D6 (where attachments are stored) is still open; the 0280 behaviour (ex
 - Replies by email are not wired to this yet (only the portal reply endpoint is); the rule and the duplicate guard are in the service ready for it.
 - The two-minute duplicate guard compares exact text, so a customer who edits one word and sends again is treated as a new reply.
 - The reopening rule uses the resolution time held on the ticket; a ticket resolved before this patch and reopened by staff keeps its original history.
+
+## 22. Patch 0283 (what changed): who can see which ticket (D5)
+
+**Fix to 0282 included.** 0282 removed `DeskStatusRules.acceptsCustomerReply`, but the attachment service still called it, so 0282 would not compile. The attachment check now uses `isEditable` (same meaning: not closed). Apply 0283 together with 0282.
+
+**The rule.** Visibility no longer comes from having `DESK_READ`. A person sees a ticket when:
+
+| Ticket | Who sees it |
+|---|---|
+| Ordinary (any channel, INTERNAL included) | People with `DESK_VIEW_ALL`; the person who created it; the assigned agent; the named approver; members of the team it is assigned to |
+| Confidential (HR, payroll, legal, other) | The creator, the assigned agent, the named approver, the people on its access list, and holders of `DESK_CONFIDENTIAL`. `DESK_VIEW_ALL` and team membership do **not** open it |
+
+- INTERNAL is only a channel. It gives nobody access by itself (the rule has no channel input).
+- A ticket you may not see answers "not found" (404), the same as a ticket that does not exist, on every staff route: open, edit, assign, status, notes, classify, files (list, add, download, share, remove), SLA history, article suggestions and approval decisions.
+- The ticket list is filtered in the database query, so paging and counts of the list are right for the person asking.
+- A support session that has no user identity (admin impersonation) sees only what its permissions allow: ordinary tickets with `DESK_VIEW_ALL`, never confidential ones. HandyFlow support reaches tenant tickets through the platform admin inbox (patch 0285), not here.
+
+**New permissions (migration V1051).**
+- `DESK_VIEW_ALL` is given to every role that already holds `DESK_MANAGE` or `DESK_ADMIN` (and to the starting-role definitions that have them), so managers and administrators lose nothing. **Roles that only hold `DESK_READ` now see only their own, assigned, approver and team tickets.** That is the intended change and the one thing to check with your users before release.
+- `DESK_CONFIDENTIAL` is given to nobody automatically. Give it deliberately (for example to the HR lead).
+
+**Teams (queues).** Desk, Teams (DESK_ADMIN): create a team, switch it on or off, choose its members. On a ticket's new Access tab, staff with `DESK_MANAGE` put the ticket in a team (or take it out). Members then see it. The old behaviour of "everyone sees everything" is replaced by this.
+
+**Confidential tickets.** On the Access tab a person who raised or holds the ticket, or who has `DESK_CONFIDENTIAL`, can mark it confidential with a category and name up to 25 other people who may see it, or lift the marking. Nobody else can change it. Every change is audited and leaves an internal note on the ticket. Opening a confidential ticket or downloading one of its files is written to an access log; holders of `DESK_CONFIDENTIAL` can read that log on the ticket.
+- Confidential tickets are never emailed to the shared company inbox: an unassigned confidential ticket's customer-reply alert and SLA warning are not sent (an assigned agent still gets them).
+- Internal notes and unshared files were already never sent to the customer portal; that is unchanged.
+
+**Checked here:** `DeskVisibility` (28 cases) was compiled and run with `javac`; the frontend logic tests pass. The service, controller, repository query, migration SQL and the Mockito tests (`DeskAccessTest`, `DeskVisibilityTest`) were not compiled or run here (Maven Central is not reachable); all new Java files were checked for syntax errors only.
+
+**Known limits**
+- The Desk summary counts (open, urgent, SLA breaches and so on) still count every ticket in the company. They show numbers only, not tickets, but a person who cannot see a confidential ticket still sees it counted.
+- The shared company email address still receives the "new ticket" notice for ordinary tickets. Only confidential ones are held back (a ticket is marked after it is created, so a ticket cannot be confidential at the moment of the first notice).
+- Staff cannot yet choose confidential when creating a ticket, only afterwards on the Access tab.
+- Department or "Desk environment" scoping for managers is not built: `DESK_VIEW_ALL` is company-wide. Teams cover queue-level access only.

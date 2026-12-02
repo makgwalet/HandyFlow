@@ -281,6 +281,7 @@ public class DeskCatalogueService {
     public TicketResponse decide(TenantId tenantId, UUID ticketId, UUID deciderId, boolean isAdmin, ApprovalDecisionRequest req) {
         DeskTicket t = ticketRepo.findByIdAndTenantId(ticketId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Ticket", ticketId.toString()));
+        DeskAccess.requireVisible(jdbc, tenantId, t);
         if (!t.isAwaitingApproval()) {
             throw new HandyFlowException("This ticket is not waiting for approval", HttpStatus.CONFLICT, "DESK_NO_APPROVAL_PENDING");
         }
