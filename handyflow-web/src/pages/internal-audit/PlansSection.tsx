@@ -1,13 +1,14 @@
 // Annual audit plans: entries by quarter, approval.
 
 import { useState } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import {
   CalendarRange, Plus, ChevronDown, ChevronUp, CheckCircle2,
 } from "lucide-react"
-import { type UniverseEntry, type AnnualPlan, lbl, inp, cancelBtn, submitBtn, modalOverlay, modalBox } from "./auditShared"
+import { type UniverseEntry, type AnnualPlan, type PlanEntry, lbl, inp, cancelBtn, submitBtn, modalOverlay, modalBox } from "./auditShared"
 import { PlanEntries } from "./PlanEntries"
+import { ENTRY_STATUSES, reasonProblem, reasonRequired, isClosed, canRemoveEntry, changeLabel, entryChangeBody, type PlanChange } from "./planChange.logic"
 
 export function PlansSection({ plans, universe, isLoading, qc }: { plans: AnnualPlan[]; universe: UniverseEntry[]; isLoading: boolean; qc: ReturnType<typeof useQueryClient> }) {
   const [error, setError] = useState("")
@@ -15,7 +16,16 @@ export function PlansSection({ plans, universe, isLoading, qc }: { plans: Annual
   const [showNewPlan, setShowNewPlan] = useState(false)
   const [planYear, setPlanYear] = useState(new Date().getFullYear() + 1)
   const [showAddEntry, setShowAddEntry] = useState<string | null>(null)
-  const [entryForm, setEntryForm] = useState({ universeEntryId: "", plannedQuarter: 1, rationale: "" })
+  const [entryForm, setEntryForm] = useState({ universeEntryId: "", plannedQuarter: 1, rationale: "", reason: "" })
+  const [changing, setChanging] = useState<{ planId: string; entry: PlanEntry } | null>(null)
+  const [changeForm, setChangeForm] = useState({ plannedQuarter: "" as number | string, rationale: "", status: "PLANNED", reason: "" })
+  const [historyFor, setHistoryFor] = useState<string | null>(null)
+  const statusOf = (planId: string) => plans.find(p => p.id === planId)?.status ?? "DRAFT"
+  const history = useQuery<PlanChange[]>({
+    queryKey: ["ia-plan-changes", historyFor],
+    queryFn: async () => (await apiClient.get(`/api/v1/internal-audit/plans/${historyFor}/changes`)).data,
+    enabled: !!historyFor,
+  })
 
   const createPlan = useMutation({
     mutationFn: () => apiClient.post("/api/v1/internal-audit/plans", { planYear }),
@@ -36,9 +46,25 @@ export function PlansSection({ plans, universe, isLoading, qc }: { plans: Annual
   })
   const addEntry = useMutation({
     mutationFn: () => apiClient.post(`/api/v1/internal-audit/plans/${showAddEntry}/entries`, entryForm),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["ia-plans"] }); setShowAddEntry(null); setError("") },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["ia-plans"] }); qc.invalidateQueries({ queryKey: ["ia-plan-changes"] }); setShowAddEntry(null); setError("") },
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to add entry"),
   })
+  const changeEntry = useMutation({
+    mutationFn: () => apiClient.put(`/api/v1/internal-audit/plans/${changing!.planId}/entries/${changing!.entry.id}`, entryChangeBody(changeForm)),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["ia-plans"] }); qc.invalidateQueries({ queryKey: ["ia-plan-changes"] }); setChanging(null); setError("") },
+    onError: (e: any) => setError(e.response?.data?.message ?? "Failed to change entry"),
+  })
+  const removeEntry = useMutation({
+    mutationFn: () => apiClient.delete(`/api/v1/internal-audit/plans/${changing!.planId}/entries/${changing!.entry.id}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["ia-plans"] }); qc.invalidateQueries({ queryKey: ["ia-plan-changes"] }); setChanging(null); setError("") },
+    onError: (e: any) => setError(e.response?.data?.message ?? "Failed to remove entry"),
+  })
+  const openChange = (planId: string, entry: PlanEntry) => {
+    setChangeForm({ plannedQuarter: entry.plannedQuarter ?? "", rationale: entry.rationale ?? "", status: entry.status, reason: "" })
+    setChanging({ planId, entry }); setError("")
+  }
+  const addReasonProblem = showAddEntry ? reasonProblem(statusOf(showAddEntry), entryForm.reason) : null
+  const changeReasonProblem = changing ? reasonProblem(statusOf(changing.planId), changeForm.reason) : null
 
   return (
     <div>
@@ -81,12 +107,34 @@ export function PlansSection({ plans, universe, isLoading, qc }: { plans: Annual
                 <div style={{ padding: "0 16px 16px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, paddingTop: 12, borderTop: "1px solid var(--hf-border-subtle)" }}>
                     <span style={{ fontSize: 11, fontWeight: 700, color: "var(--hf-text-faint)", textTransform: "uppercase" as const }}>Plan Entries — {p.entries.length}</span>
-                    <button onClick={() => { setEntryForm({ universeEntryId: "", plannedQuarter: 1, rationale: "" }); setShowAddEntry(p.id); setError("") }}
+                    {!isClosed(p.status) && <button onClick={() => { setEntryForm({ universeEntryId: "", plannedQuarter: 1, rationale: "", reason: "" }); setShowAddEntry(p.id); setError("") }}
                       style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", borderRadius: 6, border: "1px solid var(--hf-primary)", background: "var(--hf-info-soft)", color: "var(--hf-primary-text)", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
                       <Plus size={11} /> Add Entry
-                    </button>
+                    </button>}
                   </div>
-                  <PlanEntries entries={p.entries} />
+                  <PlanEntries entries={p.entries} onChange={isClosed(p.status) ? undefined : e => openChange(p.id, e)} />
+                  <div style={{ marginTop: 14 }}>
+                    <button onClick={() => setHistoryFor(historyFor === p.id ? null : p.id)}
+                      style={{ background: "none", border: "none", padding: 0, fontSize: 12, fontWeight: 600, color: "var(--hf-primary-text)", cursor: "pointer" }}>
+                      {historyFor === p.id ? "Hide change history" : "Show change history"}
+                    </button>
+                    {historyFor === p.id && (
+                      history.isLoading ? <p style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>Loading…</p>
+                        : history.isError ? <p role="alert" style={{ fontSize: 12, color: "var(--hf-danger-text)" }}>The change history could not be loaded.</p>
+                        : !history.data?.length ? <p style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>No changes recorded yet. History starts from the release that added it.</p>
+                        : (
+                          <ol style={{ listStyle: "none", margin: "8px 0 0", padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+                            {history.data.map(c => (
+                              <li key={c.id} style={{ padding: "8px 12px", background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 12 }}>
+                                <div><strong>#{c.revision} {changeLabel(c.changeType)}</strong>{c.universeEntryName ? ` · ${c.universeEntryName}` : ""} · {new Date(c.changedAt).toLocaleString()}</div>
+                                <div style={{ color: "var(--hf-text-muted)" }}>{c.summary}</div>
+                                {c.reason && <div style={{ color: "var(--hf-warning-text-strong)", fontStyle: "italic" }}>Reason: {c.reason}</div>}
+                              </li>
+                            ))}
+                          </ol>
+                        )
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -132,11 +180,64 @@ export function PlansSection({ plans, universe, isLoading, qc }: { plans: Annual
               <textarea id="ia-pla-4" value={entryForm.rationale} onChange={e => setEntryForm(f => ({ ...f, rationale: e.target.value }))} rows={2}
                 placeholder="Why this entry was selected — risk score, regulatory mandate, board request, etc." style={{ ...inp, fontFamily: "inherit", resize: "vertical" as const }} />
             </div>
+            {showAddEntry && reasonRequired(statusOf(showAddEntry)) && (
+              <div style={{ marginBottom: 18 }}>
+                <label htmlFor="ia-pla-5" style={lbl}>Reason for changing an approved plan *</label>
+                <textarea id="ia-pla-5" value={entryForm.reason} onChange={e => setEntryForm(f => ({ ...f, reason: e.target.value }))} rows={2} maxLength={300}
+                  placeholder="10 to 300 characters. Recorded in the plan's change history." style={{ ...inp, fontFamily: "inherit", resize: "vertical" as const }} />
+              </div>
+            )}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
               <button onClick={() => setShowAddEntry(null)} style={cancelBtn}>Cancel</button>
-              <button onClick={() => addEntry.mutate()} disabled={!entryForm.universeEntryId || addEntry.isPending} style={submitBtn}>
+              <button onClick={() => addEntry.mutate()} disabled={!entryForm.universeEntryId || !!addReasonProblem || addEntry.isPending} style={submitBtn}>
                 {addEntry.isPending ? "Adding…" : "Add"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {changing && (
+        <div style={modalOverlay}>
+          <div role="dialog" aria-modal="true" style={modalBox}>
+            <h3 style={{ margin: "0 0 16px", fontSize: 16, fontWeight: 700, color: "var(--hf-text)" }}>Change plan entry: {changing.entry.universeEntryName}</h3>
+            {error && <p role="alert" style={{ color: "var(--hf-danger-text)", fontSize: 12, marginBottom: 12 }}>{error}</p>}
+            <div style={{ display: "flex", gap: 12, marginBottom: 14 }}>
+              <div style={{ flex: 1 }}>
+                <label htmlFor="ia-plc-1" style={lbl}>Planned quarter</label>
+                <select id="ia-plc-1" value={changeForm.plannedQuarter} onChange={e => setChangeForm(f => ({ ...f, plannedQuarter: e.target.value }))} style={inp}>
+                  <option value="">No quarter</option><option value={1}>Q1</option><option value={2}>Q2</option><option value={3}>Q3</option><option value={4}>Q4</option>
+                </select>
+              </div>
+              <div style={{ flex: 1 }}>
+                <label htmlFor="ia-plc-2" style={lbl}>Status</label>
+                <select id="ia-plc-2" value={changeForm.status} onChange={e => setChangeForm(f => ({ ...f, status: e.target.value }))} style={inp}>
+                  {ENTRY_STATUSES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                </select>
+              </div>
+            </div>
+            <div style={{ marginBottom: 14 }}>
+              <label htmlFor="ia-plc-3" style={lbl}>Rationale</label>
+              <textarea id="ia-plc-3" value={changeForm.rationale} onChange={e => setChangeForm(f => ({ ...f, rationale: e.target.value }))} rows={2} style={{ ...inp, fontFamily: "inherit", resize: "vertical" as const }} />
+            </div>
+            {reasonRequired(statusOf(changing.planId)) && (
+              <div style={{ marginBottom: 14 }}>
+                <label htmlFor="ia-plc-4" style={lbl}>Reason for changing an approved plan *</label>
+                <textarea id="ia-plc-4" value={changeForm.reason} onChange={e => setChangeForm(f => ({ ...f, reason: e.target.value }))} rows={2} maxLength={300}
+                  placeholder="10 to 300 characters. Recorded in the plan's change history." style={{ ...inp, fontFamily: "inherit", resize: "vertical" as const }} />
+              </div>
+            )}
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+              <div>
+                {canRemoveEntry(statusOf(changing.planId)) && (
+                  <button onClick={() => removeEntry.mutate()} disabled={removeEntry.isPending}
+                    style={{ ...cancelBtn, color: "var(--hf-danger-text)", borderColor: "var(--hf-danger-border)" }}>Remove from draft</button>
+                )}
+              </div>
+              <div style={{ display: "flex", gap: 10 }}>
+                <button onClick={() => setChanging(null)} style={cancelBtn}>Cancel</button>
+                <button onClick={() => changeEntry.mutate()} disabled={!!changeReasonProblem || changeEntry.isPending} style={submitBtn}>{changeEntry.isPending ? "Saving…" : "Save"}</button>
+              </div>
             </div>
           </div>
         </div>

@@ -11,7 +11,7 @@ const PAGE_SIZE = 10
 const th: React.CSSProperties = { textAlign: "left", padding: "8px 10px", fontSize: 11, fontWeight: 700, color: "var(--hf-text-faint)", textTransform: "uppercase", borderBottom: "1px solid var(--hf-border)" }
 const td: React.CSSProperties = { padding: "10px", fontSize: 13, color: "var(--hf-text)", borderBottom: "1px solid var(--hf-border-subtle)", verticalAlign: "top" }
 
-export function PlanEntries({ entries }: { entries: PlanEntry[] }) {
+export function PlanEntries({ entries, onChange }: { entries: PlanEntry[]; onChange?: (e: PlanEntry) => void }) {
   const [q, setQ] = useState("")
   const [risk, setRisk] = useState("all")
   const [group, setGroup] = useState<Group | "all">("all")
@@ -65,7 +65,7 @@ export function PlanEntries({ entries }: { entries: PlanEntry[] }) {
       ) : (
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 560 }}>
-            <thead><tr><th style={th}>Area</th><th style={th}>Quarter</th><th style={th}>Risk</th><th style={th}>Status</th><th style={th}>Rationale</th></tr></thead>
+            <thead><tr><th style={th}>Area</th><th style={th}>Quarter</th><th style={th}>Risk</th><th style={th}>Status</th><th style={th}>Rationale</th>{onChange && <th style={th}><span className="sr-only">Change</span></th>}</tr></thead>
             <tbody>
               {pg.items.map(e => (
                 <tr key={e.id}>
@@ -74,6 +74,7 @@ export function PlanEntries({ entries }: { entries: PlanEntry[] }) {
                   <td style={td}><RiskBadge level={e.riskLevel} /></td>
                   <td style={td}><StagePill label={entryStage(e.status).label} group={entryStage(e.status).group} /></td>
                   <td style={{ ...td, color: "var(--hf-text-muted)" }}>{e.rationale ?? ""}</td>
+                  {onChange && <td style={td}><button onClick={() => onChange(e)} aria-label={`Change ${e.universeEntryName}`} style={{ padding: "4px 10px", borderRadius: 6, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text-muted)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>Change</button></td>}
                 </tr>
               ))}
             </tbody>

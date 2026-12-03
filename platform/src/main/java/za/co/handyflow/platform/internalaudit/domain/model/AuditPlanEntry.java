@@ -53,4 +53,11 @@ public class AuditPlanEntry {
     public void updateStatus(String status) {
         this.status = status;
     }
+
+    /** Applies new values for the quarter, rationale and (when given) status. */
+    public void change(Integer plannedQuarter, String rationale, String status) {
+        this.plannedQuarter = plannedQuarter;
+        this.rationale = rationale;
+        if (status != null) this.status = status;
+    }
 }

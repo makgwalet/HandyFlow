@@ -107,7 +107,10 @@ Taken from the controllers on 2026-12-03 (118 endpoints at the survey; the two A
 | InternalAudit | GET | `/plans/{id}` | READ |
 | InternalAudit | POST | `/plans` | MANAGE |
 | InternalAudit | POST | `/plans/{id}/approve` | ADMIN |
-| InternalAudit | POST | `/plans/{id}/entries` | MANAGE |
+| InternalAudit | POST | `/plans/{id}/entries` | MANAGE (optional `reason`; required once the plan is approved) |
+| InternalAudit | PUT | `/plans/{id}/entries/{entryId}` | MANAGE (reason needed once the plan is approved) |
+| InternalAudit | DELETE | `/plans/{id}/entries/{entryId}` | MANAGE (draft plans only) |
+| InternalAudit | GET | `/plans/{id}/changes` | READ |
 | InternalAudit | GET | `/engagements` | READ |
 | InternalAudit | POST | `/engagements` | MANAGE |
 | InternalAudit | POST | `/engagements/{id}/assignments` | MANAGE |

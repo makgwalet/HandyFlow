@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.internalaudit.application.internal.AuditPlanChangeLog;
 import za.co.handyflow.platform.internalaudit.application.internal.InternalAuditService;
 import za.co.handyflow.platform.internalaudit.dto.*;
 import za.co.handyflow.platform.shared.ApiResponse;
@@ -159,7 +160,34 @@ public class InternalAuditController {
             @PathVariable UUID id, @Valid @RequestBody AddPlanEntryRequest req) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
-                auditService.addPlanEntry(TenantContext.getTenantIdAsObject(), id, req)));
+                auditService.addPlanEntry(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId())));
+    }
+
+    @PutMapping("/plans/{id}/entries/{entryId}")
+    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @Operation(summary = "Change a plan entry's quarter, rationale or status. Once the plan is approved a reason of 10 to 300 characters is required.")
+    public ResponseEntity<ApiResponse<PlanEntryResponse>> updatePlanEntry(
+            @PathVariable UUID id, @PathVariable UUID entryId, @Valid @RequestBody UpdatePlanEntryRequest req) {
+        featureGuard.requireModule("internal-audit");
+        return ResponseEntity.ok(ApiResponse.success(
+                auditService.updatePlanEntry(TenantContext.getTenantIdAsObject(), id, entryId, req, TenantContext.getCurrentUserId())));
+    }
+
+    @DeleteMapping("/plans/{id}/entries/{entryId}")
+    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @Operation(summary = "Remove an entry from a draft plan. Entries of an approved plan are marked Deferred instead.")
+    public ResponseEntity<ApiResponse<Void>> removePlanEntry(@PathVariable UUID id, @PathVariable UUID entryId) {
+        featureGuard.requireModule("internal-audit");
+        auditService.removePlanEntry(TenantContext.getTenantIdAsObject(), id, entryId, TenantContext.getCurrentUserId());
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @GetMapping("/plans/{id}/changes")
+    @PreAuthorize("hasAuthority('AUDIT_READ')")
+    @Operation(summary = "Change history of an annual plan, newest first")
+    public ResponseEntity<ApiResponse<List<AuditPlanChangeLog.Change>>> planChanges(@PathVariable UUID id) {
+        featureGuard.requireModule("internal-audit");
+        return ResponseEntity.ok(ApiResponse.success(auditService.planChanges(TenantContext.getTenantIdAsObject(), id)));
     }
 
     // ── Engagement ───────────────────────────────────────────────────────────

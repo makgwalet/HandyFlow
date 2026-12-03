@@ -68,6 +68,7 @@ public class InternalAuditService {
     private final RiskAssessmentRepository riskRepo;
     private final AnnualAuditPlanRepository planRepo;
     private final AuditPlanEntryRepository planEntryRepo;
+    private final AuditPlanChangeLog planChangeLog;
     private final AuditEngagementRepository engagementRepo;
     private final EngagementAssignmentRepository assignmentRepo;
     private final UserRepository userRepo;
@@ -219,6 +220,7 @@ public class InternalAuditService {
             throw new HandyFlowException(ex.getMessage(), HttpStatus.CONFLICT, "INVALID_STATUS");
         }
         planRepo.save(p);
+        planChangeLog.record(tenantId.getValue(), planId, "PLAN_APPROVED", null, null, "plan approved", separation.waived() ? exceptionReason : null, p.getStatus(), approvedBy);
         trail(tenantId, "AUDIT_PLAN_APPROVED", "PLAN", p.getId(), Map.of("status", "DRAFT"), Map.of("status", "APPROVED", "planYear", p.getPlanYear()));
         if (separation.waived())
             trail(tenantId, "AUDIT_PLAN_SEPARATION_WAIVED", "PLAN", p.getId(), null,
@@ -238,17 +240,87 @@ public class InternalAuditService {
         return toPlanResponse(p);
     }
 
-    @Transactional
-    public PlanEntryResponse addPlanEntry(TenantId tenantId, UUID planId, AddPlanEntryRequest req) {
-        planRepo.findByTenantAndId(tenantId.getValue(), planId)
+    private static final List<String> ENTRY_FIELDS = List.of("quarter", "rationale", "status");
+
+    /** The plan, if it may be changed at all (not closed). */
+    private AnnualAuditPlan openPlan(TenantId tenantId, UUID planId) {
+        AnnualAuditPlan p = planRepo.findByTenantAndId(tenantId.getValue(), planId)
                 .orElseThrow(() -> new ResourceNotFoundException("AnnualAuditPlan", planId.toString()));
+        String problem = PlanChangeRules.lockProblem(p.getStatus());
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, PlanChangeRules.CLOSED_CODE);
+        return p;
+    }
+
+    /** As {@link #openPlan}, and the change must carry a reason when the plan is no longer a draft. */
+    private AnnualAuditPlan planForChange(TenantId tenantId, UUID planId, String reason) {
+        AnnualAuditPlan p = openPlan(tenantId, planId);
+        String problem = PlanChangeRules.reasonProblem(p.getStatus(), reason);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, PlanChangeRules.REASON_CODE);
+        return p;
+    }
+
+    private Map<String, Object> entryValues(AuditPlanEntry e) {
+        Map<String, Object> m = new java.util.HashMap<>();
+        m.put("quarter", e.getPlannedQuarter()); m.put("rationale", e.getRationale()); m.put("status", e.getStatus());
+        return m;
+    }
+
+    @Transactional
+    public PlanEntryResponse addPlanEntry(TenantId tenantId, UUID planId, AddPlanEntryRequest req, UUID userId) {
+        AnnualAuditPlan plan = planForChange(tenantId, planId, req.reason());
         AuditUniverseEntry universeEntry = universeRepo.findByTenantAndId(tenantId.getValue(), req.universeEntryId())
                 .orElseThrow(() -> new ResourceNotFoundException("AuditUniverseEntry", req.universeEntryId().toString()));
 
         AuditPlanEntry entry = AuditPlanEntry.create(tenantId.getValue(), planId, req.universeEntryId(),
                 req.riskAssessmentId(), req.plannedQuarter(), req.rationale());
         planEntryRepo.save(entry);
+        planChangeLog.record(tenantId.getValue(), planId, "ENTRY_ADDED", entry.getId(), universeEntry.getName(),
+                "added" + (req.plannedQuarter() == null ? "" : " for quarter " + req.plannedQuarter()), req.reason(), plan.getStatus(), userId);
+        if (!"DRAFT".equals(plan.getStatus()))
+            trail(tenantId, "AUDIT_PLAN_CHANGED", "PLAN", planId, null, Map.of("change", "ENTRY_ADDED", "area", universeEntry.getName(), "reason", req.reason().trim()));
         return toPlanEntryResponse(entry, universeEntry.getName());
+    }
+
+    @Transactional
+    public PlanEntryResponse updatePlanEntry(TenantId tenantId, UUID planId, UUID entryId, UpdatePlanEntryRequest req, UUID userId) {
+        String bad = PlanChangeRules.statusProblem(req.status());
+        if (bad == null) bad = PlanChangeRules.quarterProblem(req.plannedQuarter());
+        if (bad != null) throw new HandyFlowException(bad, HttpStatus.BAD_REQUEST, "INVALID_PLAN_ENTRY");
+        AnnualAuditPlan plan = planForChange(tenantId, planId, req.reason());
+        AuditPlanEntry entry = planEntryRepo.findByTenantAndId(tenantId.getValue(), entryId).filter(x -> x.getPlanId().equals(planId))
+                .orElseThrow(() -> new ResourceNotFoundException("AuditPlanEntry", entryId.toString()));
+        String name = universeRepo.findByTenantAndId(tenantId.getValue(), entry.getUniverseEntryId()).map(AuditUniverseEntry::getName).orElse("Unknown");
+        Map<String, Object> before = entryValues(entry);
+        entry.change(req.plannedQuarter(), req.rationale(), req.status());
+        Map<String, Object> after = entryValues(entry);
+        String summary = PlanChangeRules.summary(before, after, ENTRY_FIELDS);
+        if (summary.isEmpty()) return toPlanEntryResponse(entry, name);
+        planEntryRepo.save(entry);
+        planChangeLog.record(tenantId.getValue(), planId, "ENTRY_CHANGED", entryId, name, summary, req.reason(), plan.getStatus(), userId);
+        if (!"DRAFT".equals(plan.getStatus()))
+            trail(tenantId, "AUDIT_PLAN_CHANGED", "PLAN", planId, before, Map.of("change", "ENTRY_CHANGED", "area", name, "summary", summary, "reason", req.reason().trim()));
+        return toPlanEntryResponse(entry, name);
+    }
+
+    @Transactional
+    public void removePlanEntry(TenantId tenantId, UUID planId, UUID entryId, UUID userId) {
+        AnnualAuditPlan plan = openPlan(tenantId, planId);
+        String problem = PlanChangeRules.removeProblem(plan.getStatus());
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, PlanChangeRules.REMOVE_CODE);
+        AuditPlanEntry entry = planEntryRepo.findByTenantAndId(tenantId.getValue(), entryId).filter(x -> x.getPlanId().equals(planId))
+                .orElseThrow(() -> new ResourceNotFoundException("AuditPlanEntry", entryId.toString()));
+        if (planEntryRepo.hasEngagement(tenantId.getValue(), entryId))
+            throw new HandyFlowException("An engagement was started from this entry, so it cannot be removed.", HttpStatus.CONFLICT, "ENTRY_IN_USE");
+        String name = universeRepo.findByTenantAndId(tenantId.getValue(), entry.getUniverseEntryId()).map(AuditUniverseEntry::getName).orElse("Unknown");
+        planEntryRepo.delete(entry);
+        planChangeLog.record(tenantId.getValue(), planId, "ENTRY_REMOVED", entryId, name, "removed from the draft plan", null, plan.getStatus(), userId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuditPlanChangeLog.Change> planChanges(TenantId tenantId, UUID planId) {
+        planRepo.findByTenantAndId(tenantId.getValue(), planId)
+                .orElseThrow(() -> new ResourceNotFoundException("AnnualAuditPlan", planId.toString()));
+        return planChangeLog.forPlan(tenantId.getValue(), planId);
     }
 
     private AnnualPlanResponse toPlanResponse(AnnualAuditPlan p) {
