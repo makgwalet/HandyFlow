@@ -110,11 +110,25 @@ The Billing outstanding list now shows the same badge, from `GET /api/v1/account
 
 **Finding (not fixed): the Accountant module's own client journals cannot be locked or reopened at all.** `createJournal` refuses a month whose `acc_periods.status` is `LOCKED`, but no code anywhere sets that status or changes it back, so in practice every client month stays open for ever. Closing a client's month (and reopening it with a reason, by a separate permission, with an audit event) is a real build: a migration for the audit table and a permission, two endpoints and a screen. It is listed as gap 9 below.
 
+## 2h. Delivered in patch 0355: read split (V1083) and role templates
+
+`ACCOUNTANT_READ` covered 38 endpoints (earlier text said 35; counted again from the code). V1083 adds five read permissions, granted to every role that holds `ACCOUNTANT_READ`, so nobody's access changes:
+
+| Permission | Endpoints |
+|---|---|
+| `ACCOUNTANT_CLIENT_READ` (base, 16) | dashboard, clients, client detail, deadlines, time, letters, schedules, runs, document requests, assignments, engagements, portal invites |
+| `ACCOUNTANT_FICA_READ` (2) | FICA document list and download |
+| `ACCOUNTANT_FINANCE_READ` (9) | journals, trial balance, chart of accounts, fee notes, payments, PDF, debtors, the two "not posted" lists |
+| `ACCOUNTANT_PRACTICE_READ` (6) | workload, WIP, profitability, attention, staff time summary, practice profile |
+| `ACCOUNTANT_WORKPAPER_READ` (5) | workpaper folders, files, deleted files, download, audit log |
+
+Endpoints accept the new permission or `ACCOUNTANT_READ`, as with the write split. Known limit: the dashboard and the client detail page are base reads and still show a few fee note and journal summary lines. Standard role templates are in `ROLE-TEMPLATES.md`, with `check-role-templates.sql` to see which roles still hold the old permissions. The E6 manifests list the five new names. Tests: `AccountantReadSplitTest` (4 passing in the stub harness).
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
 |---|---|---|---|
-| 1 | One coarse `ACCOUNTANT_WRITE` covers 47 endpoints | A junior can do anything a manager can | **Split delivered in patch 0348 (section 2b).** Still to do: take `ACCOUNTANT_WRITE` off roles one by one, build the standard role templates, split reads, then retire the old permission |
+| 1 | One coarse `ACCOUNTANT_WRITE` covers 47 endpoints | A junior can do anything a manager can | **Split delivered in patch 0348 (section 2b).** Reads split and templates written in patch 0355 (section 2h). Still to do: take `ACCOUNTANT_WRITE` and `ACCOUNTANT_READ` off roles one by one, then retire both old permissions |
 | 2 | Fee-note and payment postings were skipped, not queued, when accounts were missing in the chart | The fee note looked complete but had no ledger entry and no one was told | **Done in patch 0349 (section 2c).** Still open: a "not posted" flag on the fee note list |
 | 3 | No tax-invoice document type; fee note is the only document | A VAT-registered practice cannot issue a compliant invoice | Medium: validation rules (supplier, VAT number, serial number, date, description, values), immutable numbering, credit notes |
 | 4 | Portal deadline repository query was not tenant-scoped on its own | Defence in depth against a later refactor | **Done in patch 0349.** Still open: the portal's other client-only lookups (fee notes, upcoming-deadline count, requests) |

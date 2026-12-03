@@ -43,3 +43,7 @@ Classification is by rule and name pattern with the exceptions above; the 66 cli
 ## Addendum, 2026-12-03: Accountant permission split (V1082)
 
 Both manifests now include the 14 `ACCOUNTANT_*` permissions added by V1082 (409 lines in each CSV including the header). Administrators are listed as holding all 14, because V1082 gives every role that held `ACCOUNTANT_WRITE` the new permissions so effective access does not change. Whether Administrators should keep the sensitive ones (`ACCOUNTANT_JOURNAL_POST`, `ACCOUNTANT_PAYMENT_RECORD`, `ACCOUNTANT_FICA_APPROVE`, `ACCOUNTANT_WORKPAPER_REVIEW`) is a decision for after the old-versus-new access check in `docs/accountant/check-permission-split.sql` has passed.
+
+## Addendum, 2026-12-03 (2): Accountant read split (V1083)
+
+Five more Accountant permissions (`ACCOUNTANT_CLIENT_READ`, `_FICA_READ`, `_FINANCE_READ`, `_PRACTICE_READ`, `_WORKPAPER_READ`) are listed in both manifests (414 lines each including the header). Administrators hold them because V1083 gives them to every role that held `ACCOUNTANT_READ`.

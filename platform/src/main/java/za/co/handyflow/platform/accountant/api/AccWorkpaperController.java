@@ -43,7 +43,7 @@ public class AccWorkpaperController {
     }
 
     @GetMapping("/clients/{id}/workpaper-folders")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_WORKPAPER_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "List workpaper folders for a client")
     public ResponseEntity<ApiResponse<List<WorkpaperFolderResponse>>> getFolders(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Workpaper folders",
@@ -61,7 +61,7 @@ public class AccWorkpaperController {
     }
 
     @GetMapping("/clients/{id}/workpaper-folders/{folderId}/files")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_WORKPAPER_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "List files in a workpaper folder")
     public ResponseEntity<ApiResponse<List<WorkpaperFileResponse>>> getFiles(
             @PathVariable UUID id, @PathVariable UUID folderId) {
@@ -74,7 +74,7 @@ public class AccWorkpaperController {
     // existed to undo a soft-delete — but nothing ever queried for
     // deleted files, so there was no way to discover one to restore.
     @GetMapping("/clients/{id}/workpaper-folders/{folderId}/files/deleted")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_WORKPAPER_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "List soft-deleted files in a workpaper folder — for the Restore action")
     public ResponseEntity<ApiResponse<List<WorkpaperFileResponse>>> getDeletedFiles(
             @PathVariable UUID id, @PathVariable UUID folderId) {
@@ -83,7 +83,7 @@ public class AccWorkpaperController {
     }
 
     @GetMapping(value = "/clients/{id}/workpaper-files/{fileId}", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_WORKPAPER_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Download a workpaper file")
     public ResponseEntity<byte[]> downloadFile(@PathVariable UUID id, @PathVariable UUID fileId) {
         var file = workpaperService.downloadFile(TenantContext.getTenantIdAsObject(), id, fileId,
@@ -124,7 +124,7 @@ public class AccWorkpaperController {
     }
 
     @GetMapping("/clients/{id}/workpaper-files/{fileId}/audit")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_WORKPAPER_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Audit log for a workpaper file — who uploaded, viewed, downloaded, or changed its status, and when")
     public ResponseEntity<ApiResponse<List<WorkpaperAuditResponse>>> getFileAuditLog(
             @PathVariable UUID id, @PathVariable UUID fileId) {

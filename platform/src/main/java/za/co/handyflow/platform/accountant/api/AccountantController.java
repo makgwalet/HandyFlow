@@ -35,7 +35,7 @@ public class AccountantController {
     // ── Portfolio dashboard ───────────────────────────────────────────────────
 
     @GetMapping("/dashboard")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Portfolio dashboard — all KPIs, urgent deadlines, outstanding invoices")
     public ResponseEntity<ApiResponse<PortfolioDashboardResponse>> getDashboard() {
         return ResponseEntity.ok(ApiResponse.success("Dashboard",
@@ -45,7 +45,7 @@ public class AccountantController {
     // ── Client portfolio ──────────────────────────────────────────────────────
 
     @GetMapping("/clients")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "List all clients in portfolio")
     public ResponseEntity<ApiResponse<Page<ClientResponse>>> getClients(
             @PageableDefault(size = 50) Pageable pageable) {
@@ -54,7 +54,7 @@ public class AccountantController {
     }
 
     @GetMapping("/clients/{id}")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     public ResponseEntity<ApiResponse<ClientResponse>> getClient(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Client",
                 accountantService.getClient(TenantContext.getTenantIdAsObject(), id)));
@@ -117,7 +117,7 @@ public class AccountantController {
     // existed with no application-layer code at all.
 
     @GetMapping("/clients/{id}/fica-documents")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FICA_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "List FICA/KYC documents for a client — metadata only, no file content")
     public ResponseEntity<ApiResponse<List<FicaDocumentResponse>>> getFicaDocuments(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("FICA documents",
@@ -135,7 +135,7 @@ public class AccountantController {
     }
 
     @GetMapping(value = "/clients/{clientId}/fica-documents/{docId}", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FICA_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Download a FICA/KYC document")
     public ResponseEntity<byte[]> downloadFicaDocument(
             @PathVariable UUID clientId, @PathVariable UUID docId) {
@@ -168,7 +168,7 @@ public class AccountantController {
     // ── SARS tax calendar ─────────────────────────────────────────────────────
 
     @GetMapping("/clients/{id}/deadlines")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "List all SARS deadlines for a client")
     public ResponseEntity<ApiResponse<List<TaxDeadlineResponse>>> getClientDeadlines(
             @PathVariable UUID id) {
@@ -209,7 +209,7 @@ public class AccountantController {
     }
 
     @GetMapping("/deadlines")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Portfolio deadline view — all clients × all deadline types in date range")
     public ResponseEntity<ApiResponse<List<TaxDeadlineResponse>>> getPortfolioDeadlines(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -238,7 +238,7 @@ public class AccountantController {
     // findByClient() already existed and was never called by anything
     // before this.
     @GetMapping("/clients/{id}/journals")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FINANCE_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "List journal entries for a client")
     public ResponseEntity<ApiResponse<Page<JournalResponse>>> getClientJournals(
             @PathVariable UUID id, @PageableDefault(size = 50) Pageable pageable) {
@@ -248,7 +248,7 @@ public class AccountantController {
 
     // NEW: closes the "trial balance" gap.
     @GetMapping("/clients/{id}/trial-balance")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FINANCE_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Trial balance for a client for a given period")
     public ResponseEntity<ApiResponse<TrialBalanceResponse>> getTrialBalance(
             @PathVariable UUID id,
@@ -261,7 +261,7 @@ public class AccountantController {
     // NEW: closes the "minimal COA-seeding capability" gap.
 
     @GetMapping("/clients/{id}/coa-accounts")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FINANCE_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "List chart of accounts entries for a client")
     public ResponseEntity<ApiResponse<List<CoaAccountResponse>>> getCoaAccounts(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Chart of accounts",
@@ -320,7 +320,7 @@ public class AccountantController {
     // NEW: closes the accountant module audit's "staff-level time
     // report" gap.
     @GetMapping("/time/staff-summary")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_PRACTICE_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Time summary per staff member for a date range — hours, billable hours, amount billed")
     public ResponseEntity<ApiResponse<List<StaffTimeSummaryResponse>>> getStaffTimeSummary(
             @RequestParam java.time.LocalDate from, @RequestParam java.time.LocalDate to) {
@@ -348,7 +348,7 @@ public class AccountantController {
     }
 
     @GetMapping("/clients/{id}/time/unbilled")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "List unbilled (WIP) time entries for a client")
     public ResponseEntity<ApiResponse<List<TimeEntryResponse>>> getUnbilledTime(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Unbilled time",
@@ -357,7 +357,7 @@ public class AccountantController {
 
     // NEW: closes the "unified client detail page" gap.
     @GetMapping("/clients/{id}/time")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Full time entry history for a client — every status, not just unbilled")
     public ResponseEntity<ApiResponse<Page<TimeEntryResponse>>> getClientTimeEntries(
             @PathVariable UUID id, @PageableDefault(size = 50) Pageable pageable) {
@@ -366,7 +366,7 @@ public class AccountantController {
     }
 
     @GetMapping("/clients/{id}/fee-notes")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FINANCE_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Full fee note history for a client — every status")
     public ResponseEntity<ApiResponse<Page<FeeNoteResponse>>> getClientFeeNotes(
             @PathVariable UUID id, @PageableDefault(size = 50) Pageable pageable) {
@@ -375,7 +375,7 @@ public class AccountantController {
     }
 
     @GetMapping("/fee-notes/unposted")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FINANCE_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Unpaid fee notes (any client you can see) whose ledger posting, or a payment's posting, is waiting in the failure queue")
     public ResponseEntity<ApiResponse<java.util.Set<UUID>>> getUnpostedFeeNotesAll() {
         return ResponseEntity.ok(ApiResponse.success("Unposted fee notes",
@@ -383,7 +383,7 @@ public class AccountantController {
     }
 
     @GetMapping("/clients/{id}/fee-notes/unposted")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FINANCE_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Fee notes of this client whose ledger posting (or a payment's posting) is waiting in the failure queue")
     public ResponseEntity<ApiResponse<java.util.Set<UUID>>> getUnpostedFeeNotes(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Unposted fee notes",
@@ -391,7 +391,7 @@ public class AccountantController {
     }
 
     @GetMapping("/clients/{id}/detail")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Unified client detail — recent deadlines, fee notes, journals, and time in one call")
     public ResponseEntity<ApiResponse<ClientDetailResponse>> getClientDetail(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Client detail",
@@ -424,7 +424,7 @@ public class AccountantController {
     }
 
     @GetMapping("/clients/{id}/portal-invites")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Tag(name = "Accountant Client Portal")
     @Operation(summary = "List portal access grants (pending, active, revoked) for a client")
     public ResponseEntity<ApiResponse<List<PortalAccessGrantResponse>>> getPortalAccessGrants(@PathVariable UUID id) {
@@ -476,7 +476,7 @@ public class AccountantController {
     }
 
     @GetMapping("/fee-notes/{id}/payments")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FINANCE_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Payment history for a fee note")
     public ResponseEntity<ApiResponse<List<PaymentResponse>>> getPayments(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Payment history",
@@ -486,7 +486,7 @@ public class AccountantController {
     // NEW: closes the "quick win" gap from the accountant module audit —
     // "data model already has everything needed" for a fee note PDF.
     @GetMapping(value = "/fee-notes/{id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FINANCE_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Download a Fee Note PDF")
     public ResponseEntity<byte[]> downloadFeeNotePdf(@PathVariable UUID id) {
         byte[] pdf = accountantService.generateFeeNotePdf(TenantContext.getTenantIdAsObject(), id);
@@ -497,7 +497,7 @@ public class AccountantController {
     }
 
     @GetMapping("/fee-notes/outstanding")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FINANCE_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Debtors aging — all outstanding invoices across all clients")
     public ResponseEntity<ApiResponse<List<FeeNoteResponse>>> getOutstanding() {
         return ResponseEntity.ok(ApiResponse.success("Outstanding invoices",
@@ -507,7 +507,7 @@ public class AccountantController {
     // ── Practice profile ──────────────────────────────────────────────────────
 
     @GetMapping("/profile")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_PRACTICE_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Get the accountant firm's practice profile")
     public ResponseEntity<ApiResponse<ProfileResponse>> getProfile() {
         return ResponseEntity.ok(ApiResponse.success("Profile",

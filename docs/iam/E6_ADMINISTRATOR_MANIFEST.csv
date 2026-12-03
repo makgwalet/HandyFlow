@@ -2,19 +2,24 @@ permission,module,held_by_administrator,reason
 ACCOUNTANT_ALL_CLIENTS,accountant,YES,operational
 ACCOUNTANT_ASSIGN,accountant,YES,operational
 ACCOUNTANT_BILLING_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_CLIENT_READ,accountant,YES,operational (inherited from ACCOUNTANT_READ by V1083)
 ACCOUNTANT_CLIENT_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_ENGAGEMENT_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_FICA_APPROVE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_FICA_READ,accountant,YES,operational (inherited from ACCOUNTANT_READ by V1083)
 ACCOUNTANT_FICA_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_FINANCE_READ,accountant,YES,operational (inherited from ACCOUNTANT_READ by V1083)
 ACCOUNTANT_JOURNAL_POST,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_JOURNAL_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_PAYMENT_RECORD,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_PORTAL_MANAGE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_PRACTICE_MANAGE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_PRACTICE_READ,accountant,YES,operational (inherited from ACCOUNTANT_READ by V1083)
 ACCOUNTANT_READ,accountant,YES,operational
 ACCOUNTANT_SIGNOFF,accountant,NO,R3 signing
 ACCOUNTANT_TAX_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_TIME_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_WORKPAPER_READ,accountant,YES,operational (inherited from ACCOUNTANT_READ by V1083)
 ACCOUNTANT_WORKPAPER_REVIEW,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_WORKPAPER_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_WRITE,accountant,YES,operational

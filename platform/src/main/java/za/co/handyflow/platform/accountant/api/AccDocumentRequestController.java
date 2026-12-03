@@ -40,7 +40,7 @@ public class AccDocumentRequestController {
     }
 
     @GetMapping("/clients/{id}/document-requests")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "List document requests for a client")
     public ResponseEntity<ApiResponse<List<DocumentRequestResponse>>> getRequests(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Document requests",

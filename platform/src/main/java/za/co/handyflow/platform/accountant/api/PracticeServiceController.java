@@ -35,7 +35,7 @@ public class PracticeServiceController {
 
     // ── Engagement letters ──
     @GetMapping("/clients/{clientId}/letters")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     public ResponseEntity<ApiResponse<List<LetterResponse>>> listLetters(@PathVariable UUID clientId) {
         return ok("Success", letters.list(TenantContext.getTenantIdAsObject(), clientId));
     }
@@ -53,7 +53,7 @@ public class PracticeServiceController {
     }
 
     @GetMapping("/letters/{id}/text")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     public ResponseEntity<ApiResponse<LetterText>> letterText(@PathVariable UUID id) {
         return ok("Success", letters.text(TenantContext.getTenantIdAsObject(), id));
     }
@@ -86,7 +86,7 @@ public class PracticeServiceController {
 
     // ── Recurring services ──
     @GetMapping("/service-schedules")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     public ResponseEntity<ApiResponse<List<ScheduleResponse>>> listSchedules(@RequestParam(required = false) UUID clientId) {
         return ok("Success", schedules.list(TenantContext.getTenantIdAsObject(), clientId));
     }
@@ -107,7 +107,7 @@ public class PracticeServiceController {
     }
 
     @GetMapping("/service-runs")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     public ResponseEntity<ApiResponse<List<RunResponse>>> runs(@RequestParam(defaultValue = "DUE") String status) {
         return ok("Success", schedules.runs(TenantContext.getTenantIdAsObject(), status));
     }
@@ -134,27 +134,27 @@ public class PracticeServiceController {
 
     // ── Workload, WIP, profitability ──
     @GetMapping("/workload")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_PRACTICE_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Per person: clients, deadlines, hours, unbilled time, runs due. Without all-clients access, only your own row.")
     public ResponseEntity<ApiResponse<List<WorkloadRow>>> workload() {
         return ok("Success", workload.workload(TenantContext.getTenantIdAsObject(), LocalDate.now()));
     }
 
     @GetMapping("/attention")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_PRACTICE_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "What needs attention today: late documents, FICA gaps, deadlines at risk, overloaded staff, old unbilled work, low realisation, recurring fees to bill. Limited to the clients you can see.")
     public ResponseEntity<ApiResponse<AttentionReport>> attention() {
         return ok("Success", attention.report(TenantContext.getTenantIdAsObject(), LocalDate.now()));
     }
 
     @GetMapping("/wip")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_PRACTICE_READ', 'ACCOUNTANT_READ')")
     public ResponseEntity<ApiResponse<WipReport>> wip(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf) {
         return ok("Success", workload.wip(TenantContext.getTenantIdAsObject(), asOf));
     }
 
     @GetMapping("/profitability")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_PRACTICE_READ', 'ACCOUNTANT_READ')")
     public ResponseEntity<ApiResponse<ProfitReport>> profitability(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {

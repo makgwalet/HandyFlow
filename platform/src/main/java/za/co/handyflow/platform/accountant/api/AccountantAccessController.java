@@ -29,7 +29,7 @@ public class AccountantAccessController {
     private final EngagementService engagements;
 
     @GetMapping("/assignments")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Who works on this client")
     public ResponseEntity<ApiResponse<List<ClientAssignmentResponse>>> assignments(@PathVariable UUID clientId) {
         return ResponseEntity.ok(ApiResponse.success("Success", assignments.forClient(TenantContext.getTenantIdAsObject(), clientId)));
@@ -52,7 +52,7 @@ public class AccountantAccessController {
     }
 
     @GetMapping("/engagements")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "The client's financial years and where each stands")
     public ResponseEntity<ApiResponse<List<EngagementResponse>>> engagements(@PathVariable UUID clientId) {
         return ResponseEntity.ok(ApiResponse.success("Success", engagements.list(TenantContext.getTenantIdAsObject(), clientId)));
