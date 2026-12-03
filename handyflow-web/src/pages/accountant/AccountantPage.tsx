@@ -17,6 +17,7 @@ import WorkpapersTab       from "./WorkpapersTab"
 import ServicesTab         from "./ServicesTab"
 import WorkloadTab         from "./WorkloadTab"
 import AttentionTab        from "./AttentionTab"
+import GroupsTab           from "./GroupsTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { ACCOUNTANT_SECTIONS } from "../../navigation/moduleSections"
 
@@ -134,6 +135,7 @@ export function AccountantPage() {
       render={id => {
         switch (id) {
           case "dashboard":  return <AccountantDashboard onNavigate={t => goToSection(t)} />
+          case "groups":     return <GroupsTab onNavigate={(t, clientId) => goToSection(t, clientId)} />
           case "clients":    return <ClientsTab onNavigate={(t, clientId) => goToSection(t, clientId)} />
           case "deadlines":  return <DeadlinesTab />
           case "time":       return <TimeTab key={clientId ?? "all"} initialClientId={clientId} />

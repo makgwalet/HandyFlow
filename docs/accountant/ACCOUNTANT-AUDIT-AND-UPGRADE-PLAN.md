@@ -136,6 +136,12 @@ Closes gap 9. New permissions `ACCOUNTANT_PERIOD_CLOSE` and `ACCOUNTANT_PERIOD_R
 
 The dashboard and the client detail page are base reads (`ACCOUNTANT_CLIENT_READ`), but they carried finance figures. Now, unless the caller holds `ACCOUNTANT_FINANCE_READ` (or the old `ACCOUNTANT_READ`, which still counts until it is retired), the dashboard shows no unbilled WIP total, no outstanding total and no invoice list, and the client detail leaves out fee notes and journals. Both responses carry `financeHidden: true` so the screens say "Not shown" instead of a misleading R 0.00 or "No fee notes yet". Nothing changes for anyone who holds the old permission. Test: `AccountantFinanceVisibilityTest` (Mockito, not run here). The "known limit" noted in 2h and in the V1083 file comment is closed (the migration comment is left as it was, because editing an applied migration changes its checksum).
 
+## 2l. Delivered in patch 0359: client groups (V1085), first version
+
+A client can be put in one group (a family, a holding structure, a person with their company and trust). V1085 adds `acc_client_groups` and `acc_clients.group_id` (nullable). No new permissions: reads use `ACCOUNTANT_CLIENT_READ`, changes use `ACCOUNTANT_CLIENT_WRITE` (or the old write). Endpoints: `GET/POST /client-groups`, `PUT/DELETE /client-groups/{id}`, `PUT /clients/{id}/group`. Names are unique per practice ignoring case, a group can be deleted only when empty, and members shown are limited to clients the caller may see (assigning needs access to the client). The new **Client groups** screen shows each group's members, how many have FICA incomplete and how many deadlines are overdue. The existing `AccClient` entity is untouched; the group is read and written with SQL, so there is no JPA mapping risk. Tests: `ClientGroupRulesTest` (4) passes in the stub harness; the permission-count tests were updated (51 write and 40 read endpoints). The service SQL is not run here.
+
+Not in this first version, on purpose: group-level billing or one statement for a group, ownership percentages and director links between entities, a group filter on the clients list, and the group on the Needs attention screen. Say which you want next.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
@@ -147,7 +153,7 @@ The dashboard and the client detail page are base reads (`ACCOUNTANT_CLIENT_READ
 | 5 | Journal and fee-note services have no service-level tests | Money paths without tests | **Fee-note and payment posting now covered (0349).** Still open: journal create/approve/post, fee-note generation and the PDF |
 | 6 | Tax deadline rules not checked against current SARS rules and tax years; no rule versions | Wrong dates or periods | Medium: needs a tax practitioner's review |
 | 7 | Period reopen controls and reasons for ledger periods | Not checked: the shared Accounting engine owns periods | Check first |
-| 8 | Engagement lifecycle, client groups and entities, onboarding risk scoring, document intelligence, practice intelligence, multi-branch, usage metering | The commercial plan | Large: each its own phase |
+| 8 | Engagement lifecycle, client groups and entities (first version in 0359), onboarding risk scoring, document intelligence, practice intelligence, multi-branch, usage metering | The commercial plan | Large: each its own phase |
 | 9 | **Done in 0357.** Client months could not be closed or reopened: `acc_periods.status` is read but never written | `AccountantService.createJournal` | Medium: new permission, audit table, two endpoints, screen |
 
 ## 4. Recommended order
