@@ -37,9 +37,15 @@ public class AccWorkpaperAudit {
     @Column(name = "event_type", nullable = false) private String eventType;
     @Column(name = "performed_by") private UUID performedBy;
     @Column(name = "performed_at", nullable = false, updatable = false) private Instant performedAt;
+    @Column(name = "note", length = 500) private String note;
 
     public static AccWorkpaperAudit record(UUID tenantId, UUID fileId, String eventType, UUID performedBy) {
+        return record(tenantId, fileId, eventType, performedBy, null);
+    }
+
+    public static AccWorkpaperAudit record(UUID tenantId, UUID fileId, String eventType, UUID performedBy, String note) {
         AccWorkpaperAudit a = new AccWorkpaperAudit();
+        a.note        = note;
         a.tenantId    = tenantId;
         a.fileId      = fileId;
         a.eventType   = eventType;

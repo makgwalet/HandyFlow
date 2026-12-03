@@ -3,6 +3,7 @@ package za.co.handyflow.platform.accountant.application.internal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.accountant.domain.model.AccWorkpaperAudit;
@@ -42,6 +43,10 @@ public class AccWorkpaperService {
     private final AccWorkpaperFolderRepository folderRepo;
     private final AccWorkpaperFileRepository fileRepo;
     private final AccWorkpaperAuditRepository auditRepo;
+    private final JdbcTemplate jdbc;
+
+    private static final String SIGNOFF = "ACCOUNTANT_SIGNOFF";
+    private static final String WRITE = "ACCOUNTANT_WRITE";
 
     private static final long MAX_WORKPAPER_FILE_BYTES = 10L * 1024 * 1024;
     // Expanded beyond the base FICA-document allowlist: workpaper
@@ -112,6 +117,10 @@ public class AccWorkpaperService {
 
         AccWorkpaperFile previous = fileRepo.findCurrentVersionByName(tenantId.getValue(), req.folderId(), req.fileName())
                 .orElse(null);
+        if (previous != null && WorkpaperReviewRules.locked(previous.getReviewStatus())) {
+            throw new HandyFlowException("This file is signed off and locked. Reopen it before uploading a new version",
+                    HttpStatus.CONFLICT, WorkpaperReviewRules.FILE_LOCKED);
+        }
         int nextVersion = previous != null ? previous.getVersionNumber() + 1 : 1;
 
         AccWorkpaperFile file = AccWorkpaperFile.create(tenantId.getValue(), clientId, req.folderId(),
@@ -123,7 +132,7 @@ public class AccWorkpaperService {
             fileRepo.save(previous);
         }
 
-        auditRepo.save(AccWorkpaperAudit.record(tenantId.getValue(), file.getId(), "UPLOADED", uploadedBy));
+        auditRepo.save(AccWorkpaperAudit.record(tenantId.getValue(), file.getId(), "UPLOADED", uploadedBy, "Version " + nextVersion));
         log.info("Workpaper file '{}' (v{}) uploaded to folder={} for client={}",
                 req.fileName(), nextVersion, req.folderId(), clientId);
         return toFileResponse(file);
@@ -185,24 +194,63 @@ public class AccWorkpaperService {
      */
     @Transactional
     public WorkpaperFileResponse updateFileStatus(TenantId tenantId, UUID clientId, UUID fileId,
-                                                  UpdateWorkpaperStatusRequest req, UUID actorId) {
+                                                  UpdateWorkpaperStatusRequest req, UUID actorId, boolean canSignOff) {
         AccWorkpaperFile file = requireOwnedFile(tenantId, clientId, fileId);
-        switch (req.status()) {
+        String from = file.getReviewStatus();
+        String to = req.status();
+        if (!java.util.List.of("PREPARED", "REVIEWED", "SIGNED_OFF", "DRAFT").contains(to)) {
+            throw new HandyFlowException("Unknown status: " + to, HttpStatus.BAD_REQUEST, "INVALID_STATUS");
+        }
+        // Only looked up when the same person is about to do two steps; otherwise the answer cannot change the outcome.
+        boolean same = file.getPreparedBy() != null && file.getPreparedBy().equals(actorId);
+        boolean otherReviewers = !same || othersWith(tenantId, WRITE, actorId) > 0;
+        boolean otherSigners = !same || othersWith(tenantId, SIGNOFF, actorId) > 0;
+        WorkpaperReviewRules.Decision d = WorkpaperReviewRules.check(from, to, file.getPreparedBy(), actorId,
+                canSignOff, otherReviewers, otherSigners, req.reason());
+        if (!d.allowed()) {
+            HttpStatus status = switch (d.code()) {
+                case WorkpaperReviewRules.SEGREGATION_OF_DUTIES, WorkpaperReviewRules.SIGNOFF_PERMISSION_REQUIRED -> HttpStatus.FORBIDDEN;
+                case WorkpaperReviewRules.REASON_REQUIRED -> HttpStatus.BAD_REQUEST;
+                default -> HttpStatus.CONFLICT;
+            };
+            throw new HandyFlowException(d.message(), status, d.code());
+        }
+        switch (to) {
             case "PREPARED"   -> file.markPrepared(actorId);
             case "REVIEWED"   -> file.markReviewed(actorId);
             case "SIGNED_OFF" -> file.signOff(actorId);
-            case "DRAFT"      -> file.reopen();
-            default -> throw new HandyFlowException(
-                    "Unknown status: " + req.status(), HttpStatus.BAD_REQUEST, "INVALID_STATUS");
+            default           -> file.reopen();
         }
         fileRepo.save(file);
-        auditRepo.save(AccWorkpaperAudit.record(tenantId.getValue(), fileId, "STATUS_CHANGED", actorId));
+        auditRepo.save(AccWorkpaperAudit.record(tenantId.getValue(), fileId, "STATUS_CHANGED", actorId,
+                WorkpaperReviewRules.note(from, to, req.reason(), d.exception())));
+        if (d.exception()) {
+            log.warn("Workpaper file={} client={} {} by the person who prepared it, no other eligible person; reason recorded",
+                    fileId, clientId, to);
+        }
         return toFileResponse(file);
+    }
+
+    /** Other active people in the practice holding this permission. */
+    private long othersWith(TenantId tenantId, String permission, UUID actorId) {
+        Long n = jdbc.queryForObject("""
+                SELECT count(DISTINCT u.id)
+                  FROM users u
+                  JOIN user_roles ur ON ur.user_id = u.id
+                  JOIN role_permissions rp ON rp.role_id = ur.role_id
+                  JOIN permissions p ON p.id = rp.permission_id
+                 WHERE u.tenant_id = ? AND u.status = 'ACTIVE' AND p.name = ? AND u.id <> ?""",
+                Long.class, tenantId.getValue(), permission, actorId);
+        return n != null ? n : 0;
     }
 
     @Transactional
     public void deleteFile(TenantId tenantId, UUID clientId, UUID fileId, UUID deletedBy) {
         AccWorkpaperFile file = requireOwnedFile(tenantId, clientId, fileId);
+        if (WorkpaperReviewRules.locked(file.getReviewStatus())) {
+            throw new HandyFlowException("This file is signed off and locked. Reopen it before deleting it",
+                    HttpStatus.CONFLICT, WorkpaperReviewRules.FILE_LOCKED);
+        }
         file.softDelete();
         fileRepo.save(file);
         auditRepo.save(AccWorkpaperAudit.record(tenantId.getValue(), fileId, "DELETED", deletedBy));
@@ -221,7 +269,7 @@ public class AccWorkpaperService {
     public List<WorkpaperAuditResponse> getFileAuditLog(TenantId tenantId, UUID clientId, UUID fileId) {
         requireOwnedFile(tenantId, clientId, fileId);
         return auditRepo.findByFile(tenantId.getValue(), fileId).stream()
-                .map(a -> new WorkpaperAuditResponse(a.getId(), a.getEventType(), a.getPerformedBy(), a.getPerformedAt()))
+                .map(a -> new WorkpaperAuditResponse(a.getId(), a.getEventType(), a.getPerformedBy(), a.getPerformedAt(), a.getNote()))
                 .toList();
     }
 

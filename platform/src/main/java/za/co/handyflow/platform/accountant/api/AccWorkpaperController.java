@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.accountant.application.internal.AccWorkpaperService;
 import za.co.handyflow.platform.accountant.dto.*;
@@ -97,10 +98,11 @@ public class AccWorkpaperController {
     @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
     @Operation(summary = "Move a workpaper file through the review workflow — DRAFT, PREPARED, REVIEWED, or SIGNED_OFF")
     public ResponseEntity<ApiResponse<WorkpaperFileResponse>> updateFileStatus(
-            @PathVariable UUID id, @PathVariable UUID fileId, @Valid @RequestBody UpdateWorkpaperStatusRequest req) {
+            @PathVariable UUID id, @PathVariable UUID fileId, @Valid @RequestBody UpdateWorkpaperStatusRequest req,
+            Authentication auth) {
         return ResponseEntity.ok(ApiResponse.success("Status updated",
                 workpaperService.updateFileStatus(TenantContext.getTenantIdAsObject(), id, fileId, req,
-                        TenantContext.getCurrentUserId())));
+                        TenantContext.getCurrentUserId(), hasSignOff(auth))));
     }
 
     @DeleteMapping("/clients/{id}/workpaper-files/{fileId}")
@@ -128,5 +130,9 @@ public class AccWorkpaperController {
             @PathVariable UUID id, @PathVariable UUID fileId) {
         return ResponseEntity.ok(ApiResponse.success("Audit log",
                 workpaperService.getFileAuditLog(TenantContext.getTenantIdAsObject(), id, fileId)));
+    }
+
+    private static boolean hasSignOff(Authentication auth) {
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> "ACCOUNTANT_SIGNOFF".equals(a.getAuthority()));
     }
 }

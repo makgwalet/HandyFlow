@@ -110,12 +110,30 @@ export default function WorkpapersTab() {
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to upload file"),
   })
 
+  // A reviewed or signed-off file can only be sent back with a reason, and one person doing two steps in a one-person
+  // practice has to say why. The server decides; when it answers 400 this asks for the reason and sends again.
+  const [reasonAsk, setReasonAsk] = useState<{ fileId: string; status: string; text: string } | null>(null)
+  const [reasonText, setReasonText] = useState("")
   const statusMut = useMutation({
-    mutationFn: ({ fileId, status }: any) =>
-      apiClient.post(`/api/v1/accountant/clients/${selClient}/workpaper-files/${fileId}/status`, { status }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["acc-wp-files", selClient, selFolder?.id] }),
-    onError: (e: any) => setError(e.response?.data?.message ?? "Failed to update status"),
+    mutationFn: ({ fileId, status, reason }: any) =>
+      apiClient.post(`/api/v1/accountant/clients/${selClient}/workpaper-files/${fileId}/status`, { status, reason }),
+    onSuccess: () => {
+      setReasonAsk(null); setReasonText(""); setError("")
+      qc.invalidateQueries({ queryKey: ["acc-wp-files", selClient, selFolder?.id] })
+    },
+    onError: (e: any, vars: any) => {
+      const msg = e.response?.data?.message ?? "Failed to update status"
+      // The server answers 400 only when a reason is missing (the screen never sends an unknown status).
+      if (e.response?.status === 400) { setReasonAsk({ fileId: vars.fileId, status: vars.status, text: msg }); return }
+      setReasonAsk(null); setError(msg)
+    },
   })
+  const askReopen = (f: any) => {
+    // Reviewed and signed-off files always need a reason, so ask before the first request.
+    if (f.reviewStatus === "REVIEWED" || f.reviewStatus === "SIGNED_OFF")
+      setReasonAsk({ fileId: f.id, status: "DRAFT", text: "Say why this file is being sent back (at least 10 characters). It is kept in the audit log." })
+    else statusMut.mutate({ fileId: f.id, status: "DRAFT" })
+  }
 
   const deleteMut = useMutation({
     mutationFn: (fileId: string) => apiClient.delete(`/api/v1/accountant/clients/${selClient}/workpaper-files/${fileId}`),
@@ -263,7 +281,7 @@ export default function WorkpapersTab() {
                                     Mark {STATUS_CFG[NEXT_STATUS[f.reviewStatus]].label}
                                   </button>
                                 ) : (
-                                  <button onClick={() => statusMut.mutate({ fileId: f.id, status: "DRAFT" })}
+                                  <button onClick={() => askReopen(f)}
                                     style={{ padding: "6px 10px", background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 11, cursor: "pointer", color: "var(--hf-text-muted)" }}>
                                     Reopen
                                   </button>
@@ -376,6 +394,24 @@ export default function WorkpapersTab() {
         </div>
       )}
 
+      {reasonAsk && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1100, backdropFilter: "blur(2px)" }}>
+          <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 24, width: 420, boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
+            <h3 style={{ margin: "0 0 10px", fontSize: 16, fontWeight: 700 }}>Reason needed</h3>
+            <p style={{ margin: "0 0 12px", fontSize: 13, color: "var(--hf-text-secondary)" }}>{reasonAsk.text}</p>
+            <textarea value={reasonText} onChange={e => setReasonText(e.target.value)} maxLength={300} rows={3}
+              style={{ width: "100%", boxSizing: "border-box", padding: 10, border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, fontFamily: "inherit" }} />
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+              <button onClick={() => { setReasonAsk(null); setReasonText("") }}
+                style={{ padding: "8px 16px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", fontSize: 13, cursor: "pointer" }}>Cancel</button>
+              <button disabled={reasonText.trim().length < 10 || statusMut.isPending}
+                onClick={() => statusMut.mutate({ fileId: reasonAsk.fileId, status: reasonAsk.status, reason: reasonText.trim() })}
+                style={{ padding: "8px 16px", border: "none", borderRadius: 8, background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", fontSize: 13, fontWeight: 600, cursor: "pointer", opacity: reasonText.trim().length < 10 ? 0.5 : 1 }}>Continue</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {auditFile && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(2px)" }}>
           <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 460, maxHeight: "80vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
@@ -391,7 +427,10 @@ export default function WorkpapersTab() {
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 {auditLog.map((a: any) => (
                   <div key={a.id} style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px", background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 12 }}>
-                    <span style={{ fontWeight: 600 }}>{a.eventType}</span>
+                    <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                      <span style={{ fontWeight: 600 }}>{a.eventType}</span>
+                      {a.note && <span style={{ color: "var(--hf-text-muted)", fontSize: 11 }}>{a.note}</span>}
+                    </span>
                     <span style={{ color: "var(--hf-text-faint)" }}>{fmtDT(a.performedAt)}</span>
                   </div>
                 ))}

@@ -7,6 +7,7 @@ public record WorkpaperAuditResponse(
         UUID id,
         String eventType,
         UUID performedBy,
-        Instant performedAt
+        Instant performedAt,
+        String note
 ) {
 }
