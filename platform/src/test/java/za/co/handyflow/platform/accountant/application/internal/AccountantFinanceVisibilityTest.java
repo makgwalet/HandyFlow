@@ -34,7 +34,7 @@ class AccountantFinanceVisibilityTest {
 
     @Test void dashboardWithoutFinanceReadsNoFeeNotesOrWip() {
         when(clientRepo.findAllActive(any(), any(Pageable.class))).thenReturn(new PageImpl<AccClient>(List.of()));
-        when(clientAccess.visible(any(), any(), any())).thenReturn(List.<AccClient>of());
+        doReturn(List.<AccClient>of()).when(clientAccess).visible(any(), any(), any());   // generic method: when(...).thenReturn(...) would infer List<Object>
         var d = service.getPortfolioDashboard(tenant, false);
         assertTrue(d.financeHidden());
         assertTrue(d.outstandingInvoices().isEmpty());
@@ -45,7 +45,7 @@ class AccountantFinanceVisibilityTest {
 
     @Test void dashboardWithFinanceReadsDebtors() {
         when(clientRepo.findAllActive(any(), any(Pageable.class))).thenReturn(new PageImpl<AccClient>(List.of()));
-        when(clientAccess.visible(any(), any(), any())).thenReturn(List.<AccClient>of());
+        doReturn(List.<AccClient>of()).when(clientAccess).visible(any(), any(), any());   // generic method: when(...).thenReturn(...) would infer List<Object>
         when(feeNoteRepo.findOutstanding(tenant.getValue())).thenReturn(List.of());
         assertFalse(service.getPortfolioDashboard(tenant, true).financeHidden());
         verify(feeNoteRepo).findOutstanding(tenant.getValue());
