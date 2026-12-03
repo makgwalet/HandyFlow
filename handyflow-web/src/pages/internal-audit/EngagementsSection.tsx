@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { apiClient } from "../../api/client"
+import { usePermission } from "../../hooks/usePermission"
 import ActionPlansPanel from "./ActionPlansPanel"
 import ReviewNotesPanel from "./ReviewNotesPanel"
 import {
@@ -208,11 +209,19 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["ia-wp-files", selectedFolder, showDeletedFiles] }); setUploadFileName(""); setError("") },
     onError: (e: any) => { setError(e.response?.data?.message ?? "Failed to upload file"); setUploadFileName("") },
   })
+  const isAuditAdmin = usePermission("AUDIT_ADMIN")
   const updateFileStatus = useMutation({
-    mutationFn: ({ fileId, action }: { fileId: string; action: string }) =>
-      apiClient.post(`/api/v1/internal-audit/workpaper-files/${fileId}/status`, { action }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["ia-wp-files", selectedFolder, showDeletedFiles] }),
-    onError: (e: any) => setError(e.response?.data?.message ?? "Failed to update file status"),
+    mutationFn: ({ fileId, action, reason }: { fileId: string; action: string; reason?: string }) =>
+      apiClient.post(`/api/v1/internal-audit/workpaper-files/${fileId}/status`, { action, reason }),
+    onSuccess: () => { setError(""); qc.invalidateQueries({ queryKey: ["ia-wp-files", selectedFolder, showDeletedFiles] }) },
+    onError: (e: any, vars) => {
+      const code = e.response?.data?.code ?? e.response?.data?.errorCode
+      if (code === "SEGREGATION_OF_DUTIES" && isAuditAdmin && !vars.reason) {
+        const reason = (window.prompt(`${e.response?.data?.message ?? "Separation of duties"}\n\nAs an audit administrator you can record an exception. Reason (10 to 300 characters):`) ?? "").trim()
+        if (reason.length >= 10) { updateFileStatus.mutate({ ...vars, reason }); return }
+      }
+      setError(e.response?.data?.message ?? "Failed to update file status")
+    },
   })
   const deleteFile = useMutation({
     mutationFn: (fileId: string) => apiClient.delete(`/api/v1/internal-audit/workpaper-files/${fileId}`),

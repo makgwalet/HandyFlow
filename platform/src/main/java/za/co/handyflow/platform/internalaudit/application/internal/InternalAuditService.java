@@ -405,19 +405,20 @@ public class InternalAuditService {
     /**
      * action is one of PREPARE | REVIEW | SIGN_OFF | REOPEN — maps
      * directly onto AuditWorkpaperFile's own domain methods rather than
-     * letting the caller set an arbitrary reviewStatus string. Who is
-     * allowed to review/sign off (segregation of duties — a preparer
-     * shouldn't review their own work) is a Phase 3+ enforcement point
-     * once EngagementAssignment roles are checked here; not yet wired
-     * in this pass.
+     * letting the caller set an arbitrary reviewStatus string. Separation
+     * of duties: the preparer cannot review, and neither preparer nor
+     * reviewer can sign off, unless an audit administrator records an
+     * exception with a reason (see WorkpaperSeparationRules).
      */
     @Transactional
     public WorkpaperFileResponse updateWorkpaperFileStatus(TenantId tenantId, UUID fileId,
-                                                            UpdateWorkpaperStatusRequest req, UUID actingUserId) {
+                                                            UpdateWorkpaperStatusRequest req, UUID actingUserId, boolean mayWaiveSeparation) {
         AuditWorkpaperFile file = workpaperFileRepo.findByTenantAndId(tenantId.getValue(), fileId)
                 .orElseThrow(() -> new ResourceNotFoundException("WorkpaperFile", fileId.toString()));
         requireReportNotLocked(tenantId, file.getEngagementId());
         String beforeReview = file.getReviewStatus();
+        var separation = WorkpaperSeparationRules.check(req.action(), actingUserId, file.getPreparedBy(), file.getReviewedBy(), mayWaiveSeparation, req.reason());
+        if (!separation.allowed()) throw new HandyFlowException(separation.message(), HttpStatus.CONFLICT, WorkpaperSeparationRules.CODE);
         try {
             switch (req.action()) {
                 case "PREPARE" -> file.markPrepared(actingUserId);
@@ -432,6 +433,9 @@ public class InternalAuditService {
         workpaperFileRepo.save(file);
         trail(tenantId, "WORKPAPER_" + req.action(), "WORKPAPER", fileId, Map.of("reviewStatus", beforeReview),
                 Map.of("reviewStatus", file.getReviewStatus()));
+        if (separation.waived())
+            trail(tenantId, "WORKPAPER_SEPARATION_WAIVED", "WORKPAPER", fileId, Map.of("action", req.action()),
+                    Map.of("reason", req.reason().trim(), "by", String.valueOf(actingUserId)));
         return toFileResponse(file);
     }
 

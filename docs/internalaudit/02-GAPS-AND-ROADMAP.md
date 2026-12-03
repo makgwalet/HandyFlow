@@ -16,7 +16,7 @@ Priority: P0 must be dependable before serious production use, P1 needed to comp
 
 | # | Gap | Priority | Evidence | Planned patch |
 |---|---|---|---|---|
-| G1 | Preparer can review and sign off own workpaper | P0 | 01, weakness 1 | 0382 |
+| G1 | Preparer can review and sign off own workpaper | P0 | 01, weakness 1 | 0382 (done) |
 | G2 | No file hash or access log on workpaper files | P0 | 01, weakness 2 | 0383 |
 | G3 | Plan approval has no creator check | P0 | 01, weakness 3 | 0384 |
 | G4 | Risk override has no second person and no audit trail entry | P0 | 01, weakness 4 | 0384 |

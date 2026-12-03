@@ -265,13 +265,15 @@ public class InternalAuditController {
     @PostMapping("/workpaper-files/{fileId}/status")
     @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
     @Operation(summary = "Advance or reopen a workpaper file's review status",
-            description = "action is one of PREPARE | REVIEW | SIGN_OFF | REOPEN — maps directly onto the file's own state machine.")
+            description = "action is one of PREPARE | REVIEW | SIGN_OFF | REOPEN — maps directly onto the file's own state machine. The preparer cannot review, and neither preparer nor reviewer can sign off (409 SEGREGATION_OF_DUTIES); an audit administrator may record an exception with a reason.")
     public ResponseEntity<ApiResponse<WorkpaperFileResponse>> updateWorkpaperFileStatus(
-            @PathVariable UUID fileId, @Valid @RequestBody UpdateWorkpaperStatusRequest req) {
+            @PathVariable UUID fileId, @Valid @RequestBody UpdateWorkpaperStatusRequest req,
+            org.springframework.security.core.Authentication auth) {
         featureGuard.requireModule("internal-audit");
+        boolean mayWaive = auth.getAuthorities().stream().anyMatch(a -> "AUDIT_ADMIN".equals(a.getAuthority()));
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.updateWorkpaperFileStatus(TenantContext.getTenantIdAsObject(), fileId, req,
-                        TenantContext.getCurrentUserId())));
+                        TenantContext.getCurrentUserId(), mayWaive)));
     }
 
     @DeleteMapping("/workpaper-files/{fileId}")

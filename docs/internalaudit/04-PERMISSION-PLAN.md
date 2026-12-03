@@ -6,8 +6,8 @@ Today there are five permissions (see [03](03-ENDPOINTS-AND-PERMISSIONS.md)). Th
 
 | Action | Rule | Status |
 |---|---|---|
-| Review a workpaper | Not the person who prepared it | Patch 0382 |
-| Sign off a workpaper | Not the preparer, not the reviewer | Patch 0382 |
+| Review a workpaper | Not the person who prepared it | In place (0382) |
+| Sign off a workpaper | Not the preparer, not the reviewer | In place (0382) |
 | Approve an annual plan | Not the person who created it | Patch 0384 |
 | Override a risk score after the plan is approved | Needs `AUDIT_ADMIN` and is recorded with before and after | Patch 0384 |
 | Validate an action plan | Not the owner | Already in place |
