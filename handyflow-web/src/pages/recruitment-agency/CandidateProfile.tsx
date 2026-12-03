@@ -11,6 +11,7 @@ import { NOTICE_LABEL, WORK_AUTH_LABEL } from "../../types/recruitmentAgency.typ
 import { CandidatePortalAccessModal, ConsentModal } from "./AgencyCompliance"
 import { CandidateInterviewsCard, CandidateMessagesCard } from "./InterviewsPanel"
 import { AssessmentsCard } from "./AssessmentsPanel"
+import { ClientFeedbackCard } from "./ClientFeedbackPanel"
 import {
   BORDER, CANVAS, FAINT, INK, MUTED, NAVY, NAVY_TEXT, Empty, ErrorBox, Field, Modal, ModalActions, StatusBadge, Table,
   btnPrimary, btnSecondary, cellStyle, fmtD, fmtR, inputStyle, rowStyle,
@@ -166,6 +167,8 @@ export function CandidateProfilePage({ candidateId, onBack }: { candidateId: str
       <CandidateInterviewsCard candidateId={c.id} />
 
       <AssessmentsCard candidateId={c.id} canEdit={!erased} roles={rolesOf(profile)} />
+
+      <ClientFeedbackCard candidateId={c.id} canRecord={!erased} placements={profile.placements.map(p => ({ id: p.id, roleTitle: p.roleTitle, clientName: p.clientName }))} />
 
       <CandidateMessagesCard candidateId={c.id} canLog />
 

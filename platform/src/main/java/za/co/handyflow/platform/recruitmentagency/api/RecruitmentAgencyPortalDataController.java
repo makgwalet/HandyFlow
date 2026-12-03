@@ -12,6 +12,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.recruitmentagency.application.internal.RecruitmentAgencyPortalDataService;
 import za.co.handyflow.platform.recruitmentagency.application.internal.RecruitmentAgencyPortalTimesheetService;
+import za.co.handyflow.platform.recruitmentagency.application.internal.RecruitmentAgencyPortalFeedbackService;
+import za.co.handyflow.platform.recruitmentagency.dto.FeedbackDtos.PortalFeedback;
+import za.co.handyflow.platform.recruitmentagency.dto.FeedbackDtos.PortalFeedbackRequest;
 import za.co.handyflow.platform.recruitmentagency.dto.PortalTimesheetDtos.*;
 import za.co.handyflow.platform.recruitmentagency.dto.*;
 import za.co.handyflow.platform.shared.ApiResponse;
@@ -52,6 +55,7 @@ public class RecruitmentAgencyPortalDataController {
 
     private final RecruitmentAgencyPortalDataService portalDataService;
     private final RecruitmentAgencyPortalTimesheetService timesheetService;
+    private final RecruitmentAgencyPortalFeedbackService feedbackService;
 
     @GetMapping("/clients")
     @Operation(summary = "List every client this portal user has access to")
@@ -99,6 +103,20 @@ public class RecruitmentAgencyPortalDataController {
     public ResponseEntity<ApiResponse<PortalTimesheet>> disputeTimesheet(@PathVariable UUID clientId, @PathVariable UUID timesheetId,
                                                                          @RequestBody DisputeRequest req) {
         return ResponseEntity.ok(ApiResponse.success(timesheetService.dispute(getPortalUserId(), clientId, timesheetId, req == null ? null : req.comment())));
+    }
+
+    @GetMapping("/clients/{clientId}/feedback")
+    @Operation(summary = "What this client has already said about candidates")
+    public ResponseEntity<ApiResponse<List<PortalFeedback>>> getMyFeedback(@PathVariable UUID clientId) {
+        return ResponseEntity.ok(ApiResponse.success(feedbackService.mine(getPortalUserId(), clientId)));
+    }
+
+    @PostMapping("/clients/{clientId}/placements/{placementId}/feedback")
+    @Operation(summary = "Tell the agency what you think of a candidate put forward to you")
+    public ResponseEntity<ApiResponse<PortalFeedback>> giveFeedback(@PathVariable UUID clientId, @PathVariable UUID placementId,
+                                                                    @RequestBody PortalFeedbackRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Thank you, your agency has been told",
+                feedbackService.give(getPortalUserId(), clientId, placementId, req)));
     }
 
     private UUID getPortalUserId() {

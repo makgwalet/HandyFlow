@@ -68,3 +68,5 @@ export interface PortalTimesheet {
   clientResponseAt: string | null
   clientComment: string | null
 }
+
+export interface PortalFeedback { id: string; placementId: string; verdict: "PROCEED" | "HOLD" | "REJECT"; rating: number | null; comment: string | null; givenByName: string; createdAt: string }

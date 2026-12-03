@@ -619,3 +619,13 @@ export interface AssessmentInput {
   requisitionId: string | null; kind: AssessmentKind; title: string; provider: string | null; assessedOn: string
   status: "PENDING" | "COMPLETED"; result: AssessmentResult | null; score: number | null; maxScore: number | null; notes: string | null
 }
+
+// Client feedback on a candidate
+export type FeedbackVerdict = "PROCEED" | "HOLD" | "REJECT"
+export const FEEDBACK_VERDICT_LABEL: Record<FeedbackVerdict, string> = { PROCEED: "Wants to proceed", HOLD: "On hold", REJECT: "Does not want" }
+export interface ClientFeedback {
+  id: string; placementId: string; candidateId: string; requisitionId: string; roleTitle: string | null; clientId: string; clientName: string | null
+  interviewId: string | null; verdict: FeedbackVerdict; rating: number | null; comment: string | null; givenByName: string
+  source: "RECRUITER" | "CLIENT_PORTAL"; recordedByName: string | null; createdAt: string
+}
+export interface ClientFeedbackInput { placementId: string; interviewId: string | null; verdict: FeedbackVerdict; rating: number | null; comment: string | null; givenByName: string }

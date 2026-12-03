@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import { useParams } from "react-router-dom"
 import { recruitmentAgencyPortalApi } from "../../api/recruitmentAgencyPortal.api"
-import type { Requisition, Placement, AgencyInvoice, PortalClientSummary, PortalTimesheet } from "../../types/recruitmentAgencyPortal.types"
+import type { Requisition, Placement, AgencyInvoice, PortalClientSummary, PortalTimesheet, PortalFeedback } from "../../types/recruitmentAgencyPortal.types"
 import { PortalShell } from "../accountant-portal/PortalShell"
 import { color, radius, space, statusTone } from "../accountant-portal/portal-theme"
 
@@ -28,6 +28,13 @@ export function RecruitmentAgencyPortalClientDetailPage() {
   const [comment, setComment] = useState("")
   const [busy, setBusy] = useState("")
 
+  const [feedback, setFeedback] = useState<PortalFeedback[]>([])
+  const [giving, setGiving] = useState<Placement | null>(null)
+  const [verdict, setVerdict] = useState("PROCEED")
+  const [rating, setRating] = useState("")
+  const [fbComment, setFbComment] = useState("")
+  const [fbError, setFbError] = useState("")
+
   const [invoices, setInvoices] = useState<AgencyInvoice[]>([])
   const [invLoading, setInvLoading] = useState(true)
 
@@ -38,6 +45,7 @@ export function RecruitmentAgencyPortalClientDetailPage() {
     })
     recruitmentAgencyPortalApi.getMyRequisitions(clientId).then(setRequisitions).finally(() => setReqLoading(false))
     recruitmentAgencyPortalApi.getMyTimesheets(clientId).then(setSheets).catch(() => setSheets([])).finally(() => setSheetsLoading(false))
+    recruitmentAgencyPortalApi.getMyFeedback(clientId).then(setFeedback).catch(() => setFeedback([]))
     recruitmentAgencyPortalApi.getMyInvoices(clientId).then(res => setInvoices(res.content)).finally(() => setInvLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId])
@@ -57,6 +65,19 @@ export function RecruitmentAgencyPortalClientDetailPage() {
       setDisputing(null); setComment("")
     } catch (e: any) {
       setSheetError(e?.response?.data?.message ?? "Could not save your answer. The week may already have been approved.")
+    } finally { setBusy("") }
+  }
+
+  const sendFeedback = async () => {
+    if (!clientId || !giving) return
+    if (verdict === "REJECT" && !fbComment.trim()) { setFbError("Please say why, so the agency can find you a better fit"); return }
+    setBusy(giving.id); setFbError("")
+    try {
+      const saved = await recruitmentAgencyPortalApi.giveFeedback(clientId, giving.id, { verdict, rating: rating ? Number(rating) : null, comment: fbComment.trim() || null })
+      setFeedback(list => [saved, ...list])
+      setGiving(null); setVerdict("PROCEED"); setRating(""); setFbComment("")
+    } catch (e: any) {
+      setFbError(e?.response?.data?.message ?? "Could not send your feedback. Please try again.")
     } finally { setBusy("") }
   }
 
@@ -97,9 +118,39 @@ export function RecruitmentAgencyPortalClientDetailPage() {
                       {placements.length === 0 ? <div style={{ fontSize: 13, color: color.faint }}>No candidates submitted yet.</div> : placements.map(p => (
                         <div key={p.id} style={{ display: "flex", justifyContent: "space-between", padding: `${space(2)} 0`, borderBottom: `1px solid ${color.borderLight}` }}>
                           <span style={{ fontSize: 13, fontWeight: 600, color: color.ink }}>{p.candidateName}</span>
-                          <span style={{ fontSize: 12, color: color.muted }}>{p.stage.replace(/_/g, " ")}</span>
+                          <span style={{ fontSize: 12, color: color.muted, display: "flex", alignItems: "center", gap: space(2) }}>
+                            {(() => {
+                              const last = feedback.find(f => f.placementId === p.id)
+                              return last ? <em style={{ fontStyle: "normal", color: color.faint }}>You said: {last.verdict === "PROCEED" ? "proceed" : last.verdict === "HOLD" ? "hold" : "not for us"}</em> : null
+                            })()}
+                            {p.stage.replace(/_/g, " ")}
+                            <button onClick={() => { setGiving(p); setFbError("") }} style={{ padding: "3px 10px", background: color.surface, color: color.navyText, border: `1px solid ${color.navy}`, borderRadius: radius.sm, fontSize: 11.5, fontWeight: 700, cursor: "pointer" }}>Give feedback</button>
+                          </span>
                         </div>
                       ))}
+                      {giving && (
+                        <div style={{ marginTop: space(3), padding: space(4), border: `1px solid ${color.border}`, borderRadius: radius.md, background: color.surface }}>
+                          <div style={{ fontWeight: 700, fontSize: 13.5, color: color.ink, marginBottom: space(2) }}>Your feedback on {giving.candidateName}</div>
+                          <div style={{ display: "flex", gap: space(2), flexWrap: "wrap", marginBottom: space(2) }}>
+                            {[["PROCEED", "Proceed"], ["HOLD", "Hold"], ["REJECT", "Not for us"]].map(([v, l]) => (
+                              <button key={v} onClick={() => setVerdict(v)} style={{ padding: "5px 12px", borderRadius: radius.pill, fontSize: 12.5, fontWeight: 700, cursor: "pointer",
+                                border: `1.5px solid ${verdict === v ? color.navy : color.border}`, background: verdict === v ? color.navy : color.surface, color: verdict === v ? "#fff" : color.ink }}>{l}</button>
+                            ))}
+                            <select value={rating} onChange={e => setRating(e.target.value)} style={{ padding: "5px 8px", border: `1px solid ${color.border}`, borderRadius: radius.sm, fontSize: 12.5 }}>
+                              <option value="">No rating</option>
+                              {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} / 5</option>)}
+                            </select>
+                          </div>
+                          <textarea value={fbComment} onChange={e => setFbComment(e.target.value)} rows={3} maxLength={1000}
+                            placeholder={verdict === "REJECT" ? "Why? (required)" : "Anything the agency should know (optional)"}
+                            style={{ width: "100%", boxSizing: "border-box", padding: "8px 10px", border: `1px solid ${color.border}`, borderRadius: radius.sm, fontSize: 13 }} />
+                          {fbError && <div style={{ color: "var(--hf-danger-text)", fontSize: 12.5, marginTop: space(1) }}>{fbError}</div>}
+                          <div style={{ display: "flex", justifyContent: "flex-end", gap: space(2), marginTop: space(2) }}>
+                            <button onClick={() => setGiving(null)} style={{ padding: "6px 12px", background: color.surface, border: `1px solid ${color.border}`, borderRadius: radius.sm, fontSize: 12.5, cursor: "pointer" }}>Cancel</button>
+                            <button onClick={sendFeedback} disabled={busy === giving.id} style={{ padding: "6px 14px", background: color.navy, color: "#fff", border: "none", borderRadius: radius.sm, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{busy === giving.id ? "Sending…" : "Send feedback"}</button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

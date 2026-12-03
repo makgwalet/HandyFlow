@@ -40,6 +40,7 @@ public class RecruitmentAgencyCandidateDataService {
     private final RecAgencyInterviewRepository interviewRepo;
     private final RecAgencyCandidateMessageRepository messageRepo;
     private final RecruitmentAgencyAssessmentService assessmentService;
+    private final RecruitmentAgencyFeedbackService feedbackService;
 
     // ── Candidate side ───────────────────────────────────────────────────────
 
@@ -109,6 +110,7 @@ public class RecruitmentAgencyCandidateDataService {
         messageRepo.deleteForCandidate(tenant, c.getId());
         for (RecAgencyInterview interview : interviewRepo.findForCandidate(tenant, c.getId())) interview.clearPersonalNotes();
         assessmentService.eraseFor(tenantId, c.getId());
+        feedbackService.eraseFor(tenantId, c.getId());
         if (cvEvidence != null) {
             try {
                 evidenceFacade.detachScoped(tenantId, "recruitmentagency", "Candidate", cvEvidence);

@@ -403,5 +403,16 @@ Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or 
 | Erasure | Erasing a candidate also clears the ratings and scores on their interviews. |
 | Not covered | A fail or a "no" does not move or reject the candidate: the recruiter decides. Results are not yet used to rank candidates or in the client scorecard. |
 
-Next free migration: V1080.
+## Phase 8c (2026-12-03) – client feedback on a candidate (migration V1080)
+
+| What | How it works |
+|---|---|
+| In the client portal | On a requisition, each candidate put forward has **Give feedback**: proceed, hold or not for us, an optional rating of 1 to 5 and a comment. A "not for us" needs a reason. The client sees what it said last. The agency's email address gets a short email each time. |
+| Recorded by the recruiter | On the candidate's page, **Client feedback** > **Record** for what was said on a call or in an email: which client placement, optionally which interview, who at the client said it, their view, rating and comment. |
+| Rules | A client can only give feedback on its own candidates, and never on an erased candidate. Feedback is a history: it is added to, never edited or deleted. A failed email does not lose the feedback. |
+| Reading | Seeing feedback needs the candidate permission; recording needs placement manage. |
+| Erasure | Erasing a candidate clears the comments and ratings; the verdict and date stay. |
+| Not covered | Feedback does not move, reject or place anyone: the recruiter decides. It does not yet feed the client scorecard or reports. |
+
+Next free migration: V1081.
 
