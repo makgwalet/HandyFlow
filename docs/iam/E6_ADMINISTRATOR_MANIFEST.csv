@@ -16,6 +16,8 @@ ACCOUNTANT_PERIOD_CLOSE,accountant,NO,partner only like ACCOUNTANT_SIGNOFF (V108
 ACCOUNTANT_PERIOD_REOPEN,accountant,NO,partner only like ACCOUNTANT_SIGNOFF (V1084)
 ACCOUNTANT_TAX_RULES_MANAGE,accountant,NO,partner only like ACCOUNTANT_SIGNOFF (V1088)
 ACCOUNTANT_TAX_RULES_APPROVE,accountant,NO,partner only; approver must differ from proposer (V1088)
+ACCOUNTANT_BILLING_CONFIG,accountant,NO,partner only like ACCOUNTANT_SIGNOFF (V1089)
+ACCOUNTANT_TAX_INVOICE_ISSUE,accountant,NO,partner only like ACCOUNTANT_SIGNOFF (V1089)
 ACCOUNTANT_PORTAL_MANAGE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_PRACTICE_MANAGE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_PRACTICE_READ,accountant,YES,operational (inherited from ACCOUNTANT_READ by V1083)

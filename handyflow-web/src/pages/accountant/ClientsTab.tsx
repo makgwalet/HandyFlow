@@ -6,6 +6,7 @@ import { apiClient } from "../../api/client"
 import ClientSignoffPanel from "./ClientSignoffPanel"
 import ClientLettersPanel from "./ClientLettersPanel"
 import ClientLinksPanel from "./ClientLinksPanel"
+import ClientTaxDocumentsPanel from "./ClientTaxDocumentsPanel"
 import { Plus, X, ChevronDown, ChevronUp, CheckCircle, Users, Search, Paperclip, Trash2 } from "lucide-react"
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return p?.content ?? p ?? [] }
 const fmtD   = (d: any) => d ? new Date(d).toLocaleDateString("en-ZA") : "—"
@@ -591,6 +592,7 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
 
                   {/* Ownership and directors */}
                   <ClientLinksPanel clientId={workspaceFor.id} />
+                  <ClientTaxDocumentsPanel clientId={workspaceFor.id} />
 
                   {/* Deadlines */}
                   <div>

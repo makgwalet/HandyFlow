@@ -188,13 +188,26 @@ This records what staff enter. It does not verify ownership against CIPC and doe
 - **Screen:** Records > Tax rules.
 - **Tests:** `TaxRuleRulesTest` (8), `taxRules.logic.test.ts` (2); `AccountantReadSplitTest` now expects 46 read endpoints.
 
+## 2s. Delivered in patch 0367: tax invoices and credit notes, switched off (V1089)
+
+- **Distinct documents:** a fee note stays a fee note. A tax invoice is a separate document issued *from* a fee note (one per fee note) and copies its lines. A credit note is issued against a tax invoice. Nothing about existing fee note billing changes.
+- **Off until confirmed:** issuing needs all four: the practice has confirmed it is VAT registered (and who confirmed it), the practice profile holds a valid VAT number (ten digits, starting with 4), a `VAT_INVOICE` rule set is **approved and in force** (0366), and tax invoices have been switched on. Switching on is refused with the missing items listed. Nobody is assumed to be VAT registered; both flags default to false.
+- **Validation before issue:** supplier name, address and VAT number; client name and address (client VAT number only checked when present, because a client need not be registered); date not in the future; description and quantity on every line; lines must add up to the fee note subtotal, VAT worked out from the lines must match the fee note within a cent per line, and subtotal plus VAT must equal the total. The field list is my reading of the VAT Act's tax invoice requirements; **the practitioner who approves the VAT_INVOICE rules must confirm it**. I did not code the R50 and R5,000 thresholds: every invoice is a full invoice.
+- **Numbering and immutability:** `TI-000001` and `CN-000001`, sequential per practice and type, not reset each year, taken inside the issuing transaction so a failed issue does not burn a number. A database trigger refuses any update or delete of an issued document or its lines. A mistake is corrected with a credit note.
+- **Credit notes:** need a reason, cannot take back more than is left on the invoice (amount and VAT, counting earlier credit notes). **A credit note is recorded and numbered but is not yet posted to the ledger and not taken off the fee note balance** (`ledger_effect = NOT_POSTED`, shown on screen). Posting it needs an accounting decision about the reversal accounts; until then it must be handled in the ledger by a journal.
+- **No double posting:** a tax invoice does not post. The fee note already posted revenue and VAT output.
+- **Permissions:** `ACCOUNTANT_BILLING_CONFIG` and `ACCOUNTANT_TAX_INVOICE_ISSUE`, partner-only (roles holding `ACCOUNTANT_SIGNOFF`), not Administrators. Reading uses `ACCOUNTANT_FINANCE_READ`. Every issue path checks client access.
+- **Screens:** the switch and its missing items on Records > Tax rules; a Tax invoices and credit notes panel in the client workspace, hidden while the gate is closed and the client has no documents.
+- **Not built:** a PDF for tax invoices, emailing them, portal access, and a tax invoice for work that has no fee note.
+- **Tests:** `TaxInvoiceRulesTest` (12), `AccountantTaxDocumentGuardTest` (4), `taxDocuments.logic.test.ts` (5); `AccountantReadSplitTest` now expects 48 read endpoints.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
 |---|---|---|---|
 | 1 | One coarse `ACCOUNTANT_WRITE` covers 47 endpoints | A junior can do anything a manager can | **Split delivered in patch 0348 (section 2b).** Reads split and templates written in patch 0355 (section 2h). Still to do: take `ACCOUNTANT_WRITE` and `ACCOUNTANT_READ` off roles one by one, then retire both old permissions |
 | 2 | Fee-note and payment postings were skipped, not queued, when accounts were missing in the chart | The fee note looked complete but had no ledger entry and no one was told | **Done in patch 0349 (section 2c).** Still open: a "not posted" flag on the fee note list |
-| 3 | No tax-invoice document type; fee note is the only document | A VAT-registered practice cannot issue a compliant invoice | Medium: validation rules (supplier, VAT number, serial number, date, description, values), immutable numbering, credit notes |
+| 3 | **Document type, validation, numbering and switch done in 0367, off by default; PDF, email and credit note posting still open.** No tax-invoice document type; fee note is the only document | A VAT-registered practice cannot issue a compliant invoice | Medium: validation rules (supplier, VAT number, serial number, date, description, values), immutable numbering, credit notes |
 | 4 | Portal deadline repository query was not tenant-scoped on its own | Defence in depth against a later refactor | **Done in patch 0349.** Still open: the portal's other client-only lookups (fee notes, upcoming-deadline count, requests) |
 | 5 | Journal and fee-note services have no service-level tests | Money paths without tests | **Fee-note and payment posting now covered (0349).** Still open: journal create/approve/post, fee-note generation and the PDF |
 | 6 | Tax deadline rules not checked against current SARS rules and tax years. **Versioning and approval gate done in 0366**; the built-in rules are still unapproved and still drive deadlines | Wrong dates or periods | Needs a named tax practitioner to approve content |

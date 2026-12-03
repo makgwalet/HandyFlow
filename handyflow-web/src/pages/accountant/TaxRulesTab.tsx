@@ -12,6 +12,42 @@ const card: React.CSSProperties = { background: "var(--hf-surface)", border: "1p
 const inp: React.CSSProperties = { padding: "6px 8px", border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 13, background: "var(--hf-surface)", color: "var(--hf-text)", width: "100%", boxSizing: "border-box" }
 const btn: React.CSSProperties = { padding: "5px 12px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", cursor: "pointer", fontSize: 12, marginRight: 6 }
 
+function TaxInvoiceSwitch() {
+  const qc = useQueryClient()
+  const canConfig = usePermission("ACCOUNTANT_BILLING_CONFIG")
+  const [registered, setRegistered] = useState<boolean | null>(null)
+  const [note, setNote] = useState("")
+  const [error, setError] = useState("")
+  const { data: s } = useQuery<any>({ queryKey: ["acc-billing-settings"], queryFn: async () => unwrap(await apiClient.get("/api/v1/accountant/billing-settings")) })
+  const save = useMutation({
+    mutationFn: (enabled: boolean) => apiClient.put("/api/v1/accountant/billing-settings", { vatRegistered: registered ?? s.vatRegistered, enabled, confirmationNote: note || s.confirmationNote }),
+    onSuccess: () => { setError(""); qc.invalidateQueries({ queryKey: ["acc-billing-settings"] }) },
+    onError: (e: any) => setError(e?.response?.data?.message ?? "That did not work. Try again."),
+  })
+  if (!s) return null
+  const reg = registered ?? s.vatRegistered
+  return (
+    <div style={card}>
+      <h3 style={{ marginTop: 0 }}>VAT tax invoices: {s.enabled && s.canIssue ? "on" : "off"}</h3>
+      <div style={{ fontSize: 12, color: "var(--hf-text-secondary)", marginBottom: 6 }}>
+        Fee notes keep working as they are. A tax invoice is a separate document, issued from a fee note, and only by a VAT-registered practice.
+      </div>
+      {s.problems.length > 0 && <ul style={{ fontSize: 12, margin: "0 0 8px 16px", padding: 0 }}>{s.problems.map((p: string) => <li key={p}>{p}</li>)}</ul>}
+      {error && <div role="alert" style={{ color: "#b91c1c", fontSize: 12, marginBottom: 6 }}>{error}</div>}
+      {canConfig && (
+        <div style={{ display: "grid", gap: 6, maxWidth: 460 }}>
+          <label style={{ fontSize: 13 }}><input type="checkbox" checked={reg} onChange={e => setRegistered(e.target.checked)} /> The practice is registered for VAT</label>
+          <input style={inp} placeholder="Who confirmed this, and how (for example the VAT registration certificate)" defaultValue={s.confirmationNote ?? ""} onChange={e => setNote(e.target.value)} />
+          <div>
+            {!s.enabled && <button style={btn} disabled={save.isPending} onClick={() => save.mutate(true)}>Switch tax invoices on</button>}
+            {s.enabled && <button style={btn} disabled={save.isPending} onClick={() => save.mutate(false)}>Switch tax invoices off</button>}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function TaxRulesTab() {
   const qc = useQueryClient()
   const canManage = usePermission("ACCOUNTANT_TAX_RULES_MANAGE")
@@ -44,6 +80,7 @@ export default function TaxRulesTab() {
           Deadlines are still generated from the rules built into the system. Those have not been approved by a named tax practitioner. An approved set records who confirmed the rules and on what basis; it does not change how deadlines are worked out until the rules are loaded from it.
         </div>
       </div>
+      <TaxInvoiceSwitch />
       {error && <div role="alert" style={{ color: "#b91c1c", fontSize: 13, marginBottom: 10 }}>{error}</div>}
 
       {canManage && (
