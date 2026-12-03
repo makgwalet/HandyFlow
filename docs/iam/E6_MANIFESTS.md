@@ -39,3 +39,7 @@ Generated from V590 (393 permissions) plus one new permission. Files: `E6_OWNER_
 
 ## Not verified
 Classification is by rule and name pattern with the exceptions above; the 66 clinical permissions and the Owner-only signing/void/lock set have not been checked controller by controller. Nothing is compiled or run. The preview SQL was tested on scratch data in PostgreSQL (oldest-active rule, tie-break, inactive never promoted, tenant without active admin fails).
+
+## Addendum, 2026-12-03: Accountant permission split (V1082)
+
+Both manifests now include the 14 `ACCOUNTANT_*` permissions added by V1082 (409 lines in each CSV including the header). Administrators are listed as holding all 14, because V1082 gives every role that held `ACCOUNTANT_WRITE` the new permissions so effective access does not change. Whether Administrators should keep the sensitive ones (`ACCOUNTANT_JOURNAL_POST`, `ACCOUNTANT_PAYMENT_RECORD`, `ACCOUNTANT_FICA_APPROVE`, `ACCOUNTANT_WORKPAPER_REVIEW`) is a decision for after the old-versus-new access check in `docs/accountant/check-permission-split.sql` has passed.

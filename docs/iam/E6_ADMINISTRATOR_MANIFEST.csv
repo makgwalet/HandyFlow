@@ -1,8 +1,22 @@
 permission,module,held_by_administrator,reason
 ACCOUNTANT_ALL_CLIENTS,accountant,YES,operational
 ACCOUNTANT_ASSIGN,accountant,YES,operational
+ACCOUNTANT_BILLING_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_CLIENT_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_ENGAGEMENT_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_FICA_APPROVE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_FICA_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_JOURNAL_POST,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_JOURNAL_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_PAYMENT_RECORD,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_PORTAL_MANAGE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_PRACTICE_MANAGE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_READ,accountant,YES,operational
 ACCOUNTANT_SIGNOFF,accountant,NO,R3 signing
+ACCOUNTANT_TAX_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_TIME_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_WORKPAPER_REVIEW,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_WORKPAPER_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_WRITE,accountant,YES,operational
 ACCOUNTING_ADMIN,accounting,NO,R2 maker-checker (requires_second_person)
 ACCOUNTING_MANAGE,accounting,YES,operational
@@ -235,6 +249,7 @@ EVIDENCE_READ,core,YES,operational
 EVIDENCE_WRITE,core,YES,operational
 EXPENSES_ADMIN,expenses,NO,approval / payout (verified in ExpensesController); claim creation needs no permission
 EXPENSES_MANAGE,expenses,NO,approval / payout (verified in ExpensesController); claim creation needs no permission
+EXPENSES_POLICY_ADMIN,expenses,YES,"NEW: expense policy configuration, split from payout"
 EXPENSES_READ,expenses,YES,operational
 EXTERNAL_AUDIT_INVITE,auditor,NO,audit evidence access is separately authorised
 FACILITIESMANAGEMENT_ADMIN,facilitiesmanagement,YES,operational
@@ -392,4 +407,3 @@ VIP_DETAIL_ACCESS,security,YES,operational
 WAREHOUSING_ADMIN,warehousing,YES,operational
 WAREHOUSING_MANAGE,warehousing,YES,operational
 WAREHOUSING_READ,warehousing,YES,operational
-EXPENSES_POLICY_ADMIN,expenses,YES,"NEW: expense policy configuration, split from payout"
