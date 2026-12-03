@@ -23,7 +23,7 @@ Priority: P0 must be dependable before serious production use, P1 needed to comp
 | G5 | Five coarse permissions | P0 | 01, weakness 5 | 0385 (first four split off) and later |
 | G6 | Workpaper files stored in the database row, not Documents | P0 | 01, weakness 2 | later (needs a data move plan) |
 | G7 | Flat universe | P0 | 01, weakness 6 | 0386 (hierarchy, type, owners, frequency done; link to risks and controls waits for G8) |
-| G8 | No risk register or control entities | P0 | 01, weakness 7 | later |
+| G8 | No risk register or control entities | P0 | 01, weakness 7 | 0387 (register, library and mapping done; testing of controls and feeding the area risk level from the register are not) |
 | G9 | Engagement not limited by assignment or entity | P0 | 01, permissions | later |
 | G10 | Four-status engagement lifecycle, no approval or conflict declaration | P0 | 01, weakness 8 | later |
 | G11 | Plan changes after approval not versioned | P0 | `AnnualAuditPlan` | later |

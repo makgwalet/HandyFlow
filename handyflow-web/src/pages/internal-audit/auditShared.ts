@@ -104,3 +104,15 @@ export const cancelBtn: React.CSSProperties = { padding: "9px 18px", border: "1p
 export const submitBtn: React.CSSProperties = { padding: "9px 18px", border: "none", borderRadius: 9, background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", fontSize: 14, fontWeight: 600, cursor: "pointer" }
 export const modalOverlay: React.CSSProperties = { position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }
 export const modalBox: React.CSSProperties = { background: "var(--hf-surface)", borderRadius: 14, padding: 26, width: 460, maxHeight: "85vh", overflowY: "auto" as const }
+
+export interface LinkedControl { controlId: string; title: string; status: string; coverage: string }
+export interface RiskRow {
+  id: string; universeEntryId: string | null; title: string; description: string | null; category: string; ownerId: string | null
+  likelihood: number; impact: number; inherentScore: number; inherentRating: string
+  residualLikelihood: number | null; residualImpact: number | null; residualScore: number | null; residualRating: string | null
+  status: string; activeControlCount: number; unmitigated: boolean; controls: LinkedControl[]; updatedAt: string
+}
+export interface ControlRow {
+  id: string; title: string; description: string | null; controlType: string; nature: string; frequency: string
+  ownerId: string | null; status: string; riskCount: number; updatedAt: string
+}

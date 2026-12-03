@@ -42,7 +42,7 @@ Five keys: `AUDIT_READ`, `AUDIT_MANAGE`, `AUDIT_ADMIN`, `AUDIT_INVESTIGATE`, `AU
 
 ## Tables
 
-`audit_universe_entries`, `audit_risk_assessments`, `audit_annual_plans`, `audit_plan_entries`, `audit_engagements`, `audit_engagement_assignments`, `audit_engagement_specific_materiality`, `audit_workpaper_folders`, `audit_workpaper_files`, `audit_workpaper_links`, `audit_review_notes`, `audit_sampling_plans`, `audit_sample_items`, `audit_tests`, `audit_exceptions`, `audit_findings`, `audit_action_plans`, `audit_shares`, `audit_events`, `audit_evidence_requests` (with comments, rounds and round files), `audit_queries` (with messages), `audit_pack_runs`, `audit_reports` (with sections, fact items, people, amendments), `audit_quality_reviews`, `audit_quality_checks`, `audit_followup_items`, `audit_followup_links`, `audit_investigations` (with evidence, log and members), `audit_programme_steps`, `audit_monitor_alerts`, `audit_dashboard_snapshots`, `audit_settings`. Some of these (evidence requests, queries, packs, shares) serve the separate Auditor module.
+`audit_universe_entries`, `audit_risks`, `audit_controls`, `audit_risk_controls`, `audit_risk_assessments`, `audit_annual_plans`, `audit_plan_entries`, `audit_engagements`, `audit_engagement_assignments`, `audit_engagement_specific_materiality`, `audit_workpaper_folders`, `audit_workpaper_files`, `audit_workpaper_links`, `audit_review_notes`, `audit_sampling_plans`, `audit_sample_items`, `audit_tests`, `audit_exceptions`, `audit_findings`, `audit_action_plans`, `audit_shares`, `audit_events`, `audit_evidence_requests` (with comments, rounds and round files), `audit_queries` (with messages), `audit_pack_runs`, `audit_reports` (with sections, fact items, people, amendments), `audit_quality_reviews`, `audit_quality_checks`, `audit_followup_items`, `audit_followup_links`, `audit_investigations` (with evidence, log and members), `audit_programme_steps`, `audit_monitor_alerts`, `audit_dashboard_snapshots`, `audit_settings`. Some of these (evidence requests, queries, packs, shares) serve the separate Auditor module.
 
 ## Weaknesses found
 
@@ -54,7 +54,7 @@ Confirmed in code:
 4. **(Partly addressed in patch 0384: after plan approval only an administrator can override, and every override is logged.) A risk override has no second person.** The user recorded as approver (`override_approved_by`) is the user who performed the override.
 5. **Five coarse permissions.** `AUDIT_MANAGE` covers 39 endpoints on its own, plus 21 shared with admin, so preparing, reviewing, approving and configuring are not separable.
 6. **The universe has no link to risks and controls.** (Hierarchy, type, owners and review frequency were added in 0386.)
-7. **There are no risk or control entities.** Risk exists only as an assessment on a universe entry, so there is no risk-to-control mapping.
+7. **The risk register is not yet connected to assessments.** A risk register, control library and risk-to-control mapping exist since 0387, but the per-area risk assessment and heat map still use their own scores, and controls are not yet tested through engagements.
 8. **Engagement lifecycle has four statuses**, with no approval step before fieldwork and no conflict-of-interest declaration.
 
 Not checked: query performance, front-end behaviour of each screen, whether every endpoint filters by tenant (the sampled code does), and the content of seed data (V277).

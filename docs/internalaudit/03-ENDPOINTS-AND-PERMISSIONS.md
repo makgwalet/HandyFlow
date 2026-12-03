@@ -94,6 +94,14 @@ Taken from the controllers on 2026-12-03 (118 endpoints at the survey; the two A
 | InternalAudit | POST | `/universe/{id}/deactivate` | MANAGE (409 `HAS_CHILDREN` if active children) |
 | InternalAudit | GET | `/universe/{id}/risk-assessments` | READ |
 | InternalAudit | POST | `/universe/{id}/risk-assessments` | MANAGE |
+| InternalAudit | GET | `/risks` | READ |
+| InternalAudit | POST | `/risks` | MANAGE |
+| InternalAudit | PUT | `/risks/{id}` | MANAGE |
+| InternalAudit | GET | `/controls` | READ |
+| InternalAudit | POST | `/controls` | MANAGE |
+| InternalAudit | PUT | `/controls/{id}` | MANAGE |
+| InternalAudit | PUT | `/risks/{riskId}/controls/{controlId}` | MANAGE |
+| InternalAudit | DELETE | `/risks/{riskId}/controls/{controlId}` | MANAGE |
 | InternalAudit | POST | `/risk-assessments/{id}/override` | MANAGE |
 | InternalAudit | GET | `/plans` | READ |
 | InternalAudit | GET | `/plans/{id}` | READ |
