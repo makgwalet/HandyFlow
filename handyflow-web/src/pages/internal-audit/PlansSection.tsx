@@ -23,9 +23,16 @@ export function PlansSection({ plans, universe, isLoading, qc }: { plans: Annual
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to create plan"),
   })
   const approvePlan = useMutation({
-    mutationFn: (id: string) => apiClient.post(`/api/v1/internal-audit/plans/${id}/approve`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["ia-plans"] }),
-    onError: (e: any) => setError(e.response?.data?.message ?? "Failed to approve plan"),
+    mutationFn: ({ id, reason }: { id: string; reason?: string }) => apiClient.post(`/api/v1/internal-audit/plans/${id}/approve`, { reason }),
+    onSuccess: () => { setError(""); qc.invalidateQueries({ queryKey: ["ia-plans"] }) },
+    onError: (e: any, vars) => {
+      const code = e.response?.data?.code ?? e.response?.data?.errorCode
+      if (code === "SEGREGATION_OF_DUTIES" && !vars.reason) {
+        const reason = (window.prompt(`${e.response?.data?.message ?? "You created this plan."}\n\nReason for approving your own plan (10 to 300 characters):`) ?? "").trim()
+        if (reason.length >= 10) { approvePlan.mutate({ id: vars.id, reason }); return }
+      }
+      setError(e.response?.data?.message ?? "Failed to approve plan")
+    },
   })
   const addEntry = useMutation({
     mutationFn: () => apiClient.post(`/api/v1/internal-audit/plans/${showAddEntry}/entries`, entryForm),
@@ -63,7 +70,7 @@ export function PlansSection({ plans, universe, isLoading, qc }: { plans: Annual
                   <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 20, background: p.status === "APPROVED" || p.status === "ACTIVE" ? "var(--hf-success-soft-strong)" : "var(--hf-surface-sunken)", color: p.status === "APPROVED" || p.status === "ACTIVE" ? "var(--hf-success-text-strong)" : "var(--hf-text-muted)" }}>{p.status}</span>
                 </div>
                 {p.status === "DRAFT" && (
-                  <button onClick={() => approvePlan.mutate(p.id)} disabled={approvePlan.isPending}
+                  <button onClick={() => approvePlan.mutate({ id: p.id })} disabled={approvePlan.isPending}
                     style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 14px", background: "var(--hf-success-soft-strong)", color: "var(--hf-success-text-strong)", border: "1px solid var(--hf-success-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                     <CheckCircle2 size={13} /> Approve
                   </button>

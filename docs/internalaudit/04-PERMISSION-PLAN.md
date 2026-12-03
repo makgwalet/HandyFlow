@@ -8,8 +8,8 @@ Today there are five permissions (see [03](03-ENDPOINTS-AND-PERMISSIONS.md)). Th
 |---|---|---|
 | Review a workpaper | Not the person who prepared it | In place (0382) |
 | Sign off a workpaper | Not the preparer, not the reviewer | In place (0382) |
-| Approve an annual plan | Not the person who created it | Patch 0384 |
-| Override a risk score after the plan is approved | Needs `AUDIT_ADMIN` and is recorded with before and after | Patch 0384 |
+| Approve an annual plan | Not the person who created it, unless a reason of 10 to 300 characters is recorded | In place (0384) |
+| Override a risk score for an area in an approved or active plan | Needs `AUDIT_ADMIN` (403 `OVERRIDE_AFTER_APPROVAL` otherwise). Every override is recorded with before and after | In place (0384) |
 | Validate an action plan | Not the owner | Already in place |
 | Approve a report | Approver is a named person through the approvals engine | Already in place |
 | Approve a risk acceptance | Not the risk owner | Not built (stage D) |

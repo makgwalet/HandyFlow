@@ -50,8 +50,8 @@ Confirmed in code:
 
 1. **(Fixed in patch 0382.) A workpaper's preparer could review and sign off their own file.** `InternalAuditService.updateWorkpaperFileStatus` carries a comment that the check is "not yet wired", and the entity methods `markReviewed` and `signOff` do not compare people.
 2. **Workpaper files are stored inside the database row** as base64 text (`file_content_base64`), not in the shared Documents store. Downloads were written to the platform audit trail, but no file hash was recorded, so a changed file could not be detected, and there was no per-file access history. (Hash and access log added in patch 0383; the storage location is unchanged.)
-3. **Annual plan approval has no creator check** and the plan keeps no history of changes after approval.
-4. **A risk override has no second person.** The user recorded as approver (`override_approved_by`) is the user who performed the override.
+3. **(Creator check added in patch 0384.) Annual plan approval had no creator check** and the plan keeps no history of changes after approval.
+4. **(Partly addressed in patch 0384: after plan approval only an administrator can override, and every override is logged.) A risk override has no second person.** The user recorded as approver (`override_approved_by`) is the user who performed the override.
 5. **Five coarse permissions.** `AUDIT_MANAGE` covers 39 endpoints on its own, plus 21 shared with admin, so preparing, reviewing, approving and configuring are not separable.
 6. **The universe is flat**: no hierarchy, entity type, owners, or link to risks and controls.
 7. **There are no risk or control entities.** Risk exists only as an assessment on a universe entry, so there is no risk-to-control mapping.

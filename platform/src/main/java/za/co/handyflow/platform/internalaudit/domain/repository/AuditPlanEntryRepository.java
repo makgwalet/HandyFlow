@@ -16,4 +16,9 @@ public interface AuditPlanEntryRepository extends JpaRepository<AuditPlanEntry, 
 
     @Query("SELECT e FROM AuditPlanEntry e WHERE e.tenantId = :tenantId AND e.planId = :planId ORDER BY e.plannedQuarter")
     List<AuditPlanEntry> findByPlan(@Param("tenantId") UUID tenantId, @Param("planId") UUID planId);
+
+    /** True when the audit area is on a plan that has been approved (APPROVED or ACTIVE). */
+    @Query("SELECT COUNT(e) > 0 FROM AuditPlanEntry e, AnnualAuditPlan p WHERE e.tenantId = :tenantId AND e.universeEntryId = :entryId "
+            + "AND p.id = e.planId AND p.tenantId = :tenantId AND p.status IN ('APPROVED', 'ACTIVE')")
+    boolean isInApprovedPlan(@Param("tenantId") UUID tenantId, @Param("entryId") UUID entryId);
 }

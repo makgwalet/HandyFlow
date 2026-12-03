@@ -145,15 +145,22 @@ public class InternalAuditService {
 
     @Transactional
     public RiskAssessmentResponse overrideRisk(TenantId tenantId, UUID riskAssessmentId,
-                                               OverrideRiskRequest req, UUID approvedBy) {
+                                               OverrideRiskRequest req, UUID approvedBy, boolean isAdmin) {
         RiskAssessment r = riskRepo.findByTenantAndId(tenantId.getValue(), riskAssessmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("RiskAssessment", riskAssessmentId.toString()));
+        boolean inApprovedPlan = planEntryRepo.isInApprovedPlan(tenantId.getValue(), r.getUniverseEntryId());
+        var gate = ApprovalSeparationRules.overrideAfterApproval(inApprovedPlan, isAdmin);
+        if (!gate.allowed()) throw new HandyFlowException(gate.message(), HttpStatus.FORBIDDEN, ApprovalSeparationRules.OVERRIDE_CODE);
+        String before = r.getFinalAuditRisk();
         try {
             r.override(req.finalAuditRisk(), req.reason(), approvedBy);
         } catch (IllegalArgumentException ex) {
             throw new HandyFlowException(ex.getMessage(), HttpStatus.BAD_REQUEST, "OVERRIDE_REASON_REQUIRED");
         }
         riskRepo.save(r);
+        trail(tenantId, "AUDIT_RISK_OVERRIDDEN", "RISK_ASSESSMENT", r.getId(),
+                Map.of("finalAuditRisk", before, "systemCalculatedRisk", r.getSystemCalculatedRisk()),
+                Map.of("finalAuditRisk", r.getFinalAuditRisk(), "reason", String.valueOf(req.reason()), "inApprovedPlan", inApprovedPlan));
         return toRiskResponse(r);
     }
 
@@ -181,15 +188,21 @@ public class InternalAuditService {
     }
 
     @Transactional
-    public AnnualPlanResponse approveAnnualPlan(TenantId tenantId, UUID planId, UUID approvedBy) {
+    public AnnualPlanResponse approveAnnualPlan(TenantId tenantId, UUID planId, UUID approvedBy, String exceptionReason) {
         AnnualAuditPlan p = planRepo.findByTenantAndId(tenantId.getValue(), planId)
                 .orElseThrow(() -> new ResourceNotFoundException("AnnualAuditPlan", planId.toString()));
+        var separation = ApprovalSeparationRules.planApproval(p.getCreatedBy(), approvedBy, exceptionReason);
+        if (!separation.allowed()) throw new HandyFlowException(separation.message(), HttpStatus.CONFLICT, ApprovalSeparationRules.PLAN_CODE);
         try {
             p.approve(approvedBy);
         } catch (IllegalStateException ex) {
             throw new HandyFlowException(ex.getMessage(), HttpStatus.CONFLICT, "INVALID_STATUS");
         }
         planRepo.save(p);
+        trail(tenantId, "AUDIT_PLAN_APPROVED", "PLAN", p.getId(), Map.of("status", "DRAFT"), Map.of("status", "APPROVED", "planYear", p.getPlanYear()));
+        if (separation.waived())
+            trail(tenantId, "AUDIT_PLAN_SEPARATION_WAIVED", "PLAN", p.getId(), null,
+                    Map.of("reason", exceptionReason.trim(), "by", String.valueOf(approvedBy)));
         return toPlanResponse(p);
     }
 

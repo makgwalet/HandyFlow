@@ -106,11 +106,13 @@ public class InternalAuditController {
     @Operation(summary = "Set the final audit risk, overriding the system-calculated value",
             description = "A reason is required whenever finalAuditRisk genuinely differs from the system-calculated risk — enforced in the domain model, not just this layer.")
     public ResponseEntity<ApiResponse<RiskAssessmentResponse>> overrideRisk(
-            @PathVariable UUID id, @Valid @RequestBody OverrideRiskRequest req) {
+            @PathVariable UUID id, @Valid @RequestBody OverrideRiskRequest req,
+            org.springframework.security.core.Authentication auth) {
         featureGuard.requireModule("internal-audit");
+        boolean isAdmin = auth.getAuthorities().stream().anyMatch(a -> "AUDIT_ADMIN".equals(a.getAuthority()));
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.overrideRisk(TenantContext.getTenantIdAsObject(), id, req,
-                        TenantContext.getCurrentUserId())));
+                        TenantContext.getCurrentUserId(), isAdmin)));
     }
 
     // ── Annual Plan ──────────────────────────────────────────────────────────
@@ -143,11 +145,12 @@ public class InternalAuditController {
     @PostMapping("/plans/{id}/approve")
     @PreAuthorize("hasAuthority('AUDIT_ADMIN')")
     @Operation(summary = "Approve the annual plan", description = "A Head of Internal Audit action, per the agreed role model — gated on AUDIT_ADMIN specifically, not AUDIT_MANAGE.")
-    public ResponseEntity<ApiResponse<AnnualPlanResponse>> approveAnnualPlan(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<AnnualPlanResponse>> approveAnnualPlan(
+            @PathVariable UUID id, @Valid @RequestBody(required = false) za.co.handyflow.platform.internalaudit.dto.ApprovePlanRequest req) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.approveAnnualPlan(TenantContext.getTenantIdAsObject(), id,
-                        TenantContext.getCurrentUserId())));
+                        TenantContext.getCurrentUserId(), req == null ? null : req.reason())));
     }
 
     @PostMapping("/plans/{id}/entries")
