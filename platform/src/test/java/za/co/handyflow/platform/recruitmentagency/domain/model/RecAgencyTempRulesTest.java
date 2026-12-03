@@ -116,4 +116,72 @@ class RecAgencyTempRulesTest {
         assertThat(d.length()).isLessThanOrEqualTo(500);
         assertThat(d).endsWith("...");
     }
+
+    // ── Sunday and public-holiday premiums ───────────────────────────────────
+
+    private static final RecAgencyTempRules.Terms TERMS = new RecAgencyTempRules.Terms(PAY, BILL, OT_AFTER, MULT, MULT,
+            new BigDecimal("1.5"), new BigDecimal("1.5"), new BigDecimal("2"), new BigDecimal("2"));
+    private static final LocalDate WEEK = LocalDate.of(2026, 12, 14); // Wednesday 16 December is a public holiday; Sunday 20 December
+
+    @Test
+    void sundayAndHolidayHoursUseTheirOwnMultipliers() {
+        var a = RecAgencyTempRules.amountsFor(WEEK, h("8", "8", "8", "8", "8", "0", "4"), 0, TERMS);
+        assertThat(a.regularHours()).isEqualByComparingTo("32");
+        assertThat(a.sundayHours()).isEqualByComparingTo("4");
+        assertThat(a.holidayHours()).isEqualByComparingTo("8");
+        assertThat(a.payAmount()).isEqualByComparingTo("2700.00");   // 32*50 + 4*50*1.5 + 8*50*2
+        assertThat(a.billAmount()).isEqualByComparingTo("4320.00");  // 32*80 + 4*80*1.5 + 8*80*2
+    }
+
+    @Test
+    void premiumHoursDoNotCountTowardsWeeklyOvertime() {
+        // 9 hours Monday to Saturday normal days = 45, plus 6 on Sunday: no overtime at all
+        var a = RecAgencyTempRules.amountsFor(LocalDate.of(2026, 12, 7), h("9", "9", "9", "9", "9", "0", "6"), 0, TERMS);
+        assertThat(a.overtimeHours()).isEqualByComparingTo("0");
+        assertThat(a.regularHours()).isEqualByComparingTo("45");
+        assertThat(a.sundayHours()).isEqualByComparingTo("6");
+    }
+
+    @Test
+    void anAgencyMarkedDayCountsAsAPublicHoliday() {
+        // Thursday 3 December 2026 is not a holiday; marking it (bit 3) makes it one
+        var plain = RecAgencyTempRules.amountsFor(LocalDate.of(2026, 11, 30), h("0", "0", "0", "8", "0", "0", "0"), 0, TERMS);
+        var marked = RecAgencyTempRules.amountsFor(LocalDate.of(2026, 11, 30), h("0", "0", "0", "8", "0", "0", "0"), 1 << 3, TERMS);
+        assertThat(plain.holidayHours()).isEqualByComparingTo("0");
+        assertThat(marked.holidayHours()).isEqualByComparingTo("8");
+        assertThat(marked.payAmount()).isEqualByComparingTo("800.00");
+    }
+
+    @Test
+    void aHolidayOnASundayIsPaidAsAHoliday() {
+        // 9 August 2026 is a Sunday and a public holiday
+        var a = RecAgencyTempRules.amountsFor(LocalDate.of(2026, 8, 3), h("0", "0", "0", "0", "0", "0", "5"), 0, TERMS);
+        assertThat(a.holidayHours()).isEqualByComparingTo("5");
+        assertThat(a.sundayHours()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void withNoPremiumsTheOldCalculationIsUnchanged() {
+        var plain = RecAgencyTempRules.amounts(h("8", "8", "8", "8", "8", "0", "4"), PAY, BILL, OT_AFTER, MULT, MULT);
+        assertThat(plain.regularHours()).isEqualByComparingTo("44");
+        assertThat(plain.payAmount()).isEqualByComparingTo("2200.00");
+    }
+
+    @Test
+    void maskRoundTrips() {
+        assertThat(RecAgencyTempRules.maskOf(java.util.Arrays.asList(false, false, false, true, false, false, true))).isEqualTo(8 | 64);
+        assertThat(RecAgencyTempRules.maskOf(null)).isZero();
+        assertThat(RecAgencyTempRules.markedAt(8 | 64, 3)).isTrue();
+        assertThat(RecAgencyTempRules.markedAt(8 | 64, 2)).isFalse();
+        assertThatThrownBy(() -> RecAgencyTempRules.maskOf(java.util.List.of(true))).hasMessageContaining("seven days");
+    }
+
+    @Test
+    void premiumMultipliersAreChecked() {
+        RecAgencyTempRules.checkTerms(TERMS);
+        var low = new RecAgencyTempRules.Terms(PAY, BILL, OT_AFTER, MULT, MULT, new BigDecimal("0.5"), BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE);
+        var high = new RecAgencyTempRules.Terms(PAY, BILL, OT_AFTER, MULT, MULT, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, new BigDecimal("3.5"));
+        assertThatThrownBy(() -> RecAgencyTempRules.checkTerms(low)).hasMessageContaining("Sunday and public holiday");
+        assertThatThrownBy(() -> RecAgencyTempRules.checkTerms(high)).hasMessageContaining("Sunday and public holiday");
+    }
 }

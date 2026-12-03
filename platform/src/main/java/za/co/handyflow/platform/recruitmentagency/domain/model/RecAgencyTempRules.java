@@ -23,7 +23,38 @@ public final class RecAgencyTempRules {
 
     public static final String DRAFT = "DRAFT", SUBMITTED = "SUBMITTED", APPROVED = "APPROVED", REJECTED = "REJECTED";
 
-    public record Amounts(BigDecimal regularHours, BigDecimal overtimeHours, BigDecimal payAmount, BigDecimal billAmount) {}
+    /** Hours on Sundays and public holidays are listed apart: they are paid at their own premium and are not counted as weekly overtime. */
+    public record Amounts(BigDecimal regularHours, BigDecimal overtimeHours, BigDecimal payAmount, BigDecimal billAmount,
+                          BigDecimal sundayHours, BigDecimal holidayHours) {
+        public Amounts(BigDecimal regularHours, BigDecimal overtimeHours, BigDecimal payAmount, BigDecimal billAmount) {
+            this(regularHours, overtimeHours, payAmount, billAmount, BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+    }
+
+    /** Everything a week's pay and bill depend on. */
+    public record Terms(BigDecimal payRate, BigDecimal billRate, BigDecimal overtimeAfter, BigDecimal overtimePayMult, BigDecimal overtimeBillMult,
+                        BigDecimal sundayPayMult, BigDecimal sundayBillMult, BigDecimal holidayPayMult, BigDecimal holidayBillMult) {}
+
+    public enum DayKind { NORMAL, SUNDAY, HOLIDAY }
+
+    /** A public holiday (built in, or marked by the agency for that day) beats Sunday; Sunday beats a normal day. */
+    public static DayKind kind(LocalDate day, boolean markedAsHoliday) {
+        if (markedAsHoliday || RecAgencyPublicHolidays.isHoliday(day)) return DayKind.HOLIDAY;
+        return day.getDayOfWeek() == DayOfWeek.SUNDAY ? DayKind.SUNDAY : DayKind.NORMAL;
+    }
+
+    /** Bit i of the mask (Monday = bit 0) marks day i as a public holiday. */
+    public static boolean markedAt(int mask, int dayIndex) {
+        return (mask & (1 << dayIndex)) != 0;
+    }
+
+    public static int maskOf(List<Boolean> days) {
+        if (days == null) return 0;
+        if (days.size() != 7) throw new IllegalArgumentException("Public holiday marks need seven days, Monday to Sunday");
+        int m = 0;
+        for (int i = 0; i < 7; i++) if (Boolean.TRUE.equals(days.get(i))) m |= 1 << i;
+        return m;
+    }
 
     public static LocalDate weekStart(LocalDate d) {
         return d.with(DayOfWeek.MONDAY);
@@ -37,6 +68,14 @@ public final class RecAgencyTempRules {
         if (overtimeAfter == null || overtimeAfter.signum() <= 0 || overtimeAfter.compareTo(BigDecimal.valueOf(168)) > 0) throw new IllegalArgumentException("Overtime after must be between 1 and 168 hours a week");
         for (BigDecimal m : new BigDecimal[] { payMult, billMult }) {
             if (m == null || m.compareTo(BigDecimal.ONE) < 0 || m.compareTo(BigDecimal.valueOf(3)) > 0) throw new IllegalArgumentException("Overtime multipliers must be between 1 and 3");
+        }
+    }
+
+    /** As {@link #checkTerms(BigDecimal, BigDecimal, BigDecimal, BigDecimal, BigDecimal)}, plus the Sunday and public-holiday multipliers. */
+    public static void checkTerms(Terms t) {
+        checkTerms(t.payRate(), t.billRate(), t.overtimeAfter(), t.overtimePayMult(), t.overtimeBillMult());
+        for (BigDecimal m : new BigDecimal[] { t.sundayPayMult(), t.sundayBillMult(), t.holidayPayMult(), t.holidayBillMult() }) {
+            if (m == null || m.compareTo(BigDecimal.ONE) < 0 || m.compareTo(BigDecimal.valueOf(3)) > 0) throw new IllegalArgumentException("Sunday and public holiday multipliers must be between 1 and 3");
         }
     }
 
@@ -65,14 +104,45 @@ public final class RecAgencyTempRules {
         return t;
     }
 
+    /** A week with no Sunday or holiday premium: every day counts as a normal day. */
     public static Amounts amounts(List<BigDecimal> hours, BigDecimal payRate, BigDecimal billRate,
                                   BigDecimal overtimeAfter, BigDecimal payMult, BigDecimal billMult) {
-        BigDecimal total = total(hours);
-        BigDecimal overtime = total.subtract(overtimeAfter).max(BigDecimal.ZERO);
-        BigDecimal regular = total.subtract(overtime);
-        BigDecimal pay = regular.multiply(payRate).add(overtime.multiply(payRate).multiply(payMult));
-        BigDecimal bill = regular.multiply(billRate).add(overtime.multiply(billRate).multiply(billMult));
-        return new Amounts(regular, overtime, pay.setScale(2, RoundingMode.HALF_UP), bill.setScale(2, RoundingMode.HALF_UP));
+        DayKind[] normal = new DayKind[7];
+        java.util.Arrays.fill(normal, DayKind.NORMAL);
+        return compute(normal, hours, new Terms(payRate, billRate, overtimeAfter, payMult, billMult, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE));
+    }
+
+    /**
+     * What a week is worth. Hours on normal days up to the weekly threshold are regular, hours above it overtime. Hours on a Sunday are paid
+     * and billed at the Sunday multiplier and on a public holiday at the holiday multiplier; they do not count towards the overtime threshold
+     * (the premium already pays for them). {@code holidayMask} marks extra days as public holidays.
+     */
+    public static Amounts amountsFor(LocalDate weekStart, List<BigDecimal> hours, int holidayMask, Terms terms) {
+        DayKind[] kinds = new DayKind[7];
+        for (int i = 0; i < 7; i++) kinds[i] = kind(weekStart.plusDays(i), markedAt(holidayMask, i));
+        return compute(kinds, hours, terms);
+    }
+
+    private static Amounts compute(DayKind[] kinds, List<BigDecimal> hours, Terms t) {
+        BigDecimal normal = BigDecimal.ZERO, sunday = BigDecimal.ZERO, holiday = BigDecimal.ZERO;
+        for (int i = 0; i < 7; i++) {
+            switch (kinds[i]) {
+                case SUNDAY -> sunday = sunday.add(hours.get(i));
+                case HOLIDAY -> holiday = holiday.add(hours.get(i));
+                default -> normal = normal.add(hours.get(i));
+            }
+        }
+        BigDecimal overtime = normal.subtract(t.overtimeAfter()).max(BigDecimal.ZERO);
+        BigDecimal regular = normal.subtract(overtime);
+        BigDecimal pay = regular.multiply(t.payRate())
+                .add(overtime.multiply(t.payRate()).multiply(t.overtimePayMult()))
+                .add(sunday.multiply(t.payRate()).multiply(t.sundayPayMult()))
+                .add(holiday.multiply(t.payRate()).multiply(t.holidayPayMult()));
+        BigDecimal bill = regular.multiply(t.billRate())
+                .add(overtime.multiply(t.billRate()).multiply(t.overtimeBillMult()))
+                .add(sunday.multiply(t.billRate()).multiply(t.sundayBillMult()))
+                .add(holiday.multiply(t.billRate()).multiply(t.holidayBillMult()));
+        return new Amounts(regular, overtime, pay.setScale(2, RoundingMode.HALF_UP), bill.setScale(2, RoundingMode.HALF_UP), sunday, holiday);
     }
 
     /** The one-line description on a temp invoice: the weeks covered and each temp's hours, cut to fit the 500-character limit. */

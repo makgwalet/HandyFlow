@@ -81,6 +81,8 @@ class RecruitmentAgencyTempServiceTest {
         var r = service.create(tenant, request(MONDAY, null), "Rec");
         assertThat(r.overtimeAfterHours()).isEqualByComparingTo("45");
         assertThat(r.overtimePayMultiplier()).isEqualByComparingTo("1.5");
+        assertThat(r.sundayPayMultiplier()).isEqualByComparingTo("1");
+        assertThat(r.holidayBillMultiplier()).isEqualByComparingTo("1");
         assertThat(r.clientName()).isEqualTo("Acme");
         assertThat(r.candidateName()).isEqualTo("Sipho Dlamini");
         verify(assignments).save(any(RecAgencyTempAssignment.class));
@@ -265,5 +267,31 @@ class RecruitmentAgencyTempServiceTest {
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0).weeks()).isEqualTo(1);
         assertThat(rows.get(0).billAmount()).isEqualByComparingTo("320.00");
+    }
+
+    @Test
+    void savesPremiumTermsAndPricesAHolidayWeekWithThem() {
+        var req = new AssignmentRequest(clientId, candidateId, "Packer", LocalDate.of(2026, 11, 1), null, new BigDecimal("50"), new BigDecimal("80"),
+                null, null, null, new BigDecimal("1.5"), new BigDecimal("1.5"), new BigDecimal("2"), new BigDecimal("2"), null);
+        var made = service.create(tenant, req, "Rec");
+        assertThat(made.sundayPayMultiplier()).isEqualByComparingTo("1.5");
+        assertThat(made.holidayPayMultiplier()).isEqualByComparingTo("2");
+
+        var a = RecAgencyTempAssignment.create(tenant.getValue(), clientId, candidateId, "Packer", LocalDate.of(2026, 11, 1), null,
+                new za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyTempRules.Terms(new BigDecimal("50"), new BigDecimal("80"),
+                        new BigDecimal("45"), new BigDecimal("1.5"), new BigDecimal("1.5"), new BigDecimal("1.5"), new BigDecimal("1.5"), new BigDecimal("2"), new BigDecimal("2")),
+                null, "Rec");
+        when(assignments.findByTenantAndId(tenant.getValue(), a.getId())).thenReturn(Optional.of(a));
+        LocalDate week = LocalDate.of(2026, 11, 30);
+        when(timesheets.findByWeek(tenant.getValue(), a.getId(), week)).thenReturn(Optional.empty());
+        // Thursday marked as an extra public holiday
+        var hours = List.of(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("8"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+        var r = service.saveHours(tenant, a.getId(), week, new TimesheetRequest(hours, null, java.util.Arrays.asList(false, false, false, true, false, false, false)));
+        assertThat(r.holidayHours()).isEqualByComparingTo("8");
+        assertThat(r.payAmount()).isEqualByComparingTo("800.00");
+        assertThat(r.billAmount()).isEqualByComparingTo("1280.00");
+        assertThat(r.dayKinds().get(3)).isEqualTo("HOLIDAY");
+        assertThat(r.dayKinds().get(0)).isEqualTo("NORMAL");
+        assertThat(r.extraHolidays().get(3)).isTrue();
     }
 }

@@ -13,23 +13,39 @@ public final class TempDtos {
     /** Overtime fields are optional; the defaults are 45 hours and time-and-a-half on both sides. */
     public record AssignmentRequest(UUID clientId, UUID candidateId, String roleTitle, LocalDate startDate, LocalDate endDate,
                                     BigDecimal payRate, BigDecimal billRate, BigDecimal overtimeAfterHours,
-                                    BigDecimal overtimePayMultiplier, BigDecimal overtimeBillMultiplier, String notes) {}
+                                    BigDecimal overtimePayMultiplier, BigDecimal overtimeBillMultiplier,
+                                    BigDecimal sundayPayMultiplier, BigDecimal sundayBillMultiplier,
+                                    BigDecimal holidayPayMultiplier, BigDecimal holidayBillMultiplier, String notes) {
+        /** Without Sunday or holiday premiums. */
+        public AssignmentRequest(UUID clientId, UUID candidateId, String roleTitle, LocalDate startDate, LocalDate endDate,
+                                 BigDecimal payRate, BigDecimal billRate, BigDecimal overtimeAfterHours,
+                                 BigDecimal overtimePayMultiplier, BigDecimal overtimeBillMultiplier, String notes) {
+            this(clientId, candidateId, roleTitle, startDate, endDate, payRate, billRate, overtimeAfterHours, overtimePayMultiplier,
+                    overtimeBillMultiplier, null, null, null, null, notes);
+        }
+    }
 
     public record EndAssignmentRequest(LocalDate endDate) {}
 
     public record AssignmentResponse(UUID id, UUID clientId, String clientName, UUID candidateId, String candidateName, String roleTitle,
                                      LocalDate startDate, LocalDate endDate, BigDecimal payRate, BigDecimal billRate,
                                      BigDecimal overtimeAfterHours, BigDecimal overtimePayMultiplier, BigDecimal overtimeBillMultiplier,
-                                     String status, String notes, Instant createdAt) {}
+                                     BigDecimal sundayPayMultiplier, BigDecimal sundayBillMultiplier,
+                                     BigDecimal holidayPayMultiplier, BigDecimal holidayBillMultiplier, String status, String notes, Instant createdAt) {}
 
     /** {@code hours} is Monday first, seven values. */
-    public record TimesheetRequest(List<BigDecimal> hours, String notes) {}
+    public record TimesheetRequest(List<BigDecimal> hours, String notes, List<Boolean> extraHolidays) {
+        public TimesheetRequest(List<BigDecimal> hours, String notes) {
+            this(hours, notes, null);
+        }
+    }
 
     public record RejectRequest(String reason) {}
 
     /** Amounts are frozen at approval; before that they are what the week would be worth at today's rates. */
     public record TimesheetResponse(UUID id, UUID assignmentId, LocalDate weekStart, List<BigDecimal> hours, BigDecimal totalHours,
                                     BigDecimal regularHours, BigDecimal overtimeHours, BigDecimal payAmount, BigDecimal billAmount,
+                                    BigDecimal sundayHours, BigDecimal holidayHours, List<String> dayKinds, List<Boolean> extraHolidays,
                                     boolean amountsFinal, String status, String notes, Instant submittedAt, String decidedByName,
                                     Instant decidedAt, String rejectReason, UUID invoiceId) {}
 

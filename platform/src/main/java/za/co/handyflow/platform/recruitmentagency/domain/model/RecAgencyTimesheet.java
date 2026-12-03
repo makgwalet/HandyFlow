@@ -38,6 +38,9 @@ public class RecAgencyTimesheet {
     @Column(name = "reject_reason") private String rejectReason;
     @Column(name = "regular_hours") private BigDecimal regularHours;
     @Column(name = "overtime_hours") private BigDecimal overtimeHours;
+    @Column(name = "holiday_mask", nullable = false) private int holidayMask = 0;
+    @Column(name = "sunday_hours") private BigDecimal sundayHours;
+    @Column(name = "holiday_hours") private BigDecimal holidayHours;
     @Column(name = "pay_amount") private BigDecimal payAmount;
     @Column(name = "bill_amount") private BigDecimal billAmount;
     /** The invoice that billed this week; empty until it is invoiced. */
@@ -62,11 +65,17 @@ public class RecAgencyTimesheet {
 
     /** Replaces the hours. Only a draft or a rejected week can change; changing a rejected one makes it a draft again. */
     public void saveHours(List<BigDecimal> hours, String notes) {
+        saveHours(hours, notes, holidayMask);
+    }
+
+    /** {@code holidayMask}: days marked as public holidays on top of the built-in calendar (see RecAgencyTempRules.maskOf). */
+    public void saveHours(List<BigDecimal> hours, String notes, int holidayMask) {
         if (!RecAgencyTempRules.editable(status)) throw new IllegalStateException("A " + status.toLowerCase() + " timesheet cannot be changed");
         RecAgencyTempRules.checkHours(hours);
         if (notes != null && notes.length() > 500) throw new IllegalArgumentException("Notes are too long (500 characters at most)");
         hoursMon = hours.get(0); hoursTue = hours.get(1); hoursWed = hours.get(2); hoursThu = hours.get(3);
         hoursFri = hours.get(4); hoursSat = hours.get(5); hoursSun = hours.get(6);
+        this.holidayMask = holidayMask;
         this.notes = notes == null || notes.isBlank() ? null : notes.trim();
         if (RecAgencyTempRules.REJECTED.equals(status)) { status = RecAgencyTempRules.DRAFT; rejectReason = null; decidedAt = null; decidedByName = null; }
         updatedAt = Instant.now();
@@ -88,6 +97,8 @@ public class RecAgencyTimesheet {
         decidedAt = Instant.now();
         regularHours = amounts.regularHours();
         overtimeHours = amounts.overtimeHours();
+        sundayHours = amounts.sundayHours();
+        holidayHours = amounts.holidayHours();
         payAmount = amounts.payAmount();
         billAmount = amounts.billAmount();
         rejectReason = null;

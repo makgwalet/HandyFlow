@@ -204,7 +204,10 @@ function AssignmentForm({ existing, onClose, onSaved }: { existing?: TempAssignm
     payRate: existing ? String(existing.payRate) : "", billRate: existing ? String(existing.billRate) : "",
     overtimeAfterHours: existing ? String(existing.overtimeAfterHours) : "45",
     overtimePayMultiplier: existing ? String(existing.overtimePayMultiplier) : "1.5",
-    overtimeBillMultiplier: existing ? String(existing.overtimeBillMultiplier) : "1.5", notes: existing?.notes ?? "",
+    overtimeBillMultiplier: existing ? String(existing.overtimeBillMultiplier) : "1.5",
+    sundayPayMultiplier: existing ? String(existing.sundayPayMultiplier) : "1.5", sundayBillMultiplier: existing ? String(existing.sundayBillMultiplier) : "1.5",
+    holidayPayMultiplier: existing ? String(existing.holidayPayMultiplier) : "2", holidayBillMultiplier: existing ? String(existing.holidayBillMultiplier) : "2",
+    notes: existing?.notes ?? "",
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
@@ -225,7 +228,9 @@ function AssignmentForm({ existing, onClose, onSaved }: { existing?: TempAssignm
     const body: TempAssignmentInput = {
       clientId: f.clientId, candidateId: f.candidateId, roleTitle: f.roleTitle.trim(), startDate: f.startDate, endDate: f.endDate || null,
       payRate: Number(f.payRate), billRate: Number(f.billRate), overtimeAfterHours: Number(f.overtimeAfterHours),
-      overtimePayMultiplier: Number(f.overtimePayMultiplier), overtimeBillMultiplier: Number(f.overtimeBillMultiplier), notes: f.notes.trim() || null,
+      overtimePayMultiplier: Number(f.overtimePayMultiplier), overtimeBillMultiplier: Number(f.overtimeBillMultiplier),
+      sundayPayMultiplier: Number(f.sundayPayMultiplier), sundayBillMultiplier: Number(f.sundayBillMultiplier),
+      holidayPayMultiplier: Number(f.holidayPayMultiplier), holidayBillMultiplier: Number(f.holidayBillMultiplier), notes: f.notes.trim() || null,
     }
     try { existing ? await recruitmentAgencyApi.updateTempAssignment(existing.id, body) : await recruitmentAgencyApi.createTempAssignment(body); onSaved() }
     catch (e: any) { setError(e?.response?.status === 403 ? "You do not have permission to change temp assignments." : msg(e, "Could not save")); setSaving(false) }
@@ -264,10 +269,17 @@ function AssignmentForm({ existing, onClose, onSaved }: { existing?: TempAssignm
         <Field label="Overtime pay x"><input type="number" min={1} max={3} step="0.05" value={f.overtimePayMultiplier} onChange={set("overtimePayMultiplier")} style={inputStyle} /></Field>
         <Field label="Overtime bill x"><input type="number" min={1} max={3} step="0.05" value={f.overtimeBillMultiplier} onChange={set("overtimeBillMultiplier")} style={inputStyle} /></Field>
       </div>
+      <div style={{ display: "flex", gap: 10 }}>
+        <Field label="Sunday pay x"><input type="number" min={1} max={3} step="0.05" value={f.sundayPayMultiplier} onChange={set("sundayPayMultiplier")} style={inputStyle} /></Field>
+        <Field label="Sunday bill x"><input type="number" min={1} max={3} step="0.05" value={f.sundayBillMultiplier} onChange={set("sundayBillMultiplier")} style={inputStyle} /></Field>
+        <Field label="Public holiday pay x"><input type="number" min={1} max={3} step="0.05" value={f.holidayPayMultiplier} onChange={set("holidayPayMultiplier")} style={inputStyle} /></Field>
+        <Field label="Public holiday bill x"><input type="number" min={1} max={3} step="0.05" value={f.holidayBillMultiplier} onChange={set("holidayBillMultiplier")} style={inputStyle} /></Field>
+      </div>
       <Field label="Notes"><textarea value={f.notes} onChange={set("notes")} rows={2} maxLength={1000} style={{ ...inputStyle, resize: "vertical" }} /></Field>
       <div style={{ fontSize: 11.5, color: FAINT, marginBottom: 8 }}>
-        Rate changes apply to weeks approved from now on; approved weeks keep the amounts they were approved at. Sunday and public-holiday premiums are not worked out
-        separately: allow for them in the overtime multiplier or agree them with the client. Check the pay rate is not below the national minimum wage.
+        Rate changes apply to weeks approved from now on; approved weeks keep the amounts they were approved at. Hours worked on a Sunday or a public holiday are paid and
+        billed at their own multiplier (1 means no premium; the Basic Conditions of Employment Act sets 1.5 for Sundays worked and 2 for public holidays, with exceptions,
+        so agree them with the client and check your own contracts) and are not counted towards the weekly overtime. Check the pay rate is not below the national minimum wage.
       </div>
       {error && <ErrorBox text={error} />}
       <ModalActions><button onClick={onClose} style={btnSecondary}>Cancel</button><button onClick={submit} disabled={saving} style={btnPrimary}>{saving ? "Saving…" : "Save"}</button></ModalActions>
@@ -283,6 +295,7 @@ function AssignmentModal({ assignment, onClose }: { assignment: TempAssignment; 
   const [week, setWeek] = useState(iso(mondayOf(new Date())))
   const [hours, setHours] = useState<string[]>(Array(7).fill(""))
   const [notes, setNotes] = useState("")
+  const [marked, setMarked] = useState<boolean[]>(Array(7).fill(false))
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -296,23 +309,20 @@ function AssignmentModal({ assignment, onClose }: { assignment: TempAssignment; 
   useEffect(() => {
     setHours((current?.hours ?? Array(7).fill(0)).map(h => (h ? String(h) : "")))
     setNotes(current?.notes ?? "")
+    setMarked(current?.extraHolidays ?? Array(7).fill(false))
   }, [week, sheets])
 
   const numbers = hours.map(h => Number(h) || 0)
   const total = numbers.reduce((x, y) => x + y, 0)
-  const over = Math.max(0, total - a.overtimeAfterHours)
-  const pay = (total - over) * a.payRate + over * a.payRate * a.overtimePayMultiplier
-  const bill = (total - over) * a.billRate + over * a.billRate * a.overtimeBillMultiplier
-
   const run = async (fn: () => Promise<unknown>, fallback: string) => {
     setBusy(true); setError("")
     try { await fn(); await loadSheets() }
     catch (e: any) { setError(e?.response?.status === 403 ? "You do not have permission to do that." : msg(e, fallback)) }
     finally { setBusy(false) }
   }
-  const save = () => run(() => recruitmentAgencyApi.saveTimesheet(a.id, week, numbers, notes.trim() || null), "Could not save the hours")
+  const save = () => run(() => recruitmentAgencyApi.saveTimesheet(a.id, week, numbers, notes.trim() || null, marked), "Could not save the hours")
   const submit = () => run(async () => {
-    await recruitmentAgencyApi.saveTimesheet(a.id, week, numbers, notes.trim() || null)
+    await recruitmentAgencyApi.saveTimesheet(a.id, week, numbers, notes.trim() || null, marked)
     await recruitmentAgencyApi.submitTimesheet(a.id, week)
   }, "Could not submit")
 
@@ -341,29 +351,40 @@ function AssignmentModal({ assignment, onClose }: { assignment: TempAssignment; 
         {DAYS.map((d, i) => {
           const day = addDays(week, i)
           const outside = day < a.startDate || (a.endDate != null && day > a.endDate)
+          const kind = current?.dayKinds?.[i]
           return (
             <label key={d} style={{ fontSize: 11, color: MUTED, textAlign: "center" }}>
-              {d}<div style={{ fontSize: 10, color: FAINT }}>{parse(day).getDate()}</div>
+              {d}<div style={{ fontSize: 10, color: kind === "HOLIDAY" ? "var(--hf-danger-text)" : FAINT }}>{parse(day).getDate()}{kind === "HOLIDAY" ? " PH" : kind === "SUNDAY" ? " Sun" : ""}</div>
               <input type="number" min={0} max={24} step="0.25" value={hours[i]} disabled={locked || outside}
                 onChange={e => setHours(h => h.map((x, j) => (j === i ? e.target.value : x)))} style={{ ...inputStyle, textAlign: "center", padding: "6px 2px" }} />
+              <span style={{ display: "block", fontSize: 9.5, color: FAINT, marginTop: 2 }}>
+                <input type="checkbox" checked={marked[i]} disabled={locked || outside} onChange={e => setMarked(m => m.map((x, j) => (j === i ? e.target.checked : x)))} /> holiday
+              </span>
             </label>
           )
         })}
       </div>
-      <Field label="Notes (public holidays worked, who signed the hours…)"><input value={notes} disabled={locked} onChange={e => setNotes(e.target.value)} maxLength={500} style={inputStyle} /></Field>
+      <div style={{ fontSize: 11, color: FAINT, marginTop: 4 }}>Public holidays are marked automatically; tick "holiday" only for a one-off day the President declared. Premium days show after you save.</div>
+      <Field label="Notes (who signed the hours…)"><input value={notes} disabled={locked} onChange={e => setNotes(e.target.value)} maxLength={500} style={inputStyle} /></Field>
 
       <div style={{ fontSize: 12.5, color: INK, margin: "6px 0" }}>
-        <b>{hrs(current?.amountsFinal ? current.totalHours : total)} hours</b>
-        {(current?.amountsFinal ? current.overtimeHours : over) > 0 && <> ({hrs(current?.amountsFinal ? current.overtimeHours : over)} overtime)</>}
-        {" · "}pay {fmtR(current?.amountsFinal ? current.payAmount : pay)} · bill {fmtR(current?.amountsFinal ? current.billAmount : bill)}
-        {current?.amountsFinal ? <span style={{ color: FAINT }}> (final, approved by {current.decidedByName})</span> : <span style={{ color: FAINT }}> (estimate)</span>}
+        {current ? (
+          <>
+            <b>{hrs(current.totalHours)} hours</b>
+            {current.overtimeHours > 0 && <> ({hrs(current.overtimeHours)} overtime)</>}
+            {current.sundayHours > 0 && <> ({hrs(current.sundayHours)} Sunday)</>}
+            {current.holidayHours > 0 && <> ({hrs(current.holidayHours)} public holiday)</>}
+            {" · "}pay {fmtR(current.payAmount)} · bill {fmtR(current.billAmount)}
+            {current.amountsFinal ? <span style={{ color: FAINT }}> (final, approved by {current.decidedByName})</span> : <span style={{ color: FAINT }}> (as last saved)</span>}
+          </>
+        ) : <span style={{ color: FAINT }}>Save the hours to see what the week is worth.</span>}
       </div>
 
       {error && <ErrorBox text={error} />}
       {!locked && (
         <ModalActions>
           <button onClick={save} disabled={busy} style={btnSecondary}>Save draft</button>
-          <button onClick={submit} disabled={busy || total === 0} style={btnPrimary}>Submit for approval</button>
+          <button onClick={submit} disabled={busy || numbers.every(n => n === 0)} style={btnPrimary}>Submit for approval</button>
         </ModalActions>
       )}
       {locked && <div style={{ fontSize: 12, color: FAINT, marginTop: 6 }}>{current?.status === "APPROVED" ? (current.invoiceId ? "This week is approved and has been invoiced." : "Approved weeks are locked.") : "Waiting for approval; it cannot be changed until it is approved or sent back."}</div>}

@@ -504,6 +504,10 @@ export interface TempAssignment {
   overtimeAfterHours: number
   overtimePayMultiplier: number
   overtimeBillMultiplier: number
+  sundayPayMultiplier: number
+  sundayBillMultiplier: number
+  holidayPayMultiplier: number
+  holidayBillMultiplier: number
   status: "ACTIVE" | "ENDED"
   notes: string | null
   createdAt: string
@@ -520,6 +524,10 @@ export interface TempAssignmentInput {
   overtimeAfterHours: number
   overtimePayMultiplier: number
   overtimeBillMultiplier: number
+  sundayPayMultiplier: number
+  sundayBillMultiplier: number
+  holidayPayMultiplier: number
+  holidayBillMultiplier: number
   notes: string | null
 }
 
@@ -535,6 +543,10 @@ export interface Timesheet {
   overtimeHours: number
   payAmount: number
   billAmount: number
+  sundayHours: number
+  holidayHours: number
+  dayKinds: ("NORMAL" | "SUNDAY" | "HOLIDAY")[]
+  extraHolidays: boolean[]
   amountsFinal: boolean
   status: TimesheetStatus
   notes: string | null

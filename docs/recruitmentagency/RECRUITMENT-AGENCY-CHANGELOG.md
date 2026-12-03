@@ -339,4 +339,14 @@ Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or 
 | Free-text search | The search box still finds any text in the skills, as before. |
 | Limit | A skill typed in a different form that is not a synonym ("Bookkeeping" and "Book-keeping") is still two skills; add it to the built-in list when you meet it. |
 
-Next free migration: V1075.
+## Phase 7e (2026-12-03) – Sunday and public-holiday premiums for temps (migration V1075)
+
+| What | How it works |
+|---|---|
+| Premium multipliers | Each assignment now has a **Sunday** and a **public holiday** multiplier for pay and for billing (1 to 3). 1 means no premium, which is what every assignment made before this keeps. New assignments start at 1.5 for Sundays and 2 for public holidays; change them to what the contract with the temp and the client says. (The Basic Conditions of Employment Act sets 1.5 for Sundays and 2 for public holidays, with exceptions for people who ordinarily work those days, so this is left to the agency, not hard-wired.) |
+| Public holiday calendar | Built in: the fixed South African holidays, Good Friday, Family Day, and the Monday after a holiday that falls on a Sunday. One-off holidays declared by the President (an election day) cannot be known in advance, so each day on the timesheet has a **holiday** tick the recruiter can use. |
+| How a week is worked out | Hours on normal days: up to the weekly threshold are regular, the rest overtime (as before). Hours on a Sunday are paid and billed at the Sunday multiplier; on a public holiday at the holiday multiplier (a holiday on a Sunday counts as a holiday). **Sunday and holiday hours do not count towards the weekly overtime threshold**, because the premium already pays for them. Frozen at approval, with the Sunday and holiday hours, like the rest. |
+| Screen | Day boxes show "PH" or "Sun" after saving; the week line shows overtime, Sunday and holiday hours and what the week is worth as last saved. The amounts always come from the server, so the estimate and the approved figure use the same rules. |
+| Not covered | Night-shift allowances, standby pay, and "ordinarily works Sundays" exceptions (set the multiplier to 1.5 instead of 2 by hand). |
+
+Next free migration: V1076.

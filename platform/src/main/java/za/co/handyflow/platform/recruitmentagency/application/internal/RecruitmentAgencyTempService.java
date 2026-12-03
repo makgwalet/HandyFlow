@@ -62,9 +62,7 @@ public class RecruitmentAgencyTempService {
         if ("DO_NOT_CONTACT".equals(candidate.getStatus())) throw new IllegalArgumentException("This candidate is marked do-not-contact");
 
         RecAgencyTempAssignment a = RecAgencyTempAssignment.create(tenant, req.clientId(), req.candidateId(), req.roleTitle(), req.startDate(),
-                req.endDate(), req.payRate(), req.billRate(), or(req.overtimeAfterHours(), RecAgencyTempRules.DEFAULT_OVERTIME_AFTER),
-                or(req.overtimePayMultiplier(), RecAgencyTempRules.DEFAULT_MULTIPLIER), or(req.overtimeBillMultiplier(), RecAgencyTempRules.DEFAULT_MULTIPLIER),
-                req.notes(), userName);
+                req.endDate(), termsOf(req), req.notes(), userName);
         checkNoOverlap(tenant, a, null);
         assignments.save(a);
         return toResponse(a, namesFor(tenant));
@@ -74,10 +72,7 @@ public class RecruitmentAgencyTempService {
     public AssignmentResponse update(TenantId tenantId, UUID id, AssignmentRequest req) {
         RecAgencyTempAssignment a = find(tenantId, id);
         if (!a.isActive()) throw new IllegalStateException("This assignment has ended and can no longer be changed");
-        a.setTerms(req.roleTitle(), req.startDate(), req.endDate(), req.payRate(), req.billRate(),
-                or(req.overtimeAfterHours(), RecAgencyTempRules.DEFAULT_OVERTIME_AFTER),
-                or(req.overtimePayMultiplier(), RecAgencyTempRules.DEFAULT_MULTIPLIER),
-                or(req.overtimeBillMultiplier(), RecAgencyTempRules.DEFAULT_MULTIPLIER), req.notes());
+        a.setTerms(req.roleTitle(), req.startDate(), req.endDate(), termsOf(req), req.notes());
         checkNoOverlap(tenantId.getValue(), a, a.getId());
         // dates may not move past hours already captured
         for (RecAgencyTimesheet t : timesheets.findForAssignment(tenantId.getValue(), id)) {
@@ -121,7 +116,7 @@ public class RecruitmentAgencyTempService {
         if (out != null) throw new IllegalArgumentException("Hours on " + out + " fall outside this assignment's dates");
         RecAgencyTimesheet t = timesheets.findByWeek(tenantId.getValue(), assignmentId, weekStart)
                 .orElseGet(() -> RecAgencyTimesheet.start(tenantId.getValue(), assignmentId, weekStart));
-        t.saveHours(req.hours(), req.notes());
+        t.saveHours(req.hours(), req.notes(), RecAgencyTempRules.maskOf(req.extraHolidays()));
         timesheets.save(t);
         return toResponse(t, a);
     }
@@ -254,26 +249,42 @@ public class RecruitmentAgencyTempService {
         }
     }
 
+    private static RecAgencyTempRules.Terms termsOf(AssignmentRequest req) {
+        return new RecAgencyTempRules.Terms(req.payRate(), req.billRate(), or(req.overtimeAfterHours(), RecAgencyTempRules.DEFAULT_OVERTIME_AFTER),
+                or(req.overtimePayMultiplier(), RecAgencyTempRules.DEFAULT_MULTIPLIER), or(req.overtimeBillMultiplier(), RecAgencyTempRules.DEFAULT_MULTIPLIER),
+                or(req.sundayPayMultiplier(), BigDecimal.ONE), or(req.sundayBillMultiplier(), BigDecimal.ONE),
+                or(req.holidayPayMultiplier(), BigDecimal.ONE), or(req.holidayBillMultiplier(), BigDecimal.ONE));
+    }
+
     private static BigDecimal or(BigDecimal v, BigDecimal fallback) {
         return v != null ? v : fallback;
     }
 
     private static RecAgencyTempRules.Amounts amountsOf(RecAgencyTimesheet t, RecAgencyTempAssignment a) {
-        return RecAgencyTempRules.amounts(t.hours(), a.getPayRate(), a.getBillRate(), a.getOvertimeAfterHours(), a.getOvertimePayMult(), a.getOvertimeBillMult());
+        return RecAgencyTempRules.amountsFor(t.getWeekStart(), t.hours(), t.getHolidayMask(), a.terms());
     }
 
     private TimesheetResponse toResponse(RecAgencyTimesheet t, RecAgencyTempAssignment a) {
         boolean fin = RecAgencyTempRules.APPROVED.equals(t.getStatus());
-        var am = fin ? new RecAgencyTempRules.Amounts(t.getRegularHours(), t.getOvertimeHours(), t.getPayAmount(), t.getBillAmount()) : amountsOf(t, a);
+        var am = fin ? new RecAgencyTempRules.Amounts(t.getRegularHours(), t.getOvertimeHours(), t.getPayAmount(), t.getBillAmount(),
+                t.getSundayHours() != null ? t.getSundayHours() : BigDecimal.ZERO, t.getHolidayHours() != null ? t.getHolidayHours() : BigDecimal.ZERO) : amountsOf(t, a);
+        List<String> kinds = new ArrayList<>();
+        List<Boolean> extra = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            boolean marked = RecAgencyTempRules.markedAt(t.getHolidayMask(), i);
+            extra.add(marked);
+            kinds.add(RecAgencyTempRules.kind(t.getWeekStart().plusDays(i), marked).name());
+        }
         return new TimesheetResponse(t.getId(), t.getAssignmentId(), t.getWeekStart(), t.hours(), RecAgencyTempRules.total(t.hours()),
-                am.regularHours(), am.overtimeHours(), am.payAmount(), am.billAmount(), fin, t.getStatus(), t.getNotes(), t.getSubmittedAt(),
+                am.regularHours(), am.overtimeHours(), am.payAmount(), am.billAmount(), am.sundayHours(), am.holidayHours(), kinds, extra, fin, t.getStatus(), t.getNotes(), t.getSubmittedAt(),
                 t.getDecidedByName(), t.getDecidedAt(), t.getRejectReason(), t.getInvoiceId());
     }
 
     private AssignmentResponse toResponse(RecAgencyTempAssignment a, Names names) {
         return new AssignmentResponse(a.getId(), a.getClientId(), names.client(a.getClientId()), a.getCandidateId(), names.candidate(a.getCandidateId()),
                 a.getRoleTitle(), a.getStartDate(), a.getEndDate(), a.getPayRate(), a.getBillRate(), a.getOvertimeAfterHours(),
-                a.getOvertimePayMult(), a.getOvertimeBillMult(), a.getStatus(), a.getNotes(), a.getCreatedAt());
+                a.getOvertimePayMult(), a.getOvertimeBillMult(), a.getSundayPayMult(), a.getSundayBillMult(),
+                a.getHolidayPayMult(), a.getHolidayBillMult(), a.getStatus(), a.getNotes(), a.getCreatedAt());
     }
 
     private Names namesFor(UUID tenant) {
