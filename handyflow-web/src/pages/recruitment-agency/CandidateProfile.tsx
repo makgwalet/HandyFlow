@@ -12,6 +12,7 @@ import { CandidatePortalAccessModal, ConsentModal } from "./AgencyCompliance"
 import { CandidateInterviewsCard, CandidateMessagesCard } from "./InterviewsPanel"
 import { AssessmentsCard } from "./AssessmentsPanel"
 import { ClientFeedbackCard } from "./ClientFeedbackPanel"
+import { CandidateTimelineCard } from "./CandidateTimelinePanel"
 import {
   BORDER, CANVAS, FAINT, INK, MUTED, NAVY, NAVY_TEXT, Empty, ErrorBox, Field, Modal, ModalActions, StatusBadge, Table,
   btnPrimary, btnSecondary, cellStyle, fmtD, fmtR, inputStyle, rowStyle,
@@ -171,6 +172,8 @@ export function CandidateProfilePage({ candidateId, onBack }: { candidateId: str
       <ClientFeedbackCard candidateId={c.id} canRecord={!erased} placements={profile.placements.map(p => ({ id: p.id, roleTitle: p.roleTitle, clientName: p.clientName }))} />
 
       <CandidateMessagesCard candidateId={c.id} canLog />
+
+      <CandidateTimelineCard candidateId={c.id} />
 
       <Card title="Activity">
         {profile.activity.length === 0 ? <div style={{ fontSize: 12.5, color: MUTED }}>Nothing yet.</div> : (

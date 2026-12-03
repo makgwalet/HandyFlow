@@ -414,5 +414,15 @@ Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or 
 | Erasure | Erasing a candidate clears the comments and ratings; the verdict and date stay. |
 | Not covered | Feedback does not move, reject or place anyone: the recruiter decides. It does not yet feed the client scorecard or reports. |
 
+## Phase 8d (2026-12-03) – one history for each candidate (no migration)
+
+| What | How it works |
+|---|---|
+| History card | On the candidate's page, **History** lists everything in one place, latest first: added to the agency, applications (and rejections or withdrawals with the reason), being put forward and every stage change, interviews (booked, candidate's reply, result), assessments, calls, emails and texts logged, and client feedback. Filter by type; the latest 15 show with **Show more**. |
+| Where it comes from | It reads the records the other cards already hold, so nothing is entered twice and it cannot disagree with them. |
+| Who can see it | The candidate permission, because it shows messages, results and feedback. |
+| Limits | The latest 300 events are returned; the card says when there are more. Assessments appear on their date (start of day, South African time). After erasure the history keeps its dates and kinds but the messages, comments and ratings are already gone. |
+| Not covered | Changes to the candidate's own details (name, phone, skills) are not logged as events because they are not recorded anywhere to read from. |
+
 Next free migration: V1081.
 

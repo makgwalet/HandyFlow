@@ -629,3 +629,11 @@ export interface ClientFeedback {
   source: "RECRUITER" | "CLIENT_PORTAL"; recordedByName: string | null; createdAt: string
 }
 export interface ClientFeedbackInput { placementId: string; interviewId: string | null; verdict: FeedbackVerdict; rating: number | null; comment: string | null; givenByName: string }
+
+// Candidate timeline
+export type TimelineKind = "CANDIDATE" | "APPLICATION" | "PLACEMENT" | "INTERVIEW" | "ASSESSMENT" | "MESSAGE" | "FEEDBACK"
+export interface TimelineEvent { at: string; kind: TimelineKind; title: string; detail: string | null; roleTitle: string | null }
+export interface CandidateTimeline { events: TimelineEvent[]; total: number }
+export const TIMELINE_KIND_LABEL: Record<TimelineKind, string> = {
+  CANDIDATE: "Candidate", APPLICATION: "Applications", PLACEMENT: "Put forward", INTERVIEW: "Interviews", ASSESSMENT: "Assessments", MESSAGE: "Messages", FEEDBACK: "Client feedback",
+}

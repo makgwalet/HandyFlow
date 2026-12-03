@@ -1,6 +1,6 @@
 // src/api/recruitmentAgency.api.ts — staff-facing API client
 import { apiClient } from "./client"
-import type { InterviewResultInput, ClientFeedback, ClientFeedbackInput, Assessment, AssessmentInput, TempInvoiceRow, TempAssignment, TempAssignmentInput, Timesheet, PendingTimesheet, ClientBillable, CvSuggestions, SavedSearch, ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
+import type { InterviewResultInput, CandidateTimeline, ClientFeedback, ClientFeedbackInput, Assessment, AssessmentInput, TempInvoiceRow, TempAssignment, TempAssignmentInput, Timesheet, PendingTimesheet, ClientBillable, CvSuggestions, SavedSearch, ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
   AdvertCheck, RequisitionBriefData, CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow, RoleMatches,
@@ -151,6 +151,8 @@ export const recruitmentAgencyApi = {
   },
   downloadAssessmentFile: (id: string) =>
     apiClient.get(`/api/v1/recruitment-agency/assessments/${id}/file`, { responseType: "blob" }).then(r => r.data as Blob),
+  getCandidateTimeline: (candidateId: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/candidates/${candidateId}/timeline`).then(r => r.data as CandidateTimeline),
   // Client feedback on a candidate
   getClientFeedback: (candidateId: string) =>
     apiClient.get(`/api/v1/recruitment-agency/candidates/${candidateId}/client-feedback`).then(r => r.data as ClientFeedback[]),
