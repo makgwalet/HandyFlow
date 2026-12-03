@@ -94,6 +94,10 @@ The posting code moved out of `AccountantService` into `AccountantPostingService
 
 The thresholds are management defaults in `PracticeAttentionRules`, not SARS rules, so they are not part of the practitioner sign-off. Tests: `PracticeAttentionRulesTest` (9 passing in the stub harness). The service SQL and the screen have not been run against a database here.
 
+## 2e. Delivered in patch 0352: "Not posted to ledger" flag on fee notes (no migration)
+
+`GET /api/v1/accountant/clients/{id}/fee-notes/unposted` returns the ids of the client's fee notes whose own ledger posting, or the posting of a payment received against them, is an open row in `acc_posting_failures`. The client fee-note history in Billing shows a "Not posted to ledger" badge on those. The keys come from `PostingStatusRules`, which `AccountantPostingService` now uses too, so the queue key and the lookup cannot drift apart. Tests: `PostingStatusRulesTest` (4 passing in the stub harness). The outstanding list (all clients) does not show the badge yet.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |

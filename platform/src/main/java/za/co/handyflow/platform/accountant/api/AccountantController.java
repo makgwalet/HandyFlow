@@ -30,6 +30,7 @@ import java.util.UUID;
 public class AccountantController {
 
     private final AccountantService accountantService;
+    private final za.co.handyflow.platform.accountant.application.internal.PostingStatusService postingStatus;
 
     // ── Portfolio dashboard ───────────────────────────────────────────────────
 
@@ -371,6 +372,14 @@ public class AccountantController {
             @PathVariable UUID id, @PageableDefault(size = 50) Pageable pageable) {
         return ResponseEntity.ok(ApiResponse.success("Fee notes",
                 accountantService.getClientFeeNotes(TenantContext.getTenantIdAsObject(), id, pageable)));
+    }
+
+    @GetMapping("/clients/{id}/fee-notes/unposted")
+    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @Operation(summary = "Fee notes of this client whose ledger posting (or a payment's posting) is waiting in the failure queue")
+    public ResponseEntity<ApiResponse<java.util.Set<UUID>>> getUnpostedFeeNotes(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Unposted fee notes",
+                postingStatus.unpostedFeeNotes(TenantContext.getTenantIdAsObject(), id)));
     }
 
     @GetMapping("/clients/{id}/detail")

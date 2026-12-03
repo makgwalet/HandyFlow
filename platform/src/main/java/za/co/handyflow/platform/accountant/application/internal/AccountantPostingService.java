@@ -5,7 +5,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import za.co.handyflow.platform.accountant.domain.model.FeeNote;
 import za.co.handyflow.platform.accounting.application.AccountingFacade;
-import za.co.handyflow.platform.accounting.application.PostingKeys;
 import za.co.handyflow.platform.accounting.dto.CreateJournalEntryRequest;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -36,11 +35,11 @@ public class AccountantPostingService {
     private final AccountingFacade accountingFacade;
 
     public static String feeNoteKey(UUID feeNoteId) {
-        return PostingKeys.of("accountant", "fee-note-issued", feeNoteId);
+        return PostingStatusRules.feeNoteKey(feeNoteId);
     }
 
     public static String paymentKey(UUID paymentId) {
-        return PostingKeys.of("accountant", "payment-received", paymentId);
+        return PostingStatusRules.paymentKey(paymentId);
     }
 
     /** Debit receivables, credit revenue and VAT output. */

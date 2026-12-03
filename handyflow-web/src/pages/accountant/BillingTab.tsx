@@ -71,6 +71,13 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
     enabled: !!historyClientId && tab === "client-history",
   })
 
+  // Fee notes whose ledger posting is stuck in the failure queue; the books are missing these until someone retries.
+  const { data: unposted = [] } = useQuery<string[]>({
+    queryKey: ["acc-client-unposted", historyClientId],
+    queryFn: async () => unwrap(await apiClient.get(`/api/v1/accountant/clients/${historyClientId}/fee-notes/unposted`)) ?? [],
+    enabled: !!historyClientId && tab === "client-history",
+  })
+
   const { data: unbilled = [] } = useQuery<any[]>({
     queryKey: ["acc-unbilled-for-client", form.clientId],
     queryFn: async () => form.clientId
@@ -199,6 +206,9 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
                         <span style={{ fontFamily: "monospace", fontSize: 12, color: "var(--hf-text-muted)" }}>{inv.invoiceNumber}</span>
                         <span style={{ background: sc.bg, color: sc.color, padding: "1px 8px", borderRadius: 20, fontSize: 11, fontWeight: 700 }}>{sc.label}</span>
+                        {unposted.includes(inv.id) && (
+                          <span title="This fee note, or a payment on it, has not reached the ledger. Retry it from the posting failures list." style={{ background: "var(--hf-warning-bg, #fef3c7)", color: "var(--hf-warning-text, #92400e)", padding: "1px 8px", borderRadius: 20, fontSize: 11, fontWeight: 700 }}>Not posted to ledger</span>
+                        )}
                       </div>
                       <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>Due: {fmtD(inv.dueDate)} · Issued: {fmtD(inv.invoiceDate)}</div>
                     </div>
