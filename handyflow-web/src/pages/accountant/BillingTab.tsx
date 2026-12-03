@@ -62,6 +62,11 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
     queryFn: async () => unwrap(await apiClient.get("/api/v1/accountant/fee-notes/outstanding")),
   })
 
+  const { data: unpostedAll = [] } = useQuery<string[]>({
+    queryKey: ["acc-unposted-all"],
+    queryFn: async () => unwrap(await apiClient.get("/api/v1/accountant/fee-notes/unposted")) ?? [],
+  })
+
   const { data: clientHistory, isLoading: historyLoading } = useQuery<{ content: any[]; totalElements: number }>({
     queryKey: ["acc-client-fee-notes", historyClientId],
     queryFn: async () => {
@@ -260,6 +265,7 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
                           <span style={{ fontWeight: 700, fontSize: 14, color: "var(--hf-text)" }}>{inv.clientName}</span>
                           <span style={{ fontFamily: "monospace", fontSize: 12, color: "var(--hf-text-muted)" }}>{inv.invoiceNumber}</span>
                           <span style={{ background: sc.bg, color: sc.color, padding: "1px 8px", borderRadius: 20, fontSize: 11, fontWeight: 700 }}>{sc.label}</span>
+                          {unpostedAll.includes(inv.id) && <span title="This fee note, or a payment on it, has not reached the ledger. Retry it from the posting failures list." style={{ background: "var(--hf-warning-bg, #fef3c7)", color: "var(--hf-warning-text, #92400e)", padding: "1px 8px", borderRadius: 20, fontSize: 11, fontWeight: 700 }}>Not posted to ledger</span>}
                           {inv.daysOverdue > 0 && (
                             <span style={{ background: "var(--hf-danger-soft)", color: "var(--hf-danger-text)", padding: "1px 7px", borderRadius: 20, fontSize: 10, fontWeight: 700, display: "flex", alignItems: "center", gap: 3 }}>
                               <AlertTriangle size={9} />{inv.daysOverdue}d overdue

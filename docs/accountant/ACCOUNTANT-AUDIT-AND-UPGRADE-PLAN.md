@@ -102,6 +102,14 @@ The thresholds are management defaults in `PracticeAttentionRules`, not SARS rul
 
 The portal home summary, fee note list and fee note PDF no longer look a client, its fee notes, payments or deadline counts up by id alone. They use the tenant on the access grant (`findByTenantAndClient`, `sumOutstandingTotalByTenantAndClient`, `sumPaidAgainstOutstandingByTenantAndClient`, `countUpcomingByTenantAndClient`), and a client that belongs to another tenant is treated as not found. Document requests and FICA documents were already tenant-scoped. Old by-id repository methods are left in place for other callers. Test: `AccountantPortalTenantScopeTest` (Mockito, not run here).
 
+## 2g. Delivered in patch 0354: "Not posted" badge on the outstanding list, and the period-reopen check
+
+The Billing outstanding list now shows the same badge, from `GET /api/v1/accountant/fee-notes/unposted` (unpaid fee notes, limited to clients the caller may see).
+
+**Period reopen, checked.** The shared Accounting engine is well controlled: the lock date moves forward through `ACCOUNTING_ADMIN`, reopening needs the separate `ACCOUNTING_PERIOD_REOPEN` permission (Administrators do not hold it, it is a second-person permission), a reason of at least 10 characters is required, each change is written as an event and logged at WARN, and VAT periods reopen the same way. Fee-note and payment postings from the Accountant module go through that engine, so they respect the lock.
+
+**Finding (not fixed): the Accountant module's own client journals cannot be locked or reopened at all.** `createJournal` refuses a month whose `acc_periods.status` is `LOCKED`, but no code anywhere sets that status or changes it back, so in practice every client month stays open for ever. Closing a client's month (and reopening it with a reason, by a separate permission, with an audit event) is a real build: a migration for the audit table and a permission, two endpoints and a screen. It is listed as gap 9 below.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
@@ -114,6 +122,7 @@ The portal home summary, fee note list and fee note PDF no longer look a client,
 | 6 | Tax deadline rules not checked against current SARS rules and tax years; no rule versions | Wrong dates or periods | Medium: needs a tax practitioner's review |
 | 7 | Period reopen controls and reasons for ledger periods | Not checked: the shared Accounting engine owns periods | Check first |
 | 8 | Engagement lifecycle, client groups and entities, onboarding risk scoring, document intelligence, practice intelligence, multi-branch, usage metering | The commercial plan | Large: each its own phase |
+| 9 | Client months cannot be closed or reopened: `acc_periods.status` is read but never written | `AccountantService.createJournal` | Medium: new permission, audit table, two endpoints, screen |
 
 ## 4. Recommended order
 

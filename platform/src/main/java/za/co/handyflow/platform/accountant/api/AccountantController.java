@@ -374,6 +374,14 @@ public class AccountantController {
                 accountantService.getClientFeeNotes(TenantContext.getTenantIdAsObject(), id, pageable)));
     }
 
+    @GetMapping("/fee-notes/unposted")
+    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @Operation(summary = "Unpaid fee notes (any client you can see) whose ledger posting, or a payment's posting, is waiting in the failure queue")
+    public ResponseEntity<ApiResponse<java.util.Set<UUID>>> getUnpostedFeeNotesAll() {
+        return ResponseEntity.ok(ApiResponse.success("Unposted fee notes",
+                postingStatus.unpostedFeeNotes(TenantContext.getTenantIdAsObject())));
+    }
+
     @GetMapping("/clients/{id}/fee-notes/unposted")
     @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
     @Operation(summary = "Fee notes of this client whose ledger posting (or a payment's posting) is waiting in the failure queue")
