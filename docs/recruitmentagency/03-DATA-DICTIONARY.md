@@ -107,7 +107,9 @@ Notes: a placement belongs to one candidate, one requisition and one client; an 
 | `nice_to_have_skills` | TEXT | V1068 |
 | `min_experience_years` | INTEGER CHECK (min_experience_years IS NULL OR (min_experience_years >= 0 AND min_experience_years <= 60)) | V1068 |
 | `min_qualification` | VARCHAR(150) | V1068 |
+| `salary_period` | VARCHAR(10) NOT NULL DEFAULT 'MONTH' CHECK (salary_period IN ('MONTH', 'YEAR', 'HOUR')) | V1068 |
 | `benefits` | TEXT | V1068 |
+| `work_arrangement` | VARCHAR(10) CHECK (work_arrangement IS NULL OR work_arrangement IN ('ONSITE', 'HYBRID', 'REMOTE')) | V1068 |
 | `province` | VARCHAR(50) | V1068 |
 | `contract_months` | INTEGER CHECK (contract_months IS NULL OR contract_months > 0) | V1068 |
 | `headcount` | INTEGER NOT NULL DEFAULT 1 CHECK (headcount >= 1) | V1068 |
@@ -149,6 +151,9 @@ Notes: a placement belongs to one candidate, one requisition and one client; an 
 | `city` | VARCHAR(100) | V1067 |
 | `province` | VARCHAR(50) | V1067 |
 | `willing_to_relocate` | BOOLEAN NOT NULL DEFAULT FALSE | V1067 |
+| `notice_period` | VARCHAR(20) CHECK (notice_period IS NULL OR notice_period IN ('IMMEDIATE', 'ONE_WEEK', 'TWO_WEEKS', 'ONE_MONTH', 'TWO_MONTHS', 'THREE_MONTHS_PLUS')) | V1067 |
+| `expected_salary` | NUMERIC(15,2) CHECK (expected_salary IS NULL OR expected_salary >= 0) | V1067 |
+| `work_authorisation` | VARCHAR(25) CHECK (work_authorisation IS NULL OR work_authorisation IN ('SA_CITIZEN', 'PERMANENT_RESIDENT', 'WORK_PERMIT', 'NEEDS_PERMIT')) | V1067 |
 | `work_permit_expires_on` | DATE | V1067 |
 | `highest_qualification` | VARCHAR(150) | V1067 |
 | `years_experience` | INTEGER CHECK (years_experience IS NULL OR (years_experience >= 0 AND years_experience <= 60)) | V1067 |
@@ -173,6 +178,7 @@ Notes: a placement belongs to one candidate, one requisition and one client; an 
 | `created_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | V222 |
 | `updated_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | V222 |
 | `version` | BIGINT NOT NULL DEFAULT 0 | V1057 |
+| `placement_fee_pct` | NUMERIC(5,2) | V1057 |
 | `submission_consent_id` | UUID | V1060 |
 | `submission_agreement_id` | UUID | V1060 |
 | `submission_cv_evidence_id` | UUID | V1060 |
@@ -216,6 +222,8 @@ Notes: a placement belongs to one candidate, one requisition and one client; an 
 | `credit_note_required` | BOOLEAN NOT NULL DEFAULT false | V226 |
 | `credit_note_reason` | TEXT | V226 |
 | `version` | BIGINT NOT NULL DEFAULT 0 | V1057 |
+| `credited_amount` | NUMERIC(15,2) NOT NULL DEFAULT 0 | V1062 |
+| `refunded_amount` | NUMERIC(15,2) NOT NULL DEFAULT 0 | V1065 |
 | `kind` | VARCHAR(20) NOT NULL DEFAULT 'PLACEMENT' | V1073 |
 
 ### `reca_payments`
@@ -526,6 +534,10 @@ Notes: a placement belongs to one candidate, one requisition and one client; an 
 | `created_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | V1072 |
 | `updated_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | V1072 |
 | `version` | BIGINT NOT NULL DEFAULT 0 | V1072 |
+| `sunday_pay_mult` | NUMERIC(4,2) NOT NULL DEFAULT 1 CHECK (sunday_pay_mult BETWEEN 1 AND 3) | V1075 |
+| `sunday_bill_mult` | NUMERIC(4,2) NOT NULL DEFAULT 1 CHECK (sunday_bill_mult BETWEEN 1 AND 3) | V1075 |
+| `holiday_pay_mult` | NUMERIC(4,2) NOT NULL DEFAULT 1 CHECK (holiday_pay_mult BETWEEN 1 AND 3) | V1075 |
+| `holiday_bill_mult` | NUMERIC(4,2) NOT NULL DEFAULT 1 CHECK (holiday_bill_mult BETWEEN 1 AND 3) | V1075 |
 
 ### `reca_timesheets`
 
@@ -557,6 +569,8 @@ Notes: a placement belongs to one candidate, one requisition and one client; an 
 | `version` | BIGINT NOT NULL DEFAULT 0 | V1072 |
 | `invoice_id` | UUID REFERENCES reca_invoices(id) | V1073 |
 | `holiday_mask` | INT NOT NULL DEFAULT 0 CHECK (holiday_mask BETWEEN 0 AND 127) | V1075 |
+| `sunday_hours` | NUMERIC(6,2) | V1075 |
+| `holiday_hours` | NUMERIC(6,2) | V1075 |
 | `client_response` | VARCHAR(10) | V1076 |
 | `client_response_name` | VARCHAR(200) | V1076 |
 | `client_response_at` | TIMESTAMP WITH TIME ZONE | V1076 |

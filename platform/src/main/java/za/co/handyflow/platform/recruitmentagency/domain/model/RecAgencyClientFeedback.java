@@ -1,6 +1,8 @@
 package za.co.handyflow.platform.recruitmentagency.domain.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -24,7 +26,7 @@ public class RecAgencyClientFeedback {
     @Column(name = "client_id", nullable = false) private UUID clientId;
     @Column(name = "interview_id") private UUID interviewId;
     @Column(name = "verdict", nullable = false) private String verdict;
-    @Column(name = "rating") private Integer rating;
+    @JdbcTypeCode(SqlTypes.SMALLINT) @Column(name = "rating") private Integer rating;
     @Column(name = "comment") private String comment;
     @Column(name = "given_by_name", nullable = false) private String givenByName;
     @Column(name = "source", nullable = false) private String source;

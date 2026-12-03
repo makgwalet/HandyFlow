@@ -27,7 +27,7 @@ The backend code written after patch 0320 has **not been compiled or run in a fu
 |---|---|---|
 | `01-OVERVIEW-AND-ARCHITECTURE.md` | Scope, users, technology, module boundary, packages, design rules, main flows, routes, jobs, external effects | by hand |
 | `02-FUNCTIONAL-REFERENCE.md` | Every business rule by feature, with lifecycle tables | by hand |
-| `03-DATA-DICTIONARY.md` | 26 tables, 449 columns, relationships | **generated** |
+| `03-DATA-DICTIONARY.md` | 26 tables, 463 columns, relationships | **generated** |
 | `04-API-REFERENCE.md` | 154 endpoints with the permission each needs | **generated** |
 | `05-SECURITY-AND-PERMISSIONS.md` | Authentication, authorities, tenant isolation, portal exposure, money safety, review checklist | by hand |
 | `06-COMPLIANCE-POPIA-AND-LABOUR-LAW.md` | Laws, POPIA mapping, wording check, temp pay rules, legal review items, evidence the agency can produce | by hand |

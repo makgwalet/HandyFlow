@@ -1,6 +1,8 @@
 package za.co.handyflow.platform.recruitmentagency.domain.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -81,6 +83,7 @@ public class RecAgencyInterview {
     private Instant smsSentAt;
 
     /** The structured result of an interview that was done: overall rating 1 to 5, whether to put them forward, and a score for each thing looked at. */
+    @JdbcTypeCode(SqlTypes.SMALLINT)
     @Column(name = "result_rating")
     private Integer resultRating;
 

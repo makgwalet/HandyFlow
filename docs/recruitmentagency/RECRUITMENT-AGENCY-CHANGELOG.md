@@ -428,5 +428,9 @@ Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or 
 
 Twelve documents under `docs/recruitmentagency/` with an index (`README.md`): overview and architecture, functional reference, data dictionary and API reference (both generated from the code by `tools/generate_reference_docs.py`), security and permissions, compliance (POPIA and labour law, with the items that need legal review marked), user guide, portals guide, administration and operations, testing and a 38-step acceptance script, known gaps and roadmap, and design decisions with a glossary.
 
+## Fix (2026-12-03) – first start-up against PostgreSQL (no migration)
+
+The first real start-up (dev profile, PostgreSQL 16) compiled all sources and applied V1069 to V1080, then stopped at Hibernate schema validation: `reca_client_feedback.rating` and `reca_interviews.result_rating` are `SMALLINT` in the migrations while the entities declared `Integer`. Both fields now carry `@JdbcTypeCode(SqlTypes.SMALLINT)`; the applied migrations are unchanged. The generated data dictionary was also missing columns added with several `ADD COLUMN` clauses or `NUMERIC(x,y)` types; the generator is fixed (463 columns now) and every entity field type was checked against it: no other mismatch.
+
 Next free migration: V1081.
 

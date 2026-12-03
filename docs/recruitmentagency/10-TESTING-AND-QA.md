@@ -6,7 +6,8 @@
 |---|---|
 | Automated test classes | **83** under `platform/src/test/.../recruitmentagency` |
 | Frontend type check | `npx tsc --noEmit -p .` passes |
-| Backend compile and tests | **Not run since patch 0320.** The development environment had no Maven. Later work was checked by a scratch syntax scan with `javac`, by running pure rule classes by hand, and by reading. Expect a few compile or test failures on the first `mvn test`; patch 0339 is known to fix one compile error |
+| First real start-up | On 3 December 2026 the full project compiled (8,674 main and 1,944 test sources), Flyway applied V1069–V1080, and start-up stopped at Hibernate validation on two `SMALLINT` rating columns (fixed in patch 0345). Whether the application then starts and the screens work is **not yet confirmed** |
+| Backend tests | **Not run since patch 0320.** The development environment had no Maven. Later work was checked by a scratch syntax scan with `javac`, by running pure rule classes by hand, and by reading. Expect a few compile or test failures on the first `mvn test`; patch 0339 is known to fix one compile error |
 | Manual or browser testing | **None** of the screens added from Phase 3 onward have been clicked through |
 | Load testing | None |
 | Security testing | Reflection-based permission tests only; no penetration test |

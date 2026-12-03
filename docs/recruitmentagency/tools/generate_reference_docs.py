@@ -114,8 +114,9 @@ def dictionary():
                 if mm: cols[mm.group(1)] = (' '.join(mm.group(2).split()), ver(f))
         for m in re.finditer(r'ALTER TABLE (?:IF EXISTS )?(reca_\w+)\s+(.*?);', s, re.S | re.I):
             cols = tables.setdefault(m.group(1), collections.OrderedDict())
-            for a in re.finditer(r'ADD COLUMN (?:IF NOT EXISTS )?(\w+)\s+([^,]*?)(?=,\s*ADD|$)', m.group(2), re.S | re.I):
-                cols[a.group(1)] = (' '.join(a.group(2).split()), ver(f))
+            for part in split_cols(m.group(2)):
+                a = re.match(r'ADD COLUMN (?:IF NOT EXISTS )?(\w+)\s+(.*)', part, re.S | re.I)
+                if a: cols[a.group(1)] = (' '.join(a.group(2).split()), ver(f))
             for a in re.finditer(r'DROP COLUMN (?:IF EXISTS )?(\w+)', m.group(2), re.I): cols.pop(a.group(1), None)
     out = []
     for t, c in tables.items():
