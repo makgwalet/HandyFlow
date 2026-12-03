@@ -14,7 +14,7 @@ import java.time.LocalDate;
 import java.util.*;
 
 /** Branches (offices) and which client belongs to which. Counts and members only include clients the caller may see. */
-@Service
+@Service("accountantBranchService")
 @RequiredArgsConstructor
 public class BranchService {
 

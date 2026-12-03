@@ -16,7 +16,7 @@ import java.util.UUID;
 
 /** Counts how much of the Accountant module a practice uses, today and by month. Measures only; nothing is limited. */
 @Slf4j
-@Service
+@Service("accountantUsageService")
 @RequiredArgsConstructor
 public class UsageService {
 

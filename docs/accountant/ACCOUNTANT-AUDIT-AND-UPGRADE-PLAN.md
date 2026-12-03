@@ -296,6 +296,10 @@ A visual and accessibility pass over the Accountant screens added in this upgrad
 - **Not changed**: the older Clients, Deadlines, Time, Billing, Journals and Workpapers screens and the practice settings dialog keep their larger form style. They are original screens with a different density; moving them is a separate, riskier change.
 - **Not checked**: the other polished screens were not rendered, only type-checked; look at them in the app.
 
+### 2ab. Startup fix: bean names (patch 0379)
+
+The app compiled but would not start: the accountant `BranchService` and `UsageService` had the same Spring bean name as services of the same name in the `security` and `usage` modules. Both now carry an explicit name (`accountantBranchService`, `accountantUsageService`), the way `invoicingBranchService` already does. `BeanNameClashTest` reads the source and fails if any two beans share a name, so this shows up in `mvn test` rather than at startup.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
