@@ -91,6 +91,14 @@ public class AccountingFacade {
     }
 
     /**
+     * Queues a failure that happened around a posting without replacing one the posting already queued (finance patch F4
+     * follow-up). Never throws.
+     */
+    public void recordUnexpectedPostingFailure(TenantId tenantId, String sourceKey, String summary, Throwable cause) {
+        ledgerPosting.recordUnexpectedFailure(tenantId, sourceKey, summary, cause);
+    }
+
+    /**
      * Posts a DRAFT journal entry — locks it, makes it real. Throws
      * IllegalStateException if the entry isn't currently DRAFT (e.g.
      * already posted).

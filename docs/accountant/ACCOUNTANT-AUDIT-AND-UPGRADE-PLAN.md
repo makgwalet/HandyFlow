@@ -66,15 +66,27 @@ Also in this patch: the workpaper status endpoint now needs `ACCOUNTANT_WORKPAPE
 
 Not done, on purpose: the old-versus-new check on real role data (run `docs/accountant/check-permission-split.sql` after applying, below), the standard role templates, splitting reads, and the IAM manifests (`docs/iam/E6_*`), which need these 14 names added with a decision on whether Administrators hold them.
 
+## 2c. Delivered in patch 0349: postings that cannot happen are no longer silent (no migration)
+
+| Before | Now |
+|---|---|
+| Missing receivables, revenue or VAT account in the client's chart: a log line, nothing in the ledger, nothing queued | Queued in Accounting's posting-problems queue with a plain reason ("The chart of accounts has no account 1100 (receivables), so fee note FN-0001 was not posted to the ledger") |
+| Payment with no bank account, or a bank account not linked to the ledger: a log line | Queued the same way |
+| Unexpected error while building the posting: log only | Queued, without replacing a failure the posting had already queued |
+| A payment's posting key was a fresh random id | The payment's own id, so a retry from the queue is safe and each payment is one event |
+| Portal deadline lookup filtered by client only | Filtered by the grant's tenant and the client |
+
+The posting code moved out of `AccountantService` into `AccountantPostingService` so it can be tested; behaviour for a correct chart is unchanged. Nothing about the fee note itself changes: it is still issued even when the posting is queued, and someone must clear the queue.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
 |---|---|---|---|
 | 1 | One coarse `ACCOUNTANT_WRITE` covers 47 endpoints | A junior can do anything a manager can | **Split delivered in patch 0348 (section 2b).** Still to do: take `ACCOUNTANT_WRITE` off roles one by one, build the standard role templates, split reads, then retire the old permission |
-| 2 | Fee-note and payment postings are skipped, not queued, when accounts are missing in the chart | The fee note looks complete but has no ledger entry and no one is told | Small: call `recordPostingFailure` instead of returning, add a "not posted" flag on the fee note list |
+| 2 | Fee-note and payment postings were skipped, not queued, when accounts were missing in the chart | The fee note looked complete but had no ledger entry and no one was told | **Done in patch 0349 (section 2c).** Still open: a "not posted" flag on the fee note list |
 | 3 | No tax-invoice document type; fee note is the only document | A VAT-registered practice cannot issue a compliant invoice | Medium: validation rules (supplier, VAT number, serial number, date, description, values), immutable numbering, credit notes |
-| 4 | Portal deadline repository query is not tenant-scoped on its own | Defence in depth against a later refactor | Small: add tenant to the query and a test |
-| 5 | Journal and fee-note services have no service-level tests | Money paths without tests | Medium |
+| 4 | Portal deadline repository query was not tenant-scoped on its own | Defence in depth against a later refactor | **Done in patch 0349.** Still open: the portal's other client-only lookups (fee notes, upcoming-deadline count, requests) |
+| 5 | Journal and fee-note services have no service-level tests | Money paths without tests | **Fee-note and payment posting now covered (0349).** Still open: journal create/approve/post, fee-note generation and the PDF |
 | 6 | Tax deadline rules not checked against current SARS rules and tax years; no rule versions | Wrong dates or periods | Medium: needs a tax practitioner's review |
 | 7 | Period reopen controls and reasons for ledger periods | Not checked: the shared Accounting engine owns periods | Check first |
 | 8 | Engagement lifecycle, client groups and entities, onboarding risk scoring, document intelligence, practice intelligence, multi-branch, usage metering | The commercial plan | Large: each its own phase |

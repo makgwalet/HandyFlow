@@ -12,10 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.accountant.domain.model.*;
 import za.co.handyflow.platform.accountant.domain.repository.*;
 import za.co.handyflow.platform.accountant.dto.*;
-import za.co.handyflow.platform.accounting.application.AccountingFacade;
-import za.co.handyflow.platform.accounting.application.PostingKeys;
-import za.co.handyflow.platform.accounting.dto.CreateJournalEntryRequest;
-import za.co.handyflow.platform.accounting.dto.JournalEntryResponse;
 import za.co.handyflow.platform.shared.EmailService;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
@@ -60,14 +56,11 @@ public class AccountantService {
     @Value("${app.frontend.url:http://localhost:5173}")
     private String frontendUrl;
 
-    private final AccountingFacade accountingFacade;
+    private final AccountantPostingService posting;
     // FIX (VAT sweep, module 2): replaces a hardcoded
     // subtotal.multiply(new BigDecimal("0.15")) fallback below.
     private final VatRateProvider vatRateProvider;
 
-    private static final String AR_ACCOUNT_CODE      = "1100";
-    private static final String REVENUE_ACCOUNT_CODE = "4000";
-    private static final String VAT_ACCOUNT_CODE      = "2100";
 
     // ── L2: Client portfolio ──────────────────────────────────────────────────
 
@@ -625,7 +618,7 @@ public class AccountantService {
 
         feeNoteRepo.save(feeNote);
 
-        postFeeNoteRevenueJournal(tenantId, feeNote, subtotal, vatAmount);
+        posting.postFeeNoteRevenue(tenantId, feeNote, subtotal, vatAmount);
 
         log.info("Generated fee note={} client={} amount={}", invoiceNumber, req.clientId(), feeNote.getTotal());
         return toFeeNoteResponse(feeNote);
@@ -648,7 +641,7 @@ public class AccountantService {
         feeNote.getLines().add(FeeNoteLine.fixedFeeAtRate(feeNote.getId(), description, amount,
                 includeVat ? vatRateProvider.ratePercent() : BigDecimal.ZERO, 0));
         feeNoteRepo.save(feeNote);
-        postFeeNoteRevenueJournal(tenantId, feeNote, amount, vatAmount);
+        posting.postFeeNoteRevenue(tenantId, feeNote, amount, vatAmount);
         log.info("Generated scheduled fee note={} client={} amount={}", invoiceNumber, clientId, feeNote.getTotal());
         return toFeeNoteResponse(feeNote);
     }
@@ -695,7 +688,7 @@ public class AccountantService {
         feeNoteRepo.save(feeNote);
 
         // FIX: backlog 1.6 — was previously nothing here.
-        postPaymentJournal(tenantId, feeNote, req.amount(), req.bankAccountId());
+        posting.postPayment(tenantId, feeNote, payment.getId(), req.amount(), req.bankAccountId());
 
         log.info("Recorded payment R{} against fee note={} client={} — status now {}",
                 req.amount(), feeNote.getInvoiceNumber(), feeNote.getClientId(), feeNote.getStatus());
@@ -981,111 +974,6 @@ public class AccountantService {
 
     private FeeNoteLine buildFeeNoteLine(UUID feeNoteId, TimeEntry e, boolean includeVat, int order) {
         return FeeNoteLine.forTimeEntry(feeNoteId, e, includeVat, vatRateProvider.ratePercent(), order);
-    }
-
-    private void postFeeNoteRevenueJournal(TenantId tenantId, FeeNote feeNote,
-                                           java.math.BigDecimal subtotal, java.math.BigDecimal vatAmount) {
-        try {
-            java.util.UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
-            java.util.UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);
-            if (arAccountId == null || revenueAccountId == null) {
-                log.warn("Chart of Accounts missing account {} or {} for tenant={} — feeNote={} revenue not posted",
-                        AR_ACCOUNT_CODE, REVENUE_ACCOUNT_CODE, tenantId, feeNote.getId());
-                return;
-            }
-            boolean hasVat = vatAmount != null && vatAmount.compareTo(java.math.BigDecimal.ZERO) > 0;
-            java.util.UUID vatAccountId = null;
-            if (hasVat) {
-                vatAccountId = findAccountByCode(tenantId, VAT_ACCOUNT_CODE);
-                if (vatAccountId == null) {
-                    log.warn("Chart of Accounts missing VAT Output ({}) for tenant={} — feeNote={} revenue not posted",
-                            VAT_ACCOUNT_CODE, tenantId, feeNote.getId());
-                    return;
-                }
-            }
-
-            java.util.List<CreateJournalEntryRequest.JournalLineRequest> lines = new java.util.ArrayList<>();
-            lines.add(new CreateJournalEntryRequest.JournalLineRequest(
-                    arAccountId, "Accountant fee — " + feeNote.getInvoiceNumber(), feeNote.getTotal(), null));
-            lines.add(new CreateJournalEntryRequest.JournalLineRequest(
-                    revenueAccountId, "Fee revenue — " + feeNote.getInvoiceNumber(), null, subtotal));
-            if (hasVat) {
-                lines.add(new CreateJournalEntryRequest.JournalLineRequest(
-                        vatAccountId, "VAT output — " + feeNote.getInvoiceNumber(), null, vatAmount));
-            }
-
-            CreateJournalEntryRequest req = new CreateJournalEntryRequest(
-                    java.time.LocalDate.now(), "Accountant fee note: " + feeNote.getInvoiceNumber(),
-                    feeNote.getInvoiceNumber(), "MANUAL", lines);
-
-            // Finance patch F3/F4: posted once per business event, in its own transaction; a failure is queued in Accounting.
-            JournalEntryResponse created = accountingFacade.postOnceOrRecord(tenantId, PostingKeys.of("accountant", "fee-note-issued", feeNote.getId()), req);
-            log.info("Posted revenue journal for fee note={} tenant={}", feeNote.getInvoiceNumber(), tenantId);
-        } catch (Exception e) {
-            log.error("Failed to post revenue journal for feeNote={} tenant={}: {}",
-                    feeNote.getId(), tenantId, e.getMessage(), e);
-        }
-    }
-
-    /**
-     * FIX: backlog 1.6. Same "bankAccountId absent → log and skip,
-     * never guess" treatment already applied everywhere else this
-     * session. Was missing entirely — recordPayment() had no path to
-     * the general ledger at all before this.
-     */
-    private void postPaymentJournal(TenantId tenantId, FeeNote feeNote, BigDecimal amount, UUID bankAccountId) {
-        try {
-            if (bankAccountId == null) {
-                log.warn("Payment recorded for feeNote={} tenant={} with no bankAccountId — " +
-                                "cannot post a directed payment journal without knowing which account received the funds.",
-                        feeNote.getInvoiceNumber(), tenantId);
-                return;
-            }
-            java.util.Optional<UUID> bankGl = accountingFacade.resolveBankAccountGL(tenantId, bankAccountId);
-            if (bankGl.isEmpty()) {
-                log.warn("Bank account={} for tenant={} not found or not linked — payment for feeNote={} not posted",
-                        bankAccountId, tenantId, feeNote.getInvoiceNumber());
-                return;
-            }
-            UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
-            if (arAccountId == null) {
-                log.warn("Chart of Accounts missing AR ({}) for tenant={} — payment not posted", AR_ACCOUNT_CODE, tenantId);
-                return;
-            }
-
-            List<CreateJournalEntryRequest.JournalLineRequest> lines = List.of(
-                    new CreateJournalEntryRequest.JournalLineRequest(
-                            bankGl.get(), "Payment received — " + feeNote.getInvoiceNumber(), amount, null),
-                    new CreateJournalEntryRequest.JournalLineRequest(
-                            arAccountId, "Payment received — " + feeNote.getInvoiceNumber(), null, amount));
-
-            CreateJournalEntryRequest req = new CreateJournalEntryRequest(
-                    LocalDate.now(), "Payment received: " + feeNote.getInvoiceNumber(),
-                    feeNote.getInvoiceNumber(), "PAYMENT", lines);
-
-            // Finance patch F4: own transaction, failures queued in Accounting. No payment record id exists yet, so the key
-            // is a fresh id per payment: it makes a retry from the queue safe, but not a second click (see finance backlog).
-            JournalEntryResponse created = accountingFacade.postOnceOrRecord(tenantId,
-                    PostingKeys.of("accountant", "payment-received", java.util.UUID.randomUUID()), req);
-            log.info("Posted payment journal for feeNote={} tenant={}", feeNote.getInvoiceNumber(), tenantId);
-        } catch (Exception e) {
-            log.error("Failed to post payment journal for feeNote={} tenant={}: {}",
-                    feeNote.getId(), tenantId, e.getMessage(), e);
-        }
-    }
-
-    /**
-     * FIX: backlog 1.6 — was referenced by postFeeNoteRevenueJournal()
-     * (already present from an earlier pass) but never actually
-     * defined anywhere in this file — a live "cannot resolve method"
-     * compile error until this was added.
-     */
-    private UUID findAccountByCode(TenantId tenantId, String code) {
-        return accountingFacade.getAccounts(tenantId).stream()
-                .filter(a -> code.equals(a.accountCode()))
-                .map(a -> a.id())
-                .findFirst()
-                .orElse(null);
     }
 
     // ── Practice profile ──────────────────────────────────────────────────────

@@ -21,6 +21,14 @@ public interface TaxDeadlineRepository extends JpaRepository<TaxDeadline, UUID> 
     """)
     List<TaxDeadline> findByClient(@Param("clientId") UUID clientId);
 
+    /** The same, but only if the deadlines belong to this tenant, so the query protects itself. */
+    @Query("""
+        SELECT d FROM AccountantTaxDeadline d
+        WHERE d.tenantId = :tenantId AND d.clientId = :clientId
+        ORDER BY d.adjustedDueDate DESC
+    """)
+    List<TaxDeadline> findByTenantAndClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId);
+
     /** Portfolio-level view — all clients in a date range. */
     @Query("""
         SELECT d FROM AccountantTaxDeadline d

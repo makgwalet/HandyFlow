@@ -297,16 +297,11 @@ public class AccountantPortalDataService {
 
     @Transactional(readOnly = true)
     public List<PortalTaxDeadlineResponse> getMyTaxDeadlines(UUID portalUserId, UUID clientId) {
-        requireAccess(portalUserId, clientId);
-        // NOTE: TaxDeadlineRepository.findByClient() filters by clientId only,
-        // not tenantId — confirmed by reading the actual @Query. Tenant safety
-        // here relies entirely on requireAccess() above having already validated
-        // that this portalUserId has an ACTIVE grant for this exact clientId —
-        // not on this repository call being independently tenant-scoped. Worth
-        // knowing if this method is ever refactored: don't remove requireAccess()
-        // assuming the repository call protects itself, because it doesn't.
+        AccPortalAccessGrant grant = requireAccess(portalUserId, clientId);
+        // The lookup is scoped to the grant's tenant as well as the client, so it stays safe even if the access check
+        // above is ever refactored.
         LocalDate today = LocalDate.now();
-        return deadlineRepo.findByClient(clientId).stream()
+        return deadlineRepo.findByTenantAndClient(grant.getTenantId(), clientId).stream()
                 .map(d -> new PortalTaxDeadlineResponse(
                         d.getId(),
                         d.getDeadlineType(),
