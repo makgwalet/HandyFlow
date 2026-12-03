@@ -78,6 +78,22 @@ Not done, on purpose: the old-versus-new check on real role data (run `docs/acco
 
 The posting code moved out of `AccountantService` into `AccountantPostingService` so it can be tested; behaviour for a correct chart is unchanged. Nothing about the fee note itself changes: it is still issued even when the posting is queued, and someone must clear the queue.
 
+## 2d. Delivered in patch 0350: "Needs attention" screen (no migration, read-only)
+
+`GET /api/v1/accountant/attention` (`ACCOUNTANT_READ`) and a new **Needs attention** tab under Work & billing. It reads existing data only and shows, limited to the clients the caller may see (`ClientAccessService`):
+
+| Section | Source | Rule |
+|---|---|---|
+| Deadlines at risk | `acc_tax_deadlines` PENDING/OVERDUE | Overdue = critical. Due within 14 days = at risk if the client has overdue document requests or FICA not complete, otherwise due soon |
+| Clients late with documents | `acc_document_requests` | Open requests past due, or 2+ completed late in 12 months, with the late percentage |
+| FICA gaps | `acc_clients`, `acc_fica_documents` | FICA not complete, or an expired document |
+| People with too much on | existing workload figures | 3+ overdue deadlines, or 25+ deadlines and service runs in 30 days, or 190+ hours in 30 days |
+| Unbilled work over 60 days | existing WIP ageing | 61-90 and over 90 days |
+| Billing well below time spent | existing profitability, last 90 days | Billed under 70% of standard value, standard value at least R1 000 |
+| Recurring fees to bill | `acc_service_runs` DUE on ACTIVE schedules | Ready now and next 30 days, fee as set on the schedule, **no VAT added** (VAT treatment is still an open decision, see section 5) |
+
+The thresholds are management defaults in `PracticeAttentionRules`, not SARS rules, so they are not part of the practitioner sign-off. Tests: `PracticeAttentionRulesTest` (9 passing in the stub harness). The service SQL and the screen have not been run against a database here.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
@@ -97,7 +113,7 @@ The posting code moved out of `AccountantService` into `AccountantPostingService
 2. Small hardening patch: items 2, 4 and 5 (queue skipped postings, tenant-scope the portal query, tests for fee note and payment posting).
 3. Permission split (item 1), with the default role templates from the plan, shipped so existing roles keep working.
 4. Tax invoice document and validation (item 3), after a tax practitioner confirms the field list.
-5. Practice intelligence screens (unbilled WIP, late-document clients, overload) using the data that already exists, before any new data collection.
+5. ~~Practice intelligence screens~~ done in 0350 (first version). Still to add: trends over time and per-person drill-down.
 6. Engagement lifecycle and client groups, then document intelligence, then enterprise features.
 
 ## 5. Decisions needed from you

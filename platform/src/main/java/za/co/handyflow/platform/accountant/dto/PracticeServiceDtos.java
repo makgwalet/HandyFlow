@@ -38,4 +38,18 @@ public final class PracticeServiceDtos {
     public record ProfitRow(UUID clientId, String clientName, BigDecimal hours, BigDecimal standardValue, BigDecimal billed,
                             BigDecimal realisationPercent, BigDecimal budgetHours, BigDecimal budgetUsedPercent) {}
     public record ProfitReport(LocalDate from, LocalDate to, List<ProfitRow> rows, BigDecimal totalHours, BigDecimal totalStandardValue, BigDecimal totalBilled) {}
+
+    // ── Practice attention (what needs the partner's eye today) ──
+    public record LateDocumentClient(UUID clientId, String clientName, int openOverdue, LocalDate oldestDue,
+                                     int completedLast12Months, int completedLate, BigDecimal lateRatePercent) {}
+    public record FicaGap(UUID clientId, String clientName, boolean ficaCompleted, int documentsExpired, int documentsUnverified) {}
+    public record DeadlineRisk(UUID clientId, String clientName, String deadlineType, LocalDate dueDate, long daysToDue,
+                               String risk, boolean documentsOverdue, boolean ficaIncomplete) {}
+    public record StaffLoad(UUID userId, String name, List<String> reasons, WorkloadRow figures) {}
+    public record LowRealisationClient(UUID clientId, String clientName, BigDecimal standardValue, BigDecimal billed, BigDecimal realisationPercent) {}
+    public record RecurringOutlook(BigDecimal dueNow, int runsDueNow, BigDecimal next30Days, int runsNext30Days, boolean feesExcludeVat) {}
+    public record AttentionReport(LocalDate asOf, LocalDate profitFrom, LocalDate profitTo,
+                                  List<LateDocumentClient> lateDocuments, List<FicaGap> ficaGaps, List<DeadlineRisk> deadlines,
+                                  List<StaffLoad> overloadedStaff, List<WipRow> wipOver60, BigDecimal wipOver60Value,
+                                  List<LowRealisationClient> lowRealisation, RecurringOutlook recurring) {}
 }

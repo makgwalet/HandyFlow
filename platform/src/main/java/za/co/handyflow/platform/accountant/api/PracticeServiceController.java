@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.accountant.application.internal.EngagementLetterService;
+import za.co.handyflow.platform.accountant.application.internal.PracticeAttentionService;
 import za.co.handyflow.platform.accountant.application.internal.PracticeWorkloadService;
 import za.co.handyflow.platform.accountant.application.internal.ServiceScheduleService;
 import za.co.handyflow.platform.accountant.dto.PracticeServiceDtos.*;
@@ -28,6 +29,7 @@ public class PracticeServiceController {
     private final EngagementLetterService letters;
     private final ServiceScheduleService schedules;
     private final PracticeWorkloadService workload;
+    private final PracticeAttentionService attention;
 
     private static <T> ResponseEntity<ApiResponse<T>> ok(String m, T body) { return ResponseEntity.ok(ApiResponse.success(m, body)); }
 
@@ -136,6 +138,13 @@ public class PracticeServiceController {
     @Operation(summary = "Per person: clients, deadlines, hours, unbilled time, runs due. Without all-clients access, only your own row.")
     public ResponseEntity<ApiResponse<List<WorkloadRow>>> workload() {
         return ok("Success", workload.workload(TenantContext.getTenantIdAsObject(), LocalDate.now()));
+    }
+
+    @GetMapping("/attention")
+    @PreAuthorize("hasAuthority('ACCOUNTANT_READ')")
+    @Operation(summary = "What needs attention today: late documents, FICA gaps, deadlines at risk, overloaded staff, old unbilled work, low realisation, recurring fees to bill. Limited to the clients you can see.")
+    public ResponseEntity<ApiResponse<AttentionReport>> attention() {
+        return ok("Success", attention.report(TenantContext.getTenantIdAsObject(), LocalDate.now()));
     }
 
     @GetMapping("/wip")

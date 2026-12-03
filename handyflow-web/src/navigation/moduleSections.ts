@@ -445,6 +445,7 @@ export const ACCOUNTANT_SECTIONS: ModuleSections = {
         // Finance patch F22: recurring services with runs to bill, and who has how much on.
         { id: 'services', label: 'Recurring services', icon: Repeat },
         { id: 'workload', label: 'Workload & WIP', icon: BarChart2 },
+        { id: 'attention', label: 'Needs attention', icon: AlertTriangle },
       ],
     },
     {

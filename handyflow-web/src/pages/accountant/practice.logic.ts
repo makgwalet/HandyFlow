@@ -62,3 +62,16 @@ export const scheduleRequest = (f: ScheduleForm) => ({
 
 export const overBudget = (usedPercent: number | null | undefined) => usedPercent != null && usedPercent > 100
 export const realisationText = (p: number | null | undefined) => p == null ? "no time recorded" : `${p}% of standard value`
+
+export const RISK_LABEL: Record<string, string> = { CRITICAL: "Overdue", HIGH: "At risk", WATCH: "Due soon" }
+export function dueText(days: number): string {
+  if (days < 0) return `${-days} day${days === -1 ? "" : "s"} overdue`
+  if (days === 0) return "Due today"
+  return `Due in ${days} day${days === 1 ? "" : "s"}`
+}
+/** How many things need a look, for the tab heading. */
+export function attentionCount(r: any | undefined): number {
+  if (!r) return 0
+  return (r.lateDocuments?.length ?? 0) + (r.ficaGaps?.length ?? 0) + (r.deadlines?.length ?? 0)
+    + (r.overloadedStaff?.length ?? 0) + (r.wipOver60?.length ?? 0) + (r.lowRealisation?.length ?? 0)
+}
