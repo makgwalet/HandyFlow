@@ -4,9 +4,9 @@
 // and download their data. Candidates never see screening scores, notes, or client names.
 import { useEffect, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
-import { recruitmentAgencyCandidateApi as api, type AgencyLink, type MyApplication, type MyErasureRequest, type MyProfile, type OpenRole } from "../../api/recruitmentAgencyCandidate.api"
+import { recruitmentAgencyCandidateApi as api, type AgencyLink, type MyApplication, type MyErasureRequest, type MyProfile, type MyProfileUpdate, type OpenRole } from "../../api/recruitmentAgencyCandidate.api"
 import { usePortalAuthStore } from "../../store/portalAuth.store"
-import { CONSENT_PURPOSES, type Consent, type ConsentStatement } from "../../types/recruitmentAgency.types"
+import { CONSENT_PURPOSES, NOTICE_LABEL, SA_PROVINCES, WORK_AUTH_LABEL, type Consent, type ConsentStatement } from "../../types/recruitmentAgency.types"
 import { color, radius, shadow, space, type } from "../accountant-portal/portal-theme"
 
 const HOME = "/recruitment-agency/candidate-portal"
@@ -164,17 +164,34 @@ export function CandidatePortalHomePage() {
   )
 }
 
+const toForm = (r: MyProfile) => ({
+  phone: r.phone ?? "", currentTitle: r.currentTitle ?? "", currentEmployer: r.currentEmployer ?? "", skills: r.skills ?? "",
+  summary: r.summary ?? "", city: r.city ?? "", province: r.province ?? "", willingToRelocate: r.willingToRelocate,
+  noticePeriod: r.noticePeriod ?? "", expectedSalary: r.expectedSalary == null ? "" : String(r.expectedSalary),
+  workAuthorisation: r.workAuthorisation ?? "", workPermitExpiresOn: r.workPermitExpiresOn ?? "",
+  highestQualification: r.highestQualification ?? "", yearsExperience: r.yearsExperience == null ? "" : String(r.yearsExperience),
+  linkedinUrl: r.linkedinUrl ?? "",
+})
+
 function DetailsTab({ grantId }: { grantId: string }) {
   const [p, setP] = useState<MyProfile | null>(null)
-  const [form, setForm] = useState({ phone: "", currentTitle: "", currentEmployer: "", skills: "" })
+  const [form, setForm] = useState<ReturnType<typeof toForm> | null>(null)
   const [note, setNote] = useState(""), [error, setError] = useState(""), [saving, setSaving] = useState(false)
   useEffect(() => {
-    api.profile(grantId).then(r => { setP(r); setForm({ phone: r.phone ?? "", currentTitle: r.currentTitle ?? "", currentEmployer: r.currentEmployer ?? "", skills: r.skills ?? "" }) })
+    api.profile(grantId).then(r => { setP(r); setForm(toForm(r)) })
       .catch(e => setError(msg(e, "Could not load your details")))
   }, [grantId])
   const save = async () => {
+    if (!form) return
     setSaving(true); setError(""); setNote("")
-    try { setP(await api.updateProfile(grantId, form)); setNote("Saved") } catch (e) { setError(msg(e, "Could not save")) } finally { setSaving(false) }
+    const body: MyProfileUpdate = {
+      ...form,
+      expectedSalary: form.expectedSalary.trim() === "" ? null : Number(form.expectedSalary),
+      yearsExperience: form.yearsExperience.trim() === "" ? null : Number(form.yearsExperience),
+      workPermitExpiresOn: form.workAuthorisation === "WORK_PERMIT" && form.workPermitExpiresOn ? form.workPermitExpiresOn : null,
+    }
+    try { const saved = await api.updateProfile(grantId, body); setP(saved); setForm(toForm(saved)); setNote("Saved") }
+    catch (e) { setError(msg(e, "Could not save")) } finally { setSaving(false) }
   }
   const [cvBusy, setCvBusy] = useState(false)
   const uploadCv = async (file: File | undefined) => {
@@ -182,15 +199,45 @@ function DetailsTab({ grantId }: { grantId: string }) {
     setCvBusy(true); setError(""); setNote("")
     try { await api.uploadCv(grantId, file); setP(await api.profile(grantId)); setNote("CV saved") } catch (e) { setError(msg(e, "Could not upload your CV")) } finally { setCvBusy(false) }
   }
-  if (!p) return error ? errorBox(error) : <p>Loading…</p>
-  const field = (key: keyof typeof form, label: string) => (
+  if (!p || !form) return error ? errorBox(error) : <p>Loading…</p>
+  const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
+  const text = (key: "phone" | "currentTitle" | "currentEmployer" | "skills" | "city" | "highestQualification" | "linkedinUrl", label: string, hint?: string) => (
     <div style={{ marginBottom: space(3) }}><label style={labelStyle}>{label}</label>
-      <input value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value })} style={inputStyle} /></div>
+      <input value={form[key]} onChange={e => set({ [key]: e.target.value })} style={inputStyle} />
+      {hint && <div style={{ fontSize: 12, color: color.muted, marginTop: 4 }}>{hint}</div>}</div>
+  )
+  const select = (key: "province" | "noticePeriod" | "workAuthorisation", label: string, options: [string, string][]) => (
+    <div style={{ marginBottom: space(3) }}><label style={labelStyle}>{label}</label>
+      <select value={form[key]} onChange={e => set({ [key]: e.target.value })} style={inputStyle}>
+        <option value="">Not sure / prefer not to say</option>
+        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select></div>
   )
   return (
     <div>
       <p style={{ fontSize: 13, color: color.muted, marginTop: 0 }}>{p.fullName} · {p.email} · {p.hasCv ? "CV on file" : "No CV on file yet"}. To change your name or email, ask {p.agencyName}.</p>
-      {field("phone", "Phone")}{field("currentTitle", "Current job title")}{field("currentEmployer", "Current employer")}{field("skills", "Skills")}
+      <p style={{ fontSize: 13, color: color.muted }}>Keeping these up to date helps {p.agencyName} match you to the right roles. Everything is optional, and you can change it whenever you like.</p>
+      {text("phone", "Phone")}{text("currentTitle", "Current job title")}{text("currentEmployer", "Current employer")}
+      {text("highestQualification", "Highest qualification", "For example: Matric, National Diploma in Logistics, BCom Accounting")}
+      <div style={{ marginBottom: space(3) }}><label style={labelStyle}>Years of experience</label>
+        <input type="number" min={0} max={60} value={form.yearsExperience} onChange={e => set({ yearsExperience: e.target.value })} style={inputStyle} /></div>
+      {text("skills", "Skills", "Separate them with commas, for example: Excel, Pastel, Forklift licence")}
+      <div style={{ marginBottom: space(3) }}><label style={labelStyle}>About you</label>
+        <textarea value={form.summary} maxLength={2000} rows={4} onChange={e => set({ summary: e.target.value })} style={{ ...inputStyle, resize: "vertical" }} /></div>
+      {text("city", "Town or city")}
+      {select("province", "Province", SA_PROVINCES.map(x => [x, x]))}
+      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, color: color.ink, marginBottom: space(3) }}>
+        <input type="checkbox" checked={form.willingToRelocate} onChange={e => set({ willingToRelocate: e.target.checked })} /> I would move for the right role
+      </label>
+      {select("noticePeriod", "How soon can you start", Object.entries(NOTICE_LABEL))}
+      <div style={{ marginBottom: space(3) }}><label style={labelStyle}>Expected pay per month (rand, before tax)</label>
+        <input type="number" min={0} value={form.expectedSalary} onChange={e => set({ expectedSalary: e.target.value })} style={inputStyle} /></div>
+      {select("workAuthorisation", "Right to work in South Africa", Object.entries(WORK_AUTH_LABEL))}
+      {form.workAuthorisation === "WORK_PERMIT" && (
+        <div style={{ marginBottom: space(3) }}><label style={labelStyle}>When does your work permit end</label>
+          <input type="date" value={form.workPermitExpiresOn} onChange={e => set({ workPermitExpiresOn: e.target.value })} style={inputStyle} /></div>
+      )}
+      {text("linkedinUrl", "Profile link (optional)", "A web address starting with https://")}
       <div style={{ marginBottom: space(3) }}>
         <label style={labelStyle}>{p.hasCv ? "Replace your CV" : "Upload your CV"} (PDF or Word, up to 10 MB)</label>
         <input type="file" accept=".pdf,.doc,.docx" disabled={cvBusy} onChange={e => { uploadCv(e.target.files?.[0]); e.target.value = "" }} />

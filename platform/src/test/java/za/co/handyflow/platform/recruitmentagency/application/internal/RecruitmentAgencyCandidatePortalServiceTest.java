@@ -208,4 +208,36 @@ class RecruitmentAgencyCandidatePortalServiceTest {
         assertThat(out.status()).isEqualTo("Under review");
         verify(applications).save(any());
     }
+
+    @Test
+    void aCandidateCanKeepTheirOwnLocationNoticeAndRightToWorkUpToDate() {
+        service.updateProfile(me, grant.getId(), new UpdateMyProfileRequest("083", "Manager", "Beta", "excel, sql", "Ten years in logistics",
+                "Pretoria", "gauteng", true, "TWO_WEEKS", new java.math.BigDecimal("42000"), "WORK_PERMIT", LocalDate.now().plusMonths(8),
+                "BCom Honours", 10, "https://linkedin.com/in/sam"));
+        assertThat(candidate.getCity()).isEqualTo("Pretoria");
+        assertThat(candidate.getProvince()).isEqualTo("Gauteng");
+        assertThat(candidate.isWillingToRelocate()).isTrue();
+        assertThat(candidate.getNoticePeriod()).isEqualTo("TWO_WEEKS");
+        assertThat(candidate.getWorkAuthorisation()).isEqualTo("WORK_PERMIT");
+        assertThat(candidate.getWorkPermitExpiresOn()).isNotNull();
+        assertThat(candidate.getHighestQualification()).isEqualTo("BCom Honours");
+        assertThat(candidate.getYearsExperience()).isEqualTo(10);
+        assertThat(candidate.getNotes()).isEqualTo("agency note");
+        assertThat(candidate.getFullName()).isEqualTo("Sam Candidate");
+    }
+
+    @Test
+    void aNoticePeriodNotOnTheListOrAScriptLinkIsRefusedAndNothingChanges() {
+        assertThatThrownBy(() -> service.updateProfile(me, grant.getId(), new UpdateMyProfileRequest("083", null, null, null, null, null, null, false,
+                "WHENEVER", null, null, null, null, null, null))).isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class);
+        assertThatThrownBy(() -> service.updateProfile(me, grant.getId(), new UpdateMyProfileRequest("083", null, null, null, null, null, null, false,
+                null, null, null, null, null, null, "javascript:alert(1)"))).isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class);
+        assertThat(candidate.getPhone()).isNotEqualTo("083");
+    }
+
+    @Test
+    void aPermitDateWithoutAPermitIsRefused() {
+        assertThatThrownBy(() -> service.updateProfile(me, grant.getId(), new UpdateMyProfileRequest("083", null, null, null, null, null, null, false,
+                null, null, "SA_CITIZEN", LocalDate.now().plusMonths(2), null, null, null))).isInstanceOf(za.co.handyflow.platform.shared.HandyFlowException.class);
+    }
 }

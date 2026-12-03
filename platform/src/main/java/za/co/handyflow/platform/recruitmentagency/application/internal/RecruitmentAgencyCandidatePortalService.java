@@ -144,8 +144,14 @@ public class RecruitmentAgencyCandidatePortalService {
         RecCandidatePortalGrant g = requireGrant(portalUserId, grantId);
         RecAgencyCandidate c = candidateOf(g);
         // Name, email and the agency's own notes are not the candidate's to change here; the email is the login.
-        c.update(c.getFullName(), c.getEmail(), blankToNull(req.phone()), blankToNull(req.currentTitle()),
-                blankToNull(req.currentEmployer()), blankToNull(req.skills()), c.getNotes());
+        String notice = blankToNull(req.noticePeriod());
+        String auth = blankToNull(req.workAuthorisation());
+        RecAgencyCandidateProfileRules.validate(c.getStatus(), notice, auth, req.workPermitExpiresOn(), req.expectedSalary(),
+                req.yearsExperience(), blankToNull(req.linkedinUrl()));
+        RecCandidatePortalRules.checkOwnDetails(req.linkedinUrl(), req.expectedSalary(), req.province());
+        c.updateProfile(c.getFullName(), c.getEmail(), req.phone(), req.currentTitle(), req.currentEmployer(), req.skills(), c.getNotes(),
+                req.summary(), req.city(), RecCandidatePortalRules.canonicalProvince(req.province()), req.willingToRelocate(), notice, req.expectedSalary(), auth,
+                req.workPermitExpiresOn(), req.highestQualification(), req.yearsExperience(), req.linkedinUrl());
         candidateRepo.save(c);
         return toProfile(g, c);
     }
@@ -298,7 +304,9 @@ public class RecruitmentAgencyCandidatePortalService {
 
     private MyProfile toProfile(RecCandidatePortalGrant g, RecAgencyCandidate c) {
         return new MyProfile(g.getId(), agencyName(g.getTenantId()), c.getFullName(), c.getEmail(), c.getPhone(),
-                c.getCurrentTitle(), c.getCurrentEmployer(), c.getSkills(), c.getCvFileName() != null);
+                c.getCurrentTitle(), c.getCurrentEmployer(), c.getSkills(), c.getCvFileName() != null,
+                c.getSummary(), c.getCity(), c.getProvince(), c.isWillingToRelocate(), c.getNoticePeriod(), c.getExpectedSalary(),
+                c.getWorkAuthorisation(), c.getWorkPermitExpiresOn(), c.getHighestQualification(), c.getYearsExperience(), c.getLinkedinUrl());
     }
 
     private CandidateAccessResponse toAccess(RecCandidatePortalGrant g) {

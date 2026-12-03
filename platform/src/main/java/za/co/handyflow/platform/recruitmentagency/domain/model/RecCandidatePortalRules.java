@@ -55,4 +55,30 @@ public final class RecCandidatePortalRules {
             throw new HandyFlowException("The CV must be 10 MB or smaller", HttpStatus.BAD_REQUEST, "CV_TOO_LARGE");
         }
     }
+
+    public static final java.util.List<String> PROVINCES = java.util.List.of("Eastern Cape", "Free State", "Gauteng", "KwaZulu-Natal", "Limpopo",
+            "Mpumalanga", "Northern Cape", "North West", "Western Cape");
+    public static final java.math.BigDecimal MAX_EXPECTED_SALARY = new java.math.BigDecimal("10000000");
+
+    /** The province as the list spells it ("gauteng" becomes "Gauteng"), or null when blank. */
+    public static String canonicalProvince(String province) {
+        if (province == null || province.isBlank()) return null;
+        return PROVINCES.stream().filter(p -> p.equalsIgnoreCase(province.trim())).findFirst().orElse(province.trim());
+    }
+
+    /** What a candidate types about themselves is shown to recruiters, so links must be web links and numbers must be sensible. */
+    public static void checkOwnDetails(String linkedinUrl, java.math.BigDecimal expectedSalary, String province) {
+        if (linkedinUrl != null && !linkedinUrl.isBlank()) {
+            String u = linkedinUrl.trim().toLowerCase(java.util.Locale.ROOT);
+            if ((!u.startsWith("https://") && !u.startsWith("http://")) || u.contains(" ")) {
+                throw new HandyFlowException("Your profile link must be a web address starting with https://", HttpStatus.BAD_REQUEST, "INVALID_LINK");
+            }
+        }
+        if (expectedSalary != null && expectedSalary.compareTo(MAX_EXPECTED_SALARY) > 0) {
+            throw new HandyFlowException("That expected salary is not realistic. Give it per month in rand.", HttpStatus.BAD_REQUEST, "INVALID_EXPECTED_SALARY");
+        }
+        if (province != null && !province.isBlank() && PROVINCES.stream().noneMatch(p -> p.equalsIgnoreCase(province.trim()))) {
+            throw new HandyFlowException("Choose a province from the list", HttpStatus.BAD_REQUEST, "INVALID_PROVINCE");
+        }
+    }
 }

@@ -47,4 +47,25 @@ class RecCandidatePortalRulesTest {
         assertThat(RecCandidatePortalRules.statusFor("SUBMITTED")).isEqualTo("Put forward to the employer");
         assertThat(RecCandidatePortalRules.statusFor("REJECTED")).isEqualTo("Not progressed");
     }
+
+    @org.junit.jupiter.api.Test
+    void aCandidatesOwnDetailsAreCheckedBeforeRecruitersSeeThem() {
+        RecCandidatePortalRules.checkOwnDetails("https://linkedin.com/in/sam", new java.math.BigDecimal("35000"), "Gauteng");
+        RecCandidatePortalRules.checkOwnDetails(null, null, null);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> RecCandidatePortalRules.checkOwnDetails("javascript:alert(1)", null, null))
+                .isInstanceOf(HandyFlowException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> RecCandidatePortalRules.checkOwnDetails("linkedin.com/in/sam", null, null))
+                .isInstanceOf(HandyFlowException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> RecCandidatePortalRules.checkOwnDetails(null, new java.math.BigDecimal("99999999"), null))
+                .isInstanceOf(HandyFlowException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> RecCandidatePortalRules.checkOwnDetails(null, null, "Narnia"))
+                .isInstanceOf(HandyFlowException.class);
+    }
+
+    @org.junit.jupiter.api.Test
+    void provincesAreTidiedToTheListsSpelling() {
+        org.assertj.core.api.Assertions.assertThat(RecCandidatePortalRules.canonicalProvince(" gauteng ")).isEqualTo("Gauteng");
+        org.assertj.core.api.Assertions.assertThat(RecCandidatePortalRules.canonicalProvince("kwazulu-natal")).isEqualTo("KwaZulu-Natal");
+        org.assertj.core.api.Assertions.assertThat(RecCandidatePortalRules.canonicalProvince("  ")).isNull();
+    }
 }

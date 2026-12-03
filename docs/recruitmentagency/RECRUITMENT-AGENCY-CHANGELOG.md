@@ -281,4 +281,13 @@ Not done: "Java" still matches "JavaScript" because a skill containing another c
 
 Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or WhatsApp, and the candidate cannot confirm or decline from the email. The reminder window and hours are constants in `RecruitmentAgencyInterviewReminderScheduler`.
 
+## Phase 6i (2026-12-03) – candidates keep their own details up to date, no migration
+
+| What | How it works |
+|---|---|
+| In the candidate portal | **My details** now lets the candidate change: phone, current title and employer, highest qualification, years of experience, skills, a short "about you", town, province, willing to relocate, how soon they can start, expected pay per month, right to work (with the permit end date when it is a work permit) and a profile link. Everything is optional. |
+| Not theirs to change | Name and email (the email is their login), the agency's notes, status and source. |
+| Saving | Saves the whole form: a field left empty is cleared. The same checks as the agency's own form apply (notice period and right to work from the lists, permit date only with a permit, years 0 to 60, no negative pay), plus: province from the list, pay under R10 million a month, and the profile link must be a web address starting with https:// or http:// (so a pasted script cannot be shown to recruiters). An erased candidate cannot be changed. |
+| What recruiters see | The new details feed straight into the pool filters and best matches. Nothing else changes on the agency side. |
+
 Next free migration: V1072.

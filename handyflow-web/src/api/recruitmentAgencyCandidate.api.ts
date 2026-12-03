@@ -31,6 +31,14 @@ export interface AgencyLink { grantId: string; agencyName: string }
 export interface MyProfile {
   grantId: string; agencyName: string; fullName: string; email: string | null; phone: string | null
   currentTitle: string | null; currentEmployer: string | null; skills: string | null; hasCv: boolean
+  summary: string | null; city: string | null; province: string | null; willingToRelocate: boolean; noticePeriod: string | null
+  expectedSalary: number | null; workAuthorisation: string | null; workPermitExpiresOn: string | null
+  highestQualification: string | null; yearsExperience: number | null; linkedinUrl: string | null
+}
+export interface MyProfileUpdate {
+  phone: string; currentTitle: string; currentEmployer: string; skills: string; summary: string; city: string; province: string
+  willingToRelocate: boolean; noticePeriod: string; expectedSalary: number | null; workAuthorisation: string
+  workPermitExpiresOn: string | null; highestQualification: string; yearsExperience: number | null; linkedinUrl: string
 }
 export interface MyApplication { id: string; jobTitle: string; status: string; appliedAt: string; updatedAt: string; canWithdraw: boolean }
 export interface OpenRole { id: string; title: string; location: string | null; employmentType: string | null; summary: string | null; applied: boolean }
@@ -44,7 +52,7 @@ export const recruitmentAgencyCandidateApi = {
   acceptInvite: (inviteToken: string) => client.post(`${P}/candidate/accept-invite`, { inviteToken }).then(r => r.data as AgencyLink),
   agencies: () => client.get(`${P}/candidate/agencies`).then(r => r.data as AgencyLink[]),
   profile: (g: string) => client.get(`${P}/candidate/${g}/profile`).then(r => r.data as MyProfile),
-  updateProfile: (g: string, body: { phone: string; currentTitle: string; currentEmployer: string; skills: string }) =>
+  updateProfile: (g: string, body: MyProfileUpdate) =>
     client.put(`${P}/candidate/${g}/profile`, body).then(r => r.data as MyProfile),
   statement: () => client.get(`${P}/candidate/consent-statement`).then(r => r.data as ConsentStatement),
   consents: (g: string) => client.get(`${P}/candidate/${g}/consents`).then(r => r.data as Consent[]),
