@@ -94,4 +94,11 @@ public interface TaxDeadlineRepository extends JpaRepository<TaxDeadline, UUID> 
         AND d.adjustedDueDate <= :cutoff
     """)
     long countUpcomingByClient(@Param("clientId") UUID clientId, @Param("cutoff") LocalDate cutoff);
+
+    @Query("""
+        SELECT COUNT(d) FROM AccountantTaxDeadline d
+        WHERE d.tenantId = :tenantId AND d.clientId = :clientId AND d.status != 'FILED'
+        AND d.adjustedDueDate <= :cutoff
+    """)
+    long countUpcomingByTenantAndClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId, @Param("cutoff") LocalDate cutoff);
 }

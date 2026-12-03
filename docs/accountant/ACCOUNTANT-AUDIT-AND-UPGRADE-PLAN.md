@@ -98,6 +98,10 @@ The thresholds are management defaults in `PracticeAttentionRules`, not SARS rul
 
 `GET /api/v1/accountant/clients/{id}/fee-notes/unposted` returns the ids of the client's fee notes whose own ledger posting, or the posting of a payment received against them, is an open row in `acc_posting_failures`. The client fee-note history in Billing shows a "Not posted to ledger" badge on those. The keys come from `PostingStatusRules`, which `AccountantPostingService` now uses too, so the queue key and the lookup cannot drift apart. Tests: `PostingStatusRulesTest` (4 passing in the stub harness). The outstanding list (all clients) does not show the badge yet.
 
+## 2f. Delivered in patch 0353: portal reads are scoped to the grant's tenant (no migration)
+
+The portal home summary, fee note list and fee note PDF no longer look a client, its fee notes, payments or deadline counts up by id alone. They use the tenant on the access grant (`findByTenantAndClient`, `sumOutstandingTotalByTenantAndClient`, `sumPaidAgainstOutstandingByTenantAndClient`, `countUpcomingByTenantAndClient`), and a client that belongs to another tenant is treated as not found. Document requests and FICA documents were already tenant-scoped. Old by-id repository methods are left in place for other callers. Test: `AccountantPortalTenantScopeTest` (Mockito, not run here).
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |

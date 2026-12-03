@@ -105,4 +105,18 @@ public interface FeeNoteRepository extends JpaRepository<FeeNote, UUID> {
         WHERE f.clientId = :clientId AND f.status IN ('SENT','PARTIAL','OVERDUE')
     """)
     BigDecimal sumOutstandingTotalByClient(@Param("clientId") UUID clientId);
+
+    /** Tenant-scoped versions for the portal, where the tenant comes from the access grant. */
+    @Query("""
+        SELECT f FROM AccountantFeeNote f
+        WHERE f.tenantId = :tenantId AND f.clientId = :clientId
+        ORDER BY f.invoiceDate DESC
+    """)
+    Page<FeeNote> findByTenantAndClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId, Pageable pageable);
+
+    @Query("""
+        SELECT COALESCE(SUM(f.total), 0) FROM AccountantFeeNote f
+        WHERE f.tenantId = :tenantId AND f.clientId = :clientId AND f.status IN ('SENT','PARTIAL','OVERDUE')
+    """)
+    BigDecimal sumOutstandingTotalByTenantAndClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId);
 }

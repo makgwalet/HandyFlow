@@ -48,4 +48,14 @@ public interface AccPaymentReceivedRepository extends JpaRepository<AccPaymentRe
         )
     """)
     BigDecimal sumPaidAgainstOutstandingByClient(@Param("clientId") UUID clientId);
+
+    @Query("""
+        SELECT COALESCE(SUM(p.amount), 0) FROM AccountantPaymentReceived p
+        WHERE p.tenantId = :tenantId AND p.clientId = :clientId
+        AND p.feeNoteId IN (
+            SELECT f.id FROM AccountantFeeNote f
+            WHERE f.tenantId = :tenantId AND f.clientId = :clientId AND f.status IN ('SENT','PARTIAL','OVERDUE')
+        )
+    """)
+    BigDecimal sumPaidAgainstOutstandingByTenantAndClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId);
 }

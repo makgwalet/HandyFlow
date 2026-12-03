@@ -76,16 +76,21 @@ public class AccountantPortalDataService {
                         "You don't have access to this client", HttpStatus.FORBIDDEN, "NO_PORTAL_ACCESS"));
     }
 
+    /** The client, but only if it belongs to the tenant named on the grant. */
+    private java.util.Optional<AccClient> clientInTenant(UUID tenantId, UUID clientId) {
+        return clientRepo.findById(clientId).filter(c -> c.getTenantId() != null && tenantId.equals(c.getTenantId().getValue()));
+    }
+
     @Transactional(readOnly = true)
     public List<PortalClientSummaryResponse> getMyClients(UUID portalUserId) {
         LocalDate deadlineCutoff = LocalDate.now().plusDays(30);
         return grantRepo.findActiveGrantsForUser(portalUserId).stream()
-                .map(g -> clientRepo.findById(g.getClientId())
+                .map(g -> clientInTenant(g.getTenantId(), g.getClientId())
                         .map(c -> {
-                            BigDecimal outstanding = feeNoteRepo.sumOutstandingTotalByClient(c.getId())
-                                    .subtract(paymentRepo.sumPaidAgainstOutstandingByClient(c.getId()));
+                            BigDecimal outstanding = feeNoteRepo.sumOutstandingTotalByTenantAndClient(g.getTenantId(), c.getId())
+                                    .subtract(paymentRepo.sumPaidAgainstOutstandingByTenantAndClient(g.getTenantId(), c.getId()));
                             long openRequests = requestRepo.countOpenByTenantAndClient(g.getTenantId(), c.getId());
-                            long upcomingDeadlines = deadlineRepo.countUpcomingByClient(c.getId(), deadlineCutoff);
+                            long upcomingDeadlines = deadlineRepo.countUpcomingByTenantAndClient(g.getTenantId(), c.getId(), deadlineCutoff);
                             return new PortalClientSummaryResponse(
                                     c.getId(), c.getTradingName(), outstanding, openRequests, upcomingDeadlines);
                         })
@@ -96,9 +101,9 @@ public class AccountantPortalDataService {
 
     @Transactional(readOnly = true)
     public List<FeeNoteResponse> getMyFeeNotes(UUID portalUserId, UUID clientId) {
-        requireAccess(portalUserId, clientId);
-        String clientName = clientRepo.findById(clientId).map(AccClient::getTradingName).orElse("Unknown");
-        return feeNoteRepo.findByClient(clientId, Pageable.unpaged()).stream()
+        AccPortalAccessGrant grant = requireAccess(portalUserId, clientId);
+        String clientName = clientInTenant(grant.getTenantId(), clientId).map(AccClient::getTradingName).orElse("Unknown");
+        return feeNoteRepo.findByTenantAndClient(grant.getTenantId(), clientId, Pageable.unpaged()).stream()
                 .map(f -> toFeeNoteResponse(f, clientName))
                 .toList();
     }
@@ -185,7 +190,7 @@ public class AccountantPortalDataService {
         if (!feeNote.getClientId().equals(clientId)) {
             throw new HandyFlowException("Fee note not found", HttpStatus.NOT_FOUND, "NOT_FOUND");
         }
-        AccClient client = clientRepo.findById(clientId)
+        AccClient client = clientInTenant(grant.getTenantId(), clientId)
                 .orElseThrow(() -> new HandyFlowException("Client not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
         AccountantProfile profile = profileRepo.findByTenantIdRaw(grant.getTenantId())
                 .orElseThrow(() -> new HandyFlowException(
