@@ -142,6 +142,10 @@ A client can be put in one group (a family, a holding structure, a person with t
 
 Not in this first version, on purpose: group-level billing or one statement for a group, ownership percentages and director links between entities, a group filter on the clients list, and the group on the Needs attention screen. Say which you want next.
 
+## 2m. Delivered in patch 0360: group filter and group labels (frontend only)
+
+The Clients list has a group filter (all groups, one group, or not in a group) and shows each client's group as a badge. The Needs attention screen shows the group name beside each client, so related entities with problems can be seen together. Both use the existing client groups endpoint; no backend or migration change. Checked with the TypeScript compiler only; no component test was added because the sandbox's browser-test setup fails for reasons unrelated to this change.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |

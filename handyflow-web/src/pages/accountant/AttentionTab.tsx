@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { attentionCount, dueText, fmtR, RISK_LABEL } from "./practice.logic"
+import { useGroupMap } from "./useGroupMap"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const card: React.CSSProperties = { background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 16, marginBottom: 14 }
@@ -23,12 +24,18 @@ function Section({ title, hint, empty, rows, children }: { title: string; hint?:
 }
 
 export default function AttentionTab({ onNavigate }: { onNavigate?: (tab: string, clientId?: string) => void }) {
+  const { byClient: groupOf } = useGroupMap()
   const { data: r, isLoading, isError } = useQuery<any>({
     queryKey: ["acc-attention"], queryFn: async () => unwrap(await apiClient.get("/api/v1/accountant/attention")),
   })
   if (isLoading) return <div>Loading…</div>
   if (isError || !r) return <div role="alert">The attention list could not be loaded. Try again in a moment.</div>
-  const open = (name: string, id: string, tab: string) => <button style={link} onClick={() => onNavigate?.(tab, id)}>{name}</button>
+  const open = (name: string, id: string, tab: string) => (
+    <>
+      <button style={link} onClick={() => onNavigate?.(tab, id)}>{name}</button>
+      {groupOf.get(id) && <span style={{ marginLeft: 6, fontSize: 11, color: "var(--hf-text-secondary)" }}>({groupOf.get(id)!.name})</span>}
+    </>
+  )
   const rec = r.recurring
 
   return (

@@ -1,5 +1,6 @@
 // src/pages/accountant/ClientsTab.tsx
 import { useState } from "react"
+import { useGroupMap } from "./useGroupMap"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import ClientSignoffPanel from "./ClientSignoffPanel"
@@ -33,6 +34,8 @@ const lbl: React.CSSProperties = { display: "block", fontSize: 13, fontWeight: 6
 export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, clientId?: string) => void }) {
   const qc = useQueryClient()
   const [search, setSearch]     = useState("")
+  const [groupFilter, setGroupFilter] = useState("")   // "" = all, "none" = not in a group, otherwise a group id
+  const { groups, byClient: groupOf } = useGroupMap()
   const [expanded, setExpanded] = useState<string | null>(null)
   // NEW: closes the "unified client detail page" gap.
   const [workspaceFor, setWorkspaceFor] = useState<any>(null)
@@ -250,8 +253,9 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
   const DOC_TYPES = ["ID_COPY", "PROOF_OF_ADDRESS", "BENEFICIAL_OWNERSHIP", "COMPANY_DOCUMENTS", "TRUST_DEED", "OTHER"]
 
   const filtered = (clients as any[]).filter(c =>
-    !search || c.tradingName?.toLowerCase().includes(search.toLowerCase()) ||
-    c.registrationNumber?.includes(search) || c.taxReferenceNumber?.includes(search))
+    (!groupFilter || (groupFilter === "none" ? !groupOf.has(c.id) : groupOf.get(c.id)?.id === groupFilter)) &&
+    (!search || c.tradingName?.toLowerCase().includes(search.toLowerCase()) ||
+    c.registrationNumber?.includes(search) || c.taxReferenceNumber?.includes(search)))
 
   return (
     <div>
@@ -261,6 +265,14 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search clients..."
             style={{ paddingLeft: 28, padding: "7px 10px 7px 28px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, outline: "none", width: 240 }} />
         </div>
+        {groups.length > 0 && (
+          <select aria-label="Filter by group" value={groupFilter} onChange={e => setGroupFilter(e.target.value)}
+            style={{ padding: "7px 10px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, background: "var(--hf-surface)" }}>
+            <option value="">All groups</option>
+            {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+            <option value="none">Not in a group</option>
+          </select>
+        )}
         <button onClick={() => { setCreate(true); setError("") }}
           style={{ display: "flex", alignItems: "center", gap: 7, background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "9px 18px", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
           <Plus size={15} /> Add Client
@@ -292,6 +304,7 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
                       </button>
                       <span style={{ background: "var(--hf-surface-muted)", color: "var(--hf-text-muted)", padding: "1px 7px", borderRadius: 20, fontSize: 11, border: "1px solid var(--hf-border)" }}>{c.entityType.replace("_"," ")}</span>
                       <span style={{ background: risk.bg, color: risk.color, padding: "1px 7px", borderRadius: 20, fontSize: 11, fontWeight: 700 }}>{c.riskRating}</span>
+                      {groupOf.get(c.id) && <span title="Client group" style={{ background: "var(--hf-info-soft)", color: "var(--hf-info-text)", padding: "1px 7px", borderRadius: 20, fontSize: 11, border: "1px solid var(--hf-border)" }}>{groupOf.get(c.id)!.name}</span>}
                       {!c.ficaCompleted && <span style={{ background: "var(--hf-warning-soft)", color: "var(--hf-warning-text)", padding: "1px 7px", borderRadius: 20, fontSize: 10, fontWeight: 700, border: "1px solid var(--hf-warning-border)" }}>FICA pending</span>}
                       {c.overdueDeadlines > 0 && <span style={{ background: "var(--hf-danger-soft)", color: "var(--hf-danger-text)", padding: "1px 7px", borderRadius: 20, fontSize: 10, fontWeight: 700, border: "1px solid var(--hf-danger-border)" }}>{c.overdueDeadlines} overdue</span>}
                     </div>
