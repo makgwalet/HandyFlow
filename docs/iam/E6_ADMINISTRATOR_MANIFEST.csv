@@ -12,6 +12,8 @@ ACCOUNTANT_FINANCE_READ,accountant,YES,operational (inherited from ACCOUNTANT_RE
 ACCOUNTANT_JOURNAL_POST,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_JOURNAL_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_PAYMENT_RECORD,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_PERIOD_CLOSE,accountant,NO,partner only like ACCOUNTANT_SIGNOFF (V1084)
+ACCOUNTANT_PERIOD_REOPEN,accountant,NO,partner only like ACCOUNTANT_SIGNOFF (V1084)
 ACCOUNTANT_PORTAL_MANAGE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_PRACTICE_MANAGE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_PRACTICE_READ,accountant,YES,operational (inherited from ACCOUNTANT_READ by V1083)

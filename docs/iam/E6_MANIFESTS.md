@@ -47,3 +47,7 @@ Both manifests now include the 14 `ACCOUNTANT_*` permissions added by V1082 (409
 ## Addendum, 2026-12-03 (2): Accountant read split (V1083)
 
 Five more Accountant permissions (`ACCOUNTANT_CLIENT_READ`, `_FICA_READ`, `_FINANCE_READ`, `_PRACTICE_READ`, `_WORKPAPER_READ`) are listed in both manifests (414 lines each including the header). Administrators hold them because V1083 gives them to every role that held `ACCOUNTANT_READ`.
+
+## Addendum, 2026-12-03 (3): client month close (V1084)
+
+`ACCOUNTANT_PERIOD_CLOSE` and `ACCOUNTANT_PERIOD_REOPEN` are listed in both manifests (416 lines each including the header). Administrators do not hold them; V1084 gives them only to roles that hold `ACCOUNTANT_SIGNOFF`.

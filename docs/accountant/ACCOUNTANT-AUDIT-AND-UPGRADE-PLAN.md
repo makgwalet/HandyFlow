@@ -128,6 +128,10 @@ Endpoints accept the new permission or `ACCOUNTANT_READ`, as with the write spli
 
 `AccountantJournalAndFeeNoteTest` (Mockito, **not run here**: Maven is offline). It pins the current behaviour: an unbalanced journal, a locked month, a signed-off year and a client outside the caller's access are all refused and nothing is saved; a balanced journal is saved as PREPARED; the person who prepared a journal cannot post it but another person can; a journal of another client is not found. For fee notes: a fixed fee with VAT adds the configured rate (15% in the test) and posts revenue with the right subtotal and VAT; without VAT there is none; billed time entries are totalled and marked BILLED; a missing time entry or an inaccessible client stops the fee note before anything is saved or posted. Run `mvn test -Dtest=AccountantJournalAndFeeNoteTest` first; if a mock set-up needs a tweak, it is in the test, not the service.
 
+## 2j. Delivered in patch 0357: closing and reopening a client month (V1084)
+
+Closes gap 9. New permissions `ACCOUNTANT_PERIOD_CLOSE` and `ACCOUNTANT_PERIOD_REOPEN`, given only to roles holding `ACCOUNTANT_SIGNOFF` (nobody could close a month before, so no existing access changes). Endpoints under `/api/v1/accountant/clients/{id}/periods`: `GET ?year=` (twelve months with status and unposted journal count), `POST /{year}/{month}/close`, `POST /{year}/{month}/reopen`. Rules (`PeriodCloseRules`): a month can be closed only after its last day and only when every journal in it is posted or reversed; reopening needs a reason of 10 to 500 characters and is refused while the financial year is signed off. Every close and reopen is written to the new `acc_period_events` table, and reopen is logged at WARN. `createJournal` already refused a LOCKED month, so closing now takes effect with no change to it. A new **Months** view in Journals shows the twelve months with Close and Reopen buttons. Tests: `PeriodCloseRulesTest` (7) and `AccountantPeriodPermissionTest` (2) pass in the stub harness; the SQL and service are not run here. Not done: a closed month does not yet block posting an already-approved journal dated in it (closing needs all journals posted, so this only matters for a journal created after closing, which `createJournal` refuses), and fee note postings go through the shared engine's own lock, not this one.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
@@ -140,7 +144,7 @@ Endpoints accept the new permission or `ACCOUNTANT_READ`, as with the write spli
 | 6 | Tax deadline rules not checked against current SARS rules and tax years; no rule versions | Wrong dates or periods | Medium: needs a tax practitioner's review |
 | 7 | Period reopen controls and reasons for ledger periods | Not checked: the shared Accounting engine owns periods | Check first |
 | 8 | Engagement lifecycle, client groups and entities, onboarding risk scoring, document intelligence, practice intelligence, multi-branch, usage metering | The commercial plan | Large: each its own phase |
-| 9 | Client months cannot be closed or reopened: `acc_periods.status` is read but never written | `AccountantService.createJournal` | Medium: new permission, audit table, two endpoints, screen |
+| 9 | **Done in 0357.** Client months could not be closed or reopened: `acc_periods.status` is read but never written | `AccountantService.createJournal` | Medium: new permission, audit table, two endpoints, screen |
 
 ## 4. Recommended order
 

@@ -28,11 +28,14 @@ Run `check-permission-split.sql` and `check-role-templates.sql` first. Only take
 | ACCOUNTANT_ASSIGN | yes | yes | | | | | |
 | ACCOUNTANT_ALL_CLIENTS | yes | yes | | | | | yes |
 | ACCOUNTANT_SIGNOFF | yes | | | | | | |
+| ACCOUNTANT_PERIOD_CLOSE | yes | | | | | | |
+| ACCOUNTANT_PERIOD_REOPEN | yes | | | | | | |
 
 ## Why the rows look the way they do
 
 - **Preparing and approving are different roles.** A junior can write a journal and a workpaper but cannot post the journal (`JOURNAL_POST`) or mark the workpaper reviewed (`WORKPAPER_REVIEW`). The code also refuses to let the person who prepared something approve it.
 - **Billing and receiving money are different roles.** `BILLING_WRITE` raises the fee note; `PAYMENT_RECORD` records that the money arrived. The billing clerk template holds both because small practices cannot split them. A practice that can should give them to two people.
+- **Only partners close and reopen client months**, because closing is the point after which the numbers are relied on. A practice that wants managers to close months can add `ACCOUNTANT_PERIOD_CLOSE` to the Manager template and keep reopening with the partner.
 - **Only partners sign off.** `ACCOUNTANT_SIGNOFF` is held by the Partner template alone, matching the sole-signer rule in the engagement code.
 - **Without `ACCOUNTANT_ALL_CLIENTS`, a person sees only the clients assigned to them**, whatever else their role holds. The read-only reviewer holds it because a reviewer who cannot see every client reviews nothing.
 - **Identity documents (`FICA_READ`) and workpapers (`WORKPAPER_READ`) are held back from the junior and billing templates** on purpose.

@@ -2,6 +2,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import ClientMonthsPanel from "./ClientMonthsPanel"
 import { BookOpen, ChevronDown, ChevronUp, CheckCircle, AlertTriangle } from "lucide-react"
 
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return Array.isArray(p) ? p : p?.content ?? [] }
@@ -36,7 +37,7 @@ export default function JournalsTab() {
   const [expanded, setExpanded]   = useState<string | null>(null)
   const [error, setError]         = useState("")
   // NEW: closes the "trial balance" gap.
-  const [view, setView] = useState<"journals" | "trial-balance" | "coa">("journals")
+  const [view, setView] = useState<"journals" | "trial-balance" | "coa" | "months">("journals")
   // NEW: closes the "minimal COA-seeding capability" gap.
   const [showAddAccount, setShowAddAccount] = useState(false)
   const COA_INIT = () => ({ accountCode: "", accountName: "", accountType: "ASSET", subType: "", vatApplicable: false, vatType: "" })
@@ -180,6 +181,10 @@ export default function JournalsTab() {
               style={{ padding: "8px 14px", border: "none", background: view === "coa" ? "var(--hf-primary)" : "var(--hf-surface)", color: view === "coa" ? "var(--hf-text-on-solid)" : "var(--hf-text-muted)", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
               Chart of Accounts
             </button>
+            <button onClick={() => setView("months")}
+              style={{ padding: "8px 14px", border: "none", background: view === "months" ? "var(--hf-primary)" : "var(--hf-surface)", color: view === "months" ? "var(--hf-text-on-solid)" : "var(--hf-text-muted)", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+              Months
+            </button>
           </div>
           {view === "trial-balance" && selClient && (
             <>
@@ -203,6 +208,8 @@ export default function JournalsTab() {
           <BookOpen size={40} style={{ marginBottom: 12, opacity: 0.3 }} />
           <div style={{ fontWeight: 600, color: "var(--hf-text-tertiary)" }}>Select a client to view their journals</div>
         </div>
+      ) : view === "months" ? (
+        <ClientMonthsPanel clientId={selClient} />
       ) : view === "trial-balance" ? (
         // NEW: closes the "trial balance" gap.
         tbLoading ? (
