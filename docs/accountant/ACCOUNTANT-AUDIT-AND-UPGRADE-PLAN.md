@@ -235,6 +235,17 @@ This records what staff enter. It does not verify ownership against CIPC and doe
 - **Tests:** `DocumentChecklistRulesTest` (9, including that every label is recognised as its own item so a request the system makes is matched later), `documentChecklist.logic.test.ts` (3); write endpoints now 55 and read endpoints 51 in the source scans.
 - **Not run here:** the queries against a real database, and the request email.
 
+## 2w. Delivered in patch 0371: multi-branch support (V1091)
+
+- **What a branch is:** an office of the practice. `acc_branches` holds name, optional short code (JHB), city and an on/off switch. A client is in at most one branch (`acc_clients.branch_id`, the same shape as client groups). A client with no branch is just "no branch", so a single-office practice sees nothing new except an empty Branches screen.
+- **What it does:** organises clients by office, shows per branch the number of clients, how many have FICA incomplete and how many overdue deadlines, adds a branch filter to the client list, and lets a client be moved between branches.
+- **What it deliberately does not do:** **a branch does not limit who can see a client.** Visibility still follows client assignment and `ACCOUNTANT_ALL_CLIENTS`. Counts and member lists only include clients the caller can see, so a branch total can differ between two users. Restricting staff to their own branch, branch-level billing and branch-specific fee schedules, numbering or letterheads are not built. Each is a real change to access or billing and needs a decision first (does a branch manager see only their office? does each branch invoice under its own details?).
+- **Rules:** unique name and unique short code per practice (case-insensitive); a branch can be deleted only when no client is in it (counted including clients the caller cannot see); a switched-off branch takes no new clients but keeps the ones it has.
+- **Permissions:** no new permission. Creating, renaming, switching and deleting branches use `ACCOUNTANT_PRACTICE_MANAGE` (a practice-structure change); assigning a client uses `ACCOUNTANT_CLIENT_WRITE` and checks client access; listing uses `ACCOUNTANT_CLIENT_READ`.
+- **Screens:** Clients > Branches, and a branch filter on the client list (shown once a branch exists).
+- **Tests:** `BranchRulesTest` (5), `branches.logic.test.ts` (2); write endpoints now 59 and read endpoints 52 in the source scans. V1090 and V1091 applied twice on PostgreSQL 16 (stub client table without `tenant_id`, so the client index line could not be checked there) and the unique branch code was enforced.
+- **Not run here:** the overview queries against a real database.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |

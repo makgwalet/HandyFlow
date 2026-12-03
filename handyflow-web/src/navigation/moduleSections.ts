@@ -435,6 +435,7 @@ export const ACCOUNTANT_SECTIONS: ModuleSections = {
       sections: [
         { id: 'clients', label: 'Clients', icon: Users },
         { id: 'groups', label: 'Client groups', icon: Users },
+        { id: 'branches', label: 'Branches', icon: Building2 },
         { id: 'deadlines', label: 'Compliance', icon: Calendar },
       ],
     },

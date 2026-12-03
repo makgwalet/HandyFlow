@@ -1,6 +1,8 @@
 // src/pages/accountant/ClientsTab.tsx
 import { useState } from "react"
 import { useGroupMap } from "./useGroupMap"
+import { useBranchMap } from "./useBranchMap"
+import { branchLabel, passesBranchFilter } from "./branches.logic"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import ClientSignoffPanel from "./ClientSignoffPanel"
@@ -40,6 +42,8 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
   const [search, setSearch]     = useState("")
   const [groupFilter, setGroupFilter] = useState("")   // "" = all, "none" = not in a group, otherwise a group id
   const { groups, byClient: groupOf } = useGroupMap()
+  const [branchFilter, setBranchFilter] = useState("")   // "" = all, "none" = no branch, otherwise a branch id
+  const { branches, byClient: branchOf } = useBranchMap()
   const [expanded, setExpanded] = useState<string | null>(null)
   // NEW: closes the "unified client detail page" gap.
   const [workspaceFor, setWorkspaceFor] = useState<any>(null)
@@ -257,6 +261,7 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
   const DOC_TYPES = ["ID_COPY", "PROOF_OF_ADDRESS", "BENEFICIAL_OWNERSHIP", "COMPANY_DOCUMENTS", "TRUST_DEED", "OTHER"]
 
   const filtered = (clients as any[]).filter(c =>
+    passesBranchFilter(branchFilter, branchOf.get(c.id)?.id) &&
     (!groupFilter || (groupFilter === "none" ? !groupOf.has(c.id) : groupOf.get(c.id)?.id === groupFilter)) &&
     (!search || c.tradingName?.toLowerCase().includes(search.toLowerCase()) ||
     c.registrationNumber?.includes(search) || c.taxReferenceNumber?.includes(search)))
@@ -275,6 +280,14 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
             <option value="">All groups</option>
             {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
             <option value="none">Not in a group</option>
+          </select>
+        )}
+        {branches.length > 0 && (
+          <select aria-label="Filter by branch" value={branchFilter} onChange={e => setBranchFilter(e.target.value)}
+            style={{ padding: "7px 10px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, background: "var(--hf-surface)" }}>
+            <option value="">All branches</option>
+            {branches.map(b => <option key={b.id} value={b.id}>{branchLabel(b)}</option>)}
+            <option value="none">No branch</option>
           </select>
         )}
         <button onClick={() => { setCreate(true); setError("") }}
