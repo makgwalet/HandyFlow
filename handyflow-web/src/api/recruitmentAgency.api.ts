@@ -1,6 +1,6 @@
 // src/api/recruitmentAgency.api.ts — staff-facing API client
 import { apiClient } from "./client"
-import type { TempAssignment, TempAssignmentInput, Timesheet, PendingTimesheet, ClientBillable, CvSuggestions, SavedSearch, ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
+import type { TempInvoiceRow, TempAssignment, TempAssignmentInput, Timesheet, PendingTimesheet, ClientBillable, CvSuggestions, SavedSearch, ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
   AdvertCheck, RequisitionBriefData, CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow, RoleMatches,
@@ -152,6 +152,12 @@ export const recruitmentAgencyApi = {
     apiClient.get(`/api/v1/recruitment-agency/temp/timesheets/pending`).then(r => r.data as PendingTimesheet[]),
   invoiceTempClient: (clientId: string, body: { invoiceDate: string; dueDate: string | null; includeVat: boolean; throughWeekStart: string | null }) =>
     apiClient.post(`/api/v1/recruitment-agency/temp/clients/${clientId}/invoice`, body).then(r => r.data as AgencyInvoice),
+  getTempInvoices: () =>
+    apiClient.get(`/api/v1/recruitment-agency/temp/invoices`).then(r => r.data as TempInvoiceRow[]),
+  downloadTempSchedule: (invoiceId: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/temp/invoices/${invoiceId}/schedule`, { responseType: "blob" }).then(r => r.data as Blob),
+  downloadTempPayroll: (from: string, to: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/temp/payroll-export?from=${from}&to=${to}`, { responseType: "blob" }).then(r => r.data as Blob),
   getBillable: () =>
     apiClient.get(`/api/v1/recruitment-agency/temp/billable`).then(r => r.data as ClientBillable[]),
 

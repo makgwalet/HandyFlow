@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<!-- Timesheet schedule for a temp staffing invoice. Filled by Thymeleaf from TempReportDtos.ScheduleModel ("m"). -->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="'Timesheet schedule ' + ${m.invoiceNumber()}">Timesheet schedule</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style>
+  .sched { margin-top: 8pt; -fs-table-paginate: paginate; }
+  .sched th { font-size: 6.5pt; letter-spacing: .04em; text-transform: uppercase; color: #6B7280; font-weight: 700;
+              padding: 4pt 3pt; border-bottom: 1pt solid #111827; text-align: right; }
+  .sched th.l, .sched td.l { text-align: left; }
+  .sched td { padding: 3.5pt 3pt; border-bottom: 0.5pt solid #E5E7EB; text-align: right; font-size: 8pt; white-space: nowrap; }
+  .sched tr { page-break-inside: avoid; }
+  .sched .tot td { font-weight: 700; border-top: 1pt solid #111827; border-bottom: none; }
+  .temp { font-size: 10pt; font-weight: 700; margin-top: 14pt; }
+</style>
+</head>
+<body>
+<div id="footer" th:text="${m.agencyName()} + ' · Timesheet schedule for invoice ' + ${m.invoiceNumber()}">Agency</div>
+
+<table>
+  <tr>
+    <td style="width:60%">
+      <div style="font-size:14pt; font-weight:700" th:text="${m.agencyName()}">Agency</div>
+      <div class="muted">Timesheet schedule</div>
+    </td>
+    <td class="right">
+      <div class="doc-no" th:text="'Invoice ' + ${m.invoiceNumber()}">Invoice RAI00001</div>
+      <div class="muted" th:text="${m.invoiceDate()}">1 January 2026</div>
+    </td>
+  </tr>
+</table>
+
+<table class="meta">
+  <tr>
+    <td><div class="label">Client</div><div class="v" th:text="${m.clientName()}">Client</div></td>
+    <td><div class="label">Hours</div><div class="v" th:text="${m.grandHours()}">0</div></td>
+    <td style="border-right:none"><div class="label">Amount before VAT</div><div class="v" th:text="${m.grandAmount()}">R 0.00</div></td>
+  </tr>
+</table>
+<p class="muted" th:text="${m.description()}">Description</p>
+
+<div th:each="s : ${m.sections()}">
+  <div class="temp"><span th:text="${s.temp()}">Temp</span> <span class="muted" style="font-weight:400" th:text="'· ' + ${s.role()}">Role</span></div>
+  <table class="sched">
+    <thead>
+      <tr>
+        <th class="l">Week from</th>
+        <th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th>
+        <th>Hours</th><th>Overtime</th><th>Sunday</th><th>Holiday</th><th>Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr th:each="r : ${s.rows()}">
+        <td class="l" th:text="${r.week()}">1 Jan</td>
+        <td th:each="d : ${r.days()}" th:text="${d}">0</td>
+        <td th:text="${r.totalHours()}">0</td>
+        <td th:text="${r.overtime()}">0</td>
+        <td th:text="${r.sunday()}">0</td>
+        <td th:text="${r.holiday()}">0</td>
+        <td th:text="${r.amount()}">R 0.00</td>
+      </tr>
+      <tr class="tot">
+        <td class="l" colspan="8">Total for this temp</td>
+        <td th:text="${s.hours()}">0</td>
+        <td colspan="3"></td>
+        <td th:text="${s.amount()}">R 0.00</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<table class="totals" style="margin-top:14pt">
+  <tr class="grand"><td class="right">Total before VAT</td><td class="num" style="width:22%" th:text="${m.grandAmount()}">R 0.00</td></tr>
+  <tr th:if="${m.hasVat()}"><td class="right muted" colspan="2" th:text="${m.vatLine()}">VAT</td></tr>
+</table>
+<p class="muted" style="font-size:7.5pt; margin-top:10pt">
+  Hours are as approved on each weekly timesheet. Sunday and public holiday hours are charged at their own rate and are not counted as overtime.
+</p>
+</body>
+</html>

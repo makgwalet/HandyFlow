@@ -8,7 +8,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.recruitmentagency.application.internal.RecruitmentAgencyTempReportService;
 import za.co.handyflow.platform.recruitmentagency.application.internal.RecruitmentAgencyTempService;
+import za.co.handyflow.platform.recruitmentagency.dto.TempReportDtos.TempInvoiceRow;
 import za.co.handyflow.platform.recruitmentagency.dto.AgencyInvoiceResponse;
 import za.co.handyflow.platform.recruitmentagency.dto.TempDtos.*;
 import za.co.handyflow.platform.shared.ApiResponse;
@@ -30,6 +32,7 @@ public class RecruitmentAgencyTempController {
     private static final String APPROVE = "hasAnyAuthority('RECRUITMENTAGENCY_BILLING_MANAGE','RECRUITMENTAGENCY_ADMIN')";
 
     private final RecruitmentAgencyTempService service;
+    private final RecruitmentAgencyTempReportService reports;
     private final FeatureGuard featureGuard;
 
     @GetMapping("/assignments")
@@ -126,5 +129,41 @@ public class RecruitmentAgencyTempController {
     public ResponseEntity<ApiResponse<List<ClientBillable>>> billable() {
         featureGuard.requireModule("recruitmentagency");
         return ResponseEntity.ok(ApiResponse.success(service.billable(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/invoices")
+    @PreAuthorize(READ)
+    @Operation(summary = "Temp staffing invoices, with the weeks on each")
+    public ResponseEntity<ApiResponse<List<TempInvoiceRow>>> tempInvoices() {
+        featureGuard.requireModule("recruitmentagency");
+        return ResponseEntity.ok(ApiResponse.success(reports.tempInvoices(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/invoices/{invoiceId}/schedule")
+    @PreAuthorize(READ)
+    @Operation(summary = "The timesheet schedule behind a temp invoice, as a PDF to send with it")
+    public ResponseEntity<byte[]> schedule(@PathVariable UUID invoiceId) {
+        featureGuard.requireModule("recruitmentagency");
+        byte[] pdf = reports.schedulePdf(TenantContext.getTenantIdAsObject(), invoiceId);
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"timesheet-schedule.pdf\"")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Type", "application/pdf")
+                .body(pdf);
+    }
+
+    /** Pay figures for approved weeks: needs the same billing right as approving them. */
+    @GetMapping("/payroll-export")
+    @PreAuthorize(APPROVE)
+    @Operation(summary = "CSV of approved weeks that start between two dates, with hours and gross pay, for payroll")
+    public ResponseEntity<byte[]> payrollExport(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        featureGuard.requireModule("recruitmentagency");
+        String csv = reports.payrollCsv(TenantContext.getTenantIdAsObject(), from, to);
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"temp-payroll-" + from + "-to-" + to + ".csv\"")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Type", "text/csv; charset=UTF-8")
+                .body(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

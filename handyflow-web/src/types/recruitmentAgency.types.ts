@@ -560,3 +560,5 @@ export interface Timesheet {
 export interface PendingTimesheet { timesheet: Timesheet; candidateName: string; clientName: string; roleTitle: string }
 
 export interface ClientBillable { clientId: string; clientName: string; weeks: number; hours: number; billAmount: number; payAmount: number; margin: number }
+
+export interface TempInvoiceRow { invoiceId: string; invoiceNumber: string; clientId: string; clientName: string; invoiceDate: string; total: number; status: string; weeks: number }

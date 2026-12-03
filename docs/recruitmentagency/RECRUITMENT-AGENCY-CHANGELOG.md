@@ -349,4 +349,14 @@ Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or 
 | Screen | Day boxes show "PH" or "Sun" after saving; the week line shows overtime, Sunday and holiday hours and what the week is worth as last saved. The amounts always come from the server, so the estimate and the approved figure use the same rules. |
 | Not covered | Night-shift allowances, standby pay, and "ordinarily works Sundays" exceptions (set the multiplier to 1.5 instead of 2 by hand). |
 
+## Phase 7f (2026-12-03) – timesheet schedule for temp invoices and a payroll export (no migration)
+
+| What | How it works |
+|---|---|
+| Timesheet schedule | Every temp invoice has a **Timesheet schedule (PDF)** on the Temps screen. It lists each temp's hours day by day for every week billed (regular, overtime, Sunday, public holiday), the rate and the line amount, with the invoice number and totals, so it can be sent with the invoice. |
+| Temp invoices list | New card on the Temps screen: invoice, client, date, total, weeks billed, status. |
+| Payroll export | **Payroll export** card: pick a date range (by the Monday each week starts) and download a CSV with one row per temp per approved week: hours by kind and gross pay before PAYE, UIF and other deductions. Excel-friendly (UTF-8 with BOM, CRLF). Cells that start with `=`, `+`, `-` or `@` are defused so a name cannot run as a formula. Limit: one year per export. |
+| Permissions | Schedule and list: read access. Payroll export: the approve permission (it shows what people are paid). |
+| Not covered | It is a report, not a payment. Exporting the same dates twice gives the same rows, so pay each week once. No bank file (ACB) and no tax calculation. |
+
 Next free migration: V1076.

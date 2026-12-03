@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react"
 import { Card } from "../../components/DashboardBits"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
-import type { AgencyClient, Candidate, ClientBillable, PendingTimesheet, TempAssignment, TempAssignmentInput, Timesheet } from "../../types/recruitmentAgency.types"
+import type { AgencyClient, Candidate, ClientBillable, PendingTimesheet, TempAssignment, TempAssignmentInput, TempInvoiceRow, Timesheet } from "../../types/recruitmentAgency.types"
 import {
   BORDER, FAINT, INK, MUTED, Empty, ErrorBox, Field, Modal, ModalActions, Table, btnPrimary, btnSecondary, cellStyle, fmtD, fmtR, inputStyle, rowStyle,
 } from "./RecruitmentAgencyPage"
@@ -18,6 +18,13 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const parse = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d) }
 const mondayOf = (d: Date) => { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x }
 const addDays = (s: string, n: number) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d) }
+/** Saves a downloaded file under the given name. */
+const saveBlob = (blob: Blob, name: string) => {
+  const u = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = u; a.download = name
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(u)
+}
 const hrs = (n: number) => (Math.round(n * 100) / 100).toString()
 
 const STATUS_TONE: Record<string, { c: string; bg: string; label: string }> = {
@@ -39,6 +46,7 @@ export function TempsView() {
   const [assignments, setAssignments] = useState<TempAssignment[] | null>(null)
   const [pending, setPending] = useState<PendingTimesheet[]>([])
   const [billable, setBillable] = useState<ClientBillable[]>([])
+  const [tempInvoices, setTempInvoices] = useState<TempInvoiceRow[]>([])
   const [error, setError] = useState("")
   const [creating, setCreating] = useState(false)
   const [open, setOpen] = useState<TempAssignment | null>(null)
@@ -49,8 +57,8 @@ export function TempsView() {
   const reload = () => setVersion(v => v + 1)
 
   useEffect(() => {
-    Promise.all([recruitmentAgencyApi.getTempAssignments(showAll ? "" : "ACTIVE"), recruitmentAgencyApi.getPendingTimesheets(), recruitmentAgencyApi.getBillable()])
-      .then(([a, p, b]) => { setAssignments(a); setPending(p); setBillable(b); setError("") })
+    Promise.all([recruitmentAgencyApi.getTempAssignments(showAll ? "" : "ACTIVE"), recruitmentAgencyApi.getPendingTimesheets(), recruitmentAgencyApi.getBillable(), recruitmentAgencyApi.getTempInvoices()])
+      .then(([a, p, b, i]) => { setAssignments(a); setPending(p); setBillable(b); setTempInvoices(i); setError("") })
       .catch(e => setError(msg(e, "Could not load temp staffing")))
   }, [version, showAll])
 
@@ -110,6 +118,32 @@ export function TempsView() {
       </Card>
 
       <div style={{ height: 12 }} />
+      <Card title="Temp invoices">
+        {tempInvoices.length === 0 ? <Empty text="No temp invoices yet." /> : (
+          <Table headers={["Invoice", "Client", "Date", "Total", "Weeks", "", ""]}>
+            {tempInvoices.map(i => (
+              <tr key={i.invoiceId} style={rowStyle}>
+                <td style={cellStyle}><b>{i.invoiceNumber}</b></td>
+                <td style={cellStyle}>{i.clientName}</td>
+                <td style={cellStyle}>{fmtD(i.invoiceDate)}</td>
+                <td style={cellStyle}>{fmtR(i.total)}</td>
+                <td style={cellStyle}>{i.weeks}</td>
+                <td style={cellStyle}><Pill status={i.status === "DRAFT" ? "DRAFT" : i.status === "PAID" ? "APPROVED" : "SUBMITTED"} /></td>
+                <td style={cellStyle}><button onClick={async () => {
+                  try { saveBlob(await recruitmentAgencyApi.downloadTempSchedule(i.invoiceId), `timesheet-schedule-${i.invoiceNumber}.pdf`) }
+                  catch (e: any) { setError(msg(e, "Could not make the schedule")) }
+                }} style={btnSecondary}>Timesheet schedule (PDF)</button></td>
+              </tr>
+            ))}
+          </Table>
+        )}
+        <div style={{ fontSize: 11.5, color: FAINT, marginTop: 6 }}>Send the schedule with the invoice: it lists each temp's hours day by day for every week billed.</div>
+      </Card>
+
+      <div style={{ height: 12 }} />
+      <PayrollExport onError={setError} />
+
+      <div style={{ height: 12 }} />
       <Card title="Temp assignments">
         <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 8, flexWrap: "wrap" }}>
           <button onClick={() => setCreating(true)} style={btnPrimary}>New assignment</button>
@@ -138,6 +172,33 @@ export function TempsView() {
       {invoicing && <InvoiceModal item={invoicing} onClose={() => setInvoicing(null)} onDone={n => { setInvoicing(null); setNotice(`Invoice ${n} created. It is a draft: send it from Billing.`); reload() }} />}
       {rejecting && <RejectModal item={rejecting} onClose={() => setRejecting(null)} onDone={() => { setRejecting(null); reload() }} />}
     </div>
+  )
+}
+
+// ── Payroll export ───────────────────────────────────────────────────────────
+
+function PayrollExport({ onError }: { onError: (m: string) => void }) {
+  const today = new Date()
+  const [from, setFrom] = useState(iso(mondayOf(new Date(today.getFullYear(), today.getMonth() - 1, 1))))
+  const [to, setTo] = useState(iso(today))
+  const [busy, setBusy] = useState(false)
+  const go = async () => {
+    setBusy(true); onError("")
+    try { saveBlob(await recruitmentAgencyApi.downloadTempPayroll(from, to), `temp-payroll-${from}-to-${to}.csv`) }
+    catch (e: any) {
+      // a download error body is a blob, so the server's message is not readable here
+      onError(e?.response?.status === 403 ? "You do not have permission to export pay." : e?.response?.status === 400 ? "Check the dates: the last date must not be before the first, and the period must be a year or less." : "Could not make the export")
+    } finally { setBusy(false) }
+  }
+  return (
+    <Card title="Payroll export">
+      <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
+        <Field label="Weeks starting from"><input type="date" value={from} onChange={e => setFrom(e.target.value)} style={inputStyle} /></Field>
+        <Field label="to"><input type="date" value={to} onChange={e => setTo(e.target.value)} style={inputStyle} /></Field>
+        <button onClick={go} disabled={busy} style={{ ...btnPrimary, marginBottom: 10 }}>{busy ? "Preparing…" : "Download CSV"}</button>
+      </div>
+      <div style={{ fontSize: 11.5, color: FAINT }}>One row per temp per approved week: hours (regular, overtime, Sunday, public holiday) and gross pay before PAYE, UIF and other deductions. It is a report, not a payment: the same dates give the same rows, so pay each week once.</div>
+    </Card>
   )
 }
 

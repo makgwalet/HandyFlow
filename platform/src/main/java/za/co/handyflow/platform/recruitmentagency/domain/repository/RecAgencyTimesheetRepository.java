@@ -27,4 +27,13 @@ public interface RecAgencyTimesheetRepository extends JpaRepository<RecAgencyTim
 
     @Query("SELECT t FROM RecAgencyTimesheet t WHERE t.tenantId = :tenantId AND t.status = :status ORDER BY t.weekStart, t.submittedAt")
     List<RecAgencyTimesheet> findByStatus(@Param("tenantId") UUID tenantId, @Param("status") String status);
+
+    @Query("SELECT t FROM RecAgencyTimesheet t WHERE t.tenantId = :tenantId AND t.invoiceId = :invoiceId ORDER BY t.weekStart, t.assignmentId")
+    List<RecAgencyTimesheet> findForInvoice(@Param("tenantId") UUID tenantId, @Param("invoiceId") UUID invoiceId);
+
+    @Query("SELECT t FROM RecAgencyTimesheet t WHERE t.tenantId = :tenantId AND t.invoiceId IS NOT NULL ORDER BY t.weekStart DESC")
+    List<RecAgencyTimesheet> findInvoiced(@Param("tenantId") UUID tenantId);
+
+    @Query("SELECT t FROM RecAgencyTimesheet t WHERE t.tenantId = :tenantId AND t.status = 'APPROVED' AND t.weekStart >= :from AND t.weekStart <= :to ORDER BY t.weekStart, t.assignmentId")
+    List<RecAgencyTimesheet> findApprovedBetween(@Param("tenantId") UUID tenantId, @Param("from") LocalDate from, @Param("to") LocalDate to);
 }

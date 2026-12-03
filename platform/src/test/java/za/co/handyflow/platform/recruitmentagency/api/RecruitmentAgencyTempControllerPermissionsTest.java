@@ -26,7 +26,7 @@ class RecruitmentAgencyTempControllerPermissionsTest {
 
     @Test
     void readingNeedsReadRights() {
-        for (String m : new String[] { "list", "timesheets", "pending", "billable" }) {
+        for (String m : new String[] { "list", "timesheets", "pending", "billable", "tempInvoices", "schedule" }) {
             assertThat(permissions(m)).as(m).contains("RECRUITMENTAGENCY_READ").doesNotContain("PLACEMENT_MANAGE").doesNotContain("BILLING_MANAGE");
         }
     }
@@ -40,7 +40,7 @@ class RecruitmentAgencyTempControllerPermissionsTest {
 
     @Test
     void approvingNeedsBillingRightsNotJustCapturingRights() {
-        for (String m : new String[] { "approve", "reject", "invoice" }) {
+        for (String m : new String[] { "approve", "reject", "invoice", "payrollExport" }) {
             assertThat(permissions(m)).as(m).contains("RECRUITMENTAGENCY_BILLING_MANAGE").contains("RECRUITMENTAGENCY_ADMIN").doesNotContain("PLACEMENT_MANAGE");
         }
     }
