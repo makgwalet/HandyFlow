@@ -75,3 +75,14 @@ export function attentionCount(r: any | undefined): number {
   return (r.lateDocuments?.length ?? 0) + (r.ficaGaps?.length ?? 0) + (r.deadlines?.length ?? 0)
     + (r.overloadedStaff?.length ?? 0) + (r.wipOver60?.length ?? 0) + (r.lowRealisation?.length ?? 0) + (r.riskReview?.length ?? 0)
 }
+
+/** Plain wording for how an attention count has moved. Every attention measure is lower-is-better. */
+export const TREND_LABEL: Record<string, string> = { BETTER: "Improving", WORSE: "Getting worse", SAME: "No change", UNKNOWN: "Not enough history yet" }
+
+/** Polyline points for a small sparkline inside a width x height box; null when there are fewer than two points. */
+export function sparkPoints(values: Array<number | string>, width: number, height: number, pad = 2): string | null {
+  const v = values.map(Number)
+  if (v.length < 2) return null
+  const lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1
+  return v.map((n, i) => `${(pad + (i * (width - 2 * pad)) / (v.length - 1)).toFixed(1)},${(height - pad - ((n - lo) / span) * (height - 2 * pad)).toFixed(1)}`).join(" ")
+}

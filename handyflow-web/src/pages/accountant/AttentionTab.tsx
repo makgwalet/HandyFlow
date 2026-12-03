@@ -1,9 +1,10 @@
 // src/pages/accountant/AttentionTab.tsx
 // One page of what needs the partner's eye: late documents, FICA gaps, deadlines at risk, overloaded staff,
 // old unbilled work, low realisation and recurring fees waiting to be billed. Read-only.
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { attentionCount, dueText, fmtR, RISK_LABEL } from "./practice.logic"
+import { attentionCount, dueText, fmtR, RISK_LABEL, sparkPoints, TREND_LABEL } from "./practice.logic"
 import { useGroupMap } from "./useGroupMap"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -19,6 +20,44 @@ function Section({ title, hint, empty, rows, children }: { title: string; hint?:
       {hint && <div style={{ fontSize: 12, color: "var(--hf-text-secondary)", marginBottom: 8 }}>{hint}</div>}
       {rows === 0 ? <div style={{ fontSize: 13, color: "var(--hf-text-secondary)" }}>{empty}</div>
         : <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>{children}</table>}
+    </div>
+  )
+}
+
+function Trends() {
+  const [days, setDays] = useState(90)
+  const { data: t } = useQuery<any>({
+    queryKey: ["acc-attention-trends", days], queryFn: async () => unwrap(await apiClient.get("/api/v1/accountant/attention/trends", { params: { days } })),
+  })
+  if (!t || t.hidden) return null   // practice-wide figures are only for people who see all clients
+  const shown = (m: any, n: number | null) => (n == null ? "—" : m.money ? fmtR(n) : String(n))
+  const colour = (d: string) => (d === "BETTER" ? "#15803d" : d === "WORSE" ? "#b91c1c" : "var(--hf-text-secondary)")
+  const days_ = t.dates?.length ?? 0
+  return (
+    <div style={{ ...card, overflowX: "auto" }}>
+      <h3 style={{ marginTop: 0, marginBottom: 2 }}>Trends</h3>
+      <div style={{ fontSize: 12, color: "var(--hf-text-secondary)", marginBottom: 8 }}>
+        Practice-wide counts, recorded once a day{days_ > 0 ? ` (${days_} day${days_ === 1 ? "" : "s"} so far)` : ""}. Lower is better for every line. The change is from the first day shown to the last.{" "}
+        <label>Show the last{" "}
+          <select value={days} onChange={e => setDays(Number(e.target.value))}>
+            <option value={30}>30 days</option><option value={90}>90 days</option><option value={180}>6 months</option><option value={365}>12 months</option>
+          </select>
+        </label>
+      </div>
+      {days_ < 2 ? <div style={{ fontSize: 13, color: "var(--hf-text-secondary)" }}>Trends start building from the first daily snapshot. Check back tomorrow.</div> : (
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+          <thead><tr><th style={th}>Measure</th><th style={th}>Now</th><th style={th}>Change</th><th style={th}>Direction</th><th style={th}>Over time</th></tr></thead>
+          <tbody>{t.metrics.map((m: any) => {
+            const pts = sparkPoints(m.values, 120, 26)
+            return (
+              <tr key={m.key}>
+                <td style={td}>{m.label}</td><td style={td}>{shown(m, m.latest)}</td>
+                <td style={td}>{m.difference == null ? "—" : `${Number(m.difference) > 0 ? "+" : ""}${m.money ? fmtR(m.difference) : m.difference}${m.percent != null ? ` (${Number(m.percent) > 0 ? "+" : ""}${m.percent}%)` : ""}`}</td>
+                <td style={{ ...td, fontWeight: 600, color: colour(m.direction) }}>{TREND_LABEL[m.direction] ?? m.direction}</td>
+                <td style={td}>{pts && <svg width={120} height={26} role="img" aria-label={`${m.label} over time`}><polyline points={pts} fill="none" stroke={colour(m.direction) === "var(--hf-text-secondary)" ? "#6b7280" : colour(m.direction)} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /></svg>}</td>
+              </tr>)
+          })}</tbody>
+        </table>)}
     </div>
   )
 }
@@ -44,6 +83,8 @@ export default function AttentionTab({ onNavigate }: { onNavigate?: (tab: string
       <p style={{ fontSize: 12, color: "var(--hf-text-secondary)", marginTop: -4 }}>
         As at {r.asOf}. You only see clients you are allowed to see. The limits used here are management defaults, not SARS rules.
       </p>
+
+      <Trends />
 
       <div style={card}>
         <h3 style={{ marginTop: 0, marginBottom: 6 }}>Recurring fees to bill</h3>

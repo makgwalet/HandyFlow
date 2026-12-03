@@ -30,6 +30,7 @@ public class PracticeServiceController {
     private final ServiceScheduleService schedules;
     private final PracticeWorkloadService workload;
     private final PracticeAttentionService attention;
+    private final za.co.handyflow.platform.accountant.application.internal.AttentionSnapshotService snapshots;
 
     private static <T> ResponseEntity<ApiResponse<T>> ok(String m, T body) { return ResponseEntity.ok(ApiResponse.success(m, body)); }
 
@@ -145,6 +146,14 @@ public class PracticeServiceController {
     @Operation(summary = "What needs attention today: late documents, FICA gaps, deadlines at risk, overloaded staff, old unbilled work, low realisation, recurring fees to bill. Limited to the clients you can see.")
     public ResponseEntity<ApiResponse<AttentionReport>> attention() {
         return ok("Success", attention.report(TenantContext.getTenantIdAsObject(), LocalDate.now()));
+    }
+
+    @GetMapping("/attention/trends")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_PRACTICE_READ', 'ACCOUNTANT_READ')")
+    @Operation(summary = "How the Needs attention counts have moved over the last days (default 90). Practice-wide, so only people who see all clients get data.")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.accountant.application.internal.AttentionSnapshotService.Trends>> attentionTrends(
+            @RequestParam(defaultValue = "90") int days) {
+        return ok("Success", snapshots.trends(TenantContext.getTenantIdAsObject(), days, LocalDate.now()));
     }
 
     @GetMapping("/wip")

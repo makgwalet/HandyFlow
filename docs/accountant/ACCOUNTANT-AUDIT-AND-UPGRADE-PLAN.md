@@ -166,6 +166,18 @@ To make it a real onboarding risk assessment, the practice would need to record 
 
 This records what staff enter. It does not verify ownership against CIPC and does not replace the beneficial ownership document that FICA needs; the risk suggestion still looks for that document.
 
+## 2q. Delivered in patch 0364: trends on the Needs attention screen (V1087)
+
+- **What:** a new table `acc_attention_snapshots` holds one row per practice per day with eight practice-wide counts: overdue deadlines, deadlines in the next 14 days, clients late with documents, clients with a FICA gap, unbilled work, unbilled work over 60 days, overdue debtors, and recurring runs waiting to be billed. The screen shows seven as trends; "deadlines in the next 14 days" is stored for later.
+- **How it is captured:** `AttentionSnapshotScheduler` runs daily at 05:55 (Africa/Johannesburg) and calls `AttentionSnapshotService.captureAll`. A failure for one practice is logged and does not stop the others. Capturing twice on one day replaces that day's row.
+- **Same definitions as the screen:** the queries use the same rules as `PracticeAttentionService` and `PracticeWorkloadService` (active, non-deleted clients; deadlines PENDING or OVERDUE; unbilled billable time; fee notes SENT, PARTIAL or OVERDUE past their due date).
+- **Who sees it:** `GET /api/v1/accountant/attention/trends?days=90` needs `ACCOUNTANT_PRACTICE_READ` (or the legacy read permission) and returns data only to people who see all clients. Everyone else gets `hidden: true` and the screen shows no Trends block. Reason: the snapshots are practice totals, and a user limited to some clients must not be able to work out figures for the rest.
+- **Reading the numbers:** every measure is lower-is-better, so a falling line is Improving. The change is the first day shown against the last. A series starting at zero has no percentage. Fewer than two days of history reads as "not enough history yet".
+- **No back-fill:** trends begin on the first run after deployment. Past days cannot be rebuilt from today's data without guessing, so none are invented.
+- **Limits:** the screen shows a 30 day, 90 day, 6 month or 12 month window. Counts are totals for the whole practice, not per client or per person; a per-person drill-down is still open.
+- **Tests:** `AttentionTrendRulesTest` (7), `practiceTrend.logic.test.ts` (5), and `AccountantReadSplitTest` now expects 45 read endpoints.
+- **To check after applying:** run the app once and call the scheduler path (or wait for 05:55), then confirm one row per practice in `acc_attention_snapshots`. The SQL is untested here (no database in the sandbox).
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
@@ -186,7 +198,7 @@ This records what staff enter. It does not verify ownership against CIPC and doe
 2. Small hardening patch: items 2, 4 and 5 (queue skipped postings, tenant-scope the portal query, tests for fee note and payment posting).
 3. Permission split (item 1), with the default role templates from the plan, shipped so existing roles keep working.
 4. Tax invoice document and validation (item 3), after a tax practitioner confirms the field list.
-5. ~~Practice intelligence screens~~ done in 0350 (first version). Still to add: trends over time and per-person drill-down.
+5. ~~Practice intelligence screens~~ done in 0350 (first version). Trends over time done in 0364. Still to add: per-person drill-down.
 6. Engagement lifecycle and client groups, then document intelligence, then enterprise features.
 
 ## 5. Decisions needed from you
