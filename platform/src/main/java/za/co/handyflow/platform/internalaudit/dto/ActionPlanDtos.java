@@ -15,5 +15,9 @@ public final class ActionPlanDtos {
 
     public record Response(UUID id, UUID findingId, String description, UUID owner, String ownerName, LocalDate dueDate, String status,
                            boolean overdue, String completionNote, Instant completedAt, String validationNote, Instant validatedAt,
-                           int timesReturned, String cancelReason, Instant createdAt) {}
+                           int timesReturned, String cancelReason, Instant createdAt,
+                           LocalDate originalDueDate, int extensionCount) {}
+
+    public record ExtensionRequest(@NotNull LocalDate requestedDueDate, @jakarta.validation.constraints.Size(max = 500) String reason) {}
+    public record DecisionRequest(@jakarta.validation.constraints.Size(max = 500) String note) {}
 }

@@ -27,6 +27,10 @@ public class AuditActionPlan {
     @Column(name = "description", nullable = false, columnDefinition = "TEXT") private String description;
     @Column(name = "owner") private UUID owner;
     @Column(name = "due_date", nullable = false) private LocalDate dueDate;
+    /** The due date the action started with; set the first time the date moves (V1101). */
+    @Column(name = "original_due_date") private LocalDate originalDueDate;
+    /** How many extensions have been approved. */
+    @Column(name = "extension_count", nullable = false) private int extensionCount = 0;
     @Column(name = "status", nullable = false) private String status = "OPEN"; // OPEN | COMPLETED | VALIDATED | CANCELLED
     @Column(name = "completion_note", columnDefinition = "TEXT") private String completionNote;
     @Column(name = "completed_by") private UUID completedBy;
@@ -84,6 +88,15 @@ public class AuditActionPlan {
         if ("VALIDATED".equals(status) || "CANCELLED".equals(status)) throw new IllegalStateException("This action is already " + status.toLowerCase());
         this.cancelReason = note(reason, "Cancelling an action");
         this.status = "CANCELLED";
+    }
+
+    /** Moves the due date to a later one after an approved extension. Only an action still to do can move. */
+    public void extendTo(LocalDate newDueDate) {
+        if (!"OPEN".equals(status)) throw new IllegalStateException("Only an action that is still to do can be extended. Current status: " + status);
+        if (newDueDate == null || !newDueDate.isAfter(dueDate)) throw new IllegalStateException("The new due date must be later than " + dueDate);
+        if (originalDueDate == null) this.originalDueDate = dueDate;
+        this.dueDate = newDueDate;
+        this.extensionCount++;
     }
 
     /** Still to be done or checked, and past its due date. */

@@ -33,6 +33,12 @@ Taken from the controllers on 2026-12-03 (118 endpoints at the survey; the two A
 | AuditActionPlan | POST | `/action-plans/{id}/validate` | MANAGE |
 | AuditActionPlan | POST | `/action-plans/{id}/return` | MANAGE |
 | AuditActionPlan | POST | `/action-plans/{id}/cancel` | MANAGE |
+| AuditActionExtension | GET | `/action-plans/{id}/extensions` | READ |
+| AuditActionExtension | POST | `/action-plans/{id}/extensions` | READ or MANAGE (owner of the action, or a manager) |
+| AuditActionExtension | GET | `/action-plan-extensions/pending` | READ |
+| AuditActionExtension | POST | `/action-plan-extensions/{id}/approve` | MANAGE (ADMIN from the third extension) |
+| AuditActionExtension | POST | `/action-plan-extensions/{id}/reject` | MANAGE |
+| AuditActionExtension | POST | `/action-plan-extensions/{id}/withdraw` | READ or MANAGE (the requester) |
 | AuditCommitteeReport | GET | `/committee-report` | COMMITTEE_READ or READ |
 | AuditEngagementSummary | GET | `/engagements/{id}/summary` | READ |
 | AuditEngagementSummary | GET | `/engagements/{id}/workpapers` | READ |

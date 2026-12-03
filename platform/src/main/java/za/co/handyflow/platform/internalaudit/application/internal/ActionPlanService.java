@@ -116,6 +116,7 @@ public class ActionPlanService {
                 : userRepo.findById(p.getOwner()).map(u -> (u.getFirstName() + " " + u.getLastName()).trim()).orElse("Unknown");
         return new Response(p.getId(), p.getFindingId(), p.getDescription(), p.getOwner(), ownerName, p.getDueDate(), p.getStatus(),
                 p.isOverdue(today()), p.getCompletionNote(), p.getCompletedAt(), p.getValidationNote(), p.getValidatedAt(),
-                p.getTimesReturned(), p.getCancelReason(), p.getCreatedAt());
+                p.getTimesReturned(), p.getCancelReason(), p.getCreatedAt(),
+                p.getOriginalDueDate() == null ? p.getDueDate() : p.getOriginalDueDate(), p.getExtensionCount());
     }
 }
