@@ -2,6 +2,7 @@ package za.co.handyflow.platform.accountant.application.internal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -19,28 +20,58 @@ public final class ClientRiskRules {
     public record Input(String entityType, boolean ficaCompleted, boolean hasTaxReference, boolean hasAddress,
                         Set<String> verifiedDocTypes, int expiredDocuments, int overdueDeadlines) {}
 
+    /** Facts from the FICA risk profile. All false/null when no profile has been filled in. */
+    public record ProfileFacts(boolean foreignPep, boolean otherPep, String country) {
+        public static final ProfileFacts NONE = new ProfileFacts(false, false, null);
+    }
+
     public record Factor(String text, int points) {}
 
     public record Result(int score, String suggested, List<Factor> factors) {}
 
-    public static Result assess(Input in) {
-        List<Factor> f = new ArrayList<>();
-        if (!in.ficaCompleted()) f.add(new Factor("FICA is not marked complete", 3));
-        if (in.expiredDocuments() > 0)
-            f.add(new Factor(in.expiredDocuments() + (in.expiredDocuments() == 1 ? " FICA document has" : " FICA documents have") + " expired", 2));
-        if (in.verifiedDocTypes().isEmpty()) f.add(new Factor("No verified FICA documents on file", 2));
-        if (needsOwnership(in.entityType()) && !in.verifiedDocTypes().contains("BENEFICIAL_OWNERSHIP"))
-            f.add(new Factor("No verified beneficial ownership document for a " + label(in.entityType()), 2));
-        if ("TRUST".equals(in.entityType()) && !in.verifiedDocTypes().contains("TRUST_DEED"))
-            f.add(new Factor("No verified trust deed", 1));
-        if ("FOREIGN".equals(in.entityType())) f.add(new Factor("Foreign entity", 2));
-        if (!in.hasTaxReference()) f.add(new Factor("No tax reference number", 1));
-        if (!in.hasAddress()) f.add(new Factor("No address on file", 1));
-        if (in.overdueDeadlines() >= 3) f.add(new Factor(in.overdueDeadlines() + " overdue tax deadlines", 2));
-        else if (in.overdueDeadlines() > 0) f.add(new Factor(in.overdueDeadlines() + " overdue tax deadline" + (in.overdueDeadlines() == 1 ? "" : "s"), 1));
-        int score = f.stream().mapToInt(Factor::points).sum();
-        return new Result(score, score >= HIGH_FROM ? "HIGH" : score >= MEDIUM_FROM ? "MEDIUM" : "LOW", f);
+    /** The weights and thresholds in use: the built-in defaults, or an approved rule set. */
+    public record Weights(Map<String, Integer> points, int mediumFrom, int highFrom, Set<String> highRiskCountries) {
+        int of(String key) { return points.getOrDefault(key, 0); }
     }
+
+    /** Factor keys, in the order they are shown. */
+    public static final List<String> KEYS = List.of("FICA_INCOMPLETE", "DOCUMENT_EXPIRED", "NO_VERIFIED_DOCUMENTS", "NO_OWNERSHIP_DOCUMENT", "NO_TRUST_DEED",
+            "FOREIGN_ENTITY", "NO_TAX_REFERENCE", "NO_ADDRESS", "OVERDUE_DEADLINES_SOME", "OVERDUE_DEADLINES_MANY",
+            "PEP_FOREIGN", "PEP_DOMESTIC_OR_ASSOCIATE", "HIGH_RISK_COUNTRY");
+
+    /** The original fixed weights. The three profile factors are 0, so nothing changes until an approved rule set gives them points. */
+    public static final Weights DEFAULTS = new Weights(Map.ofEntries(
+            Map.entry("FICA_INCOMPLETE", 3), Map.entry("DOCUMENT_EXPIRED", 2), Map.entry("NO_VERIFIED_DOCUMENTS", 2), Map.entry("NO_OWNERSHIP_DOCUMENT", 2),
+            Map.entry("NO_TRUST_DEED", 1), Map.entry("FOREIGN_ENTITY", 2), Map.entry("NO_TAX_REFERENCE", 1), Map.entry("NO_ADDRESS", 1),
+            Map.entry("OVERDUE_DEADLINES_SOME", 1), Map.entry("OVERDUE_DEADLINES_MANY", 2),
+            Map.entry("PEP_FOREIGN", 0), Map.entry("PEP_DOMESTIC_OR_ASSOCIATE", 0), Map.entry("HIGH_RISK_COUNTRY", 0)), MEDIUM_FROM, HIGH_FROM, Set.of());
+
+    public static Result assess(Input in) { return assess(in, ProfileFacts.NONE, DEFAULTS); }
+
+    public static Result assess(Input in, ProfileFacts pf, Weights w) {
+        List<Factor> f = new ArrayList<>();
+        if (!in.ficaCompleted()) add(f, "FICA is not marked complete", w.of("FICA_INCOMPLETE"));
+        if (in.expiredDocuments() > 0)
+            add(f, in.expiredDocuments() + (in.expiredDocuments() == 1 ? " FICA document has" : " FICA documents have") + " expired", w.of("DOCUMENT_EXPIRED"));
+        if (in.verifiedDocTypes().isEmpty()) add(f, "No verified FICA documents on file", w.of("NO_VERIFIED_DOCUMENTS"));
+        if (needsOwnership(in.entityType()) && !in.verifiedDocTypes().contains("BENEFICIAL_OWNERSHIP"))
+            add(f, "No verified beneficial ownership document for a " + label(in.entityType()), w.of("NO_OWNERSHIP_DOCUMENT"));
+        if ("TRUST".equals(in.entityType()) && !in.verifiedDocTypes().contains("TRUST_DEED")) add(f, "No verified trust deed", w.of("NO_TRUST_DEED"));
+        if ("FOREIGN".equals(in.entityType())) add(f, "Foreign entity", w.of("FOREIGN_ENTITY"));
+        if (!in.hasTaxReference()) add(f, "No tax reference number", w.of("NO_TAX_REFERENCE"));
+        if (!in.hasAddress()) add(f, "No address on file", w.of("NO_ADDRESS"));
+        if (in.overdueDeadlines() >= 3) add(f, in.overdueDeadlines() + " overdue tax deadlines", w.of("OVERDUE_DEADLINES_MANY"));
+        else if (in.overdueDeadlines() > 0) add(f, in.overdueDeadlines() + " overdue tax deadline" + (in.overdueDeadlines() == 1 ? "" : "s"), w.of("OVERDUE_DEADLINES_SOME"));
+        if (pf.foreignPep()) add(f, "A linked person is a foreign politically exposed person", w.of("PEP_FOREIGN"));
+        if (pf.otherPep()) add(f, "A linked person is a domestic PEP, or a family member or associate of one", w.of("PEP_DOMESTIC_OR_ASSOCIATE"));
+        if (pf.country() != null && w.highRiskCountries().contains(pf.country().trim().toUpperCase()))
+            add(f, "Country " + pf.country().trim().toUpperCase() + " is on the practice's high-risk country list", w.of("HIGH_RISK_COUNTRY"));
+        int score = f.stream().mapToInt(Factor::points).sum();
+        return new Result(score, score >= w.highFrom() ? "HIGH" : score >= w.mediumFrom() ? "MEDIUM" : "LOW", f);
+    }
+
+    /** A factor with no points is not a factor: it adds nothing to the score and is not shown. */
+    private static void add(List<Factor> f, String text, int points) { if (points > 0) f.add(new Factor(text, points)); }
 
     /** True when the suggestion is higher than what staff have set, so someone should look at it. */
     public static boolean worthReview(String current, String suggested) {

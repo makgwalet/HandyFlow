@@ -456,6 +456,7 @@ export const ACCOUNTANT_SECTIONS: ModuleSections = {
         { id: 'journals', label: 'Journals', icon: BookOpen },
         { id: 'workpapers', label: 'Workpapers', icon: FolderOpen },
         { id: 'taxrules', label: 'Tax rules', icon: ScrollText },
+        { id: 'riskrules', label: 'Risk rules', icon: ShieldAlert },
         { id: 'usage', label: 'Usage', icon: BarChart3 },
       ],
     },

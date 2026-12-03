@@ -27,6 +27,9 @@ export default function ClientFicaProfilePanel({ clientId }: { clientId: string 
   const fail = (e: any) => setError(e?.response?.data?.message ?? "That did not work. Try again.")
   const save = useMutation({ mutationFn: (b: any) => apiClient.put(base, b), onSuccess: done, onError: fail })
   const check = useMutation({ mutationFn: (a: { id: string; b: any }) => apiClient.put(`${base}/people/${a.id}`, a.b), onSuccess: done, onError: fail })
+  const { data: suggestion } = useQuery<any>({ queryKey: ["acc-risk-one", clientId], enabled: canRead, queryFn: async () => unwrap(await apiClient.get(`/api/v1/accountant/clients/${clientId}/risk-assessment`)) })
+  const { data: recorded = [] } = useQuery<any[]>({ queryKey: ["acc-risk-history", clientId], enabled: canRead, queryFn: async () => unwrap(await apiClient.get(`/api/v1/accountant/clients/${clientId}/risk-assessment/history`)) ?? [] })
+  const record = useMutation({ mutationFn: () => apiClient.post(`/api/v1/accountant/clients/${clientId}/risk-assessment/record`), onSuccess: () => { done(); qc.invalidateQueries({ queryKey: ["acc-risk-history", clientId] }) }, onError: fail })
   const review = useMutation({ mutationFn: () => apiClient.post(`${base}/review`, {}), onSuccess: done, onError: fail })
   if (!canRead || !v) return null
   const p = v.profile
@@ -66,6 +69,23 @@ export default function ClientFicaProfilePanel({ clientId }: { clientId: string 
         <button style={btn} disabled={review.isPending} onClick={() => review.mutate()}>Mark reviewed today</button>
         <span style={{ fontSize: 11, color: "var(--hf-text-muted)" }}>{p.nextReviewDue ? `Next review ${p.nextReviewDue}` : "No review date set"}</span></div>}
       {error && <div style={{ color: "var(--hf-danger-text)", fontSize: 12, marginTop: 6 }}>{error}</div>}
+
+      {suggestion && (
+        <div style={{ borderTop: "1px solid var(--hf-border)", marginTop: 12, paddingTop: 8, fontSize: 12 }}>
+          <strong>Suggested rating: {suggestion.suggestedRating}</strong> ({suggestion.score} points; current rating {suggestion.currentRating}). {suggestion.rulesApproved ? `Using approved risk rules, version ${suggestion.ruleVersion}.` : "Using the built-in default weights, which have not been approved."}
+          {canWrite && <button style={{ ...btn, marginLeft: 8 }} disabled={record.isPending} onClick={() => record.mutate()}>Record this assessment</button>}
+          {recorded.length > 0 && (
+            <details style={{ marginTop: 4 }}><summary>Recorded assessments ({recorded.length})</summary>
+              {recorded.map((r: any) => (
+                <div key={r.id} style={{ padding: "3px 0" }}>
+                  {String(r.recordedAt).slice(0, 10)} · {r.suggested} ({r.score} points) · {r.rulesApproved ? `rules v${r.ruleVersion}` : "default weights, not approved"}
+                  {r.outOfDate ? " · the rules have changed since" : ""}
+                </div>
+              ))}
+            </details>
+          )}
+        </div>
+      )}
 
       <h5 style={{ margin: "14px 0 6px" }}>Linked people</h5>
       {v.people.length === 0 ? <p style={{ fontSize: 12 }}>No owners, directors or trustees are linked to this client yet.</p> : v.people.map((x: any) => (

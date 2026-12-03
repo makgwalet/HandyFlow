@@ -270,6 +270,20 @@ A structured profile per client, recorded as facts. It does not change the clien
 - **Accountable institution**: `GET/PUT /api/v1/accountant/fica-settings` records whether the practice has confirmed it is an accountable institution under the FIC Act. It starts as not confirmed, the profile screen says so, and nothing is switched on or off by it. Setting it needs `ACCOUNTANT_PRACTICE_MANAGE`.
 - **Checks**: `FicaProfileRulesTest` (11) and `ficaProfile.logic.test.ts` (7) pass, with syntax and type checks. The migration and service SQL were not run against a database here. Retention rules for this data are still to be set by the practice.
 
+### 2z. Versioned client-risk rules with approval history (patch 0374)
+
+The fixed weights in `ClientRiskRules` are now a parameter. With no approved rule set the suggestions use the same built-in weights as before and the screens say they are not approved. Nothing about existing behaviour changes until the practice approves a set.
+
+- **Rule sets** (V1094: `acc_risk_rule_sets`, `acc_risk_rule_weights`, `acc_risk_rule_events`): numbered versions with an effective date and a summary of what changed. Each holds points (0 to 10) for every factor, where Medium and High start, and the practice's high-risk country list. The factors are the ten existing ones plus three new ones: a foreign PEP, a domestic PEP or associate, and a high-risk country. The new three are 0 in the built-in defaults, so the old scores do not move.
+- **Life cycle**: draft, submitted, approved or rejected. The approved set in force on a date is the latest effective date on or before it. A person who proposes a set cannot approve it. Every step is logged with who and when.
+- **Compliance officer**: `acc_risk_settings`. **A rule set cannot be approved until a compliance officer is named.** If the officer is linked to a user, only that user can approve. The officer's name is stamped on each approval. The practice has not named one yet, so approval stays blocked until it does.
+- **No country list is supplied**: the list starts empty. The officer decides it, and it is part of the approved version.
+- **Recorded assessments** (`acc_risk_assessments`): someone with the FICA profile write permission can record today's suggestion for a client. It keeps the score, the factors, the client's rating at the time and the rule version used. A database trigger refuses any edit or delete. When the rules change, old records are not touched; the client panel marks them "the rules have changed since" so a new one can be recorded. The client's own rating is still only changed by staff.
+- **PEP and country in the suggestion**: counted only for people who hold `ACCOUNTANT_FICA_PROFILE_READ`. Everyone else, and the practice attention list, get the suggestion without them, so PEP data does not leak through the factor text.
+- **Screen**: Accountant > Records > Risk rules (versions, differences from the version before, officer, propose, submit, approve, reject). Needs `ACCOUNTANT_FICA_PROFILE_READ` to open. New permissions `ACCOUNTANT_RISK_RULES_MANAGE` and `_APPROVE`, given to roles holding `ACCOUNTANT_SIGNOFF`.
+- **Checks**: `RiskRuleRulesTest` (9), `ClientRiskRulesTest` (13, including the unchanged-defaults check), `riskRules.logic.test.ts` (7), syntax and type checks. The migration and the service SQL were not run against a database here.
+- **Still open**: who the compliance officer is, the approved weights and country list, and whether the practice is an accountable institution.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
