@@ -52,7 +52,7 @@ class AccountantPermissionSplitTest {
                 }
             }
         }
-        assertEquals(53, endpoints, "the 47 endpoints that accepted ACCOUNTANT_WRITE before the split, plus the four client-group changes and two link changes");
+        assertEquals(54, endpoints, "the 47 endpoints that accepted ACCOUNTANT_WRITE before the split, plus the four client-group changes and two link changes");
         // Marking reviewed is one of several steps behind the workpaper status endpoint, so that permission is checked in
         // the controller/service rather than in the annotation.
         Set<String> onEndpoints = new TreeSet<>(NEW);

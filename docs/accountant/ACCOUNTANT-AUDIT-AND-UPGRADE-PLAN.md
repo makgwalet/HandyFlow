@@ -211,6 +211,19 @@ This records what staff enter. It does not verify ownership against CIPC and doe
 - **Tested on a real database here:** V1088 and V1089 applied twice cleanly on PostgreSQL 16 (stub tables for the tables they reference), the immutability trigger refused an update and a delete, and both scripts ran: dry run rolled back, apply committed, a role missing 11 of the 14 write permissions and a role missing 3 of the 5 read permissions were skipped. It was not run against your real data or the full Flyway chain.
 - **After it is applied:** the old permission rows stay in the catalogue. Dropping them and removing the names from the code is a later clean-up once no role has held them for a release.
 
+## 2u. Delivered in patch 0369: client engagement lifecycle (V1090)
+
+- **Stages:** ONBOARDING, ACTIVE, PAUSED, OFFBOARDING, CLOSED, with the history of every move (`acc_client_lifecycle`, `acc_client_lifecycle_events`). A client with no recorded stage is ACTIVE (or CLOSED if it was already deactivated), so no existing client changes. An untracked active client can be put into onboarding.
+- **Allowed moves:** onboarding to active or closed; active to paused or offboarding; paused to active or offboarding; offboarding to closed or back to active; closed to active.
+- **Readiness checks:** going live from onboarding needs FICA complete and an accepted engagement letter. Closing (other than abandoning an onboarding) needs no unbilled time, no unpaid fee notes, no open tax deadlines and no open document requests. The screen shows what is missing before anyone tries.
+- **Override:** a client that is not ready can be moved anyway only by someone holding `ACCOUNTANT_SIGNOFF`, with a reason of at least 10 characters. The event records that it was overridden and what was outstanding.
+- **Reasons:** every move needs a reason of at least 10 characters except starting onboarding and finishing a clean onboarding.
+- **Side effect to know about:** moving to CLOSED sets the client inactive (`acc_clients.active = false`), which hides it from the active lists, deadlines, attention and billing runs that already skip inactive clients. Moving back to ACTIVE reactivates it. Paused clients stay active; pausing does not stop deadline reminders or recurring runs yet.
+- **Permissions:** no new permission. Reading uses `ACCOUNTANT_CLIENT_READ`; moving uses `ACCOUNTANT_CLIENT_WRITE`. Client access is checked on every call.
+- **Not built:** automatic stage changes, a pipeline of prospects before a client record exists, stopping recurring runs when a client is paused, and a lifecycle column or filter on the client list.
+- **Tests:** `ClientLifecycleRulesTest` (12), `lifecycle.logic.test.ts` (4); write endpoints now 54 and read endpoints 50 in the two source scans.
+- **Not run here:** the readiness queries and V1090 against a real database (the table and column names were copied from existing services and migrations).
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
