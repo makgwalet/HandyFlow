@@ -84,7 +84,7 @@ public class ClientLifecycleService {
     private String[] current(UUID t, UUID clientId) {
         Boolean[] active = {null};
         jdbc.query("SELECT active FROM acc_clients WHERE id = ? AND tenant_id = ? AND deleted_at IS NULL", rs -> { active[0] = rs.getBoolean(1); }, clientId, t);
-        if (active[0] == null) throw new ResourceNotFoundException("Client not found");
+        if (active[0] == null) throw new ResourceNotFoundException("Client", clientId.toString());
         List<String> recorded = jdbc.query("SELECT stage FROM acc_client_lifecycle WHERE client_id = ? AND tenant_id = ?", (rs, i) -> rs.getString(1), clientId, t);
         String rec = recorded.isEmpty() ? null : recorded.get(0);
         return new String[]{ClientLifecycleRules.current(rec, active[0]), rec};

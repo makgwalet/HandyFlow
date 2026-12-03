@@ -81,7 +81,7 @@ public class TaxDocumentService {
         jdbc.query("SELECT status, invoice_date, subtotal, vat_amount, total, client_id FROM acc_fee_notes WHERE id = ? AND tenant_id = ?", rs -> {
             fn[0] = rs.getString(1); fn[1] = rs.getDate(2).toLocalDate(); fn[2] = rs.getBigDecimal(3); fn[3] = rs.getBigDecimal(4); fn[4] = rs.getBigDecimal(5); fn[5] = rs.getObject(6, UUID.class);
         }, feeNoteId, t);
-        if (fn[0] == null) throw new ResourceNotFoundException("Fee note not found");
+        if (fn[0] == null) throw new ResourceNotFoundException("Fee note", feeNoteId.toString());
         String status = (String) fn[0];
         if ("DRAFT".equals(status) || "WRITTEN_OFF".equals(status)) throw new HandyFlowException("A " + status.toLowerCase().replace('_', ' ') + " fee note cannot be turned into a tax invoice.", HttpStatus.CONFLICT, "BAD_FEE_NOTE");
         Integer already = jdbc.queryForObject("SELECT COUNT(*) FROM acc_tax_documents WHERE tenant_id = ? AND fee_note_id = ? AND doc_type = 'TAX_INVOICE'", Integer.class, t, feeNoteId);
@@ -189,7 +189,7 @@ public class TaxDocumentService {
                         rs.getObject(6, UUID.class), rs.getObject(7, UUID.class), rs.getString(8), rs.getString(9), rs.getString(10), rs.getString(11),
                         rs.getString(12), rs.getString(13), rs.getBigDecimal(14), rs.getBigDecimal(15), rs.getBigDecimal(16), rs.getString(17), rs.getString(18), lines),
                 id, tenant);
-        if (docs.isEmpty()) throw new ResourceNotFoundException("Tax document not found");
+        if (docs.isEmpty()) throw new ResourceNotFoundException("Tax document", id.toString());
         return docs.get(0);
     }
 

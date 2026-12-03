@@ -38,7 +38,7 @@ public class DocumentChecklistService {
         int[] yearEnd = {12};
         jdbc.query("SELECT entity_type, vat_number, year_end_month FROM acc_clients WHERE id = ? AND tenant_id = ? AND deleted_at IS NULL",
                 rs -> { c[0] = rs.getString(1); c[1] = rs.getString(2); yearEnd[0] = rs.getInt(3); }, clientId, t);
-        if (c[0] == null) throw new ResourceNotFoundException("Client not found");
+        if (c[0] == null) throw new ResourceNotFoundException("Client", clientId.toString());
         int fy = year != null ? year : DocumentChecklistRules.defaultYear(yearEnd[0], today);
         boolean vat = c[1] != null && !c[1].isBlank();
         List<Item> items = DocumentChecklistRules.checklistFor(c[0], vat);

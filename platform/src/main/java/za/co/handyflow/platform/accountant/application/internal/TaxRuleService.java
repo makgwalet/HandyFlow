@@ -97,7 +97,7 @@ public class TaxRuleService {
 
     private RuleSet get(UUID tenant, UUID id, LocalDate today) {
         return load(tenant, today).stream().filter(r -> r.id().equals(id)).findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Tax rule set not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Tax rule set", id.toString()));
     }
 
     private List<RuleSet> load(UUID tenant, LocalDate today) {

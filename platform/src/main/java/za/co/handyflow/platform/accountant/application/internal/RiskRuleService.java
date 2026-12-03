@@ -121,7 +121,7 @@ public class RiskRuleService {
     private static RiskRuleRules.Set_ asSet(RuleSet r) { return new RiskRuleRules.Set_(r.id(), r.version(), r.status(), r.effectiveFrom()); }
 
     private RuleSet get(UUID tenant, UUID id, LocalDate today) {
-        return load(tenant, today).stream().filter(r -> r.id().equals(id)).findFirst().orElseThrow(() -> new ResourceNotFoundException("Risk rule set not found"));
+        return load(tenant, today).stream().filter(r -> r.id().equals(id)).findFirst().orElseThrow(() -> new ResourceNotFoundException("Risk rule set", id.toString()));
     }
 
     private List<RuleSet> load(UUID tenant, LocalDate today) {
