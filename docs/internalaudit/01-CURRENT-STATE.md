@@ -17,7 +17,7 @@ This is a read-only survey of what the Internal Audit module does today, written
 
 | Area | What exists |
 |---|---|
-| Universe | A flat list of auditable areas: name, description, process area, GL account group, last audit date, active flag |
+| Universe | A tree of auditable areas: name, description, process area, GL account group, last audit date, active flag, parent, type, business owner, risk owner, review frequency (since 0386) |
 | Risk assessment | Five 1 to 5 scores per area (inherent, control, historical findings, time since last audit, business and regulatory impact), summed with equal weight to a score of 5 to 25. The score bands are tenant settings. An auditor can override with a reason; the override approver is stored |
 | Annual plan | A plan per year (DRAFT, APPROVED, ACTIVE, CLOSED) with plan entries |
 | Engagement | Status PLANNING, FIELDWORK, REPORTING, CLOSED. Planning fields (objectives, scope, criteria). Team roles: Head of Internal Audit, Audit Manager, Senior Auditor, Auditor, Audit Reviewer |
@@ -53,7 +53,7 @@ Confirmed in code:
 3. **(Creator check added in patch 0384.) Annual plan approval had no creator check** and the plan keeps no history of changes after approval.
 4. **(Partly addressed in patch 0384: after plan approval only an administrator can override, and every override is logged.) A risk override has no second person.** The user recorded as approver (`override_approved_by`) is the user who performed the override.
 5. **Five coarse permissions.** `AUDIT_MANAGE` covers 39 endpoints on its own, plus 21 shared with admin, so preparing, reviewing, approving and configuring are not separable.
-6. **The universe is flat**: no hierarchy, entity type, owners, or link to risks and controls.
+6. **The universe has no link to risks and controls.** (Hierarchy, type, owners and review frequency were added in 0386.)
 7. **There are no risk or control entities.** Risk exists only as an assessment on a universe entry, so there is no risk-to-control mapping.
 8. **Engagement lifecycle has four statuses**, with no approval step before fieldwork and no conflict-of-interest declaration.
 

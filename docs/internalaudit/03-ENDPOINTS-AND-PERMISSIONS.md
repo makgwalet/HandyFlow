@@ -89,9 +89,9 @@ Taken from the controllers on 2026-12-03 (118 endpoints at the survey; the two A
 | AuditSettings | DELETE | `/settings` | ADMIN |
 | AuditWorkpaperDownload | GET | `/workpaper-files/{fileId}/content` | READ |
 | InternalAudit | GET | `/universe` | READ |
-| InternalAudit | POST | `/universe` | MANAGE |
+| InternalAudit | POST | `/universe` | MANAGE (accepts parentId, entityType, owners, auditFrequencyMonths since 0386) |
 | InternalAudit | PUT | `/universe/{id}` | MANAGE |
-| InternalAudit | POST | `/universe/{id}/deactivate` | MANAGE |
+| InternalAudit | POST | `/universe/{id}/deactivate` | MANAGE (409 `HAS_CHILDREN` if active children) |
 | InternalAudit | GET | `/universe/{id}/risk-assessments` | READ |
 | InternalAudit | POST | `/universe/{id}/risk-assessments` | MANAGE |
 | InternalAudit | POST | `/risk-assessments/{id}/override` | MANAGE |

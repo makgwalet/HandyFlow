@@ -6,14 +6,16 @@ import { apiClient } from "../../api/client"
 import {
   Database, Plus, ChevronDown, ChevronUp, ShieldAlert, Ban,
 } from "lucide-react"
-import { type UniverseEntry, type RiskAssessment, lbl, inp, cancelBtn, submitBtn, modalOverlay, modalBox } from "./auditShared"
+import { type UniverseEntry, type RiskAssessment, type UserOption, lbl, inp, cancelBtn, submitBtn, modalOverlay, modalBox } from "./auditShared"
 import { RiskBadge } from "./RiskBadge"
+import { ENTITY_TYPES, entityTypeLabel, orderTree, parentChoices, reviewLabel } from "./universeTree.logic"
 
-export function UniverseSection({ universe, isLoading, qc }: { universe: UniverseEntry[]; isLoading: boolean; qc: ReturnType<typeof useQueryClient> }) {
+export function UniverseSection({ universe, isLoading, qc, users = [] }: { universe: UniverseEntry[]; isLoading: boolean; qc: ReturnType<typeof useQueryClient>; users?: UserOption[] }) {
   const [error, setError] = useState("")
   const [expanded, setExpanded] = useState<string | null>(null)
   const [showForm, setShowForm] = useState<UniverseEntry | "new" | null>(null)
-  const [form, setForm] = useState({ name: "", description: "", processArea: "", glAccountGroup: "" })
+  const emptyForm = { name: "", description: "", processArea: "", glAccountGroup: "", parentId: "", entityType: "PROCESS", businessOwnerId: "", riskOwnerId: "", auditFrequencyMonths: "" }
+  const [form, setForm] = useState(emptyForm)
   const [showAssessForm, setShowAssessForm] = useState<string | null>(null)
   const [assessForm, setAssessForm] = useState({ inherentRiskScore: 3, controlRiskScore: 3, historicalFindingsScore: 3, businessRegulatoryImpactScore: 3 })
   const [showOverride, setShowOverride] = useState<RiskAssessment | null>(null)
@@ -25,10 +27,17 @@ export function UniverseSection({ universe, isLoading, qc }: { universe: Univers
     enabled: !!expanded,
   })
 
+  const payload = () => ({
+    ...form, parentId: form.parentId || null, businessOwnerId: form.businessOwnerId || null, riskOwnerId: form.riskOwnerId || null,
+    auditFrequencyMonths: form.auditFrequencyMonths ? Number(form.auditFrequencyMonths) : null,
+  })
+  const userName = (id?: string | null) => { const u = users.find(x => x.id === id); return u ? `${u.firstName} ${u.lastName}` : "" }
+  const rows = orderTree(universe)
+
   const saveEntry = useMutation({
     mutationFn: () => showForm === "new"
-      ? apiClient.post("/api/v1/internal-audit/universe", form)
-      : apiClient.put(`/api/v1/internal-audit/universe/${(showForm as UniverseEntry).id}`, form),
+      ? apiClient.post("/api/v1/internal-audit/universe", payload())
+      : apiClient.put(`/api/v1/internal-audit/universe/${(showForm as UniverseEntry).id}`, payload()),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["ia-universe"] }); setShowForm(null); setError("") },
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to save"),
   })
@@ -55,8 +64,8 @@ export function UniverseSection({ universe, isLoading, qc }: { universe: Univers
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to override risk"),
   })
 
-  const openNew = () => { setForm({ name: "", description: "", processArea: "", glAccountGroup: "" }); setShowForm("new"); setError("") }
-  const openEdit = (e: UniverseEntry) => { setForm({ name: e.name, description: e.description ?? "", processArea: e.processArea ?? "", glAccountGroup: e.glAccountGroup ?? "" }); setShowForm(e); setError("") }
+  const openNew = () => { setForm(emptyForm); setShowForm("new"); setError("") }
+  const openEdit = (e: UniverseEntry) => { setForm({ name: e.name, description: e.description ?? "", processArea: e.processArea ?? "", glAccountGroup: e.glAccountGroup ?? "", parentId: e.parentId ?? "", entityType: e.entityType ?? "PROCESS", businessOwnerId: e.businessOwnerId ?? "", riskOwnerId: e.riskOwnerId ?? "", auditFrequencyMonths: e.auditFrequencyMonths ? String(e.auditFrequencyMonths) : "" }); setShowForm(e); setError("") }
 
   return (
     <div>
@@ -76,8 +85,8 @@ export function UniverseSection({ universe, isLoading, qc }: { universe: Univers
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {universe.map(u => (
-            <div key={u.id} style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 10, opacity: u.active ? 1 : 0.6 }}>
+          {rows.map(({ entry: u, depth }) => (
+            <div key={u.id} style={{ marginLeft: depth * 22, background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 10, opacity: u.active ? 1 : 0.6 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 16px" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <button onClick={() => setExpanded(expanded === u.id ? null : u.id)} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)" }}>
@@ -85,7 +94,7 @@ export function UniverseSection({ universe, isLoading, qc }: { universe: Univers
                   </button>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 14, color: "var(--hf-text)" }}>{u.name}</div>
-                    <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>{u.processArea || "—"}{u.glAccountGroup ? ` · ${u.glAccountGroup}` : ""}</div>
+                    <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>{entityTypeLabel(u.entityType)} · {u.processArea || "—"}{u.glAccountGroup ? ` · ${u.glAccountGroup}` : ""}{userName(u.businessOwnerId) ? ` · Owner: ${userName(u.businessOwnerId)}` : ""}{reviewLabel(u.nextReviewDate) ? ` · ${reviewLabel(u.nextReviewDate)}` : ""}</div>
                   </div>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -149,6 +158,41 @@ export function UniverseSection({ universe, isLoading, qc }: { universe: Univers
             <div style={{ marginBottom: 14 }}>
               <label htmlFor="ia-uni-1" style={lbl}>Name *</label>
               <input id="ia-uni-1" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Payroll" style={inp} />
+            </div>
+            <div style={{ display: "flex", gap: 12, marginBottom: 14 }}>
+              <div style={{ flex: 1 }}>
+                <label htmlFor="ia-uni-t" style={lbl}>Type</label>
+                <select id="ia-uni-t" value={form.entityType} onChange={e => setForm(f => ({ ...f, entityType: e.target.value }))} style={inp}>
+                  {ENTITY_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                </select>
+              </div>
+              <div style={{ flex: 1 }}>
+                <label htmlFor="ia-uni-p" style={lbl}>Sits under</label>
+                <select id="ia-uni-p" value={form.parentId} onChange={e => setForm(f => ({ ...f, parentId: e.target.value }))} style={inp}>
+                  <option value="">Top level</option>
+                  {parentChoices(universe, showForm === "new" ? null : (showForm as UniverseEntry).id).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 12, marginBottom: 14 }}>
+              <div style={{ flex: 1 }}>
+                <label htmlFor="ia-uni-bo" style={lbl}>Business owner</label>
+                <select id="ia-uni-bo" value={form.businessOwnerId} onChange={e => setForm(f => ({ ...f, businessOwnerId: e.target.value }))} style={inp}>
+                  <option value="">Not set</option>
+                  {users.map(u => <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>)}
+                </select>
+              </div>
+              <div style={{ flex: 1 }}>
+                <label htmlFor="ia-uni-ro" style={lbl}>Risk owner</label>
+                <select id="ia-uni-ro" value={form.riskOwnerId} onChange={e => setForm(f => ({ ...f, riskOwnerId: e.target.value }))} style={inp}>
+                  <option value="">Not set</option>
+                  {users.map(u => <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>)}
+                </select>
+              </div>
+              <div style={{ flex: 1 }}>
+                <label htmlFor="ia-uni-f" style={lbl}>Audit every (months)</label>
+                <input id="ia-uni-f" type="number" min={1} max={120} value={form.auditFrequencyMonths} onChange={e => setForm(f => ({ ...f, auditFrequencyMonths: e.target.value }))} style={inp} />
+              </div>
             </div>
             <div style={{ marginBottom: 14 }}>
               <label htmlFor="ia-uni-2" style={lbl}>Process Area</label>

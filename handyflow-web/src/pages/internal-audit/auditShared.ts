@@ -6,6 +6,8 @@ export interface UniverseEntry {
   id: string; name: string; description: string | null; processArea: string | null
   glAccountGroup: string | null; lastAuditDate: string | null; active: boolean
   createdAt: string; currentRiskLevel: string | null
+  parentId?: string | null; entityType?: string; businessOwnerId?: string | null; riskOwnerId?: string | null
+  auditFrequencyMonths?: number | null; nextReviewDate?: string | null
 }
 export interface RiskAssessment {
   id: string; universeEntryId: string

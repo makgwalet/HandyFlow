@@ -93,6 +93,7 @@ public class InternalAuditService {
     public UniverseEntryResponse createUniverseEntry(TenantId tenantId, CreateUniverseEntryRequest req, UUID createdBy) {
         AuditUniverseEntry e = AuditUniverseEntry.create(tenantId.getValue(), req.name(), req.description(),
                 req.processArea(), req.glAccountGroup(), createdBy);
+        applyStructure(tenantId, e, req);
         universeRepo.save(e);
         return toUniverseResponse(e);
     }
@@ -102,6 +103,7 @@ public class InternalAuditService {
         AuditUniverseEntry e = universeRepo.findByTenantAndId(tenantId.getValue(), id)
                 .orElseThrow(() -> new ResourceNotFoundException("AuditUniverseEntry", id.toString()));
         e.update(req.name(), req.description(), req.processArea(), req.glAccountGroup());
+        applyStructure(tenantId, e, req);
         universeRepo.save(e);
         return toUniverseResponse(e);
     }
@@ -110,8 +112,24 @@ public class InternalAuditService {
     public void deactivateUniverseEntry(TenantId tenantId, UUID id) {
         AuditUniverseEntry e = universeRepo.findByTenantAndId(tenantId.getValue(), id)
                 .orElseThrow(() -> new ResourceNotFoundException("AuditUniverseEntry", id.toString()));
+        if (universeRepo.hasActiveChild(tenantId.getValue(), id))
+            throw new HandyFlowException("This area has active sub-areas. Move or deactivate them first.", HttpStatus.CONFLICT, "HAS_CHILDREN");
         e.deactivate();
         universeRepo.save(e);
+    }
+
+    /** Checks and applies parent, type, owners and frequency (V1097). */
+    private void applyStructure(TenantId tenantId, AuditUniverseEntry e, CreateUniverseEntryRequest req) {
+        String problem = UniverseHierarchyRules.typeProblem(req.entityType());
+        if (problem == null) problem = UniverseHierarchyRules.frequencyProblem(req.auditFrequencyMonths());
+        if (problem == null && req.parentId() != null) {
+            if (universeRepo.findByTenantAndId(tenantId.getValue(), req.parentId()).filter(AuditUniverseEntry::isActive).isEmpty())
+                problem = "The parent area was not found.";
+            else problem = UniverseHierarchyRules.parentProblem(e.getId(), req.parentId(),
+                    at -> universeRepo.findByTenantAndId(tenantId.getValue(), at).map(AuditUniverseEntry::getParentId).orElse(null));
+        }
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "INVALID_UNIVERSE");
+        e.setStructure(req.parentId(), req.entityType(), req.businessOwnerId(), req.riskOwnerId(), req.auditFrequencyMonths());
     }
 
     @Transactional(readOnly = true)
@@ -123,7 +141,9 @@ public class InternalAuditService {
         String currentRisk = riskRepo.findLatestForUniverseEntry(e.getTenantId(), e.getId())
                 .map(RiskAssessment::getFinalAuditRisk).orElse(null);
         return new UniverseEntryResponse(e.getId(), e.getName(), e.getDescription(), e.getProcessArea(),
-                e.getGlAccountGroup(), e.getLastAuditDate(), e.isActive(), e.getCreatedAt(), currentRisk);
+                e.getGlAccountGroup(), e.getLastAuditDate(), e.isActive(), e.getCreatedAt(), currentRisk,
+                e.getParentId(), e.getEntityType(), e.getBusinessOwnerId(), e.getRiskOwnerId(), e.getAuditFrequencyMonths(),
+                UniverseHierarchyRules.nextReview(e.getLastAuditDate(), e.getAuditFrequencyMonths()));
     }
 
     // ── Risk Assessment ──────────────────────────────────────────────────────

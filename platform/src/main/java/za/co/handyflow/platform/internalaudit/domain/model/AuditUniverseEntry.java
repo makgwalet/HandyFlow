@@ -37,6 +37,12 @@ public class AuditUniverseEntry {
     @Column(name = "gl_account_group") private String glAccountGroup;
     @Column(name = "last_audit_date") private LocalDate lastAuditDate;
     @Column(name = "active", nullable = false) private boolean active = true;
+    /** The area this one sits under (V1097). Null for a top-level area. */
+    @Column(name = "parent_id") private UUID parentId;
+    @Column(name = "entity_type", nullable = false) private String entityType = "PROCESS";
+    @Column(name = "business_owner_id") private UUID businessOwnerId;
+    @Column(name = "risk_owner_id") private UUID riskOwnerId;
+    @Column(name = "audit_frequency_months") private Integer auditFrequencyMonths;
     @Column(name = "created_by") private UUID createdBy;
     @Column(name = "created_at", nullable = false, updatable = false) private Instant createdAt;
 
@@ -58,6 +64,15 @@ public class AuditUniverseEntry {
         this.description = description;
         this.processArea = processArea;
         this.glAccountGroup = glAccountGroup;
+    }
+
+    /** Sets the V1097 fields. A null entityType keeps the current one; the others are replaced as given (null clears). */
+    public void setStructure(UUID parentId, String entityType, UUID businessOwnerId, UUID riskOwnerId, Integer auditFrequencyMonths) {
+        this.parentId = parentId;
+        if (entityType != null) this.entityType = entityType;
+        this.businessOwnerId = businessOwnerId;
+        this.riskOwnerId = riskOwnerId;
+        this.auditFrequencyMonths = auditFrequencyMonths;
     }
 
     public void deactivate() { this.active = false; }

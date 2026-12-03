@@ -20,4 +20,7 @@ public interface AuditUniverseEntryRepository extends JpaRepository<AuditUnivers
     /** Companies that use internal audit at all, for the nightly monitoring run. */
     @Query("SELECT DISTINCT e.tenantId FROM AuditUniverseEntry e")
     List<UUID> findTenantIdsWithAudit();
+
+    @Query("SELECT COUNT(e) > 0 FROM AuditUniverseEntry e WHERE e.tenantId = :tenantId AND e.parentId = :parentId AND e.active = true")
+    boolean hasActiveChild(@Param("tenantId") UUID tenantId, @Param("parentId") UUID parentId);
 }

@@ -11,5 +11,8 @@ public record UniverseEntryResponse(
         // one exists — null when a universe entry has never been
         // assessed. Saves the frontend a second round trip per entry
         // when just listing the universe with its current risk level.
-        String currentRiskLevel
+        String currentRiskLevel,
+        // V1097: where the area sits, what kind of area it is, who owns it, and when it is next due.
+        UUID parentId, String entityType, UUID businessOwnerId, UUID riskOwnerId,
+        Integer auditFrequencyMonths, LocalDate nextReviewDate
 ) {}
