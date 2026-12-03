@@ -382,5 +382,16 @@ Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or 
 | Needs | `app.frontend.url` must be set to the app's public address; without it emails and texts go out without the link. |
 | Fix | Corrected a typing mistake in the calendar-file text escaping (`"\;"`) from Phase 6h that stopped the project compiling, and the test that expected it. |
 
-Next free migration: V1078.
+## Phase 8a (2026-12-03) – assessments and checks on a candidate (migration V1078)
+
+| What | How it works |
+|---|---|
+| Record | On the candidate's page, **Assessments and checks**: skills test, psychometric, reference check, qualification check, criminal record check, credit check, medical or other. Each has a name, who did it (the provider or the referee), the date, whether it is pending (booked) or completed, and, once completed, the result (pass, fail, inconclusive), an optional score out of a maximum (shown as a percentage), notes and the role it was for. |
+| Result file | The report, certificate or signed reference can be attached (PDF, Word or picture, 10 MB at most). It is kept as Evidence against the assessment; a new file replaces the old one on the record. |
+| History | Assessments are edited if they were wrong and never deleted; who recorded each one is kept. |
+| Who can see it | Reading and opening files needs the candidate permission (these include background checks); recording and editing needs manage. |
+| Erasure | When a candidate's details are erased, each assessment loses its notes, provider, score, result and file; the record of the date and kind stays so the role's history is whole. |
+| Not covered | Booking the assessment with a provider, sending the candidate a test, and any automatic effect on the candidate's stage: a fail does not move or block anyone, the recruiter decides. |
+
+Next free migration: V1079.
 

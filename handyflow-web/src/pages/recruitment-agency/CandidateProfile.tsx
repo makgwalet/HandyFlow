@@ -10,6 +10,7 @@ import type { CandidateProfileData, CvSuggestions, NoticePeriod, WorkAuthorisati
 import { NOTICE_LABEL, WORK_AUTH_LABEL } from "../../types/recruitmentAgency.types"
 import { CandidatePortalAccessModal, ConsentModal } from "./AgencyCompliance"
 import { CandidateInterviewsCard, CandidateMessagesCard } from "./InterviewsPanel"
+import { AssessmentsCard } from "./AssessmentsPanel"
 import {
   BORDER, CANVAS, FAINT, INK, MUTED, NAVY, NAVY_TEXT, Empty, ErrorBox, Field, Modal, ModalActions, StatusBadge, Table,
   btnPrimary, btnSecondary, cellStyle, fmtD, fmtR, inputStyle, rowStyle,
@@ -17,6 +18,13 @@ import {
 
 const msg = (e: any, fallback: string) => e?.response?.data?.message ?? fallback
 const PROVINCES = ["Eastern Cape", "Free State", "Gauteng", "KwaZulu-Natal", "Limpopo", "Mpumalanga", "Northern Cape", "North West", "Western Cape"]
+
+/** The roles this candidate has applied for or been put forward for, once each, to link an assessment to one. */
+const rolesOf = (p: CandidateProfileData) => {
+  const seen = new Map<string, string>()
+  for (const x of [...p.placements, ...p.applications]) seen.set(x.requisitionId, x.roleTitle)
+  return [...seen.entries()].map(([id, title]) => ({ id, title }))
+}
 
 function Fact({ label, children, missing }: { label: string; children: React.ReactNode; missing?: boolean }) {
   return (
@@ -156,6 +164,8 @@ export function CandidateProfilePage({ candidateId, onBack }: { candidateId: str
       </Card>
 
       <CandidateInterviewsCard candidateId={c.id} />
+
+      <AssessmentsCard candidateId={c.id} canEdit={!erased} roles={rolesOf(profile)} />
 
       <CandidateMessagesCard candidateId={c.id} canLog />
 

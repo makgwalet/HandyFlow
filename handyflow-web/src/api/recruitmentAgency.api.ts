@@ -1,6 +1,6 @@
 // src/api/recruitmentAgency.api.ts — staff-facing API client
 import { apiClient } from "./client"
-import type { TempInvoiceRow, TempAssignment, TempAssignmentInput, Timesheet, PendingTimesheet, ClientBillable, CvSuggestions, SavedSearch, ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
+import type { Assessment, AssessmentInput, TempInvoiceRow, TempAssignment, TempAssignmentInput, Timesheet, PendingTimesheet, ClientBillable, CvSuggestions, SavedSearch, ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
   AdvertCheck, RequisitionBriefData, CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow, RoleMatches,
@@ -135,6 +135,20 @@ export const recruitmentAgencyApi = {
     return apiClient.post(`/api/v1/recruitment-agency/candidates/${candidateId}/cv`, form,
       { headers: { "Content-Type": "multipart/form-data" } }).then(r => r.data as Candidate)
   },
+  // Assessments
+  getAssessments: (candidateId: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/candidates/${candidateId}/assessments`).then(r => r.data as Assessment[]),
+  createAssessment: (candidateId: string, body: AssessmentInput) =>
+    apiClient.post(`/api/v1/recruitment-agency/candidates/${candidateId}/assessments`, body).then(r => r.data as Assessment),
+  updateAssessment: (id: string, body: AssessmentInput) =>
+    apiClient.put(`/api/v1/recruitment-agency/assessments/${id}`, body).then(r => r.data as Assessment),
+  uploadAssessmentFile: (id: string, file: File) => {
+    const form = new FormData()
+    form.append("file", file)
+    return apiClient.post(`/api/v1/recruitment-agency/assessments/${id}/file`, form, { headers: { "Content-Type": "multipart/form-data" } }).then(r => r.data as Assessment)
+  },
+  downloadAssessmentFile: (id: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/assessments/${id}/file`, { responseType: "blob" }).then(r => r.data as Blob),
   // Temp staffing
   getTempAssignments: (status = "") =>
     apiClient.get(`/api/v1/recruitment-agency/temp/assignments?status=${status}`).then(r => r.data as TempAssignment[]),

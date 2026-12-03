@@ -39,6 +39,7 @@ public class RecruitmentAgencyCandidateDataService {
     private final EvidenceFacade evidenceFacade;
     private final RecAgencyInterviewRepository interviewRepo;
     private final RecAgencyCandidateMessageRepository messageRepo;
+    private final RecruitmentAgencyAssessmentService assessmentService;
 
     // ── Candidate side ───────────────────────────────────────────────────────
 
@@ -107,6 +108,7 @@ public class RecruitmentAgencyCandidateDataService {
         // What was written about the person goes too: notes on their interviews and the log of what was said to them.
         messageRepo.deleteForCandidate(tenant, c.getId());
         for (RecAgencyInterview interview : interviewRepo.findForCandidate(tenant, c.getId())) interview.clearPersonalNotes();
+        assessmentService.eraseFor(tenantId, c.getId());
         if (cvEvidence != null) {
             try {
                 evidenceFacade.detachScoped(tenantId, "recruitmentagency", "Candidate", cvEvidence);

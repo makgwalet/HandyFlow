@@ -587,3 +587,25 @@ export interface PendingTimesheet { timesheet: Timesheet; candidateName: string;
 export interface ClientBillable { clientId: string; clientName: string; weeks: number; hours: number; billAmount: number; payAmount: number; margin: number }
 
 export interface TempInvoiceRow { invoiceId: string; invoiceNumber: string; clientId: string; clientName: string; invoiceDate: string; total: number; status: string; weeks: number }
+
+// ── Assessments ──────────────────────────────────────────────────────────────
+
+export type AssessmentKind = "SKILLS_TEST" | "PSYCHOMETRIC" | "REFERENCE_CHECK" | "QUALIFICATION_CHECK" | "CRIMINAL_CHECK" | "CREDIT_CHECK" | "MEDICAL" | "OTHER"
+export const ASSESSMENT_KIND_LABEL: Record<AssessmentKind, string> = {
+  SKILLS_TEST: "Skills test", PSYCHOMETRIC: "Psychometric", REFERENCE_CHECK: "Reference check", QUALIFICATION_CHECK: "Qualification check",
+  CRIMINAL_CHECK: "Criminal record check", CREDIT_CHECK: "Credit check", MEDICAL: "Medical", OTHER: "Other",
+}
+export type AssessmentResult = "PASS" | "FAIL" | "INCONCLUSIVE"
+
+export interface Assessment {
+  id: string; candidateId: string; requisitionId: string | null; roleTitle: string | null
+  kind: AssessmentKind; title: string; provider: string | null; assessedOn: string
+  status: "PENDING" | "COMPLETED"; result: AssessmentResult | null
+  score: number | null; maxScore: number | null; percent: number | null
+  notes: string | null; hasFile: boolean; fileName: string | null; recordedByName: string | null; createdAt: string
+}
+
+export interface AssessmentInput {
+  requisitionId: string | null; kind: AssessmentKind; title: string; provider: string | null; assessedOn: string
+  status: "PENDING" | "COMPLETED"; result: AssessmentResult | null; score: number | null; maxScore: number | null; notes: string | null
+}
