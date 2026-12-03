@@ -435,7 +435,17 @@ export interface Interview {
   candidateResponse: "CONFIRMED" | "DECLINED" | null
   candidateResponseAt: string | null
   candidateResponseNote: string | null
+  result: InterviewResult | null
 }
+
+export type Recommendation = "STRONG_YES" | "YES" | "MAYBE" | "NO"
+export const RECOMMENDATION_LABEL: Record<Recommendation, string> = { STRONG_YES: "Strong yes", YES: "Yes", MAYBE: "Maybe", NO: "No" }
+export interface CriterionScore { name: string; score: number }
+export interface InterviewResult {
+  rating: number; recommendation: Recommendation; criteria: CriterionScore[]; criteriaAverage: number | null
+  recordedAt: string | null; recordedBy: string | null
+}
+export interface InterviewResultInput { rating: number; recommendation: Recommendation; criteria: CriterionScore[] }
 
 /** What a candidate sees behind the reply link in their email or text. */
 export interface PublicInterview {

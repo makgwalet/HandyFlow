@@ -1,6 +1,6 @@
 // src/api/recruitmentAgency.api.ts — staff-facing API client
 import { apiClient } from "./client"
-import type { Assessment, AssessmentInput, TempInvoiceRow, TempAssignment, TempAssignmentInput, Timesheet, PendingTimesheet, ClientBillable, CvSuggestions, SavedSearch, ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
+import type { InterviewResultInput, Assessment, AssessmentInput, TempInvoiceRow, TempAssignment, TempAssignmentInput, Timesheet, PendingTimesheet, ClientBillable, CvSuggestions, SavedSearch, ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
   AdvertCheck, RequisitionBriefData, CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow, RoleMatches,
@@ -44,8 +44,10 @@ export const recruitmentAgencyApi = {
     apiClient.post(`/api/v1/recruitment-agency/requisitions/${requisitionId}/interviews`, body).then(r => r.data as BookedInterview),
   rescheduleInterview: (id: string, body: Omit<BookInterviewInput, "candidateId" | "round" | "sendInvite"> & { notifyCandidate?: boolean }) =>
     apiClient.put(`/api/v1/recruitment-agency/interviews/${id}`, body).then(r => r.data as BookedInterview),
-  finishInterview: (id: string, outcome: "done" | "cancel" | "no-show", notes?: string, notifyCandidate = false) =>
-    apiClient.post(`/api/v1/recruitment-agency/interviews/${id}/${outcome}`, { notes, notifyCandidate }).then(r => r.data as Interview),
+  finishInterview: (id: string, outcome: "done" | "cancel" | "no-show", notes?: string, notifyCandidate = false, result?: InterviewResultInput) =>
+    apiClient.post(`/api/v1/recruitment-agency/interviews/${id}/${outcome}`, { notes, notifyCandidate, result }).then(r => r.data as Interview),
+  saveInterviewResult: (id: string, result: InterviewResultInput) =>
+    apiClient.put(`/api/v1/recruitment-agency/interviews/${id}/result`, result).then(r => r.data as Interview),
   sendInterviewInvite: (id: string) =>
     apiClient.post(`/api/v1/recruitment-agency/interviews/${id}/invite`).then(r => r.data as Interview),
   sendInterviewSms: (id: string) =>

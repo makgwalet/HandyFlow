@@ -194,4 +194,40 @@ class RecruitmentAgencyInterviewServiceTest {
         when(mail.send(any(), any(), any(), any(), any())).thenReturn(new InviteResult(false, "No email address is recorded for this candidate, so no email was sent"));
         assertThatThrownBy(() -> service.sendInvite(tenant, i.getId(), null, null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("No email address");
     }
+
+    @Test
+    void anInterviewIsMarkedDoneWithItsResultInOneStep() {
+        RecAgencyInterview i = RecAgencyInterview.book(tenant.getValue(), roleId, candidateId, 1, "VIDEO", Instant.now().plus(Duration.ofHours(1)), 60, null, null, null, null);
+        when(interviews.findByTenantAndId(tenant.getValue(), i.getId())).thenReturn(Optional.of(i));
+        var input = new za.co.handyflow.platform.recruitmentagency.dto.InterviewDtos.InterviewResultInput(4, "YES",
+                List.of(new za.co.handyflow.platform.recruitmentagency.dto.InterviewDtos.CriterionScore("Fit", 5), new za.co.handyflow.platform.recruitmentagency.dto.InterviewDtos.CriterionScore("Skills", 4)));
+        InterviewResponse r = service.finish(tenant, i.getId(), "DONE", "Strong", false, input, null, "Thandi");
+        assertThat(r.status()).isEqualTo("DONE");
+        assertThat(r.result().rating()).isEqualTo(4);
+        assertThat(r.result().recommendation()).isEqualTo("YES");
+        assertThat(r.result().criteriaAverage()).isEqualByComparingTo("4.5");
+        assertThat(r.result().recordedBy()).isEqualTo("Thandi");
+    }
+
+    @Test
+    void anInvalidResultLeavesTheInterviewBookedAndAResultForACancellationIsRefused() {
+        RecAgencyInterview i = RecAgencyInterview.book(tenant.getValue(), roleId, candidateId, 1, "VIDEO", Instant.now().plus(Duration.ofHours(1)), 60, null, null, null, null);
+        when(interviews.findByTenantAndId(tenant.getValue(), i.getId())).thenReturn(Optional.of(i));
+        var bad = new za.co.handyflow.platform.recruitmentagency.dto.InterviewDtos.InterviewResultInput(9, "YES", null);
+        assertThatThrownBy(() -> service.finish(tenant, i.getId(), "DONE", null, false, bad, null, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(i.getStatus()).isEqualTo("SCHEDULED");
+        var ok = new za.co.handyflow.platform.recruitmentagency.dto.InterviewDtos.InterviewResultInput(3, "MAYBE", null);
+        assertThatThrownBy(() -> service.finish(tenant, i.getId(), "CANCELLED", null, false, ok, null, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(i.getStatus()).isEqualTo("SCHEDULED");
+    }
+
+    @Test
+    void aResultCanBeAddedLaterButNotToAnInterviewThatWasNotDone() {
+        RecAgencyInterview i = RecAgencyInterview.book(tenant.getValue(), roleId, candidateId, 1, "VIDEO", Instant.now().plus(Duration.ofHours(1)), 60, null, null, null, null);
+        when(interviews.findByTenantAndId(tenant.getValue(), i.getId())).thenReturn(Optional.of(i));
+        var input = new za.co.handyflow.platform.recruitmentagency.dto.InterviewDtos.InterviewResultInput(3, "MAYBE", null);
+        assertThatThrownBy(() -> service.recordResult(tenant, i.getId(), input, "Sam")).isInstanceOf(IllegalStateException.class);
+        service.finish(tenant, i.getId(), "DONE", null, false, null, null);
+        assertThat(service.recordResult(tenant, i.getId(), input, "Sam").result().recommendation()).isEqualTo("MAYBE");
+    }
 }

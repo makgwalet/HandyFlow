@@ -80,6 +80,22 @@ public class RecAgencyInterview {
     @Column(name = "sms_sent_at")
     private Instant smsSentAt;
 
+    /** The structured result of an interview that was done: overall rating 1 to 5, whether to put them forward, and a score for each thing looked at. */
+    @Column(name = "result_rating")
+    private Integer resultRating;
+
+    @Column(name = "result_recommendation")
+    private String resultRecommendation;
+
+    @Column(name = "result_criteria", columnDefinition = "TEXT")
+    private String resultCriteria;
+
+    @Column(name = "result_recorded_at")
+    private Instant resultRecordedAt;
+
+    @Column(name = "result_recorded_by_name")
+    private String resultRecordedByName;
+
     @Column(name = "created_by")
     private UUID createdBy;
 
@@ -156,6 +172,21 @@ public class RecAgencyInterview {
         this.updatedAt = this.candidateResponseAt;
     }
 
+    /** Records (or replaces) the structured result. Only an interview that was done has one. */
+    public void recordResult(RecAgencyInterviewResultRules.Clean result, String byName) {
+        if (!"DONE".equals(status)) throw new IllegalStateException("A result can be recorded once the interview is marked done");
+        this.resultRating = result.rating();
+        this.resultRecommendation = result.recommendation();
+        this.resultCriteria = RecAgencyInterviewResultRules.encode(result.criteria());
+        this.resultRecordedAt = Instant.now();
+        this.resultRecordedByName = byName;
+        this.updatedAt = this.resultRecordedAt;
+    }
+
+    public boolean hasResult() {
+        return resultRating != null;
+    }
+
     public void markTexted() {
         this.smsSentAt = Instant.now();
         this.updatedAt = this.smsSentAt;
@@ -192,6 +223,11 @@ public class RecAgencyInterview {
         this.outcomeNotes = null;
         this.location = null;
         this.candidateResponseNote = null;
+        this.resultRating = null;
+        this.resultRecommendation = null;
+        this.resultCriteria = null;
+        this.resultRecordedAt = null;
+        this.resultRecordedByName = null;
         this.updatedAt = Instant.now();
     }
 

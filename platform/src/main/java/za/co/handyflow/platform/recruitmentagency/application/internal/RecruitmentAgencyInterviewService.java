@@ -7,6 +7,7 @@ import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyCandidat
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyCandidateMessage;
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyInterview;
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyInterviewInvite.Kind;
+import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyInterviewResultRules;
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyInterviewRules;
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyRequisition;
 import za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyApplicationRepository;
@@ -82,15 +83,44 @@ public class RecruitmentAgencyInterviewService {
         return new BookedInterview(toResponse(interview), clashes, emailNote);
     }
 
-    @Transactional
     public InterviewResponse finish(TenantId tenantId, UUID id, String status, String notes, boolean notifyCandidate, UUID userId, String userName) {
+        return finish(tenantId, id, status, notes, notifyCandidate, null, userId, userName);
+    }
+
+    /** Closes off an interview; a result may come with it, and only when it was done. Nothing is saved if the result is not valid. */
+    @Transactional
+    public InterviewResponse finish(TenantId tenantId, UUID id, String status, String notes, boolean notifyCandidate, InterviewResultInput result,
+                                    UUID userId, String userName) {
         RecAgencyInterview interview = find(tenantId.getValue(), id);
+        RecAgencyInterviewResultRules.Clean clean = null;
+        if (result != null) {
+            if (!"DONE".equals(status)) throw new IllegalArgumentException("A result can only be recorded for an interview that was done");
+            clean = cleanResult(result);
+        }
         boolean wasInvited = interview.wasInvited();
         interview.finish(status, notes);
+        if (clean != null) interview.recordResult(clean, userName);
         interviewRepo.save(interview);
         // Only someone who was told about the interview needs telling it is off.
         if (notifyCandidate && wasInvited && "CANCELLED".equals(status)) mail.send(tenantId.getValue(), id, Kind.CANCEL, userId, userName);
         return toResponse(interview);
+    }
+
+    /** Records or replaces the structured result of an interview that was done. */
+    @Transactional
+    public InterviewResponse recordResult(TenantId tenantId, UUID id, InterviewResultInput input, String userName) {
+        RecAgencyInterview interview = find(tenantId.getValue(), id);
+        RecAgencyCandidate candidate = candidateRepo.findByTenantAndId(tenantId.getValue(), interview.getCandidateId()).orElse(null);
+        if (candidate != null && "ERASED".equals(candidate.getStatus())) throw new IllegalStateException("This candidate's details have been erased");
+        interview.recordResult(cleanResult(input), userName);
+        interviewRepo.save(interview);
+        return toResponse(interview);
+    }
+
+    private static RecAgencyInterviewResultRules.Clean cleanResult(InterviewResultInput in) {
+        if (in == null) throw new IllegalArgumentException("Give the result");
+        return RecAgencyInterviewResultRules.check(in.rating(), in.recommendation(),
+                in.criteria() == null ? null : in.criteria().stream().map(c -> new RecAgencyInterviewResultRules.Criterion(c.name(), c.score())).toList());
     }
 
     /** Emails the candidate the invitation (again, if they already had one). Refuses with the reason when it cannot be sent. */
@@ -198,7 +228,15 @@ public class RecruitmentAgencyInterviewService {
         return new InterviewResponse(i.getId(), i.getRequisitionId(), roleTitle, i.getCandidateId(), candidate == null ? "Removed candidate" : candidate.getFullName(),
                 i.getRoundNumber(), i.getKind(), i.getScheduledAt(), i.getDurationMinutes(), i.getLocation(), i.getInterviewer(), i.getStatus(),
                 i.getOutcomeNotes(), i.getCreatedByName(), hasEmail, i.getInviteSentAt(), i.getReminderSentAt(),
-                hasPhone, i.getSmsSentAt(), i.getCandidateResponse(), i.getCandidateResponseAt(), i.getCandidateResponseNote());
+                hasPhone, i.getSmsSentAt(), i.getCandidateResponse(), i.getCandidateResponseAt(), i.getCandidateResponseNote(), resultOf(i));
+    }
+
+    static InterviewResultView resultOf(RecAgencyInterview i) {
+        if (!i.hasResult()) return null;
+        var criteria = RecAgencyInterviewResultRules.decode(i.getResultCriteria());
+        return new InterviewResultView(i.getResultRating(), i.getResultRecommendation(),
+                criteria.stream().map(c -> new CriterionScore(c.name(), c.score())).toList(),
+                RecAgencyInterviewResultRules.average(criteria), i.getResultRecordedAt(), i.getResultRecordedByName());
     }
 
     static MessageResponse toResponse(RecAgencyCandidateMessage m, String roleTitle) {

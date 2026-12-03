@@ -64,7 +64,14 @@ public class RecruitmentAgencyInterviewController {
     public ResponseEntity<ApiResponse<InterviewResponse>> done(@PathVariable UUID id, @RequestBody(required = false) FinishInterviewRequest req) {
         featureGuard.requireModule("recruitmentagency");
         return ResponseEntity.ok(ApiResponse.success("Marked done", service.finish(TenantContext.getTenantIdAsObject(), id, "DONE", req == null ? null : req.notes(), req != null && req.notifyCandidate(),
-                TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+                req == null ? null : req.result(), TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @PutMapping("/interviews/{id}/result")
+    @PreAuthorize(MANAGE)
+    public ResponseEntity<ApiResponse<InterviewResponse>> result(@PathVariable UUID id, @RequestBody InterviewResultInput req) {
+        featureGuard.requireModule("recruitmentagency");
+        return ResponseEntity.ok(ApiResponse.success("Result saved", service.recordResult(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserName())));
     }
 
     @PostMapping("/interviews/{id}/cancel")

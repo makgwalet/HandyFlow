@@ -393,5 +393,15 @@ Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or 
 | Erasure | When a candidate's details are erased, each assessment loses its notes, provider, score, result and file; the record of the date and kind stays so the role's history is whole. |
 | Not covered | Booking the assessment with a provider, sending the candidate a test, and any automatic effect on the candidate's stage: a fail does not move or block anyone, the recruiter decides. |
 
-Next free migration: V1079.
+## Phase 8b (2026-12-03) – structured interview results (migration V1079)
+
+| What | How it works |
+|---|---|
+| Result | When an interview is marked **Done** (or afterwards, with **Record result** / **Edit result**) the recruiter records an overall rating from 1 to 5, whether they would put the candidate forward (strong yes, yes, maybe, no), and optionally a score from 1 to 5 for each thing looked at (technical skills, communication, culture fit, or their own, up to 12). The average of the scores is shown. |
+| Where it shows | On the interview in the role and on the candidate's page, with who recorded it. The free-text note on the interview stays as before. |
+| Rules | A result can only be recorded for an interview that was done, not a cancelled or no-show one. An invalid result stops the interview being marked done, so nothing is half saved. Replacing a result overwrites it. |
+| Erasure | Erasing a candidate also clears the ratings and scores on their interviews. |
+| Not covered | A fail or a "no" does not move or reject the candidate: the recruiter decides. Results are not yet used to rank candidates or in the client scorecard. |
+
+Next free migration: V1080.
 

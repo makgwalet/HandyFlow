@@ -26,7 +26,7 @@ class RecruitmentAgencyInterviewControllerPermissionsTest {
 
     @Test
     void changingAnInterviewOrLoggingAMessageNeedsPlacementManage() {
-        for (String name : Set.of("book", "reschedule", "done", "cancel", "noShow", "logMessage")) {
+        for (String name : Set.of("book", "reschedule", "done", "cancel", "noShow", "logMessage", "result", "sms", "invite")) {
             assertThat(permissions(name)).as(name).contains("RECRUITMENTAGENCY_PLACEMENT_MANAGE");
         }
     }
