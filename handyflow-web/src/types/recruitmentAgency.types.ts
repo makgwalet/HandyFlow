@@ -471,3 +471,17 @@ export interface SavedSearch {
   skills: string | null
   savedBy: string | null
 }
+
+/** What was read from a CV. Nothing is saved until a person applies it. */
+export interface CvSuggestions {
+  fullName: string | null
+  email: string | null
+  phone: string | null
+  linkedinUrl: string | null
+  city: string | null
+  province: string | null
+  highestQualification: string | null
+  yearsExperience: number | null
+  skills: string[]
+  note: string | null
+}

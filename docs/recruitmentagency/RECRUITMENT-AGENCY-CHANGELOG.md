@@ -290,4 +290,16 @@ Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or 
 | Saving | Saves the whole form: a field left empty is cleared. The same checks as the agency's own form apply (notice period and right to work from the lists, permit date only with a permit, years 0 to 60, no negative pay), plus: province from the list, pay under R10 million a month, and the profile link must be a web address starting with https:// or http:// (so a pasted script cannot be shown to recruiters). An erased candidate cannot be changed. |
 | What recruiters see | The new details feed straight into the pool filters and best matches. Nothing else changes on the agency side. |
 
+## Phase 6j (2026-12-03) – read a candidate's CV and suggest their details, no migration
+
+| What | How it works |
+|---|---|
+| On the candidate page | **Read CV for details** (next to Open CV) lists what could be picked out of the stored CV: name, email, phone, profile link, town and province, highest qualification, years of experience and skills. Each line has a tick box. Lines where the candidate already has a different value start unticked and say what is there now. |
+| Nothing saves by itself | **Review and apply** opens the normal Candidate details form with the ticked values filled in. The recruiter checks and saves, or cancels. Ticked skills are added to the existing ones, not swapped in. |
+| What it reads | PDF and Word (.docx) files with real text, first 15 pages. Scans, photos, older .doc files and password-protected files give a plain message and the recruiter types the details instead. |
+| How it works | Plain pattern rules inside the platform, no outside service, so a CV never leaves the system. Name from the top lines, email, South African phone formats, linkedin.com/in link (saved as https), town and province from the address block (a town alone gives its province), the highest qualification line, the largest "N years" on a line mentioning experience, and skills from the CV's own Skills section plus a list of well-known names (spelling variants and synonyms are not listed twice). |
+| What it never reads | ID number, age, date of birth, race, gender or marital status. They are not suggested, so they cannot be saved by accident (POPIA). |
+| Rights and trail | `GET /candidates/{id}/cv-suggestions` needs the same right as opening the CV (`RECRUITMENTAGENCY_CV`), because it does open it, and each reading is recorded in the CV access trail as an opening. |
+| Limits | Guesses. A CV with an unusual layout may give a wrong name or miss fields; that is why a person confirms. Job title and employer are not suggested yet. |
+
 Next free migration: V1072.

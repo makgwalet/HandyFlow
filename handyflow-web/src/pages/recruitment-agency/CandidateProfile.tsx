@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Card } from "../../components/DashboardBits"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
-import type { CandidateProfileData, NoticePeriod, WorkAuthorisation } from "../../types/recruitmentAgency.types"
+import type { CandidateProfileData, CvSuggestions, NoticePeriod, WorkAuthorisation } from "../../types/recruitmentAgency.types"
 import { NOTICE_LABEL, WORK_AUTH_LABEL } from "../../types/recruitmentAgency.types"
 import { CandidatePortalAccessModal, ConsentModal } from "./AgencyCompliance"
 import { CandidateInterviewsCard, CandidateMessagesCard } from "./InterviewsPanel"
@@ -31,6 +31,7 @@ export function CandidateProfilePage({ candidateId, onBack }: { candidateId: str
   const [profile, setProfile] = useState<CandidateProfileData | null>(null)
   const [error, setError] = useState("")
   const [editing, setEditing] = useState(false)
+  const [prefill, setPrefill] = useState<Record<string, string> | null>(null)
   const [consent, setConsent] = useState(false)
   const [portal, setPortal] = useState(false)
 
@@ -72,7 +73,7 @@ export function CandidateProfilePage({ candidateId, onBack }: { candidateId: str
           <div style={{ display: "flex", gap: 8 }}>
             <button onClick={() => setConsent(true)} style={btnSecondary}>Consent</button>
             <button onClick={() => setPortal(true)} style={btnSecondary}>Portal access</button>
-            <button onClick={() => setEditing(true)} style={btnPrimary}>Edit details</button>
+            <button onClick={() => { setPrefill(null); setEditing(true) }} style={btnPrimary}>Edit details</button>
           </div>
         )}
       </div>
@@ -119,7 +120,7 @@ export function CandidateProfilePage({ candidateId, onBack }: { candidateId: str
         {c.source && <div style={{ fontSize: 11.5, color: FAINT, marginTop: 8 }}>Found through {c.source.toLowerCase().replace(/_/g, " ")} · in the pool since {fmtD(c.createdAt)}</div>}
       </Card>
 
-      {!erased && <CvPanel candidateId={c.id} fileName={c.cvFileName} hasCv={c.hasCv} candidateName={c.fullName} onChanged={load} />}
+      {!erased && <CvPanel candidateId={c.id} fileName={c.cvFileName} hasCv={c.hasCv} candidateName={c.fullName} onChanged={load} profile={profile} onApply={v => { setPrefill(v); setEditing(true) }} />}
 
       <Card title="Put forward">
         {profile.placements.length === 0 && profile.applications.length === 0 ? <Empty text="Not applied or submitted for any role yet." /> : (
@@ -170,7 +171,7 @@ export function CandidateProfilePage({ candidateId, onBack }: { candidateId: str
         )}
       </Card>
 
-      {editing && <CandidateEditModal profile={profile} onClose={() => setEditing(false)} onSaved={p => { setEditing(false); setProfile(p) }} />}
+      {editing && <CandidateEditModal profile={profile} prefill={prefill} onClose={() => { setEditing(false); setPrefill(null) }} onSaved={p => { setEditing(false); setPrefill(null); setProfile(p) }} />}
       {consent && <ConsentModal candidateId={c.id} candidateName={c.fullName} onClose={() => { setConsent(false); load() }} />}
       {portal && <CandidatePortalAccessModal candidateId={c.id} candidateName={c.fullName} onClose={() => setPortal(false)} />}
     </div>
@@ -179,11 +180,12 @@ export function CandidateProfilePage({ candidateId, onBack }: { candidateId: str
 
 // ── CV on the page ───────────────────────────────────────────────────────────
 
-function CvPanel({ candidateId, candidateName, fileName, hasCv, onChanged }: { candidateId: string; candidateName: string; fileName: string | null; hasCv: boolean; onChanged: () => void }) {
+function CvPanel({ candidateId, candidateName, fileName, hasCv, onChanged, profile, onApply }: { candidateId: string; candidateName: string; fileName: string | null; hasCv: boolean; onChanged: () => void; profile: CandidateProfileData; onApply: (values: Record<string, string>) => void }) {
   const [url, setUrl] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const urlRef = useRef<string | null>(null)
+  const [reading, setReading] = useState(false)
 
   useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current) }, [])
   useEffect(() => { if (urlRef.current) { URL.revokeObjectURL(urlRef.current); urlRef.current = null } setUrl(null) }, [candidateId, fileName])
@@ -222,6 +224,7 @@ function CvPanel({ candidateId, candidateName, fileName, hasCv, onChanged }: { c
             <span style={{ fontSize: 12.5, color: INK }}>{fileName ?? "CV"}</span>
             {!url && <button onClick={open} disabled={busy} style={btnSecondary}>{busy ? "Opening…" : "Open CV here"}</button>}
             {url && <button onClick={() => { URL.revokeObjectURL(url); urlRef.current = null; setUrl(null) }} style={btnSecondary}>Close CV</button>}
+            <button onClick={() => setReading(true)} disabled={busy} style={btnSecondary}>Read CV for details</button>
             <label style={{ ...btnSecondary, display: "inline-block" }}>
               Replace
               <input type="file" accept=".pdf,.doc,.docx" style={{ display: "none" }} onChange={e => { const f = e.target.files?.[0]; if (f) upload(f) }} />
@@ -239,14 +242,96 @@ function CvPanel({ candidateId, candidateName, fileName, hasCv, onChanged }: { c
       </div>
       {hasCv && !url && <div style={{ fontSize: 11.5, color: FAINT, marginTop: 6 }}>PDFs open on this page. Word files download. Each opening is recorded.</div>}
       {error && <div style={{ marginTop: 8 }}><ErrorBox text={error} /></div>}
+      {reading && <CvSuggestionsPanel candidateId={candidateId} profile={profile} onClose={() => setReading(false)} onApply={v => { setReading(false); onApply(v) }} />}
       {url && <iframe title="CV" src={url} style={{ width: "100%", height: 640, border: `1px solid ${BORDER}`, borderRadius: 6, marginTop: 10, background: "var(--hf-surface)" }} />}
     </Card>
   )
 }
 
+// ── Suggestions read from the CV ─────────────────────────────────────────────
+
+type Row = { key: string; label: string; value: string; current: string }
+
+function CvSuggestionsPanel({ candidateId, profile, onClose, onApply }: { candidateId: string; profile: CandidateProfileData; onClose: () => void; onApply: (values: Record<string, string>) => void }) {
+  const [s, setS] = useState<CvSuggestions | null>(null)
+  const [error, setError] = useState("")
+  const [picked, setPicked] = useState<Record<string, boolean>>({})
+  const c = profile.candidate
+
+  useEffect(() => {
+    recruitmentAgencyApi.getCvSuggestions(candidateId).then(r => {
+      setS(r)
+      const rows = rowsOf(r)
+      // fields that are empty on the candidate start ticked; ones that would overwrite something start unticked
+      setPicked(Object.fromEntries(rows.map(x => [x.key, !x.current])))
+    }).catch(e => setError(e?.response?.status === 403 ? "You do not have permission to open CVs." : msg(e, "Could not read the CV")))
+  }, [candidateId])
+
+  const rowsOf = (r: CvSuggestions): Row[] => {
+    const rows: Row[] = []
+    const add = (key: string, label: string, value: string | number | null, current: string | null | undefined) => {
+      if (value == null || value === "") return
+      const v = String(value)
+      if (v.trim().toLowerCase() === (current ?? "").trim().toLowerCase()) return
+      rows.push({ key, label, value: v, current: current ?? "" })
+    }
+    add("fullName", "Name", r.fullName, c.fullName)
+    add("email", "Email", r.email, c.email)
+    add("phone", "Phone", r.phone, c.phone)
+    add("linkedinUrl", "LinkedIn", r.linkedinUrl, profile.linkedinUrl)
+    add("city", "City", r.city, c.city)
+    add("province", "Province", r.province, c.province)
+    add("highestQualification", "Highest qualification", r.highestQualification, c.highestQualification)
+    add("yearsExperience", "Years of experience", r.yearsExperience, c.yearsExperience != null ? String(c.yearsExperience) : "")
+    const have = (c.skills ?? "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean)
+    const fresh = r.skills.filter(x => !have.includes(x.toLowerCase()))
+    if (fresh.length) rows.push({ key: "skills", label: "Skills to add", value: fresh.join(", "), current: "" })
+    return rows
+  }
+
+  const apply = () => {
+    if (!s) return
+    const out: Record<string, string> = {}
+    for (const r of rowsOf(s)) {
+      if (!picked[r.key]) continue
+      out[r.key] = r.key === "skills" ? [c.skills ?? "", r.value].filter(Boolean).join(", ") : r.value
+    }
+    onApply(out)
+  }
+
+  const rows = s ? rowsOf(s) : []
+  return (
+    <div style={{ marginTop: 12, border: `1px solid ${BORDER}`, borderRadius: 8, padding: 12, background: CANVAS }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: INK }}>Details found in the CV</div>
+        <button onClick={onClose} style={btnSecondary}>Close</button>
+      </div>
+      {error && <ErrorBox text={error} />}
+      {!s && !error && <Empty text="Reading the CV…" />}
+      {s?.note && <div style={{ fontSize: 12.5, color: MUTED }}>{s.note}</div>}
+      {s && !s.note && rows.length === 0 && <div style={{ fontSize: 12.5, color: MUTED }}>Everything found in the CV is already on the candidate.</div>}
+      {rows.map(r => (
+        <label key={r.key} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12.5, color: INK, padding: "5px 0", borderTop: `1px solid ${BORDER}` }}>
+          <input type="checkbox" checked={!!picked[r.key]} onChange={e => setPicked(p => ({ ...p, [r.key]: e.target.checked }))} style={{ marginTop: 2 }} />
+          <span style={{ flex: 1 }}>
+            <b>{r.label}:</b> {r.value}
+            {r.current && <span style={{ color: FAINT }}> (now: {r.current}, ticking replaces it)</span>}
+          </span>
+        </label>
+      ))}
+      {rows.length > 0 && (
+        <div style={{ marginTop: 8, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <button onClick={apply} disabled={!Object.values(picked).some(Boolean)} style={btnPrimary}>Review and apply</button>
+          <span style={{ fontSize: 11.5, color: FAINT }}>These are guesses from the CV. You check and save them on the next screen; nothing changes until you do.</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ── Editing ──────────────────────────────────────────────────────────────────
 
-function CandidateEditModal({ profile, onClose, onSaved }: { profile: CandidateProfileData; onClose: () => void; onSaved: (p: CandidateProfileData) => void }) {
+function CandidateEditModal({ profile, prefill, onClose, onSaved }: { profile: CandidateProfileData; prefill?: Record<string, string> | null; onClose: () => void; onSaved: (p: CandidateProfileData) => void }) {
   const c = profile.candidate
   const [f, setF] = useState({
     fullName: c.fullName, email: c.email ?? "", phone: c.phone ?? "", currentTitle: c.currentTitle ?? "", currentEmployer: c.currentEmployer ?? "",
@@ -255,6 +340,7 @@ function CandidateEditModal({ profile, onClose, onSaved }: { profile: CandidateP
     workAuthorisation: c.workAuthorisation ?? "", workPermitExpiresOn: profile.workPermitExpiresOn ?? "",
     highestQualification: c.highestQualification ?? "", yearsExperience: c.yearsExperience != null ? String(c.yearsExperience) : "",
     linkedinUrl: profile.linkedinUrl ?? "",
+    ...(prefill ?? {}),
   })
   const [relocate, setRelocate] = useState(profile.willingToRelocate)
   const [saving, setSaving] = useState(false)

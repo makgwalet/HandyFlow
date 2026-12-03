@@ -1,6 +1,6 @@
 // src/api/recruitmentAgency.api.ts — staff-facing API client
 import { apiClient } from "./client"
-import type { SavedSearch, ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
+import type { CvSuggestions, SavedSearch, ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
   AdvertCheck, RequisitionBriefData, CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow, RoleMatches,
@@ -129,6 +129,8 @@ export const recruitmentAgencyApi = {
     return apiClient.post(`/api/v1/recruitment-agency/candidates/${candidateId}/cv`, form,
       { headers: { "Content-Type": "multipart/form-data" } }).then(r => r.data as Candidate)
   },
+  getCvSuggestions: (candidateId: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/candidates/${candidateId}/cv-suggestions`).then(r => r.data as CvSuggestions),
   downloadCv: (candidateId: string) =>
     apiClient.get(`/api/v1/recruitment-agency/candidates/${candidateId}/cv`, { responseType: "blob" }).then(r => r.data as Blob),
 
