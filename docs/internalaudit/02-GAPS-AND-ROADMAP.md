@@ -1,0 +1,83 @@
+# Internal Audit: gaps and roadmap
+
+Compares the module with the target in the Internal Audit product plan (the "IAMS" paper) and orders the work. The current state is in [01-CURRENT-STATE.md](01-CURRENT-STATE.md). Effort figures are estimates in patches of the size used for the Accountant upgrade (about 34 patches); they are not commitments.
+
+## Principles
+
+- Upgrade what exists; do not build a second system next to it.
+- Never edit an applied migration. Next free migration at the time of writing: **V1095**.
+- A new permission is granted automatically to roles that already hold the permission it was split from, so nobody's access changes on the day it ships. Retiring the old permission is a separate, hand-run step.
+- Internal Audit stays separate from the Auditor module. Sharing is explicit, read-only and for closed findings only.
+- The software does not claim that a customer conforms to the IIA Standards, King IV or V, the PFMA or POPIA.
+
+## Gap register
+
+Priority: P0 must be dependable before serious production use, P1 needed to compete, P2 advanced, P3 differentiation.
+
+| # | Gap | Priority | Evidence | Planned patch |
+|---|---|---|---|---|
+| G1 | Preparer can review and sign off own workpaper | P0 | 01, weakness 1 | 0382 |
+| G2 | No file hash or access log on workpaper files | P0 | 01, weakness 2 | 0383 |
+| G3 | Plan approval has no creator check | P0 | 01, weakness 3 | 0384 |
+| G4 | Risk override has no second person and no audit trail entry | P0 | 01, weakness 4 | 0384 |
+| G5 | Five coarse permissions | P0 | 01, weakness 5 | 0385 and later |
+| G6 | Workpaper files stored in the database row, not Documents | P0 | 01, weakness 2 | later (needs a data move plan) |
+| G7 | Flat universe | P0 | 01, weakness 6 | later |
+| G8 | No risk register or control entities | P0 | 01, weakness 7 | later |
+| G9 | Engagement not limited by assignment or entity | P0 | 01, permissions | later |
+| G10 | Four-status engagement lifecycle, no approval or conflict declaration | P0 | 01, weakness 8 | later |
+| G11 | Plan changes after approval not versioned | P0 | `AnnualAuditPlan` | later |
+| G12 | Multi-year strategy, capacity and resource planning | P1 | none in code | later |
+| G13 | Management response workflow, risk acceptance, extension approval | P1 | finding holds a single response text | later |
+| G14 | Repeat-finding detection, root-cause and severity criteria | P1 | none | later |
+| G15 | Standards and methodology mapping, versioned methodology | P1 | none | later |
+| G16 | Retention and legal hold on audit records | P1 | none found | later |
+| G17 | Tiers, usage meters, guided setup | P1 | module gate only | later |
+| G18 | Committee portal separate from the auditor workspace | P1 | one committee report exists | later |
+| G19 | Data imports, continuous auditing rules, combined assurance, third-party and IT packs | P2 | monitoring alerts exist; no rule builder | later |
+| G20 | AI assistance | P3 | none | last |
+
+## Order of work
+
+**Stage A: make what exists trustworthy (the first five patches)**
+
+| Patch | Content | Migration |
+|---|---|---|
+| 0381 | This documentation set | none |
+| 0382 | Preparer, reviewer and signer on a workpaper must be different people, with a recorded exception for one-person teams | none |
+| 0383 | SHA-256 of each workpaper file, integrity check, and a log of who viewed or downloaded | V1095 |
+| 0384 | Plan approver differs from plan creator; risk overrides recorded in the audit trail and restricted once a plan is approved | none |
+| 0385 | First split of `AUDIT_MANAGE` into named permissions, granted to current holders | V1096 |
+
+**Stage B: finish the access model.** Move the remaining endpoints to the split permissions; engagement and entity scoping; retire `AUDIT_MANAGE` for the split areas by hand-run script; role templates. About 4 to 5 patches.
+
+**Stage C: risk, control and planning model.** Hierarchical universe, risk register, control library with owners, risk-to-control mapping, versioned scoring, plan versioning and change history, multi-year strategy, capacity. About 8 to 10 patches.
+
+**Stage D: engagement and remediation.** Twelve-step lifecycle with approvals and conflict declarations, management response workflow, risk acceptance, extension approval, escalation to the head of audit, repeat findings, root-cause taxonomy. About 8 to 10 patches.
+
+**Stage E: governance and commercial.** Standards mapping, methodology versioning, retention and legal hold, move evidence to Documents, committee portal, tiers and usage meters, guided setup. About 8 to 10 patches.
+
+**Stage F: advanced assurance and AI.** Data imports and analytics, continuous auditing, combined assurance, third-party and IT packs, integrations, AI assistance that never approves or closes anything. About 15 to 20 patches.
+
+A "Professional" release is stages A to D plus the committee portal.
+
+## Decisions to lock
+
+These follow the plan's recommendations and are treated as agreed unless you say otherwise.
+
+| Decision | Default |
+|---|---|
+| Internal Audit and Auditor modules | Separate |
+| Risk score | Calculated, with documented auditor override |
+| Sampling | Auditor judgement first, statistical later; never labelled representative |
+| Workpapers and findings | Private by default |
+| External visibility | Closed findings only, explicit grant |
+| One-person audit teams | Allowed through a recorded, reasoned exception, never silently |
+| Evidence | Moves to the shared Documents store, with Internal Audit owning the metadata |
+| AI | Advisory only |
+
+## Open questions for you
+
+1. Who may waive a separation rule for a one-person audit team? The first patches use holders of `AUDIT_ADMIN`. Say if it should be a different permission.
+2. Should overriding a risk score always need a second person, or only after the annual plan is approved? Patch 0384 applies it only after approval.
+3. Is there live production data in `audit_workpaper_files`? That decides how careful the move to Documents (G6) has to be.

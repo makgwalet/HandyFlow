@@ -1,0 +1,146 @@
+# Internal Audit: endpoints and the permission each needs
+
+Taken from the controllers on 2026-12-03 (118 endpoints). `MANAGE/ADMIN` means either permission is accepted. "in service" means the controller lets any signed-in user in and the service decides (named reviewers and recipients on reports).
+
+| Controller | Endpoints | Permission needed |
+|---|---|---|
+| AuditActionPlan | 7 | manage (4), read (2), read or manage (1) |
+| AuditCommitteeReport | 1 | committee_read or read (1) |
+| AuditEngagementSummary | 2 | read (2) |
+| AuditFollowUp | 4 | read (2), manage or admin (2) |
+| AuditHeatMap | 1 | read (1) |
+| AuditInvestigation | 11 | investigate (11) |
+| AuditMonitoring | 3 | manage or admin (2), read (1) |
+| AuditMyTasks | 1 | read (1) |
+| AuditProgramme | 5 | manage or admin (3), read (2) |
+| AuditQuality | 8 | read (4), manage or admin (4) |
+| AuditRemediation | 1 | read (1) |
+| AuditReport | 14 | manage or admin (10), in service (3), admin (1) |
+| AuditSettings | 3 | admin (2), read (1) |
+| AuditWorkpaperDownload | 1 | read (1) |
+| InternalAudit | 44 | manage (29), read (12), admin (3) |
+| InternalAuditDashboard | 3 | read (3) |
+| WorkpaperReview | 9 | manage (6), read (3) |
+
+## Every endpoint
+
+| Controller | Method | Path | Permission |
+|---|---|---|---|
+| AuditActionPlan | GET | `/findings/{findingId}/action-plans` | READ |
+| AuditActionPlan | POST | `/findings/{findingId}/action-plans` | MANAGE |
+| AuditActionPlan | GET | `/action-plans/overdue` | READ |
+| AuditActionPlan | POST | `/action-plans/{id}/complete` | READ or MANAGE |
+| AuditActionPlan | POST | `/action-plans/{id}/validate` | MANAGE |
+| AuditActionPlan | POST | `/action-plans/{id}/return` | MANAGE |
+| AuditActionPlan | POST | `/action-plans/{id}/cancel` | MANAGE |
+| AuditCommitteeReport | GET | `/committee-report` | COMMITTEE_READ or READ |
+| AuditEngagementSummary | GET | `/engagements/{id}/summary` | READ |
+| AuditEngagementSummary | GET | `/engagements/{id}/workpapers` | READ |
+| AuditFollowUp | GET | `/follow-ups` | READ |
+| AuditFollowUp | GET | `/follow-ups/{engagementId}` | READ |
+| AuditFollowUp | POST | `/follow-ups` | MANAGE or ADMIN |
+| AuditFollowUp | PUT | `/follow-ups/{engagementId}/findings/{findingId}` | MANAGE or ADMIN |
+| AuditHeatMap | GET | `/heat-map` | READ |
+| AuditInvestigation | GET | `/investigations` | INVESTIGATE |
+| AuditInvestigation | POST | `/investigations` | INVESTIGATE |
+| AuditInvestigation | GET | `/investigations/{id}` | INVESTIGATE |
+| AuditInvestigation | GET | `/investigations/{id}/verify` | INVESTIGATE |
+| AuditInvestigation | POST | `/investigations/{id}/members` | INVESTIGATE |
+| AuditInvestigation | DELETE | `/investigations/{id}/members/{userId}` | INVESTIGATE |
+| AuditInvestigation | POST | `/investigations/{id}/notes` | INVESTIGATE |
+| AuditInvestigation | POST | `/investigations/{id}/evidence` | INVESTIGATE |
+| AuditInvestigation | POST | `/investigations/{id}/evidence/{evidenceId}/transfer` | INVESTIGATE |
+| AuditInvestigation | PUT | `/investigations/{id}/status` | INVESTIGATE |
+| AuditInvestigation | POST | `/investigations/{id}/close` | INVESTIGATE |
+| AuditMonitoring | GET | `/monitoring/alerts` | READ |
+| AuditMonitoring | POST | `/monitoring/scan` | MANAGE or ADMIN |
+| AuditMonitoring | POST | `/monitoring/alerts/{id}/review` | MANAGE or ADMIN |
+| AuditMyTasks | GET | `/my-tasks` | READ |
+| AuditProgramme | GET | `/programme/library` | READ |
+| AuditProgramme | GET | `/programme/engagements/{engagementId}` | READ |
+| AuditProgramme | POST | `/programme/engagements/{engagementId}/apply` | MANAGE or ADMIN |
+| AuditProgramme | PUT | `/programme/engagements/{engagementId}/steps/{code}` | MANAGE or ADMIN |
+| AuditProgramme | PUT | `/programme/engagements/{engagementId}/steps/{code}/finding` | MANAGE or ADMIN |
+| AuditQuality | GET | `/quality/checklist` | READ |
+| AuditQuality | GET | `/quality/reviews` | READ |
+| AuditQuality | GET | `/quality/reviews/{id}` | READ |
+| AuditQuality | POST | `/quality/reviews` | MANAGE or ADMIN |
+| AuditQuality | PUT | `/quality/reviews/{id}/checks/{code}` | MANAGE or ADMIN |
+| AuditQuality | POST | `/quality/reviews/{id}/complete` | MANAGE or ADMIN |
+| AuditQuality | POST | `/quality/reviews/{id}/cancel` | MANAGE or ADMIN |
+| AuditQuality | GET | `/quality/metrics` | READ |
+| AuditRemediation | GET | `/remediation` | READ |
+| AuditReport | GET | `/reports/templates` | MANAGE or ADMIN |
+| AuditReport | GET | `/reports` | in service |
+| AuditReport | GET | `/reports/{id}` | in service |
+| AuditReport | POST | `/reports` | MANAGE or ADMIN |
+| AuditReport | POST | `/reports/{id}/new-version` | MANAGE or ADMIN |
+| AuditReport | PUT | `/reports/{id}/sections/{position}` | MANAGE or ADMIN |
+| AuditReport | POST | `/reports/{id}/people` | MANAGE or ADMIN |
+| AuditReport | DELETE | `/reports/{id}/people/{personId}` | MANAGE or ADMIN |
+| AuditReport | POST | `/reports/{id}/factual-review/start` | MANAGE or ADMIN |
+| AuditReport | POST | `/reports/{id}/factual-review/items` | in service |
+| AuditReport | POST | `/reports/{id}/factual-review/items/{itemId}/respond` | MANAGE or ADMIN |
+| AuditReport | POST | `/reports/{id}/factual-review/close` | MANAGE or ADMIN |
+| AuditReport | POST | `/reports/{id}/reopen` | MANAGE or ADMIN |
+| AuditReport | POST | `/reports/{id}/issue` | ADMIN |
+| AuditSettings | GET | `/settings` | READ |
+| AuditSettings | PUT | `/settings` | ADMIN |
+| AuditSettings | DELETE | `/settings` | ADMIN |
+| AuditWorkpaperDownload | GET | `/workpaper-files/{fileId}/content` | READ |
+| InternalAudit | GET | `/universe` | READ |
+| InternalAudit | POST | `/universe` | MANAGE |
+| InternalAudit | PUT | `/universe/{id}` | MANAGE |
+| InternalAudit | POST | `/universe/{id}/deactivate` | MANAGE |
+| InternalAudit | GET | `/universe/{id}/risk-assessments` | READ |
+| InternalAudit | POST | `/universe/{id}/risk-assessments` | MANAGE |
+| InternalAudit | POST | `/risk-assessments/{id}/override` | MANAGE |
+| InternalAudit | GET | `/plans` | READ |
+| InternalAudit | GET | `/plans/{id}` | READ |
+| InternalAudit | POST | `/plans` | MANAGE |
+| InternalAudit | POST | `/plans/{id}/approve` | ADMIN |
+| InternalAudit | POST | `/plans/{id}/entries` | MANAGE |
+| InternalAudit | GET | `/engagements` | READ |
+| InternalAudit | POST | `/engagements` | MANAGE |
+| InternalAudit | POST | `/engagements/{id}/assignments` | MANAGE |
+| InternalAudit | PUT | `/engagements/{id}/planning` | MANAGE |
+| InternalAudit | POST | `/engagements/{id}/specific-materiality` | MANAGE |
+| InternalAudit | POST | `/engagements/{id}/workpaper-folders` | MANAGE |
+| InternalAudit | GET | `/engagements/{id}/workpaper-folders` | READ |
+| InternalAudit | POST | `/engagements/{id}/workpaper-files` | MANAGE |
+| InternalAudit | GET | `/engagements/{id}/workpaper-folders/{folderId}/files` | READ |
+| InternalAudit | GET | `/engagements/{id}/workpaper-folders/{folderId}/files/deleted` | READ |
+| InternalAudit | POST | `/workpaper-files/{fileId}/status` | MANAGE |
+| InternalAudit | DELETE | `/workpaper-files/{fileId}` | MANAGE |
+| InternalAudit | POST | `/workpaper-files/{fileId}/restore` | MANAGE |
+| InternalAudit | POST | `/engagements/{id}/sampling-plans` | MANAGE |
+| InternalAudit | GET | `/engagements/{id}/sampling-plans` | READ |
+| InternalAudit | POST | `/sampling-plans/{id}/review` | MANAGE |
+| InternalAudit | POST | `/sample-items/{id}/tests` | MANAGE |
+| InternalAudit | POST | `/tests/{id}/result` | MANAGE |
+| InternalAudit | POST | `/tests/{id}/exceptions` | MANAGE |
+| InternalAudit | POST | `/exceptions/{id}/dismiss` | MANAGE |
+| InternalAudit | GET | `/engagements/{id}/exceptions` | READ |
+| InternalAudit | POST | `/engagements/{id}/findings` | MANAGE |
+| InternalAudit | GET | `/engagements/{id}/findings` | READ |
+| InternalAudit | POST | `/findings/{id}/management-response` | MANAGE |
+| InternalAudit | POST | `/findings/{id}/resolve` | MANAGE |
+| InternalAudit | POST | `/findings/{id}/close` | ADMIN |
+| InternalAudit | POST | `/findings/{id}/reopen` | MANAGE |
+| InternalAudit | POST | `/findings/{id}/share-externally` | ADMIN |
+| InternalAudit | POST | `/findings/{id}/withdraw-sharing` | MANAGE |
+| InternalAudit | POST | `/engagements/{id}/report/submit` | MANAGE |
+| InternalAudit | POST | `/engagements/{id}/report/amend` | MANAGE |
+| InternalAudit | GET | `/engagements/{id}/report/status` | READ |
+| InternalAuditDashboard | GET | `/dashboard` | READ |
+| InternalAuditDashboard | GET | `/dashboard/trends` | READ |
+| InternalAuditDashboard | GET | `/dashboard/activity` | READ |
+| WorkpaperReview | GET | `/workpapers/{id}/review-notes` | READ |
+| WorkpaperReview | POST | `/workpapers/{id}/review-notes` | MANAGE |
+| WorkpaperReview | POST | `/review-notes/{id}/respond` | MANAGE |
+| WorkpaperReview | POST | `/review-notes/{id}/clear` | MANAGE |
+| WorkpaperReview | POST | `/review-notes/{id}/return` | MANAGE |
+| WorkpaperReview | GET | `/workpapers/{id}/links` | READ |
+| WorkpaperReview | POST | `/workpapers/{id}/links` | MANAGE |
+| WorkpaperReview | DELETE | `/workpapers/{id}/links/{linkId}` | MANAGE |
+| WorkpaperReview | GET | `/linked-workpapers` | READ |
