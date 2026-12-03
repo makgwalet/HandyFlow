@@ -18,9 +18,9 @@ Today there are five permissions (see [03](03-ENDPOINTS-AND-PERMISSIONS.md)). Th
 
 A waiver for a one-person team needs `AUDIT_ADMIN`, a written reason of 10 to 300 characters, and is written to the audit trail.
 
-## First split (patch 0385)
+## First split (patch 0385, migration V1096, in place)
 
-New permissions, each granted to every role that holds `AUDIT_MANAGE` today:
+New permissions. The first two are granted to every role that holds `AUDIT_MANAGE`, the last two to every role that holds `AUDIT_ADMIN`, so nobody's access changed:
 
 | New permission | Covers |
 |---|---|
@@ -29,7 +29,7 @@ New permissions, each granted to every role that holds `AUDIT_MANAGE` today:
 | `AUDIT_RISK_OVERRIDE` | Override a calculated risk score |
 | `AUDIT_EVIDENCE_READ_LOG` | See the access log of workpaper files |
 
-The endpoints accept the new permission **or** `AUDIT_MANAGE`, so existing roles keep working. A later patch removes `AUDIT_MANAGE` from roles by a guarded script, as was done for the Accountant module.
+The endpoints accept the new permission **or** the old one (`AUDIT_MANAGE` or `AUDIT_ADMIN`), so existing roles keep working. On the workpaper status endpoint the new permission lets a person review and sign off only; preparing and reopening still need `AUDIT_MANAGE` (403 `ACTION_NOT_PERMITTED`). Giving someone only `AUDIT_WORKPAPER_REVIEW` plus `AUDIT_READ` makes a reviewer who cannot prepare. A later patch removes `AUDIT_MANAGE` from roles by a guarded script, as was done for the Accountant module.
 
 ## Remaining target families
 

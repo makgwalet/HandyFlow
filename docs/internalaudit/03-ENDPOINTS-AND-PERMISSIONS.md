@@ -146,3 +146,5 @@ Taken from the controllers on 2026-12-03 (118 endpoints at the survey; the two A
 | WorkpaperReview | GET | `/linked-workpapers` | READ |
 | AuditEvidence | GET | `/workpaper-files/{fileId}/integrity` | READ |
 | AuditEvidence | GET | `/workpaper-files/{fileId}/access-log` | ADMIN |
+
+As of patch 0385 four endpoints also accept a narrower permission: workpaper status (`AUDIT_WORKPAPER_REVIEW` for review and sign-off), annual plan approve (`AUDIT_PLAN_APPROVE`), risk override (`AUDIT_RISK_OVERRIDE`), and the access log (`AUDIT_EVIDENCE_READ_LOG`). The table above shows the original single permission.

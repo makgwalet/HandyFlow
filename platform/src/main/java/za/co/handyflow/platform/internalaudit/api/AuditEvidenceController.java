@@ -35,7 +35,7 @@ public class AuditEvidenceController {
     }
 
     @GetMapping("/access-log")
-    @PreAuthorize("hasAuthority('AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_ADMIN', 'AUDIT_EVIDENCE_READ_LOG')")
     @Operation(summary = "Who downloaded or checked a workpaper file, newest first (last 200)")
     public ResponseEntity<ApiResponse<List<AuditWorkpaperAccessLog.Entry>>> accessLog(@PathVariable UUID fileId) {
         featureGuard.requireModule("internal-audit");

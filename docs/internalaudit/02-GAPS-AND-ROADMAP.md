@@ -20,7 +20,7 @@ Priority: P0 must be dependable before serious production use, P1 needed to comp
 | G2 | No file hash or access log on workpaper files | P0 | 01, weakness 2 | 0383 (done) |
 | G3 | Plan approval has no creator check | P0 | 01, weakness 3 | 0384 (done) |
 | G4 | Risk override has no second person and no audit trail entry | P0 | 01, weakness 4 | 0384 (trail and post-approval restriction done; a second approver is not) |
-| G5 | Five coarse permissions | P0 | 01, weakness 5 | 0385 and later |
+| G5 | Five coarse permissions | P0 | 01, weakness 5 | 0385 (first four split off) and later |
 | G6 | Workpaper files stored in the database row, not Documents | P0 | 01, weakness 2 | later (needs a data move plan) |
 | G7 | Flat universe | P0 | 01, weakness 6 | later |
 | G8 | No risk register or control entities | P0 | 01, weakness 7 | later |

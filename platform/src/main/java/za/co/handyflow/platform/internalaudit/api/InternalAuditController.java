@@ -102,7 +102,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/risk-assessments/{id}/override")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_RISK_OVERRIDE')")
     @Operation(summary = "Set the final audit risk, overriding the system-calculated value",
             description = "A reason is required whenever finalAuditRisk genuinely differs from the system-calculated risk — enforced in the domain model, not just this layer.")
     public ResponseEntity<ApiResponse<RiskAssessmentResponse>> overrideRisk(
@@ -143,8 +143,8 @@ public class InternalAuditController {
     }
 
     @PostMapping("/plans/{id}/approve")
-    @PreAuthorize("hasAuthority('AUDIT_ADMIN')")
-    @Operation(summary = "Approve the annual plan", description = "A Head of Internal Audit action, per the agreed role model — gated on AUDIT_ADMIN specifically, not AUDIT_MANAGE.")
+    @PreAuthorize("hasAnyAuthority('AUDIT_ADMIN', 'AUDIT_PLAN_APPROVE')")
+    @Operation(summary = "Approve the annual plan", description = "A Head of Internal Audit action, per the agreed role model — gated on AUDIT_PLAN_APPROVE or AUDIT_ADMIN, not AUDIT_MANAGE.")
     public ResponseEntity<ApiResponse<AnnualPlanResponse>> approveAnnualPlan(
             @PathVariable UUID id, @Valid @RequestBody(required = false) za.co.handyflow.platform.internalaudit.dto.ApprovePlanRequest req) {
         featureGuard.requireModule("internal-audit");
@@ -266,14 +266,18 @@ public class InternalAuditController {
     }
 
     @PostMapping("/workpaper-files/{fileId}/status")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_WORKPAPER_REVIEW')")
     @Operation(summary = "Advance or reopen a workpaper file's review status",
             description = "action is one of PREPARE | REVIEW | SIGN_OFF | REOPEN — maps directly onto the file's own state machine. The preparer cannot review, and neither preparer nor reviewer can sign off (409 SEGREGATION_OF_DUTIES); an audit administrator may record an exception with a reason.")
     public ResponseEntity<ApiResponse<WorkpaperFileResponse>> updateWorkpaperFileStatus(
             @PathVariable UUID fileId, @Valid @RequestBody UpdateWorkpaperStatusRequest req,
             org.springframework.security.core.Authentication auth) {
         featureGuard.requireModule("internal-audit");
-        boolean mayWaive = auth.getAuthorities().stream().anyMatch(a -> "AUDIT_ADMIN".equals(a.getAuthority()));
+        var held = auth.getAuthorities().stream().map(a -> a.getAuthority()).collect(java.util.stream.Collectors.toSet());
+        if (!za.co.handyflow.platform.internalaudit.application.internal.AuditPermissionRules.mayDoWorkpaperAction(req.action(), held))
+            throw new za.co.handyflow.platform.shared.HandyFlowException("You may review and sign off workpapers, but not prepare or reopen them.",
+                    org.springframework.http.HttpStatus.FORBIDDEN, "ACTION_NOT_PERMITTED");
+        boolean mayWaive = held.contains("AUDIT_ADMIN");
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.updateWorkpaperFileStatus(TenantContext.getTenantIdAsObject(), fileId, req,
                         TenantContext.getCurrentUserId(), mayWaive)));
