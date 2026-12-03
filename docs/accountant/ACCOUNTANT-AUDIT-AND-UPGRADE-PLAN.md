@@ -124,6 +124,10 @@ The Billing outstanding list now shows the same badge, from `GET /api/v1/account
 
 Endpoints accept the new permission or `ACCOUNTANT_READ`, as with the write split. Known limit: the dashboard and the client detail page are base reads and still show a few fee note and journal summary lines. Standard role templates are in `ROLE-TEMPLATES.md`, with `check-role-templates.sql` to see which roles still hold the old permissions. The E6 manifests list the five new names. Tests: `AccountantReadSplitTest` (4 passing in the stub harness).
 
+## 2i. Delivered in patch 0356: service tests for journals and fee notes
+
+`AccountantJournalAndFeeNoteTest` (Mockito, **not run here**: Maven is offline). It pins the current behaviour: an unbalanced journal, a locked month, a signed-off year and a client outside the caller's access are all refused and nothing is saved; a balanced journal is saved as PREPARED; the person who prepared a journal cannot post it but another person can; a journal of another client is not found. For fee notes: a fixed fee with VAT adds the configured rate (15% in the test) and posts revenue with the right subtotal and VAT; without VAT there is none; billed time entries are totalled and marked BILLED; a missing time entry or an inaccessible client stops the fee note before anything is saved or posted. Run `mvn test -Dtest=AccountantJournalAndFeeNoteTest` first; if a mock set-up needs a tweak, it is in the test, not the service.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
