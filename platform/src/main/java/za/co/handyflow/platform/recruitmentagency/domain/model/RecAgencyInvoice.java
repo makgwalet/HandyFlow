@@ -38,8 +38,13 @@ public class RecAgencyInvoice {
     @Column(name = "client_id", nullable = false)
     private UUID clientId;
 
-    @Column(name = "placement_id", nullable = false, unique = true)
-    private UUID placementId; // one invoice per placement — enforced by the unique constraint, not just convention
+    /** The placement this fee invoice is for: one invoice per placement (unique constraint). Empty for a temp staffing invoice. */
+    @Column(name = "placement_id", unique = true)
+    private UUID placementId;
+
+    /** PLACEMENT (a fee for one placement) or TEMP (approved temp hours). */
+    @Column(name = "kind", nullable = false)
+    private String kind = "PLACEMENT";
 
     @Column(name = "invoice_number", nullable = false)
     private String invoiceNumber;
@@ -113,6 +118,18 @@ public class RecAgencyInvoice {
         inv.status = "DRAFT";
         inv.createdAt = Instant.now();
         return inv;
+    }
+
+    /** An invoice for approved temp hours. It is not tied to a placement. */
+    public static RecAgencyInvoice createTemp(UUID tenantId, UUID clientId, String invoiceNumber, String description,
+                                              LocalDate invoiceDate, LocalDate dueDate, BigDecimal subtotal, BigDecimal vatAmount) {
+        RecAgencyInvoice inv = create(tenantId, clientId, null, invoiceNumber, description, invoiceDate, dueDate, subtotal, vatAmount);
+        inv.kind = "TEMP";
+        return inv;
+    }
+
+    public boolean isTemp() {
+        return "TEMP".equals(kind);
     }
 
     public void markSent() {

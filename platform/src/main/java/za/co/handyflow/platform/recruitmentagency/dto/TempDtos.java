@@ -31,11 +31,14 @@ public final class TempDtos {
     public record TimesheetResponse(UUID id, UUID assignmentId, LocalDate weekStart, List<BigDecimal> hours, BigDecimal totalHours,
                                     BigDecimal regularHours, BigDecimal overtimeHours, BigDecimal payAmount, BigDecimal billAmount,
                                     boolean amountsFinal, String status, String notes, Instant submittedAt, String decidedByName,
-                                    Instant decidedAt, String rejectReason) {}
+                                    Instant decidedAt, String rejectReason, UUID invoiceId) {}
 
     public record PendingTimesheet(TimesheetResponse timesheet, String candidateName, String clientName, String roleTitle) {}
 
-    /** Approved hours per client. */
+    /** Which client to invoice and how. {@code throughWeekStart} (optional) leaves out weeks that start after it. */
+    public record InvoiceTempRequest(LocalDate invoiceDate, LocalDate dueDate, boolean includeVat, LocalDate throughWeekStart) {}
+
+    /** Approved hours per client that are not invoiced yet. */
     public record ClientBillable(UUID clientId, String clientName, int weeks, BigDecimal hours, BigDecimal billAmount, BigDecimal payAmount,
                                  BigDecimal margin) {}
 }

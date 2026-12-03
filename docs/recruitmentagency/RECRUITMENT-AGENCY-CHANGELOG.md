@@ -315,4 +315,16 @@ Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or 
 | Rights | Reading: the usual read rights. Creating or changing assignments, capturing and submitting hours: `RECRUITMENTAGENCY_PLACEMENT_MANAGE`. **Approving or sending back: `RECRUITMENTAGENCY_BILLING_MANAGE`**, so the person who captures hours is not automatically the one who approves them. |
 | Not covered yet | Invoices from approved hours, client sign-off of timesheets through the client portal, Sunday and public-holiday premiums as their own rule (use the multiplier or notes), minimum-wage check (the form reminds the recruiter), payroll export. |
 
-Next free migration: V1073.
+## Phase 7b (2026-12-03) – invoice approved temp hours (migration V1073)
+
+| What | How it works |
+|---|---|
+| **Invoice** button | On each client in "Approved and ready to bill" on the Temps screen. One click puts **every approved week not yet billed** for that client on one invoice. Pick the invoice date, an optional due date (otherwise the client's agreement terms, else 30 days) and whether to add VAT. The invoice starts as a draft and is sent from Billing like any other. |
+| What the invoice says | One line: "Temp staffing, 23 Nov 2026 to 6 Dec 2026: Sipho Dlamini (40 h), Thandi Nkosi (32.5 h)", cut to 500 characters if there are very many temps. The amount is the sum of the weeks' billed amounts as frozen at approval. |
+| Each week is billed once | Billed weeks are stamped with the invoice. The weeks are locked while the invoice is made, so two people invoicing the same client together cannot bill a week twice. Billed weeks drop out of "ready to bill". |
+| Fits the rest of billing | A temp invoice is an ordinary agency invoice: payments, credit notes, refunds, the overdue list, the billing report and the revenue journal (to the same receivables, revenue and VAT accounts as placement fees; the journal lines read "Temp staffing") all work on it. It is not tied to a placement, so `placement_id` may now be empty; a database check keeps placement-fee invoices tied to their placement, and one invoice per placement still holds. |
+| Credit notes | A credit note reduces what the client owes but **does not put the weeks back** to be invoiced again. If hours must be billed again, raise a new invoice by hand. |
+| Rights | `RECRUITMENTAGENCY_BILLING_MANAGE`, the same as invoicing a placement. |
+| Not covered yet | A printable timesheet schedule on the invoice, client approval of hours through the client portal, a payroll export of the pay amounts. |
+
+Next free migration: V1074.

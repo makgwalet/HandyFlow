@@ -12,6 +12,7 @@ import za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyCan
 import za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyClientRepository;
 import za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyTempAssignmentRepository;
 import za.co.handyflow.platform.recruitmentagency.domain.repository.RecAgencyTimesheetRepository;
+import za.co.handyflow.platform.recruitmentagency.dto.AgencyInvoiceResponse;
 import za.co.handyflow.platform.recruitmentagency.dto.TempDtos.*;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
@@ -32,6 +33,7 @@ public class RecruitmentAgencyTempService {
     private final RecAgencyTimesheetRepository timesheets;
     private final RecAgencyClientRepository clients;
     private final RecAgencyCandidateRepository candidates;
+    private final RecruitmentAgencyService agencyService;
 
     // ── Assignments ──────────────────────────────────────────────────────────
 
@@ -175,7 +177,7 @@ public class RecruitmentAgencyTempService {
         Map<UUID, BigDecimal[]> sums = new LinkedHashMap<>(); // hours, bill, pay, weeks
         for (RecAgencyTimesheet t : timesheets.findByStatus(tenantId.getValue(), RecAgencyTempRules.APPROVED)) {
             RecAgencyTempAssignment a = byId.get(t.getAssignmentId());
-            if (a == null) continue;
+            if (a == null || t.getInvoiceId() != null) continue;
             BigDecimal[] s = sums.computeIfAbsent(a.getClientId(), k -> new BigDecimal[] { BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO });
             s[0] = s[0].add(RecAgencyTempRules.total(t.hours()));
             s[1] = s[1].add(t.getBillAmount());
@@ -187,6 +189,41 @@ public class RecruitmentAgencyTempService {
                         e.getValue()[2], e.getValue()[1].subtract(e.getValue()[2])))
                 .sorted(Comparator.comparing(ClientBillable::clientName, String.CASE_INSENSITIVE_ORDER))
                 .toList();
+    }
+
+    /**
+     * Invoices every approved, not-yet-invoiced week for the client in one invoice. The weeks are locked first, so two people invoicing
+     * the same client at once cannot bill a week twice, and each week is stamped with the invoice that billed it. Credit notes against
+     * the invoice do not release the weeks; if hours must be billed again, that is done by hand.
+     */
+    @Transactional
+    public AgencyInvoiceResponse invoiceClient(TenantId tenantId, UUID clientId, InvoiceTempRequest req) {
+        UUID tenant = tenantId.getValue();
+        if (req == null || req.invoiceDate() == null) throw new IllegalArgumentException("Choose the invoice date");
+        clients.findActiveById(tenant, clientId).orElseThrow(() -> new ResourceNotFoundException("AgencyClient", clientId.toString()));
+        Map<UUID, RecAgencyTempAssignment> forClient = new HashMap<>();
+        for (RecAgencyTempAssignment a : assignments.findForTenant(tenant, "")) if (clientId.equals(a.getClientId())) forClient.put(a.getId(), a);
+        if (forClient.isEmpty()) throw new IllegalArgumentException("This client has no temp assignments");
+
+        LocalDate through = req.throughWeekStart() != null ? req.throughWeekStart() : LocalDate.of(9999, 12, 31);
+        List<RecAgencyTimesheet> weeks = timesheets.findUninvoicedForUpdate(tenant, forClient.keySet(), through);
+        if (weeks.isEmpty()) throw new IllegalArgumentException("There are no approved hours waiting to be invoiced for this client");
+
+        Names names = namesFor(tenant);
+        BigDecimal subtotal = BigDecimal.ZERO;
+        Map<String, BigDecimal> hoursByTemp = new LinkedHashMap<>();
+        for (RecAgencyTimesheet t : weeks) {
+            subtotal = subtotal.add(t.getBillAmount());
+            hoursByTemp.merge(names.candidate(forClient.get(t.getAssignmentId()).getCandidateId()), RecAgencyTempRules.total(t.hours()), BigDecimal::add);
+        }
+        String description = RecAgencyTempRules.invoiceDescription(weeks.get(0).getWeekStart(), weeks.get(weeks.size() - 1).getWeekStart(), hoursByTemp);
+
+        AgencyInvoiceResponse invoice = agencyService.issueTempInvoice(tenantId, clientId, description, subtotal, req.invoiceDate(), req.dueDate(), req.includeVat());
+        for (RecAgencyTimesheet t : weeks) {
+            t.markInvoiced(invoice.id());
+            timesheets.save(t);
+        }
+        return invoice;
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
@@ -230,7 +267,7 @@ public class RecruitmentAgencyTempService {
         var am = fin ? new RecAgencyTempRules.Amounts(t.getRegularHours(), t.getOvertimeHours(), t.getPayAmount(), t.getBillAmount()) : amountsOf(t, a);
         return new TimesheetResponse(t.getId(), t.getAssignmentId(), t.getWeekStart(), t.hours(), RecAgencyTempRules.total(t.hours()),
                 am.regularHours(), am.overtimeHours(), am.payAmount(), am.billAmount(), fin, t.getStatus(), t.getNotes(), t.getSubmittedAt(),
-                t.getDecidedByName(), t.getDecidedAt(), t.getRejectReason());
+                t.getDecidedByName(), t.getDecidedAt(), t.getRejectReason(), t.getInvoiceId());
     }
 
     private AssignmentResponse toResponse(RecAgencyTempAssignment a, Names names) {

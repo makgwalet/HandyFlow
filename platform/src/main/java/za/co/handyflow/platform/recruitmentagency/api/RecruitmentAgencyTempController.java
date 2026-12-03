@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.recruitmentagency.application.internal.RecruitmentAgencyTempService;
+import za.co.handyflow.platform.recruitmentagency.dto.AgencyInvoiceResponse;
 import za.co.handyflow.platform.recruitmentagency.dto.TempDtos.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -101,6 +102,15 @@ public class RecruitmentAgencyTempController {
         featureGuard.requireModule("recruitmentagency");
         return ResponseEntity.ok(ApiResponse.success("Sent back",
                 service.reject(TenantContext.getTenantIdAsObject(), id, weekStart, req == null ? null : req.reason(), TenantContext.getCurrentUserName())));
+    }
+
+    @PostMapping("/clients/{clientId}/invoice")
+    @PreAuthorize(APPROVE)
+    @Operation(summary = "Invoice all of a client's approved, not-yet-invoiced temp weeks in one invoice")
+    public ResponseEntity<ApiResponse<AgencyInvoiceResponse>> invoice(@PathVariable UUID clientId, @RequestBody InvoiceTempRequest req) {
+        featureGuard.requireModule("recruitmentagency");
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.success("Invoice generated",
+                service.invoiceClient(TenantContext.getTenantIdAsObject(), clientId, req)));
     }
 
     @GetMapping("/timesheets/pending")

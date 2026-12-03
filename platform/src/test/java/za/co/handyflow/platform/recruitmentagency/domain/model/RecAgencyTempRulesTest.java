@@ -98,4 +98,22 @@ class RecAgencyTempRulesTest {
         assertThat(RecAgencyTempRules.editable("SUBMITTED")).isFalse();
         assertThat(RecAgencyTempRules.editable("APPROVED")).isFalse();
     }
+
+    @Test
+    void invoiceDescriptionNamesTheWeeksAndHours() {
+        var m = new java.util.LinkedHashMap<String, BigDecimal>();
+        m.put("Sipho Dlamini", new BigDecimal("40.00"));
+        m.put("Thandi Nkosi", new BigDecimal("32.5"));
+        assertThat(RecAgencyTempRules.invoiceDescription(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 30), m))
+                .isEqualTo("Temp staffing, 23 Nov 2026 to 6 Dec 2026: Sipho Dlamini (40 h), Thandi Nkosi (32.5 h)");
+    }
+
+    @Test
+    void aLongInvoiceDescriptionIsCutToFit() {
+        var m = new java.util.LinkedHashMap<String, BigDecimal>();
+        for (int i = 0; i < 60; i++) m.put("Temp Worker Number " + i, BigDecimal.TEN);
+        String d = RecAgencyTempRules.invoiceDescription(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 30), m);
+        assertThat(d.length()).isLessThanOrEqualTo(500);
+        assertThat(d).endsWith("...");
+    }
 }

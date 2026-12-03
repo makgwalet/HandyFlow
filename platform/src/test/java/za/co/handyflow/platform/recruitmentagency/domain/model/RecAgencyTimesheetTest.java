@@ -75,4 +75,18 @@ class RecAgencyTimesheetTest {
         t.submit();
         assertThat(t.getStatus()).isEqualTo("SUBMITTED");
     }
+
+    @Test
+    void anApprovedWeekCanBeInvoicedOnlyOnce() {
+        var t = sheet();
+        t.saveHours(hours("8"), null);
+        assertThatThrownBy(() -> t.markInvoiced(UUID.randomUUID())).isInstanceOf(IllegalStateException.class);
+        t.submit();
+        assertThatThrownBy(() -> t.markInvoiced(UUID.randomUUID())).isInstanceOf(IllegalStateException.class);
+        t.approve("Boss", AMOUNTS);
+        UUID inv = UUID.randomUUID();
+        t.markInvoiced(inv);
+        assertThat(t.getInvoiceId()).isEqualTo(inv);
+        assertThatThrownBy(() -> t.markInvoiced(UUID.randomUUID())).hasMessageContaining("already been invoiced");
+    }
 }

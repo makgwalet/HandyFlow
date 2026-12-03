@@ -540,6 +540,7 @@ export interface Timesheet {
   decidedByName: string | null
   decidedAt: string | null
   rejectReason: string | null
+  invoiceId: string | null
 }
 
 export interface PendingTimesheet { timesheet: Timesheet; candidateName: string; clientName: string; roleTitle: string }

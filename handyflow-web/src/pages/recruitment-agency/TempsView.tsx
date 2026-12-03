@@ -1,8 +1,8 @@
 // src/pages/recruitment-agency/TempsView.tsx
 //
 // Temp staffing: who is out on a temp assignment, their weekly hours, which weeks wait for approval, and what approved hours
-// are worth to bill. Capturing hours needs placement rights; approving needs billing rights. Turning approved hours into
-// invoices comes next, so for now "Ready to bill" is the list of what to invoice.
+// are worth to bill. Capturing hours needs placement rights; approving and invoicing need billing rights. Invoicing takes every
+// approved week not yet billed for a client and puts it on one invoice (which then shows with the agency's other invoices).
 import { useEffect, useState } from "react"
 import { Card } from "../../components/DashboardBits"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
@@ -43,6 +43,8 @@ export function TempsView() {
   const [creating, setCreating] = useState(false)
   const [open, setOpen] = useState<TempAssignment | null>(null)
   const [rejecting, setRejecting] = useState<PendingTimesheet | null>(null)
+  const [invoicing, setInvoicing] = useState<ClientBillable | null>(null)
+  const [notice, setNotice] = useState("")
   const [busy, setBusy] = useState("")
   const reload = () => setVersion(v => v + 1)
 
@@ -62,6 +64,7 @@ export function TempsView() {
   return (
     <div>
       {error && <ErrorBox text={error} />}
+      {notice && <div style={{ background: "var(--hf-success-soft-strong)", color: "var(--hf-success-text-strong)", padding: "8px 12px", borderRadius: 8, fontSize: 12.5, marginBottom: 10 }}>{notice}</div>}
 
       <Card title="Waiting for approval">
         {pending.length === 0 ? <Empty text="No timesheets are waiting." /> : (
@@ -88,7 +91,7 @@ export function TempsView() {
       <Card title="Approved and ready to bill">
         {billable.length === 0 ? <Empty text="Nothing approved yet." /> : (
           <>
-            <Table headers={["Client", "Weeks", "Hours", "To bill (ex VAT)", "Owed to temps", "Margin"]}>
+            <Table headers={["Client", "Weeks", "Hours", "To bill (ex VAT)", "Owed to temps", "Margin", ""]}>
               {billable.map(b => (
                 <tr key={b.clientId} style={rowStyle}>
                   <td style={cellStyle}><b>{b.clientName}</b></td>
@@ -97,10 +100,11 @@ export function TempsView() {
                   <td style={cellStyle}>{fmtR(b.billAmount)}</td>
                   <td style={cellStyle}>{fmtR(b.payAmount)}</td>
                   <td style={cellStyle}>{fmtR(b.margin)}</td>
+                  <td style={cellStyle}><button onClick={() => setInvoicing(b)} style={btnPrimary}>Invoice</button></td>
                 </tr>
               ))}
             </Table>
-            <div style={{ fontSize: 11.5, color: FAINT, marginTop: 6 }}>Invoicing from approved hours is not built yet, so these totals are the figures to invoice by hand for now. Pay amounts are before PAYE, UIF and other deductions.</div>
+            <div style={{ fontSize: 11.5, color: FAINT, marginTop: 6 }}>Invoicing puts all of a client's approved weeks on one invoice; the invoice then appears with the rest under Billing. Pay amounts are before PAYE, UIF and other deductions.</div>
           </>
         )}
       </Card>
@@ -131,6 +135,7 @@ export function TempsView() {
 
       {creating && <AssignmentForm onClose={() => setCreating(false)} onSaved={() => { setCreating(false); reload() }} />}
       {open && <AssignmentModal assignment={open} onClose={() => { setOpen(null); reload() }} />}
+      {invoicing && <InvoiceModal item={invoicing} onClose={() => setInvoicing(null)} onDone={n => { setInvoicing(null); setNotice(`Invoice ${n} created. It is a draft: send it from Billing.`); reload() }} />}
       {rejecting && <RejectModal item={rejecting} onClose={() => setRejecting(null)} onDone={() => { setRejecting(null); reload() }} />}
     </div>
   )
@@ -153,6 +158,36 @@ function RejectModal({ item, onClose, onDone }: { item: PendingTimesheet; onClos
       <Field label="What needs correcting"><textarea value={reason} onChange={e => setReason(e.target.value)} rows={3} maxLength={500} style={{ ...inputStyle, resize: "vertical" }} /></Field>
       {error && <ErrorBox text={error} />}
       <ModalActions><button onClick={onClose} style={btnSecondary}>Cancel</button><button onClick={send} disabled={saving} style={btnPrimary}>{saving ? "Sending…" : "Send back"}</button></ModalActions>
+    </Modal>
+  )
+}
+
+// ── Invoice a client's approved weeks ────────────────────────────────────────
+
+function InvoiceModal({ item, onClose, onDone }: { item: ClientBillable; onClose: () => void; onDone: (invoiceNumber: string) => void }) {
+  const [date, setDate] = useState(iso(new Date()))
+  const [due, setDue] = useState("")
+  const [vat, setVat] = useState(true)
+  const [error, setError] = useState("")
+  const [saving, setSaving] = useState(false)
+  const create = async () => {
+    setSaving(true); setError("")
+    try {
+      const inv = await recruitmentAgencyApi.invoiceTempClient(item.clientId, { invoiceDate: date, dueDate: due || null, includeVat: vat, throughWeekStart: null })
+      onDone(inv.invoiceNumber)
+    } catch (e: any) { setError(e?.response?.status === 403 ? "You do not have permission to invoice." : msg(e, "Could not create the invoice")); setSaving(false) }
+  }
+  return (
+    <Modal title={`Invoice ${item.clientName}`} onClose={onClose}>
+      <div style={{ fontSize: 12.5, color: INK, marginBottom: 8 }}>{item.weeks} approved week{item.weeks === 1 ? "" : "s"}, {hrs(item.hours)} hours, <b>{fmtR(item.billAmount)}</b> before VAT. Every approved week for this client goes on the one invoice.</div>
+      <div style={{ display: "flex", gap: 10 }}>
+        <Field label="Invoice date"><input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} /></Field>
+        <Field label="Due date (empty: the client's payment terms)"><input type="date" value={due} onChange={e => setDue(e.target.value)} style={inputStyle} /></Field>
+      </div>
+      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12.5, color: INK, marginBottom: 8 }}><input type="checkbox" checked={vat} onChange={e => setVat(e.target.checked)} /> Add VAT</label>
+      <div style={{ fontSize: 11.5, color: FAINT, marginBottom: 8 }}>The invoice is a draft until you send it. It names each temp and their hours. A credit note later does not put weeks back to be invoiced again.</div>
+      {error && <ErrorBox text={error} />}
+      <ModalActions><button onClick={onClose} style={btnSecondary}>Cancel</button><button onClick={create} disabled={saving} style={btnPrimary}>{saving ? "Creating…" : "Create invoice"}</button></ModalActions>
     </Modal>
   )
 }
@@ -331,7 +366,7 @@ function AssignmentModal({ assignment, onClose }: { assignment: TempAssignment; 
           <button onClick={submit} disabled={busy || total === 0} style={btnPrimary}>Submit for approval</button>
         </ModalActions>
       )}
-      {locked && <div style={{ fontSize: 12, color: FAINT, marginTop: 6 }}>{current?.status === "APPROVED" ? "Approved weeks are locked." : "Waiting for approval; it cannot be changed until it is approved or sent back."}</div>}
+      {locked && <div style={{ fontSize: 12, color: FAINT, marginTop: 6 }}>{current?.status === "APPROVED" ? (current.invoiceId ? "This week is approved and has been invoiced." : "Approved weeks are locked.") : "Waiting for approval; it cannot be changed until it is approved or sent back."}</div>}
 
       {sheets.length > 0 && (
         <div style={{ marginTop: 12, borderTop: `1px solid ${BORDER}`, paddingTop: 8 }}>

@@ -40,6 +40,8 @@ public class RecAgencyTimesheet {
     @Column(name = "overtime_hours") private BigDecimal overtimeHours;
     @Column(name = "pay_amount") private BigDecimal payAmount;
     @Column(name = "bill_amount") private BigDecimal billAmount;
+    /** The invoice that billed this week; empty until it is invoiced. */
+    @Column(name = "invoice_id") private UUID invoiceId;
     @Column(name = "created_at", nullable = false, updatable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
     @Version private Long version;
@@ -90,6 +92,13 @@ public class RecAgencyTimesheet {
         billAmount = amounts.billAmount();
         rejectReason = null;
         updatedAt = decidedAt;
+    }
+
+    public void markInvoiced(UUID invoice) {
+        if (!RecAgencyTempRules.APPROVED.equals(status)) throw new IllegalStateException("Only an approved timesheet can be invoiced");
+        if (invoiceId != null) throw new IllegalStateException("This timesheet has already been invoiced");
+        invoiceId = invoice;
+        updatedAt = Instant.now();
     }
 
     public void reject(String by, String reason) {

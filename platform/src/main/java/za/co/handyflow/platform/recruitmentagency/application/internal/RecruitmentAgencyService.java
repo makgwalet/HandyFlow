@@ -533,6 +533,29 @@ public class RecruitmentAgencyService {
         return toInvoiceResponse(invoice);
     }
 
+    /**
+     * Creates the invoice for a batch of approved temp hours. The caller (the temp service) has already chosen and locked the weeks and
+     * worked out the subtotal; this numbers the invoice, adds VAT, sets the due date and posts the revenue like any other invoice.
+     */
+    @Transactional
+    public AgencyInvoiceResponse issueTempInvoice(TenantId tenantId, UUID clientId, String description, BigDecimal subtotal,
+                                                  LocalDate invoiceDate, LocalDate dueDate, boolean includeVat) {
+        clientRepo.findActiveById(tenantId.getValue(), clientId)
+                .orElseThrow(() -> new ResourceNotFoundException("AgencyClient", clientId.toString()));
+        if (subtotal == null || subtotal.signum() <= 0) throw new IllegalArgumentException("There is nothing to invoice");
+        BigDecimal vatAmount = includeVat
+                ? subtotal.multiply(vatRateProvider.rateFraction()).setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        String invoiceNumber = "RAI" + String.format("%05d", sequenceService.nextValue(tenantId, "RECRUITMENTAGENCY_INVOICE:" + clientId));
+        LocalDate due = RecAgencyFeeRules.dueDate(invoiceDate, dueDate,
+                dueDate == null ? feeResolver.paymentTermsDays(tenantId.getValue(), clientId, invoiceDate) : null);
+        RecAgencyInvoice invoice = RecAgencyInvoice.createTemp(tenantId.getValue(), clientId, invoiceNumber, description, invoiceDate, due, subtotal, vatAmount);
+        invoiceRepo.save(invoice);
+        postInvoiceRevenueJournal(tenantId, invoice, subtotal, vatAmount);
+        log.info("Generated temp staffing invoice={} client={} amount={}", invoiceNumber, clientId, invoice.getTotal());
+        return toInvoiceResponse(invoice);
+    }
+
     @Transactional
     public AgencyInvoiceResponse sendInvoice(TenantId tenantId, UUID invoiceId) {
         RecAgencyInvoice invoice = invoiceRepo.findByTenantAndId(tenantId.getValue(), invoiceId)
@@ -826,9 +849,9 @@ public class RecruitmentAgencyService {
 
             List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
             lines.add(new CreateJournalEntryRequest.JournalLineRequest(
-                    arAccountId, "Recruitment fee — " + invoice.getInvoiceNumber(), invoice.getTotal(), null));
+                    arAccountId, (invoice.isTemp() ? "Temp staffing — " : "Recruitment fee — ") + invoice.getInvoiceNumber(), invoice.getTotal(), null));
             lines.add(new CreateJournalEntryRequest.JournalLineRequest(
-                    revenueAccountId, "Placement fee revenue — " + invoice.getInvoiceNumber(), null, subtotal));
+                    revenueAccountId, (invoice.isTemp() ? "Temp staffing revenue — " : "Placement fee revenue — ") + invoice.getInvoiceNumber(), null, subtotal));
             if (hasVat) {
                 lines.add(new CreateJournalEntryRequest.JournalLineRequest(
                         vatAccountId, "VAT output — " + invoice.getInvoiceNumber(), null, vatAmount));

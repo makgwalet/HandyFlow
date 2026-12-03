@@ -35,6 +35,7 @@ class RecruitmentAgencyTempServiceTest {
     private RecAgencyTimesheetRepository timesheets;
     private RecAgencyClientRepository clients;
     private RecAgencyCandidateRepository candidates;
+    private RecruitmentAgencyService agencyService;
     private RecruitmentAgencyTempService service;
     private RecAgencyCandidate candidate;
 
@@ -46,7 +47,8 @@ class RecruitmentAgencyTempServiceTest {
         timesheets = mock(RecAgencyTimesheetRepository.class);
         clients = mock(RecAgencyClientRepository.class);
         candidates = mock(RecAgencyCandidateRepository.class);
-        service = new RecruitmentAgencyTempService(assignments, timesheets, clients, candidates);
+        agencyService = mock(RecruitmentAgencyService.class);
+        service = new RecruitmentAgencyTempService(assignments, timesheets, clients, candidates, agencyService);
         RecAgencyClient client = mock(RecAgencyClient.class);
         when(client.getId()).thenReturn(clientId);
         when(client.getTradingName()).thenReturn("Acme");
@@ -189,5 +191,79 @@ class RecruitmentAgencyTempServiceTest {
         assertThat(rows.get(0).hours()).isEqualByComparingTo("12");
         assertThat(rows.get(0).billAmount()).isEqualByComparingTo("960.00");
         assertThat(rows.get(0).margin()).isEqualByComparingTo("360.00");
+    }
+
+    // ── Invoicing ────────────────────────────────────────────────────────────
+
+    private RecAgencyTimesheet approvedWeek(RecAgencyTempAssignment a, LocalDate week, String hours, String bill) {
+        var t = RecAgencyTimesheet.start(tenant.getValue(), a.getId(), week);
+        t.saveHours(hours(hours), null);
+        t.submit();
+        t.approve("Boss", new za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyTempRules.Amounts(new BigDecimal(hours), BigDecimal.ZERO, BigDecimal.ONE, new BigDecimal(bill)));
+        return t;
+    }
+
+    private za.co.handyflow.platform.recruitmentagency.dto.AgencyInvoiceResponse invoiceResponse(UUID id) {
+        return new za.co.handyflow.platform.recruitmentagency.dto.AgencyInvoiceResponse(id, "RAI00001", "d", LocalDate.now(), LocalDate.now(),
+                BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE, "DRAFT", null, null, null, BigDecimal.ZERO, BigDecimal.ZERO, false, null);
+    }
+
+    @Test
+    void invoicesAllApprovedWeeksInOneInvoiceAndStampsThem() {
+        var a = existing(LocalDate.of(2026, 11, 1), null);
+        when(assignments.findForTenant(tenant.getValue(), "")).thenReturn(List.of(a));
+        var w1 = approvedWeek(a, MONDAY.minusDays(7), "8", "640.00");
+        var w2 = approvedWeek(a, MONDAY, "4", "320.00");
+        when(timesheets.findUninvoicedForUpdate(any(), any(), any())).thenReturn(List.of(w1, w2));
+        UUID invoiceId = UUID.randomUUID();
+        when(agencyService.issueTempInvoice(any(), any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(invoiceResponse(invoiceId));
+
+        var r = service.invoiceClient(tenant, clientId, new za.co.handyflow.platform.recruitmentagency.dto.TempDtos.InvoiceTempRequest(LocalDate.of(2026, 12, 4), null, true, null));
+
+        assertThat(r.id()).isEqualTo(invoiceId);
+        var subtotal = org.mockito.ArgumentCaptor.forClass(BigDecimal.class);
+        var description = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(agencyService).issueTempInvoice(any(), any(), description.capture(), subtotal.capture(), any(), any(), org.mockito.ArgumentMatchers.eq(true));
+        assertThat(subtotal.getValue()).isEqualByComparingTo("960.00");
+        assertThat(description.getValue()).contains("Sipho Dlamini (12 h)").startsWith("Temp staffing, 23 Nov 2026 to 6 Dec 2026");
+        assertThat(w1.getInvoiceId()).isEqualTo(invoiceId);
+        assertThat(w2.getInvoiceId()).isEqualTo(invoiceId);
+    }
+
+    @Test
+    void nothingApprovedMeansNoInvoice() {
+        var a = existing(LocalDate.of(2026, 11, 1), null);
+        when(assignments.findForTenant(tenant.getValue(), "")).thenReturn(List.of(a));
+        when(timesheets.findUninvoicedForUpdate(any(), any(), any())).thenReturn(List.of());
+        assertThatThrownBy(() -> service.invoiceClient(tenant, clientId, new za.co.handyflow.platform.recruitmentagency.dto.TempDtos.InvoiceTempRequest(LocalDate.now(), null, true, null)))
+                .hasMessageContaining("no approved hours");
+        verify(agencyService, never()).issueTempInvoice(any(), any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
+    void aClientWithNoTempAssignmentsCannotBeInvoiced() {
+        when(assignments.findForTenant(tenant.getValue(), "")).thenReturn(List.of());
+        assertThatThrownBy(() -> service.invoiceClient(tenant, clientId, new za.co.handyflow.platform.recruitmentagency.dto.TempDtos.InvoiceTempRequest(LocalDate.now(), null, true, null)))
+                .hasMessageContaining("no temp assignments");
+    }
+
+    @Test
+    void theInvoiceDateIsRequired() {
+        assertThatThrownBy(() -> service.invoiceClient(tenant, clientId, new za.co.handyflow.platform.recruitmentagency.dto.TempDtos.InvoiceTempRequest(null, null, true, null)))
+                .hasMessageContaining("invoice date");
+    }
+
+    @Test
+    void invoicedWeeksLeaveTheReadyToBillTotals() {
+        var a = existing(LocalDate.of(2026, 11, 1), null);
+        when(assignments.findForTenant(tenant.getValue(), "")).thenReturn(List.of(a));
+        var billed = approvedWeek(a, MONDAY.minusDays(7), "8", "640.00");
+        billed.markInvoiced(UUID.randomUUID());
+        var open = approvedWeek(a, MONDAY, "4", "320.00");
+        when(timesheets.findByStatus(tenant.getValue(), "APPROVED")).thenReturn(List.of(billed, open));
+        var rows = service.billable(tenant);
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).weeks()).isEqualTo(1);
+        assertThat(rows.get(0).billAmount()).isEqualByComparingTo("320.00");
     }
 }

@@ -150,6 +150,8 @@ export const recruitmentAgencyApi = {
     apiClient.post(`/api/v1/recruitment-agency/temp/assignments/${assignmentId}/timesheets/${weekStart}/reject`, { reason }).then(r => r.data as Timesheet),
   getPendingTimesheets: () =>
     apiClient.get(`/api/v1/recruitment-agency/temp/timesheets/pending`).then(r => r.data as PendingTimesheet[]),
+  invoiceTempClient: (clientId: string, body: { invoiceDate: string; dueDate: string | null; includeVat: boolean; throughWeekStart: string | null }) =>
+    apiClient.post(`/api/v1/recruitment-agency/temp/clients/${clientId}/invoice`, body).then(r => r.data as AgencyInvoice),
   getBillable: () =>
     apiClient.get(`/api/v1/recruitment-agency/temp/billable`).then(r => r.data as ClientBillable[]),
 

@@ -75,6 +75,20 @@ public final class RecAgencyTempRules {
         return new Amounts(regular, overtime, pay.setScale(2, RoundingMode.HALF_UP), bill.setScale(2, RoundingMode.HALF_UP));
     }
 
+    /** The one-line description on a temp invoice: the weeks covered and each temp's hours, cut to fit the 500-character limit. */
+    public static String invoiceDescription(LocalDate firstWeekStart, LocalDate lastWeekStart, java.util.Map<String, BigDecimal> hoursByTemp) {
+        var fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH);
+        StringBuilder sb = new StringBuilder("Temp staffing, ").append(firstWeekStart.format(fmt)).append(" to ").append(lastWeekStart.plusDays(6).format(fmt)).append(": ");
+        boolean first = true;
+        for (var e : hoursByTemp.entrySet()) {
+            if (!first) sb.append(", ");
+            first = false;
+            sb.append(e.getKey()).append(" (").append(e.getValue().stripTrailingZeros().toPlainString()).append(" h)");
+        }
+        String s = sb.toString();
+        return s.length() <= 500 ? s : s.substring(0, 497).trim() + "...";
+    }
+
     public static boolean editable(String status) {
         return DRAFT.equals(status) || REJECTED.equals(status);
     }

@@ -40,7 +40,7 @@ class RecruitmentAgencyTempControllerPermissionsTest {
 
     @Test
     void approvingNeedsBillingRightsNotJustCapturingRights() {
-        for (String m : new String[] { "approve", "reject" }) {
+        for (String m : new String[] { "approve", "reject", "invoice" }) {
             assertThat(permissions(m)).as(m).contains("RECRUITMENTAGENCY_BILLING_MANAGE").contains("RECRUITMENTAGENCY_ADMIN").doesNotContain("PLACEMENT_MANAGE");
         }
     }
