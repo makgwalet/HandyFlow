@@ -276,6 +276,8 @@ function CvSuggestionsPanel({ candidateId, profile, onClose, onApply }: { candid
       rows.push({ key, label, value: v, current: current ?? "" })
     }
     add("fullName", "Name", r.fullName, c.fullName)
+    add("currentTitle", "Current or last job title", r.currentTitle, c.currentTitle)
+    add("currentEmployer", "Current or last employer", r.currentEmployer, c.currentEmployer)
     add("email", "Email", r.email, c.email)
     add("phone", "Phone", r.phone, c.phone)
     add("linkedinUrl", "LinkedIn", r.linkedinUrl, profile.linkedinUrl)

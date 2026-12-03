@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import java.io.ByteArrayInputStream;
 import java.util.Locale;
 
-/** Pulls plain text out of a CV file. PDF and Word (.docx) only; anything else, or an unreadable or scanned file, gives null. */
+/** Pulls plain text out of a CV file. PDF and Word (.docx and the older .doc); anything else, or an unreadable or scanned file (no text to read), gives null. */
 @Component
 public class RecruitmentAgencyCvTextExtractor {
 
@@ -24,7 +24,8 @@ public class RecruitmentAgencyCvTextExtractor {
         try {
             String text = null;
             if (name.endsWith(".pdf") || type.contains("pdf") || isPdf(content)) text = pdf(content);
-            else if (name.endsWith(".docx") || type.contains("wordprocessingml")) text = docx(content);
+            else if (name.endsWith(".docx") || type.contains("wordprocessingml") || isZip(content)) text = docx(content);
+            else if (name.endsWith(".doc") || type.contains("msword") || isOle(content)) text = doc(content);
             if (text == null || text.isBlank()) return null;
             return text.length() > MAX_CHARS ? text.substring(0, MAX_CHARS) : text;
         } catch (Exception e) {
@@ -34,6 +35,20 @@ public class RecruitmentAgencyCvTextExtractor {
 
     private static boolean isPdf(byte[] c) {
         return c.length > 4 && c[0] == '%' && c[1] == 'P' && c[2] == 'D' && c[3] == 'F';
+    }
+
+    private static boolean isZip(byte[] c) {
+        return c.length > 4 && c[0] == 'P' && c[1] == 'K';
+    }
+
+    private static boolean isOle(byte[] c) {
+        return c.length > 8 && (c[0] & 0xFF) == 0xD0 && (c[1] & 0xFF) == 0xCF && (c[2] & 0xFF) == 0x11 && (c[3] & 0xFF) == 0xE0;
+    }
+
+    private static String doc(byte[] content) throws Exception {
+        try (var d = new org.apache.poi.hwpf.HWPFDocument(new ByteArrayInputStream(content)); var ex = new org.apache.poi.hwpf.extractor.WordExtractor(d)) {
+            return ex.getText();
+        }
     }
 
     private static String pdf(byte[] content) throws Exception {

@@ -20,10 +20,12 @@ public final class RecAgencyCvReader {
 
     /** What was found. Any field can be null (or empty for skills). */
     public record Suggestions(String fullName, String email, String phone, String linkedinUrl, String city, String province,
-                              String highestQualification, Integer yearsExperience, List<String> skills) {
+                              String highestQualification, Integer yearsExperience, String currentTitle, String currentEmployer,
+                              List<String> skills) {
         public boolean isEmpty() {
             return fullName == null && email == null && phone == null && linkedinUrl == null && city == null && province == null
-                    && highestQualification == null && yearsExperience == null && skills.isEmpty();
+                    && highestQualification == null && yearsExperience == null && currentTitle == null && currentEmployer == null
+                    && skills.isEmpty();
         }
     }
 
@@ -61,7 +63,7 @@ public final class RecAgencyCvReader {
             Map.entry("kimberley", "Northern Cape"), Map.entry("upington", "Northern Cape"));
 
     public static Suggestions read(String text) {
-        if (text == null || text.isBlank()) return new Suggestions(null, null, null, null, null, null, null, null, List.of());
+        if (text == null || text.isBlank()) return new Suggestions(null, null, null, null, null, null, null, null, null, null, List.of());
         List<String> lines = lines(text);
         String email = first(EMAIL, text);
         String phone = first(PHONE, text);
@@ -69,8 +71,9 @@ public final class RecAgencyCvReader {
         if (linkedin != null && !linkedin.toLowerCase(Locale.ROOT).startsWith("http")) linkedin = "https://" + linkedin;
         if (linkedin != null) linkedin = linkedin.replaceAll("/$", "");
         String[] where = place(lines);
+        String[] job = job(lines);
         return new Suggestions(name(lines), email, phone == null ? null : phone.trim(), linkedin, where[0], where[1],
-                qualification(lines), years(lines), skills(lines, text));
+                qualification(lines), years(lines), job[0], job[1], skills(lines, text));
     }
 
     // ── Pieces ───────────────────────────────────────────────────────────────
@@ -167,6 +170,66 @@ public final class RecAgencyCvReader {
             }
         }
         return best < 0 ? null : best;
+    }
+
+    private static final Pattern EXPERIENCE_HEADING = Pattern.compile(
+            "^(?:(?:work|professional|relevant|employment|career) (?:experience|history)|experience|employment|work history)\\s*:?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern DATE_RANGE = Pattern.compile(
+            "(?:[A-Za-z]{3,9}\\.?\\s+)?(?:19|20)\\d{2}\\s*(?:[-–—]|\\bto\\b)\\s*(?:(?:[A-Za-z]{3,9}\\.?\\s+)?(?:19|20)\\d{2}|present|current|date|now)",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern TITLE_WORD = Pattern.compile(
+            "\\b(manager|accountant|officer|engineer|developer|clerk|assistant|administrator|consultant|driver|technician|supervisor|analyst|controller|"
+                    + "director|coordinator|specialist|bookkeeper|receptionist|operator|artisan|intern|representative|executive|sales|teacher|nurse|"
+                    + "cashier|secretary|buyer|planner|foreman|electrician|plumber|welder|mechanic|designer|architect|lead|head|auditor|recruiter|"
+                    + "agent|attendant|packer|handyman|cleaner|guard|trainee|learner|apprentice|owner|partner|associate|practitioner)\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The most recent job: the first dated entry under the experience heading. Reads "Title, Employer, 2016 - 2024", "Employer | Title | Jan 2016 -
+     * Present", "Title at Employer (2019-2023)" and the layout where the title and employer sit on their own lines next to a dates line.
+     * Returns {title, employer}, either can be null when it cannot be told which is which.
+     */
+    static String[] job(List<String> lines) {
+        int h = -1;
+        for (int i = 0; i < lines.size(); i++) if (EXPERIENCE_HEADING.matcher(lines.get(i)).matches()) { h = i; break; }
+        if (h < 0) return new String[] { null, null };
+        for (int i = h + 1; i < Math.min(lines.size(), h + 13); i++) {
+            Matcher m = DATE_RANGE.matcher(lines.get(i));
+            if (!m.find()) continue;
+            String rest = (lines.get(i).substring(0, m.start()) + " " + lines.get(i).substring(m.end())).replaceAll("[()\\[\\]]", " ").trim();
+            rest = rest.replaceAll("^[\\s,|–—•·▪*-]+|[\\s,|–—-]+$", "");
+            if (rest.length() >= 3) return pair(splitJob(rest));
+            // a line of dates only: the title and employer are the two lines above it, or the two below when there is nothing above
+            List<String> two = new ArrayList<>();
+            if (i - 2 > h && !ANY_HEADING.matcher(lines.get(i - 2)).matches()) { two.add(lines.get(i - 2)); two.add(lines.get(i - 1)); }
+            else if (i + 2 < lines.size()) { two.add(lines.get(i + 1)); two.add(lines.get(i + 2)); }
+            return pair(two);
+        }
+        return new String[] { null, null };
+    }
+
+    private static List<String> splitJob(String s) {
+        List<String> parts = new ArrayList<>();
+        for (String p : s.split("\\s+at\\s+|@|\\s[-–—]\\s|,|\\|")) {
+            String t = p.trim().replaceAll("^[•·▪*-]\\s*", "");
+            if (!t.isEmpty()) parts.add(t);
+            if (parts.size() == 2) break;
+        }
+        return parts;
+    }
+
+    /** Decides which of up to two parts is the job title, by the job-title words it contains. */
+    private static String[] pair(List<String> parts) {
+        String a = parts.size() > 0 ? clip(parts.get(0)) : null, b = parts.size() > 1 ? clip(parts.get(1)) : null;
+        boolean ta = a != null && TITLE_WORD.matcher(a).find(), tb = b != null && TITLE_WORD.matcher(b).find();
+        if (b == null) return ta ? new String[] { a, null } : new String[] { null, null };
+        if (ta && !tb) return new String[] { a, b };
+        if (tb && !ta) return new String[] { b, a };
+        return new String[] { null, null }; // both or neither look like a title: better empty than wrong
+    }
+
+    private static String clip(String s) {
+        return s.length() > 100 ? s.substring(0, 100).trim() : s;
     }
 
     static List<String> skills(List<String> lines, String text) {

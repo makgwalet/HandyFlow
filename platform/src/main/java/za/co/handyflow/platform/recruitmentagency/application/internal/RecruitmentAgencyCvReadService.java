@@ -25,16 +25,16 @@ public class RecruitmentAgencyCvReadService {
         CvDownload cv = agencyService.downloadCv(tenantId, candidateId, userId, userName);
         String text = extractor.extract(cv.content(), cv.fileName(), cv.contentType());
         if (text == null) {
-            return empty("This CV could not be read. It may be a scan or photo, an older .doc file, or protected. "
-                    + "Only PDF and Word (.docx) files with real text can be read. Type the details in instead.");
+            return empty("This CV could not be read. It may be a scan or photo or protected. "
+                    + "Only PDF and Word (.doc and .docx) files with real text can be read; scans and photos are not. Type the details in instead.");
         }
         var s = RecAgencyCvReader.read(text);
         if (s.isEmpty()) return empty("Nothing could be picked out of this CV. Type the details in instead.");
         return new CvSuggestionsResponse(s.fullName(), s.email(), s.phone(), s.linkedinUrl(), s.city(), s.province(),
-                s.highestQualification(), s.yearsExperience(), s.skills(), null);
+                s.highestQualification(), s.yearsExperience(), s.currentTitle(), s.currentEmployer(), s.skills(), null);
     }
 
     private static CvSuggestionsResponse empty(String note) {
-        return new CvSuggestionsResponse(null, null, null, null, null, null, null, null, List.of(), note);
+        return new CvSuggestionsResponse(null, null, null, null, null, null, null, null, null, null, List.of(), note);
     }
 }

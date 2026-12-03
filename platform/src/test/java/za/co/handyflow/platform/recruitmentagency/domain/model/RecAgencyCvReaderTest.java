@@ -103,4 +103,28 @@ class RecAgencyCvReaderTest {
         var s = RecAgencyCvReader.read("Jo Nkosi\nID number: 8001015009087\nGender: Male\nMarital status: Married\n");
         assertThat(s.skills()).noneMatch(x -> x.contains("8001015009087") || x.toLowerCase().contains("married") || x.toLowerCase().contains("male"));
     }
+
+    private static String[] job(String text) {
+        var s = RecAgencyCvReader.read(text);
+        return new String[] { s.currentTitle(), s.currentEmployer() };
+    }
+
+    @Test
+    void readsTheCurrentJobFromTheFirstDatedEntry() {
+        assertThat(job(CV)).containsExactly("Senior Accountant", "Acme Retail");
+    }
+
+    @Test
+    void readsTheOtherCommonLayouts() {
+        assertThat(job("Jo Doe\nExperience\nAcme Retail | Senior Accountant | Jan 2016 – Present\n")).containsExactly("Senior Accountant", "Acme Retail");
+        assertThat(job("Jo Doe\nEmployment History\nBookkeeper at Mokoena Trading (2019-2023)\n")).containsExactly("Bookkeeper", "Mokoena Trading");
+        assertThat(job("Jo Doe\nWork Experience\nSenior Accountant\nAcme Retail\n2016 - Present\n")).containsExactly("Senior Accountant", "Acme Retail");
+        assertThat(job("Jo Doe\nWork Experience\n2016 - Present\nWarehouse Supervisor\nPick n Pay\n")).containsExactly("Warehouse Supervisor", "Pick n Pay");
+    }
+
+    @Test
+    void whenItCannotTellTitleFromEmployerItSuggestsNeither() {
+        assertThat(job("Jo Doe\nWork Experience\nAcme Retail, Cape Town, 2016 - 2024\n")).containsExactly(null, null);
+        assertThat(job("Jo Doe\nSkills\nExcel\n")).containsExactly(null, null);
+    }
 }

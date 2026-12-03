@@ -482,6 +482,8 @@ export interface CvSuggestions {
   province: string | null
   highestQualification: string | null
   yearsExperience: number | null
+  currentTitle: string | null
+  currentEmployer: string | null
   skills: string[]
   note: string | null
 }
