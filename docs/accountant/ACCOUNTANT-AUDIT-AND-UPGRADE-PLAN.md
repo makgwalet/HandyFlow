@@ -257,6 +257,19 @@ Counts how much of the Accountant module each practice uses, so usage can be rep
 - **Not done**: no limits, no warnings, no invoicing from usage. Those wait for final pricing tiers.
 - **Checks**: rules test (5), screen helper test (3), syntax check, type check. The migration could not be run against a database in this environment; it is a single `CREATE TABLE IF NOT EXISTS`.
 
+### 2y. FICA risk profile with PEP per linked person (patch 0373)
+
+A structured profile per client, recorded as facts. It does not change the client's risk rating, block anything, or decide who is high risk. The rating weights are still the fixed management defaults in `ClientRiskRules`; versioned, approved rules are the next phase.
+
+- **Profile** (`acc_fica_profiles`, V1093): business type, country (two-letter code), purpose of the relationship, source of funds, whether beneficial owners are confirmed, a screening note, last reviewed, next review due (default 12 months, a management default for the compliance officer to confirm).
+- **PEP per linked person** (`acc_fica_person_checks`): one check for each owner, director, trustee or partner linked in 0363. Status: not a PEP, domestic PEP, foreign PEP, family member or close associate, or not checked yet. A completed check needs how it was checked (client declaration, public sources, screening service, other) and the date; a PEP or associate also needs a note on the position or relationship.
+- **Flags**: a foreign PEP is flagged high (senior approval and a source-of-funds check needed). A domestic PEP or an associate is flagged for an individual assessment. An unchecked person, missing facts, unconfirmed owners for an entity that has them, and an overdue review are flagged as incomplete or for review. The overall line is a suggestion for a person, never a rating.
+- **No country list**: the system keeps no list of high-risk countries. That list belongs to the compliance officer and comes with the versioned rules.
+- **History** (`acc_fica_profile_events`): every save, check and review is logged with who and when. Nothing in it is edited by the application.
+- **Access**: new permissions `ACCOUNTANT_FICA_PROFILE_READ` and `_WRITE`, given only to roles that already hold `ACCOUNTANT_FICA_APPROVE`. Administrators do not get them. Client visibility rules still apply. The panel appears in the client workspace only for people holding the read permission, and nothing here is shown on the client portal.
+- **Accountable institution**: `GET/PUT /api/v1/accountant/fica-settings` records whether the practice has confirmed it is an accountable institution under the FIC Act. It starts as not confirmed, the profile screen says so, and nothing is switched on or off by it. Setting it needs `ACCOUNTANT_PRACTICE_MANAGE`.
+- **Checks**: `FicaProfileRulesTest` (11) and `ficaProfile.logic.test.ts` (7) pass, with syntax and type checks. The migration and service SQL were not run against a database here. Retention rules for this data are still to be set by the practice.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |

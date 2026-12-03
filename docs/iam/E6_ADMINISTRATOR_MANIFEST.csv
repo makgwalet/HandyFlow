@@ -8,6 +8,8 @@ ACCOUNTANT_ENGAGEMENT_WRITE,accountant,YES,operational (inherited from ACCOUNTAN
 ACCOUNTANT_FICA_APPROVE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_FICA_READ,accountant,YES,operational (inherited from ACCOUNTANT_READ by V1083)
 ACCOUNTANT_FICA_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
+ACCOUNTANT_FICA_PROFILE_READ,accountant,NO,held by roles with ACCOUNTANT_FICA_APPROVE only; sensitive PEP data (V1093)
+ACCOUNTANT_FICA_PROFILE_WRITE,accountant,NO,held by roles with ACCOUNTANT_FICA_APPROVE only; sensitive PEP data (V1093)
 ACCOUNTANT_FINANCE_READ,accountant,YES,operational (inherited from ACCOUNTANT_READ by V1083)
 ACCOUNTANT_JOURNAL_POST,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)
 ACCOUNTANT_JOURNAL_WRITE,accountant,YES,operational (inherited from ACCOUNTANT_WRITE by V1082; review later)

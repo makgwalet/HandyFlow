@@ -55,3 +55,5 @@ Five more Accountant permissions (`ACCOUNTANT_CLIENT_READ`, `_FICA_READ`, `_FINA
 `ACCOUNTANT_TAX_RULES_MANAGE` and `ACCOUNTANT_TAX_RULES_APPROVE` (V1088) are listed in both manifests (418 lines each including the header). Administrators do not hold them; V1088 gives them only to roles that hold `ACCOUNTANT_SIGNOFF`.
 
 `ACCOUNTANT_BILLING_CONFIG` and `ACCOUNTANT_TAX_INVOICE_ISSUE` (V1089) are listed in both manifests (420 lines each including the header). Administrators do not hold them; V1089 gives them only to roles that hold `ACCOUNTANT_SIGNOFF`.
+
+`ACCOUNTANT_FICA_PROFILE_READ` and `ACCOUNTANT_FICA_PROFILE_WRITE` (V1093) are listed in both manifests (422 lines each including the header). Administrators do not hold them; V1093 gives them only to roles that hold `ACCOUNTANT_FICA_APPROVE`, because they cover politically exposed person data.

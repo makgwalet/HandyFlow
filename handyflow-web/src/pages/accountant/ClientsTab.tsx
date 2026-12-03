@@ -10,6 +10,7 @@ import ClientLettersPanel from "./ClientLettersPanel"
 import ClientLinksPanel from "./ClientLinksPanel"
 import ClientTaxDocumentsPanel from "./ClientTaxDocumentsPanel"
 import ClientLifecyclePanel from "./ClientLifecyclePanel"
+import ClientFicaProfilePanel from "./ClientFicaProfilePanel"
 import ClientDocumentChecklistPanel from "./ClientDocumentChecklistPanel"
 import { Plus, X, ChevronDown, ChevronUp, CheckCircle, Users, Search, Paperclip, Trash2 } from "lucide-react"
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return p?.content ?? p ?? [] }
@@ -601,6 +602,7 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
 
                   {/* Team and sign-off (finance F15) */}
                   <ClientLifecyclePanel clientId={workspaceFor.id} />
+                  <ClientFicaProfilePanel clientId={workspaceFor.id} />
                   <ClientDocumentChecklistPanel clientId={workspaceFor.id} />
                   <ClientSignoffPanel clientId={workspaceFor.id} />
 
