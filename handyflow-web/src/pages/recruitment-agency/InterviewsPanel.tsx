@@ -57,6 +57,13 @@ export function RoleInterviewsPanel({ requisitionId, open }: { requisitionId: st
     finally { setInviting(null) }
   }
 
+  const sendSms = async (i: Interview) => {
+    setInviting(i.id); setError(""); setNotice("")
+    try { await recruitmentAgencyApi.sendInterviewSms(i.id); setNotice(`Text sent to ${i.candidateName}.`); refetch() }
+    catch (e: any) { setError(msg(e, "Could not send the text")) }
+    finally { setInviting(null) }
+  }
+
   const refetch = () => {
     recruitmentAgencyApi.getRoleInterviews(requisitionId).then(setItems).catch(e => setError(msg(e, "Could not load the interviews"))).finally(() => setLoading(false))
   }
@@ -76,7 +83,7 @@ export function RoleInterviewsPanel({ requisitionId, open }: { requisitionId: st
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {items.map(i => <InterviewRow key={i.id} interview={i} showRole={false}
             onMove={() => setBooking(i)} onClose={outcome => setClosing({ interview: i, outcome })}
-            onInvite={() => sendInvite(i)} inviting={inviting === i.id} />)}
+            onInvite={() => sendInvite(i)} onSms={() => sendSms(i)} inviting={inviting === i.id} />)}
         </div>
       )}
       {booking && <BookInterviewModal requisitionId={requisitionId} existing={booking === "new" ? null : booking} onClose={() => setBooking(null)} onSaved={() => { setBooking(null); refetch() }} />}
@@ -85,9 +92,9 @@ export function RoleInterviewsPanel({ requisitionId, open }: { requisitionId: st
   )
 }
 
-function InterviewRow({ interview: i, showRole, onMove, onClose, onInvite, inviting }: {
+function InterviewRow({ interview: i, showRole, onMove, onClose, onInvite, onSms, inviting }: {
   interview: Interview; showRole: boolean; onMove?: () => void; onClose?: (outcome: "done" | "cancel" | "no-show") => void
-  onInvite?: () => void; inviting?: boolean
+  onInvite?: () => void; onSms?: () => void; inviting?: boolean
 }) {
   const booked = i.status === "SCHEDULED"
   return (
@@ -108,9 +115,20 @@ function InterviewRow({ interview: i, showRole, onMove, onClose, onInvite, invit
           {i.inviteSentAt ? `Invite emailed ${when(i.inviteSentAt)}${i.reminderSentAt ? ` · reminder sent ${when(i.reminderSentAt)}` : " · a reminder goes the day before"}` : i.candidateHasEmail ? "The candidate has not been emailed" : "No email address for this candidate"}
         </div>
       )}
+      {booked && (i.candidateResponse || i.smsSentAt) && (
+        <div style={{ fontSize: 11.5, marginTop: 3, color: i.candidateResponse === "DECLINED" ? "var(--hf-danger-text)" : FAINT, fontWeight: i.candidateResponse ? 600 : 400 }}>
+          {i.candidateResponse === "CONFIRMED" && `Candidate confirmed ${when(i.candidateResponseAt!)}`}
+          {i.candidateResponse === "DECLINED" && `Candidate cannot make it (${when(i.candidateResponseAt!)})${i.candidateResponseNote ? `: "${i.candidateResponseNote}"` : ""}. Move or cancel the interview.`}
+          {!i.candidateResponse && i.smsSentAt && `Texted ${when(i.smsSentAt)} · no answer yet`}
+        </div>
+      )}
+      {booked && !i.candidateResponse && i.inviteSentAt && !i.smsSentAt && (
+        <div style={{ fontSize: 11.5, color: FAINT, marginTop: 3 }}>No answer from the candidate yet</div>
+      )}
       {booked && onMove && onClose && (
         <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
           {onInvite && i.candidateHasEmail && <button onClick={onInvite} disabled={inviting} style={btnSecondary}>{inviting ? "Sending…" : i.inviteSentAt ? "Resend invite" : "Email invite"}</button>}
+          {onSms && i.candidateHasPhone && <button onClick={onSms} disabled={inviting} style={btnSecondary}>{i.smsSentAt ? "Text again" : "Send text"}</button>}
           <button onClick={onMove} style={btnSecondary}>Move</button>
           <button onClick={() => onClose("done")} style={btnSecondary}>Done</button>
           <button onClick={() => onClose("no-show")} style={{ ...btnSecondary, color: "var(--hf-danger-text)", borderColor: "var(--hf-danger)" }}>No-show</button>

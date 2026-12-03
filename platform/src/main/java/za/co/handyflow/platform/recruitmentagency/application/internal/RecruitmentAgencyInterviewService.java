@@ -42,6 +42,7 @@ public class RecruitmentAgencyInterviewService {
     private final RecAgencyApplicationRepository applicationRepo;
     private final RecAgencyPlacementRepository placementRepo;
     private final RecruitmentAgencyInterviewMailService mail;
+    private final RecruitmentAgencyInterviewSmsService sms;
 
     // ── Interviews ───────────────────────────────────────────────────────────
 
@@ -98,6 +99,16 @@ public class RecruitmentAgencyInterviewService {
         RecAgencyInterview interview = find(tenantId.getValue(), id);
         RecAgencyInterviewRules.checkStillBooked(interview.getStatus());
         za.co.handyflow.platform.recruitmentagency.dto.InterviewDtos.InviteResult result = mail.send(tenantId.getValue(), id, Kind.INVITE, userId, userName);
+        if (!result.sent()) throw new IllegalArgumentException(result.note());
+        return toResponse(interview);
+    }
+
+    /** Texts the candidate the interview details and the reply link. Refuses with the reason when it cannot be sent. */
+    @Transactional
+    public InterviewResponse sendSms(TenantId tenantId, UUID id, UUID userId, String userName) {
+        RecAgencyInterview interview = find(tenantId.getValue(), id);
+        RecAgencyInterviewRules.checkStillBooked(interview.getStatus());
+        za.co.handyflow.platform.recruitmentagency.dto.InterviewDtos.InviteResult result = sms.send(tenantId.getValue(), id, userId, userName);
         if (!result.sent()) throw new IllegalArgumentException(result.note());
         return toResponse(interview);
     }
@@ -182,9 +193,12 @@ public class RecruitmentAgencyInterviewService {
     static InterviewResponse toResponse(RecAgencyInterview i, String roleTitle, RecAgencyCandidate candidate) {
         boolean hasEmail = candidate != null && candidate.getEmail() != null && !candidate.getEmail().isBlank()
                 && !"ERASED".equals(candidate.getStatus()) && !"DO_NOT_CONTACT".equals(candidate.getStatus());
+        boolean hasPhone = candidate != null && candidate.getPhone() != null && !candidate.getPhone().isBlank()
+                && !"ERASED".equals(candidate.getStatus()) && !"DO_NOT_CONTACT".equals(candidate.getStatus());
         return new InterviewResponse(i.getId(), i.getRequisitionId(), roleTitle, i.getCandidateId(), candidate == null ? "Removed candidate" : candidate.getFullName(),
                 i.getRoundNumber(), i.getKind(), i.getScheduledAt(), i.getDurationMinutes(), i.getLocation(), i.getInterviewer(), i.getStatus(),
-                i.getOutcomeNotes(), i.getCreatedByName(), hasEmail, i.getInviteSentAt(), i.getReminderSentAt());
+                i.getOutcomeNotes(), i.getCreatedByName(), hasEmail, i.getInviteSentAt(), i.getReminderSentAt(),
+                hasPhone, i.getSmsSentAt(), i.getCandidateResponse(), i.getCandidateResponseAt(), i.getCandidateResponseNote());
     }
 
     static MessageResponse toResponse(RecAgencyCandidateMessage m, String roleTitle) {

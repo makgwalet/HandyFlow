@@ -25,7 +25,15 @@ public final class RecAgencyInterviewInvite {
 
     public record Details(UUID interviewId, int sequence, String agencyName, String agencyEmail, String agencyPhone,
                           String candidateName, String candidateEmail, String roleTitle, int round, String interviewKind,
-                          Instant start, int durationMinutes, String location, String interviewer) {}
+                          Instant start, int durationMinutes, String location, String interviewer, String replyUrl) {
+        /** Without a reply link. */
+        public Details(UUID interviewId, int sequence, String agencyName, String agencyEmail, String agencyPhone,
+                       String candidateName, String candidateEmail, String roleTitle, int round, String interviewKind,
+                       Instant start, int durationMinutes, String location, String interviewer) {
+            this(interviewId, sequence, agencyName, agencyEmail, agencyPhone, candidateName, candidateEmail, roleTitle, round,
+                    interviewKind, start, durationMinutes, location, interviewer, null);
+        }
+    }
 
     public record Email(String subject, String text, String html, String ics, String icsMethod) {}
 
@@ -60,14 +68,18 @@ public final class RecAgencyInterviewInvite {
             rows.add(new String[]{"How", howLine(d)});
             if (!isBlank(d.interviewer())) rows.add(new String[]{"Speaking with", d.interviewer().trim()});
         }
+        boolean link = kind != Kind.CANCEL && !isBlank(d.replyUrl());
         String closing = kind == Kind.CANCEL
                 ? "If you have any questions, reply to this email."
+                : link ? "Please tell us if you can make it, using the link below. If you cannot, say so and we will find another time."
                 : "If you cannot make it, please reply to this email as soon as you can so we can find another time.";
         String contact = (isBlank(d.agencyEmail()) ? "" : d.agencyEmail().trim()) + (isBlank(d.agencyPhone()) ? "" : (isBlank(d.agencyEmail()) ? "" : " · ") + d.agencyPhone().trim());
 
         StringBuilder text = new StringBuilder("Hi ").append(first).append(",\n\n").append(opening).append("\n\n");
         for (String[] r : rows) text.append(r[0]).append(": ").append(r[1]).append('\n');
-        text.append('\n').append(closing).append("\n\n").append(agency);
+        text.append('\n').append(closing).append('\n');
+        if (link) text.append(d.replyUrl().trim()).append('\n');
+        text.append('\n').append(agency);
         if (!contact.isEmpty()) text.append('\n').append(contact);
         text.append('\n');
 
@@ -81,15 +93,26 @@ public final class RecAgencyInterviewInvite {
             }
             html.append("</table>");
         }
-        html.append("<p>").append(esc(closing)).append("</p><p>").append(esc(agency));
+        html.append("<p>").append(esc(closing)).append("</p>");
+        if (link) html.append("<p><a href=\"").append(esc(d.replyUrl().trim())).append("\" style=\"display:inline-block;background:#1e3a5f;color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:bold\">Confirm or decline</a></p>");
+        html.append("<p>").append(esc(agency));
         if (!contact.isEmpty()) html.append("<br>").append(esc(contact));
         html.append("</p></div>");
 
         return new Email(subject, text.toString(), html.toString(), ics(kind, d, agency, role), kind == Kind.CANCEL ? "CANCEL" : "REQUEST");
     }
 
+    /** The text message: short, with the reply link. Names the agency and the role, never the client. */
+    public static String smsText(Details d) {
+        String agency = isBlank(d.agencyName()) ? "Your recruiter" : d.agencyName().trim();
+        String role = isBlank(d.roleTitle()) ? "the role" : d.roleTitle().trim();
+        String when = DateTimeFormatter.ofPattern("EEE d MMM 'at' HH:mm", Locale.ENGLISH).withZone(ZONE).format(d.start());
+        return "Hi " + firstName(d.candidateName()) + ", " + agency + ": interview for " + role + " on " + when + ". "
+                + (isBlank(d.replyUrl()) ? "Reply to confirm." : "Confirm or decline: " + d.replyUrl().trim());
+    }
+
     /** "Video call: https://..." / "We will call you on 082 ..." / "At 12 Main Road, Sandton". */
-    static String howLine(Details d) {
+    public static String howLine(Details d) {
         String loc = isBlank(d.location()) ? null : d.location().trim();
         return switch (d.interviewKind() == null ? "" : d.interviewKind()) {
             case "PHONE" -> loc == null ? "Phone call, we will call you" : "Phone call, we will call you on " + loc;
@@ -139,7 +162,7 @@ public final class RecAgencyInterviewInvite {
     }
 
     static String escIcs(String s) {
-        return s.replace("\\", "\\\\").replace(";", "\;").replace(",", "\\,").replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "");
+        return s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "");
     }
 
     /** Names inside a parameter cannot hold quotes, colons, semicolons or commas. */
@@ -149,7 +172,7 @@ public final class RecAgencyInterviewInvite {
 
     // ── Small helpers ────────────────────────────────────────────────────────
 
-    static String firstName(String full) {
+    public static String firstName(String full) {
         if (isBlank(full)) return "there";
         return full.trim().split("\\s+")[0];
     }

@@ -430,6 +430,27 @@ export interface Interview {
   candidateHasEmail: boolean
   inviteSentAt: string | null
   reminderSentAt: string | null
+  candidateHasPhone: boolean
+  smsSentAt: string | null
+  candidateResponse: "CONFIRMED" | "DECLINED" | null
+  candidateResponseAt: string | null
+  candidateResponseNote: string | null
+}
+
+/** What a candidate sees behind the reply link in their email or text. */
+export interface PublicInterview {
+  candidateFirstName: string
+  agencyName: string | null
+  agencyEmail: string | null
+  agencyPhone: string | null
+  roleTitle: string | null
+  when: string
+  durationMinutes: number
+  how: string
+  interviewer: string | null
+  status: string
+  canAnswer: boolean
+  response: "CONFIRMED" | "DECLINED" | null
 }
 
 export interface BookedInterview { interview: Interview; clashes: string[]; emailNote: string | null }

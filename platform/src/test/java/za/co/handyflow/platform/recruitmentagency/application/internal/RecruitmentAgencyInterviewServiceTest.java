@@ -45,7 +45,7 @@ class RecruitmentAgencyInterviewServiceTest {
         applications = mock(RecAgencyApplicationRepository.class);
         placements = mock(RecAgencyPlacementRepository.class);
         mail = mock(RecruitmentAgencyInterviewMailService.class);
-        service = new RecruitmentAgencyInterviewService(interviews, messages, requisitions, candidates, applications, placements, mail);
+        service = new RecruitmentAgencyInterviewService(interviews, messages, requisitions, candidates, applications, placements, mail, mock(RecruitmentAgencyInterviewSmsService.class));
 
         RecAgencyRequisition role = mock(RecAgencyRequisition.class);
         when(role.getId()).thenReturn(roleId);

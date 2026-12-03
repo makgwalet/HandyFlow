@@ -21,7 +21,15 @@ public final class InterviewDtos {
     public record InterviewResponse(UUID id, UUID requisitionId, String roleTitle, UUID candidateId, String candidateName, int round,
                                     String kind, Instant scheduledAt, int durationMinutes, String location, String interviewer,
                                     String status, String outcomeNotes, String bookedBy, boolean candidateHasEmail,
-                                    Instant inviteSentAt, Instant reminderSentAt) {}
+                                    Instant inviteSentAt, Instant reminderSentAt, boolean candidateHasPhone, Instant smsSentAt,
+                                    String candidateResponse, Instant candidateResponseAt, String candidateResponseNote) {}
+
+    /** What the candidate sees on the reply page: their own interview, never the client. */
+    public record PublicInterview(String candidateFirstName, String agencyName, String agencyEmail, String agencyPhone, String roleTitle,
+                                  String when, int durationMinutes, String how, String interviewer, String status, boolean canAnswer,
+                                  String response) {}
+
+    public record ReplyRequest(String answer, String note) {}
 
     /** The booking, plus any other interview the same person already has that overlaps it. */
     public record BookedInterview(InterviewResponse interview, List<String> clashes, String emailNote) {}

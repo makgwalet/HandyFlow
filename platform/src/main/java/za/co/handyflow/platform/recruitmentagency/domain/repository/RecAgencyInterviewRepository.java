@@ -12,6 +12,9 @@ import java.util.UUID;
 
 public interface RecAgencyInterviewRepository extends JpaRepository<RecAgencyInterview, UUID> {
 
+    @Query("SELECT i FROM RecAgencyInterview i WHERE i.responseToken = :token")
+    Optional<RecAgencyInterview> findByResponseToken(@Param("token") String token);
+
     @Query("SELECT i FROM RecAgencyInterview i WHERE i.tenantId = :tenantId AND i.id = :id")
     Optional<RecAgencyInterview> findByTenantAndId(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 

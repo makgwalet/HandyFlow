@@ -66,6 +66,7 @@ import VideoDockProvider                from './pages/clinic/VideoDockProvider'
 import { EventsPage }                   from './pages/events/EventsPage'
 import ContractingPage                  from './pages/contracting/ContractingPage'
 import SigningPage                      from './pages/contracting/SigningPage'
+import InterviewReplyPage              from './pages/recruitment-agency-portal/InterviewReplyPage'
 import NegotiationPage                 from './pages/contracting/NegotiationPage'
 import { ExpensesPage }                 from './pages/expenses/ExpensesPage'
 import { AcceptInvitePage }             from './pages/auth/AcceptInvitePage'
@@ -425,6 +426,7 @@ export default function App() {
 
           <Route path="/q/:token"                      element={<PublicQuotePage />} />
           <Route path="/sign/:token"                   element={<SigningPage />} />
+          <Route path="/interview-reply/:token"        element={<InterviewReplyPage />} />
           <Route path="/negotiate/:token"              element={<NegotiationPage />} />
           <Route path="/creative/approve/:token"       element={<CreativeApprovePage />} />
           <Route path="/creative/delivery/:token"      element={<CreativeDeliveryPage />} />

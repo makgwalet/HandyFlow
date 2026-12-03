@@ -69,7 +69,7 @@ class RecAgencyInterviewInviteTest {
         String folded = RecAgencyInterviewInvite.fold("X:" + "a".repeat(200));
         assertThat(folded.split("\r\n")).allSatisfy(l -> assertThat(l.length()).isLessThanOrEqualTo(75));
         assertThat(folded.replace("\r\n ", "")).isEqualTo("X:" + "a".repeat(200));
-        assertThat(RecAgencyInterviewInvite.escIcs("a,b;c\\d\ne")).isEqualTo("a\\,b\;c\\\\d\\ne");
+        assertThat(RecAgencyInterviewInvite.escIcs("a,b;c\\d\ne")).isEqualTo("a\\,b\\;c\\\\d\\ne");
     }
 
     @Test
@@ -98,5 +98,25 @@ class RecAgencyInterviewInviteTest {
         Details d = new Details(UUID.randomUUID(), 1, null, null, null, null, null, null, 1, "PHONE", START, 30, null, null);
         Email e = RecAgencyInterviewInvite.build(Kind.INVITE, d);
         assertThat(e.text()).startsWith("Hi there,").contains("Our recruitment team").contains("the role");
+    }
+
+    @Test
+    void theReplyLinkIsInTheInvitationOnlyWhenThereIsOneAndNeverInACancellation() {
+        Details d = new Details(UUID.randomUUID(), 1, "Vuka Recruitment", "hello@vuka.example", null, "Jane Mokoena", "jane@example.com", "Fleet Manager", 1,
+                "VIDEO", START, 45, "https://meet.example/abc", null, "https://app.example/interview-reply/TOKEN123");
+        Email invite = RecAgencyInterviewInvite.build(Kind.INVITE, d);
+        assertThat(invite.text()).contains("https://app.example/interview-reply/TOKEN123");
+        assertThat(invite.html()).contains("href=\"https://app.example/interview-reply/TOKEN123\"").contains("Confirm or decline");
+        assertThat(RecAgencyInterviewInvite.build(Kind.CANCEL, d).text()).doesNotContain("interview-reply");
+        assertThat(RecAgencyInterviewInvite.build(Kind.INVITE, details("VIDEO", null)).text()).doesNotContain("interview-reply").contains("reply to this email");
+    }
+
+    @Test
+    void theTextMessageIsShortNamesTheAgencyAndRoleAndCarriesTheLink() {
+        Details d = new Details(UUID.randomUUID(), 1, "Vuka Recruitment", null, null, "Jane Mokoena", null, "Fleet Manager", 1, "VIDEO", START, 45, null, null,
+                "https://app.example/interview-reply/TOKEN123");
+        String sms = RecAgencyInterviewInvite.smsText(d);
+        assertThat(sms).startsWith("Hi Jane, Vuka Recruitment: interview for Fleet Manager on Thu 3 Dec at 14:30.").endsWith("https://app.example/interview-reply/TOKEN123");
+        assertThat(sms.length()).isLessThan(200);
     }
 }

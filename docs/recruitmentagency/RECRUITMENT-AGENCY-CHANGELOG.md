@@ -370,5 +370,17 @@ Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or 
 | Safety | The tenant comes from the client's grant; a week is only reachable if its assignment belongs to that client, anything else looks like it does not exist. The answer is recorded against the portal user's name. |
 | Not covered | No email to the client when a week is submitted (they see it when they sign in), no reminder for unanswered weeks, and a confirmation is not required before approval. |
 
-Next free migration: V1077.
+## Phase 6k (2026-12-03) – candidates confirm or decline interviews from a link; interview texts (migration V1077)
+
+| What | How it works |
+|---|---|
+| Reply link | Interview invitations, new-time emails and reminders now carry a **Confirm or decline** button. It opens a page with no login (the secret in the link is the only credential) showing the candidate their own interview: role, time, how, who with. Never the client. Opening the page changes nothing (mail scanners open links); only the two buttons answer. The candidate can change their answer until the interview starts. |
+| What the agency sees | On the interview: "Candidate confirmed" or "Candidate cannot make it" with their note, and "No answer yet". Each answer is also noted in the candidate's message log. **A decline emails the agency** (the Agency settings email) so nobody has to be watching; the interview itself is not changed, the recruiter decides whether to move or cancel it. |
+| Moving an interview | Clears the answer, so the candidate confirms the new time. |
+| Text messages | **Send text** on a booked interview sends the candidate a short SMS (agency, role, time, reply link) through the platform's SMS provider (BulkSMS when `sms.enabled=true`; with it off, the text is only written to the server log). It is only sent when someone presses the button, and is noted in the message log. Candidates who are erased or marked do-not-contact are never texted or emailed. |
+| Reply tracking | The link is the reply tracking: answers come back into HandyFlow. Replies typed into the recruiter's own mailbox are not read; that would need access to the mailbox. |
+| Needs | `app.frontend.url` must be set to the app's public address; without it emails and texts go out without the link. |
+| Fix | Corrected a typing mistake in the calendar-file text escaping (`"\;"`) from Phase 6h that stopped the project compiling, and the test that expected it. |
+
+Next free migration: V1078.
 

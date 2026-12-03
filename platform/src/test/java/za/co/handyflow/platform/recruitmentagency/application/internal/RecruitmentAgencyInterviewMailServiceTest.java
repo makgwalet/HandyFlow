@@ -134,4 +134,19 @@ class RecruitmentAgencyInterviewMailServiceTest {
         interview.finish("CANCELLED", null);
         assertThat(service.sendReminder(tenant, interview.getId())).isFalse();
     }
+
+    @Test
+    void theInviteCarriesTheReplyLinkWhenTheAppAddressIsKnownAndACancellationDoesNot() throws Exception {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "frontendUrl", "https://app.example/");
+        service.send(tenant, interview.getId(), Kind.INVITE, null, null);
+        assertThat(interview.getResponseToken()).isNotBlank();
+        ArgumentCaptor<EmailService.Outgoing> sent = ArgumentCaptor.forClass(EmailService.Outgoing.class);
+        verify(email).sendMessageNow(sent.capture());
+        assertThat(sent.getValue().text()).contains("https://app.example/interview-reply/" + interview.getResponseToken());
+
+        reset(email);
+        service.send(tenant, interview.getId(), Kind.CANCEL, null, null);
+        verify(email).sendMessageNow(sent.capture());
+        assertThat(sent.getValue().text()).doesNotContain("interview-reply");
+    }
 }

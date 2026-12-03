@@ -83,6 +83,14 @@ public class RecruitmentAgencyInterviewController {
                 TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
     }
 
+    @PostMapping("/interviews/{id}/sms")
+    @PreAuthorize(MANAGE)
+    public ResponseEntity<ApiResponse<InterviewResponse>> sms(@PathVariable UUID id) {
+        featureGuard.requireModule("recruitmentagency");
+        return ResponseEntity.ok(ApiResponse.success("Text sent", service.sendSms(TenantContext.getTenantIdAsObject(), id,
+                TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
     @PostMapping("/interviews/{id}/invite")
     @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<InterviewResponse>> invite(@PathVariable UUID id) {

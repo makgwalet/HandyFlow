@@ -2,6 +2,7 @@ package za.co.handyflow.platform.recruitmentagency.application.internal;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.recruitmentagency.domain.model.RecAgencyCandidate;
@@ -39,6 +40,10 @@ public class RecruitmentAgencyInterviewMailService {
     private final RecAgencyProfileRepository profileRepo;
     private final EmailService emailService;
 
+    /** Where the app lives, for the reply link; without it the email goes out without one. */
+    @Value("${app.frontend.url:}")
+    private String frontendUrl;
+
     @Transactional
     public InviteResult send(UUID tenant, UUID interviewId, Kind kind, UUID userId, String userName) {
         Optional<RecAgencyInterview> found = interviewRepo.findByTenantAndId(tenant, interviewId);
@@ -57,10 +62,12 @@ public class RecruitmentAgencyInterviewMailService {
 
         boolean reminder = kind == Kind.REMINDER;
         int sequence = reminder ? interview.getInviteSequence() : interview.getInviteSequence() + 1;
+        String replyUrl = kind == Kind.CANCEL ? null : RecruitmentAgencyInterviewReplyService.replyUrl(frontendUrl, interview.ensureResponseToken());
         RecAgencyInterviewInvite.Email mail = RecAgencyInterviewInvite.build(kind, new RecAgencyInterviewInvite.Details(
                 interview.getId(), sequence, agency == null ? null : agency.getAgencyName(), agency == null ? null : agency.getEmail(),
                 agency == null ? null : agency.getPhone(), candidate.getFullName(), candidate.getEmail(), role, interview.getRoundNumber(),
-                interview.getKind(), interview.getScheduledAt(), interview.getDurationMinutes(), interview.getLocation(), interview.getInterviewer()));
+                interview.getKind(), interview.getScheduledAt(), interview.getDurationMinutes(), interview.getLocation(), interview.getInterviewer(),
+                replyUrl));
 
         try {
             emailService.sendMessageNow(new EmailService.Outgoing(candidate.getEmail().trim(), mail.subject(), mail.html(), mail.text(),
