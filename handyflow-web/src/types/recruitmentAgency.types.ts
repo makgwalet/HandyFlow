@@ -485,3 +485,63 @@ export interface CvSuggestions {
   skills: string[]
   note: string | null
 }
+
+// ── Temp staffing ────────────────────────────────────────────────────────────
+
+export interface TempAssignment {
+  id: string
+  clientId: string
+  clientName: string
+  candidateId: string
+  candidateName: string
+  roleTitle: string
+  startDate: string
+  endDate: string | null
+  payRate: number
+  billRate: number
+  overtimeAfterHours: number
+  overtimePayMultiplier: number
+  overtimeBillMultiplier: number
+  status: "ACTIVE" | "ENDED"
+  notes: string | null
+  createdAt: string
+}
+
+export interface TempAssignmentInput {
+  clientId: string
+  candidateId: string
+  roleTitle: string
+  startDate: string
+  endDate: string | null
+  payRate: number
+  billRate: number
+  overtimeAfterHours: number
+  overtimePayMultiplier: number
+  overtimeBillMultiplier: number
+  notes: string | null
+}
+
+export type TimesheetStatus = "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED"
+
+export interface Timesheet {
+  id: string
+  assignmentId: string
+  weekStart: string
+  hours: number[]
+  totalHours: number
+  regularHours: number
+  overtimeHours: number
+  payAmount: number
+  billAmount: number
+  amountsFinal: boolean
+  status: TimesheetStatus
+  notes: string | null
+  submittedAt: string | null
+  decidedByName: string | null
+  decidedAt: string | null
+  rejectReason: string | null
+}
+
+export interface PendingTimesheet { timesheet: Timesheet; candidateName: string; clientName: string; roleTitle: string }
+
+export interface ClientBillable { clientId: string; clientName: string; weeks: number; hours: number; billAmount: number; payAmount: number; margin: number }

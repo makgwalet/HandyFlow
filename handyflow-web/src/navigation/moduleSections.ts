@@ -1297,6 +1297,7 @@ export const RECRUITMENT_AGENCY_SECTIONS: ModuleSections = {
         { id: 'roles', label: 'Roles', icon: Briefcase },
         { id: 'candidates', label: 'Candidates', icon: Users },
         { id: 'clients', label: 'Clients', icon: Building2 },
+        { id: 'temps', label: 'Temps', icon: Clock },
       ],
     },
     {

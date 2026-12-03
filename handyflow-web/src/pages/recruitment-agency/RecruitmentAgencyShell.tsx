@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
+import { TempsView } from "./TempsView"
 import { RECRUITMENT_AGENCY_SECTIONS } from "../../navigation/moduleSections"
 import { recruitmentAgencyApi } from "../../api/recruitmentAgency.api"
 import type { Requisition } from "../../types/recruitmentAgency.types"
@@ -76,6 +77,7 @@ export function RecruitmentAgencyPage() {
           case "roles":     return roleId ? <OpenRole id={roleId} onBack={closeRole} /> : <AgencyRolesView openRole={openRole} />
           case "candidates": return <CandidatesSection />
           case "clients":   return <ClientsSection key={clientId ?? "none"} initialClientId={clientId} profileUi={CLIENT_PROFILE_UI} />
+          case "temps":     return <TempsView />
           case "billing":   return <AgencyBillingView openClient={openClient} />
           case "reports":   return <AgencyReportsView />
           case "settings":  return <AgencyProfileModal inline onClose={() => {}} />

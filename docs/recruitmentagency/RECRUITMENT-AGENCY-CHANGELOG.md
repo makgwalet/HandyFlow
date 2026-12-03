@@ -302,4 +302,17 @@ Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or 
 | Rights and trail | `GET /candidates/{id}/cv-suggestions` needs the same right as opening the CV (`RECRUITMENTAGENCY_CV`), because it does open it, and each reading is recorded in the CV access trail as an opening. |
 | Limits | Guesses. A CV with an unusual layout may give a wrong name or miss fields; that is why a person confirms. Job title and employer are not suggested yet. |
 
-Next free migration: V1072.
+## Phase 7a (2026-12-03) – temp staffing: assignments, weekly timesheets, approval (migration V1072)
+
+| What | How it works |
+|---|---|
+| New **Temps** section | In the Work group of the sidebar. Three parts: weeks waiting for approval, approved hours ready to bill (per client), and the list of temp assignments. |
+| Assignment | A candidate placed with a client: role, start date, optional end date, **pay rate** (what the temp earns per hour) and **bill rate** (what the client pays per hour), overtime after N hours a week (default 45, the ordinary weekly limit under the BCEA) and an overtime multiplier for pay and for billing (default 1.5 each). Checks: bill rate must be above 0 and not below the pay rate; rates up to R10 000; multipliers 1 to 3. An erased or do-not-contact candidate cannot be placed. One live assignment per candidate at a time (back-to-back is fine). |
+| Weekly timesheet | Monday to Sunday, hours per day in quarter hours (0 to 24). Hours on days before the start or after the end of the assignment are refused. Only weeks that have started can be captured. One timesheet per assignment per week. |
+| Lifecycle | Draft, submitted, approved, or sent back with a reason (correcting a sent-back week makes it a draft again). Submitted and approved weeks are locked. A week with no hours cannot be submitted. |
+| What a week is worth | Hours up to the threshold are regular, hours above it overtime. Pay = regular x pay rate + overtime x pay rate x pay multiplier; bill likewise. Rounded to the cent. Shown as an estimate while a draft; **frozen at approval**, so changing the rates later never rewrites an approved week. |
+| Ready to bill | Approved weeks added up per client: weeks, hours, amount to bill (before VAT), amount owed to the temps and the difference. Invoicing from these is the next step (Phase 7b), so for now they are the figures to invoice by hand. Pay amounts are before PAYE, UIF and other deductions. |
+| Rights | Reading: the usual read rights. Creating or changing assignments, capturing and submitting hours: `RECRUITMENTAGENCY_PLACEMENT_MANAGE`. **Approving or sending back: `RECRUITMENTAGENCY_BILLING_MANAGE`**, so the person who captures hours is not automatically the one who approves them. |
+| Not covered yet | Invoices from approved hours, client sign-off of timesheets through the client portal, Sunday and public-holiday premiums as their own rule (use the multiplier or notes), minimum-wage check (the form reminds the recruiter), payroll export. |
+
+Next free migration: V1073.

@@ -1,6 +1,6 @@
 // src/api/recruitmentAgency.api.ts — staff-facing API client
 import { apiClient } from "./client"
-import type { CvSuggestions, SavedSearch, ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
+import type { TempAssignment, TempAssignmentInput, Timesheet, PendingTimesheet, ClientBillable, CvSuggestions, SavedSearch, ClientPlacementRow, Interview, BookedInterview, BookInterviewInput, CandidateMessage, MessageChannel,
   AgencyClient, Requisition, Candidate, Placement, StageHistory, AgencyInvoice, CreditNote, CandidateAccess, RoleVisibility, PortalAccessGrant,
   Agreement, AgreementInput, Consent, ConsentStatement, Application,
   AdvertCheck, RequisitionBriefData, CandidateProfileData, ClientProfileData, ClientContact, ClientInteraction, AgencyDashboard, PipelineCard, RoleRow, InvoiceRow, ReportInfo, ReportTable, Refund, ErasureRequestRow, RoleMatches,
@@ -129,6 +129,30 @@ export const recruitmentAgencyApi = {
     return apiClient.post(`/api/v1/recruitment-agency/candidates/${candidateId}/cv`, form,
       { headers: { "Content-Type": "multipart/form-data" } }).then(r => r.data as Candidate)
   },
+  // Temp staffing
+  getTempAssignments: (status = "") =>
+    apiClient.get(`/api/v1/recruitment-agency/temp/assignments?status=${status}`).then(r => r.data as TempAssignment[]),
+  createTempAssignment: (body: TempAssignmentInput) =>
+    apiClient.post(`/api/v1/recruitment-agency/temp/assignments`, body).then(r => r.data as TempAssignment),
+  updateTempAssignment: (id: string, body: TempAssignmentInput) =>
+    apiClient.put(`/api/v1/recruitment-agency/temp/assignments/${id}`, body).then(r => r.data as TempAssignment),
+  endTempAssignment: (id: string, endDate: string | null) =>
+    apiClient.post(`/api/v1/recruitment-agency/temp/assignments/${id}/end`, { endDate }).then(r => r.data as TempAssignment),
+  getTimesheets: (assignmentId: string) =>
+    apiClient.get(`/api/v1/recruitment-agency/temp/assignments/${assignmentId}/timesheets`).then(r => r.data as Timesheet[]),
+  saveTimesheet: (assignmentId: string, weekStart: string, hours: number[], notes: string | null) =>
+    apiClient.put(`/api/v1/recruitment-agency/temp/assignments/${assignmentId}/timesheets/${weekStart}`, { hours, notes }).then(r => r.data as Timesheet),
+  submitTimesheet: (assignmentId: string, weekStart: string) =>
+    apiClient.post(`/api/v1/recruitment-agency/temp/assignments/${assignmentId}/timesheets/${weekStart}/submit`, {}).then(r => r.data as Timesheet),
+  approveTimesheet: (assignmentId: string, weekStart: string) =>
+    apiClient.post(`/api/v1/recruitment-agency/temp/assignments/${assignmentId}/timesheets/${weekStart}/approve`, {}).then(r => r.data as Timesheet),
+  rejectTimesheet: (assignmentId: string, weekStart: string, reason: string) =>
+    apiClient.post(`/api/v1/recruitment-agency/temp/assignments/${assignmentId}/timesheets/${weekStart}/reject`, { reason }).then(r => r.data as Timesheet),
+  getPendingTimesheets: () =>
+    apiClient.get(`/api/v1/recruitment-agency/temp/timesheets/pending`).then(r => r.data as PendingTimesheet[]),
+  getBillable: () =>
+    apiClient.get(`/api/v1/recruitment-agency/temp/billable`).then(r => r.data as ClientBillable[]),
+
   getCvSuggestions: (candidateId: string) =>
     apiClient.get(`/api/v1/recruitment-agency/candidates/${candidateId}/cv-suggestions`).then(r => r.data as CvSuggestions),
   downloadCv: (candidateId: string) =>
