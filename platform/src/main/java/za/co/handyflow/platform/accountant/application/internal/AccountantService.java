@@ -445,20 +445,21 @@ public class AccountantService {
     }
 
     @Transactional(readOnly = true)
-    public ClientDetailResponse getClientDetail(TenantId tenantId, UUID clientId) {
+    public ClientDetailResponse getClientDetail(TenantId tenantId, UUID clientId, boolean finance) {
         AccClient client = findActive(tenantId, clientId);
         ClientResponse clientResponse = toClientResponse(client, tenantId);
 
         List<TaxDeadlineResponse> deadlines = getClientDeadlines(tenantId, clientId).stream()
                 .limit(10).toList();
-        List<FeeNoteResponse> feeNotes = feeNoteRepo.findByClient(clientId, PageRequest.of(0, 10)).stream()
+        // Fee notes and journals are finance reads: left out unless the caller holds ACCOUNTANT_FINANCE_READ (or the old READ).
+        List<FeeNoteResponse> feeNotes = !finance ? List.of() : feeNoteRepo.findByClient(clientId, PageRequest.of(0, 10)).stream()
                 .map(this::toFeeNoteResponse).toList();
-        List<JournalResponse> journals = journalRepo.findByClient(clientId, PageRequest.of(0, 10)).stream()
+        List<JournalResponse> journals = !finance ? List.of() : journalRepo.findByClient(clientId, PageRequest.of(0, 10)).stream()
                 .map(this::toJournalResponse).toList();
         List<TimeEntryResponse> timeEntries = timeEntryRepo.findByClient(clientId, PageRequest.of(0, 10)).stream()
                 .map(this::toTimeEntryResponse).toList();
 
-        return new ClientDetailResponse(clientResponse, deadlines, feeNotes, journals, timeEntries);
+        return new ClientDetailResponse(clientResponse, deadlines, feeNotes, journals, timeEntries, !finance);
     }
 
     // ── Client portal — staff-side invite management ────────────────────────
@@ -834,7 +835,7 @@ public class AccountantService {
     // ── L7: Portfolio dashboard ───────────────────────────────────────────────
 
     @Transactional(readOnly = true)
-    public PortfolioDashboardResponse getPortfolioDashboard(TenantId tenantId) {
+    public PortfolioDashboardResponse getPortfolioDashboard(TenantId tenantId, boolean finance) {
         List<AccClient> clients = clientAccess.visible(tenantId,
                 clientRepo.findAllActive(tenantId, Pageable.unpaged()).getContent(), AccClient::getId);
         java.util.Set<UUID> visibleIds = clients.stream().map(AccClient::getId).collect(java.util.stream.Collectors.toSet());
@@ -858,12 +859,12 @@ public class AccountantService {
                 .filter(d -> visibleIds.contains(d.getClientId()))
                 .map(this::toDeadlineResponse).toList();
 
-        BigDecimal totalWip = clients.stream()
+        BigDecimal totalWip = !finance ? BigDecimal.ZERO : clients.stream()
                 .map(c -> timeEntryRepo.sumWipByClient(c.getId()))
                 .filter(java.util.Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        List<FeeNote> outstanding = feeNoteRepo.findOutstanding(tenantId.getValue()).stream()
+        List<FeeNote> outstanding = !finance ? List.<FeeNote>of() : feeNoteRepo.findOutstanding(tenantId.getValue()).stream()
                 .filter(f -> visibleIds.contains(f.getClientId())).toList();
         BigDecimal totalOutstanding = outstanding.stream()
                 .map(FeeNote::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -873,7 +874,7 @@ public class AccountantService {
                 totalWip, totalOutstanding,
                 urgent,
                 outstanding.stream().map(this::toFeeNoteResponse).toList(),
-                highRisk, ficaGap);
+                highRisk, ficaGap, !finance);
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

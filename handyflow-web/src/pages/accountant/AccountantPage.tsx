@@ -112,8 +112,8 @@ export function AccountantPage() {
                   { label: "Active clients",      value: dashboard.totalClients,              color: "var(--hf-primary-text)", bg: "var(--hf-indigo-soft)" },
                   { label: "Overdue filings",     value: dashboard.overdueFilings,            color: dashboard.overdueFilings > 0 ? "var(--hf-danger-text)" : "var(--hf-success-text-strong)", bg: dashboard.overdueFilings > 0 ? "var(--hf-danger-soft)" : "var(--hf-success-soft)" },
                   { label: "Due next 30 days",    value: dashboard.pendingFilingsNext30Days,  color: "var(--hf-warning-text)", bg: "var(--hf-warning-soft)" },
-                  { label: "Unbilled WIP",        value: `R ${Number(dashboard.totalWip ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`, color: "var(--hf-accent-text)", bg: "var(--hf-accent-soft)" },
-                  { label: "Outstanding invoices",value: `R ${Number(dashboard.totalOutstandingInvoices ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`, color: "var(--hf-info-text)", bg: "var(--hf-info-soft)" },
+                  { label: "Unbilled WIP",        value: dashboard.financeHidden ? "Not shown" : `R ${Number(dashboard.totalWip ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`, color: "var(--hf-accent-text)", bg: "var(--hf-accent-soft)" },
+                  { label: "Outstanding invoices",value: dashboard.financeHidden ? "Not shown" : `R ${Number(dashboard.totalOutstandingInvoices ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`, color: "var(--hf-info-text)", bg: "var(--hf-info-soft)" },
                 ].map(k => (
                   <div key={k.label} style={{ background: k.bg, borderRadius: 10, padding: "12px 18px", minWidth: 140 }}>
                     <div style={{ fontSize: 20, fontWeight: 800, color: k.color }}>{k.value}</div>

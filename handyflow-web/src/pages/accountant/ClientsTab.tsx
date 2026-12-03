@@ -602,7 +602,7 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
                       {onNavigate && <button onClick={() => onNavigate("billing", workspaceFor.id)} style={{ fontSize: 12, color: "var(--hf-primary-text)", background: "none", border: "none", cursor: "pointer", fontWeight: 600 }}>View all →</button>}
                     </div>
                     {(clientDetail.recentFeeNotes ?? []).length === 0 ? (
-                      <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>No fee notes yet.</div>
+                      <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>{clientDetail.financeHidden ? "Not shown: you do not have access to finance details." : "No fee notes yet."}</div>
                     ) : (
                       <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
                         {clientDetail.recentFeeNotes.map((f: any) => (
@@ -625,7 +625,7 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
                       {onNavigate && <button onClick={() => onNavigate("journals")} style={{ fontSize: 12, color: "var(--hf-primary-text)", background: "none", border: "none", cursor: "pointer", fontWeight: 600 }}>View all →</button>}
                     </div>
                     {(clientDetail.recentJournals ?? []).length === 0 ? (
-                      <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>No journals yet.</div>
+                      <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>{clientDetail.financeHidden ? "Not shown: you do not have access to finance details." : "No journals yet."}</div>
                     ) : (
                       <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
                         {clientDetail.recentJournals.map((j: any) => (

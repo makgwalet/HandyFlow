@@ -20,6 +20,7 @@ public record ClientDetailResponse(
         List<TaxDeadlineResponse> recentDeadlines,
         List<FeeNoteResponse> recentFeeNotes,
         List<JournalResponse> recentJournals,
-        List<TimeEntryResponse> recentTimeEntries
+        List<TimeEntryResponse> recentTimeEntries,
+        boolean financeHidden       // true when the caller may not read finance: fee notes and journals are left out
 ) {
 }

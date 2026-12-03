@@ -14,6 +14,7 @@ public record PortfolioDashboardResponse(
         List<TaxDeadlineResponse> urgentDeadlines,   // next 7 days
         List<FeeNoteResponse> outstandingInvoices,
         int highRiskClients,
-        int ficaIncompleteClients
+        int ficaIncompleteClients,
+        boolean financeHidden       // true when the caller may not read finance: WIP, outstanding totals and invoices are blanked
 ) {
 }

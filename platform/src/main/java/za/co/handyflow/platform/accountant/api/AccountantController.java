@@ -37,9 +37,9 @@ public class AccountantController {
     @GetMapping("/dashboard")
     @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Portfolio dashboard — all KPIs, urgent deadlines, outstanding invoices")
-    public ResponseEntity<ApiResponse<PortfolioDashboardResponse>> getDashboard() {
+    public ResponseEntity<ApiResponse<PortfolioDashboardResponse>> getDashboard(org.springframework.security.core.Authentication auth) {
         return ResponseEntity.ok(ApiResponse.success("Dashboard",
-                accountantService.getPortfolioDashboard(TenantContext.getTenantIdAsObject())));
+                accountantService.getPortfolioDashboard(TenantContext.getTenantIdAsObject(), canReadFinance(auth))));
     }
 
     // ── Client portfolio ──────────────────────────────────────────────────────
@@ -393,9 +393,15 @@ public class AccountantController {
     @GetMapping("/clients/{id}/detail")
     @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Unified client detail — recent deadlines, fee notes, journals, and time in one call")
-    public ResponseEntity<ApiResponse<ClientDetailResponse>> getClientDetail(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<ClientDetailResponse>> getClientDetail(@PathVariable UUID id, org.springframework.security.core.Authentication auth) {
         return ResponseEntity.ok(ApiResponse.success("Client detail",
-                accountantService.getClientDetail(TenantContext.getTenantIdAsObject(), id)));
+                accountantService.getClientDetail(TenantContext.getTenantIdAsObject(), id, canReadFinance(auth))));
+    }
+
+    /** Fee notes, journals, WIP and debtors totals are finance reads; the old ACCOUNTANT_READ still counts until it is retired. */
+    private static boolean canReadFinance(org.springframework.security.core.Authentication auth) {
+        return auth != null && auth.getAuthorities().stream().anyMatch(a ->
+                "ACCOUNTANT_FINANCE_READ".equals(a.getAuthority()) || "ACCOUNTANT_READ".equals(a.getAuthority()));
     }
 
     // ── Client portal — staff-side invite management ────────────────────────

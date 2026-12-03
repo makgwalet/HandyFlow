@@ -39,6 +39,6 @@ Run `check-permission-split.sql` and `check-role-templates.sql` first. Only take
 - **Only partners sign off.** `ACCOUNTANT_SIGNOFF` is held by the Partner template alone, matching the sole-signer rule in the engagement code.
 - **Without `ACCOUNTANT_ALL_CLIENTS`, a person sees only the clients assigned to them**, whatever else their role holds. The read-only reviewer holds it because a reviewer who cannot see every client reviews nothing.
 - **Identity documents (`FICA_READ`) and workpapers (`WORKPAPER_READ`) are held back from the junior and billing templates** on purpose.
-- The dashboard and client detail page are base reads (`CLIENT_READ`) and include a few fee note and journal summary lines. They are not yet split out.
+- The dashboard and client detail page are base reads (`CLIENT_READ`). Their finance figures (WIP, debtors, fee notes, journals) appear only for people who also hold `FINANCE_READ`; everyone else sees "Not shown".
 
 These are proposals. Change a row if the practice works differently; the point is that every role is written down and has a reason.
