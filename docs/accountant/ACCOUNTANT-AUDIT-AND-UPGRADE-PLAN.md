@@ -255,7 +255,7 @@ Counts how much of the Accountant module each practice uses, so usage can be rep
 - **Monthly view**: things that exist at a point in time (clients, staff, portal users, documents, storage) are shown at their highest in the month, since that is what a seat or tier would have had to cover. Things done in the month (fee notes, tax documents, requests) are the month's last figure.
 - **Screen**: Accountant > Records > Usage. Today's counts and the last 12 months. Needs `ACCOUNTANT_PRACTICE_MANAGE`. Counts only, no client details.
 - **Not done**: no limits, no warnings, no invoicing from usage. Those wait for final pricing tiers.
-- **Checks**: rules test (5), screen helper test (3), syntax check, type check. The migration could not be run against a database in this environment; it is a single `CREATE TABLE IF NOT EXISTS`.
+- **Checks**: rules test (5), screen helper test (3), syntax check, type check. Migration V1092 was later run twice on PostgreSQL 16 (re-runnable); the daily upsert replaces the same day's row. The measuring queries themselves were not run.
 
 ### 2y. FICA risk profile with PEP per linked person (patch 0373)
 
@@ -268,7 +268,7 @@ A structured profile per client, recorded as facts. It does not change the clien
 - **History** (`acc_fica_profile_events`): every save, check and review is logged with who and when. Nothing in it is edited by the application.
 - **Access**: new permissions `ACCOUNTANT_FICA_PROFILE_READ` and `_WRITE`, given only to roles that already hold `ACCOUNTANT_FICA_APPROVE`. Administrators do not get them. Client visibility rules still apply. The panel appears in the client workspace only for people holding the read permission, and nothing here is shown on the client portal.
 - **Accountable institution**: `GET/PUT /api/v1/accountant/fica-settings` records whether the practice has confirmed it is an accountable institution under the FIC Act. It starts as not confirmed, the profile screen says so, and nothing is switched on or off by it. Setting it needs `ACCOUNTANT_PRACTICE_MANAGE`.
-- **Checks**: `FicaProfileRulesTest` (11) and `ficaProfile.logic.test.ts` (7) pass, with syntax and type checks. The migration and service SQL were not run against a database here. Retention rules for this data are still to be set by the practice.
+- **Checks**: `FicaProfileRulesTest` (11) and `ficaProfile.logic.test.ts` (7) pass, with syntax and type checks. V1093 was later run twice on PostgreSQL 16, with the profile and PEP upserts, the people query, the allowed-value checks, and the cascade from a deleted link to its PEP check exercised on real rows. Retention rules for this data are still to be set by the practice.
 
 ### 2z. Versioned client-risk rules with approval history (patch 0374)
 
@@ -281,7 +281,7 @@ The fixed weights in `ClientRiskRules` are now a parameter. With no approved rul
 - **Recorded assessments** (`acc_risk_assessments`): someone with the FICA profile write permission can record today's suggestion for a client. It keeps the score, the factors, the client's rating at the time and the rule version used. A database trigger refuses any edit or delete. When the rules change, old records are not touched; the client panel marks them "the rules have changed since" so a new one can be recorded. The client's own rating is still only changed by staff.
 - **PEP and country in the suggestion**: counted only for people who hold `ACCOUNTANT_FICA_PROFILE_READ`. Everyone else, and the practice attention list, get the suggestion without them, so PEP data does not leak through the factor text.
 - **Screen**: Accountant > Records > Risk rules (versions, differences from the version before, officer, propose, submit, approve, reject). Needs `ACCOUNTANT_FICA_PROFILE_READ` to open. New permissions `ACCOUNTANT_RISK_RULES_MANAGE` and `_APPROVE`, given to roles holding `ACCOUNTANT_SIGNOFF`.
-- **Checks**: `RiskRuleRulesTest` (9), `ClientRiskRulesTest` (13, including the unchanged-defaults check), `riskRules.logic.test.ts` (7), syntax and type checks. The migration and the service SQL were not run against a database here.
+- **Checks**: `RiskRuleRulesTest` (9), `ClientRiskRulesTest` (13, including the unchanged-defaults check), `riskRules.logic.test.ts` (7), syntax and type checks. V1094 was later run twice on PostgreSQL 16: the permission rows and metadata, the threshold and points checks, and the trigger that refuses any edit or delete of a recorded assessment were exercised. One consequence: a recorded assessment cannot be removed even by deleting its client, so clients are closed or soft-deleted, never hard-deleted. The service SQL was not run.
 - **Still open**: who the compliance officer is, the approved weights and country list, and whether the practice is an accountable institution.
 
 ## 3. Gaps found, in the order to close them
