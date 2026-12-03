@@ -224,6 +224,17 @@ This records what staff enter. It does not verify ownership against CIPC and doe
 - **Tests:** `ClientLifecycleRulesTest` (12), `lifecycle.logic.test.ts` (4); write endpoints now 54 and read endpoints 50 in the two source scans.
 - **Not run here:** the readiness queries and V1090 against a real database (the table and column names were copied from existing services and migrations).
 
+## 2v. Delivered in patch 0370: document checklist and suggestions (no migration)
+
+- **What it is:** for a client and financial year, a starting list of the documents a practice usually needs (bank statements, invoices, payroll, loans, assets, last year's statements for businesses; IRP5, medical aid, retirement, investment certificates, rental, logbook, donations for people; trust deed, resolutions, distributions for trusts; constitution and donation records for NPOs; VAT returns when the client has a VAT number). Each line shows RECEIVED, REQUESTED or MISSING.
+- **How it decides:** a line is RECEIVED when a file in that year's workpaper folders has a matching name, or a request that named it was completed. It is REQUESTED when an open request names it. Otherwise MISSING. Matching uses keywords in file names and request wording only (the longest keyword wins). **Nothing reads inside a document.** This is the rules-based part of document intelligence; reading contents (OCR or an AI model) would send client documents to a provider and needs a provider, privacy and cost decision first.
+- **Asking for what is missing:** one button creates a normal document request listing the missing lines, with an optional due date (not in the past). It goes through the existing request service, so the client is emailed exactly as for any other request, and the lines are recognised as REQUESTED afterwards.
+- **A starting point, not advice:** which documents a client really needs depends on their circumstances. The lists are built into the code, not editable per practice yet, and should be reviewed by the practice. Practice-editable checklists are the obvious next step.
+- **Default year:** the latest financial year that has ended for that client's year end; the screen lets you change it.
+- **Permissions:** reading uses `ACCOUNTANT_CLIENT_READ`, requesting uses `ACCOUNTANT_CLIENT_WRITE`; client access is checked. No new permission and no migration.
+- **Tests:** `DocumentChecklistRulesTest` (9, including that every label is recognised as its own item so a request the system makes is matched later), `documentChecklist.logic.test.ts` (3); write endpoints now 55 and read endpoints 51 in the source scans.
+- **Not run here:** the queries against a real database, and the request email.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
