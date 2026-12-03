@@ -300,6 +300,15 @@ A visual and accessibility pass over the Accountant screens added in this upgrad
 
 The app compiled but would not start: the accountant `BranchService` and `UsageService` had the same Spring bean name as services of the same name in the `security` and `usage` modules. Both now carry an explicit name (`accountantBranchService`, `accountantUsageService`), the way `invoicingBranchService` already does. `BeanNameClashTest` reads the source and fails if any two beans share a name, so this shows up in `mvn test` rather than at startup.
 
+### 2ac. Documentation suite (patch 0380)
+
+A full documentation set now lives in this folder; start at [README.md](README.md). It has fifteen numbered documents (overview, architecture, data model, API reference, permissions, business rules, user guide, operations runbook, compliance and data protection, testing, developer guide, decisions and open items, changelog, glossary, client portal guide) and an addendum to [ROLE-TEMPLATES.md](ROLE-TEMPLATES.md) for the eight permissions added after it was written.
+
+- The API reference, table dictionary, permission catalogue and test inventory are **generated** by `tools/generate-reference.py` from the controllers, migrations and tests. `--check` reports whether they are current.
+- Statements in the documents were checked against the code. Several wrong first drafts were corrected (for example, access refusals are 403 `CLIENT_NOT_ASSIGNED`, not 404).
+- Not verified: anything that needs a running application or database beyond what is listed under "what has been run" in [10-TESTING.md](10-TESTING.md).
+- Statutory retention periods in 09 were checked against public sources; have the practice's compliance adviser confirm them before relying on them.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |

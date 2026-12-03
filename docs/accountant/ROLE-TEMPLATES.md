@@ -46,3 +46,25 @@ These are proposals. Change a row if the practice works differently; the point i
 ## Decision of 2026-12-03: sensitive permissions are not inherited by Administrator
 
 For **new and future** role templates, an Administrator keeps ordinary administrative control but does **not** automatically get `ACCOUNTANT_JOURNAL_POST`, `ACCOUNTANT_FICA_APPROVE` or `ACCOUNTANT_WORKPAPER_REVIEW`. `ACCOUNTANT_PAYMENT_RECORD` may be given only where the practice needs it, and recording a payment is separate from approving one. Grant these to the person who does the job (Finance Manager or authorised Senior Accountant for journals, the designated FICA/Compliance Officer for FICA, a reviewer for workpapers). Existing users keep what they hold today until the practice reviews them; no migration removes access.
+
+## Addendum (2026-12-03): permissions added after this table was written
+
+The table above covers V1082 to V1084. Later migrations added eight permissions. They were granted automatically to the holders named below, so existing roles already work. For a **new** role, use these rows. All of them are sensitive; give them to named people, not to whole teams.
+
+| Permission | Added by | Partner | Manager | FICA / compliance officer | Everyone else |
+|---|---|---|---|---|---|
+| ACCOUNTANT_TAX_RULES_MANAGE | V1088 | yes | | | |
+| ACCOUNTANT_TAX_RULES_APPROVE | V1088 | yes | | | |
+| ACCOUNTANT_BILLING_CONFIG | V1089 | yes | | | |
+| ACCOUNTANT_TAX_INVOICE_ISSUE | V1089 | yes | | | |
+| ACCOUNTANT_FICA_PROFILE_READ | V1093 | yes | yes | yes | |
+| ACCOUNTANT_FICA_PROFILE_WRITE | V1093 | yes | | yes | |
+| ACCOUNTANT_RISK_RULES_MANAGE | V1094 | yes | | | |
+| ACCOUNTANT_RISK_RULES_APPROVE | V1094 | yes | | yes (if named as the compliance officer) | |
+
+Notes:
+
+- `TAX_RULES_*`, `BILLING_CONFIG` and `TAX_INVOICE_ISSUE` followed `ACCOUNTANT_SIGNOFF`, so only roles that could already sign off hold them. `FICA_PROFILE_*` followed `ACCOUNTANT_FICA_APPROVE`. `RISK_RULES_*` followed `ACCOUNTANT_SIGNOFF`.
+- The person who proposes a rule set cannot approve it (the request is refused with `BAD_APPROVAL`), so give `MANAGE` and `APPROVE` to different people wherever the practice has more than one. For risk rules, if the named compliance officer is linked to a user, only that user can approve.
+- Administrators do not receive any of these; see the decision of 2026-12-03 above.
+- The generated catalogue in [05-PERMISSIONS-AND-ACCESS.md](05-PERMISSIONS-AND-ACCESS.md) lists every permission with the endpoints it gates and is always current. This file is the human reasoning; that one is the source of truth.
