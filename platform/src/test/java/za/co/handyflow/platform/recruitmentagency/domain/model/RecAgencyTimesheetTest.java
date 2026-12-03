@@ -89,4 +89,53 @@ class RecAgencyTimesheetTest {
         assertThat(t.getInvoiceId()).isEqualTo(inv);
         assertThatThrownBy(() -> t.markInvoiced(UUID.randomUUID())).hasMessageContaining("already been invoiced");
     }
+
+    @Test
+    void aClientCanConfirmASubmittedWeekAndChangeTheirMind() {
+        var t = sheet();
+        t.saveHours(hours("8"), null);
+        assertThatThrownBy(() -> t.clientConfirm("Pat")).isInstanceOf(IllegalStateException.class);
+        t.submit();
+        t.clientDispute("Pat", "Only 6 hours on Monday");
+        assertThat(t.getClientResponse()).isEqualTo("DISPUTED");
+        t.clientConfirm("Pat");
+        assertThat(t.getClientResponse()).isEqualTo("CONFIRMED");
+        assertThat(t.getClientComment()).isNull();
+        assertThat(t.getClientResponseName()).isEqualTo("Pat");
+    }
+
+    @Test
+    void aDisputeNeedsAComment() {
+        var t = sheet();
+        t.saveHours(hours("8"), null);
+        t.submit();
+        assertThatThrownBy(() -> t.clientDispute("Pat", " ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> t.clientDispute("Pat", "x".repeat(501))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aDisputedWeekCannotBeApprovedUntilTheHoursAreCorrectedAndResubmitted() {
+        var t = sheet();
+        t.saveHours(hours("8"), null);
+        t.submit();
+        t.clientDispute("Pat", "Wrong hours");
+        assertThatThrownBy(() -> t.approve("Sam", AMOUNTS)).isInstanceOf(IllegalStateException.class).hasMessageContaining("disputed");
+        t.reject("Sam", "Client disputes");
+        t.saveHours(hours("6"), null);
+        assertThat(t.getClientResponse()).isNull();
+        t.submit();
+        t.approve("Sam", AMOUNTS);
+        assertThat(t.getStatus()).isEqualTo("APPROVED");
+    }
+
+    @Test
+    void aConfirmedWeekCanBeApprovedAndNoLongerAnswered() {
+        var t = sheet();
+        t.saveHours(hours("8"), null);
+        t.submit();
+        t.clientConfirm("Pat");
+        t.approve("Sam", AMOUNTS);
+        assertThat(t.getClientResponse()).isEqualTo("CONFIRMED");
+        assertThatThrownBy(() -> t.clientDispute("Pat", "Too late")).isInstanceOf(IllegalStateException.class);
+    }
 }

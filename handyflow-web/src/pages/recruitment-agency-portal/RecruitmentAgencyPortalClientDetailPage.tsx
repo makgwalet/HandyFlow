@@ -2,13 +2,14 @@
 import { useEffect, useState } from "react"
 import { useParams } from "react-router-dom"
 import { recruitmentAgencyPortalApi } from "../../api/recruitmentAgencyPortal.api"
-import type { Requisition, Placement, AgencyInvoice, PortalClientSummary } from "../../types/recruitmentAgencyPortal.types"
+import type { Requisition, Placement, AgencyInvoice, PortalClientSummary, PortalTimesheet } from "../../types/recruitmentAgencyPortal.types"
 import { PortalShell } from "../accountant-portal/PortalShell"
 import { color, radius, space, statusTone } from "../accountant-portal/portal-theme"
 
 const fmtR = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
 
-type TabId = "requisitions" | "invoices"
+type TabId = "requisitions" | "timesheets" | "invoices"
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 export function RecruitmentAgencyPortalClientDetailPage() {
   const { clientId } = useParams<{ clientId: string }>()
@@ -20,6 +21,13 @@ export function RecruitmentAgencyPortalClientDetailPage() {
   const [expandedReq, setExpandedReq] = useState<string | null>(null)
   const [placements, setPlacements] = useState<Placement[]>([])
 
+  const [sheets, setSheets] = useState<PortalTimesheet[]>([])
+  const [sheetsLoading, setSheetsLoading] = useState(true)
+  const [sheetError, setSheetError] = useState("")
+  const [disputing, setDisputing] = useState<PortalTimesheet | null>(null)
+  const [comment, setComment] = useState("")
+  const [busy, setBusy] = useState("")
+
   const [invoices, setInvoices] = useState<AgencyInvoice[]>([])
   const [invLoading, setInvLoading] = useState(true)
 
@@ -29,6 +37,7 @@ export function RecruitmentAgencyPortalClientDetailPage() {
       setClientName(clients.find(c => c.clientId === clientId)?.tradingName ?? "")
     })
     recruitmentAgencyPortalApi.getMyRequisitions(clientId).then(setRequisitions).finally(() => setReqLoading(false))
+    recruitmentAgencyPortalApi.getMyTimesheets(clientId).then(setSheets).catch(() => setSheets([])).finally(() => setSheetsLoading(false))
     recruitmentAgencyPortalApi.getMyInvoices(clientId).then(res => setInvoices(res.content)).finally(() => setInvLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId])
@@ -39,7 +48,24 @@ export function RecruitmentAgencyPortalClientDetailPage() {
     if (clientId) setPlacements(await recruitmentAgencyPortalApi.getMyPlacements(clientId, req.id))
   }
 
-  const tabs: { id: TabId; label: string }[] = [{ id: "requisitions", label: "Requisitions" }, { id: "invoices", label: "Invoices" }]
+  const answer = async (s: PortalTimesheet, dispute: boolean) => {
+    if (!clientId) return
+    setBusy(s.id); setSheetError("")
+    try {
+      const updated = dispute ? await recruitmentAgencyPortalApi.disputeTimesheet(clientId, s.id, comment) : await recruitmentAgencyPortalApi.confirmTimesheet(clientId, s.id)
+      setSheets(list => list.map(x => x.id === updated.id ? updated : x))
+      setDisputing(null); setComment("")
+    } catch (e: any) {
+      setSheetError(e?.response?.data?.message ?? "Could not save your answer. The week may already have been approved.")
+    } finally { setBusy("") }
+  }
+
+  const waiting = sheets.filter(s => !s.clientResponse).length
+  const tabs: { id: TabId; label: string }[] = [
+    { id: "requisitions", label: "Requisitions" },
+    ...(sheetsLoading || sheets.length > 0 ? [{ id: "timesheets" as TabId, label: waiting > 0 ? `Timesheets (${waiting})` : "Timesheets" }] : []),
+    { id: "invoices", label: "Invoices" },
+  ]
 
   return (
     <PortalShell backTo="/recruitment-agency/portal">
@@ -74,6 +100,52 @@ export function RecruitmentAgencyPortalClientDetailPage() {
                           <span style={{ fontSize: 12, color: color.muted }}>{p.stage.replace(/_/g, " ")}</span>
                         </div>
                       ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )
+        )}
+
+        {tab === "timesheets" && (
+          sheetsLoading ? <LoadingRows /> : sheets.length === 0 ? <EmptyState icon="🕒" title="No timesheets waiting" body="Hours your agency's temps have worked will appear here for you to confirm." /> : (
+            <div style={{ display: "flex", flexDirection: "column", gap: space(2.5) }}>
+              {sheetError && <div style={{ color: color.redText, fontSize: 13 }}>{sheetError}</div>}
+              <div style={{ fontSize: 12.5, color: color.muted }}>Please confirm the hours below are correct, or tell us what is wrong. Your agency approves the week and invoices you after that.</div>
+              {sheets.map(s => (
+                <div key={s.id} style={{ padding: `${space(4)} ${space(5)}`, background: color.surface, border: `1px solid ${color.border}`, borderRadius: radius.md }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                    <span style={{ fontWeight: 700, fontSize: 14.5, color: color.ink }}>{s.candidateName} <span style={{ fontWeight: 500, color: color.faint, fontSize: 12.5 }}>· {s.roleTitle}</span></span>
+                    <span style={{ fontWeight: 700, color: color.ink }}>{s.totalHours} h</span>
+                  </div>
+                  <div style={{ fontSize: 12.5, color: color.faint, margin: `${space(1)} 0 ${space(2)}` }}>Week starting {new Date(s.weekStart + "T00:00:00").toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric" })}</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, textAlign: "center" as const, fontSize: 12 }}>
+                    {DAYS.map((d, i) => (
+                      <div key={d} style={{ padding: "4px 0", background: color.borderLight, borderRadius: 4 }}>
+                        <div style={{ color: color.faint, fontSize: 10.5 }}>{d}</div><div style={{ fontWeight: 600, color: color.ink }}>{s.hours[i] || "–"}</div>
+                      </div>
+                    ))}
+                  </div>
+                  {s.notes && <div style={{ fontSize: 12.5, color: color.muted, marginTop: space(2) }}>Note: {s.notes}</div>}
+                  {s.clientResponse && (
+                    <div style={{ fontSize: 12.5, marginTop: space(2), color: s.clientResponse === "DISPUTED" ? color.redText : color.muted, fontWeight: 600 }}>
+                      You {s.clientResponse === "CONFIRMED" ? "confirmed" : "disputed"} these hours{s.clientComment ? `: "${s.clientComment}"` : ""}.
+                    </div>
+                  )}
+                  {disputing?.id === s.id ? (
+                    <div style={{ marginTop: space(3) }}>
+                      <textarea value={comment} onChange={e => setComment(e.target.value)} maxLength={500} rows={2} placeholder="What is wrong with these hours?"
+                        style={{ width: "100%", boxSizing: "border-box" as const, padding: space(2), border: `1px solid ${color.border}`, borderRadius: radius.md, fontSize: 13 }} />
+                      <div style={{ display: "flex", gap: space(2), marginTop: space(2) }}>
+                        <button disabled={busy === s.id || !comment.trim()} onClick={() => answer(s, true)} style={{ padding: `${space(2)} ${space(4)}`, background: color.navy, color: "#fff", border: "none", borderRadius: radius.md, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>Send</button>
+                        <button onClick={() => { setDisputing(null); setComment("") }} style={{ padding: `${space(2)} ${space(4)}`, background: "none", border: `1px solid ${color.border}`, borderRadius: radius.md, fontSize: 13, cursor: "pointer" }}>Cancel</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", gap: space(2), marginTop: space(3) }}>
+                      {s.clientResponse !== "CONFIRMED" && <button disabled={busy === s.id} onClick={() => answer(s, false)} style={{ padding: `${space(2)} ${space(4)}`, background: color.navy, color: "#fff", border: "none", borderRadius: radius.md, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>Confirm hours</button>}
+                      <button onClick={() => { setDisputing(s); setComment("") }} style={{ padding: `${space(2)} ${space(4)}`, background: "none", border: `1px solid ${color.border}`, borderRadius: radius.md, fontSize: 13, cursor: "pointer" }}>{s.clientResponse === "DISPUTED" ? "Change comment" : "Something is wrong"}</button>
                     </div>
                   )}
                 </div>

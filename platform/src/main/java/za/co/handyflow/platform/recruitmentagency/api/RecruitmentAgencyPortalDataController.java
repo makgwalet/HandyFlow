@@ -11,6 +11,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.recruitmentagency.application.internal.RecruitmentAgencyPortalDataService;
+import za.co.handyflow.platform.recruitmentagency.application.internal.RecruitmentAgencyPortalTimesheetService;
+import za.co.handyflow.platform.recruitmentagency.dto.PortalTimesheetDtos.*;
 import za.co.handyflow.platform.recruitmentagency.dto.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 
@@ -49,6 +51,7 @@ import java.util.UUID;
 public class RecruitmentAgencyPortalDataController {
 
     private final RecruitmentAgencyPortalDataService portalDataService;
+    private final RecruitmentAgencyPortalTimesheetService timesheetService;
 
     @GetMapping("/clients")
     @Operation(summary = "List every client this portal user has access to")
@@ -77,6 +80,25 @@ public class RecruitmentAgencyPortalDataController {
             @PathVariable UUID clientId, @PageableDefault(size = 24) Pageable pageable) {
         return ResponseEntity.ok(ApiResponse.success(
                 portalDataService.getMyInvoices(getPortalUserId(), clientId, pageable)));
+    }
+
+    @GetMapping("/clients/{clientId}/timesheets")
+    @Operation(summary = "Temp timesheet weeks waiting for approval, for the client to confirm or dispute")
+    public ResponseEntity<ApiResponse<List<PortalTimesheet>>> getMyTimesheets(@PathVariable UUID clientId) {
+        return ResponseEntity.ok(ApiResponse.success(timesheetService.pending(getPortalUserId(), clientId)));
+    }
+
+    @PostMapping("/clients/{clientId}/timesheets/{timesheetId}/confirm")
+    @Operation(summary = "Confirm the hours a temp worked")
+    public ResponseEntity<ApiResponse<PortalTimesheet>> confirmTimesheet(@PathVariable UUID clientId, @PathVariable UUID timesheetId) {
+        return ResponseEntity.ok(ApiResponse.success(timesheetService.confirm(getPortalUserId(), clientId, timesheetId)));
+    }
+
+    @PostMapping("/clients/{clientId}/timesheets/{timesheetId}/dispute")
+    @Operation(summary = "Dispute the hours a temp worked, with a comment")
+    public ResponseEntity<ApiResponse<PortalTimesheet>> disputeTimesheet(@PathVariable UUID clientId, @PathVariable UUID timesheetId,
+                                                                         @RequestBody DisputeRequest req) {
+        return ResponseEntity.ok(ApiResponse.success(timesheetService.dispute(getPortalUserId(), clientId, timesheetId, req == null ? null : req.comment())));
     }
 
     private UUID getPortalUserId() {

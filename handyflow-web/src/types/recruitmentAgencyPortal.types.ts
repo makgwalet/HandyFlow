@@ -54,3 +54,17 @@ export interface AgencyInvoice {
   sentAt: string | null
   paidAt: string | null
 }
+
+export interface PortalTimesheet {
+  id: string
+  candidateName: string
+  roleTitle: string
+  weekStart: string
+  hours: number[]
+  totalHours: number
+  notes: string | null
+  submittedAt: string | null
+  clientResponse: "CONFIRMED" | "DISPUTED" | null
+  clientResponseAt: string | null
+  clientComment: string | null
+}

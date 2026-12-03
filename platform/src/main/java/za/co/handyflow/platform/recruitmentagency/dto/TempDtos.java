@@ -47,7 +47,8 @@ public final class TempDtos {
                                     BigDecimal regularHours, BigDecimal overtimeHours, BigDecimal payAmount, BigDecimal billAmount,
                                     BigDecimal sundayHours, BigDecimal holidayHours, List<String> dayKinds, List<Boolean> extraHolidays,
                                     boolean amountsFinal, String status, String notes, Instant submittedAt, String decidedByName,
-                                    Instant decidedAt, String rejectReason, UUID invoiceId) {}
+                                    Instant decidedAt, String rejectReason, UUID invoiceId,
+                                    String clientResponse, String clientResponseName, Instant clientResponseAt, String clientComment) {}
 
     public record PendingTimesheet(TimesheetResponse timesheet, String candidateName, String clientName, String roleTitle) {}
 

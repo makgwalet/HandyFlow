@@ -277,7 +277,8 @@ public class RecruitmentAgencyTempService {
         }
         return new TimesheetResponse(t.getId(), t.getAssignmentId(), t.getWeekStart(), t.hours(), RecAgencyTempRules.total(t.hours()),
                 am.regularHours(), am.overtimeHours(), am.payAmount(), am.billAmount(), am.sundayHours(), am.holidayHours(), kinds, extra, fin, t.getStatus(), t.getNotes(), t.getSubmittedAt(),
-                t.getDecidedByName(), t.getDecidedAt(), t.getRejectReason(), t.getInvoiceId());
+                t.getDecidedByName(), t.getDecidedAt(), t.getRejectReason(), t.getInvoiceId(),
+                t.getClientResponse(), t.getClientResponseName(), t.getClientResponseAt(), t.getClientComment());
     }
 
     private AssignmentResponse toResponse(RecAgencyTempAssignment a, Names names) {

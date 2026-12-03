@@ -43,6 +43,11 @@ public class RecAgencyTimesheet {
     @Column(name = "holiday_hours") private BigDecimal holidayHours;
     @Column(name = "pay_amount") private BigDecimal payAmount;
     @Column(name = "bill_amount") private BigDecimal billAmount;
+    /** The client's answer through the portal: CONFIRMED or DISPUTED; empty until they answer. Cleared when the hours change or are resubmitted. */
+    @Column(name = "client_response") private String clientResponse;
+    @Column(name = "client_response_name") private String clientResponseName;
+    @Column(name = "client_response_at") private Instant clientResponseAt;
+    @Column(name = "client_comment") private String clientComment;
     /** The invoice that billed this week; empty until it is invoiced. */
     @Column(name = "invoice_id") private UUID invoiceId;
     @Column(name = "created_at", nullable = false, updatable = false) private Instant createdAt;
@@ -77,6 +82,7 @@ public class RecAgencyTimesheet {
         hoursFri = hours.get(4); hoursSat = hours.get(5); hoursSun = hours.get(6);
         this.holidayMask = holidayMask;
         this.notes = notes == null || notes.isBlank() ? null : notes.trim();
+        clearClientResponse();
         if (RecAgencyTempRules.REJECTED.equals(status)) { status = RecAgencyTempRules.DRAFT; rejectReason = null; decidedAt = null; decidedByName = null; }
         updatedAt = Instant.now();
     }
@@ -85,6 +91,7 @@ public class RecAgencyTimesheet {
         if (!RecAgencyTempRules.editable(status)) throw new IllegalStateException("Only a draft timesheet can be submitted");
         if (RecAgencyTempRules.total(hours()).signum() == 0) throw new IllegalArgumentException("There are no hours on this timesheet");
         status = RecAgencyTempRules.SUBMITTED;
+        clearClientResponse();
         submittedAt = Instant.now();
         updatedAt = submittedAt;
     }
@@ -92,6 +99,7 @@ public class RecAgencyTimesheet {
     /** Approves and freezes what the week is worth. */
     public void approve(String by, RecAgencyTempRules.Amounts amounts) {
         if (!RecAgencyTempRules.SUBMITTED.equals(status)) throw new IllegalStateException("Only a submitted timesheet can be approved");
+        if (RecAgencyTempRules.DISPUTED.equals(clientResponse)) throw new IllegalStateException("The client has disputed these hours: correct them and send the week back, or ask the client to confirm");
         status = RecAgencyTempRules.APPROVED;
         decidedByName = by;
         decidedAt = Instant.now();
@@ -103,6 +111,30 @@ public class RecAgencyTimesheet {
         billAmount = amounts.billAmount();
         rejectReason = null;
         updatedAt = decidedAt;
+    }
+
+    /** The client confirms the hours as worked. Only a submitted week can be answered; the client may change their answer until it is approved. */
+    public void clientConfirm(String by) {
+        answer(RecAgencyTempRules.CONFIRMED, by, null);
+    }
+
+    public void clientDispute(String by, String comment) {
+        if (comment == null || comment.isBlank()) throw new IllegalArgumentException("Say what is wrong with the hours");
+        if (comment.trim().length() > 500) throw new IllegalArgumentException("The comment is too long (500 characters at most)");
+        answer(RecAgencyTempRules.DISPUTED, by, comment.trim());
+    }
+
+    private void answer(String response, String by, String comment) {
+        if (!RecAgencyTempRules.SUBMITTED.equals(status)) throw new IllegalStateException("Only a week that is waiting for approval can be answered");
+        clientResponse = response;
+        clientResponseName = by == null || by.isBlank() ? "Client" : (by.length() > 200 ? by.substring(0, 200) : by);
+        clientResponseAt = Instant.now();
+        clientComment = comment;
+        updatedAt = clientResponseAt;
+    }
+
+    private void clearClientResponse() {
+        clientResponse = null; clientResponseName = null; clientResponseAt = null; clientComment = null;
     }
 
     public void markInvoiced(UUID invoice) {

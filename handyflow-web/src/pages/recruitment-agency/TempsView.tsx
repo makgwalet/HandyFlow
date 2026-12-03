@@ -76,17 +76,24 @@ export function TempsView() {
 
       <Card title="Waiting for approval">
         {pending.length === 0 ? <Empty text="No timesheets are waiting." /> : (
-          <Table headers={["Temp", "Client", "Week from", "Hours", "Pay", "Bill", ""]}>
+          <Table headers={["Temp", "Client", "Week from", "Hours", "Client says", "Pay", "Bill", ""]}>
             {pending.map(p => (
               <tr key={p.timesheet.id} style={rowStyle}>
                 <td style={cellStyle}><b>{p.candidateName}</b><div style={{ color: MUTED, fontSize: 11 }}>{p.roleTitle}</div></td>
                 <td style={cellStyle}>{p.clientName}</td>
                 <td style={cellStyle}>{fmtD(p.timesheet.weekStart)}</td>
                 <td style={cellStyle}>{hrs(p.timesheet.totalHours)}{p.timesheet.overtimeHours > 0 && <span style={{ color: MUTED }}> ({hrs(p.timesheet.overtimeHours)} overtime)</span>}</td>
+                <td style={cellStyle}>
+                  {p.timesheet.clientResponse === "CONFIRMED" && <span style={{ color: "var(--hf-success-text-strong)", fontWeight: 600 }}>Confirmed</span>}
+                  {p.timesheet.clientResponse === "DISPUTED" && <span style={{ color: "var(--hf-danger-text-strong, #b42318)", fontWeight: 600 }}>Disputed</span>}
+                  {!p.timesheet.clientResponse && <span style={{ color: FAINT }}>Not answered</span>}
+                  {p.timesheet.clientResponse && <div style={{ color: MUTED, fontSize: 11 }}>{p.timesheet.clientResponseName}, {fmtD(p.timesheet.clientResponseAt!.slice(0, 10))}</div>}
+                  {p.timesheet.clientComment && <div style={{ color: MUTED, fontSize: 11, maxWidth: 220 }}>"{p.timesheet.clientComment}"</div>}
+                </td>
                 <td style={cellStyle}>{fmtR(p.timesheet.payAmount)}</td>
                 <td style={cellStyle}>{fmtR(p.timesheet.billAmount)}</td>
                 <td style={{ ...cellStyle, whiteSpace: "nowrap" }}>
-                  <button disabled={busy === p.timesheet.id} onClick={() => approve(p)} style={btnPrimary}>Approve</button>{" "}
+                  <button disabled={busy === p.timesheet.id || p.timesheet.clientResponse === "DISPUTED"} title={p.timesheet.clientResponse === "DISPUTED" ? "The client disputes these hours: send the week back to be corrected" : undefined} onClick={() => approve(p)} style={btnPrimary}>Approve</button>{" "}
                   <button onClick={() => setRejecting(p)} style={btnSecondary}>Send back</button>
                 </td>
               </tr>
@@ -448,7 +455,8 @@ function AssignmentModal({ assignment, onClose }: { assignment: TempAssignment; 
           <button onClick={submit} disabled={busy || numbers.every(n => n === 0)} style={btnPrimary}>Submit for approval</button>
         </ModalActions>
       )}
-      {locked && <div style={{ fontSize: 12, color: FAINT, marginTop: 6 }}>{current?.status === "APPROVED" ? (current.invoiceId ? "This week is approved and has been invoiced." : "Approved weeks are locked.") : "Waiting for approval; it cannot be changed until it is approved or sent back."}</div>}
+      {locked && <div style={{ fontSize: 12, color: FAINT, marginTop: 6 }}>{current?.status === "APPROVED" ? (current.invoiceId ? "This week is approved and has been invoiced." : "Approved weeks are locked.") : "Waiting for approval; it cannot be changed until it is approved or sent back."}
+      {current?.status === "SUBMITTED" && current.clientResponse && <div style={{ fontSize: 12, color: current.clientResponse === "DISPUTED" ? "var(--hf-danger-text-strong, #b42318)" : MUTED, marginTop: 4 }}>Client {current.clientResponse === "CONFIRMED" ? "confirmed" : "disputed"} these hours{current.clientComment ? `: "${current.clientComment}"` : ""}.</div>}</div>}
 
       {sheets.length > 0 && (
         <div style={{ marginTop: 12, borderTop: `1px solid ${BORDER}`, paddingTop: 8 }}>

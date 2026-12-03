@@ -359,4 +359,16 @@ Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or 
 | Permissions | Schedule and list: read access. Payroll export: the approve permission (it shows what people are paid). |
 | Not covered | It is a report, not a payment. Exporting the same dates twice gives the same rows, so pay each week once. No bank file (ACB) and no tax calculation. |
 
-Next free migration: V1076.
+## Phase 7g (2026-12-03) – clients confirm or dispute temp timesheets in the client portal (migration V1076)
+
+| What | How it works |
+|---|---|
+| Client portal | A client with portal access sees a **Timesheets** tab (only when there are weeks waiting): each submitted week for its own temps, day by day, with **Confirm hours** or **Something is wrong** (a comment is required). The client can change its answer until the agency approves the week. |
+| What the client sees | The temp's name, role, week, hours per day and the recruiter's note. Never pay rates, bill rates or amounts. |
+| Agency screen | The "Waiting for approval" list has a **Client says** column: Confirmed, Disputed (with the comment, who and when) or Not answered. The week screen shows the same line. |
+| Approval | The agency still approves every week; a confirmation is evidence, not a requirement. **A disputed week cannot be approved**: send it back, correct the hours and resubmit. Changing or resubmitting the hours clears the client's answer, so the client confirms what is actually billed. |
+| Safety | The tenant comes from the client's grant; a week is only reachable if its assignment belongs to that client, anything else looks like it does not exist. The answer is recorded against the portal user's name. |
+| Not covered | No email to the client when a week is submitted (they see it when they sign in), no reminder for unanswered weeks, and a confirmation is not required before approval. |
+
+Next free migration: V1077.
+

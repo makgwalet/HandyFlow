@@ -555,6 +555,10 @@ export interface Timesheet {
   decidedAt: string | null
   rejectReason: string | null
   invoiceId: string | null
+  clientResponse: "CONFIRMED" | "DISPUTED" | null
+  clientResponseName: string | null
+  clientResponseAt: string | null
+  clientComment: string | null
 }
 
 export interface PendingTimesheet { timesheet: Timesheet; candidateName: string; clientName: string; roleTitle: string }

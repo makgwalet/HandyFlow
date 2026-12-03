@@ -21,6 +21,7 @@ public final class RecAgencyTempRules {
     public static final BigDecimal DEFAULT_MULTIPLIER = new BigDecimal("1.5");
     public static final BigDecimal MAX_RATE = BigDecimal.valueOf(10_000);
 
+    public static final String CONFIRMED = "CONFIRMED", DISPUTED = "DISPUTED";
     public static final String DRAFT = "DRAFT", SUBMITTED = "SUBMITTED", APPROVED = "APPROVED", REJECTED = "REJECTED";
 
     /** Hours on Sundays and public holidays are listed apart: they are paid at their own premium and are not counted as weekly overtime. */

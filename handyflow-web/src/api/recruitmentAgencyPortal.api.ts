@@ -1,6 +1,6 @@
 // src/api/recruitmentAgencyPortal.api.ts
 import { recruitmentAgencyPortalApiClient as portalApiClient } from "./recruitmentAgencyPortal.client"
-import type { PortalClientSummary, Requisition, Placement, AgencyInvoice } from "../types/recruitmentAgencyPortal.types"
+import type { PortalClientSummary, Requisition, Placement, AgencyInvoice, PortalTimesheet } from "../types/recruitmentAgencyPortal.types"
 
 interface PortalAuthResponse { token: string; portalUserId: string; email: string; fullName: string }
 interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
@@ -21,6 +21,15 @@ export const recruitmentAgencyPortalApi = {
   getMyPlacements: (clientId: string, requisitionId: string) =>
     portalApiClient.get(`/api/v1/recruitment-agency/portal/clients/${clientId}/requisitions/${requisitionId}/placements`).then(res => res.data as Placement[]),
   
+  getMyTimesheets: (clientId: string) =>
+    portalApiClient.get(`/api/v1/recruitment-agency/portal/clients/${clientId}/timesheets`).then(res => res.data as PortalTimesheet[]),
+
+  confirmTimesheet: (clientId: string, id: string) =>
+    portalApiClient.post(`/api/v1/recruitment-agency/portal/clients/${clientId}/timesheets/${id}/confirm`).then(res => res.data as PortalTimesheet),
+
+  disputeTimesheet: (clientId: string, id: string, comment: string) =>
+    portalApiClient.post(`/api/v1/recruitment-agency/portal/clients/${clientId}/timesheets/${id}/dispute`, { comment }).then(res => res.data as PortalTimesheet),
+
   getMyInvoices: (clientId: string) =>
     portalApiClient.get(`/api/v1/recruitment-agency/portal/clients/${clientId}/invoices`).then(res => res.data as PageResponse<AgencyInvoice>),
 }
