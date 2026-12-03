@@ -27,6 +27,7 @@ public class PracticeAttentionService {
     private final JdbcTemplate jdbc;
     private final ClientAccessService access;
     private final PracticeWorkloadService workload;
+    private final ClientRiskService risk;
 
     @Transactional(readOnly = true)
     public AttentionReport report(TenantId tenantId, LocalDate today) {
@@ -60,7 +61,17 @@ public class PracticeAttentionService {
 
         return new AttentionReport(today, from, today, late, fica, deadlines(tenantId, today, docsOverdue, ficaOpen), staff,
                 old, old.stream().map(w -> w.days61to90().add(w.over90())).reduce(BigDecimal.ZERO, BigDecimal::add),
-                low.stream().limit(MAX_ROWS).toList(), recurring(tenantId, today));
+                low.stream().limit(MAX_ROWS).toList(), recurring(tenantId, today), riskReview(tenantId, today));
+    }
+
+    /** Clients whose suggested risk rating is higher than the one staff set, worst first. */
+    private List<RiskReview> riskReview(TenantId tenantId, LocalDate today) {
+        return risk.all(tenantId, today).stream().filter(ClientRiskService.Assessment::worthReview)
+                .sorted(Comparator.comparingInt(ClientRiskService.Assessment::score).reversed())
+                .limit(MAX_ROWS)
+                .map(a -> new RiskReview(a.clientId(), a.clientName(), a.currentRating(), a.suggestedRating(), a.score(),
+                        a.factors().stream().map(ClientRiskRules.Factor::text).toList()))
+                .toList();
     }
 
     private List<LateDocumentClient> lateDocuments(TenantId tenantId, LocalDate today) {

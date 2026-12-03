@@ -72,6 +72,15 @@ export default function AttentionTab({ onNavigate }: { onNavigate?: (tab: string
           </tr>))}</tbody>
       </Section>
 
+      <Section title="Risk rating may be too low" hint="A suggested rating from what the practice holds (FICA documents, ownership documents, missing details, overdue deadlines). It is only a suggestion and cannot see things the system does not record, such as politically exposed persons or the nature of the business. Edit the client to change its rating." rows={(r.riskReview ?? []).length} empty="No client's rating looks lower than the data suggests.">
+        <thead><tr><th style={th}>Client</th><th style={th}>Set to</th><th style={th}>Suggested</th><th style={th}>Why</th></tr></thead>
+        <tbody>{(r.riskReview ?? []).map((v: any) => (
+          <tr key={v.clientId}>
+            <td style={td}>{open(v.clientName, v.clientId, "clients")}</td><td style={td}>{v.currentRating}</td>
+            <td style={{ ...td, fontWeight: 600 }}>{v.suggestedRating}</td><td style={td}>{v.reasons.join("; ")}</td>
+          </tr>))}</tbody>
+      </Section>
+
       <Section title="FICA gaps" hint="FICA not complete, or a document on file has expired." rows={r.ficaGaps.length} empty="No FICA gaps.">
         <thead><tr><th style={th}>Client</th><th style={th}>FICA</th><th style={th}>Expired documents</th><th style={th}>Not verified</th></tr></thead>
         <tbody>{r.ficaGaps.map((f: any) => (

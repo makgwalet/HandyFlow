@@ -49,7 +49,7 @@ class AccountantReadSplitTest {
                 }
             }
         }
-        assertEquals(40, endpoints, "the 38 endpoints that accepted ACCOUNTANT_READ before the split, plus the client months list and the client groups list");
+        assertEquals(42, endpoints, "the 38 endpoints that accepted ACCOUNTANT_READ before the split, plus the client months list, the client groups list and the two risk assessment reads");
         assertEquals(new TreeSet<>(NEW), seen, "every new read permission guards at least one endpoint");
     }
 

@@ -48,8 +48,9 @@ public final class PracticeServiceDtos {
     public record StaffLoad(UUID userId, String name, List<String> reasons, WorkloadRow figures) {}
     public record LowRealisationClient(UUID clientId, String clientName, BigDecimal standardValue, BigDecimal billed, BigDecimal realisationPercent) {}
     public record RecurringOutlook(BigDecimal dueNow, int runsDueNow, BigDecimal next30Days, int runsNext30Days, boolean feesExcludeVat) {}
+    public record RiskReview(UUID clientId, String clientName, String currentRating, String suggestedRating, int score, List<String> reasons) {}
     public record AttentionReport(LocalDate asOf, LocalDate profitFrom, LocalDate profitTo,
                                   List<LateDocumentClient> lateDocuments, List<FicaGap> ficaGaps, List<DeadlineRisk> deadlines,
                                   List<StaffLoad> overloadedStaff, List<WipRow> wipOver60, BigDecimal wipOver60Value,
-                                  List<LowRealisationClient> lowRealisation, RecurringOutlook recurring) {}
+                                  List<LowRealisationClient> lowRealisation, RecurringOutlook recurring, List<RiskReview> riskReview) {}
 }

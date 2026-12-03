@@ -146,6 +146,14 @@ Not in this first version, on purpose: group-level billing or one statement for 
 
 The Clients list has a group filter (all groups, one group, or not in a group) and shows each client's group as a badge. The Needs attention screen shows the group name beside each client, so related entities with problems can be seen together. Both use the existing client groups endpoint; no backend or migration change. Checked with the TypeScript compiler only; no component test was added because the sandbox's browser-test setup fails for reasons unrelated to this change.
 
+## 2n. Delivered in patch 0361: suggested client risk rating (no migration)
+
+Until now a client's risk rating (LOW, MEDIUM, HIGH) was typed in by hand. `ClientRiskRules` suggests a rating from data the practice already holds, with the reasons, and `GET /clients/{id}/risk-assessment` and `GET /risk-assessments` return it (client read, limited to clients the caller may see). **It never changes a rating.** The Needs attention screen has a new section listing clients whose suggestion is higher than the rating set, worst first.
+
+Points (management defaults, **for the compliance officer to confirm; this is not a FICA methodology**): FICA not complete 3; no verified documents 2; expired document 2; no verified beneficial ownership document for a company, close corporation, trust, non-profit, partnership or foreign entity 2; trust without a verified deed 1; foreign entity 2; no tax reference 1; no address 1; overdue tax deadlines 1 (or 2 from three). Medium from 3 points, High from 6. The system does not record politically exposed persons, high-risk countries or the nature of the business, so a LOW suggestion is not a clearance, and the screen says so. Tests: `ClientRiskRulesTest` (8) passes in the stub harness; the SQL is not run here.
+
+To make it a real onboarding risk assessment, the practice would need to record those missing facts per client and agree the weights with its compliance officer. That is a question for you, listed with the others.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
@@ -157,7 +165,7 @@ The Clients list has a group filter (all groups, one group, or not in a group) a
 | 5 | Journal and fee-note services have no service-level tests | Money paths without tests | **Fee-note and payment posting now covered (0349).** Still open: journal create/approve/post, fee-note generation and the PDF |
 | 6 | Tax deadline rules not checked against current SARS rules and tax years; no rule versions | Wrong dates or periods | Medium: needs a tax practitioner's review |
 | 7 | Period reopen controls and reasons for ledger periods | Not checked: the shared Accounting engine owns periods | Check first |
-| 8 | Engagement lifecycle, client groups and entities (first version in 0359), onboarding risk scoring, document intelligence, practice intelligence, multi-branch, usage metering | The commercial plan | Large: each its own phase |
+| 8 | Engagement lifecycle, client groups and entities (first version in 0359), onboarding risk scoring (suggestion only, 0361), document intelligence, practice intelligence, multi-branch, usage metering | The commercial plan | Large: each its own phase |
 | 9 | **Done in 0357.** Client months could not be closed or reopened: `acc_periods.status` is read but never written | `AccountantService.createJournal` | Medium: new permission, audit table, two endpoints, screen |
 
 ## 4. Recommended order

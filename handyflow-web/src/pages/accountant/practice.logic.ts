@@ -73,5 +73,5 @@ export function dueText(days: number): string {
 export function attentionCount(r: any | undefined): number {
   if (!r) return 0
   return (r.lateDocuments?.length ?? 0) + (r.ficaGaps?.length ?? 0) + (r.deadlines?.length ?? 0)
-    + (r.overloadedStaff?.length ?? 0) + (r.wipOver60?.length ?? 0) + (r.lowRealisation?.length ?? 0)
+    + (r.overloadedStaff?.length ?? 0) + (r.wipOver60?.length ?? 0) + (r.lowRealisation?.length ?? 0) + (r.riskReview?.length ?? 0)
 }
