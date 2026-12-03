@@ -424,5 +424,9 @@ Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or 
 | Limits | The latest 300 events are returned; the card says when there are more. Assessments appear on their date (start of day, South African time). After erasure the history keeps its dates and kinds but the messages, comments and ratings are already gone. |
 | Not covered | Changes to the candidate's own details (name, phone, skills) are not logged as events because they are not recorded anywhere to read from. |
 
+## Documentation set (2026-12-03) – no code, no migration
+
+Twelve documents under `docs/recruitmentagency/` with an index (`README.md`): overview and architecture, functional reference, data dictionary and API reference (both generated from the code by `tools/generate_reference_docs.py`), security and permissions, compliance (POPIA and labour law, with the items that need legal review marked), user guide, portals guide, administration and operations, testing and a 38-step acceptance script, known gaps and roadmap, and design decisions with a glossary.
+
 Next free migration: V1081.
 
