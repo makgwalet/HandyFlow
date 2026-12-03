@@ -246,6 +246,17 @@ This records what staff enter. It does not verify ownership against CIPC and doe
 - **Tests:** `BranchRulesTest` (5), `branches.logic.test.ts` (2); write endpoints now 59 and read endpoints 52 in the source scans. V1090 and V1091 applied twice on PostgreSQL 16 (stub client table without `tenant_id`, so the client index line could not be checked there) and the unique branch code was enforced.
 - **Not run here:** the overview queries against a real database.
 
+### 2x. Usage metering (patch 0372)
+
+Counts how much of the Accountant module each practice uses, so usage can be reported now and priced later. It measures only. Nothing is limited or blocked, because the module pricing tiers are not final. The platform's own seat limit on the plan is unchanged.
+
+- **Table** `acc_usage_snapshots` (V1092): one row per practice per day. Active clients, staff using the module (active users holding any `ACCOUNTANT_` permission), client portal users, branches, fee notes, tax documents and document requests this month, documents stored and storage in bytes.
+- **Daily job** at 05:58 Africa/Johannesburg records every practice that has Accountant data. One practice failing is logged and does not stop the others. Running it twice in a day replaces that day's row.
+- **Monthly view**: things that exist at a point in time (clients, staff, portal users, documents, storage) are shown at their highest in the month, since that is what a seat or tier would have had to cover. Things done in the month (fee notes, tax documents, requests) are the month's last figure.
+- **Screen**: Accountant > Records > Usage. Today's counts and the last 12 months. Needs `ACCOUNTANT_PRACTICE_MANAGE`. Counts only, no client details.
+- **Not done**: no limits, no warnings, no invoicing from usage. Those wait for final pricing tiers.
+- **Checks**: rules test (5), screen helper test (3), syntax check, type check. The migration could not be run against a database in this environment; it is a single `CREATE TABLE IF NOT EXISTS`.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
