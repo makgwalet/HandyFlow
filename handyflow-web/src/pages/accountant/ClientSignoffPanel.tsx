@@ -14,7 +14,10 @@ const btn: React.CSSProperties = { padding: "6px 12px", border: "1px solid var(-
 export default function ClientSignoffPanel({ clientId }: { clientId: string }) {
   const qc = useQueryClient()
   const can = (p: string) => (permissions[p] ?? false)
-  const canWrite = usePermission("ACCOUNTANT_WRITE")
+  // The old permission or its replacement (V1082) both allow the action.
+  const legacyWrite = usePermission("ACCOUNTANT_WRITE")
+  const engagementWrite = usePermission("ACCOUNTANT_ENGAGEMENT_WRITE")
+  const canWrite = legacyWrite || engagementWrite
   const canSign = usePermission("ACCOUNTANT_SIGNOFF")
   const canAssign = usePermission("ACCOUNTANT_ASSIGN")
   const permissions: Record<string, boolean> = { ACCOUNTANT_WRITE: canWrite, ACCOUNTANT_SIGNOFF: canSign }

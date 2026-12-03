@@ -16,7 +16,10 @@ const inp: React.CSSProperties = { width: "100%", padding: "7px 9px", border: "1
 
 export default function ClientLettersPanel({ clientId }: { clientId: string }) {
   const qc = useQueryClient()
-  const canWrite = usePermission("ACCOUNTANT_WRITE")
+  // The old permission or its replacement (V1082) both allow the action.
+  const legacyWrite = usePermission("ACCOUNTANT_WRITE")
+  const engagementWrite = usePermission("ACCOUNTANT_ENGAGEMENT_WRITE")
+  const canWrite = legacyWrite || engagementWrite
   const base = `/api/v1/accountant`
   const [form, setForm] = useState<LetterForm | null>(null)
   const [editing, setEditing] = useState<string | null>(null)

@@ -46,7 +46,8 @@ public class AccWorkpaperService {
     private final JdbcTemplate jdbc;
 
     private static final String SIGNOFF = "ACCOUNTANT_SIGNOFF";
-    private static final String WRITE = "ACCOUNTANT_WRITE";
+    private static final String REVIEW = "ACCOUNTANT_WORKPAPER_REVIEW";
+    private static final String LEGACY_WRITE = "ACCOUNTANT_WRITE";
 
     private static final long MAX_WORKPAPER_FILE_BYTES = 10L * 1024 * 1024;
     // Expanded beyond the base FICA-document allowlist: workpaper
@@ -194,7 +195,7 @@ public class AccWorkpaperService {
      */
     @Transactional
     public WorkpaperFileResponse updateFileStatus(TenantId tenantId, UUID clientId, UUID fileId,
-                                                  UpdateWorkpaperStatusRequest req, UUID actorId, boolean canSignOff) {
+                                                  UpdateWorkpaperStatusRequest req, UUID actorId, boolean canReview, boolean canSignOff) {
         AccWorkpaperFile file = requireOwnedFile(tenantId, clientId, fileId);
         String from = file.getReviewStatus();
         String to = req.status();
@@ -203,13 +204,14 @@ public class AccWorkpaperService {
         }
         // Only looked up when the same person is about to do two steps; otherwise the answer cannot change the outcome.
         boolean same = file.getPreparedBy() != null && file.getPreparedBy().equals(actorId);
-        boolean otherReviewers = !same || othersWith(tenantId, WRITE, actorId) > 0;
+        boolean otherReviewers = !same || othersWith(tenantId, REVIEW, actorId) > 0;
         boolean otherSigners = !same || othersWith(tenantId, SIGNOFF, actorId) > 0;
         WorkpaperReviewRules.Decision d = WorkpaperReviewRules.check(from, to, file.getPreparedBy(), actorId,
-                canSignOff, otherReviewers, otherSigners, req.reason());
+                canReview, canSignOff, otherReviewers, otherSigners, req.reason());
         if (!d.allowed()) {
             HttpStatus status = switch (d.code()) {
-                case WorkpaperReviewRules.SEGREGATION_OF_DUTIES, WorkpaperReviewRules.SIGNOFF_PERMISSION_REQUIRED -> HttpStatus.FORBIDDEN;
+                case WorkpaperReviewRules.SEGREGATION_OF_DUTIES, WorkpaperReviewRules.SIGNOFF_PERMISSION_REQUIRED,
+                     WorkpaperReviewRules.REVIEW_PERMISSION_REQUIRED -> HttpStatus.FORBIDDEN;
                 case WorkpaperReviewRules.REASON_REQUIRED -> HttpStatus.BAD_REQUEST;
                 default -> HttpStatus.CONFLICT;
             };
@@ -231,7 +233,7 @@ public class AccWorkpaperService {
         return toFileResponse(file);
     }
 
-    /** Other active people in the practice holding this permission. */
+    /** Other active people in the practice holding this permission (for review, ACCOUNTANT_WRITE still counts until it is removed from roles). */
     private long othersWith(TenantId tenantId, String permission, UUID actorId) {
         Long n = jdbc.queryForObject("""
                 SELECT count(DISTINCT u.id)
@@ -239,8 +241,8 @@ public class AccWorkpaperService {
                   JOIN user_roles ur ON ur.user_id = u.id
                   JOIN role_permissions rp ON rp.role_id = ur.role_id
                   JOIN permissions p ON p.id = rp.permission_id
-                 WHERE u.tenant_id = ? AND u.status = 'ACTIVE' AND p.name = ? AND u.id <> ?""",
-                Long.class, tenantId.getValue(), permission, actorId);
+                 WHERE u.tenant_id = ? AND u.status = 'ACTIVE' AND (p.name = ? OR (? = 'ACCOUNTANT_WORKPAPER_REVIEW' AND p.name = ?)) AND u.id <> ?""",
+                Long.class, tenantId.getValue(), permission, permission, LEGACY_WRITE, actorId);
         return n != null ? n : 0;
     }
 

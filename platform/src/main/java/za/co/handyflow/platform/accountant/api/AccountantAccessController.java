@@ -59,7 +59,7 @@ public class AccountantAccessController {
     }
 
     @PostMapping("/engagements/{year}/prepare")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_ENGAGEMENT_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Mark the year prepared (every journal posted)")
     public ResponseEntity<ApiResponse<EngagementResponse>> prepare(@PathVariable UUID clientId, @PathVariable int year,
                                                                   @RequestBody(required = false) EngagementActionRequest req) {
@@ -68,7 +68,7 @@ public class AccountantAccessController {
     }
 
     @PostMapping("/engagements/{year}/review")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_ENGAGEMENT_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Review the prepared year (not by the person who prepared it)")
     public ResponseEntity<ApiResponse<EngagementResponse>> review(@PathVariable UUID clientId, @PathVariable int year,
                                                                  @RequestBody(required = false) EngagementActionRequest req) {
@@ -86,7 +86,7 @@ public class AccountantAccessController {
     }
 
     @PostMapping("/engagements/{year}/reopen")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_ENGAGEMENT_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Send a prepared or reviewed year back, with the reason")
     public ResponseEntity<ApiResponse<EngagementResponse>> sendBack(@PathVariable UUID clientId, @PathVariable int year,
                                                                    @RequestBody EngagementActionRequest req) {

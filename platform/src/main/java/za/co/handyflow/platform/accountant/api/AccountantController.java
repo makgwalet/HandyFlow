@@ -60,7 +60,7 @@ public class AccountantController {
     }
 
     @PostMapping("/clients")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Register a new client — entity classification, SARS numbers, year-end config")
     public ResponseEntity<ApiResponse<ClientResponse>> createClient(
             @Valid @RequestBody CreateClientRequest req) {
@@ -69,7 +69,7 @@ public class AccountantController {
     }
 
     @PutMapping("/clients/{id}")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_WRITE', 'ACCOUNTANT_WRITE')")
     public ResponseEntity<ApiResponse<ClientResponse>> updateClient(
             @PathVariable UUID id, @RequestBody UpdateClientRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Client updated",
@@ -77,14 +77,14 @@ public class AccountantController {
     }
 
     @DeleteMapping("/clients/{id}")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_WRITE', 'ACCOUNTANT_WRITE')")
     public ResponseEntity<ApiResponse<Void>> deleteClient(@PathVariable UUID id) {
         accountantService.deleteClient(TenantContext.getTenantIdAsObject(), id);
         return ResponseEntity.ok(ApiResponse.success("Client archived", null));
     }
 
     @PostMapping("/clients/{id}/fica-complete")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FICA_APPROVE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Mark FICA compliance as complete for a client")
     public ResponseEntity<ApiResponse<Void>> markFicaComplete(@PathVariable UUID id) {
         accountantService.markFicaComplete(TenantContext.getTenantIdAsObject(), id);
@@ -92,7 +92,7 @@ public class AccountantController {
     }
 
     @PostMapping("/clients/{id}/sars-agent")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Mark SARS agent appointment as completed (POA on file)")
     public ResponseEntity<ApiResponse<Void>> markSarsAgent(@PathVariable UUID id) {
         accountantService.markSarsAgentAppointed(TenantContext.getTenantIdAsObject(), id);
@@ -102,7 +102,7 @@ public class AccountantController {
     // NEW: closes the audit's "client-facing deadline reminder emails"
     // gap — the toggle behind the per-client opt-out.
     @PostMapping("/clients/{id}/deadline-reminders")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Enable or disable client-facing deadline reminder emails for a client")
     public ResponseEntity<ApiResponse<ClientResponse>> setClientDeadlineReminders(
             @PathVariable UUID id, @RequestParam boolean enabled) {
@@ -124,7 +124,7 @@ public class AccountantController {
     }
 
     @PostMapping("/clients/{id}/fica-documents")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FICA_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Upload a FICA/KYC document for a client (max 10MB)")
     public ResponseEntity<ApiResponse<FicaDocumentResponse>> uploadFicaDocument(
             @PathVariable UUID id, @Valid @RequestBody UploadFicaDocumentRequest req) {
@@ -146,7 +146,7 @@ public class AccountantController {
     }
 
     @PostMapping("/clients/{clientId}/fica-documents/{docId}/verify")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FICA_APPROVE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Mark a FICA/KYC document as verified")
     public ResponseEntity<ApiResponse<FicaDocumentResponse>> verifyFicaDocument(
             @PathVariable UUID clientId, @PathVariable UUID docId) {
@@ -156,7 +156,7 @@ public class AccountantController {
     }
 
     @DeleteMapping("/clients/{clientId}/fica-documents/{docId}")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FICA_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Delete a FICA/KYC document")
     public ResponseEntity<ApiResponse<Void>> deleteFicaDocument(
             @PathVariable UUID clientId, @PathVariable UUID docId) {
@@ -176,7 +176,7 @@ public class AccountantController {
     }
 
     @PostMapping("/clients/{id}/deadlines/generate")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_TAX_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Auto-generate SARS deadlines for a client for a given year — business-day adjusted")
     public ResponseEntity<ApiResponse<List<TaxDeadlineResponse>>> generateDeadlines(
             @PathVariable UUID id, @Valid @RequestBody GenerateDeadlinesRequest req) {
@@ -189,7 +189,7 @@ public class AccountantController {
     // GET /deadlines' own convention — this is explicitly for every
     // client at once, not nested under a single client's path.
     @PostMapping("/deadlines/generate-all")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_TAX_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Auto-generate SARS deadlines for every active client for a given year — business-day adjusted")
     public ResponseEntity<ApiResponse<BulkDeadlineGenerationResponse>> generateDeadlinesForAllClients(
             @Valid @RequestBody GenerateDeadlinesRequest req) {
@@ -198,7 +198,7 @@ public class AccountantController {
     }
 
     @PostMapping("/clients/{clientId}/deadlines/{deadlineId}/file")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_TAX_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Mark a filing as submitted — store SARS reference number and amount")
     public ResponseEntity<ApiResponse<TaxDeadlineResponse>> fileDeadline(
             @PathVariable UUID clientId, @PathVariable UUID deadlineId,
@@ -222,7 +222,7 @@ public class AccountantController {
     // ── Accounting core ───────────────────────────────────────────────────────
 
     @PostMapping("/clients/{id}/journals")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_JOURNAL_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Create a journal entry — validates debits = credits before saving")
     public ResponseEntity<ApiResponse<JournalResponse>> createJournal(
             @PathVariable UUID id, @Valid @RequestBody CreateJournalRequest req) {
@@ -268,7 +268,7 @@ public class AccountantController {
     }
 
     @PostMapping("/clients/{id}/coa-accounts")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_JOURNAL_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Create a chart of accounts entry for a client")
     public ResponseEntity<ApiResponse<CoaAccountResponse>> createCoaAccount(
             @PathVariable UUID id, @Valid @RequestBody CreateCoaAccountRequest req) {
@@ -277,7 +277,7 @@ public class AccountantController {
     }
 
     @PostMapping("/clients/{id}/coa-accounts/seed-standard")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_JOURNAL_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Seed a standard starter chart of accounts — only for clients with none yet")
     public ResponseEntity<ApiResponse<List<CoaAccountResponse>>> seedStandardChartOfAccounts(@PathVariable UUID id) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Standard chart of accounts seeded",
@@ -285,7 +285,7 @@ public class AccountantController {
     }
 
     @PostMapping("/journals/{id}/review")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_JOURNAL_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Submit journal for review (PREPARED → REVIEWED)")
     public ResponseEntity<ApiResponse<JournalResponse>> reviewJournal(
             @PathVariable UUID id, @RequestParam UUID clientId) {
@@ -295,7 +295,7 @@ public class AccountantController {
     }
 
     @PostMapping("/journals/{id}/post")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_JOURNAL_POST', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Approve and post journal (REVIEWED → APPROVED → POSTED)")
     public ResponseEntity<ApiResponse<JournalResponse>> postJournal(
             @PathVariable UUID id, @RequestParam UUID clientId) {
@@ -307,7 +307,7 @@ public class AccountantController {
     // ── Time tracking ─────────────────────────────────────────────────────────
 
     @PostMapping("/time")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_TIME_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Log a time entry — billable or non-billable, linked to a client")
     public ResponseEntity<ApiResponse<TimeEntryResponse>> logTime(
             @Valid @RequestBody CreateTimeEntryRequest req) {
@@ -330,7 +330,7 @@ public class AccountantController {
     // NEW: closes the audit's "time entry edit/delete" gap. Both reject
     // BILLED entries — see TimeEntry.isEditable()'s own comment.
     @PutMapping("/time/{id}")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_TIME_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Edit a time entry — only entries that haven't been billed can be edited")
     public ResponseEntity<ApiResponse<TimeEntryResponse>> updateTimeEntry(
             @PathVariable UUID id, @Valid @RequestBody UpdateTimeEntryRequest req) {
@@ -339,7 +339,7 @@ public class AccountantController {
     }
 
     @DeleteMapping("/time/{id}")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_TIME_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Delete a time entry — only entries that haven't been billed can be deleted")
     public ResponseEntity<ApiResponse<Void>> deleteTimeEntry(@PathVariable UUID id) {
         accountantService.deleteTimeEntry(TenantContext.getTenantIdAsObject(), id);
@@ -396,7 +396,7 @@ public class AccountantController {
     // discoverable where someone looking for it would actually look.
 
     @PostMapping("/clients/{id}/portal-invites")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_PORTAL_MANAGE', 'ACCOUNTANT_WRITE')")
     @Tag(name = "Accountant Client Portal")
     @Operation(summary = "Invite a client contact to the client portal")
     public ResponseEntity<ApiResponse<PortalAccessGrantResponse>> invitePortalUser(
@@ -416,7 +416,7 @@ public class AccountantController {
     }
 
     @PostMapping("/clients/{clientId}/portal-invites/{grantId}/revoke")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_PORTAL_MANAGE', 'ACCOUNTANT_WRITE')")
     @Tag(name = "Accountant Client Portal")
     @Operation(summary = "Revoke a client's portal access")
     public ResponseEntity<ApiResponse<PortalAccessGrantResponse>> revokePortalAccess(
@@ -429,7 +429,7 @@ public class AccountantController {
     // ── Billing ───────────────────────────────────────────────────────────────
 
     @PostMapping("/fee-notes")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_BILLING_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Generate a fee note from unbilled time entries or a fixed fee")
     public ResponseEntity<ApiResponse<FeeNoteResponse>> generateFeeNote(
             @Valid @RequestBody CreateFeeNoteRequest req) {
@@ -438,7 +438,7 @@ public class AccountantController {
     }
 
     @PostMapping("/fee-notes/{id}/send")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_BILLING_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Send fee note to client via email")
     public ResponseEntity<ApiResponse<FeeNoteResponse>> sendFeeNote(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Fee note sent",
@@ -449,7 +449,7 @@ public class AccountantController {
     // "billing has no money-in loop". Without this, a sent fee note had
     // no path to ever being marked paid.
     @PostMapping("/fee-notes/{id}/payments")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_PAYMENT_RECORD', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Record a payment against a fee note — updates status to PARTIAL or PAID")
     public ResponseEntity<ApiResponse<FeeNoteResponse>> recordPayment(
             @PathVariable UUID id, @Valid @RequestBody RecordPaymentRequest req) {
@@ -498,7 +498,7 @@ public class AccountantController {
     }
 
     @PostMapping("/profile")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_PRACTICE_MANAGE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Create or update the accountant firm's practice profile")
     public ResponseEntity<ApiResponse<ProfileResponse>> upsertProfile(
             @Valid @RequestBody CreateProfileRequest req) {

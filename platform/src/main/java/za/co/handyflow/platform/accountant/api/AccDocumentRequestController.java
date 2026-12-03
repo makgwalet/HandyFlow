@@ -30,7 +30,7 @@ public class AccDocumentRequestController {
     private final AccDocumentRequestService requestService;
 
     @PostMapping("/clients/{id}/document-requests")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Request documents/information from a client")
     public ResponseEntity<ApiResponse<DocumentRequestResponse>> createRequest(
             @PathVariable UUID id, @Valid @RequestBody CreateDocumentRequestRequest req) {
@@ -48,7 +48,7 @@ public class AccDocumentRequestController {
     }
 
     @PostMapping("/clients/{id}/document-requests/{requestId}/status")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Update a document request's status — PENDING, PARTIAL, COMPLETE, or CANCELLED")
     public ResponseEntity<ApiResponse<DocumentRequestResponse>> updateStatus(
             @PathVariable UUID id, @PathVariable UUID requestId,

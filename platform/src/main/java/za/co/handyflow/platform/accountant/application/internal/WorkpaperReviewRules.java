@@ -7,7 +7,7 @@ import java.util.UUID;
  * <p>
  * A file moves DRAFT, PREPARED, REVIEWED, SIGNED_OFF. The person who prepared it cannot review it, and cannot sign it
  * off, unless nobody else could do that step (a one-person practice); then it is allowed only with a written reason, and
- * the audit log says so. Signing off, and reopening a signed-off file, need the sign-off permission. Sending back a
+ * the audit log says so. Marking reviewed needs the workpaper review permission. Signing off, and reopening a signed-off file, need the sign-off permission. Sending back a
  * reviewed or signed-off file needs a reason. Files prepared before this control (preparer unknown) are not blocked.
  */
 public final class WorkpaperReviewRules {
@@ -19,7 +19,7 @@ public final class WorkpaperReviewRules {
 
     public static final String INVALID_TRANSITION = "INVALID_TRANSITION", SEGREGATION_OF_DUTIES = "SEGREGATION_OF_DUTIES",
             SIGNOFF_PERMISSION_REQUIRED = "SIGNOFF_PERMISSION_REQUIRED", REASON_REQUIRED = "REASON_REQUIRED",
-            FILE_LOCKED = "FILE_LOCKED";
+            FILE_LOCKED = "FILE_LOCKED", REVIEW_PERMISSION_REQUIRED = "REVIEW_PERMISSION_REQUIRED";
 
     /** {@code code} is null when the change may go ahead. {@code exception} is true when it goes ahead as a recorded exception. */
     public record Decision(String code, String message, boolean exception) {
@@ -29,7 +29,7 @@ public final class WorkpaperReviewRules {
         static Decision no(String code, String message) { return new Decision(code, message, false); }
     }
 
-    public static Decision check(String from, String to, UUID preparedBy, UUID actor, boolean canSignOff,
+    public static Decision check(String from, String to, UUID preparedBy, UUID actor, boolean canReview, boolean canSignOff,
                                  boolean otherReviewersExist, boolean otherSignersExist, String reason) {
         if (to == null) return Decision.no(INVALID_TRANSITION, "No status given");
         switch (to) {
@@ -37,6 +37,8 @@ public final class WorkpaperReviewRules {
                 if (!DRAFT.equals(from)) return invalid(from, "prepared");
                 return Decision.ok();
             case REVIEWED:
+                if (!canReview)
+                    return Decision.no(REVIEW_PERMISSION_REQUIRED, "Only someone with the workpaper review permission can mark a file reviewed");
                 if (!PREPARED.equals(from)) return invalid(from, "reviewed");
                 return sameAsPreparer(preparedBy, actor, otherReviewersExist, reason, "review");
             case SIGNED_OFF:

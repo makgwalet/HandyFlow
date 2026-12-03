@@ -49,7 +49,7 @@ class AccWorkpaperServiceTest {
     }
 
     void prepared() {
-        service.updateFileStatus(tenantId, client, file.getId(), req("PREPARED", null), preparer, false);
+        service.updateFileStatus(tenantId, client, file.getId(), req("PREPARED", null), preparer, true, false);
     }
 
     void expect(HttpStatus status, String code, Runnable r) {
@@ -61,14 +61,14 @@ class AccWorkpaperServiceTest {
     @Test void preparerCannotReviewTheirOwnFileWhenSomeoneElseCan() {
         prepared();
         expect(HttpStatus.FORBIDDEN, "SEGREGATION_OF_DUTIES",
-                () -> service.updateFileStatus(tenantId, client, file.getId(), req("REVIEWED", null), preparer, false));
+                () -> service.updateFileStatus(tenantId, client, file.getId(), req("REVIEWED", null), preparer, true, false));
         assertEquals("PREPARED", file.getReviewStatus());
     }
 
     @Test void someoneElseCanReviewAndASignerCanSignOffAndTheAuditSaysSo() {
         prepared();
-        service.updateFileStatus(tenantId, client, file.getId(), req("REVIEWED", null), other, false);
-        service.updateFileStatus(tenantId, client, file.getId(), req("SIGNED_OFF", null), other, true);
+        service.updateFileStatus(tenantId, client, file.getId(), req("REVIEWED", null), other, true, false);
+        service.updateFileStatus(tenantId, client, file.getId(), req("SIGNED_OFF", null), other, true, true);
         assertEquals("SIGNED_OFF", file.getReviewStatus());
         ArgumentCaptor<AccWorkpaperAudit> c = ArgumentCaptor.forClass(AccWorkpaperAudit.class);
         verify(auditRepo, times(3)).save(c.capture());
@@ -77,17 +77,17 @@ class AccWorkpaperServiceTest {
 
     @Test void signOffWithoutThePermissionIsRefused() {
         prepared();
-        service.updateFileStatus(tenantId, client, file.getId(), req("REVIEWED", null), other, false);
+        service.updateFileStatus(tenantId, client, file.getId(), req("REVIEWED", null), other, true, false);
         expect(HttpStatus.FORBIDDEN, "SIGNOFF_PERMISSION_REQUIRED",
-                () -> service.updateFileStatus(tenantId, client, file.getId(), req("SIGNED_OFF", null), other, false));
+                () -> service.updateFileStatus(tenantId, client, file.getId(), req("SIGNED_OFF", null), other, true, false));
     }
 
     @Test void onePersonPracticeNeedsAReasonThenItIsRecorded() {
         when(jdbc.queryForObject(anyString(), eq(Long.class), any(Object[].class))).thenReturn(0L);
         prepared();
         expect(HttpStatus.BAD_REQUEST, "REASON_REQUIRED",
-                () -> service.updateFileStatus(tenantId, client, file.getId(), req("REVIEWED", null), preparer, false));
-        service.updateFileStatus(tenantId, client, file.getId(), req("REVIEWED", "Sole practitioner, no one to review"), preparer, false);
+                () -> service.updateFileStatus(tenantId, client, file.getId(), req("REVIEWED", null), preparer, true, false));
+        service.updateFileStatus(tenantId, client, file.getId(), req("REVIEWED", "Sole practitioner, no one to review"), preparer, true, false);
         assertEquals("REVIEWED", file.getReviewStatus());
         ArgumentCaptor<AccWorkpaperAudit> c = ArgumentCaptor.forClass(AccWorkpaperAudit.class);
         verify(auditRepo, atLeastOnce()).save(c.capture());
@@ -97,19 +97,26 @@ class AccWorkpaperServiceTest {
 
     @Test void signedOffFileIsLockedAgainstDeleteUntilReopened() {
         prepared();
-        service.updateFileStatus(tenantId, client, file.getId(), req("REVIEWED", null), other, false);
-        service.updateFileStatus(tenantId, client, file.getId(), req("SIGNED_OFF", null), other, true);
+        service.updateFileStatus(tenantId, client, file.getId(), req("REVIEWED", null), other, true, false);
+        service.updateFileStatus(tenantId, client, file.getId(), req("SIGNED_OFF", null), other, true, true);
         expect(HttpStatus.CONFLICT, "FILE_LOCKED", () -> service.deleteFile(tenantId, client, file.getId(), other));
         expect(HttpStatus.BAD_REQUEST, "REASON_REQUIRED",
-                () -> service.updateFileStatus(tenantId, client, file.getId(), req("DRAFT", null), other, true));
-        service.updateFileStatus(tenantId, client, file.getId(), req("DRAFT", "Client supplied a late invoice"), other, true);
+                () -> service.updateFileStatus(tenantId, client, file.getId(), req("DRAFT", null), other, true, true));
+        service.updateFileStatus(tenantId, client, file.getId(), req("DRAFT", "Client supplied a late invoice"), other, true, true);
         assertEquals("DRAFT", file.getReviewStatus());
         service.deleteFile(tenantId, client, file.getId(), other);
         assertNotNull(file.getDeletedAt());
     }
 
+    @Test void reviewWithoutTheReviewPermissionIsRefused() {
+        prepared();
+        expect(HttpStatus.FORBIDDEN, "REVIEW_PERMISSION_REQUIRED",
+                () -> service.updateFileStatus(tenantId, client, file.getId(), req("REVIEWED", null), other, false, false));
+        assertEquals("PREPARED", file.getReviewStatus());
+    }
+
     @Test void unknownStatusIsABadRequest() {
         expect(HttpStatus.BAD_REQUEST, "INVALID_STATUS",
-                () -> service.updateFileStatus(tenantId, client, file.getId(), req("APPROVED", null), preparer, true));
+                () -> service.updateFileStatus(tenantId, client, file.getId(), req("APPROVED", null), preparer, true, true));
     }
 }

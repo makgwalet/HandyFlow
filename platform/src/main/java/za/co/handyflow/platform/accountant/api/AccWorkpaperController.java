@@ -34,7 +34,7 @@ public class AccWorkpaperController {
     private final AccWorkpaperService workpaperService;
 
     @PostMapping("/clients/{id}/workpaper-folders")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_WORKPAPER_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Create a workpaper folder for a client")
     public ResponseEntity<ApiResponse<WorkpaperFolderResponse>> createFolder(
             @PathVariable UUID id, @Valid @RequestBody CreateFolderRequest req) {
@@ -51,7 +51,7 @@ public class AccWorkpaperController {
     }
 
     @PostMapping("/clients/{id}/workpaper-files")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_WORKPAPER_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Upload a workpaper file (max 10MB) — re-uploading the same file name in the same folder creates a new version")
     public ResponseEntity<ApiResponse<WorkpaperFileResponse>> uploadFile(
             @PathVariable UUID id, @Valid @RequestBody UploadWorkpaperFileRequest req) {
@@ -95,18 +95,18 @@ public class AccWorkpaperController {
     }
 
     @PostMapping("/clients/{id}/workpaper-files/{fileId}/status")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_WORKPAPER_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Move a workpaper file through the review workflow — DRAFT, PREPARED, REVIEWED, or SIGNED_OFF")
     public ResponseEntity<ApiResponse<WorkpaperFileResponse>> updateFileStatus(
             @PathVariable UUID id, @PathVariable UUID fileId, @Valid @RequestBody UpdateWorkpaperStatusRequest req,
             Authentication auth) {
         return ResponseEntity.ok(ApiResponse.success("Status updated",
                 workpaperService.updateFileStatus(TenantContext.getTenantIdAsObject(), id, fileId, req,
-                        TenantContext.getCurrentUserId(), hasSignOff(auth))));
+                        TenantContext.getCurrentUserId(), hasReview(auth), hasSignOff(auth))));
     }
 
     @DeleteMapping("/clients/{id}/workpaper-files/{fileId}")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_WORKPAPER_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Soft-delete a workpaper file")
     public ResponseEntity<ApiResponse<Void>> deleteFile(@PathVariable UUID id, @PathVariable UUID fileId) {
         workpaperService.deleteFile(TenantContext.getTenantIdAsObject(), id, fileId, TenantContext.getCurrentUserId());
@@ -114,7 +114,7 @@ public class AccWorkpaperController {
     }
 
     @PostMapping("/clients/{id}/workpaper-files/{fileId}/restore")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_WORKPAPER_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Restore a soft-deleted workpaper file")
     public ResponseEntity<ApiResponse<WorkpaperFileResponse>> restoreFile(
             @PathVariable UUID id, @PathVariable UUID fileId) {
@@ -130,6 +130,11 @@ public class AccWorkpaperController {
             @PathVariable UUID id, @PathVariable UUID fileId) {
         return ResponseEntity.ok(ApiResponse.success("Audit log",
                 workpaperService.getFileAuditLog(TenantContext.getTenantIdAsObject(), id, fileId)));
+    }
+
+    private static boolean hasReview(Authentication auth) {
+        return auth != null && auth.getAuthorities().stream().anyMatch(a ->
+                "ACCOUNTANT_WORKPAPER_REVIEW".equals(a.getAuthority()) || "ACCOUNTANT_WRITE".equals(a.getAuthority()));
     }
 
     private static boolean hasSignOff(Authentication auth) {

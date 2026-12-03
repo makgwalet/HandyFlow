@@ -34,11 +34,43 @@ Written 2026-12-03 against the repository (not the earlier source snapshot). It 
 
 Not covered here: review notes and clearance, version comparison, templates and cross-references.
 
+## 2b. Delivered in patch 0348: permission split (V1082)
+
+Approved on 2026-12-03 on the condition that nobody's effective access changes.
+
+| New permission | Covers | Sensitivity |
+|---|---|---|
+| `ACCOUNTANT_CLIENT_WRITE` | Create, change, archive clients; SARS-agent flag; deadline reminders; document requests | Normal |
+| `ACCOUNTANT_PORTAL_MANAGE` | Invite and revoke client portal users | Sensitive |
+| `ACCOUNTANT_PRACTICE_MANAGE` | Practice profile | Sensitive |
+| `ACCOUNTANT_FICA_WRITE` | Upload and delete FICA documents | Normal |
+| `ACCOUNTANT_FICA_APPROVE` | Verify FICA documents; mark a client's FICA complete | Sensitive |
+| `ACCOUNTANT_TAX_WRITE` | Generate deadlines (one client or all); record a filing | Normal |
+| `ACCOUNTANT_JOURNAL_WRITE` | Create journals, submit for review, client chart of accounts (create, seed) | Financial |
+| `ACCOUNTANT_JOURNAL_POST` | Approve and post a journal | Financial |
+| `ACCOUNTANT_BILLING_WRITE` | Create and send fee notes; bill a service run | Financial |
+| `ACCOUNTANT_PAYMENT_RECORD` | Record a payment against a fee note | Financial |
+| `ACCOUNTANT_TIME_WRITE` | Log, change and delete time | Normal |
+| `ACCOUNTANT_ENGAGEMENT_WRITE` | Engagement letters; service schedules and runs; prepare, review and send back a financial year | Normal |
+| `ACCOUNTANT_WORKPAPER_WRITE` | Workpaper folders and files; mark prepared; delete, restore | Normal |
+| `ACCOUNTANT_WORKPAPER_REVIEW` | Mark a workpaper file reviewed (checked in the status endpoint, not in the annotation) | Sensitive |
+
+How it keeps access unchanged:
+- V1082 gives every role that holds `ACCOUNTANT_WRITE` all 14 new permissions.
+- All 47 endpoints that took `ACCOUNTANT_WRITE` now take the new permission **or** `ACCOUNTANT_WRITE` (`hasAnyAuthority`). A test reads the controllers and the migration and fails if an endpoint, a grant or a metadata row is missing.
+- Reads are unchanged: `ACCOUNTANT_READ` still opens every screen. `ACCOUNTANT_SIGNOFF`, `ACCOUNTANT_ASSIGN` and `ACCOUNTANT_ALL_CLIENTS` are unchanged.
+
+How to make a role narrower: take `ACCOUNTANT_WRITE` off the role and leave only what it needs (for example a clerk: `ACCOUNTANT_TIME_WRITE`, `ACCOUNTANT_CLIENT_WRITE`). Until `ACCOUNTANT_WRITE` is removed the role can still do everything, because the old permission is still accepted.
+
+Also in this patch: the workpaper status endpoint now needs `ACCOUNTANT_WORKPAPER_REVIEW` (or the old permission) to mark a file reviewed, and "no one else can review" counts people holding it. The three screens that hide buttons without write access (letters, services, financial year) accept the old permission or `ACCOUNTANT_ENGAGEMENT_WRITE`.
+
+Not done, on purpose: the old-versus-new check on real role data (run `docs/accountant/check-permission-split.sql` after applying, below), the standard role templates, splitting reads, and the IAM manifests (`docs/iam/E6_*`), which need these 14 names added with a decision on whether Administrators hold them.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
 |---|---|---|---|
-| 1 | One coarse `ACCOUNTANT_WRITE` covers 47 endpoints (client edits, journals, fee notes, payments, FICA, time) | A junior can do anything a manager can. Split into domain permissions (client, FICA, journal, billing, workpaper, tax) with a migration that grants each new permission to every role holding WRITE today, so no one loses access, then removing it role by role | Large: touches every controller and the role screens |
+| 1 | One coarse `ACCOUNTANT_WRITE` covers 47 endpoints | A junior can do anything a manager can | **Split delivered in patch 0348 (section 2b).** Still to do: take `ACCOUNTANT_WRITE` off roles one by one, build the standard role templates, split reads, then retire the old permission |
 | 2 | Fee-note and payment postings are skipped, not queued, when accounts are missing in the chart | The fee note looks complete but has no ledger entry and no one is told | Small: call `recordPostingFailure` instead of returning, add a "not posted" flag on the fee note list |
 | 3 | No tax-invoice document type; fee note is the only document | A VAT-registered practice cannot issue a compliant invoice | Medium: validation rules (supplier, VAT number, serial number, date, description, values), immutable numbering, credit notes |
 | 4 | Portal deadline repository query is not tenant-scoped on its own | Defence in depth against a later refactor | Small: add tenant to the query and a test |

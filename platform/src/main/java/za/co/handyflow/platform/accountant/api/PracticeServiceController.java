@@ -39,13 +39,13 @@ public class PracticeServiceController {
     }
 
     @PostMapping("/clients/{clientId}/letters")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_ENGAGEMENT_WRITE', 'ACCOUNTANT_WRITE')")
     public ResponseEntity<ApiResponse<LetterResponse>> createLetter(@PathVariable UUID clientId, @RequestBody LetterRequest req) {
         return ok("Letter drafted", letters.create(TenantContext.getTenantIdAsObject(), clientId, req, TenantContext.getCurrentUserId()));
     }
 
     @PutMapping("/letters/{id}")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_ENGAGEMENT_WRITE', 'ACCOUNTANT_WRITE')")
     public ResponseEntity<ApiResponse<LetterResponse>> updateLetter(@PathVariable UUID id, @RequestBody LetterRequest req) {
         return ok("Saved", letters.update(TenantContext.getTenantIdAsObject(), id, req));
     }
@@ -57,27 +57,27 @@ public class PracticeServiceController {
     }
 
     @PostMapping("/letters/{id}/send")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_ENGAGEMENT_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Freeze the wording and mark the letter as sent to the client")
     public ResponseEntity<ApiResponse<LetterResponse>> sendLetter(@PathVariable UUID id) {
         return ok("Marked as sent", letters.send(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId()));
     }
 
     @PostMapping("/letters/{id}/accept")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_ENGAGEMENT_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Record that the client accepted (signed copy, email or other). Replaces any earlier accepted letter.")
     public ResponseEntity<ApiResponse<LetterResponse>> acceptLetter(@PathVariable UUID id, @RequestBody AcceptRequest req) {
         return ok("Acceptance recorded", letters.accept(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId()));
     }
 
     @PostMapping("/letters/{id}/decline")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_ENGAGEMENT_WRITE', 'ACCOUNTANT_WRITE')")
     public ResponseEntity<ApiResponse<LetterResponse>> declineLetter(@PathVariable UUID id, @RequestBody(required = false) DeclineRequest req) {
         return ok("Recorded", letters.decline(TenantContext.getTenantIdAsObject(), id, req));
     }
 
     @PostMapping("/letters/{id}/end")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_ENGAGEMENT_WRITE', 'ACCOUNTANT_WRITE')")
     public ResponseEntity<ApiResponse<LetterResponse>> endLetter(@PathVariable UUID id) {
         return ok("Ended", letters.end(TenantContext.getTenantIdAsObject(), id));
     }
@@ -90,13 +90,13 @@ public class PracticeServiceController {
     }
 
     @PostMapping("/clients/{clientId}/service-schedules")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_ENGAGEMENT_WRITE', 'ACCOUNTANT_WRITE')")
     public ResponseEntity<ApiResponse<ScheduleResponse>> createSchedule(@PathVariable UUID clientId, @RequestBody ScheduleRequest req) {
         return ok("Schedule created", schedules.create(TenantContext.getTenantIdAsObject(), clientId, req, TenantContext.getCurrentUserId()));
     }
 
     @PostMapping("/service-schedules/{id}/{action}")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_ENGAGEMENT_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "action is pause, resume or end")
     public ResponseEntity<ApiResponse<ScheduleResponse>> scheduleAction(@PathVariable UUID id, @PathVariable String action) {
         String target = switch (action) { case "pause" -> "PAUSED"; case "resume" -> "ACTIVE"; case "end" -> "ENDED";
@@ -111,21 +111,21 @@ public class PracticeServiceController {
     }
 
     @PostMapping("/service-runs/generate")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_ENGAGEMENT_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Check now for runs that have come due (the daily job does this too)")
     public ResponseEntity<ApiResponse<GenerateResult>> generate() {
         return ok("Checked", new GenerateResult(schedules.generateDue(TenantContext.getTenantIdAsObject().getValue(), LocalDate.now())));
     }
 
     @PostMapping("/service-runs/{id}/bill")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_BILLING_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Make the fee note for this run (posts revenue like any fee note)")
     public ResponseEntity<ApiResponse<RunResponse>> bill(@PathVariable UUID id) {
         return ok("Fee note made", schedules.bill(TenantContext.getTenantIdAsObject(), id));
     }
 
     @PostMapping("/service-runs/{id}/skip")
-    @PreAuthorize("hasAuthority('ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_ENGAGEMENT_WRITE', 'ACCOUNTANT_WRITE')")
     public ResponseEntity<ApiResponse<RunResponse>> skip(@PathVariable UUID id, @RequestBody SkipRequest req) {
         return ok("Skipped", schedules.skip(TenantContext.getTenantIdAsObject(), id, req.note()));
     }
