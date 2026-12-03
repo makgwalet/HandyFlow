@@ -59,7 +59,7 @@ public interface RecAgencyCandidateRepository extends JpaRepository<RecAgencyCan
 
     /**
      * The narrowing filters of the pool screen. An empty string (or 0) means "do not filter on this".
-     * Skills are "contains" matches and every skill given must be there.
+     * Skills are matched as whole skills by their search keys (so "Java" does not find "JavaScript" and "JS" finds "JavaScript"); every skill given must be there. The parameters hold keys, not display text.
      */
     String EXTRA_FILTER = """
         AND (:city = '' OR LOWER(c.city) LIKE LOWER(CONCAT('%', :city, '%')))
@@ -68,9 +68,9 @@ public interface RecAgencyCandidateRepository extends JpaRepository<RecAgencyCan
         AND (:workAuth = '' OR c.workAuthorisation = :workAuth)
         AND (:minYears = 0 OR c.yearsExperience >= :minYears)
         AND (:hasCv = '' OR c.cvStorageKey IS NOT NULL OR c.cvEvidenceId IS NOT NULL)
-        AND (:skillA = '' OR LOWER(c.skills) LIKE LOWER(CONCAT('%', :skillA, '%')))
-        AND (:skillB = '' OR LOWER(c.skills) LIKE LOWER(CONCAT('%', :skillB, '%')))
-        AND (:skillC = '' OR LOWER(c.skills) LIKE LOWER(CONCAT('%', :skillC, '%')))
+        AND (:skillA = '' OR c.skillsKey LIKE CONCAT('%|', :skillA, '|%'))
+        AND (:skillB = '' OR c.skillsKey LIKE CONCAT('%|', :skillB, '|%'))
+        AND (:skillC = '' OR c.skillsKey LIKE CONCAT('%|', :skillC, '|%'))
         """;
 
     /** Sort comes from the Pageable, so the caller picks the order from a fixed list. */
@@ -92,4 +92,8 @@ public interface RecAgencyCandidateRepository extends JpaRepository<RecAgencyCan
     /** The people a role can be matched against: active candidates, most recently touched first. */
     @Query("SELECT c FROM RecAgencyCandidate c WHERE c.tenantId = :tenantId AND c.status = 'ACTIVE' ORDER BY c.updatedAt DESC")
     java.util.List<RecAgencyCandidate> findActiveForMatching(@Param("tenantId") UUID tenantId, Pageable pageable);
+
+    /** Candidates saved before skill search keys existed; the start-up backfill fills them in. */
+    @Query("SELECT c FROM RecAgencyCandidate c WHERE c.skills IS NOT NULL AND c.skillsKey IS NULL")
+    java.util.List<RecAgencyCandidate> findNeedingSkillsKey(Pageable pageable);
 }

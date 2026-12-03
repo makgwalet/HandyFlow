@@ -201,7 +201,7 @@ Not done: no saved filters (town, skills, notice period) beyond free-text search
 
 | What | How it works |
 |---|---|
-| Filters | On the Candidates screen: skills (up to 3, all needed, "contains"), town, province, can start, right to work, at least N years, has a CV. They narrow every tab and the tab counts. |
+| Filters | On the Candidates screen: skills (up to 3, all needed; whole skills, see Phase 7c), town, province, can start, right to work, at least N years, has a CV. They narrow every tab and the tab counts. |
 | Skills | Still stored as a comma-separated list, but always tidied: trimmed, no repeats ignoring capitals, 40 characters and 40 skills at most. Shown as small tags on the cards. |
 | Backend | `GET /candidates` and `GET /candidates/counts` take `city`, `province`, `notice`, `workAuth`, `minYears`, `hasCv`, `skills`. Values not on the lists are refused. |
 
@@ -327,4 +327,15 @@ Not done: no reply tracking (replies go to the agency's own mailbox), no SMS or 
 | Rights | `RECRUITMENTAGENCY_BILLING_MANAGE`, the same as invoicing a placement. |
 | Not covered yet | A printable timesheet schedule on the invoice, client approval of hours through the client portal, a payroll export of the pay amounts. |
 
-Next free migration: V1074.
+## Phase 7c (2026-12-03) – the candidate pool's skill filter matches whole skills and synonyms (migration V1074)
+
+| What | How it works |
+|---|---|
+| Before | The filter looked for the typed text anywhere in the skills, so "Java" also found "JavaScript", and "JS" did not find "JavaScript". |
+| Now | Each candidate gets search keys worked out from their skills on every save: every skill as a whole and each word in it, with synonyms folded together (JS/JavaScript, Postgres/PostgreSQL, Customer Service/Customer Support, Code 14/Code EC and the rest of the built-in list). "Java" finds "Java" and "Java 17" but not "JavaScript"; "JS" finds "JavaScript"; "MSSQL" is still not "SQL". Capitals, spacing and "MS "/"Microsoft " prefixes do not matter. |
+| Existing candidates | A start-up job fills in the keys for candidates saved before this, in batches of 500 (a few seconds for most agencies). Until it finishes, those candidates do not appear in a skill filter, though they still appear everywhere else. It runs again harmlessly at every start. |
+| Saved searches and best matches | Unchanged: saved searches keep the skills as typed, and best matches already used the synonym rules. |
+| Free-text search | The search box still finds any text in the skills, as before. |
+| Limit | A skill typed in a different form that is not a synonym ("Bookkeeping" and "Book-keeping") is still two skills; add it to the built-in list when you meet it. |
+
+Next free migration: V1075.

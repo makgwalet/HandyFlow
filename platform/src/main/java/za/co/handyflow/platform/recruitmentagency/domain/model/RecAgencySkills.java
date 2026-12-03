@@ -75,6 +75,35 @@ public final class RecAgencySkills {
         return t.replaceAll("[^a-z0-9]", "");
     }
 
+    // ── Whole-skill search keys ──────────────────────────────────────────────
+
+    /** The key a skill is searched by: its canonical form, with synonyms folded to one name ("JS" and "JavaScript" give the same key). */
+    public static String filterKey(String skill) {
+        String k = canonicalKey(skill);
+        if (k.isEmpty()) return "";
+        Integer g = GROUP_OF.get(k);
+        return g == null ? k : SYNONYMS[g][0];
+    }
+
+    /**
+     * What is stored with a candidate so the pool can filter by whole skill: "|key|key|" holding each skill as a whole and each of its
+     * words. So "Java 17" is found by "Java" and by "Java 17", but "JavaScript" is not found by "Java"; "JS" is found by "JavaScript".
+     * Empty when there are no skills.
+     */
+    public static String indexKey(String skills) {
+        java.util.LinkedHashSet<String> keys = new java.util.LinkedHashSet<>();
+        for (String tag : parse(skills)) {
+            String whole = filterKey(tag);
+            if (!whole.isEmpty()) keys.add(whole);
+            for (String word : tag.split("[\\s/&+-]+")) {
+                String w = filterKey(word);
+                // single letters and bare numbers are not worth searching by ("a", "17")
+                if (w.length() >= 2 && !w.matches("\\d+")) keys.add(w);
+            }
+        }
+        return keys.isEmpty() ? "" : "|" + String.join("|", keys) + "|";
+    }
+
     /** True when two skill names mean the same: the same once tidied ("Power BI" and "PowerBI"), or listed together as synonyms. */
     public static boolean sameSkill(String a, String b) {
         String ka = canonicalKey(a), kb = canonicalKey(b);

@@ -48,6 +48,10 @@ public class RecAgencyCandidate {
     @Column(name = "current_employer")
     private String currentEmployer;
 
+    /** Search keys worked out from {@link #skills} on every save (see RecAgencySkills.indexKey); never edited by hand. */
+    @Column(name = "skills_key", columnDefinition = "TEXT")
+    private String skillsKey;
+
     @Column(name = "skills", columnDefinition = "TEXT")
     private String skills; // free-text, comma-separated — a real
     // structured skills taxonomy is future work,
@@ -122,6 +126,17 @@ public class RecAgencyCandidate {
     /** Optimistic lock: two people saving the same record at once no longer overwrite each other (hardening patch). */
     @Version
     private Long version;
+
+    @PrePersist
+    @PreUpdate
+    void refreshSkillsKey() {
+        this.skillsKey = skills == null ? null : RecAgencySkills.indexKey(skills);
+    }
+
+    /** Works out the search keys now. Used by the start-up backfill for candidates saved before the keys existed. */
+    public void reindexSkills() {
+        refreshSkillsKey();
+    }
 
     public static RecAgencyCandidate create(UUID tenantId, String fullName, String email, String phone,
                                             String currentTitle, String currentEmployer,

@@ -254,7 +254,7 @@ public class RecruitmentAgencyService {
         Pageable pageable = org.springframework.data.domain.PageRequest.of(Math.max(page, 0),
                 Math.min(Math.max(size, 1), 100), order);
         return candidateRepo.searchView(tenantId.getValue(), f.search(), normaliseView(view), f.city(), f.province(), f.notice(),
-                f.workAuth(), f.minYears(), f.hasCv(), f.skillA(), f.skillB(), f.skillC(), pageable).map(this::toCandidateResponse);
+                f.workAuth(), f.minYears(), f.hasCv(), f.keyA(), f.keyB(), f.keyC(), pageable).map(this::toCandidateResponse);
     }
 
     /** How many candidates each view holds for the current search — drives the numbers on the tabs. */
@@ -265,7 +265,7 @@ public class RecruitmentAgencyService {
         java.util.Map<String, Long> counts = new java.util.LinkedHashMap<>();
         for (String v : POOL_VIEWS) {
             counts.put(v, candidateRepo.countView(tenantId.getValue(), f.search(), v, f.city(), f.province(), f.notice(),
-                    f.workAuth(), f.minYears(), f.hasCv(), f.skillA(), f.skillB(), f.skillC()));
+                    f.workAuth(), f.minYears(), f.hasCv(), f.keyA(), f.keyB(), f.keyC()));
         }
         return counts;
     }

@@ -39,5 +39,10 @@ public record CandidatePoolFilter(String search, String city, String province, S
 
     /** Every value is set: empty text and 0 mean "no filter". */
     public record Cleaned(String search, String city, String province, String notice, String workAuth, int minYears,
-                          String hasCv, String skillA, String skillB, String skillC) {}
+                          String hasCv, String skillA, String skillB, String skillC) {
+        /** What the query searches by: the whole skill with synonyms folded ("JS" finds "JavaScript"), empty for no filter. */
+        public String keyA() { return RecAgencySkills.filterKey(skillA); }
+        public String keyB() { return RecAgencySkills.filterKey(skillB); }
+        public String keyC() { return RecAgencySkills.filterKey(skillC); }
+    }
 }
