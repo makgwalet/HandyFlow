@@ -201,6 +201,16 @@ This records what staff enter. It does not verify ownership against CIPC and doe
 - **Not built:** a PDF for tax invoices, emailing them, portal access, and a tax invoice for work that has no fee note.
 - **Tests:** `TaxInvoiceRulesTest` (12), `AccountantTaxDocumentGuardTest` (4), `taxDocuments.logic.test.ts` (5); `AccountantReadSplitTest` now expects 48 read endpoints.
 
+## 2t. Delivered in patch 0368: retiring the legacy ACCOUNTANT_WRITE and ACCOUNTANT_READ
+
+- **Not a Flyway migration.** Removing access is the one step here that cannot be reasoned about from code alone, because it depends on how each practice's roles are set up. So it is two hand-run scripts in `docs/accountant/`.
+- **`check-legacy-readiness.sql` (read only):** lists every role still holding either old permission and how many of the 14 write and 5 read replacements it holds; roles that hold READ without `ACCOUNTANT_ALL_CLIENTS`; and who holds the four sensitive permissions (journal posting, FICA approval, workpaper review, payment recording) so the Administrator decision of 2026-12-03 can be applied on purpose.
+- **`retire-legacy-permissions.sql`:** removes `ACCOUNTANT_WRITE` from a role only when the role holds all 14 permissions it was split into, and `ACCOUNTANT_READ` only when it holds all 5 read permissions. Any other role is skipped and listed with how many it is missing, so nobody loses access. It deletes `role_permissions` rows only, never the permission rows, `ACCOUNTANT_ALL_CLIENTS`, `SIGNOFF` or `ASSIGN`. **It is a dry run unless you pass `-v apply=on`**, and it prints the list of what it removed, which is the undo list.
+- **Run order:** apply patches, `mvn test`, `check-permission-split.sql`, `check-role-templates.sql`, `check-legacy-readiness.sql`, the script as a dry run, then with `-v apply=on`.
+- **Code is ready:** `AccountantLegacyRetirementTest` scans every `@PreAuthorize` in the accountant controllers and fails if any accepts an old permission without a replacement; `legacyPermissionUse.test.ts` does the same for screens. The two places that still name the old permissions in code (`AccWorkpaperController` reviewer check, `AccountantController.canReadFinance`) accept the replacement as well.
+- **Tested on a real database here:** V1088 and V1089 applied twice cleanly on PostgreSQL 16 (stub tables for the tables they reference), the immutability trigger refused an update and a delete, and both scripts ran: dry run rolled back, apply committed, a role missing 11 of the 14 write permissions and a role missing 3 of the 5 read permissions were skipped. It was not run against your real data or the full Flyway chain.
+- **After it is applied:** the old permission rows stay in the catalogue. Dropping them and removing the names from the code is a later clean-up once no role has held them for a release.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
