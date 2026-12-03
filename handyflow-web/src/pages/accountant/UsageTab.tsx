@@ -1,18 +1,19 @@
 // src/pages/accountant/UsageTab.tsx
 // How much of the Accountant module the practice uses, today and by month. Counts only. Nothing is limited by this screen.
 import { useQuery } from "@tanstack/react-query"
+import { BarChart3 } from "lucide-react"
 import { apiClient } from "../../api/client"
-import { UsageMonth, monthLabel, bytesText, changeText } from "./usage.logic"
+import StatTile from "../../components/ui/StatTile"
+import { EmptyState } from "../../components/ui/EmptyState"
+import { type UsageMonth, monthLabel, bytesText, changeText } from "./usage.logic"
+import { card, th, td, thNum, tdNum, muted, Loading, Notice, TableWrap } from "./ui"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
-const card: React.CSSProperties = { background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 16, marginBottom: 14 }
-const th: React.CSSProperties = { textAlign: "left", fontSize: 12, padding: "6px 8px", borderBottom: "1px solid var(--hf-border)", color: "var(--hf-text-muted)" }
-const td: React.CSSProperties = { fontSize: 13, padding: "6px 8px", borderBottom: "1px solid var(--hf-border)" }
 
 export default function UsageTab() {
   const { data, isLoading, isError } = useQuery<any>({ queryKey: ["acc-usage"], queryFn: async () => unwrap(await apiClient.get("/api/v1/accountant/usage?months=12")) })
-  if (isLoading) return <div style={card}>Loading usage…</div>
-  if (isError || !data) return <div style={card}>Usage could not be loaded. You need permission to manage the practice to see it.</div>
+  if (isLoading) return <Loading what="usage" />
+  if (isError || !data) return <Notice tone="bad">Usage could not be loaded. You need permission to manage the practice to see it.</Notice>
   const t = data.today
   const months: UsageMonth[] = [...(data.months ?? [])].reverse()
   const tiles: [string, string][] = [
@@ -22,42 +23,46 @@ export default function UsageTab() {
   ]
   return (
     <div>
-      <div style={card}>
-        <h3 style={{ margin: "0 0 4px" }}>Usage today</h3>
-        <p style={{ margin: "0 0 12px", fontSize: 12, color: "var(--hf-text-muted)" }}>Counts only, recorded daily. Nothing is limited or blocked by these numbers.</p>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 10 }}>
-          {tiles.map(([k, v]) => (
-            <div key={k} style={{ border: "1px solid var(--hf-border)", borderRadius: 10, padding: 10 }}>
-              <div style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{k}</div>
-              <div style={{ fontSize: 20, fontWeight: 600 }}>{v}</div>
-            </div>
-          ))}
+      <section style={card} aria-labelledby="usage-today">
+        <h3 className="hf-acc-h" id="usage-today" style={{ margin: "0 0 2px", fontSize: 15 }}>Usage today</h3>
+        <p style={{ ...muted, margin: "0 0 12px" }}>Counts only, recorded daily. Nothing is limited or blocked by these numbers.</p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+          {tiles.map(([k, v]) => <StatTile key={k} label={k} value={v} />)}
         </div>
-      </div>
-      <div style={card}>
-        <h3 style={{ margin: "0 0 8px" }}>By month</h3>
-        {months.length === 0 ? <p style={{ fontSize: 13 }}>History starts building from tonight's first daily count.</p> : (
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr>
-              {["Month", "Clients (peak)", "Staff (peak)", "Portal users (peak)", "Fee notes", "Tax documents", "Requests", "Documents (peak)", "Storage (peak)"].map(h => <th key={h} style={th}>{h}</th>)}
-            </tr></thead>
-            <tbody>
-              {months.map((m, i) => {
-                const prev = months[i + 1]
-                return (
-                  <tr key={m.month}>
-                    <td style={td}>{monthLabel(m.month)}<div style={{ fontSize: 11, color: "var(--hf-text-muted)" }}>{m.days} day{m.days === 1 ? "" : "s"} counted</div></td>
-                    <td style={td}>{m.peakActiveClients}<div style={{ fontSize: 11, color: "var(--hf-text-muted)" }}>{changeText(m.peakActiveClients, prev?.peakActiveClients)}</div></td>
-                    <td style={td}>{m.peakStaffUsers}</td><td style={td}>{m.peakPortalUsers}</td><td style={td}>{m.feeNotes}</td>
-                    <td style={td}>{m.taxDocuments}</td><td style={td}>{m.docRequests}</td><td style={td}>{m.peakDocumentsStored}</td>
-                    <td style={td}>{bytesText(m.peakStorageBytes)}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+      </section>
+      <section style={card} aria-labelledby="usage-months">
+        <h3 className="hf-acc-h" id="usage-months" style={{ margin: "0 0 8px", fontSize: 15 }}>By month</h3>
+        {months.length === 0 ? (
+          <EmptyState icon={<BarChart3 size={18} />} title="No history yet" text="Counts are recorded once a day. The first month appears after tonight's count." />
+        ) : (
+          <TableWrap>
+            <table>
+              <caption style={{ textAlign: "left", ...muted, paddingBottom: 6 }}>Highest count in the month for clients, staff, portal users, documents and storage. Last figure for fee notes, tax documents and requests.</caption>
+              <thead><tr>
+                <th scope="col" style={th}>Month</th>
+                <th scope="col" style={thNum}>Clients</th><th scope="col" style={thNum}>Staff</th><th scope="col" style={thNum}>Portal users</th>
+                <th scope="col" style={thNum}>Fee notes</th><th scope="col" style={thNum}>Tax documents</th><th scope="col" style={thNum}>Requests</th>
+                <th scope="col" style={thNum}>Documents</th><th scope="col" style={thNum}>Storage</th>
+              </tr></thead>
+              <tbody>
+                {months.map((m, i) => {
+                  const prev = months[i + 1]
+                  const change = changeText(m.peakActiveClients, prev?.peakActiveClients)
+                  return (
+                    <tr key={m.month}>
+                      <th scope="row" style={{ ...td, textAlign: "left", fontWeight: 600 }}>{monthLabel(m.month)}<div style={{ ...muted, fontWeight: 400, fontSize: 11 }}>{m.days} day{m.days === 1 ? "" : "s"} counted</div></th>
+                      <td style={tdNum}>{m.peakActiveClients}{change && <div style={{ ...muted, fontSize: 11 }}>{change}</div>}</td>
+                      <td style={tdNum}>{m.peakStaffUsers}</td><td style={tdNum}>{m.peakPortalUsers}</td><td style={tdNum}>{m.feeNotes}</td>
+                      <td style={tdNum}>{m.taxDocuments}</td><td style={tdNum}>{m.docRequests}</td><td style={tdNum}>{m.peakDocumentsStored}</td>
+                      <td style={tdNum}>{bytesText(m.peakStorageBytes)}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </TableWrap>
         )}
-      </div>
+      </section>
     </div>
   )
 }

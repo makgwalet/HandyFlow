@@ -284,6 +284,18 @@ The fixed weights in `ClientRiskRules` are now a parameter. With no approved rul
 - **Checks**: `RiskRuleRulesTest` (9), `ClientRiskRulesTest` (13, including the unchanged-defaults check), `riskRules.logic.test.ts` (7), syntax and type checks. V1094 was later run twice on PostgreSQL 16: the permission rows and metadata, the threshold and points checks, and the trigger that refuses any edit or delete of a recorded assessment were exercised. One consequence: a recorded assessment cannot be removed even by deleting its client, so clients are closed or soft-deleted, never hard-deleted. The service SQL was not run.
 - **Still open**: who the compliance officer is, the approved weights and country list, and whether the practice is an accountable institution.
 
+### 2aa. Screen polish (patch 0376)
+
+A visual and accessibility pass over the Accountant screens added in this upgrade. No behaviour, permission or data change.
+
+- **One shared look**: `pages/accountant/ui.tsx` holds the card, field, button (quiet, primary, destructive), table and notice styles, and a labelled `Field`. The screens below stopped carrying their own copies. The section had about eight input styles and six button styles before this.
+- **Scoped stylesheet**: `styles/accountant.css` (class `hf-acc`, applied to the Accountant section panel, the same way fuel does it) adds keyboard focus rings, disabled states, table header and row hover, an even gap between buttons, responsive form grids and reduced-motion handling. It reads theme tokens, so dark mode follows. Other modules are unaffected.
+- **Screens moved onto it**: Usage, Risk rules, FICA risk profile, Tax rules, Branches, Groups, client lifecycle, document checklist, client links, tax documents, and the attention trends tables. Each now has one clear primary action, Reject and Delete in a destructive style, and errors in the shared notice (they used a fixed red that ignored dark mode).
+- **Accessibility**: every field is inside its label, so it is announced and clickable; weight inputs have names; tables have header scopes and a caption where a reader needs the rule; errors are announced; status is a chip with words (and an icon for the FICA overall line), never colour alone; headings keep their weight and lists their bullets.
+- **Checked by rendering**: the Usage, Risk rules and FICA profile screens were rendered in a real browser at desktop and phone width and in light and dark, with sample data. That caught two things the type check and unit tests did not: a type imported as a value in `UsageTab` that would have stopped the Usage screen loading in the app (fixed, along with the same slip in three other files), and headings and bullets lost to the global reset (fixed).
+- **Not changed**: the older Clients, Deadlines, Time, Billing, Journals and Workpapers screens and the practice settings dialog keep their larger form style. They are original screens with a different density; moving them is a separate, riskier change.
+- **Not checked**: the other polished screens were not rendered, only type-checked; look at them in the app.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |

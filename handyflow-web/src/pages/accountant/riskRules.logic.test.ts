@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { parseCountries, draftProblem, changes, RuleDraft } from "./riskRules.logic"
+import { parseCountries, draftProblem, changes, type RuleDraft } from "./riskRules.logic"
 
 const keys = ["A", "B", "HIGH_RISK_COUNTRY"]
 const ok = (): RuleDraft => ({ effectiveFrom: "2026-12-10", summary: "Raise PEP weights", points: { A: 1, B: 2, HIGH_RISK_COUNTRY: 0 }, mediumFrom: 3, highFrom: 6, countries: "" })

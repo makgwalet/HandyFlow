@@ -5,12 +5,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { fmtR } from "./practice.logic"
+import { card, inpAuto as inp, btn, Notice, btnPrimary, btnDanger } from "./ui"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const unwrapList = (r: any) => { const p = unwrap(r); return Array.isArray(p) ? p : p?.content ?? [] }
-const card: React.CSSProperties = { background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 16, marginBottom: 14 }
-const inp: React.CSSProperties = { padding: "6px 8px", border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 13, background: "var(--hf-surface)", color: "var(--hf-text)" }
-const btn: React.CSSProperties = { padding: "5px 12px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", cursor: "pointer", fontSize: 12 }
 const link: React.CSSProperties = { background: "none", border: "none", padding: 0, color: "var(--hf-primary, #2563eb)", cursor: "pointer", font: "inherit" }
 
 export default function GroupsTab({ onNavigate }: { onNavigate?: (tab: string, clientId?: string) => void }) {
@@ -50,13 +48,13 @@ export default function GroupsTab({ onNavigate }: { onNavigate?: (tab: string, c
       <p style={{ fontSize: 12, color: "var(--hf-text-secondary)", marginTop: -4 }}>
         Keep related clients together: a family, a holding structure, or a person with their company and trust. A client is in one group at most. You only see clients you are allowed to see.
       </p>
-      {error && <div role="alert" style={{ marginBottom: 10, fontSize: 13, color: "var(--hf-danger-text)" }}>{error}</div>}
+      {error && <Notice tone="bad">{error}</Notice>}
 
       {canWrite && (
         <div style={{ ...card, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <input aria-label="Group name" placeholder="Group name, e.g. Dlamini family" value={name} maxLength={120} onChange={e => setName(e.target.value)} style={{ ...inp, minWidth: 240 }} />
           <input aria-label="Notes" placeholder="Notes (optional)" value={notes} maxLength={500} onChange={e => setNotes(e.target.value)} style={{ ...inp, flex: 1, minWidth: 200 }} />
-          <button style={btn} disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>Create group</button>
+          <button style={btnPrimary} disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>Create group</button>
         </div>
       )}
 
@@ -65,7 +63,7 @@ export default function GroupsTab({ onNavigate }: { onNavigate?: (tab: string, c
       ) : groups.map((g: any) => (
         <div key={g.id} style={card}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-            <h3 style={{ margin: 0 }}>{g.name} <span style={{ fontWeight: 400, color: "var(--hf-text-secondary)", fontSize: 13 }}>({g.memberCount} client{g.memberCount === 1 ? "" : "s"})</span></h3>
+            <h3 className="hf-acc-h" style={{ margin: 0 }}>{g.name} <span style={{ fontWeight: 400, color: "var(--hf-text-secondary)", fontSize: 13 }}>({g.memberCount} client{g.memberCount === 1 ? "" : "s"})</span></h3>
             <div style={{ fontSize: 12, color: "var(--hf-text-secondary)" }}>
               {g.ficaIncomplete > 0 && <span style={{ marginRight: 12 }}>{g.ficaIncomplete} with FICA not complete</span>}
               {g.overdueDeadlines > 0 && <span style={{ color: "var(--hf-danger-text, #b91c1c)", fontWeight: 600 }}>{g.overdueDeadlines} overdue deadline{g.overdueDeadlines === 1 ? "" : "s"}</span>}
@@ -117,7 +115,7 @@ export default function GroupsTab({ onNavigate }: { onNavigate?: (tab: string, c
                 {free.map((c: any) => <option key={c.id} value={c.id}>{c.tradingName}</option>)}
               </select>
               <button style={btn} disabled={!addTo[g.id]} onClick={() => { assign.mutate({ clientId: addTo[g.id], groupId: g.id }); setAddTo({ ...addTo, [g.id]: "" }) }}>Add</button>
-              <button style={{ ...btn, marginLeft: "auto" }} disabled={remove.isPending} onClick={() => remove.mutate(g.id)}>Delete group</button>
+              <button style={{ ...btnDanger, marginLeft: "auto" }} disabled={remove.isPending} onClick={() => remove.mutate(g.id)}>Delete group</button>
             </div>
           )}
         </div>

@@ -1,0 +1,54 @@
+/*
+ * Accountant module polish. Scoped to .hf-acc (the section panel in SectionedModulePage) so nothing else changes.
+ * The screens style themselves inline, and inline styles cannot do :hover, :focus-visible or media queries, so those
+ * live here. Everything reads theme tokens and therefore follows light and dark mode. Same approach as fuel.css.
+ */
+
+.hf-acc { font-feature-settings: "tnum" 1; }
+
+/* Tables: quiet header band, hover row, numbers line up. */
+.hf-acc table { border-collapse: separate; border-spacing: 0; width: 100%; font-variant-numeric: tabular-nums; }
+.hf-acc table thead th { background: var(--hf-surface-muted, transparent); }
+.hf-acc table tbody tr { transition: background-color .12s ease; }
+.hf-acc table tbody tr:hover { background: var(--hf-surface-muted, transparent); }
+.hf-acc table tbody tr:last-child td { border-bottom: none; }
+
+/* Fields: visible focus on keyboard use, clear disabled state. */
+.hf-acc input:not([type="checkbox"]):not([type="radio"]),
+.hf-acc select,
+.hf-acc textarea { transition: border-color .12s ease, box-shadow .12s ease; }
+.hf-acc input:focus-visible,
+.hf-acc select:focus-visible,
+.hf-acc textarea:focus-visible { outline: none; border-color: var(--hf-primary) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--hf-primary) 22%, transparent); }
+.hf-acc input::placeholder, .hf-acc textarea::placeholder { color: var(--hf-text-faint); }
+.hf-acc input:disabled, .hf-acc select:disabled, .hf-acc textarea:disabled { background: var(--hf-surface-sunken); color: var(--hf-text-disabled, var(--hf-text-faint)); cursor: not-allowed; }
+.hf-acc input[aria-invalid="true"] { border-color: var(--hf-danger-text) !important; }
+
+/* Buttons: focus ring, hover, disabled. */
+.hf-acc button:focus-visible, .hf-acc a:focus-visible, .hf-acc summary:focus-visible { outline: 2px solid var(--hf-primary); outline-offset: 2px; }
+.hf-acc button:not(:disabled) { transition: background-color .12s ease, border-color .12s ease, opacity .12s ease; }
+.hf-acc button:not(:disabled):hover { filter: brightness(0.97); }
+.hf-acc button:disabled { cursor: not-allowed; opacity: .55; }
+.hf-acc summary { cursor: pointer; }
+
+/* Buttons that sit side by side get an even gap, with or without a wrapper. */
+.hf-acc button + button { margin-left: 6px; }
+.hf-acc .hf-acc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.hf-acc .hf-acc-actions > button + button { margin-left: 0; }
+
+/* Headings keep their weight, and lists keep their bullets, despite the global reset. */
+.hf-acc .hf-acc-h { font-weight: 700; color: var(--hf-text); }
+.hf-acc .hf-acc-list { list-style: disc; }
+
+/* Form grids: columns that fit, collapsing to one on narrow screens. */
+.hf-acc .hf-acc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
+.hf-acc .hf-acc-span { grid-column: 1 / -1; }
+
+@media (max-width: 760px) {
+  .hf-acc table tbody td, .hf-acc table thead th { padding-left: 6px; padding-right: 6px; }
+  .hf-acc .hf-acc-grid { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hf-acc table tbody tr, .hf-acc button, .hf-acc input, .hf-acc select, .hf-acc textarea { transition: none !important; }
+}

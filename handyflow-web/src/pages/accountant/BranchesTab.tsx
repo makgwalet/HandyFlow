@@ -5,12 +5,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { branchLabel } from "./branches.logic"
+import { card, inpAuto as inp, btn, Notice, btnPrimary, btnDanger } from "./ui"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const unwrapList = (r: any) => { const p = unwrap(r); return Array.isArray(p) ? p : p?.content ?? [] }
-const card: React.CSSProperties = { background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 16, marginBottom: 14 }
-const inp: React.CSSProperties = { padding: "6px 8px", border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 13, background: "var(--hf-surface)", color: "var(--hf-text)" }
-const btn: React.CSSProperties = { padding: "5px 12px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", cursor: "pointer", fontSize: 12 }
 const link: React.CSSProperties = { background: "none", border: "none", padding: 0, color: "var(--hf-primary, #2563eb)", cursor: "pointer", font: "inherit" }
 
 export default function BranchesTab({ onNavigate }: { onNavigate?: (tab: string, clientId?: string) => void }) {
@@ -43,13 +41,13 @@ export default function BranchesTab({ onNavigate }: { onNavigate?: (tab: string,
       <p style={{ fontSize: 12, color: "var(--hf-text-secondary)", marginTop: -4 }}>
         For a practice with more than one office. A client is in one branch at most. Branches organise your clients and show how each office is doing; they do not change who can see a client. You only see clients you are allowed to see.
       </p>
-      {error && <div role="alert" style={{ marginBottom: 10, fontSize: 13, color: "var(--hf-danger-text)" }}>{error}</div>}
+      {error && <Notice tone="bad">{error}</Notice>}
       {canManage && (
         <div style={{ ...card, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <input aria-label="Branch name" placeholder="Branch name, e.g. Johannesburg" value={form.name} maxLength={120} onChange={e => setForm({ ...form, name: e.target.value })} style={{ ...inp, minWidth: 220 }} />
           <input aria-label="Code" placeholder="Code (JHB)" value={form.code} maxLength={10} onChange={e => setForm({ ...form, code: e.target.value })} style={{ ...inp, width: 100 }} />
           <input aria-label="City" placeholder="City" value={form.city} maxLength={100} onChange={e => setForm({ ...form, city: e.target.value })} style={{ ...inp, width: 160 }} />
-          <button style={btn} disabled={!form.name.trim() || create.isPending} onClick={() => create.mutate()}>Create branch</button>
+          <button style={btnPrimary} disabled={!form.name.trim() || create.isPending} onClick={() => create.mutate()}>Create branch</button>
         </div>
       )}
       {isLoading ? <div>Loading…</div> : branches.length === 0 ? (
@@ -57,7 +55,7 @@ export default function BranchesTab({ onNavigate }: { onNavigate?: (tab: string,
       ) : branches.map((b: any) => (
         <div key={b.id} style={{ ...card, opacity: b.active ? 1 : 0.7 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-            <h3 style={{ margin: 0 }}>{branchLabel(b)}{b.city ? `, ${b.city}` : ""} <span style={{ fontWeight: 400, color: "var(--hf-text-secondary)", fontSize: 13 }}>({b.clientCount} client{b.clientCount === 1 ? "" : "s"}{b.active ? "" : ", switched off"})</span></h3>
+            <h3 className="hf-acc-h" style={{ margin: 0 }}>{branchLabel(b)}{b.city ? `, ${b.city}` : ""} <span style={{ fontWeight: 400, color: "var(--hf-text-secondary)", fontSize: 13 }}>({b.clientCount} client{b.clientCount === 1 ? "" : "s"}{b.active ? "" : ", switched off"})</span></h3>
             <div style={{ fontSize: 12, color: "var(--hf-text-secondary)" }}>
               {b.ficaIncomplete > 0 && <span style={{ marginRight: 12 }}>{b.ficaIncomplete} with FICA not complete</span>}
               {b.overdueDeadlines > 0 && <span style={{ color: "var(--hf-danger-text, #b91c1c)", fontWeight: 600 }}>{b.overdueDeadlines} overdue deadline{b.overdueDeadlines === 1 ? "" : "s"}</span>}
@@ -81,8 +79,7 @@ export default function BranchesTab({ onNavigate }: { onNavigate?: (tab: string,
               <button style={btn} disabled={!addTo[b.id]} onClick={() => { assign.mutate({ clientId: addTo[b.id], branchId: b.id }); setAddTo({ ...addTo, [b.id]: "" }) }}>Add</button>
             </>)}
             {canManage && (<span style={{ marginLeft: "auto" }}>
-              <button style={btn} disabled={toggle.isPending} onClick={() => toggle.mutate(b)}>{b.active ? "Switch off" : "Switch on"}</button>{" "}
-              <button style={btn} disabled={remove.isPending} onClick={() => remove.mutate(b.id)}>Delete</button>
+              <button style={btn} disabled={toggle.isPending} onClick={() => toggle.mutate(b)}>{b.active ? "Switch off" : "Switch on"}</button><button style={btnDanger} disabled={remove.isPending} onClick={() => remove.mutate(b.id)}>Delete</button>
             </span>)}
           </div>
         </div>

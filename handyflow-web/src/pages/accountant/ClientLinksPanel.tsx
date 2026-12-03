@@ -5,11 +5,10 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
+import { inpAuto as inp, btn, Notice, btnPrimary } from "./ui"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const unwrapList = (r: any) => { const p = unwrap(r); return Array.isArray(p) ? p : p?.content ?? [] }
-const inp: React.CSSProperties = { padding: "6px 8px", border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 12, background: "var(--hf-surface)", color: "var(--hf-text)" }
-const btn: React.CSSProperties = { padding: "5px 10px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", cursor: "pointer", fontSize: 12 }
 const KIND: Record<string, string> = { SHAREHOLDER: "Shareholder", DIRECTOR: "Director", TRUSTEE: "Trustee", BENEFICIARY: "Beneficiary", MEMBER: "Member", PARTNER: "Partner" }
 const WITH_PERCENT = ["SHAREHOLDER", "MEMBER", "PARTNER"]
 
@@ -44,15 +43,15 @@ export default function ClientLinksPanel({ clientId }: { clientId: string }) {
   return (
     <div>
       <div style={{ fontSize: 13, fontWeight: 700, color: "var(--hf-text-secondary)", marginBottom: 6 }}>Ownership and directors</div>
-      {error && <div role="alert" style={{ fontSize: 12, color: "var(--hf-danger-text)", marginBottom: 6 }}>{error}</div>}
+      {error && <Notice tone="bad">{error}</Notice>}
       {!data ? <div style={{ fontSize: 12 }}>Loading…</div> : (
         <>
-          {data.holders.length === 0 ? <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>No shareholders, directors or trustees recorded.</div> : <ul style={{ margin: "0 0 6px", paddingLeft: 18 }}>{data.holders.map(row)}</ul>}
+          {data.holders.length === 0 ? <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>No shareholders, directors or trustees recorded.</div> : <ul className="hf-acc-list" style={{ margin: "0 0 6px", paddingLeft: 18 }}>{data.holders.map(row)}</ul>}
           {data.holders.some((l: any) => l.kind === "SHAREHOLDER") && Number(data.shareholdingUnallocated) > 0 &&
             <div style={{ fontSize: 12, color: "var(--hf-warning-text, #92400e)" }}>{Number(data.shareholdingUnallocated)}% of the shares are not accounted for.</div>}
           {data.holdings.length > 0 && <>
             <div style={{ fontSize: 12, fontWeight: 600, margin: "8px 0 2px" }}>This client holds or directs</div>
-            <ul style={{ margin: 0, paddingLeft: 18 }}>{data.holdings.map(row)}</ul></>}
+            <ul className="hf-acc-list" style={{ margin: 0, paddingLeft: 18 }}>{data.holdings.map(row)}</ul></>}
         </>
       )}
       {canWrite && (
@@ -64,7 +63,7 @@ export default function ClientLinksPanel({ clientId }: { clientId: string }) {
           </select>
           {!holder && <input aria-label="Person's name" placeholder="Full name" value={name} maxLength={200} onChange={e => setName(e.target.value)} style={inp} />}
           {WITH_PERCENT.includes(kind) && <input aria-label="Percentage" placeholder="%" type="number" min={0} max={100} step="0.01" value={percent} onChange={e => setPercent(e.target.value)} style={{ ...inp, width: 70 }} />}
-          <button style={btn} disabled={!ready || add.isPending} onClick={() => add.mutate()}>Add</button>
+          <button style={btnPrimary} disabled={!ready || add.isPending} onClick={() => add.mutate()}>Add</button>
         </div>
       )}
     </div>

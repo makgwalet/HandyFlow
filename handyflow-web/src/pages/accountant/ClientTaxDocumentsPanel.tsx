@@ -7,11 +7,10 @@ import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { fmtR } from "./practice.logic"
 import { creditDraftProblem, DOC_LABEL, LEDGER_EFFECT_TEXT } from "./taxDocuments.logic"
+import { inpAuto as inp, btn, Notice, btnPrimary } from "./ui"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const unwrapList = (r: any) => { const p = unwrap(r); return Array.isArray(p) ? p : p?.content ?? [] }
-const inp: React.CSSProperties = { padding: "6px 8px", border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 12, background: "var(--hf-surface)", color: "var(--hf-text)" }
-const btn: React.CSSProperties = { padding: "5px 10px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", cursor: "pointer", fontSize: 12 }
 
 export default function ClientTaxDocumentsPanel({ clientId }: { clientId: string }) {
   const qc = useQueryClient()
@@ -44,15 +43,15 @@ export default function ClientTaxDocumentsPanel({ clientId }: { clientId: string
 
   return (
     <div style={{ marginTop: 16 }}>
-      <h4 style={{ margin: "0 0 4px" }}>Tax invoices and credit notes</h4>
-      {error && <div role="alert" style={{ color: "#b91c1c", fontSize: 12, marginBottom: 6 }}>{error}</div>}
+      <h4 className="hf-acc-h" style={{ margin: "0 0 4px" }}>Tax invoices and credit notes</h4>
+      {error && <Notice tone="bad">{error}</Notice>}
       {settings.canIssue && canIssue && (
         <div style={{ display: "flex", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
           <select style={inp} value={feeNoteId} onChange={e => setFeeNoteId(e.target.value)} aria-label="Fee note to issue as a tax invoice">
             <option value="">Choose a fee note…</option>
             {open.map((n: any) => <option key={n.id} value={n.id}>{n.invoiceNumber} · {fmtR(n.total)}</option>)}
           </select>
-          <button style={btn} disabled={!feeNoteId || issue.isPending} onClick={() => issue.mutate()}>Issue tax invoice</button>
+          <button style={btnPrimary} disabled={!feeNoteId || issue.isPending} onClick={() => issue.mutate()}>Issue tax invoice</button>
         </div>
       )}
       {docs.length === 0 ? <div style={{ fontSize: 12, color: "var(--hf-text-secondary)" }}>None issued yet.</div> : (
@@ -74,8 +73,7 @@ export default function ClientTaxDocumentsPanel({ clientId }: { clientId: string
           <input style={inp} placeholder="Reason" value={credit.reason} onChange={e => setCredit({ ...credit, reason: e.target.value })} />
           {creditDraftProblem(credit.subtotal, credit.vat, credit.reason) && <div style={{ fontSize: 12, color: "var(--hf-text-secondary)" }}>{creditDraftProblem(credit.subtotal, credit.vat, credit.reason)}</div>}
           <div>
-            <button style={btn} disabled={!!creditDraftProblem(credit.subtotal, credit.vat, credit.reason) || issueCredit.isPending} onClick={() => issueCredit.mutate()}>Issue credit note</button>{" "}
-            <button style={btn} onClick={() => setCredit(null)}>Cancel</button>
+            <button style={btnPrimary} disabled={!!creditDraftProblem(credit.subtotal, credit.vat, credit.reason) || issueCredit.isPending} onClick={() => issueCredit.mutate()}>Issue credit note</button><button style={btn} onClick={() => setCredit(null)}>Cancel</button>
           </div>
           <div style={{ fontSize: 11, color: "var(--hf-text-secondary)" }}>A credit note is recorded and numbered. It is not yet posted to the ledger or taken off the fee note balance.</div>
         </div>

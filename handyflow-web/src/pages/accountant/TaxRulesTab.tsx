@@ -6,11 +6,9 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { RULE_KEY_LABEL, ruleStateText } from "./taxRules.logic"
+import { card, inp, btn, Notice, btnPrimary, btnDanger } from "./ui"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
-const card: React.CSSProperties = { background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 16, marginBottom: 14 }
-const inp: React.CSSProperties = { padding: "6px 8px", border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 13, background: "var(--hf-surface)", color: "var(--hf-text)", width: "100%", boxSizing: "border-box" }
-const btn: React.CSSProperties = { padding: "5px 12px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", cursor: "pointer", fontSize: 12, marginRight: 6 }
 
 function TaxInvoiceSwitch() {
   const qc = useQueryClient()
@@ -28,18 +26,18 @@ function TaxInvoiceSwitch() {
   const reg = registered ?? s.vatRegistered
   return (
     <div style={card}>
-      <h3 style={{ marginTop: 0 }}>VAT tax invoices: {s.enabled && s.canIssue ? "on" : "off"}</h3>
+      <h3 className="hf-acc-h" style={{ marginTop: 0 }}>VAT tax invoices: {s.enabled && s.canIssue ? "on" : "off"}</h3>
       <div style={{ fontSize: 12, color: "var(--hf-text-secondary)", marginBottom: 6 }}>
         Fee notes keep working as they are. A tax invoice is a separate document, issued from a fee note, and only by a VAT-registered practice.
       </div>
-      {s.problems.length > 0 && <ul style={{ fontSize: 12, margin: "0 0 8px 16px", padding: 0 }}>{s.problems.map((p: string) => <li key={p}>{p}</li>)}</ul>}
-      {error && <div role="alert" style={{ color: "#b91c1c", fontSize: 12, marginBottom: 6 }}>{error}</div>}
+      {s.problems.length > 0 && <ul className="hf-acc-list" style={{ fontSize: 12, margin: "0 0 8px 16px", padding: 0 }}>{s.problems.map((p: string) => <li key={p}>{p}</li>)}</ul>}
+      {error && <Notice tone="bad">{error}</Notice>}
       {canConfig && (
         <div style={{ display: "grid", gap: 6, maxWidth: 460 }}>
           <label style={{ fontSize: 13 }}><input type="checkbox" checked={reg} onChange={e => setRegistered(e.target.checked)} /> The practice is registered for VAT</label>
           <input style={inp} placeholder="Who confirmed this, and how (for example the VAT registration certificate)" defaultValue={s.confirmationNote ?? ""} onChange={e => setNote(e.target.value)} />
           <div>
-            {!s.enabled && <button style={btn} disabled={save.isPending} onClick={() => save.mutate(true)}>Switch tax invoices on</button>}
+            {!s.enabled && <button style={btnPrimary} disabled={save.isPending} onClick={() => save.mutate(true)}>Switch tax invoices on</button>}
             {s.enabled && <button style={btn} disabled={save.isPending} onClick={() => save.mutate(false)}>Switch tax invoices off</button>}
           </div>
         </div>
@@ -81,11 +79,11 @@ export default function TaxRulesTab() {
         </div>
       </div>
       <TaxInvoiceSwitch />
-      {error && <div role="alert" style={{ color: "#b91c1c", fontSize: 13, marginBottom: 10 }}>{error}</div>}
+      {error && <Notice tone="bad">{error}</Notice>}
 
       {canManage && (
         <div style={card}>
-          <h3 style={{ marginTop: 0 }}>Propose a new version</h3>
+          <h3 className="hf-acc-h" style={{ marginTop: 0 }}>Propose a new version</h3>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
             <select style={inp} value={form.ruleKey} onChange={e => setForm({ ...form, ruleKey: e.target.value })} aria-label="Which rules">
               {Object.entries(RULE_KEY_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -94,7 +92,7 @@ export default function TaxRulesTab() {
           </div>
           <input style={{ ...inp, marginBottom: 8 }} placeholder="What changed (short summary)" value={form.summary} onChange={e => setForm({ ...form, summary: e.target.value })} />
           <textarea style={{ ...inp, minHeight: 90, marginBottom: 8 }} placeholder="The rules (dates, periods, thresholds, wording)" value={form.content} onChange={e => setForm({ ...form, content: e.target.value })} />
-          <button style={btn} disabled={propose.isPending} onClick={() => propose.mutate()}>Save draft</button>
+          <button style={btnPrimary} disabled={propose.isPending} onClick={() => propose.mutate()}>Save draft</button>
         </div>
       )}
 
@@ -109,8 +107,8 @@ export default function TaxRulesTab() {
           {s.status === "REJECTED" && <div style={{ fontSize: 12 }}>Rejected: {s.rejectReason}</div>}
           {s.history?.length > 0 && <div style={{ fontSize: 11, color: "var(--hf-text-secondary)", marginTop: 4 }}>{s.history.map((h: any) => `${h.action} ${String(h.actedAt).slice(0, 10)}`).join(" → ")}</div>}
           <div style={{ marginTop: 8 }}>
-            {s.status === "DRAFT" && canManage && <button style={btn} onClick={() => submit.mutate(s.id)}>Submit for approval</button>}
-            {s.status === "SUBMITTED" && canApprove && !decide && <button style={btn} onClick={() => setDecide({ id: s.id, reviewerName: "", reviewerRegistration: "", approvedOn: "", legislativeReference: "", reason: "" })}>Approve or reject…</button>}
+            {s.status === "DRAFT" && canManage && <button style={btnPrimary} onClick={() => submit.mutate(s.id)}>Submit for approval</button>}
+            {s.status === "SUBMITTED" && canApprove && !decide && <button style={btnPrimary} onClick={() => setDecide({ id: s.id, reviewerName: "", reviewerRegistration: "", approvedOn: "", legislativeReference: "", reason: "" })}>Approve or reject…</button>}
           </div>
           {decide?.id === s.id && (
             <div style={{ marginTop: 8, display: "grid", gap: 6 }}>
@@ -120,8 +118,8 @@ export default function TaxRulesTab() {
               <input style={inp} placeholder="SARS or legislative reference" value={decide.legislativeReference} onChange={e => setDecide({ ...decide, legislativeReference: e.target.value })} />
               <input style={inp} placeholder="Reason, if rejecting" value={decide.reason} onChange={e => setDecide({ ...decide, reason: e.target.value })} />
               <div>
-                <button style={btn} disabled={approve.isPending} onClick={() => approve.mutate()}>Approve</button>
-                <button style={btn} disabled={reject.isPending} onClick={() => reject.mutate()}>Reject</button>
+                <button style={btnPrimary} disabled={approve.isPending} onClick={() => approve.mutate()}>Approve</button>
+                <button style={btnDanger} disabled={reject.isPending} onClick={() => reject.mutate()}>Reject</button>
                 <button style={btn} onClick={() => setDecide(null)}>Cancel</button>
               </div>
             </div>

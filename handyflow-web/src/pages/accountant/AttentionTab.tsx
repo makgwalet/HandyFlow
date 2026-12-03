@@ -6,17 +6,15 @@ import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { attentionCount, dueText, fmtR, RISK_LABEL, sparkPoints, TREND_LABEL } from "./practice.logic"
 import { useGroupMap } from "./useGroupMap"
+import { card, th, td } from "./ui"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
-const card: React.CSSProperties = { background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 16, marginBottom: 14 }
-const th: React.CSSProperties = { textAlign: "left", fontWeight: 600, color: "var(--hf-text-secondary)", padding: "4px 6px" }
-const td: React.CSSProperties = { padding: "5px 6px", borderTop: "1px solid var(--hf-border)" }
 const link: React.CSSProperties = { background: "none", border: "none", padding: 0, color: "var(--hf-primary, #2563eb)", cursor: "pointer", font: "inherit", textAlign: "left" }
 
 function Section({ title, hint, empty, rows, children }: { title: string; hint?: string; empty: string; rows: number; children: React.ReactNode }) {
   return (
     <div style={{ ...card, overflowX: "auto" }}>
-      <h3 style={{ marginTop: 0, marginBottom: 2 }}>{title}{rows > 0 && <span style={{ fontWeight: 400, color: "var(--hf-text-secondary)" }}> ({rows})</span>}</h3>
+      <h3 className="hf-acc-h" style={{ marginTop: 0, marginBottom: 2 }}>{title}{rows > 0 && <span style={{ fontWeight: 400, color: "var(--hf-text-secondary)" }}> ({rows})</span>}</h3>
       {hint && <div style={{ fontSize: 12, color: "var(--hf-text-secondary)", marginBottom: 8 }}>{hint}</div>}
       {rows === 0 ? <div style={{ fontSize: 13, color: "var(--hf-text-secondary)" }}>{empty}</div>
         : <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>{children}</table>}
@@ -35,7 +33,7 @@ function Trends() {
   const days_ = t.dates?.length ?? 0
   return (
     <div style={{ ...card, overflowX: "auto" }}>
-      <h3 style={{ marginTop: 0, marginBottom: 2 }}>Trends</h3>
+      <h3 className="hf-acc-h" style={{ marginTop: 0, marginBottom: 2 }}>Trends</h3>
       <div style={{ fontSize: 12, color: "var(--hf-text-secondary)", marginBottom: 8 }}>
         Practice-wide counts, recorded once a day{days_ > 0 ? ` (${days_} day${days_ === 1 ? "" : "s"} so far)` : ""}. Lower is better for every line. The change is from the first day shown to the last.{" "}
         <label>Show the last{" "}
@@ -87,7 +85,7 @@ export default function AttentionTab({ onNavigate }: { onNavigate?: (tab: string
       <Trends />
 
       <div style={card}>
-        <h3 style={{ marginTop: 0, marginBottom: 6 }}>Recurring fees to bill</h3>
+        <h3 className="hf-acc-h" style={{ marginTop: 0, marginBottom: 6 }}>Recurring fees to bill</h3>
         <div style={{ fontSize: 13 }}>
           Ready now: <b>{fmtR(rec.dueNow)}</b> ({rec.runsDueNow} run{rec.runsDueNow === 1 ? "" : "s"}). Next 30 days: <b>{fmtR(rec.next30Days)}</b> ({rec.runsNext30Days}).
           {rec.feesExcludeVat && <span style={{ color: "var(--hf-text-secondary)" }}> Fees are as set on the schedule, before any VAT.</span>}
