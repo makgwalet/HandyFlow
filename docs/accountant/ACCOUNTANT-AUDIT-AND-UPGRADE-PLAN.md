@@ -160,6 +160,12 @@ To make it a real onboarding risk assessment, the practice would need to record 
 
 **It is a view, not a new invoice.** Group-level *billing* (one invoice to a paying entity for work done for several members) is deliberately not built: it changes how VAT invoices and ledger postings work and depends on your answer about VAT tax invoices. Each fee note stays with its own client and posts as before. Tests: `GroupStatementRulesTest` (3) passes in the stub harness; the SQL is not run here.
 
+## 2p. Delivered in patch 0363: ownership and director links (V1086)
+
+`acc_client_links` records who holds, directs or benefits from a client: shareholder, director, trustee, beneficiary, member or partner. The holder is another client of the practice or a person who is not a client (**name only; no ID number is stored**, to keep personal information out of this table). No new permissions: reads use `ACCOUNTANT_CLIENT_READ`, changes `ACCOUNTANT_CLIENT_WRITE`. Endpoints: `GET/POST /clients/{id}/links`, `DELETE /client-links/{id}`. Rules (`ClientLinkRules`): shareholders, members and partners need a percentage and the holdings of one kind cannot add up to more than 100%; directors, trustees and beneficiaries carry none; the same link cannot be added twice; a client cannot be linked to itself; clients cannot own each other directly or through other clients. A holder the caller has no access to appears as "A client you do not have access to", not by name. The client workspace has an **Ownership and directors** panel that also shows how much of the shareholding is not accounted for. Tests: `ClientLinkRulesTest` (7) passes in the stub harness; the SQL is not run here.
+
+This records what staff enter. It does not verify ownership against CIPC and does not replace the beneficial ownership document that FICA needs; the risk suggestion still looks for that document.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
