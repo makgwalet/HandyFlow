@@ -22,9 +22,11 @@ public class AuditWorkpaperDownloadService {
 
     private final AuditWorkpaperFileRepository files;
     private final AuditTrailFacade trail;
+    private final AuditWorkpaperAccessLog accessLog;
 
-    @Transactional
-    public Download download(TenantId tenant, UUID fileId) {
+    /** noRollbackFor: a failed integrity check must still leave its log row and trail entry behind. */
+    @Transactional(noRollbackFor = HandyFlowException.class)
+    public Download download(TenantId tenant, UUID fileId, UUID userId) {
         AuditWorkpaperFile f = files.findByTenantAndId(tenant.getValue(), fileId)
                 .filter(x -> x.getDeletedAt() == null)
                 .orElseThrow(() -> new HandyFlowException("Workpaper not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
@@ -33,6 +35,14 @@ public class AuditWorkpaperDownloadService {
         byte[] bytes;
         try { bytes = Base64.getDecoder().decode(f.getFileContentBase64()); }
         catch (IllegalArgumentException e) { throw new HandyFlowException("The stored file is damaged", HttpStatus.INTERNAL_SERVER_ERROR, "CORRUPT_FILE"); }
+        String current = EvidenceFingerprint.sha256Hex(bytes);
+        if (EvidenceFingerprint.compare(f.getContentSha256(), current) == EvidenceFingerprint.Result.MISMATCH) {
+            accessLog.record(tenant.getValue(), f.getId(), userId, "INTEGRITY_FAILED", current);
+            trail.record(tenant, "AUDIT_WORKPAPER_INTEGRITY_FAILED", "WORKPAPER", f.getId(), Map.of("recorded", f.getContentSha256()), Map.of("found", current));
+            throw new HandyFlowException("This file no longer matches the fingerprint recorded when it was uploaded, so it was not released. Tell the head of internal audit.",
+                    HttpStatus.CONFLICT, "INTEGRITY_FAILED");
+        }
+        accessLog.record(tenant.getValue(), f.getId(), userId, "DOWNLOAD", current);
         trail.record(tenant, "AUDIT_WORKPAPER_DOWNLOADED", "WORKPAPER", f.getId(), null, Map.of("fileName", f.getFileName(), "version", f.getVersionNumber()));
         return new Download(DownloadNames.safe(f.getFileName()), f.getMimeType() == null ? "application/octet-stream" : f.getMimeType(), bytes);
     }

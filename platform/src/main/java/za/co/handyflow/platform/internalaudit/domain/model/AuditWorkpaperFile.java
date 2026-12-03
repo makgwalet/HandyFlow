@@ -45,6 +45,8 @@ public class AuditWorkpaperFile {
     @Column(name = "file_size_bytes") private Long fileSizeBytes;
 
     @Column(name = "file_content_base64", columnDefinition = "TEXT") private String fileContentBase64;
+    /** SHA-256 (hex) of the decoded file, taken at upload (V1095). Null on old rows whose content could not be decoded. */
+    @Column(name = "content_sha256", length = 64) private String contentSha256;
 
     @Column(name = "review_status", nullable = false) private String reviewStatus = "DRAFT";
     @Column(name = "prepared_by")   private UUID    preparedBy;
@@ -76,6 +78,7 @@ public class AuditWorkpaperFile {
         f.mimeType = mimeType;
         f.fileSizeBytes = fileSizeBytes;
         f.fileContentBase64 = fileContentBase64;
+        f.contentSha256 = za.co.handyflow.platform.internalaudit.application.internal.EvidenceFingerprint.fromBase64(fileContentBase64);
         f.versionNumber = versionNumber;
         f.createdAt = Instant.now();
         f.updatedAt = Instant.now();

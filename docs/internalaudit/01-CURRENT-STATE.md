@@ -49,7 +49,7 @@ Five keys: `AUDIT_READ`, `AUDIT_MANAGE`, `AUDIT_ADMIN`, `AUDIT_INVESTIGATE`, `AU
 Confirmed in code:
 
 1. **(Fixed in patch 0382.) A workpaper's preparer could review and sign off their own file.** `InternalAuditService.updateWorkpaperFileStatus` carries a comment that the check is "not yet wired", and the entity methods `markReviewed` and `signOff` do not compare people.
-2. **Workpaper files are stored inside the database row** as base64 text (`file_content_base64`), not in the shared Documents store. No file hash is recorded, and there is no log of who read or downloaded a file.
+2. **Workpaper files are stored inside the database row** as base64 text (`file_content_base64`), not in the shared Documents store. Downloads were written to the platform audit trail, but no file hash was recorded, so a changed file could not be detected, and there was no per-file access history. (Hash and access log added in patch 0383; the storage location is unchanged.)
 3. **Annual plan approval has no creator check** and the plan keeps no history of changes after approval.
 4. **A risk override has no second person.** The user recorded as approver (`override_approved_by`) is the user who performed the override.
 5. **Five coarse permissions.** `AUDIT_MANAGE` covers 39 endpoints on its own, plus 21 shared with admin, so preparing, reviewing, approving and configuring are not separable.

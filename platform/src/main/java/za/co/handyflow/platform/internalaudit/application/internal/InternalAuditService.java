@@ -367,6 +367,9 @@ public class InternalAuditService {
                     "Unsupported file type — please upload a PDF, JPG, PNG, Word, or Excel document",
                     HttpStatus.BAD_REQUEST, "UNSUPPORTED_FILE_TYPE");
         }
+        if (EvidenceFingerprint.fromBase64(req.fileContentBase64()) == null) {
+            throw new HandyFlowException("The file content could not be read. Upload it again.", HttpStatus.BAD_REQUEST, "INVALID_FILE");
+        }
         long approxDecodedBytes = (req.fileContentBase64().length() * 3L) / 4;
         if (approxDecodedBytes > MAX_WORKPAPER_FILE_BYTES) {
             throw new HandyFlowException(

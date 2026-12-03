@@ -30,7 +30,7 @@ public class AuditWorkpaperDownloadController {
     @Operation(summary = "Download a workpaper file (recorded in the audit trail)")
     public ResponseEntity<byte[]> get(@PathVariable UUID fileId) {
         featureGuard.requireModule("internal-audit");
-        var d = service.download(TenantContext.getTenantIdAsObject(), fileId);
+        var d = service.download(TenantContext.getTenantIdAsObject(), fileId, TenantContext.getCurrentUserId());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + d.fileName() + "\"")
                 .header("X-Content-Type-Options", "nosniff")

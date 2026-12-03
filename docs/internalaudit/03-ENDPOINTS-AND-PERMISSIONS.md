@@ -1,6 +1,6 @@
 # Internal Audit: endpoints and the permission each needs
 
-Taken from the controllers on 2026-12-03 (118 endpoints). `MANAGE/ADMIN` means either permission is accepted. "in service" means the controller lets any signed-in user in and the service decides (named reviewers and recipients on reports).
+Taken from the controllers on 2026-12-03 (118 endpoints at the survey; the two AuditEvidence rows at the end were added by patch 0383). `MANAGE/ADMIN` means either permission is accepted. "in service" means the controller lets any signed-in user in and the service decides (named reviewers and recipients on reports).
 
 | Controller | Endpoints | Permission needed |
 |---|---|---|
@@ -144,3 +144,5 @@ Taken from the controllers on 2026-12-03 (118 endpoints). `MANAGE/ADMIN` means e
 | WorkpaperReview | POST | `/workpapers/{id}/links` | MANAGE |
 | WorkpaperReview | DELETE | `/workpapers/{id}/links/{linkId}` | MANAGE |
 | WorkpaperReview | GET | `/linked-workpapers` | READ |
+| AuditEvidence | GET | `/workpaper-files/{fileId}/integrity` | READ |
+| AuditEvidence | GET | `/workpaper-files/{fileId}/access-log` | ADMIN |
