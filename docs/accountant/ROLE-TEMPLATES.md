@@ -42,3 +42,7 @@ Run `check-permission-split.sql` and `check-role-templates.sql` first. Only take
 - The dashboard and client detail page are base reads (`CLIENT_READ`). Their finance figures (WIP, debtors, fee notes, journals) appear only for people who also hold `FINANCE_READ`; everyone else sees "Not shown".
 
 These are proposals. Change a row if the practice works differently; the point is that every role is written down and has a reason.
+
+## Decision of 2026-12-03: sensitive permissions are not inherited by Administrator
+
+For **new and future** role templates, an Administrator keeps ordinary administrative control but does **not** automatically get `ACCOUNTANT_JOURNAL_POST`, `ACCOUNTANT_FICA_APPROVE` or `ACCOUNTANT_WORKPAPER_REVIEW`. `ACCOUNTANT_PAYMENT_RECORD` may be given only where the practice needs it, and recording a payment is separate from approving one. Grant these to the person who does the job (Finance Manager or authorised Senior Accountant for journals, the designated FICA/Compliance Officer for FICA, a reviewer for workpapers). Existing users keep what they hold today until the practice reviews them; no migration removes access.

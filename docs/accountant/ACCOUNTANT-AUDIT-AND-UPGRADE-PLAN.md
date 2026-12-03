@@ -201,11 +201,20 @@ This records what staff enter. It does not verify ownership against CIPC and doe
 5. ~~Practice intelligence screens~~ done in 0350 (first version). Trends over time done in 0364. Still to add: per-person drill-down.
 6. Engagement lifecycle and client groups, then document intelligence, then enterprise features.
 
-## 5. Decisions needed from you
+## 5. Decisions (recorded 2026-12-03)
 
-| Question | Why |
-|---|---|
-| May I split `ACCOUNTANT_WRITE` into domain permissions, keeping every current WRITE holder on all of them at first? | It is the largest change and affects the role screens |
-| Does the practice issue VAT tax invoices today, or only fee notes? | Decides whether item 3 comes before item 1 |
-| Who will confirm the SARS deadline and VAT invoice rules? | I can build the rule tables but not certify them |
-| Are the pricing tiers in the product plan final? | Usage limits (active clients, users) need entitlement checks |
+| Question | Answer | Effect on the build |
+|---|---|---|
+| Split `ACCOUNTANT_WRITE` into domain permissions | Approved; existing access kept during migration | Done (V1082, V1083) |
+| VAT tax invoices or fee notes | **Not confirmed.** Do not assume the practice is VAT-registered | Keep fee notes, tax invoices and credit notes as separate document types. Design so tax invoices can be switched on later, but production issuance is gated on confirmation. Group billing only once legal entity, supplier, recipient and VAT treatment are established. Group statement view stays |
+| Named tax practitioner | **Not yet named** | Versioned deadline and VAT rule tables may be built, but rules stay in `TAX_RULES_PENDING_APPROVAL`. Marking rules approved needs a named reviewer, approval date and a SARS or legislative reference |
+| Administrator and the four sensitive permissions | **Not by default.** Journal posting: no. FICA approval: no. Workpaper review: no. Payment recording: yes only if operationally needed, and kept separate from payment approval | Applies to **new and future role templates**. Existing holders keep access during migration. Sensitive permissions are granted separately, maker-checker on material actions, and every approval records user, time, reason and evidence |
+| PEP, country and business type | **Yes**, as a structured FICA risk profile | PEP status belongs to the **people linked to a client** (the links added in 0363), not one yes/no on a company. Foreign PEP is high risk; domestic PEP needs an individual assessment. Sensitive data: restricted access, source, history, retention. First confirm whether the practice is an accountable institution under the FIC Act |
+| Who signs off risk weights | **Compliance officer not yet named** | Compliance officer proposes; senior management approves; the system administrator configures without approval authority. Risk rules must be versioned with effective dates, approval history, reason for change and recalculation history. Old assessments are never silently overwritten |
+| Pricing tiers final | Still open | Gates usage limits |
+
+**Gated until the practice signs off:** tax invoice issuance, certified deadline rules, approved risk-weight calculations. The current risk suggestion (0361) stays a suggestion that changes nothing.
+
+**Still needed from the practice:** its current billing document type, the tax practitioner's name, the compliance officer's name, and whether it is an accountable institution.
+
+**Build order now:** engagement lifecycle, document checklist, branches and usage metering as planned, plus two new phases: (a) the structured FICA risk profile with PEP per linked person, and (b) versioned risk rules with approval history, replacing the fixed weights in `ClientRiskRules`. Phase (b) must not mark any rule set approved until a compliance officer is named.
