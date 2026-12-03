@@ -23,6 +23,7 @@ import java.util.UUID;
 public class AccountantGroupController {
 
     private final ClientGroupService groups;
+    private final za.co.handyflow.platform.accountant.application.internal.GroupStatementService statements;
 
     public record GroupRequest(String name, String notes) {}
     public record AssignRequest(UUID groupId) {}
@@ -32,6 +33,13 @@ public class AccountantGroupController {
     @Operation(summary = "Client groups with their members, FICA gaps and overdue deadlines")
     public ResponseEntity<ApiResponse<List<GroupRow>>> list() {
         return ResponseEntity.ok(ApiResponse.success("Success", groups.list(TenantContext.getTenantIdAsObject(), LocalDate.now())));
+    }
+
+    @GetMapping("/client-groups/{id}/statement")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FINANCE_READ', 'ACCOUNTANT_READ')")
+    @Operation(summary = "One statement for the group: unpaid fee notes of every member you can see, with ageing. A view, not a new invoice.")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.accountant.application.internal.GroupStatementService.Statement>> statement(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Success", statements.statement(TenantContext.getTenantIdAsObject(), id, LocalDate.now())));
     }
 
     @PostMapping("/client-groups")

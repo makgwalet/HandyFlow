@@ -154,6 +154,12 @@ Points (management defaults, **for the compliance officer to confirm; this is no
 
 To make it a real onboarding risk assessment, the practice would need to record those missing facts per client and agree the weights with its compliance officer. That is a question for you, listed with the others.
 
+## 2o. Delivered in patch 0362: one statement for a client group (no migration)
+
+`GET /api/v1/accountant/client-groups/{id}/statement` (finance read) returns every unpaid fee note (sent, partly paid or overdue) of every group member the caller may see, with total, paid, balance and days overdue, subtotals per client, and ageing buckets (current, 1-30, 31-60, 61-90, over 90 days) for the whole group. The Client groups screen has a **Group statement** button with a Print button. If some members are hidden from the caller, the statement says it is not the full balance.
+
+**It is a view, not a new invoice.** Group-level *billing* (one invoice to a paying entity for work done for several members) is deliberately not built: it changes how VAT invoices and ledger postings work and depends on your answer about VAT tax invoices. Each fee note stays with its own client and posts as before. Tests: `GroupStatementRulesTest` (3) passes in the stub harness; the SQL is not run here.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
