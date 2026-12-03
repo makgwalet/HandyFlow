@@ -69,6 +69,7 @@ public class InternalAuditService {
     private final AnnualAuditPlanRepository planRepo;
     private final AuditPlanEntryRepository planEntryRepo;
     private final AuditPlanChangeLog planChangeLog;
+    private final AuditFindingResponseLog findingResponseLog;
     private final AuditEngagementRepository engagementRepo;
     private final EngagementAssignmentRepository assignmentRepo;
     private final UserRepository userRepo;
@@ -762,15 +763,30 @@ public class InternalAuditService {
     }
 
     @Transactional
-    public FindingResponse recordManagementResponse(TenantId tenantId, UUID findingId, RecordManagementResponseRequest req) {
+    public FindingResponse recordManagementResponse(TenantId tenantId, UUID findingId, RecordManagementResponseRequest req, UUID userId) {
         AuditFinding f = findingRepo.findByTenantAndId(tenantId.getValue(), findingId)
                 .orElseThrow(() -> new ResourceNotFoundException("AuditFinding", findingId.toString()));
+        String problem = ManagementResponseRules.findingProblem(f.getStatus());
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, ManagementResponseRules.CLOSED_CODE);
+        problem = ManagementResponseRules.problem(req.position(), req.response());
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, ManagementResponseRules.INVALID_CODE);
         String beforeResponse = f.getManagementResponse();
-        f.recordManagementResponse(req.response());
+        f.recordManagementResponse(req.response().trim());
         findingRepo.save(f);
+        findingResponseLog.record(tenantId.getValue(), findingId, req.position(), req.response(), req.responderId(), userId);
+        Map<String, Object> after = new java.util.LinkedHashMap<>();
+        after.put("managementResponse", String.valueOf(f.getManagementResponse()));
+        after.put("position", String.valueOf(req.position()));
         trail(tenantId, "FINDING_RESPONSE_RECORDED", "FINDING", findingId,
-                Map.of("managementResponse", String.valueOf(beforeResponse)), Map.of("managementResponse", String.valueOf(f.getManagementResponse())));
+                Map.of("managementResponse", String.valueOf(beforeResponse)), after);
         return toFindingResponse(f);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuditFindingResponseLog.Entry> findingResponses(TenantId tenantId, UUID findingId) {
+        findingRepo.findByTenantAndId(tenantId.getValue(), findingId)
+                .orElseThrow(() -> new ResourceNotFoundException("AuditFinding", findingId.toString()));
+        return findingResponseLog.forFinding(tenantId.getValue(), findingId);
     }
 
     @Transactional

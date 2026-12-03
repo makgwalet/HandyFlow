@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.internalaudit.application.internal.AuditFindingResponseLog;
 import za.co.handyflow.platform.internalaudit.application.internal.AuditPlanChangeLog;
 import za.co.handyflow.platform.internalaudit.application.internal.InternalAuditService;
 import za.co.handyflow.platform.internalaudit.dto.*;
@@ -437,7 +438,15 @@ public class InternalAuditController {
             @PathVariable UUID id, @Valid @RequestBody RecordManagementResponseRequest req) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(
-                auditService.recordManagementResponse(TenantContext.getTenantIdAsObject(), id, req)));
+                auditService.recordManagementResponse(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId())));
+    }
+
+    @GetMapping("/findings/{id}/management-responses")
+    @PreAuthorize("hasAuthority('AUDIT_READ')")
+    @Operation(summary = "Every management response recorded for a finding, newest first")
+    public ResponseEntity<ApiResponse<List<AuditFindingResponseLog.Entry>>> findingResponses(@PathVariable UUID id) {
+        featureGuard.requireModule("internal-audit");
+        return ResponseEntity.ok(ApiResponse.success(auditService.findingResponses(TenantContext.getTenantIdAsObject(), id)));
     }
 
     @PostMapping("/findings/{id}/resolve")

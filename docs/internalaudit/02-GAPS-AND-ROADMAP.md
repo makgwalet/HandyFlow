@@ -28,7 +28,7 @@ Priority: P0 must be dependable before serious production use, P1 needed to comp
 | G10 | Four-status engagement lifecycle, no approval or conflict declaration | P0 | 01, weakness 8 | later |
 | G11 | Plan changes after approval not versioned | P0 | `AnnualAuditPlan` | 0388 (every change recorded with a reason; no full plan versions or approval of a changed plan yet) |
 | G12 | Multi-year strategy, capacity and resource planning | P1 | none in code | later |
-| G13 | Management response workflow, risk acceptance, extension approval | P1 | finding holds a single response text | later |
+| G13 | Management response workflow, risk acceptance, extension approval | P1 | finding holds a single response text | 0389 (response history and position done); 0390 (extensions); risk acceptance later |
 | G14 | Repeat-finding detection, root-cause and severity criteria | P1 | none | later |
 | G15 | Standards and methodology mapping, versioned methodology | P1 | none | later |
 | G16 | Retention and legal hold on audit records | P1 | none found | later |

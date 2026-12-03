@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import ActionPlansPanel from "./ActionPlansPanel"
+import { FindingResponses } from "./FindingResponses"
 import ReviewNotesPanel from "./ReviewNotesPanel"
 import {
   ClipboardList, Plus, ChevronDown, ChevronUp, Users2, UserPlus, FileText, Upload, Trash2, RotateCcw, Eye, Folder,
@@ -110,8 +111,6 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
   // Phase 4 — findings, remediation, report sign-off
   const [showNewFinding, setShowNewFinding] = useState(false)
   const [findingForm, setFindingForm] = useState({ sourceExceptionId: "", title: "", description: "", rootCause: "", recommendation: "", severity: "MEDIUM", owner: "", dueDate: "", criteria: "", condition: "", consequence: "" })
-  const [showMgmtResponse, setShowMgmtResponse] = useState<string | null>(null)
-  const [mgmtResponseText, setMgmtResponseText] = useState("")
 
   const findingsQuery = useQuery<FindingResp[]>({
     queryKey: ["ia-findings", expanded],
@@ -136,11 +135,6 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
       setShowNewFinding(false); setError("")
     },
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to raise finding"),
-  })
-  const recordMgmtResponse = useMutation({
-    mutationFn: (findingId: string) => apiClient.post(`/api/v1/internal-audit/findings/${findingId}/management-response`, { response: mgmtResponseText }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["ia-findings", expanded] }); setShowMgmtResponse(null); setError("") },
-    onError: (e: any) => setError(e.response?.data?.message ?? "Failed to record response"),
   })
   const resolveFinding = useMutation({
     mutationFn: (findingId: string) => apiClient.post(`/api/v1/internal-audit/findings/${findingId}/resolve`),
@@ -210,6 +204,7 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
     onError: (e: any) => { setError(e.response?.data?.message ?? "Failed to upload file"); setUploadFileName("") },
   })
   const isAuditAdmin = usePermission("AUDIT_ADMIN")
+  const canManageAudit = usePermission("AUDIT_MANAGE")
   const updateFileStatus = useMutation({
     mutationFn: ({ fileId, action, reason }: { fileId: string; action: string; reason?: string }) =>
       apiClient.post(`/api/v1/internal-audit/workpaper-files/${fileId}/status`, { action, reason }),
@@ -677,18 +672,12 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
                                 {f.consequence && <p style={{ margin: "0 0 4px", color: "var(--hf-text-faint)" }}><strong>Consequence (why it matters):</strong> {f.consequence}</p>}
                                 {f.rootCause && <p style={{ margin: "0 0 4px", color: "var(--hf-text-faint)" }}><strong>Root cause:</strong> {f.rootCause}</p>}
                                 {f.recommendation && <p style={{ margin: "0 0 4px", color: "var(--hf-text-faint)" }}><strong>Recommendation:</strong> {f.recommendation}</p>}
-                                {f.managementResponse && <p style={{ margin: "0 0 4px", color: "var(--hf-info-text)" }}><strong>Management response:</strong> {f.managementResponse}</p>}
+                                <FindingResponses finding={f} users={users} canManage={canManageAudit} />
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
                                   <span style={{ color: "var(--hf-text-faint)" }}>
                                     {f.ownerName && `Owner: ${f.ownerName}`}{f.dueDate && ` · Due ${f.dueDate}`}
                                   </span>
                                   <div style={{ display: "flex", gap: 6 }}>
-                                    {(f.status === "OPEN" || f.status === "IN_PROGRESS") && !f.managementResponse && (
-                                      <button onClick={() => { setMgmtResponseText(""); setShowMgmtResponse(f.id) }}
-                                        style={{ padding: "3px 9px", borderRadius: 6, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text-muted)", fontSize: 10, fontWeight: 600, cursor: "pointer" }}>
-                                        Add Management Response
-                                      </button>
-                                    )}
                                     {f.status === "IN_PROGRESS" && (
                                       <button onClick={() => resolveFinding.mutate(f.id)}
                                         style={{ padding: "3px 9px", borderRadius: 6, border: "1px solid var(--hf-info-border)", background: "var(--hf-info-soft)", color: "var(--hf-info-text)", fontSize: 10, fontWeight: 600, cursor: "pointer" }}>
@@ -1051,22 +1040,6 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
         </div>
       )}
 
-      {showMgmtResponse && (
-        <div style={modalOverlay}>
-          <div style={{ ...modalBox, width: 420 }}>
-            <h3 style={{ margin: "0 0 16px", fontSize: 16, fontWeight: 700, color: "var(--hf-text)" }}>Management Response</h3>
-            {error && <p style={{ color: "var(--hf-danger-text)", fontSize: 12, marginBottom: 12 }}>{error}</p>}
-            <label htmlFor="ia-eng-44" style={lbl}>The auditee's response *</label>
-            <textarea id="ia-eng-44" value={mgmtResponseText} onChange={e => setMgmtResponseText(e.target.value)} rows={4} style={{ ...inp, fontFamily: "inherit", resize: "vertical" as const }} />
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
-              <button onClick={() => setShowMgmtResponse(null)} style={cancelBtn}>Cancel</button>
-              <button onClick={() => recordMgmtResponse.mutate(showMgmtResponse)} disabled={!mgmtResponseText.trim() || recordMgmtResponse.isPending} style={submitBtn}>
-                {recordMgmtResponse.isPending ? "Saving…" : "Save Response"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

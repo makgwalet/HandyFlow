@@ -135,6 +135,7 @@ Taken from the controllers on 2026-12-03 (118 endpoints at the survey; the two A
 | InternalAudit | POST | `/engagements/{id}/findings` | MANAGE |
 | InternalAudit | GET | `/engagements/{id}/findings` | READ |
 | InternalAudit | POST | `/findings/{id}/management-response` | MANAGE |
+| InternalAudit | GET | `/findings/{id}/management-responses` | READ |
 | InternalAudit | POST | `/findings/{id}/resolve` | MANAGE |
 | InternalAudit | POST | `/findings/{id}/close` | ADMIN |
 | InternalAudit | POST | `/findings/{id}/reopen` | MANAGE |
