@@ -51,3 +51,5 @@ Five more Accountant permissions (`ACCOUNTANT_CLIENT_READ`, `_FICA_READ`, `_FINA
 ## Addendum, 2026-12-03 (3): client month close (V1084)
 
 `ACCOUNTANT_PERIOD_CLOSE` and `ACCOUNTANT_PERIOD_REOPEN` are listed in both manifests (416 lines each including the header). Administrators do not hold them; V1084 gives them only to roles that hold `ACCOUNTANT_SIGNOFF`.
+
+`ACCOUNTANT_TAX_RULES_MANAGE` and `ACCOUNTANT_TAX_RULES_APPROVE` (V1088) are listed in both manifests (418 lines each including the header). Administrators do not hold them; V1088 gives them only to roles that hold `ACCOUNTANT_SIGNOFF`.

@@ -18,6 +18,7 @@ import ServicesTab         from "./ServicesTab"
 import WorkloadTab         from "./WorkloadTab"
 import AttentionTab        from "./AttentionTab"
 import GroupsTab           from "./GroupsTab"
+import TaxRulesTab         from "./TaxRulesTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { ACCOUNTANT_SECTIONS } from "../../navigation/moduleSections"
 
@@ -144,6 +145,7 @@ export function AccountantPage() {
           case "workpapers": return <WorkpapersTab />
           case "services":   return <ServicesTab />
           case "workload":   return <WorkloadTab />
+          case "taxrules":   return <TaxRulesTab />
           case "attention":  return <AttentionTab onNavigate={(t, clientId) => goToSection(t, clientId)} />
           default:           return null
         }

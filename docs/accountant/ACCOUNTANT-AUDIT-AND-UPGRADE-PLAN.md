@@ -178,6 +178,16 @@ This records what staff enter. It does not verify ownership against CIPC and doe
 - **Tests:** `AttentionTrendRulesTest` (7), `practiceTrend.logic.test.ts` (5), and `AccountantReadSplitTest` now expects 45 read endpoints.
 - **To check after applying:** run the app once and call the scheduler path (or wait for 05:55), then confirm one row per practice in `acc_attention_snapshots`. The SQL is untested here (no database in the sandbox).
 
+## 2r. Delivered in patch 0366: tax rule versioning (V1088)
+
+- **What it is:** versioned rule sets (`acc_tax_rule_sets`) for two kinds of rules, `DEADLINES` and `VAT_INVOICE`, with an event trail (`acc_tax_rule_events`). A set goes DRAFT, SUBMITTED, then APPROVED or REJECTED. An approved set is never edited; a change is a new version with its own effective date, and older approved versions are kept so a past date can still be answered.
+- **Approval gate:** approving needs the reviewing practitioner's name, their professional body registration number, the approval date (not in the future), and the SARS or legislative reference, and the approver must be a different person from the proposer. Nothing is approved by default. Until a set is approved and in force the state reads `TAX_RULES_PENDING_APPROVAL`.
+- **Permissions:** `ACCOUNTANT_TAX_RULES_MANAGE` (propose, submit) and `ACCOUNTANT_TAX_RULES_APPROVE` (approve, reject). V1088 gives both only to roles that hold `ACCOUNTANT_SIGNOFF`; Administrators do not get them (manifests updated, 418 lines each). Reading the overview uses `ACCOUNTANT_PRACTICE_READ`.
+- **What it does not do yet:** the deadline engine still uses its built-in rules. The screen says so. Loading an approved set's content into the engine is deliberately left until a practitioner has confirmed the content, so no unapproved table drives deadlines and no approved-looking label sits on rules nobody checked.
+- **Who can use it for gating:** `TaxRuleService.approvedAndInForce(tenant, key, date)`. The tax invoice work (0367) uses it for `VAT_INVOICE`.
+- **Screen:** Records > Tax rules.
+- **Tests:** `TaxRuleRulesTest` (8), `taxRules.logic.test.ts` (2); `AccountantReadSplitTest` now expects 46 read endpoints.
+
 ## 3. Gaps found, in the order to close them
 
 | # | Gap | Why it matters | Size |
@@ -187,7 +197,7 @@ This records what staff enter. It does not verify ownership against CIPC and doe
 | 3 | No tax-invoice document type; fee note is the only document | A VAT-registered practice cannot issue a compliant invoice | Medium: validation rules (supplier, VAT number, serial number, date, description, values), immutable numbering, credit notes |
 | 4 | Portal deadline repository query was not tenant-scoped on its own | Defence in depth against a later refactor | **Done in patch 0349.** Still open: the portal's other client-only lookups (fee notes, upcoming-deadline count, requests) |
 | 5 | Journal and fee-note services have no service-level tests | Money paths without tests | **Fee-note and payment posting now covered (0349).** Still open: journal create/approve/post, fee-note generation and the PDF |
-| 6 | Tax deadline rules not checked against current SARS rules and tax years; no rule versions | Wrong dates or periods | Medium: needs a tax practitioner's review |
+| 6 | Tax deadline rules not checked against current SARS rules and tax years. **Versioning and approval gate done in 0366**; the built-in rules are still unapproved and still drive deadlines | Wrong dates or periods | Needs a named tax practitioner to approve content |
 | 7 | Period reopen controls and reasons for ledger periods | Not checked: the shared Accounting engine owns periods | Check first |
 | 8 | Engagement lifecycle, client groups and entities (first version in 0359), onboarding risk scoring (suggestion only, 0361), document intelligence, practice intelligence, multi-branch, usage metering | The commercial plan | Large: each its own phase |
 | 9 | **Done in 0357.** Client months could not be closed or reopened: `acc_periods.status` is read but never written | `AccountantService.createJournal` | Medium: new permission, audit table, two endpoints, screen |
