@@ -85,6 +85,11 @@ public class ExpenseAccountingPoster {
 
     private final AccountingFacade accountingFacade;
 
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
+
     /**
      * @return the new journal entry's id if posting succeeded, empty if
      *         any step failed — including a missing chart-of-accounts row
@@ -95,6 +100,7 @@ public class ExpenseAccountingPoster {
     public Optional<UUID> postExpenseClaimJournal(TenantId tenantId, UUID claimId, String claimNumber,
                                                   String description, String category,
                                                   String employeeName, BigDecimal amount) {
+        if (seams != null && seams.skip(tenantId, "accounting", "expenses:claim-approved")) return Optional.empty();
         try {
             List<za.co.handyflow.platform.accounting.dto.AccountResponse> accounts =
                     accountingFacade.getAccounts(tenantId);
@@ -145,6 +151,7 @@ public class ExpenseAccountingPoster {
     public Optional<UUID> postReimbursementJournal(TenantId tenantId, UUID claimId, String claimNumber,
                                                    String employeeName, BigDecimal amount, UUID bankAccountId,
                                                    String reference) {
+        if (seams != null && seams.skip(tenantId, "accounting", "expenses:reimbursed")) return Optional.empty();
         String key = PostingKeys.of("expenses", "claim-reimbursed", claimId);
         String summary = "Expense claim paid out: " + claimNumber;
         try {

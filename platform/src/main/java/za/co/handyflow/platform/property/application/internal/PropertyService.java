@@ -55,6 +55,11 @@ public class PropertyService {
     // confirmed no circular dependency between property and accounting.
     private final AccountingFacade       accountingFacade;
 
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
+
     private static final String AR_ACCOUNT_CODE      = "1100";
     private static final String REVENUE_ACCOUNT_CODE = "4000";
 
@@ -301,6 +306,7 @@ public class PropertyService {
      */
     private void postRentPaymentJournal(TenantId tenantId, LeasePayment payment,
                                         BigDecimal amountPaid, UUID bankAccountId) {
+        if (seams != null && seams.skip(tenantId, "accounting", "property:rent-payment")) return;
         try {
             if (bankAccountId == null) {
                 log.warn("Rent payment recorded for payment={} tenant={} with no bankAccountId — " +
@@ -465,6 +471,7 @@ public class PropertyService {
      * than omitting it.
      */
     private void postRentalRevenueJournal(TenantId tenantId, LeasePayment payment, BigDecimal amountDue) {
+        if (seams != null && seams.skip(tenantId, "accounting", "property:rent-due")) return;
         try {
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);

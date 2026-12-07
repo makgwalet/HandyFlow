@@ -25,6 +25,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class FuelStockService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FuelScopeService scope;
+
     private final FuelTankRepository tankRepository;
     private final FuelDepotRepository depotRepository;
     private final FuelStockMovementRepository movementRepository;
@@ -278,8 +281,8 @@ public class FuelStockService {
     }
 
     private FuelTank lockTank(TenantId tenantId, UUID id) {
-        return tankRepository.findActiveByIdForUpdate(tenantId, id)
-                .orElseThrow(() -> new ResourceNotFoundException("Tank", id.toString()));
+        return FuelScopeGuard.tank(scope, tankRepository.findActiveByIdForUpdate(tenantId, id)
+                .orElseThrow(() -> new ResourceNotFoundException("Tank", id.toString())));
     }
 
     /** The supplier must be an active depot of this company, and the chain of suppliers must not loop back to this depot. */

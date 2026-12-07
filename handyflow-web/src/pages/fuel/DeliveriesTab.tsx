@@ -1,6 +1,8 @@
 import { KpiGrid, KpiTile, StatusPill } from "./fuelUi"
 import type { CustomerAccount } from "./customerOps"
 import { useState } from "react"
+import { usePermissions } from "../../hooks/usePermission"
+import { deepLinkId } from "./deepLinks"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import ReverseModal from "./ReverseModal"
 import EvidenceModal from "./EvidenceModal"
@@ -44,12 +46,15 @@ const STATUS_CONFIG = {
 }
 
 export default function DeliveriesTab() {
+  // Writes need the operations permission on the server; hide the buttons from read-only users instead of letting them hit a 403.
+  const canOps = usePermissions(["FUEL_MANAGE", "FUEL_OPERATIONS_MANAGE"])
   const qc = useQueryClient()
   const [showSchedule, setShowSchedule] = useState(false)
   const [showComplete, setShowComplete] = useState<Delivery | null>(null)
   const [reversing, setReversing] = useState<Delivery | null>(null)
   const [proofFor, setProofFor] = useState<Delivery | null>(null)
   const [timelineFor, setTimelineFor] = useState<Delivery | null>(null)
+  const [deepDeliveryId, setDeepDeliveryId] = useState<string | null>(() => deepLinkId(window.location.search, "delivery")) // a notification opens its delivery
   const [arrivalFor, setArrivalFor] = useState<Delivery | null>(null)
   const [podFor, setPodFor] = useState<Delivery | null>(null)
   const [filterStatus, setFilterStatus] = useState("ALL")
@@ -181,9 +186,11 @@ export default function DeliveriesTab() {
             </button>
           ))}
         </div>
+        {canOps && (
         <button onClick={() => setShowSchedule(true)} style={btnPrimary}>
           <Plus size={15} /> Schedule Delivery
         </button>
+        )}
       </div>
 
       {/* Delivery list */}
@@ -241,17 +248,17 @@ export default function DeliveriesTab() {
                       {d.receiptNumber && <div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{d.receiptNumber}</div>}
                     </div>
                     <StatusPill status={d.status} label={cfg.label} />
-                    {d.status === "SCHEDULED" && (
+                    {canOps && d.status === "SCHEDULED" && (
                       <button onClick={() => { setShowDispatch(d); setError("") }} style={{ display: "flex", alignItems: "center", gap: 5, background: "var(--hf-warning-soft)", color: "var(--hf-warning-text-strong)", border: "1px solid var(--hf-warning-border)", borderRadius: 7, padding: "7px 14px", fontSize: 13, fontWeight: 500, cursor: "pointer" }}>
                         <Truck size={13} /> Mark In Transit
                       </button>
                     )}
-                    {(d.status === "SCHEDULED" || d.status === "IN_TRANSIT") && (
+                    {canOps && (d.status === "SCHEDULED" || d.status === "IN_TRANSIT") && (
                       <button onClick={() => { setShowComplete(d); setCompleteForm(f => ({ ...f, litresDelivered: d.litresOrdered.toString() })); setError("") }} style={{ display: "flex", alignItems: "center", gap: 5, background: "var(--hf-success-solid-strong)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 7, padding: "7px 14px", fontSize: 13, fontWeight: 500, cursor: "pointer" }}>
                         <CheckCircle size={13} /> Complete
                       </button>
                     )}
-                    {(d.status === "SCHEDULED" || d.status === "IN_TRANSIT") && (
+                    {canOps && (d.status === "SCHEDULED" || d.status === "IN_TRANSIT") && (
                       <button onClick={() => { if (confirm("Cancel this delivery?")) cancelDelivery.mutate(d.id) }} disabled={cancelDelivery.isPending} style={{ display: "flex", alignItems: "center", gap: 5, background: "var(--hf-danger-soft)", color: "var(--hf-danger-text)", border: "1px solid var(--hf-danger-border)", borderRadius: 7, padding: "7px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                         <X size={13} /> Cancel
                       </button>
@@ -281,7 +288,7 @@ export default function DeliveriesTab() {
                         Proof of delivery
                       </button>
                     )}
-                    {d.status === "DELIVERED" && (
+                    {canOps && d.status === "DELIVERED" && (
                       <button onClick={() => setReversing(d)} style={{ display: "flex", alignItems: "center", gap: 5, background: "var(--hf-danger-soft)", color: "var(--hf-danger-text)", border: "1px solid var(--hf-danger-border)", borderRadius: 7, padding: "7px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                         Reverse
                       </button>
@@ -391,6 +398,7 @@ export default function DeliveriesTab() {
 
       {arrivalFor && <ArrivalCheckDialog deliveryId={arrivalFor.id} label={arrivalFor.receiptNumber ?? `${arrivalFor.fuelType} delivery`} onClose={() => setArrivalFor(null)} />}
       {podFor && <PodExceptionDialog deliveryId={podFor.id} label={podFor.receiptNumber ?? `${podFor.fuelType} delivery`} onClose={() => setPodFor(null)} />}
+      {!timelineFor && deepDeliveryId && <ExecutionModal deliveryId={deepDeliveryId} label="Delivery" onClose={() => setDeepDeliveryId(null)} />}
       {timelineFor && <ExecutionModal deliveryId={timelineFor.id} label={timelineFor.receiptNumber ?? `${timelineFor.fuelType} delivery`} onClose={() => setTimelineFor(null)} />}
       {proofFor && <EvidenceModal deliveryId={proofFor.id} label={proofFor.receiptNumber ?? `${proofFor.fuelType} delivery`} canAdd={proofFor.status !== "CANCELLED"} onClose={() => setProofFor(null)} />}
       {reversing && (

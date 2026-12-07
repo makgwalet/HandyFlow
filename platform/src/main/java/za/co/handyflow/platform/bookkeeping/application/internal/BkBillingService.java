@@ -74,6 +74,11 @@ public class BkBillingService {
     private final BkNumberGenerator numberGenerator;
     private final AccountingFacade accountingFacade;
 
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
+
     @Transactional(readOnly = true)
     public Page<BkInvoiceResponse> getInvoices(TenantId tenantId, UUID clientId, Pageable pageable) {
         return invoiceRepository.findAllActiveForClient(tenantId, clientId, pageable).map(this::toResponse);
@@ -158,6 +163,7 @@ public class BkBillingService {
      * already saved by the time this runs.
      */
     private void postRevenueJournal(TenantId tenantId, BkInvoice invoice, BkClient client) {
+        if (seams != null && seams.skip(tenantId, "accounting", "bookkeeping:invoice")) return;
         try {
             List<AccountResponse> accounts = accountingFacade.getAccounts(tenantId);
             UUID arAccountId = findAccountByCode(accounts, AR_ACCOUNT_CODE);

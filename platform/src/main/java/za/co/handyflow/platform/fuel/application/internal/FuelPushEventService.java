@@ -33,6 +33,10 @@ import java.util.*;
 @RequiredArgsConstructor
 public class FuelPushEventService {
 
+    // Audit E7: one node runs each sweep. Optional so unit tests can build the class without it.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
     public static final String OVERDUE_DELIVERY = "OVERDUE_DELIVERY";
     public static final String DIP_VARIANCE = "DIP_VARIANCE";
     public static final String SHIFT_OUTSIDE_TOLERANCE = "SHIFT_OUTSIDE_TOLERANCE";
@@ -79,7 +83,12 @@ public class FuelPushEventService {
 
     /** Sends what is due: new alerts and retries whose wait is over. Returns how many were attempted. */
     @Scheduled(fixedDelay = 30_000)
-    public int dispatchDue() { return dispatchDue(Instant.now()); }
+    public int dispatchDue() {
+        // Audit E7: without the lease every node sent the same pending alerts. Returns 0 on a node that did not run it.
+        int[] tried = {0};
+        FuelSchedulerLock.run(lease, "fuel-push-dispatch", java.time.Duration.ofMinutes(5), () -> tried[0] = dispatchDue(Instant.now()));
+        return tried[0];
+    }
 
     int dispatchDue(Instant now) {
         if (!push.isEnabled()) return 0;

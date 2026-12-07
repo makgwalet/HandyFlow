@@ -137,6 +137,20 @@ public class FuelSettings {
     @Column(name = "overdue_escalation_minutes", nullable = false)
     private int overdueEscalationMinutes = 60;
 
+    /** A dip this far below the book (litres, or per cent of the book) is normal measurement error: recorded, no alert. Null: not set. */
+    @Column(name = "dip_tolerance_litres", precision = 14, scale = 3)
+    private BigDecimal dipToleranceLitres;
+
+    @Column(name = "dip_tolerance_pct", precision = 5, scale = 2)
+    private BigDecimal dipTolerancePct;
+
+    /** A shortfall above this (litres, or per cent of the book) also goes by SMS; a smaller one is in-app and email only. Null: every alert is also an SMS. */
+    @Column(name = "dip_sms_litres", precision = 14, scale = 3)
+    private BigDecimal dipSmsLitres;
+
+    @Column(name = "dip_sms_pct", precision = 5, scale = 2)
+    private BigDecimal dipSmsPct;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -166,6 +180,23 @@ public class FuelSettings {
         BigDecimal tol = toleranceMaxPct == null ? DEFAULT_TOLERANCE_PCT : toleranceMaxPct;
         if (tol.signum() < 0 || tol.compareTo(new BigDecimal("10")) > 0) throw new IllegalArgumentException("Delivery tolerance must be between 0% and 10%.");
         this.poOverTolerancePct = tol;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Replaces all four (null clears one). The SMS limit may not be below the tolerance in the same unit, or it would never matter. */
+    public void updateDipTolerance(BigDecimal tolLitres, BigDecimal tolPct, BigDecimal smsLitres, BigDecimal smsPct) {
+        for (BigDecimal v : new BigDecimal[]{tolLitres, tolPct, smsLitres, smsPct}) {
+            if (v != null && v.signum() < 0) throw new IllegalArgumentException("A dip tolerance cannot be negative.");
+        }
+        for (BigDecimal v : new BigDecimal[]{tolPct, smsPct}) {
+            if (v != null && v.compareTo(new BigDecimal("100")) > 0) throw new IllegalArgumentException("A percentage cannot be more than 100.");
+        }
+        if (tolLitres != null && smsLitres != null && smsLitres.compareTo(tolLitres) < 0) throw new IllegalArgumentException("The SMS limit in litres must not be below the tolerance in litres.");
+        if (tolPct != null && smsPct != null && smsPct.compareTo(tolPct) < 0) throw new IllegalArgumentException("The SMS limit in per cent must not be below the tolerance in per cent.");
+        this.dipToleranceLitres = tolLitres;
+        this.dipTolerancePct = tolPct;
+        this.dipSmsLitres = smsLitres;
+        this.dipSmsPct = smsPct;
         this.updatedAt = Instant.now();
     }
 

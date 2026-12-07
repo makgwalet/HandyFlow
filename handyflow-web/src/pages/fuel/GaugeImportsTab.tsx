@@ -13,7 +13,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-ZA", { day: "nume
 
 /** Tank levels sent by a gauge system. Accepting one records an ordinary dip reading, so variance and alerts work as for a dip typed in. */
 export default function GaugeImportsTab() {
-  const canReview = usePermissions(["FUEL_MANAGE", "FUEL_OPERATIONS_MANAGE"])
+  const canReview = usePermissions(["FUEL_MANAGE", "FUEL_DIP_RECORD"])
   const canKeys = usePermissions(["FUEL_MANAGE"])
   const qc = useQueryClient()
   const [status, setStatus] = useState("PENDING")

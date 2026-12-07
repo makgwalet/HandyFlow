@@ -23,7 +23,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import za.co.handyflow.platform.ap.application.ApFacade;
-import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.billing.Modules;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -40,7 +40,7 @@ class FuelSupplierInvoiceServiceTest {
     @Mock FuelPurchaseOrderRepository orders;
     @Mock FuelSupplierRepository suppliers;
     @Mock ApFacade ap;
-    @Mock FeatureGuard featureGuard;
+    @Mock Modules modules;
     @InjectMocks FuelSupplierInvoiceService service;
 
     FuelSupplier supplier;
@@ -190,7 +190,7 @@ class FuelSupplierInvoiceServiceTest {
 
     @Test @DisplayName("B08: approving with AP on creates one AP bill from the invoice (ex-VAT amount, due date, supplier name) and records it")
     void approveHandsToAp() {
-        when(featureGuard.hasModule("ap")).thenReturn(true);
+        when(modules.isOn(TENANT, "ap")).thenReturn(true);
         UUID bill = UUID.randomUUID();
         when(ap.createBillFromFuelInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(bill);
         FuelSupplierInvoice inv = capturedWith("10000", "20.00");
@@ -202,7 +202,7 @@ class FuelSupplierInvoiceServiceTest {
 
     @Test @DisplayName("B08: with AP off, approving works as before and nothing is sent")
     void approveWithoutAp() {
-        when(featureGuard.hasModule("ap")).thenReturn(false);
+        when(modules.isOn(TENANT, "ap")).thenReturn(false);
         FuelSupplierInvoice inv = capturedWith("10000", "20.00");
         InvoiceResponse r = service.approve(TENANT, inv.getId(), null, USER);
         assertEquals("APPROVED", r.status());
@@ -212,18 +212,27 @@ class FuelSupplierInvoiceServiceTest {
 
     @Test @DisplayName("B08: if AP refuses, the approval fails rather than leaving an approved invoice with no bill")
     void apFailureStopsApproval() {
-        when(featureGuard.hasModule("ap")).thenReturn(true);
+        when(modules.isOn(TENANT, "ap")).thenReturn(true);
         when(ap.createBillFromFuelInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("AP down"));
         FuelSupplierInvoice inv = capturedWith("10000", "20.00");
         assertThrows(IllegalStateException.class, () -> service.approve(TENANT, inv.getId(), null, USER));
         verify(invoices, never()).save(argThat(x -> x == inv && x.isHandedToAp()));
     }
 
+    @Test @DisplayName("B08: sending to AP is refused with a clear message when AP is not available, and nothing is sent")
+    void sendToApRefusedWhenOff() {
+        FuelSupplierInvoice inv = capturedWith("10000", "20.00");
+        service.approve(TENANT, inv.getId(), null, USER);
+        when(modules.isOn(TENANT, "ap")).thenReturn(false);
+        assertThrows(IllegalStateException.class, () -> service.sendToAp(TENANT, inv.getId(), USER));
+        verifyNoInteractions(ap);
+    }
+
     @Test @DisplayName("B08: sending an approved invoice later hands it over once, and a repeat does not call AP again")
     void sendToApLaterIsOnce() {
         FuelSupplierInvoice inv = capturedWith("10000", "20.00");
         service.approve(TENANT, inv.getId(), null, USER);
-        when(featureGuard.hasModule("ap")).thenReturn(true);
+        when(modules.isOn(TENANT, "ap")).thenReturn(true);
         UUID bill = UUID.randomUUID();
         when(ap.createBillFromFuelInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(bill);
         assertEquals(bill, service.sendToAp(TENANT, inv.getId(), USER).apBillId());

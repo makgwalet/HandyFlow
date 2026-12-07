@@ -46,7 +46,13 @@ public class LpAccountingPoster {
 
     private final AccountingFacade accountingFacade;
 
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
+
     public void postInvoiceRevenue(TenantId tenantId, String invoiceNumber, BigDecimal amount) {
+        if (seams != null && seams.skip(tenantId, "accounting", "legalpractice:invoice")) return;
         try {
             List<AccountResponse> accounts = accountingFacade.getAccounts(tenantId);
             UUID arAccountId = findAccountId(accounts, AR_ACCOUNT_CODE);

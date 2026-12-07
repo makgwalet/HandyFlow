@@ -58,6 +58,11 @@ public class RecruitmentAgencyService {
     private String frontendUrl;
 
     private final AccountingFacade accountingFacade;
+
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
     // FIX (VAT sweep, module 2): replaces a hardcoded
     // subtotal.multiply(new BigDecimal("0.15")) fallback below for the
     // placement invoice's VAT calculation. NOTE: this module also has a
@@ -826,6 +831,7 @@ public class RecruitmentAgencyService {
 
     private void postInvoiceRevenueJournal(TenantId tenantId, RecAgencyInvoice invoice,
                                            BigDecimal subtotal, BigDecimal vatAmount) {
+        if (seams != null && seams.skip(tenantId, "accounting", "recruitmentagency:invoice")) return;
         try {
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);
@@ -873,6 +879,7 @@ public class RecruitmentAgencyService {
 
     private void postPaymentJournal(TenantId tenantId, RecAgencyInvoice invoice, UUID paymentId,
                                     BigDecimal amount, UUID bankAccountId) {
+        if (seams != null && seams.skip(tenantId, "accounting", "recruitmentagency:payment")) return;
         try {
             if (bankAccountId == null) {
                 queueUnposted(tenantId, PostingKeys.of("recruitmentagency", "payment-received", paymentId),

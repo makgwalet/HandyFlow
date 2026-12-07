@@ -44,7 +44,11 @@ class FuelInvoicingServiceTest {
     final UUID customer = UUID.randomUUID();
 
     private FuelDelivery delivered(UUID cust, String litres) {
-        FuelDelivery d = FuelDelivery.create(T, UUID.randomUUID(), cust, Map.of(), "DIESEL", bd(litres), bd("22.50"), Instant.now(), null, null);
+        return delivered(cust, litres, "DIESEL");
+    }
+
+    private FuelDelivery delivered(UUID cust, String litres, String fuelType) {
+        FuelDelivery d = FuelDelivery.create(T, UUID.randomUUID(), cust, Map.of(), fuelType, bd(litres), bd("22.50"), Instant.now(), null, null);
         d.complete(bd(litres), "P Botha", null, null, null, false, null, null);
         d.assignReceiptNumber("FDR-2026-0000" + (int) (Math.random() * 9 + 1));
         return d;
@@ -56,7 +60,7 @@ class FuelInvoicingServiceTest {
         when(accounts.findByCrmCustomerId(any(), any())).thenReturn(Optional.empty());
     }
 
-    @Test @DisplayName("creates one draft invoice with a line per delivery at the delivery price and the tenant VAT rate, then links")
+    @Test @DisplayName("creates one draft invoice with a line per delivery at the delivery price, diesel zero-rated, then links")
     void happyPath() {
         FuelDelivery a = delivered(customer, "1000"), b = delivered(customer, "2000");
         when(deliveries.findAllByIds(eq(T), any())).thenReturn(new ArrayList<>(List.of(a, b)));
@@ -68,11 +72,26 @@ class FuelInvoicingServiceTest {
         ArgumentCaptor<InvoicingFacade.DraftInvoice> c = ArgumentCaptor.forClass(InvoicingFacade.DraftInvoice.class);
         verify(invoicing).createDraftInvoice(eq(T), c.capture());
         assertEquals(2, c.getValue().lines().size());
-        assertEquals(0, bd("15").compareTo(c.getValue().lines().get(0).vatRate()));
+        // Audit P0-2: diesel is a fuel levy good, zero-rated under s11(1)(h); it used to be charged 15%.
+        assertEquals(0, BigDecimal.ZERO.compareTo(c.getValue().lines().get(0).vatRate()));
+        assertTrue(c.getValue().lines().get(0).description().contains("zero-rated, s11(1)(h)"));
         assertEquals(0, bd("22.50").compareTo(c.getValue().lines().get(0).unitPrice()));
         verify(tx).claim(eq(T), any());
         verify(tx).link(eq(T), any(), eq(inv), eq("INV-00042"));
         verify(tx, never()).fail(any(), any(), any());
+    }
+
+    @Test @DisplayName("audit P0-2: LPG is standard-rated, marked paraffin is zero-rated and says it is marked")
+    void vatPerProduct() {
+        FuelDelivery gas = delivered(customer, "100", "GAS"), paraffin = delivered(customer, "200", "PARAFFIN");
+        when(deliveries.findAllByIds(eq(T), any())).thenReturn(new ArrayList<>(List.of(gas, paraffin)));
+        when(invoicing.createDraftInvoice(any(), any())).thenReturn(new InvoicingFacade.DraftInvoiceResult(UUID.randomUUID(), "INV-2", bd("1"), bd("0"), bd("1")));
+        service.invoice(T, new CreateInvoiceFromDeliveriesRequest(List.of(gas.getId(), paraffin.getId())));
+        ArgumentCaptor<InvoicingFacade.DraftInvoice> c = ArgumentCaptor.forClass(InvoicingFacade.DraftInvoice.class);
+        verify(invoicing).createDraftInvoice(any(), c.capture());
+        var byRate = c.getValue().lines();
+        assertTrue(byRate.stream().anyMatch(l -> l.description().contains("GAS") && bd("15").compareTo(l.vatRate()) == 0));
+        assertTrue(byRate.stream().anyMatch(l -> l.description().contains("Marked illuminating paraffin") && BigDecimal.ZERO.compareTo(l.vatRate()) == 0));
     }
 
     @Test @DisplayName("not VAT registered means a zero VAT rate")

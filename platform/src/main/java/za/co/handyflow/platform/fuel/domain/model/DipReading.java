@@ -51,6 +51,12 @@ public class DipReading {
     @Column(name = "client_request_id")
     private UUID clientRequestId;
 
+    /** The login that saved the reading (audit E3). read_by is what the operator typed; this is who was signed in. */
+    @Column(name = "recorded_by")
+    private UUID recordedBy;
+
+    public DipReading withRecordedBy(UUID userId) { this.recordedBy = userId; return this; }
+
     /** Marks the record with the phone's request id so a replay can be recognised. Call before saving. */
     public DipReading withClientRequestId(UUID id) { this.clientRequestId = id; return this; }
 

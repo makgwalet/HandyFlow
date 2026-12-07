@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { batchTotal } from "./expensePolicy.logic"
+import { fetchBankAccounts } from "../../api/bankAccounts"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const fmtR = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
@@ -25,7 +26,7 @@ export default function ReimbursementBatchesTab() {
   const { data: batches = [] } = useQuery<any[]>({ queryKey: ["expense-batches"], queryFn: async () => unwrap(await apiClient.get("/api/v1/expenses/reimbursements/batches")) ?? [] })
   const { data: banks = [] } = useQuery<any[]>({
     queryKey: ["expense-banks"], enabled: canPay,
-    queryFn: async () => unwrap(await apiClient.get("/api/v1/accounting/bank-accounts")) ?? [],
+    queryFn: fetchBankAccounts,  // shared list, works without Accounting (seam step 3)
   })
 
   const refresh = () => { setError(null); qc.invalidateQueries({ queryKey: ["expense-owed"] }); qc.invalidateQueries({ queryKey: ["expense-batches"] }) }

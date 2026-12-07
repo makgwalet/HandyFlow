@@ -31,6 +31,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class FuelReceiptFreightService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FuelScopeService scope;
+
     private final FuelReceiptRepository receipts;
     private final FuelTankRepository tanks;
     private final FuelReceiptFreightAdjustmentRepository adjustments;
@@ -40,7 +43,7 @@ public class FuelReceiptFreightService {
         if (req.amount() == null || req.amount().signum() <= 0) throw new IllegalArgumentException("The freight must be more than zero.");
         if (req.note() == null || req.note().isBlank()) throw new IllegalArgumentException("Say what the freight is for, for example the carrier invoice number.");
         FuelReceipt receipt = receipts.findActiveById(tenantId, receiptId).orElseThrow(() -> new ResourceNotFoundException("Receipt", receiptId.toString()));
-        FuelTank tank = tanks.findActiveByIdForUpdate(tenantId, receipt.getTankId()).orElseThrow(() -> new ResourceNotFoundException("Tank", receipt.getTankId().toString()));
+        FuelTank tank = FuelScopeGuard.tank(scope, tanks.findActiveByIdForUpdate(tenantId, receipt.getTankId()).orElseThrow(() -> new ResourceNotFoundException("Tank", receipt.getTankId().toString())));
         BigDecimal amount = req.amount().setScale(2, RoundingMode.HALF_UP);
         receipt.addLateFreight(amount); // refuses a reversed receipt
         BigDecimal litresInTank = tank.getCurrentLitres();

@@ -211,8 +211,16 @@ public class FuelTankController {
     @GetMapping("/receipts")
     @PreAuthorize("hasAuthority('FUEL_READ')")
     public ResponseEntity<ApiResponse<Page<ReceiptResponse>>> getReceipts(
-            @PageableDefault(size = 50) Pageable pageable) {
+            @PageableDefault(size = 50) Pageable pageable, @RequestParam(required = false) String month) {
         featureGuard.requireModule("fuel");
+        // Optional month (yyyy-MM, South African time): only that month's receipts, so an older month is not cut off by the latest-N limit.
+        if (month != null && !month.isBlank()) {
+            java.time.YearMonth m;
+            try { m = java.time.YearMonth.parse(month.trim()); }
+            catch (java.time.format.DateTimeParseException e) { throw new IllegalArgumentException("Month must look like 2026-12."); }
+            return ResponseEntity.ok(ApiResponse.success(
+                    fuelService.getReceiptsInMonth(TenantContext.getTenantIdAsObject(), allowedTanks(), m, pageable)));
+        }
         return ResponseEntity.ok(ApiResponse.success(
                 fuelService.getReceipts(TenantContext.getTenantIdAsObject(), allowedTanks(), pageable)));
     }
@@ -233,8 +241,16 @@ public class FuelTankController {
     @GetMapping("/dispatches")
     @PreAuthorize("hasAuthority('FUEL_READ')")
     public ResponseEntity<ApiResponse<Page<DispatchResponse>>> getDispatches(
-            @PageableDefault(size = 50) Pageable pageable) {
+            @PageableDefault(size = 50) Pageable pageable, @RequestParam(required = false) String month) {
         featureGuard.requireModule("fuel");
+        // Optional month (yyyy-MM, South African time): only that month's dispatches, so an older month is not cut off by the latest-N limit.
+        if (month != null && !month.isBlank()) {
+            java.time.YearMonth m;
+            try { m = java.time.YearMonth.parse(month.trim()); }
+            catch (java.time.format.DateTimeParseException e) { throw new IllegalArgumentException("Month must look like 2026-12."); }
+            return ResponseEntity.ok(ApiResponse.success(
+                    fuelService.getDispatchesInMonth(TenantContext.getTenantIdAsObject(), allowedTanks(), m, pageable)));
+        }
         return ResponseEntity.ok(ApiResponse.success(
                 fuelService.getDispatches(TenantContext.getTenantIdAsObject(), allowedTanks(), pageable)));
     }
@@ -280,7 +296,9 @@ public class FuelTankController {
     }
 
     @PostMapping("/tanks/{id}/dip-readings")
-    @PreAuthorize("hasAnyAuthority('FUEL_MANAGE','FUEL_OPERATIONS_MANAGE')")
+    // Audit E3: its own permission, apart from the one that dispenses fuel (FUEL_OPERATIONS_MANAGE). V1103 gave it to
+    // every role that had FUEL_OPERATIONS_MANAGE, so nobody lost it; tenants then take it off the dispensing roles.
+    @PreAuthorize("hasAnyAuthority('FUEL_MANAGE','FUEL_DIP_RECORD')")
     public ResponseEntity<ApiResponse<DipReadingResponse>> recordDipReading(
             @PathVariable UUID id,
             @Valid @RequestBody DipReadingRequest request) {

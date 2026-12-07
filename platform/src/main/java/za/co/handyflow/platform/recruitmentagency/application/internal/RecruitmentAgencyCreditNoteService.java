@@ -43,6 +43,11 @@ public class RecruitmentAgencyCreditNoteService {
     private final TenantSequenceService sequenceService;
     private final AccountingFacade accountingFacade;
 
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
+
     @Transactional(readOnly = true)
     public List<CreditNoteResponse> list(TenantId tenantId, UUID invoiceId) {
         invoiceRepo.findByTenantAndId(tenantId.getValue(), invoiceId)
@@ -75,6 +80,7 @@ public class RecruitmentAgencyCreditNoteService {
 
     /** The reverse of the invoice: revenue and VAT down, what the client owes down. A failure is queued in Accounting, not lost. */
     private void postCreditJournal(TenantId tenantId, RecAgencyInvoice invoice, RecAgencyCreditNote note) {
+        if (seams != null && seams.skip(tenantId, "accounting", "recruitmentagency:credit-note")) return;
         try {
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);

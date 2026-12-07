@@ -30,6 +30,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class FuelDeliveryExceptionService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FuelScopeService scope;
+
     private final FuelDeliveryRepository deliveries;
     private final FuelDeliveryExceptionRepository exceptions;
     private final HrFacade hr;
@@ -89,7 +92,7 @@ public class FuelDeliveryExceptionService {
     }
 
     private FuelDelivery findForUpdate(TenantId tenantId, UUID id) {
-        return deliveries.findActiveByIdForUpdate(tenantId, id).orElseThrow(() -> new ResourceNotFoundException("Delivery", id.toString()));
+        return FuelScopeGuard.delivery(scope, deliveries.findActiveByIdForUpdate(tenantId, id).orElseThrow(() -> new ResourceNotFoundException("Delivery", id.toString())));
     }
 
     private static ExceptionView view(FuelDeliveryException e) {

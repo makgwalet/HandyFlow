@@ -66,6 +66,11 @@ public class CollAgencyTrustTransactionService {
     private final CollAgencyNumberGenerator numberGenerator;
     private final AccountingFacade accountingFacade;
 
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
+
     @Transactional
     public CollAgencyTrustTransaction recordDebtorPayment(TenantId tenantId, UUID debtorAccountId,
                                                            BigDecimal amount, LocalDate transactionDate,
@@ -165,6 +170,7 @@ public class CollAgencyTrustTransactionService {
 
     private void postCommissionRevenueJournal(TenantId tenantId, CollAgencyCommissionInvoice invoice,
                                               BigDecimal subtotal, BigDecimal vatAmount) {
+        if (seams != null && seams.skip(tenantId, "accounting", "collectionsagency:commission")) return;
         try {
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);

@@ -9,7 +9,7 @@ import za.co.handyflow.platform.fuel.domain.model.*;
 import za.co.handyflow.platform.fuel.domain.repository.*;
 import za.co.handyflow.platform.fuel.dto.SupplierInvoiceDtos.*;
 import za.co.handyflow.platform.ap.application.ApFacade;
-import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.billing.Modules;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -32,7 +32,7 @@ public class FuelSupplierInvoiceService {
     private final FuelPurchaseOrderRepository orders;
     private final FuelSupplierRepository suppliers;
     private final ApFacade ap;
-    private final FeatureGuard featureGuard;
+    private final Modules modules;
 
     @Transactional(readOnly = true)
     public List<InvoiceResponse> list(TenantId tenantId, int limit) {
@@ -103,8 +103,9 @@ public class FuelSupplierInvoiceService {
         FuelSupplierInvoice inv = find(tenantId, id);
         InvoiceResponse current = view(tenantId, inv); // match is recomputed now: a receipt reversed since capture counts
         inv.approve(current.matchStatus(), req == null ? null : req.reason(), by);
-        // Same transaction: if AP refuses, the approval rolls back and nothing is half done. Tenants without AP keep approving as before.
-        if (featureGuard.hasModule("ap")) handOffToAp(tenantId, inv, by);
+        // Same transaction: if AP refuses, the approval rolls back and nothing is half done. AP is a platform service (decision M5), asked
+        // through Modules; the old featureGuard.hasModule("ap") asked the paid-module list, where AP is not, so it was always false.
+        if (modules.isOn(tenantId, "ap")) handOffToAp(tenantId, inv, by);
         invoices.save(inv);
         log.info("Supplier invoice approved {} match={} by={}", inv.getInvoiceNumber(), current.matchStatus(), by);
         return view(tenantId, inv);
@@ -115,7 +116,7 @@ public class FuelSupplierInvoiceService {
     public InvoiceResponse sendToAp(TenantId tenantId, UUID id, UUID by) {
         FuelSupplierInvoice inv = find(tenantId, id);
         if (!inv.isApproved()) throw new IllegalStateException("Only an approved invoice can be sent to Accounts Payable.");
-        featureGuard.requireModule("ap");
+        if (!modules.isOn(tenantId, "ap")) throw new IllegalStateException("Accounts Payable is not available for this company.");
         handOffToAp(tenantId, inv, by);
         invoices.save(inv);
         return view(tenantId, inv);

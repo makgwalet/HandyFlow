@@ -35,6 +35,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class FuelComplianceNotificationScheduler {
 
+    // Audit E7: one node runs each sweep. Optional so unit tests can build the class without it.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
     static final ZoneId SAST = ZoneId.of("Africa/Johannesburg");
     static final int EXPIRED_LOOKBACK_DAYS = 30;
     /** From mildest to most urgent. */
@@ -51,7 +55,7 @@ public class FuelComplianceNotificationScheduler {
     @Scheduled(cron = "0 30 7 * * *", zone = "Africa/Johannesburg")
     public void dailySweep() {
         if (!enabled) return;
-        sweep(LocalDate.now(SAST));
+        FuelSchedulerLock.run(lease, "fuel-compliance-daily", java.time.Duration.ofMinutes(30), () -> sweep(LocalDate.now(SAST)));
     }
 
     /** Public so a test (or an operator, later) can run it for a given day. Returns how many digests were sent. */

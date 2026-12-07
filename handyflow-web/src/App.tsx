@@ -33,6 +33,7 @@ import { useAuthStore }                 from "./store/auth.store"
 // NEW: closes "not added to App.tsx, redirects to saas".
 import { usePortalAuthStore }           from "./store/portalAuth.store"
 import { FuelPage }                     from "./pages/fuel/FuelPage"
+import { FuelDetailRedirect } from "./pages/fuel/FuelDetailRedirect"
 import { FacilitiesPage }               from "./pages/facilities/FacilitiesPage"
 import { FmPage }                       from "./pages/facilitiesmanagement/FmPage"
 import InternalAuditPage                from "./pages/internal-audit/InternalAuditPage"
@@ -470,6 +471,8 @@ export default function App() {
             <Route path="/security/sites/:id" element={<SiteDetailPage />} />
             <Route path="/security/patrols/:id" element={<PatrolDetailPage />} />
             <Route path="/security/:section?" element={<SecurityPage />} />
+            <Route path="/fuel/tanks/:id" element={<FuelDetailRedirect section="tanks" />} />
+            <Route path="/fuel/deliveries/:id" element={<FuelDetailRedirect section="deliveries" />} />
             <Route path="/fuel/:section?" element={<FuelPage />} />
             <Route path="/facilities/:section?" element={<FacilitiesPage />} />
             <Route path="/facilitiesmanagement/:section?" element={<FmPage />} />

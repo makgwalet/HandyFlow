@@ -32,6 +32,12 @@ public interface FuelReceiptRepository extends JpaRepository<FuelReceipt, UUID> 
     @Query("SELECT r FROM FuelReceipt r WHERE r.tenantId = :tenantId AND r.deletedAt IS NULL AND r.tankId IN :tankIds ORDER BY r.receivedAt DESC")
     Page<FuelReceipt> findActiveForTanks(TenantId tenantId, java.util.Collection<UUID> tankIds, Pageable pageable);
 
+    @Query("SELECT r FROM FuelReceipt r WHERE r.tenantId = :tenantId AND r.deletedAt IS NULL AND r.receivedAt >= :from AND r.receivedAt < :to ORDER BY r.receivedAt DESC")
+    Page<FuelReceipt> findActiveBetween(TenantId tenantId, Instant from, Instant to, Pageable pageable);
+
+    @Query("SELECT r FROM FuelReceipt r WHERE r.tenantId = :tenantId AND r.deletedAt IS NULL AND r.tankId IN :tankIds AND r.receivedAt >= :from AND r.receivedAt < :to ORDER BY r.receivedAt DESC")
+    Page<FuelReceipt> findActiveForTanksBetween(TenantId tenantId, java.util.Collection<UUID> tankIds, Instant from, Instant to, Pageable pageable);
+
     /**
      * Most recent receipt for a tank — backs the reorder suggestion's "last supplier" hint.
      */

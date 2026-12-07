@@ -8,7 +8,9 @@ import za.co.handyflow.platform.fleet.domain.model.FuelFillup;
 import za.co.handyflow.platform.fleet.domain.model.Vehicle;
 import za.co.handyflow.platform.fleet.domain.repository.FuelFillupRepository;
 import za.co.handyflow.platform.fleet.domain.repository.VehicleRepository;
+import za.co.handyflow.platform.fuel.FuelDispatchReversedEvent;
 import za.co.handyflow.platform.fuel.FuelDispatchedToVehicleEvent;
+import za.co.handyflow.platform.fuel.FuelFillupCosting;
 
 import java.math.BigDecimal;
 
@@ -63,13 +65,13 @@ class FleetFuelDispatchEventHandler {
                 return;
             }
 
-            BigDecimal totalCost = event.pricePerLitre() != null
-                    ? event.litresDispensed().multiply(event.pricePerLitre())
-                    : null;
+            // Costed at what the fuel cost the company (the tank's average cost), not the selling price, which is empty for own-use fuel.
+            BigDecimal unitCost = FuelFillupCosting.unitCost(event.costPerLitreAtSale(), event.pricePerLitre());
+            BigDecimal totalCost = FuelFillupCosting.totalCost(event.litresDispensed(), unitCost);
 
             FuelFillup fillup = FuelFillup.createFromFuelDispatch(
                     event.tenantId(), event.vehicleId(), event.dispatchId(),
-                    event.dispatchedAt(), event.litresDispensed(), event.pricePerLitre(),
+                    event.dispatchedAt(), event.litresDispensed(), unitCost,
                     totalCost, event.odometerReading());
             fuelFillupRepo.save(fillup);
 
@@ -93,6 +95,22 @@ class FleetFuelDispatchEventHandler {
             // failure here must never look like it affected that.
             log.error("[Fleet] Failed to reconcile fuel dispatch={} for vehicle={}: {}",
                     event.dispatchId(), event.vehicleId(), e.getMessage(), e);
+        }
+    }
+
+    /**
+     * A reversed dispatch: its fuel went back into the tank, so the vehicle's fill-up from it is removed (audit E5). Idempotent: nothing to
+     * remove is fine (the event may arrive twice, or the dispatch may never have been reconciled). The odometer is left as it was.
+     */
+    @ApplicationModuleListener
+    void onFuelDispatchReversed(FuelDispatchReversedEvent event) {
+        try {
+            fuelFillupRepo.findBySourceFuelDispatchId(event.dispatchId()).ifPresentOrElse(f -> {
+                fuelFillupRepo.delete(f);
+                log.info("[Fleet] Removed fill-up={} of reversed fuel dispatch={} (vehicle={})", f.getId(), event.dispatchId(), event.vehicleId());
+            }, () -> log.info("[Fleet] Reversed fuel dispatch={} had no fill-up to remove", event.dispatchId()));
+        } catch (Exception e) {
+            log.error("[Fleet] Failed to remove the fill-up of reversed fuel dispatch={}: {}", event.dispatchId(), e.getMessage(), e);
         }
     }
 }

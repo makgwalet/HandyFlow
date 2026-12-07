@@ -44,6 +44,11 @@ public class ClinicBillingService {
     // event indirection — confirmed no circular dependency between
     // clinic and accounting.
     private final AccountingFacade accountingFacade;
+    // Module seam step 2 (audit F7): skip the ledger posting for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the generated constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
+
     // Scheme money (0150): payments, write-offs, credit notes and voids live in an append-only ledger.
     private final ClinicClaimMoneyService  money;
     private final ClinicClaimLedgerService ledger;
@@ -183,6 +188,7 @@ public class ClinicBillingService {
      * the full rationale.
      */
     private void postClaimRevenueJournal(TenantId tenantId, ClinicClaim claim) {
+        if (seams != null && seams.skip(tenantId, "accounting", "clinic:claim-revenue")) return;
         try {
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);
@@ -480,6 +486,7 @@ public class ClinicBillingService {
      * invoicing.InvoicingAccountingEventHandler for the identical gap.
      */
     private void postPaymentJournal(TenantId tenantId, ClinicPayment payment, UUID bankAccountId) {
+        if (seams != null && seams.skip(tenantId, "accounting", "clinic:payment-received")) return;
         try {
             if (bankAccountId == null) {
                 log.warn("Payment recorded for patient={} tenant={} with no bankAccountId — " +

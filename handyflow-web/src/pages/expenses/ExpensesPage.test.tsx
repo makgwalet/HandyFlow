@@ -33,7 +33,7 @@ beforeEach(() => {
   api.get.mockReset(); api.post.mockReset(); api.put.mockReset()
   api.get.mockImplementation((url: string) => {
     if (url.startsWith("/api/v1/expenses?")) return Promise.resolve({ data: { data: { content: claims } } })
-    if (url.includes("/accounting/bank-accounts")) return Promise.resolve({ data: { data: banks } })
+    if (url.includes("/api/v1/bank-accounts")) return Promise.resolve({ data: { data: banks } })
     return Promise.resolve({ data: { data: [] } })
   })
   api.post.mockImplementation((url: string) => Promise.resolve({ data: { data: claim({ id: url.split("/")[4] ?? "c1", status: "PENDING" }) } }))

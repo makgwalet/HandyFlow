@@ -8,7 +8,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.approvals.application.ApprovalFacade;
@@ -51,6 +50,28 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class FuelService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FuelScopeService scope;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.fuel.domain.repository.FuelSupplierInvoiceReceiptRepository supplierInvoiceLinks;
+
+    /** Audit E2: the company's dip tolerance and SMS limit. Optional so unit tests can build the service without it (then every shortfall alerts, as before). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.fuel.domain.repository.FuelSettingsRepository dipSettings;
+
+    /** Audit E1: runs the approval submit after the dispatch commits. Optional so unit tests can build the service without it. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FuelAfterCommit afterCommit;
+
+    /** Audit P0-1: where the receiver's signature image is kept. */
+    private final FuelSignatureStore signatureStore;
+
+    private static java.util.UUID currentUserOrNull() {
+        try { return za.co.handyflow.platform.shared.TenantContext.getCurrentUserId(); }
+        catch (RuntimeException ex) { return null; }
+    }
+
     private final FuelTankRepository     tankRepository;
     private final FuelSupplierRepository supplierRepository;
     private final FuelPurchasingService purchasing;
@@ -65,7 +86,6 @@ public class FuelService {
     private final FuelReconciliationPdfGenerator reconciliationPdfGenerator;
     private final FuelUsageReportPdfGenerator usageReportPdfGenerator;
     private final FuelSupplierStatementPdfGenerator supplierStatementPdfGenerator;
-    private final JdbcTemplate jdbc;
     // FIX: backlog 5.1 — publishes FuelDispatchedToVehicleEvent so
     // fleet's own listener can reconcile this into cost-per-km. See
     // that event's own Javadoc for the full rationale.
@@ -110,10 +130,13 @@ public class FuelService {
 
     @Transactional
     public TankResponse updateTank(TenantId tenantId, UUID id, UpdateTankRequest req) {
-        FuelTank tank = findActiveTank(tenantId, id);
+        // Locked, so an edit cannot race a receipt or dispatch and slip a capacity or type change past the stock check.
+        FuelTank tank = findActiveTankForUpdate(tenantId, id);
+        String typeBefore = tank.getFuelType();
+        java.math.BigDecimal capacityBefore = tank.getCapacityLitres();
         tank.update(req.name(), req.fuelType(), req.capacityLitres(), req.location(), req.lowThresholdPct());
         tankRepository.save(tank);
-        log.info("Updated fuel tank={} tenant={}", id, tenantId);
+        log.info("Updated fuel tank={} tenant={} type {}->{} capacity {}->{}", id, tenantId, typeBefore, tank.getFuelType(), capacityBefore, tank.getCapacityLitres());
         return toTankResponse(tank);
     }
 
@@ -143,6 +166,16 @@ public class FuelService {
     @Transactional(readOnly = true)
     public List<TankUtilizationForecastResponse> getUtilizationForecasts(TenantId tenantId) { return getUtilizationForecasts(tenantId, null); }
 
+    /**
+     * Days to average usage over: the lookback, but not more than the tank has existed, and at least one day.
+     * A tank set up 5 days ago that used 500 L is using 100 L a day, not 17.
+     */
+    static long forecastWindowDays(Instant tankCreatedAt, Instant now, long lookbackDays) {
+        if (tankCreatedAt == null) return Math.max(1, lookbackDays);
+        long existed = ChronoUnit.DAYS.between(tankCreatedAt, now);
+        return Math.max(1, Math.min(lookbackDays, existed));
+    }
+
     /** {@code allowedTankIds} null means no depot limit. */
     @Transactional(readOnly = true)
     public List<TankUtilizationForecastResponse> getUtilizationForecasts(TenantId tenantId, Set<UUID> allowedTankIds) {
@@ -162,7 +195,7 @@ public class FuelService {
             LocalDate projectedEmptyDate = null;
 
             if (sufficient) {
-                avgDaily = totalUsed.divide(BigDecimal.valueOf(forecastLookbackDays), 2, RoundingMode.HALF_UP);
+                avgDaily = totalUsed.divide(BigDecimal.valueOf(forecastWindowDays(tank.getCreatedAt(), to, forecastLookbackDays)), 2, RoundingMode.HALF_UP);
                 if (avgDaily.compareTo(BigDecimal.ZERO) > 0) {
                     daysUntilEmpty = tank.getCurrentLitres()
                             .divide(avgDaily, 0, RoundingMode.FLOOR).intValue();
@@ -227,7 +260,9 @@ public class FuelService {
         Instant rangeFrom = from != null ? from : rangeTo.minus(90, java.time.temporal.ChronoUnit.DAYS);
 
         List<DipReading> readings = dipRepository.findByTankAndReadAtBetween(tenantId, tankId, rangeFrom, rangeTo);
-        return reconciliationPdfGenerator.generate(tank, readings, rangeFrom, rangeTo, resolveTenantName(tenantId));
+        // A shortage is marked only beyond the company's dip tolerance, the same rule the live alert uses; with none set, every shortfall is marked as before.
+        return reconciliationPdfGenerator.generate(tenantId, tank, readings, rangeFrom, rangeTo,
+                d -> dipAction(tenantId, d) != FuelDipVariancePolicy.Action.WITHIN_TOLERANCE);
     }
 
     /**
@@ -250,7 +285,7 @@ public class FuelService {
 
         List<FuelDispatch> dispatches = dispatchRepository.findByTenantAndDispatchedAtBetween(tenantId, rangeFrom, rangeTo).stream()
                 .filter(d -> allowedTankIds == null || allowedTankIds.contains(d.getTankId())).toList();
-        return usageReportPdfGenerator.generate(dispatches, rangeFrom, rangeTo, resolveTenantName(tenantId));
+        return usageReportPdfGenerator.generate(tenantId, dispatches, rangeFrom, rangeTo);
     }
 
     // FIX (fuel cost/margin engine, agreed design): the margin report
@@ -349,24 +384,11 @@ public class FuelService {
                 .toLocalDate().withDayOfMonth(1).atStartOfDay(java.time.ZoneId.of("Africa/Johannesburg")).toInstant();
 
         List<FuelReceipt> receipts = receiptRepository.findBySupplierAndReceivedAtBetween(tenantId, supplierId, rangeFrom, rangeTo);
-        Map<UUID, String> tankNames = tankRepository.findAllActive(tenantId).stream()
-                .collect(java.util.stream.Collectors.toMap(FuelTank::getId, FuelTank::getName));
+        // Deactivated tanks too: a receipt into a tank that has since been retired must still name it.
+        Map<UUID, String> tankNames = tankRepository.findAllIncludingDeactivated(tenantId).stream()
+                .collect(java.util.stream.Collectors.toMap(FuelTank::getId, FuelTank::getName, (a, b) -> a));
 
-        return supplierStatementPdfGenerator.generate(supplier, receipts, tankNames, rangeFrom, rangeTo, resolveTenantName(tenantId));
-    }
-
-    /**
-     * ASSUMPTION: guesses a `tenants` table with a `name` column — same
-     * defensive try/catch-and-omit style used for the equivalent lookup in
-     * the Tasks module's board PDF export. Verify against the real schema;
-     * if wrong, the report header just omits the tenant line.
-     */
-    private String resolveTenantName(TenantId tenantId) {
-        try {
-            return jdbc.queryForObject("SELECT name FROM tenants WHERE id = ?", String.class, tenantId.getValue());
-        } catch (Exception e) {
-            return null;
-        }
+        return supplierStatementPdfGenerator.generate(tenantId, supplier, receipts, tankNames, rangeFrom, rangeTo);
     }
 
     // ── Suppliers ─────────────────────────────────────────────────────────────
@@ -396,6 +418,16 @@ public class FuelService {
     public Page<ReceiptResponse> getReceipts(TenantId tenantId, Set<UUID> allowedTankIds, Pageable pageable) {
         if (allowedTankIds != null && allowedTankIds.isEmpty()) return Page.empty(pageable);
         return (allowedTankIds == null ? receiptRepository.findAllActive(tenantId, pageable) : receiptRepository.findActiveForTanks(tenantId, allowedTankIds, pageable))
+                .map(this::toReceiptResponse);
+    }
+
+    /** One South African calendar month of receipts (newest first), so an older month is not cut off by the latest-N limit of the plain list. */
+    @Transactional(readOnly = true)
+    public Page<ReceiptResponse> getReceiptsInMonth(TenantId tenantId, Set<UUID> allowedTankIds, java.time.YearMonth month, Pageable pageable) {
+        if (allowedTankIds != null && allowedTankIds.isEmpty()) return Page.empty(pageable);
+        Instant[] r = FuelListSummaryService.monthRange(month);
+        return (allowedTankIds == null ? receiptRepository.findActiveBetween(tenantId, r[0], r[1], pageable)
+                : receiptRepository.findActiveForTanksBetween(tenantId, allowedTankIds, r[0], r[1], pageable))
                 .map(this::toReceiptResponse);
     }
 
@@ -450,6 +482,16 @@ public class FuelService {
     public Page<DispatchResponse> getDispatches(TenantId tenantId, Set<UUID> allowedTankIds, Pageable pageable) {
         if (allowedTankIds != null && allowedTankIds.isEmpty()) return Page.empty(pageable);
         return (allowedTankIds == null ? dispatchRepository.findAllActive(tenantId, pageable) : dispatchRepository.findActiveForTanks(tenantId, allowedTankIds, pageable))
+                .map(this::toDispatchResponse);
+    }
+
+    /** One South African calendar month of dispatches (newest first), so an older month is not cut off by the latest-N limit of the plain list. */
+    @Transactional(readOnly = true)
+    public Page<DispatchResponse> getDispatchesInMonth(TenantId tenantId, Set<UUID> allowedTankIds, java.time.YearMonth month, Pageable pageable) {
+        if (allowedTankIds != null && allowedTankIds.isEmpty()) return Page.empty(pageable);
+        Instant[] r = FuelListSummaryService.monthRange(month);
+        return (allowedTankIds == null ? dispatchRepository.findActiveBetween(tenantId, r[0], r[1], pageable)
+                : dispatchRepository.findActiveForTanksBetween(tenantId, allowedTankIds, r[0], r[1], pageable))
                 .map(this::toDispatchResponse);
     }
 
@@ -519,7 +561,7 @@ public class FuelService {
             eventPublisher.publishEvent(FuelDispatchedToVehicleEvent.of(
                     tenantId, dispatch.getId(), req.vehicleId(),
                     req.litresDispensed(), req.pricePerLitre(),
-                    req.dispatchedAt(), req.odometerReading()));
+                    req.dispatchedAt(), req.odometerReading(), dispatch.getCostPerLitreAtSale()));
         }
 
         if (!wasLow && tank.isLow()) {
@@ -607,16 +649,27 @@ public class FuelService {
             }
         }
 
+        // Compare with what the book said when the dip was taken, not when it reached the server (an offline dip replayed hours later).
+        Instant now = Instant.now();
+        BigDecimal bookAtReading = FuelBookAt.needsLookup(req.readAt(), now)
+                ? FuelBookAt.at(tank.getCurrentLitres(), tank.getCapacityLitres(), req.readAt(), now, ledger.movementsAfter(tenantId, tankId, req.readAt()))
+                : tank.getCurrentLitres();
         DipReading dip = DipReading.create(tenantId, tankId, req.readAt(),
-                req.actualLitres(), tank.getCurrentLitres(),
+                req.actualLitres(), bookAtReading,
                 req.readBy(), req.notes())
-                .withClientRequestId(req.clientRequestId());
+                .withClientRequestId(req.clientRequestId())
+                .withRecordedBy(currentUserOrNull());
         dipRepository.save(dip);
 
         if (dip.hasNegativeVariance()) {
-            log.warn("NEGATIVE FUEL VARIANCE tank={} variance={}L — possible theft or leak",
-                    tank.getName(), dip.getVarianceLitres());
-            notifyNegativeVariance(tenantId, tank, dip);
+            FuelDipVariancePolicy.Action action = dipAction(tenantId, dip);
+            if (action == FuelDipVariancePolicy.Action.WITHIN_TOLERANCE) {
+                log.info("Dip on tank={} is {}L below the book, inside the company's tolerance; recorded, no alert", tank.getName(), dip.getVarianceLitres().abs());
+            } else {
+                log.warn("NEGATIVE FUEL VARIANCE tank={} variance={}L — possible theft or leak",
+                        tank.getName(), dip.getVarianceLitres());
+                notifyNegativeVariance(tenantId, tank, dip, action == FuelDipVariancePolicy.Action.ALERT_WITH_SMS);
+            }
         }
 
         return toDipResponse(dip);
@@ -636,7 +689,15 @@ public class FuelService {
      * manager" role in this platform, so tenant admins are the right generic
      * catch-all for a site-security-relevant event like this.
      */
-    private void notifyNegativeVariance(TenantId tenantId, FuelTank tank, DipReading dip) {
+    /** Applies the company's dip tolerance and SMS limit. With none set (or no settings available) every shortfall alerts and goes by SMS, as before. */
+    private FuelDipVariancePolicy.Action dipAction(TenantId tenantId, DipReading dip) {
+        var cfg = dipSettings == null ? null : dipSettings.findByTenant(tenantId).orElse(null);
+        if (cfg == null) return FuelDipVariancePolicy.Action.ALERT_WITH_SMS;
+        return FuelDipVariancePolicy.classify(dip.getVarianceLitres().abs(), dip.getCalculatedLitres(),
+                cfg.getDipToleranceLitres(), cfg.getDipTolerancePct(), cfg.getDipSmsLitres(), cfg.getDipSmsPct());
+    }
+
+    private void notifyNegativeVariance(TenantId tenantId, FuelTank tank, DipReading dip, boolean sms) {
         pushDipVariance(tenantId, tank, dip);
         List<Recipient> recipients = tenantAdminRecipients.resolveTenantAdmins(tenantId);
         if (recipients.isEmpty()) return;
@@ -644,6 +705,9 @@ public class FuelService {
         notificationService.send(NotificationRequest.builder()
                 .tenantId(tenantId)
                 .type(NotificationType.FUEL_NEGATIVE_VARIANCE)
+                // Above the company's SMS limit (or none set): in-app, email and SMS. Smaller, but above tolerance: in-app and email.
+                .channels(sms ? NotificationType.FUEL_NEGATIVE_VARIANCE.defaultChannels()
+                        : java.util.Set.of(za.co.handyflow.platform.notifications.domain.model.NotificationChannel.IN_APP, za.co.handyflow.platform.notifications.domain.model.NotificationChannel.EMAIL))
                 .title("Fuel shortfall detected: " + tank.getName())
                 .message("A dip reading on " + tank.getName() + " came in "
                         + dip.getVarianceLitres().abs() + "L below the calculated book level — "
@@ -674,21 +738,32 @@ public class FuelService {
      * than on tank creation or on every subsequent dispatch while still low.
      */
     private void notifyLowStock(TenantId tenantId, FuelTank tank) {
-        List<Recipient> recipients = tenantAdminRecipients.resolveTenantAdmins(tenantId);
-        if (recipients.isEmpty()) return;
-
-        notificationService.send(NotificationRequest.builder()
-                .tenantId(tenantId)
-                .type(NotificationType.FUEL_TANK_LOW)
-                .title("Low fuel: " + tank.getName())
-                .message(tank.getName() + " is now at " + tank.getFillPercentage()
-                        + "% (" + tank.getCurrentLitres() + "L of " + tank.getCapacityLitres()
-                        + "L capacity) — below the low-stock threshold. Consider scheduling a refill.")
-                .actionUrl("/fuel/tanks/" + tank.getId())
-                .sourceModule("fuel")
-                .sourceEntityId(tank.getId().toString())
-                .recipients(recipients)
-                .build());
+        // Audit E1: the alert must never fail or roll back the receipt/dispatch that triggered it. Values are read
+        // now; the send runs after the main action commits, in its own transaction.
+        String tankName = tank.getName();
+        String tankId = tank.getId().toString();
+        String message = tankName + " is now at " + tank.getFillPercentage()
+                + "% (" + tank.getCurrentLitres() + "L of " + tank.getCapacityLitres()
+                + "L capacity) — below the low-stock threshold. Consider scheduling a refill.";
+        Runnable send = () -> {
+            List<Recipient> recipients = tenantAdminRecipients.resolveTenantAdmins(tenantId);
+            if (recipients.isEmpty()) return;
+            notificationService.send(NotificationRequest.builder()
+                    .tenantId(tenantId)
+                    .type(NotificationType.FUEL_TANK_LOW)
+                    .title("Low fuel: " + tankName)
+                    .message(message)
+                    .actionUrl("/fuel/tanks/" + tankId)
+                    .sourceModule("fuel")
+                    .sourceEntityId(tankId)
+                    .recipients(recipients)
+                    .build());
+        };
+        if (afterCommit != null) {
+            afterCommit.run("Low-stock alert for tank " + tankId, send);
+            return;
+        }
+        send.run();   // unit tests without the helper keep the old inline behaviour
     }
 
     // ── Deliveries ────────────────────────────────────────────────────────────
@@ -741,8 +816,8 @@ public class FuelService {
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private FuelTank findActiveTankForUpdate(TenantId tenantId, UUID id) {
-        return tankRepository.findActiveByIdForUpdate(tenantId, id)
-                .orElseThrow(() -> new ResourceNotFoundException("Tank", id.toString()));
+        return FuelScopeGuard.tank(scope, tankRepository.findActiveByIdForUpdate(tenantId, id)
+                .orElseThrow(() -> new ResourceNotFoundException("Tank", id.toString())));
     }
 
     private void requireSupplier(TenantId tenantId, UUID supplierId) {
@@ -774,8 +849,8 @@ public class FuelService {
     @Transactional
     public DeliveryResponse dispatchDelivery(TenantId tenantId, UUID deliveryId,
                                              DispatchDeliveryRequest req) {
-        FuelDelivery d = deliveryRepository.findActiveByIdForUpdate(tenantId, deliveryId)
-                .orElseThrow(() -> new ResourceNotFoundException("Delivery", deliveryId.toString()));
+        FuelDelivery d = FuelScopeGuard.delivery(scope, deliveryRepository.findActiveByIdForUpdate(tenantId, deliveryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Delivery", deliveryId.toString())));
         requireNotOnCreditHold(tenantId, d.getCustomerId());
         d.dispatch(req.driverName().trim(), req.vehicleReg().trim());
         deliveryRepository.save(d);
@@ -785,8 +860,8 @@ public class FuelService {
     /** Records what was loaded onto the tanker and the seals fitted (before or while it is on the road). */
     @Transactional
     public DeliveryResponse recordLoading(TenantId tenantId, UUID deliveryId, LoadingRequest req) {
-        FuelDelivery d = deliveryRepository.findActiveByIdForUpdate(tenantId, deliveryId)
-                .orElseThrow(() -> new ResourceNotFoundException("Delivery", deliveryId.toString()));
+        FuelDelivery d = FuelScopeGuard.delivery(scope, deliveryRepository.findActiveByIdForUpdate(tenantId, deliveryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Delivery", deliveryId.toString())));
         d.recordLoading(req.loadedLitres(), req.sealNumbers());
         deliveryRepository.save(d);
         return toDeliveryResponse(d);
@@ -817,8 +892,8 @@ public class FuelService {
 
     @Transactional
     public DeliveryResponse cancelDelivery(TenantId tenantId, UUID deliveryId) {
-        FuelDelivery d = deliveryRepository.findActiveByIdForUpdate(tenantId, deliveryId)
-                .orElseThrow(() -> new ResourceNotFoundException("Delivery", deliveryId.toString()));
+        FuelDelivery d = FuelScopeGuard.delivery(scope, deliveryRepository.findActiveByIdForUpdate(tenantId, deliveryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Delivery", deliveryId.toString())));
         d.cancel();
         deliveryRepository.save(d);
         return toDeliveryResponse(d);
@@ -827,8 +902,8 @@ public class FuelService {
     @Transactional
     public DeliveryResponse reverseDelivery(TenantId tenantId, UUID deliveryId,
                                             ReverseRequest req, UUID actingUserId) {
-        FuelDelivery d = deliveryRepository.findActiveByIdForUpdate(tenantId, deliveryId)
-                .orElseThrow(() -> new ResourceNotFoundException("Delivery", deliveryId.toString()));
+        FuelDelivery d = FuelScopeGuard.delivery(scope, deliveryRepository.findActiveByIdForUpdate(tenantId, deliveryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Delivery", deliveryId.toString())));
         if (!"DELIVERED".equals(d.getStatus())) {
             throw new IllegalStateException("Only a completed delivery can be reversed (this one is "
                     + d.getStatus().toLowerCase().replace('_', ' ') + ").");
@@ -869,6 +944,10 @@ public class FuelService {
         d.reverse(actingUserId, req.reason().trim());
         dispatchRepository.save(d);
         ledger.post(tank, FuelStockMovement.Type.REVERSAL, d.getLitresDispensed(), "DISPATCH", d.getId(), req.reason().trim());
+        // Fleet took a fill-up from this dispatch; tell it to take it back out (audit E5).
+        if (d.getVehicleId() != null) {
+            eventPublisher.publishEvent(za.co.handyflow.platform.fuel.FuelDispatchReversedEvent.of(tenantId, d.getId(), d.getVehicleId()));
+        }
         log.info("Dispatch reversed id={} litres={} by={}", dispatchId, d.getLitresDispensed(), actingUserId);
         return toDispatchResponse(d);
     }
@@ -886,7 +965,15 @@ public class FuelService {
                     + "L would be removed. Some of that fuel has already been used.");
         }
         ledger.requireUnreserved(tank, r.getLitresReceived(), java.math.BigDecimal.ZERO);
-        tank.removeStock(r.getLitresReceived());
+        // Once the supplier's invoice for this receipt is approved for payment, reversing the receipt would leave the payable standing with nothing received.
+        if (supplierInvoiceLinks != null && supplierInvoiceLinks.countApprovedFor(tenantId, r.getId()) > 0) {
+            throw new IllegalStateException("Cannot reverse this receipt: it is matched to an approved supplier invoice. Reject or credit that invoice first.");
+        }
+        java.math.BigDecimal levelBeforeReversal = tank.getCurrentLitres(), wacBefore = tank.getCostPerLitreWac();
+        tank.removeReceiptStock(r.getLitresReceived(), r.landedPricePerLitre());
+        if (FuelWacRules.couldNotUnwind(levelBeforeReversal, wacBefore, r.getLitresReceived(), r.landedPricePerLitre())) {
+            log.warn("Receipt {} reversed but the tank's average cost {} could not be unwound (later receipts moved it); cost left as it was", receiptId, wacBefore);
+        }
         tankRepository.save(tank);
         r.reverse(actingUserId, req.reason().trim());
         receiptRepository.save(r);
@@ -929,7 +1016,7 @@ public class FuelService {
                 d.getLitresDispensed(), d.getPricePerLitre(), d.getDispatchedAt(),
                 d.getOdometerReading(), d.getHoursReading(), d.getAuthorisedBy(),
                 d.getLevelBefore(), d.getLevelAfter(), d.getCreatedAt(),
-                d.getReversedAt(), d.getReversalReason(), d.getDestinationDepotId(), d.getTransferId());
+                d.getReversedAt(), d.getReversalReason(), d.getDestinationDepotId(), d.getTransferId(), d.getCostPerLitreAtSale());
     }
 
     private DipReadingResponse toDipResponse(DipReading d) {
@@ -964,11 +1051,11 @@ public class FuelService {
     @Transactional
     public DeliveryResponse completeDelivery(TenantId tenantId, UUID deliveryId,
                                              CompleteDeliveryRequest req) {
-        FuelDelivery delivery = deliveryRepository
+        FuelDelivery delivery = FuelScopeGuard.delivery(scope, deliveryRepository
                 .findActiveByIdForUpdate(tenantId, deliveryId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Delivery", deliveryId.toString()
-                ));
+                )));
         // Stage 3: a retry of the SAME request (same client id) returns what happened the first time.
         if (req.clientRequestId() != null && req.clientRequestId().equals(delivery.getCompletionRequestId())
                 && "DELIVERED".equals(delivery.getStatus())) {
@@ -993,11 +1080,14 @@ public class FuelService {
         tank.removeStock(req.litresDelivered());
         tankRepository.save(tank);
 
+        // Audit P0-1/P0-3: the signature image goes to evidence storage; the row keeps "evidence:<id>".
+        // A URL or a non-image is refused here, before the delivery is marked complete.
+        String signatureRef = signatureStore.store(tenantId, delivery, req.receiverSignatureUrl(), currentUserOrNull());
         delivery.complete(
                 req.litresDelivered(), req.receiverName(),
                 req.receiverIdBadge(), req.meterReadingStart(),
                 req.meterReadingEnd(), req.signedOnBehalf(),
-                req.onBehalfOf(), req.receiverSignatureUrl()
+                req.onBehalfOf(), signatureRef
         );
         // Fuel cost/margin engine — see FuelDelivery.recordCostSnapshot()'s
         // own comment for why this is a separate call rather than a
@@ -1042,18 +1132,22 @@ public class FuelService {
      * the full rationale.
      */
     private void submitDispatchForReview(TenantId tenantId, FuelDispatch dispatch, UUID actingUserId) {
+        // Audit E1: this used to run inside the dispatch transaction. The approvals engine is @Transactional, so
+        // when it threw it marked the whole transaction rollback-only, and the catch below could not save the
+        // dispatch: the operator got a 500 after the fuel had left the tank. It now runs after the dispatch has
+        // committed, in its own transaction. Without the helper (a unit test) it runs inline as before.
+        UUID dispatchId = dispatch.getId();
+        double litres = dispatch.getLitresDispensed().doubleValue();
+        Runnable submit = () -> approvalFacade.submit(tenantId, "fuel", "DISPATCH", dispatchId, actingUserId,
+                java.util.Map.of("litresDispensed", litres));
+        if (afterCommit != null) {
+            afterCommit.run("Submitting dispatch " + dispatchId + " for review", submit);
+            return;
+        }
         try {
-            approvalFacade.submit(tenantId, "fuel", "DISPATCH", dispatch.getId(), actingUserId,
-                    java.util.Map.of("litresDispensed", dispatch.getLitresDispensed().doubleValue()));
+            submit.run();
         } catch (Exception e) {
-            // Same principle as every other cross-module side-effect
-            // hookup this session: the dispatch is already saved and
-            // the fuel already physically dispensed by the time this
-            // runs — a submission failure must never look like it
-            // affected that, or block the operator from completing the
-            // dispatch they've already made.
-            log.error("[Fuel] Failed to submit dispatch={} for review, tenant={}: {}",
-                    dispatch.getId(), tenantId, e.getMessage(), e);
+            log.error("[Fuel] Failed to submit dispatch={} for review, tenant={}: {}", dispatchId, tenantId, e.getMessage(), e);
         }
     }
 }

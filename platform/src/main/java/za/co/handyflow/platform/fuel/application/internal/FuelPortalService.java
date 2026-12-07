@@ -36,6 +36,10 @@ public class FuelPortalService {
     @Value("${app.frontend.url:http://localhost:5173}")
     private String frontendUrl;
 
+    /** Optional so the existing constructor and tests keep working. When present, the invite goes out branded as the supplier and is queued with retries. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.invoicing.application.CustomerNoticeFacade notices;
+
     @Transactional
     public GrantResponse invite(TenantId tenantId, UUID accountId, String email, UUID invitedBy) {
         FuelCustomerAccount account = account(tenantId, accountId);
@@ -45,11 +49,19 @@ public class FuelPortalService {
 
         FuelPortalAccessGrant grant = grants.save(FuelPortalAccessGrant.createInvite(tenantId.getValue(), accountId, email, invitedBy));
         String name = crm.findCustomerById(tenantId, account.getCrmCustomerId()).map(CustomerSummary::name).orElse("your fuel supplier");
-        try {
-            emailService.send(email, "You have been invited to the fuel customer portal",
-                    EmailTemplates.portalInvite(name, "Fuel", frontendUrl + "/fuel/portal/auth/accept-invite?token=" + grant.getInviteToken()));
-        } catch (Exception e) {
-            log.error("[Fuel] Failed to send portal invite email to={} account={}: {}", email, accountId, e.getMessage(), e);
+        String acceptUrl = frontendUrl + "/fuel/portal/auth/accept-invite?token=" + grant.getInviteToken();
+        boolean queued = false;
+        if (notices != null) {
+            // Queued in this transaction: the invite exists only if the grant was saved, and a failed send is retried.
+            String supplier = notices.companyName(tenantId);
+            queued = notices.send(tenantId, email, FuelPortalInviteEmail.subject(supplier), FuelPortalInviteEmail.content(supplier, name, acceptUrl));
+            if (!queued) log.warn("[Fuel] Portal invite to={} account={} was not queued (company or address not usable)", email, accountId);
+        } else {
+            try {
+                emailService.send(email, "You have been invited to the fuel customer portal", EmailTemplates.portalInvite(name, "Fuel", acceptUrl));
+            } catch (Exception e) {
+                log.error("[Fuel] Failed to send portal invite email to={} account={}: {}", email, accountId, e.getMessage(), e);
+            }
         }
         return toResponse(grant);
     }

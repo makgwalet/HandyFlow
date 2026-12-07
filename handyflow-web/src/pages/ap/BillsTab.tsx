@@ -7,6 +7,7 @@ import { PAYABLE, amountToPay, balanceOf, paymentError } from "./ap.logic"
 import CaptureFromFile from "../../components/capture/CaptureFromFile"
 import { billFields } from "../../components/capture/capture.logic"
 import { Plus, X, CheckCircle, XCircle, Search, Download, FileText, Upload, AlertTriangle, ChevronRight, DollarSign, Edit3, Paperclip, Loader2, Mail } from "lucide-react"
+import { fetchBankAccounts } from "../../api/bankAccounts"
 interface Bill {
   id: string; supplierId: string | null; supplierName: string
   billNumber: string; billDate: string; dueDate: string
@@ -128,11 +129,7 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
 
   const { data: bankAccounts = [] } = useQuery<any[]>({
     queryKey: ["bank-accounts"],
-    queryFn: async () => {
-      const r = await apiClient.get("/api/v1/accounting/bank-accounts?size=50")
-      const p = r.data?.data ?? r.data
-      return p?.content ?? p ?? []
-    },
+    queryFn: fetchBankAccounts,  // shared list, works without Accounting (seam step 3)
   })
 
   const { data: payments = [] } = useQuery<Payment[]>({

@@ -30,7 +30,8 @@ import java.util.UUID;
 @Tag(name = "Fuel Gauge Import Review", description = "Review tank-gauge readings, tank labels and import keys")
 public class FuelGaugeImportController {
 
-    private static final String REVIEW = "hasAnyAuthority('FUEL_MANAGE','FUEL_OPERATIONS_MANAGE')";
+    // Audit E3: accepting a gauge reading records a dip, and rejecting one can hide a shortage, so reviewing is dip-recording work.
+    private static final String REVIEW = "hasAnyAuthority('FUEL_MANAGE','FUEL_DIP_RECORD')";
     private static final String KEYS = "hasAnyAuthority('FUEL_MANAGE')";
 
     private final FuelGaugeImportService gauges;

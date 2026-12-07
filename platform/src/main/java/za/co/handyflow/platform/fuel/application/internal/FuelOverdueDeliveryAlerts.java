@@ -27,6 +27,10 @@ import java.util.*;
 @RequiredArgsConstructor
 public class FuelOverdueDeliveryAlerts {
 
+    // Audit E7: one node runs each sweep. Optional so unit tests can build the class without it.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
     static final Duration SHORTEST_GRACE = FuelOverduePolicy.SHORTEST_GRACE;
 
     private final FuelDeliveryRepository deliveries;
@@ -37,7 +41,7 @@ public class FuelOverdueDeliveryAlerts {
     private final FuelPushEventService pushEvents;
 
     @Scheduled(fixedDelay = 300_000, initialDelay = 120_000)
-    public void sweep() { sweep(Instant.now()); }
+    public void sweep() { FuelSchedulerLock.run(lease, "fuel-overdue-delivery-alerts", java.time.Duration.ofMinutes(10), () -> sweep(Instant.now())); }
 
     /** Public so a test can run it at a chosen time. Returns how many alerts were newly queued. */
     public int sweep(Instant now) {

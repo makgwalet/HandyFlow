@@ -25,14 +25,11 @@ import za.co.handyflow.platform.facilitiesmanagement.domain.repository.FmProfile
 import za.co.handyflow.platform.facilitiesmanagement.dto.FmGlExceptionResponse;
 import za.co.handyflow.platform.shared.TenantId;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -67,6 +64,11 @@ public class FmGlPostingService {
     private final FmClientRepository clientRepository;
     private final FmProfileRepository profileRepository;
     private final AccountingFacade accountingFacade;
+
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
     private final PlatformTransactionManager transactionManager;
 
     // ── Scheduling ───────────────────────────────────────────────────────────
@@ -139,6 +141,7 @@ public class FmGlPostingService {
     }
 
     private void doPostInvoice(TenantId tenantId, UUID invoiceId) {
+        if (seams != null && seams.skip(tenantId, "accounting", "fm:invoice")) return;
         FmInvoice invoice = invoiceRepository.findActiveById(tenantId, invoiceId).orElse(null);
         if (invoice == null || "CANCELLED".equals(invoice.getStatus())) return;
         if (!"PENDING".equals(invoice.getGlStatus()) && !"FAILED".equals(invoice.getGlStatus())) return; // posted, legacy or not due
@@ -166,6 +169,7 @@ public class FmGlPostingService {
 
     /** DR revenue (net) and output VAT; CR accounts receivable (total) — the mirror image of the invoice posting. */
     private void doPostCreditNote(TenantId tenantId, UUID creditNoteId) {
+        if (seams != null && seams.skip(tenantId, "accounting", "fm:credit-note")) return;
         FmCreditNote note = creditNoteRepository.findActiveById(tenantId, creditNoteId).orElse(null);
         if (note == null || !"APPROVED".equals(note.getStatus())) return;
         if (!"PENDING".equals(note.getGlStatus()) && !"FAILED".equals(note.getGlStatus())) return;
@@ -197,6 +201,7 @@ public class FmGlPostingService {
     }
 
     private void doPostPayment(TenantId tenantId, UUID paymentId) {
+        if (seams != null && seams.skip(tenantId, "accounting", "fm:payment")) return;
         FmInvoicePayment payment = paymentRepository.findActiveById(tenantId, paymentId).orElse(null);
         if (payment == null) return;
         if (!"PENDING".equals(payment.getGlStatus()) && !"FAILED".equals(payment.getGlStatus())) return;

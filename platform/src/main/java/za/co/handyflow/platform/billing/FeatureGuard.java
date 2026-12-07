@@ -5,7 +5,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import za.co.handyflow.platform.billing.application.BillingFacade;
-import za.co.handyflow.platform.billing.domain.model.Subscription;
 import za.co.handyflow.platform.billing.domain.repository.SubscriptionRepository;
 import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
@@ -55,8 +54,9 @@ public class FeatureGuard {
         if (!billingFacade.isModuleActive(tenantId, moduleKey)) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "The '%s' module is not included in your current plan. " +
-                    "Please upgrade to access this feature.".formatted(moduleKey));
+                    // Audit F12: formatted() used to bind to the second string only, so the message showed a literal '%s'.
+                    ("The '%s' module is not included in your current plan. " +
+                    "Please upgrade to access this feature.").formatted(moduleKey));
         }
     }
 

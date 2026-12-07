@@ -168,7 +168,7 @@ describe('InvoicesListPage', () => {
       { id: 'b2', bankName: 'Nedbank', accountName: 'Savings', accountNumber: '1009876', active: true, accountId: 'gl2' },
       { id: 'b3', bankName: 'Old', accountName: 'Closed', accountNumber: '1', active: false, accountId: 'gl3' },
     ] } }
-    route({ '/accounting/bank-accounts': banks, '/invoices': page([invoice({ total: 115, amountPaid: 15 })]), '/crm/customers': customers })
+    route({ '/api/v1/bank-accounts': banks, '/invoices': page([invoice({ total: 115, amountPaid: 15 })]), '/crm/customers': customers })
     api.post.mockResolvedValue({ data: {} })
     renderAt('/invoices', '/invoices', <InvoicesListPage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Record payment' }))
@@ -199,7 +199,7 @@ describe('InvoicesListPage', () => {
     const account = { data: { data: { customerId: 'c1', owed: 150, creditAvailable: 0, creditReceipts: [], openInvoices: [
       { id: 'i1', invoiceNumber: 'INV-0001', dueDate: day(-5), balanceDue: 100 },
       { id: 'i2', invoiceNumber: 'INV-0002', dueDate: day(5), balanceDue: 50 }] } } }
-    route({ '/customers/c1/account': account, '/accounting/bank-accounts': { data: { data: [] } }, '/invoices': page([invoice()]), '/crm/customers': customers })
+    route({ '/customers/c1/account': account, '/api/v1/bank-accounts': { data: { data: [] } }, '/invoices': page([invoice()]), '/crm/customers': customers })
     api.post.mockResolvedValue({ data: {} })
     renderAt('/invoices', '/invoices', <InvoicesListPage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Receive payment' }))
@@ -264,7 +264,7 @@ describe('InvoiceDetailPage', () => {
     api.post.mockResolvedValue({ data: {} })
     open(invoice({ customerId: null, walkinClientName: 'Sipho', status: 'PAID', amountPaid: 115 }), {
       '/invoices/i1/credit': { data: { data: [{ id: 'r9', receiptNumber: 'RC-0009', available: 40 }] } },
-      '/accounting/bank-accounts': { data: { data: [{ id: 'b1', bankName: 'FNB', accountName: 'Cheque', accountNumber: '62001234', active: true, accountId: 'gl1' }] } } })
+      '/api/v1/bank-accounts': { data: { data: [{ id: 'b1', bankName: 'FNB', accountName: 'Cheque', accountNumber: '62001234', active: true, accountId: 'gl1' }] } } })
     fireEvent.click(await screen.findByRole('button', { name: /Refund credit \(R 40,00\)/ }))
     const d = screen.getByRole('dialog')
     await within(d).findByRole('option', { name: /FNB/ })
@@ -280,7 +280,7 @@ describe('InvoiceDetailPage', () => {
     api.post.mockResolvedValue({ data: { data: { refunds: [{ id: 'f1', status: 'ISSUED' }, { id: 'f2', status: 'PENDING' }] } } })
     open(invoice({ customerId: null, walkinClientName: 'Sipho', status: 'PAID', amountPaid: 115 }), {
       '/invoices/i1/credit': { data: { data: [{ id: 'r9', receiptNumber: 'RC-0009', available: 40 }] } },
-      '/accounting/bank-accounts': { data: { data: [{ id: 'b1', bankName: 'FNB', accountName: 'Cheque', accountNumber: '62001234', active: true, accountId: 'gl1' }] } } })
+      '/api/v1/bank-accounts': { data: { data: [{ id: 'b1', bankName: 'FNB', accountName: 'Cheque', accountNumber: '62001234', active: true, accountId: 'gl1' }] } } })
     fireEvent.click(await screen.findByRole('button', { name: /Refund credit \(R 40,00\)/ }))
     const d = screen.getByRole('dialog')
     await within(d).findByRole('option', { name: /FNB/ })

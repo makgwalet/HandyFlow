@@ -32,6 +32,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class FuelTransportService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FuelScopeService scope;
+
     private static final ZoneId SAST = ZoneId.of("Africa/Johannesburg");
     /** A tanker or driver cannot be on two open loads scheduled closer together than this. */
     static final Duration TURNAROUND = Duration.ofHours(4);
@@ -157,8 +160,8 @@ public class FuelTransportService {
      */
     @Transactional
     public DeliveryResponse allocate(TenantId tenantId, UUID deliveryId, AllocationRequest req, UUID routeId, ReviewAuthority review) {
-        FuelDelivery d = deliveries.findActiveByIdForUpdate(tenantId, deliveryId)
-                .orElseThrow(() -> new ResourceNotFoundException("Delivery", deliveryId.toString()));
+        FuelDelivery d = FuelScopeGuard.delivery(scope, deliveries.findActiveByIdForUpdate(tenantId, deliveryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Delivery", deliveryId.toString())));
         if (routeId == null && d.getRouteId() != null) {
             throw new IllegalStateException("This load is a stop on a route. Change it from the route.");
         }

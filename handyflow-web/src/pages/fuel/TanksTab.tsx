@@ -5,6 +5,9 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { validateFreight, landedText } from "./receiveOps"
+import { dipBody, dipOutcome, toDipResult, validateDipLitres, type DipResult } from "./dipOps"
+import { usePermissions } from "../../hooks/usePermission"
+import { deepLinkId } from "./deepLinks"
 import { Plus, Droplets, AlertTriangle, X, ChevronDown, ChevronUp, AlertCircle, Download } from "lucide-react"
 
 interface Tank {
@@ -40,12 +43,16 @@ export default function TanksTab() {
   const [showAdd, setShowAdd]       = useState(false)
   const [showReceive, setShowReceive] = useState<Tank | null>(null)
   const [showDip, setShowDip]       = useState<Tank | null>(null)
-  const [expanded, setExpanded]     = useState<string | null>(null)
+  const [expanded, setExpanded]     = useState<string | null>(() => deepLinkId(window.location.search, "tank")) // a notification opens its tank
   const [error, setError]           = useState("")
 
   const [tankForm, setTankForm]     = useState({ name: "", fuelType: "DIESEL", capacityLitres: "", location: "", lowThresholdPct: "20" })
   const [receiveForm, setReceiveForm] = useState({ litresReceived: "", pricePerLitre: "", supplierId: "", deliveryNote: "", invoiceRef: "", purchaseOrderId: "", freightAmount: "", freightNote: "" })
   const [dipForm, setDipForm]       = useState({ actualLitres: "", readBy: "", notes: "" })
+  const [dipResult, setDipResult]   = useState<DipResult | null>(null)
+  const canDip = usePermissions(["FUEL_MANAGE", "FUEL_DIP_RECORD"])
+  // Writes need the operations permission on the server; hide the buttons from read-only users instead of letting them hit a 403.
+  const canOps = usePermissions(["FUEL_MANAGE", "FUEL_OPERATIONS_MANAGE"])
 
   const { data: tanks = [], isLoading } = useQuery<Tank[]>({
     queryKey: ["tanks"],
@@ -163,7 +170,7 @@ export default function TanksTab() {
   const recordDip = useMutation({
     mutationFn: ({ tankId, body }: { tankId: string; body: any }) =>
       apiClient.post(`/api/v1/fuel/tanks/${tankId}/dip-readings`, body),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["tanks"] }); qc.invalidateQueries({ queryKey: ["dip-readings", expanded] }); setShowDip(null); setDipForm({ actualLitres: "", readBy: "", notes: "" }); setError("") },
+    onSuccess: (r: any) => { qc.invalidateQueries({ queryKey: ["tanks"] }); qc.invalidateQueries({ queryKey: ["dip-readings", expanded] }); setDipForm({ actualLitres: "", readBy: "", notes: "" }); setDipResult(toDipResult(r?.data?.data ?? r?.data)); setError("") },
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to record dip reading"),
   })
 
@@ -207,10 +214,12 @@ export default function TanksTab() {
 
       {/* Toolbar */}
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}>
+        {canOps && (
         <button onClick={() => { setShowAdd(true); setError("") }}
           style={{ display: "flex", alignItems: "center", gap: 7, background: "var(--hf-accent)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "9px 18px", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
           <Plus size={15} /> Add Tank
         </button>
+        )}
       </div>
 
       {isLoading ? (
@@ -253,22 +262,30 @@ export default function TanksTab() {
                       )}
                     </div>
                                         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      {canOps && (
                       <button onClick={() => openReceive(tank)}
                         style={{ background: "var(--hf-accent)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 7, padding: "6px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
                         + Receive
                       </button>
-                      <button onClick={() => { setShowDip(tank); setDipForm({ actualLitres: String(tank.currentLitres), readBy: "", notes: "" }); setError("") }}
+                      )}
+                      {canDip && (
+                      <button onClick={() => { setShowDip(tank); setDipResult(null); setDipForm({ actualLitres: "", readBy: "", notes: "" }); setError("") }}
                         style={{ background: "var(--hf-surface)", color: "var(--hf-text-tertiary)", border: "1px solid var(--hf-border)", borderRadius: 7, padding: "6px 14px", fontSize: 13, cursor: "pointer" }}>
                         Dip Reading
                       </button>
+                      )}
+                      {canOps && (
                       <button onClick={() => openEdit(tank)}
                         style={{ background: "var(--hf-surface)", color: "var(--hf-text-tertiary)", border: "1px solid var(--hf-border)", borderRadius: 7, padding: "6px 14px", fontSize: 13, cursor: "pointer" }}>
                         Edit
                       </button>
+                      )}
+                      {canOps && (
                       <button onClick={() => { if (window.confirm(`Deactivate ${tank.name}? It will no longer appear in tank lists.`)) deactivateTank.mutate(tank.id) }}
                         style={{ background: "var(--hf-surface)", color: "var(--hf-danger-text)", border: "1px solid var(--hf-danger-border)", borderRadius: 7, padding: "6px 14px", fontSize: 13, cursor: "pointer" }}>
                         Deactivate
                       </button>
+                      )}
                       <button onClick={() => setExpanded(isOpen ? null : tank.id)}
                         style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)" }}>
                         {isOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
@@ -498,38 +515,55 @@ export default function TanksTab() {
         </Overlay>
       )}
 
-      {/* Dip Reading Modal */}
+      {/* Dip Reading Modal: blind (audit E3). The book level is shown only after the reading is saved. */}
       {showDip && (
-        <Overlay onClose={() => { setShowDip(null); setError("") }}>
-          <MHead title={`Dip Reading — ${showDip.name}`} onClose={() => { setShowDip(null); setError("") }} />
-          <div style={{ marginBottom: 16, padding: "12px 14px", background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13 }}>
-            System level: <strong>{Number(showDip.currentLitres).toLocaleString()} L</strong>
-            {dipForm.actualLitres && (
-              <> &nbsp;·&nbsp; Variance: <strong style={{ color: Number(dipForm.actualLitres) < Number(showDip.currentLitres) ? "var(--hf-danger-text)" : "var(--hf-success-text-strong)" }}>
-                {(Number(showDip.currentLitres) - Number(dipForm.actualLitres)).toFixed(1)} L
-                {Number(dipForm.actualLitres) < Number(showDip.currentLitres) && " — negative variance, investigate"}
-              </strong></>
-            )}
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-            <div>
-              <label style={lbl}>Actual Litres (physical dip) *</label>
-              <input autoFocus type="number" value={dipForm.actualLitres} onChange={e => setDipForm(f => ({ ...f, actualLitres: e.target.value }))} placeholder={String(showDip.currentLitres)} style={{ ...inp, fontSize: 18, fontWeight: 700 }} />
-            </div>
-            <div>
-              <label style={lbl}>Read By</label>
-              <input value={dipForm.readBy} onChange={e => setDipForm(f => ({ ...f, readBy: e.target.value }))} placeholder="James Dlamini" style={inp} />
-            </div>
-            <div style={{ gridColumn: "1 / -1" }}>
-              <label style={lbl}>Notes</label>
-              <input value={dipForm.notes} onChange={e => setDipForm(f => ({ ...f, notes: e.target.value }))} placeholder="End of day reading / shift handover" style={inp} />
-            </div>
-          </div>
-          {error && <ErrBanner msg={error} />}
-          <MFoot onCancel={() => { setShowDip(null); setError("") }}
-            onSubmit={() => recordDip.mutate({ tankId: showDip.id, body: { actualLitres: Number(dipForm.actualLitres), readAt: new Date().toISOString(), readBy: dipForm.readBy || null, notes: dipForm.notes || null } })}
-            loading={recordDip.isPending} label="Record Reading"
-            disabled={!dipForm.actualLitres} />
+        <Overlay onClose={() => { setShowDip(null); setDipResult(null); setError("") }}>
+          <MHead title={`Dip Reading — ${showDip.name}`} onClose={() => { setShowDip(null); setDipResult(null); setError("") }} />
+          {dipResult ? (() => {
+            const o = dipOutcome(dipResult)
+            const colour = o.tone === "short" ? "var(--hf-danger-text)" : o.tone === "over" ? "var(--hf-warning-text, var(--hf-text))" : "var(--hf-success-text-strong)"
+            return (
+              <>
+                <div style={{ padding: "14px 16px", background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 14, lineHeight: 1.7 }}>
+                  <div>Reading saved: <strong>{o.measured}</strong></div>
+                  <div>Book level: <strong>{o.book}</strong></div>
+                  <div style={{ color: colour, fontWeight: 600 }}>{o.difference}</div>
+                </div>
+                <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
+                  <button onClick={() => { setShowDip(null); setDipResult(null) }}
+                    style={{ background: "var(--hf-accent)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 7, padding: "8px 20px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+                    Done
+                  </button>
+                </div>
+              </>
+            )
+          })() : (
+            <>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                <div>
+                  <label style={lbl}>Actual Litres (physical dip) *</label>
+                  <input autoFocus type="number" value={dipForm.actualLitres} onChange={e => setDipForm(f => ({ ...f, actualLitres: e.target.value }))} placeholder="Litres you measured" style={{ ...inp, fontSize: 18, fontWeight: 700 }} />
+                </div>
+                <div>
+                  <label style={lbl}>Read By</label>
+                  <input value={dipForm.readBy} onChange={e => setDipForm(f => ({ ...f, readBy: e.target.value }))} placeholder="James Dlamini" style={inp} />
+                </div>
+                <div style={{ gridColumn: "1 / -1" }}>
+                  <label style={lbl}>Notes</label>
+                  <input value={dipForm.notes} onChange={e => setDipForm(f => ({ ...f, notes: e.target.value }))} placeholder="End of day reading / shift handover" style={inp} />
+                </div>
+              </div>
+              {error && <ErrBanner msg={error} />}
+              <MFoot onCancel={() => { setShowDip(null); setError("") }}
+                onSubmit={() => {
+                  const bad = validateDipLitres(dipForm.actualLitres, showDip.capacityLitres)
+                  if (bad) { setError(bad); return }
+                  recordDip.mutate({ tankId: showDip.id, body: dipBody(dipForm.actualLitres, new Date().toISOString(), dipForm.readBy, dipForm.notes) })
+                }}
+                loading={recordDip.isPending} label="Record Reading"
+                disabled={!dipForm.actualLitres} />
+            </>
+          )}
         </Overlay>
       )}
     </div>

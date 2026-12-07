@@ -9,6 +9,7 @@ import { ArrowDownToLine, Droplets, List, TrendingUp, Wallet } from "lucide-reac
 import { usePermissions } from "../../hooks/usePermission"
 import { Modal, btnPrimary, btnGhost, inputStyle, labelStyle } from "../warehousing/whseUi"
 import { validateFreight, adjustmentText, type ReceiptFreight } from "./freightOps"
+import { asReceiptSummary, currentSaMonth, truncationNote } from "./listSummaryOps"
 
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return p?.content ?? p ?? [] }
 const fmtDate = (d: any) => d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—"
@@ -22,6 +23,7 @@ const FUEL_COLORS: Record<string, string> = {
 
 export default function ReceiptsTab() {
   const [filterTank, setFilterTank] = useState("ALL")
+  const [filterMonth, setFilterMonth] = useState("ALL") // "ALL" = all time, otherwise yyyy-MM in South African time
   const [view, setView]             = useState<"history" | "trend">("history")
   const [reversing, setReversing]   = useState<any | null>(null)
   const [showReversed, setShowReversed] = useState(false)
@@ -29,9 +31,19 @@ export default function ReceiptsTab() {
   const canFreight = usePermissions(["FUEL_MANAGE", "FUEL_OPERATIONS_MANAGE"])
 
   const { data: receipts = [], isLoading } = useQuery<any[]>({
-    queryKey: ["receipts"],
-    queryFn: async () => unwrap(await apiClient.get("/api/v1/fuel/receipts?size=200&sort=receivedAt,desc")),
+    queryKey: ["receipts", "list", filterMonth],
+    queryFn: async () => unwrap(await apiClient.get(`/api/v1/fuel/receipts?size=200&sort=receivedAt,desc${filterMonth === "ALL" ? "" : `&month=${filterMonth}`}`)),
   })
+
+  // Totals from the server, which counts every receipt (the list loads only the latest 200). Key starts with "receipts" so a save refreshes it too.
+  const summaryQ = useQuery({
+    queryKey: ["receipts", "summary", filterTank, filterMonth],
+    queryFn: async () => {
+      const q = [filterTank === "ALL" ? "" : `tankId=${filterTank}`, filterMonth === "ALL" ? "" : `month=${filterMonth}`].filter(Boolean).join("&")
+      return asReceiptSummary(unwrap(await apiClient.get(`/api/v1/fuel/receipts/summary${q ? `?${q}` : ""}`)))
+    },
+  })
+  const summary = summaryQ.data ?? null
 
   const { data: tanks = [] } = useQuery<any[]>({
     queryKey: ["tanks"],
@@ -46,6 +58,13 @@ export default function ReceiptsTab() {
   const rows = showReversed ? byTank : filtered
   const totalLitres = filtered.reduce((s, r) => s + Number(r.litresReceived ?? 0), 0)
   const totalCost   = filtered.reduce((s, r) => s + Number(r.totalCost ?? 0), 0)
+  const shownLitres = summary ? summary.litres : totalLitres
+  const shownCost   = summary ? summary.cost : totalCost
+  const shownCount   = summary ? summary.count : filtered.length
+
+  const months: string[] = [] // the last six months, newest first, in South African time
+  { const [y0, m0] = currentSaMonth().split("-").map(Number)
+    for (let i = 0; i < 6; i++) { const d = new Date(Date.UTC(y0, m0 - 1 - i, 1)); months.push(d.toISOString().slice(0, 7)) } }
 
   const tankMap = Object.fromEntries((tanks as any[]).map(t => [t.id, t.name]))
   const tankFuelType = Object.fromEntries((tanks as any[]).map(t => [t.id, t.fuelType]))
@@ -56,12 +75,27 @@ export default function ReceiptsTab() {
       {filtered.length > 0 && (
         <div style={{ marginBottom: 22 }}>
           <KpiGrid>
-            <KpiTile label="Stock-in events" tone="blue" icon={ArrowDownToLine} value={filtered.length} />
-            <KpiTile label="Total litres" tone="green" icon={Droplets} value={`${totalLitres.toLocaleString()} L`} />
-            <KpiTile label="Total cost" tone="amber" icon={Wallet} value={`R ${totalCost.toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`} hint={totalLitres > 0 ? `R ${(totalCost / totalLitres).toFixed(2)} per litre` : undefined} />
+            <KpiTile label="Stock-in events" tone="blue" icon={ArrowDownToLine} value={shownCount} />
+            <KpiTile label="Total litres" tone="green" icon={Droplets} value={`${shownLitres.toLocaleString()} L`} />
+            <KpiTile label="Total cost" tone="amber" icon={Wallet} value={`R ${shownCost.toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`} hint={shownLitres > 0 ? `R ${(shownCost / shownLitres).toFixed(2)} per litre` : undefined} />
           </KpiGrid>
+          {summary && truncationNote(byTank.length, summary.count + summary.reversedCount, "receipts") && (
+            <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--hf-text-muted)" }}>{truncationNote(byTank.length, summary.count + summary.reversedCount, "receipts")}</p>
+          )}
         </div>
       )}
+
+      {/* Month filter: all time by default; a month asks the server for that whole month */}
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+        {["ALL", ...months].map(m => (
+          <button key={m} onClick={() => setFilterMonth(m)}
+            style={{ padding: "5px 12px", borderRadius: 20, fontSize: 12, cursor: "pointer", border: "none", fontWeight: filterMonth === m ? 600 : 400,
+              background: filterMonth === m ? "var(--hf-primary)" : "var(--hf-surface-sunken)",
+              color: filterMonth === m ? "var(--hf-text-on-solid)" : "var(--hf-text-muted)" }}>
+            {m === "ALL" ? "All time" : new Date(m + "-01").toLocaleDateString("en-ZA", { month: "short", year: "numeric" })}
+          </button>
+        ))}
+      </div>
 
       {/* Tank filter */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18, flexWrap: "wrap", gap: 10 }}>
@@ -128,7 +162,7 @@ export default function ReceiptsTab() {
                   <td style={{ padding: "12px 14px", whiteSpace: "nowrap", textDecoration: "none" }}>
                     {r.reversedAt
                       ? <span title={r.reversalReason ?? ""} style={{ fontSize: 11, fontWeight: 700, color: "var(--hf-danger-text)" }}>Reversed</span>
-                      : <>{canFreight && <button onClick={() => setFreighting(r)} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 6, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text-secondary)", cursor: "pointer", marginRight: 6 }}>Freight</button>}<button onClick={() => setReversing(r)} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 6, border: "1px solid var(--hf-danger-border)", background: "var(--hf-danger-soft)", color: "var(--hf-danger-text)", cursor: "pointer" }}>Reverse</button></>}
+                      : <>{canFreight && <button onClick={() => setFreighting(r)} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 6, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text-secondary)", cursor: "pointer", marginRight: 6 }}>Freight</button>}{canFreight && <button onClick={() => setReversing(r)} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 6, border: "1px solid var(--hf-danger-border)", background: "var(--hf-danger-soft)", color: "var(--hf-danger-text)", cursor: "pointer" }}>Reverse</button>}</>}
                   </td>
                 </tr>
               ))}

@@ -29,6 +29,10 @@ import java.util.*;
 @RequiredArgsConstructor
 public class FuelAutomationScheduler {
 
+    // Audit E7: one node runs each sweep. Optional so unit tests can build the class without it.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
     private final FuelAutomationRuleRepository rules;
     private final FuelSettingsRepository settings;
     private final FuelAutomationService automation;
@@ -41,8 +45,9 @@ public class FuelAutomationScheduler {
 
     @Scheduled(cron = "0 30 6 * * *", zone = "Africa/Johannesburg")
     public void dailyRun() {
+        // Audit E7: without the lease every node drafted its own reorder requisition at 06:30.
         if (!enabled) return;
-        sweep();
+        FuelSchedulerLock.run(lease, "fuel-automation-daily", java.time.Duration.ofMinutes(30), this::sweep);
     }
 
     /** Public so a test can run it. Returns how many notices were sent. */

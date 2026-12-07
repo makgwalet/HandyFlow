@@ -32,13 +32,21 @@ public record FuelDispatchedToVehicleEvent(
         BigDecimal pricePerLitre,
         Instant dispatchedAt,
         Integer odometerReading,
+        /** The tank's average cost per litre when the fuel left it (audit E5). What the fuel cost the company; null when the tank had no cost recorded. */
+        BigDecimal costPerLitreAtSale,
         Instant occurredOn
 ) implements DomainEvent {
 
     public static FuelDispatchedToVehicleEvent of(TenantId tenantId, UUID dispatchId, UUID vehicleId,
                                                   BigDecimal litresDispensed, BigDecimal pricePerLitre,
                                                   Instant dispatchedAt, Integer odometerReading) {
+        return of(tenantId, dispatchId, vehicleId, litresDispensed, pricePerLitre, dispatchedAt, odometerReading, null);
+    }
+
+    public static FuelDispatchedToVehicleEvent of(TenantId tenantId, UUID dispatchId, UUID vehicleId,
+                                                  BigDecimal litresDispensed, BigDecimal pricePerLitre,
+                                                  Instant dispatchedAt, Integer odometerReading, BigDecimal costPerLitreAtSale) {
         return new FuelDispatchedToVehicleEvent(tenantId, dispatchId, vehicleId, litresDispensed,
-                pricePerLitre, dispatchedAt, odometerReading, Instant.now());
+                pricePerLitre, dispatchedAt, odometerReading, costPerLitreAtSale, Instant.now());
     }
 }

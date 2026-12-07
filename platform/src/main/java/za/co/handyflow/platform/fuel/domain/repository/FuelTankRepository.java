@@ -18,6 +18,10 @@ public interface FuelTankRepository extends JpaRepository<FuelTank, UUID> {
     @Query("SELECT t FROM FuelTank t WHERE t.tenantId = :tenantId AND t.deletedAt IS NULL ORDER BY t.name")
     List<FuelTank> findAllActive(TenantId tenantId);
 
+    /** Every tank including deactivated ones, so old receipts and statements can still name their tank. */
+    @Query("SELECT t FROM FuelTank t WHERE t.tenantId = :tenantId ORDER BY t.name")
+    List<FuelTank> findAllIncludingDeactivated(TenantId tenantId);
+
     @Query("SELECT t FROM FuelTank t WHERE t.tenantId = :tenantId AND t.id = :id AND t.deletedAt IS NULL")
     Optional<FuelTank> findActiveById(TenantId tenantId, UUID id);
 

@@ -63,6 +63,11 @@ public class ApService {
     private final ApBillPaymentRepository paymentRepo;
     private final JdbcTemplate          jdbc;
     private final AccountingFacade      accountingFacade;
+
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
     private final NotificationService   notificationService;
     private final TenantAdminRecipients tenantAdminRecipients;
     // FIX: backlog 1.1 — the shared approval engine. See approveBill()'s
@@ -794,6 +799,7 @@ public class ApService {
     }
 
     private UUID postApprovalJournal(TenantId tenantId, ApBill bill, String expenseCode) {
+        if (seams != null && seams.skip(tenantId, "accounting", "ap:bill-approved")) return null;
         UUID expenseAccountId = findAccountByCode(tenantId, expenseCode);
         if (expenseAccountId == null) {
             throw new HandyFlowException(
@@ -846,6 +852,7 @@ public class ApService {
 
     private UUID postPaymentJournal(TenantId tenantId, ApBill bill, ApBillPayment payment,
                                     UUID bankAccountId, String ref) {
+        if (seams != null && seams.skip(tenantId, "accounting", "ap:payment")) return null;
         if (bankAccountId == null) {
             throw new HandyFlowException(
                     "A bank account is required to record this payment — cannot post a balanced payment journal without one",

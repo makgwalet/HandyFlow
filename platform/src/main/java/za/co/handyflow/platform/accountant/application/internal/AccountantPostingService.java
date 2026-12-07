@@ -34,6 +34,11 @@ public class AccountantPostingService {
 
     private final AccountingFacade accountingFacade;
 
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
+
     public static String feeNoteKey(UUID feeNoteId) {
         return PostingStatusRules.feeNoteKey(feeNoteId);
     }
@@ -44,6 +49,7 @@ public class AccountantPostingService {
 
     /** Debit receivables, credit revenue and VAT output. */
     public void postFeeNoteRevenue(TenantId tenantId, FeeNote feeNote, BigDecimal subtotal, BigDecimal vatAmount) {
+        if (seams != null && seams.skip(tenantId, "accounting", "accountant:fee-note")) return;
         String key = feeNoteKey(feeNote.getId());
         String summary = "Accountant fee note " + feeNote.getInvoiceNumber();
         try {
@@ -87,6 +93,7 @@ public class AccountantPostingService {
 
     /** Debit the bank account that received the money, credit receivables. */
     public void postPayment(TenantId tenantId, FeeNote feeNote, UUID paymentId, BigDecimal amount, UUID bankAccountId) {
+        if (seams != null && seams.skip(tenantId, "accounting", "accountant:payment")) return;
         String key = paymentKey(paymentId);
         String summary = "Accountant payment received " + feeNote.getInvoiceNumber();
         try {

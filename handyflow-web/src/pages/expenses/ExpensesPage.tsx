@@ -17,6 +17,8 @@ import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { EXPENSES_SECTIONS } from "../../navigation/moduleSections"
 import ExpensePoliciesTab from "./ExpensePoliciesTab"
 import ReimbursementBatchesTab from "./ReimbursementBatchesTab"
+import { fetchBankAccounts, usableForPayments } from "../../api/bankAccounts"
+import { useModule } from "../../hooks/useModule"
 
 // ── Types ──────────────────────────────────────────────────────────────────
 interface Claim {
@@ -238,14 +240,12 @@ export function ExpensesPage() {
     onError: (e: any) => setError(e.response?.data?.message || "Rejection failed"),
   })
 
-  const { data: bankAccounts = [] } = useQuery<BankAccount[]>({
+  const { data: allBankAccounts = [] } = useQuery<BankAccount[]>({
     queryKey: ["expense-pay-from-accounts"], enabled: canPay, retry: false, staleTime: 60_000,
-    queryFn: async () => {
-      const r = await apiClient.get("/api/v1/accounting/bank-accounts")
-      const d = r.data?.data ?? r.data
-      return (Array.isArray(d) ? d : []).filter((b: BankAccount) => b.active !== false && !!b.accountId)
-    },
+    queryFn: fetchBankAccounts as () => Promise<BankAccount[]>,  // shared list (seam step 3)
   })
+  const accounting = useModule("accounting")
+  const bankAccounts = usableForPayments(allBankAccounts, accounting.isLoading || accounting.on)
   const payFromId = payFrom || (bankAccounts.length === 1 ? bankAccounts[0].id : "")
 
   const reimburse = useMutation({

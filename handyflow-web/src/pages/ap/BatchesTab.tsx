@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { Plus, X, CheckCircle, XCircle, AlertTriangle, Download, Upload, ChevronDown, ChevronUp, Loader2, CreditCard, Send } from "lucide-react"
+import { fetchBankAccounts } from "../../api/bankAccounts"
 
 interface Bill {
   id: string; supplierName: string; billNumber: string
@@ -110,11 +111,7 @@ export function BatchesTab({ onRefreshSummary }: { onRefreshSummary: () => void 
 
   const { data: bankAccounts = [] } = useQuery<any[]>({
     queryKey: ["bank-accounts"],
-    queryFn: async () => {
-      const r = await apiClient.get("/api/v1/accounting/bank-accounts?size=50")
-      const p = r.data?.data ?? r.data
-      return p?.content ?? p ?? []
-    },
+    queryFn: fetchBankAccounts,  // shared list, works without Accounting (seam step 3)
     enabled: showCreate,
   })
 

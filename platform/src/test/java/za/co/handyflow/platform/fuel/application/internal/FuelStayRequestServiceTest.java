@@ -27,7 +27,6 @@ import za.co.handyflow.platform.shared.PortalUserRepository;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -247,6 +246,37 @@ class FuelStayRequestServiceTest {
         assertEquals("driver@fleet.co.za", n.recipients().get(0).email());
         assertTrue(n.title().contains("confirmed"));
         assertTrue(n.message().contains("GP 55 TS GP") && n.message().contains("See you then"));
+    }
+
+    private za.co.handyflow.platform.invoicing.application.CustomerNoticeFacade wireNotices(boolean queues) {
+        var n = mock(za.co.handyflow.platform.invoicing.application.CustomerNoticeFacade.class);
+        when(n.companyName(T)).thenReturn("Karoo Stop");
+        when(n.send(eq(T), anyString(), anyString(), any())).thenReturn(queues);
+        org.springframework.test.util.ReflectionTestUtils.setField(svc, "notices", n);
+        org.springframework.test.util.ReflectionTestUtils.setField(svc, "frontendUrl", "https://app.example.com");
+        return n;
+    }
+
+    @Test @DisplayName("with the branded mailer wired, the decision goes out as the supplier with an absolute portal link, and the plain notification is not also sent")
+    void brandedDecision() {
+        var n = wireNotices(true);
+        asPortalUser("driver@fleet.co.za");
+        svc.request(USER, ACCOUNT, body("GP 55 TS GP"));
+        when(stayService.book(eq(T), any(BookRequest.class), eq(STAFF), any(LocalDate.class))).thenReturn(booked(UUID.randomUUID()));
+        svc.approve(T, store.get(0).getId(), "See you then", STAFF);
+        ArgumentCaptor<za.co.handyflow.platform.shared.email.CustomerEmail.Content> c = ArgumentCaptor.forClass(za.co.handyflow.platform.shared.email.CustomerEmail.Content.class);
+        verify(n).send(eq(T), eq("driver@fleet.co.za"), contains("confirmed"), c.capture());
+        assertEquals("https://app.example.com/fuel/portal", c.getValue().button().url());
+        verify(notifications, never()).send(argThat(r -> r.type() == za.co.handyflow.platform.notifications.domain.model.NotificationType.FUEL_STAY_DECIDED));
+    }
+
+    @Test @DisplayName("if the branded mail cannot be queued, the customer still gets the plain notification")
+    void brandedFallsBack() {
+        wireNotices(false);
+        asPortalUser("driver@fleet.co.za");
+        svc.request(USER, ACCOUNT, body("GP 55 TS GP"));
+        svc.decline(T, store.get(0).getId(), "Closed", STAFF);
+        assertNotNull(sentToCustomer());
     }
 
     @Test @DisplayName("declining tells the customer why")

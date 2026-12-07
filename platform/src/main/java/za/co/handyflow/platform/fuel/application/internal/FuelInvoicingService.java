@@ -92,9 +92,10 @@ public class FuelInvoicingService {
             List<DraftInvoiceLine> lines = new ArrayList<>();
             StringBuilder notes = new StringBuilder("Fuel deliveries: ");
             for (FuelDelivery d : list) {
+                // Audit P0-2: VAT per product. Petrol/diesel and marked paraffin are zero-rated; the label says why.
                 lines.add(new DraftInvoiceLine(
-                        "Fuel delivery " + d.getReceiptNumber() + " - " + d.getFuelType() + " - " + DAY.format(d.getDeliveredAt().atZone(SAST)),
-                        "L", d.getLitresDelivered(), d.getPricePerLitre(), vatRate));
+                        "Fuel delivery " + d.getReceiptNumber() + " - " + FuelVatRules.productLabel(d.getFuelType()) + " - " + DAY.format(d.getDeliveredAt().atZone(SAST)),
+                        "L", d.getLitresDelivered(), d.getPricePerLitre(), FuelVatRules.rateFor(d.getFuelType(), vatRate)));
                 notes.append(d.getReceiptNumber()).append(' ');
             }
             String customerName = crm.findCustomerById(tenantId, customerId).map(CustomerSummary::name).orElse("customer");

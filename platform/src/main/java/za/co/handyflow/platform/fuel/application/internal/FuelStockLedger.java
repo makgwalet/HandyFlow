@@ -46,6 +46,17 @@ public class FuelStockLedger {
      * what the caller itself reserved (a delivery completing its own reservation).
      * Tenants with no reservations are unaffected.
      */
+    /** Net litres posted to a tank after a moment; used to work out what the book said then. */
+    public BigDecimal movementsAfter(TenantId tenantId, UUID tankId, Instant after) {
+        return movementRepository.sumAfter(tenantId, tankId, after);
+    }
+
+    /** Litres a source took out of a tank (positive), or null when it posted nothing there. */
+    public BigDecimal removedBySource(TenantId tenantId, UUID tankId, String sourceType, UUID sourceId) {
+        BigDecimal sum = movementRepository.sumDispatchBySource(tenantId, tankId, sourceType, sourceId);
+        return sum == null ? null : sum.negate();
+    }
+
     public void requireUnreserved(FuelTank tank, BigDecimal litres, BigDecimal ownReserved) {
         BigDecimal reservedForOthers = reserved(tank.getTenantId(), tank.getId()).subtract(ownReserved);
         if (reservedForOthers.signum() <= 0) return;

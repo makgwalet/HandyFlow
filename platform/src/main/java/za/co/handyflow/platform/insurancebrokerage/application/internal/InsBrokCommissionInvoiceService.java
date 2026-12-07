@@ -57,6 +57,11 @@ public class InsBrokCommissionInvoiceService {
     private final InsBrokNumberGenerator numberGenerator;
     private final AccountingFacade accountingFacade;
 
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
+
     @Transactional(readOnly = true)
     public Page<InsBrokCommissionInvoice> listForClient(TenantId tenantId, UUID clientId, Pageable pageable) {
         return repository.findByClient(tenantId.getValue(), clientId, pageable);
@@ -137,6 +142,7 @@ public class InsBrokCommissionInvoiceService {
 
     private void postCommissionRevenueJournal(TenantId tenantId, InsBrokCommissionInvoice invoice,
                                                BigDecimal subtotal, BigDecimal vatAmount) {
+        if (seams != null && seams.skip(tenantId, "accounting", "insurancebrokerage:commission")) return;
         try {
             List<AccountResponse> accounts = accountingFacade.getAccounts(tenantId);
             UUID arAccountId = findAccountId(accounts, AR_ACCOUNT_CODE);

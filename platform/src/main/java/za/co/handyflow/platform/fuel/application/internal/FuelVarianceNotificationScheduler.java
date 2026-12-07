@@ -28,6 +28,10 @@ import java.util.List;
 @RequiredArgsConstructor
 public class FuelVarianceNotificationScheduler {
 
+    // Audit E7: one node runs each sweep. Optional so unit tests can build the class without it.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
     private final FuelSettingsRepository settings;
     private final FuelVarianceService variances;
     private final FeatureGuard featureGuard;
@@ -41,8 +45,7 @@ public class FuelVarianceNotificationScheduler {
     @Scheduled(cron = "0 15 7 * * *", zone = "Africa/Johannesburg")
     public void dailySweep() {
         if (!enabled) return;
-        sweep();
-        sweepOverdue();
+        FuelSchedulerLock.run(lease, "fuel-variance-daily", java.time.Duration.ofMinutes(30), () -> { sweep(); sweepOverdue(); });
     }
 
     /** Public so a test can run it. Tells administrators about variances left unresolved longer than the company's own number of days. Each variance once. */

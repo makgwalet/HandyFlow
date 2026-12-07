@@ -67,6 +67,11 @@ public class TrainProvBillingService {
     private final TrainProvNumberGenerator numberGenerator;
     private final AccountingFacade accountingFacade;
 
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
+
     @Transactional
     public TrainProvInvoice generateInvoice(TenantId tenantId, UUID clientId, LocalDate periodEnd) {
         TrainProvClient client = clientRepository.findActiveById(tenantId, clientId)
@@ -143,6 +148,7 @@ public class TrainProvBillingService {
      * already saved by the time this runs.
      */
     private void postRevenueJournal(TenantId tenantId, TrainProvInvoice invoice, TrainProvClient client) {
+        if (seams != null && seams.skip(tenantId, "accounting", "trainingprovider:invoice")) return;
         try {
             List<AccountResponse> accounts = accountingFacade.getAccounts(tenantId);
             UUID arAccountId = findAccountByCode(accounts, AR_ACCOUNT_CODE);

@@ -60,6 +60,11 @@ public class ApCreditNoteService {
     private final ApCreditAllocationRepository allocationRepo;
     private final ApBillRepository             billRepo;
     private final AccountingFacade             accountingFacade;
+
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
     private final ApprovalFacade               approvalFacade;
     private final ApDutyChecks                 duties;
     private final JdbcTemplate                 jdbc;
@@ -240,6 +245,7 @@ public class ApCreditNoteService {
 
     /** Dr Accounts payable (total), Cr the expense it reverses, Cr VAT input. Posted once per credit note. */
     private UUID postCreditJournal(TenantId tenantId, ApCreditNote cn) {
+        if (seams != null && seams.skip(tenantId, "accounting", "ap:credit-note")) return null;
         String expenseCode = ApService.expenseAccountCode(cn.getCategory());
         UUID expenseId = account(tenantId, expenseCode);
         UUID apId = account(tenantId, "2010");

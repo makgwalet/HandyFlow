@@ -78,6 +78,17 @@ class InvoicingAccountingEventHandler {
     @Autowired(required = false)
     private za.co.handyflow.platform.accounting.domain.repository.AccJournalEntryRepository journalRepo;
 
+    /**
+     * Module seam step 2 (audit F6): Invoicing events no longer post for a tenant without Accounting once
+     * handyflow.seams.skip includes "accounting". Optional so the older constructors (and their tests) still work.
+     */
+    @Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
+
+    private boolean accountingOff(TenantId tenantId, String seam) {
+        return seams != null && seams.skip(tenantId, "accounting", seam);
+    }
+
     @Autowired
     InvoicingAccountingEventHandler(AccAccountRepository accountRepo, AccBankAccountRepository bankAccountRepo,
                                     LedgerPostingService ledgerPosting, BusinessCalendar calendar) {
@@ -100,6 +111,7 @@ class InvoicingAccountingEventHandler {
 
     @ApplicationModuleListener
     void onInvoiceIssued(InvoiceIssuedEvent event) {
+        if (accountingOff(event.tenantId(), "invoicing:invoice-issued")) return;
         String key = PostingKeys.of("invoicing", "invoice-issued", event.invoiceId());
         String summary = "Invoice issued: " + event.invoiceNumber();
         try {
@@ -159,6 +171,7 @@ class InvoicingAccountingEventHandler {
 
     @ApplicationModuleListener
     void onInvoicePaymentRecorded(InvoicePaymentRecordedEvent event) {
+        if (accountingOff(event.tenantId(), "invoicing:payment-received")) return;
         // Finance patch F3: once per payment. Events stored before F3 carry no payment id; they get a fresh one here.
         String key = PostingKeys.of("invoicing", "payment-received",
                 event.paymentEventId() != null ? event.paymentEventId()
@@ -221,6 +234,7 @@ class InvoicingAccountingEventHandler {
      */
     @ApplicationModuleListener
     void onReceiptRecorded(ReceiptRecordedEvent event) {
+        if (accountingOff(event.tenantId(), "invoicing:receipt")) return;
         String key = PostingKeys.of("invoicing", "receipt", event.receiptId());
         String what = event.invoiceNumbers() != null && !event.invoiceNumbers().isBlank() ? event.invoiceNumbers() : "on account";
         String summary = "Payment received: " + event.receiptNumber() + " R " + event.amount() + " (" + what + ")";
@@ -266,6 +280,7 @@ class InvoicingAccountingEventHandler {
     /** Finance patch F9: a refund of customer credit, posted once: Dr Accounts Receivable, Cr the bank it was paid from. */
     @ApplicationModuleListener
     void onRefundIssued(RefundIssuedEvent event) {
+        if (accountingOff(event.tenantId(), "invoicing:refund")) return;
         String key = PostingKeys.of("invoicing", "refund", event.refundId());
         String summary = "Refund to customer: " + event.refundNumber() + " R " + event.amount() + " (credit " + event.receiptNumber() + ")";
         try {
@@ -302,6 +317,7 @@ class InvoicingAccountingEventHandler {
      */
     @ApplicationModuleListener
     void onCreditNoteIssued(CreditNoteIssuedEvent event) {
+        if (accountingOff(event.tenantId(), "invoicing:credit-note-issued")) return;
         String key = PostingKeys.of("invoicing", "credit-note-issued", event.creditNoteId());
         String summary = "Credit note issued: " + event.creditNoteNumber();
         try {

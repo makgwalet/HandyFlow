@@ -10,13 +10,14 @@ vi.mock("../../hooks/usePermission", () => ({ usePermissions: () => can }))
 
 const receipt = { id: "r1", tankId: "t1", litresReceived: 5000, pricePerLitre: 20, totalCost: 100000, receivedAt: "2026-11-01T08:00:00Z", reversedAt: null, freightAmount: null }
 let history: any
+let summary: any = null
 function mount() { render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ReceiptsTab /></QueryClientProvider>) }
 
 describe("ReceiptsTab late freight", () => {
   beforeEach(() => {
-    get.mockReset(); post.mockReset(); can = true
+    get.mockReset(); post.mockReset(); can = true; summary = null
     history = { receiptId: "r1", freightTotal: null, landedPricePerLitre: 20, adjustments: [] }
-    get.mockImplementation(async (u: string) => ({ data: { data: u.includes("/freight") ? history : u.includes("/tanks") ? [{ id: "t1", name: "Diesel 1", fuelType: "DIESEL" }] : { content: [receipt] } } }))
+    get.mockImplementation(async (u: string) => ({ data: { data: u.includes("/receipts/summary") ? summary : u.includes("/freight") ? history : u.includes("/tanks") ? [{ id: "t1", name: "Diesel 1", fuelType: "DIESEL" }] : { content: [receipt] } } }))
   })
   afterEach(cleanup)
 
@@ -42,10 +43,37 @@ describe("ReceiptsTab late freight", () => {
     fireEvent.click(await screen.findByText("Freight"))
     expect(await screen.findByText(/belongs to fuel already sold/)).toBeTruthy()
   })
-  it("hides the Freight button without permission", async () => {
+  it("hides Freight and Reverse from a user who cannot manage stock", async () => {
     can = false
     mount()
-    await screen.findByText("Reverse")
+    await waitFor(() => expect(screen.getAllByText(/Reversed|Diesel 1/).length).toBeGreaterThan(0))
+    await new Promise(r => setTimeout(r, 50)) // let the receipt rows render before asserting they have no buttons
     expect(screen.queryByText("Freight")).toBeNull()
+    expect(screen.queryByText("Reverse")).toBeNull()
+  })
+  it("shows Reverse to a user who can", async () => {
+    mount()
+    expect(await screen.findByText("Reverse")).toBeTruthy()
+  })
+  it("takes the tile totals from the server and says when the list is shorter than the real count", async () => {
+    summary = { count: 650, reversedCount: 3, litres: 3250000, cost: 65000000 }
+    mount()
+    expect(await screen.findByText(/650/)).toBeTruthy()
+    expect(await screen.findByText(/Showing the latest 1 of 653 receipts/)).toBeTruthy()
+  })
+  it("asks the server for the whole month when a month is picked, for both the list and the totals", async () => {
+    mount()
+    await screen.findByText("Total litres")
+    expect(get.mock.calls.some(c => String(c[0]).includes("/receipts?") && !String(c[0]).includes("month="))).toBe(true)
+    const month = new Date(Date.now() - 0).toISOString().slice(0, 7)
+    const label = new Date(month + "-01").toLocaleDateString("en-ZA", { month: "short", year: "numeric" })
+    fireEvent.click(screen.getAllByText(label)[0])
+    await waitFor(() => expect(get.mock.calls.some(c => /\/receipts\?.*month=\d{4}-\d{2}/.test(String(c[0])))).toBe(true))
+    expect(get.mock.calls.some(c => /\/receipts\/summary\?month=\d{4}-\d{2}/.test(String(c[0])))).toBe(true)
+  })
+  it("falls back to its own totals when no summary comes back, with no truncation note", async () => {
+    mount()
+    expect(await screen.findByText("Total litres")).toBeTruthy()
+    expect(screen.queryByText(/Showing the latest/)).toBeNull()
   })
 })

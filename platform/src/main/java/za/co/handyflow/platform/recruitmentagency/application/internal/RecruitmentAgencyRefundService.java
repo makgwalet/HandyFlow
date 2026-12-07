@@ -40,6 +40,11 @@ public class RecruitmentAgencyRefundService {
     private final RecAgencyRefundRepository refundRepo;
     private final AccountingFacade accountingFacade;
 
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
+
     @Transactional(readOnly = true)
     public List<RefundResponse> list(TenantId tenantId, UUID invoiceId) {
         invoiceRepo.findByTenantAndId(tenantId.getValue(), invoiceId)
@@ -68,6 +73,7 @@ public class RecruitmentAgencyRefundService {
 
     /** Receivables up (the client's credit is used up), bank down. A posting that cannot be built is queued in Accounting, not lost. */
     private void postRefundJournal(TenantId tenantId, RecAgencyInvoice invoice, RecAgencyRefund refund) {
+        if (seams != null && seams.skip(tenantId, "accounting", "recruitmentagency:refund")) return;
         String key = PostingKeys.of("recruitmentagency", "refund-paid", refund.getId());
         String summary = "Refund on recruitment agency invoice " + invoice.getInvoiceNumber();
         try {

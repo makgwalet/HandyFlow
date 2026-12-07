@@ -10,7 +10,6 @@ import za.co.handyflow.platform.shared.TenantId;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 public interface FuelStockMovementRepository extends JpaRepository<FuelStockMovement, UUID> {
@@ -30,4 +29,12 @@ public interface FuelStockMovementRepository extends JpaRepository<FuelStockMove
 
     @Query("SELECT COALESCE(SUM(m.litresDelta), 0) FROM FuelStockMovement m WHERE m.tenantId = :tenantId AND m.tankId = :tankId")
     BigDecimal sumForTank(TenantId tenantId, UUID tankId);
+
+    /** Sum of the DISPATCH movements a source (for example a forecourt shift) posted on a tank. Negative when fuel left; null when none. */
+    @Query("SELECT SUM(m.litresDelta) FROM FuelStockMovement m WHERE m.tenantId = :tenantId AND m.tankId = :tankId AND m.sourceType = :sourceType AND m.sourceId = :sourceId AND m.movementType = za.co.handyflow.platform.fuel.domain.model.FuelStockMovement.Type.DISPATCH")
+    BigDecimal sumDispatchBySource(TenantId tenantId, UUID tankId, String sourceType, UUID sourceId);
+
+    /** Net litres posted to a tank after a moment (negative when more left than arrived). Zero when nothing was posted. */
+    @Query("SELECT COALESCE(SUM(m.litresDelta), 0) FROM FuelStockMovement m WHERE m.tenantId = :tenantId AND m.tankId = :tankId AND m.createdAt > :after")
+    BigDecimal sumAfter(TenantId tenantId, UUID tankId, Instant after);
 }

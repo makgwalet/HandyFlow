@@ -58,6 +58,11 @@ public class BookingAgencyService {
     // FIX: backlog 1.6 — the shared AccountingFacade. Direct call, no
     // event indirection — confirmed no circular dependency.
     private final AccountingFacade accountingFacade;
+
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
     // FIX (VAT sweep, module 2): replaces a hardcoded
     // subtotal.multiply(new BigDecimal("0.15")) fallback below.
     private final VatRateProvider vatRateProvider;
@@ -396,6 +401,7 @@ public class BookingAgencyService {
      */
     private void postInvoiceRevenueJournal(TenantId tenantId, BookAgencyInvoice invoice,
                                            BigDecimal subtotal, BigDecimal vatAmount) {
+        if (seams != null && seams.skip(tenantId, "accounting", "bookingagency:invoice")) return;
         try {
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);
@@ -494,6 +500,7 @@ public class BookingAgencyService {
      */
     private void postPaymentJournal(TenantId tenantId, BookAgencyInvoice invoice,
                                     BigDecimal amount, UUID bankAccountId) {
+        if (seams != null && seams.skip(tenantId, "accounting", "bookingagency:payment")) return;
         try {
             if (bankAccountId == null) {
                 log.warn("Payment recorded for invoice={} tenant={} with no bankAccountId — " +

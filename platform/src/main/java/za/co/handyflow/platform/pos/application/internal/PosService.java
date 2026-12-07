@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.catalogue.CatalogueFacade;
 import za.co.handyflow.platform.catalogue.CatalogueItemSummary;
-import za.co.handyflow.platform.catalogue.domain.repository.CatalogueItemRepository;
 import za.co.handyflow.platform.pos.domain.model.*;
 import za.co.handyflow.platform.pos.domain.repository.*;
 import za.co.handyflow.platform.pos.dto.*;
@@ -76,6 +75,11 @@ public class PosService {
     // pos, so pos depending on accounting is a clean one-directional
     // edge, same shape as AP's own migration.
     private final AccountingFacade accountingFacade;
+    // Module seam step 2 (audit F7): skip the ledger posting for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the generated constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
+
     // FIX (VAT consolidation pass): replaces the private static final
     // BigDecimal.valueOf(15) literal that used to sit above the field
     // list — see VatRateProvider's own Javadoc for the full "scattered
@@ -956,6 +960,7 @@ public class PosService {
      * method definition didn't, which would have been a compile error.
      */
     private void postSessionSalesJournal(TenantId tenantId, PosCashSession session) {
+        if (seams != null && seams.skip(tenantId, "accounting", "pos:session-closed")) return;
         BigDecimal totalSales = transactionRepo.sumTotalSalesBySession(session.getId());
         if (totalSales == null || totalSales.compareTo(BigDecimal.ZERO) <= 0) {
             log.info("[POS] Session {} had no sales — nothing to post", session.getSessionNumber());

@@ -38,6 +38,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class FuelLoadReturnService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FuelScopeService scope;
+
     private final FuelDeliveryRepository deliveries;
     private final FuelDeliveryExceptionRepository exceptions;
     private final FuelLoadReturnRepository returns;
@@ -78,7 +81,7 @@ public class FuelLoadReturnService {
 
     @Transactional
     public ReturnView record(TenantId tenantId, UUID deliveryId, ReturnRequest req, UUID by) {
-        FuelDelivery d = deliveries.findActiveByIdForUpdate(tenantId, deliveryId).orElseThrow(() -> new ResourceNotFoundException("Delivery", deliveryId.toString()));
+        FuelDelivery d = FuelScopeGuard.delivery(scope, deliveries.findActiveByIdForUpdate(tenantId, deliveryId).orElseThrow(() -> new ResourceNotFoundException("Delivery", deliveryId.toString())));
         // A retry of the same request returns the first record and changes nothing.
         if (req.clientRequestId() != null) {
             var existing = returns.findByClientRequest(tenantId, deliveryId, req.clientRequestId());

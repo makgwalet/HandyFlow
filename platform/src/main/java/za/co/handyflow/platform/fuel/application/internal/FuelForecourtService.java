@@ -38,6 +38,9 @@ public class FuelForecourtService {
     private final FuelToleranceService tolerances;
     private final FuelShiftAlertService shiftAlerts;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FuelScopeService scopes;
+
     // ── Pumps ────────────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
@@ -156,17 +159,23 @@ public class FuelForecourtService {
                 req.varianceReason(), userId, tolerance, policy.requireSeparateCloser());
 
         // Lock tanks in id order (TreeMap) so two shifts closing together cannot deadlock.
+        // Late-recorded deliveries are common, so the book can be lower than what the meters say was sold. The cashier must still be able
+        // to close and cash up: take what the book has, and tell a supervisor about the shortfall so the stock can be put right.
+        List<String> shortfalls = new java.util.ArrayList<>();
         for (Map.Entry<UUID, BigDecimal> e : perTank.entrySet()) {
-            FuelTank tank = tanks.findActiveByIdForUpdate(tenantId, e.getKey()).orElseThrow(() -> new ResourceNotFoundException("Tank", e.getKey().toString()));
-            ledger.requireUnreserved(tank, e.getValue(), BigDecimal.ZERO);
-            try {
-                tank.removeStock(e.getValue());
-            } catch (IllegalArgumentException ex) {
-                throw new IllegalStateException("The meters say " + e.getValue().toPlainString() + "L was sold from " + tank.getName() + " but the book stock is only "
-                        + tank.getCurrentLitres().toPlainString() + "L. Record the latest delivery or a dip adjustment first, then close the shift.");
+            FuelTank tank = FuelScopeGuard.tank(scopes, tanks.findActiveByIdForUpdate(tenantId, e.getKey()).orElseThrow(() -> new ResourceNotFoundException("Tank", e.getKey().toString())));
+            BigDecimal book = tank.getCurrentLitres();
+            BigDecimal take = e.getValue().min(book);
+            if (take.compareTo(e.getValue()) < 0) {
+                shortfalls.add(tank.getName() + ": the meters say " + e.getValue().toPlainString() + " L was sold but the book stock was " + book.toPlainString()
+                        + " L (" + e.getValue().subtract(take).toPlainString() + " L short)");
             }
+            if (take.signum() <= 0) continue;
+            ledger.requireUnreserved(tank, take, BigDecimal.ZERO);
+            tank.removeStock(take);
             tanks.save(tank);
-            ledger.post(tank, FuelStockMovement.Type.DISPATCH, e.getValue().negate(), "FORECOURT_SHIFT", shiftId, "Forecourt sales " + shift.getShiftNumber());
+            ledger.post(tank, FuelStockMovement.Type.DISPATCH, take.negate(), "FORECOURT_SHIFT", shiftId,
+                    "Forecourt sales " + shift.getShiftNumber() + (take.compareTo(e.getValue()) < 0 ? " (book stock was short of the meters by " + e.getValue().subtract(take).toPlainString() + " L)" : ""));
         }
         for (FuelShiftReading r : rows) {
             FuelPump p = pumpMap.get(r.getPumpId());
@@ -176,6 +185,10 @@ public class FuelForecourtService {
         shifts.save(shift);
         log.info("Forecourt shift closed {} litres={} variance={} by={}", shift.getShiftNumber(), litres, shift.getVarianceAmount(), userId);
         shiftAlerts.afterClose(tenantId, shift);
+        if (!shortfalls.isEmpty()) {
+            log.warn("Forecourt shift {} closed with book stock short of the meters: {}", shift.getShiftNumber(), shortfalls);
+            shiftAlerts.stockShort(tenantId, shift, shortfalls);
+        }
         return toShift(shift, rows, pumpNames(tenantId));
     }
 
@@ -188,10 +201,14 @@ public class FuelForecourtService {
         for (FuelShiftReading r : rows) if (r.getLitresSold() != null && r.getLitresSold().signum() > 0) perTank.merge(r.getTankId(), r.getLitresSold(), BigDecimal::add);
         shift.reverse(req.reason(), userId);
         for (Map.Entry<UUID, BigDecimal> e : perTank.entrySet()) {
-            FuelTank tank = tanks.findActiveByIdForUpdate(tenantId, e.getKey()).orElseThrow(() -> new ResourceNotFoundException("Tank", e.getKey().toString()));
-            tank.restoreStock(e.getValue());
+            FuelTank tank = FuelScopeGuard.tank(scopes, tanks.findActiveByIdForUpdate(tenantId, e.getKey()).orElseThrow(() -> new ResourceNotFoundException("Tank", e.getKey().toString())));
+            // Put back what the close actually took (a short book may have taken less than the meters said); older shifts without a record use the meters.
+            BigDecimal taken = ledger.removedBySource(tenantId, e.getKey(), "FORECOURT_SHIFT", shiftId);
+            BigDecimal back = taken == null ? e.getValue() : taken.min(e.getValue());
+            if (back.signum() <= 0) continue;
+            tank.restoreStock(back);
             tanks.save(tank);
-            ledger.post(tank, FuelStockMovement.Type.REVERSAL, e.getValue(), "FORECOURT_SHIFT", shiftId, req.reason().trim());
+            ledger.post(tank, FuelStockMovement.Type.REVERSAL, back, "FORECOURT_SHIFT", shiftId, req.reason().trim());
         }
         shifts.save(shift);
         log.info("Forecourt shift reversed {} by={}", shift.getShiftNumber(), userId);

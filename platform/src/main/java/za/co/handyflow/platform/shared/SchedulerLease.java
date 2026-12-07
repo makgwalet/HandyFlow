@@ -32,7 +32,7 @@ public class SchedulerLease {
     /** @return true if this instance acquired the lease and ran the task. */
     public boolean runExclusively(String lockName, Duration maxHold, Runnable task) {
         if (!tryAcquire(lockName, maxHold)) {
-            log.info("[Scheduler] '{}' is held by another instance — skipping this run", lockName);
+            log.debug("[Scheduler] '{}' is held by another instance — skipping this run", lockName); // DEBUG: a non-leader node hits this on every tick of the 30-second jobs
             return false;
         }
         try {

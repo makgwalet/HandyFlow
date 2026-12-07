@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import za.co.handyflow.platform.fuel.domain.model.FuelDepot;
 import za.co.handyflow.platform.fuel.domain.model.FuelDivision;
 import za.co.handyflow.platform.fuel.domain.model.FuelTank;
 import za.co.handyflow.platform.fuel.domain.model.FuelUserScope;
@@ -37,6 +36,14 @@ public class FuelScopeService {
     private final FuelUserScopeRepository scopes;
     private final FuelTankRepository tanks;
     private final FuelDepotRepository depots;
+
+    // Optional, so the three-argument constructor in existing tests keeps working. Used to place a delivery, dispatch or receipt in a depot.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.fuel.domain.repository.FuelDeliveryRepository deliveryRepo;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.fuel.domain.repository.FuelDispatchRepository dispatchRepo;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.fuel.domain.repository.FuelReceiptRepository receiptRepo;
 
     /**
      * A user's scope is read on every Fuel request, so it is kept for a few seconds. Saving a user's limits evicts that user at once on this node;
@@ -73,7 +80,7 @@ public class FuelScopeService {
     }
 
     /** What an API path is about, when it names one tank or one depot. */
-    public record Target(Kind kind, UUID id) { public enum Kind { TANK, DEPOT } }
+    public record Target(Kind kind, UUID id) { public enum Kind { TANK, DEPOT, DELIVERY, DISPATCH, RECEIPT } }
 
     /** Finds a tank or depot id in a Fuel path such as /api/v1/fuel/tanks/{id}/receive or /api/v1/fuel/forecourt/tanks/{id}/reconciliation. */
     public static Optional<Target> targetOf(String path) {
@@ -85,7 +92,14 @@ public class FuelScopeService {
         int at = !parts.isEmpty() && "forecourt".equals(parts.get(0)) ? 1 : 0;
         if (parts.size() <= at + 1) return Optional.empty();
         String kind = parts.get(at);
-        Target.Kind k = "tanks".equals(kind) ? Target.Kind.TANK : "depots".equals(kind) ? Target.Kind.DEPOT : null;
+        Target.Kind k = switch (kind) {
+            case "tanks" -> Target.Kind.TANK;
+            case "depots" -> Target.Kind.DEPOT;
+            case "deliveries" -> Target.Kind.DELIVERY; // audit E4: a delivery, dispatch or receipt is in the depot of its tank
+            case "dispatches" -> Target.Kind.DISPATCH;
+            case "receipts" -> Target.Kind.RECEIPT;
+            default -> null;
+        };
         if (k == null) return Optional.empty();
         try { return Optional.of(new Target(k, UUID.fromString(parts.get(at + 1)))); }
         catch (IllegalArgumentException e) { return Optional.empty(); } // e.g. /tanks/utilization-forecast
@@ -134,7 +148,9 @@ public class FuelScopeService {
         UUID depotId;
         if (target.kind() == Target.Kind.DEPOT) depotId = target.id();
         else {
-            Optional<FuelTank> t = tanks.findActiveById(tenantId, target.id());
+            UUID tankId = target.kind() == Target.Kind.TANK ? target.id() : tankOfRecord(tenantId, target);
+            if (tankId == null) return; // record not found (the controller reports that) or not tied to a tank
+            Optional<FuelTank> t = tanks.findActiveById(tenantId, tankId);
             if (t.isEmpty()) return;
             depotId = t.get().getDepotId();
         }
@@ -142,6 +158,48 @@ public class FuelScopeService {
             throw new HandyFlowException("Your access is limited to other depots, so you cannot use this one. An administrator can change this under Fuel > Setup > Access limits.",
                     HttpStatus.FORBIDDEN, "FUEL_SCOPE_DEPOT");
         }
+    }
+
+    /**
+     * Service-layer check (audit E4): the tank a request actually touches must sit in one of the user's depots. The URL check only sees
+     * paths shaped /tanks/{id}, so transfers, adjustment approvals, deliveries and shifts got past it. A user with no depot limit, and
+     * calls with no identified user (schedulers, impersonation), are not limited here.
+     */
+    @Transactional(readOnly = true)
+    public void requireDepotAccess(TenantId tenantId, UUID userId, UUID depotId) {
+        Scope s = scopeOf(tenantId, userId);
+        if (s.depotIds().isEmpty() || s.allowsDepot(depotId)) return;
+        throw new HandyFlowException("Your access is limited to other depots, so you cannot use this one. An administrator can change this under Fuel > Setup > Access limits.",
+                HttpStatus.FORBIDDEN, "FUEL_SCOPE_DEPOT");
+    }
+
+    /** {@link #requireDepotAccess} for the signed-in user and the tank being changed. */
+    public void requireTank(FuelTank tank) {
+        if (tank == null) return;
+        UUID user = currentUserOrNull();
+        if (user == null) return;
+        requireDepotAccess(tank.getTenantId(), user, tank.getDepotId());
+    }
+
+    /** A delivery follows its tank. A delivery with no tank yet cannot be placed in a depot, so it is not limited here. */
+    public void requireDelivery(TenantId tenantId, UUID tankId) {
+        if (tankId == null) return;
+        UUID user = currentUserOrNull();
+        if (user == null) return;
+        Scope s = scopeOf(tenantId, user);
+        if (s.depotIds().isEmpty()) return;
+        UUID depotId = tanks.findActiveById(tenantId, tankId).map(FuelTank::getDepotId).orElse(null);
+        if (!s.allowsDepot(depotId)) requireDepotAccess(tenantId, user, depotId);
+    }
+
+    /** The tank a delivery, dispatch or receipt belongs to, or null when it is not found or has none. */
+    private UUID tankOfRecord(TenantId tenantId, Target target) {
+        return switch (target.kind()) {
+            case DELIVERY -> deliveryRepo == null ? null : deliveryRepo.findActiveById(tenantId, target.id()).map(d -> d.getTankId()).orElse(null);
+            case DISPATCH -> dispatchRepo == null ? null : dispatchRepo.findActiveById(tenantId, target.id()).map(d -> d.getTankId()).orElse(null);
+            case RECEIPT -> receiptRepo == null ? null : receiptRepo.findActiveById(tenantId, target.id()).map(r -> r.getTankId()).orElse(null);
+            default -> null;
+        };
     }
 
     /** The tank ids the user may see, or null when the user has no depot limit. */

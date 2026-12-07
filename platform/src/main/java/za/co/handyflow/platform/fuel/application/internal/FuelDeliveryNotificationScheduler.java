@@ -43,6 +43,17 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class FuelDeliveryNotificationScheduler {
 
+    // Audit E7: one node runs each sweep. Optional so unit tests can build the class without it.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
+    /** This bean through its Spring proxy, so @Transactional applies to the work. Null in unit tests, where the plain object is used. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    private FuelDeliveryNotificationScheduler self;
+
+    private FuelDeliveryNotificationScheduler self() { return self != null ? self : this; }
+
     private final FuelDeliveryRepository deliveryRepository;
     private final NotificationService notificationService;
     private final TenantAdminRecipients tenantAdminRecipients;
@@ -54,6 +65,11 @@ public class FuelDeliveryNotificationScheduler {
     // ── Upcoming delivery reminder — daily at 07:00 SAST ────────────────────
 
     @Scheduled(cron = "0 0 7 * * *", zone = "Africa/Johannesburg")
+    public void runUpcomingReminders() {
+        FuelSchedulerLock.run(lease, "fuel-delivery-upcoming", java.time.Duration.ofMinutes(30), () -> self().checkUpcomingDeliveries());
+    }
+
+    /** The work. Not scheduled itself: runUpcomingReminders takes the lease first, then calls this through the proxy so it stays transactional. */
     @Transactional
     public void checkUpcomingDeliveries() {
         Instant now       = Instant.now();
@@ -76,7 +92,7 @@ public class FuelDeliveryNotificationScheduler {
                     .type(NotificationType.FUEL_DELIVERY_UPCOMING)
                     .title("Fuel delivery scheduled soon")
                     .message(deliveryDescription(delivery) + " is scheduled for "
-                            + delivery.getScheduledAt() + ".")
+                            + FuelTimeFormat.local(delivery.getScheduledAt()) + ".")
                     .actionUrl("/fuel/deliveries/" + delivery.getId())
                     .sourceModule("fuel")
                     .sourceEntityId(delivery.getId().toString())
@@ -90,6 +106,11 @@ public class FuelDeliveryNotificationScheduler {
     // ── Overdue delivery alert — daily at 08:00 SAST ────────────────────────
 
     @Scheduled(cron = "0 0 8 * * *", zone = "Africa/Johannesburg")
+    public void runOverdueAlerts() {
+        FuelSchedulerLock.run(lease, "fuel-delivery-overdue", java.time.Duration.ofMinutes(30), () -> self().checkOverdueDeliveries());
+    }
+
+    /** The work. See checkUpcomingDeliveries. */
     @Transactional
     public void checkOverdueDeliveries() {
         // Overdue means the same here as on the dashboard and in push: past the company's grace (default 120 minutes), not merely past the scheduled time.
@@ -115,7 +136,7 @@ public class FuelDeliveryNotificationScheduler {
                     .type(NotificationType.FUEL_DELIVERY_OVERDUE)
                     .title("Fuel delivery overdue")
                     .message(deliveryDescription(delivery) + " was scheduled for "
-                            + delivery.getScheduledAt() + " and still hasn't been marked delivered.")
+                            + FuelTimeFormat.local(delivery.getScheduledAt()) + " and still hasn't been marked delivered.")
                     .actionUrl("/fuel/deliveries/" + delivery.getId())
                     .sourceModule("fuel")
                     .sourceEntityId(delivery.getId().toString())

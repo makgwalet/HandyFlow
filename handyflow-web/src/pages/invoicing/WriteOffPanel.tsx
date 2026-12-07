@@ -11,6 +11,7 @@ import { fmtDate, fmtR } from "./billing.logic"
 import { apiMessage, refreshWriteOffs } from "./queries"
 import { WRITE_OFF_LABEL, canDecide, cannotWriteOff, recoveryError, requestError, totalRecovered, totalWrittenOff, vatText, type WriteOff } from "./writeOff.logic"
 import { Btn, Dialog, Field, Notice, fieldStyle, panel, sectionTitle } from "./ui"
+import { fetchBankAccounts } from "../../api/bankAccounts"
 
 interface BankLite { id: string; accountName?: string; name?: string }
 
@@ -33,7 +34,7 @@ export default function WriteOffPanel({ invoiceId, status, balance }: { invoiceI
   })
   const { data: banks = [] } = useQuery<BankLite[]>({
     queryKey: ["bank-accounts-lite"], enabled: dialog === "recover",
-    queryFn: async () => { const d = (await apiClient.get("/api/v1/accounting/bank-accounts")).data?.data ?? []; return Array.isArray(d) ? d : d.content ?? [] },
+    queryFn: fetchBankAccounts as () => Promise<BankLite[]>,  // shared list, works without Accounting (seam step 3)
   })
   const rows = Array.isArray(data) ? data : []
   const pending = rows.some(w => w.status === "REQUESTED")

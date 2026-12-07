@@ -39,6 +39,9 @@ import java.util.*;
 @RequiredArgsConstructor
 public class FuelRouteService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FuelScopeService scope;
+
     static final ZoneId SAST = ZoneId.of("Africa/Johannesburg");
 
     private final FuelRouteRepository routes;
@@ -88,7 +91,7 @@ public class FuelRouteService {
     @Transactional
     public RouteView addStop(TenantId tenantId, UUID routeId, AddStopRequest req, ReviewAuthority review) {
         FuelRoute r = open(tenantId, routeId);
-        FuelDelivery d = deliveries.findActiveByIdForUpdate(tenantId, req.deliveryId()).orElseThrow(() -> new ResourceNotFoundException("Delivery", req.deliveryId().toString()));
+        FuelDelivery d = FuelScopeGuard.delivery(scope, deliveries.findActiveByIdForUpdate(tenantId, req.deliveryId()).orElseThrow(() -> new ResourceNotFoundException("Delivery", req.deliveryId().toString())));
         if (d.getRouteId() != null) throw new IllegalStateException("This load is already a stop on a route.");
         if (!"SCHEDULED".equals(d.getStatus())) throw new IllegalStateException("Only a scheduled load can be added to a route (this one is " + d.getStatus().toLowerCase().replace('_', ' ') + ").");
         LocalDate day = d.getScheduledAt().atZone(SAST).toLocalDate();
@@ -106,7 +109,7 @@ public class FuelRouteService {
     @Transactional
     public RouteView removeStop(TenantId tenantId, UUID routeId, UUID deliveryId) {
         FuelRoute r = open(tenantId, routeId);
-        FuelDelivery d = deliveries.findActiveByIdForUpdate(tenantId, deliveryId).orElseThrow(() -> new ResourceNotFoundException("Delivery", deliveryId.toString()));
+        FuelDelivery d = FuelScopeGuard.delivery(scope, deliveries.findActiveByIdForUpdate(tenantId, deliveryId).orElseThrow(() -> new ResourceNotFoundException("Delivery", deliveryId.toString())));
         if (!routeId.equals(d.getRouteId())) throw new IllegalStateException("This load is not a stop on this route.");
         d.leaveRoute(); // refuses unless the load is still scheduled
         deliveries.save(d);

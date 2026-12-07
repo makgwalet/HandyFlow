@@ -1,12 +1,16 @@
 // src/pages/fuel/DispatchesTab.tsx
 // KEY FIX: res.data?.data?.content — was res.data.content which skips ApiResponse wrapper
 import { KpiGrid, KpiTile } from "./fuelUi"
+import { usePermissions } from "../../hooks/usePermission"
 import { useState, Fragment } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import ReverseModal from "./ReverseModal"
 import { Plus, Fuel, Droplets, Users, X, AlertCircle, AlertTriangle, List, BarChart3, Download } from "lucide-react"
 import { forecourtTankChoices } from "./forecourtSupplyOps"
+import { RecipientPicker, useRecipientChoices } from "./RecipientPicker"
+import { dispatchUnitCost, recipientFields, recipientKey, recipientReady, type RecipientKind } from "./recipientOps"
+import { asDispatchSummary, currentSaMonth, saMonth, truncationNote } from "./listSummaryOps"
 
 const unwrap     = (r: any) => { const p = r.data?.data ?? r.data; return p?.content ?? p ?? [] }
 const unwrapList = (r: any): any[] => { const d = r.data?.data ?? r.data; return Array.isArray(d) ? d : (d?.content ?? []) }
@@ -14,12 +18,14 @@ const fmtDate    = (iso: string) => new Date(iso).toLocaleDateString("en-ZA", { 
 const fmtTime    = (iso: string) => new Date(iso).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })
 const fmtRTotal  = (n: any)     => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-const EMPTY_FORM = { tankId: "", litresDispensed: "", pricePerLitre: "", recipientName: "", authorisedBy: "", odometerReading: "", hoursReading: "", notes: "", destinationDepotId: "", destinationTankId: "" }
+const EMPTY_FORM = { recipientKind: "OTHER" as RecipientKind, recipientId: "", tankId: "", litresDispensed: "", pricePerLitre: "", recipientName: "", authorisedBy: "", odometerReading: "", hoursReading: "", notes: "", destinationDepotId: "", destinationTankId: "" }
 
 export default function DispatchesTab() {
+  // Writes need the operations permission on the server; hide the buttons from read-only users instead of letting them hit a 403.
+  const canOps = usePermissions(["FUEL_MANAGE", "FUEL_OPERATIONS_MANAGE"])
   const qc = useQueryClient()
   const [showDispatch, setShowDispatch] = useState(false)
-  const [filterMonth, setFilterMonth]   = useState(new Date().toISOString().slice(0, 7))
+  const [filterMonth, setFilterMonth]   = useState(currentSaMonth())
   const [view, setView]                 = useState<"log" | "rollup">("log")
   const [reversing, setReversing]       = useState<any | null>(null)
   const [showReversed, setShowReversed] = useState(false)
@@ -44,6 +50,8 @@ export default function DispatchesTab() {
   }
   const [error, setError]               = useState("")
   const [form, setForm]                 = useState(EMPTY_FORM)
+  const recipient = useRecipientChoices(form.recipientKind)
+  const recipientState = { kind: form.recipientKind, id: form.recipientId, text: form.recipientName }
   // FIX (P1 backlog): every dispatch is already submitted to the
   // Approvals engine for review (see FuelService.submitDispatchForReview's
   // own comment), but there was no way to see the result anywhere.
@@ -56,10 +64,18 @@ export default function DispatchesTab() {
     enabled: !!expandedApprovalId,
   })
 
+  // The selected month only (South African time), so an older month is not cut off by the latest-200 limit.
   const { data: dispatches = [], isLoading } = useQuery<any[]>({
-    queryKey: ["dispatches"],
-    queryFn: async () => unwrap(await apiClient.get("/api/v1/fuel/dispatches?size=200&sort=dispatchedAt,desc")),
+    queryKey: ["dispatches", "list", filterMonth],
+    queryFn: async () => unwrap(await apiClient.get(`/api/v1/fuel/dispatches?size=200&sort=dispatchedAt,desc&month=${filterMonth}`)),
   })
+
+  // Totals for the month from the server, which counts every dispatch (the list above loads only the latest 200).
+  const summaryQ = useQuery({
+    queryKey: ["dispatches", "summary", filterMonth],
+    queryFn: async () => asDispatchSummary(unwrap(await apiClient.get(`/api/v1/fuel/dispatches/summary?month=${filterMonth}`))),
+  })
+  const summary = summaryQ.data ?? null
 
   // Optional: the forecourt (a depot) a supply run is delivered to, so its receipts can be matched to this dispatch later.
   const { data: depotList = [] } = useQuery<any[]>({
@@ -85,7 +101,7 @@ export default function DispatchesTab() {
 
   // Reversed dispatches never count towards totals or the rollup; they are
   // listed (muted) only when "Show reversed" is on, for audit.
-  const inMonth = (dispatches as any[]).filter(d => d.dispatchedAt?.startsWith(filterMonth))
+  const inMonth = (dispatches as any[]).filter(d => saMonth(d.dispatchedAt) === filterMonth)
   const filtered = inMonth.filter(d => !d.reversedAt)
   const reversedCount = inMonth.length - filtered.length
   const logRows = showReversed ? inMonth : filtered
@@ -104,11 +120,13 @@ export default function DispatchesTab() {
   // rather than a second, differently-labeled view of the same data.
   const rollupMap = new Map<string, { label: string; litres: number; cost: number; count: number; lastDispatchedAt: string; hasUnpriced: boolean }>()
   filtered.forEach(d => {
-    const key = (d.recipientName || "").trim() || "Unassigned"
+    const key = recipientKey(d)
+    const label = (d.recipientName || "").trim() || "Unassigned"
     const litres = Number(d.litresDispensed ?? 0)
-    const priced = d.pricePerLitre != null
-    const cost = priced ? litres * Number(d.pricePerLitre) : 0
-    const existing = rollupMap.get(key) ?? { label: key, litres: 0, cost: 0, count: 0, lastDispatchedAt: d.dispatchedAt, hasUnpriced: false }
+    const unit = dispatchUnitCost(d)
+    const priced = unit != null
+    const cost = priced ? litres * unit : 0
+    const existing = rollupMap.get(key) ?? { label, litres: 0, cost: 0, count: 0, lastDispatchedAt: d.dispatchedAt, hasUnpriced: false }
     existing.litres += litres
     existing.cost += cost
     existing.count += 1
@@ -132,10 +150,13 @@ export default function DispatchesTab() {
       {/* Stats */}
       <div style={{ marginBottom: 22 }}>
         <KpiGrid>
-          <KpiTile label="Total dispatches" tone="blue" icon={Fuel} value={filtered.length} />
-          <KpiTile label="Total litres out" tone="violet" icon={Droplets} value={`${totalLitres.toLocaleString()} L`} />
-          <KpiTile label="Unique recipients" tone="green" icon={Users} value={new Set(filtered.map(d => d.recipientName)).size} />
+          <KpiTile label="Total dispatches" tone="blue" icon={Fuel} value={summary ? summary.count : filtered.length} />
+          <KpiTile label="Total litres out" tone="violet" icon={Droplets} value={`${(summary ? summary.litres : totalLitres).toLocaleString()} L`} />
+          <KpiTile label="Unique recipients" tone="green" icon={Users} value={summary ? summary.uniqueRecipients : new Set(filtered.map(d => recipientKey(d))).size} />
         </KpiGrid>
+        {summary && truncationNote(inMonth.length, summary.count + summary.reversedCount, "dispatches this month") && (
+          <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--hf-text-muted)" }}>{truncationNote(inMonth.length, summary.count + summary.reversedCount, "dispatches this month")} The list and the usage view below show only the loaded ones.</p>
+        )}
       </div>
 
       {/* Toolbar */}
@@ -150,10 +171,12 @@ export default function DispatchesTab() {
             </button>
           ))}
         </div>
+        {canOps && (
         <button onClick={() => { setShowDispatch(true); setError("") }}
           style={{ display: "flex", alignItems: "center", gap: 7, background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "9px 18px", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
           <Plus size={15} /> Dispatch Fuel
         </button>
+        )}
       </div>
 
       {/* Log / Rollup toggle */}
@@ -185,6 +208,7 @@ export default function DispatchesTab() {
           <div style={{ fontWeight: 600, color: "var(--hf-text-tertiary)" }}>No dispatches for this period</div>
         </div>
       ) : view === "rollup" ? (
+        <>
         <div style={{ border: "1px solid var(--hf-border)", borderRadius: 12, overflow: "hidden" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead>
@@ -202,7 +226,7 @@ export default function DispatchesTab() {
                   <td style={{ padding: "12px 14px", fontWeight: 700, color: "var(--hf-danger-text)" }}>{r.litres.toLocaleString()} L</td>
                   <td style={{ padding: "12px 14px", fontWeight: 700, color: "var(--hf-text)" }}>
                     {fmtRTotal(r.cost)}
-                    {r.hasUnpriced && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 400, color: "var(--hf-text-faint)" }}>(partial — some dispatches unpriced)</span>}
+                    {r.hasUnpriced && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 400, color: "var(--hf-text-faint)" }}>(partial — some dispatches have no cost or price)</span>}
                   </td>
                   <td style={{ padding: "12px 14px", color: "var(--hf-text-muted)", fontSize: 12, whiteSpace: "nowrap" }}>{fmtDate(r.lastDispatchedAt)}</td>
                 </tr>
@@ -219,6 +243,8 @@ export default function DispatchesTab() {
             </tfoot>
           </table>
         </div>
+        <div style={{ marginTop: 8, fontSize: 12, color: "var(--hf-text-faint)" }}>Cost is the tank's average cost when the fuel left (the selling price if none was recorded).</div>
+        </>
       ) : (
         <div style={{ border: "1px solid var(--hf-border)", borderRadius: 12, overflow: "hidden" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
@@ -264,7 +290,7 @@ export default function DispatchesTab() {
                   <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
                     {d.reversedAt
                       ? <span title={d.reversalReason ?? ""} style={{ fontSize: 11, fontWeight: 700, color: "var(--hf-danger-text)" }}>Reversed</span>
-                      : <button onClick={() => setReversing(d)} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 6, border: "1px solid var(--hf-danger-border)", background: "var(--hf-danger-soft)", color: "var(--hf-danger-text)", cursor: "pointer" }}>Reverse</button>}
+                      : canOps ? <button onClick={() => setReversing(d)} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 6, border: "1px solid var(--hf-danger-border)", background: "var(--hf-danger-soft)", color: "var(--hf-danger-text)", cursor: "pointer" }}>Reverse</button> : null}
                   </td>
                 </tr>
                 {expandedApprovalId === d.id && (
@@ -344,10 +370,12 @@ export default function DispatchesTab() {
                   <label style={lbl}>Price per Litre (R)</label>
                   <input type="number" step="0.0001" value={form.pricePerLitre} onChange={e => setForm(f => ({ ...f, pricePerLitre: e.target.value }))} placeholder="22.8500" style={inp} />
                 </div>
-                <div>
-                  <label style={lbl}>Recipient / Vehicle *</label>
-                  <input value={form.recipientName} onChange={e => setForm(f => ({ ...f, recipientName: e.target.value }))} placeholder="CAT D9-001 Dozer / GP 34 56 JHB" style={inp} />
-                </div>
+                <RecipientPicker kind={form.recipientKind} id={form.recipientId} text={form.recipientName}
+                  choices={recipient.choices} loading={recipient.loading} failed={recipient.failed}
+                  onKind={k => setForm(f => ({ ...f, recipientKind: k, recipientId: "", recipientName: "" }))}
+                  onId={id => setForm(f => ({ ...f, recipientId: id }))}
+                  onText={t => setForm(f => ({ ...f, recipientName: t }))}
+                  inputStyle={inp} labelStyle={lbl} />
                 {depotList.length > 1 && <div>
                   <label style={lbl} htmlFor="dsp-dest">Delivering to forecourt</label>
                   <select id="dsp-dest" value={form.destinationDepotId} onChange={e => setForm(f => ({ ...f, destinationDepotId: e.target.value, destinationTankId: "" }))} style={inp}>
@@ -391,8 +419,8 @@ export default function DispatchesTab() {
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 20 }}>
               <button onClick={() => { setShowDispatch(false); setError("") }} style={{ padding: "9px 18px", border: "1px solid var(--hf-border)", borderRadius: 9, background: "var(--hf-surface)", fontSize: 14, cursor: "pointer", color: "var(--hf-text-secondary)" }}>Cancel</button>
               <button
-                onClick={() => dispatchFuel.mutate({ tankId: form.tankId, body: { litresDispensed: Number(form.litresDispensed), pricePerLitre: form.pricePerLitre ? Number(form.pricePerLitre) : null, dispatchedAt: new Date().toISOString(), recipientName: form.recipientName || null, authorisedBy: form.authorisedBy || null, odometerReading: form.odometerReading ? Number(form.odometerReading) : null, hoursReading: form.hoursReading ? Number(form.hoursReading) : null, notes: form.notes || null, ...(form.destinationDepotId ? { destinationDepotId: form.destinationDepotId } : {}), ...(form.destinationDepotId && form.destinationTankId ? { destinationTankId: form.destinationTankId } : {}) } })}
-                disabled={!form.tankId || !form.litresDispensed || !form.recipientName || Number(form.litresDispensed) > Number(selectedTank?.currentLitres ?? 0) || dispatchFuel.isPending}
+                onClick={() => dispatchFuel.mutate({ tankId: form.tankId, body: { litresDispensed: Number(form.litresDispensed), pricePerLitre: form.pricePerLitre ? Number(form.pricePerLitre) : null, dispatchedAt: new Date().toISOString(), ...recipientFields(recipientState, recipient.choices), authorisedBy: form.authorisedBy || null, odometerReading: form.odometerReading ? Number(form.odometerReading) : null, hoursReading: form.hoursReading ? Number(form.hoursReading) : null, notes: form.notes || null, ...(form.destinationDepotId ? { destinationDepotId: form.destinationDepotId } : {}), ...(form.destinationDepotId && form.destinationTankId ? { destinationTankId: form.destinationTankId } : {}) } })}
+                disabled={!form.tankId || !form.litresDispensed || !recipientReady(recipientState, recipient.choices) || Number(form.litresDispensed) > Number(selectedTank?.currentLitres ?? 0) || dispatchFuel.isPending}
                 style={{ padding: "9px 22px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 9, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
                 {dispatchFuel.isPending ? "Dispatching..." : "Dispatch Fuel"}
               </button>

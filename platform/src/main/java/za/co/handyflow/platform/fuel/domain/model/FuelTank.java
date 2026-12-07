@@ -95,8 +95,18 @@ public class FuelTank {
     // previously only ever be set once, at creation.
     public void update(String name, String fuelType, BigDecimal capacityLitres,
                        String location, BigDecimal lowThresholdPct) {
+        // Audit E8. Changing the fuel type of a tank that holds fuel would silently relabel it (a full diesel tank becoming petrol), and a
+        // capacity below the level gives a fill above 100%. Empty the tank first (an adjustment to zero), then change the type.
+        String newType = fuelType.toUpperCase();
+        if (this.currentLitres != null && this.currentLitres.signum() > 0 && this.fuelType != null && !this.fuelType.equalsIgnoreCase(newType)) {
+            throw new IllegalStateException("Cannot change the fuel type of " + this.name + ": it holds " + this.currentLitres.stripTrailingZeros().toPlainString()
+                    + " L of " + this.fuelType + ". Empty it with a stock adjustment first.");
+        }
+        if (this.currentLitres != null && capacityLitres.compareTo(this.currentLitres) < 0) {
+            throw new IllegalArgumentException("Capacity cannot be below the current level of " + this.currentLitres.stripTrailingZeros().toPlainString() + " L.");
+        }
         this.name            = name.trim();
-        this.fuelType        = fuelType.toUpperCase();
+        this.fuelType        = newType;
         this.capacityLitres  = capacityLitres;
         this.location        = location;
         this.lowThresholdPct = lowThresholdPct;
@@ -191,6 +201,14 @@ public class FuelTank {
         this.currentLitres = newLevel;
         this.updatedAt = Instant.now();
         return newLevel;
+    }
+
+    /** Takes a reversed receipt's litres out and takes its price out of the weighted-average cost (audit E6). */
+    public BigDecimal removeReceiptStock(BigDecimal litres, BigDecimal receiptLandedPrice) {
+        BigDecimal levelBefore = this.currentLitres;
+        removeStock(litres);
+        this.costPerLitreWac = za.co.handyflow.platform.fuel.application.internal.FuelWacRules.unwind(levelBefore, this.costPerLitreWac, litres, receiptLandedPrice);
+        return this.currentLitres;
     }
 
     public BigDecimal removeStock(BigDecimal litres) {

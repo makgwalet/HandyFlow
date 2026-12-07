@@ -223,8 +223,9 @@ export function DashboardPage() {
     staleTime: 5 * 60 * 1000,
   })
 
-  // CRM and Catalogue always show regardless of billing API response
-  const CORE_ALWAYS = ['crm', 'catalogue']
+  // Free core always shows regardless of billing API response
+  // Free core (decision M1): CRM, Catalogue and Invoicing. Same list as moduleRules.FREE_CORE.
+  const CORE_ALWAYS = ['crm', 'catalogue', 'invoicing']
   const apiModuleKeys = new Set(tenantModules.filter(m => m.accessible).map(m => m.moduleKey))
   const allActiveKeys = [...CORE_ALWAYS, ...Array.from(apiModuleKeys)]
   const activeApps = allActiveKeys

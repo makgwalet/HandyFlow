@@ -71,6 +71,18 @@ public class FuelShiftAlertService {
         }
     }
 
+    /** The shift closed, but the book stock was lower than the meters said was sold. Tells the supervisors so a delivery or dip adjustment is recorded. */
+    public void stockShort(TenantId tenant, FuelShift s, java.util.List<String> lines) {
+        try {
+            send(tenant, FuelAlertRecipientService.SHIFT_EXCEPTION, NotificationType.FUEL_SHIFT_NEEDS_REVIEW,
+                    "Fuel: stock short at shift close",
+                    "Shift " + s.getShiftNumber() + " (" + s.getAttendantName() + ") closed, but the book stock was lower than the meters. "
+                            + String.join("; ", lines) + ". Record the latest delivery or a dip adjustment.", s.getId().toString());
+        } catch (RuntimeException ex) {
+            log.warn("Stock-short notice failed for {}: {}", s.getShiftNumber(), ex.getMessage());
+        }
+    }
+
     /** The same people as the shift-review notice (topic SHIFT_EXCEPTION). Each shift once. */
     private void pushShiftOutside(TenantId tenant, FuelShift s) {
         try {

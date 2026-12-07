@@ -50,6 +50,11 @@ public class ClinicClaimMoneyService {
     private final ApplicationEventPublisher events;
     private final AccountingFacade accountingFacade;
 
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
+
     public ClinicClaimMoneyService(ClinicClaimRepository claimRepo, ClinicConsultationRepository consultationRepo,
                                    ClinicClaimLedgerService ledger, ApplicationEventPublisher events, AccountingFacade accountingFacade) {
         this.claimRepo = claimRepo;
@@ -257,6 +262,7 @@ public class ClinicClaimMoneyService {
     /** Credit AR, debit Revenue: the opposite of the entry written when the claim was created. Never lets a posting failure undo the claim. */
     /** Finance patch F3: {@code sourceKey} names the credit note or void, so it posts once. */
     private void postReversal(TenantId tenant, ClinicClaim claim, BigDecimal amount, String memo, String sourceKey) {
+        if (seams != null && seams.skip(tenant, "accounting", "clinic:claim-reversal")) return;
         try {
             UUID ar = accountId(tenant, AR_ACCOUNT_CODE), revenue = accountId(tenant, REVENUE_ACCOUNT_CODE);
             if (ar == null || revenue == null) {

@@ -5,7 +5,6 @@
 //
 // Note: DashboardPage keeps its own richer registry (descriptions, tile
 // colours). Merging the two is tracked in UI-MODERNIZATION-PROGRESS.md.
-import { useQuery } from '@tanstack/react-query'
 import {
   Building2, Users, FileText, Package, CreditCard,
   Shield, Fuel, HardHat, Car, Settings, Calculator, CalendarCheck,
@@ -17,7 +16,8 @@ import {
   FileSearch,
 } from 'lucide-react'
 import type { ElementType } from 'react'
-import { apiClient } from '../api/client'
+import { useTenantModules } from '../hooks/useModule'
+import { FREE_CORE } from './moduleRules'
 
 export interface ModuleNavItem {
   key: string
@@ -106,22 +106,19 @@ export const WORKSPACE_NAV: Omit<ModuleNavItem, 'key'>[] = [
   { icon: ShieldAlert, label: 'Sole-approver report', route: '/self-approvals', permission: 'AUDIT_ADMIN' },
 ]
 
-/** Core modules every tenant has, even if the billing API omits them. */
-const CORE_ALWAYS = ['crm', 'catalogue']
-
-interface TenantModule { moduleKey: string; accessible: boolean }
+/**
+ * Core modules every tenant has, even if the billing API omits them: the free
+ * core from moduleRules (decision M1 adds Invoicing, audit F9).
+ */
+const CORE_ALWAYS = FREE_CORE
 
 /**
  * Modules the tenant can open right now, in registry-key order with core
  * modules first. Unknown keys from the API are ignored.
  */
 export function useSubscribedModules(): { modules: ModuleNavItem[]; isLoading: boolean } {
-  const { data = [], isLoading } = useQuery<TenantModule[]>({
-    queryKey: ['tenant-modules-nav'],
-    queryFn: async () => (await apiClient.get('/api/v1/billing/modules/mine')).data || [],
-    staleTime: 5 * 60 * 1000,
-  })
-  const accessible = data.filter(m => m.accessible).map(m => m.moduleKey)
+  const { rows, isLoading } = useTenantModules()
+  const accessible = rows.filter(m => m.accessible).map(m => m.moduleKey)
   const keys = [...CORE_ALWAYS, ...accessible].filter((k, i, arr) => MODULE_REGISTRY[k] && arr.indexOf(k) === i)
   return { modules: keys.map(key => ({ key, ...MODULE_REGISTRY[key] })), isLoading }
 }

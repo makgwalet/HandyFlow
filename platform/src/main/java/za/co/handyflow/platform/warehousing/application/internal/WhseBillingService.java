@@ -114,6 +114,11 @@ public class WhseBillingService {
     private final WhseProfileService profileService;
     private final WhseNumberGenerator numberGenerator;
     private final AccountingFacade accountingFacade;
+
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
     private final SeparationOfDutiesChecker duties;
     private final WhseTariffService tariffService;
     private final za.co.handyflow.platform.warehousing.domain.repository.WhseLocationAccrualRepository locationAccrualRepository;
@@ -344,6 +349,7 @@ public class WhseBillingService {
     }
 
     private void postBillingRevenueJournal(TenantId tenantId, WhseBillingInvoice invoice) {
+        if (seams != null && seams.skip(tenantId, "accounting", "warehousing:invoice")) return;
         try {
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);

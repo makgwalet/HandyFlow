@@ -50,6 +50,13 @@ public class FuelStayRequestService {
     static final String PORTAL_NOTE = "Requested through the customer portal";
     private static final java.time.ZoneId SA = java.time.ZoneId.of("Africa/Johannesburg");
 
+    @org.springframework.beans.factory.annotation.Value("${app.frontend.url:http://localhost:5173}")
+    private String frontendUrl = "http://localhost:5173";
+
+    /** Optional so the existing constructor and tests keep working. When present, the decision goes out branded as the supplier and is queued with retries. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.invoicing.application.CustomerNoticeFacade notices;
+
     private final FuelPortalDataService portal;
     private final FuelTruckStopStayRequestRepository requests;
     private final FuelTruckStopStayRepository stays;
@@ -211,6 +218,13 @@ public class FuelStayRequestService {
             String email = r.getRequestedByEmail();
             if (email == null || email.isBlank() || !email.contains("@")) return;
             boolean approved = "APPROVED".equals(r.getStatus());
+            if (notices != null) {
+                String supplier = notices.companyName(tenant);
+                boolean queued = notices.send(tenant, email, FuelStayDecisionEmail.subject(approved, r.getVehicleRegistration()),
+                        FuelStayDecisionEmail.content(approved, supplier, r.getVehicleRegistration(), r.getArrivalDate(), r.getDepartureDate(), r.getDecisionNote(), frontendUrl + "/fuel/portal"));
+                if (queued) return;
+                log.warn("Stay decision email for request {} was not queued; using the plain notification", r.getId());
+            }
             String what = r.getVehicleRegistration() + " from " + r.getArrivalDate() + " to " + r.getDepartureDate();
             String note = r.getDecisionNote() == null || r.getDecisionNote().isBlank() ? "" : " " + r.getDecisionNote().trim();
             notifications.send(NotificationRequest.builder()

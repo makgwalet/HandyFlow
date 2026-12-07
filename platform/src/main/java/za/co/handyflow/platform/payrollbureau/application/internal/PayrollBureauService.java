@@ -77,6 +77,11 @@ public class PayrollBureauService {
     private final PayClientNotificationService clientNotices;
     private final za.co.handyflow.platform.evidence.application.EvidenceFacade evidenceFacade;
     private final AccountingFacade accountingFacade;
+
+    // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
+    // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.billing.Seams seams;
     // FIX (VAT sweep, module 2): replaces a hardcoded
     // subtotal.multiply(new BigDecimal("0.15")) fallback below.
     private final VatRateProvider vatRateProvider;
@@ -734,6 +739,7 @@ public class PayrollBureauService {
     }
 
     private void postFeeNoteReversalJournal(TenantId tenantId, PayFeeNote feeNote) {
+        if (seams != null && seams.skip(tenantId, "accounting", "payrollbureau:fee-note-reversal")) return;
         try {
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);
@@ -762,6 +768,7 @@ public class PayrollBureauService {
      */
     private void postFeeNoteRevenueJournal(TenantId tenantId, PayFeeNote feeNote,
                                            BigDecimal subtotal, BigDecimal vatAmount) {
+        if (seams != null && seams.skip(tenantId, "accounting", "payrollbureau:fee-note")) return;
         try {
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);
@@ -855,6 +862,7 @@ public class PayrollBureauService {
      * session.
      */
     private void postPaymentJournal(TenantId tenantId, PayFeeNote feeNote, BigDecimal amount, UUID bankAccountId) {
+        if (seams != null && seams.skip(tenantId, "accounting", "payrollbureau:payment")) return;
         try {
             if (bankAccountId == null) {
                 log.warn("Payment recorded for feeNote={} tenant={} with no bankAccountId — " +

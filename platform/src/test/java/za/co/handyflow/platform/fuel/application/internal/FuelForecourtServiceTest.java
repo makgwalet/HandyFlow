@@ -21,6 +21,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -139,14 +140,36 @@ class FuelForecourtServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.closeShift(TENANT, s.getId(), req, USER));
     }
 
-    @Test @DisplayName("when the book stock is lower than the litres sold, the message tells the manager what to do and nothing is posted")
-    void insufficientBookStock() {
-        diesel.adjust(d("-9800")); // 200 L left
+    @Test @DisplayName("E9: when the book stock is lower than the litres sold, the shift still closes, the tank takes what it has, and a supervisor is told")
+    void insufficientBookStockStillCloses() {
+        diesel.adjust(d("-9800")); // 200 L left; the meters say 300 L were sold
         FuelShift s = opened();
-        IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> service.closeShift(TENANT, s.getId(), close("4000", "2000", null, "1210", "10", "5100"), USER));
-        assertTrue(ex.getMessage().contains("dip adjustment"));
+        ShiftResponse r = service.closeShift(TENANT, s.getId(), close("4000", "2000", null, "1210", "10", "5100"), USER);
+        assertEquals("CLOSED", r.status());
+        assertEquals(0, BigDecimal.ZERO.compareTo(diesel.getCurrentLitres()));
+        verify(ledger).post(eq(diesel), eq(FuelStockMovement.Type.DISPATCH), org.mockito.ArgumentMatchers.argThat((BigDecimal b) -> b.compareTo(d("-200")) == 0), eq("FORECOURT_SHIFT"), eq(s.getId()), any());
+        verify(shiftAlerts).stockShort(eq(TENANT), eq(s), argThat((List<String> l) -> l.size() == 1 && l.get(0).contains("100") && l.get(0).contains("short")));
+    }
+
+    @Test @DisplayName("E9: reversing a shift that closed short puts back only what it took")
+    void reverseShortShiftRestoresOnlyWhatWasTaken() {
+        diesel.adjust(d("-9800"));
+        FuelShift s = opened();
+        service.closeShift(TENANT, s.getId(), close("4000", "2000", null, "1210", "10", "5100"), USER);
+        when(ledger.removedBySource(eq(TENANT), eq(diesel.getId()), eq("FORECOURT_SHIFT"), eq(s.getId()))).thenReturn(d("200"));
+        service.reverseShift(TENANT, s.getId(), new ReverseShiftRequest("Wrong meter"), USER);
+        assertEquals(0, d("200").compareTo(diesel.getCurrentLitres()));
+        verify(ledger).post(eq(diesel), eq(FuelStockMovement.Type.REVERSAL), org.mockito.ArgumentMatchers.argThat((BigDecimal b) -> b.compareTo(d("200")) == 0), eq("FORECOURT_SHIFT"), eq(s.getId()), any());
+    }
+
+    @Test @DisplayName("E9: a tank with no book stock at all takes nothing, posts nothing, and the shift still closes")
+    void emptyTankStillCloses() {
+        diesel.adjust(d("-10000"));
+        FuelShift s = opened();
+        ShiftResponse r = service.closeShift(TENANT, s.getId(), close("4000", "2000", null, "1210", "10", "5100"), USER);
+        assertEquals("CLOSED", r.status());
         verify(ledger, never()).post(any(), any(), any(), any(), any(), any());
+        verify(shiftAlerts).stockShort(eq(TENANT), eq(s), any());
     }
 
     @Test @DisplayName("a pump already on an open shift cannot be opened again")

@@ -52,6 +52,7 @@ class FuelServiceStage0Test {
     @Mock FuelPushEventService pushEvents;
     @Mock FuelAlertRecipientService alertRecipients;
     @Mock za.co.handyflow.platform.notifications.application.TenantAdminRecipients tenantAdminRecipients;
+    @Mock FuelSignatureStore signatureStore;  // audit P0-1: returns null (no signature) unless a test stubs it
     @InjectMocks FuelService service;
 
     static final TenantId TENANT = TenantId.of(UUID.randomUUID());
@@ -156,6 +157,21 @@ class FuelServiceStage0Test {
         assertEquals(0, bd("3000").compareTo(tank.getCurrentLitres()));
     }
 
+    @Test @DisplayName("reversing a receipt is refused while it is matched to an approved supplier invoice (audit E6)")
+    void reverseReceiptBlockedByApprovedInvoice() {
+        FuelReceipt receipt = FuelReceipt.create(TENANT, UUID.randomUUID(), null, bd("2000"), bd("20"),
+                Instant.now(), null, null, bd("3000"), bd("5000"));
+        when(receiptRepository.findActiveById(eq(TENANT), any())).thenReturn(Optional.of(receipt));
+        var links = mock(za.co.handyflow.platform.fuel.domain.repository.FuelSupplierInvoiceReceiptRepository.class);
+        when(links.countApprovedFor(eq(TENANT), any())).thenReturn(1L);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "supplierInvoiceLinks", links);
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> service.reverseReceipt(TENANT, UUID.randomUUID(), new ReverseRequest("Wrong price"), USER));
+        assertTrue(e.getMessage().contains("approved supplier invoice"));
+        assertFalse(receipt.isReversed());
+        assertEquals(0, bd("5000").compareTo(tank.getCurrentLitres()));
+    }
+
     @Test @DisplayName("dispatching to a customer that is not this tenant's is refused before any fuel moves")
     void dispatchRejectsForeignCustomer() {
         UUID foreign = UUID.randomUUID();
@@ -214,6 +230,45 @@ class FuelServiceStage0Test {
         verify(receiptRepository).findAllActive(TENANT, pageable);
     }
 
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("the receipts month list asks for exactly that South African month, keeps the depot limit, and an empty limit returns nothing")
+    void receiptMonthList() {
+        var pageable = org.springframework.data.domain.PageRequest.of(0, 200);
+        java.time.YearMonth dec = java.time.YearMonth.of(2026, 12);
+        Instant from = Instant.parse("2026-11-30T22:00:00Z"), to = Instant.parse("2026-12-31T22:00:00Z");
+        var empty = new org.springframework.data.domain.PageImpl<FuelReceipt>(java.util.List.of());
+        when(receiptRepository.findActiveBetween(TENANT, from, to, pageable)).thenReturn(empty);
+        service.getReceiptsInMonth(TENANT, null, dec, pageable);
+        verify(receiptRepository).findActiveBetween(TENANT, from, to, pageable);
+
+        java.util.Set<UUID> ids = java.util.Set.of(UUID.randomUUID());
+        when(receiptRepository.findActiveForTanksBetween(TENANT, ids, from, to, pageable)).thenReturn(empty);
+        service.getReceiptsInMonth(TENANT, ids, dec, pageable);
+        verify(receiptRepository).findActiveForTanksBetween(TENANT, ids, from, to, pageable);
+
+        assertTrue(service.getReceiptsInMonth(TENANT, java.util.Set.of(), dec, pageable).isEmpty());
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("the month list asks for exactly that South African month, keeps the depot limit, and an empty limit returns nothing")
+    void dispatchMonthList() {
+        var pageable = org.springframework.data.domain.PageRequest.of(0, 200);
+        java.time.YearMonth dec = java.time.YearMonth.of(2026, 12);
+        Instant from = Instant.parse("2026-11-30T22:00:00Z"), to = Instant.parse("2026-12-31T22:00:00Z");
+        var empty = new org.springframework.data.domain.PageImpl<FuelDispatch>(java.util.List.of());
+        when(dispatchRepository.findActiveBetween(TENANT, from, to, pageable)).thenReturn(empty);
+        service.getDispatchesInMonth(TENANT, null, dec, pageable);
+        verify(dispatchRepository).findActiveBetween(TENANT, from, to, pageable);
+
+        java.util.Set<UUID> ids = java.util.Set.of(UUID.randomUUID());
+        when(dispatchRepository.findActiveForTanksBetween(TENANT, ids, from, to, pageable)).thenReturn(empty);
+        service.getDispatchesInMonth(TENANT, ids, dec, pageable);
+        verify(dispatchRepository).findActiveForTanksBetween(TENANT, ids, from, to, pageable);
+        verify(dispatchRepository, never()).findAllActive(any(), any());
+
+        assertTrue(service.getDispatchesInMonth(TENANT, java.util.Set.of(), dec, pageable).isEmpty());
+    }
+
     @Test @DisplayName("the usage and margin reports leave out other depots' tanks")
     void reportsFilteredByDepotLimit() {
         FuelTank mine = mock(FuelTank.class); UUID mineId = UUID.randomUUID(); when(mine.getId()).thenReturn(mineId);
@@ -252,6 +307,63 @@ class FuelServiceStage0Test {
         service.receiveFuel(TENANT, tankId, req);
         assertEquals(0, bd("5200").compareTo(tank.getCurrentLitres()));
         verify(receiptRepository, never()).findByClientRequest(any(), any(), any());
+    }
+
+    @Test @DisplayName("E2: a dip taken hours ago is compared with the book at that time, so dispatches made since do not show as a false gain")
+    void dipComparedWithBookAtReadingTime() {
+        UUID tankId = UUID.randomUUID();
+        // Tank now holds 5,000 L. 400 L went out after the 06:00 dip, so the book at 06:00 was 5,400, and the dipper read 5,400.
+        when(ledger.movementsAfter(eq(TENANT), eq(tankId), any())).thenReturn(bd("-400"));
+        service.recordDipReading(TENANT, tankId, new DipReadingRequest(bd("5400"), Instant.now().minusSeconds(3 * 3600), "Sipho", null, null));
+        ArgumentCaptor<za.co.handyflow.platform.fuel.domain.model.DipReading> saved = ArgumentCaptor.forClass(za.co.handyflow.platform.fuel.domain.model.DipReading.class);
+        verify(dipRepository).save(saved.capture());
+        assertEquals(0, bd("5400").compareTo(saved.getValue().getCalculatedLitres()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(saved.getValue().getVarianceLitres()));
+        verify(pushEvents, never()).publish(any(), eq("DIP_VARIANCE"), anyString(), any(), anyString(), anyString(), any());
+    }
+
+    private void companyDipRules(String tolLitres, String smsLitres) {
+        za.co.handyflow.platform.fuel.domain.repository.FuelSettingsRepository repo = mock(za.co.handyflow.platform.fuel.domain.repository.FuelSettingsRepository.class);
+        za.co.handyflow.platform.fuel.domain.model.FuelSettings cfg = za.co.handyflow.platform.fuel.domain.model.FuelSettings.forTenant(TENANT);
+        cfg.updateDipTolerance(tolLitres == null ? null : bd(tolLitres), null, smsLitres == null ? null : bd(smsLitres), null);
+        when(repo.findByTenant(TENANT)).thenReturn(Optional.of(cfg));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "dipSettings", repo);
+        when(tenantAdminRecipients.resolveTenantAdmins(TENANT)).thenReturn(List.of(manager(UUID.randomUUID())));
+    }
+
+    @Test @DisplayName("E2: a shortfall inside the company's tolerance is recorded but nobody is alerted")
+    void dipInsideToleranceIsQuiet() {
+        companyDipRules("50", null);
+        service.recordDipReading(TENANT, UUID.randomUUID(), new DipReadingRequest(bd("4960"), Instant.now(), "Sipho", null, null)); // 40 L short of 5,000
+        verify(dipRepository).save(any());
+        verify(notificationService, never()).send(any());
+        verify(pushEvents, never()).publish(any(), eq("DIP_VARIANCE"), anyString(), any(), anyString(), anyString(), any());
+    }
+
+    @Test @DisplayName("E2: above tolerance but under the SMS limit alerts in-app and by email, without SMS")
+    void dipAboveToleranceBelowSmsLimitHasNoSms() {
+        companyDipRules("50", "300");
+        service.recordDipReading(TENANT, UUID.randomUUID(), new DipReadingRequest(bd("4900"), Instant.now(), "Sipho", null, null)); // 100 L short
+        ArgumentCaptor<za.co.handyflow.platform.notifications.application.NotificationRequest> sent = ArgumentCaptor.forClass(za.co.handyflow.platform.notifications.application.NotificationRequest.class);
+        verify(notificationService).send(sent.capture());
+        assertFalse(sent.getValue().channels().contains(za.co.handyflow.platform.notifications.domain.model.NotificationChannel.SMS));
+        assertTrue(sent.getValue().channels().contains(za.co.handyflow.platform.notifications.domain.model.NotificationChannel.EMAIL));
+    }
+
+    @Test @DisplayName("E2: above the SMS limit also goes by SMS")
+    void dipAboveSmsLimitGoesBySms() {
+        companyDipRules("50", "300");
+        service.recordDipReading(TENANT, UUID.randomUUID(), new DipReadingRequest(bd("4500"), Instant.now(), "Sipho", null, null)); // 500 L short
+        ArgumentCaptor<za.co.handyflow.platform.notifications.application.NotificationRequest> sent = ArgumentCaptor.forClass(za.co.handyflow.platform.notifications.application.NotificationRequest.class);
+        verify(notificationService).send(sent.capture());
+        assertTrue(sent.getValue().channels().contains(za.co.handyflow.platform.notifications.domain.model.NotificationChannel.SMS));
+    }
+
+    @Test @DisplayName("E2: a dip taken a moment ago is compared with the current level and the ledger is not consulted")
+    void recentDipUsesCurrentLevel() {
+        UUID tankId = UUID.randomUUID();
+        service.recordDipReading(TENANT, tankId, new DipReadingRequest(bd("5000"), Instant.now(), "Sipho", null, null));
+        verify(ledger, never()).movementsAfter(any(), any(), any());
     }
 
     @Test @DisplayName("mobile: sending the same dip request id again returns the first reading and saves one")

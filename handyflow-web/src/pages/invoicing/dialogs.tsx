@@ -14,6 +14,8 @@ import {
 import { apiMessage, useCustomerNames } from "./queries"
 import { Btn, Dialog, Field, Notice, fieldStyle } from "./ui"
 import { voidReasonError, voidWarning } from "./voidInvoice.logic"
+import { fetchBankAccounts, usableForPayments } from "../../api/bankAccounts"
+import { useModule } from "../../hooks/useModule"
 
 const refreshInvoices = (qc: ReturnType<typeof useQueryClient>, id?: string) => {
   qc.invalidateQueries({ queryKey: ["invoices"] })
@@ -33,17 +35,15 @@ const accountLabel = (b: ReceivingAccount) =>
  * Accounting or the person may not see them; the form then records the payment as before.
  */
 export function useReceivingAccounts() {
+  // Shared list (seam step 3). A ledger link is needed only when Accounting will post the payment.
+  const accounting = useModule("accounting")
   const q = useQuery({
     queryKey: ["receiving-bank-accounts"],
-    queryFn: async () => {
-      const res = await apiClient.get("/api/v1/accounting/bank-accounts")
-      const d = res.data?.data ?? res.data
-      return (Array.isArray(d) ? d : []).filter((b: ReceivingAccount) => b.active !== false && !!b.accountId) as ReceivingAccount[]
-    },
+    queryFn: fetchBankAccounts,
     retry: false,
     staleTime: 60_000,
   })
-  return q.data ?? []
+  return usableForPayments((q.data ?? []) as ReceivingAccount[], accounting.isLoading || accounting.on)
 }
 
 export function RecordPaymentDialog({ invoice, onClose, onDone }: { invoice: Invoice; onClose: () => void; onDone?: () => void }) {
