@@ -241,3 +241,14 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | GET `/setup` | AUDIT_READ | Checklist and progress |
 | GET `/usage` | AUDIT_READ | Meters and soft limits |
 | PUT `/usage/limits/{meter}` | AUDIT_ADMIN or AUDIT_SETTINGS_MANAGE | null clears; audit trail; shows only, never blocks |
+
+### Committee meetings (0416)
+
+| Method and path | Permission | Notes |
+|---|---|---|
+| GET `/committee/meetings`, `/committee/meetings/{id}` | AUDIT_COMMITTEE_READ or AUDIT_READ | Meeting, pack, decisions |
+| GET `/committee/meetings/{id}/reports/{reportId}` | AUDIT_COMMITTEE_READ or AUDIT_READ | Only reports in the pack; read goes on the audit trail |
+| POST `/committee/meetings`, PUT `/committee/meetings/{id}` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | PUT only while planned |
+| POST `/committee/meetings/{id}/hold`, `/cancel` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Once |
+| POST/DELETE `/committee/meetings/{id}/reports[/{reportId}]` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Planned meeting, issued report |
+| POST `/committee/meetings/{id}/decisions`, `/decisions/{decisionId}/done` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Held meeting; done needs a note |
