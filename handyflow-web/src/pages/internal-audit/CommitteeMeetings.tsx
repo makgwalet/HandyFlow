@@ -7,6 +7,7 @@ import { apiClient } from "../../api/client"
 import { auditReportsApi } from "../../api/auditReports.api"
 import { usePermissions } from "../../hooks/usePermission"
 import { Panel } from "./auditUi"
+import { CommitteeResponses } from "./CommitteeResponses"
 import {
   type MeetingRow, type MeetingView, type PackReportView, canChangeMeeting, canDecide, decisionProblem, doneProblem, meetingProblem, meetingStatusLabel, openDecisionsText, orderMeetings, reportLabel,
 } from "./committeeMeetings.logic"
@@ -102,6 +103,8 @@ export function CommitteeMeetings() {
                 </div>
               )}
             </div>
+
+            <CommitteeResponses meetingId={m.id} meetingStatus={m.status} pack={m.pack} />
 
             <div>
               <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "var(--hf-text-faint)", marginBottom: 4 }}>Decisions</div>

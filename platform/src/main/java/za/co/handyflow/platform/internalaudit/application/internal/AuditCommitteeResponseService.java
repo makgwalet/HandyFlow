@@ -17,7 +17,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class AuditCommitteeResponseService {
     public record ResponseRow(UUID id, UUID reportId, UUID userId, String name, String kind, String body, String answer, String answeredAt, String createdAt) {}
-    public record Overview(UUID meetingId, int reportsInPack, int acknowledgedByMe, int unacknowledgedByMe, int openQuestions, List<ResponseRow> responses) {}
+    public record Overview(UUID meetingId, int reportsInPack, int acknowledgedByMe, int unacknowledgedByMe, int openQuestions, List<UUID> myAcknowledged, List<ResponseRow> responses) {}
 
     private final JdbcTemplate jdbc;
     private final AuditTrailFacade trail;
@@ -43,9 +43,10 @@ public class AuditCommitteeResponseService {
                   FROM audit_committee_responses r LEFT JOIN users u ON u.id = r.user_id WHERE r.tenant_id = ? AND r.meeting_id = ? ORDER BY r.created_at""",
                 (rs, i) -> new ResponseRow((UUID) rs.getObject(1), (UUID) rs.getObject(2), (UUID) rs.getObject(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9)), t, meetingId);
         int inPack = jdbc.queryForObject("SELECT count(*) FROM audit_committee_pack_items WHERE tenant_id = ? AND meeting_id = ?", Integer.class, t, meetingId);
-        int mine = (int) rows.stream().filter(r -> "ACKNOWLEDGED".equals(r.kind()) && r.userId().equals(me)).count();
+        List<UUID> myAck = rows.stream().filter(r -> "ACKNOWLEDGED".equals(r.kind()) && r.userId().equals(me)).map(ResponseRow::reportId).toList();
+        int mine = myAck.size();
         int open = (int) rows.stream().filter(r -> "QUESTION".equals(r.kind()) && r.answer() == null).count();
-        return new Overview(meetingId, inPack, mine, CommitteeResponseRules.unacknowledged(inPack, mine), open, rows);
+        return new Overview(meetingId, inPack, mine, CommitteeResponseRules.unacknowledged(inPack, mine), open, myAck, rows);
     }
 
     @Transactional
