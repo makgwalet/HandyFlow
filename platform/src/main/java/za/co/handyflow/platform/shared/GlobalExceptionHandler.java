@@ -60,7 +60,7 @@ public class GlobalExceptionHandler {
         }
         return ResponseEntity
                 .status(ex.getStatus())
-                .body(ApiResponse.error(ex.getMessage()));
+                .body(ApiResponse.error(ex.getMessage(), ex.getErrorCode()));
     }
 
     @ExceptionHandler(ResponseStatusException.class)

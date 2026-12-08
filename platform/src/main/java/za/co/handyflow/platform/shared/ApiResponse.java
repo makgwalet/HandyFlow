@@ -29,13 +29,19 @@ public class ApiResponse<T> {
     private final String message;
     private final T data;
     private final Instant timestamp;
-
+    /** Machine-readable reason for a refusal (for example SEGREGATION_OF_DUTIES). Left out of the JSON when there is none. */
+    private final String errorCode;
 
     public ApiResponse(boolean success, String message, T data) {
+        this(success, message, data, null);
+    }
+
+    public ApiResponse(boolean success, String message, T data, String errorCode) {
         this.success = success;
         this.message = message;
         this.data = data;
         this.timestamp = Instant.now();
+        this.errorCode = errorCode;
     }
 
     public static <T> ApiResponse<T> success(T data) {
@@ -48,4 +54,9 @@ public class ApiResponse<T> {
 
     public static <T> ApiResponse<T> error(String message) {
         return new ApiResponse<>(false, message, null);
-    }}
+    }
+
+    public static <T> ApiResponse<T> error(String message, String errorCode) {
+        return new ApiResponse<>(false, message, null, errorCode);
+    }
+}

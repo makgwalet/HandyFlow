@@ -167,12 +167,12 @@ public class InternalAuditService {
 
     @Transactional
     public RiskAssessmentResponse overrideRisk(TenantId tenantId, UUID riskAssessmentId,
-                                               OverrideRiskRequest req, UUID approvedBy, boolean isAdmin) {
+                                               OverrideRiskRequest req, UUID approvedBy) {
         RiskAssessment r = riskRepo.findByTenantAndId(tenantId.getValue(), riskAssessmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("RiskAssessment", riskAssessmentId.toString()));
         boolean inApprovedPlan = planEntryRepo.isInApprovedPlan(tenantId.getValue(), r.getUniverseEntryId());
-        var gate = ApprovalSeparationRules.overrideAfterApproval(inApprovedPlan, isAdmin);
-        if (!gate.allowed()) throw new HandyFlowException(gate.message(), HttpStatus.FORBIDDEN, ApprovalSeparationRules.OVERRIDE_CODE);
+        var gate = ApprovalSeparationRules.overrideAfterApproval(inApprovedPlan);
+        if (!gate.allowed()) throw new HandyFlowException(gate.message(), HttpStatus.CONFLICT, ApprovalSeparationRules.OVERRIDE_CODE);
         String before = r.getFinalAuditRisk();
         try {
             r.override(req.finalAuditRisk(), req.reason(), approvedBy);

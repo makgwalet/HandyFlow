@@ -46,15 +46,16 @@ class ApprovalSeparationRulesTest {
     }
 
     @Test
-    void anAreaOutsideAnyApprovedPlanCanBeOverriddenByAnyone() {
-        assertTrue(ApprovalSeparationRules.overrideAfterApproval(false, false).allowed());
+    void anAreaOutsideAnyApprovedPlanCanBeOverriddenDirectly() {
+        assertTrue(ApprovalSeparationRules.overrideAfterApproval(false).allowed());
     }
 
     @Test
-    void anAreaInAnApprovedPlanNeedsAnAdministrator() {
-        var no = ApprovalSeparationRules.overrideAfterApproval(true, false);
+    void anAreaInAnApprovedPlanCannotBeOverriddenDirectlyByAnyone() {
+        var no = ApprovalSeparationRules.overrideAfterApproval(true);
         assertFalse(no.allowed());
         assertTrue(no.message().contains("approved annual plan"));
-        assertTrue(ApprovalSeparationRules.overrideAfterApproval(true, true).allowed());
+        assertTrue(no.message().contains("Ask for the change"));
+        assertEquals("SECOND_PERSON_REQUIRED", ApprovalSeparationRules.OVERRIDE_CODE);
     }
 }

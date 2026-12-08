@@ -8,6 +8,8 @@ import {
 } from "lucide-react"
 import { type UniverseEntry, type RiskAssessment, type UserOption, lbl, inp, cancelBtn, submitBtn, modalOverlay, modalBox } from "./auditShared"
 import { RiskBadge } from "./RiskBadge"
+import { RiskOverrideRequests } from "./RiskOverrideRequests"
+import { needsSecondPerson, requestProblem as overrideRequestProblem } from "./riskOverride.logic"
 import { ENTITY_TYPES, entityTypeLabel, orderTree, parentChoices, reviewLabel } from "./universeTree.logic"
 
 export function UniverseSection({ universe, isLoading, qc, users = [] }: { universe: UniverseEntry[]; isLoading: boolean; qc: ReturnType<typeof useQueryClient>; users?: UserOption[] }) {
@@ -20,6 +22,7 @@ export function UniverseSection({ universe, isLoading, qc, users = [] }: { unive
   const [assessForm, setAssessForm] = useState({ inherentRiskScore: 3, controlRiskScore: 3, historicalFindingsScore: 3, businessRegulatoryImpactScore: 3 })
   const [showOverride, setShowOverride] = useState<RiskAssessment | null>(null)
   const [overrideForm, setOverrideForm] = useState({ finalAuditRisk: "LOW", reason: "" })
+  const [needsApproval, setNeedsApproval] = useState(false)   // the area is in an approved plan: the change must be asked for
 
   const riskHistoryQuery = useQuery<RiskAssessment[]>({
     queryKey: ["ia-risk-history", expanded],
@@ -54,21 +57,35 @@ export function UniverseSection({ universe, isLoading, qc, users = [] }: { unive
     },
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to record assessment"),
   })
+  const afterOverride = () => {
+    qc.invalidateQueries({ queryKey: ["ia-risk-history", expanded] })
+    qc.invalidateQueries({ queryKey: ["ia-universe"] })
+    qc.invalidateQueries({ queryKey: ["ia-risk-override-pending"] })
+    setShowOverride(null); setNeedsApproval(false); setError("")
+  }
   const overrideRisk = useMutation({
     mutationFn: () => apiClient.post(`/api/v1/internal-audit/risk-assessments/${showOverride!.id}/override`, overrideForm),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["ia-risk-history", expanded] })
-      qc.invalidateQueries({ queryKey: ["ia-universe"] })
-      setShowOverride(null); setError("")
+    onSuccess: afterOverride,
+    onError: (e: any) => {
+      const code = e.response?.data?.errorCode ?? e.response?.data?.code
+      if (needsSecondPerson(code)) { setNeedsApproval(true); setError(""); return }
+      setError(e.response?.data?.message ?? "Failed to override risk")
     },
-    onError: (e: any) => setError(e.response?.data?.message ?? "Failed to override risk"),
   })
+  const askForOverride = useMutation({
+    mutationFn: () => apiClient.post(`/api/v1/internal-audit/risk-assessments/${showOverride!.id}/override-requests`,
+      { requestedRisk: overrideForm.finalAuditRisk, reason: overrideForm.reason }),
+    onSuccess: afterOverride,
+    onError: (e: any) => setError(e.response?.data?.message ?? "Could not send the request"),
+  })
+  const requestProblem = showOverride ? overrideRequestProblem(showOverride.finalAuditRisk, overrideForm.finalAuditRisk, overrideForm.reason) : null
 
   const openNew = () => { setForm(emptyForm); setShowForm("new"); setError("") }
   const openEdit = (e: UniverseEntry) => { setForm({ name: e.name, description: e.description ?? "", processArea: e.processArea ?? "", glAccountGroup: e.glAccountGroup ?? "", parentId: e.parentId ?? "", entityType: e.entityType ?? "PROCESS", businessOwnerId: e.businessOwnerId ?? "", riskOwnerId: e.riskOwnerId ?? "", auditFrequencyMonths: e.auditFrequencyMonths ? String(e.auditFrequencyMonths) : "" }); setShowForm(e); setError("") }
 
   return (
     <div>
+      <RiskOverrideRequests />
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
         <button onClick={openNew} style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 16px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
           <Plus size={14} /> New Universe Entry
@@ -129,7 +146,7 @@ export function UniverseSection({ universe, isLoading, qc, users = [] }: { unive
                               <span style={{ color: "var(--hf-text-faint)" }}>→ Final:</span> <RiskBadge level={r.finalAuditRisk} />
                             </div>
                             {r.finalAuditRisk === r.systemCalculatedRisk && (
-                              <button onClick={() => { setOverrideForm({ finalAuditRisk: r.finalAuditRisk, reason: "" }); setShowOverride(r) }}
+                              <button onClick={() => { setOverrideForm({ finalAuditRisk: r.finalAuditRisk, reason: "" }); setNeedsApproval(false); setShowOverride(r) }}
                                 style={{ padding: "4px 10px", borderRadius: 6, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text-muted)", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
                                 Override
                               </button>
@@ -249,6 +266,7 @@ export function UniverseSection({ universe, isLoading, qc, users = [] }: { unive
           <div role="dialog" aria-modal="true" style={modalBox}>
             <h3 style={{ margin: "0 0 6px", fontSize: 16, fontWeight: 700, color: "var(--hf-text)" }}>Override Risk Level</h3>
             <p style={{ fontSize: 12, color: "var(--hf-text-faint)", marginBottom: 16 }}>System-calculated: <strong>{showOverride.systemCalculatedRisk}</strong>. A reason is required if you change this.</p>
+            {needsApproval && <p role="status" style={{ fontSize: 12, color: "var(--hf-text)", marginBottom: 12 }}>This area is in an approved annual plan, so its risk cannot be changed directly. Give a reason (10 to 500 characters) and send the change for a different approver to accept.</p>}
             {error && <p style={{ color: "var(--hf-danger-text)", fontSize: 12, marginBottom: 12 }}>{error}</p>}
             <div style={{ marginBottom: 14 }}>
               <label htmlFor="ia-uni-5" style={lbl}>Final Audit Risk</label>
@@ -263,12 +281,18 @@ export function UniverseSection({ universe, isLoading, qc, users = [] }: { unive
                 placeholder="e.g. Major payroll system migration occurred in Q2." style={{ ...inp, fontFamily: "inherit", resize: "vertical" as const }} />
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
-              <button onClick={() => setShowOverride(null)} style={cancelBtn}>Cancel</button>
-              <button onClick={() => overrideRisk.mutate()}
-                disabled={overrideRisk.isPending || (overrideForm.finalAuditRisk !== showOverride.systemCalculatedRisk && !overrideForm.reason.trim())}
-                style={submitBtn}>
-                {overrideRisk.isPending ? "Saving…" : "Save Override"}
-              </button>
+              <button onClick={() => { setShowOverride(null); setNeedsApproval(false) }} style={cancelBtn}>Cancel</button>
+              {needsApproval ? (
+                <button onClick={() => askForOverride.mutate()} disabled={askForOverride.isPending || !!requestProblem} title={requestProblem ?? undefined} style={submitBtn}>
+                  {askForOverride.isPending ? "Sending…" : "Send for approval"}
+                </button>
+              ) : (
+                <button onClick={() => overrideRisk.mutate()}
+                  disabled={overrideRisk.isPending || (overrideForm.finalAuditRisk !== showOverride.systemCalculatedRisk && !overrideForm.reason.trim())}
+                  style={submitBtn}>
+                  {overrideRisk.isPending ? "Saving…" : "Save Override"}
+                </button>
+              )}
             </div>
           </div>
         </div>

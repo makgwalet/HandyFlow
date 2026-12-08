@@ -108,7 +108,13 @@ Taken from the controllers on 2026-12-03 (118 endpoints at the survey; the two A
 | InternalAudit | PUT | `/controls/{id}` | MANAGE |
 | InternalAudit | PUT | `/risks/{riskId}/controls/{controlId}` | MANAGE |
 | InternalAudit | DELETE | `/risks/{riskId}/controls/{controlId}` | MANAGE |
-| InternalAudit | POST | `/risk-assessments/{id}/override` | MANAGE |
+| InternalAudit | POST | `/risk-assessments/{id}/override` | MANAGE (refused with 409 once the area is in an approved plan) |
+| AuditRiskOverride | GET | `/risk-assessments/{id}/override-requests` | READ |
+| AuditRiskOverride | POST | `/risk-assessments/{id}/override-requests` | MANAGE or AUDIT_RISK_OVERRIDE |
+| AuditRiskOverride | GET | `/risk-override-requests/pending` | READ |
+| AuditRiskOverride | POST | `/risk-override-requests/{id}/approve` | ADMIN or AUDIT_PLAN_APPROVE |
+| AuditRiskOverride | POST | `/risk-override-requests/{id}/reject` | ADMIN or AUDIT_PLAN_APPROVE |
+| AuditRiskOverride | POST | `/risk-override-requests/{id}/withdraw` | MANAGE or AUDIT_RISK_OVERRIDE |
 | InternalAudit | GET | `/plans` | READ |
 | InternalAudit | GET | `/plans/{id}` | READ |
 | InternalAudit | POST | `/plans` | MANAGE |

@@ -7,14 +7,15 @@ import java.util.UUID;
  * <ul>
  *   <li>The person who created an annual plan cannot approve it, unless they record a reason (a one-person team has no one else).
  *       Approving already needs AUDIT_ADMIN, so the exception is available to every approver; it is written to the audit trail.</li>
- *   <li>Once an area is in an approved or active plan, changing its risk is changing the basis the plan was approved on. Only an audit
- *       administrator may do that, and the change is recorded with the before and after values.</li>
+ *   <li>Once an area is in an approved or active plan, changing its risk is changing the basis the plan was approved on. It can no longer be
+ *       changed directly: it goes through a request that a different approver accepts (see {@link OverrideRequestRules}), and the change is
+ *       recorded with the before and after values.</li>
  * </ul>
  */
 public final class ApprovalSeparationRules {
     private ApprovalSeparationRules() {}
 
-    public static final String PLAN_CODE = "SEGREGATION_OF_DUTIES", OVERRIDE_CODE = "OVERRIDE_AFTER_APPROVAL";
+    public static final String PLAN_CODE = "SEGREGATION_OF_DUTIES", OVERRIDE_CODE = "SECOND_PERSON_REQUIRED";
     public static final int MIN_REASON = 10, MAX_REASON = 300;
 
     /** allowed: may go ahead. waived: only because of a recorded exception. message: why not. */
@@ -34,8 +35,8 @@ public final class ApprovalSeparationRules {
         return Decision.waivedOk();
     }
 
-    public static Decision overrideAfterApproval(boolean areaInApprovedPlan, boolean isAdmin) {
-        if (!areaInApprovedPlan || isAdmin) return Decision.allowedOk();
-        return Decision.refused("This area is in an approved annual plan. Only an audit administrator can change its risk now, and the change is recorded.");
+    public static Decision overrideAfterApproval(boolean areaInApprovedPlan) {
+        if (!areaInApprovedPlan) return Decision.allowedOk();
+        return Decision.refused("This area is in an approved annual plan, so its risk cannot be changed directly. Ask for the change with a reason; a different approver will accept or reject it.");
     }
 }

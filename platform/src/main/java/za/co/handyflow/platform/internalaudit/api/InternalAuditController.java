@@ -106,15 +106,14 @@ public class InternalAuditController {
     @PostMapping("/risk-assessments/{id}/override")
     @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_RISK_OVERRIDE')")
     @Operation(summary = "Set the final audit risk, overriding the system-calculated value",
-            description = "A reason is required whenever finalAuditRisk genuinely differs from the system-calculated risk — enforced in the domain model, not just this layer.")
+            description = "A reason is required whenever finalAuditRisk genuinely differs from the system-calculated risk — enforced in the domain model, not just this layer. "
+                    + "Refused with 409 SECOND_PERSON_REQUIRED once the area is in an approved or active annual plan: use POST /risk-assessments/{id}/override-requests instead.")
     public ResponseEntity<ApiResponse<RiskAssessmentResponse>> overrideRisk(
-            @PathVariable UUID id, @Valid @RequestBody OverrideRiskRequest req,
-            org.springframework.security.core.Authentication auth) {
+            @PathVariable UUID id, @Valid @RequestBody OverrideRiskRequest req) {
         featureGuard.requireModule("internal-audit");
-        boolean isAdmin = auth.getAuthorities().stream().anyMatch(a -> "AUDIT_ADMIN".equals(a.getAuthority()));
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.overrideRisk(TenantContext.getTenantIdAsObject(), id, req,
-                        TenantContext.getCurrentUserId(), isAdmin)));
+                        TenantContext.getCurrentUserId())));
     }
 
     // ── Annual Plan ──────────────────────────────────────────────────────────

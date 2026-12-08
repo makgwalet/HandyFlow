@@ -5,7 +5,7 @@ Compares the module with the target in the Internal Audit product plan (the "IAM
 ## Principles
 
 - Upgrade what exists; do not build a second system next to it.
-- Never edit an applied migration. Next free migration at the time of writing: **V1095**.
+- Never edit an applied migration. Next free migration when this was written: **V1095** (V1128 was the next free one when patch 0393 was made).
 - A new permission is granted automatically to roles that already hold the permission it was split from, so nobody's access changes on the day it ships. Retiring the old permission is a separate, hand-run step.
 - Internal Audit stays separate from the Auditor module. Sharing is explicit, read-only and for closed findings only.
 - The software does not claim that a customer conforms to the IIA Standards, King IV or V, the PFMA or POPIA.
@@ -19,7 +19,7 @@ Priority: P0 must be dependable before serious production use, P1 needed to comp
 | G1 | Preparer can review and sign off own workpaper | P0 | 01, weakness 1 | 0382 (done) |
 | G2 | No file hash or access log on workpaper files | P0 | 01, weakness 2 | 0383 (done) |
 | G3 | Plan approval has no creator check | P0 | 01, weakness 3 | 0384 (done) |
-| G4 | Risk override has no second person and no audit trail entry | P0 | 01, weakness 4 | 0384 (trail and post-approval restriction done; a second approver is not) |
+| G4 | Risk override has no second person and no audit trail entry | P0 | 01, weakness 4 | 0384 (trail and post-approval restriction), 0393 (after plan approval a change needs a different approver; a one-person team can waive with a recorded reason). Before approval an override is still direct, which is the default you have not yet changed |
 | G5 | Five coarse permissions | P0 | 01, weakness 5 | 0385 (first four split off) and later |
 | G6 | Workpaper files stored in the database row, not Documents | P0 | 01, weakness 2 | later (needs a data move plan) |
 | G7 | Flat universe | P0 | 01, weakness 6 | 0386 (hierarchy, type, owners, frequency done; link to risks and controls waits for G8) |
