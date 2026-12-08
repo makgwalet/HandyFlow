@@ -8,6 +8,7 @@ import { auditReportsApi } from "../../api/auditReports.api"
 import { usePermissions } from "../../hooks/usePermission"
 import { Panel } from "./auditUi"
 import { CommitteeResponses } from "./CommitteeResponses"
+import { CommitteeMinutes } from "./CommitteeMinutes"
 import {
   type MeetingRow, type MeetingView, type PackReportView, canChangeMeeting, canDecide, decisionProblem, doneProblem, meetingProblem, meetingStatusLabel, openDecisionsText, orderMeetings, reportLabel,
 } from "./committeeMeetings.logic"
@@ -35,7 +36,7 @@ export function CommitteeMeetings() {
   const report = useQuery<PackReportView>({ queryKey: ["ia-committee-report", openId, readId], queryFn: async () => unwrap<PackReportView>(await apiClient.get(`${base}/${openId}/reports/${readId}`)), enabled: !!openId && !!readId })
   const issued = useQuery({ queryKey: ["ia-issued-reports"], queryFn: async () => (await auditReportsApi.list()).filter(r => r.status === "ISSUED"), enabled: isHead && !!meeting.data && canChangeMeeting(meeting.data) })
 
-  const apply = (v: MeetingView) => { qc.setQueryData(["ia-committee-meeting", v.id], v); qc.invalidateQueries({ queryKey: ["ia-committee-meetings"] }); setError("") }
+  const apply = (v: MeetingView) => { qc.setQueryData(["ia-committee-meeting", v.id], v); qc.invalidateQueries({ queryKey: ["ia-committee-meetings"] }); qc.invalidateQueries({ queryKey: ["ia-committee-minutes"] }); setError("") }
   const fail = (e: any) => setError(e?.response?.data?.message ?? "Could not save")
   const create = useMutation({ mutationFn: () => apiClient.post(base, { title: nm.title.trim(), meetingDate: nm.date, agenda: nm.agenda.trim() || null }).then(r => unwrap<MeetingView>(r)), onSuccess: v => { apply(v); setOpenId(v.id); setNm({ title: "", date: "", agenda: "" }) }, onError: fail })
   const post = useMutation({ mutationFn: (p: { path: string; body?: object }) => apiClient.post(`${base}/${openId}${p.path}`, p.body ?? {}).then(r => unwrap<MeetingView>(r)), onSuccess: v => { apply(v); setPick(""); setDec({ text: "", owner: "", due: "" }); setDone({}) }, onError: fail })
@@ -132,6 +133,8 @@ export function CommitteeMeetings() {
                 </div>
               )}
             </div>
+
+            <CommitteeMinutes meetingId={m.id} />
 
             {isHead && canChangeMeeting(m) && (
               <div style={{ display: "flex", gap: 6 }}>
