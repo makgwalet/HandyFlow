@@ -350,3 +350,10 @@ These routes sit under `/api/v1/organisation` and are used by every module. Read
 | GET `/engagements/{id}/entities` | AUDIT_READ | An engagement's scope (engagement scoping applies) |
 | PUT `/engagements/{id}/entities` | AUDIT_MANAGE or AUDIT_ENGAGEMENT_MANAGE | Set the scope; lines taken out are kept as removed; refused when the engagement is closed |
 | POST `/engagements/{id}/entities/from-universe` | AUDIT_MANAGE or AUDIT_ENGAGEMENT_MANAGE | Start the scope from the universe item's entities; refused when there are none or a scope already exists |
+
+### Entity scoping switch (0458)
+
+| Endpoint | Authority | Notes |
+|---|---|---|
+| GET `/settings/entity-scoping` | AUDIT_READ | Whether entity scoping is on |
+| PUT `/settings/entity-scoping` | AUDIT_ADMIN or AUDIT_SETTINGS_MANAGE | Turn it on or off; off by default |

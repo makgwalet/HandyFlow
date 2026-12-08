@@ -22,6 +22,7 @@ public class AuditSettingsController {
     private final FeatureGuard featureGuard;
     private final za.co.handyflow.platform.internalaudit.application.internal.EngagementAccess access;
     private final za.co.handyflow.platform.internalaudit.application.internal.FieldworkGate gate;
+    private final za.co.handyflow.platform.internalaudit.application.internal.EntityScopeAccess entityScope;
 
     @GetMapping
     @PreAuthorize("hasAuthority('AUDIT_READ')")
@@ -82,6 +83,25 @@ public class AuditSettingsController {
     public ResponseEntity<ApiResponse<GateSettings>> setGateSettings(@RequestBody GateSettings req) {
         featureGuard.requireModule("internal-audit");
         gate.set(TenantContext.getTenantIdAsObject(), req.requireStarted(), TenantContext.getCurrentUserId());
+        return ResponseEntity.ok(ApiResponse.success(req));
+    }
+
+    public record EntityScopingSettings(boolean entityScoping) {}
+
+    @GetMapping("/entity-scoping")
+    @PreAuthorize("hasAuthority('AUDIT_READ')")
+    @Operation(summary = "Whether entity scoping is on: when on, people without cross-entity access see only engagements whose legal entities they are assigned to")
+    public ResponseEntity<ApiResponse<EntityScopingSettings>> entityScopingSettings() {
+        featureGuard.requireModule("internal-audit");
+        return ResponseEntity.ok(ApiResponse.success(new EntityScopingSettings(entityScope.isOn(TenantContext.getTenantIdAsObject().getValue()))));
+    }
+
+    @PutMapping("/entity-scoping")
+    @PreAuthorize("hasAnyAuthority('AUDIT_ADMIN', 'AUDIT_SETTINGS_MANAGE')")
+    @Operation(summary = "Turn entity scoping on or off. Off by default. Engagements with no scope list are never limited by it; see docs 04.")
+    public ResponseEntity<ApiResponse<EntityScopingSettings>> setEntityScopingSettings(@RequestBody EntityScopingSettings req) {
+        featureGuard.requireModule("internal-audit");
+        entityScope.set(TenantContext.getTenantIdAsObject(), req.entityScoping(), TenantContext.getCurrentUserId());
         return ResponseEntity.ok(ApiResponse.success(req));
     }
 }

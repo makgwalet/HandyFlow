@@ -22,6 +22,7 @@ import java.util.stream.Collectors;
 public class EngagementAccess {
     private final JdbcTemplate jdbc;
     private final AuditTrailFacade trail;
+    private final EntityScopeAccess entityScope;
 
     /** Things inside an engagement that are opened by their own id, and how to find their engagement. */
     public enum Kind {
@@ -43,7 +44,7 @@ public class EngagementAccess {
     /** Like {@link #require} for something opened by its own id. An id that matches nothing is left for the service to report as not found. */
     public void requireFor(Kind kind, UUID id) {
         UUID tenant = TenantContext.getTenantIdAsObject().getValue();
-        if (!isOn(tenant) || EngagementAccessRules.seesAll(authorities())) return;
+        if ((!isOn(tenant) || EngagementAccessRules.seesAll(authorities())) && !entityScope.isOn(tenant)) return;
         List<UUID> e = jdbc.queryForList(kind.sql, UUID.class, tenant, id);
         if (e.isEmpty() || e.get(0) == null) return;
         require(e.get(0));
@@ -69,9 +70,12 @@ public class EngagementAccess {
     /** Throws 404 when scoping is on and the current user may not see the engagement. Does nothing when scoping is off. */
     public void require(UUID engagementId) {
         UUID tenant = TenantContext.getTenantIdAsObject().getValue();
+        UUID me = TenantContext.getCurrentUserId();
+        // Entity scoping is a separate switch: it limits by the entities in the engagement's scope, whoever is assigned to the engagement.
+        if (!entityScope.allowed(tenant, engagementId, me, authorities()))
+            throw new HandyFlowException("Engagement not found", HttpStatus.NOT_FOUND, "ENGAGEMENT_NOT_FOUND");
         if (!isOn(tenant)) return;
         if (EngagementAccessRules.seesAll(authorities())) return;
-        UUID me = TenantContext.getCurrentUserId();
         if (!EngagementAccessRules.mayView(true, false, assigned(tenant, engagementId, me), created(tenant, engagementId, me)))
             throw new HandyFlowException("Engagement not found", HttpStatus.NOT_FOUND, "ENGAGEMENT_NOT_FOUND");
     }
@@ -79,10 +83,12 @@ public class EngagementAccess {
     /** The engagements the current user may see, or null when there is no restriction (scoping off, or the user sees all). */
     public Set<UUID> visibleIds() {
         UUID tenant = TenantContext.getTenantIdAsObject().getValue();
-        if (!isOn(tenant) || EngagementAccessRules.seesAll(authorities())) return null;
         UUID me = TenantContext.getCurrentUserId();
-        return jdbc.queryForList("SELECT engagement_id FROM audit_engagement_assignments WHERE tenant_id = ? AND user_id = ? "
-                + "UNION SELECT id FROM audit_engagements WHERE tenant_id = ? AND created_by = ?", UUID.class, tenant, me, tenant, me).stream().collect(Collectors.toSet());
+        Set<UUID> base = null;
+        if (isOn(tenant) && !EngagementAccessRules.seesAll(authorities()))
+            base = jdbc.queryForList("SELECT engagement_id FROM audit_engagement_assignments WHERE tenant_id = ? AND user_id = ? "
+                    + "UNION SELECT id FROM audit_engagements WHERE tenant_id = ? AND created_by = ?", UUID.class, tenant, me, tenant, me).stream().collect(Collectors.toSet());
+        return entityScope.filter(tenant, base, me, authorities());
     }
 
     private boolean assigned(UUID tenant, UUID engagement, UUID user) {
