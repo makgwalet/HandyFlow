@@ -36,3 +36,11 @@ export const causeRows = (s: InsightSummary): CauseRow[] => {
 export const hasAnyInsight = (s: InsightSummary) => s.rootCauses.length > 0 || s.repeatFindings > 0
 export const repeatSummaryText = (s: InsightSummary) =>
   s.repeatFindings === 0 ? "No findings are linked as repeats yet." : `${s.repeatFindings} finding${s.repeatFindings === 1 ? " repeats" : "s repeat"} an earlier one, across ${s.repeatChains} earlier finding${s.repeatChains === 1 ? "" : "s"}.`
+
+/** What to send when editing an existing finding. Unlike insightToSave, clearing both fields is a real change. Null when nothing differs from what is saved. */
+export const insightEdit = (saved: Insight | undefined, category: string, repeatOf: string): { rootCauseCategory: string | null; repeatOfFindingId: string | null } | null => {
+  const wasCat = saved?.rootCauseCategory ?? "", wasRepeat = saved?.repeatOf?.id ?? ""
+  if (wasCat === category && wasRepeat === repeatOf) return null
+  return { rootCauseCategory: category || null, repeatOfFindingId: repeatOf || null }
+}
+

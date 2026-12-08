@@ -10,6 +10,7 @@ import { EngagementMethodology } from "./EngagementMethodology"
 import ActionPlansPanel from "./ActionPlansPanel"
 import { FindingResponses } from "./FindingResponses"
 import { FindingInsightFields, SeverityHint } from "./FindingInsightFields"
+import { FindingInsightEditor } from "./FindingInsightEditor"
 import { type Insight, insightToSave, repeatText, categoryLabel } from "./findingInsight.logic"
 import ReviewNotesPanel from "./ReviewNotesPanel"
 import {
@@ -697,6 +698,7 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
                                 {f.rootCause && <p style={{ margin: "0 0 4px", color: "var(--hf-text-faint)" }}><strong>Root cause:</strong> {f.rootCause}</p>}
                                 {insightsQuery.data?.[f.id]?.rootCauseCategory && <p style={{ margin: "0 0 4px", color: "var(--hf-text-faint)" }}><strong>Root-cause category:</strong> {categoryLabel(insightsQuery.data[f.id].rootCauseCategory)}</p>}
                                 {repeatText(insightsQuery.data?.[f.id]) && <p style={{ margin: "0 0 4px", color: "var(--hf-warning-text-strong)", fontWeight: 600 }}>{repeatText(insightsQuery.data?.[f.id])}</p>}
+                                {canManageAudit && <FindingInsightEditor engagementId={expanded} findingId={f.id} title={f.title} saved={insightsQuery.data?.[f.id]} />}
                                 {f.recommendation && <p style={{ margin: "0 0 4px", color: "var(--hf-text-faint)" }}><strong>Recommendation:</strong> {f.recommendation}</p>}
                                 <FindingResponses finding={f} users={users} canManage={canManageAudit} />
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>

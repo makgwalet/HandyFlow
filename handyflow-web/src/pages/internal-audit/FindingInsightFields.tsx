@@ -19,9 +19,9 @@ export function SeverityHint({ severity }: { severity: string }) {
   return text ? <p style={{ margin: "4px 0 0", fontSize: 11, color: "var(--hf-text-faint)" }}>{text}</p> : null
 }
 
-interface Props { engagementId: string; title: string; category: string; repeatOf: string; onCategory: (c: string) => void; onRepeatOf: (id: string) => void }
+interface Props { engagementId: string; title: string; category: string; repeatOf: string; excludeId?: string; onCategory: (c: string) => void; onRepeatOf: (id: string) => void }
 
-export function FindingInsightFields({ engagementId, title, category, repeatOf, onCategory, onRepeatOf }: Props) {
+export function FindingInsightFields({ engagementId, title, category, repeatOf, excludeId, onCategory, onRepeatOf }: Props) {
   const guide = useFindingGuide()
   const [typed, setTyped] = useState(title)
   useEffect(() => { const t = setTimeout(() => setTyped(title), 500); return () => clearTimeout(t) }, [title])
@@ -30,7 +30,7 @@ export function FindingInsightFields({ engagementId, title, category, repeatOf, 
     queryFn: async () => unwrap<Suggestion[]>(await apiClient.get(`${base}/engagements/${engagementId}/findings/similar`, { params: { title: typed.trim() } })),
     enabled: canSuggest(typed),
   })
-  const list = canSuggest(typed) ? similar.data ?? [] : []
+  const list = canSuggest(typed) ? (similar.data ?? []).filter(s => s.id !== excludeId) : []
   return (
     <>
       <div style={{ marginBottom: 14 }}>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { canSuggest, categoryLabel, insightToSave, matchText, repeatText, type Insight } from "./findingInsight.logic"
+import { canSuggest, categoryLabel, insightToSave, matchText, repeatText, insightEdit, type Insight } from "./findingInsight.logic"
 
 describe("finding insight logic", () => {
   it("waits for a longer title before suggesting", () => { expect(canSuggest("  short ")).toBe(false); expect(canSuggest("Purchase approvals")).toBe(true) })
@@ -37,5 +37,13 @@ describe("root-cause summary", () => {
     expect(repeatSummaryText({ ...s, repeatFindings: 0 })).toBe("No findings are linked as repeats yet.")
     expect(repeatSummaryText({ ...s, repeatFindings: 1, repeatChains: 1 })).toBe("1 finding repeats an earlier one, across 1 earlier finding.")
     expect(repeatSummaryText(s)).toBe("2 findings repeat an earlier one, across 1 earlier finding.")
+  })
+  it("sends an edit only when something changed, and lets both be cleared", () => {
+    const saved: Insight = { findingId: "f", rootCauseCategory: "PROCESS", repeatOf: { id: "r1", title: "t", engagementName: "e", status: "OPEN" }, timesRepeated: 1 }
+    expect(insightEdit(saved, "PROCESS", "r1")).toBeNull()
+    expect(insightEdit(saved, "", "")).toEqual({ rootCauseCategory: null, repeatOfFindingId: null })
+    expect(insightEdit(saved, "PEOPLE", "r1")).toEqual({ rootCauseCategory: "PEOPLE", repeatOfFindingId: "r1" })
+    expect(insightEdit(undefined, "", "")).toBeNull()
+    expect(insightEdit(undefined, "SYSTEM", "")).toEqual({ rootCauseCategory: "SYSTEM", repeatOfFindingId: null })
   })
 })
