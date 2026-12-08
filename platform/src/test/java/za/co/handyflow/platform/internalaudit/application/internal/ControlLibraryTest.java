@@ -19,12 +19,12 @@ class ControlLibraryTest {
             assertTrue(ControlLibrary.DOMAINS.contains(c.domain()), c.code());
             assertNotNull(c.reference());
         }
-        assertEquals(50, ControlLibrary.ALL.size());
+        assertEquals(64, ControlLibrary.ALL.size());
     }
 
     @Test
     void codesCarryTheirDomainPrefix() {
-        var prefix = java.util.Map.of("IT", "IT-", "CYBER", "CY-", "OPERATIONAL", "OP-", "COMPLIANCE", "CO-");
+        var prefix = java.util.Map.of("IT", "IT-", "CYBER", "CY-", "OPERATIONAL", "OP-", "COMPLIANCE", "CO-", "THIRD_PARTY", "TP-");
         for (var c : ControlLibrary.ALL) assertTrue(c.code().startsWith(prefix.get(c.domain())), c.code());
     }
 

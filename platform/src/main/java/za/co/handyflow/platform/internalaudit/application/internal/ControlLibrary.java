@@ -12,8 +12,8 @@ public final class ControlLibrary {
 
     public record Control(String code, String domain, String area, String objective, String procedure, String reference) {}
 
-    public static final List<String> DOMAINS = List.of("IT", "CYBER", "OPERATIONAL", "COMPLIANCE");
-    public static final Map<String, String> DOMAIN_NAMES = Map.of("IT", "IT general controls", "CYBER", "Cyber security", "OPERATIONAL", "Operational", "COMPLIANCE", "Legal and regulatory compliance");
+    public static final List<String> DOMAINS = List.of("IT", "CYBER", "OPERATIONAL", "COMPLIANCE", "THIRD_PARTY");
+    public static final Map<String, String> DOMAIN_NAMES = Map.of("IT", "IT general controls", "CYBER", "Cyber security", "OPERATIONAL", "Operational", "COMPLIANCE", "Legal and regulatory compliance", "THIRD_PARTY", "Third parties and suppliers");
 
     private static Control c(String code, String domain, String area, String objective, String procedure, String reference) { return new Control(code, domain, area, objective, procedure, reference); }
 
@@ -33,6 +33,10 @@ public final class ControlLibrary {
         c("IT-12", "IT", "Data integrity", "Reports and spreadsheets used for decisions are complete and accurate.", "Take the three most relied-on reports; confirm their source, logic and reconciliation to the ledger or system of record.", ""),
         c("IT-13", "IT", "Governance", "IT risk and spending are overseen by management.", "Obtain the IT plan and risk register; confirm review by senior management or the board in the period.", ""),
         c("IT-14", "IT", "Logging", "Important actions on systems are logged and logs are protected from change.", "Confirm which events are logged for finance and administrator actions; confirm log retention and who can alter logs.", "ISO/IEC 27001:2022 A.8.15"),
+        c("IT-15", "IT", "Cloud services", "Systems and data held with cloud providers are controlled.", "List the cloud services in use; for the key ones confirm who owns the account, who can administer it, where the data is held, and that the settings are reviewed.", "ISO/IEC 27001:2022 A.5.23"),
+        c("IT-16", "IT", "System development", "New systems and major changes are built and tested in a controlled way.", "Take a sample of projects in the period; confirm requirements, security and user testing, separate development, test and live environments, and sign-off before go-live.", "ISO/IEC 27001:2022 A.8.25, A.8.31"),
+        c("IT-17", "IT", "Remote work and devices", "Laptops, phones and home or remote working do not expose company data.", "Confirm the policy for company and personal devices; sample devices for screen lock, encryption and the ability to wipe a lost device.", "ISO/IEC 27001:2022 A.6.7, A.8.1"),
+        c("IT-18", "IT", "Data migration", "Data moved between systems arrives complete and accurate.", "For a migration in the period, obtain the reconciliation of record counts and balances before and after, and confirm differences were explained and approved.", ""),
 
         // ── Cyber security ──────────────────────────────────────────────────────────────────────────
         c("CY-01", "CYBER", "Governance", "Cyber risk is owned by a named person and reported to management.", "Obtain the cyber policy and the latest report to management or the board; confirm an accountable owner.", "ISO/IEC 27001:2022 A.5.1, A.5.2"),
@@ -74,7 +78,19 @@ public final class ControlLibrary {
         c("CO-11", "COMPLIANCE", "Employment", "Injury-on-duty cover and returns are in order.", "Confirm registration and the annual return of earnings; trace a sample of reported injuries to the claim.", "Compensation for Occupational Injuries and Diseases Act 130 of 1993"),
         c("CO-12", "COMPLIANCE", "Health and safety", "A safe workplace is provided and incidents are reported.", "Confirm safety representatives and committees where required, risk assessments, and the incident register; trace reportable incidents to notification.", "Occupational Health and Safety Act 85 of 1993 s8, s17, s24"),
         c("CO-13", "COMPLIANCE", "Anti-money laundering", "If the business is an accountable institution: clients are identified and suspicious transactions are reported.", "Confirm whether the business is an accountable institution; if so, sample client files for identification and verification, confirm a risk management and compliance programme, and review reporting.", "Financial Intelligence Centre Act 38 of 2001 s21, s29, s42"),
-        c("CO-14", "COMPLIANCE", "Licences and permits", "Required licences, registrations and certificates are valid.", "Obtain a list of licences, permits and registrations; confirm each is current and who tracks renewals.", "")
+        c("CO-14", "COMPLIANCE", "Licences and permits", "Required licences, registrations and certificates are valid.", "Obtain a list of licences, permits and registrations; confirm each is current and who tracks renewals.", ""),
+
+        // ── Third parties and suppliers ────────────────────────────────────────────────────────
+        c("TP-01", "THIRD_PARTY", "Register", "The business knows which third parties it depends on and who owns each relationship.", "Obtain the register of suppliers and service providers; compare it to the accounts payable supplier list and to a sample of contracts, and confirm each has a named owner.", ""),
+        c("TP-02", "THIRD_PARTY", "Risk tiering", "Suppliers are classified by the risk they bring, and oversight matches the tier.", "Obtain the tiering method; confirm the critical suppliers are identified and that review frequency and depth are higher for them.", ""),
+        c("TP-03", "THIRD_PARTY", "Due diligence", "Suppliers are checked before they are taken on.", "Sample suppliers added in the period; confirm registration and ownership details, tax standing, a conflict-of-interest check and, for critical ones, financial standing, before first order or payment.", ""),
+        c("TP-04", "THIRD_PARTY", "Contracts", "Contracts say what is expected and protect the business.", "Sample contracts with critical suppliers; confirm scope, service levels, data protection and security terms, audit or inspection rights, subcontracting rules and termination terms.", "ISO/IEC 27001:2022 A.5.20"),
+        c("TP-05", "THIRD_PARTY", "Personal information", "Where a supplier handles personal information for the business, it does so under a written agreement and with security measures.", "List suppliers that process personal information; confirm a written agreement and evidence of security measures, and that incidents must be reported to the business.", "POPIA sections 20 and 21"),
+        c("TP-06", "THIRD_PARTY", "Performance", "Supplier performance is measured and followed up.", "For critical suppliers, obtain service reports for the period; compare them to the contracted levels and trace shortfalls to action or a credit.", "ISO/IEC 27001:2022 A.5.22"),
+        c("TP-07", "THIRD_PARTY", "Assurance", "Reliance on a supplier's controls is supported by evidence.", "Where the business relies on a supplier's controls, obtain the latest independent assurance report or certificate; confirm its scope covers the service used and that exceptions were followed up.", "ISO/IEC 27001:2022 A.5.22"),
+        c("TP-08", "THIRD_PARTY", "Subcontractors", "The suppliers' own suppliers are known where they matter.", "For critical suppliers, obtain the list of subcontractors that touch the service or the data; confirm the business approved them or was told of changes.", "ISO/IEC 27001:2022 A.5.21"),
+        c("TP-09", "THIRD_PARTY", "Dependence", "The business can cope if a critical supplier fails.", "Identify single-source and hard-to-replace suppliers; confirm an alternative or a continuity plan exists and was considered by management in the last 12 months.", ""),
+        c("TP-10", "THIRD_PARTY", "Exit", "Ending a relationship does not leave data, access or obligations behind.", "For suppliers ended in the period, confirm access was removed, data was returned or deleted with confirmation, assets were recovered and final payments matched the contract.", "")
     );
 
     private static final Map<String, Control> BY_CODE = new LinkedHashMap<>();
