@@ -66,7 +66,20 @@ public final class CustomMonitoringRules {
     private static boolean weekend(LocalDate d) { return d != null && (d.getDayOfWeek() == DayOfWeek.SATURDAY || d.getDayOfWeek() == DayOfWeek.SUNDAY); }
 
     /** The candidates one rule raises, at most {@link #MAX_MATCHES}; the first one says when there were more. */
-    public static List<Candidate> evaluate(Rule r, List<JournalIn> journals, List<BankIn> bank) {
+    public static List<Candidate> evaluate(Rule r, List<JournalIn> journals, List<BankIn> bank) { return evaluate(r, journals, bank, MAX_MATCHES); }
+
+    public record Sample(String summary, BigDecimal amount, LocalDate occurredOn) {}
+    public record Preview(int matches, List<Sample> samples, boolean wouldBeCapped) {}
+    public static final int PREVIEW_SAMPLES = 10;
+
+    /** What a rule would find in the data given, without filing anything. */
+    public static Preview preview(Rule r, List<JournalIn> journals, List<BankIn> bank) {
+        List<Candidate> all = evaluate(r, journals, bank, Integer.MAX_VALUE);
+        List<Sample> samples = all.stream().limit(PREVIEW_SAMPLES).map(c -> new Sample(c.summary(), c.amount(), c.occurredOn())).toList();
+        return new Preview(all.size(), samples, all.size() > MAX_MATCHES);
+    }
+
+    static List<Candidate> evaluate(Rule r, List<JournalIn> journals, List<BankIn> bank, int cap) {
         List<Candidate> out = new ArrayList<>();
         String code = code(r.id()), how = describe(r);
         int total = 0;
@@ -76,7 +89,7 @@ public final class CustomMonitoringRules {
                 if (!amountOk(r, j.total()) || !textOk(r, j.description(), j.reference())) continue;
                 if (r.weekendOnly() && (j.postedAt() == null || !weekend(j.postedAt().atZone(MonitoringRules.SAST).toLocalDate()))) continue;
                 total++;
-                if (out.size() < MAX_MATCHES) {
+                if (out.size() < cap) {
                     List<UUID> people = java.util.stream.Stream.of(j.createdBy(), j.postedBy()).filter(Objects::nonNull).distinct().toList();
                     out.add(new Candidate(code, r.severity(), "JOURNAL", List.of(j.id()), people, code + ":" + j.id(),
                             r.name().trim() + ": journal " + j.number() + " for " + MonitoringRules.money(j.total()), "Your rule: " + how + ".", j.total(), j.entryDate()));
@@ -88,15 +101,15 @@ public final class CustomMonitoringRules {
                 if (!amountOk(r, b.amount()) || !textOk(r, b.description(), b.reference())) continue;
                 if (r.weekendOnly() && !weekend(b.date())) continue;
                 total++;
-                if (out.size() < MAX_MATCHES)
+                if (out.size() < cap)
                     out.add(new Candidate(code, r.severity(), "BANK_TRANSACTION", List.of(b.id()), List.of(), code + ":" + b.id(),
                             r.name().trim() + ": payment of " + MonitoringRules.money(b.amount()) + " on " + b.date(), "Your rule: " + how + ".", b.amount(), b.date()));
             }
         }
-        if (total > MAX_MATCHES && !out.isEmpty()) {
+        if (total > cap && !out.isEmpty()) {
             Candidate f = out.get(0);
             out.set(0, new Candidate(f.rule(), f.severity(), f.subjectType(), f.subjectIds(), f.involved(), f.fingerprint(), f.summary(),
-                    f.detail() + " " + total + " items matched; only the first " + MAX_MATCHES + " are filed. Narrow the rule.", f.amount(), f.occurredOn()));
+                    f.detail() + " " + total + " items matched; only the first " + cap + " are filed. Narrow the rule.", f.amount(), f.occurredOn()));
         }
         return out;
     }

@@ -34,6 +34,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AuditMonitoringService {
     public record Actor(UUID userId, String name) {}
+    public record PreviewResult(int matches, List<CustomMonitoringRules.Sample> samples, boolean wouldBeCapped, int lookbackDays) {}
     static final String NOTICE = "These are patterns that deserve a look, not findings. Many have an innocent explanation. Only a person can close an alert, and not someone it is about.";
     static final int DEFAULT_LOOKBACK = 90;
 
@@ -66,12 +67,8 @@ public class AuditMonitoringService {
         int lookback = MonitoringSettingsRules.pick(req != null && req.lookbackDays() != null && req.lookbackDays() > 0 && req.lookbackDays() <= 400 ? req.lookbackDays() : null, saved.lookbackDays(), DEFAULT_LOOKBACK);
         LocalDate from = today.minusDays(lookback);
 
-        var js = journals.findPostedInRange(tenant, from, today).stream().map(e -> new JournalIn(e.getId(), e.getEntryNumber(), e.getStatus(), e.getEntryDate(), e.getPostedAt(),
-                e.getDescription(), e.getReference(), e.getEntryType(), e.getSourceKey(), e.getTotalDebit(), e.getCreatedBy(), e.getPostedBy(), e.getReversesEntryId())).toList();
-        List<BankIn> bank = new ArrayList<>();
-        for (var acc : bankAccounts.findAllActive(tenant))
-            for (var t : bankTransactions.findByBankAccount(tenant, acc.getId(), PageRequest.of(0, 2000)).getContent())
-                if (t.getTransactionDate() != null && !t.getTransactionDate().isBefore(from)) bank.add(new BankIn(t.getId(), acc.getId(), t.getTransactionDate(), t.getTransactionType(), t.getAmount(), t.getDescription(), t.getReference()));
+        var js = journalsIn(tenant, from, today);
+        List<BankIn> bank = bankIn(tenant, from);
         var people = users.findByTenantIdOrderByLastNameAscFirstNameAsc(tenant).stream().map(u -> new UserIn(u.getId(), (u.getFirstName() + " " + u.getLastName()).trim(), u.isActive(),
                 u.getRoles().stream().flatMap(r -> r.getPermissions().stream()).map(Permission::getName).collect(Collectors.toSet()))).toList();
 
@@ -91,6 +88,28 @@ public class AuditMonitoringService {
         }
         if (fresh > 0) trail.record(tenant, "AUDIT_MONITOR_SCAN", "AUDIT_MONITOR", tenant.getValue(), null, Map.of("newAlerts", fresh, "byRule", byRule.toString()));
         return new ScanResult(found.size(), fresh, again, byRule, js.size(), bank.size(), people.size());
+    }
+
+    private List<JournalIn> journalsIn(TenantId tenant, LocalDate from, LocalDate today) {
+        return journals.findPostedInRange(tenant, from, today).stream().map(e -> new JournalIn(e.getId(), e.getEntryNumber(), e.getStatus(), e.getEntryDate(), e.getPostedAt(),
+                e.getDescription(), e.getReference(), e.getEntryType(), e.getSourceKey(), e.getTotalDebit(), e.getCreatedBy(), e.getPostedBy(), e.getReversesEntryId())).toList();
+    }
+
+    private List<BankIn> bankIn(TenantId tenant, LocalDate from) {
+        List<BankIn> bank = new ArrayList<>();
+        for (var acc : bankAccounts.findAllActive(tenant))
+            for (var t : bankTransactions.findByBankAccount(tenant, acc.getId(), PageRequest.of(0, 2000)).getContent())
+                if (t.getTransactionDate() != null && !t.getTransactionDate().isBefore(from)) bank.add(new BankIn(t.getId(), acc.getId(), t.getTransactionDate(), t.getTransactionType(), t.getAmount(), t.getDescription(), t.getReference()));
+        return bank;
+    }
+
+    /** What a rule would find over the usual look-back, without filing any alert. Nothing is saved. */
+    @Transactional(readOnly = true)
+    public PreviewResult preview(TenantId tenant, LocalDate today, CustomMonitoringRules.Rule rule) {
+        int lookback = MonitoringSettingsRules.pick(null, settings.saved(tenant).lookbackDays(), DEFAULT_LOOKBACK);
+        LocalDate from = today.minusDays(lookback);
+        var p = CustomMonitoringRules.preview(rule, journalsIn(tenant, from, today), bankIn(tenant, from));
+        return new PreviewResult(p.matches(), p.samples(), p.wouldBeCapped(), lookback);
     }
 
     @Transactional

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { MAX_RULES, emptyForm, formProblem, limitText, ruleSummary, toForm, toRequest, type CustomRule } from "./customRules.logic"
+import { MAX_RULES, emptyForm, formProblem, limitText, ruleSummary, previewText, toForm, toRequest, type CustomRule } from "./customRules.logic"
 
 const form = (o = {}) => ({ ...emptyForm(), name: "Large cash payments", minAmount: "5000", ...o })
 
@@ -31,5 +31,12 @@ describe("custom monitoring rules logic", () => {
   it("tells how many rules are used", () => {
     expect(limitText(3)).toBe("3 of 20 rules used.")
     expect(limitText(MAX_RULES)).toContain("reached the limit")
+  })
+  it("says what a preview found", () => {
+    const p = { matches: 0, samples: [], wouldBeCapped: false, lookbackDays: 90 }
+    expect(previewText(p)).toBe("Nothing in the last 90 days matches this rule.")
+    expect(previewText({ ...p, matches: 1 })).toBe("1 item in the last 90 days matches this rule.")
+    expect(previewText({ ...p, matches: 12 })).toBe("12 items in the last 90 days match this rule.")
+    expect(previewText({ ...p, matches: 500, wouldBeCapped: true })).toContain("narrow the rule")
   })
 })

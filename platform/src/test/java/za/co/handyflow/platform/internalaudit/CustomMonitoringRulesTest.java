@@ -92,4 +92,18 @@ class CustomMonitoringRulesTest {
         assertEquals(CustomMonitoringRules.evaluate(r, List.of(j), List.of()).get(0).fingerprint(), CustomMonitoringRules.evaluate(r, List.of(j), List.of()).get(0).fingerprint());
         assertTrue(CustomMonitoringRules.code(r.id()).length() <= 30);
     }
+
+    @Test
+    void aPreviewCountsEverythingButShowsOnlyAFewAndFilesNothing() {
+        List<JournalIn> many = new ArrayList<>();
+        for (int i = 0; i < CustomMonitoringRules.MAX_MATCHES + 50; i++) many.add(journal("100", "a", MON, "MANUAL"));
+        CustomMonitoringRules.Preview p = CustomMonitoringRules.preview(rule("JOURNAL", "1", null, null, false, false), many, List.of());
+        assertEquals(CustomMonitoringRules.MAX_MATCHES + 50, p.matches());
+        assertEquals(CustomMonitoringRules.PREVIEW_SAMPLES, p.samples().size());
+        assertTrue(p.wouldBeCapped());
+        CustomMonitoringRules.Preview few = CustomMonitoringRules.preview(rule("JOURNAL", "1", null, null, false, false), List.of(journal("100", "a", MON, "MANUAL")), List.of());
+        assertEquals(1, few.matches());
+        assertFalse(few.wouldBeCapped());
+        assertTrue(CustomMonitoringRules.preview(rule("JOURNAL", "1000000", null, null, false, false), many, List.of()).samples().isEmpty());
+    }
 }

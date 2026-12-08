@@ -37,3 +37,15 @@ export const toRequest = (f: RuleForm, enabled?: boolean) => ({
 
 export const limitText = (count: number) => (count >= MAX_RULES ? `You have reached the limit of ${MAX_RULES} rules. Remove one to add another.` : `${count} of ${MAX_RULES} rules used.`)
 export const ruleSummary = (r: CustomRule) => `${SOURCE_LABEL[r.source]}: ${r.conditions}`
+
+export interface PreviewSample { summary: string; amount: number | null; occurredOn: string | null }
+export interface PreviewResult { matches: number; samples: PreviewSample[]; wouldBeCapped: boolean; lookbackDays: number }
+
+/** One sentence on what the rule would have found. */
+export const previewText = (p: PreviewResult): string => {
+  const days = `in the last ${p.lookbackDays} days`
+  if (p.matches === 0) return `Nothing ${days} matches this rule.`
+  const n = `${p.matches} item${p.matches === 1 ? "" : "s"} ${days} ${p.matches === 1 ? "matches" : "match"} this rule.`
+  return p.wouldBeCapped ? `${n} That is more than a scan files (200), so narrow the rule.` : n
+}
+

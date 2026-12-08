@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
-import { type CustomRule, type RuleForm, MAX_RULES, SEVERITY_LABEL, emptyForm, formProblem, limitText, ruleSummary, toForm, toRequest } from "./customRules.logic"
+import { type CustomRule, type RuleForm, MAX_RULES, SEVERITY_LABEL, emptyForm, formProblem, limitText, previewText, ruleSummary, toForm, toRequest, type PreviewResult } from "./customRules.logic"
 
 const MUTED = "var(--hf-text-muted)"
 const base = "/api/v1/internal-audit/monitoring/custom-rules"
@@ -19,6 +19,7 @@ export function CustomRulesPanel() {
   const [editing, setEditing] = useState<string | null>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const [preview, setPreview] = useState<PreviewResult | null>(null)
   useEffect(() => {
     if (!open || rules) return
     apiClient.get(base).then(r => setRules(unwrap<CustomRule[]>(r))).catch(() => setError("The rules could not be loaded."))
@@ -29,10 +30,16 @@ export function CustomRulesPanel() {
     try { setRules(unwrap<CustomRule[]>(await call() as { data: { data?: CustomRule[] } & CustomRule[] })); after?.() }
     catch (e: any) { setError(e?.response?.data?.message ?? "Could not save") } finally { setBusy(false) }
   }
-  const close = () => { setForm(null); setEditing(null) }
+  const close = () => { setForm(null); setEditing(null); setPreview(null) }
+  const check = async () => {
+    if (!form) return
+    setBusy(true); setError("")
+    try { setPreview(unwrap<PreviewResult>(await apiClient.post(`${base}/preview`, toRequest(form)))) }
+    catch (e: any) { setError(e?.response?.data?.message ?? "Could not check the rule") } finally { setBusy(false) }
+  }
   const problem = form ? formProblem(form) : null
   const atLimit = (rules?.length ?? 0) >= MAX_RULES
-  const set = (patch: Partial<RuleForm>) => form && setForm({ ...form, ...patch })
+  const set = (patch: Partial<RuleForm>) => { if (form) { setForm({ ...form, ...patch }); setPreview(null) } }
 
   return (
     <div style={{ marginBottom: 12 }}>
@@ -76,9 +83,17 @@ export function CustomRulesPanel() {
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                 <button style={btn} disabled={!!problem || busy} title={problem ?? undefined}
                   onClick={() => run(() => editing ? apiClient.put(`${base}/${editing}`, toRequest(form, rules.find(x => x.id === editing)?.enabled ?? true)) : apiClient.post(base, toRequest(form)), close)}>{editing ? "Save rule" : "Add rule"}</button>
+                <button style={btn} disabled={!!problem || busy} title={problem ?? undefined} onClick={check}>See what it would find</button>
                 <button style={btn} onClick={close}>Cancel</button>
                 {problem && <span style={{ fontSize: 12, color: MUTED }}>{problem}</span>}
               </div>
+              {preview && (
+                <div role="status" style={{ fontSize: 12 }}>
+                  <div style={{ fontWeight: 600 }}>{previewText(preview)} Nothing has been saved or filed.</div>
+                  {preview.samples.map((x, i) => <div key={i} style={{ color: MUTED }}>{x.summary}</div>)}
+                  {preview.matches > preview.samples.length && <div style={{ color: MUTED }}>and {preview.matches - preview.samples.length} more.</div>}
+                </div>
+              )}
             </div>
           )}
         </div>
