@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { Panel } from "./auditUi"
+import { DisposalDecisions } from "./DisposalDecisions"
 import { type RetentionRegister, activeHolds, pastRetention, stateLabel, yearsProblem, reasonProblem } from "./retention.logic"
 
 const unwrap = <T,>(r: { data: { data?: T } & T }) => (r.data?.data ?? r.data) as T
@@ -77,6 +78,7 @@ export function RetentionPanel() {
       {past.length === 0 ? <p style={{ fontSize: 12, margin: 0, color: "var(--hf-text-faint)" }}>No closed engagement is past its retention period.</p> : (
         <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12 }}>{past.map(e => <li key={e.engagementId}>{e.name}: kept until {e.retainUntil}</li>)}</ul>
       )}
+      <DisposalDecisions engagements={r.engagements} />
       <details style={{ marginTop: 8 }}>
         <summary style={{ fontSize: 12, cursor: "pointer" }}>All engagements</summary>
         <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 12 }}>
