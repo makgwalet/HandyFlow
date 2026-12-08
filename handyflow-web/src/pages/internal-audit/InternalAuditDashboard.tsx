@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { auditDashboardsApi, type ActivityItem, type DashboardTrends, type InternalDashboard } from "../../api/auditDashboards.api"
 import type { Engagement } from "./auditShared"
+import { RootCausePanel } from "./RootCausePanel"
 import { Legend, Meter, Panel, Pill, Ring, Stat } from "./auditUi"
 import { GROUP_COLOR, SEVERITY_COLOR, grid } from "./auditUi.styles"
 import { activityText, severityRows, shortDate, timeAgo, trendView, upcomingDates } from "./auditUi.logic"
@@ -126,6 +127,8 @@ export function InternalAuditDashboard({ engagements, onGo, today }: { engagemen
             </ul>
           )}
         </Panel>
+
+        <RootCausePanel />
 
         <Panel title="Areas not in this year's plan">
           {coverage.universeSize === 0 ? <span style={{ fontSize: 13, color: MUTED }}>The audit universe is empty.</span>

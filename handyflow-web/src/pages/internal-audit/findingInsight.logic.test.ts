@@ -21,3 +21,21 @@ describe("finding insight logic", () => {
     expect(matchText({ id: "a", title: "t", engagementName: "e", status: "OPEN", sameArea: false, score: 0.5 })).toBe("50% match")
   })
 })
+
+import { causeRows, hasAnyInsight, repeatSummaryText } from "./findingInsight.logic"
+describe("root-cause summary", () => {
+  const s = { rootCauses: [{ category: "PROCESS", findings: 3 }, { category: "PEOPLE", findings: 1 }, { category: "SYSTEM", findings: 3 }], uncategorised: 5, repeatFindings: 2, repeatChains: 1 }
+  it("ranks causes with shares", () => {
+    expect(causeRows(s)).toEqual([{ category: "PROCESS", findings: 3, pct: 43 }, { category: "SYSTEM", findings: 3, pct: 43 }, { category: "PEOPLE", findings: 1, pct: 14 }])
+    expect(causeRows({ ...s, rootCauses: [] })).toEqual([])
+  })
+  it("knows when there is nothing to show", () => {
+    expect(hasAnyInsight({ rootCauses: [], uncategorised: 4, repeatFindings: 0, repeatChains: 0 })).toBe(false)
+    expect(hasAnyInsight(s)).toBe(true)
+  })
+  it("words the repeat line", () => {
+    expect(repeatSummaryText({ ...s, repeatFindings: 0 })).toBe("No findings are linked as repeats yet.")
+    expect(repeatSummaryText({ ...s, repeatFindings: 1, repeatChains: 1 })).toBe("1 finding repeats an earlier one, across 1 earlier finding.")
+    expect(repeatSummaryText(s)).toBe("2 findings repeat an earlier one, across 1 earlier finding.")
+  })
+})

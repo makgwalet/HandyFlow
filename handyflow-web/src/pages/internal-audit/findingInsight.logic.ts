@@ -22,3 +22,17 @@ export const insightToSave = (category: string, repeatOf: string): { rootCauseCa
   category || repeatOf ? { rootCauseCategory: category || null, repeatOfFindingId: repeatOf || null } : null
 
 export const matchText = (s: Suggestion) => `${Math.round(s.score * 100)}% match${s.sameArea ? ", same audit area" : ""}`
+
+export interface InsightCount { category: string; findings: number }
+export interface InsightSummary { rootCauses: InsightCount[]; uncategorised: number; repeatFindings: number; repeatChains: number }
+
+export interface CauseRow { category: string; findings: number; pct: number }
+/** Bars for the root-cause panel: share of the categorised findings, largest first. */
+export const causeRows = (s: InsightSummary): CauseRow[] => {
+  const total = s.rootCauses.reduce((n, c) => n + c.findings, 0)
+  return [...s.rootCauses].sort((a, b) => b.findings - a.findings || a.category.localeCompare(b.category))
+    .map(c => ({ category: c.category, findings: c.findings, pct: total ? Math.round((c.findings / total) * 100) : 0 }))
+}
+export const hasAnyInsight = (s: InsightSummary) => s.rootCauses.length > 0 || s.repeatFindings > 0
+export const repeatSummaryText = (s: InsightSummary) =>
+  s.repeatFindings === 0 ? "No findings are linked as repeats yet." : `${s.repeatFindings} finding${s.repeatFindings === 1 ? " repeats" : "s repeat"} an earlier one, across ${s.repeatChains} earlier finding${s.repeatChains === 1 ? "" : "s"}.`
