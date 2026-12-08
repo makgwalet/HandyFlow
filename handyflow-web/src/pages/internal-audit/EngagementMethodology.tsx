@@ -5,6 +5,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { RequirementEvidence } from "./RequirementEvidence"
+import { RequirementSteps } from "./RequirementSteps"
+import type { StepLinkRow } from "./methodologyStepLinks.logic"
 import { POINTER_NOTE, type EvidenceRow } from "./methodologyEvidence.logic"
 import { type EngagementMethodology as View, type VersionRow, OUTCOMES, byStage, noteProblem, noteRequired, outcomeLabel, progressText, stageLabel } from "./methodology.logic"
 
@@ -24,6 +26,10 @@ export function EngagementMethodology({ engagementId }: { engagementId: string }
   const published = useQuery<VersionRow[]>({ queryKey: ["ia-methodology-versions"], queryFn: async () => unwrap<VersionRow[]>(await apiClient.get("/api/v1/internal-audit/methodology")), enabled: !!q.data && !q.data.pinned && canManage })
   // Links to workpapers are an extra: when they cannot be loaded the tab still works without them.
   const evidence = useQuery<EvidenceRow[]>({ queryKey: ["ia-eng-methodology-evidence", engagementId], queryFn: async () => unwrap<EvidenceRow[]>(await apiClient.get(`${base}/evidence`)), enabled: !!q.data?.pinned })
+  const stepRows = useQuery<StepLinkRow[]>({ queryKey: ["ia-eng-methodology-step-links", engagementId], queryFn: async () => unwrap<StepLinkRow[]>(await apiClient.get(`${base}/steps`)), enabled: !!q.data?.pinned })
+  const setStepLinks = (rows: StepLinkRow[]) => { qc.setQueryData(["ia-eng-methodology-step-links", engagementId], rows); setError("") }
+  const linkStep = useMutation({ mutationFn: (p: { itemId: string; stepId: string }) => apiClient.put(`${base}/items/${p.itemId}/steps/${p.stepId}`, {}).then(r => unwrap<StepLinkRow[]>(r)), onSuccess: setStepLinks, onError: (e: any) => setError(errorOf(e, "Could not link the programme step")) })
+  const unlinkStep = useMutation({ mutationFn: (p: { itemId: string; stepId: string }) => apiClient.delete(`${base}/items/${p.itemId}/steps/${p.stepId}`).then(r => unwrap<StepLinkRow[]>(r)), onSuccess: setStepLinks, onError: (e: any) => setError(errorOf(e, "Could not unlink the programme step")) })
   const setLinks = (rows: EvidenceRow[]) => { qc.setQueryData(["ia-eng-methodology-evidence", engagementId], rows); setError("") }
   const link = useMutation({ mutationFn: (p: { itemId: string; workpaperId: string }) => apiClient.put(`${base}/items/${p.itemId}/workpapers/${p.workpaperId}`, {}).then(r => unwrap<EvidenceRow[]>(r)), onSuccess: setLinks, onError: (e: any) => setError(errorOf(e, "Could not link the workpaper")) })
   const unlink = useMutation({ mutationFn: (p: { itemId: string; workpaperId: string }) => apiClient.delete(`${base}/items/${p.itemId}/workpapers/${p.workpaperId}`).then(r => unwrap<EvidenceRow[]>(r)), onSuccess: setLinks, onError: (e: any) => setError(errorOf(e, "Could not unlink the workpaper")) })
@@ -69,6 +75,8 @@ export function EngagementMethodology({ engagementId }: { engagementId: string }
                   {i.note && <div style={{ marginTop: 2 }}>Reason: {i.note} <span style={{ color: "var(--hf-text-faint)" }}>({i.checkedBy}, {i.checkedAt?.slice(0, 10)})</span></div>}
                   {evidence.data && <RequirementEvidence engagementId={engagementId} itemId={i.itemId} rows={evidence.data} canManage={canManage} busy={link.isPending || unlink.isPending}
                     onLink={(itemId, workpaperId) => link.mutate({ itemId, workpaperId })} onUnlink={(itemId, workpaperId) => unlink.mutate({ itemId, workpaperId })} />}
+                  {stepRows.data && <RequirementSteps engagementId={engagementId} itemId={i.itemId} rows={stepRows.data} canManage={canManage} busy={linkStep.isPending || unlinkStep.isPending}
+                    onLink={(itemId, stepId) => linkStep.mutate({ itemId, stepId })} onUnlink={(itemId, stepId) => unlinkStep.mutate({ itemId, stepId })} />}
                   {canManage && !open && <button style={{ ...btn, marginTop: 4 }} onClick={() => setEditing({ itemId: i.itemId, outcome: i.outcome ?? "DONE", note: i.note ?? "" })}>{i.outcome ? "Change result" : "Record result"}</button>}
                   {open && editing && (
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 6 }}>

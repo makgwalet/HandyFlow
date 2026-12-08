@@ -17,4 +17,4 @@ export const linkable = (files: FileOption[], rows: EvidenceRow[] | undefined, i
 export const countText = (n: number) => (n === 0 ? "No workpapers linked" : n === 1 ? "1 workpaper linked" : `${n} workpapers linked`)
 
 /** Said once under the list so nobody reads a link as a finished requirement. */
-export const POINTER_NOTE = "A linked workpaper is a pointer, not proof. The result is still recorded by a person."
+export const POINTER_NOTE = "A linked workpaper or programme step is a pointer, not proof. The result is still recorded by a person."

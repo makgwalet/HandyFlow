@@ -15,7 +15,7 @@ public final class AuditProgrammeDtos {
     public record ControlView(String code, String domain, String area, String objective, String procedure, String reference) {}
     public record Library(Map<String, String> domains, List<ControlView> controls, String notice) {}
     public record StepView(String controlCode, String domain, String area, String objective, String procedure, String reference, String status, String conclusion,
-                           String note, UUID findingId, boolean needsFinding, String updatedByName, Instant updatedAt) {}
+                           String note, UUID findingId, boolean needsFinding, String updatedByName, Instant updatedAt, UUID id) {}
     public record CountsView(int total, int completed, int notApplicable, int inProgress, int notStarted, int ineffective, int partial, int needingFinding, int donePct) {}
     public record Programme(UUID engagementId, CountsView overall, Map<String, CountsView> byDomain, List<StepView> steps) {}
 }

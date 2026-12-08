@@ -105,7 +105,7 @@ public class AuditProgrammeService {
         Map<String, CountsView> by = new LinkedHashMap<>();
         r.byDomain().forEach((d, c) -> by.put(d, view(c)));
         return new Programme(engagementId, view(r.overall()), by, list.stream().map(s -> new StepView(s.getControlCode(), s.getDomain(), s.getArea(), s.getObjective(), s.getProcedure(), s.getReference(),
-                s.getStatus(), s.getConclusion(), s.getNote(), s.getFindingId(), s.needsFinding(), s.getUpdatedByName(), s.getUpdatedAt())).toList());
+                s.getStatus(), s.getConclusion(), s.getNote(), s.getFindingId(), s.needsFinding(), s.getUpdatedByName(), s.getUpdatedAt(), s.getId())).toList());
     }
     private static CountsView view(Counts c) { return new CountsView(c.total(), c.completed(), c.notApplicable(), c.inProgress(), c.notStarted(), c.ineffective(), c.partial(), c.needingFinding(), c.donePct()); }
 
