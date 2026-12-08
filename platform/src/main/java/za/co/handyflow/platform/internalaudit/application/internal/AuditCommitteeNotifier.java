@@ -33,6 +33,19 @@ public class AuditCommitteeNotifier {
         toMembers(tenant, NotificationType.AUDIT_COMMITTEE_NOTICE, CommitteeMessages.packAdded(meetingTitle, date, reportTitle), meetingId, actor);
     }
 
+    /** True when the reminder went out or there was nobody to tell; false when it failed and should be tried again. */
+    public boolean reminder(TenantId tenant, UUID meetingId, String title, LocalDate date, long daysAway, int reports) {
+        try {
+            Map<UUID, Recipient> found = new LinkedHashMap<>();
+            for (Recipient r : recipients.resolveByPermission(tenant, "AUDIT_COMMITTEE_READ", MAX_PEOPLE)) if (r.userId() != null) found.putIfAbsent(r.userId(), r);
+            send(tenant, NotificationType.AUDIT_COMMITTEE_NOTICE, CommitteeMessages.reminder(title, date, daysAway, reports), meetingId, pick(found, null));
+            return true;
+        } catch (Exception e) {
+            log.warn("[InternalAudit] Could not remind committee members tenant={}: {}", tenant.getValue(), e.getMessage());
+            return false;
+        }
+    }
+
     public void questionRaised(TenantId tenant, UUID meetingId, UUID asker, String askerName, String reportTitle, String question) {
         try {
             Map<UUID, Recipient> found = new LinkedHashMap<>();

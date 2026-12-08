@@ -24,6 +24,11 @@ public final class CommitteeMessages {
         return new Text("Your committee question was answered", "About " + clip(reportTitle, 120) + ": " + clip(answer, 240));
     }
 
+    public static Text reminder(String meetingTitle, LocalDate date, long daysAway, int reports) {
+        String when = daysAway == 0 ? "today" : daysAway == 1 ? "tomorrow" : "in " + daysAway + " days";
+        return new Text("Audit committee meeting " + when, clip(meetingTitle, 160) + " on " + date + ". " + (reports == 0 ? "No reports are in the pack yet." : reports == 1 ? "1 report is in the pack." : reports + " reports are in the pack."));
+    }
+
     static String clip(String s, int max) {
         String t = s == null ? "" : s.trim();
         return t.length() <= max ? t : t.substring(0, max - 1) + "…";

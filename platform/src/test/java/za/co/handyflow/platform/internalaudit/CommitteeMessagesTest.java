@@ -37,4 +37,27 @@ class CommitteeMessagesTest {
         assertTrue(meeting.contains("notifier.scheduled(") && meeting.contains("notifier.packAdded("));
         assertTrue(response.contains("notifier.questionRaised(") && response.contains("notifier.answered("));
     }
+
+    @Test
+    void reminderSaysHowSoonAndWhatIsInThePack() {
+        LocalDate d = LocalDate.of(2027, 2, 10);
+        assertEquals("Audit committee meeting today", CommitteeMessages.reminder("Q4", d, 0, 2).title());
+        assertEquals("Audit committee meeting tomorrow", CommitteeMessages.reminder("Q4", d, 1, 2).title());
+        assertEquals("Audit committee meeting in 3 days", CommitteeMessages.reminder("Q4", d, 3, 2).title());
+        assertTrue(CommitteeMessages.reminder("Q4", d, 3, 0).message().contains("No reports are in the pack yet."));
+        assertTrue(CommitteeMessages.reminder("Q4", d, 3, 1).message().contains("1 report is in the pack."));
+        assertTrue(CommitteeMessages.reminder("Q4", d, 3, 4).message().contains("4 reports are in the pack."));
+    }
+
+    @Test
+    void aMeetingIsRemindedOnceFromThreeDaysBefore() {
+        LocalDate today = LocalDate.of(2027, 2, 7);
+        assertTrue(za.co.handyflow.platform.internalaudit.application.internal.CommitteeRules.dueForReminder("PLANNED", false, today.plusDays(3), today));
+        assertTrue(za.co.handyflow.platform.internalaudit.application.internal.CommitteeRules.dueForReminder("PLANNED", false, today, today));
+        assertFalse(za.co.handyflow.platform.internalaudit.application.internal.CommitteeRules.dueForReminder("PLANNED", false, today.plusDays(4), today));
+        assertFalse(za.co.handyflow.platform.internalaudit.application.internal.CommitteeRules.dueForReminder("PLANNED", false, today.minusDays(1), today));
+        assertFalse(za.co.handyflow.platform.internalaudit.application.internal.CommitteeRules.dueForReminder("PLANNED", true, today.plusDays(1), today));
+        assertFalse(za.co.handyflow.platform.internalaudit.application.internal.CommitteeRules.dueForReminder("HELD", false, today.plusDays(1), today));
+        assertFalse(za.co.handyflow.platform.internalaudit.application.internal.CommitteeRules.dueForReminder("CANCELLED", false, today.plusDays(1), today));
+    }
 }

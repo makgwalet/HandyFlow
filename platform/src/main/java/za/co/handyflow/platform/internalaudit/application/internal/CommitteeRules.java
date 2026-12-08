@@ -55,4 +55,13 @@ public final class CommitteeRules {
     public static boolean overdue(String status, LocalDate due, LocalDate today) {
         return "OPEN".equals(status) && due != null && due.isBefore(today);
     }
+
+    public static final int REMINDER_LEAD_DAYS = 3;
+
+    /** A planned meeting is reminded once, from three days before its date until the day itself. */
+    public static boolean dueForReminder(String status, boolean alreadyReminded, LocalDate meetingDate, LocalDate today) {
+        if (!"PLANNED".equals(status) || alreadyReminded || meetingDate == null) return false;
+        long days = java.time.temporal.ChronoUnit.DAYS.between(today, meetingDate);
+        return days >= 0 && days <= REMINDER_LEAD_DAYS;
+    }
 }
