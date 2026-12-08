@@ -264,3 +264,4 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | GET `/committee/meetings/{id}/responses` | AUDIT_COMMITTEE_READ or AUDIT_READ | Acknowledgements and questions, with the caller's counts |
 | POST `/committee/meetings/{id}/reports/{reportId}/acknowledge`, `/questions` | AUDIT_COMMITTEE_READ | Audit trail; once per member per report for acknowledgements |
 | POST `/committee/meetings/{id}/responses/{responseId}/answer` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Audit trail |
+| GET `/capacity/{year}/staffing` | AUDIT_READ | Allocated versus assigned people per engagement; read only |

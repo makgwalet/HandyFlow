@@ -21,6 +21,9 @@ public class AuditCapacityService {
     public record EntryView(UUID entryId, String area, Integer quarter, String status, BigDecimal budgetDays, BigDecimal allocatedDays, String load, List<AllocationView> allocations) {}
     public record AuditorView(UUID userId, String name, BigDecimal availableDays, String note, BigDecimal allocatedDays, BigDecimal remainingDays, String load) {}
     public record Totals(BigDecimal available, BigDecimal budgeted, BigDecimal allocated, int overAllocated, int unstaffed, int withoutBudget) {}
+    public record Person(UUID userId, String name) {}
+    public record StaffingRow(UUID entryId, String area, UUID engagementId, String engagementName, String engagementStatus, List<Person> plannedNotAssigned, List<Person> assignedNotPlanned, boolean matches) {}
+    public record StaffingView(int year, List<StaffingRow> rows, int differing, int entriesWithoutEngagement, int entriesWithoutAllocations) {}
     public record View(int year, boolean planExists, Totals totals, List<AuditorView> auditors, List<EntryView> entries) {}
 
     private final JdbcTemplate jdbc;
@@ -72,6 +75,42 @@ public class AuditCapacityService {
         Totals totals = new Totals(available, budgeted, allocated, (int) auditors.stream().filter(a -> "OVER".equals(a.load())).count(),
                 (int) entries.stream().filter(e -> "UNSTAFFED".equals(e.load())).count(), (int) entries.stream().filter(e -> "NO_BUDGET".equals(e.load())).count());
         return new View(year, plan, totals, auditors, entries);
+    }
+
+    /** For each engagement raised from this year's plan entries: who was allocated days but is not assigned, and who is assigned but was not allocated. Read only. */
+    @Transactional(readOnly = true)
+    public StaffingView staffing(TenantId tenant, int year) {
+        UUID t = tenant.getValue();
+        Map<UUID, String> names = new HashMap<>();
+        jdbc.query("SELECT id, COALESCE(NULLIF(trim(coalesce(first_name,'') || ' ' || coalesce(last_name,'')), ''), 'Unknown') FROM users WHERE tenant_id = ?",
+                rs -> { names.put((UUID) rs.getObject(1), rs.getString(2)); }, t);
+        Map<UUID, List<UUID>> allocated = new HashMap<>();
+        jdbc.query("""
+                SELECT a.plan_entry_id, a.user_id FROM audit_plan_allocations a JOIN audit_plan_entries e ON e.id = a.plan_entry_id JOIN audit_annual_plans p ON p.id = e.plan_id
+                 WHERE a.tenant_id = ? AND p.plan_year = ? ORDER BY a.days DESC""",
+                rs -> { allocated.computeIfAbsent((UUID) rs.getObject(1), k -> new ArrayList<>()).add((UUID) rs.getObject(2)); }, t, year);
+        Map<UUID, List<UUID>> assigned = new HashMap<>();
+        jdbc.query("SELECT engagement_id, user_id FROM audit_engagement_assignments WHERE tenant_id = ? ORDER BY assigned_at",
+                rs -> { assigned.computeIfAbsent((UUID) rs.getObject(1), k -> new ArrayList<>()).add((UUID) rs.getObject(2)); }, t);
+        List<StaffingRow> rows = new ArrayList<>();
+        Set<UUID> withEngagement = new HashSet<>();
+        jdbc.query("""
+                SELECT e.id, u.name, g.id, g.name, g.status FROM audit_plan_entries e JOIN audit_annual_plans p ON p.id = e.plan_id JOIN audit_universe_entries u ON u.id = e.universe_entry_id
+                  JOIN audit_engagements g ON g.plan_entry_id = e.id AND g.tenant_id = e.tenant_id
+                 WHERE e.tenant_id = ? AND p.plan_year = ? ORDER BY u.name, g.name""",
+                rs -> {
+                    UUID entry = (UUID) rs.getObject(1), eng = (UUID) rs.getObject(3);
+                    withEngagement.add(entry);
+                    List<UUID> plan = allocated.getOrDefault(entry, List.of());
+                    if (!StaffingRules.comparable(plan)) return;
+                    StaffingRules.Gap gap = StaffingRules.compare(plan, assigned.getOrDefault(eng, List.of()));
+                    rows.add(new StaffingRow(entry, rs.getString(2), eng, rs.getString(4), rs.getString(5),
+                            gap.plannedNotAssigned().stream().map(u -> new Person(u, names.getOrDefault(u, "Unknown"))).toList(),
+                            gap.assignedNotPlanned().stream().map(u -> new Person(u, names.getOrDefault(u, "Unknown"))).toList(), gap.matches()));
+                }, t, year);
+        int entries = jdbc.queryForObject("SELECT count(*) FROM audit_plan_entries e JOIN audit_annual_plans p ON p.id = e.plan_id WHERE e.tenant_id = ? AND p.plan_year = ?", Integer.class, t, year);
+        int withoutAlloc = (int) withEngagement.stream().filter(e -> !StaffingRules.comparable(allocated.get(e))).count();
+        return new StaffingView(year, rows, (int) rows.stream().filter(r -> !r.matches()).count(), entries - withEngagement.size(), withoutAlloc);
     }
 
     private void bad(String problem) { if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, CapacityRules.INVALID_CODE); }

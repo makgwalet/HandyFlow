@@ -34,6 +34,14 @@ public class AuditCapacityController {
     @Operation(summary = "Capacity view for a plan year: each auditor's days available and allocated, each plan entry's budget and allocation, and the totals")
     public ResponseEntity<ApiResponse<View>> view(@PathVariable int year) { featureGuard.requireModule("internal-audit"); return ok(service.view(TenantContext.getTenantIdAsObject(), year)); }
 
+    @GetMapping("/{year}/staffing")
+    @PreAuthorize("hasAuthority('AUDIT_READ')")
+    @Operation(summary = "For each engagement raised from the year's plan: who was allocated days but is not assigned, and who is assigned but was not allocated. Read only.")
+    public ResponseEntity<ApiResponse<StaffingView>> staffing(@PathVariable int year) {
+        featureGuard.requireModule("internal-audit");
+        return ResponseEntity.ok(ApiResponse.success(service.staffing(TenantContext.getTenantIdAsObject(), year)));
+    }
+
     @PutMapping("/{year}/auditors/{userId}")
     @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_PLAN_MANAGE')")
     @Operation(summary = "Set the days an auditor has available in the year (whole or half days, 0 to 366)")
