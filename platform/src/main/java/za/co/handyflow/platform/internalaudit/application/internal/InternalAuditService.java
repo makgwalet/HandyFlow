@@ -90,6 +90,7 @@ public class InternalAuditService {
     private final za.co.handyflow.platform.internalaudit.domain.repository.AuditReportAmendmentRepository amendmentRepo;
     private final AreaRegisterView areaRegister;
     private final AuditPlanVersions planVersions;
+    private final AuditRetentionService retention;
 
     // ── Universe ─────────────────────────────────────────────────────────────
 
@@ -561,6 +562,7 @@ public class InternalAuditService {
         AuditWorkpaperFile file = workpaperFileRepo.findByTenantAndId(tenantId.getValue(), fileId)
                 .orElseThrow(() -> new ResourceNotFoundException("WorkpaperFile", fileId.toString()));
         requireReportNotLocked(tenantId, file.getEngagementId());
+        retention.requireNotHeld(tenantId.getValue(), file.getEngagementId());
         file.softDelete();
         workpaperFileRepo.save(file);
         trail(tenantId, "WORKPAPER_DELETED", "WORKPAPER", fileId, null, Map.of("fileName", file.getFileName()));

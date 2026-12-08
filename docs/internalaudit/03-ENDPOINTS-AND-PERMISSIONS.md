@@ -33,6 +33,10 @@ Taken from the controllers on 2026-12-03 (118 endpoints at the survey; the two A
 | AuditActionPlan | POST | `/action-plans/{id}/validate` | MANAGE |
 | AuditActionPlan | POST | `/action-plans/{id}/return` | MANAGE |
 | AuditActionPlan | POST | `/action-plans/{id}/cancel` | MANAGE |
+| AuditRetention | GET | `/retention` | READ |
+| AuditRetention | PUT | `/retention/years` | ADMIN or SETTINGS_MANAGE |
+| AuditRetention | POST | `/retention/holds` | ADMIN or HEAD_APPROVE |
+| AuditRetention | POST | `/retention/holds/{id}/release` | ADMIN or HEAD_APPROVE |
 | AuditEngagementLifecycle | GET | `/engagements/{id}/lifecycle` | READ |
 | AuditEngagementLifecycle | POST | `/engagements/{id}/lifecycle/declaration` | READ (and on the engagement's team; for yourself only) |
 | AuditEngagementLifecycle | POST | `/engagements/{id}/lifecycle/start-requests` | MANAGE or ENGAGEMENT_MANAGE |

@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { auditSettingsApi, type AuditSettingValues } from "../../api/auditSettings.api"
 import { usePermission, usePermissions } from "../../hooks/usePermission"
 import { Panel, Pill } from "./auditUi"
+import { RetentionPanel } from "./RetentionPanel"
 import { filterField } from "./auditUi.styles"
 import { bandsFrom, problems, sameValues, toNumber } from "./settings.logic"
 
@@ -80,6 +81,8 @@ export function SettingsSection() {
           <p style={{ fontSize: 12, color: MUTED, margin: "10px 0 0" }}>Roles are given to people on each engagement, from the Engagements list.</p>
         </Panel>
       </div>
+
+      <RetentionPanel />
 
       <Panel title="Who sees which engagement">
         <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>

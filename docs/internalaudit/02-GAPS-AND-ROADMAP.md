@@ -31,7 +31,7 @@ Priority: P0 must be dependable before serious production use, P1 needed to comp
 | G13 | Management response workflow, risk acceptance, extension approval | P1 | finding holds a single response text | 0389 (response history and position done); 0390 (extension requests with approval, counted, third one to the head of audit); 0397 (risk acceptance with an expiry and an approver other than the risk owner; alerts to approvers and to requesters for extensions, risk-rating changes, plan changes and acceptances). Escalation of overdue actions was already in place (daily reminders, and escalation to the Head of Internal Audit from the configured day). Done |
 | G14 | Repeat-finding detection, root-cause and severity criteria | P1 | none | later |
 | G15 | Standards and methodology mapping, versioned methodology | P1 | none | later |
-| G16 | Retention and legal hold on audit records | P1 | none found | later |
+| G16 | Retention and legal hold on audit records | P1 | none found | 0405 (retention years, legal holds that block deleting workpapers, a register of closed engagements past retention). Not yet: a disposal process (nothing is ever deleted automatically); holds do not yet block other changes such as amending a report |
 | G17 | Tiers, usage meters, guided setup | P1 | module gate only | later |
 | G18 | Committee portal separate from the auditor workspace | P1 | one committee report exists | later |
 | G19 | Data imports, continuous auditing rules, combined assurance, third-party and IT packs | P2 | monitoring alerts exist; no rule builder | later |
