@@ -321,3 +321,21 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | POST `/imports/preview` | AUDIT_MANAGE or AUDIT_MONITORING_MANAGE | Read a CSV and report every problem and five sample rows; nothing is stored |
 | POST `/imports` | AUDIT_MANAGE or AUDIT_MONITORING_MANAGE | Import; all or nothing; up to 5,000 rows a file and 100,000 in all |
 | DELETE `/imports/{id}` | AUDIT_MANAGE or AUDIT_MONITORING_MANAGE | Remove a file and its rows; alerts already filed stay |
+
+### Shared entity model (0455, module `organisation`, not Internal Audit)
+
+These routes sit under `/api/v1/organisation` and are used by every module. Reading the directory does not give access to any audit work on an entity; that is scoped by assignment.
+
+| Endpoint | Authority | Notes |
+|---|---|---|
+| GET `/organisations` | ENTITY_READ | Organisations; a default one is made for the business the first time it is needed |
+| POST `/organisations` | ENTITY_MANAGE | Add an organisation |
+| GET `/legal-entities`, `/legal-entities/{id}`, `/legal-entities/{id}/history` | ENTITY_READ | Legal entities (optionally by status), one entity, its status history |
+| POST `/legal-entities`, PUT `/legal-entities/{id}` | ENTITY_MANAGE | Add or change; registration number kept with its issuing country; one number per country per business; parent loops refused |
+| POST `/legal-entities/{id}/status` | ENTITY_MANAGE | Dormant, dissolved, sold, or back to active from dormant; a reason is needed and kept in the history; dissolved and sold are final |
+| GET `/business-units` | ENTITY_READ | Optionally one legal entity |
+| POST `/legal-entities/{id}/business-units`, POST `/business-units/{id}/status` | ENTITY_MANAGE | Add a unit; make it active or inactive |
+| GET `/relationships` | ENTITY_READ | Optionally those touching one entity |
+| POST `/relationships`, POST `/relationships/{id}/end` | ENTITY_MANAGE | Record a link between two entities (subsidiary of, branch of, joint venture, associate, shareholder); end it on a date, the record stays |
+| GET `/assignments` | ENTITY_MANAGE | Who is assigned to which organisation, entity or unit |
+| POST `/assignments`, DELETE `/assignments/{id}` | ENTITY_MANAGE | Assign, or end (the record stays, marked ended) |

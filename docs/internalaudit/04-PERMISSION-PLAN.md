@@ -99,3 +99,7 @@ Taken from the product plan and to be added in later patches: configuration and 
 ## Scopes (target)
 
 Tenant (in place), engagement assignment, legal entity, branch, department, confidentiality class, external share grant. None except tenant are enforced today.
+
+## Entity scopes (0455 foundation, G9)
+
+Two platform permissions now exist: `ENTITY_READ` and `ENTITY_MANAGE`. Roles that hold `AUDIT_READ` also got `ENTITY_READ`, and roles that hold `AUDIT_ADMIN` also got `ENTITY_MANAGE`, so the entity pickers work on the day it runs. The access chain is tenant, organisation, legal entity, business unit, engagement, resource; an assignment covers its own level and the levels beneath it, never above or beside (tested in `EntityRulesTest`). Nothing in Internal Audit reads assignments yet, so no audit access changes in 0455. The audit-specific scope permissions come with the Internal Audit link patches.
