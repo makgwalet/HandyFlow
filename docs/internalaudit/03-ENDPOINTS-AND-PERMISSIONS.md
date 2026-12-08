@@ -268,3 +268,5 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | GET `/monitoring/custom-rules` | AUDIT_READ | The company's own monitoring rules |
 | POST `/monitoring/custom-rules`, PUT/DELETE `/monitoring/custom-rules/{id}` | AUDIT_MANAGE, AUDIT_ADMIN or AUDIT_MONITORING_MANAGE | Plain conditions only; up to 20; audit trail |
 | POST `/monitoring/custom-rules/preview` | AUDIT_MANAGE, AUDIT_ADMIN or AUDIT_MONITORING_MANAGE | What a rule would find; saves nothing |
+| GET `/committee/meetings/{id}/minutes` | AUDIT_COMMITTEE_READ or AUDIT_READ | Draft or approved minutes |
+| PUT `/committee/meetings/{id}/minutes`, POST `.../minutes/approve` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Held meetings only; frozen once approved; audit trail |
