@@ -10,6 +10,7 @@ import { type UniverseEntry, type AnnualPlan, type PlanEntry, lbl, inp, cancelBt
 import { PlanEntries } from "./PlanEntries"
 import { ENTRY_STATUSES, reasonProblem, reasonRequired, isClosed, canRemoveEntry, changeLabel, entryChangeBody, changesNeedRequest, changeRequestBody, type PlanChange } from "./planChange.logic"
 import { PlanChangeRequests } from "./PlanChangeRequests"
+import { CapacityPanel } from "./CapacityPanel"
 
 export function PlansSection({ plans, universe, isLoading, qc }: { plans: AnnualPlan[]; universe: UniverseEntry[]; isLoading: boolean; qc: ReturnType<typeof useQueryClient> }) {
   const [error, setError] = useState("")
@@ -121,6 +122,7 @@ export function PlansSection({ plans, universe, isLoading, qc }: { plans: Annual
                   <PlanEntries entries={p.entries} onChange={isClosed(p.status) ? undefined : e => openChange(p.id, e)} />
                   {!isClosed(p.status) && p.status !== "DRAFT" && <p style={{ fontSize: 12, color: "var(--hf-text-faint)", margin: "8px 0 0" }}>This plan is approved. Adding or changing an entry sends a request that a different approver accepts.</p>}
                   {p.status !== "DRAFT" && <PlanChangeRequests planId={p.id} />}
+                  <CapacityPanel year={p.planYear} />
                   <div style={{ marginTop: 14 }}>
                     <button onClick={() => setHistoryFor(historyFor === p.id ? null : p.id)}
                       style={{ background: "none", border: "none", padding: 0, fontSize: 12, fontWeight: 600, color: "var(--hf-primary-text)", cursor: "pointer" }}>
