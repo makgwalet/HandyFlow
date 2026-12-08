@@ -18,7 +18,7 @@ class FieldworkGateRulesTest {
     }
 
     @Test
-    void theThreeWriteRoutesCallTheGate() throws IOException {
+    void theFirstWriteRoutesCallTheGate() throws IOException {
         String s = Files.readString(Path.of("src/main/java/za/co/handyflow/platform/internalaudit/api/InternalAuditController.java"));
         for (String m : new String[]{"uploadWorkpaperFile", "createSamplingPlan", "createFinding"}) {
             int i = s.indexOf(" " + m + "(");
@@ -27,7 +27,20 @@ class FieldworkGateRulesTest {
             int gateAt = s.indexOf("gate.requireStarted(id)", i);
             assertTrue(gateAt > 0 && (next < 0 || gateAt < next), m + " has no gate");
         }
-        assertEquals(3, s.split("gate\\.requireStarted\\(", -1).length - 1);
+        assertEquals(4, s.split("gate\\.requireStarted\\(", -1).length - 1);
+    }
+
+    @Test
+    void testingAndReportRoutesCallTheGateToo() throws IOException {
+        String s = Files.readString(Path.of("src/main/java/za/co/handyflow/platform/internalaudit/api/InternalAuditController.java"));
+        for (String[] m : new String[][]{{"createTest", "gate.requireStartedFor("}, {"recordTestResult", "gate.requireStartedFor("}, {"raiseException", "gate.requireStartedFor("}, {"submitReportForApproval", "gate.requireStarted(id)"}}) {
+            int i = s.indexOf(" " + m[0] + "(");
+            assertTrue(i > 0, m[0]);
+            int next = s.indexOf("@PostMapping", i);
+            int at = s.indexOf(m[1], i);
+            assertTrue(at > 0 && (next < 0 || at < next), m[0] + " has no gate");
+        }
+        assertEquals(3, s.split("gate\\.requireStartedFor\\(", -1).length - 1);
     }
 
     @Test

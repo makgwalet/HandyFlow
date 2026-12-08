@@ -386,6 +386,7 @@ public class InternalAuditController {
             @PathVariable UUID id, @Valid @RequestBody CreateAuditTestRequest req) {
         featureGuard.requireModule("internal-audit");
         access.requireFor(EngagementAccess.Kind.SAMPLE_ITEM, id);
+        gate.requireStartedFor(EngagementAccess.Kind.SAMPLE_ITEM, id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.createTest(TenantContext.getTenantIdAsObject(), id, req)));
     }
@@ -396,6 +397,7 @@ public class InternalAuditController {
             @PathVariable UUID id, @Valid @RequestBody RecordTestResultRequest req) {
         featureGuard.requireModule("internal-audit");
         access.requireFor(EngagementAccess.Kind.TEST, id);
+        gate.requireStartedFor(EngagementAccess.Kind.TEST, id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.recordTestResult(TenantContext.getTenantIdAsObject(), id, req,
                         TenantContext.getCurrentUserId())));
@@ -409,6 +411,7 @@ public class InternalAuditController {
             @PathVariable UUID id, @Valid @RequestBody RaiseExceptionRequest req) {
         featureGuard.requireModule("internal-audit");
         access.requireFor(EngagementAccess.Kind.TEST, id);
+        gate.requireStartedFor(EngagementAccess.Kind.TEST, id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.raiseException(TenantContext.getTenantIdAsObject(), id, req,
                         TenantContext.getCurrentUserId())));
@@ -545,6 +548,7 @@ public class InternalAuditController {
             @PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
         access.require(id);
+        gate.requireStarted(id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.submitReportForApproval(TenantContext.getTenantIdAsObject(), id,
                         TenantContext.getCurrentUserId())));

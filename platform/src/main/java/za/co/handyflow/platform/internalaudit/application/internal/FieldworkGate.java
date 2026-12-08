@@ -41,4 +41,13 @@ public class FieldworkGate {
         String problem = FieldworkGateRules.problem(true, s.get(0));
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, FieldworkGateRules.CODE);
     }
+
+    /** Same as {@link #requireStarted} for something opened by its own id (a sample item or a test). An id that matches nothing is left for the service to report. */
+    public void requireStartedFor(EngagementAccess.Kind kind, UUID id) {
+        UUID tenant = TenantContext.getTenantIdAsObject().getValue();
+        if (!isOn(tenant)) return;
+        List<UUID> e = jdbc.queryForList(kind.sql, UUID.class, tenant, id);
+        if (e.isEmpty() || e.get(0) == null) return;
+        requireStarted(e.get(0));
+    }
 }
