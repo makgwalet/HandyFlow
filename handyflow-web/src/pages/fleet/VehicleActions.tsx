@@ -2,6 +2,7 @@
 //
 // The three things you can do to a vehicle from the Vehicles screen: register a new one, change its status, assign its driver.
 // Each is a modal that sends its own request and closes itself; the screen only decides which one is open.
+import ModalKeys from "./ModalKeys"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
@@ -87,7 +88,7 @@ export function RegisterVehicleModal({ onClose }: { onClose: () => void }) {
     borderRadius: 8, fontSize: 14, background: fieldErrors[k] ? "var(--hf-danger-soft)" : "var(--hf-surface)", outline: "none",
   })
   return (
-        <Overlay>
+        <Overlay onClose={() => onClose()}>
           <MHead title="Register Vehicle" onClose={() => onClose()} />
           <Sect title="Vehicle Details">
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
@@ -237,7 +238,7 @@ export function StatusModal({ vehicle, onClose }: { vehicle: ActionVehicle; onCl
     onError: (e: unknown) => setApiError(errorMessage(e, "Failed to update status")),
   })
     return (
-        <Overlay>
+        <Overlay onClose={() => onClose()}>
           <MHead title={`Update Status — ${vehicle.registration}`} onClose={onClose} />
           <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>
             {STATUSES.map(s => {
@@ -276,7 +277,7 @@ export function AssignDriverModal({ vehicle, onClose }: { vehicle: ActionVehicle
     onError: (e: unknown) => setApiError(errorMessage(e, "Failed to update driver assignment")),
   })
     return (
-        <Overlay>
+        <Overlay onClose={() => onClose()}>
           <MHead title={`Assign Driver — ${vehicle.registration}`} onClose={onClose} />
           <div style={{ marginBottom: 16 }}>
             <label style={lbl}>Driver</label>
@@ -319,15 +320,16 @@ export function StatusBadge({ status }: { status: string }) {
   return <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: cfg.bg, color: cfg.color, padding: "3px 10px", borderRadius: 20, fontSize: 11, fontWeight: 700, border: `1px solid ${cfg.border}` }}><Icon size={10} />{cfg.label}</span>
 }
 
-function Overlay({ children }: { children: React.ReactNode }) {
+function Overlay({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(2px)" }}>
-      <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 620, maxHeight: "92vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>{children}</div>
+    <div role="dialog" aria-modal="true" data-fleet-modal="" style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(2px)" }}>
+      <ModalKeys onClose={onClose} />
+      <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 620, maxWidth: "94vw", maxHeight: "92vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>{children}</div>
     </div>
   )
 }
 function MHead({ title, onClose }: { title: string; onClose: () => void }) {
-  return <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 22 }}><h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "var(--hf-text)" }}>{title}</h3><button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)", display: "flex" }}><X size={20} /></button></div>
+  return <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 22 }}><h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "var(--hf-text)" }}>{title}</h3><button type="button" aria-label="Close" onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)", display: "flex" }}><X size={20} /></button></div>
 }
 function MFoot({ onCancel, onSubmit, loading, label, disabled = false }: { onCancel: () => void; onSubmit: () => void; loading: boolean; label: string; disabled?: boolean }) {
   return <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 20 }}><button onClick={onCancel} style={{ padding: "9px 18px", border: "1px solid var(--hf-border)", borderRadius: 9, background: "var(--hf-surface)", fontSize: 14, cursor: "pointer", color: "var(--hf-text-secondary)" }}>Cancel</button><button onClick={onSubmit} disabled={loading || disabled} style={{ padding: "9px 22px", background: loading || disabled ? "var(--hf-text-faint)" : "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 9, fontSize: 14, fontWeight: 700, cursor: loading || disabled ? "not-allowed" : "pointer" }}>{loading ? "Saving..." : label}</button></div>

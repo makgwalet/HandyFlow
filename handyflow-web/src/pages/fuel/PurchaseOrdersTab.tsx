@@ -12,7 +12,7 @@ const unwrap = (r: any) => r.data?.data ?? r.data
 const msg = (e: any, fb: string) => e?.response?.data?.message ?? fb
 const th: React.CSSProperties = { textAlign: "left", padding: "10px 12px", fontSize: 11, fontWeight: 700, color: "var(--hf-text-muted)", whiteSpace: "nowrap" }
 const td: React.CSSProperties = { padding: "10px 12px", fontSize: 13, color: "var(--hf-text)" }
-const FUELS = ["DIESEL", "DIESEL_50PPM", "DIESEL_500PPM", "PETROL_95", "PETROL_93", "PARAFFIN"]
+const FUELS = ["DIESEL", "DIESEL_50PPM", "DIESEL_500PPM", "PETROL_95", "PETROL_93", "PARAFFIN", "PARAFFIN_UNMARKED"]
 const tone = (s: string) => s === "RECEIVED" ? { bg: "var(--hf-success-soft-strong)", fg: "var(--hf-success-text-strong)" } : s === "CANCELLED" ? { bg: "var(--hf-danger-soft)", fg: "var(--hf-danger-text)" } : s === "PART_RECEIVED" || s === "CLOSED_SHORT" || s === "PENDING_APPROVAL" ? { bg: "var(--hf-warning-soft)", fg: "var(--hf-warning-text)" } : { bg: "var(--hf-surface-alt)", fg: "var(--hf-text)" }
 type Dialog = { kind: "edit"; po?: PurchaseOrder } | { kind: "cancel"; po: PurchaseOrder } | { kind: "closeShort"; po: PurchaseOrder } | null
 

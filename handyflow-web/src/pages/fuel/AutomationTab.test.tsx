@@ -27,6 +27,7 @@ describe("AutomationTab", () => {
       if (u.endsWith("/rules")) return { data: { data: rules } }
       if (u.endsWith("/log")) return { data: { data: log } }
       if (u.endsWith("/settings")) return { data: { data: { alertOverduePurchaseOrders: alertOn, varianceReviewDays: reviewDays } } }
+      if (u.endsWith("/ap-handoff")) return { data: { data: { enabled: true } } }
       if (u.endsWith("/tanks")) return { data: { data: [{ id: "t1", name: "Tank 1" }, { id: "t2", name: "Tank 2" }] } }
       if (u.endsWith("/suppliers")) return { data: { data: [{ id: "s1", name: "Sasol" }] } }
       return { data: { data: [] } }
@@ -80,6 +81,15 @@ describe("AutomationTab", () => {
     expect(box.checked).toBe(false)
     fireEvent.click(box)
     await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/fuel/automation/settings", { alertOverduePurchaseOrders: true, varianceReviewDays: null }))
+  })
+
+  it("sending approved invoices to Accounts Payable is on until switched off, and switching it off saves", async () => {
+    mount()
+    const box = (await screen.findByLabelText(/send it to Accounts Payable as a draft bill/)) as HTMLInputElement
+    await waitFor(() => expect(box.disabled).toBe(false))
+    expect(box.checked).toBe(true)
+    fireEvent.click(box)
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/fuel/automation/ap-handoff", { enabled: false }))
   })
 
   it("the variance days box starts empty (no default) and saving sends the number with the other setting", async () => {

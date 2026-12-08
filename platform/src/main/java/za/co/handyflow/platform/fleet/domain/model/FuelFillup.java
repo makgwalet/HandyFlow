@@ -25,6 +25,11 @@ public class FuelFillup {
     @Column(name = "vehicle_id", nullable = false)
     private UUID vehicleId;
 
+    /** Optimistic lock: two people editing the same fill-up cannot overwrite each other. */
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
+
     @Column(name = "filled_at", nullable = false)
     private LocalDate filledAt;
 

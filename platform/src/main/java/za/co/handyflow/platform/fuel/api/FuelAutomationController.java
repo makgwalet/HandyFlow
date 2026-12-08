@@ -9,6 +9,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.fuel.application.internal.FuelAutomationService;
+import za.co.handyflow.platform.fuel.application.internal.FuelSettingsService;
+import za.co.handyflow.platform.fuel.dto.AutomationDtos;
 import za.co.handyflow.platform.fuel.dto.AutomationDtos.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -25,6 +27,7 @@ public class FuelAutomationController {
 
     private final FuelAutomationService automation;
     private final FeatureGuard featureGuard;
+    private final FuelSettingsService fuelSettings;
 
     @GetMapping("/rules")
     @PreAuthorize("hasAuthority('FUEL_READ')")
@@ -75,6 +78,20 @@ public class FuelAutomationController {
     public ResponseEntity<ApiResponse<AutomationSettings>> settings() {
         featureGuard.requireModule("fuel");
         return ResponseEntity.ok(ApiResponse.success(automation.settings(TenantContext.getTenantIdAsObject())));
+    }
+
+    @GetMapping("/ap-handoff")
+    @PreAuthorize("hasAuthority('FUEL_READ')")
+    public ResponseEntity<ApiResponse<AutomationDtos.ApHandOff>> apHandOff() {
+        featureGuard.requireModule("fuel");
+        return ResponseEntity.ok(ApiResponse.success(new AutomationDtos.ApHandOff(fuelSettings.sendInvoicesToAp(TenantContext.getTenantIdAsObject()))));
+    }
+
+    @PutMapping("/ap-handoff")
+    @PreAuthorize("hasAnyAuthority('FUEL_MANAGE','FUEL_PURCHASING_MANAGE')")
+    public ResponseEntity<ApiResponse<AutomationDtos.ApHandOff>> updateApHandOff(@RequestBody AutomationDtos.ApHandOff req) {
+        featureGuard.requireModule("fuel");
+        return ResponseEntity.ok(ApiResponse.success("Saved", new AutomationDtos.ApHandOff(fuelSettings.updateSendInvoicesToAp(TenantContext.getTenantIdAsObject(), req.enabled()))));
     }
 
     @PutMapping("/settings")

@@ -13,6 +13,7 @@ vi.mock("../../hooks/usePermission", () => ({ usePermissions: (ps: string[]) => 
 const pump = (o: any = {}) => ({ id: "p1", name: "Pump 1", tankId: "t1", tankName: "Diesel 1", fuelType: "DIESEL", pricePerLitre: 20, lastMeter: 1000, active: true, onShift: false, ...o })
 const reading = (o: any = {}) => ({ pumpId: "p1", pumpName: "Pump 1", fuelType: "DIESEL", openingMeter: 1000, openingGap: 0, closingMeter: null, testLitres: 0, litresSold: null, pricePerLitre: 20, salesValue: null, ...o })
 const shift = (o: any = {}) => ({ id: "s1", shiftNumber: "SH-2026-00001", attendantName: "Thabo", status: "OPEN", openedAt: "2026-11-11T06:00:00Z", closedAt: null, cash: null, card: null, account: null, other: null, expected: null, litresSold: null, variance: null, varianceReason: null, notes: null, reverseReason: null, readings: [reading()], ...o })
+let tanks: any[] = [{ id: "t1", name: "Diesel 1", fuelType: "DIESEL" }]
 let shifts: any[]; let pumps: any[]; let adjustments: any[]; let controls: any
 
 function mount() {
@@ -25,6 +26,7 @@ describe("ForecourtTab", () => {
   beforeEach(() => {
     get.mockReset(); post.mockReset(); put.mockReset(); del.mockReset(); perms = ["FUEL_FORECOURT"]
     adjustments = []; controls = { requireSupplierApproval: false, adjustmentThresholdLitres: null, cashVarianceTolerance: 5, requireSeparateCloser: false }; me = "alice"
+    tanks = [{ id: "t1", name: "Diesel 1", fuelType: "DIESEL" }]
     shifts = [shift()]; pumps = [pump(), pump({ id: "p2", name: "Pump 2", lastMeter: 5000 })]
     post.mockResolvedValue({ data: { data: {} } })
     get.mockImplementation(async (u: string) => {
@@ -33,7 +35,7 @@ describe("ForecourtTab", () => {
       if (u.includes("/shifts")) return { data: { data: shifts } }
       if (u.includes("/pumps")) return { data: { data: pumps } }
       if (u.includes("/summary")) return { data: { data: { days: 7, shifts: 3, litres: 4200, sales: 84000, variance: -120, flaggedShifts: 1, byFuel: [] } } }
-      if (u.includes("/fuel/tanks")) return { data: { data: [{ id: "t1", name: "Diesel 1", fuelType: "DIESEL" }] } }
+      if (u.includes("/fuel/tanks")) return { data: { data: tanks } }
       return { data: { data: [] } }
     })
   })
@@ -59,6 +61,18 @@ describe("ForecourtTab", () => {
     fireEvent.click(screen.getAllByText("Open shift").pop()!)
     await waitFor(() => expect(post).toHaveBeenCalled())
     expect(post).toHaveBeenCalledWith("/api/v1/fuel/forecourt/shifts", { attendantName: "Thabo", notes: null, readings: [{ pumpId: "p1", openingMeter: 1004 }] })
+  })
+
+  it("closing: warns when the meters say more was sold than the tank's book stock, and still lets the shift close", async () => {
+    tanks = [{ id: "t1", name: "Diesel 1", fuelType: "DIESEL", currentLitres: 120 }]
+    mount()
+    await waitFor(() => screen.getByText("Close shift"))
+    fireEvent.click(screen.getByText("Close shift"))
+    await waitFor(() => screen.getByLabelText("Closing meter Pump 1"))
+    await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("/fuel/tanks")))
+    type("Closing meter Pump 1", "1210"); type("Test litres Pump 1", "10")
+    const warn = await screen.findByTestId("stock-short")
+    expect(warn.textContent).toMatch(/Diesel 1/); expect(warn.textContent).toMatch(/80/); expect(warn.textContent).toMatch(/can still close/)
   })
 
   it("closing: shows expected value and variance live, asks for a reason beyond R5, and posts the readings", async () => {

@@ -13,7 +13,7 @@ const msg = (e: any, fb: string) => e?.response?.data?.message ?? fb
 const th: React.CSSProperties = { textAlign: "left", padding: "10px 12px", fontSize: 11, fontWeight: 700, color: "var(--hf-text-muted)", whiteSpace: "nowrap" }
 const td: React.CSSProperties = { padding: "10px 12px", fontSize: 13, color: "var(--hf-text)" }
 const BASE = "/api/v1/fuel/enquiries"
-const FUELS = ["DIESEL", "DIESEL_50PPM", "DIESEL_500PPM", "PETROL_95", "PETROL_93", "PARAFFIN"]
+const FUELS = ["DIESEL", "DIESEL_50PPM", "DIESEL_500PPM", "PETROL_95", "PETROL_93", "PARAFFIN", "PARAFFIN_UNMARKED"]
 
 type Dialog = { kind: "new" } | { kind: "close"; enquiry: Enquiry; how: "lost" | "cancel" } | null
 function Err({ text }: { text: string }) { return <p role="alert" style={{ color: "var(--hf-danger-text)", fontSize: 12.5, margin: "10px 0 0" }}>{text}</p> }

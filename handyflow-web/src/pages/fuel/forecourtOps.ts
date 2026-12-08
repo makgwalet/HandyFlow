@@ -83,6 +83,26 @@ export function expectedTotals(rows: CloseRow[]): { litres: number; value: numbe
   return rows.reduce((a, r) => { const t = pumpTotals(r); return t ? { litres: round2(a.litres + t.litres), value: round2(a.value + t.value) } : a }, { litres: 0, value: 0 })
 }
 
+/**
+ * Tanks the meters say more was sold from than the book holds. The server lets the close go through anyway (it takes what the book has and tells a supervisor),
+ * so this is a heads-up for the cashier, not a block. Tanks with no known level are skipped.
+ */
+export function stockShortWarnings(rows: CloseRow[], pumps: { id: string; tankId: string }[], tanks: { id: string; name: string; currentLitres?: number | null }[]): string[] {
+  const sold = new Map<string, number>()
+  for (const r of rows) {
+    const t = pumpTotals(r); const p = pumps.find(x => x.id === r.pumpId)
+    if (t && p && t.litres > 0) sold.set(p.tankId, round2((sold.get(p.tankId) ?? 0) + t.litres))
+  }
+  const out: string[] = []
+  for (const [tankId, litres] of sold) {
+    const tank = tanks.find(t => t.id === tankId)
+    if (!tank || tank.currentLitres == null || Number.isNaN(Number(tank.currentLitres))) continue
+    const book = Number(tank.currentLitres)
+    if (litres > book) out.push(`${tank.name}: the meters say ${fmtL(litres)} was sold but the book stock is ${fmtL(book)} (${fmtL(round2(litres - book))} short).`)
+  }
+  return out
+}
+
 export const takings = (cash: string, card: string, account: string, other: string, fleetCard = "") =>
   round2([cash, card, account, other, fleetCard].reduce((a, s) => a + (s.trim() === "" ? 0 : Number(s) || 0), 0))
 

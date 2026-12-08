@@ -13,6 +13,7 @@ import za.co.handyflow.platform.fleet.domain.model.InspectionStatus;
 import za.co.handyflow.platform.fleet.domain.model.InspectionVerdict;
 import za.co.handyflow.platform.fleet.domain.model.TelematicsEvent;
 import za.co.handyflow.platform.fleet.domain.model.Trip;
+import za.co.handyflow.platform.fleet.domain.model.TripTypeRules;
 import za.co.handyflow.platform.fleet.domain.model.Vehicle;
 import za.co.handyflow.platform.fleet.domain.repository.AccidentRepository;
 import za.co.handyflow.platform.fleet.domain.repository.DriverRepository;
@@ -68,6 +69,7 @@ public class DriverScoreService {
     private final DriverScoreSettingsRepository settingsRepository;
     private final TelematicsEventRepository telematicsEventRepository;
     private final TelematicsDeviceRepository telematicsDeviceRepository;
+    private final DriverIdAccess idAccess;
 
     private record Period(LocalDate from, LocalDate to, Instant fromInstant, Instant toInstant, Instant baselineFrom) {}
 
@@ -226,7 +228,7 @@ public class DriverScoreService {
             Integer km = t.getDistanceKm();
             if (km != null) {
                 totalKm += km;
-                if ("PRIVATE".equalsIgnoreCase(t.getTripType())) privateKm += km; else businessKm += km;
+                if (TripTypeRules.isBusiness(t.getTripType())) businessKm += km; else privateKm += km;
             }
             if (t.getFuelUsedLitres() != null && t.getFuelUsedLitres().signum() > 0) {
                 litres = litres.add(t.getFuelUsedLitres());
@@ -265,10 +267,10 @@ public class DriverScoreService {
     }
 
     private DriverResponse toDriverResponse(Driver d) {
-        return new DriverResponse(
+        return idAccess.apply(new DriverResponse(
                 d.getId(), d.getFirstName(), d.getLastName(), d.getPhone(), d.getEmail(), d.getIdNumber(),
                 d.getLicenseNumber(), d.getLicenseCode(), d.getLicenseExpiry(), d.isLicenseExpiringSoon(),
                 d.isPrdpRequired(), d.getPrdpNumber(), d.getPrdpCategory(), d.getPrdpExpiry(), d.isPrdpExpiringSoon(),
-                d.getStatus(), d.getNotes(), d.getCreatedAt(), d.getDepartment());
+                d.getStatus(), d.getNotes(), d.getCreatedAt(), d.getDepartment()));
     }
 }

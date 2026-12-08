@@ -9,6 +9,7 @@ import za.co.handyflow.platform.fleet.domain.model.IssueStatus;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -37,4 +38,15 @@ public interface FleetIssueRepository extends JpaRepository<FleetIssue, UUID> {
     @Query("SELECT COUNT(i) > 0 FROM FleetIssue i WHERE i.tenantId = :tenantId AND i.vehicleId = :vehicleId " +
             "AND i.title = :title AND i.status IN :statuses AND i.deletedAt IS NULL")
     boolean existsActiveWithTitle(TenantId tenantId, UUID vehicleId, String title, Collection<IssueStatus> statuses);
+
+    /** Open defects of one severity on a vehicle; backs the "no trip with an open safety defect" check. */
+    @Query("SELECT i FROM FleetIssue i WHERE i.tenantId = :tenantId AND i.vehicleId = :vehicleId AND i.severity = :severity " +
+            "AND i.status IN :statuses AND i.deletedAt IS NULL ORDER BY i.createdAt")
+    List<FleetIssue> findOpenBySeverity(TenantId tenantId, UUID vehicleId,
+                                        za.co.handyflow.platform.fleet.domain.model.IssueSeverity severity, Collection<IssueStatus> statuses);
+
+    /** The defects an inspection raised, oldest first; they appear on the inspection report. */
+    @Query("SELECT i FROM FleetIssue i WHERE i.tenantId = :tenantId AND i.sourceInspectionId = :inspectionId " +
+            "AND i.deletedAt IS NULL ORDER BY i.createdAt")
+    List<FleetIssue> findBySourceInspection(TenantId tenantId, UUID inspectionId);
 }

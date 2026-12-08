@@ -73,4 +73,9 @@ public interface FuelFillupRepository extends JpaRepository<FuelFillup, UUID> {
             "OR f.vehicleId IN (SELECT v.id FROM Vehicle v WHERE v.tenantId = :tenantId AND LOWER(v.registration) LIKE :pattern))")
     List<Object[]> totalsFor(UUID tenantUuid, TenantId tenantId, LocalDate from, LocalDate to,
                              boolean allVehicles, UUID vehicleId, String pattern);
+
+    /** Fuel spend per vehicle in [from, to]. The tenant id is the raw UUID, as stored on FuelFillup. Rows: [vehicleId, sum]. */
+    @Query("SELECT f.vehicleId, COALESCE(SUM(f.totalCost), 0) FROM FuelFillup f WHERE f.tenantId = :tenantId " +
+            "AND f.filledAt >= :from AND f.filledAt <= :to GROUP BY f.vehicleId")
+    java.util.List<Object[]> sumCostByVehicleInRange(java.util.UUID tenantId, java.time.LocalDate from, java.time.LocalDate to);
 }

@@ -11,6 +11,7 @@ import java.util.Locale;
  *
  *  - Petrol and diesel ("fuel levy goods"): zero-rated, VAT Act s11(1)(h).
  *  - Illuminating paraffin that is marked: zero-rated, s11(1)(l). The invoice line must say it is marked.
+ *  - Illuminating paraffin that is NOT marked (fuel type PARAFFIN_UNMARKED): standard rate. Plain PARAFFIN stays marked, so existing data is unchanged.
  *  - Everything else (LPG/gas, lubricants, AdBlue, jet fuel, "OTHER", services): standard rate.
  *
  * Unknown product names fall back to STANDARD on purpose: charging VAT that should not be charged can be credited
@@ -24,9 +25,11 @@ public final class FuelVatRules {
         ZERO_FUEL_LEVY,
         /** s11(1)(l): marked illuminating paraffin. */
         ZERO_MARKED_PARAFFIN,
+        /** Illuminating paraffin that is not marked: standard rate, and the line says so. */
+        STANDARD_UNMARKED_PARAFFIN,
         STANDARD;
 
-        public boolean zeroRated() { return this != STANDARD; }
+        public boolean zeroRated() { return this == ZERO_FUEL_LEVY || this == ZERO_MARKED_PARAFFIN; }
     }
 
     private FuelVatRules() {}
@@ -39,6 +42,8 @@ public final class FuelVatRules {
                 || f.startsWith("ULP") || f.startsWith("LRP") || f.startsWith("ULS")) {
             return Treatment.ZERO_FUEL_LEVY;
         }
+        // Unmarked paraffin is checked first: it also starts with PARAFFIN, and must never be zero-rated by that rule.
+        if (f.contains("UNMARKED")) return Treatment.STANDARD_UNMARKED_PARAFFIN;
         // Paraffin sold by fuel distributors is illuminating paraffin, which must be marked to be sold as such.
         if (f.startsWith("PARAFFIN") || f.startsWith("ILLUMINATING_PARAFFIN") || f.startsWith("ILLUMINATING_KEROSENE")) {
             return Treatment.ZERO_MARKED_PARAFFIN;
@@ -58,6 +63,7 @@ public final class FuelVatRules {
         return switch (treatmentOf(fuelType)) {
             case ZERO_MARKED_PARAFFIN -> "Marked illuminating paraffin (zero-rated, s11(1)(l))";
             case ZERO_FUEL_LEVY -> raw.replace('_', ' ') + " (zero-rated, s11(1)(h))";
+            case STANDARD_UNMARKED_PARAFFIN -> "Unmarked illuminating paraffin (standard-rated)";
             case STANDARD -> raw.replace('_', ' ');
         };
     }

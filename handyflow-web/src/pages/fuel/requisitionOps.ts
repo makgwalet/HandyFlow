@@ -9,7 +9,7 @@ export const emptyReq = (): ReqForm => ({ fuelType: "DIESEL", litres: "", estima
 export const fromRequisition = (r: Requisition): ReqForm => ({ fuelType: r.fuelType, litres: String(r.litres), estimatedPrice: r.estimatedPrice == null ? "" : String(r.estimatedPrice),
   neededBy: r.neededBy ?? "", supplierId: r.supplierId ?? "", reason: r.reason })
 
-export const FUELS = ["DIESEL", "DIESEL_50PPM", "DIESEL_500PPM", "PETROL_95", "PETROL_93", "PARAFFIN"]
+export const FUELS = ["DIESEL", "DIESEL_50PPM", "DIESEL_500PPM", "PETROL_95", "PETROL_93", "PARAFFIN", "PARAFFIN_UNMARKED"]
 export const STATUS_LABEL: Record<string, string> = { DRAFT: "Draft", PENDING_APPROVAL: "Waiting for approval", APPROVED: "Approved", CONVERTED: "Ordered", CANCELLED: "Cancelled" }
 
 export function validateRequisition(f: ReqForm): string | null {

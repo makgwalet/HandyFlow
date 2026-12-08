@@ -1,10 +1,12 @@
 // src/pages/fleet/FleetDashboard.tsx
 import { useQuery } from "@tanstack/react-query"
+import LoadFailed from "./LoadFailed"
 import { apiClient } from "../../api/client"
 import { StatusDonut, CostliestVehicles } from "./FleetCharts"
+import PlanCard from "./PlanCard"
 import { blocksVehicle } from "./accidents.logic"
 import { unwrapList, fetchAllPages } from "./apiShape"
-import { Car, Route, Wrench, AlertTriangle, CheckCircle, ArrowRight, TrendingUp } from "lucide-react"
+import { Car, Route, Wrench, AlertTriangle, CheckCircle, ArrowRight, TrendingUp, FileDown } from "lucide-react"
 
 const fmtOdo = (km: number) => `${Number(km).toLocaleString("en-ZA")} km`
 const fmtDate = (d: string) => new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" })
@@ -38,7 +40,7 @@ interface CostSummary {
 }
 
 export default function FleetDashboard({ onNavigate }: { onNavigate: (section: string) => void }) {
-  const { data: vs = [] } = useQuery<DashVehicle[]>({
+  const { data: vs = [], isError: vehiclesFailed, refetch: reloadVehicles } = useQuery<DashVehicle[]>({
     queryKey: ["fleet-vehicles"],
     queryFn: async () => (await fetchAllPages<DashVehicle>(u => apiClient.get(u), "/api/v1/fleet/vehicles")).items,
   })
@@ -48,6 +50,14 @@ export default function FleetDashboard({ onNavigate }: { onNavigate: (section: s
     queryFn: async () => (await fetchAllPages<DashTrip>(u => apiClient.get(u), "/api/v1/fleet/trips")).items,
   })
 
+  const downloadMonthlyReport = async () => {
+    try {
+      const res = await apiClient.get("/api/v1/fleet/monthly-report.pdf", { responseType: "blob" })
+      const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }))
+      const a = document.createElement("a"); a.href = url; a.download = "fleet-report.pdf"; a.click()
+      URL.revokeObjectURL(url)
+    } catch { /* the button simply does nothing more; the screen data is unaffected */ }
+  }
   const { data: costSummary = [] } = useQuery<CostSummary[]>({
     queryKey: ["fleet-cost-summary"],
     queryFn: async () => unwrapList<CostSummary>(await apiClient.get("/api/v1/fleet/cost-summary")),
@@ -82,14 +92,16 @@ export default function FleetDashboard({ onNavigate }: { onNavigate: (section: s
 
   return (
     <div>
+      <PlanCard />
       {offRoad.length > 0 && (
         <div role="alert" onClick={() => onNavigate("accidents")} style={{ background: "var(--hf-danger-soft)", color: "var(--hf-danger-text)", border: "1px solid var(--hf-danger-border)", borderRadius: 10, padding: "10px 14px", marginBottom: 16, fontSize: 13, cursor: "pointer" }}>
           <strong>{offRoad.length} {offRoad.length === 1 ? "vehicle cannot" : "vehicles cannot"} be driven after an accident:</strong> {offRoad.join(", ")}. They are blocked from trips.
         </div>
       )}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 14, marginBottom: 28 }}>
+      {vehiclesFailed && <div style={{ marginBottom: 16 }}><LoadFailed what="the fleet figures" onRetry={() => reloadVehicles()} /></div>}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 14, marginBottom: 28 }}>
         {kpis.map(k => (
-          <div key={k.label} onClick={() => onNavigate(k.tab)}
+          <div key={k.label} role="link" tabIndex={0} aria-label={`${k.label}: ${k.value}. Open`} onClick={() => onNavigate(k.tab)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onNavigate(k.tab) } }}
             style={{ background: k.bg, borderRadius: 12, padding: "18px 20px", cursor: "pointer" }}
             onMouseEnter={e => (e.currentTarget.style.boxShadow = "0 4px 16px rgba(0,0,0,0.08)")}
             onMouseLeave={e => (e.currentTarget.style.boxShadow = "none")}>
@@ -163,7 +175,12 @@ export default function FleetDashboard({ onNavigate }: { onNavigate: (section: s
                   <TrendingUp size={15} style={{ color: 'var(--hf-text)' }} />
                   <span style={{ fontSize: 14, fontWeight: 700, color: "var(--hf-text)" }}>Cost per KM</span>
                 </div>
-                <span style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>Most expensive first · all-time</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <span style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>Most expensive first · all-time</span>
+                  <button type="button" onClick={downloadMonthlyReport} style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 12px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", color: "var(--hf-text)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                    <FileDown size={13} /> Last month report PDF
+                  </button>
+                </div>
               </div>
               <div style={{ border: "1px solid var(--hf-border)", borderRadius: 12, overflow: "hidden" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>

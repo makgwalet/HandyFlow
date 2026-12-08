@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.fleet.domain.model.Battery;
 import za.co.handyflow.platform.fleet.domain.model.BatteryStatus;
 import za.co.handyflow.platform.fleet.domain.model.Vehicle;
@@ -35,16 +34,22 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class FleetBatteryScheduler {
 
-    private static final int[] ALERT_DAYS = {60, 30, 7};
+    /** Optional, so constructors and tests are unchanged. One node runs the sweep. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
 
     private final BatteryRepository batteryRepository;
     private final VehicleRepository vehicleRepository;
     private final NotificationService notificationService;
     private final TenantAdminRecipients tenantAdminRecipients;
 
-    @Scheduled(cron = "0 0 8 * * *", zone = "Africa/Johannesburg")
-    @Transactional(readOnly = true)
+    @Scheduled(cron = "0 10 8 * * *", zone = "Africa/Johannesburg")
     public void checkBatteryWarranties() {
+        if (lease == null) runBatteryWarranties();
+        else lease.runExclusively("fleet-battery-warranty", java.time.Duration.ofMinutes(30), this::runBatteryWarranties);
+    }
+
+    void runBatteryWarranties() {
         List<Battery> installed = batteryRepository.findByStatusWithWarranty(BatteryStatus.INSTALLED);
         Map<TenantId, List<Recipient>> recipientCache = new HashMap<>();
         LocalDate today = LocalDate.now();
@@ -52,7 +57,7 @@ public class FleetBatteryScheduler {
 
         for (Battery b : installed) {
             long daysUntil = ChronoUnit.DAYS.between(today, b.getWarrantyExpiry());
-            if (!isAlertDay(daysUntil)) continue;
+            if (!ComplianceAlertRules.alertToday(daysUntil)) continue;
 
             List<Recipient> recipients = recipientCache.computeIfAbsent(
                     b.getTenantId(), tenantAdminRecipients::resolveTenantAdmins);
@@ -63,11 +68,11 @@ public class FleetBatteryScheduler {
             notificationService.send(NotificationRequest.builder()
                     .tenantId(b.getTenantId())
                     .type(NotificationType.BATTERY_WARRANTY_EXPIRING)
-                    .title("Battery warranty expiring in " + daysUntil + " days: " + b.getSerialNumber())
+                    .title("Battery warranty " + ComplianceAlertRules.headline(daysUntil) + ": " + b.getSerialNumber())
                     .message("The warranty on battery " + b.getSerialNumber() + " (" + b.getBrand()
-                            + ") fitted to " + reg + " expires on " + b.getWarrantyExpiry() + " ("
-                            + daysUntil + " days from now). Test it now while a claim is still possible.")
-                    .actionUrl("/fleet/batteries/" + b.getId())
+                            + ") fitted to " + reg + " " + ComplianceAlertRules.when(daysUntil)
+                            + " (" + b.getWarrantyExpiry() + "). Test it now while a claim is still possible.")
+                    .actionUrl(FleetLinks.batteries())
                     .sourceModule("fleet")
                     .sourceEntityId(b.getId().toString())
                     .recipients(recipients)
@@ -75,12 +80,5 @@ public class FleetBatteryScheduler {
             sent++;
         }
         log.info("Battery warranty sweep complete — batteries checked={} notifications sent={}", installed.size(), sent);
-    }
-
-    private boolean isAlertDay(long daysUntil) {
-        for (int d : ALERT_DAYS) {
-            if (daysUntil == d) return true;
-        }
-        return false;
     }
 }

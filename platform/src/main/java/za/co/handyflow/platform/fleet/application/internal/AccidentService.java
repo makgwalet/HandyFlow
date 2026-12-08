@@ -236,7 +236,7 @@ public class AccidentService {
                         + (a.getFatalitiesCount() > 0 ? " Fatalities: " + a.getFatalitiesCount() + "." : "")
                         + (a.getInjuriesCount() > 0 ? " Injuries: " + a.getInjuriesCount() + "." : "")
                         + (a.isVehicleDrivable() ? "" : " The vehicle cannot be driven."))
-                .actionUrl("/fleet/accidents/" + a.getId())
+                .actionUrl(FleetLinks.accidents())
                 .sourceModule("fleet")
                 .sourceEntityId(a.getId().toString())
                 .recipients(recipients);

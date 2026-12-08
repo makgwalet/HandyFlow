@@ -3,16 +3,19 @@
 // Inspections: start one from a template, answer the checklist (pass / fail / N/A with comment and photo), sign and complete.
 // A failed item becomes a maintenance issue when the inspection is completed (done by the server).
 import { useState } from "react"
+import { idFromQuery } from "./fleet.logic"
+import VehicleLink from "./VehicleLink"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
+import { useIdempotencyKey } from "./idempotency"
+import { useFleetCan } from "./useFleetCan"
 import { OUTCOME_LABEL, answeredCount, bySection, completionProblems, failedCount, startBody, startProblem, type Detail, type Outcome, type Result } from "./inspections.logic"
 import { fetchAllPages } from "./apiShape"
 import { Pager, SearchBox } from "./ListControls"
 import { useListView } from "./listKit"
 import InspectionTemplates from "./InspectionTemplates"
 
-interface Summary { id: string; registration: string; templateName: string; inspectorName: string | null; status: string; verdict: string | null; failedCount: number; startedAt: string }
+interface Summary { id: string; vehicleId?: string; registration: string; templateName: string; inspectorName: string | null; status: string; verdict: string | null; failedCount: number; startedAt: string }
 interface Full extends Detail { summary: Summary; signerName: string | null }
 interface Template { id: string; name: string; active: boolean }
 interface VehicleOption { id: string; registration: string }
@@ -59,7 +62,7 @@ function Item({ r, id, editable, onChange }: { r: Result; id: string; editable: 
 
 function Runner({ id, onClose }: { id: string; onClose: () => void }) {
   const qc = useQueryClient()
-  const canManage = usePermission("FLEET_MANAGE")
+  const canManage = useFleetCan("inspection")
   const [signer, setSigner] = useState("")
   const [error, setError] = useState<string | null>(null)
   const key = ["fleet", "inspection", id]
@@ -71,6 +74,14 @@ function Runner({ id, onClose }: { id: string; onClose: () => void }) {
   })
   const complete = useMutation({ mutationFn: () => apiClient.post(`/api/v1/fleet/inspections/${id}/complete`, {}), onSuccess: () => { setError(null); refresh() }, onError: e => setError(errorOf(e)) })
   const cancel = useMutation({ mutationFn: () => apiClient.post(`/api/v1/fleet/inspections/${id}/cancel`), onSuccess: () => { refresh(); onClose() }, onError: e => setError(errorOf(e)) })
+  const downloadReport = async () => {
+    try {
+      const res = await apiClient.get(`/api/v1/fleet/inspections/${id}/report.pdf`, { responseType: "blob" })
+      const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }))
+      const a = document.createElement("a"); a.href = url; a.download = `inspection-report-${id.slice(0, 8)}.pdf`; a.click()
+      URL.revokeObjectURL(url)
+    } catch (e) { setError(errorOf(e)) }
+  }
   if (!data) return <p>Loading…</p>
   const open = data.summary.status === "IN_PROGRESS"
   const editable = open && canManage
@@ -79,7 +90,10 @@ function Runner({ id, onClose }: { id: string; onClose: () => void }) {
     <div style={card}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <h3 style={{ margin: 0 }}>{data.summary.registration} · {data.summary.templateName}</h3>
-        <button type="button" style={field} onClick={onClose}>Close</button>
+        <span style={{ display: "flex", gap: 6 }}>
+          <button type="button" style={field} onClick={downloadReport}>Report PDF</button>
+          <button type="button" style={field} onClick={onClose}>Close</button>
+        </span>
       </div>
       <div style={{ fontSize: 12.5, color: "var(--hf-text-muted)", margin: "4px 0 10px" }}>
         {answeredCount(data.results)} of {data.results.length} answered · {failedCount(data.results)} failed
@@ -119,9 +133,10 @@ function StartForm({ onStarted }: { onStarted: (id: string) => void }) {
     mutationFn: () => apiClient.post("/api/v1/fleet/inspection-templates/starter"),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["fleet", "inspection-templates"] }), onError: e => setError(errorOf(e)),
   })
+  const key = useIdempotencyKey()
   const start = useMutation({
-    mutationFn: () => apiClient.post(`/api/v1/fleet/vehicles/${f.vehicleId}/inspections`, startBody(f)),
-    onSuccess: r => onStarted(unwrap<Full>(r).summary.id), onError: e => setError(errorOf(e)),
+    mutationFn: () => apiClient.post(`/api/v1/fleet/vehicles/${f.vehicleId}/inspections`, startBody(f), key.config()),
+    onSuccess: r => { key.renew(); onStarted(unwrap<Full>(r).summary.id) }, onError: e => { key.afterError(e); setError(errorOf(e)) },
   })
   const active = templates.filter(t => t.active)
   const problem = startProblem(f)
@@ -144,9 +159,9 @@ function StartForm({ onStarted }: { onStarted: (id: string) => void }) {
 }
 
 export default function InspectionsTab() {
-  const canManage = usePermission("FLEET_MANAGE")
+  const canManage = useFleetCan("inspection")
   const [status, setStatus] = useState("")
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(() => idFromQuery(window.location.search))
   const [starting, setStarting] = useState(false)
   const [templates, setTemplates] = useState(false)
   const qc = useQueryClient()
@@ -176,7 +191,7 @@ export default function InspectionsTab() {
           <thead><tr>{["Vehicle", "Inspection", "Started", "Inspector", "Status", "Result", ""].map(h => <th key={h} style={{ textAlign: "left", padding: "8px 10px", fontSize: 11, textTransform: "uppercase", color: "var(--hf-text-faint)" }}>{h}</th>)}</tr></thead>
           <tbody>{view.paged.rows.map(i => (
             <tr key={i.id} aria-label={`${i.registration} ${i.templateName}`} style={{ borderTop: "1px solid var(--hf-border-subtle)" }}>
-              <td style={{ padding: "9px 10px" }}><strong>{i.registration}</strong></td><td style={{ padding: "9px 10px" }}>{i.templateName}</td>
+              <td style={{ padding: "9px 10px" }}><strong><VehicleLink vehicleId={i.vehicleId} registration={i.registration} /></strong></td><td style={{ padding: "9px 10px" }}>{i.templateName}</td>
               <td style={{ padding: "9px 10px" }}>{new Date(i.startedAt).toLocaleDateString("en-ZA")}</td><td style={{ padding: "9px 10px" }}>{i.inspectorName ?? "—"}</td>
               <td style={{ padding: "9px 10px" }}>{i.status === "IN_PROGRESS" ? "In progress" : i.status === "COMPLETED" ? "Completed" : "Cancelled"}</td>
               <td style={{ padding: "9px 10px", color: i.verdict === "FAIL" ? "var(--hf-danger-text)" : undefined }}>{i.verdict === "FAIL" ? `Failed (${i.failedCount})` : i.verdict === "PASS" ? "Passed" : "—"}</td>

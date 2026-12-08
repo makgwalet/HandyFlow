@@ -39,7 +39,7 @@ public class TechnicianController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     public ResponseEntity<ApiResponse<TechnicianResponse>> create(@Valid @RequestBody SaveTechnicianRequest request) {
         featureGuard.requireModule("fleet");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Technician added",
@@ -47,7 +47,7 @@ public class TechnicianController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     public ResponseEntity<ApiResponse<TechnicianResponse>> update(
             @PathVariable UUID id, @Valid @RequestBody SaveTechnicianRequest request) {
         featureGuard.requireModule("fleet");

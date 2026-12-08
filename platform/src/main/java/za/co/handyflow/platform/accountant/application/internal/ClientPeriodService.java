@@ -45,7 +45,7 @@ public class ClientPeriodService {
         }, t, clientId, year);
         Map<Integer, Long> unposted = new HashMap<>();
         jdbc.query("""
-                SELECT p.period_month, COUNT(*) FROM acc_journals j JOIN acc_periods p ON p.id = j.period_id
+                SELECT p.period_month, COUNT(*) FROM prac_journals j JOIN acc_periods p ON p.id = j.period_id
                  WHERE j.tenant_id = ? AND j.client_id = ? AND p.period_year = ? AND j.status NOT IN ('POSTED', 'REVERSED')
                  GROUP BY p.period_month""", rs -> { unposted.put(rs.getInt(1), rs.getLong(2)); }, t, clientId, year);
         Map<Integer, String> reasons = new HashMap<>();
@@ -110,7 +110,7 @@ public class ClientPeriodService {
 
     private long unpostedIn(UUID tenant, UUID clientId, int year, int month) {
         Long n = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM acc_journals j JOIN acc_periods p ON p.id = j.period_id
+                SELECT COUNT(*) FROM prac_journals j JOIN acc_periods p ON p.id = j.period_id
                  WHERE j.tenant_id = ? AND j.client_id = ? AND p.period_year = ? AND p.period_month = ? AND j.status NOT IN ('POSTED', 'REVERSED')""",
                 Long.class, tenant, clientId, year, month);
         return n == null ? 0 : n;

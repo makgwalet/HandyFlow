@@ -5,16 +5,21 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
+import { useIdempotencyKey } from "./idempotency"
+import { useFleetCan } from "./useFleetCan"
+import VehicleLink from "./VehicleLink"
 import { NEXT_STATUSES, ROAD_OPTIONS, STATUS_LABEL, ACCIDENT_STATUSES, WEATHER_OPTIONS, blocksVehicle, emptyReport, reportBody, reportProblem } from "./accidents.logic"
 import { fetchAllPages } from "./apiShape"
 import { Pager, SearchBox } from "./ListControls"
 import { useListView } from "./listKit"
+import AccidentCase from "./AccidentCase"
 
 interface Accident {
   id: string; referenceNumber: string; vehicleId: string; registration: string; driverName: string | null; occurredAt: string; location: string | null
   description: string; injuriesCount: number; fatalitiesCount: number; estimatedDamage: number | null; vehicleDrivable: boolean; status: string
   claimStatus: string | null; claimNumber: string | null; evidenceCount: number; policeCaseNumber?: string | null
+  claimInsurer?: string | null; claimExcess?: number | null; assessorName?: string | null; assessmentDate?: string | null; claimSubmittedAt?: string | null
+  claimSettlementAmount?: number | null; claimSettledAt?: string | null; repairer?: string | null; repairCost?: number | null; returnedToServiceAt?: string | null
 }
 interface VehicleOption { id: string; registration: string }
 interface DriverOption { id: string; firstName?: string; lastName?: string }
@@ -35,9 +40,10 @@ function ReportForm({ vehicles, drivers, onDone }: { vehicles: VehicleOption[]; 
   const [f, setF] = useState(emptyReport())
   const [error, setError] = useState<string | null>(null)
   const set = (k: keyof typeof f, v: string | boolean) => { setF(p => ({ ...p, [k]: v })); setError(null) }
+  const key = useIdempotencyKey()
   const save = useMutation({
-    mutationFn: () => apiClient.post("/api/v1/fleet/accidents", reportBody(f)),
-    onSuccess: onDone, onError: e => setError(errorOf(e)),
+    mutationFn: () => apiClient.post("/api/v1/fleet/accidents", reportBody(f), key.config()),
+    onSuccess: () => { key.renew(); onDone() }, onError: e => { key.afterError(e); setError(errorOf(e)) },
   })
   const problem = reportProblem(f)
   return (
@@ -111,11 +117,21 @@ function StatusMover({ a }: { a: Accident }) {
   )
 }
 
+async function downloadReport(a: Accident) {
+  try {
+    const res = await apiClient.get(`/api/v1/fleet/accidents/${a.id}/report.pdf`, { responseType: "blob" })
+    const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }))
+    const link = document.createElement("a"); link.href = url; link.download = `accident-${a.referenceNumber}.pdf`; link.click()
+    URL.revokeObjectURL(url)
+  } catch { /* nothing to show; the list is unaffected */ }
+}
+
 export default function AccidentsTab() {
   const qc = useQueryClient()
-  const canManage = usePermission("FLEET_MANAGE")
+  const canManage = useFleetCan("incident")
   const [status, setStatus] = useState("")
   const [showForm, setShowForm] = useState(false)
+  const [openId, setOpenId] = useState<string | null>(null)
   const { data: accidents = [], isLoading, isError, refetch } = useQuery<Accident[]>({
     queryKey: ["fleet", "accidents", status],
     queryFn: async () => (await fetchAllPages<Accident>(u => apiClient.get(u), `/api/v1/fleet/accidents${status ? `?status=${status}` : ""}`)).items,
@@ -124,6 +140,7 @@ export default function AccidentsTab() {
   const { data: vehicles = [] } = useQuery<VehicleOption[]>({ queryKey: ["fleet", "vehicle-options"], enabled: canManage, queryFn: async () => (await fetchAllPages<VehicleOption>(u => apiClient.get(u), "/api/v1/fleet/vehicles")).items })
   const { data: drivers = [] } = useQuery<DriverOption[]>({ queryKey: ["fleet-drivers"], enabled: canManage, queryFn: async () => (await fetchAllPages<DriverOption>(u => apiClient.get(u), "/api/v1/fleet/drivers")).items })
   const offRoad = accidents.filter(blocksVehicle)
+  const openCase = accidents.find(a => a.id === openId) ?? null
 
   return (
     <div>
@@ -135,6 +152,7 @@ export default function AccidentsTab() {
         {canManage && <button type="button" style={btn} onClick={() => setShowForm(s => !s)}>{showForm ? "Cancel" : "Report an accident"}</button>}
       </div>
       {showForm && <ReportForm vehicles={vehicles} drivers={drivers} onDone={() => { setShowForm(false); qc.invalidateQueries({ queryKey: ["fleet", "accidents"] }) }} />}
+      {openCase && <AccidentCase key={openCase.id} accident={openCase} canManage={canManage} onClose={() => setOpenId(null)} onChanged={() => qc.invalidateQueries({ queryKey: ["fleet", "accidents"] })} />}
       {offRoad.length > 0 && (
         <div role="status" style={{ ...card, borderColor: "var(--hf-danger-text)", fontSize: 13 }}>
           <strong>{offRoad.length} {offRoad.length === 1 ? "vehicle cannot" : "vehicles cannot"} be driven:</strong> {offRoad.map(a => a.registration).join(", ")}. They cannot start trips until the case is closed or corrected.
@@ -149,8 +167,8 @@ export default function AccidentsTab() {
           <thead><tr><th style={th}>Case</th><th style={th}>Vehicle</th><th style={th}>When</th><th style={th}>What happened</th><th style={th}>Status</th><th style={th}>Drivable</th><th style={th}>Evidence</th>{canManage && <th style={th} />}</tr></thead>
           <tbody>{view.paged.rows.map(a => (
             <tr key={a.id} aria-label={a.referenceNumber} style={{ borderTop: "1px solid var(--hf-border-subtle)" }}>
-              <td style={td}><strong>{a.referenceNumber}</strong>{a.claimNumber && <div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>Claim {a.claimNumber}</div>}</td>
-              <td style={td}>{a.registration}<div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{a.driverName}</div></td>
+              <td style={td}><strong>{a.referenceNumber}</strong>{a.claimNumber && <div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>Claim {a.claimNumber}</div>}<button type="button" aria-label={`Report PDF for ${a.referenceNumber}`} style={{ ...btn, marginTop: 4, padding: "2px 8px", fontSize: 11 }} onClick={() => downloadReport(a)}>Report PDF</button> <button type="button" aria-label={`Open case ${a.referenceNumber}`} style={{ ...btn, marginTop: 4, padding: "2px 8px", fontSize: 11 }} onClick={() => setOpenId(a.id)}>Open case</button></td>
+              <td style={td}><VehicleLink vehicleId={a.vehicleId} registration={a.registration} /><div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{a.driverName}</div></td>
               <td style={td}>{new Date(a.occurredAt).toLocaleDateString("en-ZA")}<div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{a.location}</div></td>
               <td style={td}>{a.description}{a.policeCaseNumber && <div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>SAPS case {a.policeCaseNumber}</div>}{(a.injuriesCount > 0 || a.fatalitiesCount > 0) && <div style={{ fontSize: 11, color: "var(--hf-danger-text)" }}>{a.injuriesCount} injured, {a.fatalitiesCount} fatal</div>}</td>
               <td style={td}><span style={chip(false)}>{STATUS_LABEL[a.status] ?? a.status}</span></td>

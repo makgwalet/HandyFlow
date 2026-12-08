@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<!--
+  SARS travel logbook for one taxpayer (driver) over a tax year. Filled from FleetDocuments.LogbookDoc ("doc")
+  and DocumentBranding ("brand"). Follows SARS's logbook content: taxpayer and vehicle details, opening and
+  closing odometer for the year, and for each business trip the date, destination, reason and kilometres.
+  Kilometres the odometer shows but no trip explains are printed as private, as SARS treats them.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.header().title()} + ' ' + ${doc.header().number()}">Travel logbook</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{fleet-fragments :: fleet-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style>
+  @page { size: A4 landscape; margin: 14mm 14mm 20mm 14mm; }
+  .split td.half { width: 50%; }
+  .split td.gap { width: 18pt; }
+  .mix { margin-top: 8pt; }
+  .mix td { height: 9pt; }
+  .legend td { padding: 6pt 14pt 0 0; font-size: 7.6pt; }
+  .dot { display: inline-block; width: 7pt; height: 7pt; margin-right: 4pt; }
+  .big-pct { font-size: 26pt; font-weight: 700; line-height: 1; }
+  .dt tr.gap td { background: #FDF8EC; color: #8A4B08; font-size: 7.6pt; padding-top: 2.6pt; padding-bottom: 2.6pt; }
+</style>
+</head>
+<body>
+
+<div th:replace="~{fleet-fragments :: footer(${doc.header()})}"></div>
+<div th:replace="~{fleet-fragments :: letterhead(${doc.header()})}"></div>
+
+<table class="split" style="margin-top:4pt">
+  <tr>
+    <td class="half">
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">01</span>Taxpayer</div></div>
+      <div class="grid g2"><div class="f" th:each="r : ${doc.taxpayer()}"><div class="k" th:text="${r.label()}">Name</div><div class="v" th:text="${r.value()}">v</div></div></div>
+    </td>
+    <td class="gap"></td>
+    <td class="half">
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">02</span>Vehicle</div></div>
+      <div class="grid g2"><div class="f" th:each="r : ${doc.vehicle()}"><div class="k" th:text="${r.label()}">Reg</div><div class="v" th:text="${r.value()}">v</div></div></div>
+    </td>
+  </tr>
+</table>
+
+<div class="sec keep">
+  <div class="sec-h"><span class="sec-no accent-text">03</span>Summary for the period</div>
+  <table style="margin-top:8pt">
+    <tr>
+      <td style="width:22%; vertical-align:middle">
+        <div class="big-pct accent-text" th:text="${doc.businessPercent()}">71.4%</div>
+        <div class="muted small" style="margin-top:3pt">business use of total distance</div>
+      </td>
+      <td>
+        <table class="stat">
+          <tr>
+            <td class="s"><div class="k">Opening odometer</div><div class="v" th:text="${doc.openingKm()}">84 210</div></td>
+            <td class="s"><div class="k">Closing odometer</div><div class="v" th:text="${doc.closingKm()}">121 965</div></td>
+            <td class="s"><div class="k">Total distance</div><div class="v" th:text="${doc.totalKm()}">37 755 km</div></td>
+            <td class="s"><div class="k">Business</div><div class="v ink-ok" th:text="${doc.businessKm()}">26 958 km</div></td>
+            <td class="s" style="border-right:none"><div class="k">Private &amp; unlogged</div><div class="v" th:text="${doc.privateKm()}">10 797 km</div></td>
+          </tr>
+        </table>
+        <table class="mix">
+          <tr>
+            <td class="fill-ok" th:style="'width:' + ${doc.businessBarPercent()} + '%'"></td>
+            <td class="fill-neutral" th:style="'width:' + ${doc.privateBarPercent()} + '%'"></td>
+            <td th:if="${doc.hasUnlogged()}" class="fill-warn" th:style="'width:' + ${doc.unloggedBarPercent()} + '%'"></td>
+          </tr>
+        </table>
+        <table class="legend" style="width:auto">
+          <tr>
+            <td><span class="dot fill-ok"></span>Business trips</td>
+            <td><span class="dot fill-neutral"></span>Private trips</td>
+            <td th:if="${doc.hasUnlogged()}"><span class="dot fill-warn"></span><span th:text="'Not logged: ' + ${doc.unloggedKm()} + ' (counted as private)'">Not logged</span></td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</div>
+
+<div class="sec">
+  <div class="sec-h"><span class="sec-no accent-text">04</span>Trip record</div>
+  <p class="muted" th:unless="${doc.hasTrips()}" style="margin-top:8pt">No completed trips were recorded in this period.</p>
+  <table class="dt" th:if="${doc.hasTrips()}">
+    <thead>
+      <tr>
+        <th style="width:9%">Date</th>
+        <th style="width:12%">Driver</th>
+        <th style="width:15%">From</th>
+        <th style="width:15%">To</th>
+        <th>Reason for business travel</th>
+        <th class="num" style="width:8%">Opening km</th>
+        <th class="num" style="width:8%">Closing km</th>
+        <th class="num" style="width:7%">Business</th>
+        <th class="num" style="width:7%">Private</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr th:each="t : ${doc.trips()}" th:class="${t.gap()} ? 'gap' : ''">
+        <td class="nowrap" th:text="${t.date()}">03 Mar 2026</td>
+        <td th:text="${t.driver()}">T. Mokoena</td>
+        <td th:text="${t.fromPlace()}">Depot</td>
+        <td th:text="${t.toPlace()}">Client</td>
+        <td th:text="${t.reason()}">Site visit</td>
+        <td class="num" th:text="${t.openKm()}">84 210</td>
+        <td class="num" th:text="${t.closeKm()}">84 372</td>
+        <td class="num b" th:text="${t.businessKm()}">162</td>
+        <td class="num muted" th:text="${t.privateKm()}"></td>
+      </tr>
+      <tr class="total">
+        <td colspan="7">Totals for the period</td>
+        <td class="num" th:text="${doc.businessKm()}">26 958 km</td>
+        <td class="num" th:text="${doc.privateKm()}">10 797 km</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="sec keep">
+  <div class="sec-h"><span class="sec-no accent-text">05</span>Declaration</div>
+  <p class="declaration" th:text="${doc.declaration()}">I declare that this logbook is a true record.</p>
+  <table th:replace="~{fleet-fragments :: signatures(${doc.signatures()})}"></table>
+</div>
+
+</body>
+</html>

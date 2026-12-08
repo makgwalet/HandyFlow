@@ -222,15 +222,46 @@ public class WorkOrder {
         touch();
     }
 
+    /**
+     * True when an approved quotation was revised upwards and not yet approved again: the order is APPROVED, IN_PROGRESS
+     * or ON_HOLD, has a quotation, and the approval was cleared.
+     */
+    public boolean isAwaitingReapproval() {
+        return (status == WorkOrderStatus.APPROVED || status == WorkOrderStatus.IN_PROGRESS || status == WorkOrderStatus.ON_HOLD)
+                && quotedAmount != null && approvedAt == null;
+    }
+
+    /** Revises the quotation of an order that was already approved. The approval is cleared; the status does not change. */
+    public void reviseApprovedQuotation(BigDecimal amount, String supplier, String reference, LocalDate quotationDate, String notes) {
+        if (status != WorkOrderStatus.APPROVED && status != WorkOrderStatus.IN_PROGRESS && status != WorkOrderStatus.ON_HOLD) {
+            throw new IllegalStateException("Only an approved work order that is not finished can have its quotation revised (it is " + status + ")");
+        }
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("The quoted amount must be greater than zero");
+        }
+        this.quotedAmount = amount;
+        if (supplier != null) this.supplier = supplier;
+        this.quotationRef = reference;
+        this.quotationDate = quotationDate;
+        this.quotationValidUntil = null;
+        this.quotationNotes = notes;
+        this.rejectionReason = null;
+        this.approvedBy = null;
+        this.approvedAt = null;
+        this.approvalNote = null;
+        touch();
+    }
+
     public void approve(UUID approver, String note) {
-        if (status != WorkOrderStatus.QUOTED) {
+        boolean reapproval = isAwaitingReapproval();
+        if (status != WorkOrderStatus.QUOTED && !reapproval) {
             throw new IllegalStateException("Only a QUOTED work order can be approved (it is " + status + ")");
         }
-        if (quotationValidUntil != null && quotationValidUntil.isBefore(LocalDate.now())) {
+        if (status == WorkOrderStatus.QUOTED && quotationValidUntil != null && quotationValidUntil.isBefore(LocalDate.now())) {
             throw new IllegalStateException("The quotation expired on " + quotationValidUntil
                     + " — obtain a new quotation before approving");
         }
-        changeStatus(WorkOrderStatus.APPROVED);
+        if (status == WorkOrderStatus.QUOTED) changeStatus(WorkOrderStatus.APPROVED);
         this.approvedBy = approver;
         this.approvedAt = Instant.now();
         this.approvalNote = note;
@@ -249,6 +280,9 @@ public class WorkOrder {
     // ── Work ────────────────────────────────────────────────────────────
 
     public void start() {
+        if (isAwaitingReapproval()) {
+            throw new IllegalStateException("The revised quotation has not been approved yet — get it approved before starting work");
+        }
         if (status == WorkOrderStatus.OPEN && quotedAmount != null && quotedAmount.signum() > 0) {
             throw new IllegalStateException("This work order has a quotation that has not been approved — "
                     + "get it approved, or revise the quotation, before starting work");
@@ -270,6 +304,9 @@ public class WorkOrder {
 
     public void complete(Integer completionOdometer, String invoiceRef, String notes, Integer nextServiceKm,
                          Instant completedAt) {
+        if (isAwaitingReapproval()) {
+            throw new IllegalStateException("The revised quotation has not been approved yet — get it approved before completing the work order");
+        }
         if (type == WorkOrderType.SERVICE && completionOdometer == null) {
             throw new IllegalArgumentException("An odometer reading is required to complete a SERVICE work order");
         }

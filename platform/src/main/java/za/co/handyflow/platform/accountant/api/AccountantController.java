@@ -77,6 +77,17 @@ public class AccountantController {
                 accountantService.updateClient(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
+    public record TcsPinRequest(String pin, java.time.LocalDate expiry) {}
+
+    @PutMapping("/clients/{id}/tcs-pin")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_WRITE', 'ACCOUNTANT_WRITE')")
+    @Operation(summary = "Set or clear the client's TCS PIN and its expiry date")
+    public ResponseEntity<ApiResponse<ClientResponse>> updateTcsPin(
+            @PathVariable UUID id, @RequestBody TcsPinRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("TCS PIN saved",
+                accountantService.updateTcsPin(TenantContext.getTenantIdAsObject(), id, req.pin(), req.expiry())));
+    }
+
     @DeleteMapping("/clients/{id}")
     @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_WRITE', 'ACCOUNTANT_WRITE')")
     public ResponseEntity<ApiResponse<Void>> deleteClient(@PathVariable UUID id) {
@@ -139,9 +150,9 @@ public class AccountantController {
     @Operation(summary = "Download a FICA/KYC document")
     public ResponseEntity<byte[]> downloadFicaDocument(
             @PathVariable UUID clientId, @PathVariable UUID docId) {
-        var file = accountantService.downloadFicaDocument(TenantContext.getTenantIdAsObject(), clientId, docId);
+        var file = accountantService.downloadFicaDocument(TenantContext.getTenantIdAsObject(), clientId, docId, TenantContext.getCurrentUserId());
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + file.fileName() + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, za.co.handyflow.platform.accountant.application.internal.FicaFileRules.contentDisposition(file.fileName()))
                 .contentType(MediaType.parseMediaType(file.contentType()))
                 .body(file.content());
     }
@@ -161,7 +172,7 @@ public class AccountantController {
     @Operation(summary = "Delete a FICA/KYC document")
     public ResponseEntity<ApiResponse<Void>> deleteFicaDocument(
             @PathVariable UUID clientId, @PathVariable UUID docId) {
-        accountantService.deleteFicaDocument(TenantContext.getTenantIdAsObject(), clientId, docId);
+        accountantService.deleteFicaDocument(TenantContext.getTenantIdAsObject(), clientId, docId, TenantContext.getCurrentUserId());
         return ResponseEntity.ok(ApiResponse.success("Document deleted", null));
     }
 
@@ -466,6 +477,25 @@ public class AccountantController {
     public ResponseEntity<ApiResponse<FeeNoteResponse>> sendFeeNote(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Fee note sent",
                 accountantService.sendFeeNote(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/fee-notes/{id}/cancel")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_BILLING_WRITE', 'ACCOUNTANT_WRITE')")
+    @Operation(summary = "Cancel a draft fee note; its time goes back to unbilled")
+    public ResponseEntity<ApiResponse<FeeNoteResponse>> cancelFeeNote(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Fee note cancelled",
+                accountantService.cancelFeeNote(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    public record WriteOffRequest(@jakarta.validation.constraints.NotBlank String reason) {}
+
+    @PostMapping("/fee-notes/{id}/write-off")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_SIGNOFF', 'ACCOUNTANT_WRITE')")
+    @Operation(summary = "Write off the unpaid balance of a sent fee note (bad debt)")
+    public ResponseEntity<ApiResponse<FeeNoteResponse>> writeOffFeeNote(
+            @PathVariable UUID id, @Valid @RequestBody WriteOffRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Fee note written off",
+                accountantService.writeOffFeeNote(TenantContext.getTenantIdAsObject(), id, req.reason())));
     }
 
     // NEW: closes the #1 must-fix gap from the accountant module audit —

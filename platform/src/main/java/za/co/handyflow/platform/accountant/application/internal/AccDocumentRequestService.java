@@ -10,7 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.accountant.domain.model.AccClient;
 import za.co.handyflow.platform.accountant.domain.model.AccDocumentRequest;
-import za.co.handyflow.platform.accountant.domain.model.AccountantProfile;
 import za.co.handyflow.platform.accountant.domain.repository.AccClientRepository;
 import za.co.handyflow.platform.accountant.domain.repository.AccDocumentRequestRepository;
 import za.co.handyflow.platform.accountant.domain.repository.AccountantProfileRepository;
@@ -18,7 +17,6 @@ import za.co.handyflow.platform.accountant.dto.CreateDocumentRequestRequest;
 import za.co.handyflow.platform.accountant.dto.DocumentRequestResponse;
 import za.co.handyflow.platform.accountant.dto.UpdateDocumentRequestStatusRequest;
 import za.co.handyflow.platform.shared.EmailService;
-import za.co.handyflow.platform.shared.EmailTemplates;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -55,6 +53,7 @@ public class AccDocumentRequestService {
     private final AccDocumentRequestRepository requestRepo;
     private final AccountantProfileRepository profileRepo;
     private final EmailService emailService;
+    private final AccountantMailer mailer;
     private final ObjectMapper objectMapper;
 
     private AccClient findActiveClient(TenantId tenantId, UUID clientId) {
@@ -73,14 +72,10 @@ public class AccDocumentRequestService {
         log.info("Document request created for client={}: {} item(s)", clientId, req.items().size());
 
         if (client.getContactEmail() != null && !client.getContactEmail().isBlank()) {
-            String firmName = profileRepo.findByTenantId(tenantId)
-                    .map(AccountantProfile::getFirmName)
-                    .orElse("your accountant");
-            String dueDateStr = req.dueDate() != null ? req.dueDate().toString() : null;
-            emailService.send(client.getContactEmail(),
-                    "Document request from " + firmName,
-                    EmailTemplates.documentRequestCreated(
-                            client.getTradingName(), firmName, req.description(), req.items(), dueDateStr));
+            String firmName = mailer.firmName(tenantId);
+            mailer.send(tenantId, client.getContactEmail(), "Document request from " + firmName,
+                    ClientEmailContent.documentRequest(client.getTradingName(), firmName, req.description(),
+                            req.items(), req.dueDate()), java.util.List.of());
         } else {
             log.warn("Document request created for client={} but no contact email on file — no notification sent", clientId);
         }

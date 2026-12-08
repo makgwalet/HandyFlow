@@ -1,4 +1,7 @@
 // src/pages/fleet/ServicesTab.tsx
+import VehicleLink from "./VehicleLink"
+import ModalKeys from "./ModalKeys"
+import LoadFailed from "./LoadFailed"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
@@ -6,6 +9,7 @@ import { Plus, Wrench, X, AlertCircle, AlertTriangle } from "lucide-react"
 import { errorMessage, fetchAllPages } from "./apiShape"
 import { Pager, SearchBox } from "./ListControls"
 import { useListView } from "./listKit"
+import { useFleetCan } from "./useFleetCan"
 
 interface VehicleOption { id: string; registration: string; make: string; model: string; dueForService: boolean; currentOdometer: number; serviceIntervalKm: number | null }
 interface ServiceRecord { id: string; type: string; description: string | null; serviceDate: string; odometerAtService: number | null; nextServiceKm: number | null; cost: number | null; supplier: string | null; invoiceRef: string | null }
@@ -36,6 +40,7 @@ export default function ServicesTab() {
   const qc = useQueryClient()
   const [selectedVehicle, setSelectedVehicle] = useState("")
   const [showAdd, setShowAdd]                 = useState(false)
+  const can = useFleetCan("workshop")
   const [form, setForm]                       = useState(EMPTY_FORM)
   const [apiError, setApiError]               = useState("")
 
@@ -44,7 +49,7 @@ export default function ServicesTab() {
     queryFn: async () => (await fetchAllPages<VehicleOption>(u => apiClient.get(u), "/api/v1/fleet/vehicles")).items,
   })
 
-  const { data: services = [], isLoading } = useQuery<ServiceRecord[]>({
+  const { data: services = [], isLoading, isError: loadFailed, refetch: reload } = useQuery<ServiceRecord[]>({
     queryKey: ["fleet-services", selectedVehicle],
     queryFn: async () => selectedVehicle ? (await fetchAllPages<ServiceRecord>(u => apiClient.get(u), `/api/v1/fleet/vehicles/${selectedVehicle}/services`)).items : [],
     enabled: !!selectedVehicle,
@@ -89,14 +94,15 @@ export default function ServicesTab() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <label style={{ fontSize: 14, fontWeight: 500, color: "var(--hf-text-secondary)" }}>Vehicle:</label>
-          <select value={selectedVehicle} onChange={e => setSelectedVehicle(e.target.value)}
+          <select aria-label="Vehicle" value={selectedVehicle} onChange={e => setSelectedVehicle(e.target.value)}
             style={{ padding: "9px 14px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 14, background: "var(--hf-surface)", minWidth: 300, outline: "none" }}>
             <option value="">Select vehicle...</option>
             {vehicles.map(v => <option key={v.id} value={v.id}>{v.registration} — {v.make} {v.model}{v.dueForService ? " ⚠ SVC DUE" : ""}</option>)}
           </select>
+          {selectedVehicle && <VehicleLink vehicleId={selectedVehicle} registration={vehicles.find(v => v.id === selectedVehicle)?.registration} label="Open vehicle page →" tab="Maintenance" style={{ fontSize: 13, textDecoration: "none", color: "var(--hf-primary-text)", fontWeight: 600 }} />}
         </div>
         {selectedVehicle && (
-          <button onClick={() => { setShowAdd(true); setApiError(""); if (selectedVehicleObj) setForm(f => ({ ...f, odometerAtService: String(selectedVehicleObj.currentOdometer), nextServiceKm: String(selectedVehicleObj.currentOdometer + (selectedVehicleObj.serviceIntervalKm || 10000)) })) }}
+          can && <button onClick={() => { setShowAdd(true); setApiError(""); if (selectedVehicleObj) setForm(f => ({ ...f, odometerAtService: String(selectedVehicleObj.currentOdometer), nextServiceKm: String(selectedVehicleObj.currentOdometer + (selectedVehicleObj.serviceIntervalKm || 10000)) })) }}
             style={{ display: "flex", alignItems: "center", gap: 7, background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "9px 18px", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
             <Plus size={15} /> Record Service
           </button>
@@ -125,7 +131,7 @@ export default function ServicesTab() {
           <Wrench size={40} style={{ marginBottom: 12, opacity: 0.4 }} />
           <div style={{ fontWeight: 600, color: "var(--hf-text-tertiary)" }}>Select a vehicle to view service history</div>
         </div>
-      ) : isLoading ? (
+      ) : loadFailed ? <LoadFailed what="service records" onRetry={() => reload()} /> : isLoading ? (
         <div style={{ textAlign: "center", padding: 40, color: "var(--hf-text-faint)" }}>Loading...</div>
       ) : services.length === 0 ? (
         <div style={{ textAlign: "center", padding: "40px 20px", color: "var(--hf-text-faint)", border: "1px dashed var(--hf-border)", borderRadius: 12 }}>No service records for this vehicle.</div>
@@ -171,14 +177,15 @@ export default function ServicesTab() {
 
       {/* Record Service Modal */}
       {showAdd && selectedVehicleObj && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(2px)" }}>
-          <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 560, maxHeight: "90vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
+        <div role="dialog" aria-modal="true" data-fleet-modal="" style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(2px)" }}>
+          <ModalKeys onClose={() => setShowAdd(false)} />
+          <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 560, maxWidth: "94vw", maxHeight: "90vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 22 }}>
               <div>
                 <h3 style={{ margin: "0 0 3px", fontSize: 17, fontWeight: 700, color: "var(--hf-text)" }}>Record Service</h3>
                 <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>{selectedVehicleObj.registration} — {selectedVehicleObj.make} {selectedVehicleObj.model} · {Number(selectedVehicleObj.currentOdometer).toLocaleString()} km</div>
               </div>
-              <button onClick={() => setShowAdd(false)} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)", display: "flex" }}><X size={20} /></button>
+              <button type="button" aria-label="Close" onClick={() => setShowAdd(false)} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)", display: "flex" }}><X size={20} /></button>
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>

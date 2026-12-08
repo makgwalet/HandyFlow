@@ -82,6 +82,14 @@ public class TimeEntry {
         this.updatedAt = Instant.now();
     }
 
+    /** A cancelled draft fee note hands its time back to the unbilled pool. */
+    public void releaseFromInvoice() {
+        if (!"BILLED".equals(status)) return;
+        this.status = "UNBILLED";
+        this.invoiceId = null;
+        this.updatedAt = Instant.now();
+    }
+
     /**
      * NEW: closes the accountant module audit's "time entry edit/delete"
      * gap. A BILLED entry's hours/rate were already copied into a real

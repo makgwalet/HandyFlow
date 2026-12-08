@@ -44,6 +44,6 @@ public class AccountantLinkController {
     @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_WRITE', 'ACCOUNTANT_WRITE')")
     @Operation(summary = "Remove a link")
     public ResponseEntity<ApiResponse<Links>> remove(@PathVariable UUID linkId) {
-        return ResponseEntity.ok(ApiResponse.success("Link removed", links.remove(TenantContext.getTenantIdAsObject(), linkId)));
+        return ResponseEntity.ok(ApiResponse.success("Link removed", links.remove(TenantContext.getTenantIdAsObject(), linkId, TenantContext.getCurrentUserId())));
     }
 }

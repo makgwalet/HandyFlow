@@ -59,7 +59,7 @@ public class AssetController {
     }
 
     @PatchMapping("/vehicles/{vehicleId}/equipment")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Set the engine hours (never lower) and the hourly operating rate (service and repairs only)")
     public ResponseEntity<ApiResponse<EquipmentResponse>> updateEquipment(
             @PathVariable UUID vehicleId, @RequestBody UpdateEquipmentRequest request) {
@@ -78,7 +78,7 @@ public class AssetController {
     }
 
     @PutMapping("/vehicles/{vehicleId}/equipment")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Configure a vehicle as a fleet asset (class, charge-out rate, target hours per day, hour-based service interval, site...)")
     public ResponseEntity<ApiResponse<EquipmentProfileResponse>> save(
             @PathVariable UUID vehicleId, @Valid @RequestBody SaveEquipmentProfileRequest request) {
@@ -88,7 +88,7 @@ public class AssetController {
     }
 
     @PostMapping("/vehicles/{vehicleId}/equipment/meters")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Record engine / PTO / hydraulic hour readings. Meters only count up; PTO and hydraulic cannot exceed engine hours. "
             + "Notifies admins when the reading makes the asset due for service")
     public ResponseEntity<ApiResponse<EquipmentProfileResponse>> recordMeters(
@@ -111,7 +111,7 @@ public class AssetController {
     }
 
     @PostMapping("/vehicles/{vehicleId}/equipment/service-done")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Restart the hour-based service interval for a service done outside a work order "
             + "(completing a SERVICE work order does this automatically)")
     public ResponseEntity<ApiResponse<EquipmentProfileResponse>> serviceDone(
@@ -123,7 +123,7 @@ public class AssetController {
     }
 
     @PostMapping("/vehicles/{trailerId}/equipment/couple")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Couple a TRAILER to the vehicle hauling it (one host per trailer; a host can haul several)")
     public ResponseEntity<ApiResponse<EquipmentProfileResponse>> couple(
             @PathVariable UUID trailerId, @Valid @RequestBody CoupleTrailerRequest request) {
@@ -133,7 +133,7 @@ public class AssetController {
     }
 
     @PostMapping("/vehicles/{trailerId}/equipment/uncouple")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     public ResponseEntity<ApiResponse<EquipmentProfileResponse>> uncouple(@PathVariable UUID trailerId) {
         featureGuard.requireModule("fleet");
         return ResponseEntity.ok(ApiResponse.success("Trailer uncoupled",

@@ -89,9 +89,23 @@ public class ApFacade {
     public UUID createBillFromFuelInvoice(TenantId tenantId, String supplierName, String sourceReference, String billNumber,
                                           LocalDate billDate, LocalDate dueDate, BigDecimal amountExVat, BigDecimal vatAmount, UUID createdBy) {
         return billRepository.findBySource(tenantId, "FUEL", sourceReference)
-                .orElseGet(() -> billRepository.save(ApBill.createFromSource(tenantId, "FUEL", supplierName, billNumber, billDate, dueDate,
+                .orElseGet(() -> billRepository.save(ApBill.createFromSource(tenantId, "FUEL", "FUEL", supplierName, billNumber, billDate, dueDate,
                         amountExVat, vatAmount, "Fuel supplier invoice " + billNumber, sourceReference, createdBy)))
                 .getId();
+    }
+
+    /**
+     * Before Fuel hands an invoice over: is the same supplier invoice already in AP, typed in by hand? Looks for a bill with the
+     * invoice's own number, or one from the same supplier for the same total within ten days. A bill that came from Fuel is not a duplicate.
+     * Returns that bill's number, or null when there is none.
+     */
+    @Transactional(readOnly = true)
+    public String findPossibleDuplicateOfFuelInvoice(TenantId tenantId, String supplierName, String invoiceNumber,
+                                                     LocalDate billDate, BigDecimal totalAmount) {
+        if (invoiceNumber != null && billRepository.existsByTenantIdAndBillNumber(tenantId, invoiceNumber)) return invoiceNumber;
+        return billRepository.findPossibleDuplicates(tenantId, supplierName, totalAmount, billDate.minusDays(10), billDate.plusDays(10)).stream()
+                .filter(b -> !"FUEL".equals(b.getSourceType()))
+                .map(ApBill::getBillNumber).findFirst().orElse(null);
     }
 
     /**

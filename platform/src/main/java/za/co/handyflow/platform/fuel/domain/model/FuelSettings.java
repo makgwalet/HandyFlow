@@ -80,6 +80,10 @@ public class FuelSettings {
     @Column(name = "alert_overdue_purchase_orders", nullable = false)
     private boolean alertOverduePurchaseOrders = false;
 
+    /** On by default: an approved supplier invoice is handed to Accounts Payable (when the company has it). Off: Fuel never sends invoices there. */
+    @Column(name = "send_invoices_to_ap", nullable = false)
+    private boolean sendInvoicesToAp = true;
+
     /** Days an unresolved delivery variance may stay open before the administrators are told. Null: no alert. */
     @Column(name = "variance_review_days")
     private Integer varianceReviewDays;
@@ -245,6 +249,8 @@ public class FuelSettings {
         this.licenceBlockingActivities = String.join(",", chosen);
         this.updatedAt = Instant.now();
     }
+
+    public void updateSendInvoicesToAp(boolean on) { this.sendInvoicesToAp = on; this.updatedAt = Instant.now(); }
 
     public void updateAutomation(boolean alertOverduePurchaseOrders) {
         this.alertOverduePurchaseOrders = alertOverduePurchaseOrders; this.updatedAt = Instant.now();

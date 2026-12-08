@@ -44,4 +44,8 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrder, UUID> {
             "AND w.id <> :excludeId AND w.status IN :statuses")
     long countByIssueAndStatusesExcluding(TenantId tenantId, UUID issueId, UUID excludeId,
                                           Collection<WorkOrderStatus> statuses);
+
+    /** The repair work orders raised for an accident, oldest first; shown on the accident report. */
+    @Query("SELECT w FROM WorkOrder w WHERE w.tenantId = :tenantId AND w.accidentId = :accidentId ORDER BY w.createdAt")
+    java.util.List<WorkOrder> findByAccident(za.co.handyflow.platform.shared.TenantId tenantId, java.util.UUID accidentId);
 }

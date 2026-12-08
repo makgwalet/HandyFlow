@@ -28,7 +28,7 @@ function FuelUsageCard({ vehicleId }: { vehicleId: string }) {
         <div style={{ display: "flex", gap: 22, flexWrap: "wrap", marginBottom: 10 }}>
           {tile("Total fuel", `${f.litres.toLocaleString("en-ZA", { maximumFractionDigits: 1 })} L`)}
           {tile("Fuel cost", `R ${Math.round(f.cost).toLocaleString("en-ZA")}`)}
-          {tile("Avg consumption", consumptionText(analytics.data?.summary.litresPer100Km))}
+          {tile("Avg consumption", consumptionText(analytics.data?.summary?.litresPer100Km))}
         </div>
         {f.fillups === 0 ? <p role="status" style={{ margin: 0, fontSize: 12.5, color: "var(--hf-text-muted)" }}>No fill-ups in the last 30 days.</p> : (
           <div role="img" aria-label={`Litres per day over the last 30 days, ${f.fillups} fill-ups`} style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 70 }}>

@@ -31,7 +31,7 @@ public interface FeeNoteRepository extends JpaRepository<FeeNote, UUID> {
     @Query("""
         SELECT f FROM AccountantFeeNote f
         WHERE (:tenantId IS NULL OR f.tenantId = :tenantId)
-          AND f.status NOT IN ('PAID','WRITTEN_OFF')
+          AND f.status NOT IN ('PAID','WRITTEN_OFF','CANCELLED')
         ORDER BY f.dueDate ASC
     """)
     List<FeeNote> findAllUnpaid(@Param("tenantId") UUID tenantId);
@@ -101,7 +101,7 @@ public interface FeeNoteRepository extends JpaRepository<FeeNote, UUID> {
      * "R X owing" summary.
      */
     @Query("""
-        SELECT COALESCE(SUM(f.total), 0) FROM AccountantFeeNote f
+        SELECT COALESCE(SUM(f.total - f.amountPaid - f.creditedAmount), 0) FROM AccountantFeeNote f
         WHERE f.clientId = :clientId AND f.status IN ('SENT','PARTIAL','OVERDUE')
     """)
     BigDecimal sumOutstandingTotalByClient(@Param("clientId") UUID clientId);
@@ -115,7 +115,7 @@ public interface FeeNoteRepository extends JpaRepository<FeeNote, UUID> {
     Page<FeeNote> findByTenantAndClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId, Pageable pageable);
 
     @Query("""
-        SELECT COALESCE(SUM(f.total), 0) FROM AccountantFeeNote f
+        SELECT COALESCE(SUM(f.total - f.amountPaid - f.creditedAmount), 0) FROM AccountantFeeNote f
         WHERE f.tenantId = :tenantId AND f.clientId = :clientId AND f.status IN ('SENT','PARTIAL','OVERDUE')
     """)
     BigDecimal sumOutstandingTotalByTenantAndClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId);

@@ -5,6 +5,7 @@ import FuelTab from "./FuelTab"
 import { defaultPeriod, logUrl, periodProblem, summaryUrl } from "./fuelLog.logic"
 
 const get = vi.fn(), post = vi.fn()
+vi.mock("../../hooks/usePermission", () => ({ usePermission: (p: string) => p === "FLEET_MANAGE" }))
 vi.mock("../../api/client", () => ({ apiClient: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) } }))
 const ok = (d: unknown) => Promise.resolve({ data: { data: d } })
 const row = (i: number, o: object = {}) => ({ id: `f${i}`, vehicleId: i % 2 ? "v1" : "v2", registration: i % 2 ? "ABC123MP" : "XYZ999GP", filledAt: "2026-10-10", litres: 40, pricePerLitre: 22.5, totalCost: 900, odometerAtFillup: 1000 + i, station: "Engen N1", receiptRef: `R${i}`, fullTank: true, ...o })

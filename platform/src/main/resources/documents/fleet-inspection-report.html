@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<!-- Vehicle inspection report. Filled from InspectionReportModel ("doc") and DocumentBranding ("brand"). -->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Vehicle inspection report</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style>
+  .hd td { padding: 14pt 16pt; }
+  .hd .t { font-size: 18pt; font-weight: 700; color: #FFFFFF; }
+  .hd .c { font-size: 10pt; color: #FFFFFF; margin-top: 3pt; }
+  .hd .side { background: #F8FAFC; text-align: right; width: 40%; }
+  .verdict { margin-top: 8pt; padding: 7pt 10pt; font-size: 11pt; font-weight: 700; text-align: center; letter-spacing: .04em; }
+  .verdict.good { background: #DCFCE7; color: #166534; }
+  .verdict.warn { background: #FEF3C7; color: #92400E; }
+  .verdict.bad { background: #FEE2E2; color: #991B1B; }
+  .verdict.neutral { background: #F3F4F6; color: #374151; }
+  .sec { margin-top: 12pt; font-size: 8pt; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #374151; border-bottom: 1pt solid #111827; padding-bottom: 2pt; }
+  .grid { margin-top: 6pt; }
+  .grid td { width: 33%; padding: 3pt 8pt 3pt 0; }
+  .grid .v { font-weight: 700; }
+  .tiles { margin-top: 6pt; }
+  .tiles td { width: 25%; padding: 7pt 10pt; border: 0.6pt solid #E2E8F0; background: #F8FAFC; text-align: center; }
+  .tiles .n { font-size: 16pt; font-weight: 700; }
+  .rep { margin-top: 6pt; -fs-table-paginate: paginate; }
+  .rep th { font-size: 7pt; letter-spacing: .06em; text-transform: uppercase; color: #6B7280; font-weight: 700; padding: 4pt 5pt; border-bottom: 1.2pt solid #111827; text-align: left; }
+  .rep td { padding: 4pt 5pt; border-bottom: 0.6pt solid #E5E7EB; font-size: 8.5pt; }
+  .rep tr { page-break-inside: avoid; }
+  .rep tr.grp td { font-size: 7.5pt; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #6B7280; background: #F3F6FA; }
+  .out { font-weight: 700; text-align: right; white-space: nowrap; width: 12%; }
+  .out.FAIL { color: #B91C1C; }
+  .out.PASS { color: #15803D; }
+  .flag { font-size: 6.5pt; font-weight: 700; color: #B91C1C; letter-spacing: .05em; }
+  .cmt { color: #6B7280; font-size: 8pt; }
+  .remarks { margin-top: 6pt; padding: 6pt 8pt; background: #F8FAFC; border: 0.6pt solid #E2E8F0; }
+  .decl { margin-top: 8pt; font-size: 8pt; color: #374151; page-break-inside: avoid; }
+  .sign { margin-top: 6pt; page-break-inside: avoid; }
+  .sign td { width: 33%; padding: 6pt 14pt 0 0; vertical-align: bottom; }
+  .sign .line { border-top: 0.8pt solid #111827; padding-top: 3pt; font-size: 7.5pt; color: #6B7280; }
+  .sig { height: 34pt; }
+  .photos td { width: 33%; padding: 4pt 6pt 8pt 0; }
+  .photos img { width: 100%; max-height: 150pt; }
+  .photos .cap { font-size: 7.5pt; color: #6B7280; }
+</style>
+</head>
+<body>
+<div id="footer" th:text="${doc.footerText()}">INS · Issued · Fingerprint</div>
+
+<table class="hd">
+  <tr>
+    <td class="accent-bg" style="width:60%">
+      <img class="logo" th:if="${brand.hasLogo()}" th:src="${brand.logoDataUri()}" alt=""/>
+      <div class="t">VEHICLE INSPECTION REPORT</div>
+      <div class="c" th:text="${doc.company()}">Company</div>
+    </td>
+    <td class="side">
+      <div class="label">Inspection</div>
+      <div style="font-weight:700;font-size:12pt" th:text="${doc.docNumber()}">INS-2026-00418</div>
+      <div class="muted" th:if="${!doc.template().isEmpty()}" th:text="'Template: ' + ${doc.template()}">Template</div>
+    </td>
+  </tr>
+</table>
+
+<div class="verdict" th:classappend="${doc.headlineTone()}" th:text="${doc.headline()}">SAFE TO USE</div>
+
+<table class="grid">
+  <tr>
+    <td><div class="label">Type</div><div class="v" th:text="${doc.type()}">Pre-trip</div></td>
+    <td><div class="label">Started</div><div class="v" th:text="${doc.started()}">—</div></td>
+    <td><div class="label">Completed</div><div class="v" th:text="${doc.completed()}">—</div></td>
+  </tr>
+  <tr>
+    <td><div class="label">Odometer</div><div class="v" th:text="${doc.odometer()}">0 km</div></td>
+    <td><div class="label">Inspector</div><div class="v" th:text="${doc.inspector()}">Inspector</div></td>
+    <td><div class="label">Driver</div><div class="v" th:text="${doc.driver()}">—</div></td>
+  </tr>
+</table>
+
+<div class="sec">01 Vehicle</div>
+<table class="grid">
+  <tr>
+    <td><div class="label">Registration</div><div class="v" th:text="${doc.registration()}">REG</div></td>
+    <td><div class="label">Make and model</div><div class="v" th:text="${doc.vehicle()}">Volvo FH</div></td>
+    <td><div class="label">Licence disc</div><div class="v" th:text="${doc.licenceDisc()}">—</div></td>
+  </tr>
+  <tr>
+    <td colspan="3"><div class="label">VIN</div><div class="v" th:text="${doc.vin()}">VIN</div></td>
+  </tr>
+</table>
+
+<div class="sec">02 Result</div>
+<table class="tiles">
+  <tr>
+    <td><div class="n" th:text="${doc.passCount()}">0</div><div class="label">Pass</div></td>
+    <td><div class="n warn" th:text="${doc.failCount()}">0</div><div class="label">Fail</div></td>
+    <td><div class="n" th:text="${doc.naCount()}">0</div><div class="label">N/A</div></td>
+    <td><div class="n" th:text="${doc.checkedCount()}">0</div><div class="label">Items checked</div></td>
+  </tr>
+</table>
+
+<div class="sec">03 Defects found</div>
+<div class="muted" style="margin-top:6pt" th:if="${doc.defects().isEmpty()}">No defects were raised by this inspection.</div>
+<table class="rep" th:unless="${doc.defects().isEmpty()}">
+  <tr><th>Ref</th><th>Item</th><th>Severity</th><th>Description</th></tr>
+  <tr th:each="d : ${doc.defects()}">
+    <td th:text="${d.ref()}">DEF</td>
+    <td th:text="${d.item()}">Item</td>
+    <td style="font-weight:700" th:text="${d.severity()}">SAFETY</td>
+    <td th:text="${d.description()}">Description</td>
+  </tr>
+</table>
+
+<div class="sec">04 Checklist</div>
+<table class="rep">
+  <th:block th:each="g : ${doc.groups()}">
+    <tr class="grp"><td colspan="2" th:text="${g.title()}">Tyres</td></tr>
+    <tr th:each="c : ${g.checks()}">
+      <td>
+        <span th:text="${c.label()}">Item</span>
+        <span class="flag" th:if="${c.safety()}"> SAFETY</span>
+        <div class="cmt" th:if="${!c.comment().isEmpty()}" th:text="${c.comment()}">Comment</div>
+      </td>
+      <td class="out" th:classappend="${c.outcome()}" th:text="${c.outcome()}">PASS</td>
+    </tr>
+  </th:block>
+</table>
+
+<th:block th:if="${!doc.remarks().isEmpty()}">
+  <div class="sec">Remarks</div>
+  <div class="remarks" th:text="${doc.remarks()}">Remarks</div>
+</th:block>
+
+<div class="sec">Sign-off</div>
+<div class="decl">I have inspected this vehicle as recorded above. Defects marked SAFETY must be repaired, or confirmed by a competent person as not affecting safe operation, before the vehicle is used.</div>
+<table class="sign">
+  <tr>
+    <td>
+      <img class="sig" th:if="${doc.signatureDataUri() != null}" th:src="${doc.signatureDataUri()}" alt=""/>
+      <div class="line"><span style="font-weight:700;color:#111827" th:text="${doc.signedBy().isEmpty() ? doc.inspector() : doc.signedBy()}">Inspector</span><br/>
+        <span th:text="${doc.signedAt().isEmpty() ? 'Inspector / driver' : doc.signedAt()}">Inspector / driver</span></div>
+    </td>
+    <td><div class="line">Defects reviewed by</div></td>
+    <td><div class="line">Defects corrected / released · Date</div></td>
+  </tr>
+</table>
+
+<th:block th:unless="${doc.photos().isEmpty()}">
+  <div class="sec" style="page-break-before: always">Photographs</div>
+  <table class="photos">
+    <tr th:each="row : ${doc.photoRows()}"><td th:each="p : ${row}"><img th:src="${p.dataUri()}" alt=""/><div class="cap" th:text="${p.caption()}">Caption</div></td></tr>
+  </table>
+</th:block>
+</body>
+</html>

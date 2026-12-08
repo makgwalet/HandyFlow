@@ -13,7 +13,7 @@ public record CreateFeeNoteRequest(
         @NotNull LocalDate invoiceDate,
         @NotNull LocalDate dueDate,
         @NotNull List<UUID> timeEntryIds,    // time entries to bill
-        BigDecimal fixedFee,                 // if fixed fee override
+        @jakarta.validation.constraints.DecimalMin(value = "0.01", message = "The fixed fee must be more than zero") BigDecimal fixedFee,                 // if fixed fee override
         boolean includeVat,
         String notes
 ) {

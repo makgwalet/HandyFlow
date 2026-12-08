@@ -159,14 +159,14 @@ public class ApBill {
     }
 
     /**
-     * A bill handed over from another module (e.g. FUEL). Same rules as the Supply Chain hand-off: DRAFT, category OTHER,
-     * AP's own approval and payment flow takes over. supplierId stays null: it references CRM customers, not the source module's supplier.
+     * A bill handed over from another module (e.g. FUEL). Same rules as the Supply Chain hand-off: DRAFT, with the category the source module names
+     * (FUEL for fuel, so it posts to the fuel expense account). AP's own approval and payment flow takes over. supplierId stays null: it references CRM customers, not the source module's supplier.
      */
-    public static ApBill createFromSource(TenantId tenantId, String sourceType, String supplierName, String billNumber,
+    public static ApBill createFromSource(TenantId tenantId, String sourceType, String category, String supplierName, String billNumber,
                                           LocalDate billDate, LocalDate dueDate, BigDecimal amount, BigDecimal vatAmount,
                                           String description, String sourceReference, UUID createdBy) {
         ApBill b = create(tenantId, null, supplierName, billNumber, billDate, dueDate,
-                "OTHER", description, amount, vatAmount, null, null, null, createdBy);
+                category, description, amount, vatAmount, null, null, null, createdBy);
         b.sourceType      = sourceType;
         b.sourceReference = sourceReference;
         return b;

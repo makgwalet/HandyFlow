@@ -1,0 +1,99 @@
+package za.co.handyflow.platform.accountant.application.internal;
+
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
+
+/**
+ * Pure SARS due-date rules (no database). Every due date that lands on a weekend or
+ * public holiday moves to the last business day BEFORE it.
+ *
+ * period_year = the tax year (for provisional tax and ITR14: the year the financial
+ * year ENDS) or the year the period ends (VAT, EMP201).
+ *
+ * VAT201: eFiling = last business day of the month after the period ends (SARS).
+ * EMP201: 7th of the month after the payroll month.
+ * EMP501: interim (Mar-Aug) 31 Oct; annual (Mar-Feb) 31 May.
+ * IRP6:   P1 = 6 months after the year starts; P2 = last day of the year; P3 (voluntary) =
+ *         30 Sep for a February year-end, otherwise 6 months after year-end.
+ * ITR14:  12 months after the financial year-end (companies and CCs).
+ */
+public final class DeadlineRules {
+
+    public record Due(String type, int periodYear, Integer periodMonth, LocalDate raw, LocalDate adjusted) {}
+
+    /** What this client has to file. */
+    public record Profile(String entityType, String vatCategory, int yearEndMonth,
+                          boolean payeRegistered, boolean provisionalTaxpayer) {}
+
+    private static final Set<String> COMPANY = Set.of("PTY_LTD", "CC");
+
+    private DeadlineRules() {}
+
+    public static List<Due> forClient(Profile p, int year, Predicate<LocalDate> isHoliday) {
+        List<Due> out = new ArrayList<>();
+
+        if (p.payeRegistered()) {
+            // Payroll month M is due on the 7th of M+1. December's falls in January of the next year.
+            for (int month = 1; month <= 12; month++) {
+                LocalDate raw = month == 12 ? LocalDate.of(year + 1, 1, 7) : LocalDate.of(year, month + 1, 7);
+                out.add(due("EMP201", year, month, raw, isHoliday));
+            }
+            out.add(due("EMP501", year, 8, LocalDate.of(year, 10, 31), isHoliday)); // interim, Mar-Aug
+            out.add(due("EMP501", year, null, LocalDate.of(year, 5, 31), isHoliday)); // annual, Mar-Feb
+        }
+
+        if (p.vatCategory() != null && !p.vatCategory().isBlank()) {
+            for (int periodEnd : vatPeriodEnds(p.vatCategory().trim().toUpperCase(), p.yearEndMonth())) {
+                YearMonth after = YearMonth.of(year, periodEnd).plusMonths(1);
+                out.add(due("VAT201", year, periodEnd, after.atEndOfMonth(), isHoliday));
+            }
+        }
+
+        LocalDate yearEnd = YearMonth.of(year, p.yearEndMonth()).atEndOfMonth();
+
+        if (COMPANY.contains(p.entityType())) {
+            out.add(due("ITR14", year, null, endOfMonth(yearEnd.plusMonths(12)), isHoliday));
+        }
+
+        if (p.provisionalTaxpayer()) {
+            out.add(due("IRP6_P1", year, null, endOfMonth(yearEnd.minusMonths(6)), isHoliday));
+            out.add(due("IRP6_P2", year, null, yearEnd, isHoliday));
+            LocalDate p3 = p.yearEndMonth() == 2
+                    ? LocalDate.of(year, 9, 30)
+                    : endOfMonth(yearEnd.plusMonths(6));
+            out.add(due("IRP6_P3", year, null, p3, isHoliday));
+        }
+        return out;
+    }
+
+    /** Months in which each VAT tax period ends, per VAT Act s27. */
+    public static List<Integer> vatPeriodEnds(String category, int yearEndMonth) {
+        return switch (category) {
+            case "A" -> List.of(1, 3, 5, 7, 9, 11);
+            case "B" -> List.of(2, 4, 6, 8, 10, 12);
+            case "C" -> List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+            case "D" -> List.of(2, 8);
+            case "E" -> List.of(yearEndMonth);
+            case "F" -> List.of(2, 6, 10);
+            default -> List.of();
+        };
+    }
+
+    public static LocalDate adjust(LocalDate date, Predicate<LocalDate> isHoliday) {
+        LocalDate d = date;
+        while (d.getDayOfWeek() == DayOfWeek.SATURDAY || d.getDayOfWeek() == DayOfWeek.SUNDAY || isHoliday.test(d))
+            d = d.minusDays(1);
+        return d;
+    }
+
+    private static LocalDate endOfMonth(LocalDate d) { return YearMonth.from(d).atEndOfMonth(); }
+
+    private static Due due(String type, int year, Integer month, LocalDate raw, Predicate<LocalDate> h) {
+        return new Due(type, year, month, raw, adjust(raw, h));
+    }
+}

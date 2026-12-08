@@ -51,4 +51,16 @@ public interface AccidentRepository extends JpaRepository<Accident, UUID> {
     @Query("SELECT a FROM Accident a WHERE a.tenantId = :tenantId AND a.driverId IS NOT NULL " +
             "AND a.occurredAt >= :from AND a.occurredAt < :to")
     List<Accident> findWithDriverInRange(TenantId tenantId, Instant from, Instant to);
+
+    /**
+     * Repair cost per vehicle for accidents in [from, to) — only where no repair work order has been completed.
+     * A completed work order already puts its cost into the service history, so counting the accident's own
+     * repair figure as well would count the repair twice. Rows: [vehicleId, sum].
+     */
+    @Query("SELECT a.vehicleId, COALESCE(SUM(a.repairCost), 0) FROM Accident a WHERE a.tenantId = :tenantId " +
+            "AND a.repairCost IS NOT NULL AND a.occurredAt >= :from AND a.occurredAt < :to " +
+            "AND NOT EXISTS (SELECT 1 FROM WorkOrder w WHERE w.accidentId = a.id " +
+            "AND w.status = za.co.handyflow.platform.fleet.domain.model.WorkOrderStatus.COMPLETED) " +
+            "GROUP BY a.vehicleId")
+    List<Object[]> sumUncoveredRepairCostByVehicle(TenantId tenantId, java.time.Instant from, java.time.Instant to);
 }

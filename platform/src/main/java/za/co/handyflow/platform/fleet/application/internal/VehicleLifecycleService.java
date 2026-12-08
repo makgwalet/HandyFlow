@@ -397,7 +397,7 @@ public class VehicleLifecycleService {
                 .title("Vehicle " + verb + ": " + vehicle.getRegistration())
                 .message(vehicle.getRegistration() + " (" + vehicle.getMake() + " " + vehicle.getModel() + ") was "
                         + verb + (req.location() != null ? " — " + req.location() : "") + ".")
-                .actionUrl("/fleet/vehicles/" + vehicle.getId())
+                .actionUrl(FleetLinks.vehicle(vehicle.getId()))
                 .sourceModule("fleet")
                 .sourceEntityId(vehicle.getId().toString())
                 .recipients(recipients)

@@ -23,6 +23,7 @@ import java.util.UUID;
 public class DriverService {
 
     private final DriverRepository driverRepository;
+    private final DriverIdAccess idAccess;
 
     @Transactional(readOnly = true)
     public Page<DriverResponse> getDrivers(TenantId tenantId, Pageable pageable) {
@@ -53,7 +54,8 @@ public class DriverService {
     public DriverResponse updateDriver(TenantId tenantId, UUID id, UpdateDriverRequest req) {
         Driver driver = requireActive(tenantId, id);
         driver.update(
-                req.firstName(), req.lastName(), req.phone(), req.email(), req.idNumber(),
+                req.firstName(), req.lastName(), req.phone(), req.email(),
+                PersonalIdMask.forUpdate(req.idNumber(), driver.getIdNumber()),   // a masked value means "unchanged"
                 req.licenseNumber(), req.licenseCode(), req.licenseExpiry(),
                 req.prdpRequired(), req.prdpNumber(), req.prdpCategory(), req.prdpExpiry(),
                 req.notes()
@@ -88,11 +90,11 @@ public class DriverService {
     }
 
     private DriverResponse toResponse(Driver d) {
-        return new DriverResponse(
+        return idAccess.apply(new DriverResponse(
                 d.getId(), d.getFirstName(), d.getLastName(), d.getPhone(), d.getEmail(), d.getIdNumber(),
                 d.getLicenseNumber(), d.getLicenseCode(), d.getLicenseExpiry(), d.isLicenseExpiringSoon(),
                 d.isPrdpRequired(), d.getPrdpNumber(), d.getPrdpCategory(), d.getPrdpExpiry(), d.isPrdpExpiringSoon(),
                 d.getStatus(), d.getNotes(), d.getCreatedAt(), d.getDepartment()
-        );
+        ));
     }
 }

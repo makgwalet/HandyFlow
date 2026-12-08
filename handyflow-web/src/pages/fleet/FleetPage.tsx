@@ -14,6 +14,9 @@ import ComplianceTab  from "./ComplianceTab"
 import DriversTab     from "./DriversTab"
 import EquipmentTab   from "./EquipmentTab"
 import AccidentsTab   from "./AccidentsTab"
+import FinesTab       from "./FinesTab"
+import FleetImport    from "./FleetImport"
+import DefectsTab     from "./DefectsTab"
 import InspectionsTab from "./InspectionsTab"
 import WorkOrdersTab  from "./WorkOrdersTab"
 import TyresBatteriesTab from "./TyresBatteriesTab"
@@ -42,6 +45,9 @@ export function FleetPage() {
         case "fuel":       return <FuelTab />
         case "compliance": return <ComplianceTab />
         case "accidents":  return <AccidentsTab />
+        case "fines":      return <FinesTab />
+        case "import":     return <FleetImport />
+        case "defects":    return <DefectsTab />
         case "inspections": return <InspectionsTab />
         case "workshop":   return <WorkOrdersTab />
         case "tyres":      return <TyresBatteriesTab />

@@ -3,7 +3,7 @@
 import { useInRouterContext, useNavigate } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
+import { useFleetCan } from "./useFleetCan"
 import PhotoBox from "./PhotoBox"
 import { Meter } from "./FleetBars"
 import { TONE_COLOUR } from "./fleetTones"
@@ -28,7 +28,7 @@ function RouterOrder({ href }: { href: string }) {
 }
 
 export default function VehicleSummary({ vehicleId, name, vehicle }: { vehicleId: string; name: string; vehicle: Pick<ListVehicle, "currentOdometer" | "lastServiceKm" | "serviceIntervalKm" | "licenceDiscExpiry" | "roadworthyExpiry" | "insuranceExpiry"> }) {
-  const s = vehicleSummary(vehicle), canManage = usePermission("FLEET_MANAGE"), due = serviceDue(vehicle)
+  const s = vehicleSummary(vehicle), canManage = useFleetCan("vehicle"), due = serviceDue(vehicle)
   const insurance = useQuery<{ insurer: string | null; policyNumber: string | null } | null>({ queryKey: ["fleet", "insurance", vehicleId], queryFn: async () => { const o = (await apiClient.get(`/api/v1/fleet/vehicles/${vehicleId}/insurance`)).data as { data?: unknown } | null; return (o && typeof o === "object" && "data" in o ? o.data : o) as { insurer: string | null; policyNumber: string | null } | null } })
   const policy = insuranceLine(insurance.data)
   return (

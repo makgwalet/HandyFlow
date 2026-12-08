@@ -17,9 +17,9 @@ import za.co.handyflow.platform.fleet.domain.model.VehicleLifecycleStatus;
 import za.co.handyflow.platform.fleet.domain.model.VehicleService;
 import za.co.handyflow.platform.fleet.domain.model.VehicleStatus;
 import za.co.handyflow.platform.fleet.domain.model.WorkOrder;
+import za.co.handyflow.platform.fleet.domain.model.WorkOrderApprovalRules;
 import za.co.handyflow.platform.fleet.domain.model.WorkOrderAttachment;
 import za.co.handyflow.platform.fleet.domain.model.WorkOrderAttachmentType;
-import za.co.handyflow.platform.fleet.domain.model.WorkOrderLine;
 import za.co.handyflow.platform.fleet.domain.model.WorkOrderLineType;
 import za.co.handyflow.platform.fleet.domain.model.WorkOrderPriority;
 import za.co.handyflow.platform.fleet.domain.model.WorkOrderStatus;
@@ -85,6 +85,14 @@ public class WorkOrderService {
     private static final Set<String> ATTACHMENT_TYPES = Set.of(
             "application/pdf", "image/jpeg", "image/png", "image/webp",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+
+    /** Largest quotation (rand) a person may approve on a work order they raised themselves. Above it, a different person must approve. */
+    @org.springframework.beans.factory.annotation.Value("${fleet.workshop.self-approval-limit:5000}")
+    private BigDecimal selfApprovalLimit = new BigDecimal("5000");
+
+    /** How far (percent) the actual cost may go above an approved quotation before the quotation must be revised and approved again. */
+    @org.springframework.beans.factory.annotation.Value("${fleet.workshop.overrun-tolerance-percent:10}")
+    private BigDecimal overrunTolerancePercent = new BigDecimal("10");
 
     private final WorkOrderRepository workOrderRepository;
     private final WorkOrderAttachmentRepository attachmentRepository;
@@ -199,9 +207,23 @@ public class WorkOrderService {
         return toDetail(wo, tenantId);
     }
 
+    /** Revises the quotation of an approved work order (the cost has grown). It needs approving again, by someone allowed to. */
+    @Transactional
+    public WorkOrderDetailResponse reviseQuotation(TenantId tenantId, UUID id, RecordQuotationRequest req) {
+        WorkOrder wo = find(tenantId, id);
+        wo.reviseApprovedQuotation(req.amount(), blankToNull(req.supplier()), blankToNull(req.quotationRef()),
+                req.quotationDate(), blankToNull(req.notes()));
+        workOrderRepository.save(wo);
+        notifyApprovalRequested(tenantId, wo);
+        log.info("Work order quotation revised ref={} amount={}", wo.getReferenceNumber(), req.amount());
+        return toDetail(wo, tenantId);
+    }
+
     @Transactional
     public WorkOrderDetailResponse approve(TenantId tenantId, UUID id, UUID approver, String note) {
         WorkOrder wo = find(tenantId, id);
+        String self = WorkOrderApprovalRules.problem(wo.getRequestedBy(), approver, wo.getQuotedAmount(), selfApprovalLimit);
+        if (self != null) throw new IllegalStateException(self);
         wo.approve(approver, blankToNull(note));
         workOrderRepository.save(wo);
         log.info("Work order approved ref={} by={}", wo.getReferenceNumber(), approver);
@@ -334,8 +356,10 @@ public class WorkOrderService {
     @Transactional
     public WorkOrderDetailResponse addLine(TenantId tenantId, UUID id, SaveWorkOrderLineRequest req) {
         WorkOrder wo = find(tenantId, id);
+        BigDecimal before = wo.getActualTotal();
         wo.addLine(req.lineType(), req.description().trim(), blankToNull(req.partNumber()), req.quantity(),
                 resolveUnitCost(tenantId, req), req.technicianId());
+        checkOverrun(wo, before);
         workOrderRepository.save(wo);
         return toDetail(wo, tenantId);
     }
@@ -343,8 +367,10 @@ public class WorkOrderService {
     @Transactional
     public WorkOrderDetailResponse updateLine(TenantId tenantId, UUID id, UUID lineId, SaveWorkOrderLineRequest req) {
         WorkOrder wo = find(tenantId, id);
+        BigDecimal before = wo.getActualTotal();
         wo.updateLine(lineId, req.lineType(), req.description().trim(), blankToNull(req.partNumber()),
                 req.quantity(), resolveUnitCost(tenantId, req), req.technicianId());
+        checkOverrun(wo, before);
         workOrderRepository.save(wo);
         return toDetail(wo, tenantId);
     }
@@ -355,6 +381,19 @@ public class WorkOrderService {
         wo.removeLine(lineId);
         workOrderRepository.save(wo);
         return toDetail(wo, tenantId);
+    }
+
+    /**
+     * Once a quotation is approved, cost may only grow to the quotation plus the margin. Past that, the quotation has to
+     * be revised and approved again. Only a rise in cost is checked, so lowering a line is always allowed.
+     */
+    private void checkOverrun(WorkOrder wo, BigDecimal totalBefore) {
+        WorkOrderStatus st = wo.getStatus();
+        if (st != WorkOrderStatus.APPROVED && st != WorkOrderStatus.IN_PROGRESS && st != WorkOrderStatus.ON_HOLD) return;
+        BigDecimal after = wo.getActualTotal();
+        if (after.compareTo(totalBefore) <= 0) return;
+        String problem = WorkOrderApprovalRules.overrunProblem(wo.getQuotedAmount(), after, overrunTolerancePercent);
+        if (problem != null) throw new IllegalStateException(problem);
     }
 
     /** LABOUR lines may omit the unit cost to use the technician's hourly rate. */
@@ -464,7 +503,7 @@ public class WorkOrderService {
                 .title("Approval needed: " + wo.getReferenceNumber() + (reg != null ? " (" + reg + ")" : ""))
                 .message("Quotation of R" + wo.getQuotedAmount() + " for \"" + wo.getTitle() + "\""
                         + (wo.getSupplier() != null ? " from " + wo.getSupplier() : "") + " is awaiting approval.")
-                .actionUrl("/fleet/work-orders/" + wo.getId())
+                .actionUrl(FleetLinks.workOrder(wo.getId()))
                 .sourceModule("fleet")
                 .sourceEntityId(wo.getId().toString())
                 .recipients(recipients)

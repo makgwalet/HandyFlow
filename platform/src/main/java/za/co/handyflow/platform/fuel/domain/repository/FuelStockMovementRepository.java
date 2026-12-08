@@ -14,6 +14,29 @@ import java.util.UUID;
 
 public interface FuelStockMovementRepository extends JpaRepository<FuelStockMovement, UUID> {
 
+    /**
+     * Litres that left each tank in a window, net of reversals (rows: tankId, litres). Counts dispatches, deliveries and transfers out;
+     * a reversal that puts litres back cancels the outflow it undid. Receipts, transfers in, opening stock and adjustments are not usage.
+     */
+    @Query("""
+        SELECT m.tankId, COALESCE(-SUM(CASE
+            WHEN m.movementType IN (za.co.handyflow.platform.fuel.domain.model.FuelStockMovement.Type.DISPATCH, za.co.handyflow.platform.fuel.domain.model.FuelStockMovement.Type.DELIVERY, za.co.handyflow.platform.fuel.domain.model.FuelStockMovement.Type.TRANSFER_OUT) THEN m.litresDelta
+            WHEN m.movementType = za.co.handyflow.platform.fuel.domain.model.FuelStockMovement.Type.REVERSAL AND m.litresDelta > 0 THEN m.litresDelta
+            ELSE 0 END), 0)
+        FROM FuelStockMovement m
+        WHERE m.tenantId = :tenantId AND m.tankId IN :tankIds AND m.createdAt >= :from AND m.createdAt <= :to
+        GROUP BY m.tankId
+        """)
+    List<Object[]> netOutflowByTank(TenantId tenantId, java.util.Collection<UUID> tankIds, Instant from, Instant to);
+
+    /** When each tank first had litres leave it (rows: tankId, instant). Tanks with no outflow are absent. */
+    @Query("""
+        SELECT m.tankId, MIN(m.createdAt) FROM FuelStockMovement m
+        WHERE m.tenantId = :tenantId AND m.tankId IN :tankIds AND m.movementType IN (za.co.handyflow.platform.fuel.domain.model.FuelStockMovement.Type.DISPATCH, za.co.handyflow.platform.fuel.domain.model.FuelStockMovement.Type.DELIVERY, za.co.handyflow.platform.fuel.domain.model.FuelStockMovement.Type.TRANSFER_OUT)
+        GROUP BY m.tankId
+        """)
+    List<Object[]> firstOutflowByTank(TenantId tenantId, java.util.Collection<UUID> tankIds);
+
     @Query("SELECT m FROM FuelStockMovement m WHERE m.tenantId = :tenantId AND m.tankId = :tankId ORDER BY m.createdAt DESC")
     Page<FuelStockMovement> findByTank(TenantId tenantId, UUID tankId, Pageable pageable);
 

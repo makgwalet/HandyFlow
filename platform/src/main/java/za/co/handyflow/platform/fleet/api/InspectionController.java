@@ -40,6 +40,7 @@ import java.util.UUID;
 public class InspectionController {
 
     private final InspectionService inspectionService;
+    private final za.co.handyflow.platform.fleet.application.internal.InspectionReportPdfService reportPdfService;
     private final FeatureGuard featureGuard;
 
     @GetMapping("/inspections")
@@ -63,7 +64,7 @@ public class InspectionController {
     }
 
     @PostMapping("/vehicles/{vehicleId}/inspections")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_INSPECTION_PERFORM')")
     @Operation(summary = "Start an inspection from a template; the checklist is copied into the inspection")
     public ResponseEntity<ApiResponse<InspectionDetailResponse>> start(
             @PathVariable UUID vehicleId, @Valid @RequestBody StartInspectionRequest request) {
@@ -82,7 +83,7 @@ public class InspectionController {
     }
 
     @PutMapping("/inspections/{id}/answers")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_INSPECTION_PERFORM')")
     @Operation(summary = "Save answers (PASS / FAIL / NOT_APPLICABLE + comment) for one or many checklist items")
     public ResponseEntity<ApiResponse<InspectionDetailResponse>> saveAnswers(
             @PathVariable UUID id, @Valid @RequestBody SaveInspectionAnswersRequest request) {
@@ -92,7 +93,7 @@ public class InspectionController {
     }
 
     @PostMapping(value = "/inspections/{id}/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_INSPECTION_PERFORM')")
     @Operation(summary = "Attach a photo (JPEG/PNG/WebP, max 10 MB) to the inspection, or to one checklist item via resultId")
     public ResponseEntity<ApiResponse<InspectionPhotoResponse>> uploadPhoto(
             @PathVariable UUID id,
@@ -105,6 +106,18 @@ public class InspectionController {
                         UserContext.getCurrentUserId(), file, resultId, caption)));
     }
 
+    @GetMapping(value = "/inspections/{id}/report.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @PreAuthorize("hasAuthority('FLEET_READ')")
+    @Operation(summary = "The vehicle inspection report PDF: result, defects, checklist, remarks, sign-off and photos")
+    public ResponseEntity<byte[]> report(@PathVariable UUID id) {
+        featureGuard.requireModule("fleet");
+        byte[] pdf = reportPdfService.generate(TenantContext.getTenantIdAsObject(), id);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"inspection-report.pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
     @GetMapping("/inspections/{id}/photos/{photoId}/download")
     @PreAuthorize("hasAuthority('FLEET_READ')")
     public ResponseEntity<Resource> downloadPhoto(@PathVariable UUID id, @PathVariable UUID photoId) {
@@ -113,7 +126,7 @@ public class InspectionController {
     }
 
     @PostMapping(value = "/inspections/{id}/signature", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_INSPECTION_PERFORM')")
     @Operation(summary = "Record the inspector's signature as a PNG/JPEG image (max 1 MB) with the signer's name")
     public ResponseEntity<ApiResponse<InspectionDetailResponse>> uploadSignature(
             @PathVariable UUID id,
@@ -132,7 +145,7 @@ public class InspectionController {
     }
 
     @PostMapping("/inspections/{id}/complete")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_INSPECTION_PERFORM')")
     @Operation(summary = "Complete the inspection: validates required answers, photos and signature, locks it, "
             + "raises an issue for each failed item and notifies admins on failure")
     public ResponseEntity<ApiResponse<InspectionDetailResponse>> complete(
@@ -144,7 +157,7 @@ public class InspectionController {
     }
 
     @PostMapping("/inspections/{id}/cancel")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_INSPECTION_PERFORM')")
     public ResponseEntity<ApiResponse<InspectionDetailResponse>> cancel(@PathVariable UUID id) {
         featureGuard.requireModule("fleet");
         return ResponseEntity.ok(ApiResponse.success("Inspection cancelled",

@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { Clock, Plus, X, TrendingUp, Pencil, Trash2 } from "lucide-react"
+import { fetchAllClients } from "./allClients"
 
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return Array.isArray(p) ? p : p?.content ?? [] }
 const fmtR   = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
@@ -63,7 +64,7 @@ export default function TimeTab({ initialClientId }: { initialClientId?: string 
 
   const { data: clients = [] } = useQuery<any[]>({
     queryKey: ["acc-clients"],
-    queryFn: async () => unwrap(await apiClient.get("/api/v1/accountant/clients?size=200")),
+    queryFn: async () => await fetchAllClients(),
   })
 
   const { data: allUnbilled = [] } = useQuery<any[]>({
@@ -73,8 +74,7 @@ export default function TimeTab({ initialClientId }: { initialClientId?: string 
         return unwrap(await apiClient.get(`/api/v1/accountant/clients/${selClient}/time/unbilled`))
       }
       // fetch all clients and aggregate
-      const cs = await apiClient.get("/api/v1/accountant/clients?size=200")
-      const list: any[] = unwrap(cs)
+      const list: any[] = await fetchAllClients()
       const results = await Promise.all(list.map(async c => {
         try { return unwrap(await apiClient.get(`/api/v1/accountant/clients/${c.id}/time/unbilled`)) }
         catch { return [] }

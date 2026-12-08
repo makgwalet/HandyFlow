@@ -5,6 +5,8 @@ export const unwrapList = <T,>(r: { data: unknown }): T[] => {
   const p = (o && typeof o === "object" && !Array.isArray(o) && "data" in o ? o.data : r.data) as T[] | { content?: T[] } | null | undefined
   return (Array.isArray(p) ? p : p?.content) ?? []
 }
+/** The record inside the API envelope (`{ data: {...} }`), or the body itself when there is no envelope. */
+export const unwrapOne = <T,>(r: { data: unknown }): T => { const o = r.data as { data?: unknown } | null; return (o && typeof o === "object" && !Array.isArray(o) && "data" in o ? o.data : r.data) as T }
 interface ApiFailure { response?: { data?: { message?: string; errors?: Record<string, string> } } }
 /** The server's message for a failed request, or the fallback. */
 export const errorMessage = (e: unknown, fallback: string): string => (e as ApiFailure)?.response?.data?.message ?? fallback

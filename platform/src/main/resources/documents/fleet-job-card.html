@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<!--
+  Workshop job card, or the purchase order sent to an outside workshop. Filled from FleetDocuments.JobCardDoc
+  ("doc") and DocumentBranding ("brand"). The job card follows the workshop "3C" convention: complaint, cause,
+  correction. It then lists labour, parts and sublet/other costs, the approval trail, and technician, quality
+  and fleet sign-off. The purchase order shows the supplier, delivery details, the authorised amount and terms.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.header().title()} + ' ' + ${doc.header().number()}">Job card</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{fleet-fragments :: fleet-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style>
+  .c3 { border-collapse: separate; border-spacing: 0; }
+  .c3 td.c { width: 33.33%; padding: 8pt 10pt; background: #F8FAFC; border-right: 4pt solid #FFFFFF; vertical-align: top; }
+  .c3 .h { font-size: 6.6pt; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; margin-bottom: 3pt; }
+  .grp-row { page-break-after: avoid; }
+  .grp-row td { background: #F1F5F9; font-size: 6.8pt; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #334155; }
+  .totals td { padding: 3pt 0; }
+  .totals .grand td { border-top: 1.2pt solid #0F172A; padding-top: 6pt; font-size: 11pt; font-weight: 700; }
+  .party-name { font-weight: 700; font-size: 9.5pt; }
+</style>
+</head>
+<body>
+
+<div th:replace="~{fleet-fragments :: footer(${doc.header()})}"></div>
+<div th:replace="~{fleet-fragments :: letterhead(${doc.header()})}"></div>
+
+<table th:if="${doc.purchaseOrder()}" style="margin-top:12pt">
+  <tr>
+    <td style="width:50%; padding-right:14pt" th:if="${doc.hasSupplier()}">
+      <div class="label">Supplier</div>
+      <div class="party-name" th:text="${doc.supplier().name()}">Supplier</div>
+      <div class="muted" th:each="l : ${doc.supplier().lines()}" th:text="${l}">line</div>
+      <div class="muted" th:if="${doc.supplier().hasTaxLine()}" th:text="${doc.supplier().taxLine()}">VAT</div>
+    </td>
+    <td th:if="${doc.hasDeliverTo()}">
+      <div class="label">Vehicle at / deliver to</div>
+      <div class="party-name" th:text="${doc.deliverTo().name()}">Depot</div>
+      <div class="muted" th:each="l : ${doc.deliverTo().lines()}" th:text="${l}">line</div>
+    </td>
+  </tr>
+</table>
+
+<table style="margin-top:2pt">
+  <tr>
+    <td style="width:50%; padding-right:9pt">
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">01</span>Vehicle</div></div>
+      <div class="grid g2"><div class="f" th:each="r : ${doc.vehicle()}"><div class="k" th:text="${r.label()}">k</div><div class="v" th:text="${r.value()}">v</div></div></div>
+    </td>
+    <td style="padding-left:9pt">
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">02</span>Job</div></div>
+      <div class="grid g2"><div class="f" th:each="r : ${doc.job()}"><div class="k" th:text="${r.label()}">k</div><div class="v" th:text="${r.value()}">v</div></div></div>
+    </td>
+  </tr>
+</table>
+
+<div class="sec keep">
+  <div class="sec-h"><span class="sec-no accent-text">03</span>Work required</div>
+  <table class="c3" style="margin-top:8pt" th:if="${doc.purchaseOrder()}">
+    <tr><td class="c edge-info" style="width:100%; border-right:none"><div class="h ink-info">Work authorised</div><div th:text="${doc.complaint()}">work</div></td></tr>
+  </table>
+  <table class="c3" style="margin-top:8pt" th:unless="${doc.purchaseOrder()}">
+    <tr>
+      <td class="c edge-bad"><div class="h ink-bad">Complaint</div><div th:text="${doc.complaint()}">complaint</div></td>
+      <td class="c edge-warn"><div class="h ink-warn">Cause</div><div th:text="${doc.hasCause()} ? ${doc.cause()} : '—'">cause</div></td>
+      <td class="c edge-ok" style="border-right:none"><div class="h ink-ok">Correction</div><div th:text="${doc.hasCorrection()} ? ${doc.correction()} : '—'">correction</div></td>
+    </tr>
+  </table>
+</div>
+
+<div class="sec">
+  <div class="sec-h"><span class="sec-no accent-text">04</span>Cost</div>
+  <table class="dt">
+    <thead>
+      <tr><th>Description</th><th style="width:20%">Part no. / technician</th><th class="num" style="width:8%">Qty</th><th style="width:7%">Unit</th><th class="num" style="width:12%">Rate</th><th class="num" style="width:13%">Amount</th></tr>
+    </thead>
+    <tbody>
+      <tr class="grp-row" th:if="${doc.hasLabour()}"><td colspan="6">Labour</td></tr>
+      <tr th:each="l : ${doc.labour()}"><td class="b" th:text="${l.description()}">d</td><td class="muted" th:text="${l.code()}">c</td><td class="num" th:text="${l.qty()}">1</td><td th:text="${l.unit()}">h</td><td class="num" th:text="${l.rate()}">r</td><td class="num" th:text="${l.amount()}">a</td></tr>
+      <tr class="grp-row" th:if="${doc.hasParts()}"><td colspan="6">Parts</td></tr>
+      <tr th:each="l : ${doc.parts()}"><td class="b" th:text="${l.description()}">d</td><td class="muted" th:text="${l.code()}">c</td><td class="num" th:text="${l.qty()}">1</td><td th:text="${l.unit()}">ea</td><td class="num" th:text="${l.rate()}">r</td><td class="num" th:text="${l.amount()}">a</td></tr>
+      <tr class="grp-row" th:if="${doc.hasOther()}"><td colspan="6">Sublet &amp; other</td></tr>
+      <tr th:each="l : ${doc.other()}"><td class="b" th:text="${l.description()}">d</td><td class="muted" th:text="${l.code()}">c</td><td class="num" th:text="${l.qty()}">1</td><td th:text="${l.unit()}">ea</td><td class="num" th:text="${l.rate()}">r</td><td class="num" th:text="${l.amount()}">a</td></tr>
+    </tbody>
+  </table>
+
+  <table class="keep" style="margin-top:10pt">
+    <tr>
+      <td style="width:55%; padding-right:18pt">
+        <div th:if="${doc.hasApproval()}" class="panel edge-info">
+          <div class="label">Authorisation</div>
+          <table class="kv"><tr th:each="r : ${doc.approval()}"><td class="k" th:text="${r.label()}">k</td><td class="v" th:text="${r.value()}">v</td></tr></table>
+        </div>
+      </td>
+      <td>
+        <table class="totals">
+          <tr th:each="r : ${doc.totals()}"><td class="muted" th:text="${r.label()}">Subtotal</td><td class="num" th:text="${r.value()}">R 0.00</td></tr>
+          <tr class="grand"><td th:text="${doc.totalLabel()}">Total</td><td class="num" th:text="${doc.totalText()}">R 0.00</td></tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</div>
+
+<div class="sec keep" th:if="${doc.hasTerms()}">
+  <div class="sec-h">Terms</div>
+  <p class="declaration" th:text="${doc.terms()}">terms</p>
+</div>
+
+<div class="sec keep">
+  <div class="sec-h">Sign-off</div>
+  <table th:replace="~{fleet-fragments :: signatures(${doc.signatures()})}"></table>
+</div>
+
+</body>
+</html>

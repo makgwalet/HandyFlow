@@ -36,6 +36,7 @@ public class TaxDocumentService {
     private final JdbcTemplate jdbc;
     private final ClientAccessService access;
     private final TaxRuleService rules;
+    private final AccountantPostingService posting;
 
     @Transactional(readOnly = true)
     public Settings settings(TenantId tenantId, LocalDate today) {
@@ -83,7 +84,7 @@ public class TaxDocumentService {
         }, feeNoteId, t);
         if (fn[0] == null) throw new ResourceNotFoundException("Fee note", feeNoteId.toString());
         String status = (String) fn[0];
-        if ("DRAFT".equals(status) || "WRITTEN_OFF".equals(status)) throw new HandyFlowException("A " + status.toLowerCase().replace('_', ' ') + " fee note cannot be turned into a tax invoice.", HttpStatus.CONFLICT, "BAD_FEE_NOTE");
+        if (java.util.Set.of("DRAFT", "WRITTEN_OFF", "CANCELLED", "CREDITED").contains(status)) throw new HandyFlowException("A " + status.toLowerCase().replace('_', ' ') + " fee note cannot be turned into a tax invoice.", HttpStatus.CONFLICT, "BAD_FEE_NOTE");
         Integer already = jdbc.queryForObject("SELECT COUNT(*) FROM acc_tax_documents WHERE tenant_id = ? AND fee_note_id = ? AND doc_type = 'TAX_INVOICE'", Integer.class, t, feeNoteId);
         if (already != null && already > 0) throw new HandyFlowException("A tax invoice has already been issued for this fee note.", HttpStatus.CONFLICT, "ALREADY_ISSUED");
 
@@ -111,6 +112,41 @@ public class TaxDocumentService {
         return get(t, id);
     }
 
+    /**
+     * Issues the fee note AS the tax invoice, at the moment it is sent: one document, one number (the next gap-free
+     * tax invoice number, which also becomes the fee note's number), dated the fee note date. Refuses, with reasons,
+     * when the note could not stand as a valid tax invoice (missing addresses, lines that do not add up, ...).
+     * Returns the number, or null when tax invoices are not switched on (the fee note stays a plain fee note).
+     */
+    @Transactional
+    public String issueOnSend(TenantId tenantId, UUID feeNoteId, UUID clientId, LocalDate invoiceDate,
+                              BigDecimal subtotal, BigDecimal vat, BigDecimal total, UUID by, LocalDate today) {
+        UUID t = tenantId.getValue();
+        if (!settings(tenantId, today).canIssue()) return null;
+        List<DocLine> lines = new ArrayList<>();
+        jdbc.query("SELECT description, quantity, unit_price, vat_rate, amount FROM acc_fee_note_lines WHERE fee_note_id = ? ORDER BY line_order", rs -> {
+            lines.add(new DocLine(rs.getString(1), rs.getBigDecimal(2), rs.getBigDecimal(3), rs.getBigDecimal(4), rs.getBigDecimal(5)));
+        }, feeNoteId);
+        Party sup = supplier(t), rec = recipient(t, clientId);
+        List<String> problems = TaxInvoiceRules.invoiceProblems(sup, rec, invoiceDate, today,
+                lines.stream().map(l -> new Line(l.description(), l.quantity(), l.unitPrice(), l.vatRate(), l.amount())).toList(), subtotal, vat, total);
+        if (!problems.isEmpty())
+            throw new HandyFlowException("This fee note cannot be sent as a tax invoice yet: " + String.join(" ", problems), HttpStatus.BAD_REQUEST, "INVALID_TAX_INVOICE");
+        String number = nextNumber(t, "TAX_INVOICE");
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO acc_tax_documents (id, tenant_id, client_id, doc_type, doc_number, issue_date, fee_note_id, supplier_name, supplier_vat_number, supplier_address,
+                    recipient_name, recipient_vat_number, recipient_address, subtotal, vat_amount, total, ledger_effect, issued_by)
+                VALUES (?, ?, ?, 'TAX_INVOICE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'FEE_NOTE', ?)""",
+                id, t, clientId, number, Date.valueOf(invoiceDate), feeNoteId, sup.name(), sup.vatNumber().trim(), sup.address(),
+                rec.name(), blank(rec.vatNumber()) ? null : rec.vatNumber().trim(), rec.address(), subtotal, vat, total, by);
+        int order = 0;
+        for (DocLine l : lines)
+            jdbc.update("INSERT INTO acc_tax_document_lines (document_id, line_order, description, quantity, unit_price, vat_rate, amount) VALUES (?,?,?,?,?,?,?)",
+                    id, order++, l.description(), l.quantity(), l.unitPrice(), l.vatRate(), l.amount());
+        return number;
+    }
+
     @Transactional
     public Doc issueCreditNote(TenantId tenantId, UUID invoiceId, BigDecimal subtotal, BigDecimal vat, String reason, UUID by, LocalDate today) {
         UUID t = tenantId.getValue();
@@ -128,11 +164,26 @@ public class TaxDocumentService {
         jdbc.update("""
                 INSERT INTO acc_tax_documents (id, tenant_id, client_id, doc_type, doc_number, issue_date, original_document_id, supplier_name, supplier_vat_number, supplier_address,
                     recipient_name, recipient_vat_number, recipient_address, subtotal, vat_amount, total, reason, ledger_effect, issued_by)
-                VALUES (?, ?, ?, 'CREDIT_NOTE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NOT_POSTED', ?)""",
+                VALUES (?, ?, ?, 'CREDIT_NOTE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'POSTED', ?)""",
                 id, t, inv.clientId(), nextNumber(t, "CREDIT_NOTE"), Date.valueOf(today), invoiceId, inv.supplierName(), inv.supplierVatNumber(), inv.supplierAddress(),
                 inv.recipientName(), inv.recipientVatNumber(), inv.recipientAddress(), subtotal, vat, subtotal.add(vat), reason.trim(), by);
         jdbc.update("INSERT INTO acc_tax_document_lines (document_id, line_order, description, quantity, unit_price, vat_rate, amount) VALUES (?,?,?,?,?,?,?)",
                 id, 0, "Credit against " + inv.number() + ": " + reason.trim(), BigDecimal.ONE, subtotal, subtotal.signum() == 0 ? BigDecimal.ZERO : vat.multiply(BigDecimal.valueOf(100)).divide(subtotal, 2, java.math.RoundingMode.HALF_UP), subtotal);
+        // The credit takes the amount off what the client owes, and reaches the ledger on the credit note's own date.
+        BigDecimal creditTotal = subtotal.add(vat);
+        if (inv.feeNoteId() != null) {
+            jdbc.update("""
+                    UPDATE acc_fee_notes SET credited_amount = credited_amount + ?,
+                           status = CASE WHEN status IN ('SENT','PARTIAL','OVERDUE')
+                                          AND total - amount_paid - (credited_amount + ?) <= 0
+                                         THEN (CASE WHEN amount_paid > 0 THEN 'PAID' ELSE 'CREDITED' END)
+                                         WHEN status = 'SENT' THEN 'PARTIAL'
+                                         ELSE status END,
+                           updated_at = now()
+                     WHERE id = ? AND tenant_id = ?""", creditTotal, creditTotal, inv.feeNoteId(), t);
+        }
+        posting.postCreditNote(tenantId, id, jdbc.queryForObject("SELECT doc_number FROM acc_tax_documents WHERE id = ? AND tenant_id = ?", String.class, id, t),
+                subtotal, vat, creditTotal, today);
         return get(t, id);
     }
 

@@ -36,13 +36,13 @@ export function periodRange(kind: "month" | "30" | "90", today = new Date()): { 
 }
 
 export type Severity = "high" | "medium" | "low"
-export interface FleetAlert { key: string; severity: Severity; source: "Fuel" | "Accident" | "Compliance" | "Service"; registration: string; message: string; section: string }
+export interface FleetAlert { key: string; severity: Severity; source: "Fuel" | "Accident" | "Compliance" | "Service"; registration: string; vehicleId?: string; message: string; section: string }
 const RANK: Record<Severity, number> = { high: 0, medium: 1, low: 2 }
 const SOURCE_RANK: Record<FleetAlert["source"], number> = { Accident: 0, Fuel: 1, Compliance: 2, Service: 3 }
 
 export interface AlertInputs {
   fuel: { kind: string; type: string; severity: string; registration: string; date: string; message: string }[]
-  accidents: { id: string; registration: string; status: string; vehicleDrivable: boolean; referenceNumber: string }[]
+  accidents: { id: string; vehicleId?: string; registration: string; status: string; vehicleDrivable: boolean; referenceNumber: string }[]
   vehicles: { id: string; registration: string; status: string; dueForService: boolean; licenceExpiringSoon: boolean; roadworthyExpiringSoon: boolean; licenceDiscExpiry?: string | null; roadworthyExpiry?: string | null }[]
 }
 const BLOCKING = new Set(["REPORTED", "UNDER_ASSESSMENT", "IN_REPAIR", "WRITTEN_OFF"])
@@ -52,13 +52,13 @@ export function buildAlerts(i: AlertInputs, now = new Date()): FleetAlert[] {
   const out: FleetAlert[] = []
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
   for (const a of i.accidents) if (!a.vehicleDrivable && BLOCKING.has(a.status))
-    out.push({ key: `acc-${a.id}`, severity: "high", source: "Accident", registration: a.registration, message: `Cannot be driven after accident ${a.referenceNumber}; blocked from trips.`, section: "accidents" })
+    out.push({ key: `acc-${a.id}`, severity: "high", source: "Accident", registration: a.registration, vehicleId: a.vehicleId, message: `Cannot be driven after accident ${a.referenceNumber}; blocked from trips.`, section: "accidents" })
   for (const v of i.vehicles) {
     if (v.status === "RETIRED") continue
     const gone = (d?: string | null) => !!d && d < today
-    if (v.licenceExpiringSoon) out.push({ key: `lic-${v.id}`, severity: gone(v.licenceDiscExpiry) ? "high" : "medium", source: "Compliance", registration: v.registration, message: gone(v.licenceDiscExpiry) ? "Licence disc has expired." : "Licence disc expires soon.", section: "compliance" })
-    if (v.roadworthyExpiringSoon) out.push({ key: `rwc-${v.id}`, severity: gone(v.roadworthyExpiry) ? "high" : "medium", source: "Compliance", registration: v.registration, message: gone(v.roadworthyExpiry) ? "Roadworthy certificate has expired." : "Roadworthy certificate expires soon.", section: "compliance" })
-    if (v.dueForService) out.push({ key: `svc-${v.id}`, severity: "medium", source: "Service", registration: v.registration, message: "Service is due.", section: "services" })
+    if (v.licenceExpiringSoon) out.push({ key: `lic-${v.id}`, severity: gone(v.licenceDiscExpiry) ? "high" : "medium", source: "Compliance", registration: v.registration, vehicleId: v.id, message: gone(v.licenceDiscExpiry) ? "Licence disc has expired." : "Licence disc expires soon.", section: "compliance" })
+    if (v.roadworthyExpiringSoon) out.push({ key: `rwc-${v.id}`, severity: gone(v.roadworthyExpiry) ? "high" : "medium", source: "Compliance", registration: v.registration, vehicleId: v.id, message: gone(v.roadworthyExpiry) ? "Roadworthy certificate has expired." : "Roadworthy certificate expires soon.", section: "compliance" })
+    if (v.dueForService) out.push({ key: `svc-${v.id}`, severity: "medium", source: "Service", registration: v.registration, vehicleId: v.id, message: "Service is due.", section: "services" })
   }
   i.fuel.forEach((f, n) => out.push({ key: `fuel-${n}`, severity: f.severity === "ALERT" || f.severity === "HIGH" ? "high" : f.severity === "WARNING" || f.severity === "MEDIUM" ? "medium" : "low", source: "Fuel", registration: f.registration, message: f.message, section: "fuel-analytics" }))
   return out.sort((a, b) => RANK[a.severity] - RANK[b.severity] || SOURCE_RANK[a.source] - SOURCE_RANK[b.source] || a.registration.localeCompare(b.registration))

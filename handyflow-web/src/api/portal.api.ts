@@ -18,6 +18,14 @@ export const portalApi = {
     return res.data
   },
 
+  forgotPassword: async (email: string): Promise<void> => {
+    await portalApiClient.post('/api/v1/accountant/portal/auth/forgot-password', { email })
+  },
+
+  resetPassword: async (token: string, newPassword: string): Promise<void> => {
+    await portalApiClient.post('/api/v1/accountant/portal/auth/reset-password', { token, newPassword })
+  },
+
   getMyClients: async (): Promise<PortalClientSummary[]> => {
     const res = await portalApiClient.get('/api/v1/accountant/portal/me/clients')
     return res.data

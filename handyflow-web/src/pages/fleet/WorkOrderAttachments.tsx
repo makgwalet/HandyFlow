@@ -5,6 +5,7 @@ import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
+import { useFleetCan } from "./useFleetCan"
 import { ATTACHMENT_LABEL, ATTACHMENT_TYPES, attachmentProblem, fileSizeText, suggestedAttachmentType } from "./workOrders.logic"
 
 export interface WorkOrderAttachment { id: string; type: string; description: string | null; fileName: string; contentType: string; sizeBytes: number; uploadedAt: string }
@@ -20,7 +21,7 @@ function saveFile(data: BlobPart, fileName: string) {
 
 export default function WorkOrderAttachments({ orderId, status, attachments }: { orderId: string; status: string; attachments: WorkOrderAttachment[] }) {
   const qc = useQueryClient()
-  const canManage = usePermission("FLEET_MANAGE"), canAdmin = usePermission("FLEET_ADMIN")
+  const canManage = useFleetCan("workshop"), canAdmin = usePermission("FLEET_ADMIN")
   const base = `/api/v1/fleet/work-orders/${orderId}`
   const [type, setType] = useState(""), [description, setDescription] = useState(""), [file, setFile] = useState<File | null>(null), [fileKey, setFileKey] = useState(0)
   const [confirmId, setConfirmId] = useState<string | null>(null), [error, setError] = useState<string | null>(null)

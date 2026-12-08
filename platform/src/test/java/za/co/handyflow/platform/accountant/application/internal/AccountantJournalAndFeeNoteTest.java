@@ -51,10 +51,27 @@ class AccountantJournalAndFeeNoteTest {
     @BeforeEach void clientExists() {
         lenient().when(clientRepo.findActiveById(tenant, client)).thenReturn(Optional.of(mock(AccClient.class)));
         lenient().when(paymentRepo.sumByFeeNoteId(any())).thenReturn(BigDecimal.ZERO);
+        lenient().when(coaAccountRepo.findActiveByClient(client)).thenReturn(List.of(account(debitAccount), account(creditAccount)));
+    }
+
+    private AccCoaAccount account(UUID id) {
+        AccCoaAccount a = mock(AccCoaAccount.class);
+        lenient().when(a.getId()).thenReturn(id);
+        lenient().when(a.getTenantId()).thenReturn(tenant.getValue());
+        return a;
+    }
+
+    @Test void accountOfAnotherClientIsRefused() {
+        var req = new CreateJournalRequest(2026, 11, "JNL-2", "Bad", "STANDARD", LocalDate.of(2026, 11, 30), List.of(
+                new JournalLineRequest(other, "Dr", new BigDecimal("10"), null, null, null),
+                new JournalLineRequest(creditAccount, "Cr", null, new BigDecimal("10"), null, null)));
+        var ex = assertThrows(HandyFlowException.class, () -> service.createJournal(tenant, client, req, preparer));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(journalRepo, never()).save(any());
     }
 
     private CreateJournalRequest journal(String debit, String credit) {
-        return new CreateJournalRequest(2026, 11, "JNL-1", "Accrue audit fee", "GENERAL", LocalDate.of(2026, 11, 30), List.of(
+        return new CreateJournalRequest(2026, 11, "JNL-1", "Accrue audit fee", "STANDARD", LocalDate.of(2026, 11, 30), List.of(
                 new JournalLineRequest(debitAccount, "Dr", new BigDecimal(debit), null, null, null),
                 new JournalLineRequest(creditAccount, "Cr", null, new BigDecimal(credit), null, null)));
     }
@@ -138,7 +155,7 @@ class AccountantJournalAndFeeNoteTest {
 
     @Test void fixedFeeWithVatAddsFifteenPercentAndPostsTheRevenue() {
         when(feeNoteNumberGen.next(tenant)).thenReturn("FN-0001");
-        when(timeEntryRepo.findUnbilledByClient(client)).thenReturn(List.of());
+        when(timeEntryRepo.findUnbilledByClient(tenant.getValue(), client)).thenReturn(List.of());
         var out = service.generateFeeNote(tenant, feeNote(List.of(), "1000.00", true));
         assertEquals(new BigDecimal("1000.00"), out.subtotal());
         assertEquals(new BigDecimal("150.00"), out.vatAmount());
@@ -149,7 +166,7 @@ class AccountantJournalAndFeeNoteTest {
 
     @Test void fixedFeeWithoutVatHasNoVat() {
         when(feeNoteNumberGen.next(tenant)).thenReturn("FN-0002");
-        when(timeEntryRepo.findUnbilledByClient(client)).thenReturn(List.of());
+        when(timeEntryRepo.findUnbilledByClient(tenant.getValue(), client)).thenReturn(List.of());
         var out = service.generateFeeNote(tenant, feeNote(List.of(), "1000.00", false));
         assertEquals(0, out.vatAmount().compareTo(BigDecimal.ZERO));
         assertEquals(new BigDecimal("1000.00"), out.total());
@@ -158,7 +175,7 @@ class AccountantJournalAndFeeNoteTest {
     @Test void billedTimeEntriesAreMarkedBilledAndTotalled() {
         TimeEntry e = TimeEntry.create(tenant.getValue(), client, preparer, "Thandi", LocalDate.of(2026, 11, 20), "TAX", "Return", new BigDecimal("2"), new BigDecimal("500"), true);
         when(feeNoteNumberGen.next(tenant)).thenReturn("FN-0003");
-        when(timeEntryRepo.findUnbilledByClient(client)).thenReturn(List.of(e));
+        when(timeEntryRepo.findUnbilledByClient(tenant.getValue(), client)).thenReturn(List.of(e));
         var out = service.generateFeeNote(tenant, feeNote(List.of(), null, false));
         assertEquals(new BigDecimal("1000.00"), out.subtotal());
         assertEquals("BILLED", e.getStatus());
@@ -167,10 +184,36 @@ class AccountantJournalAndFeeNoteTest {
 
     @Test void aMissingTimeEntryStopsTheFeeNote() {
         UUID missing = UUID.randomUUID();
-        when(timeEntryRepo.findById(missing)).thenReturn(Optional.empty());
+        when(timeEntryRepo.findByTenantIdAndId(tenant.getValue(), missing)).thenReturn(Optional.empty());
         assertThrows(ResourceNotFoundException.class, () -> service.generateFeeNote(tenant, feeNote(List.of(missing), null, true)));
         verify(feeNoteRepo, never()).save(any());
         verifyNoInteractions(posting);
+    }
+
+    @Test void aTimeEntryOfAnotherClientIsRefused() {
+        TimeEntry other = TimeEntry.create(tenant.getValue(), UUID.randomUUID(), preparer, "Thandi", LocalDate.of(2026, 11, 20), "TAX", "Return", new BigDecimal("2"), new BigDecimal("500"), true);
+        when(timeEntryRepo.findByTenantIdAndId(tenant.getValue(), other.getId())).thenReturn(Optional.of(other));
+        var ex = assertThrows(HandyFlowException.class, () -> service.generateFeeNote(tenant, feeNote(List.of(other.getId()), null, true)));
+        assertEquals("TIME_ENTRY_OTHER_CLIENT", ex.getErrorCode());
+        assertEquals("UNBILLED", other.getStatus());
+        verify(feeNoteRepo, never()).save(any());
+        verifyNoInteractions(posting);
+    }
+
+    @Test void aTimeEntryAlreadyBilledIsRefused() {
+        TimeEntry done = TimeEntry.create(tenant.getValue(), client, preparer, "Thandi", LocalDate.of(2026, 11, 20), "TAX", "Return", new BigDecimal("2"), new BigDecimal("500"), true);
+        done.markBilled(UUID.randomUUID());
+        when(timeEntryRepo.findByTenantIdAndId(tenant.getValue(), done.getId())).thenReturn(Optional.of(done));
+        var ex = assertThrows(HandyFlowException.class, () -> service.generateFeeNote(tenant, feeNote(List.of(done.getId()), null, true)));
+        assertEquals("TIME_ENTRY_NOT_UNBILLED", ex.getErrorCode());
+        verify(feeNoteRepo, never()).save(any());
+    }
+
+    @Test void unbilledTimeIsReadForThisCompanyOnly() {
+        when(timeEntryRepo.findUnbilledByClient(tenant.getValue(), client)).thenReturn(List.of());
+        service.getUnbilledTime(tenant, client);
+        verify(timeEntryRepo).findUnbilledByClient(tenant.getValue(), client);
+        verify(timeEntryRepo, never()).findById(any());
     }
 
     @Test void clientOutsideTheCallersAccessCannotBeBilled() {

@@ -1,9 +1,5 @@
 package za.co.handyflow.platform.fleet.application.internal;
 
-import com.lowagie.text.*;
-import com.lowagie.text.pdf.PdfPCell;
-import com.lowagie.text.pdf.PdfPTable;
-import com.lowagie.text.pdf.PdfWriter;
 import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -19,231 +15,77 @@ import za.co.handyflow.platform.fleet.domain.model.Trip;
 import za.co.handyflow.platform.fleet.domain.model.Vehicle;
 import za.co.handyflow.platform.fleet.domain.repository.TripRepository;
 import za.co.handyflow.platform.fleet.domain.repository.VehicleRepository;
+import za.co.handyflow.platform.identity.TenantDetails;
+import za.co.handyflow.platform.identity.TenantFacade;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.shared.document.DocumentBranding;
+import za.co.handyflow.platform.shared.document.DocumentRenderer;
 
-import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
-// NOTE: org.apache.poi.ss.usermodel.Font is deliberately NOT imported above
-// (not even by name) — it shares its simple name "Font" with
-// com.lowagie.text.Font, which IS wildcard-imported for the PDF half of
-// this class. Importing both under the same simple name is exactly what
-// broke the build: javac resolved every unqualified "Font" to
-// com.lowagie.text.Font, so the two Excel-styling methods below that
-// actually need org.apache.poi.ss.usermodel.Font were trying to call
-// setBold()/setFontHeightInPoints() on the wrong class entirely. Those two
-// methods fully-qualify org.apache.poi.ss.usermodel.Font instead — see
-// boldStyle() and headerStyle() below. Do not add a bare "import
-// org.apache.poi.ss.usermodel.Font;" to this file for the same reason.
-
 /**
- * SARS travel allowance logbook — PDF and Excel export.
- * <p>
- * WHY THIS EXISTS: the fleet gap analysis flagged this as the single
- * highest-value, lowest-lift item outstanding — the entire data model
- * (Business/Private trip classification, odometer readings, dates,
- * purposes) already existed and was already correct; nothing rolled it up
- * into the document SARS actually asks for at tax time. Every trip
- * classification a driver has ever made in {@code TripsTab.tsx} was
- * previously just... sitting there, unused for its actual purpose.
- * <p>
- * SCOPE: this covers ONE vehicle over a date range — matches how SARS
- * logbooks actually work (an individual claims a travel allowance for the
- * specific vehicle they used, not a fleet-wide report). Defaults to the
- * current South African tax year (1 March – end of February) if no range
- * is given, since that's the period SARS actually asks for.
- * <p>
- * LICENSING NOTE: built on OpenPDF (LGPL/MPL), not the itext7-core
- * dependency also present in this project's pom.xml — itext7-core is AGPL
- * unless a commercial license has been purchased, which is a real legal
- * obligation for a commercial SaaS product, not a style choice. Confirm
- * with whoever added itext7-core whether it's actually licensed and in use
- * before using it anywhere else.
+ * SARS travel allowance logbook, as a PDF and as an Excel file, for one vehicle over a date range (the SA tax year,
+ * 1 March to end of February, when none is given). Pass a driver to get a logbook of that driver's trips only.
+ *
+ * <p>The numbers come from {@link LogbookSummary}; the PDF layout is {@code resources/documents/fleet-logbook.html}
+ * on the shared renderer, in the company's name, colour and logo. (This class used to draw the PDF with OpenPDF.)
  */
 @Service
 @RequiredArgsConstructor
 public class FleetLogbookService {
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy");
-    private static final Font TITLE_FONT   = new Font(Font.HELVETICA, 18, Font.BOLD, new Color(27, 58, 107));
-    private static final Font HEADING_FONT = new Font(Font.HELVETICA, 11, Font.BOLD, Color.WHITE);
-    private static final Font BODY_FONT    = new Font(Font.HELVETICA, 9);
-    private static final Font LABEL_FONT   = new Font(Font.HELVETICA, 9, Font.BOLD, new Color(100, 116, 139));
-    private static final Color BRAND_NAVY  = new Color(27, 58, 107);
+    private static final ZoneId SAST = ZoneId.of("Africa/Johannesburg");
 
     private final VehicleRepository vehicleRepository;
     private final TripRepository tripRepository;
+    private final DocumentRenderer renderer;
+    private final TenantFacade tenantFacade;
 
     // ── PDF ──────────────────────────────────────────────────────────────
 
+    /** The PDF with the figures it was drawn from, so an issued copy can be kept alongside them. */
+    public record Rendered(byte[] pdf, String docNumber, LogbookSummary summary, LocalDate from, LocalDate to) {}
+
     @Transactional(readOnly = true)
-    public byte[] generatePdf(TenantId tenantId, UUID vehicleId, LocalDate from, LocalDate to) {
+    public byte[] generatePdf(TenantId tenantId, UUID vehicleId, LocalDate from, LocalDate to, UUID driverId) {
+        return render(tenantId, vehicleId, from, to, driverId).pdf();
+    }
+
+    @Transactional(readOnly = true)
+    public Rendered render(TenantId tenantId, UUID vehicleId, LocalDate from, LocalDate to, UUID driverId) {
         Vehicle vehicle = findVehicle(tenantId, vehicleId);
         LocalDate[] range = resolveRange(from, to);
-        List<Trip> trips = fetchTrips(vehicleId, range[0], range[1]);
-        LogbookSummary summary = LogbookSummary.from(trips);
+        List<Trip> trips = tripsFor(vehicleId, range, driverId);
+        LogbookSummary summary = summarise(trips, driverId == null);
 
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try {
-            Document doc = new Document(PageSize.A4, 36, 36, 54, 40);
-            PdfWriter.getInstance(doc, out);
-            doc.open();
-
-            addHeader(doc, vehicle, range);
-            addSummary(doc, summary);
-            addTripTable(doc, trips);
-            addDeclaration(doc);
-
-            doc.close();
-        } catch (DocumentException e) {
-            throw new IllegalStateException("Failed to generate logbook PDF", e);
-        }
-        return out.toByteArray();
-    }
-
-    private void addHeader(Document doc, Vehicle vehicle, LocalDate[] range) throws DocumentException {
-        Paragraph title = new Paragraph("Travel Logbook", TITLE_FONT);
-        title.setSpacingAfter(2);
-        doc.add(title);
-
-        Paragraph subtitle = new Paragraph(
-                "For SARS travel allowance purposes — Period: " + range[0].format(DATE_FMT)
-                        + " to " + range[1].format(DATE_FMT),
-                new Font(Font.HELVETICA, 10, Font.NORMAL, new Color(100, 116, 139)));
-        subtitle.setSpacingAfter(14);
-        doc.add(subtitle);
-
-        PdfPTable info = new PdfPTable(2);
-        info.setWidthPercentage(100);
-        info.setWidths(new float[]{1, 2});
-        addInfoRow(info, "Registration", vehicle.getRegistration());
-        addInfoRow(info, "Vehicle", vehicle.getMake() + " " + vehicle.getModel()
-                + (vehicle.getYear() != null ? " (" + vehicle.getYear() + ")" : ""));
-        addInfoRow(info, "Assigned driver", vehicle.getAssignedDriverName() != null
-                ? vehicle.getAssignedDriverName() : "Not recorded");
-        info.setSpacingAfter(16);
-        doc.add(info);
-    }
-
-    private void addInfoRow(PdfPTable table, String label, String value) {
-        PdfPCell l = new PdfPCell(new Phrase(label, LABEL_FONT));
-        l.setBorder(Rectangle.NO_BORDER);
-        l.setPaddingBottom(4);
-        PdfPCell v = new PdfPCell(new Phrase(value, BODY_FONT));
-        v.setBorder(Rectangle.NO_BORDER);
-        v.setPaddingBottom(4);
-        table.addCell(l);
-        table.addCell(v);
-    }
-
-    private void addSummary(Document doc, LogbookSummary s) throws DocumentException {
-        PdfPTable table = new PdfPTable(4);
-        table.setWidthPercentage(100);
-        table.setSpacingAfter(18);
-
-        addSummaryCell(table, "Opening odometer", s.openingOdometer() != null ? fmtKm(s.openingOdometer()) : "—");
-        addSummaryCell(table, "Closing odometer", s.closingOdometer() != null ? fmtKm(s.closingOdometer()) : "—");
-        addSummaryCell(table, "Total distance", fmtKm(s.totalKm()));
-        addSummaryCell(table, "Business %", String.format("%.1f%%", s.businessPercent()));
-        addSummaryCell(table, "Business km", fmtKm(s.businessKm()));
-        addSummaryCell(table, "Private km", fmtKm(s.privateKm()));
-        addSummaryCell(table, "Logged trips", String.valueOf(s.tripCount()));
-        addSummaryCell(table, "", "");
-
-        doc.add(table);
-    }
-
-    private void addSummaryCell(PdfPTable table, String label, String value) {
-        PdfPCell cell = new PdfPCell();
-        cell.setBackgroundColor(new Color(248, 250, 252));
-        cell.setBorderColor(new Color(226, 232, 240));
-        cell.setPadding(8);
-        if (!label.isEmpty()) {
-            Paragraph p = new Paragraph();
-            p.add(new Chunk(label.toUpperCase() + "\n", new Font(Font.HELVETICA, 7, Font.BOLD, new Color(148, 163, 184))));
-            p.add(new Chunk(value, new Font(Font.HELVETICA, 13, Font.BOLD, BRAND_NAVY)));
-            cell.addElement(p);
-        }
-        table.addCell(cell);
-    }
-
-    private void addTripTable(Document doc, List<Trip> trips) throws DocumentException {
-        if (trips.isEmpty()) {
-            doc.add(new Paragraph("No completed trips recorded in this period.", BODY_FONT));
-            return;
-        }
-
-        PdfPTable table = new PdfPTable(7);
-        table.setWidthPercentage(100);
-        table.setWidths(new float[]{2, 1.2f, 3, 1.3f, 1.3f, 1.1f, 1.1f});
-        table.setHeaderRows(1);
-
-        for (String h : List.of("Date", "Type", "Purpose / Route", "Open km", "Close km", "Business", "Private")) {
-            PdfPCell header = new PdfPCell(new Phrase(h, HEADING_FONT));
-            header.setBackgroundColor(BRAND_NAVY);
-            header.setPadding(6);
-            header.setBorderColor(BRAND_NAVY);
-            table.addCell(header);
-        }
-
-        ZoneId sast = ZoneId.of("Africa/Johannesburg");
-        boolean shaded = false;
-        for (Trip t : trips) {
-            Color bg = shaded ? new Color(248, 250, 252) : Color.WHITE;
-            shaded = !shaded;
-
-            String date = t.getStartAt().atZone(sast).toLocalDate().format(DATE_FMT);
-            String route = (t.getStartLocation() != null ? t.getStartLocation() : "—")
-                    + " → " + (t.getEndLocation() != null ? t.getEndLocation() : "—")
-                    + (t.getPurpose() != null ? " (" + t.getPurpose() + ")" : "");
-            boolean business = !"PRIVATE".equalsIgnoreCase(t.getTripType());
-            Integer km = t.getDistanceKm();
-
-            addBodyCell(table, date, bg);
-            addBodyCell(table, business ? "Business" : "Private", bg);
-            addBodyCell(table, route, bg);
-            addBodyCell(table, String.valueOf(t.getStartOdometer()), bg);
-            addBodyCell(table, t.getEndOdometer() != null ? String.valueOf(t.getEndOdometer()) : "—", bg);
-            addBodyCell(table, business && km != null ? String.valueOf(km) : "", bg);
-            addBodyCell(table, !business && km != null ? String.valueOf(km) : "", bg);
-        }
-        doc.add(table);
-    }
-
-    private void addBodyCell(PdfPTable table, String text, Color bg) {
-        PdfPCell cell = new PdfPCell(new Phrase(text, BODY_FONT));
-        cell.setPadding(5);
-        cell.setBackgroundColor(bg);
-        cell.setBorderColor(new Color(226, 232, 240));
-        table.addCell(cell);
-    }
-
-    private void addDeclaration(Document doc) throws DocumentException {
-        Paragraph decl = new Paragraph();
-        decl.setSpacingBefore(24);
-        decl.add(new Chunk("This logbook reflects trips recorded via HandyFlow's Fleet module for the period "
-                + "stated above. Odometer readings and trip classifications were entered by the vehicle's "
-                + "driver(s) at the time of travel.\n\n", new Font(Font.HELVETICA, 8, Font.ITALIC, new Color(148, 163, 184))));
-        decl.add(new Chunk("Signed: _________________________        Date: _______________",
-                new Font(Font.HELVETICA, 10)));
-        doc.add(decl);
+        TenantDetails tenant = tenantFacade.findTenantDetails(tenantId).orElse(null);
+        String company = tenant == null ? null : tenant.companyName();
+        DocumentBranding brand = DocumentBranding.of(company, tenantFacade.findBrandColor(tenantId).orElse(null),
+                tenant == null ? null : tenant.logoUrl(), null, true);
+        FleetLogbookModel doc = FleetLogbookModel.of(summary, brand.companyName(), vehicle.getRegistration(),
+                vehicleLabel(vehicle), vehicle.getVin(), driverName(trips, driverId), range[0], range[1],
+                ZonedDateTime.now(SAST));
+        return new Rendered(renderer.pdf("fleet-logbook", Map.of("doc", doc, "brand", brand)), doc.docNumber(), summary, range[0], range[1]);
     }
 
     // ── Excel ────────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
-    public byte[] generateExcel(TenantId tenantId, UUID vehicleId, LocalDate from, LocalDate to) {
+    public byte[] generateExcel(TenantId tenantId, UUID vehicleId, LocalDate from, LocalDate to, UUID driverId) {
         Vehicle vehicle = findVehicle(tenantId, vehicleId);
         LocalDate[] range = resolveRange(from, to);
-        List<Trip> trips = fetchTrips(vehicleId, range[0], range[1]);
-        LogbookSummary summary = LogbookSummary.from(trips);
+        List<Trip> trips = tripsFor(vehicleId, range, driverId);
+        LogbookSummary summary = summarise(trips, driverId == null);
 
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
             Sheet sheet = wb.createSheet("Logbook");
@@ -257,43 +99,39 @@ public class FleetLogbookService {
             int r = 0;
             r = writeRow(sheet, r, titleStyle, "Travel Logbook — " + vehicle.getRegistration());
             r = writeRow(sheet, r, null, "Period: " + range[0].format(DATE_FMT) + " to " + range[1].format(DATE_FMT));
-            r = writeRow(sheet, r, null, "Vehicle: " + vehicle.getMake() + " " + vehicle.getModel());
-            r = writeRow(sheet, r, null, "Driver: " + (vehicle.getAssignedDriverName() != null ? vehicle.getAssignedDriverName() : "Not recorded"));
+            r = writeRow(sheet, r, null, "Vehicle: " + vehicleLabel(vehicle));
+            r = writeRow(sheet, r, null, "Driver: " + (driverId == null ? "All drivers of this vehicle" : java.util.Objects.requireNonNullElse(driverName(trips, driverId), "Selected driver")));
             r++;
 
             r = writeRow(sheet, r, labelStyle, "Opening odometer",
                     summary.openingOdometer() != null ? String.valueOf(summary.openingOdometer()) : "—");
             r = writeRow(sheet, r, labelStyle, "Closing odometer",
                     summary.closingOdometer() != null ? String.valueOf(summary.closingOdometer()) : "—");
-            r = writeRow(sheet, r, labelStyle, "Total km", String.valueOf(summary.totalKm()));
+            r = writeRow(sheet, r, labelStyle, "Total km (closing less opening odometer)", String.valueOf(summary.totalKm()));
             r = writeRow(sheet, r, labelStyle, "Business km", String.valueOf(summary.businessKm()));
-            r = writeRow(sheet, r, labelStyle, "Private km", String.valueOf(summary.privateKm()));
+            r = writeRow(sheet, r, labelStyle, "Private km (includes not logged)", String.valueOf(summary.privateKm()));
+            r = writeRow(sheet, r, labelStyle, "  of which not logged", String.valueOf(summary.unloggedKm()));
             r = writeRow(sheet, r, labelStyle, "Business %", String.format("%.1f%%", summary.businessPercent()));
             r++;
 
             Row header = sheet.createRow(r++);
-            String[] cols = {"Date", "Type", "Purpose", "From", "To", "Open km", "Close km", "Business km", "Private km"};
+            String[] cols = {"Date", "Driver", "Type", "Route and purpose", "Open km", "Close km", "Business km", "Private km"};
             for (int i = 0; i < cols.length; i++) {
                 Cell c = header.createCell(i);
                 c.setCellValue(cols[i]);
                 c.setCellStyle(headerStyle);
             }
 
-            ZoneId sast = ZoneId.of("Africa/Johannesburg");
-            for (Trip t : trips) {
+            for (LogbookSummary.Line l : summary.lines()) {
                 Row row = sheet.createRow(r++);
-                boolean business = !"PRIVATE".equalsIgnoreCase(t.getTripType());
-                Integer km = t.getDistanceKm();
-
-                row.createCell(0).setCellValue(t.getStartAt().atZone(sast).toLocalDate().format(DATE_FMT));
-                row.createCell(1).setCellValue(business ? "Business" : "Private");
-                row.createCell(2).setCellValue(t.getPurpose() != null ? t.getPurpose() : "");
-                row.createCell(3).setCellValue(t.getStartLocation() != null ? t.getStartLocation() : "");
-                row.createCell(4).setCellValue(t.getEndLocation() != null ? t.getEndLocation() : "");
-                row.createCell(5).setCellValue(t.getStartOdometer());
-                if (t.getEndOdometer() != null) row.createCell(6).setCellValue(t.getEndOdometer());
-                if (business && km != null) row.createCell(7).setCellValue(km);
-                if (!business && km != null) row.createCell(8).setCellValue(km);
+                row.createCell(0).setCellValue(l.when().atZone(SAST).toLocalDate().format(DATE_FMT));
+                row.createCell(1).setCellValue(l.driver() == null ? "" : l.driver());
+                row.createCell(2).setCellValue(FleetLogbookModel.typeLabel(l.type()));
+                row.createCell(3).setCellValue(l.route() == null ? "" : l.route());
+                row.createCell(4).setCellValue(l.open());
+                if (l.close() != null) row.createCell(5).setCellValue(l.close());
+                if (l.businessKm() > 0) row.createCell(6).setCellValue(l.businessKm());
+                if (l.privateKm() > 0) row.createCell(7).setCellValue(l.privateKm());
             }
 
             for (int i = 0; i < cols.length; i++) sheet.autoSizeColumn(i);
@@ -367,7 +205,28 @@ public class FleetLogbookService {
         return new LocalDate[]{start, end};
     }
 
-    private String fmtKm(int km) {
-        return String.format("%,d km", km);
+    private List<Trip> tripsFor(UUID vehicleId, LocalDate[] range, UUID driverId) {
+        List<Trip> all = fetchTrips(vehicleId, range[0], range[1]);
+        if (driverId == null) return all;
+        return all.stream().filter(t -> driverId.equals(t.getDriverId())).toList();
+    }
+
+    private LogbookSummary summarise(List<Trip> trips, boolean wholeVehicle) {
+        List<LogbookSummary.Leg> legs = trips.stream().map(t -> new LogbookSummary.Leg(
+                t.getStartAt(), t.getDriverName(), t.getTripType(),
+                (t.getStartLocation() != null ? t.getStartLocation() : "—") + " → "
+                        + (t.getEndLocation() != null ? t.getEndLocation() : "—")
+                        + (t.getPurpose() != null ? " (" + t.getPurpose() + ")" : ""),
+                t.getStartOdometer(), t.getEndOdometer())).toList();
+        return LogbookSummary.from(legs, wholeVehicle);
+    }
+
+    private String vehicleLabel(Vehicle v) {
+        return v.getMake() + " " + v.getModel() + (v.getYear() != null ? " (" + v.getYear() + ")" : "");
+    }
+
+    private String driverName(List<Trip> trips, UUID driverId) {
+        if (driverId == null) return null;
+        return trips.stream().map(Trip::getDriverName).filter(n -> n != null && !n.isBlank()).findFirst().orElse(null);
     }
 }

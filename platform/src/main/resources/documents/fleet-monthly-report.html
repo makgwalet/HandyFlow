@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<!--
+  Monthly fleet report for management. Filled from FleetDocuments.MonthlyReportDoc ("doc") and DocumentBranding
+  ("brand"). Headline KPIs against last month, where the money went, cost per km by vehicle (worst first),
+  fuel consumption against target, and the items that need a decision. Bars are table cells whose widths the
+  service has already computed, so the page needs no charting library and prints identically everywhere.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.header().title()} + ' ' + ${doc.header().number()}">Monthly fleet report</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{fleet-fragments :: fleet-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style>
+  .bars td { padding: 3.6pt 0; vertical-align: middle; }
+  .bars td.l { width: 30%; padding-right: 8pt; }
+  .bars td.v { width: 22%; text-align: right; white-space: nowrap; font-weight: 700; padding-left: 8pt; }
+  .bars .sub { font-size: 6.8pt; color: #64748B; }
+  .hl li { margin-bottom: 4pt; }
+  .hl { margin: 6pt 0 0 0; padding-left: 12pt; }
+  .ex td { padding: 5pt 8pt; border-bottom: 3pt solid #FFFFFF; vertical-align: top; }
+  .ex td.c { width: 16%; font-size: 6.6pt; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .mini { width: 52pt; }
+</style>
+</head>
+<body>
+
+<div th:replace="~{fleet-fragments :: footer(${doc.header()})}"></div>
+<div th:replace="~{fleet-fragments :: letterhead(${doc.header()})}"></div>
+
+<table class="stat" style="margin-top:12pt">
+  <tr>
+    <td class="s" th:each="s : ${doc.stats()}">
+      <div class="k" th:text="${s.label()}">k</div>
+      <div class="v" th:text="${s.value()}">v</div>
+      <div th:class="'sub ink-' + ${s.tone()}" th:if="${s.hasSub()}" th:text="${s.sub()}">sub</div>
+    </td>
+  </tr>
+</table>
+
+<table class="keep">
+  <tr>
+    <td style="width:50%; padding-right:12pt">
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">01</span>Where the money went</div></div>
+      <table class="bars" style="margin-top:6pt">
+        <tr th:each="b : ${doc.costByCategory()}">
+          <td class="l"><div class="b" th:text="${b.label()}">Fuel</div><div class="sub" th:if="${b.hasSub()}" th:text="${b.sub()}">sub</div></td>
+          <td><table class="track"><tr><td th:class="'fill accent-bg'" th:style="'width:' + ${b.percent()} + '%'"></td><td></td></tr></table></td>
+          <td class="v" th:text="${b.value()}">R</td>
+        </tr>
+        <tr><td class="l b" style="border-top:1pt solid #0F172A; padding-top:5pt">Total</td><td style="border-top:1pt solid #0F172A"></td><td class="v" style="border-top:1pt solid #0F172A; padding-top:5pt" th:text="${doc.costTotal()}">R</td></tr>
+      </table>
+    </td>
+    <td style="padding-left:12pt">
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">02</span>Fuel consumption vs target</div></div>
+      <table class="bars" style="margin-top:6pt">
+        <tr th:each="b : ${doc.consumption()}">
+          <td class="l"><div class="b" th:text="${b.label()}">Hilux</div><div class="sub" th:if="${b.hasSub()}" th:text="${b.sub()}">target</div></td>
+          <td><table class="track"><tr><td th:class="'fill fill-' + ${b.tone()}" th:style="'width:' + ${b.percent()} + '%'"></td><td></td></tr></table></td>
+          <td class="v" th:class="'v ink-' + ${b.tone()}" th:text="${b.value()}">9.8</td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<div class="sec keep">
+  <div class="sec-h">Highlights</div>
+  <ul class="hl"><li th:each="h : ${doc.highlights()}" th:text="${h}">highlight</li></ul>
+</div>
+
+<div class="sec">
+  <div class="sec-h"><span class="sec-no accent-text">03</span>Cost per vehicle</div>
+  <table class="dt">
+    <thead>
+      <tr>
+        <th style="width:17%">Vehicle</th><th class="num">Distance</th><th class="num">Fuel</th><th class="num">Maintenance</th>
+        <th class="num">Other</th><th class="num">Total</th><th class="num">Cost / km</th><th style="width:12%"></th><th class="num">L/100 km</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr th:each="v : ${doc.vehicles()}">
+        <td><div class="b" th:text="${v.registration()}">HX 42</div><div class="sub" th:text="${v.description()}">Hilux</div></td>
+        <td class="num" th:text="${v.km()}">km</td>
+        <td class="num" th:text="${v.fuel()}">R</td>
+        <td class="num" th:text="${v.maintenance()}">R</td>
+        <td class="num" th:text="${v.other()}">R</td>
+        <td class="num b" th:text="${v.total()}">R</td>
+        <td class="num b" th:class="'num b ink-' + ${v.tone()}" th:text="${v.costPerKm()}">R</td>
+        <td style="vertical-align:middle"><table class="track"><tr><td th:class="'fill fill-' + ${v.tone()}" th:style="'width:' + ${v.costPerKmPercent()} + '%'"></td><td></td></tr></table></td>
+        <td class="num" th:text="${v.consumption()}">9.8</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="sec" th:if="${doc.hasExceptions()}">
+  <div class="sec-h"><span class="sec-no accent-text">04</span>Needs a decision</div>
+  <table class="ex" style="margin-top:6pt">
+    <tr th:each="x : ${doc.exceptions()}">
+      <td th:class="'c tone-' + ${x.tone()}" th:text="${x.category()}">Overdue</td>
+      <td class="panel"><span class="b" th:text="${x.subject()}">subject</span> <span class="muted" th:text="${x.detail()}">detail</span></td>
+    </tr>
+  </table>
+</div>
+
+</body>
+</html>

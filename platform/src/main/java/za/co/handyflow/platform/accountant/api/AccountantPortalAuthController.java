@@ -49,6 +49,20 @@ public class AccountantPortalAuthController {
                 portalAuthService.login(req.email(), req.password())));
     }
 
+    @PostMapping("/auth/forgot-password")
+    @Operation(summary = "Ask for a password reset link (always answers the same, whether or not the email is registered)")
+    public ResponseEntity<ApiResponse<Void>> forgotPassword(@Valid @RequestBody PortalForgotPasswordRequest req) {
+        portalAuthService.requestPasswordReset(req.email());
+        return ResponseEntity.ok(ApiResponse.success("If that email has a portal account, a reset link is on its way", null));
+    }
+
+    @PostMapping("/auth/reset-password")
+    @Operation(summary = "Set a new password using a reset link")
+    public ResponseEntity<ApiResponse<Void>> resetPassword(@Valid @RequestBody PortalResetPasswordRequest req) {
+        portalAuthService.resetPassword(req.token(), req.newPassword());
+        return ResponseEntity.ok(ApiResponse.success("Password changed — you can sign in now", null));
+    }
+
     @PostMapping("/invites/accept")
     @PreAuthorize("hasAuthority('PORTAL_USER')")
     @Operation(summary = "Accept an additional invite while already logged in to the portal")

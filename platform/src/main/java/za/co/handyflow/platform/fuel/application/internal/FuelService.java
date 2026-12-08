@@ -154,26 +154,35 @@ public class FuelService {
      * both tracked, a simple 'days until empty at current usage' projection
      * would be a natural, low-effort addition directly useful for reorder
      * timing." Batched across every active tank in one query rather than
-     * one call per tank (see FuelDispatchRepository.sumLitresDispensedByTankIds).
+     * one call per tank (see FuelStockLedger.outflowByTank).
      * <p>
      * Deliberately a simple trailing-average model — total litres dispensed
      * over the lookback window divided by the window length — not a
      * weighted or seasonally-adjusted forecast. A tank with no dispatch
      * activity in the window reports hasSufficientData=false rather than an
      * infinite or zero days-until-empty, since neither of those would be a
-     * meaningful answer to "when will this run out."
+     * meaningful answer to "when will this run out." Also false until the tank
+     * has a week of history since its first outflow.
      */
     @Transactional(readOnly = true)
     public List<TankUtilizationForecastResponse> getUtilizationForecasts(TenantId tenantId) { return getUtilizationForecasts(tenantId, null); }
 
+    /** Fewer days than this since the first outflow is too little to say how fast a tank is emptying. */
+    static final long MIN_FORECAST_HISTORY_DAYS = 7;
+
     /**
-     * Days to average usage over: the lookback, but not more than the tank has existed, and at least one day.
-     * A tank set up 5 days ago that used 500 L is using 100 L a day, not 17.
+     * Days to average usage over: the lookback, but not more than the time since the tank first had fuel leave it, and at least one day.
+     * A tank that started selling 5 days ago and used 500 L is using 100 L a day, not 17.
      */
-    static long forecastWindowDays(Instant tankCreatedAt, Instant now, long lookbackDays) {
-        if (tankCreatedAt == null) return Math.max(1, lookbackDays);
-        long existed = ChronoUnit.DAYS.between(tankCreatedAt, now);
-        return Math.max(1, Math.min(lookbackDays, existed));
+    static long forecastWindowDays(Instant firstOutflowAt, Instant now, long lookbackDays) {
+        if (firstOutflowAt == null) return Math.max(1, lookbackDays);
+        long since = ChronoUnit.DAYS.between(firstOutflowAt, now);
+        return Math.max(1, Math.min(lookbackDays, since));
+    }
+
+    /** True once the tank has at least a week of history since its first outflow. */
+    static boolean enoughForecastHistory(Instant firstOutflowAt, Instant now) {
+        return firstOutflowAt != null && ChronoUnit.DAYS.between(firstOutflowAt, now) >= MIN_FORECAST_HISTORY_DAYS;
     }
 
     /** {@code allowedTankIds} null means no depot limit. */
@@ -183,19 +192,21 @@ public class FuelService {
         Instant to = Instant.now();
         Instant from = to.minus(forecastLookbackDays, ChronoUnit.DAYS);
 
-        var usageByTank = dispatchRepository.sumLitresDispensedByTankIds(
-                tanks.stream().map(FuelTank::getId).toList(), from, to);
+        // Usage comes from the stock ledger, not just dispatches: forecourt tanks (shift sales) and depot tanks (deliveries, transfers) have outflows too.
+        List<UUID> tankIds = tanks.stream().map(FuelTank::getId).toList();
+        var usageByTank = ledger.outflowByTank(tenantId, tankIds, from, to);
+        var firstOutflow = ledger.firstOutflowByTank(tenantId, tankIds);
 
         return tanks.stream().map(tank -> {
             BigDecimal totalUsed = usageByTank.getOrDefault(tank.getId(), BigDecimal.ZERO);
-            boolean sufficient = totalUsed.compareTo(BigDecimal.ZERO) > 0;
+            boolean sufficient = totalUsed.compareTo(BigDecimal.ZERO) > 0 && enoughForecastHistory(firstOutflow.get(tank.getId()), to);
 
             BigDecimal avgDaily = BigDecimal.ZERO;
             Integer daysUntilEmpty = null;
             LocalDate projectedEmptyDate = null;
 
             if (sufficient) {
-                avgDaily = totalUsed.divide(BigDecimal.valueOf(forecastWindowDays(tank.getCreatedAt(), to, forecastLookbackDays)), 2, RoundingMode.HALF_UP);
+                avgDaily = totalUsed.divide(BigDecimal.valueOf(forecastWindowDays(firstOutflow.get(tank.getId()), to, forecastLookbackDays)), 2, RoundingMode.HALF_UP);
                 if (avgDaily.compareTo(BigDecimal.ZERO) > 0) {
                     daysUntilEmpty = tank.getCurrentLitres()
                             .divide(avgDaily, 0, RoundingMode.FLOOR).intValue();

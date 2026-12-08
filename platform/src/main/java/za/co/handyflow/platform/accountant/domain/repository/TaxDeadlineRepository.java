@@ -101,4 +101,23 @@ public interface TaxDeadlineRepository extends JpaRepository<TaxDeadline, UUID> 
         AND d.adjustedDueDate <= :cutoff
     """)
     long countUpcomingByTenantAndClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId, @Param("cutoff") LocalDate cutoff);
+
+    /** Catch-up window: pending deadlines due from today to {@code to} that still owe a reminder. */
+    @Query("""
+        SELECT d FROM AccountantTaxDeadline d
+        WHERE d.status = 'PENDING'
+          AND d.adjustedDueDate BETWEEN :from AND :to
+          AND (d.reminder30Sent = false OR d.reminder7Sent = false OR d.reminder1Sent = false)
+    """)
+    List<TaxDeadline> findReminderCandidates(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /** Deadlines tab: everything still unfiled that is late, plus what falls due in the window. */
+    @Query("""
+        SELECT d FROM AccountantTaxDeadline d
+        WHERE d.tenantId = :tenantId
+          AND d.status IN ('PENDING','OVERDUE')
+          AND d.adjustedDueDate <= :to
+        ORDER BY d.adjustedDueDate ASC
+    """)
+    List<TaxDeadline> findUnfiledUpTo(@Param("tenantId") UUID tenantId, @Param("to") LocalDate to);
 }

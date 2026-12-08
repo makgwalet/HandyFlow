@@ -42,6 +42,16 @@ public class FuelSettingsService {
         return toResponse(settings.save(s));
     }
 
+    @Transactional(readOnly = true)
+    public boolean sendInvoicesToAp(TenantId tenantId) { return current(tenantId).isSendInvoicesToAp(); }
+
+    @Transactional
+    public boolean updateSendInvoicesToAp(TenantId tenantId, boolean on) {
+        FuelSettings s = settings.findByTenant(tenantId).orElseGet(() -> FuelSettings.forTenant(tenantId));
+        s.updateSendInvoicesToAp(on);
+        return settings.save(s).isSendInvoicesToAp();
+    }
+
     @Transactional
     public za.co.handyflow.platform.fuel.dto.AutomationDtos.AutomationSettings updateAutomation(TenantId tenantId, boolean alertOverduePurchaseOrders, Integer varianceReviewDays) {
         FuelSettings s = settings.findByTenant(tenantId).orElseGet(() -> FuelSettings.forTenant(tenantId));

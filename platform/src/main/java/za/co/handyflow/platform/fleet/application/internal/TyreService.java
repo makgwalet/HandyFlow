@@ -386,7 +386,7 @@ public class TyreService {
                 .message("Tyre " + tyre.getSerialNumber() + where + " measured " + tyre.getLastTreadDepthMm()
                         + " mm — " + (now ? "at or below the legal minimum; replace it now."
                         : "below " + Tyre.REPLACE_SOON_MM + " mm; plan a replacement or retread."))
-                .actionUrl("/fleet/tyres/" + tyre.getId())
+                .actionUrl(FleetLinks.tyres())
                 .sourceModule("fleet")
                 .sourceEntityId(tyre.getId().toString())
                 .recipients(recipients)

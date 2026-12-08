@@ -27,5 +27,8 @@ public final class AutomationDtos {
     public record RunResult(int checked, int drafted, int alreadyOpen, int failed, List<String> requisitionNumbers) {}
 
     /** varianceReviewDays: days an unresolved delivery variance may stay open before the administrators are told; null means no alert. */
+    /** Whether approved supplier invoices are handed to Accounts Payable. */
+    public record ApHandOff(boolean enabled) {}
+
     public record AutomationSettings(boolean alertOverduePurchaseOrders, Integer varianceReviewDays) {}
 }

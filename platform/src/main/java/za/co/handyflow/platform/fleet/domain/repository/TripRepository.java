@@ -23,6 +23,14 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
     @Query("SELECT t FROM Trip t WHERE t.vehicleId = :vehicleId AND t.endAt IS NULL")
     Optional<Trip> findActiveTrip(UUID vehicleId);
 
+    /** Trips on this vehicle that were under way at the given moment (normally none or one); used to find who was driving. */
+    @Query("SELECT t FROM Trip t WHERE t.vehicleId = :vehicleId AND t.startAt <= :at AND (t.endAt IS NULL OR t.endAt >= :at) ORDER BY t.startAt DESC")
+    List<Trip> findCovering(UUID vehicleId, Instant at);
+
+    /** Trips this driver is on right now (normally none or one). */
+    @Query("SELECT t FROM Trip t WHERE t.tenantId = :tenantId AND t.driverId = :driverId AND t.endAt IS NULL")
+    List<Trip> findActiveByDriver(TenantId tenantId, UUID driverId);
+
     @Query("SELECT t FROM Trip t WHERE t.tenantId = :tenantId ORDER BY t.startAt DESC")
     Page<Trip> findAllActive(TenantId tenantId, Pageable pageable);
 
@@ -70,4 +78,9 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
     @Query("SELECT t FROM Trip t WHERE t.vehicleId = :vehicleId AND t.status <> 'CANCELLED' " +
             "AND t.startAt <= :at AND (t.endAt IS NULL OR t.endAt >= :at) ORDER BY t.startAt DESC")
     List<Trip> findTripsAt(UUID vehicleId, Instant at);
+
+    /** Kilometres driven per vehicle on completed trips that started in [from, to). Rows: [vehicleId, km]. */
+    @Query("SELECT t.vehicleId, COALESCE(SUM(t.endOdometer - t.startOdometer), 0) FROM Trip t WHERE t.tenantId = :tenantId " +
+            "AND t.status = 'COMPLETED' AND t.startAt >= :from AND t.startAt < :to GROUP BY t.vehicleId")
+    java.util.List<Object[]> sumDistanceKmByVehicleInRange(TenantId tenantId, Instant from, Instant to);
 }

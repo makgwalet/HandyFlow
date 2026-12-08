@@ -275,7 +275,7 @@ public class InspectionService {
                 .message(vehicle.getRegistration() + " failed " + inspection.getFailedCount() + " item(s) on the \""
                         + inspection.getTemplateName() + "\" inspection (worst severity: " + worst + "). "
                         + newIssues + " new issue(s) logged.")
-                .actionUrl("/fleet/inspections/" + inspection.getId())
+                .actionUrl(FleetLinks.inspection(inspection.getId()))
                 .sourceModule("fleet")
                 .sourceEntityId(inspection.getId().toString())
                 .recipients(recipients)

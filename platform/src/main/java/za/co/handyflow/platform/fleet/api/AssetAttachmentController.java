@@ -49,7 +49,7 @@ public class AssetAttachmentController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     public ResponseEntity<ApiResponse<AttachmentDetailResponse>> create(@Valid @RequestBody SaveAttachmentRequest request) {
         featureGuard.requireModule("fleet");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Attachment registered",
@@ -57,7 +57,7 @@ public class AssetAttachmentController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     public ResponseEntity<ApiResponse<AttachmentDetailResponse>> update(
             @PathVariable UUID id, @Valid @RequestBody SaveAttachmentRequest request) {
         featureGuard.requireModule("fleet");
@@ -66,7 +66,7 @@ public class AssetAttachmentController {
     }
 
     @PostMapping("/{id}/attach")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Hitch an available attachment to a machine (not a trailer). Hours default to the machine's current engine hours")
     public ResponseEntity<ApiResponse<AttachmentDetailResponse>> attach(
             @PathVariable UUID id, @Valid @RequestBody AttachRequest request) {
@@ -76,7 +76,7 @@ public class AssetAttachmentController {
     }
 
     @PostMapping("/{id}/detach")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Unhitch an attachment; banks the machine hours it ran")
     public ResponseEntity<ApiResponse<AttachmentDetailResponse>> detach(
             @PathVariable UUID id, @Valid @RequestBody(required = false) DetachRequest request) {
@@ -87,7 +87,7 @@ public class AssetAttachmentController {
     }
 
     @PostMapping("/{id}/retire")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     public ResponseEntity<ApiResponse<AttachmentDetailResponse>> retire(@PathVariable UUID id) {
         featureGuard.requireModule("fleet");
         return ResponseEntity.ok(ApiResponse.success("Attachment retired",

@@ -1,16 +1,18 @@
 // src/pages/fleet/VehicleDetail.tsx
 //
 // Tabs inside the vehicle panel: Overview, Location, Maintenance, Fuel & Usage, Compliance, Documents, Insurance, Accidents, Lifecycle and History.
+import SectionBoundary from "./SectionBoundary"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
+import { useFleetCan } from "./useFleetCan"
 import { COMPLIANCE_LABEL, DOCUMENT_TYPE_LABEL, complianceTone, expiryText, uploadProblem, type Identity } from "./vehicleDetail.logic"
 import VehicleSummary from "./VehicleSummary"
 import VehicleOverview from "./VehicleOverview"
 import LifecyclePanel from "./LifecyclePanel"
 import { LocationTab, MaintenanceTab, FuelUsageTab, HistoryTab } from "./VehicleTabs"
 import VehicleEditForm from "./VehicleEditForm"
+import OdometerCorrectionPanel from "./OdometerCorrection"
 import InsuranceForm from "./InsuranceForm"
 import { POLICY_TYPE_LABEL, type InsuranceData } from "./insurance.logic"
 import type { VehicleFull } from "./vehicleEdit.logic"
@@ -45,7 +47,7 @@ function ComplianceTab({ id }: { id: string }) {
 
 function DocumentsTab({ id }: { id: string }) {
   const qc = useQueryClient()
-  const canManage = usePermission("FLEET_MANAGE")
+  const canManage = useFleetCan("vehicle")
   const [type, setType] = useState(""), [expiry, setExpiry] = useState(""), [number, setNumber] = useState("")
   const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -86,7 +88,7 @@ function DocumentsTab({ id }: { id: string }) {
 }
 
 function InsuranceTab({ id }: { id: string }) {
-  const canManage = usePermission("FLEET_MANAGE")
+  const canManage = useFleetCan("vehicle")
   const [editing, setEditing] = useState(false)
   const { data, isLoading } = useQuery<InsuranceData | null>({ queryKey: ["fleet", "insurance", id], queryFn: async () => unwrap<InsuranceData | null>(await apiClient.get(`/api/v1/fleet/vehicles/${id}/insurance`)) })
   if (isLoading) return <p>Loading…</p>
@@ -112,10 +114,23 @@ function AccidentsTab({ id }: { id: string }) {
       <div style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{a.description}</div></li>))}</ul>
 }
 
-export default function VehicleDetail({ vehicleId, identity }: { vehicleId: string; identity: Identity & VehicleFull & { currentOdometer?: number | null; lastServiceKm?: number | null; serviceIntervalKm?: number | null } }) {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Overview")
+export const VEHICLE_TABS: readonly string[] = TABS
+/** The tab named in a link such as ?tab=Maintenance, or Overview when it names none we have. */
+export const tabFromQuery = (search: string): (typeof TABS)[number] => { const t = new URLSearchParams(search).get("tab"); return (TABS as readonly string[]).includes(t ?? "") ? (t as (typeof TABS)[number]) : "Overview" }
+
+export default function VehicleDetail({ vehicleId, identity, initialTab, onTabChange }: { vehicleId: string; identity: Identity & VehicleFull & { currentOdometer?: number | null; lastServiceKm?: number | null; serviceIntervalKm?: number | null }; initialTab?: (typeof TABS)[number]; onTabChange?: (tab: (typeof TABS)[number]) => void }) {
+  const [tab, setTabState] = useState<(typeof TABS)[number]>(initialTab ?? "Overview")
+  const setTab = (t: (typeof TABS)[number]) => { setTabState(t); onTabChange?.(t) }
   const [editing, setEditing] = useState(false)
-  const canManage = usePermission("FLEET_MANAGE")
+  const canManage = useFleetCan("vehicle")
+  const downloadHistory = async () => {
+    try {
+      const res = await apiClient.get(`/api/v1/fleet/vehicles/${vehicleId}/history.pdf`, { responseType: "blob" })
+      const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }))
+      const a = document.createElement("a"); a.href = url; a.download = "vehicle-history.pdf"; a.click()
+      URL.revokeObjectURL(url)
+    } catch { /* the button simply does nothing more; the screen data is unaffected */ }
+  }
   return (
     <div style={{ marginBottom: 16 }}>
       <VehicleSummary vehicleId={vehicleId} name={(identity as { registration?: string }).registration ?? "this vehicle"} vehicle={identity as never} />
@@ -123,9 +138,16 @@ export default function VehicleDetail({ vehicleId, identity }: { vehicleId: stri
         {TABS.map(t => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
           style={{ padding: "6px 12px", border: "none", background: "none", cursor: "pointer", fontSize: 13, fontWeight: tab === t ? 800 : 500, borderBottom: tab === t ? "2px solid var(--hf-brand)" : "2px solid transparent", color: "var(--hf-text)" }}>{t}</button>)}
       </div>
+      <SectionBoundary key={tab} name={tab}>
       {tab === "Overview" && editing && <VehicleEditForm vehicleId={vehicleId} vehicle={identity} onDone={() => setEditing(false)} />}
-      {tab === "Overview" && !editing && canManage && <div><button type="button" style={ghostBtn} onClick={() => setEditing(true)}>Edit details</button></div>}
+      {tab === "Overview" && !editing && (
+        <div style={{ display: "flex", gap: 8 }}>
+          {canManage && <button type="button" style={ghostBtn} onClick={() => setEditing(true)}>Edit details</button>}
+          <button type="button" style={ghostBtn} onClick={downloadHistory}>History PDF</button>
+        </div>
+      )}
       {tab === "Overview" && !editing && <VehicleOverview vehicleId={vehicleId} vehicle={identity as never} />}
+      {tab === "Overview" && !editing && <OdometerCorrectionPanel vehicleId={vehicleId} current={identity.currentOdometer ?? 0} />}
       {tab === "Location" && <LocationTab id={vehicleId} />}
       {tab === "Maintenance" && <MaintenanceTab id={vehicleId} facts={identity} />}
       {tab === "Fuel & Usage" && <FuelUsageTab id={vehicleId} />}
@@ -135,6 +157,7 @@ export default function VehicleDetail({ vehicleId, identity }: { vehicleId: stri
       {tab === "Accidents" && <AccidentsTab id={vehicleId} />}
       {tab === "Lifecycle" && <LifecyclePanel vehicleId={vehicleId} />}
       {tab === "History" && <HistoryTab id={vehicleId} />}
+      </SectionBoundary>
     </div>
   )
 }

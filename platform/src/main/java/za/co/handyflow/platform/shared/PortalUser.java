@@ -46,6 +46,10 @@ public class PortalUser {
         return u;
     }
 
+    public void changePasswordHash(String newHash) {
+        this.passwordHash = newHash;
+    }
+
     public void recordLogin() {
         this.lastLoginAt = Instant.now();
     }

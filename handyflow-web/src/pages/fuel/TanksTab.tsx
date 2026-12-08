@@ -315,7 +315,7 @@ export default function TanksTab() {
                       const f = forecastByTank[tank.id]
                       if (!f) return null
                       if (!f.hasSufficientData) {
-                        return <div style={{ fontSize: 11, color: "var(--hf-text-disabled)", marginTop: 6 }}>Not enough recent dispatch activity to forecast usage</div>
+                        return <div style={{ fontSize: 11, color: "var(--hf-text-disabled)", marginTop: 6 }}>Not enough history yet to forecast usage (needs about a week of stock leaving the tank)</div>
                       }
                       const urgent = f.daysUntilEmpty != null && f.daysUntilEmpty <= 14
                       return (

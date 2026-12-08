@@ -20,6 +20,12 @@ class CustomerNoticeFacadeImpl implements CustomerNoticeFacade {
     }
 
     @Override
+    public boolean sendWithFiles(TenantId tenantId, String to, String subject, CustomerEmail.Content content,
+                                 List<za.co.handyflow.platform.shared.EmailService.Attachment> files) {
+        return mailer.send(tenantId, to, subject, content, files == null ? List.of() : files);
+    }
+
+    @Override
     public String companyName(TenantId tenantId) {
         return mailer.companyName(tenantId).orElse(null);
     }

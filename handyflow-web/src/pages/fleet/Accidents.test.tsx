@@ -49,6 +49,14 @@ describe("AccidentsTab", () => {
     expect(screen.getByText(/1 vehicle cannot be driven:/)).toBeTruthy()
     expect(screen.getAllByText("Cannot be driven")).toHaveLength(1)
   })
+  it("asks the server for the accident report PDF", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:x"); URL.revokeObjectURL = vi.fn()
+    show()
+    await screen.findByText("ACC-2026-00021")
+    get.mockClear()
+    fireEvent.click(screen.getByLabelText("Report PDF for ACC-2026-00021"))
+    await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/accidents\/.+\/report\.pdf$/), { responseType: "blob" }))
+  })
   it("moves a case to the next stage", async () => {
     show()
     await screen.findByText("ACC-2026-00021")
@@ -73,7 +81,7 @@ describe("AccidentsTab", () => {
     fireEvent.click(screen.getByLabelText("The vehicle can still be driven"))
     expect(screen.getAllByText(/cannot start trips until the case is closed/).length).toBeGreaterThan(0)
     fireEvent.click(screen.getAllByText("Report accident").find(e => e.tagName === "BUTTON")!)
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/fleet/accidents", expect.objectContaining({ vehicleId: "v1", details: expect.objectContaining({ vehicleDrivable: false, description: "Hit a pole" }) })))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/fleet/accidents", expect.objectContaining({ vehicleId: "v1", details: expect.objectContaining({ vehicleDrivable: false, description: "Hit a pole" }) }), expect.objectContaining({ headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }) })))
   })
   it("sends the people, other party and police details with the report", async () => {
     show()
@@ -88,7 +96,7 @@ describe("AccidentsTab", () => {
     fireEvent.click(screen.getAllByText("Report accident").find(e => e.tagName === "BUTTON")!)
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/fleet/accidents", expect.objectContaining({ details: expect.objectContaining({
       weather: "HEAVY_RAIN", roadCondition: "WET", driverName: "Sam Driver", witnesses: "J Smith 082 000 0000", injuriesCount: 2, thirdPartyDamage: 12500,
-      otherVehicleRegistration: "CA 123 456", otherDriverName: "P Other", otherDriverContact: "083 111 2222", otherInsurer: "Santam", policeCaseNumber: "CAS 12/10/2026", sapsStation: "Midrand" }) })))
+      otherVehicleRegistration: "CA 123 456", otherDriverName: "P Other", otherDriverContact: "083 111 2222", otherInsurer: "Santam", policeCaseNumber: "CAS 12/10/2026", sapsStation: "Midrand" }) }), expect.objectContaining({ headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }) })))
   })
   it("asks for the police case number when someone died", async () => {
     show()

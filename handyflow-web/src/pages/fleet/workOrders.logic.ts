@@ -5,21 +5,30 @@ export const PRIORITIES = ["LOW", "NORMAL", "HIGH", "URGENT"]
 export const LINE_TYPES = ["LABOUR", "PART", "SUBLET", "OTHER"]
 export const LINE_LABEL: Record<string, string> = { LABOUR: "Labour", PART: "Part", SUBLET: "Sublet", OTHER: "Other" }
 
-export type Step = "QUOTE" | "APPROVE" | "REJECT" | "START" | "HOLD" | "RESUME" | "COMPLETE" | "CANCEL"
+export type Step = "QUOTE" | "REVISE" | "APPROVE" | "REJECT" | "START" | "HOLD" | "RESUME" | "COMPLETE" | "CANCEL"
 export interface StepOption { step: Step; label: string; admin: boolean; needsText: boolean }
 const S = (step: Step, label: string, admin = false, needsText = false): StepOption => ({ step, label, admin, needsText })
 
-/** What can be done to an order in this status. Approving and rejecting a quotation need FLEET_ADMIN. */
-export function stepsFor(status: string): StepOption[] {
+/**
+ * What can be done to an order in this status. Approving and rejecting a quotation need FLEET_ADMIN.
+ * Once a quotation was approved it can be revised (the cost has grown); that clears the approval, and work cannot start or
+ * finish until an admin approves the revised amount.
+ */
+export function stepsFor(status: string, quote: { hasQuote?: boolean; awaitingReapproval?: boolean } = {}): StepOption[] {
+  const revise = quote.hasQuote ? [S("REVISE", "Revise quotation")] : []
+  const again = quote.awaitingReapproval ? [S("APPROVE", "Approve revised quotation", true)] : []
   switch (status) {
     case "OPEN": return [S("QUOTE", "Record quotation"), S("START", "Start work"), S("CANCEL", "Cancel", false, true)]
     case "QUOTED": return [S("APPROVE", "Approve", true), S("REJECT", "Reject", true, true), S("QUOTE", "Revise quotation"), S("CANCEL", "Cancel", false, true)]
-    case "APPROVED": return [S("START", "Start work"), S("CANCEL", "Cancel", false, true)]
-    case "IN_PROGRESS": return [S("HOLD", "Put on hold", false, true), S("COMPLETE", "Complete"), S("CANCEL", "Cancel", false, true)]
-    case "ON_HOLD": return [S("RESUME", "Resume"), S("CANCEL", "Cancel", false, true)]
+    case "APPROVED": return [...again, ...(quote.awaitingReapproval ? [] : [S("START", "Start work")]), ...revise, S("CANCEL", "Cancel", false, true)]
+    case "IN_PROGRESS": return [...again, S("HOLD", "Put on hold", false, true), ...(quote.awaitingReapproval ? [] : [S("COMPLETE", "Complete")]), ...revise, S("CANCEL", "Cancel", false, true)]
+    case "ON_HOLD": return [...again, S("RESUME", "Resume"), ...revise, S("CANCEL", "Cancel", false, true)]
     default: return []
   }
 }
+/** True when an approved quotation was revised and not yet approved again. */
+export const awaitingReapproval = (status: string, quotedAmount: number | null, approvedAt: string | null) =>
+  ["APPROVED", "IN_PROGRESS", "ON_HOLD"].includes(status) && quotedAmount != null && !approvedAt
 /** Costs can be added while the order is live; the server rejects changes once it is completed or cancelled. */
 export const canEditLines = (status: string) => ["OPEN", "QUOTED", "APPROVED", "IN_PROGRESS", "ON_HOLD"].includes(status)
 

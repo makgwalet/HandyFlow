@@ -33,6 +33,7 @@ public class FuelSupplierInvoiceService {
     private final FuelSupplierRepository suppliers;
     private final ApFacade ap;
     private final Modules modules;
+    private final FuelSettingsService fuelSettings;
 
     @Transactional(readOnly = true)
     public List<InvoiceResponse> list(TenantId tenantId, int limit) {
@@ -105,7 +106,7 @@ public class FuelSupplierInvoiceService {
         inv.approve(current.matchStatus(), req == null ? null : req.reason(), by);
         // Same transaction: if AP refuses, the approval rolls back and nothing is half done. AP is a platform service (decision M5), asked
         // through Modules; the old featureGuard.hasModule("ap") asked the paid-module list, where AP is not, so it was always false.
-        if (modules.isOn(tenantId, "ap")) handOffToAp(tenantId, inv, by);
+        if (modules.isOn(tenantId, "ap") && fuelSettings.sendInvoicesToAp(tenantId)) handOffToAp(tenantId, inv, by, false);
         invoices.save(inv);
         log.info("Supplier invoice approved {} match={} by={}", inv.getInvoiceNumber(), current.matchStatus(), by);
         return view(tenantId, inv);
@@ -117,13 +118,24 @@ public class FuelSupplierInvoiceService {
         FuelSupplierInvoice inv = find(tenantId, id);
         if (!inv.isApproved()) throw new IllegalStateException("Only an approved invoice can be sent to Accounts Payable.");
         if (!modules.isOn(tenantId, "ap")) throw new IllegalStateException("Accounts Payable is not available for this company.");
-        handOffToAp(tenantId, inv, by);
+        handOffToAp(tenantId, inv, by, true);
         invoices.save(inv);
         return view(tenantId, inv);
     }
 
-    private void handOffToAp(TenantId tenantId, FuelSupplierInvoice inv, UUID by) {
+    /**
+     * The company's setting decides whether approval sends the invoice on, but an explicit "Send to AP" always does.
+     * If AP already holds the same supplier invoice (typed in by hand), approval leaves it alone and says so in the log; an explicit send is refused with the bill number.
+     */
+    private void handOffToAp(TenantId tenantId, FuelSupplierInvoice inv, UUID by, boolean explicit) {
         if (inv.isHandedToAp()) return;
+        String duplicateOf = ap.findPossibleDuplicateOfFuelInvoice(tenantId, supplierName(tenantId, inv.getSupplierId()), inv.getInvoiceNumber(),
+                inv.getInvoiceDate(), inv.getTotalAmount());
+        if (duplicateOf != null) {
+            if (explicit) throw new IllegalStateException("Accounts Payable already has bill " + duplicateOf + " for this supplier invoice. Check it before sending another.");
+            log.warn("Supplier invoice {} not handed to AP: possible duplicate of bill {}", inv.getInvoiceNumber(), duplicateOf);
+            return;
+        }
         // Reference is the invoice id (unique per tenant); invoice numbers are only unique per supplier. The bill number is prefixed so it cannot collide with a hand-typed AP bill.
         String billNumber = ("FUEL-" + inv.getInvoiceNumber());
         if (billNumber.length() > 50) billNumber = billNumber.substring(0, 50);

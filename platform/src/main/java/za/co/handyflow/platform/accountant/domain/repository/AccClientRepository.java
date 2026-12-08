@@ -93,4 +93,13 @@ public interface AccClientRepository extends JpaRepository<AccClient, UUID> {
           AND c.tcsPinReminder1Sent = false
     """)
     List<AccClient> findTcsPinPendingReminder1(@Param("targetDate") LocalDate targetDate);
+
+    /** Catch-up window for TCS PIN expiry (active, not archived clients). */
+    @Query("""
+        SELECT c FROM AccountantClient c
+        WHERE c.deletedAt IS NULL AND c.active = true
+          AND c.tcsPinExpiry BETWEEN :from AND :to
+          AND (c.tcsPinReminder30Sent = false OR c.tcsPinReminder7Sent = false OR c.tcsPinReminder1Sent = false)
+    """)
+    List<AccClient> findTcsPinReminderCandidates(@Param("from") LocalDate from, @Param("to") LocalDate to);
 }

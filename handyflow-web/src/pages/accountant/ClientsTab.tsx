@@ -5,6 +5,8 @@ import { useBranchMap } from "./useBranchMap"
 import { branchLabel, passesBranchFilter } from "./branches.logic"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import EditClientModal from "./EditClientModal"
+import { VAT_CATEGORIES } from "./vatCategories"
 import ClientSignoffPanel from "./ClientSignoffPanel"
 import ClientLettersPanel from "./ClientLettersPanel"
 import ClientLinksPanel from "./ClientLinksPanel"
@@ -13,6 +15,7 @@ import ClientLifecyclePanel from "./ClientLifecyclePanel"
 import ClientFicaProfilePanel from "./ClientFicaProfilePanel"
 import ClientDocumentChecklistPanel from "./ClientDocumentChecklistPanel"
 import { Plus, X, ChevronDown, ChevronUp, CheckCircle, Users, Search, Paperclip, Trash2 } from "lucide-react"
+import { fetchAllClients } from "./allClients"
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return p?.content ?? p ?? [] }
 const fmtD   = (d: any) => d ? new Date(d).toLocaleDateString("en-ZA") : "—"
 // NEW: closes the "unified client detail page" gap — no money-
@@ -126,6 +129,13 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
     onSuccess: () => qc.invalidateQueries({ queryKey: ["acc-portal-grants", workspaceFor?.id] }),
   })
 
+  const [editing, setEditing] = useState<any | null>(null)
+  const [archiveError, setArchiveError] = useState("")
+  const archiveClient = useMutation({
+    mutationFn: (id: string) => apiClient.delete(`/api/v1/accountant/clients/${id}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["acc-clients"] }); setArchiveError("") },
+    onError: (e: any) => setArchiveError(e.response?.data?.message ?? "Could not archive the client"),
+  })
   const [showCreate, setCreate] = useState(false)
   const [error, setError]       = useState("")
 
@@ -145,7 +155,7 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
 
   const { data: clients = [], isLoading } = useQuery<any[]>({
     queryKey: ["acc-clients"],
-    queryFn: async () => unwrap(await apiClient.get("/api/v1/accountant/clients?size=200")),
+    queryFn: async () => await fetchAllClients(),
   })
 
   const createClient = useMutation({
@@ -375,6 +385,14 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
                           Mark SARS agent appointed
                         </button>
                       )}
+                      <button onClick={() => setEditing(c)}
+                        style={{ padding: "6px 12px", background: "var(--hf-surface)", color: "var(--hf-text)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                        Edit client
+                      </button>
+                      <button onClick={() => { if (window.confirm(`Archive ${c.tradingName}? They disappear from the client list. Their records are kept.`)) archiveClient.mutate(c.id) }}
+                        style={{ padding: "6px 12px", background: "var(--hf-surface)", color: "var(--hf-danger-text)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                        Archive
+                      </button>
                       <button onClick={() => generateDeadlines.mutate(c.id)}
                         style={{ padding: "6px 12px", background: "var(--hf-success-soft)", color: "var(--hf-success-text-strong)", border: "1px solid var(--hf-success-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                         Generate {new Date().getFullYear()} deadlines
@@ -461,6 +479,12 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
       )}
 
       {/* Create client modal */}
+      {editing && <EditClientModal key={editing.id} client={editing} onClose={() => setEditing(null)} />}
+      {archiveError && (
+        <div role="alert" style={{ margin: "8px 0", padding: "8px 12px", background: "var(--hf-danger-soft)", color: "var(--hf-danger-text)", borderRadius: 7, fontSize: 13 }}>
+          {archiveError}
+        </div>
+      )}
       {showCreate && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(2px)" }}>
           <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 680, maxHeight: "92vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
@@ -508,10 +532,7 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
                 <label style={lbl}>VAT category</label>
                 <select value={form.vatCategory} onChange={e => f("vatCategory", e.target.value)} style={{ ...inp, background: "var(--hf-surface)" }}>
                   <option value="">Not VAT registered</option>
-                  <option value="A">A — Bi-monthly (Feb/Apr/Jun/Aug/Oct/Dec)</option>
-                  <option value="B">B — Bi-monthly (Jan/Mar/May/Jul/Sep/Nov)</option>
-                  <option value="C">C — Monthly</option>
-                  <option value="E">E — Annual</option>
+                  {VAT_CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
               </div>
               <div>

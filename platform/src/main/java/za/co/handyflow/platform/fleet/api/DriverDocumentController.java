@@ -50,7 +50,7 @@ public class DriverDocumentController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_DRIVER_MANAGE')")
     @Operation(summary = "Upload a driver document. Singleton types supersede the previous version; a training certificate needs a title "
             + "(the course) and a medical certificate needs an expiry date")
     public ResponseEntity<ApiResponse<DriverDocumentResponse>> upload(

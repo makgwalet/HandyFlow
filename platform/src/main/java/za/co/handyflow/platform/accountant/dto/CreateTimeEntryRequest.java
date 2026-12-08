@@ -16,7 +16,7 @@ public record CreateTimeEntryRequest(
         @NotBlank String activityType,
         String description,
         @NotNull @DecimalMin("0.25") BigDecimal hours,
-        @NotNull BigDecimal hourlyRate,
+        @NotNull @jakarta.validation.constraints.PositiveOrZero BigDecimal hourlyRate,
         boolean billable
 ) {
 }

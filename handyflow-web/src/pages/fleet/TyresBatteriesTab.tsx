@@ -1,10 +1,11 @@
 // src/pages/fleet/TyresBatteriesTab.tsx
 //
 // Tyres and batteries as stock items that move between stores and vehicles: register, fit/install, measure/test, remove, retread, scrap.
+import VehicleLink from "./VehicleLink"
 import { Fragment, useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
+import { useFleetCan } from "./useFleetCan"
 import { fetchAllPages } from "./apiShape"
 import { Pager, SearchBox } from "./ListControls"
 import { useListView } from "./listKit"
@@ -14,7 +15,7 @@ import {
 } from "./tyres.logic"
 
 interface Tyre { id: string; serialNumber: string; brand: string; size: string; status: string; vehicleId: string | null; registration: string | null; position: string | null; lastTreadDepthMm: number | null; treadStatus: string; kmInService: number; retreadCount: number }
-interface Battery { id: string; serialNumber: string; brand: string; model?: string | null; nominalVoltage: number; capacityAh: number | null; status: string; registration: string | null; position: string | null; warrantyExpiry: string | null; inWarranty: boolean; lastVoltage: number | null; lastTestResult: string | null; daysInService: number }
+interface Battery { id: string; vehicleId?: string | null; serialNumber: string; brand: string; model?: string | null; nominalVoltage: number; capacityAh: number | null; status: string; registration: string | null; position: string | null; warrantyExpiry: string | null; inWarranty: boolean; lastVoltage: number | null; lastTestResult: string | null; daysInService: number }
 interface VehicleOption { id: string; registration: string }
 
 const errorOf = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Something went wrong. Try again."
@@ -108,7 +109,7 @@ function RegisterForm({ kind, onDone }: { kind: "tyres" | "batteries"; onDone: (
 
 function Panel({ kind }: { kind: "tyres" | "batteries" }) {
   const qc = useQueryClient()
-  const canManage = usePermission("FLEET_MANAGE")
+  const canManage = useFleetCan("tyres")
   const [status, setStatus] = useState(""), [registering, setRegistering] = useState(false), [active, setActive] = useState<{ id: string; action: string } | null>(null)
   const { data = [], isLoading, isError } = useQuery<(Tyre | Battery)[]>({ queryKey: ["fleet", kind, status], queryFn: async () => (await fetchAllPages<Tyre | Battery>(u => apiClient.get(u), `/api/v1/fleet/${kind}${status ? `?status=${status}` : ""}`)).items })
   const view = useListView(data, r => [r.serialNumber, r.brand, (r as Tyre).size, r.registration, r.position].filter(Boolean).join(" "))
@@ -138,7 +139,7 @@ function Panel({ kind }: { kind: "tyres" | "batteries" }) {
                   <td style={td}><strong>{row.serialNumber}</strong></td>
                   <td style={td}>{row.brand}{tyre ? ` · ${tyre.size}` : bat ? ` ${bat.model ?? ""} · ${bat.nominalVoltage} V${bat.capacityAh ? ` · ${bat.capacityAh} Ah` : ""}` : ""}</td>
                   <td style={td}>{labels[row.status] ?? row.status}</td>
-                  <td style={td}>{row.registration ? `${row.registration} · ${row.position}` : "Store"}</td>
+                  <td style={td}>{row.registration ? <><VehicleLink vehicleId={row.vehicleId} registration={row.registration} /> · {row.position}</> : "Store"}</td>
                   {tyre && <td style={{ ...td, color: TONE[treadTone(tyre.treadStatus)], fontWeight: 700 }}>{tyre.lastTreadDepthMm != null ? `${tyre.lastTreadDepthMm} mm · ` : ""}{TREAD_LABEL[tyre.treadStatus]}</td>}
                   {tyre && <td style={td}>{tyre.kmInService.toLocaleString("en-ZA")}{tyre.retreadCount > 0 ? ` (${tyre.retreadCount}× retread)` : ""}</td>}
                   {bat && <td style={{ ...td, color: bat.lastTestResult ? TONE[TEST_TONE[bat.lastTestResult]] : undefined, fontWeight: 700 }}>{bat.lastTestResult ? `${bat.lastTestResult.toLowerCase()} · ${bat.lastVoltage} V` : "Never tested"}</td>}

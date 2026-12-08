@@ -170,6 +170,7 @@ public enum NotificationType {
     BATTERY_WARRANTY_EXPIRING(WARNING, Set.of(IN_APP, EMAIL)),
     FUEL_ANOMALY_DETECTED(WARNING, Set.of(IN_APP, EMAIL)),
     TELEMATICS_ALERT(WARNING, Set.of(IN_APP, EMAIL)),
+    FINE_DEADLINE_APPROACHING(WARNING, Set.of(IN_APP, EMAIL)),
 
     // ── Fuel ─────────────────────────────────────────────────────────────────
     FUEL_TANK_LOW(WARNING, Set.of(IN_APP, EMAIL)),

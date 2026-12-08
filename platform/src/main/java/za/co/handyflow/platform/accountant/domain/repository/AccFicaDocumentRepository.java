@@ -89,4 +89,12 @@ public interface AccFicaDocumentRepository extends JpaRepository<AccFicaDocument
           AND d.reminder1Sent = false
     """)
     List<AccFicaDocument> findPendingReminder1(@Param("targetDate") LocalDate targetDate);
+
+    /** Catch-up window for FICA document expiry. */
+    @Query("""
+        SELECT d FROM AccountantFicaDocument d
+        WHERE d.expiryDate BETWEEN :from AND :to
+          AND (d.reminder30Sent = false OR d.reminder7Sent = false OR d.reminder1Sent = false)
+    """)
+    List<AccFicaDocument> findReminderCandidates(@Param("from") LocalDate from, @Param("to") LocalDate to);
 }

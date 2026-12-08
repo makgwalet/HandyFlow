@@ -53,7 +53,7 @@ public class FleetIssueController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_DEFECT_MANAGE')")
     public ResponseEntity<ApiResponse<IssueResponse>> create(@Valid @RequestBody CreateIssueRequest request) {
         featureGuard.requireModule("fleet");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Issue raised",
@@ -61,7 +61,7 @@ public class FleetIssueController {
     }
 
     @PatchMapping("/{id}/status")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_DEFECT_MANAGE')")
     @Operation(summary = "Move an issue through OPEN → IN_PROGRESS → RESOLVED / DISMISSED (resolved and dismissed issues can be reopened)")
     public ResponseEntity<ApiResponse<IssueResponse>> updateStatus(
             @PathVariable UUID id, @Valid @RequestBody UpdateIssueStatusRequest request) {

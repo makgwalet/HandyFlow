@@ -7,6 +7,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -45,10 +46,19 @@ public class ClientAccessService {
 
     /** Throws 403 unless the signed-in person may work with this client. */
     public void require(TenantId tenantId, UUID clientId) {
+        // Even someone who sees every client of their own company must not reach another company's client.
+        if (!inTenant(tenantId, clientId)) throw new ResourceNotFoundException("Client", String.valueOf(clientId));
         if (seesAll()) return;
         UUID me = currentUser();
         if (!ClientAccessRules.canAccess(false, assigned(tenantId, me), clientId))
             throw new HandyFlowException(ClientAccessRules.denied(), HttpStatus.FORBIDDEN, "CLIENT_NOT_ASSIGNED");
+    }
+
+    /** True when the client belongs to this company (archived clients included). */
+    boolean inTenant(TenantId tenantId, UUID clientId) {
+        if (clientId == null) return false;
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM acc_clients WHERE id = ? AND tenant_id = ?", Integer.class, clientId, tenantId.getValue());
+        return n != null && n > 0;
     }
 
     /** The items of clients the signed-in person may see. */

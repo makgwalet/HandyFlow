@@ -15,9 +15,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.fleet.application.internal.FleetCostReport;
 import za.co.handyflow.platform.fleet.application.internal.FleetCostService;
 import za.co.handyflow.platform.fleet.application.internal.FleetLogbookService;
 import za.co.handyflow.platform.fleet.application.internal.FleetService;
+import za.co.handyflow.platform.fleet.application.internal.OdometerCorrectionService;
 import za.co.handyflow.platform.fleet.dto.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -55,6 +57,10 @@ public class FleetController {
     private final FleetService fleetService;
     private final FleetLogbookService logbookService;
     private final FleetCostService costService;
+    private final OdometerCorrectionService odometerCorrectionService;
+    private final za.co.handyflow.platform.fleet.application.internal.ComplianceRegisterPdfService complianceRegisterPdfService;
+    private final za.co.handyflow.platform.fleet.application.internal.FleetMonthlyReportPdfService monthlyReportPdfService;
+    private final za.co.handyflow.platform.fleet.application.internal.VehicleHistoryPdfService vehicleHistoryPdfService;
     private final FeatureGuard featureGuard;
 
     // ── Vehicles ──────────────────────────────────────────────────────────────
@@ -79,7 +85,7 @@ public class FleetController {
     }
 
     @PostMapping("/vehicles")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Register a vehicle, including identity (VIN, engine number, mass ratings) and acquisition details")
     public ResponseEntity<ApiResponse<VehicleResponse>> createVehicle(
             @Valid @RequestBody CreateVehicleRequest request) {
@@ -90,7 +96,7 @@ public class FleetController {
     }
 
     @PutMapping("/vehicles/{id}")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Edit a vehicle's details and identity (full replace; status, odometer and driver have their own endpoints)")
     public ResponseEntity<ApiResponse<VehicleResponse>> updateVehicle(
             @PathVariable UUID id,
@@ -101,7 +107,7 @@ public class FleetController {
     }
 
     @PatchMapping("/vehicles/{id}/engine-hours")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Record an engine-hour meter reading (cannot be lower than the current reading)")
     public ResponseEntity<ApiResponse<VehicleResponse>> updateEngineHours(
             @PathVariable UUID id,
@@ -112,7 +118,7 @@ public class FleetController {
     }
 
     @PatchMapping("/vehicles/{id}/status")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Update vehicle status: AVAILABLE, ON_TRIP, MAINTENANCE, BREAKDOWN, RETIRED")
     public ResponseEntity<ApiResponse<VehicleResponse>> updateStatus(
             @PathVariable UUID id,
@@ -130,8 +136,26 @@ public class FleetController {
         return ResponseEntity.ok(ApiResponse.success("Vehicle deleted", null));
     }
 
+    @PostMapping("/vehicles/{id}/odometer-correction")
+    @PreAuthorize("hasAuthority('FLEET_ADMIN')")
+    @Operation(summary = "Correct a wrong odometer reading (typo, cluster replacement). Needs a reason; every correction is kept")
+    public ResponseEntity<ApiResponse<OdometerCorrectionResponse>> correctOdometer(
+            @PathVariable UUID id, @Valid @RequestBody OdometerCorrectionRequest request) {
+        featureGuard.requireModule("fleet");
+        return ResponseEntity.ok(ApiResponse.success("Odometer corrected",
+                odometerCorrectionService.correct(TenantContext.getTenantIdAsObject(), id, UserContext.getCurrentUserId(), request)));
+    }
+
+    @GetMapping("/vehicles/{id}/odometer-corrections")
+    @PreAuthorize("hasAuthority('FLEET_READ')")
+    @Operation(summary = "History of manual odometer corrections for a vehicle")
+    public ResponseEntity<ApiResponse<java.util.List<OdometerCorrectionResponse>>> odometerCorrections(@PathVariable UUID id) {
+        featureGuard.requireModule("fleet");
+        return ResponseEntity.ok(ApiResponse.success(odometerCorrectionService.history(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @PatchMapping("/vehicles/{id}/driver")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Assign or unassign a driver to a vehicle (pass driverId=null to unassign)")
     public ResponseEntity<ApiResponse<VehicleResponse>> assignDriver(
             @PathVariable UUID id, @RequestBody AssignDriverRequest request) {
@@ -153,7 +177,7 @@ public class FleetController {
     }
 
     @PostMapping("/vehicles/{id}/services")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     public ResponseEntity<ApiResponse<ServiceResponse>> recordService(
             @PathVariable UUID id,
             @Valid @RequestBody CreateServiceRequest request) {
@@ -187,7 +211,7 @@ public class FleetController {
     }
 
     @PostMapping("/vehicles/{id}/trips/start")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TRIP_RECORD')")
     @Operation(summary = "Start a trip on a vehicle — sets status to ON_TRIP")
     public ResponseEntity<ApiResponse<TripResponse>> startTrip(
             @PathVariable UUID id,
@@ -199,7 +223,7 @@ public class FleetController {
     }
 
     @PostMapping("/vehicles/{id}/trips/end")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TRIP_RECORD')")
     @Operation(summary = "End the active trip on a vehicle — returns to AVAILABLE")
     public ResponseEntity<ApiResponse<TripResponse>> endTrip(
             @PathVariable UUID id,
@@ -209,17 +233,55 @@ public class FleetController {
                 fleetService.endTrip(TenantContext.getTenantIdAsObject(), id, request)));
     }
 
+    @GetMapping(value = "/compliance-register.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @PreAuthorize("hasAuthority('FLEET_READ')")
+    @Operation(summary = "The fleet compliance register PDF: every vehicle's licence disc, roadworthy, insurance, tracking, service and inspection status")
+    public ResponseEntity<byte[]> downloadComplianceRegister() {
+        featureGuard.requireModule("fleet");
+        byte[] pdf = complianceRegisterPdfService.generate(TenantContext.getTenantIdAsObject());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"compliance-register.pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
+    @GetMapping(value = "/vehicles/{id}/history.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @PreAuthorize("hasAuthority('FLEET_READ')")
+    @Operation(summary = "The vehicle history report PDF: identity, ownership, services, accidents, odometer corrections, lifecycle, lifetime cost")
+    public ResponseEntity<byte[]> downloadVehicleHistory(@PathVariable UUID id) {
+        featureGuard.requireModule("fleet");
+        byte[] pdf = vehicleHistoryPdfService.generate(TenantContext.getTenantIdAsObject(), id);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"vehicle-history.pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
+    @GetMapping(value = "/monthly-report.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @PreAuthorize("hasAuthority('FLEET_READ')")
+    @Operation(summary = "The monthly fleet report PDF: cost by type against last month, cost per vehicle, highlights (default: last month)")
+    public ResponseEntity<byte[]> downloadMonthlyReport(
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") java.time.YearMonth month) {
+        featureGuard.requireModule("fleet");
+        byte[] pdf = monthlyReportPdfService.generate(TenantContext.getTenantIdAsObject(), month);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"fleet-report-" + (month == null ? "last-month" : month) + ".pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
     // ── SARS Logbook Export ──────────────────────────────────────────────────
 
     @GetMapping(value = "/vehicles/{id}/logbook.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
     @PreAuthorize("hasAuthority('FLEET_READ')")
-    @Operation(summary = "Download a SARS travel logbook PDF for a vehicle (defaults to current SA tax year)")
+    @Operation(summary = "Download a SARS travel logbook PDF for a vehicle (defaults to current SA tax year; driverId limits it to one driver)")
     public ResponseEntity<byte[]> downloadLogbookPdf(
             @PathVariable UUID id,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) UUID driverId) {
         featureGuard.requireModule("fleet");
-        byte[] pdf = logbookService.generatePdf(TenantContext.getTenantIdAsObject(), id, from, to);
+        byte[] pdf = logbookService.generatePdf(TenantContext.getTenantIdAsObject(), id, from, to, driverId);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"logbook.pdf\"")
                 .contentType(MediaType.APPLICATION_PDF)
@@ -237,9 +299,10 @@ public class FleetController {
     public ResponseEntity<byte[]> downloadLogbookExcel(
             @PathVariable UUID id,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) UUID driverId) {
         featureGuard.requireModule("fleet");
-        byte[] excel = logbookService.generateExcel(TenantContext.getTenantIdAsObject(), id, from, to);
+        byte[] excel = logbookService.generateExcel(TenantContext.getTenantIdAsObject(), id, from, to, driverId);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"logbook.xlsx\"")
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
@@ -266,6 +329,20 @@ public class FleetController {
                 costService.getFleetCostSummary(TenantContext.getTenantIdAsObject())));
     }
 
+    @GetMapping("/cost-report")
+    @PreAuthorize("hasAuthority('FLEET_READ')")
+    @Operation(summary = "Running cost of the fleet for a period, split by cost type and by vehicle (default: this month so far)")
+    public ResponseEntity<ApiResponse<FleetCostReport>> getCostReport(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        featureGuard.requireModule("fleet");
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg"));
+        return ResponseEntity.ok(ApiResponse.success(costService.report(
+                TenantContext.getTenantIdAsObject(),
+                from != null ? from : today.withDayOfMonth(1),
+                to != null ? to : today)));
+    }
+
     // ── Fuel fill-ups ─────────────────────────────────────────────────────────
 
     @GetMapping("/vehicles/{id}/fuel")
@@ -280,7 +357,7 @@ public class FleetController {
     }
 
     @PostMapping("/vehicles/{id}/fuel")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_FUEL_RECORD')")
     @Operation(summary = "Log a fuel fill-up (separate from trips)")
     public ResponseEntity<ApiResponse<FuelFillupResponse>> logFuel(
             @PathVariable UUID id,

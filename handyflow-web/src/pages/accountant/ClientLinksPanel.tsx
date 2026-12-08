@@ -6,9 +6,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { inpAuto as inp, btn, Notice, btnPrimary } from "./ui"
-
+import { fetchAllClients } from "./allClients"
 const unwrap = (r: any) => r.data?.data ?? r.data
-const unwrapList = (r: any) => { const p = unwrap(r); return Array.isArray(p) ? p : p?.content ?? [] }
+
 const KIND: Record<string, string> = { SHAREHOLDER: "Shareholder", DIRECTOR: "Director", TRUSTEE: "Trustee", BENEFICIARY: "Beneficiary", MEMBER: "Member", PARTNER: "Partner" }
 const WITH_PERCENT = ["SHAREHOLDER", "MEMBER", "PARTNER"]
 
@@ -23,7 +23,7 @@ export default function ClientLinksPanel({ clientId }: { clientId: string }) {
   const [error, setError] = useState("")
 
   const { data } = useQuery<any>({ queryKey: key, queryFn: async () => unwrap(await apiClient.get(`/api/v1/accountant/clients/${clientId}/links`)) })
-  const { data: clients = [] } = useQuery<any[]>({ queryKey: ["acc-clients"], queryFn: async () => unwrapList(await apiClient.get("/api/v1/accountant/clients?size=200")) })
+  const { data: clients = [] } = useQuery<any[]>({ queryKey: ["acc-clients"], queryFn: async () => await fetchAllClients() })
   const done = () => { setError(""); setName(""); setPercent(""); setHolder(""); qc.invalidateQueries({ queryKey: key }) }
   const fail = (e: any) => setError(e?.response?.data?.message ?? "That did not work. Try again.")
   const add = useMutation({

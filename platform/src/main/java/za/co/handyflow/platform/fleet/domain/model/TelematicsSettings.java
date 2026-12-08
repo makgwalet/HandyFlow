@@ -46,6 +46,17 @@ public class TelematicsSettings {
     @Column(name = "offline_after_minutes", nullable = false)
     private int offlineAfterMinutes = 30;
 
+    /** Off by default: a tracker's odometer is not always the dashboard's. See {@link TelematicsOdometerRules}. */
+    @Column(name = "sync_odometer", nullable = false)
+    private boolean syncOdometer = false;
+
+    @Column(name = "odometer_max_jump_km", nullable = false)
+    private int odometerMaxJumpKm = TelematicsOdometerRules.DEFAULT_MAX_JUMP_KM;
+
+    /** Off by default. When on, a nightly job works out trips from tracker data and offers them for confirmation. */
+    @Column(name = "suggest_trips", nullable = false)
+    private boolean suggestTrips = false;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -76,6 +87,21 @@ public class TelematicsSettings {
         this.alertOverspeedKph = alertOverspeedKph;
         this.idlingThresholdMinutes = idlingThresholdMinutes;
         this.offlineAfterMinutes = offlineAfterMinutes;
+        this.updatedBy = updatedBy;
+        this.updatedAt = Instant.now();
+    }
+
+    public void applySuggestTrips(boolean on, UUID updatedBy) {
+        this.suggestTrips = on;
+        this.updatedBy = updatedBy;
+        this.updatedAt = Instant.now();
+    }
+
+    public void applyOdometerSync(boolean sync, int maxJumpKm, UUID updatedBy) {
+        String problem = TelematicsOdometerRules.limitProblem(maxJumpKm);
+        if (problem != null) throw new IllegalArgumentException(problem);
+        this.syncOdometer = sync;
+        this.odometerMaxJumpKm = maxJumpKm;
         this.updatedBy = updatedBy;
         this.updatedAt = Instant.now();
     }

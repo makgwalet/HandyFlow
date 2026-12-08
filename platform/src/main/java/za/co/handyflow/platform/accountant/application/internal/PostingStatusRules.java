@@ -9,6 +9,8 @@ public final class PostingStatusRules {
     private PostingStatusRules() {}
 
     /** The queue's source keys; AccountantPostingService uses these same methods so the two cannot drift apart. */
+    public static String writeOffKey(UUID feeNoteId) { return PostingKeys.of("accountant", "fee-note-write-off", feeNoteId); }
+    public static String creditNoteKey(UUID creditNoteId) { return PostingKeys.of("accountant", "credit-note", creditNoteId); }
     public static String feeNoteKey(UUID feeNoteId) { return PostingKeys.of("accountant", "fee-note-issued", feeNoteId); }
     public static String paymentKey(UUID paymentId) { return PostingKeys.of("accountant", "payment-received", paymentId); }
 

@@ -7,7 +7,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import za.co.handyflow.platform.fleet.domain.model.AssetAttachment;
 import za.co.handyflow.platform.fleet.domain.model.AssetClass;
 import za.co.handyflow.platform.fleet.domain.model.AssetMeterReading;
 import za.co.handyflow.platform.fleet.domain.model.AssetProfile;
@@ -393,7 +392,7 @@ public class AssetService {
                 .title("Service due: " + v.getRegistration())
                 .message(v.getRegistration() + " has reached " + v.getEngineHours() + " engine hours and is due for service "
                         + "(interval: " + p.getServiceIntervalHours() + " hours).")
-                .actionUrl("/fleet/vehicles/" + v.getId())
+                .actionUrl(FleetLinks.vehicle(v.getId()))
                 .sourceModule("fleet")
                 .sourceEntityId(v.getId().toString())
                 .recipients(recipients)

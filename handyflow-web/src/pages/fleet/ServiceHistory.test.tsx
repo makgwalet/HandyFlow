@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import ServicesTab from "./ServicesTab"
 
 const get = vi.fn()
+vi.mock("../../hooks/usePermission", () => ({ usePermission: (p: string) => p === "FLEET_MANAGE" }))
 vi.mock("../../api/client", () => ({ apiClient: { get: (...a: unknown[]) => get(...a), post: vi.fn() } }))
 const ok = (d: unknown) => Promise.resolve({ data: { data: d } })
 const rec = (i: number) => ({ id: `s${i}`, type: i % 2 ? "REPAIR" : "SERVICE", description: `Job ${String(i).padStart(2, "0")}`, serviceDate: "2026-09-10", odometerAtService: 40000 + i, nextServiceKm: null, cost: 1000, supplier: i === 7 ? "Midas Rosebank" : "Workshop", invoiceRef: `INV${i}` })

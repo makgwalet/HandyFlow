@@ -26,6 +26,13 @@ class FuelForecastWindowTest {
     }
 
     @Test
+    void historyNeedsAWeekFromTheFirstOutflow() {
+        assertEquals(false, FuelService.enoughForecastHistory(null, NOW));
+        assertEquals(false, FuelService.enoughForecastHistory(NOW.minus(6, ChronoUnit.DAYS), NOW));
+        assertEquals(true, FuelService.enoughForecastHistory(NOW.minus(7, ChronoUnit.DAYS), NOW));
+    }
+
+    @Test
     void anUnknownCreationDateKeepsTheOldBehaviour() {
         assertEquals(30, FuelService.forecastWindowDays(null, NOW, 30));
     }

@@ -14,9 +14,10 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * SA SARS deadline engine.
+ * SA SARS deadline engine: reads the client and the holiday table, the rules live in
+ * {@link DeadlineRules} (pure, unit-tested). Old notes below are superseded by that class.
  *
- * Rules implemented:
+ * Rules implemented (see DeadlineRules for the current ones):
  *   EMP201  — 7th of each month (eFiling); if weekend/PH → prior business day
  *   VAT201  — Category A: 25th of month after period-end (bi-monthly: Feb/Apr/Jun/Aug/Oct/Dec)
  *             Category B: 25th of month after period-end (bi-monthly: Jan/Mar/May/Jul/Sep/Nov)
@@ -36,79 +37,22 @@ public class DeadlineEngine {
     private final JdbcTemplate jdbc;
 
     public List<TaxDeadline> generateForClient(AccClient client, int year) {
-        List<TaxDeadline> deadlines = new ArrayList<>();
         UUID tenantId = client.getTenantId().getValue();
         UUID clientId = client.getId();
-        String vatCat = client.getVatCategory();
-        int yem       = client.getYearEndMonth(); // financial year-end month
-
-        // ── EMP201 — monthly, every month ─────────────────────────────────────
-        for (int month = 1; month <= 12; month++) {
-            LocalDate raw     = LocalDate.of(year, month, 7);
-            LocalDate adjusted = adjustForBusinessDay(raw);
-            deadlines.add(TaxDeadline.create(tenantId, clientId, "EMP201", year, month, raw, adjusted));
+        DeadlineRules.Profile profile = new DeadlineRules.Profile(client.getEntityType(),
+                client.getVatCategory(), client.getYearEndMonth(),
+                client.isPayeRegistered(), client.isProvisionalTaxpayer());
+        // One query for the years we need, not one per date.
+        java.util.Set<LocalDate> holidays = new java.util.HashSet<>(jdbc.queryForList(
+                "SELECT holiday_date FROM acc_public_holidays WHERE holiday_date BETWEEN ? AND ?",
+                LocalDate.class, LocalDate.of(year - 1, 1, 1), LocalDate.of(year + 2, 12, 31)));
+        List<TaxDeadline> deadlines = new ArrayList<>();
+        for (DeadlineRules.Due d : DeadlineRules.forClient(profile, year, holidays::contains)) {
+            deadlines.add(TaxDeadline.create(tenantId, clientId, d.type(), d.periodYear(),
+                    d.periodMonth(), d.raw(), d.adjusted()));
         }
-
-        // ── EMP501 — annual, 31 May ────────────────────────────────────────────
-        {
-            LocalDate raw     = LocalDate.of(year, 5, 31);
-            LocalDate adjusted = adjustForBusinessDay(raw);
-            deadlines.add(TaxDeadline.create(tenantId, clientId, "EMP501", year, null, raw, adjusted));
-        }
-
-        // ── VAT201 — depends on registration category ──────────────────────────
-        if (vatCat != null) {
-            generateVatDeadlines(deadlines, tenantId, clientId, vatCat, year);
-        }
-
-        // ── ITR14 — 12 months after financial year-end ─────────────────────────
-        // e.g. YE = February → ITR14 due 28 February following year
-        {
-            LocalDate yearEnd = localDateOfYearEnd(year, yem);
-            LocalDate raw     = yearEnd.plusMonths(12);
-            LocalDate adjusted = adjustForBusinessDay(raw);
-            deadlines.add(TaxDeadline.create(tenantId, clientId, "ITR14", year, null, raw, adjusted));
-        }
-
-        // ── IRP6 Provisional Tax — P1 and P2 ──────────────────────────────────
-        {
-            // P1: 6 months after financial year-end
-            LocalDate p1Raw     = localDateOfYearEnd(year, yem).plusMonths(6);
-            LocalDate p1Adjusted = adjustForBusinessDay(p1Raw);
-            deadlines.add(TaxDeadline.create(tenantId, clientId, "IRP6_P1", year, null, p1Raw, p1Adjusted));
-
-            // P2: at financial year-end
-            LocalDate p2Raw     = localDateOfYearEnd(year, yem);
-            LocalDate p2Adjusted = adjustForBusinessDay(p2Raw);
-            deadlines.add(TaxDeadline.create(tenantId, clientId, "IRP6_P2", year, null, p2Raw, p2Adjusted));
-        }
-
         log.info("Generated {} deadlines for client={} year={}", deadlines.size(), clientId, year);
         return deadlines;
-    }
-
-    private void generateVatDeadlines(List<TaxDeadline> deadlines, UUID tenantId,
-                                      UUID clientId, String vatCat, int year) {
-        // Category A: bi-monthly — periods end Feb, Apr, Jun, Aug, Oct, Dec
-        // Category B: bi-monthly — periods end Jan, Mar, May, Jul, Sep, Nov
-        // Category C: monthly
-        // Category E: annual (year-end based — skip here, generated with ITR14)
-
-        List<Integer> periodEndMonths = switch (vatCat) {
-            case "A" -> List.of(2, 4, 6, 8, 10, 12);
-            case "B" -> List.of(1, 3, 5, 7, 9, 11);
-            case "C" -> List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
-            default  -> List.of();  // Category E handled separately
-        };
-
-        for (int periodEndMonth : periodEndMonths) {
-            // VAT201 due 25th of the month AFTER the period end
-            int dueMonth = periodEndMonth == 12 ? 1 : periodEndMonth + 1;
-            int dueYear  = periodEndMonth == 12 ? year + 1 : year;
-            LocalDate raw     = LocalDate.of(dueYear, dueMonth, 25);
-            LocalDate adjusted = adjustForBusinessDay(raw);
-            deadlines.add(TaxDeadline.create(tenantId, clientId, "VAT201", year, periodEndMonth, raw, adjusted));
-        }
     }
 
     /**

@@ -392,7 +392,7 @@ public class TelematicsIngestService {
                     .type(NotificationType.TELEMATICS_ALERT)
                     .title("Vehicle alert: " + reg)
                     .message(reg + ":\n" + lines)
-                    .actionUrl("/fleet/vehicles/" + e.getKey())
+                    .actionUrl(FleetLinks.vehicle(e.getKey()))
                     .sourceModule("fleet")
                     .sourceEntityId(e.getKey().toString())
                     .recipients(recipients)

@@ -82,7 +82,7 @@ public class AccountantPortalDataController {
             @PathVariable UUID clientId, @PathVariable UUID docId) {
         var file = portalDataService.downloadMyFicaDocument(getPortalUserId(), clientId, docId);
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + file.fileName() + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, za.co.handyflow.platform.accountant.application.internal.FicaFileRules.contentDisposition(file.fileName()))
                 .contentType(MediaType.parseMediaType(file.contentType()))
                 .body(file.content());
     }

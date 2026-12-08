@@ -41,6 +41,7 @@ class FuelSupplierInvoiceServiceTest {
     @Mock FuelSupplierRepository suppliers;
     @Mock ApFacade ap;
     @Mock Modules modules;
+    @Mock FuelSettingsService fuelSettings;
     @InjectMocks FuelSupplierInvoiceService service;
 
     FuelSupplier supplier;
@@ -58,6 +59,7 @@ class FuelSupplierInvoiceServiceTest {
     @BeforeEach
     void setUp() {
         supplier = mock(FuelSupplier.class);
+        when(fuelSettings.sendInvoicesToAp(any())).thenReturn(true);
         when(supplier.getId()).thenReturn(SUPPLIER);
         when(supplier.getName()).thenReturn("Acme Fuels");
         when(suppliers.findActiveById(TENANT, SUPPLIER)).thenReturn(Optional.of(supplier));
@@ -226,6 +228,31 @@ class FuelSupplierInvoiceServiceTest {
         when(modules.isOn(TENANT, "ap")).thenReturn(false);
         assertThrows(IllegalStateException.class, () -> service.sendToAp(TENANT, inv.getId(), USER));
         verifyNoInteractions(ap);
+    }
+
+    @Test @DisplayName("FUEL-33: with the company setting off, approving does not send the invoice to AP, but an explicit send still does")
+    void settingOffSkipsApproval() {
+        when(modules.isOn(TENANT, "ap")).thenReturn(true);
+        when(fuelSettings.sendInvoicesToAp(any())).thenReturn(false);
+        FuelSupplierInvoice inv = capturedWith("10000", "20.00");
+        service.approve(TENANT, inv.getId(), null, USER);
+        verify(ap, never()).createBillFromFuelInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any());
+        when(ap.createBillFromFuelInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
+        service.sendToAp(TENANT, inv.getId(), USER);
+        verify(ap).createBillFromFuelInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test @DisplayName("FUEL-33: a bill AP already holds for the same invoice stops the hand-over: approval goes on without it, an explicit send is refused")
+    void duplicateStopsHandOver() {
+        when(modules.isOn(TENANT, "ap")).thenReturn(true);
+        when(ap.findPossibleDuplicateOfFuelInvoice(any(), any(), any(), any(), any())).thenReturn("INV-77");
+        FuelSupplierInvoice inv = capturedWith("10000", "20.00");
+        service.approve(TENANT, inv.getId(), null, USER);
+        assertTrue(inv.isApproved());
+        assertFalse(inv.isHandedToAp());
+        verify(ap, never()).createBillFromFuelInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any());
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> service.sendToAp(TENANT, inv.getId(), USER));
+        assertTrue(e.getMessage().contains("INV-77"));
     }
 
     @Test @DisplayName("B08: sending an approved invoice later hands it over once, and a repeat does not call AP again")

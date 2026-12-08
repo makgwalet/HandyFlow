@@ -64,6 +64,7 @@ public class AccountantPortalDataService {
     private final AccDocumentRequestRepository requestRepo;
     private final ObjectMapper objectMapper;
     private final TaxDeadlineRepository deadlineRepo;
+    private final FicaDocumentAudit ficaAudit;
 
     /**
      * The one check every method below starts with — matches
@@ -104,6 +105,7 @@ public class AccountantPortalDataService {
         AccPortalAccessGrant grant = requireAccess(portalUserId, clientId);
         String clientName = clientInTenant(grant.getTenantId(), clientId).map(AccClient::getTradingName).orElse("Unknown");
         return feeNoteRepo.findByTenantAndClient(grant.getTenantId(), clientId, Pageable.unpaged()).stream()
+                .filter(f -> !"DRAFT".equals(f.getStatus()))
                 .map(f -> toFeeNoteResponse(f, clientName))
                 .toList();
     }
@@ -146,6 +148,9 @@ public class AccountantPortalDataService {
                     HttpStatus.BAD_REQUEST, "UNSUPPORTED_FILE_TYPE");
         }
 
+        String fileProblem = FicaFileRules.contentProblem(contentType, req.fileContentBase64());
+        if (fileProblem != null) throw new HandyFlowException(fileProblem, HttpStatus.BAD_REQUEST, "UNSUPPORTED_FILE_TYPE");
+
         long approxDecodedBytes = (req.fileContentBase64().length() * 3L) / 4;
         if (approxDecodedBytes > MAX_PORTAL_UPLOAD_BYTES) {
             throw new HandyFlowException(
@@ -162,6 +167,7 @@ public class AccountantPortalDataService {
                 req.fileName(), contentType, req.fileSizeBytes(), req.fileContentBase64(),
                 req.expiryDate(), portalUserId, uploaderName, "PORTAL_USER");
         ficaDocRepo.save(doc);
+        ficaAudit.record(grant.getTenantId(), clientId, doc.getId(), "UPLOADED", doc.getFileName(), doc.getDocType(), portalUserId, true);
         log.info("FICA document '{}' ({}) uploaded via portal for client={}", req.fileName(), req.docType(), clientId);
 
         return new FicaDocumentResponse(doc.getId(), doc.getDocType(), doc.getFileName(), doc.getContentType(),
@@ -187,7 +193,7 @@ public class AccountantPortalDataService {
 
         FeeNote feeNote = feeNoteRepo.findByTenantIdAndId(grant.getTenantId(), feeNoteId)
                 .orElseThrow(() -> new HandyFlowException("Fee note not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
-        if (!feeNote.getClientId().equals(clientId)) {
+        if (!feeNote.getClientId().equals(clientId) || "DRAFT".equals(feeNote.getStatus())) {
             throw new HandyFlowException("Fee note not found", HttpStatus.NOT_FOUND, "NOT_FOUND");
         }
         AccClient client = clientInTenant(grant.getTenantId(), clientId)
@@ -201,7 +207,7 @@ public class AccountantPortalDataService {
 
     public record FicaDocFile(byte[] content, String contentType, String fileName) {}
 
-    @Transactional(readOnly = true)
+    @Transactional
     public FicaDocFile downloadMyFicaDocument(UUID portalUserId, UUID clientId, UUID docId) {
         AccPortalAccessGrant grant = requireAccess(portalUserId, clientId);
         AccFicaDocument doc = ficaDocRepo.findByTenantIdAndId(grant.getTenantId(), docId)
@@ -216,6 +222,7 @@ public class AccountantPortalDataService {
         byte[] content = Base64.getDecoder().decode(doc.getFileContentBase64());
         String contentType = doc.getContentType() != null && !doc.getContentType().isBlank()
                 ? doc.getContentType() : "application/octet-stream";
+        ficaAudit.record(grant.getTenantId(), clientId, docId, "DOWNLOADED", doc.getFileName(), doc.getDocType(), portalUserId, true);
         return new FicaDocFile(content, contentType, doc.getFileName());
     }
 

@@ -6,6 +6,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.fleet.domain.model.DefectRules;
+import za.co.handyflow.platform.fleet.domain.model.DispatchRules;
+import za.co.handyflow.platform.fleet.domain.model.TripTypeRules;
+import za.co.handyflow.platform.fleet.domain.model.IssueSeverity;
+import za.co.handyflow.platform.fleet.domain.model.IssueStatus;
 import za.co.handyflow.platform.fleet.domain.model.DrivabilityRules;
 import za.co.handyflow.platform.fleet.domain.model.Driver;
 import za.co.handyflow.platform.fleet.domain.model.FuelFillup;
@@ -48,6 +53,8 @@ public class FleetService {
     // was already learned building earthmoving's equivalent.
     private final TenantAdminRecipients    tenantAdminRecipients;
     private final AccidentRepository       accidentRepository;
+    private final AssetProfileRepository   assetProfileRepository;
+    private final FleetIssueRepository     issueRepository;
 
     // ── Vehicles ──────────────────────────────────────────────────────────────
 
@@ -258,6 +265,7 @@ public class FleetService {
     @Transactional
     public TripResponse startTrip(TenantId tenantId, UUID vehicleId,
                                   StartTripRequest req) {
+        String tripType = TripTypeRules.require(req.tripType());   // the driver must choose; no silent BUSINESS
         Vehicle vehicle = findActive(tenantId, vehicleId);
 
         // NEW (chunk 5): a stolen, impounded, sold, written-off... vehicle cannot be put to work.
@@ -270,6 +278,15 @@ public class FleetService {
         String undrivable = DrivabilityRules.problem(accidentRepository.findUndrivableOpen(tenantId, vehicleId));
         if (undrivable != null) throw new IllegalStateException(undrivable);
 
+        // An open safety defect (failed inspection item marked critical, or one raised by hand) keeps the vehicle in the yard.
+        String defect = DefectRules.problem(issueRepository.findOpenBySeverity(tenantId, vehicleId, IssueSeverity.CRITICAL, IssueStatus.ACTIVE));
+        if (defect != null) throw new IllegalStateException(defect);
+
+        // The vehicle's own papers must be in date before it goes out.
+        List<String> papers = DispatchRules.vehiclePapersProblems(vehicle.getRegistration(), vehicle.getLicenceDiscExpiry(),
+                vehicle.getRoadworthyExpiry(), vehicle.getInsuranceExpiry(), java.time.LocalDate.now());
+        if (!papers.isEmpty()) throw new IllegalStateException(papers.get(0));
+
         // NEW (chunk 6): optional link to a Driver record. Only trips linked by driverId count
         // towards that driver's score. When a driver is given we also refuse to dispatch an
         // inactive driver, or one whose licence (or required PrDP) has already expired.
@@ -278,20 +295,19 @@ public class FleetService {
         if (driverId != null) {
             Driver driver = driverRepository.findActiveById(tenantId, driverId)
                     .orElseThrow(() -> new ResourceNotFoundException("Driver", driverId.toString()));
-            if (!"ACTIVE".equals(driver.getStatus())) {
-                throw new IllegalArgumentException("Driver " + driver.getFullName() + " is inactive");
-            }
-            java.time.LocalDate today = java.time.LocalDate.now();
-            if (driver.getLicenseExpiry() != null && driver.getLicenseExpiry().isBefore(today)) {
-                throw new IllegalArgumentException("Driver " + driver.getFullName()
-                        + "'s driving licence expired on " + driver.getLicenseExpiry());
-            }
-            if (driver.isPrdpRequired() && driver.getPrdpExpiry() != null && driver.getPrdpExpiry().isBefore(today)) {
-                throw new IllegalArgumentException("Driver " + driver.getFullName()
-                        + "'s PrDP expired on " + driver.getPrdpExpiry());
-            }
+            checkDriverMayDrive(tenantId, driver, vehicle);
             if (driverName == null || driverName.isBlank()) {
                 driverName = driver.getFullName();
+            }
+        }
+
+        // One driver cannot be driving two vehicles at once.
+        if (driverId != null) {
+            for (Trip other : tripRepository.findActiveByDriver(tenantId, driverId)) {
+                String reg = vehicleRepository.findActiveById(tenantId, other.getVehicleId())
+                        .map(Vehicle::getRegistration).orElse("another vehicle");
+                throw new IllegalStateException(driverName + " is already on a trip in " + reg
+                        + ". End that trip before starting another.");
             }
         }
 
@@ -311,7 +327,7 @@ public class FleetService {
         Trip trip = Trip.create(
                 tenantId, vehicleId,
                 req.guardId(), driverId, driverName, req.purpose(),
-                req.tripType() != null ? req.tripType() : "BUSINESS",
+                tripType,
                 req.startLocation(),
                 req.startOdometer(), req.startAt()
         );
@@ -407,7 +423,7 @@ public class FleetService {
                 .title("Service due: " + vehicle.getRegistration())
                 .message(vehicle.getRegistration() + " has reached " + vehicle.getCurrentOdometer()
                         + " km and is due for service (interval: " + vehicle.getServiceIntervalKm() + " km).")
-                .actionUrl("/fleet/vehicles/" + vehicle.getId())
+                .actionUrl(FleetLinks.vehicle(vehicle.getId()))
                 .sourceModule("fleet")
                 .sourceEntityId(vehicle.getId().toString())
                 .recipients(recipients)
@@ -430,7 +446,7 @@ public class FleetService {
                 .title("Vehicle breakdown: " + vehicle.getRegistration())
                 .message(vehicle.getRegistration() + " (" + vehicle.getMake() + " " + vehicle.getModel()
                         + ") was reported as broken down.")
-                .actionUrl("/fleet/vehicles/" + vehicle.getId())
+                .actionUrl(FleetLinks.vehicle(vehicle.getId()))
                 .sourceModule("fleet")
                 .sourceEntityId(vehicle.getId().toString())
                 .recipients(recipients)
@@ -513,10 +529,33 @@ public class FleetService {
     @Transactional
     public VehicleResponse assignDriver(TenantId tenantId, UUID vehicleId, UUID driverId) {
         Vehicle vehicle = findActive(tenantId, vehicleId);
+        if (driverId != null) {
+            // Must be one of this company's own, active drivers, and licensed for this vehicle.
+            Driver driver = driverRepository.findActiveById(tenantId, driverId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Driver", driverId.toString()));
+            checkDriverMayDrive(tenantId, driver, vehicle);
+        }
         vehicle.assignDriver(driverId);
         vehicleRepository.save(vehicle);
         log.info("Driver assignment updated vehicle={} driver={}", vehicleId, driverId);
         return toResponse(vehicle);
+    }
+
+    /** Active, licence and PrDP in date, and the licence code covers the vehicle's mass (with a trailer if one is coupled). */
+    private void checkDriverMayDrive(TenantId tenantId, Driver driver, Vehicle vehicle) {
+        if (!"ACTIVE".equals(driver.getStatus())) {
+            throw new IllegalArgumentException("Driver " + driver.getFullName() + " is inactive");
+        }
+        java.time.LocalDate today = java.time.LocalDate.now();
+        if (driver.getLicenseExpiry() != null && driver.getLicenseExpiry().isBefore(today)) {
+            throw new IllegalArgumentException("Driver " + driver.getFullName()
+                    + "'s driving licence expired on " + driver.getLicenseExpiry());
+        }
+        String prdp = DispatchRules.prdpProblem(driver.getFullName(), driver.isPrdpRequired(), driver.getPrdpExpiry(), today);
+        if (prdp != null) throw new IllegalArgumentException(prdp);
+        boolean trailer = !assetProfileRepository.findCoupledTo(tenantId, vehicle.getId()).isEmpty();
+        String code = DispatchRules.licenceCodeProblem(driver.getFullName(), driver.getLicenseCode(), vehicle.getGvmKg(), trailer);
+        if (code != null) throw new IllegalArgumentException(code);
     }
 
     private ServiceResponse toServiceResponse(VehicleService s) {

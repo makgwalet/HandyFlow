@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<!--
+  Accident report and insurance claim pack. Filled from FleetDocuments.AccidentDoc ("doc") and DocumentBranding
+  ("brand"). Laid out the way South African motor insurers' claim forms ask for it: when and where, conditions,
+  our vehicle and driver, what happened, every other party (vehicle, driver, insurer), injuries, witnesses,
+  the SAPS accident report (case and AR numbers, station), damage, claim status, photographs and a signed
+  declaration.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.header().title()} + ' ' + ${doc.header().number()}">Accident report</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{fleet-fragments :: fleet-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style>
+  .tp { margin-top: 8pt; page-break-inside: avoid; }
+  .tp-h { font-size: 8pt; font-weight: 700; padding: 5pt 8pt; background: #F1F5F9; }
+  .tp .grid { padding: 0 0 0 8pt; }
+</style>
+</head>
+<body>
+
+<div th:replace="~{fleet-fragments :: footer(${doc.header()})}"></div>
+<div th:replace="~{fleet-fragments :: letterhead(${doc.header()})}"></div>
+
+<div class="sec">
+  <div class="sec-h"><span class="sec-no accent-text">01</span>Incident</div>
+  <div class="grid g4"><div class="f" th:each="r : ${doc.incident()}"><div class="k" th:text="${r.label()}">k</div><div class="v" th:text="${r.value()}">v</div></div></div>
+  <div class="grid g4"><div class="f" th:each="r : ${doc.conditions()}"><div class="k" th:text="${r.label()}">k</div><div class="v" th:text="${r.value()}">v</div></div></div>
+</div>
+
+<table>
+  <tr>
+    <td style="width:50%; padding-right:9pt">
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">02</span>Our vehicle</div></div>
+      <div class="grid g2"><div class="f" th:each="r : ${doc.vehicle()}"><div class="k" th:text="${r.label()}">k</div><div class="v" th:text="${r.value()}">v</div></div></div>
+    </td>
+    <td style="padding-left:9pt">
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">03</span>Our driver</div></div>
+      <div class="grid g2"><div class="f" th:each="r : ${doc.driver()}"><div class="k" th:text="${r.label()}">k</div><div class="v" th:text="${r.value()}">v</div></div></div>
+    </td>
+  </tr>
+</table>
+
+<div class="sec keep">
+  <div class="sec-h"><span class="sec-no accent-text">04</span>What happened</div>
+  <p class="quote" style="margin-top:7pt" th:text="${doc.description()}">Description</p>
+</div>
+
+<div class="sec" th:if="${doc.hasThirdParties()}">
+  <div class="sec-h"><span class="sec-no accent-text">05</span>Other parties</div>
+  <div class="tp" th:each="t : ${doc.thirdParties()}">
+    <div class="tp-h" th:text="${t.label()}">Third party 1</div>
+    <div class="grid g4"><div class="f" th:each="r : ${t.rows()}"><div class="k" th:text="${r.label()}">k</div><div class="v" th:text="${r.value()}">v</div></div></div>
+  </div>
+</div>
+
+<table>
+  <tr>
+    <td style="width:50%; padding-right:9pt">
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">06</span>Injuries</div></div>
+      <p class="muted" th:unless="${doc.hasInjuries()}" style="margin-top:6pt">No injuries reported.</p>
+      <table class="dt" th:if="${doc.hasInjuries()}">
+        <thead><tr><th>Person</th><th>Severity</th><th>Treatment</th></tr></thead>
+        <tbody><tr th:each="i : ${doc.injuries()}"><td><div class="b" th:text="${i.person()}">p</div><div class="sub" th:text="${i.role()}">role</div></td><td><span th:class="'chip tone-' + ${i.severityTone()}" th:text="${i.severity()}">Minor</span></td><td th:text="${i.treatment()}">t</td></tr></tbody>
+      </table>
+    </td>
+    <td style="padding-left:9pt">
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">07</span>Police (SAPS)</div></div>
+      <div class="grid g2"><div class="f" th:each="r : ${doc.police()}"><div class="k" th:text="${r.label()}">k</div><div class="v" th:text="${r.value()}">v</div></div></div>
+    </td>
+  </tr>
+</table>
+
+<div class="sec" th:if="${doc.hasWitnesses()}">
+  <div class="sec-h"><span class="sec-no accent-text">08</span>Witnesses</div>
+  <table class="dt">
+    <thead><tr><th style="width:22%">Name</th><th style="width:22%">Contact</th><th>Statement</th></tr></thead>
+    <tbody><tr th:each="w : ${doc.witnesses()}"><td class="b" th:text="${w.name()}">n</td><td th:text="${w.contact()}">c</td><td th:text="${w.statement()}">s</td></tr></tbody>
+  </table>
+</div>
+
+<table class="keep">
+  <tr>
+    <td style="width:50%; padding-right:9pt">
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">09</span>Damage &amp; repair</div></div>
+      <div class="grid g2"><div class="f" th:each="r : ${doc.damage()}"><div class="k" th:text="${r.label()}">k</div><div class="v" th:text="${r.value()}">v</div></div></div>
+    </td>
+    <td style="padding-left:9pt">
+      <div th:if="${doc.hasClaim()}">
+        <div class="sec"><div class="sec-h"><span class="sec-no accent-text">10</span>Insurance claim</div></div>
+        <div class="grid g2"><div class="f" th:each="r : ${doc.claim()}"><div class="k" th:text="${r.label()}">k</div><div class="v" th:text="${r.value()}">v</div></div></div>
+      </div>
+    </td>
+  </tr>
+</table>
+
+<div class="sec keep">
+  <div class="sec-h">Declaration</div>
+  <p class="declaration" th:text="${doc.declaration()}">declaration</p>
+  <table th:replace="~{fleet-fragments :: signatures(${doc.signatures()})}"></table>
+</div>
+
+<div class="sec" th:if="${doc.hasPhotos()}" style="page-break-before:always">
+  <div class="sec-h">Photographs</div>
+  <div class="photos">
+    <div class="photo" th:each="p : ${doc.photos()}"><img th:src="${p.dataUri()}" alt=""/><div class="cap" th:text="${p.caption()}">caption</div></div>
+  </div>
+</div>
+
+</body>
+</html>

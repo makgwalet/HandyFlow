@@ -36,6 +36,12 @@ public class FeeNote {
     @Column(name = "recurrence_day")                 private Integer recurrenceDay;
     @Column(name = "fixed_fee", precision = 15, scale = 2) private BigDecimal fixedFee;
     @Column(name = "notes", columnDefinition = "TEXT") private String notes;
+    @Column(name = "amount_paid",     nullable = false, precision = 15, scale = 2) private BigDecimal amountPaid = BigDecimal.ZERO;
+    @Column(name = "credited_amount", nullable = false, precision = 15, scale = 2) private BigDecimal creditedAmount = BigDecimal.ZERO;
+    @Column(name = "cancelled_at")    private Instant cancelledAt;
+    @Column(name = "written_off_at")  private Instant writtenOffAt;
+    @Column(name = "write_off_reason") private String writeOffReason;
+    @Column(name = "write_off_amount", precision = 15, scale = 2) private BigDecimal writeOffAmount;
     @Column(name = "sent_at")  private Instant sentAt;
     @Column(name = "paid_at")  private Instant paidAt;
 
@@ -68,7 +74,31 @@ public class FeeNote {
 
     // ── State machine ─────────────────────────────────────────────────────────
 
+    /** A draft takes its tax invoice number when it is issued. */
+    public void reNumber(String newNumber) {
+        if (!"DRAFT".equals(status)) throw new IllegalStateException("Only a draft can be renumbered");
+        this.invoiceNumber = newNumber;
+        this.updatedAt = Instant.now();
+    }
+
+    /** A draft can be re-dated before it is issued; the due date keeps the same number of days after it. */
+    public void redate(LocalDate newInvoiceDate) {
+        if (!"DRAFT".equals(status)) throw new IllegalStateException("Only a draft can be re-dated");
+        long terms = java.time.temporal.ChronoUnit.DAYS.between(invoiceDate, dueDate);
+        this.invoiceDate = newInvoiceDate;
+        this.dueDate = newInvoiceDate.plusDays(Math.max(terms, 0));
+        this.updatedAt = Instant.now();
+    }
+
+    /** What is still owed. */
+    public BigDecimal balance() {
+        BigDecimal b = total.subtract(amountPaid).subtract(creditedAmount);
+        return b.signum() < 0 ? BigDecimal.ZERO : b;
+    }
+
+    /** Issue the fee note. Only a draft changes state; calling it again on an issued note changes nothing. */
     public void markSent() {
+        if (!"DRAFT".equals(status)) return;
         this.status    = "SENT";
         this.sentAt    = Instant.now();
         this.updatedAt = Instant.now();
@@ -80,29 +110,41 @@ public class FeeNote {
         this.updatedAt = Instant.now();
     }
 
+    /** Record that the payments to date add up to {@code totalPaidToDate}. */
     public void applyPayment(BigDecimal totalPaidToDate) {
-        if ("WRITTEN_OFF".equals(status)) {
-            throw new IllegalStateException("Cannot record a payment against a written-off fee note");
+        if (!java.util.Set.of("SENT", "PARTIAL", "OVERDUE").contains(status)) {
+            throw new IllegalStateException("Cannot record a payment against a fee note that is " + status);
         }
-        if (totalPaidToDate.compareTo(total) >= 0) {
+        this.amountPaid = totalPaidToDate;
+        if (balance().signum() == 0) {
             this.status = "PAID";
             this.paidAt = Instant.now();
-        } else if (totalPaidToDate.compareTo(BigDecimal.ZERO) > 0) {
+        } else if (totalPaidToDate.signum() > 0) {
             this.status = "PARTIAL";
         }
         this.updatedAt = Instant.now();
     }
 
+    public void cancel() {
+        if (!"DRAFT".equals(status)) throw new IllegalStateException("Only a draft can be cancelled");
+        this.status = "CANCELLED";
+        this.cancelledAt = Instant.now();
+        this.updatedAt = Instant.now();
+    }
+
     public void markOverdue() {
-        if (!"PAID".equals(status) && !"WRITTEN_OFF".equals(status)) {
+        if (java.util.Set.of("SENT", "PARTIAL", "OVERDUE").contains(status)) {
             this.status    = "OVERDUE";
             this.updatedAt = Instant.now();
         }
     }
 
-    public void writeOff() {
-        this.status    = "WRITTEN_OFF";
-        this.updatedAt = Instant.now();
+    public void writeOff(String reason) {
+        this.writeOffAmount = balance();
+        this.writeOffReason = reason.trim();
+        this.writtenOffAt   = Instant.now();
+        this.status         = "WRITTEN_OFF";
+        this.updatedAt      = Instant.now();
     }
 
     @PreUpdate

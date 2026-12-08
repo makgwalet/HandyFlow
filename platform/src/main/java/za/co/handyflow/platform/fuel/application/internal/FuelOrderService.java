@@ -40,9 +40,20 @@ public class FuelOrderService {
     private final FuelPricingService pricing;
     private final FuelOrderHistory history;
 
+    // Optional, so existing tests and constructors keep working. With none wired, nothing is limited.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FuelScopeService scope;
+
     @Transactional(readOnly = true)
     public Page<OrderResponse> list(TenantId tenantId, Pageable pageable) {
-        return orders.findAllActive(tenantId, pageable).map(o -> toResponse(tenantId, o, false));
+        Set<UUID> allowed = FuelScopeGuard.allowedTanks(scope, tenantId);
+        if (allowed == null) return orders.findAllActive(tenantId, pageable).map(o -> toResponse(tenantId, o, false));
+        // A depot-limited user sees only the orders that belong to their depots. Filter first, then page, so the page sizes and totals are right.
+        List<FuelSalesOrder> mine = orders.findAllActive(tenantId, Pageable.unpaged()).getContent().stream()
+                .filter(o -> FuelScopeService.linkedVisible(allowed, orderTankIds(tenantId, o))).toList();
+        int from = (int) Math.min(pageable.getOffset(), mine.size());
+        int to = Math.min(from + pageable.getPageSize(), mine.size());
+        return new org.springframework.data.domain.PageImpl<>(mine.subList(from, to).stream().map(o -> toResponse(tenantId, o, false)).toList(), pageable, mine.size());
     }
 
     @Transactional(readOnly = true)
@@ -213,7 +224,15 @@ public class FuelOrderService {
     }
 
     private FuelSalesOrder find(TenantId tenantId, UUID id) {
-        return orders.findActiveById(tenantId, id).orElseThrow(() -> notFound(id));
+        FuelSalesOrder o = orders.findActiveById(tenantId, id).orElseThrow(() -> notFound(id));
+        if (scope != null) FuelScopeGuard.linked(scope, tenantId, orderTankIds(tenantId, o));
+        return o;
+    }
+
+    /** The order's own tank if it names one, else the tanks its loads draw from. Empty when nothing places it in a depot. */
+    private List<UUID> orderTankIds(TenantId tenantId, FuelSalesOrder o) {
+        if (o.getTankId() != null) return List.of(o.getTankId());
+        return deliveries.findByOrder(tenantId, o.getId()).stream().map(d -> d.getTankId()).filter(java.util.Objects::nonNull).toList();
     }
 
     private static ResourceNotFoundException notFound(UUID id) { return new ResourceNotFoundException("Order", id.toString()); }

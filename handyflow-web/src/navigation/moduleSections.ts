@@ -341,6 +341,7 @@ export const FLEET_SECTIONS: ModuleSections = {
         { id: 'vehicles', label: 'Vehicles', icon: Car },
         { id: 'drivers', label: 'Drivers', icon: Users },
         { id: 'equipment', label: 'Equipment', icon: Tractor },
+        { id: 'import', label: 'Import', icon: Upload },
       ],
     },
     {
@@ -353,7 +354,9 @@ export const FLEET_SECTIONS: ModuleSections = {
         { id: 'workshop', label: 'Workshop', icon: Wrench },
         { id: 'tyres', label: 'Tyres & Batteries', icon: Gauge },
         { id: 'inspections', label: 'Inspections', icon: ClipboardList },
+        { id: 'defects', label: 'Defects', icon: AlertTriangle },
         { id: 'accidents', label: 'Accidents', icon: AlertTriangle },
+        { id: 'fines', label: 'Fines', icon: Gavel },
       ],
     },
     { label: 'Compliance', sections: [{ id: 'compliance', label: 'Compliance', icon: Shield }] },

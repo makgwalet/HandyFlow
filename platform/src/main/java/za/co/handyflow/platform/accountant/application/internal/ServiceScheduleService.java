@@ -105,7 +105,10 @@ public class ServiceScheduleService {
                 SELECT s.id, s.tenant_id, s.client_id, s.frequency, s.first_date, s.end_date,
                        COALESCE((SELECT MAX(r.run_index) FROM acc_service_runs r WHERE r.schedule_id = s.id), -1)
                   FROM acc_service_schedules s
-                 WHERE s.status = 'ACTIVE'""" + (tenantId == null ? "" : " AND s.tenant_id = ?");
+                  JOIN acc_clients c ON c.id = s.client_id
+                 WHERE s.status = 'ACTIVE'
+                   AND c.deleted_at IS NULL AND c.active = true
+                   AND NOT EXISTS (SELECT 1 FROM acc_client_lifecycle l WHERE l.client_id = c.id AND l.stage IN ('PAUSED','OFFBOARDING','CLOSED'))""" + (tenantId == null ? "" : " AND s.tenant_id = ?");
         org.springframework.jdbc.core.RowMapper<S> mapper = (rs, n) -> new S(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getObject(3, UUID.class), rs.getString(4),
                 rs.getDate(5).toLocalDate(), rs.getDate(6) == null ? null : rs.getDate(6).toLocalDate(), rs.getInt(7));
         List<S> schedules = tenantId == null ? jdbc.query(sql, mapper) : jdbc.query(sql, mapper, tenantId);

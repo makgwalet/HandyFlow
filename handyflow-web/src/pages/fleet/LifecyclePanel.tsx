@@ -89,10 +89,10 @@ export default function LifecyclePanel({ vehicleId }: { vehicleId: string }) {
   const { data, isLoading } = useQuery<Lifecycle>({ queryKey: ["fleet", "lifecycle", vehicleId], queryFn: async () => unwrap<Lifecycle>(await apiClient.get(`/api/v1/fleet/vehicles/${vehicleId}/lifecycle`)) })
   if (isLoading || !data) return <p>Loading…</p>
   const options = actionsFor(data.lifecycleStatus).filter(o => (o.adminOnly ? canAdmin : canManage))
-  const done = () => { setChosen(null); setEditing(null); for (const k of ["lifecycle", "compliance"]) qc.invalidateQueries({ queryKey: ["fleet", k, vehicleId] }); qc.invalidateQueries({ queryKey: ["fleet-vehicles"] }) }
+  const done = () => { setChosen(null); setEditing(null); for (const k of ["lifecycle", "compliance"]) qc.invalidateQueries({ queryKey: ["fleet", k, vehicleId] }); qc.invalidateQueries({ queryKey: ["fleet-vehicles"] }); qc.invalidateQueries({ queryKey: ["fleet", "list"] }) }
   const status = data.lifecycleStatus
-  const openTheftId = status === "STOLEN" || status === "MISSING" ? data.events.find(e => e.eventType === "THEFT_REPORTED" && e.theft && !e.theft.recoveryStatus)?.id : undefined
-  const writeOffId = status === "WRITTEN_OFF" ? data.events.find(e => e.eventType === "WRITE_OFF" && e.writeOff)?.id : undefined
+  const openTheftId = status === "STOLEN" || status === "MISSING" ? (data.events ?? []).find(e => e.eventType === "THEFT_REPORTED" && e.theft && !e.theft.recoveryStatus)?.id : undefined
+  const writeOffId = status === "WRITTEN_OFF" ? (data.events ?? []).find(e => e.eventType === "WRITE_OFF" && e.writeOff)?.id : undefined
   const link: React.CSSProperties = { ...field, cursor: "pointer", marginTop: 4 }
   return (
     <div>
@@ -100,8 +100,8 @@ export default function LifecyclePanel({ vehicleId }: { vehicleId: string }) {
       {options.length > 0 && !chosen && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{options.map(o => <button key={o.label} type="button" style={btn} onClick={() => setChosen(o)}>{o.label}</button>)}</div>}
       {chosen && <ActionForm key={chosen.label} vehicleId={vehicleId} option={chosen} onDone={done} onCancel={() => setChosen(null)} />}
       <h4 style={{ margin: "14px 0 4px" }}>History</h4>
-      {data.events.length === 0 && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No lifecycle events yet.</p>}
-      <ul style={{ listStyle: "none", padding: 0, margin: 0, fontSize: 13 }}>{data.events.map(e => (
+      {(data.events ?? []).length === 0 && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No lifecycle events yet.</p>}
+      <ul style={{ listStyle: "none", padding: 0, margin: 0, fontSize: 13 }}>{(data.events ?? []).map(e => (
         <li key={e.id} style={{ padding: "6px 0", borderBottom: "1px solid var(--hf-border-subtle)" }}>
           <strong>{EVENT_LABEL[e.eventType] ?? e.eventType}</strong>{e.toStatus ? `: ${e.fromStatus ? `${LIFECYCLE_LABEL[e.fromStatus] ?? e.fromStatus} → ` : ""}${LIFECYCLE_LABEL[e.toStatus] ?? e.toStatus}` : ""} · {new Date(e.occurredAt).toLocaleDateString("en-ZA")}
           {e.reason && <div style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{e.reason}</div>}

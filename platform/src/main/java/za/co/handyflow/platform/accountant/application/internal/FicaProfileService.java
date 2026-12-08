@@ -49,7 +49,7 @@ public class FicaProfileService {
                 SELECT l.id, COALESCE(l.holder_name, hc.trading_name), l.kind, l.percent, pc.pep_status, pc.check_method, pc.checked_on, pc.note
                   FROM acc_client_links l LEFT JOIN acc_clients hc ON hc.id = l.holder_client_id
                   LEFT JOIN acc_fica_person_checks pc ON pc.link_id = l.id
-                 WHERE l.tenant_id = ? AND l.entity_client_id = ? ORDER BY l.created_at""",
+                 WHERE l.tenant_id = ? AND l.entity_client_id = ? AND l.ended_on IS NULL ORDER BY l.created_at""",
                 (rs, i) -> new PersonView(rs.getString(1), rs.getString(2), rs.getString(3), rs.getBigDecimal(4) == null ? null : rs.getBigDecimal(4).stripTrailingZeros().toPlainString(),
                         rs.getString(5) == null ? "UNKNOWN" : rs.getString(5), rs.getString(6), rs.getDate(7) == null ? null : rs.getDate(7).toLocalDate(), rs.getString(8)),
                 t, clientId);

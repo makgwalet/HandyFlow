@@ -25,6 +25,11 @@ public class Trip {
     @Column(name = "vehicle_id", nullable = false)
     private UUID vehicleId;
 
+    /** Optimistic lock: two people ending or editing the same trip cannot overwrite each other. */
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
+
     @Column(name = "guard_id")
     private UUID guardId;
 
@@ -123,9 +128,10 @@ public class Trip {
             throw new IllegalArgumentException(
                     "End odometer (" + endOdometer + ") cannot be less than start (" + startOdometer + ")");
         }
+        Instant end = TripTimeRules.resolveEnd(this.startAt, endAt, Instant.now());
         this.endLocation = endLocation;
         this.endOdometer = endOdometer;
-        this.endAt = endAt;
+        this.endAt = end;
         this.fuelUsedLitres = fuelUsedLitres;
         this.notes = notes;
         this.status = "COMPLETED";

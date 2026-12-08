@@ -15,6 +15,17 @@ import za.co.handyflow.platform.shared.PortalJwtService;
 import za.co.handyflow.platform.shared.PortalUser;
 import za.co.handyflow.platform.shared.PortalUserRepository;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import za.co.handyflow.platform.shared.EmailService;
+import za.co.handyflow.platform.shared.EmailTemplates;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.util.UUID;
 
 /**
@@ -35,6 +46,14 @@ public class AccountantPortalAuthService {
     private final AccPortalAccessGrantRepository grantRepo;
     private final PasswordEncoder passwordEncoder;
     private final PortalJwtService portalJwtService;
+    private final JdbcTemplate jdbc;
+    private final EmailService emailService;
+
+    @Value("${app.frontend.url:http://localhost:5173}")
+    private String frontendUrl;
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final long RESET_MINUTES = 15;
 
     /**
      * First-time registration via a fresh invite token. If a PortalUser
@@ -136,5 +155,59 @@ public class AccountantPortalAuthService {
         String token = portalJwtService.generateToken(user.getId(), user.getEmail());
         log.info("Portal login: {}", user.getEmail());
         return new PortalAuthResponse(token, user.getId(), user.getEmail(), user.getFullName());
+    }
+
+    /**
+     * Always returns quietly, whether or not the email has an account, so the endpoint cannot be used to find out who is registered.
+     * Any earlier unused link for the same person stops working.
+     */
+    @Transactional
+    public void requestPasswordReset(String email) {
+        PortalUser user = portalUserRepo.findByEmail(email.toLowerCase().trim()).orElse(null);
+        if (user == null || !user.isActive()) {
+            log.info("Portal password reset asked for an unknown or disabled account");
+            return;
+        }
+        byte[] raw = new byte[32];
+        RANDOM.nextBytes(raw);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+        jdbc.update("UPDATE acc_portal_password_resets SET used_at = now() WHERE portal_user_id = ? AND used_at IS NULL", user.getId());
+        jdbc.update("INSERT INTO acc_portal_password_resets (portal_user_id, token_hash, expires_at) VALUES (?, ?, ?)",
+                user.getId(), sha256(token), java.sql.Timestamp.from(Instant.now().plusSeconds(RESET_MINUTES * 60)));
+        String link = frontendUrl + "/accountant/portal/reset-password?token=" + token;
+        try {
+            emailService.send(user.getEmail(), "Reset your client portal password",
+                    EmailTemplates.passwordReset(user.getFullName(), link));
+        } catch (Exception e) {
+            log.error("Could not send portal reset email: {}", e.getMessage());
+        }
+    }
+
+    @Transactional
+    public void resetPassword(String token, String newPassword) {
+        var rows = jdbc.queryForList(
+                "SELECT id, portal_user_id, expires_at, used_at FROM acc_portal_password_resets WHERE token_hash = ?", sha256(token));
+        if (rows.isEmpty()) throw badReset();
+        var row = rows.get(0);
+        if (row.get("used_at") != null || ((java.sql.Timestamp) row.get("expires_at")).toInstant().isBefore(Instant.now())) throw badReset();
+        PortalUser user = portalUserRepo.findById((UUID) row.get("portal_user_id")).orElseThrow(this::badReset);
+        if (!user.isActive()) throw badReset();
+        user.changePasswordHash(passwordEncoder.encode(newPassword));
+        portalUserRepo.save(user);
+        jdbc.update("UPDATE acc_portal_password_resets SET used_at = now() WHERE portal_user_id = ? AND used_at IS NULL", user.getId());
+        log.info("Portal password reset for {}", user.getEmail());
+    }
+
+    private HandyFlowException badReset() {
+        return new HandyFlowException("This reset link is invalid or has expired. Please ask for a new one.",
+                HttpStatus.BAD_REQUEST, "INVALID_RESET_TOKEN");
+    }
+
+    private static String sha256(String s) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

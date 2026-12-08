@@ -1,10 +1,14 @@
 // src/pages/fleet/DriversTab.tsx
+import ModalKeys from "./ModalKeys"
+import LoadFailed from "./LoadFailed"
 import { useState } from "react"
+import { idFromQuery } from "./fleet.logic"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { errorMessage, fetchAllPages } from "./apiShape"
 import { ProfileView, SettingsPanel, type AssignedVehicle, type ScoreRow } from "./Driver360"
 import { unwrap as unwrapOne, bandText, bandToneFor, scoreText, sortDrivers, daysToDate, expiryState, expiryWords, driverDocumentCounts, driverVehicles, filterDrivers, initials, paginate, rankMap, DOC_FILTER_LABEL, SORT_LABEL, type DocFilter, type DriverSort } from "./driverScores.logic"
+import { useFleetCan } from "./useFleetCan"
 import {
   Plus, User, X, AlertCircle, AlertTriangle, CheckCircle, Edit2,
   Phone, Mail, UserX, UserCheck, Gauge,
@@ -55,9 +59,10 @@ function ExpiryBadge({ date }: { date: string | null }) {
 export default function DriversTab() {
   const qc = useQueryClient()
   const [showAdd, setShowAdd]     = useState(false)
+  const can = useFleetCan("driver")
   const [editing, setEditing]     = useState<Driver | null>(null)
   const [filterStatus, setFilterStatus] = useState("ACTIVE")
-  const [openId, setOpenId]       = useState<string | null>(null)
+  const [openId, setOpenId]       = useState<string | null>(() => idFromQuery(window.location.search))
   const [showSettings, setShowSettings] = useState(false)
   const [sort, setSort]           = useState<DriverSort>("name")
   const [search, setSearch] = useState(""), [docs, setDocs] = useState<DocFilter>("ALL"), [page, setPage] = useState(0)
@@ -70,7 +75,7 @@ export default function DriversTab() {
   // Same key and shape as the Vehicles screen's list, so the two share one fetch.
   const { data: vehicles = [] } = useQuery<AssignedVehicle[]>({ queryKey: ["fleet", "list", "vehicles"], queryFn: async () => (await fetchAllPages<AssignedVehicle>(u => apiClient.get(u), "/api/v1/fleet/vehicles")).items })
   // Its own key: the assign-driver list caches a plain array under ["fleet-drivers"], this one also says whether the list was cut short.
-  const { data: loaded, isLoading } = useQuery<{ items: Driver[]; truncated: boolean }>({
+  const { data: loaded, isLoading, isError: loadFailed, refetch: reload } = useQuery<{ items: Driver[]; truncated: boolean }>({
     queryKey: DRIVERS_KEY,
     queryFn: () => fetchAllPages<Driver>(u => apiClient.get(u), "/api/v1/fleet/drivers"),
   })
@@ -187,15 +192,15 @@ export default function DriversTab() {
           style={{ background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 8, padding: "9px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", color: "var(--hf-text)" }}>
           {showSettings ? "Hide score settings" : "Score settings"}
         </button>
-        <button onClick={() => { setShowAdd(true); setForm(EMPTY_FORM); setFieldErrors({}); setApiError("") }}
+        {can && <button onClick={() => { setShowAdd(true); setForm(EMPTY_FORM); setFieldErrors({}); setApiError("") }}
           style={{ display: "flex", alignItems: "center", gap: 7, background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "9px 18px", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
           <Plus size={15} /> Register Driver
-        </button>
+        </button>}
       </div>
 
       {showSettings && <SettingsPanel />}
 
-      {isLoading ? (
+      {loadFailed ? <LoadFailed what="drivers" onRetry={() => reload()} /> : isLoading ? (
         <div style={{ textAlign: "center", padding: 40, color: "var(--hf-text-faint)" }}>Loading drivers...</div>
       ) : shown.length === 0 ? (
         <div style={{ textAlign: "center", padding: "60px 20px", color: "var(--hf-text-faint)" }}>
@@ -238,7 +243,7 @@ export default function DriversTab() {
                     <td style={{ padding: "8px 12px", whiteSpace: "nowrap" }}>
                       <div style={{ display: "flex", gap: 5 }}>
                         <button type="button" onClick={() => setOpenId(d.id)} title="Driver 360" style={{ background: "var(--hf-violet-soft)", border: "none", borderRadius: 6, padding: "6px 10px", cursor: "pointer", color: "var(--hf-violet-text)", fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}><Gauge size={13} />360 view</button>
-                        <button onClick={() => openEdit(d)} title="Edit" aria-label={`Edit ${d.firstName} ${d.lastName}`} style={{ background: "var(--hf-warning-soft-strong)", border: "none", borderRadius: 6, padding: "6px 8px", cursor: "pointer", color: "var(--hf-warning-text)" }}><Edit2 size={13} /></button>
+                        {can && <button onClick={() => openEdit(d)} title="Edit" aria-label={`Edit ${d.firstName} ${d.lastName}`} style={{ background: "var(--hf-warning-soft-strong)", border: "none", borderRadius: 6, padding: "6px 8px", cursor: "pointer", color: "var(--hf-warning-text)" }}><Edit2 size={13} /></button>}
                         {d.status === "ACTIVE" ? (
                           <button onClick={() => setStatus.mutate({ id: d.id, active: false })} title="Deactivate" aria-label={`Deactivate ${d.firstName} ${d.lastName}`} style={{ background: "var(--hf-danger-soft)", border: "none", borderRadius: 6, padding: "6px 8px", cursor: "pointer", color: "var(--hf-danger-text)" }}><UserX size={13} /></button>
                         ) : (
@@ -266,11 +271,12 @@ export default function DriversTab() {
       </>}
 
       {(showAdd || editing) && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(2px)" }}>
-          <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 600, maxHeight: "90vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
+        <div role="dialog" aria-modal="true" data-fleet-modal="" style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(2px)" }}>
+          <ModalKeys onClose={closeModal} />
+          <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 600, maxWidth: "94vw", maxHeight: "90vh", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 22 }}>
               <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: "var(--hf-text)" }}>{editing ? "Edit Driver" : "Register Driver"}</h3>
-              <button onClick={closeModal} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)", display: "flex" }}><X size={20} /></button>
+              <button type="button" aria-label="Close" onClick={closeModal} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)", display: "flex" }}><X size={20} /></button>
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 20 }}>

@@ -4,7 +4,6 @@ import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -105,6 +104,18 @@ public class TaxDeadline {
         this.sarsReference = sarsReference;
         this.filingAmount  = amount;
         this.updatedAt     = Instant.now();
+    }
+
+    /** New dates after a rule or client set-up change. Filed and waived deadlines never move. */
+    public boolean reschedule(LocalDate raw, LocalDate adjusted) {
+        if ("FILED".equals(status) || "WAIVED".equals(status)) return false;
+        if (adjusted.equals(this.adjustedDueDate) && raw.equals(this.statutoryDueDate)) return false;
+        this.statutoryDueDate = raw;
+        this.adjustedDueDate = adjusted;
+        this.status = adjusted.isBefore(LocalDate.now()) ? "OVERDUE" : "PENDING";
+        this.reminder30Sent = false; this.reminder7Sent = false; this.reminder1Sent = false;
+        this.updatedAt = Instant.now();
+        return true;
     }
 
     public void markOverdue() {

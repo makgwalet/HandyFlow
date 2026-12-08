@@ -37,6 +37,8 @@ public record ClientResponse(
         Instant createdAt,
         // NEW: closes the audit's "client-facing deadline reminder
         // emails" gap — per-client opt-out, defaults to true.
-        boolean clientDeadlineRemindersEnabled
+        boolean clientDeadlineRemindersEnabled,
+        boolean payeRegistered,
+        boolean provisionalTaxpayer
 ) {
 }

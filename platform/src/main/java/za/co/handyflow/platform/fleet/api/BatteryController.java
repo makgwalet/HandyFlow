@@ -50,7 +50,7 @@ public class BatteryController {
     }
 
     @PostMapping("/batteries")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TYRE_BATTERY_MANAGE')")
     @Operation(summary = "Register a battery into stock. Warranty from an expiry date, or purchase date + months")
     public ResponseEntity<ApiResponse<BatteryDetailResponse>> create(@Valid @RequestBody SaveBatteryRequest request) {
         featureGuard.requireModule("fleet");
@@ -59,7 +59,7 @@ public class BatteryController {
     }
 
     @PutMapping("/batteries/{id}")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TYRE_BATTERY_MANAGE')")
     public ResponseEntity<ApiResponse<BatteryDetailResponse>> update(
             @PathVariable UUID id, @Valid @RequestBody SaveBatteryRequest request) {
         featureGuard.requireModule("fleet");
@@ -68,7 +68,7 @@ public class BatteryController {
     }
 
     @PostMapping("/batteries/{id}/install")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TYRE_BATTERY_MANAGE')")
     @Operation(summary = "Install an in-stock battery on a vehicle (position defaults to 1; use 2 for a second battery)")
     public ResponseEntity<ApiResponse<BatteryDetailResponse>> install(
             @PathVariable UUID id, @Valid @RequestBody InstallBatteryRequest request) {
@@ -78,7 +78,7 @@ public class BatteryController {
     }
 
     @PostMapping("/batteries/{id}/remove")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TYRE_BATTERY_MANAGE')")
     @Operation(summary = "Take a battery off its vehicle: back to IN_STOCK, FAULTY (awaiting warranty claim) or SCRAPPED")
     public ResponseEntity<ApiResponse<BatteryDetailResponse>> remove(
             @PathVariable UUID id, @Valid @RequestBody RemoveBatteryRequest request) {
@@ -88,7 +88,7 @@ public class BatteryController {
     }
 
     @PostMapping("/batteries/{id}/tests")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TYRE_BATTERY_MANAGE')")
     @Operation(summary = "Record a resting-voltage test. GOOD from 12.4 V, WEAK from 12.0 V, otherwise FAILED (24 V batteries at double)")
     public ResponseEntity<ApiResponse<BatteryDetailResponse>> test(
             @PathVariable UUID id, @Valid @RequestBody RecordBatteryTestRequest request) {
@@ -99,7 +99,7 @@ public class BatteryController {
     }
 
     @PostMapping("/batteries/{id}/scrap")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TYRE_BATTERY_MANAGE')")
     @Operation(summary = "Scrap a battery that is not on a vehicle (an installed one is scrapped by removing it with outcome SCRAPPED)")
     public ResponseEntity<ApiResponse<BatteryDetailResponse>> scrap(
             @PathVariable UUID id, @Valid @RequestBody ScrapAssetRequest request) {

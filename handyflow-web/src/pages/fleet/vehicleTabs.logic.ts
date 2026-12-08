@@ -24,8 +24,8 @@ export const topSpeed = (t: Track | undefined | null): number | null => {
 }
 /** "12.4 km by GPS, 214 fixes" — the distance is a straight-line estimate, never the odometer. */
 export function trackSummary(t: Track | undefined | null): string {
-  if (!t || t.totalPoints === 0) return "No movement recorded in this period."
-  return `${t.distanceKm.toFixed(1)} km by GPS (an estimate, not the odometer) · ${t.totalPoints} fixes`
+  if (!t || !t.totalPoints) return "No movement recorded in this period."
+  return `${(t.distanceKm ?? 0).toFixed(1)} km by GPS (an estimate, not the odometer) · ${t.totalPoints} fixes`
 }
 
 // ── Maintenance ─────────────────────────────────────────────────────────────

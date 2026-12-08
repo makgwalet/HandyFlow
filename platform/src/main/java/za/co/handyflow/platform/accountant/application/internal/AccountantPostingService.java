@@ -80,7 +80,7 @@ public class AccountantPostingService {
                         vat, "VAT output — " + feeNote.getInvoiceNumber(), null, vatAmount));
             }
             CreateJournalEntryRequest req = new CreateJournalEntryRequest(
-                    LocalDate.now(), "Accountant fee note: " + feeNote.getInvoiceNumber(),
+                    feeNote.getInvoiceDate(), "Accountant fee note: " + feeNote.getInvoiceNumber(),
                     feeNote.getInvoiceNumber(), "MANUAL", lines);
             accountingFacade.postOnceOrRecord(tenantId, key, req);
             log.info("Posted revenue journal for fee note={} tenant={}", feeNote.getInvoiceNumber(), tenantId);
@@ -93,6 +93,12 @@ public class AccountantPostingService {
 
     /** Debit the bank account that received the money, credit receivables. */
     public void postPayment(TenantId tenantId, FeeNote feeNote, UUID paymentId, BigDecimal amount, UUID bankAccountId) {
+        postPayment(tenantId, feeNote, paymentId, amount, bankAccountId, LocalDate.now());
+    }
+
+    /** Same, dated the day the money arrived. */
+    public void postPayment(TenantId tenantId, FeeNote feeNote, UUID paymentId, BigDecimal amount, UUID bankAccountId,
+                            LocalDate paymentDate) {
         if (seams != null && seams.skip(tenantId, "accounting", "accountant:payment")) return;
         String key = paymentKey(paymentId);
         String summary = "Accountant payment received " + feeNote.getInvoiceNumber();
@@ -120,7 +126,7 @@ public class AccountantPostingService {
                     new CreateJournalEntryRequest.JournalLineRequest(
                             ar, "Payment received — " + feeNote.getInvoiceNumber(), null, amount));
             CreateJournalEntryRequest req = new CreateJournalEntryRequest(
-                    LocalDate.now(), "Payment received: " + feeNote.getInvoiceNumber(),
+                    paymentDate, "Payment received: " + feeNote.getInvoiceNumber(),
                     feeNote.getInvoiceNumber(), "PAYMENT", lines);
             accountingFacade.postOnceOrRecord(tenantId, key, req);
             log.info("Posted payment journal for feeNote={} tenant={}", feeNote.getInvoiceNumber(), tenantId);
@@ -128,6 +134,61 @@ public class AccountantPostingService {
             accountingFacade.recordUnexpectedPostingFailure(tenantId, key, summary, e);
             log.error("Failed to post payment journal for feeNote={} tenant={}: {}",
                     feeNote.getId(), tenantId, e.getMessage(), e);
+        }
+    }
+
+    /** Credit note: debit fee revenue and VAT output, credit receivables. Dated the credit note's own date. */
+    public void postCreditNote(TenantId tenantId, UUID creditNoteId, String number, BigDecimal subtotal, BigDecimal vat,
+                               BigDecimal total, LocalDate on) {
+        if (seams != null && seams.skip(tenantId, "accounting", "accountant:credit-note")) return;
+        String key = PostingStatusRules.creditNoteKey(creditNoteId);
+        String summary = "Accountant credit note " + number;
+        try {
+            UUID ar = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
+            UUID revenue = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);
+            boolean hasVat = vat != null && vat.signum() > 0;
+            UUID vatAcc = hasVat ? findAccountByCode(tenantId, VAT_ACCOUNT_CODE) : null;
+            if (ar == null || revenue == null || (hasVat && vatAcc == null)) {
+                skipped(tenantId, key, summary, "The chart of accounts is missing receivables (" + AR_ACCOUNT_CODE + "), fee revenue ("
+                        + REVENUE_ACCOUNT_CODE + ") or VAT output (" + VAT_ACCOUNT_CODE + "), so credit note " + number + " was not posted");
+                return;
+            }
+            List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(revenue, "Credit note " + number, subtotal, null));
+            if (hasVat) lines.add(new CreateJournalEntryRequest.JournalLineRequest(vatAcc, "VAT on credit note " + number, vat, null));
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(ar, "Credit note " + number, null, total));
+            accountingFacade.postOnceOrRecord(tenantId, key, new CreateJournalEntryRequest(
+                    on, "Accountant credit note: " + number, number, "MANUAL", lines));
+        } catch (Exception e) {
+            accountingFacade.recordUnexpectedPostingFailure(tenantId, key, summary, e);
+            log.error("Failed to post credit note {} tenant={}: {}", number, tenantId, e.getMessage(), e);
+        }
+    }
+
+    public static final String BAD_DEBT_ACCOUNT_CODE = "5230";
+
+    /** Debit bad debts, credit receivables for what is still owed. Net of VAT: any VAT bad-debt adjustment is a manual step. */
+    public void postWriteOff(TenantId tenantId, FeeNote feeNote, BigDecimal amount, LocalDate on) {
+        if (seams != null && seams.skip(tenantId, "accounting", "accountant:write-off")) return;
+        String key = PostingStatusRules.writeOffKey(feeNote.getId());
+        String summary = "Accountant write-off " + feeNote.getInvoiceNumber();
+        try {
+            UUID ar = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
+            UUID bad = findAccountByCode(tenantId, BAD_DEBT_ACCOUNT_CODE);
+            if (ar == null || bad == null) {
+                skipped(tenantId, key, summary, "The chart of accounts has no account "
+                        + (ar == null ? AR_ACCOUNT_CODE + " (receivables)" : BAD_DEBT_ACCOUNT_CODE + " (bad debts)")
+                        + ", so the write-off of fee note " + feeNote.getInvoiceNumber() + " was not posted");
+                return;
+            }
+            List<CreateJournalEntryRequest.JournalLineRequest> lines = List.of(
+                    new CreateJournalEntryRequest.JournalLineRequest(bad, "Write-off — " + feeNote.getInvoiceNumber(), amount, null),
+                    new CreateJournalEntryRequest.JournalLineRequest(ar, "Write-off — " + feeNote.getInvoiceNumber(), null, amount));
+            accountingFacade.postOnceOrRecord(tenantId, key, new CreateJournalEntryRequest(
+                    on, "Accountant write-off: " + feeNote.getInvoiceNumber(), feeNote.getInvoiceNumber(), "MANUAL", lines));
+        } catch (Exception e) {
+            accountingFacade.recordUnexpectedPostingFailure(tenantId, key, summary, e);
+            log.error("Failed to post write-off for feeNote={} tenant={}: {}", feeNote.getId(), tenantId, e.getMessage(), e);
         }
     }
 

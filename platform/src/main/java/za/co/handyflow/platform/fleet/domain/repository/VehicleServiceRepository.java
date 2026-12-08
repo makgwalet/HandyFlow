@@ -21,4 +21,10 @@ public interface VehicleServiceRepository extends JpaRepository<VehicleService, 
     // FleetCostService simple (no separate null-check per vehicle).
     @Query("SELECT COALESCE(SUM(s.cost), 0) FROM VehicleService s WHERE s.vehicleId = :vehicleId AND s.deletedAt IS NULL")
     BigDecimal sumCostByVehicle(UUID vehicleId);
+
+    /** Service and workshop spend per vehicle in [from, to] — one grouped query for the whole tenant. Rows: [vehicleId, sum]. */
+    @Query("SELECT s.vehicleId, COALESCE(SUM(s.cost), 0) FROM VehicleService s WHERE s.tenantId = :tenantId " +
+            "AND s.deletedAt IS NULL AND s.serviceDate >= :from AND s.serviceDate <= :to GROUP BY s.vehicleId")
+    java.util.List<Object[]> sumCostByVehicleInRange(za.co.handyflow.platform.shared.TenantId tenantId,
+                                                     java.time.LocalDate from, java.time.LocalDate to);
 }

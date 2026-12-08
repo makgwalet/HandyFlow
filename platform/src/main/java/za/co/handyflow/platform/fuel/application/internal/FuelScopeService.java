@@ -221,6 +221,37 @@ public class FuelScopeService {
         return !readingTankIds.isEmpty() && allowedTankIds.containsAll(readingTankIds);
     }
 
+    /**
+     * Whether a depot-limited user may see a record made of loads or tied to a tank, such as a route (its stops) or an order. It is visible when none of its
+     * loads has a tank yet (nothing places it in a depot), or when at least one of them is on a tank in the user's depots. Seeing it does not allow changing
+     * a load in another depot: each load is still checked on its own. Pure, so it can be tested without a database.
+     */
+    public static boolean linkedVisible(Set<UUID> allowedTankIds, Collection<UUID> tankIds) {
+        if (allowedTankIds == null) return true;
+        boolean any = false;
+        for (UUID id : tankIds) {
+            if (id == null) continue;
+            any = true;
+            if (allowedTankIds.contains(id)) return true;
+        }
+        return !any;
+    }
+
+    /** The tanks the signed-in user may see, or null when there is no limit or no identified user (schedulers, impersonation). */
+    @Transactional(readOnly = true)
+    public Set<UUID> allowedTankIdsForCurrentUser(TenantId tenantId) {
+        UUID user = currentUserOrNull();
+        return user == null ? null : allowedTankIds(tenantId, user);
+    }
+
+    /** Throws 403 when {@link #linkedVisible} is false for the signed-in user. */
+    @Transactional(readOnly = true)
+    public void requireLinked(TenantId tenantId, Collection<UUID> tankIds) {
+        if (linkedVisible(allowedTankIdsForCurrentUser(tenantId), tankIds)) return;
+        throw new HandyFlowException("Your access is limited to other depots, so you cannot use this one. An administrator can change this under Fuel > Setup > Access limits.",
+                HttpStatus.FORBIDDEN, "FUEL_SCOPE_DEPOT");
+    }
+
     /** The depot ids the user may see, or null when the user has no depot limit. */
     @Transactional(readOnly = true)
     public Set<UUID> allowedDepotIds(TenantId tenantId, UUID userId) {

@@ -19,6 +19,8 @@ public record UpdateClientRequest(
         String addressSuburb,
         String addressCity,
         String addressProvince,
-        String addressPostalCode
+        String addressPostalCode,
+        Boolean payeRegistered,
+        Boolean provisionalTaxpayer
 ) {
 }

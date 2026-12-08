@@ -448,6 +448,16 @@ public class Vehicle {
         this.updatedAt = Instant.now();
     }
 
+    /**
+     * Administrator correction of a wrong reading. Unlike {@link #updateOdometer(int)} this may go down. A service recorded at a km
+     * higher than the corrected reading would make the vehicle look never due, so the last-service km is brought down with it.
+     */
+    public void correctOdometer(int corrected) {
+        this.currentOdometer = corrected;
+        if (this.lastServiceKm != null && this.lastServiceKm > corrected) this.lastServiceKm = corrected;
+        this.updatedAt = Instant.now();
+    }
+
     public void recordService(int odometerAtService) {
         this.lastServiceKm = odometerAtService;
         this.lastServiceDate = LocalDate.now();

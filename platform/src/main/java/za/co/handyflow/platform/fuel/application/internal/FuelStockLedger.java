@@ -52,6 +52,22 @@ public class FuelStockLedger {
     }
 
     /** Litres a source took out of a tank (positive), or null when it posted nothing there. */
+    /** Litres that left each tank in the window, net of reversals. A tank with none is absent. */
+    public java.util.Map<UUID, BigDecimal> outflowByTank(TenantId tenantId, java.util.Collection<UUID> tankIds, Instant from, Instant to) {
+        java.util.Map<UUID, BigDecimal> out = new java.util.HashMap<>();
+        if (tankIds == null || tankIds.isEmpty()) return out;
+        for (Object[] r : movementRepository.netOutflowByTank(tenantId, tankIds, from, to)) out.put((UUID) r[0], new BigDecimal(((Number) r[1]).toString()));
+        return out;
+    }
+
+    /** When each tank first had litres leave it. A tank with no outflow is absent. */
+    public java.util.Map<UUID, Instant> firstOutflowByTank(TenantId tenantId, java.util.Collection<UUID> tankIds) {
+        java.util.Map<UUID, Instant> out = new java.util.HashMap<>();
+        if (tankIds == null || tankIds.isEmpty()) return out;
+        for (Object[] r : movementRepository.firstOutflowByTank(tenantId, tankIds)) out.put((UUID) r[0], (Instant) r[1]);
+        return out;
+    }
+
     public BigDecimal removedBySource(TenantId tenantId, UUID tankId, String sourceType, UUID sourceId) {
         BigDecimal sum = movementRepository.sumDispatchBySource(tenantId, tankId, sourceType, sourceId);
         return sum == null ? null : sum.negate();

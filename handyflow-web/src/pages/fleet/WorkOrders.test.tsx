@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import WorkOrdersTab from "./WorkOrdersTab"
-import { vehicleFromQuery, canEditLines, completeProblem, emptyComplete, emptyLine, emptyOrder, emptyQuote, lineProblem, orderBody, orderProblem, quoteProblem, stepsFor, techProblem, emptyTech, varianceText } from "./workOrders.logic"
+import { awaitingReapproval, vehicleFromQuery, canEditLines, completeProblem, emptyComplete, emptyLine, emptyOrder, emptyQuote, lineProblem, orderBody, orderProblem, quoteProblem, stepsFor, techProblem, emptyTech, varianceText } from "./workOrders.logic"
 
 const get = vi.fn(), post = vi.fn(), put = vi.fn(), del = vi.fn()
 type Args = unknown[]
@@ -12,13 +12,14 @@ vi.mock("../../hooks/usePermission", () => ({ usePermission: (p: string) => perm
 const ok = (d: unknown) => Promise.resolve({ data: { data: d } })
 const order = (o: object = {}) => ({ id: "w1", referenceNumber: "WO-2026-0007", vehicleId: "v1", registration: "ABC123MP", type: "SERVICE", title: "90 000 km service", priority: "NORMAL", status: "OPEN", assignedTechnicianName: "Sipho", quotedAmount: null, actualTotal: 0, scheduledFor: null, ...o })
 let status = "OPEN"
-const detail = () => ({ summary: order({ status, quotedAmount: 4000, actualTotal: 4500 }), description: null, rejectionReason: null, holdReason: null, lines: [{ id: "l1", lineType: "PART", description: "Oil filter", quantity: 1, unitCost: 250, lineTotal: 250, technicianName: null }],
+let revised = false
+const detail = () => ({ summary: order({ status, quotedAmount: 4000, actualTotal: 4500 }), approvedAt: revised ? null : "2026-12-01T08:00:00Z", description: null, rejectionReason: null, holdReason: null, lines: [{ id: "l1", lineType: "PART", description: "Oil filter", quantity: 1, unitCost: 250, lineTotal: 250, technicianName: null }],
   labourTotal: 0, partsTotal: 250, subletTotal: 0, otherTotal: 0, varianceToQuote: 500, overQuote: true, downtimeHours: 6.5, downtimeOngoing: true })
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><WorkOrdersTab /></QueryClientProvider>)
 const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 
 beforeEach(() => {
-  perms = new Set(["FLEET_READ", "FLEET_MANAGE", "FLEET_ADMIN"]); status = "OPEN"; for (const m of [get, post, put, del]) m.mockReset()
+  perms = new Set(["FLEET_READ", "FLEET_MANAGE", "FLEET_ADMIN"]); status = "OPEN"; revised = false; for (const m of [get, post, put, del]) m.mockReset()
   post.mockResolvedValue({ data: { data: detail() } }); put.mockResolvedValue({ data: { data: detail() } }); del.mockResolvedValue({ data: { data: detail() } })
   get.mockImplementation((url: string) => url.includes("/work-orders/w1") ? ok(detail()) : url.includes("/work-orders") ? ok({ content: [order({ status })] })
     : url.includes("/technicians") ? ok([{ id: "t1", name: "Sipho", phone: "082", hourlyRate: 350, active: true }]) : url.includes("/vehicles") ? ok({ content: [{ id: "v1", registration: "ABC123MP" }] }) : ok([]))
@@ -111,5 +112,25 @@ describe("WorkOrdersTab", () => {
 describe("work order link from a vehicle", () => {
   it("reads the vehicle from the address", () => {
     expect(vehicleFromQuery("?vehicleId=abc-1")).toBe("abc-1"); expect(vehicleFromQuery("?x=1")).toBe(""); expect(vehicleFromQuery("")).toBe(""); expect(vehicleFromQuery("?vehicleId=%20v2%20")).toBe("v2")
+  })
+  it("offers Revise quotation on an approved order and posts the new amount", async () => {
+    status = "APPROVED"; show(); fireEvent.click(await screen.findByRole("button", { name: "Open" })); fireEvent.click(await screen.findByText("Revise quotation"))
+    set("Quoted amount", "6000"); fireEvent.click(screen.getByText("Confirm"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/fleet/work-orders/w1/revise-quotation", expect.objectContaining({ amount: 6000 })))
+  })
+  it("shows a waiting notice, hides Complete and lets an admin approve the revised quotation", async () => {
+    status = "IN_PROGRESS"; revised = true; show(); fireEvent.click(await screen.findByRole("button", { name: "Open" }))
+    expect(await screen.findByText(/waiting for approval/)).toBeTruthy(); expect(screen.queryByText("Complete")).toBeNull()
+    fireEvent.click(screen.getByText("Approve revised quotation")); fireEvent.click(screen.getByText("Confirm"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/fleet/work-orders/w1/approve", {}))
+  })
+  it("does not let a manager approve the revised quotation", async () => {
+    perms = new Set(["FLEET_READ", "FLEET_MANAGE"]); status = "APPROVED"; revised = true; show(); fireEvent.click(await screen.findByRole("button", { name: "Open" }))
+    await screen.findByText(/waiting for approval/); expect(screen.queryByText("Approve revised quotation")).toBeNull(); expect(screen.queryByText("Start work")).toBeNull()
+  })
+  it("knows when a revised quotation is waiting", () => {
+    expect(awaitingReapproval("IN_PROGRESS", 4000, null)).toBe(true); expect(awaitingReapproval("IN_PROGRESS", 4000, "2026-12-01")).toBe(false)
+    expect(awaitingReapproval("QUOTED", 4000, null)).toBe(false); expect(awaitingReapproval("APPROVED", null, null)).toBe(false)
+    expect(stepsFor("IN_PROGRESS", { hasQuote: true }).map(s => s.step)).toEqual(["HOLD", "COMPLETE", "REVISE", "CANCEL"])
   })
 })

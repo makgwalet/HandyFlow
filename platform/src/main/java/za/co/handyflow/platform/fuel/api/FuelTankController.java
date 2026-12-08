@@ -295,9 +295,10 @@ public class FuelTankController {
                 fuelService.getDipReadings(TenantContext.getTenantIdAsObject(), id, pageable)));
     }
 
-    @PostMapping("/tanks/{id}/dip-readings")
     // Audit E3: its own permission, apart from the one that dispenses fuel (FUEL_OPERATIONS_MANAGE). V1103 gave it to
     // every role that had FUEL_OPERATIONS_MANAGE, so nobody lost it; tenants then take it off the dispensing roles.
+    // (Comment sits above the mapping: FuelEndpointSecurityTest reads the annotation lines that follow @PostMapping.)
+    @PostMapping("/tanks/{id}/dip-readings")
     @PreAuthorize("hasAnyAuthority('FUEL_MANAGE','FUEL_DIP_RECORD')")
     public ResponseEntity<ApiResponse<DipReadingResponse>> recordDipReading(
             @PathVariable UUID id,

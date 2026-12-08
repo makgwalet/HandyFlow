@@ -1,12 +1,17 @@
 // src/pages/fleet/FuelTab.tsx
+import VehicleLink from "./VehicleLink"
+import ModalKeys from "./ModalKeys"
+import LoadFailed from "./LoadFailed"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { useIdempotencyKey } from "./idempotency"
 import { Plus, X, AlertCircle } from "lucide-react"
 import { errorMessage, fetchAllPages } from "./apiShape"
 import FleetFuelLog from "./FleetFuelLog"
 import { Pager, SearchBox } from "./ListControls"
 import { useListView } from "./listKit"
+import { useFleetCan } from "./useFleetCan"
 
 interface VehicleOption { id: string; registration: string; make: string; model: string; currentOdometer: number | null }
 interface FuelLog { id: string; filledAt: string; litres: number; pricePerLitre: number | null; totalCost: number | null; odometerAtFillup: number | null; station: string | null; receiptRef: string | null; fullTank: boolean }
@@ -21,6 +26,7 @@ export default function FuelTab() {
   const [selectedVehicle, setSelectedVehicle] = useState("")
   const [modalVehicle, setModalVehicle]       = useState("")   // the vehicle chosen inside the form when no vehicle is selected on the page
   const [showAdd, setShowAdd]                 = useState(false)
+  const can = useFleetCan("fuel")
   const [form, setForm]                       = useState(EMPTY_FORM)
   const [apiError, setApiError]               = useState("")
 
@@ -29,7 +35,7 @@ export default function FuelTab() {
     queryFn: async () => (await fetchAllPages<VehicleOption>(u => apiClient.get(u), "/api/v1/fleet/vehicles")).items,
   })
 
-  const { data: logs = [], isLoading } = useQuery<FuelLog[]>({
+  const { data: logs = [], isLoading, isError: loadFailed, refetch: reload } = useQuery<FuelLog[]>({
     queryKey: ["fleet-fuel", selectedVehicle],
     queryFn: async () => selectedVehicle ? (await fetchAllPages<FuelLog>(u => apiClient.get(u), `/api/v1/fleet/vehicles/${selectedVehicle}/fuel`)).items : [],
     enabled: !!selectedVehicle,
@@ -37,8 +43,9 @@ export default function FuelTab() {
 
   const targetId = selectedVehicle || modalVehicle
 
+  const fuelKey = useIdempotencyKey()
   const logFuel = useMutation({
-    mutationFn: (body: FuelBody) => apiClient.post(`/api/v1/fleet/vehicles/${targetId}/fuel`, body),
+    mutationFn: (body: FuelBody) => apiClient.post(`/api/v1/fleet/vehicles/${targetId}/fuel`, body, fuelKey.config()),
     // FIX: previously only invalidated fleet-fuel. Confirmed via
     // FleetService.logFuel() that logging a fill-up can also advance the
     // vehicle's currentOdometer (when odometerAtFillup exceeds the stored
@@ -56,9 +63,10 @@ export default function FuelTab() {
       // totalFuelCost/costPerKm — FleetDashboard.tsx's cost-per-km table
       // would go stale the same way the vehicle list would without this.
       qc.invalidateQueries({ queryKey: ["fleet-cost-summary"] })
+      fuelKey.renew()
       setShowAdd(false); setForm(EMPTY_FORM); setApiError("")
     },
-    onError: (e: unknown) => setApiError(errorMessage(e, "Failed to log fuel")),
+    onError: (e: unknown) => { fuelKey.afterError(e); setApiError(errorMessage(e, "Failed to log fuel")) },
   })
 
   const selectedVehicleObj = vehicles.find(v => v.id === targetId)
@@ -77,16 +85,17 @@ export default function FuelTab() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <label style={{ fontSize: 14, fontWeight: 500, color: "var(--hf-text-secondary)" }}>Vehicle:</label>
-          <select value={selectedVehicle} onChange={e => setSelectedVehicle(e.target.value)}
+          <select aria-label="Vehicle" value={selectedVehicle} onChange={e => setSelectedVehicle(e.target.value)}
             style={{ padding: "9px 14px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 14, background: "var(--hf-surface)", minWidth: 300, outline: "none" }}>
             <option value="">All vehicles</option>
             {vehicles.map(v => <option key={v.id} value={v.id}>{v.registration} — {v.make} {v.model}</option>)}
           </select>
+          {selectedVehicle && <VehicleLink vehicleId={selectedVehicle} registration={vehicles.find(v => v.id === selectedVehicle)?.registration} label="Open vehicle page →" tab="Fuel & Usage" style={{ fontSize: 13, textDecoration: "none", color: "var(--hf-primary-text)", fontWeight: 600 }} />}
         </div>
-                  <button onClick={() => { setShowAdd(true); setApiError(""); setModalVehicle(""); setForm({ ...EMPTY_FORM, odometerAtFillup: String(vehicles.find(v => v.id === selectedVehicle)?.currentOdometer ?? "") }) }}
+                  {can && <button onClick={() => { setShowAdd(true); setApiError(""); setModalVehicle(""); setForm({ ...EMPTY_FORM, odometerAtFillup: String(vehicles.find(v => v.id === selectedVehicle)?.currentOdometer ?? "") }) }}
             style={{ display: "flex", alignItems: "center", gap: 7, background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "9px 18px", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
             <Plus size={15} /> Log Fill-Up
-          </button>
+          </button>}
       </div>
 
       {/* Summary stats */}
@@ -108,7 +117,7 @@ export default function FuelTab() {
 
       {!selectedVehicle ? (
         <FleetFuelLog />
-      ) : isLoading ? (
+      ) : loadFailed ? <LoadFailed what="the fuel log" onRetry={() => reload()} /> : isLoading ? (
         <div style={{ textAlign: "center", padding: 40, color: "var(--hf-text-faint)" }}>Loading fuel log...</div>
       ) : logs.length === 0 ? (
         <div style={{ textAlign: "center", padding: "40px 20px", color: "var(--hf-text-faint)", border: "1px dashed var(--hf-border)", borderRadius: 12 }}>
@@ -151,14 +160,15 @@ export default function FuelTab() {
 
       {/* Log Fill-Up Modal */}
       {showAdd && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(2px)" }}>
-          <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 520, boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
+        <div role="dialog" aria-modal="true" data-fleet-modal="" style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(2px)" }}>
+          <ModalKeys onClose={() => setShowAdd(false)} />
+          <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 520, maxWidth: "94vw", boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 22 }}>
               <div>
                 <h3 style={{ margin: "0 0 3px", fontSize: 17, fontWeight: 700, color: "var(--hf-text)" }}>Log Fuel Fill-Up</h3>
                 <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>{selectedVehicleObj ? `${selectedVehicleObj.registration} — ${selectedVehicleObj.make} ${selectedVehicleObj.model}` : "Choose the vehicle"}</div>
               </div>
-              <button onClick={() => setShowAdd(false)} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)", display: "flex" }}><X size={20} /></button>
+              <button type="button" aria-label="Close" onClick={() => setShowAdd(false)} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-faint)", display: "flex" }}><X size={20} /></button>
             </div>
 
             {!selectedVehicle && <div style={{ marginBottom: 14 }}>

@@ -40,6 +40,7 @@ import InternalAuditPage                from "./pages/internal-audit/InternalAud
 import ExternalAuditPage                from "./pages/external-audit/ExternalAuditPage"
 import { PropertyPage }                 from "./pages/property/PropertyPage"
 import { FleetPage }                    from "./pages/fleet/FleetPage"
+import VehicleProfilePage from "./pages/fleet/VehicleProfilePage"
 import { SettingsPage }                 from './pages/settings/SettingsPage'
 import { AccountingPage }               from './pages/accounting/AccountingPage'
 import { BookkeepingPage }              from "./pages/bookkeeping/BookkeepingPage"
@@ -90,6 +91,7 @@ import { AccountantPage }               from "./pages/accountant/AccountantPage"
 // point at.
 import { PortalLoginPage }              from "./pages/accountant-portal/PortalLoginPage"
 import { PortalAcceptInvitePage }       from "./pages/accountant-portal/PortalAcceptInvitePage"
+import { PortalForgotPasswordPage, PortalResetPasswordPage } from "./pages/accountant-portal/PortalPasswordPages"
 import { PortalHomePage }               from "./pages/accountant-portal/PortalHomePage"
 import { PortalClientDetailPage }       from "./pages/accountant-portal/PortalClientDetailPage"
 import { CreativeApprovePage }          from "./pages/creative/CreativeApprovePage"
@@ -339,6 +341,8 @@ export default function App() {
           <Route path="/secure/workspace/:token" element={<CollaboratorWorkspacePage />} />
 
           <Route path="/accountant/portal/login"              element={<PortalLoginPage />} />
+          <Route path="/accountant/portal/forgot-password"    element={<PortalForgotPasswordPage />} />
+          <Route path="/accountant/portal/reset-password"     element={<PortalResetPasswordPage />} />
           <Route path="/accountant/portal/auth/accept-invite" element={<PortalAcceptInvitePage />} />
           <Route path="/accountant/portal" element={<PortalProtectedRoute><PortalHomePage /></PortalProtectedRoute>} />
           <Route path="/accountant/portal/clients/:clientId" element={<PortalProtectedRoute><PortalClientDetailPage /></PortalProtectedRoute>} />
@@ -481,7 +485,8 @@ export default function App() {
             <Route path="/external-audit" element={<ExternalAuditPage />} />
             <Route path="/earthmoving/:section?" element={<EarthMovingPage />} />
             <Route path="/property/:section?" element={<PropertyPage />} />
- <Route path="/fleet/:section?" element={<FleetPage />} />
+            <Route path="/fleet/vehicles/:vehicleId" element={<VehicleProfilePage />} />
+            <Route path="/fleet/:section?" element={<FleetPage />} />
             <Route path="/bookings/:section?" element={<BookingsPage />} />
             <Route path="/accounting/:section?" element={<AccountingPage />} />
             <Route path="/bookkeeping/:section?" element={<BookkeepingPage />} />

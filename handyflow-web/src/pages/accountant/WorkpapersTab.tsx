@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { FolderOpen, FileText, Plus, Upload, Trash2, History, X, ChevronRight } from "lucide-react"
+import { fetchAllClients } from "./allClients"
 
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return Array.isArray(p) ? p : p?.content ?? [] }
 const fmtD   = (d: any) => d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—"
@@ -45,7 +46,7 @@ export default function WorkpapersTab() {
 
   const { data: clients = [] } = useQuery<any[]>({
     queryKey: ["acc-clients"],
-    queryFn: async () => unwrap(await apiClient.get("/api/v1/accountant/clients?size=200")),
+    queryFn: async () => await fetchAllClients(),
   })
 
   const { data: folders = [], isLoading: foldersLoading } = useQuery<any[]>({

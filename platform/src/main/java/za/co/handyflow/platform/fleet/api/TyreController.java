@@ -53,7 +53,7 @@ public class TyreController {
     }
 
     @PostMapping("/tyres")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TYRE_BATTERY_MANAGE')")
     @Operation(summary = "Register a tyre into stock. Serial numbers are unique per tenant")
     public ResponseEntity<ApiResponse<TyreDetailResponse>> create(@Valid @RequestBody SaveTyreRequest request) {
         featureGuard.requireModule("fleet");
@@ -62,7 +62,7 @@ public class TyreController {
     }
 
     @PutMapping("/tyres/{id}")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TYRE_BATTERY_MANAGE')")
     public ResponseEntity<ApiResponse<TyreDetailResponse>> update(
             @PathVariable UUID id, @Valid @RequestBody SaveTyreRequest request) {
         featureGuard.requireModule("fleet");
@@ -71,7 +71,7 @@ public class TyreController {
     }
 
     @PostMapping("/tyres/{id}/fit")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TYRE_BATTERY_MANAGE')")
     @Operation(summary = "Fit an in-stock tyre to a vehicle position (FL, FR, RL, RR, A2LO, SPARE, ...). One tyre per position")
     public ResponseEntity<ApiResponse<TyreDetailResponse>> fit(
             @PathVariable UUID id, @Valid @RequestBody FitTyreRequest request) {
@@ -81,7 +81,7 @@ public class TyreController {
     }
 
     @PostMapping("/tyres/{id}/remove")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TYRE_BATTERY_MANAGE')")
     @Operation(summary = "Take a tyre off its vehicle: back to IN_STOCK, AWAITING_RETREAD, or SCRAPPED. Banks the km it ran")
     public ResponseEntity<ApiResponse<TyreDetailResponse>> remove(
             @PathVariable UUID id, @Valid @RequestBody RemoveTyreRequest request) {
@@ -91,7 +91,7 @@ public class TyreController {
     }
 
     @PostMapping("/tyres/{id}/measurements")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TYRE_BATTERY_MANAGE')")
     @Operation(summary = "Record a tread-depth reading (and optional pressure). Notifies admins when a tyre crosses "
             + "the replace-soon (3 mm) or legal-minimum (1 mm) line")
     public ResponseEntity<ApiResponse<TyreDetailResponse>> measure(
@@ -103,7 +103,7 @@ public class TyreController {
     }
 
     @PostMapping("/tyres/{id}/retread")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TYRE_BATTERY_MANAGE')")
     @Operation(summary = "Complete a retread on an AWAITING_RETREAD tyre: back to stock with a fresh tread; the cost joins its lifetime cost")
     public ResponseEntity<ApiResponse<TyreDetailResponse>> completeRetread(
             @PathVariable UUID id, @Valid @RequestBody CompleteRetreadRequest request) {
@@ -114,7 +114,7 @@ public class TyreController {
     }
 
     @PostMapping("/tyres/{id}/scrap")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TYRE_BATTERY_MANAGE')")
     @Operation(summary = "Scrap a tyre that is not on a vehicle (a fitted one is scrapped by removing it with outcome SCRAPPED)")
     public ResponseEntity<ApiResponse<TyreDetailResponse>> scrap(
             @PathVariable UUID id, @Valid @RequestBody ScrapAssetRequest request) {
@@ -135,7 +135,7 @@ public class TyreController {
     }
 
     @PostMapping("/vehicles/{vehicleId}/tyres/rotate")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_TYRE_BATTERY_MANAGE')")
     @Operation(summary = "Rotate tyres on a vehicle in one step, swaps included. Banks each tyre's km and starts new fitments")
     public ResponseEntity<ApiResponse<List<TyreResponse>>> rotate(
             @PathVariable UUID vehicleId, @Valid @RequestBody RotateTyresRequest request) {

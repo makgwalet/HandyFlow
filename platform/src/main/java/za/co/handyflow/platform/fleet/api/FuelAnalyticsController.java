@@ -47,7 +47,7 @@ public class FuelAnalyticsController {
     }
 
     @PutMapping("/vehicles/{vehicleId}/fuel-settings")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Set a vehicle's expected L/100 km (overrides its rolling baseline) and/or its tolerance. "
             + "Nulls clear the override / restore the 20% default")
     public ResponseEntity<ApiResponse<FuelSettingsResponse>> updateSettings(

@@ -27,7 +27,7 @@ export default function ClientTaxDocumentsPanel({ clientId }: { clientId: string
     queryKey: ["acc-client-fee-notes", clientId], enabled: canRead && canIssue && !!settings?.canIssue,
     queryFn: async () => unwrapList(await apiClient.get(`/api/v1/accountant/clients/${clientId}/fee-notes`)),
   })
-  const done = () => { setError(""); setFeeNoteId(""); setCredit(null); qc.invalidateQueries({ queryKey: key }) }
+  const done = () => { setError(""); setFeeNoteId(""); setCredit(null); qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ["acc-outstanding"] }); qc.invalidateQueries({ queryKey: ["acc-client-fee-notes"] }); qc.invalidateQueries({ queryKey: ["accountant-dashboard"] }) }
   const fail = (e: any) => setError(e?.response?.data?.message ?? "That did not work. Try again.")
   const issue = useMutation({ mutationFn: () => apiClient.post(`/api/v1/accountant/fee-notes/${feeNoteId}/tax-invoice`), onSuccess: done, onError: fail })
   const issueCredit = useMutation({
@@ -45,13 +45,18 @@ export default function ClientTaxDocumentsPanel({ clientId }: { clientId: string
     <div style={{ marginTop: 16 }}>
       <h4 className="hf-acc-h" style={{ margin: "0 0 4px" }}>Tax invoices and credit notes</h4>
       {error && <Notice tone="bad">{error}</Notice>}
+      {settings.canIssue && (
+        <div style={{ fontSize: 12, color: "var(--hf-text-secondary)", marginBottom: 6 }}>
+          Fee notes sent from now on are the tax invoice: same number, same date. Use the box below only for a fee note sent before tax invoices were switched on.
+        </div>
+      )}
       {settings.canIssue && canIssue && (
         <div style={{ display: "flex", gap: 6, marginBottom: 8, flexWrap: "wrap" }}>
           <select style={inp} value={feeNoteId} onChange={e => setFeeNoteId(e.target.value)} aria-label="Fee note to issue as a tax invoice">
             <option value="">Choose a fee note…</option>
             {open.map((n: any) => <option key={n.id} value={n.id}>{n.invoiceNumber} · {fmtR(n.total)}</option>)}
           </select>
-          <button style={btnPrimary} disabled={!feeNoteId || issue.isPending} onClick={() => issue.mutate()}>Issue tax invoice</button>
+          <button style={btnPrimary} disabled={!feeNoteId || issue.isPending} onClick={() => issue.mutate()}>Issue for an earlier fee note</button>
         </div>
       )}
       {docs.length === 0 ? <div style={{ fontSize: 12, color: "var(--hf-text-secondary)" }}>None issued yet.</div> : (

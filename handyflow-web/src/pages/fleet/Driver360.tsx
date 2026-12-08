@@ -5,6 +5,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
+import { useFleetCan } from "./useFleetCan"
 import { unwrap, WEIGHT_FIELDS, bandText, bandToneFor, componentTone, coverageNote, driverVehicles, initials, periodText, ringFraction, scoreText, settingsBody, settingsProblem, toForm, weightTotal, type Settings, type SettingsForm } from "./driverScores.logic"
 import PhotoBox from "./PhotoBox"
 import DriverDocuments from "./DriverDocuments"
@@ -47,7 +48,7 @@ function Ring({ overall, tone }: { overall: number | null; tone: keyof typeof TO
 /** One driver's page: who they are, the score and what it is made of, then compliance, performance and incidents on tabs. */
 export function ProfileView({ id, onClose, onEdit, vehicles = [] }: { id: string; onClose: () => void; onEdit?: () => void; vehicles?: AssignedVehicle[] }) {
   const [tab, setTab] = useState<TabId>("overview")
-  const canManage = usePermission("FLEET_MANAGE")
+  const canManage = useFleetCan("driver")
   const { data, isError } = useQuery<Profile>({ queryKey: ["fleet", "driver-profile", id], queryFn: async () => unwrap<Profile>(await apiClient.get(`/api/v1/fleet/drivers/${id}/profile`)) })
   const back = <button type="button" style={{ ...field, cursor: "pointer", marginBottom: 12 }} onClick={onClose}>← Back to drivers</button>
   if (isError) return <div>{back}<div role="alert" style={{ color: "var(--hf-danger-text)" }}>Couldn't load this driver.</div></div>

@@ -1,7 +1,11 @@
 // src/pages/fleet/ComplianceTab.tsx
+import { SearchBox } from "./ListControls"
+import LoadFailed from "./LoadFailed"
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { Shield, CheckCircle, AlertTriangle, Clock, AlertCircle } from "lucide-react"
+import { Shield, CheckCircle, AlertTriangle, Clock, AlertCircle, FileDown } from "lucide-react"
+import VehicleLink from "./VehicleLink"
 import { fetchAllPages } from "./apiShape"
 import { daysToDate } from "./driverScores.logic"
 
@@ -44,7 +48,7 @@ function AlertGroup({ title, vList, color }: { title: string; vList: Vehicle[]; 
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
               <div style={{ fontSize: 24 }}>{ICONS[v.vehicleType] ?? "🚘"}</div>
               <div>
-                <div style={{ fontWeight: 700, fontSize: 15, color: "var(--hf-text)" }}>{v.registration}</div>
+                <div style={{ fontWeight: 700, fontSize: 15, color: "var(--hf-text)" }}><VehicleLink vehicleId={v.id} registration={v.registration} /></div>
                 <div style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{v.make} {v.model}{v.year ? ` (${v.year})` : ""}</div>
               </div>
             </div>
@@ -59,12 +63,14 @@ function AlertGroup({ title, vList, color }: { title: string; vList: Vehicle[]; 
 }
 
 export default function ComplianceTab() {
-  const { data: vehicles = [], isLoading } = useQuery<Vehicle[]>({
+  const { data: vehicles = [], isLoading, isError: loadFailed, refetch: reload } = useQuery<Vehicle[]>({
     queryKey: ["fleet-vehicles"],
     queryFn: async () => (await fetchAllPages<Vehicle>(u => apiClient.get(u), "/api/v1/fleet/vehicles")).items,
   })
 
-  const vs = vehicles
+  const [search, setSearch] = useState("")
+  const q = search.trim().toLowerCase()
+  const vs = q ? vehicles.filter(v => [v.registration, v.make, v.model].filter(Boolean).join(" ").toLowerCase().includes(q)) : vehicles
 
   const expired = vs.filter(v => [v.licenceDiscExpiry, v.roadworthyExpiry, v.insuranceExpiry].some(d => d && daysUntil(d) < 0))
   const critical = vs.filter(v => !expired.includes(v) && [v.licenceDiscExpiry, v.roadworthyExpiry, v.insuranceExpiry].some(d => d && daysUntil(d) <= 7))
@@ -79,8 +85,21 @@ export default function ComplianceTab() {
     { label: "All current",  value: current.length + upcoming.length, color: "var(--hf-success-text-strong)", bg: "var(--hf-success-soft-strong)" },
   ]
 
+  const downloadRegister = async () => {
+    try {
+      const res = await apiClient.get("/api/v1/fleet/compliance-register.pdf", { responseType: "blob" })
+      const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }))
+      const a = document.createElement("a"); a.href = url; a.download = "compliance-register.pdf"; a.click()
+      URL.revokeObjectURL(url)
+    } catch { /* the button simply does nothing more; the screen data is unaffected */ }
+  }
   return (
     <div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+        <button type="button" onClick={downloadRegister} style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", color: "var(--hf-text)", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+          <FileDown size={14} /> Register PDF
+        </button>
+      </div>
       {/* Summary */}
       <div style={{ display: "flex", gap: 12, marginBottom: 24 }}>
         {summaryStats.map(s => (
@@ -91,8 +110,10 @@ export default function ComplianceTab() {
         ))}
       </div>
 
-      {isLoading ? (
+      {loadFailed ? <LoadFailed what="compliance" onRetry={() => reload()} /> : isLoading ? (
         <div style={{ textAlign: "center", padding: 40, color: "var(--hf-text-faint)" }}>Loading...</div>
+      ) : vehicles.length > 0 && vs.length === 0 ? (
+        <><div style={{ marginBottom: 12 }}><SearchBox value={search} onChange={setSearch} label="Search compliance" placeholder="Search registration, make or model" /></div><p style={{ color: "var(--hf-text-muted)" }}>No vehicles match.</p></>
       ) : vs.length === 0 ? (
         <div style={{ textAlign: "center", padding: "60px 20px", color: "var(--hf-text-faint)" }}>
           <Shield size={40} style={{ marginBottom: 12, opacity: 0.4 }} />
@@ -100,6 +121,7 @@ export default function ComplianceTab() {
         </div>
       ) : (
         <>
+          <div style={{ marginBottom: 14 }}><SearchBox value={search} onChange={setSearch} label="Search compliance" placeholder="Search registration, make or model" /></div>
           {(expired.length === 0 && critical.length === 0 && warning.length === 0) && (
             <div style={{ marginBottom: 20, padding: "16px 20px", background: "var(--hf-success-soft-strong)", border: "1px solid var(--hf-success-border)", borderRadius: 12, display: "flex", alignItems: "center", gap: 12 }}>
               <CheckCircle size={22} style={{ color: 'var(--hf-success-text-strong)' }} />

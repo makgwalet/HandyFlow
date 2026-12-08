@@ -33,7 +33,7 @@ public class ClientLinkService {
         jdbc.query("""
                 SELECT l.id, l.holder_client_id, COALESCE(c.trading_name, l.holder_name), l.kind, l.percent, l.notes
                   FROM acc_client_links l LEFT JOIN acc_clients c ON c.id = l.holder_client_id
-                 WHERE l.tenant_id = ? AND l.entity_client_id = ? ORDER BY l.kind, 3""", rs -> {
+                 WHERE l.tenant_id = ? AND l.entity_client_id = ? AND l.ended_on IS NULL ORDER BY l.kind, 3""", rs -> {
             UUID holder = rs.getObject(2, UUID.class);
             boolean hidden = holder != null && !seeable.contains(holder);
             holders.add(new Link(rs.getObject(1, UUID.class), hidden ? null : holder, hidden ? "A client you do not have access to" : rs.getString(3),
@@ -43,7 +43,7 @@ public class ClientLinkService {
         jdbc.query("""
                 SELECT l.id, l.entity_client_id, c.trading_name, l.kind, l.percent, l.notes
                   FROM acc_client_links l JOIN acc_clients c ON c.id = l.entity_client_id
-                 WHERE l.tenant_id = ? AND l.holder_client_id = ? AND c.deleted_at IS NULL ORDER BY c.trading_name""", rs -> {
+                 WHERE l.tenant_id = ? AND l.holder_client_id = ? AND l.ended_on IS NULL AND c.deleted_at IS NULL ORDER BY c.trading_name""", rs -> {
             UUID entity = rs.getObject(2, UUID.class);
             boolean hidden = !seeable.contains(entity);
             holdings.add(new Link(rs.getObject(1, UUID.class), hidden ? null : entity, hidden ? "A client you do not have access to" : rs.getString(3),
@@ -59,10 +59,10 @@ public class ClientLinkService {
         requireClient(t, entityId);
         if (holderClientId != null) { access.require(tenantId, holderClientId); requireClient(t, holderClientId); }
         List<ClientLinkRules.Existing> existing = jdbc.query(
-                "SELECT holder_client_id, holder_name, kind, percent FROM acc_client_links WHERE tenant_id = ? AND entity_client_id = ?",
+                "SELECT holder_client_id, holder_name, kind, percent FROM acc_client_links WHERE tenant_id = ? AND entity_client_id = ? AND ended_on IS NULL",
                 (rs, i) -> new ClientLinkRules.Existing(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getBigDecimal(4)), t, entityId);
         Map<UUID, Set<UUID>> owns = new HashMap<>();
-        jdbc.query("SELECT holder_client_id, entity_client_id FROM acc_client_links WHERE tenant_id = ? AND holder_client_id IS NOT NULL AND kind IN ('SHAREHOLDER', 'MEMBER', 'PARTNER')",
+        jdbc.query("SELECT holder_client_id, entity_client_id FROM acc_client_links WHERE tenant_id = ? AND holder_client_id IS NOT NULL AND ended_on IS NULL AND kind IN ('SHAREHOLDER', 'MEMBER', 'PARTNER')",
                 rs -> { owns.computeIfAbsent(rs.getObject(1, UUID.class), k -> new HashSet<>()).add(rs.getObject(2, UUID.class)); }, t);
         String name = holderName == null || holderName.isBlank() ? null : holderName.trim();
         String problem = ClientLinkRules.problem(entityId, holderClientId, name, kind, percent, existing, owns);
@@ -74,12 +74,18 @@ public class ClientLinkService {
     }
 
     @Transactional
-    public Links remove(TenantId tenantId, UUID linkId) {
+    public Links remove(TenantId tenantId, UUID linkId, UUID by) {
         UUID t = tenantId.getValue();
         List<UUID> entity = jdbc.query("SELECT entity_client_id FROM acc_client_links WHERE tenant_id = ? AND id = ?", (rs, i) -> rs.getObject(1, UUID.class), t, linkId);
         if (entity.isEmpty()) throw new ResourceNotFoundException("Client link", linkId.toString());
         access.require(tenantId, entity.get(0));
-        jdbc.update("DELETE FROM acc_client_links WHERE tenant_id = ? AND id = ?", t, linkId);
+        Integer checks = jdbc.queryForObject("SELECT COUNT(*) FROM acc_fica_person_checks WHERE link_id = ?", Integer.class, linkId);
+        if (checks != null && checks > 0) {
+            // A person who has been PEP-checked is part of the FICA record: end the link, do not erase the check with it.
+            jdbc.update("UPDATE acc_client_links SET ended_on = CURRENT_DATE, ended_by = ? WHERE tenant_id = ? AND id = ? AND ended_on IS NULL", by, t, linkId);
+        } else {
+            jdbc.update("DELETE FROM acc_client_links WHERE tenant_id = ? AND id = ?", t, linkId);
+        }
         return forClient(tenantId, entity.get(0));
     }
 

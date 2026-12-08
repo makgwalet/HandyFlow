@@ -2,7 +2,11 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { FileText, Plus, X, Send, AlertTriangle, DollarSign, Download } from "lucide-react"
+import { FileText, Plus, X, Send, AlertTriangle, DollarSign, Download, Ban } from "lucide-react"
+import { fetchBankAccounts, usableForPayments } from "../../api/bankAccounts"
+import { useModule } from "../../hooks/useModule"
+import { canPay as canPayStatus, canCancel, canWriteOff, paymentProblem, pickDefaultBank, LAST_BANK_KEY } from "./feeNote.logic"
+import { fetchAllClients } from "./allClients"
 
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return Array.isArray(p) ? p : p?.content ?? [] }
 const fmtR   = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
@@ -17,6 +21,8 @@ const STATUS_CFG: Record<string, { color: string; bg: string; label: string }> =
   PAID:        { color: "var(--hf-success-text-strong)", bg: "var(--hf-success-soft-strong)", label: "Paid"      },
   OVERDUE:     { color: "var(--hf-danger-text)", bg: "var(--hf-danger-soft)", label: "Overdue"   },
   WRITTEN_OFF: { color: "var(--hf-text-faint)", bg: "var(--hf-surface-muted)", label: "Written off"},
+  CANCELLED:   { color: "var(--hf-text-faint)", bg: "var(--hf-surface-muted)", label: "Cancelled" },
+  CREDITED:    { color: "var(--hf-text-faint)", bg: "var(--hf-surface-muted)", label: "Credited"  },
 }
 
 export default function BillingTab({ initialClientId }: { initialClientId?: string | null } = {}) {
@@ -41,6 +47,15 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
   const [payingId, setPayingId] = useState<string | null>(null)
   const PAY_INIT = () => ({ amount: "", paymentDate: new Date().toISOString().split("T")[0], paymentMethod: "EFT", reference: "", notes: "" })
   const [payForm, setPayForm] = useState(PAY_INIT())
+  const [bankAccountId, setBankAccountId] = useState("")
+  const [payingNote, setPayingNote] = useState<any | null>(null)
+  const accounting = useModule("accounting")
+  const bankRequired = accounting.isLoading || accounting.on
+  const { data: allBanks = [] } = useQuery({ queryKey: ["acc-bank-accounts"], queryFn: fetchBankAccounts })
+  const banks = usableForPayments(allBanks, bankRequired)
+  const [writeOffId, setWriteOffId] = useState<string | null>(null)
+  const [writeOffReason, setWriteOffReason] = useState("")
+  const [writeOffError, setWriteOffError] = useState("")
   const [payError, setPayError] = useState("")
   const [expandedPayments, setExpandedPayments] = useState<string | null>(null)
 
@@ -54,7 +69,7 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
 
   const { data: clients = [] } = useQuery<any[]>({
     queryKey: ["acc-clients"],
-    queryFn: async () => unwrap(await apiClient.get("/api/v1/accountant/clients?size=200")),
+    queryFn: async () => await fetchAllClients(),
   })
 
   const { data: outstanding = [], isLoading } = useQuery<any[]>({
@@ -140,10 +155,27 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
     enabled: !!expandedPayments,
   })
 
+  const refreshNotes = () => {
+    qc.invalidateQueries({ queryKey: ["acc-outstanding"] })
+    qc.invalidateQueries({ queryKey: ["accountant-dashboard"] })
+    qc.invalidateQueries({ queryKey: ["acc-client-fee-notes"] })
+  }
+  const cancelNote = useMutation({
+    mutationFn: (id: string) => apiClient.post(`/api/v1/accountant/fee-notes/${id}/cancel`),
+    onSuccess: refreshNotes,
+    onError: (e: any) => alert(e.response?.data?.message ?? "Could not cancel the fee note"),
+  })
+  const writeOffNote = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => apiClient.post(`/api/v1/accountant/fee-notes/${id}/write-off`, { reason }),
+    onSuccess: () => { refreshNotes(); setWriteOffId(null); setWriteOffReason(""); setWriteOffError("") },
+    onError: (e: any) => setWriteOffError(e.response?.data?.message ?? "Could not write off the fee note"),
+  })
+
   const recordPayment = useMutation({
     mutationFn: ({ id, body }: { id: string; body: any }) =>
       apiClient.post(`/api/v1/accountant/fee-notes/${id}/payments`, body),
-    onSuccess: (_r, { id }) => {
+    onSuccess: (_r, { id, body }) => {
+      try { if (body.bankAccountId) localStorage.setItem(LAST_BANK_KEY, body.bankAccountId) } catch { /* storage may be blocked */ }
       qc.invalidateQueries({ queryKey: ["acc-outstanding"] })
       qc.invalidateQueries({ queryKey: ["accountant-dashboard"] })
       qc.invalidateQueries({ queryKey: ["acc-payments", id] })
@@ -151,6 +183,11 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
     },
     onError: (e: any) => setPayError(e.response?.data?.message ?? "Failed to record payment"),
   })
+
+  const payProblem = payingId && payingNote
+    ? paymentProblem({ amount: payForm.amount, balance: Number(payingNote.balance ?? payingNote.total), date: payForm.paymentDate,
+        invoiceDate: payingNote.invoiceDate, bankRequired, bankAccountId })
+    : null
 
   // Derived totals for the generate form
   const selectedEntries = (unbilled as any[]).filter((e: any) => form.timeEntryIds.includes(e.id))
@@ -217,7 +254,7 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
                       </div>
                       <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>Due: {fmtD(inv.dueDate)} · Issued: {fmtD(inv.invoiceDate)}</div>
                     </div>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: "var(--hf-text)" }}>{fmtR(inv.totalAmount)}</div>
+                    <div style={{ fontSize: 15, fontWeight: 800, color: "var(--hf-text)" }}>{fmtR(inv.total)}{inv.balance < inv.total && inv.status !== "CANCELLED" && <span style={{ fontSize: 11, fontWeight: 600, color: "var(--hf-accent-text)", marginLeft: 8 }}>owing {fmtR(inv.balance)}</span>}</div>
                   </div>
                 )
               })}
@@ -256,7 +293,7 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
             <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
               {(outstanding as any[]).map((inv: any) => {
                 const sc = STATUS_CFG[inv.status] ?? STATUS_CFG.SENT
-                const canPay = inv.status === "SENT" || inv.status === "PARTIAL" || inv.status === "OVERDUE"
+                const canPay = canPayStatus(inv.status)
                 return (
                   <div key={inv.id}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 18px", border: `1px solid ${inv.daysOverdue > 0 ? "var(--hf-danger-border)" : "var(--hf-border)"}`, borderLeft: `3px solid ${inv.daysOverdue > 0 ? "var(--hf-danger)" : "var(--hf-info)"}`, borderRadius: 10, background: "var(--hf-surface)", gap: 10, flexWrap: "wrap" }}>
@@ -312,8 +349,26 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
                             <Send size={12} />{sending === inv.id ? "Sending..." : "Send"}
                           </button>
                         )}
+                        {canCancel(inv.status) && (
+                          <button onClick={() => { if (window.confirm(`Cancel draft ${inv.invoiceNumber}? Its time goes back to unbilled.`)) cancelNote.mutate(inv.id) }}
+                            style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 12px", background: "var(--hf-surface)", color: "var(--hf-danger-text)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                            <Ban size={12} /> Cancel
+                          </button>
+                        )}
+                        {canWriteOff(inv.status, Number(inv.balance ?? 0)) && (
+                          <button onClick={() => { setWriteOffId(inv.id); setWriteOffReason(""); setWriteOffError("") }}
+                            style={{ padding: "6px 12px", background: "var(--hf-surface)", color: "var(--hf-text-secondary)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                            Write off
+                          </button>
+                        )}
                         {canPay && (
-                          <button onClick={() => { setPayingId(inv.id); setPayForm({ ...PAY_INIT(), amount: String(inv.balance ?? inv.total) }); setPayError("") }}
+                          <button onClick={() => {
+                              setPayingId(inv.id)
+                              setPayingNote(inv)
+                              let last: string | null = null
+                              try { last = localStorage.getItem(LAST_BANK_KEY) } catch { /* ignore */ }
+                              setBankAccountId(pickDefaultBank(banks.map((b: any) => b.id), last))
+                              setPayForm({ ...PAY_INIT(), amount: String(inv.balance ?? inv.total) }); setPayError("") }}
                             style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 12px", background: "var(--hf-success-soft-strong)", color: "var(--hf-success-text-strong)", border: "1px solid var(--hf-success-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                             <DollarSign size={12} /> Record Payment
                           </button>
@@ -450,6 +505,28 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
 
       {/* NEW: Record Payment modal — closes the #1 must-fix gap from the
           accountant module audit ("billing has no money-in loop"). */}
+      {writeOffId && (
+        <div role="dialog" aria-modal="true" aria-label="Write off fee note" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60 }}>
+          <div style={{ background: "var(--hf-surface)", borderRadius: 14, padding: 24, width: 440, maxWidth: "94vw" }}>
+            <h3 style={{ margin: "0 0 6px", fontSize: 16 }}>Write off the unpaid balance</h3>
+            <p style={{ margin: "0 0 14px", fontSize: 13, color: "var(--hf-text-muted)" }}>
+              The amount still owed is moved to bad debts. This cannot be undone. VAT on the bad debt is not adjusted automatically.
+            </p>
+            <label style={lbl} htmlFor="wo-reason">Reason *</label>
+            <textarea id="wo-reason" value={writeOffReason} onChange={e => setWriteOffReason(e.target.value)} rows={3} style={{ ...inp, resize: "vertical" as const }} />
+            {writeOffError && <div role="alert" style={{ marginTop: 10, fontSize: 13, color: "var(--hf-danger-text)" }}>{writeOffError}</div>}
+            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 16 }}>
+              <button onClick={() => setWriteOffId(null)} style={{ padding: "8px 16px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", cursor: "pointer" }}>Keep</button>
+              <button disabled={writeOffReason.trim().length < 5 || writeOffNote.isPending}
+                onClick={() => writeOffNote.mutate({ id: writeOffId, reason: writeOffReason.trim() })}
+                style={{ padding: "8px 18px", background: "var(--hf-danger-solid, #b91c1c)", color: "#fff", border: "none", borderRadius: 8, fontWeight: 700, cursor: "pointer" }}>
+                {writeOffNote.isPending ? "Writing off..." : "Write off"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {payingId && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, backdropFilter: "blur(2px)" }}>
           <div style={{ background: "var(--hf-surface)", borderRadius: 16, padding: 28, width: 460, boxShadow: "0 20px 60px rgba(0,0,0,0.2)" }}>
@@ -467,6 +544,14 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
                 <label style={lbl}>Payment date *</label>
                 <input type="date" value={payForm.paymentDate}
                   onChange={e => setPayForm(p => ({ ...p, paymentDate: e.target.value }))} style={inp} />
+              </div>
+              <div>
+                <label style={lbl}>Paid into {bankRequired ? "*" : "(optional)"}</label>
+                <select value={bankAccountId} onChange={e => setBankAccountId(e.target.value)} style={{ ...inp, background: "var(--hf-surface)" }}>
+                  <option value="">{banks.length ? "Choose a bank account" : "No bank account available"}</option>
+                  {banks.map((b: any) => <option key={b.id} value={b.id}>{b.bankName} — {b.accountName}{b.accountNumber ? ` (${b.accountNumber})` : ""}</option>)}
+                </select>
+                {bankRequired && !banks.length && <div style={{ fontSize: 11, color: "var(--hf-danger-text)", marginTop: 4 }}>Link a bank account to the ledger in Accounting first, or the payment will not post.</div>}
               </div>
               <div>
                 <label style={lbl}>Payment method *</label>
@@ -487,13 +572,14 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
                 <textarea value={payForm.notes} onChange={e => setPayForm(p => ({ ...p, notes: e.target.value }))} rows={2} style={{ ...inp, resize: "vertical" as const }} />
               </div>
             </div>
+            {payProblem && <div role="note" style={{ marginTop: 12, fontSize: 12, color: "var(--hf-danger-text)" }}>{payProblem}</div>}
             {payError && <div style={{ marginTop: 12, padding: "8px 12px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, fontSize: 13, color: "var(--hf-danger-text)" }}>{payError}</div>}
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 20 }}>
               <button onClick={() => setPayingId(null)} style={{ padding: "9px 18px", border: "1px solid var(--hf-border)", borderRadius: 9, background: "var(--hf-surface)", fontSize: 14, cursor: "pointer" }}>Cancel</button>
-              <button disabled={!payForm.amount || parseFloat(payForm.amount) <= 0 || !payForm.paymentDate || recordPayment.isPending}
+              <button disabled={recordPayment.isPending || !!payProblem}
                 onClick={() => recordPayment.mutate({
                   id: payingId,
-                  body: { amount: parseFloat(payForm.amount), paymentDate: payForm.paymentDate, paymentMethod: payForm.paymentMethod, reference: payForm.reference || null, notes: payForm.notes || null }
+                  body: { amount: parseFloat(payForm.amount), paymentDate: payForm.paymentDate, paymentMethod: payForm.paymentMethod, reference: payForm.reference || null, notes: payForm.notes || null, bankAccountId: bankAccountId || null }
                 })}
                 style={{ padding: "9px 22px", background: "var(--hf-success-solid-strong)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 9, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
                 {recordPayment.isPending ? "Recording..." : "Record Payment"}

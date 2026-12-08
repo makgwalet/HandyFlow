@@ -54,7 +54,7 @@ public class DriverController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_DRIVER_MANAGE')")
     @Operation(summary = "Register a new driver, with optional licence/PrDP compliance dates")
     public ResponseEntity<ApiResponse<DriverResponse>> createDriver(@Valid @RequestBody CreateDriverRequest request) {
         featureGuard.requireModule("fleet");
@@ -64,7 +64,7 @@ public class DriverController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_DRIVER_MANAGE')")
     @Operation(summary = "Update a driver's details and compliance dates")
     public ResponseEntity<ApiResponse<DriverResponse>> updateDriver(
             @PathVariable UUID id, @Valid @RequestBody UpdateDriverRequest request) {
@@ -74,7 +74,7 @@ public class DriverController {
     }
 
     @PostMapping("/{id}/deactivate")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_DRIVER_MANAGE')")
     public ResponseEntity<ApiResponse<DriverResponse>> deactivateDriver(@PathVariable UUID id) {
         featureGuard.requireModule("fleet");
         return ResponseEntity.ok(ApiResponse.success("Driver deactivated",
@@ -82,7 +82,7 @@ public class DriverController {
     }
 
     @PostMapping("/{id}/reactivate")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_DRIVER_MANAGE')")
     public ResponseEntity<ApiResponse<DriverResponse>> reactivateDriver(@PathVariable UUID id) {
         featureGuard.requireModule("fleet");
         return ResponseEntity.ok(ApiResponse.success("Driver reactivated",

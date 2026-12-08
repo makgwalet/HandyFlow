@@ -52,6 +52,12 @@ describe("InspectionsTab", () => {
     show(); await screen.findByText("Daily vehicle inspection"); fireEvent.click(screen.getByText("Continue"))
     expect(await screen.findByText("Front left")).toBeTruthy(); expect(screen.getByText("0 of 3 answered · 0 failed")).toBeTruthy()
   })
+  it("asks the server for the report PDF", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:x"); URL.revokeObjectURL = vi.fn()
+    show(); fireEvent.click(await screen.findByText("Continue")); await screen.findByText("Front left")
+    get.mockClear(); fireEvent.click(screen.getByText("Report PDF"))
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/fleet/inspections/i1/report.pdf", { responseType: "blob" }))
+  })
   it("saves an answer with its comment", async () => {
     show(); fireEvent.click(await screen.findByText("Continue")); await screen.findByText("Front left")
     fireEvent.change(screen.getByLabelText("Comment on Front left"), { target: { value: "Worn" } })
@@ -86,7 +92,7 @@ describe("InspectionsTab", () => {
     show(); fireEvent.click(await screen.findByText("Start an inspection")); await screen.findByText("ABC123MP", { selector: "option" })
     fireEvent.change(screen.getByLabelText("Vehicle"), { target: { value: "v1" } }); fireEvent.change(screen.getByLabelText("Inspection"), { target: { value: "t1" } })
     fireEvent.click(screen.getByText("Start"))
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/fleet/vehicles/v1/inspections", { templateId: "t1", odometer: null, inspectorName: null }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/fleet/vehicles/v1/inspections", { templateId: "t1", odometer: null, inspectorName: null }, expect.objectContaining({ headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }) })))
     expect(await screen.findByText("Front left")).toBeTruthy()
   })
   it("read-only users cannot start or answer", async () => {

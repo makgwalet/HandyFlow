@@ -2,21 +2,24 @@
 //
 // The workshop: work orders from open to completed (quotation and approval, actual cost lines, downtime) and the technicians who do them.
 import { useState } from "react"
+import { idFromQuery } from "./fleet.logic"
+import VehicleLink from "./VehicleLink"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
+import { useFleetCan } from "./useFleetCan"
 import WorkOrderAttachments, { type WorkOrderAttachment } from "./WorkOrderAttachments"
 import { fetchAllPages } from "./apiShape"
 import { Pager, SearchBox } from "./ListControls"
 import { useListView } from "./listKit"
 import {
   LINE_LABEL, LINE_TYPES, PRIORITIES, STATUS_LABEL, TYPE_LABEL, canEditLines, completeBody, completeProblem, emptyComplete, emptyLine, emptyOrder, emptyQuote, vehicleFromQuery, emptyTech,
-  lineBody, lineProblem, orderBody, orderProblem, quoteBody, quoteProblem, stepsFor, techBody, techForm, techProblem, varianceText, type StepOption,
+  awaitingReapproval, lineBody, lineProblem, orderBody, orderProblem, quoteBody, quoteProblem, stepsFor, techBody, techForm, techProblem, varianceText, type StepOption,
 } from "./workOrders.logic"
 
-interface Order { id: string; referenceNumber: string; vehicleId: string; registration: string; type: string; title: string; priority: string; status: string; assignedTechnicianName: string | null; quotedAmount: number | null; actualTotal: number | null; scheduledFor: string | null }
+interface Order { id: string; referenceNumber: string; vehicleId: string; registration: string; type: string; title: string; priority: string; status: string; assignedTechnicianName: string | null; supplier?: string | null; quotedAmount: number | null; actualTotal: number | null; scheduledFor: string | null }
 interface Line { id: string; lineType: string; description: string; quantity: number; unitCost: number; lineTotal: number; technicianName: string | null }
-interface Detail { summary: Order; description: string | null; rejectionReason: string | null; holdReason: string | null; lines: Line[]; labourTotal: number; partsTotal: number; subletTotal: number; otherTotal: number; varianceToQuote: number | null; overQuote: boolean; downtimeHours: number | null; downtimeOngoing: boolean; attachments?: WorkOrderAttachment[] }
+interface Detail { summary: Order; approvedAt?: string | null; description: string | null; rejectionReason: string | null; holdReason: string | null; lines: Line[]; labourTotal: number; partsTotal: number; subletTotal: number; otherTotal: number; varianceToQuote: number | null; overQuote: boolean; downtimeHours: number | null; downtimeOngoing: boolean; attachments?: WorkOrderAttachment[] }
 interface Tech { id: string; name: string; phone: string | null; email?: string | null; hourlyRate: number | null; active: boolean }
 interface VehicleOption { id: string; registration: string }
 
@@ -34,7 +37,7 @@ function useTechnicians() { return useQuery<Tech[]>({ queryKey: ["fleet", "techn
 
 function Runner({ id, onClose }: { id: string; onClose: () => void }) {
   const qc = useQueryClient()
-  const canManage = usePermission("FLEET_MANAGE"), canAdmin = usePermission("FLEET_ADMIN")
+  const canManage = useFleetCan("workshop"), canAdmin = usePermission("FLEET_ADMIN")
   const key = ["fleet", "work-order", id]
   const base = `/api/v1/fleet/work-orders/${id}`
   const { data } = useQuery<Detail>({ queryKey: key, queryFn: async () => unwrap<Detail>(await apiClient.get(base)) })
@@ -43,12 +46,14 @@ function Runner({ id, onClose }: { id: string; onClose: () => void }) {
   const [text, setText] = useState("")
   const [quote, setQuote] = useState(emptyQuote()), [done, setDone] = useState(emptyComplete()), [line, setLine] = useState(emptyLine())
   const [error, setError] = useState<string | null>(null)
+  const [mailing, setMailing] = useState(false), [mailTo, setMailTo] = useState(""), [notice, setNotice] = useState<string | null>(null)
   const refresh = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ["fleet", "work-orders"] }) }
   const ok = () => { setError(null); setStep(null); setText(""); refresh() }
   const run = useMutation({
     mutationFn: (s: StepOption) => {
       switch (s.step) {
         case "QUOTE": return apiClient.put(`${base}/quotation`, quoteBody(quote))
+        case "REVISE": return apiClient.post(`${base}/revise-quotation`, quoteBody(quote))
         case "APPROVE": return apiClient.post(`${base}/approve`, {})
         case "REJECT": return apiClient.post(`${base}/reject`, { reason: text.trim() })
         case "START": return apiClient.post(`${base}/start`, {})
@@ -62,19 +67,41 @@ function Runner({ id, onClose }: { id: string; onClose: () => void }) {
   })
   const addLine = useMutation({ mutationFn: () => apiClient.post(`${base}/lines`, lineBody(line)), onSuccess: () => { setLine(emptyLine()); ok() }, onError: e => setError(errorOf(e)) })
   const removeLine = useMutation({ mutationFn: (lineId: string) => apiClient.delete(`${base}/lines/${lineId}`), onSuccess: ok, onError: e => setError(errorOf(e)) })
+  const downloadPdf = async (kind: "job-card" | "purchase-order") => {
+    try {
+      const res = await apiClient.get(`${base}/${kind}.pdf`, { responseType: "blob" })
+      const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }))
+      const a = document.createElement("a"); a.href = url; a.download = `${kind}-${data?.summary.referenceNumber ?? id}.pdf`; a.click()
+      URL.revokeObjectURL(url)
+    } catch (e) { setError(errorOf(e)) }
+  }
+  const sendPo = useMutation({
+    mutationFn: () => apiClient.post(`${base}/purchase-order/email`, { to: mailTo.trim() }),
+    onSuccess: () => { setNotice(`Purchase order queued for ${mailTo.trim()}.`); setMailing(false); setMailTo(""); setError(null) },
+    onError: e => setError(errorOf(e)),
+  })
   if (!data) return <p>Loading…</p>
   const o = data.summary
-  const steps = stepsFor(o.status).filter(s => (s.admin ? canAdmin : canManage))
-  const stepProblem = !step ? null : step.step === "QUOTE" ? quoteProblem(quote) : step.step === "COMPLETE" ? completeProblem(o.type, done) : step.needsText && !text.trim() ? "A reason is needed." : null
+  const waiting = awaitingReapproval(o.status, o.quotedAmount, data.approvedAt ?? null)
+  const steps = stepsFor(o.status, { hasQuote: o.quotedAmount != null, awaitingReapproval: waiting }).filter(s => (s.admin ? canAdmin : canManage))
+  const stepProblem = !step ? null : step.step === "QUOTE" || step.step === "REVISE" ? quoteProblem(quote) : step.step === "COMPLETE" ? completeProblem(o.type, done) : step.needsText && !text.trim() ? "A reason is needed." : null
   const var_ = varianceText(data.varianceToQuote)
   return (
     <div style={card}>
-      <div style={{ display: "flex", justifyContent: "space-between" }}><h3 style={{ margin: 0 }}>{o.referenceNumber} · {o.registration} · {o.title}</h3><button type="button" style={field} onClick={onClose}>Close</button></div>
+      <div style={{ display: "flex", justifyContent: "space-between" }}><h3 style={{ margin: 0 }}>{o.referenceNumber} · {o.registration} · {o.title}</h3><span style={{ display: "flex", gap: 6 }}><button type="button" style={field} onClick={() => downloadPdf("job-card")}>Job card PDF</button>{canManage && data?.summary.supplier && ["APPROVED", "IN_PROGRESS", "ON_HOLD", "COMPLETED"].includes(data.summary.status) && <button type="button" style={field} onClick={() => downloadPdf("purchase-order")}>Purchase order PDF</button>}{canManage && data?.summary.supplier && ["APPROVED", "IN_PROGRESS", "ON_HOLD", "COMPLETED"].includes(data.summary.status) && <button type="button" style={field} onClick={() => { setMailing(true); setNotice(null) }}>Email purchase order</button>}<button type="button" style={field} onClick={onClose}>Close</button></span></div>
       <div style={{ fontSize: 12.5, color: "var(--hf-text-muted)", margin: "4px 0 10px" }}>
         {TYPE_LABEL[o.type]} · {o.priority.toLowerCase()} · <strong>{STATUS_LABEL[o.status]}</strong>{o.assignedTechnicianName ? ` · ${o.assignedTechnicianName}` : ""}
         {data.downtimeHours != null && ` · off the road ${data.downtimeHours.toFixed(1)} h${data.downtimeOngoing ? " so far" : ""}`}
       </div>
+      {mailing && (
+        <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "6px 0" }}>
+          <input aria-label="Workshop email" type="email" placeholder={`Email for ${data.summary.supplier ?? "the workshop"}`} style={{ ...field, minWidth: 260 }} value={mailTo} onChange={e => setMailTo(e.target.value)} />
+          <button type="button" style={{ ...btn, opacity: !mailTo.includes("@") || sendPo.isPending ? 0.5 : 1 }} disabled={!mailTo.includes("@") || sendPo.isPending} onClick={() => sendPo.mutate()}>Send</button>
+          <button type="button" style={field} onClick={() => setMailing(false)}>Back</button>
+        </div>)}
+      {notice && <div role="status" style={{ fontSize: 12.5, color: "var(--hf-success-text-strong)" }}>{notice}</div>}
       {data.rejectionReason && <div style={{ fontSize: 12.5, color: "var(--hf-danger-text)" }}>Quotation rejected: {data.rejectionReason}</div>}
+      {waiting && <div role="status" style={{ fontSize: 12.5, fontWeight: 700, color: "var(--hf-warning-text)" }}>The quotation was revised to {R(o.quotedAmount)} and is waiting for approval. Work cannot {o.status === "APPROVED" ? "start" : "be completed"} until it is approved.</div>}
       {data.holdReason && o.status === "ON_HOLD" && <div style={{ fontSize: 12.5, color: "var(--hf-warning-text)" }}>On hold: {data.holdReason}</div>}
       <div style={{ fontSize: 13, margin: "8px 0" }}>Quoted <strong>{R(o.quotedAmount)}</strong> · Actual <strong>{R(o.actualTotal)}</strong>
         {var_ && <span style={{ marginLeft: 8, fontWeight: 700, color: data.overQuote ? "var(--hf-danger-text)" : "var(--hf-success-text-strong)" }}>{var_}</span>}</div>
@@ -104,7 +131,7 @@ function Runner({ id, onClose }: { id: string; onClose: () => void }) {
           <strong>{step.label}</strong>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
             {step.needsText && <input aria-label="Reason" placeholder="Reason" style={{ ...field, minWidth: 280 }} value={text} onChange={e => setText(e.target.value)} />}
-            {step.step === "QUOTE" && <>
+            {(step.step === "QUOTE" || step.step === "REVISE") && <>
               <input aria-label="Quoted amount" type="number" min="0" placeholder="Amount (R)" style={field} value={quote.amount} onChange={e => setQuote({ ...quote, amount: e.target.value })} />
               <input aria-label="Supplier" placeholder="Supplier" style={field} value={quote.supplier} onChange={e => setQuote({ ...quote, supplier: e.target.value })} />
               <input aria-label="Quotation reference" placeholder="Quote ref" style={field} value={quote.quotationRef} onChange={e => setQuote({ ...quote, quotationRef: e.target.value })} />
@@ -158,7 +185,7 @@ function NewOrder({ onCreated, vehicleId = "" }: { onCreated: (id: string) => vo
 
 function Technicians() {
   const qc = useQueryClient()
-  const canManage = usePermission("FLEET_MANAGE")
+  const canManage = useFleetCan("workshop")
   const { data: techs = [] } = useTechnicians()
   const [f, setF] = useState(emptyTech())
   const [editing, setEditing] = useState<Tech | null>(null)
@@ -202,10 +229,10 @@ function Technicians() {
 }
 
 export default function WorkOrdersTab() {
-  const canManage = usePermission("FLEET_MANAGE")
+  const canManage = useFleetCan("workshop")
   const qc = useQueryClient()
   const [status, setStatus] = useState("")
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(() => idFromQuery(window.location.search))
   // A link from a vehicle ("Create work order") arrives as ?vehicleId=…, and opens the form with that vehicle chosen.
   const [preset] = useState(() => vehicleFromQuery(window.location.search))
   const [creating, setCreating] = useState(() => preset !== "" && canManage), [showTechs, setShowTechs] = useState(false)
@@ -231,7 +258,7 @@ export default function WorkOrdersTab() {
           <thead><tr>{["Order", "Vehicle", "Work", "Priority", "Status", "Quoted", "Actual", ""].map(h => <th key={h} style={{ textAlign: "left", padding: "8px 10px", fontSize: 11, textTransform: "uppercase", color: "var(--hf-text-faint)" }}>{h}</th>)}</tr></thead>
           <tbody>{view.paged.rows.map(o => (
             <tr key={o.id} aria-label={o.referenceNumber} style={{ borderTop: "1px solid var(--hf-border-subtle)" }}>
-              <td style={{ padding: "9px 10px" }}><strong>{o.referenceNumber}</strong></td><td style={{ padding: "9px 10px" }}>{o.registration}</td>
+              <td style={{ padding: "9px 10px" }}><strong>{o.referenceNumber}</strong></td><td style={{ padding: "9px 10px" }}><VehicleLink vehicleId={o.vehicleId} registration={o.registration} /></td>
               <td style={{ padding: "9px 10px" }}>{o.title}<div style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>{TYPE_LABEL[o.type]}{o.assignedTechnicianName ? ` · ${o.assignedTechnicianName}` : ""}</div></td>
               <td style={{ padding: "9px 10px" }}>{o.priority.charAt(0) + o.priority.slice(1).toLowerCase()}</td><td style={{ padding: "9px 10px" }}>{STATUS_LABEL[o.status]}</td>
               <td style={{ padding: "9px 10px" }}>{R(o.quotedAmount)}</td><td style={{ padding: "9px 10px" }}>{R(o.actualTotal)}</td>

@@ -40,6 +40,8 @@ import java.util.UUID;
 public class WorkOrderController {
 
     private final WorkOrderService workOrderService;
+    private final za.co.handyflow.platform.fleet.application.internal.JobCardPdfService jobCardPdfService;
+    private final za.co.handyflow.platform.fleet.application.internal.WorkOrderEmailService workOrderEmailService;
     private final FeatureGuard featureGuard;
 
     // ── Read ──────────────────────────────────────────────────────────────────
@@ -64,10 +66,44 @@ public class WorkOrderController {
         return ResponseEntity.ok(ApiResponse.success(workOrderService.get(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    @GetMapping(value = "/{id}/job-card.pdf", produces = org.springframework.http.MediaType.APPLICATION_PDF_VALUE)
+    @PreAuthorize("hasAuthority('FLEET_READ')")
+    @Operation(summary = "The workshop job card PDF for a work order")
+    public ResponseEntity<byte[]> jobCard(@PathVariable UUID id) {
+        featureGuard.requireModule("fleet");
+        byte[] pdf = jobCardPdfService.generate(TenantContext.getTenantIdAsObject(), id);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"job-card.pdf\"")
+                .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
+    @GetMapping(value = "/{id}/purchase-order.pdf", produces = org.springframework.http.MediaType.APPLICATION_PDF_VALUE)
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
+    @Operation(summary = "The purchase order PDF for an approved work order done by an outside workshop")
+    public ResponseEntity<byte[]> purchaseOrder(@PathVariable UUID id) {
+        featureGuard.requireModule("fleet");
+        byte[] pdf = jobCardPdfService.generatePurchaseOrder(TenantContext.getTenantIdAsObject(), id);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"purchase-order.pdf\"")
+                .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
+    @PostMapping("/{id}/purchase-order/email")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
+    @Operation(summary = "Email the purchase order PDF to the outside workshop, branded as the company. Same rules as the PDF: a supplier and an approval are needed")
+    public ResponseEntity<ApiResponse<Void>> emailPurchaseOrder(
+            @PathVariable UUID id, @Valid @RequestBody EmailPurchaseOrderRequest request) {
+        featureGuard.requireModule("fleet");
+        workOrderEmailService.emailPurchaseOrder(TenantContext.getTenantIdAsObject(), id, request.to());
+        return ResponseEntity.ok(ApiResponse.success("Purchase order queued for sending", null));
+    }
+
     // ── Create / edit ─────────────────────────────────────────────────────────
 
     @PostMapping
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     @Operation(summary = "Raise a work order (optionally from a fleet issue and/or accident). Reference like WO-2026-00042")
     public ResponseEntity<ApiResponse<WorkOrderDetailResponse>> create(@Valid @RequestBody CreateWorkOrderRequest request) {
         featureGuard.requireModule("fleet");
@@ -76,7 +112,7 @@ public class WorkOrderController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     @Operation(summary = "Edit the work order's details (until it is COMPLETED or CANCELLED)")
     public ResponseEntity<ApiResponse<WorkOrderDetailResponse>> update(
             @PathVariable UUID id, @Valid @RequestBody UpdateWorkOrderRequest request) {
@@ -88,7 +124,7 @@ public class WorkOrderController {
     // ── Quotation & approval ──────────────────────────────────────────────────
 
     @PutMapping("/{id}/quotation")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     @Operation(summary = "Record (or revise) the supplier's quotation; moves the order to QUOTED and notifies admins for approval")
     public ResponseEntity<ApiResponse<WorkOrderDetailResponse>> recordQuotation(
             @PathVariable UUID id, @Valid @RequestBody RecordQuotationRequest request) {
@@ -97,9 +133,19 @@ public class WorkOrderController {
                 workOrderService.recordQuotation(TenantContext.getTenantIdAsObject(), id, request)));
     }
 
+    @PostMapping("/{id}/revise-quotation")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
+    @Operation(summary = "Revise the quotation of an approved work order (the cost has grown). The approval is cleared and it must be approved again before work continues")
+    public ResponseEntity<ApiResponse<WorkOrderDetailResponse>> reviseQuotation(
+            @PathVariable UUID id, @Valid @RequestBody RecordQuotationRequest request) {
+        featureGuard.requireModule("fleet");
+        return ResponseEntity.ok(ApiResponse.success("Quotation revised; it needs approval",
+                workOrderService.reviseQuotation(TenantContext.getTenantIdAsObject(), id, request)));
+    }
+
     @PostMapping("/{id}/approve")
     @PreAuthorize("hasAuthority('FLEET_ADMIN')")
-    @Operation(summary = "Approve the quotation (QUOTED → APPROVED). An expired quotation cannot be approved")
+    @Operation(summary = "Approve the quotation (QUOTED → APPROVED), or approve a revised quotation again. An expired quotation cannot be approved")
     public ResponseEntity<ApiResponse<WorkOrderDetailResponse>> approve(
             @PathVariable UUID id, @Valid @RequestBody(required = false) WorkOrderNoteRequest request) {
         featureGuard.requireModule("fleet");
@@ -121,7 +167,7 @@ public class WorkOrderController {
     // ── Work ──────────────────────────────────────────────────────────────────
 
     @PostMapping("/{id}/start")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     @Operation(summary = "Start work. Needs approval first if there is a quotation. Moves the vehicle to MAINTENANCE and the linked issue to IN_PROGRESS")
     public ResponseEntity<ApiResponse<WorkOrderDetailResponse>> start(@PathVariable UUID id) {
         featureGuard.requireModule("fleet");
@@ -130,7 +176,7 @@ public class WorkOrderController {
     }
 
     @PostMapping("/{id}/hold")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     @Operation(summary = "Put work on hold (e.g. waiting for parts). The vehicle stays in MAINTENANCE and downtime keeps counting")
     public ResponseEntity<ApiResponse<WorkOrderDetailResponse>> hold(
             @PathVariable UUID id, @Valid @RequestBody WorkOrderReasonRequest request) {
@@ -140,7 +186,7 @@ public class WorkOrderController {
     }
 
     @PostMapping("/{id}/resume")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     public ResponseEntity<ApiResponse<WorkOrderDetailResponse>> resume(@PathVariable UUID id) {
         featureGuard.requireModule("fleet");
         return ResponseEntity.ok(ApiResponse.success("Work resumed",
@@ -148,7 +194,7 @@ public class WorkOrderController {
     }
 
     @PostMapping("/{id}/complete")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     @Operation(summary = "Complete the order. Writes a service-history record with the actual total (feeding cost-per-km), "
             + "resets the service interval for SERVICE orders, resolves the linked issue, and returns the vehicle to AVAILABLE")
     public ResponseEntity<ApiResponse<WorkOrderDetailResponse>> complete(
@@ -160,7 +206,7 @@ public class WorkOrderController {
     }
 
     @PostMapping("/{id}/cancel")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     public ResponseEntity<ApiResponse<WorkOrderDetailResponse>> cancel(
             @PathVariable UUID id, @Valid @RequestBody WorkOrderReasonRequest request) {
         featureGuard.requireModule("fleet");
@@ -172,7 +218,7 @@ public class WorkOrderController {
     // ── Cost lines ────────────────────────────────────────────────────────────
 
     @PostMapping("/{id}/lines")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     @Operation(summary = "Log an actual cost line (labour hours, part, sublet, other) while the work is IN_PROGRESS or ON_HOLD")
     public ResponseEntity<ApiResponse<WorkOrderDetailResponse>> addLine(
             @PathVariable UUID id, @Valid @RequestBody SaveWorkOrderLineRequest request) {
@@ -182,7 +228,7 @@ public class WorkOrderController {
     }
 
     @PutMapping("/{id}/lines/{lineId}")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     public ResponseEntity<ApiResponse<WorkOrderDetailResponse>> updateLine(
             @PathVariable UUID id, @PathVariable UUID lineId, @Valid @RequestBody SaveWorkOrderLineRequest request) {
         featureGuard.requireModule("fleet");
@@ -191,7 +237,7 @@ public class WorkOrderController {
     }
 
     @DeleteMapping("/{id}/lines/{lineId}")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     public ResponseEntity<ApiResponse<WorkOrderDetailResponse>> removeLine(
             @PathVariable UUID id, @PathVariable UUID lineId) {
         featureGuard.requireModule("fleet");
@@ -202,7 +248,7 @@ public class WorkOrderController {
     // ── Attachments ───────────────────────────────────────────────────────────
 
     @PostMapping(value = "/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_WORKSHOP_MANAGE')")
     @Operation(summary = "Attach a quotation, invoice, job card or photo (PDF, image, DOCX; max 15 MB) in any status")
     public ResponseEntity<ApiResponse<WorkOrderAttachmentResponse>> uploadAttachment(
             @PathVariable UUID id,

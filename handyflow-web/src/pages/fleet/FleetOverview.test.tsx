@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, cleanup } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { MemoryRouter } from "react-router-dom"
 import FleetDashboard from "./FleetDashboard"
 import VehiclesTab from "./VehiclesTab"
 import { StatusDonut, CostliestVehicles } from "./FleetCharts"
@@ -66,7 +67,7 @@ describe("screens", () => {
     expect(banner.textContent).not.toContain("ABC123MP")
   })
   it("fleet list search narrows the table", async () => {
-    wrap(<VehiclesTab />)
+    wrap(<MemoryRouter><VehiclesTab /></MemoryRouter>)
     await screen.findByText("XYZ999GP")
     fireEvent.change(screen.getByLabelText("Search fleet"), { target: { value: "isuzu" } })
     expect(screen.queryByText("ABC123MP")).toBeNull(); expect(screen.getByText("XYZ999GP")).toBeTruthy()

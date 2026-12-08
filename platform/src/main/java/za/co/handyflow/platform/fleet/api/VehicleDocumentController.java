@@ -65,7 +65,7 @@ public class VehicleDocumentController {
     }
 
     @PostMapping(value = "/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Upload a vehicle document. Singleton types (licence disc, roadworthy, insurance, ...) supersede the previous version; "
             + "licence disc / roadworthy / insurance require expiryDate and update the vehicle's expiry")
     public ResponseEntity<ApiResponse<VehicleDocumentResponse>> uploadDocument(
@@ -125,7 +125,7 @@ public class VehicleDocumentController {
     }
 
     @PutMapping("/insurance")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_VEHICLE_MANAGE')")
     @Operation(summary = "Create or replace the vehicle's insurance profile; policy expiry updates the vehicle's insurance expiry")
     public ResponseEntity<ApiResponse<InsuranceResponse>> upsertInsurance(
             @PathVariable UUID vehicleId, @Valid @RequestBody UpsertInsuranceRequest request) {

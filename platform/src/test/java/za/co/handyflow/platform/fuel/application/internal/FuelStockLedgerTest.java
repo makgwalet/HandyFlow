@@ -80,4 +80,16 @@ class FuelStockLedgerTest {
         assertDoesNotThrow(() -> ledger.requireUnreserved(tank, bd("4000"), bd("3000")));   // free 4000
         assertThrows(IllegalStateException.class, () -> ledger.requireUnreserved(tank, bd("4000.01"), bd("3000")));
     }
+
+    @Test @DisplayName("FUEL-36: outflow and first-outflow rows from the repository become per-tank maps; no tanks asks nothing")
+    void outflowMaps() {
+        UUID a = UUID.randomUUID();
+        java.time.Instant first = java.time.Instant.parse("2026-11-01T08:00:00Z");
+        when(movements.netOutflowByTank(any(), any(), any(), any())).thenReturn(java.util.List.<Object[]>of(new Object[]{a, new java.math.BigDecimal("1250.50")}));
+        when(movements.firstOutflowByTank(any(), any())).thenReturn(java.util.List.<Object[]>of(new Object[]{a, first}));
+        assertEquals(bd("1250.50"), ledger.outflowByTank(TENANT, java.util.List.of(a), first, first.plusSeconds(60)).get(a));
+        assertEquals(first, ledger.firstOutflowByTank(TENANT, java.util.List.of(a)).get(a));
+        assertTrue(ledger.outflowByTank(TENANT, java.util.List.of(), first, first).isEmpty());
+        assertTrue(ledger.firstOutflowByTank(TENANT, java.util.List.of()).isEmpty());
+    }
 }

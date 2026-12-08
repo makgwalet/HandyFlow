@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<!-- Accident report and claim pack. Filled from AccidentReportModel ("doc") and DocumentBranding ("brand"). -->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title>Accident report and claim</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style>
+  .hd td { padding: 14pt 16pt; }
+  .hd .t { font-size: 18pt; font-weight: 700; color: #FFFFFF; }
+  .hd .c { font-size: 10pt; color: #FFFFFF; margin-top: 3pt; }
+  .hd .side { background: #F8FAFC; text-align: right; width: 40%; }
+  .verdict { margin-top: 8pt; padding: 6pt 10pt; font-size: 10.5pt; font-weight: 700; text-align: center; letter-spacing: .04em; }
+  .verdict.good { background: #DCFCE7; color: #166534; }
+  .verdict.warn { background: #FEF3C7; color: #92400E; }
+  .verdict.bad { background: #FEE2E2; color: #991B1B; }
+  .sec { margin-top: 12pt; font-size: 8pt; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #374151; border-bottom: 1pt solid #111827; padding-bottom: 2pt; page-break-after: avoid; }
+  .grid { margin-top: 5pt; page-break-inside: avoid; }
+  .grid td { width: 25%; padding: 3pt 8pt 3pt 0; }
+  .grid .v { font-weight: 700; }
+  .box { margin-top: 5pt; padding: 6pt 8pt; background: #F8FAFC; border: 0.6pt solid #E2E8F0; }
+  .rep { margin-top: 5pt; -fs-table-paginate: paginate; }
+  .rep th { font-size: 7pt; letter-spacing: .06em; text-transform: uppercase; color: #6B7280; font-weight: 700; padding: 4pt 5pt; border-bottom: 1.2pt solid #111827; text-align: left; }
+  .rep td { padding: 4pt 5pt; border-bottom: 0.6pt solid #E5E7EB; font-size: 8.5pt; }
+  .rep tr { page-break-inside: avoid; }
+  .decl { margin-top: 8pt; font-size: 8pt; color: #374151; page-break-inside: avoid; }
+  .sign { margin-top: 6pt; page-break-inside: avoid; }
+  .sign td { width: 33%; padding: 28pt 14pt 0 0; }
+  .sign .line { border-top: 0.8pt solid #111827; padding-top: 3pt; font-size: 7.5pt; color: #6B7280; }
+  .photos td { width: 33%; padding: 4pt 6pt 8pt 0; }
+  .photos img { width: 100%; max-height: 150pt; }
+  .photos .cap { font-size: 7.5pt; color: #6B7280; }
+</style>
+</head>
+<body>
+<div id="footer" th:text="${doc.footerText()}">ACC · Issued · Fingerprint</div>
+
+<table class="hd">
+  <tr>
+    <td class="accent-bg" style="width:60%">
+      <img class="logo" th:if="${brand.hasLogo()}" th:src="${brand.logoDataUri()}" alt=""/>
+      <div class="t">ACCIDENT REPORT &amp; CLAIM</div>
+      <div class="c" th:text="${doc.company()}">Company</div>
+    </td>
+    <td class="side">
+      <div class="label">Reference</div>
+      <div style="font-weight:700;font-size:12pt" th:text="${doc.docNumber()}">ACC-2026-0031</div>
+      <div class="muted" th:text="${doc.summary()}">summary</div>
+    </td>
+  </tr>
+</table>
+
+<div class="verdict" th:classappend="${doc.statusTone()}" th:text="${doc.status()}">UNDER ASSESSMENT</div>
+
+<table class="grid">
+  <tr>
+    <td><div class="label">Date and time</div><div class="v" th:text="${doc.date()} + ', ' + ${doc.time()}">—</div></td>
+    <td><div class="label">Location</div><div class="v" th:text="${doc.location()}">—</div></td>
+    <td><div class="label">Vehicle</div><div class="v" th:text="${doc.registration()}">REG</div></td>
+    <td><div class="label">Driver</div><div class="v" th:text="${doc.driver()}">Driver</div></td>
+  </tr>
+  <tr>
+    <td><div class="label">Claim</div><div class="v" th:text="${doc.claimNumber()}">—</div></td>
+    <td colspan="3"></td>
+  </tr>
+</table>
+
+<div class="sec">01 Incident</div>
+<table class="grid">
+  <tr>
+    <td><div class="label">Weather</div><div class="v" th:text="${doc.weather()}">—</div></td>
+    <td><div class="label">Road surface</div><div class="v" th:text="${doc.road()}">—</div></td>
+    <td><div class="label">Vehicle drivable</div><div class="v" th:text="${doc.drivable()}">Yes</div></td>
+    <td><div class="label">Injured / fatal</div><div class="v" th:text="${doc.injuries()} + ' / ' + ${doc.fatalities()}">0 / 0</div></td>
+  </tr>
+</table>
+
+<div class="sec">02 Our vehicle</div>
+<table class="grid">
+  <tr>
+    <td><div class="label">Registration</div><div class="v" th:text="${doc.registration()}">REG</div></td>
+    <td><div class="label">Make and model</div><div class="v" th:text="${doc.vehicle()}">—</div></td>
+    <td><div class="label">Insurer</div><div class="v" th:text="${doc.insurer()}">—</div></td>
+    <td></td>
+  </tr>
+</table>
+
+<div class="sec">03 Our driver</div>
+<table class="grid">
+  <tr>
+    <td><div class="label">Name</div><div class="v" th:text="${doc.driverName()}">—</div></td>
+    <td><div class="label">Licence</div><div class="v" th:text="${doc.licence()}">—</div></td>
+    <td><div class="label">Licence number</div><div class="v" th:text="${doc.licenceNumber()}">—</div></td>
+    <td></td>
+  </tr>
+</table>
+
+<div class="sec">04 What happened</div>
+<div class="box" th:text="${doc.description().isEmpty() ? 'No description recorded.' : doc.description()}">Description</div>
+
+<th:block th:if="${doc.hasOtherParty()}">
+  <div class="sec">05 Other party</div>
+  <table class="grid">
+    <tr>
+      <td><div class="label">Registration</div><div class="v" th:text="${doc.otherReg()}">—</div></td>
+      <td><div class="label">Driver</div><div class="v" th:text="${doc.otherDriver()}">—</div></td>
+      <td><div class="label">Contact</div><div class="v" th:text="${doc.otherContact()}">—</div></td>
+      <td><div class="label">Insurer</div><div class="v" th:text="${doc.otherInsurer()}">—</div></td>
+    </tr>
+    <tr>
+      <td colspan="4"><div class="label">Damage claimed or estimated</div><div class="v" th:text="${doc.otherDamage()}">—</div></td>
+    </tr>
+  </table>
+</th:block>
+
+<div class="sec">06 Police (SAPS)</div>
+<table class="grid">
+  <tr>
+    <td><div class="label">Station</div><div class="v" th:text="${doc.policeStation()}">—</div></td>
+    <td><div class="label">Case / AR number</div><div class="v" th:text="${doc.policeCase()}">—</div></td>
+    <td><div class="label">Reference</div><div class="v" th:text="${doc.policeRef()}">—</div></td>
+    <td></td>
+  </tr>
+</table>
+
+<th:block th:if="${!doc.witnesses().isEmpty()}">
+  <div class="sec">07 Witnesses</div>
+  <div class="box" th:text="${doc.witnesses()}">Witnesses</div>
+</th:block>
+
+<div class="sec">08 Damage and repair</div>
+<table class="grid">
+  <tr>
+    <td><div class="label">Estimated damage</div><div class="v" th:text="${doc.estimatedDamage()}">—</div></td>
+    <td><div class="label">Repairer</div><div class="v" th:text="${doc.repairer()}">—</div></td>
+    <td><div class="label">Repair cost</div><div class="v" th:text="${doc.repairCost()}">—</div></td>
+    <td><div class="label">Back in service</div><div class="v" th:text="${doc.returnedToService()}">—</div></td>
+  </tr>
+  <tr th:if="${!doc.workOrders().isEmpty()}">
+    <td colspan="4"><div class="label">Repair work orders</div><div class="v" th:text="${#strings.listJoin(doc.workOrders(), ', ')}">WO</div></td>
+  </tr>
+</table>
+
+<div class="sec">09 Insurance claim</div>
+<table class="grid">
+  <tr>
+    <td><div class="label">Status</div><div class="v" th:text="${doc.claimStatus()}">—</div></td>
+    <td><div class="label">Insurer</div><div class="v" th:text="${doc.claimInsurer()}">—</div></td>
+    <td><div class="label">Insurer reference</div><div class="v" th:text="${doc.claimRef()}">—</div></td>
+    <td><div class="label">Excess</div><div class="v" th:text="${doc.excess()}">—</div></td>
+  </tr>
+  <tr>
+    <td><div class="label">Assessor</div><div class="v" th:text="${doc.assessor()}">—</div></td>
+    <td><div class="label">Assessment date</div><div class="v" th:text="${doc.assessmentDate()}">—</div></td>
+    <td><div class="label">Submitted</div><div class="v" th:text="${doc.submitted()}">—</div></td>
+    <td><div class="label">Settlement</div><div class="v" th:text="${doc.settlement()} + ' · ' + ${doc.settledOn()}">—</div></td>
+  </tr>
+</table>
+
+<th:block th:if="${!doc.resolution().isEmpty()}">
+  <div class="sec">Outcome</div>
+  <div class="box" th:text="${doc.resolution()}">Outcome</div>
+</th:block>
+
+<th:block th:if="${!doc.evidence().isEmpty()}">
+  <div class="sec">Evidence on file</div>
+  <table class="rep">
+    <tr><th>Type</th><th>File</th><th>Description</th></tr>
+    <tr th:each="e : ${doc.evidence()}">
+      <td th:text="${e.type()}">photo</td><td th:text="${e.fileName()}">file</td><td th:text="${e.description()}"></td>
+    </tr>
+  </table>
+</th:block>
+
+<div class="sec">Declaration</div>
+<div class="decl">I declare that the information in this report is true and complete to the best of my knowledge. I understand the insurer may reject a claim if information is false or withheld.</div>
+<table class="sign">
+  <tr>
+    <td><div class="line">Driver · Date</div></td>
+    <td><div class="line">Fleet / risk manager · Date</div></td>
+  </tr>
+</table>
+
+<th:block th:unless="${doc.photos().isEmpty()}">
+  <div class="sec" style="page-break-before: always">Photographs</div>
+  <table class="photos">
+    <tr th:each="row : ${doc.photoRows()}"><td th:each="p : ${row}"><img th:src="${p.dataUri()}" alt=""/><div class="cap" th:text="${p.caption()}">Caption</div></td></tr>
+  </table>
+</th:block>
+</body>
+</html>

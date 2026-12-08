@@ -19,6 +19,9 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
     @Query("SELECT v FROM Vehicle v WHERE v.tenantId = :tenantId AND v.deletedAt IS NULL ORDER BY v.make, v.model")
     Page<Vehicle> findAllActive(TenantId tenantId, Pageable pageable);
 
+    @Query("SELECT v FROM Vehicle v WHERE v.tenantId = :tenantId AND v.deletedAt IS NULL")
+    List<Vehicle> findAllNotDeleted(TenantId tenantId);
+
     @Query("SELECT v FROM Vehicle v WHERE v.tenantId = :tenantId AND v.id = :id AND v.deletedAt IS NULL")
     Optional<Vehicle> findActiveById(TenantId tenantId, UUID id);
 
@@ -58,4 +61,30 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
     @Query("SELECT COUNT(v) > 0 FROM Vehicle v WHERE v.tenantId = :tenantId AND v.engineNumber = :engineNumber " +
             "AND v.id <> :excludeId AND v.deletedAt IS NULL")
     boolean existsOtherWithEngineNumber(TenantId tenantId, String engineNumber, UUID excludeId);
+
+    // ── Plan meter (entitlements) ────────────────────────────────────────────
+    // "Active powered vehicle" = live record, lifecycle ACTIVE, and not a trailer. Trailers are the non-powered kind counted apart.
+
+    @Query("SELECT COUNT(v) FROM Vehicle v WHERE v.tenantId = :tenantId AND v.deletedAt IS NULL " +
+            "AND v.lifecycleStatus = za.co.handyflow.platform.fleet.domain.model.VehicleLifecycleStatus.ACTIVE " +
+            "AND v.id NOT IN (SELECT p.vehicleId FROM AssetProfile p WHERE p.tenantId = :tenantId " +
+            "AND p.assetClass = za.co.handyflow.platform.fleet.domain.model.AssetClass.TRAILER)")
+    long countActivePowered(TenantId tenantId);
+
+    @Query("SELECT COUNT(v) FROM Vehicle v WHERE v.tenantId = :tenantId AND v.deletedAt IS NULL " +
+            "AND v.lifecycleStatus = za.co.handyflow.platform.fleet.domain.model.VehicleLifecycleStatus.ACTIVE " +
+            "AND v.id IN (SELECT p.vehicleId FROM AssetProfile p WHERE p.tenantId = :tenantId " +
+            "AND p.assetClass = za.co.handyflow.platform.fleet.domain.model.AssetClass.TRAILER)")
+    long countActiveTrailers(TenantId tenantId);
+
+    // ── Import: what is already on file (live vehicles only) ────────────────
+
+    @Query("SELECT UPPER(v.registration) FROM Vehicle v WHERE v.tenantId = :tenantId AND v.deletedAt IS NULL")
+    List<String> findAllRegistrations(TenantId tenantId);
+
+    @Query("SELECT UPPER(v.vin) FROM Vehicle v WHERE v.tenantId = :tenantId AND v.deletedAt IS NULL AND v.vin IS NOT NULL")
+    List<String> findAllVins(TenantId tenantId);
+
+    @Query("SELECT UPPER(v.engineNumber) FROM Vehicle v WHERE v.tenantId = :tenantId AND v.deletedAt IS NULL AND v.engineNumber IS NOT NULL")
+    List<String> findAllEngineNumbers(TenantId tenantId);
 }

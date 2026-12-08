@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<!--
+  Fleet compliance register: every vehicle against every compliance item (licence disc, roadworthy / COF,
+  insurance, operator card, tracking, service, inspection), as a traffic-light grid with dates. Filled from
+  FleetDocuments.ComplianceRegisterDoc ("doc") and DocumentBranding ("brand"). Landscape A4, rows sorted
+  worst-first by the service so the page a manager reads first is the one that needs action.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.header().title()} + ' ' + ${doc.header().number()}">Compliance register</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{fleet-fragments :: fleet-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style>
+  @page { size: A4 landscape; margin: 14mm 12mm 20mm 12mm; }
+  .reg th { font-size: 6.4pt; }
+  .reg td { padding: 3.4pt 4pt; vertical-align: middle; }
+  .reg td.cell { padding: 2pt 2pt; }
+  .cellbox { padding: 2.6pt 5pt; }
+  .cellbox .d { font-weight: 700; font-size: 7.6pt; white-space: nowrap; }
+  .cellbox .n { font-size: 6.4pt; white-space: nowrap; }
+  .reg .rg { font-weight: 700; font-size: 8.4pt; white-space: nowrap; }
+  .legend td { padding: 0 12pt 0 0; font-size: 7.2pt; }
+</style>
+</head>
+<body>
+
+<div th:replace="~{fleet-fragments :: footer(${doc.header()})}"></div>
+<div th:replace="~{fleet-fragments :: letterhead(${doc.header()})}"></div>
+
+<table class="stat" style="margin-top:12pt">
+  <tr>
+    <td class="s" th:each="s : ${doc.stats()}" th:class="'s edge-' + ${s.tone()}">
+      <div class="k" th:text="${s.label()}">Expired</div>
+      <div class="v" th:class="'v ink-' + ${s.tone()}" th:text="${s.value()}">3</div>
+      <div class="sub muted" th:if="${s.hasSub()}" th:text="${s.sub()}">sub</div>
+    </td>
+  </tr>
+</table>
+
+<table class="dt reg" style="margin-top:12pt">
+  <thead>
+    <tr>
+      <th style="width:14%">Vehicle</th>
+      <th style="width:8%">Branch</th>
+      <th th:each="c : ${doc.columns()}" th:text="${c}">Licence disc</th>
+      <th style="width:8%">Overall</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr th:each="r : ${doc.rows()}">
+      <td><div class="rg" th:text="${r.registration()}">HX 42 JT GP</div><div class="sub" th:text="${r.description()}">Hilux</div></td>
+      <td class="muted" th:text="${r.branch()}">JHB</td>
+      <td class="cell" th:each="c : ${r.cells()}">
+        <div th:class="'cellbox tone-' + ${c.tone()}"><div class="d" th:text="${c.date()}">12 Jan 2027</div><div class="n" th:text="${c.note()}">in 42 days</div></div>
+      </td>
+      <td><span th:class="'chip tone-' + ${r.overallTone()}" th:text="${r.overall()}">OK</span></td>
+    </tr>
+  </tbody>
+</table>
+
+<table class="legend" style="width:auto; margin-top:10pt">
+  <tr>
+    <td><span class="chip tone-ok">Valid</span> more than 30 days</td>
+    <td><span class="chip tone-warn">Due soon</span> within 30 days</td>
+    <td><span class="chip tone-bad">Expired / overdue</span> vehicle must not operate</td>
+    <td><span class="chip tone-neutral">Not recorded</span></td>
+  </tr>
+</table>
+<p class="muted small" style="margin-top:6pt" th:text="${doc.legend()}">legend</p>
+
+</body>
+</html>

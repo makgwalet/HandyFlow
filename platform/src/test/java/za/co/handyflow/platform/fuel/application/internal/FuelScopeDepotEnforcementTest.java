@@ -21,6 +21,7 @@ import za.co.handyflow.platform.shared.TenantId;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -130,5 +131,29 @@ class FuelScopeDepotEnforcementTest {
         assertThrows(HandyFlowException.class, () -> svc.requireTarget(T, USER, new FuelScopeService.Target(kD, idOther)));
         assertDoesNotThrow(() -> svc.requireTarget(T, USER, new FuelScopeService.Target(kD, idMine)));
         assertDoesNotThrow(() -> svc.requireTarget(T, USER, new FuelScopeService.Target(kD, idNone))); // not found: the controller reports it
+    }
+
+    @Test @DisplayName("FUEL-37: a route or order is visible when one of its loads is in the user's tanks, or when no load has a tank yet")
+    void linkedVisibility() {
+        UUID mine = UUID.randomUUID(), other = UUID.randomUUID();
+        Set<UUID> allowed = Set.of(mine);
+        assertTrue(FuelScopeService.linkedVisible(null, List.of(other)));                       // no depot limit
+        assertTrue(FuelScopeService.linkedVisible(allowed, List.of(mine)));
+        assertTrue(FuelScopeService.linkedVisible(allowed, List.of(other, mine)));              // mixed: visible, each load is still checked on its own
+        assertFalse(FuelScopeService.linkedVisible(allowed, List.of(other)));
+        assertTrue(FuelScopeService.linkedVisible(allowed, List.of()));                         // nothing places it in a depot
+        assertTrue(FuelScopeService.linkedVisible(allowed, java.util.Arrays.asList((UUID) null)));
+    }
+
+    @Test @DisplayName("FUEL-37: requireLinked refuses a depot-limited user for another depot's route, and lets an unrestricted user through")
+    void requireLinked() {
+        UUID mineTank = UUID.randomUUID(), otherTank = UUID.randomUUID();
+        FuelTank inA = tankIn(DEPOT_A);
+        when(tanks.findAllActive(T)).thenReturn(List.of(inA));
+        limitedToA(); signIn();
+        assertDoesNotThrow(() -> svc.requireLinked(T, List.of(inA.getId())));
+        HandyFlowException e = assertThrows(HandyFlowException.class, () -> svc.requireLinked(T, List.of(otherTank)));
+        assertEquals("FUEL_SCOPE_DEPOT", e.getErrorCode());
+        assertDoesNotThrow(() -> svc.requireLinked(T, List.of()));
     }
 }

@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { emptySchedule, fmtR, FREQ_LABEL, scheduleProblem, scheduleRequest, SERVICE_LABEL, type ScheduleForm } from "./practice.logic"
+import { fetchAllClients } from "./allClients"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const errorOf = (e: any) => e?.response?.data?.message ?? "Something went wrong. Please try again."
@@ -30,7 +31,7 @@ export default function ServicesTab() {
   const { data: schedules = [] } = useQuery<any[]>({ queryKey: ["acc-schedules"], queryFn: async () => unwrap(await apiClient.get(`${base}/service-schedules`)) ?? [] })
   const { data: clients = [] } = useQuery<any[]>({
     queryKey: ["acc-clients-pick"], enabled: adding,
-    queryFn: async () => { const d = unwrap(await apiClient.get(`${base}/clients?size=200`)); return d?.content ?? d ?? [] },
+    queryFn: async () => fetchAllClients(),
   })
   const refresh = () => { qc.invalidateQueries({ queryKey: ["acc-runs"] }); qc.invalidateQueries({ queryKey: ["acc-schedules"] }) }
   const fail = (e: any) => { setNotice(null); setError(errorOf(e)) }

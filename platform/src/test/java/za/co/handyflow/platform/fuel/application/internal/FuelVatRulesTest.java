@@ -46,4 +46,13 @@ class FuelVatRulesTest {
         assertThat(FuelVatRules.productLabel("DIESEL_50PPM")).isEqualTo("DIESEL 50PPM (zero-rated, s11(1)(h))");
         assertThat(FuelVatRules.productLabel("GAS")).isEqualTo("GAS");
     }
+
+    @Test
+    void unmarkedParaffinIsStandardRatedAndPlainParaffinStaysMarked() {
+        assertThat(FuelVatRules.treatmentOf("PARAFFIN_UNMARKED")).isEqualTo(Treatment.STANDARD_UNMARKED_PARAFFIN);
+        assertThat(FuelVatRules.treatmentOf("paraffin unmarked")).isEqualTo(Treatment.STANDARD_UNMARKED_PARAFFIN);
+        assertThat(FuelVatRules.rateFor("PARAFFIN_UNMARKED", STD)).isEqualByComparingTo(STD);
+        assertThat(FuelVatRules.productLabel("PARAFFIN_UNMARKED")).startsWith("Unmarked illuminating paraffin");
+        assertThat(FuelVatRules.treatmentOf("PARAFFIN")).isEqualTo(Treatment.ZERO_MARKED_PARAFFIN);
+    }
 }

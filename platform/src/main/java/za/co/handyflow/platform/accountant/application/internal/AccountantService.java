@@ -39,6 +39,9 @@ public class AccountantService {
     private final FeeNoteRepository        feeNoteRepo;
     private final DeadlineEngine           deadlineEngine;
     private final FeeNoteNumberGenerator   feeNoteNumberGen;
+    private final TaxDocumentService       taxDocuments;
+    private final AccountantMailer         mailer;
+    private final FicaDocumentAudit        ficaAudit;
     private final AccountantProfileRepository profileRepo;
     private final EmailService             emailService;
     private final AccPaymentReceivedRepository paymentRepo;
@@ -105,13 +108,9 @@ public class AccountantService {
 
         if (req.sendWelcomeEmail()) {
             if (client.getContactEmail() != null && !client.getContactEmail().isBlank()) {
-                String firmName = profileRepo.findByTenantId(tenantId)
-                        .map(AccountantProfile::getFirmName)
-                        .orElse("your accountant");
-                emailService.send(client.getContactEmail(),
-                        "Welcome to " + firmName,
-                        za.co.handyflow.platform.shared.EmailTemplates.clientOnboardingWelcome(
-                                client.getTradingName(), firmName, client.getContactEmail()));
+                String firmName = mailer.firmName(tenantId);
+                mailer.send(tenantId, client.getContactEmail(), "Welcome to " + firmName,
+                        ClientEmailContent.welcome(client.getTradingName(), firmName), List.of());
             } else {
                 log.warn("sendWelcomeEmail=true for client={} but no contact email on file — no email sent",
                         client.getId());
@@ -124,13 +123,51 @@ public class AccountantService {
     @Transactional
     public ClientResponse updateClient(TenantId tenantId, UUID clientId, UpdateClientRequest req) {
         AccClient client = findActive(tenantId, clientId);
-        if (req.riskRating() != null) client.updateRisk(req.riskRating());
+        ClientEditRules.validate(req);
+
+        String oldCat = client.getVatCategory();
+        Integer oldYe = client.getYearEndMonth();
+        boolean oldPaye = client.isPayeRegistered(), oldProv = client.isProvisionalTaxpayer();
+        String newVatNumber = req.vatNumber() != null ? req.vatNumber().replaceAll("[\\s-]", "") : client.getVatNumber();
+        String newCat = req.vatCategory() != null ? req.vatCategory() : client.getVatCategory();
+        ClientEditRules.checkVatPair(newVatNumber, newCat);
+
+        client.updateDetails(req.tradingName(), req.registeredName(), req.registrationNumber(),
+                req.taxReferenceNumber() == null ? null : req.taxReferenceNumber().replaceAll("[\\s-]", ""),
+                req.vatNumber() == null ? null : newVatNumber,
+                req.vatCategory(), req.yearEndMonth(), req.contactEmail(), req.contactPhone());
+        client.updateRegistrations(req.payeRegistered(), req.provisionalTaxpayer());
+        if (req.riskRating() != null) client.updateRisk(req.riskRating().trim().toUpperCase());
         if (req.addressStreet() != null || req.addressSuburb() != null || req.addressCity() != null
                 || req.addressProvince() != null || req.addressPostalCode() != null) {
-            client.updateAddress(req.addressStreet(), req.addressSuburb(), req.addressCity(),
-                    req.addressProvince(), req.addressPostalCode());
+            client.updateAddress(
+                    req.addressStreet() != null ? req.addressStreet() : client.getAddressStreet(),
+                    req.addressSuburb() != null ? req.addressSuburb() : client.getAddressSuburb(),
+                    req.addressCity() != null ? req.addressCity() : client.getAddressCity(),
+                    req.addressProvince() != null ? req.addressProvince() : client.getAddressProvince(),
+                    req.addressPostalCode() != null ? req.addressPostalCode() : client.getAddressPostalCode());
         }
         clientRepo.save(client);
+        log.info("Updated acc_client={} tenant={} by={}", clientId, tenantId, TenantContext.getCurrentUserId());
+
+        // A new VAT category or year-end changes the SARS calendar: rebuild the dates still ahead.
+        if (ClientEditRules.affectsDeadlines(oldCat, client.getVatCategory(), oldYe, client.getYearEndMonth())
+                || oldPaye != client.isPayeRegistered() || oldProv != client.isProvisionalTaxpayer()) {
+            int year = java.time.LocalDate.now().getYear();
+            generateDeadlines(tenantId, clientId, year);
+        }
+        return toClientResponse(client, tenantId);
+    }
+
+    @Transactional
+    public ClientResponse updateTcsPin(TenantId tenantId, UUID clientId, String pin, java.time.LocalDate expiry) {
+        AccClient client = findActive(tenantId, clientId);
+        ClientEditRules.validateTcsPin(pin, expiry, java.time.LocalDate.now());
+        boolean clear = pin == null || pin.isBlank();
+        client.updateTcsPin(clear ? null : pin.trim(), clear ? null : expiry);
+        clientRepo.save(client);
+        log.info("TCS PIN {} for acc_client={} tenant={} by={}", clear ? "cleared" : "updated",
+                clientId, tenantId, TenantContext.getCurrentUserId());
         return toClientResponse(client, tenantId);
     }
 
@@ -139,7 +176,7 @@ public class AccountantService {
         AccClient client = findActive(tenantId, clientId);
         BigDecimal outstanding = feeNoteRepo.findOutstanding(tenantId.getValue()).stream()
                 .filter(f -> f.getClientId().equals(clientId))
-                .map(FeeNote::getTotal)
+                .map(FeeNote::balance)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         if (outstanding.compareTo(BigDecimal.ZERO) > 0)
             throw new HandyFlowException(
@@ -169,18 +206,37 @@ public class AccountantService {
     public List<TaxDeadlineResponse> generateDeadlines(TenantId tenantId, UUID clientId, int year) {
         AccClient client = findActive(tenantId, clientId);
         List<TaxDeadline> generated = deadlineEngine.generateForClient(client, year);
-        generated.forEach(d -> {
-            boolean exists = deadlineRepo.findByClient(clientId).stream()
-                    .anyMatch(existing -> existing.getDeadlineType().equals(d.getDeadlineType())
-                            && existing.getPeriodYear() == d.getPeriodYear()
-                            && java.util.Objects.equals(existing.getPeriodMonth(), d.getPeriodMonth()));
-            if (!exists) deadlineRepo.save(d);
-        });
+        List<TaxDeadline> existing = new ArrayList<>(deadlineRepo.findByClient(clientId));
+
+        // Engine-made types for this year that the client's set-up no longer calls for are removed,
+        // unless they were already filed or waived. Manual deadlines (OTHER, CIPC) are never touched.
+        java.util.Set<String> wanted = new java.util.HashSet<>();
+        generated.forEach(d -> wanted.add(key(d)));
+        for (TaxDeadline e : existing) {
+            if (e.getPeriodYear() != year || !ENGINE_TYPES.contains(e.getDeadlineType())) continue;
+            if (wanted.contains(key(e))) continue;
+            if ("FILED".equals(e.getStatus()) || "WAIVED".equals(e.getStatus())) continue;
+            deadlineRepo.delete(e);
+        }
+        java.util.Map<String, TaxDeadline> byKey = new java.util.HashMap<>();
+        existing.forEach(e -> byKey.put(key(e), e));
+        for (TaxDeadline d : generated) {
+            TaxDeadline e = byKey.get(key(d));
+            if (e == null) deadlineRepo.save(d);
+            else if (e.reschedule(d.getStatutoryDueDate(), d.getAdjustedDueDate())) deadlineRepo.save(e);
+        }
         return deadlineRepo.findByClient(clientId).stream()
                 .filter(d -> d.getPeriodYear() == year)
                 .map(this::toDeadlineResponse)
                 .sorted(java.util.Comparator.comparing(TaxDeadlineResponse::adjustedDueDate))
                 .toList();
+    }
+
+    private static final java.util.Set<String> ENGINE_TYPES = java.util.Set.of(
+            "VAT201", "ITR14", "IRP6_P1", "IRP6_P2", "IRP6_P3", "EMP201", "EMP501");
+
+    private static String key(TaxDeadline d) {
+        return d.getDeadlineType() + "|" + d.getPeriodYear() + "|" + d.getPeriodMonth();
     }
 
     @Transactional
@@ -214,7 +270,7 @@ public class AccountantService {
 
     @Transactional(readOnly = true)
     public List<TaxDeadlineResponse> getPortfolioDeadlines(TenantId tenantId, LocalDate from, LocalDate to) {
-        return clientAccess.visible(tenantId, deadlineRepo.findInDateRange(tenantId.getValue(), from, to), TaxDeadline::getClientId)
+        return clientAccess.visible(tenantId, deadlineRepo.findUnfiledUpTo(tenantId.getValue(), to), TaxDeadline::getClientId)
                 .stream().map(this::toDeadlineResponse)
                 .toList();
     }
@@ -242,14 +298,15 @@ public class AccountantService {
         clientAccess.require(tenantId, clientId);
         engagements.requireNotSignedOff(tenantId, clientId, req.periodYear(), req.periodMonth());
 
-        BigDecimal debits  = req.lines().stream()
-                .map(l -> l.debit()  != null ? l.debit()  : BigDecimal.ZERO).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal credits = req.lines().stream()
-                .map(l -> l.credit() != null ? l.credit() : BigDecimal.ZERO).reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (debits.compareTo(credits) != 0)
-            throw new HandyFlowException(
-                    String.format("Journal is not balanced: debits R%s ≠ credits R%s", debits, credits),
-                    HttpStatus.BAD_REQUEST, "JOURNAL_UNBALANCED");
+        java.util.Set<UUID> ownAccounts = new java.util.HashSet<>();
+        coaAccountRepo.findActiveByClient(clientId).forEach(a -> {
+            if (tenantId.getValue().equals(a.getTenantId())) ownAccounts.add(a.getId());
+        });
+        String problem = JournalRules.problem(req.journalType(), req.journalDate(), req.periodYear(), req.periodMonth(),
+                req.lines().stream().map(l -> new JournalRules.Line(l.accountId(), l.debit(), l.credit())).toList(), ownAccounts);
+        if (problem != null)
+            throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST,
+                    problem.startsWith("Journal is not balanced") ? "JOURNAL_UNBALANCED" : "JOURNAL_INVALID");
 
         AccPeriod period = periodRepo.findByClientAndYearMonth(clientId, req.periodYear(), req.periodMonth())
                 .orElseGet(() -> periodRepo.save(
@@ -469,24 +526,28 @@ public class AccountantService {
                                                       String email, UUID invitedBy) {
         AccClient client = findActive(tenantId, clientId);
 
-        boolean alreadyGranted = portalGrantRepo.findByTenantAndClient(tenantId.getValue(), clientId).stream()
-                .anyMatch(g -> g.getInviteEmail().equalsIgnoreCase(email) && !"REVOKED".equals(g.getStatus()));
-        if (alreadyGranted) {
-            throw new IllegalStateException(
-                    "This email already has an active or pending portal invite for this client");
+        var existing = portalGrantRepo.findByTenantAndClient(tenantId.getValue(), clientId).stream()
+                .filter(g -> g.getInviteEmail().equalsIgnoreCase(email) && !"REVOKED".equals(g.getStatus()))
+                .findFirst().orElse(null);
+        if (existing != null && existing.isActive()) {
+            throw new IllegalStateException("This email already has portal access for this client");
         }
-
-        AccPortalAccessGrant grant = AccPortalAccessGrant.createInvite(tenantId.getValue(), clientId, email, invitedBy);
+        AccPortalAccessGrant grant;
+        if (existing != null) {
+            // A pending invite (expired or not) is sent again with a fresh link, rather than blocking the firm.
+            existing.refreshInvite(invitedBy);
+            grant = existing;
+        } else {
+            grant = AccPortalAccessGrant.createInvite(tenantId.getValue(), clientId, email, invitedBy);
+        }
         portalGrantRepo.save(grant);
 
         AccountantProfile profile = profileRepo.findByTenantId(tenantId).orElse(null);
         String firmName = profile != null ? profile.getFirmName() : "your accountant";
         String acceptUrl = frontendUrl + "/accountant/portal/auth/accept-invite?token=" + grant.getInviteToken();
 
-        emailService.send(email,
-                "You've been invited to the " + firmName + " client portal",
-                za.co.handyflow.platform.shared.EmailTemplates.portalInvite(
-                        client.getTradingName(), firmName, acceptUrl));
+        mailer.send(tenantId, email, "You've been invited to the " + firmName + " client portal",
+                ClientEmailContent.portalInvite(client.getTradingName(), firmName, acceptUrl), List.of());
 
         log.info("Portal invite sent to {} for client={}", email, clientId);
         return toPortalAccessGrantResponse(grant);
@@ -549,7 +610,7 @@ public class AccountantService {
 
     @Transactional(readOnly = true)
     public List<TimeEntryResponse> getUnbilledTime(TenantId tenantId, UUID clientId) {
-        return timeEntryRepo.findUnbilledByClient(clientId).stream()
+        return timeEntryRepo.findUnbilledByClient(tenantId.getValue(), clientId).stream()
                 .map(this::toTimeEntryResponse).toList();
     }
 
@@ -585,21 +646,34 @@ public class AccountantService {
         findActive(tenantId, req.clientId());
         clientAccess.require(tenantId, req.clientId());
 
-        List<TimeEntry> entries = req.timeEntryIds().isEmpty()
-                ? timeEntryRepo.findUnbilledByClient(req.clientId())
-                : req.timeEntryIds().stream()
-                .map(id -> timeEntryRepo.findById(id)
-                        .orElseThrow(() -> new ResourceNotFoundException("TimeEntry", id.toString())))
-                .toList();
+        if (req.fixedFee() != null && req.fixedFee().signum() <= 0)
+            throw new HandyFlowException("The fixed fee must be more than zero.", HttpStatus.BAD_REQUEST, "FIXED_FEE_INVALID");
 
-        BigDecimal subtotal;
-        if (req.fixedFee() != null) {
-            subtotal = req.fixedFee();
+        // A fixed fee with no time ticked bills only that fee: it does not sweep up the client's unbilled time.
+        // With no fixed fee and nothing ticked, everything unbilled for this client is billed.
+        List<TimeEntry> entries;
+        if (!req.timeEntryIds().isEmpty()) {
+            entries = req.timeEntryIds().stream().distinct()
+                    .map(id -> timeEntryRepo.findByTenantIdAndId(tenantId.getValue(), id)
+                            .orElseThrow(() -> new ResourceNotFoundException("TimeEntry", id.toString())))
+                    .toList();
+        } else if (req.fixedFee() == null) {
+            entries = timeEntryRepo.findUnbilledByClient(tenantId.getValue(), req.clientId());
         } else {
-            subtotal = entries.stream()
-                    .map(TimeEntry::lineTotal)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            entries = List.of();
         }
+        for (TimeEntry e : entries) {
+            if (!req.clientId().equals(e.getClientId()))
+                throw new HandyFlowException("Time entry " + e.getId() + " belongs to a different client.", HttpStatus.BAD_REQUEST, "TIME_ENTRY_OTHER_CLIENT");
+            if (!"UNBILLED".equals(e.getStatus()))
+                throw new HandyFlowException("Time entry " + e.getId() + " is not available to bill (it is " + e.getStatus() + ").", HttpStatus.BAD_REQUEST, "TIME_ENTRY_NOT_UNBILLED");
+        }
+
+        BigDecimal subtotal = req.fixedFee() != null
+                ? req.fixedFee()
+                : entries.stream().map(TimeEntry::lineTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (subtotal.signum() <= 0)
+            throw new HandyFlowException("There is nothing to bill: no unbilled time and no fixed fee.", HttpStatus.BAD_REQUEST, "NOTHING_TO_BILL");
 
         BigDecimal vatAmount = req.includeVat()
                 ? subtotal.multiply(vatRateProvider.rateFraction()).setScale(2, RoundingMode.HALF_UP)
@@ -609,17 +683,23 @@ public class AccountantService {
         FeeNote feeNote = FeeNote.create(tenantId.getValue(), req.clientId(), invoiceNumber,
                 req.invoiceDate(), req.dueDate(), subtotal, vatAmount);
 
-        int order = 0;
-        for (TimeEntry e : entries) {
-            FeeNoteLine line = buildFeeNoteLine(feeNote.getId(), e, req.includeVat(), order++);
-            feeNote.getLines().add(line);
-            e.markBilled(feeNote.getId());
-            timeEntryRepo.save(e);
+        if (req.fixedFee() != null) {
+            // One line that adds up to the total. Any time ticked is covered by the fixed fee.
+            String desc = req.notes() != null && !req.notes().isBlank() ? req.notes().trim() : "Professional fees";
+            feeNote.getLines().add(FeeNoteLine.fixedFeeAtRate(feeNote.getId(), desc, subtotal,
+                    req.includeVat() ? vatRateProvider.ratePercent() : BigDecimal.ZERO, 0));
+            for (TimeEntry e : entries) { e.markBilled(feeNote.getId()); timeEntryRepo.save(e); }
+        } else {
+            int order = 0;
+            for (TimeEntry e : entries) {
+                feeNote.getLines().add(buildFeeNoteLine(feeNote.getId(), e, req.includeVat(), order++));
+                e.markBilled(feeNote.getId());
+                timeEntryRepo.save(e);
+            }
         }
 
         feeNoteRepo.save(feeNote);
-
-        posting.postFeeNoteRevenue(tenantId, feeNote, subtotal, vatAmount);
+        // Revenue is posted when the fee note is issued (sent), not while it is a draft.
 
         log.info("Generated fee note={} client={} amount={}", invoiceNumber, req.clientId(), feeNote.getTotal());
         return toFeeNoteResponse(feeNote);
@@ -642,7 +722,6 @@ public class AccountantService {
         feeNote.getLines().add(FeeNoteLine.fixedFeeAtRate(feeNote.getId(), description, amount,
                 includeVat ? vatRateProvider.ratePercent() : BigDecimal.ZERO, 0));
         feeNoteRepo.save(feeNote);
-        posting.postFeeNoteRevenue(tenantId, feeNote, amount, vatAmount);
         log.info("Generated scheduled fee note={} client={} amount={}", invoiceNumber, clientId, feeNote.getTotal());
         return toFeeNoteResponse(feeNote);
     }
@@ -655,18 +734,39 @@ public class AccountantService {
         AccClient client = clientRepo.findById(feeNote.getClientId())
                 .orElseThrow(() -> new ResourceNotFoundException("Client", feeNote.getClientId().toString()));
 
+        FeeNoteRules.checkCanSend(feeNote.getStatus());
+        if (feeNote.getTotal().signum() <= 0)
+            throw new HandyFlowException("A fee note with no amount cannot be sent.", HttpStatus.BAD_REQUEST, "FEE_NOTE_EMPTY");
+        boolean firstIssue = FeeNoteRules.statusChangesOnSend(feeNote.getStatus());
+        if (firstIssue) {
+            // VAT registered practice: the fee note IS the tax invoice. One number, dated the fee note date, which
+            // must be within 21 days of issue (VAT Act s20), so an older draft is re-dated to today first.
+            LocalDate today = LocalDate.now();
+            if (taxDocuments.settings(tenantId, today).canIssue()) {
+                if (feeNote.getInvoiceDate().isBefore(today.minusDays(21))) feeNote.redate(today);
+                String number = taxDocuments.issueOnSend(tenantId, feeNote.getId(), feeNote.getClientId(), feeNote.getInvoiceDate(),
+                        feeNote.getSubtotal(), feeNote.getVatAmount(), feeNote.getTotal(), TenantContext.getCurrentUserId(), today);
+                if (number != null) feeNote.reNumber(number);
+            }
+        }
         feeNote.markSent();
         feeNoteRepo.save(feeNote);
+        // Revenue reaches the ledger once, when the note is issued, dated the invoice date.
+        if (firstIssue) posting.postFeeNoteRevenue(tenantId, feeNote, feeNote.getSubtotal(), feeNote.getVatAmount());
 
         if (client.getContactEmail() != null) {
-            emailService.send(
-                    client.getContactEmail(),
-                    "Fee note " + feeNote.getInvoiceNumber() + " — " + client.getTradingName(),
-                    za.co.handyflow.platform.shared.EmailTemplates.feeNote(
-                            client.getTradingName(),
-                            feeNote.getInvoiceNumber(),
-                            feeNote.getTotal().toPlainString(),
-                            feeNote.getDueDate().toString()));
+            String title = feeNote.getInvoiceNumber().startsWith("TI-") ? "Tax invoice" : "Fee note";
+            List<za.co.handyflow.platform.shared.EmailService.Attachment> files = List.of();
+            try {
+                byte[] pdf = generateFeeNotePdf(tenantId, feeNote.getId());
+                files = List.of(new za.co.handyflow.platform.shared.EmailService.Attachment(
+                        ClientEmailContent.pdfName(feeNote.getInvoiceNumber(), client.getTradingName()), pdf, "application/pdf"));
+            } catch (Exception e) {
+                log.warn("Fee note {} PDF could not be attached: {}", feeNote.getInvoiceNumber(), e.getMessage());
+            }
+            mailer.send(tenantId, client.getContactEmail(), title + " " + feeNote.getInvoiceNumber() + " from " + mailer.firmName(tenantId),
+                    ClientEmailContent.feeNote(client.getTradingName(), feeNote.getInvoiceNumber(), title,
+                            feeNote.balance(), feeNote.getDueDate(), !files.isEmpty()), files);
         }
 
         return toFeeNoteResponse(feeNote);
@@ -678,6 +778,8 @@ public class AccountantService {
         FeeNote feeNote = feeNoteRepo.findByTenantIdAndId(tenantId.getValue(), feeNoteId)
                 .orElseThrow(() -> new ResourceNotFoundException("FeeNote", feeNoteId.toString()));
         clientAccess.require(tenantId, feeNote.getClientId());
+        FeeNoteRules.checkCanPay(feeNote.getStatus(), feeNote.balance(), req.amount(),
+                req.paymentDate(), feeNote.getInvoiceDate(), LocalDate.now());
 
         AccPaymentReceived payment = AccPaymentReceived.create(tenantId.getValue(), feeNoteId,
                 feeNote.getClientId(), req.amount(), req.paymentDate(), req.paymentMethod(),
@@ -689,7 +791,7 @@ public class AccountantService {
         feeNoteRepo.save(feeNote);
 
         // FIX: backlog 1.6 — was previously nothing here.
-        posting.postPayment(tenantId, feeNote, payment.getId(), req.amount(), req.bankAccountId());
+        posting.postPayment(tenantId, feeNote, payment.getId(), req.amount(), req.bankAccountId(), req.paymentDate());
 
         log.info("Recorded payment R{} against fee note={} client={} — status now {}",
                 req.amount(), feeNote.getInvoiceNumber(), feeNote.getClientId(), feeNote.getStatus());
@@ -697,15 +799,44 @@ public class AccountantService {
         if ("PAID".equals(feeNote.getStatus())) {
             AccClient client = clientRepo.findById(feeNote.getClientId()).orElse(null);
             if (client != null && client.getContactEmail() != null) {
-                emailService.send(
-                        client.getContactEmail(),
-                        "Payment received — " + feeNote.getInvoiceNumber() + " — " + client.getTradingName(),
-                        za.co.handyflow.platform.shared.EmailTemplates.paymentReceived(
-                                client.getTradingName(), feeNote.getInvoiceNumber(),
-                                feeNote.getTotal().toPlainString(), req.paymentDate().toString()));
+                mailer.send(tenantId, client.getContactEmail(), "Payment received — " + feeNote.getInvoiceNumber(),
+                        ClientEmailContent.paymentReceived(client.getTradingName(), feeNote.getInvoiceNumber(),
+                                feeNote.getTotal(), req.paymentDate()), List.of());
             }
         }
 
+        return toFeeNoteResponse(feeNote);
+    }
+
+    /** Cancel a draft: the time it covered goes back to unbilled. A sent fee note is corrected by a credit note instead. */
+    @Transactional
+    public FeeNoteResponse cancelFeeNote(TenantId tenantId, UUID feeNoteId) {
+        FeeNote feeNote = feeNoteRepo.findByTenantIdAndId(tenantId.getValue(), feeNoteId)
+                .orElseThrow(() -> new ResourceNotFoundException("FeeNote", feeNoteId.toString()));
+        clientAccess.require(tenantId, feeNote.getClientId());
+        FeeNoteRules.checkCanCancel(feeNote.getStatus());
+        for (TimeEntry e : timeEntryRepo.findByTenantIdAndInvoiceId(tenantId.getValue(), feeNoteId)) {
+            e.releaseFromInvoice();
+            timeEntryRepo.save(e);
+        }
+        feeNote.cancel();
+        feeNoteRepo.save(feeNote);
+        log.info("Cancelled draft fee note={} tenant={} by={}", feeNote.getInvoiceNumber(), tenantId, TenantContext.getCurrentUserId());
+        return toFeeNoteResponse(feeNote);
+    }
+
+    /** Write off what is still owed (bad debt). Posts bad debts / receivables. */
+    @Transactional
+    public FeeNoteResponse writeOffFeeNote(TenantId tenantId, UUID feeNoteId, String reason) {
+        FeeNote feeNote = feeNoteRepo.findByTenantIdAndId(tenantId.getValue(), feeNoteId)
+                .orElseThrow(() -> new ResourceNotFoundException("FeeNote", feeNoteId.toString()));
+        clientAccess.require(tenantId, feeNote.getClientId());
+        FeeNoteRules.checkCanWriteOff(feeNote.getStatus(), feeNote.balance(), reason);
+        BigDecimal owed = feeNote.balance();
+        feeNote.writeOff(reason);
+        feeNoteRepo.save(feeNote);
+        posting.postWriteOff(tenantId, feeNote, owed, LocalDate.now());
+        log.info("Wrote off R{} on fee note={} tenant={} by={}", owed, feeNote.getInvoiceNumber(), tenantId, TenantContext.getCurrentUserId());
         return toFeeNoteResponse(feeNote);
     }
 
@@ -753,6 +884,9 @@ public class AccountantService {
                     "Unsupported file type — FICA documents must be a PDF, JPG, PNG, or Word document");
         }
 
+        String fileProblem = FicaFileRules.contentProblem(contentType, req.fileContentBase64());
+        if (fileProblem != null) throw new IllegalArgumentException(fileProblem);
+
         long approxDecodedBytes = (req.fileContentBase64().length() * 3L) / 4;
         if (approxDecodedBytes > MAX_FICA_DOC_BYTES) {
             throw new IllegalArgumentException(
@@ -765,6 +899,7 @@ public class AccountantService {
                 req.fileSizeBytes(), req.fileContentBase64(), req.expiryDate(), uploadedBy, uploadedByName,
                 "STAFF");
         ficaDocRepo.save(doc);
+        ficaAudit.record(tenantId.getValue(), clientId, doc.getId(), "UPLOADED", doc.getFileName(), doc.getDocType(), uploadedBy, false);
         log.info("FICA document '{}' ({}) uploaded for client={}", req.fileName(), req.docType(), clientId);
         return toFicaDocumentResponse(doc);
     }
@@ -781,8 +916,8 @@ public class AccountantService {
 
     public record FicaDocFile(byte[] content, String contentType, String fileName) {}
 
-    @Transactional(readOnly = true)
-    public FicaDocFile downloadFicaDocument(TenantId tenantId, UUID clientId, UUID docId) {
+    @Transactional
+    public FicaDocFile downloadFicaDocument(TenantId tenantId, UUID clientId, UUID docId, UUID by) {
         findActive(tenantId, clientId);
         AccFicaDocument doc = ficaDocRepo.findByTenantIdAndId(tenantId.getValue(), docId)
                 .orElseThrow(() -> new ResourceNotFoundException("FicaDocument", docId.toString()));
@@ -792,6 +927,7 @@ public class AccountantService {
         byte[] content = java.util.Base64.getDecoder().decode(doc.getFileContentBase64());
         String contentType = doc.getContentType() != null && !doc.getContentType().isBlank()
                 ? doc.getContentType() : "application/octet-stream";
+        ficaAudit.record(tenantId.getValue(), clientId, docId, "DOWNLOADED", doc.getFileName(), doc.getDocType(), by, false);
         return new FicaDocFile(content, contentType, doc.getFileName());
     }
 
@@ -805,19 +941,22 @@ public class AccountantService {
         }
         doc.markVerified(verifiedBy);
         ficaDocRepo.save(doc);
+        ficaAudit.record(tenantId.getValue(), clientId, docId, "VERIFIED", doc.getFileName(), doc.getDocType(), verifiedBy, false);
         log.info("FICA document {} verified for client={} by={}", docId, clientId, verifiedBy);
         return toFicaDocumentResponse(doc);
     }
 
     @Transactional
-    public void deleteFicaDocument(TenantId tenantId, UUID clientId, UUID docId) {
+    public void deleteFicaDocument(TenantId tenantId, UUID clientId, UUID docId, UUID by) {
         findActive(tenantId, clientId);
         AccFicaDocument doc = ficaDocRepo.findByTenantIdAndId(tenantId.getValue(), docId)
                 .orElseThrow(() -> new ResourceNotFoundException("FicaDocument", docId.toString()));
         if (!doc.getClientId().equals(clientId)) {
             throw new ResourceNotFoundException("FicaDocument", docId.toString());
         }
+        ficaAudit.record(tenantId.getValue(), clientId, docId, "DELETED", doc.getFileName(), doc.getDocType(), by, false);
         ficaDocRepo.delete(doc);
+        log.info("FICA document {} deleted for client={} by={}", docId, clientId, by);
     }
 
     private FicaDocumentResponse toFicaDocumentResponse(AccFicaDocument d) {
@@ -867,7 +1006,7 @@ public class AccountantService {
         List<FeeNote> outstanding = !finance ? List.<FeeNote>of() : feeNoteRepo.findOutstanding(tenantId.getValue()).stream()
                 .filter(f -> visibleIds.contains(f.getClientId())).toList();
         BigDecimal totalOutstanding = outstanding.stream()
-                .map(FeeNote::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+                .map(FeeNote::balance).reduce(BigDecimal.ZERO, BigDecimal::add);
 
         return new PortfolioDashboardResponse(
                 total, total, overdue, upcoming, thisMonth,
@@ -891,7 +1030,7 @@ public class AccountantService {
         BigDecimal wip = timeEntryRepo.sumWipByClient(c.getId());
         BigDecimal outstanding = feeNoteRepo.findOutstanding(tenantId.getValue()).stream()
                 .filter(f -> f.getClientId().equals(c.getId()))
-                .map(FeeNote::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+                .map(FeeNote::balance).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new ClientResponse(
                 c.getId(), c.getEntityType(), c.getTradingName(), c.getRegisteredName(),
                 c.getRegistrationNumber(), c.getTaxReferenceNumber(), c.getVatNumber(),
@@ -901,7 +1040,7 @@ public class AccountantService {
                 c.getAddressStreet(), c.getAddressSuburb(), c.getAddressCity(),
                 c.getAddressProvince(), c.getAddressPostalCode(),
                 open, overdue, wip != null ? wip : BigDecimal.ZERO, outstanding, c.getCreatedAt(),
-                c.isClientDeadlineRemindersEnabled());
+                c.isClientDeadlineRemindersEnabled(), c.isPayeRegistered(), c.isProvisionalTaxpayer());
     }
 
     @Transactional
@@ -953,9 +1092,9 @@ public class AccountantService {
     }
 
     private FeeNoteResponse toFeeNoteResponse(FeeNote f) {
-        BigDecimal paid = paymentRepo.sumByFeeNoteId(f.getId());
-        BigDecimal balance = f.getTotal().subtract(paid);
-        int daysOverdue = f.getDueDate().isBefore(LocalDate.now()) && !"PAID".equals(f.getStatus())
+        BigDecimal paid = f.getAmountPaid();
+        BigDecimal balance = f.balance();
+        int daysOverdue = f.getDueDate().isBefore(LocalDate.now()) && FeeNoteRules.OPEN.contains(f.getStatus())
                 ? (int) ChronoUnit.DAYS.between(f.getDueDate(), LocalDate.now()) : 0;
         String clientName = clientRepo.findById(f.getClientId())
                 .map(AccClient::getTradingName).orElse("Unknown");

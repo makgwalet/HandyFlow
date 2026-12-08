@@ -3,6 +3,8 @@
 // The four read-mostly tabs on a vehicle: Location (where it is and where it has been), Maintenance (service due, work orders,
 // tyres, batteries, service history), Fuel & Usage (consumption, cost per km, fill-ups, trips) and History (one merged timeline).
 // Every figure comes from an endpoint the Fleet module already has; the rules are in vehicleTabs.logic.ts.
+import FuelSettingsCard from "./FuelSettingsCard"
+import type { FuelSettings } from "./fuelSettings.logic"
 import { Suspense, lazy, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
@@ -136,7 +138,7 @@ export function MaintenanceTab({ id, facts }: { id: string; facts: ServiceFacts 
 // ── Fuel & usage ────────────────────────────────────────────────────────────
 interface Analytics {
   summary: { fillups: number; totalLitres: number; totalSpend: number; measuredKm: number; litresPer100Km: number | null; kmPerLitre: number | null; costPerKm: number | null; flaggedSegments: number }
-  settings: { tolerancePercent: number }
+  settings: FuelSettings
   segments: { startDate: string; endDate: string; km: number; litres: number; litresPer100Km: number | null; deviationPercent: number | null; status: string }[]
   indicators: { type: string; severity: string; date: string; message: string; fillupId: string }[]
 }
@@ -150,7 +152,7 @@ export function FuelUsageTab({ id }: { id: string }) {
   const cost = useQuery<CostSummary>({ queryKey: ["fleet", "cost-summary", id], queryFn: async () => unwrap<CostSummary>(await apiClient.get(`/api/v1/fleet/vehicles/${id}/cost-summary`)) })
   const fills = useQuery<Fillup[]>({ queryKey: ["fleet", "fuel", "vehicle", id], queryFn: async () => list<Fillup>(await apiClient.get(`/api/v1/fleet/vehicles/${id}/fuel?size=50`)) })
   const trips = useQuery<Trip[]>({ queryKey: ["fleet", "trips", "vehicle", id], queryFn: async () => (await fetchAllPages<Trip>(u => apiClient.get(u), `/api/v1/fleet/vehicles/${id}/trips`)).items })
-  const s = a.data?.summary, tol = a.data?.settings.tolerancePercent ?? 20
+  const s = a.data?.summary, tol = a.data?.settings?.tolerancePercent ?? 20
   const periodTrips = tripTotals((trips.data ?? []).filter(t => inRange(t.startAt, from, to)))
   const lastTrips = (trips.data ?? []).slice(0, 8)
   return (
@@ -167,6 +169,8 @@ export function FuelUsageTab({ id }: { id: string }) {
         <Stat label="Whole-life cost per km" value={costPerKmText(cost.data?.costPerKm)} />
       </div>
       {cost.data && <p aria-label="Whole-life cost" style={{ ...muted, marginTop: 0 }}>Whole life: {R(cost.data.totalFuelCost)} fuel + {R(cost.data.totalServiceCost)} service = {R(cost.data.totalCost)} over {km(cost.data.totalKm)}.</p>}
+
+      {a.data?.settings && <FuelSettingsCard key={`${id}-${a.data.settings.expectedLitresPer100Km}-${a.data.settings.tolerancePercent}`} vehicleId={id} settings={a.data.settings} />}
 
       {(a.data?.indicators ?? []).length > 0 && <div style={card} aria-label="Fuel warnings"><Heading>Fuel warnings</Heading><ul style={{ margin: 0, paddingLeft: 18 }}>{(a.data?.indicators ?? []).map((i, n) => (
         <li key={`${i.fillupId}${n}`} style={{ fontSize: 13, marginBottom: 3 }}><strong style={{ color: TONE[indicatorTone(i.severity)] }}>{INDICATOR_LABEL[i.type] ?? humanise(i.type)}</strong> <span style={muted}>· {day(i.date)} · {i.message}</span></li>))}</ul></div>}

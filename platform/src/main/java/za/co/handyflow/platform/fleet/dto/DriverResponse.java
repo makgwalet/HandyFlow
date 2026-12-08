@@ -24,4 +24,12 @@ public record DriverResponse(
         String notes,
         Instant createdAt,
         String department
-) {}
+) {
+
+    /** The same driver with a different ID number (used to mask it). */
+    public DriverResponse withIdNumber(String newIdNumber) {
+        return new DriverResponse(id, firstName, lastName, phone, email, newIdNumber, licenseNumber, licenseCode,
+                licenseExpiry, licenseExpiringSoon, prdpRequired, prdpNumber, prdpCategory, prdpExpiry,
+                prdpExpiringSoon, status, notes, createdAt, department);
+    }
+}

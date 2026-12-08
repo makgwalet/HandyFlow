@@ -8,7 +8,7 @@ import ShiftAdjustmentsPanel from "./ShiftAdjustmentsPanel"
 import TankReconciliationPanel from "./TankReconciliationPanel"
 import type { Controls } from "./wholesaleOps"
 import {
-  fmtL, fmtR, validatePump, validateOpen, validateClose, expectedTotals, takings, needsReason, varianceText, pumpTotals, awaitingReview,
+  fmtL, fmtR, validatePump, validateOpen, validateClose, stockShortWarnings, expectedTotals, takings, needsReason, varianceText, pumpTotals, awaitingReview,
   approvedAdjustmentTotal, pendingAdjustments, VARIANCE_TOLERANCE, validateNozzle, nozzleFields, nozzleLabel,
   providerTimesText, type Pump, type Shift, type ShiftAdjustment, type ForecourtSummary, type CloseRow,
 } from "./forecourtOps"
@@ -218,6 +218,8 @@ function CloseDialog({ shift, onDone, onClose }: { shift: Shift; onDone: () => v
   const [amt, setAmt] = useState({ cash: "", card: "", fleetCard: "", account: "", other: "" })
   const controls = useQuery<Controls>({ queryKey: ["fuel-settings-controls"], queryFn: async () => unwrap(await apiClient.get("/api/v1/fuel/settings/controls")) })
   const adj = useQuery<ShiftAdjustment[]>({ queryKey: ["fuel-shift-adjustments", shift.id], queryFn: async () => unwrap(await apiClient.get(`${BASE}/shifts/${shift.id}/adjustments`)) })
+  const pumpsQ = useQuery<Pump[]>({ queryKey: ["fuel-pumps"], queryFn: async () => unwrap(await apiClient.get(`${BASE}/pumps`)) })
+  const tanksQ = useQuery<{ id: string; name: string; currentLitres?: number | null }[]>({ queryKey: ["fuel-tanks"], queryFn: async () => unwrap(await apiClient.get("/api/v1/fuel/tanks")) })
   const tol = typeof controls.data?.cashVarianceTolerance === "number" ? controls.data.cashVarianceTolerance : VARIANCE_TOLERANCE
   const adjList = Array.isArray(adj.data) ? adj.data : []
   const approvedAdj = approvedAdjustmentTotal(adjList); const pendingAdj = pendingAdjustments(adjList)
@@ -225,6 +227,7 @@ function CloseDialog({ shift, onDone, onClose }: { shift: Shift; onDone: () => v
   const [err, setErr] = useState("")
   const rows: CloseRow[] = shift.readings.map(r => ({ pumpId: r.pumpId, name: r.pumpName, opening: r.openingMeter, price: r.pricePerLitre, closing: closing[r.pumpId] ?? "", test: test[r.pumpId] ?? "" }))
   const exp = expectedTotals(rows)
+  const shortWarnings = stockShortWarnings(rows, Array.isArray(pumpsQ.data) ? pumpsQ.data : [], Array.isArray(tanksQ.data) ? tanksQ.data : [])
   const variance = Math.round((takings(amt.cash, amt.card, amt.account, amt.other, amt.fleetCard) - (exp.value - approvedAdj)) * 100) / 100
   const save = useMutation({
     mutationFn: () => apiClient.post(`${BASE}/shifts/${shift.id}/close`, {
@@ -254,6 +257,12 @@ function CloseDialog({ shift, onDone, onClose }: { shift: Shift; onDone: () => v
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 8 }}>
         {field("cash", "Cash")}{field("card", "Card")}{field("fleetCard", "Fleet card")}{field("account", "Account")}{field("other", "Other")}
       </div>
+      {shortWarnings.length > 0 && (
+        <div role="status" data-testid="stock-short" style={{ fontSize: 12.5, margin: "8px 0 0", color: "var(--hf-warning-text)" }}>
+          {shortWarnings.map(w => <p key={w} style={{ margin: "0 0 4px" }}>{w}</p>)}
+          <p style={{ margin: 0 }}>You can still close the shift. The tank gives up what the book has, and a supervisor is told so the stock can be put right.</p>
+        </div>
+      )}
       {approvedAdj > 0 && <p style={{ fontSize: 12.5, margin: "8px 0 0", color: "var(--hf-text-muted)" }}>Approved refunds, voids and discounts of {fmtR(approvedAdj)} are taken off what is expected.</p>}
       {pendingAdj > 0 && <p role="alert" style={{ fontSize: 12.5, margin: "8px 0 0", color: "var(--hf-warning-text)" }}>{pendingAdj} refund, void or discount {pendingAdj === 1 ? "is" : "entries are"} still waiting for a supervisor. The shift cannot be closed until {pendingAdj === 1 ? "it is" : "they are"} decided or withdrawn.</p>}
       <p data-testid="variance" style={{ fontSize: 13, margin: "10px 0 0", color: needsReason(variance, tol) ? "var(--hf-danger-text)" : "var(--hf-text)" }}>

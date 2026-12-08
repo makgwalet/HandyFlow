@@ -34,3 +34,6 @@ export function costBars(rows: CostRow[], limit = 5): { registration: string; to
   const max = top[0]?.totalCost ?? 0
   return top.map(r => ({ ...r, share: max > 0 ? r.totalCost / max : 0 }))
 }
+
+/** The record named in an alert link such as /fleet/vehicles?id=abc, or null when there is none. */
+export const idFromQuery = (search: string): string | null => new URLSearchParams(search).get("id")?.trim() || null

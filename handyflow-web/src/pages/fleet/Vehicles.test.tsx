@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, cleanup, within, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import VehiclesTab from "./VehiclesTab"
 import { documentBadge, fleetRows, fleetTiles, fuelBar, serviceBar, viewFleet, type ListVehicle } from "./fleetBoards.logic"
 import type { FuelRow } from "./fuelAnalytics.logic"
@@ -9,7 +10,7 @@ const get = vi.fn(), patch = vi.fn(), post = vi.fn()
 type Args = unknown[]
 vi.mock("../../api/client", () => ({ apiClient: { get: (...a: Args) => get(...a), patch: (...a: Args) => patch(...a), post: (...a: Args) => post(...a) } }))
 vi.mock("../../hooks/usePermission", () => ({ usePermission: () => true }))
-vi.mock("./VehicleDetail", () => ({ default: ({ vehicleId }: { vehicleId: string }) => <div data-testid="detail">detail of {vehicleId}</div> }))
+const Where = () => <div data-testid="where">{useLocation().pathname}</div>
 const ok = (d: unknown) => Promise.resolve({ data: { data: d } })
 const TODAY = new Date(2026, 9, 20, 22, 0)
 const on = (n: number) => { const d = new Date(2026, 9, 20 + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
@@ -22,7 +23,7 @@ const vehicles = [
   v({ id: "d", registration: "DDD4", licenceDiscExpiry: null, roadworthyExpiry: null, insuranceExpiry: null, currentOdometer: 48000 }),
 ]
 const fuelRows = [fuel("a", 10, 5), fuel("b", 20, 30), fuel("d", null, null)]
-const wrap = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><VehiclesTab /></QueryClientProvider>)
+const wrap = (path = "/fleet/vehicles") => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[path]}><Routes><Route path="/fleet/vehicles" element={<VehiclesTab />} /><Route path="/fleet/vehicles/:id" element={<Where />} /></Routes></MemoryRouter></QueryClientProvider>)
 beforeEach(() => { patch.mockReset(); post.mockReset(); patch.mockResolvedValue({ data: {} }); post.mockResolvedValue({ data: {} }); get.mockReset(); get.mockImplementation((url: string) => (url.includes("/fuel-analytics/vehicles") ? ok(fuelRows) : url.includes("/vehicles") ? ok({ content: vehicles }) : ok([]))) })
 afterEach(cleanup)
 
@@ -66,7 +67,14 @@ describe("VehiclesTab", () => {
   it("reorders and opens a vehicle's panel under its row", async () => {
     wrap(); await screen.findByLabelText("AAA1"); fireEvent.change(screen.getByLabelText("Sort fleet"), { target: { value: "fuel" } })
     expect(screen.getAllByRole("row").slice(1).map(r => r.getAttribute("aria-label"))).toEqual(["BBB2", "AAA1", "CCC3", "DDD4"])
-    fireEvent.click(screen.getByLabelText("CCC3")); expect((await screen.findByTestId("detail")).textContent).toBe("detail of c"); fireEvent.click(screen.getByLabelText("CCC3")); expect(screen.queryByTestId("detail")).toBeNull()
+    })
+  it("opens the vehicle's own page from a row", async () => {
+    wrap(); fireEvent.click(await screen.findByLabelText("CCC3"))
+    expect((await screen.findByTestId("where")).textContent).toBe("/fleet/vehicles/c")
+  })
+  it("sends an old alert link (?id=) to the vehicle's page", async () => {
+    window.history.pushState({}, "", "/fleet/vehicles?id=b"); wrap()
+    expect((await screen.findByTestId("where")).textContent).toBe("/fleet/vehicles/b"); window.history.pushState({}, "", "/")
   })
   it("keeps the list when fuel figures fail, and says so", async () => {
     get.mockImplementation((url: string) => (url.includes("/fuel-analytics/vehicles") ? Promise.reject(new Error("x")) : url.includes("/vehicles") ? ok({ content: vehicles }) : ok([])))
@@ -82,11 +90,6 @@ describe("VehiclesTab", () => {
     wrap(); await screen.findByLabelText("AAA1"); fireEvent.change(screen.getByLabelText("Search fleet"), { target: { value: "1gd-ftv" } })
     expect(screen.getByLabelText("AAA1")).toBeTruthy(); expect(screen.queryByLabelText("BBB2")).toBeNull()
     fireEvent.change(screen.getByLabelText("Search fleet"), { target: { value: "ahtkz3" } }); expect(screen.getByLabelText("AAA1")).toBeTruthy()
-  })
-  it("shows the extra facts and notes of a vehicle when its row is opened", async () => {
-    get.mockImplementation((url: string) => (url.includes("/fuel-analytics/vehicles") ? ok([]) : url.includes("/vehicles") ? ok({ content: [{ ...vehicles[0], colour: "White", dailyRate: 850, notes: "Dent on the left door" }] }) : ok([])))
-    wrap(); fireEvent.click(await screen.findByLabelText("AAA1"))
-    const facts = await screen.findByLabelText("AAA1 details"); expect(facts.textContent).toMatch(/White/); expect(facts.textContent).toMatch(/R 850/); expect(screen.getByText("Dent on the left door")).toBeTruthy()
   })
   it("registers a vehicle from the same screen", async () => {
     wrap(); await screen.findByLabelText("AAA1"); fireEvent.click(screen.getByText("Register vehicle"))

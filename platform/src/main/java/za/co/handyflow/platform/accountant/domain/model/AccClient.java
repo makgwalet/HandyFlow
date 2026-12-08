@@ -51,6 +51,8 @@ public class AccClient {
     @Column(name = "onboarding_status", nullable = false) private String onboardingStatus = "NEW";
     // NEW: closes the audit's "client-facing deadline reminder emails"
     // gap. Defaults to true — see the migration's own comment for why.
+    @Column(name = "paye_registered", nullable = false)       private boolean payeRegistered = false;
+    @Column(name = "provisional_taxpayer", nullable = false)  private boolean provisionalTaxpayer = false;
     @Column(name = "client_deadline_reminders_enabled", nullable = false) private boolean clientDeadlineRemindersEnabled = true;
     @Column(name = "crm_customer_id")                private UUID crmCustomerId;
     @Column(name = "linked_tenant_id")               private UUID linkedTenantId;
@@ -84,10 +86,35 @@ public class AccClient {
         c.yearEndMonth        = yearEndMonth;
         c.contactEmail        = contactEmail;
         c.contactPhone        = contactPhone;
+        c.provisionalTaxpayer = java.util.Set.of("PTY_LTD", "CC", "TRUST").contains(c.entityType);
         c.createdAt           = Instant.now();
         c.updatedAt           = Instant.now();
         return c;
     }
+
+    /** Applies only the fields that are not null; a blank string clears an optional field. */
+    public void updateDetails(String tradingName, String registeredName, String registrationNumber,
+                              String taxReferenceNumber, String vatNumber, String vatCategory,
+                              Integer yearEndMonth, String contactEmail, String contactPhone) {
+        if (tradingName != null) this.tradingName = tradingName.trim();
+        if (registeredName != null) this.registeredName = blankToNull(registeredName);
+        if (registrationNumber != null) this.registrationNumber = blankToNull(registrationNumber);
+        if (taxReferenceNumber != null) this.taxReferenceNumber = blankToNull(taxReferenceNumber);
+        if (vatNumber != null) this.vatNumber = blankToNull(vatNumber);
+        if (vatCategory != null) this.vatCategory = vatCategory.isBlank() ? null : vatCategory.trim().toUpperCase();
+        if (yearEndMonth != null) this.yearEndMonth = yearEndMonth;
+        if (contactEmail != null) this.contactEmail = blankToNull(contactEmail);
+        if (contactPhone != null) this.contactPhone = blankToNull(contactPhone);
+        this.updatedAt = Instant.now();
+    }
+
+    public void updateRegistrations(Boolean payeRegistered, Boolean provisionalTaxpayer) {
+        if (payeRegistered != null) this.payeRegistered = payeRegistered;
+        if (provisionalTaxpayer != null) this.provisionalTaxpayer = provisionalTaxpayer;
+        this.updatedAt = Instant.now();
+    }
+
+    private static String blankToNull(String s) { return s.isBlank() ? null : s.trim(); }
 
     public void updateRisk(String riskRating) {
         this.riskRating = riskRating;

@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
+import { useFleetCan } from "./useFleetCan"
 import { TONE_COLOUR } from "./fleetTones"
 import { expiryText } from "./vehicleDetail.logic"
 import { DRIVER_DOC_LABEL, GROUP_TYPES, docName, docTone, docsFor, uploadProblem, type DriverDoc, type DriverDocGroup } from "./driverDocuments.logic"
@@ -19,7 +19,7 @@ async function save(base: string, doc: DriverDoc) {
 }
 
 export default function DriverDocuments({ driverId, group }: { driverId: string; group: DriverDocGroup }) {
-  const base = `/api/v1/fleet/drivers/${driverId}`, qc = useQueryClient(), canManage = usePermission("FLEET_MANAGE")
+  const base = `/api/v1/fleet/drivers/${driverId}`, qc = useQueryClient(), canManage = useFleetCan("driver")
   const blank = { type: GROUP_TYPES[group][0] as string, title: "", number: "", issueDate: "", expiryDate: "" }
   const [form, setForm] = useState(blank), [file, setFile] = useState<File | null>(null), [error, setError] = useState<string | null>(null)
   const { data, isLoading, isError, refetch } = useQuery<DriverDoc[]>({ queryKey: ["fleet", "driver-documents", driverId], queryFn: async () => rowsOf(await apiClient.get(`${base}/documents`)) })

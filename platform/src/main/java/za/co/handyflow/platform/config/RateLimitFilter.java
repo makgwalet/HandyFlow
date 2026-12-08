@@ -84,6 +84,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // Accountant client portal — login. Same limit as main-app login;
             // same brute-force risk, just a different set of credentials.
             new Limit("portal:login", "/api/v1/accountant/portal/auth/login", 10, 10 * 60 * 1_000L),
+            new Limit("portal:forgot", "/api/v1/accountant/portal/auth/forgot-password", 5, 60 * 60 * 1_000L),
+            new Limit("portal:reset", "/api/v1/accountant/portal/auth/reset-password", 10, 60 * 60 * 1_000L),
             new Limit("payrollportal:register", "/api/v1/payroll-bureau/portal/auth/register", 5, 60 * 60 * 1_000L),
             new Limit("payrollportal:login", "/api/v1/payroll-bureau/portal/auth/login", 10, 10 * 60 * 1_000L),
 

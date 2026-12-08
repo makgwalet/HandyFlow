@@ -60,13 +60,18 @@ public class FuelRouteService {
         Map<UUID, List<FuelDelivery>> stops = new HashMap<>();
         for (FuelDelivery d : deliveries.findByRoutes(tenantId, day.stream().map(FuelRoute::getId).toList())) stops.computeIfAbsent(d.getRouteId(), k -> new ArrayList<>()).add(d);
         Map<UUID, String> names = new HashMap<>();
-        return day.stream().map(r -> view(tenantId, r, stops.getOrDefault(r.getId(), List.of()), names)).toList();
+        Set<UUID> allowed = FuelScopeGuard.allowedTanks(scope, tenantId);
+        return day.stream()
+                .filter(r -> FuelScopeService.linkedVisible(allowed, stops.getOrDefault(r.getId(), List.of()).stream().map(FuelDelivery::getTankId).toList()))
+                .map(r -> view(tenantId, r, stops.getOrDefault(r.getId(), List.of()), names)).toList();
     }
 
     @Transactional(readOnly = true)
     public RouteView get(TenantId tenantId, UUID id) {
         FuelRoute r = routes.findOne(tenantId, id).orElseThrow(() -> new ResourceNotFoundException("Route", id.toString()));
-        return view(tenantId, r, deliveries.findByRoute(tenantId, id), new HashMap<>());
+        List<FuelDelivery> stops = deliveries.findByRoute(tenantId, id);
+        FuelScopeGuard.linked(scope, tenantId, stops.stream().map(FuelDelivery::getTankId).toList());
+        return view(tenantId, r, stops, new HashMap<>());
     }
 
     @Transactional
@@ -148,6 +153,7 @@ public class FuelRouteService {
     public RouteView cancel(TenantId tenantId, UUID routeId, String reason) {
         FuelRoute r = routes.findOneForUpdate(tenantId, routeId).orElseThrow(() -> new ResourceNotFoundException("Route", routeId.toString()));
         List<FuelDelivery> stops = deliveries.findByRoute(tenantId, routeId);
+        FuelScopeGuard.linked(scope, tenantId, stops.stream().map(FuelDelivery::getTankId).toList());
         if (stops.stream().anyMatch(d -> !"SCHEDULED".equals(d.getStatus()))) throw new IllegalStateException("A route with a stop that is on the road or delivered cannot be cancelled.");
         r.cancel(reason);
         routes.save(r);
@@ -158,6 +164,7 @@ public class FuelRouteService {
 
     private FuelRoute open(TenantId tenantId, UUID id) {
         FuelRoute r = routes.findOneForUpdate(tenantId, id).orElseThrow(() -> new ResourceNotFoundException("Route", id.toString()));
+        FuelScopeGuard.linked(scope, tenantId, deliveries.findByRoute(tenantId, id).stream().map(FuelDelivery::getTankId).toList());
         if (!r.isOpen()) throw new IllegalStateException("This route is cancelled.");
         return r;
     }

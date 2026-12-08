@@ -20,6 +20,11 @@ export default function AutomationTab() {
   const rules = useQuery<Rule[]>({ queryKey: ["fuel-automation-rules"], queryFn: async () => unwrap(await apiClient.get("/api/v1/fuel/automation/rules")) })
   const log = useQuery<LogRow[]>({ queryKey: ["fuel-automation-log"], queryFn: async () => unwrap(await apiClient.get("/api/v1/fuel/automation/log")) })
   const settings = useQuery<{ alertOverduePurchaseOrders: boolean; varianceReviewDays?: number | null }>({ queryKey: ["fuel-automation-settings"], queryFn: async () => unwrap(await apiClient.get("/api/v1/fuel/automation/settings")) })
+  const apHandOff = useQuery<{ enabled: boolean }>({ queryKey: ["fuel-ap-handoff"], queryFn: async () => unwrap(await apiClient.get("/api/v1/fuel/automation/ap-handoff")) })
+  const saveApHandOff = useMutation({
+    mutationFn: (enabled: boolean) => apiClient.put("/api/v1/fuel/automation/ap-handoff", { enabled }),
+    onSuccess: () => { setErr(""); qc.invalidateQueries({ queryKey: ["fuel-ap-handoff"] }) }, onError: (e: any) => setErr(msg(e, "Could not save")),
+  })
   const refresh = () => { for (const k of ["fuel-automation-rules", "fuel-automation-log", "fuel-requisitions"]) qc.invalidateQueries({ queryKey: [k] }) }
   const remove = useMutation({ mutationFn: (id: string) => apiClient.delete(`/api/v1/fuel/automation/rules/${id}`), onSuccess: () => { setErr(""); refresh() }, onError: (e: any) => setErr(msg(e, "Could not remove the rule")) })
   const toggle = useMutation({ mutationFn: (r: Rule) => apiClient.put(`/api/v1/fuel/automation/rules/${r.id}`, { ...toRuleRequest(fromRule(r), false), enabled: !r.enabled }), onSuccess: () => { setErr(""); refresh() }, onError: (e: any) => setErr(msg(e, "Could not change the rule")) })
@@ -73,6 +78,11 @@ export default function AutomationTab() {
           Tell the administrators when a purchase order passes its expected date without being fully received
         </label>
         <div style={{ fontSize: 11, color: "var(--hf-text-muted)", marginTop: 4 }}>Off by default. Each order is mentioned once. Orders with no expected date are never flagged.</div>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, marginTop: 12 }}>
+          <input type="checkbox" checked={apHandOff.data?.enabled !== false} disabled={!canManage || !apHandOff.data || saveApHandOff.isPending} onChange={e => saveApHandOff.mutate(e.target.checked)} />
+          When a supplier invoice is approved, send it to Accounts Payable as a draft bill
+        </label>
+        <div style={{ fontSize: 11, color: "var(--hf-text-muted)", marginTop: 4 }}>On by default, and only when your company uses Accounts Payable. If Accounts Payable already has a bill for the same invoice, nothing is sent.</div>
         <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", marginTop: 12 }}>
           <div>
             <label style={labelStyle} htmlFor="au-vdays">Warn the administrators when a delivery variance is still unresolved after this many days</label>

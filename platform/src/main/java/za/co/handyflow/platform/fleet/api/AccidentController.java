@@ -47,6 +47,7 @@ import java.util.UUID;
 public class AccidentController {
 
     private final AccidentService accidentService;
+    private final za.co.handyflow.platform.fleet.application.internal.AccidentReportPdfService reportPdfService;
     private final FeatureGuard featureGuard;
 
     @GetMapping
@@ -61,6 +62,18 @@ public class AccidentController {
                 accidentService.list(TenantContext.getTenantIdAsObject(), vehicleId, status, pageable)));
     }
 
+    @GetMapping(value = "/{id}/report.pdf", produces = org.springframework.http.MediaType.APPLICATION_PDF_VALUE)
+    @PreAuthorize("hasAuthority('FLEET_READ')")
+    @Operation(summary = "The accident report and claim pack PDF: incident, parties, police, repair, claim, declaration and photos")
+    public ResponseEntity<byte[]> report(@PathVariable UUID id) {
+        featureGuard.requireModule("fleet");
+        byte[] pdf = reportPdfService.generate(TenantContext.getTenantIdAsObject(), id);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"accident-report.pdf\"")
+                .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("hasAuthority('FLEET_READ')")
     public ResponseEntity<ApiResponse<AccidentResponse>> get(@PathVariable UUID id) {
@@ -69,7 +82,7 @@ public class AccidentController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_INCIDENT_MANAGE')")
     @Operation(summary = "Report an accident. Issues the reference (ACC-yyyy-nnnnn), pre-fills the claim insurer and excess "
             + "from the vehicle's insurance profile, and alerts the tenant admins (CRITICAL with SMS when anyone was hurt)")
     public ResponseEntity<ApiResponse<AccidentResponse>> report(@Valid @RequestBody ReportAccidentRequest request) {
@@ -79,7 +92,7 @@ public class AccidentController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_INCIDENT_MANAGE')")
     @Operation(summary = "Edit what happened. Not allowed once the case is CLOSED or WRITTEN_OFF")
     public ResponseEntity<ApiResponse<AccidentResponse>> updateDetails(
             @PathVariable UUID id, @Valid @RequestBody AccidentDetailsRequest request) {
@@ -89,7 +102,7 @@ public class AccidentController {
     }
 
     @PutMapping("/{id}/claim")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_INCIDENT_MANAGE')")
     @Operation(summary = "Update the insurance claim (legal status changes only; an insurer once lodged; settlement amount to settle)")
     public ResponseEntity<ApiResponse<AccidentResponse>> updateClaim(
             @PathVariable UUID id, @Valid @RequestBody UpdateAccidentClaimRequest request) {
@@ -99,7 +112,7 @@ public class AccidentController {
     }
 
     @PutMapping("/{id}/repair")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_INCIDENT_MANAGE')")
     @Operation(summary = "Record the repairer, repair cost and return-to-service date")
     public ResponseEntity<ApiResponse<AccidentResponse>> updateRepair(
             @PathVariable UUID id, @Valid @RequestBody UpdateAccidentRepairRequest request) {
@@ -109,7 +122,7 @@ public class AccidentController {
     }
 
     @PostMapping("/{id}/status")
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_INCIDENT_MANAGE')")
     @Operation(summary = "Move the case along. CLOSED needs the claim resolved; a write-off is declared on the vehicle instead")
     public ResponseEntity<ApiResponse<AccidentResponse>> changeStatus(
             @PathVariable UUID id, @Valid @RequestBody ChangeAccidentStatusRequest request) {
@@ -129,7 +142,7 @@ public class AccidentController {
     }
 
     @PostMapping(value = "/{id}/evidence", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('FLEET_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FLEET_MANAGE','FLEET_INCIDENT_MANAGE')")
     @Operation(summary = "Attach a file (PDF, image, DOCX; max 15 MB; 50 per accident): photos, SAPS report, assessor report, quotes")
     public ResponseEntity<ApiResponse<AccidentEvidenceResponse>> uploadEvidence(
             @PathVariable UUID id,

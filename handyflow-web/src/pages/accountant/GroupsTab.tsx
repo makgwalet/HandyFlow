@@ -6,9 +6,9 @@ import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { fmtR } from "./practice.logic"
 import { card, inpAuto as inp, btn, Notice, btnPrimary, btnDanger } from "./ui"
+import { fetchAllClients } from "./allClients"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
-const unwrapList = (r: any) => { const p = unwrap(r); return Array.isArray(p) ? p : p?.content ?? [] }
 const link: React.CSSProperties = { background: "none", border: "none", padding: 0, color: "var(--hf-primary, #2563eb)", cursor: "pointer", font: "inherit" }
 
 export default function GroupsTab({ onNavigate }: { onNavigate?: (tab: string, clientId?: string) => void }) {
@@ -26,7 +26,7 @@ export default function GroupsTab({ onNavigate }: { onNavigate?: (tab: string, c
   })
 
   const { data: groups = [], isLoading } = useQuery<any[]>({ queryKey: ["acc-groups"], queryFn: async () => unwrap(await apiClient.get("/api/v1/accountant/client-groups")) ?? [] })
-  const { data: clients = [] } = useQuery<any[]>({ queryKey: ["acc-clients"], queryFn: async () => unwrapList(await apiClient.get("/api/v1/accountant/clients?size=200")) })
+  const { data: clients = [] } = useQuery<any[]>({ queryKey: ["acc-clients"], queryFn: async () => await fetchAllClients() })
   const inGroup = new Set(groups.flatMap((g: any) => g.members.map((m: any) => m.clientId)))
   const free = clients.filter((c: any) => !inGroup.has(c.id))
 

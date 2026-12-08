@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import ClientMonthsPanel from "./ClientMonthsPanel"
 import { BookOpen, ChevronDown, ChevronUp, CheckCircle, AlertTriangle } from "lucide-react"
+import { fetchAllClients } from "./allClients"
 
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return Array.isArray(p) ? p : p?.content ?? [] }
 const fmtR   = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
@@ -49,7 +50,7 @@ export default function JournalsTab() {
 
   const { data: clients = [] } = useQuery<any[]>({
     queryKey: ["acc-clients"],
-    queryFn: async () => unwrap(await apiClient.get("/api/v1/accountant/clients?size=200")),
+    queryFn: async () => await fetchAllClients(),
   })
 
   const { data: journals = [], isLoading } = useQuery<any[]>({

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<!--
+  Shared parts for every Fleet document, on top of fragments.html (page size, fonts, page numbers).
+  Written for OpenHTMLtoPDF: table and inline-block layout, CSS 2.1, no flexbox/grid, no CSS variables,
+  no SVG. Status colours are fixed (a red FAIL means the same on every tenant's paperwork); only the
+  accent-* classes take the tenant's colour, from brand.css().
+-->
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"/>
+<style th:fragment="fleet-styles">
+  body { font-size: 8.6pt; color: #0F172A; }
+  .muted { color: #64748B; }
+  .small { font-size: 7.4pt; }
+  .b { font-weight: 700; }
+  .nowrap { white-space: nowrap; }
+
+  /* Letterhead */
+  .topbar { height: 3pt; margin-bottom: 12pt; }
+  .lh td { vertical-align: bottom; }
+  .lh .logo { max-height: 42pt; max-width: 170pt; }
+  .lh .co-big { font-size: 17pt; font-weight: 700; line-height: 1.1; }
+  .lh .co { font-size: 9.5pt; font-weight: 700; margin-top: 5pt; }
+  .lh .co-line { font-size: 7.6pt; color: #64748B; line-height: 1.35; }
+  .lh .kind { font-size: 7.4pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+  .lh .title { font-size: 16pt; font-weight: 700; line-height: 1.15; margin-top: 2pt; }
+  .lh .subtitle { font-size: 8pt; color: #64748B; margin-top: 2pt; }
+  .lh .number { font-size: 9pt; font-weight: 700; color: #334155; margin-top: 4pt; }
+
+  /* Meta strip */
+  .strip { margin-top: 12pt; border-top: 1.4pt solid #0F172A; border-bottom: 0.6pt solid #CBD5E1; }
+  .strip td { padding: 6pt 8pt 6pt 0; }
+  .strip .k { font-size: 6.6pt; letter-spacing: .1em; text-transform: uppercase; color: #64748B; font-weight: 700; }
+  .strip .v { font-size: 9pt; font-weight: 700; margin-top: 1pt; }
+
+  /* Status chips */
+  .chip { display: inline-block; padding: 1.6pt 6pt; border-radius: 8pt; font-size: 6.8pt; font-weight: 700;
+          letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+  .chip-lg { font-size: 7.6pt; padding: 3pt 9pt; border-radius: 10pt; }
+  .tone-ok      { background: #E3F4E8; color: #166534; }
+  .tone-warn    { background: #FDF1D6; color: #8A4B08; }
+  .tone-bad     { background: #FCE4E2; color: #B42318; }
+  .tone-info    { background: #E4EEF9; color: #1E4E8C; }
+  .tone-neutral { background: #EEF2F6; color: #475569; }
+  .ink-ok { color: #166534; } .ink-warn { color: #8A4B08; } .ink-bad { color: #B42318; }
+  .ink-info { color: #1E4E8C; } .ink-neutral { color: #0F172A; }
+  .edge-ok { border-left: 2.4pt solid #22A050; } .edge-warn { border-left: 2.4pt solid #E0A021; }
+  .edge-bad { border-left: 2.4pt solid #D92D20; } .edge-info { border-left: 2.4pt solid #3B7BD0; }
+  .edge-neutral { border-left: 2.4pt solid #94A3B8; }
+
+  /* Sections */
+  .sec { margin-top: 15pt; page-break-after: avoid; }
+  .sec-h { font-size: 8pt; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+           padding-bottom: 4pt; border-bottom: 0.6pt solid #CBD5E1; page-break-after: avoid; }
+  .sec-no { margin-right: 6pt; }
+  .keep { page-break-inside: avoid; }
+
+  /* Field grid: label over value, laid out as inline blocks so no arithmetic is needed to split columns */
+  .grid { font-size: 0; margin-top: 2pt; }
+  .grid .f { display: inline-block; vertical-align: top; font-size: 8.6pt; padding: 5pt 10pt 5pt 0;
+             border-bottom: 0.5pt solid #EEF2F6; }
+  .g2 .f { width: 50%; } .g3 .f { width: 33.33%; } .g4 .f { width: 25%; }
+  .grid .k { font-size: 6.6pt; letter-spacing: .08em; text-transform: uppercase; color: #64748B; font-weight: 700; }
+  .grid .v { font-weight: 700; margin-top: 1pt; word-wrap: break-word; }
+
+  /* Data tables */
+  .dt { margin-top: 4pt; -fs-table-paginate: paginate; }
+  .dt th { font-size: 6.6pt; letter-spacing: .08em; text-transform: uppercase; color: #64748B; font-weight: 700;
+           text-align: left; padding: 5pt 5pt; border-bottom: 1pt solid #0F172A; }
+  .dt td { padding: 4.2pt 5pt; border-bottom: 0.5pt solid #E2E8F0; vertical-align: top; }
+  .dt tr { page-break-inside: avoid; }
+  .dt .num, .dt th.num { text-align: right; white-space: nowrap; }
+  .dt .zebra td { background: #F8FAFC; }
+  .dt .sub { color: #64748B; font-size: 7.4pt; }
+  .dt tr.total td { border-top: 1pt solid #0F172A; border-bottom: none; font-weight: 700; padding-top: 5pt; }
+
+  /* Panels and figures */
+  .panel { background: #F8FAFC; padding: 8pt 10pt; }
+  /* Separate borders so a coloured left edge (edge-*) survives next to the gap between tiles. */
+  .stat { border-collapse: separate; border-spacing: 0; }
+  .stat td.s { padding: 8pt 10pt; background: #F8FAFC; border-right: 4pt solid #FFFFFF; }
+  .stat .k { font-size: 6.6pt; letter-spacing: .08em; text-transform: uppercase; color: #64748B; font-weight: 700; }
+  .stat .v { font-size: 15pt; font-weight: 700; margin-top: 2pt; line-height: 1.1; }
+  .stat .sub { font-size: 7.2pt; margin-top: 2pt; }
+  .track { background: #EEF2F6; height: 6pt; }
+  .fill { height: 6pt; }
+  .fill-ok { background: #22A050; } .fill-warn { background: #E0A021; } .fill-bad { background: #D92D20; }
+  .fill-neutral { background: #94A3B8; }
+  .prose p { margin: 0 0 5pt; }
+  .quote { border-left: 2pt solid #CBD5E1; padding: 2pt 0 2pt 8pt; color: #334155; }
+
+  /* Photos */
+  .photos { font-size: 0; margin-top: 6pt; }
+  .photo { display: inline-block; width: 33.33%; padding: 0 6pt 8pt 0; vertical-align: top; font-size: 7.2pt; }
+  .photo img { width: 100%; border: 0.5pt solid #CBD5E1; }
+  .photo .cap { color: #64748B; margin-top: 2pt; }
+
+  /* Signatures */
+  .sigs { margin-top: 6pt; page-break-inside: avoid; }
+  .sigs { width: auto; }
+  .sigs td.sig { padding: 0 18pt 0 0; width: 170pt; }
+  .sig .box { height: 38pt; border-bottom: 0.8pt solid #0F172A; }
+  .sig .box img { max-height: 36pt; max-width: 150pt; }
+  .sig .role { font-size: 6.6pt; letter-spacing: .08em; text-transform: uppercase; color: #64748B; font-weight: 700; margin-top: 3pt; }
+  .sig .who { font-weight: 700; }
+  .declaration { font-size: 7.6pt; color: #334155; margin-top: 6pt; }
+
+  /* Footer (running element, see fragments.html @page) */
+  #footer { font-size: 6.8pt; color: #64748B; }
+  #footer .issued { color: #94A3B8; }
+</style>
+</head>
+<body>
+
+<!-- Footer: company identity on the first line, issue/fingerprint on the second. Place first in <body>. -->
+<div th:fragment="footer(h)" id="footer">
+  <div th:text="${h.footerLine()}">Company (Pty) Ltd · Reg 2015/123456/07 · VAT 4123456789 · 011 555 0100</div>
+  <div class="issued" th:text="${h.issuedLine()}">Issued 1 Dec 2026 14:02 SAST · Fingerprint 7F3A-91C2</div>
+</div>
+
+<!-- Letterhead, document identity and the key-facts strip. -->
+<div th:fragment="letterhead(h)">
+  <div class="topbar accent-bg"></div>
+  <table class="lh">
+    <tr>
+      <td style="width:56%">
+        <img th:if="${brand.hasLogo()}" class="logo" th:src="${brand.logoDataUri()}" alt=""/>
+        <div th:unless="${brand.hasLogo()}" class="co-big accent-text" th:text="${h.company().name()}">Company</div>
+        <div th:if="${brand.hasLogo()}" class="co" th:text="${h.company().name()}">Company</div>
+        <div class="co-line" th:each="l : ${h.company().lines()}" th:text="${l}">Address</div>
+        <div class="co-line" th:if="${h.company().hasTaxLine()}" th:text="${h.company().taxLine()}">VAT</div>
+      </td>
+      <td class="right">
+        <div class="kind accent-text" th:text="${h.title()}">Vehicle Inspection Report</div>
+        <div class="title" th:text="${h.number()}">INS-2026-00418</div>
+        <div class="subtitle" th:if="${h.hasSubtitle()}" th:text="${h.subtitle()}">Pre-trip</div>
+        <div style="margin-top:5pt" th:if="${h.hasStatus()}">
+          <span th:class="'chip chip-lg tone-' + ${h.statusTone()}" th:text="${h.statusText()}">Safe to operate</span>
+        </div>
+      </td>
+    </tr>
+  </table>
+  <table class="strip">
+    <tr>
+      <td th:each="r : ${h.meta()}">
+        <div class="k" th:text="${r.label()}">Date</div>
+        <div class="v" th:text="${r.value()}">1 Dec 2026</div>
+      </td>
+    </tr>
+  </table>
+</div>
+
+<!-- A row of sign-off boxes. -->
+<table th:fragment="signatures(list)" class="sigs">
+  <tr>
+    <td class="sig" th:each="s : ${list}">
+      <div class="box"><img th:if="${s.hasImage()}" th:src="${s.imageDataUri()}" alt=""/></div>
+      <div class="role" th:text="${s.role()}">Inspector</div>
+      <div class="who" th:if="${s.hasName()}" th:text="${s.name()}">Name</div>
+      <div class="muted small" th:text="${s.dateText()}">Date</div>
+      <div class="muted small" th:if="${s.hasNote()}" th:text="${s.note()}">note</div>
+    </td>
+  </tr>
+</table>
+
+</body>
+</html>

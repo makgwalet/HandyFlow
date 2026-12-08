@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<!--
+  Vehicle history report, for resale, disposal, an insurer or an auditor. Filled from
+  FleetDocuments.VehicleHistoryDoc ("doc") and DocumentBranding ("brand"). Identity and ownership, headline
+  figures, the odometer trail (so a buyer can see readings only ever went up, and any audited corrections),
+  service history, accidents and theft, lifecycle events and lifetime cost.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.header().title()} + ' ' + ${doc.header().number()}">Vehicle history</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{fleet-fragments :: fleet-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style>
+  .hero img { width: 100%; border: 0.5pt solid #CBD5E1; }
+  .tl td { padding: 4.5pt 6pt; border-bottom: 0.5pt solid #EEF2F6; vertical-align: top; }
+  .tl td.d { width: 15%; white-space: nowrap; font-weight: 700; }
+  .tl td.o { width: 12%; white-space: nowrap; color: #64748B; text-align: right; }
+  .tl td.a { width: 13%; white-space: nowrap; text-align: right; font-weight: 700; }
+  .tl tr { page-break-inside: avoid; }
+  .tl .t { font-weight: 700; }
+  .tl .x { color: #64748B; font-size: 7.6pt; }
+</style>
+</head>
+<body>
+
+<div th:replace="~{fleet-fragments :: footer(${doc.header()})}"></div>
+<div th:replace="~{fleet-fragments :: letterhead(${doc.header()})}"></div>
+
+<table style="margin-top:2pt">
+  <tr>
+    <td style="width:34%; padding:15pt 16pt 0 0" class="hero" th:if="${doc.hasPhoto()}">
+      <img th:src="${doc.photo().dataUri()}" alt=""/>
+      <div class="muted small" style="margin-top:3pt" th:text="${doc.photo().caption()}">caption</div>
+    </td>
+    <td>
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">01</span>Identity</div></div>
+      <div class="grid g3"><div class="f" th:each="r : ${doc.identity()}"><div class="k" th:text="${r.label()}">k</div><div class="v" th:text="${r.value()}">v</div></div></div>
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">02</span>Ownership</div></div>
+      <div class="grid g3"><div class="f" th:each="r : ${doc.ownership()}"><div class="k" th:text="${r.label()}">k</div><div class="v" th:text="${r.value()}">v</div></div></div>
+    </td>
+  </tr>
+</table>
+
+<table class="stat" style="margin-top:14pt">
+  <tr>
+    <td class="s" th:each="s : ${doc.stats()}">
+      <div class="k" th:text="${s.label()}">k</div>
+      <div class="v" th:class="'v ink-' + ${s.tone()}" th:text="${s.value()}">v</div>
+      <div class="sub muted" th:if="${s.hasSub()}" th:text="${s.sub()}">sub</div>
+    </td>
+  </tr>
+</table>
+
+<div class="sec">
+  <div class="sec-h"><span class="sec-no accent-text">03</span>Service &amp; repair history</div>
+  <table class="tl">
+    <tr th:each="e : ${doc.services()}">
+      <td class="d" th:class="'d edge-' + ${e.tone()}" th:text="${e.date()}">12 Feb 2026</td>
+      <td class="o" th:text="${e.odometer()}">96 400 km</td>
+      <td><div class="t" th:text="${e.title()}">Major service</div><div class="x" th:if="${e.hasDetail()}" th:text="${e.detail()}">detail</div></td>
+      <td class="a" th:text="${e.amount()}">R 6 420.00</td>
+    </tr>
+  </table>
+</div>
+
+<div class="sec">
+  <div class="sec-h"><span class="sec-no accent-text">04</span>Accidents, theft &amp; claims</div>
+  <p class="muted" th:unless="${doc.hasIncidents()}" style="margin-top:6pt">No accidents, thefts or claims recorded.</p>
+  <table class="tl" th:if="${doc.hasIncidents()}">
+    <tr th:each="e : ${doc.incidents()}">
+      <td class="d" th:class="'d edge-' + ${e.tone()}" th:text="${e.date()}">d</td>
+      <td class="o" th:text="${e.odometer()}">o</td>
+      <td><div class="t" th:text="${e.title()}">t</div><div class="x" th:if="${e.hasDetail()}" th:text="${e.detail()}">x</div></td>
+      <td class="a" th:text="${e.amount()}">a</td>
+    </tr>
+  </table>
+</div>
+
+<table class="keep">
+  <tr>
+    <td style="width:55%; padding-right:12pt">
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">05</span>Odometer trail</div></div>
+      <table class="tl">
+        <tr th:each="e : ${doc.odometer()}">
+          <td class="d" th:class="'d edge-' + ${e.tone()}" th:text="${e.date()}">d</td>
+          <td><div class="t" th:text="${e.title()}">t</div><div class="x" th:if="${e.hasDetail()}" th:text="${e.detail()}">x</div></td>
+          <td class="a" th:text="${e.odometer()}">o</td>
+        </tr>
+      </table>
+    </td>
+    <td style="padding-left:12pt">
+      <div class="sec"><div class="sec-h"><span class="sec-no accent-text">06</span>Lifetime cost</div></div>
+      <table class="dt">
+        <tbody>
+          <tr th:each="r : ${doc.costs()}"><td th:text="${r.label()}">Fuel</td><td class="num" th:text="${r.value()}">R</td></tr>
+          <tr class="total"><td>Total cost of ownership</td><td class="num" th:text="${doc.costTotal()}">R</td></tr>
+        </tbody>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<div class="sec keep">
+  <div class="sec-h"><span class="sec-no accent-text">07</span>Lifecycle</div>
+  <table class="tl">
+    <tr th:each="e : ${doc.lifecycle()}">
+      <td class="d" th:class="'d edge-' + ${e.tone()}" th:text="${e.date()}">d</td>
+      <td><div class="t" th:text="${e.title()}">t</div><div class="x" th:if="${e.hasDetail()}" th:text="${e.detail()}">x</div></td>
+      <td class="o" th:text="${e.odometer()}">o</td>
+    </tr>
+  </table>
+  <p class="declaration" style="margin-top:10pt" th:text="${doc.statement()}">statement</p>
+</div>
+
+</body>
+</html>

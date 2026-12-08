@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { validateNozzle, nozzleFields, nozzleLabel, validatePump, validateOpen, validateClose, pumpTotals, expectedTotals, takings, needsReason, varianceText, validateAdjustment, pendingAdjustments, approvedAdjustmentTotal, canDecideAdjustment, canWithdrawAdjustment, awaitingReview, type CloseRow, type ShiftAdjustment, type Shift, providerTimesText } from "./forecourtOps"
+import { validateNozzle, nozzleFields, nozzleLabel, validatePump, validateOpen, validateClose, pumpTotals, expectedTotals, takings, needsReason, varianceText, validateAdjustment, pendingAdjustments, approvedAdjustmentTotal, canDecideAdjustment, canWithdrawAdjustment, awaitingReview, type CloseRow, type ShiftAdjustment, type Shift, providerTimesText, stockShortWarnings } from "./forecourtOps"
 
 const row = (o: Partial<CloseRow> = {}): CloseRow => ({ pumpId: "p1", name: "Pump 1", opening: 1000, price: 20, closing: "1210", test: "10", ...o })
 
@@ -103,5 +103,21 @@ describe("providerTimesText", () => {
   it("names whichever provider times exist", () => {
     expect(providerTimesText({ providerOpenedAt: "2026-11-12T06:00:00Z" })).toMatch(/^Provider times: opened /)
     expect(providerTimesText({ providerOpenedAt: "2026-11-12T06:00:00Z", providerClosedAt: "2026-11-12T14:00:00Z" })).toMatch(/opened .*, closed /)
+  })
+})
+
+describe("stockShortWarnings", () => {
+  const pumps = [{ id: "p1", tankId: "t1" }, { id: "p2", tankId: "t1" }, { id: "p3", tankId: "t2" }]
+  const tanks = [{ id: "t1", name: "Diesel 1", currentLitres: 250 }, { id: "t2", name: "Petrol", currentLitres: null }]
+  it("is empty when the book covers what the meters say", () => {
+    expect(stockShortWarnings([row()], pumps, tanks)).toEqual([])
+  })
+  it("adds up the pumps on one tank and names the gap", () => {
+    const w = stockShortWarnings([row(), row({ pumpId: "p2", name: "Pump 2" })], pumps, tanks)
+    expect(w).toHaveLength(1)
+    expect(w[0]).toMatch(/Diesel 1/); expect(w[0]).toMatch(/150/)
+  })
+  it("skips a tank whose level is not known and pumps not yet read", () => {
+    expect(stockShortWarnings([row({ pumpId: "p3" }), row({ pumpId: "p2", closing: "" })], pumps, tanks)).toEqual([])
   })
 })

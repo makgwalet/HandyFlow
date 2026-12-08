@@ -82,6 +82,20 @@ public class AccPortalAccessGrant {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
+    /** Pending invite whose link has lapsed — the firm can send a fresh one. */
+    public boolean isInviteExpired() {
+        return "PENDING".equals(status) && !isInviteValid();
+    }
+
+    /** New link and a new 7 days for a still-pending invite (the old link stops working). */
+    public void refreshInvite(UUID invitedBy) {
+        if (!"PENDING".equals(status)) throw new IllegalStateException("Only a pending invite can be sent again");
+        this.invitedBy = invitedBy;
+        this.invitedAt = Instant.now();
+        this.inviteToken = generateToken();
+        this.inviteTokenExpiresAt = Instant.now().plusSeconds(7L * 24 * 60 * 60);
+    }
+
     public boolean isInviteValid() {
         return "PENDING".equals(status)
                 && inviteToken != null

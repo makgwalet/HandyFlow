@@ -1,6 +1,6 @@
 // src/pages/accountant-portal/PortalLoginPage.tsx
 import { useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { portalApi } from "../../api/portal.api"
 import { usePortalAuthStore } from "../../store/portalAuth.store"
 import { color, radius, shadow, space, type } from "./portal-theme"
@@ -162,6 +162,11 @@ export function PortalLoginPage() {
           >
             {loading ? "Signing in…" : "Sign In"}
           </button>
+          <div style={{ marginTop: space(4), textAlign: "center" as const }}>
+            <Link to="/accountant/portal/forgot-password" style={{ color: color.muted, fontSize: 13 }}>
+              Forgot your password?
+            </Link>
+          </div>
         </form>
       </div>
     </div>

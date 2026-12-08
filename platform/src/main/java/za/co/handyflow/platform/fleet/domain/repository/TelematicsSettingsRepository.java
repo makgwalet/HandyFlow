@@ -10,4 +10,7 @@ import java.util.UUID;
 public interface TelematicsSettingsRepository extends JpaRepository<TelematicsSettings, UUID> {
 
     Optional<TelematicsSettings> findByTenantId(TenantId tenantId);
+
+    /** Companies that have switched trip suggestions on; read by the nightly job. */
+    java.util.List<TelematicsSettings> findAllBySuggestTripsTrue();
 }

@@ -18,7 +18,7 @@ export default function VehicleEditForm({ vehicleId, vehicle, onDone }: { vehicl
   const [error, setError] = useState<string | null>(null)
   const save = useMutation({
     mutationFn: () => apiClient.put(`/api/v1/fleet/vehicles/${vehicleId}`, vehicleBody(f)),
-    onSuccess: () => { for (const k of [["fleet-vehicles"], ["fleet", "compliance", vehicleId]]) qc.invalidateQueries({ queryKey: k }); onDone() },
+    onSuccess: () => { for (const k of [["fleet-vehicles"], ["fleet", "list"], ["fleet", "compliance", vehicleId]]) qc.invalidateQueries({ queryKey: k }); onDone() },
     onError: e => setError(errorOf(e)),
   })
   const problem = vehicleProblem(f), payload = derivedPayload(f)
