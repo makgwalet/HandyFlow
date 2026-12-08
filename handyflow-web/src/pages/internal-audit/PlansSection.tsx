@@ -11,6 +11,7 @@ import { PlanEntries } from "./PlanEntries"
 import { ENTRY_STATUSES, reasonProblem, reasonRequired, isClosed, canRemoveEntry, changeLabel, entryChangeBody, changesNeedRequest, changeRequestBody, type PlanChange } from "./planChange.logic"
 import { PlanChangeRequests } from "./PlanChangeRequests"
 import { CapacityPanel } from "./CapacityPanel"
+import { StrategyPanel } from "./StrategyPanel"
 
 export function PlansSection({ plans, universe, isLoading, qc }: { plans: AnnualPlan[]; universe: UniverseEntry[]; isLoading: boolean; qc: ReturnType<typeof useQueryClient> }) {
   const [error, setError] = useState("")
@@ -82,6 +83,8 @@ export function PlansSection({ plans, universe, isLoading, qc }: { plans: Annual
         </button>
       </div>
       {error && <div style={{ padding: "10px 14px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, color: "var(--hf-danger-text)", fontSize: 13, marginBottom: 14 }}>{error}</div>}
+
+      <StrategyPanel />
 
       {isLoading ? (
         <div style={{ textAlign: "center", padding: 30, color: "var(--hf-text-faint)" }}>Loading…</div>
