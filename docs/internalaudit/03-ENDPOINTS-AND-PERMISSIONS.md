@@ -209,3 +209,6 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | GET `/engagements/{id}/finding-insights` | AUDIT_READ | Engagement guard |
 | GET `/findings/{id}/insight` | AUDIT_READ | Engagement guard |
 | PUT `/findings/{id}/insight` | AUDIT_MANAGE or AUDIT_FINDING_MANAGE | Sets or clears category and repeat link; audit trail |
+
+| GET `/settings/fieldwork-gate` | AUDIT_READ | 0409 |
+| PUT `/settings/fieldwork-gate` | AUDIT_ADMIN or AUDIT_SETTINGS_MANAGE | 0409; audit trail |

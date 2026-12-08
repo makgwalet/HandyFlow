@@ -21,6 +21,7 @@ public class AuditSettingsController {
     private final AuditSettingsService service;
     private final FeatureGuard featureGuard;
     private final za.co.handyflow.platform.internalaudit.application.internal.EngagementAccess access;
+    private final za.co.handyflow.platform.internalaudit.application.internal.FieldworkGate gate;
 
     @GetMapping
     @PreAuthorize("hasAuthority('AUDIT_READ')")
@@ -62,6 +63,25 @@ public class AuditSettingsController {
     public ResponseEntity<ApiResponse<AccessSettings>> setAccessSettings(@RequestBody AccessSettings req) {
         featureGuard.requireModule("internal-audit");
         access.set(TenantContext.getTenantIdAsObject(), req.engagementScoping(), TenantContext.getCurrentUserId());
+        return ResponseEntity.ok(ApiResponse.success(req));
+    }
+
+    public record GateSettings(boolean requireStarted) {}
+
+    @GetMapping("/fieldwork-gate")
+    @PreAuthorize("hasAuthority('AUDIT_READ')")
+    @Operation(summary = "Whether work can only be added to engagements that have started fieldwork")
+    public ResponseEntity<ApiResponse<GateSettings>> gateSettings() {
+        featureGuard.requireModule("internal-audit");
+        return ResponseEntity.ok(ApiResponse.success(new GateSettings(gate.isOn(TenantContext.getTenantIdAsObject().getValue()))));
+    }
+
+    @PutMapping("/fieldwork-gate")
+    @PreAuthorize("hasAnyAuthority('AUDIT_ADMIN', 'AUDIT_SETTINGS_MANAGE')")
+    @Operation(summary = "Turn the gate on or off. When on, workpaper files, sampling plans and findings are refused (409 ENGAGEMENT_NOT_STARTED) on an engagement still in planning. Off by default.")
+    public ResponseEntity<ApiResponse<GateSettings>> setGateSettings(@RequestBody GateSettings req) {
+        featureGuard.requireModule("internal-audit");
+        gate.set(TenantContext.getTenantIdAsObject(), req.requireStarted(), TenantContext.getCurrentUserId());
         return ResponseEntity.ok(ApiResponse.success(req));
     }
 }

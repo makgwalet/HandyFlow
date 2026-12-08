@@ -17,5 +17,7 @@ export const auditSettingsApi = {
   save: (v: AuditSettingValues) => apiClient.put("/api/v1/internal-audit/settings", v).then(r => unwrap<AuditSettings>(r)),
   getAccess: () => apiClient.get("/api/v1/internal-audit/settings/access").then(r => unwrap<{ engagementScoping: boolean }>(r)),
   setAccess: (engagementScoping: boolean) => apiClient.put("/api/v1/internal-audit/settings/access", { engagementScoping }).then(r => unwrap<{ engagementScoping: boolean }>(r)),
+  getGate: () => apiClient.get("/api/v1/internal-audit/settings/fieldwork-gate").then(r => unwrap<{ requireStarted: boolean }>(r)),
+  setGate: (requireStarted: boolean) => apiClient.put("/api/v1/internal-audit/settings/fieldwork-gate", { requireStarted }).then(r => unwrap<{ requireStarted: boolean }>(r)),
   reset: () => apiClient.delete("/api/v1/internal-audit/settings").then(r => unwrap<AuditSettings>(r)),
 }

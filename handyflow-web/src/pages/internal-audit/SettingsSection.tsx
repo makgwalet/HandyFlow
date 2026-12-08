@@ -24,6 +24,8 @@ export function SettingsSection() {
   const qc = useQueryClient()
   const canEdit = usePermissions(["AUDIT_ADMIN", "AUDIT_SETTINGS_MANAGE"])
   const { data, isLoading, isError } = useQuery({ queryKey: ["ia-settings"], queryFn: auditSettingsApi.get })
+  const gateQ = useQuery({ queryKey: ["ia-settings-gate"], queryFn: auditSettingsApi.getGate })
+  const setGate = useMutation({ mutationFn: auditSettingsApi.setGate, onSuccess: g => { qc.setQueryData(["ia-settings-gate"], g); setMessage(g.requireStarted ? "Work now needs a started engagement." : "Work no longer needs a started engagement.") }, onError: () => setError("Could not change the setting.") })
   const accessQ = useQuery({ queryKey: ["ia-settings-access"], queryFn: auditSettingsApi.getAccess })
   const setAccess = useMutation({ mutationFn: auditSettingsApi.setAccess, onSuccess: a => { qc.setQueryData(["ia-settings-access"], a); setMessage(a.engagementScoping ? "Engagement scoping is on." : "Engagement scoping is off.") }, onError: () => setError("Could not change engagement scoping.") })
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -88,6 +90,13 @@ export function SettingsSection() {
         <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>
           <input type="checkbox" checked={!!accessQ.data?.engagementScoping} disabled={!canEdit || accessQ.isLoading || setAccess.isPending} onChange={e => setAccess.mutate(e.target.checked)} />
           <span>Limit engagements to the people assigned to them. When on, only the Head of Internal Audit sees every engagement; everyone else sees the engagements they are assigned to or created, and everything inside them: workpapers, testing, findings, action plans, reports, quality reviews, programme and follow-up. Investigations and risk-to-finding links are not yet limited; the heat map, trends and committee report stay company-wide.</span>
+        </label>
+      </Panel>
+
+      <Panel title="Starting an engagement">
+        <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>
+          <input type="checkbox" checked={!!gateQ.data?.requireStarted} disabled={!canEdit || gateQ.isLoading || setGate.isPending} onChange={e => setGate.mutate(e.target.checked)} />
+          <span>Do not allow workpaper files, sampling plans or findings on an engagement that is still in planning. When on, fieldwork has to be requested and approved first (Lifecycle tab). Engagements already in fieldwork or later are not affected, and this is off until you turn it on.</span>
         </label>
       </Panel>
 

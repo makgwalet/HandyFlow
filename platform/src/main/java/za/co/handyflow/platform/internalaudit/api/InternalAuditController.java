@@ -45,6 +45,7 @@ public class InternalAuditController {
     private final InternalAuditService auditService;
     private final FeatureGuard featureGuard;
     private final EngagementAccess access;
+    private final za.co.handyflow.platform.internalaudit.application.internal.FieldworkGate gate;
 
     // ── Universe ─────────────────────────────────────────────────────────────
 
@@ -281,6 +282,7 @@ public class InternalAuditController {
             @PathVariable UUID id, @Valid @RequestBody UploadWorkpaperFileRequest req) {
         featureGuard.requireModule("internal-audit");
         access.require(id);
+        gate.requireStarted(id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.uploadWorkpaperFile(TenantContext.getTenantIdAsObject(), id, req)));
     }
@@ -352,6 +354,7 @@ public class InternalAuditController {
             @PathVariable UUID id, @Valid @RequestBody CreateSamplingPlanRequest req) {
         featureGuard.requireModule("internal-audit");
         access.require(id);
+        gate.requireStarted(id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.createSamplingPlan(TenantContext.getTenantIdAsObject(), id, req,
                         TenantContext.getCurrentUserId())));
@@ -441,6 +444,7 @@ public class InternalAuditController {
             @PathVariable UUID id, @Valid @RequestBody CreateFindingRequest req) {
         featureGuard.requireModule("internal-audit");
         access.require(id);
+        gate.requireStarted(id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.createFinding(TenantContext.getTenantIdAsObject(), id, req,
                         TenantContext.getCurrentUserId())));
