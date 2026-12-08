@@ -80,4 +80,21 @@ public class AuditMonitoringCustomRuleService {
         if (jdbc.queryForList("SELECT 1 FROM audit_monitoring_custom_rules WHERE tenant_id = ? AND id = ?", Integer.class, tenant.getValue(), id).isEmpty())
             throw new ResourceNotFoundException("AuditMonitoringCustomRule", id.toString());
     }
+
+    /** Journals imported from a file, shaped for the company's own rules. They carry no creator or poster, so the built-in rules never see them. */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public List<MonitoringRules.JournalIn> importedJournals(TenantId tenant, java.time.LocalDate from) {
+        return jdbc.query("SELECT id, number, entry_date, amount, description, reference FROM audit_import_rows WHERE tenant_id = ? AND kind = 'JOURNAL' AND entry_date >= ?",
+                (rs, i) -> new MonitoringRules.JournalIn((UUID) rs.getObject(1), rs.getString(2) == null ? "imported" : rs.getString(2), "POSTED", rs.getDate(3).toLocalDate(),
+                        rs.getDate(3).toLocalDate().atTime(12, 0).atZone(MonitoringRules.SAST).toInstant(), rs.getString(5), rs.getString(6), "IMPORTED", "import", rs.getBigDecimal(4), null, null, null),
+                tenant.getValue(), from);
+    }
+
+    /** Bank payments imported from a file; no account, which is also how an alert tells them apart. */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public List<MonitoringRules.BankIn> importedBank(TenantId tenant, java.time.LocalDate from) {
+        return jdbc.query("SELECT id, entry_date, entry_type, amount, description, reference FROM audit_import_rows WHERE tenant_id = ? AND kind = 'BANK' AND entry_date >= ?",
+                (rs, i) -> new MonitoringRules.BankIn((UUID) rs.getObject(1), null, rs.getDate(2).toLocalDate(), rs.getString(3), rs.getBigDecimal(4), rs.getString(5), rs.getString(6)),
+                tenant.getValue(), from);
+    }
 }

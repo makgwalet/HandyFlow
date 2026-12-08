@@ -91,7 +91,7 @@ public final class CustomMonitoringRules {
                 total++;
                 if (out.size() < cap) {
                     List<UUID> people = java.util.stream.Stream.of(j.createdBy(), j.postedBy()).filter(Objects::nonNull).distinct().toList();
-                    out.add(new Candidate(code, r.severity(), "JOURNAL", List.of(j.id()), people, code + ":" + j.id(),
+                    out.add(new Candidate(code, r.severity(), "import".equals(j.sourceKey()) ? "IMPORTED_JOURNAL" : "JOURNAL", List.of(j.id()), people, code + ":" + j.id(),
                             r.name().trim() + ": journal " + j.number() + " for " + MonitoringRules.money(j.total()), "Your rule: " + how + ".", j.total(), j.entryDate()));
                 }
             }
@@ -102,7 +102,7 @@ public final class CustomMonitoringRules {
                 if (r.weekendOnly() && !weekend(b.date())) continue;
                 total++;
                 if (out.size() < cap)
-                    out.add(new Candidate(code, r.severity(), "BANK_TRANSACTION", List.of(b.id()), List.of(), code + ":" + b.id(),
+                    out.add(new Candidate(code, r.severity(), b.account() == null ? "IMPORTED_BANK" : "BANK_TRANSACTION", List.of(b.id()), List.of(), code + ":" + b.id(),
                             r.name().trim() + ": payment of " + MonitoringRules.money(b.amount()) + " on " + b.date(), "Your rule: " + how + ".", b.amount(), b.date()));
             }
         }

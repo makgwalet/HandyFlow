@@ -73,7 +73,7 @@ public class AuditMonitoringService {
                 u.getRoles().stream().flatMap(r -> r.getPermissions().stream()).map(Permission::getName).collect(Collectors.toSet()))).toList();
 
         var found = new ArrayList<>(MonitoringSettingsRules.withoutDisabled(MonitoringRules.run(p, js, bank, people), saved.disabledRules()));
-        found.addAll(CustomMonitoringRules.evaluateAll(customRules.enabled(tenant), js, bank));
+        found.addAll(CustomMonitoringRules.evaluateAll(customRules.enabled(tenant), withImported(js, customRules.importedJournals(tenant, from)), withImported(bank, customRules.importedBank(tenant, from))));
         Map<String, AuditMonitorAlert> existing = new HashMap<>();
         if (!found.isEmpty()) alerts.findByTenantIdAndFingerprintIn(tenant.getValue(), found.stream().map(Candidate::fingerprint).toList()).forEach(a -> existing.put(a.getFingerprint(), a));
         int fresh = 0, again = 0;
@@ -88,6 +88,14 @@ public class AuditMonitoringService {
         }
         if (fresh > 0) trail.record(tenant, "AUDIT_MONITOR_SCAN", "AUDIT_MONITOR", tenant.getValue(), null, Map.of("newAlerts", fresh, "byRule", byRule.toString()));
         return new ScanResult(found.size(), fresh, again, byRule, js.size(), bank.size(), people.size());
+    }
+
+    /** The ledger rows followed by rows imported from files; only the company's own rules read the imported ones. */
+    private static <T> List<T> withImported(List<T> ledger, List<T> imported) {
+        if (imported == null || imported.isEmpty()) return ledger;
+        List<T> all = new ArrayList<>(ledger);
+        all.addAll(imported);
+        return all;
     }
 
     private List<JournalIn> journalsIn(TenantId tenant, LocalDate from, LocalDate today) {
@@ -108,7 +116,7 @@ public class AuditMonitoringService {
     public PreviewResult preview(TenantId tenant, LocalDate today, CustomMonitoringRules.Rule rule) {
         int lookback = MonitoringSettingsRules.pick(null, settings.saved(tenant).lookbackDays(), DEFAULT_LOOKBACK);
         LocalDate from = today.minusDays(lookback);
-        var p = CustomMonitoringRules.preview(rule, journalsIn(tenant, from, today), bankIn(tenant, from));
+        var p = CustomMonitoringRules.preview(rule, withImported(journalsIn(tenant, from, today), customRules.importedJournals(tenant, from)), withImported(bankIn(tenant, from), customRules.importedBank(tenant, from)));
         return new PreviewResult(p.matches(), p.samples(), p.wouldBeCapped(), lookback);
     }
 

@@ -312,3 +312,12 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | GET `/assurance` | AUDIT_READ | Each audit area with its providers and what to look at |
 | POST `/assurance` | AUDIT_MANAGE or AUDIT_UNIVERSE_MANAGE | List a provider (line, who, what they do, when last done, how often); up to 30 per area |
 | PUT, DELETE `/assurance/{id}` | AUDIT_MANAGE or AUDIT_UNIVERSE_MANAGE | Change or remove |
+
+### Data imports (0453)
+
+| Endpoint | Authority | Notes |
+|---|---|---|
+| GET `/imports` | AUDIT_READ | Files imported so far, with a notice on how they are used |
+| POST `/imports/preview` | AUDIT_MANAGE or AUDIT_MONITORING_MANAGE | Read a CSV and report every problem and five sample rows; nothing is stored |
+| POST `/imports` | AUDIT_MANAGE or AUDIT_MONITORING_MANAGE | Import; all or nothing; up to 5,000 rows a file and 100,000 in all |
+| DELETE `/imports/{id}` | AUDIT_MANAGE or AUDIT_MONITORING_MANAGE | Remove a file and its rows; alerts already filed stay |
