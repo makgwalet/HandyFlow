@@ -7,6 +7,7 @@ import { usePermission, usePermissions } from "../../hooks/usePermission"
 import { Panel, Pill } from "./auditUi"
 import { RetentionPanel } from "./RetentionPanel"
 import { MethodologyPanel } from "./MethodologyPanel"
+import { UsagePanel } from "./UsagePanel"
 import { filterField } from "./auditUi.styles"
 import { bandsFrom, problems, sameValues, toNumber } from "./settings.logic"
 
@@ -88,6 +89,8 @@ export function SettingsSection() {
       <RetentionPanel />
 
       <MethodologyPanel />
+
+      <UsagePanel />
 
       <Panel title="Who sees which engagement">
         <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>

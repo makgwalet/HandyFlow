@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { auditDashboardsApi, type ActivityItem, type DashboardTrends, type InternalDashboard } from "../../api/auditDashboards.api"
 import type { Engagement } from "./auditShared"
 import { RootCausePanel } from "./RootCausePanel"
+import { SetupChecklist } from "./SetupChecklist"
 import { Legend, Meter, Panel, Pill, Ring, Stat } from "./auditUi"
 import { GROUP_COLOR, SEVERITY_COLOR, grid } from "./auditUi.styles"
 import { activityText, severityRows, shortDate, timeAgo, trendView, upcomingDates } from "./auditUi.logic"
@@ -40,6 +41,7 @@ export function InternalAuditDashboard({ engagements, onGo, today }: { engagemen
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
+      <SetupChecklist onGo={onGo} />
       <div style={grid(170)}>
         <Stat label={plan.year ? `Audits in the ${plan.year} plan` : "Annual plan"} value={plan.year ? live : "No plan"}
           sub={plan.year ? `${plan.inProgress} in progress, ${plan.planned} not started` : undefined} />
