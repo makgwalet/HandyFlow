@@ -8,6 +8,8 @@ import { usePermission, usePermissions } from "../../hooks/usePermission"
 import { EngagementLifecycle } from "./EngagementLifecycle"
 import ActionPlansPanel from "./ActionPlansPanel"
 import { FindingResponses } from "./FindingResponses"
+import { FindingInsightFields, SeverityHint } from "./FindingInsightFields"
+import { type Insight, insightToSave, repeatText, categoryLabel } from "./findingInsight.logic"
 import ReviewNotesPanel from "./ReviewNotesPanel"
 import {
   ClipboardList, Plus, ChevronDown, ChevronUp, Users2, UserPlus, FileText, Upload, Trash2, RotateCcw, Eye, Folder,
@@ -111,6 +113,8 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
 
   // Phase 4 — findings, remediation, report sign-off
   const [showNewFinding, setShowNewFinding] = useState(false)
+  const [findingCategory, setFindingCategory] = useState("")
+  const [findingRepeatOf, setFindingRepeatOf] = useState("")
   const [findingForm, setFindingForm] = useState({ sourceExceptionId: "", title: "", description: "", rootCause: "", recommendation: "", severity: "MEDIUM", owner: "", dueDate: "", criteria: "", condition: "", consequence: "" })
 
   const findingsQuery = useQuery<FindingResp[]>({
@@ -124,16 +128,31 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
     enabled: !!expanded && engagementSubTab === "findings",
   })
 
+  const insightsQuery = useQuery<Record<string, Insight>>({
+    queryKey: ["ia-finding-insights", expanded],
+    queryFn: async () => { const r = await apiClient.get(`/api/v1/internal-audit/engagements/${expanded}/finding-insights`); return (r.data?.data ?? r.data) as Record<string, Insight> },
+    enabled: !!expanded && engagementSubTab === "findings",
+  })
+
   const openExceptionsForFinding = exceptionsQuery.data?.filter(ex => ex.status === "OPEN") ?? []
 
   const createFinding = useMutation({
     mutationFn: (engagementId: string) => apiClient.post(`/api/v1/internal-audit/engagements/${engagementId}/findings`, {
       ...findingForm, criteria: findingForm.criteria || null, condition: findingForm.condition || null, consequence: findingForm.consequence || null, sourceExceptionId: findingForm.sourceExceptionId || null, owner: findingForm.owner || null, dueDate: findingForm.dueDate || null,
     }),
-    onSuccess: () => {
+    onSuccess: async (res: any) => {
+      const created = (res?.data?.data ?? res?.data) as { id?: string } | undefined
+      const extra = insightToSave(findingCategory, findingRepeatOf)
+      let note = ""
+      if (extra && created?.id) {
+        try { await apiClient.put(`/api/v1/internal-audit/findings/${created.id}/insight`, extra) }
+        catch (e: any) { note = "The finding was raised, but its root cause or repeat link was not saved: " + (e.response?.data?.message ?? "try again from the finding.") }
+      }
       qc.invalidateQueries({ queryKey: ["ia-findings", expanded] })
+      qc.invalidateQueries({ queryKey: ["ia-finding-insights", expanded] })
       qc.invalidateQueries({ queryKey: ["ia-exceptions", expanded] })
-      setShowNewFinding(false); setError("")
+      setFindingCategory(""); setFindingRepeatOf("")
+      setShowNewFinding(false); setError(note)
     },
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to raise finding"),
   })
@@ -643,7 +662,7 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
 
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, paddingTop: 12, borderTop: "1px solid var(--hf-border-subtle)" }}>
                         <span style={{ fontSize: 11, fontWeight: 700, color: "var(--hf-text-faint)", textTransform: "uppercase" as const }}>Findings — {findingsQuery.data?.length ?? 0}</span>
-                        <button onClick={() => { setFindingForm({ sourceExceptionId: "", title: "", description: "", rootCause: "", recommendation: "", severity: "MEDIUM", owner: "", dueDate: "", criteria: "", condition: "", consequence: "" }); setShowNewFinding(true); setError("") }}
+                        <button onClick={() => { setFindingForm({ sourceExceptionId: "", title: "", description: "", rootCause: "", recommendation: "", severity: "MEDIUM", owner: "", dueDate: "", criteria: "", condition: "", consequence: "" }); setFindingCategory(""); setFindingRepeatOf(""); setShowNewFinding(true); setError("") }}
                           style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", borderRadius: 6, border: "1px solid var(--hf-primary)", background: "var(--hf-info-soft)", color: "var(--hf-primary-text)", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
                           <Plus size={11} /> Raise Finding
                         </button>
@@ -674,6 +693,8 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
                                 {f.condition && <p style={{ margin: "0 0 4px", color: "var(--hf-text-faint)" }}><strong>Condition (what was found):</strong> {f.condition}</p>}
                                 {f.consequence && <p style={{ margin: "0 0 4px", color: "var(--hf-text-faint)" }}><strong>Consequence (why it matters):</strong> {f.consequence}</p>}
                                 {f.rootCause && <p style={{ margin: "0 0 4px", color: "var(--hf-text-faint)" }}><strong>Root cause:</strong> {f.rootCause}</p>}
+                                {insightsQuery.data?.[f.id]?.rootCauseCategory && <p style={{ margin: "0 0 4px", color: "var(--hf-text-faint)" }}><strong>Root-cause category:</strong> {categoryLabel(insightsQuery.data[f.id].rootCauseCategory)}</p>}
+                                {repeatText(insightsQuery.data?.[f.id]) && <p style={{ margin: "0 0 4px", color: "var(--hf-warning-text-strong)", fontWeight: 600 }}>{repeatText(insightsQuery.data?.[f.id])}</p>}
                                 {f.recommendation && <p style={{ margin: "0 0 4px", color: "var(--hf-text-faint)" }}><strong>Recommendation:</strong> {f.recommendation}</p>}
                                 <FindingResponses finding={f} users={users} canManage={canManageAudit} />
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
@@ -875,6 +896,7 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
                 <select id="ia-eng-23" value={planForm.riskLevel} onChange={e => setPlanForm(f => ({ ...f, riskLevel: e.target.value }))} style={inp}>
                   <option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="CRITICAL">Critical</option>
                 </select>
+                <SeverityHint severity={findingForm.severity} />
               </div>
               <div style={{ flex: 1 }}>
                 <label htmlFor="ia-eng-24" style={lbl}>Expected Error Rate (%)</label>
@@ -1010,6 +1032,7 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
               <label htmlFor="ia-eng-39" style={lbl}>Root Cause</label>
               <textarea id="ia-eng-39" value={findingForm.rootCause} onChange={e => setFindingForm(f => ({ ...f, rootCause: e.target.value }))} rows={2} style={{ ...inp, fontFamily: "inherit", resize: "vertical" as const }} />
             </div>
+            <FindingInsightFields engagementId={expanded} title={findingForm.title} category={findingCategory} repeatOf={findingRepeatOf} onCategory={setFindingCategory} onRepeatOf={setFindingRepeatOf} />
             <div style={{ marginBottom: 14 }}>
               <label htmlFor="ia-eng-40" style={lbl}>Recommendation</label>
               <textarea id="ia-eng-40" value={findingForm.recommendation} onChange={e => setFindingForm(f => ({ ...f, recommendation: e.target.value }))} rows={2} style={{ ...inp, fontFamily: "inherit", resize: "vertical" as const }} />
