@@ -20,4 +20,14 @@ public final class MethodologyEvidenceRules {
     public static String unlinkProblem(String engagementStatus) {
         return "CLOSED".equals(engagementStatus) ? "This engagement is closed." : null;
     }
+
+    /** Null when a requirement may be pointed at a programme step. */
+    public static String stepLinkProblem(String engagementStatus, boolean engagementFollowsVersion, boolean itemInVersion, boolean stepInEngagement, boolean alreadyLinked, int linkedAlready) {
+        if ("CLOSED".equals(engagementStatus)) return "This engagement is closed.";
+        if (!engagementFollowsVersion) return "This engagement is not following a methodology version yet.";
+        if (!itemInVersion) return "That requirement is not part of the version this engagement follows.";
+        if (!stepInEngagement) return "That programme step is not in this engagement.";
+        if (alreadyLinked) return "That programme step is already linked to this requirement.";
+        return linkedAlready >= MAX_PER_REQUIREMENT ? "A requirement can point at up to " + MAX_PER_REQUIREMENT + " programme steps." : null;
+    }
 }

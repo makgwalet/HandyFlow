@@ -20,6 +20,8 @@ import java.util.UUID;
 public class AuditMethodologyEvidenceService {
     public record EvidenceRow(UUID itemId, UUID workpaperId, String fileName, String reviewStatus, boolean deleted, String linkedBy, String linkedAt) {}
 
+    public record StepRow(UUID itemId, UUID stepId, String controlCode, String area, String status, String linkedBy, String linkedAt) {}
+
     private final JdbcTemplate jdbc;
     private final AuditTrailFacade trail;
     private final AuditRetentionService retention;
@@ -66,5 +68,42 @@ public class AuditMethodologyEvidenceService {
         int n = jdbc.update("DELETE FROM audit_methodology_evidence WHERE tenant_id = ? AND engagement_id = ? AND item_id = ? AND workpaper_id = ?", t, engagementId, itemId, workpaperId);
         if (n > 0) trail.record(tenant, "AUDIT_METHODOLOGY_EVIDENCE_UNLINKED", "AUDIT_ENGAGEMENT", engagementId, Map.of("itemId", itemId.toString(), "workpaperId", workpaperId.toString()), null);
         return list(tenant, engagementId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StepRow> steps(TenantId tenant, UUID engagementId) {
+        return jdbc.query("""
+                SELECT l.item_id, l.step_id, s.control_code, s.area, s.status, COALESCE(NULLIF(trim(coalesce(u.first_name,'') || ' ' || coalesce(u.last_name,'')), ''), 'Unknown'), l.linked_at::text
+                  FROM audit_methodology_step_links l JOIN audit_programme_steps s ON s.id = l.step_id LEFT JOIN users u ON u.id = l.linked_by
+                 WHERE l.tenant_id = ? AND l.engagement_id = ? ORDER BY l.linked_at""",
+                (rs, i) -> new StepRow((UUID) rs.getObject(1), (UUID) rs.getObject(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)), tenant.getValue(), engagementId);
+    }
+
+    @Transactional
+    public List<StepRow> linkStep(TenantId tenant, UUID engagementId, UUID itemId, UUID stepId, UUID by) {
+        UUID t = tenant.getValue();
+        String status = engagementStatus(t, engagementId);
+        List<UUID> pin = jdbc.queryForList("SELECT version_id FROM audit_engagement_methodology WHERE tenant_id = ? AND engagement_id = ?", UUID.class, t, engagementId);
+        boolean itemIn = !pin.isEmpty() && !jdbc.queryForList("SELECT 1 FROM audit_methodology_items WHERE id = ? AND version_id = ?", Integer.class, itemId, pin.get(0)).isEmpty();
+        List<UUID> stepEngagement = jdbc.queryForList("SELECT engagement_id FROM audit_programme_steps WHERE tenant_id = ? AND id = ?", UUID.class, t, stepId);
+        if (stepEngagement.isEmpty()) throw new ResourceNotFoundException("AuditProgrammeStep", stepId.toString());
+        boolean already = !jdbc.queryForList("SELECT 1 FROM audit_methodology_step_links WHERE engagement_id = ? AND item_id = ? AND step_id = ?", Integer.class, engagementId, itemId, stepId).isEmpty();
+        int count = jdbc.queryForObject("SELECT count(*) FROM audit_methodology_step_links WHERE engagement_id = ? AND item_id = ?", Integer.class, engagementId, itemId);
+        String problem = MethodologyEvidenceRules.stepLinkProblem(status, !pin.isEmpty(), itemIn, engagementId.equals(stepEngagement.get(0)), already, count);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, MethodologyEvidenceRules.STATE_CODE);
+        jdbc.update("INSERT INTO audit_methodology_step_links (engagement_id, item_id, step_id, tenant_id, linked_by) VALUES (?, ?, ?, ?, ?)", engagementId, itemId, stepId, t, by);
+        trail.record(tenant, "AUDIT_METHODOLOGY_STEP_LINKED", "AUDIT_ENGAGEMENT", engagementId, null, Map.of("itemId", itemId.toString(), "stepId", stepId.toString()));
+        return steps(tenant, engagementId);
+    }
+
+    @Transactional
+    public List<StepRow> unlinkStep(TenantId tenant, UUID engagementId, UUID itemId, UUID stepId, UUID by) {
+        UUID t = tenant.getValue();
+        String problem = MethodologyEvidenceRules.unlinkProblem(engagementStatus(t, engagementId));
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, MethodologyEvidenceRules.STATE_CODE);
+        retention.requireNotHeld(t, engagementId);
+        int n = jdbc.update("DELETE FROM audit_methodology_step_links WHERE tenant_id = ? AND engagement_id = ? AND item_id = ? AND step_id = ?", t, engagementId, itemId, stepId);
+        if (n > 0) trail.record(tenant, "AUDIT_METHODOLOGY_STEP_UNLINKED", "AUDIT_ENGAGEMENT", engagementId, Map.of("itemId", itemId.toString(), "stepId", stepId.toString()), null);
+        return steps(tenant, engagementId);
     }
 }

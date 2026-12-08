@@ -30,4 +30,15 @@ class MethodologyEvidenceRulesTest {
         assertNotNull(MethodologyEvidenceRules.unlinkProblem("CLOSED"));
         assertNull(MethodologyEvidenceRules.unlinkProblem("REPORTING"));
     }
+
+    @Test
+    void eachBadStepLinkIsRefused() {
+        assertNull(MethodologyEvidenceRules.stepLinkProblem("FIELDWORK", true, true, true, false, 0));
+        assertNotNull(MethodologyEvidenceRules.stepLinkProblem("CLOSED", true, true, true, false, 0));
+        assertNotNull(MethodologyEvidenceRules.stepLinkProblem("FIELDWORK", false, true, true, false, 0));
+        assertNotNull(MethodologyEvidenceRules.stepLinkProblem("FIELDWORK", true, false, true, false, 0));
+        assertNotNull(MethodologyEvidenceRules.stepLinkProblem("FIELDWORK", true, true, false, false, 0));
+        assertNotNull(MethodologyEvidenceRules.stepLinkProblem("FIELDWORK", true, true, true, true, 0));
+        assertNotNull(MethodologyEvidenceRules.stepLinkProblem("FIELDWORK", true, true, true, false, MethodologyEvidenceRules.MAX_PER_REQUIREMENT));
+    }
 }

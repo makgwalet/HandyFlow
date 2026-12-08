@@ -271,4 +271,6 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | GET `/committee/meetings/{id}/minutes` | AUDIT_COMMITTEE_READ or AUDIT_READ | Draft or approved minutes |
 | PUT `/committee/meetings/{id}/minutes`, POST `.../minutes/approve` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Held meetings only; frozen once approved; audit trail |
 | GET `/engagements/{id}/methodology/evidence` | AUDIT_READ | Workpaper files each requirement points at; engagement scoping |
+| GET `/engagements/{id}/methodology/steps` | AUDIT_READ | Programme steps each requirement points at; engagement scoping |
+| PUT, DELETE `/engagements/{id}/methodology/items/{itemId}/steps/{stepId}` | AUDIT_MANAGE or AUDIT_ENGAGEMENT_MANAGE | Point a requirement at a programme step of the same engagement; unlink blocked by legal hold; closed engagements refused |
 | PUT/DELETE `/engagements/{id}/methodology/items/{itemId}/workpapers/{workpaperId}` | AUDIT_MANAGE or AUDIT_ENGAGEMENT_MANAGE | A pointer only; not on a closed engagement; unlink stopped by a legal hold; audit trail |

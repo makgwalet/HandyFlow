@@ -159,4 +159,30 @@ public class AuditMethodologyController {
         access.require(id);
         return ResponseEntity.ok(ApiResponse.success(evidence.unlink(tenant(), id, itemId, workpaperId, me())));
     }
+
+    @GetMapping("/engagements/{id}/methodology/steps")
+    @PreAuthorize("hasAuthority('AUDIT_READ')")
+    @Operation(summary = "The programme steps each requirement points at")
+    public ResponseEntity<ApiResponse<List<za.co.handyflow.platform.internalaudit.application.internal.AuditMethodologyEvidenceService.StepRow>>> stepLinks(@PathVariable UUID id) {
+        featureGuard.requireModule("internal-audit");
+        access.require(id);
+        return ResponseEntity.ok(ApiResponse.success(evidence.steps(tenant(), id)));
+    }
+
+    @PutMapping("/engagements/{id}/methodology/items/{itemId}/steps/{stepId}")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_ENGAGEMENT_MANAGE')")
+    @Operation(summary = "Point a requirement at a programme step of this engagement. A pointer only: the outcome is still recorded by a person.")
+    public ResponseEntity<ApiResponse<List<za.co.handyflow.platform.internalaudit.application.internal.AuditMethodologyEvidenceService.StepRow>>> linkStep(@PathVariable UUID id, @PathVariable UUID itemId, @PathVariable UUID stepId) {
+        featureGuard.requireModule("internal-audit");
+        access.require(id);
+        return ResponseEntity.ok(ApiResponse.success(evidence.linkStep(tenant(), id, itemId, stepId, me())));
+    }
+
+    @DeleteMapping("/engagements/{id}/methodology/items/{itemId}/steps/{stepId}")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_ENGAGEMENT_MANAGE')")
+    public ResponseEntity<ApiResponse<List<za.co.handyflow.platform.internalaudit.application.internal.AuditMethodologyEvidenceService.StepRow>>> unlinkStep(@PathVariable UUID id, @PathVariable UUID itemId, @PathVariable UUID stepId) {
+        featureGuard.requireModule("internal-audit");
+        access.require(id);
+        return ResponseEntity.ok(ApiResponse.success(evidence.unlinkStep(tenant(), id, itemId, stepId, me())));
+    }
 }
