@@ -7,6 +7,7 @@ import { apiClient } from "../../api/client"
 import { usePermission, usePermissions } from "../../hooks/usePermission"
 import { EngagementLifecycle } from "./EngagementLifecycle"
 import { EngagementMethodology } from "./EngagementMethodology"
+import { EngagementTime } from "./EngagementTime"
 import ActionPlansPanel from "./ActionPlansPanel"
 import { FindingResponses } from "./FindingResponses"
 import { FindingInsightFields, SeverityHint } from "./FindingInsightFields"
@@ -40,7 +41,7 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
   // be expanded at a time (the existing accordion pattern), so a single
   // sub-tab state is enough — reset to "team" whenever a different
   // engagement is expanded.
-  const [engagementSubTab, setEngagementSubTab] = useState<"team" | "lifecycle" | "methodology" | "planning" | "workpapers" | "sampling" | "findings">("team")
+  const [engagementSubTab, setEngagementSubTab] = useState<"team" | "lifecycle" | "methodology" | "time" | "planning" | "workpapers" | "sampling" | "findings">("team")
   const [planningForm, setPlanningForm] = useState({ objectives: "", scope: "", auditCriteria: "", overallMateriality: "", performanceMateriality: "", clearlyTrivialThreshold: "" })
   const [showAddMateriality, setShowAddMateriality] = useState(false)
   const [materialityForm, setMaterialityForm] = useState({ accountOrGlSegment: "", threshold: "" })
@@ -338,7 +339,7 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
               {expanded === e.id && (
                 <div style={{ padding: "0 16px 16px" }}>
                   <div style={{ display: "flex", gap: 4, marginBottom: 12, paddingTop: 12, borderTop: "1px solid var(--hf-border-subtle)" }}>
-                    {(["team", "lifecycle", "methodology", "planning", "workpapers", "sampling", "findings"] as const).map(st => (
+                    {(["team", "lifecycle", "methodology", "time", "planning", "workpapers", "sampling", "findings"] as const).map(st => (
                       <button key={st} onClick={() => setEngagementSubTab(st)}
                         style={{ padding: "6px 12px", borderRadius: 7, border: "none", background: engagementSubTab === st ? "var(--hf-info-soft)" : "transparent", color: engagementSubTab === st ? "var(--hf-primary-text)" : "var(--hf-text-faint)", fontWeight: engagementSubTab === st ? 700 : 500, fontSize: 12, cursor: "pointer", textTransform: "capitalize" as const }}>
                         {st}
@@ -348,6 +349,7 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
 
                   {engagementSubTab === "lifecycle" && <EngagementLifecycle engagementId={e.id} />}
                   {engagementSubTab === "methodology" && <EngagementMethodology engagementId={e.id} />}
+                  {engagementSubTab === "time" && <EngagementTime engagementId={e.id} />}
 
                   {engagementSubTab === "team" && (
                     <div>

@@ -21,7 +21,7 @@ export function StaffingCheck({ year }: { year: number }) {
           <div style={{ color: "var(--hf-text-muted)" }}>{gapText(r)}</div>
         </div>
       ))}
-      <p style={{ margin: "6px 0 0", fontSize: 11, color: "var(--hf-text-faint)" }}>This only compares names. It does not change either side, and it does not look at time spent.</p>
+      <p style={{ margin: "6px 0 0", fontSize: 11, color: "var(--hf-text-faint)" }}>This only compares names. It does not change either side. Time spent is shown below.</p>
     </div>
   )
 }
