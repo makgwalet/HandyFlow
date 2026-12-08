@@ -33,6 +33,7 @@ public class EngagementLifecycleService {
 
     private static final String REQ_SELECT = "SELECT id, note, requested_by, requested_at, status, decided_by, decided_at, decision_note, separation_waived, conflicts_accepted FROM audit_engagement_start_requests ";
 
+    private final AuditMethodologyService methodology;
     private final JdbcTemplate jdbc;
     private final AuditEngagementRepository engagements;
     private final AuditTrailFacade trail;
@@ -113,6 +114,7 @@ public class EngagementLifecycleService {
         e.advanceStatus("FIELDWORK");
         engagements.saveAndFlush(e);
         trail.record(tenant, "AUDIT_ENGAGEMENT_STARTED", "AUDIT_ENGAGEMENT", engagementId, Map.of("status", "PLANNING"), Map.of("status", "FIELDWORK", "requestId", requestId.toString()));
+        methodology.pinIfMissing(tenant, engagementId, approver);
         if (decision.waived())
             trail.record(tenant, "AUDIT_ENGAGEMENT_START_SEPARATION_WAIVED", "AUDIT_ENGAGEMENT", engagementId, null, Map.of("reason", note.trim(), "by", String.valueOf(approver)));
         if (v.conflicts() > 0)

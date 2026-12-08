@@ -221,3 +221,15 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | PUT `/capacity/{year}/auditors/{userId}` | AUDIT_MANAGE or AUDIT_PLAN_MANAGE | Days available; audit trail |
 | PUT `/capacity/plan-entries/{entryId}/budget` | AUDIT_MANAGE or AUDIT_PLAN_MANAGE | null clears; audit trail |
 | PUT `/capacity/plan-entries/{entryId}/allocations/{userId}` | AUDIT_MANAGE or AUDIT_PLAN_MANAGE | 0 or null removes; audit trail |
+
+### Methodology (0412)
+
+| Method and path | Permission | Notes |
+|---|---|---|
+| GET `/methodology`, `/methodology/{id}` | AUDIT_READ | |
+| POST `/methodology`, PUT/DELETE `/methodology/{id}` | AUDIT_ADMIN or AUDIT_SETTINGS_MANAGE | Drafts only; audit trail |
+| POST `/methodology/{id}/items`, PUT/DELETE `/methodology/{id}/items/{itemId}` | AUDIT_ADMIN or AUDIT_SETTINGS_MANAGE | Drafts only |
+| POST `/methodology/{id}/publish` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Freezes the version, retires the previous one |
+| GET `/engagements/{id}/methodology` | AUDIT_READ | Engagement guard |
+| PUT `/engagements/{id}/methodology/pin` | AUDIT_MANAGE or AUDIT_ENGAGEMENT_MANAGE | Engagement guard |
+| PUT `/engagements/{id}/methodology/items/{itemId}` | AUDIT_MANAGE or AUDIT_ENGAGEMENT_MANAGE | Engagement guard; audit trail |
