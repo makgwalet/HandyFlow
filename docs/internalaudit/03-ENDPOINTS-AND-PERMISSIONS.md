@@ -212,3 +212,12 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 
 | GET `/settings/fieldwork-gate` | AUDIT_READ | 0409 |
 | PUT `/settings/fieldwork-gate` | AUDIT_ADMIN or AUDIT_SETTINGS_MANAGE | 0409; audit trail |
+
+### Capacity planning (0410)
+
+| Method and path | Permission | Notes |
+|---|---|---|
+| GET `/capacity/{year}` | AUDIT_READ | Auditors, plan entries, totals |
+| PUT `/capacity/{year}/auditors/{userId}` | AUDIT_MANAGE or AUDIT_PLAN_MANAGE | Days available; audit trail |
+| PUT `/capacity/plan-entries/{entryId}/budget` | AUDIT_MANAGE or AUDIT_PLAN_MANAGE | null clears; audit trail |
+| PUT `/capacity/plan-entries/{entryId}/allocations/{userId}` | AUDIT_MANAGE or AUDIT_PLAN_MANAGE | 0 or null removes; audit trail |
