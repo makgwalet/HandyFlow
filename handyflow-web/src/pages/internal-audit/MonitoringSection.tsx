@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react"
 import { auditMonitoringApi as api, type MonAlert, type MonAlerts, type MonScan } from "../../api/auditMonitoring.api"
 import { Card, Tile, TileRow } from "../../components/DashboardBits"
+import { MonitoringSettingsPanel } from "./MonitoringSettingsPanel"
 
 const MUTED = "var(--hf-text-muted)"
 const BORDER = "var(--hf-border)"
@@ -43,6 +44,7 @@ export function MonitoringSection() {
     <div>
       {error && <div role="alert" style={{ color: "var(--hf-danger-text)", fontSize: 13, marginBottom: 8 }}>{error}</div>}
       {data && <div style={{ fontSize: 12.5, color: MUTED, marginBottom: 10 }}>{data.notice}</div>}
+      <MonitoringSettingsPanel />
       {c && (
         <TileRow>
           <Tile label="Open alerts" value={c.open} />
@@ -52,7 +54,7 @@ export function MonitoringSection() {
         </TileRow>
       )}
       <Card title="Scan">
-        <div style={{ fontSize: 13, color: MUTED, marginBottom: 6 }}>A scan also runs every night. It reads the last 90 days of journals and bank payments and everyone's permissions, and never changes any of them.</div>
+        <div style={{ fontSize: 13, color: MUTED, marginBottom: 6 }}>A scan also runs every night. It reads the last 90 days (or the look-back you set under monitoring settings) of journals and bank payments and everyone's permissions, and never changes any of them.</div>
         <button style={btn} disabled={busy} onClick={runScan}>Scan now</button>
         {scan && <span role="status" style={{ marginLeft: 8, fontSize: 13 }}>{scan.newAlerts} new, {scan.seenAgain} already known ({scan.journalsChecked} journals, {scan.bankPaymentsChecked} bank payments, {scan.peopleChecked} people checked).</span>}
       </Card>
