@@ -44,6 +44,7 @@ public class AuditMonitoringService {
     private final UserRepository users;
     private final AuditFindingRepository findings;
     private final AuditTrailFacade trail;
+    private final AuditMonitoringSettingsService settings;
 
     @Transactional(readOnly = true)
     public Alerts list(TenantId tenant) {
@@ -55,10 +56,13 @@ public class AuditMonitoringService {
     @Transactional
     public ScanResult scan(TenantId tenant, LocalDate today, ScanRequest req) {
         Params defaults = Params.defaults();
-        Params p = new Params(req != null && req.threshold() != null && req.threshold().signum() > 0 ? req.threshold() : defaults.threshold(),
-                req != null && req.backdatedDays() != null && req.backdatedDays() > 0 ? req.backdatedDays() : defaults.backdatedDays(),
-                req != null && req.duplicateWindowDays() != null && req.duplicateWindowDays() >= 0 ? req.duplicateWindowDays() : defaults.duplicateWindowDays());
-        int lookback = req != null && req.lookbackDays() != null && req.lookbackDays() > 0 && req.lookbackDays() <= 400 ? req.lookbackDays() : DEFAULT_LOOKBACK;
+        var saved = settings.saved(tenant);
+        // A value in the request wins, then the company's saved value, then the built-in one.
+        Params p = new Params(
+                MonitoringSettingsRules.pick(req != null && req.threshold() != null && req.threshold().signum() > 0 ? req.threshold() : null, saved.threshold(), defaults.threshold()),
+                MonitoringSettingsRules.pick(req != null && req.backdatedDays() != null && req.backdatedDays() > 0 ? req.backdatedDays() : null, saved.backdatedDays(), defaults.backdatedDays()),
+                MonitoringSettingsRules.pick(req != null && req.duplicateWindowDays() != null && req.duplicateWindowDays() >= 0 ? req.duplicateWindowDays() : null, saved.duplicateWindowDays(), defaults.duplicateWindowDays()));
+        int lookback = MonitoringSettingsRules.pick(req != null && req.lookbackDays() != null && req.lookbackDays() > 0 && req.lookbackDays() <= 400 ? req.lookbackDays() : null, saved.lookbackDays(), DEFAULT_LOOKBACK);
         LocalDate from = today.minusDays(lookback);
 
         var js = journals.findPostedInRange(tenant, from, today).stream().map(e -> new JournalIn(e.getId(), e.getEntryNumber(), e.getStatus(), e.getEntryDate(), e.getPostedAt(),
@@ -70,7 +74,7 @@ public class AuditMonitoringService {
         var people = users.findByTenantIdOrderByLastNameAscFirstNameAsc(tenant).stream().map(u -> new UserIn(u.getId(), (u.getFirstName() + " " + u.getLastName()).trim(), u.isActive(),
                 u.getRoles().stream().flatMap(r -> r.getPermissions().stream()).map(Permission::getName).collect(Collectors.toSet()))).toList();
 
-        var found = MonitoringRules.run(p, js, bank, people);
+        var found = MonitoringSettingsRules.withoutDisabled(MonitoringRules.run(p, js, bank, people), saved.disabledRules());
         Map<String, AuditMonitorAlert> existing = new HashMap<>();
         if (!found.isEmpty()) alerts.findByTenantIdAndFingerprintIn(tenant.getValue(), found.stream().map(Candidate::fingerprint).toList()).forEach(a -> existing.put(a.getFingerprint(), a));
         int fresh = 0, again = 0;

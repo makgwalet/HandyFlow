@@ -252,3 +252,10 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | POST `/committee/meetings/{id}/hold`, `/cancel` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Once |
 | POST/DELETE `/committee/meetings/{id}/reports[/{reportId}]` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Planned meeting, issued report |
 | POST `/committee/meetings/{id}/decisions`, `/decisions/{decisionId}/done` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Held meeting; done needs a note |
+
+### Monitoring settings (0418)
+
+| Method and path | Permission | Notes |
+|---|---|---|
+| GET `/monitoring/settings` | AUDIT_READ | Saved and built-in values, rules on or off |
+| PUT `/monitoring/settings` | AUDIT_MANAGE, AUDIT_ADMIN or AUDIT_MONITORING_MANAGE | Audit trail; used by manual and scheduled scans |
