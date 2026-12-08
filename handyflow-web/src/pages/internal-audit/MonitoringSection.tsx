@@ -4,6 +4,7 @@ import { auditMonitoringApi as api, type MonAlert, type MonAlerts, type MonScan 
 import { Card, Tile, TileRow } from "../../components/DashboardBits"
 import { MonitoringSettingsPanel } from "./MonitoringSettingsPanel"
 import { CustomRulesPanel } from "./CustomRulesPanel"
+import { ImportsPanel } from "./ImportsPanel"
 
 const MUTED = "var(--hf-text-muted)"
 const BORDER = "var(--hf-border)"
@@ -47,6 +48,7 @@ export function MonitoringSection() {
       {data && <div style={{ fontSize: 12.5, color: MUTED, marginBottom: 10 }}>{data.notice}</div>}
       <MonitoringSettingsPanel />
       <CustomRulesPanel />
+      <ImportsPanel />
       {c && (
         <TileRow>
           <Tile label="Open alerts" value={c.open} />
