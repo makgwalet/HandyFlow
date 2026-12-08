@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { auditMonitoringApi as api, type MonAlert, type MonAlerts, type MonScan } from "../../api/auditMonitoring.api"
 import { Card, Tile, TileRow } from "../../components/DashboardBits"
 import { MonitoringSettingsPanel } from "./MonitoringSettingsPanel"
+import { CustomRulesPanel } from "./CustomRulesPanel"
 
 const MUTED = "var(--hf-text-muted)"
 const BORDER = "var(--hf-border)"
@@ -45,6 +46,7 @@ export function MonitoringSection() {
       {error && <div role="alert" style={{ color: "var(--hf-danger-text)", fontSize: 13, marginBottom: 8 }}>{error}</div>}
       {data && <div style={{ fontSize: 12.5, color: MUTED, marginBottom: 10 }}>{data.notice}</div>}
       <MonitoringSettingsPanel />
+      <CustomRulesPanel />
       {c && (
         <TileRow>
           <Tile label="Open alerts" value={c.open} />
