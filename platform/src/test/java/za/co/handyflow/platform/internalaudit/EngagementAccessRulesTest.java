@@ -68,4 +68,13 @@ class EngagementAccessRulesTest {
             assertEquals((int) e.getValue(), s.split("access\\.requireFor\\(", -1).length - 1, e.getKey());
         }
     }
+
+    /** The views that gather things from many engagements ask for the visible set. */
+    @Test
+    void aggregateViewsAskForTheVisibleEngagements() throws IOException {
+        Path app = Path.of("src/main/java/za/co/handyflow/platform/internalaudit/application/internal");
+        for (String f : List.of("InternalAuditDashboardService", "AuditActivityService", "AuditMyTasksService"))
+            assertTrue(Files.readString(app.resolve(f + ".java")).contains("access.visibleIds()"), f);
+        assertTrue(Files.readString(API.resolve("AuditMonitoringController.java")).contains("access.requireFor(EngagementAccess.Kind.FINDING"));
+    }
 }

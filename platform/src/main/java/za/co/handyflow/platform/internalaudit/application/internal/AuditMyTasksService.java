@@ -20,6 +20,7 @@ public class AuditMyTasksService {
     private final AuditActionPlanRepository actions;
     private final AuditReviewNoteRepository notes;
     private final AuditWorkpaperFileRepository files;
+    private final EngagementAccess access;
 
     /**
      * What this person has to do. The database picks out only their own items; the names of the engagements, findings and
@@ -29,7 +30,8 @@ public class AuditMyTasksService {
     public Result forUser(TenantId tenant, UUID userId, boolean canValidate, LocalDate today) {
         UUID t = tenant.getValue();
         List<AuditActionPlan> myActions = new ArrayList<>(actions.findOpenOwnedBy(t, userId));
-        if (canValidate) myActions.addAll(actions.findAwaitingValidationBy(t, userId));
+        var toValidate = canValidate ? actions.findAwaitingValidationBy(t, userId) : List.<AuditActionPlan>of();
+        myActions.addAll(toValidate);
         List<AuditFinding> myFindings = findings.findOpenOwnedBy(t, userId);
         List<AuditReviewNote> myNotes = notes.findWaitingOn(t, userId);
 
@@ -39,6 +41,10 @@ public class AuditMyTasksService {
         Map<UUID, AuditWorkpaperFile> noteFiles = files.findAllById(myNotes.stream().map(AuditReviewNote::getWorkpaperId).collect(Collectors.toSet()))
                 .stream().filter(f -> t.equals(f.getTenantId())).collect(Collectors.toMap(AuditWorkpaperFile::getId, f -> f));
 
+        // The validation queue is everyone's completed actions; with engagement scoping on it shows only the engagements this person may see. Their own items always show.
+        var visible = access.visibleIds();
+        if (visible != null) myActions.removeIf(a -> toValidate.contains(a) && actionFindings.get(a.getFindingId()) != null
+                && !visible.contains(actionFindings.get(a.getFindingId()).getEngagementId()));
         Set<UUID> engagementIds = new HashSet<>();
         myFindings.forEach(f -> engagementIds.add(f.getEngagementId()));
         actionFindings.values().forEach(f -> engagementIds.add(f.getEngagementId()));

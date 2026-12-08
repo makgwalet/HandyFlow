@@ -88,7 +88,9 @@ Covered: `GET /engagements` (filtered), every `/engagements/{id}/...` route in t
 
 Added in patch 0401: routes opened by the id of something inside an engagement (finding, action plan, extension request, workpaper file and its download, integrity check and access log, review note, sampling plan, sample, test, exception, report, quality review) look up that item's engagement and apply the same rule; the report, quality-review and follow-up lists are filtered. A report can still be read by a person named as a recipient without being assigned, because the report service already limits them to their own reports; managers are scoped. An id that matches nothing is left to the service to report as not found.
 
-Not covered yet: "My tasks", the dashboard and committee counts and the risk register's links to findings, monitoring alerts, and investigations. Check those before relying on scoping for confidentiality. Scoping by legal entity is not built: the audit universe has no link to a company entity.
+Added in patch 0402: the dashboard (findings, severity counts, overdue actions) is computed from the visible engagements only; the activity feed drops events about engagements, findings and workpapers the person may not see; the completed-actions validation queue in "My tasks" is limited the same way (a person's own actions and findings always show); and linking a monitoring alert to a finding checks that the finding is visible.
+
+Deliberately tenant-wide: the trend comparison (its saved snapshots are company figures), the risk heat map (universe areas and risk levels, no engagements), the audit committee report (the committee's audience reads the whole programme), and monitoring alerts themselves (they are about ledger transactions, not engagements). Not covered yet: investigations (they have their own membership list) and the risk register's links from a risk to findings. Check those before relying on scoping for confidentiality. Scoping by legal entity is not built: the audit universe has no link to a company entity.
 
 ## Remaining target families
 

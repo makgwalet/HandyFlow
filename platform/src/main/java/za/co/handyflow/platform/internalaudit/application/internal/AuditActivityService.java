@@ -30,12 +30,27 @@ public class AuditActivityService {
     private final AuditFindingRepository findings;
     private final AuditEngagementRepository engagements;
     private final AuditWorkpaperFileRepository files;
+    private final EngagementAccess access;
 
     @Transactional(readOnly = true)
     public List<Item> recent(TenantId tenant, int limit) {
         UUID t = tenant.getValue();
+        var visible = access.visibleIds();
         return trail.recent(tenant, PATTERNS, limit <= 0 ? DEFAULT_LIMIT : limit).stream()
+                .filter(a -> visible == null || allowed(t, a, visible))
                 .map(a -> new Item(a.actorName(), a.action(), a.itemType(), a.itemId(), subject(t, a), a.at())).toList();
+    }
+
+    /** With scoping on: events about an engagement, a finding or a workpaper show only if that engagement is visible; everything else (plans, universe, settings) stays. */
+    private boolean allowed(UUID t, Activity a, java.util.Set<UUID> visible) {
+        if (a.itemId() == null || a.itemType() == null) return true;
+        UUID engagement = switch (a.itemType()) {
+            case "ENGAGEMENT", "AUDIT_ENGAGEMENT" -> a.itemId();
+            case "FINDING", "AUDIT_FINDING" -> findings.findByTenantAndId(t, a.itemId()).map(f -> f.getEngagementId()).orElse(null);
+            case "WORKPAPER" -> files.findByTenantAndId(t, a.itemId()).map(f -> f.getEngagementId()).orElse(null);
+            default -> null;
+        };
+        return engagement == null || visible.contains(engagement);
     }
 
     /** The finding's title, the engagement's name or the workpaper's file name, when the event is about one and it still exists. */

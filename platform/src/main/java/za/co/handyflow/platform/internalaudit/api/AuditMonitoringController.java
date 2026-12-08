@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.internalaudit.api;
 
+import za.co.handyflow.platform.internalaudit.application.internal.EngagementAccess;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +24,7 @@ import java.util.UUID;
 public class AuditMonitoringController {
     private final AuditMonitoringService service;
     private final FeatureGuard featureGuard;
+    private final EngagementAccess access;
 
     private Actor me() { return new Actor(TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()); }
     private <T> ResponseEntity<ApiResponse<T>> ok(T body) { featureGuard.requireModule("internal-audit"); return ResponseEntity.ok(ApiResponse.success(body)); }
@@ -40,6 +42,7 @@ public class AuditMonitoringController {
     @PostMapping("/alerts/{id}/review")
     @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_MONITORING_MANAGE')")
     public ResponseEntity<ApiResponse<Alerts>> review(@PathVariable UUID id, @RequestBody ReviewRequest req) {
+        if (req.findingId() != null) access.requireFor(EngagementAccess.Kind.FINDING, req.findingId());
         return ok(service.review(TenantContext.getTenantIdAsObject(), me(), id, req.status(), req.note(), req.findingId()));
     }
 }
