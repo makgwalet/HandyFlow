@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { inpAuto as inp, btn, Notice, btnPrimary } from "./ui"
-import { fetchAllClients } from "./allClients"
+import ClientSearchSelect from "./ClientSearchSelect"
 const unwrap = (r: any) => r.data?.data ?? r.data
 
 const KIND: Record<string, string> = { SHAREHOLDER: "Shareholder", DIRECTOR: "Director", TRUSTEE: "Trustee", BENEFICIARY: "Beneficiary", MEMBER: "Member", PARTNER: "Partner" }
@@ -23,7 +23,7 @@ export default function ClientLinksPanel({ clientId }: { clientId: string }) {
   const [error, setError] = useState("")
 
   const { data } = useQuery<any>({ queryKey: key, queryFn: async () => unwrap(await apiClient.get(`/api/v1/accountant/clients/${clientId}/links`)) })
-  const { data: clients = [] } = useQuery<any[]>({ queryKey: ["acc-clients"], queryFn: async () => await fetchAllClients() })
+  const [holderName, setHolderName] = useState("")
   const done = () => { setError(""); setName(""); setPercent(""); setHolder(""); qc.invalidateQueries({ queryKey: key }) }
   const fail = (e: any) => setError(e?.response?.data?.message ?? "That did not work. Try again.")
   const add = useMutation({
@@ -65,10 +65,9 @@ export default function ClientLinksPanel({ clientId }: { clientId: string }) {
       {canWrite && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
           <select aria-label="Link kind" value={kind} onChange={e => setKind(e.target.value)} style={inp}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-          <select aria-label="Holder client" value={holder} onChange={e => setHolder(e.target.value)} style={{ ...inp, minWidth: 180 }}>
-            <option value="">A person who is not a client…</option>
-            {clients.filter((c: any) => c.id !== clientId).map((c: any) => <option key={c.id} value={c.id}>{c.tradingName}</option>)}
-          </select>
+          <ClientSearchSelect value={holder} valueName={holderName} placeholder="Search a client, or type a person's name below…" exclude={new Set([clientId])}
+            onChange={(id, n) => { setHolder(id); setHolderName(n) }} />
+          {holder && <button type="button" style={btn} onClick={() => { setHolder(""); setHolderName("") }}>A person who is not a client</button>}
           {!holder && <input aria-label="Person's name" placeholder="Full name" value={name} maxLength={200} onChange={e => setName(e.target.value)} style={inp} />}
           {WITH_PERCENT.includes(kind) && <input aria-label="Percentage" placeholder="%" type="number" min={0} max={100} step="0.01" value={percent} onChange={e => setPercent(e.target.value)} style={{ ...inp, width: 70 }} />}
           <button style={btnPrimary} disabled={!ready || add.isPending} onClick={() => add.mutate()}>Add</button>

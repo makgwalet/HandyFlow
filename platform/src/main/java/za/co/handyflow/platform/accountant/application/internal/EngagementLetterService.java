@@ -133,6 +133,12 @@ public class EngagementLetterService {
         return load(tenantId, id);
     }
 
+    /** One letter, after the caller's access to its client is checked. */
+    @Transactional(readOnly = true)
+    public LetterResponse letter(TenantId tenantId, UUID id) {
+        return load(tenantId, id);
+    }
+
     /** The frozen text once sent; a preview of the current wording for a draft. */
     @Transactional(readOnly = true)
     public LetterText text(TenantId tenantId, UUID id) {

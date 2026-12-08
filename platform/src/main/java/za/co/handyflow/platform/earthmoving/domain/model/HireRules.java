@@ -57,6 +57,40 @@ public final class HireRules {
     }
 
     /**
+     * The quantity for one slice of a hire (a calendar month, as the monthly run bills it) so that the slices of one hire add up to
+     * exactly what one charge over the whole hire would be. Weekly is days divided by 7 and monthly is whole calendar months plus
+     * days over the days in the month for a part month, both worked out cumulatively from the day the hire started and rounded to two
+     * decimals each time, so the rounding never adds up to more than a cent of a unit. Daily and hourly are not affected.
+     * (The old rule counted every week or month started as a whole one inside each calendar month: a 13-week hire billed 15 weeks.)
+     */
+    public static BigDecimal runQuantity(String basis, LocalDate hireStart, LocalDate from, LocalDate to) {
+        if (DAILY.equals(basis)) return BigDecimal.valueOf(days(from, to)).setScale(2);
+        java.util.function.Function<LocalDate, BigDecimal> cumulative = WEEKLY.equals(basis)
+                ? x -> cumulativeWeeks(hireStart, x) : x -> cumulativeMonths(hireStart, x);
+        BigDecimal q = cumulative.apply(to).subtract(from.isAfter(hireStart) ? cumulative.apply(from.minusDays(1)) : BigDecimal.ZERO);
+        return q.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal cumulativeWeeks(LocalDate start, LocalDate through) {
+        if (through.isBefore(start)) return BigDecimal.ZERO;
+        return BigDecimal.valueOf(days(start, through)).divide(BigDecimal.valueOf(7), 2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal cumulativeMonths(LocalDate start, LocalDate through) {
+        if (through.isBefore(start)) return BigDecimal.ZERO;
+        BigDecimal total = BigDecimal.ZERO;
+        java.time.YearMonth m = java.time.YearMonth.from(start);
+        for (; !m.isAfter(java.time.YearMonth.from(through)); m = m.plusMonths(1)) {
+            LocalDate first = start.isAfter(m.atDay(1)) ? start : m.atDay(1);
+            LocalDate last = through.isBefore(m.atEndOfMonth()) ? through : m.atEndOfMonth();
+            int covered = days(first, last);
+            total = total.add(covered == m.lengthOfMonth() ? BigDecimal.ONE
+                    : BigDecimal.valueOf(covered).divide(BigDecimal.valueOf(m.lengthOfMonth()), 10, RoundingMode.HALF_UP));
+        }
+        return total.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /**
      * The period must sit inside the time the machine was on the deployment: not before it started, not after it ended,
      * and not in the future if it is still out.
      */

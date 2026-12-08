@@ -381,7 +381,6 @@ function AssignmentModal({ assignment, onClose }: { assignment: TempAssignment; 
   }, [week, sheets])
 
   const numbers = hours.map(h => Number(h) || 0)
-  const total = numbers.reduce((x, y) => x + y, 0)
   const run = async (fn: () => Promise<unknown>, fallback: string) => {
     setBusy(true); setError("")
     try { await fn(); await loadSheets() }

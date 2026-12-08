@@ -33,7 +33,7 @@ The module declares its allowed dependencies in `package-info.java`:
 @ApplicationModule(allowedDependencies = {"shared", "accounting", "accounting::*"})
 ```
 
-`ArchitectureVerificationTest` runs Spring Modulith's verification and fails if the module reaches into any other module. It may use **`shared`** (tenant types, `ApiResponse`, `HandyFlowException`, email, templates) and **`accounting`** (the practice's own general ledger, used to post fee notes and payments). Everything else it needs (user lookups, document storage, permissions) is reached through SQL on shared tables or the shared types, not by importing another module's classes.
+`ArchitectureVerificationTest` runs Spring Modulith's verification and fails if the module reaches into any other module. It may use **`shared`** (tenant types, `ApiResponse`, `HandyFlowException`, email, templates) and **`accounting`** (the practice's own general ledger, used to post fee notes and payments). Since patch 0381 it may also use **`identity`** for one thing only: `TenantFacade`, which supplies the logo, brand colour, bank details and payment terms printed on documents. Everything else it needs (user lookups, document storage, permissions) is reached through SQL on shared tables or the shared types, not by importing another module's classes.
 
 ## 2. Package layout
 

@@ -54,11 +54,7 @@ public class AccountantPortalDataController {
     @Operation(summary = "Download a fee note PDF")
     public ResponseEntity<byte[]> downloadMyFeeNotePdf(
             @PathVariable UUID clientId, @PathVariable UUID feeNoteId) {
-        byte[] pdf = portalDataService.downloadMyFeeNotePdf(getPortalUserId(), clientId, feeNoteId);
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + feeNoteId + ".pdf\"")
-                .contentType(MediaType.APPLICATION_PDF)
-                .body(pdf);
+        return AccountantDocumentController.pdf(portalDataService.downloadMyFeeNotePdf(getPortalUserId(), clientId, feeNoteId));
     }
 
     @GetMapping("/clients/{clientId}/fica-documents")

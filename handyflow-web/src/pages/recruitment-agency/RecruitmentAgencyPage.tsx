@@ -1419,7 +1419,9 @@ export function ErrorBox({ text }: { text: string }) {
   return <div style={{ padding: "8px 12px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 6, fontSize: 12.5, color: "var(--hf-danger-text)", marginBottom: 12 }}>{text}</div>
 }
 
-export function ModalActions({ onClose, onSubmit, saving, submitLabel }: { onClose: () => void; onSubmit: () => void; saving: boolean; submitLabel: string }) {
+export function ModalActions({ onClose, onSubmit, saving, submitLabel, children }: { onClose?: () => void; onSubmit?: () => void; saving?: boolean; submitLabel?: string; children?: React.ReactNode }) {
+  // With children the caller supplies its own buttons (the temps screens do); without, the standard Cancel / Save pair.
+  if (children) return <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>{children}</div>
   return <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}><button onClick={onClose} style={btnSecondary}>Cancel</button><button onClick={onSubmit} disabled={saving} style={btnPrimary}>{saving ? "Saving…" : submitLabel}</button></div>
 }
 

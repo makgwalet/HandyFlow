@@ -53,6 +53,13 @@ public class EarthMeterService {
         readings.save(EarthMeterReading.of(tenantId, asset.getId(), asset.getMeterType(), asset.getCurrentHours(), before, source, null, actor));
     }
 
+    /** When the machine's latest reading was recorded, if it has one. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<java.time.Instant> latestRecordedAt(TenantId tenantId, UUID assetId) {
+        return readings.findByAsset(tenantId, assetId, org.springframework.data.domain.PageRequest.of(0, 1)).stream().findFirst()
+                .map(r -> r.getRecordedAt());
+    }
+
     @Transactional(readOnly = true)
     public List<MeterReadingResponse> history(TenantId tenantId, UUID assetId) {
         access.require(EarthmovingRules.READ, "view meter readings");

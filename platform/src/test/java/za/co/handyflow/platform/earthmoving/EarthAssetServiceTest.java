@@ -35,6 +35,7 @@ class EarthAssetServiceTest {
     EarthSiteService sites = mock(EarthSiteService.class);
     EarthMeterService meters = mock(EarthMeterService.class);
     EarthDeployCheckService deployChecks = mock(EarthDeployCheckService.class);
+    EarthHireChargeRepository hireCharges = mock(EarthHireChargeRepository.class);
     org.springframework.context.ApplicationEventPublisher publisher = mock(org.springframework.context.ApplicationEventPublisher.class);
     AuditTrailFacade trail = mock(AuditTrailFacade.class);
     NotificationService notifications = mock(NotificationService.class);
@@ -50,7 +51,7 @@ class EarthAssetServiceTest {
     @BeforeEach
     void setUp() {
         service = new EarthAssetService(assets, maintenance, logs, deployments, events, incidents, workOrders, access, trail,
-                notifications, admins, alerts, sites, meters, publisher, deployChecks);
+                notifications, admins, alerts, sites, meters, publisher, deployChecks, hireCharges);
         when(assets.save(any())).thenAnswer(i -> i.getArgument(0));
         when(assets.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
         when(admins.resolveTenantAdmins(any(TenantId.class))).thenReturn(List.of());
@@ -513,5 +514,110 @@ class EarthAssetServiceTest {
                 null, null, null, null, null, null, "OWN", null, null, null, null, null, null)));
         assertThrows(HandyFlowException.class, () -> { granted.clear(); service.createAsset(tenant, new CreateAssetRequest("X", "DOZER",
                 null, null, null, null, null, null, "OWN", null, null, null, null, null, null)); });
+    }
+
+    @Test
+    void hiredOutIsNotAStatusYouCanSetItIsADeployment() {
+        granted.add("EARTHMOVING_DEPLOY");
+        EarthAsset a = EarthAsset.create(tenant, "CAT D9", "D9-001", "DOZER", null, null, null, null, null, "OWN", null, null, null, null, null, null);
+        when(assets.findActiveById(tenant, a.getId())).thenReturn(Optional.of(a));
+        assertThrows(IllegalArgumentException.class, () -> service.updateStatus(tenant, a.getId(), status("HIRED_OUT", "On hire"), actor));
+        assertEquals(AssetStatus.AVAILABLE, a.getStatus());
+    }
+
+    // ── E1/E2: a repaired machine carries on its hire; on-hire and off-hire days can be earlier than the click ──
+
+    private EarthDeployment earlierHire(UUID customer, String endedBy) {
+        EarthDeployment d = EarthDeployment.create(tenant, UUID.randomUUID(), "Mine A", "Anglo", null, null, null, null, null).withLinks(null, customer, null);
+        d.linkContract(UUID.randomUUID());
+        d.setAutoBilling("DAILY");
+        d.close(endedBy);
+        return d;
+    }
+
+    private EarthDeployment savedDeployment() {
+        var captor = org.mockito.ArgumentCaptor.forClass(EarthDeployment.class);
+        verify(deployments).save(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    void aMachineRepairedAndRedeployedToTheSameCustomerKeepsItsContractAndAutoBilling() {
+        EarthAsset a = machine(AssetStatus.AVAILABLE);
+        granted.add("EARTHMOVING_DEPLOY");
+        UUID customer = UUID.randomUUID();
+        EarthDeployment before = earlierHire(customer, "BREAKDOWN");
+        when(deployments.findLatestClosed(eq(tenant), eq(a.getId()), any())).thenReturn(List.of(before));
+        service.deploy(tenant, a.getId(), new DeployAssetRequest("Mine A", "Anglo", null, null, null, null, null, null, customer, null), actor);
+        EarthDeployment now = savedDeployment();
+        assertEquals(before.getContractId(), now.getContractId());
+        assertEquals("DAILY", now.getAutoBillingBasis());
+    }
+
+    @Test
+    void aNormalReturnThenANewHireStartsFresh() {
+        EarthAsset a = machine(AssetStatus.AVAILABLE);
+        granted.add("EARTHMOVING_DEPLOY");
+        UUID customer = UUID.randomUUID();
+        when(deployments.findLatestClosed(eq(tenant), eq(a.getId()), any())).thenReturn(List.of(earlierHire(customer, "AVAILABLE")));
+        service.deploy(tenant, a.getId(), new DeployAssetRequest("Mine A", "Anglo", null, null, null, null, null, null, customer, null), actor);
+        EarthDeployment now = savedDeployment();
+        assertNull(now.getContractId());
+        assertNull(now.getAutoBillingBasis());
+    }
+
+    @Test
+    void anOnHireDateMoreThanTwoWeeksBackIsRefused() {
+        EarthAsset a = machine(AssetStatus.AVAILABLE);
+        granted.add("EARTHMOVING_DEPLOY");
+        var req = new DeployAssetRequest("Mine A", "Anglo", null, null, null, null, null, null, null, null, null, LocalDate.now().minusDays(30));
+        assertThrows(IllegalArgumentException.class, () -> service.deploy(tenant, a.getId(), req, actor));
+        verify(deployments, never()).save(any());
+    }
+
+    @Test
+    void anOnHireDateEarlierThanTheLastHireEndedIsRefused() {
+        EarthAsset a = machine(AssetStatus.AVAILABLE);
+        granted.add("EARTHMOVING_DEPLOY");
+        when(deployments.findLatestClosed(eq(tenant), eq(a.getId()), any())).thenReturn(List.of(earlierHire(UUID.randomUUID(), "AVAILABLE")));
+        var req = new DeployAssetRequest("Mine A", "Anglo", null, null, null, null, null, null, null, null, null, LocalDate.now().minusDays(3));
+        assertThrows(IllegalArgumentException.class, () -> service.deploy(tenant, a.getId(), req, actor));
+    }
+
+    @Test
+    void aBackdatedOnHireDateIsRecordedAsTheStartOfTheHire() {
+        EarthAsset a = machine(AssetStatus.AVAILABLE);
+        granted.add("EARTHMOVING_DEPLOY");
+        LocalDate delivered = LocalDate.now().minusDays(4);
+        service.deploy(tenant, a.getId(), new DeployAssetRequest("Mine A", "Anglo", null, null, null, null, null, null, null, null, null, delivered), actor);
+        assertEquals(delivered, savedDeployment().getDeployedAt().atZone(java.time.ZoneId.of("Africa/Johannesburg")).toLocalDate());
+    }
+
+    @Test
+    void anOffHireDateBeforeDaysAlreadyChargedIsRefused() {
+        EarthAsset a = machine(AssetStatus.DEPLOYED);
+        granted.add("EARTHMOVING_DEPLOY");
+        EarthDeployment open = EarthDeployment.create(tenant, a.getId(), "Mine A", "Anglo", null, null, null, null, null);
+        open.startedAt(java.time.Instant.now().minus(java.time.Duration.ofDays(10)));
+        when(deployments.findOpenForAsset(tenant, a.getId())).thenReturn(Optional.of(open));
+        var charge = mock(EarthHireCharge.class);
+        when(charge.getPeriodFrom()).thenReturn(LocalDate.now().minusDays(5));
+        when(charge.getPeriodTo()).thenReturn(LocalDate.now().minusDays(1));
+        when(hireCharges.findLiveOverlapping(eq(tenant), eq(open.getId()), any(), any())).thenReturn(List.of(charge));
+        var req = new UpdateAssetStatusRequest("AVAILABLE", "Collected", null, LocalDate.now().minusDays(6));
+        assertThrows(IllegalStateException.class, () -> service.updateStatus(tenant, a.getId(), req, actor));
+        assertEquals(AssetStatus.DEPLOYED, a.getStatus());
+    }
+
+    @Test
+    void anOffHireDateIsUsedAsTheDayTheHireEnded() {
+        EarthAsset a = machine(AssetStatus.DEPLOYED);
+        granted.add("EARTHMOVING_DEPLOY");
+        EarthDeployment open = EarthDeployment.create(tenant, a.getId(), "Mine A", "Anglo", null, null, null, null, null);
+        open.startedAt(java.time.Instant.now().minus(java.time.Duration.ofDays(10)));
+        when(deployments.findOpenForAsset(tenant, a.getId())).thenReturn(Optional.of(open));
+        LocalDate collected = LocalDate.now().minusDays(2);
+        service.updateStatus(tenant, a.getId(), new UpdateAssetStatusRequest("AVAILABLE", "Collected", null, collected), actor);
+        assertEquals(collected, open.getReturnedAt().atZone(java.time.ZoneId.of("Africa/Johannesburg")).toLocalDate());
     }
 }

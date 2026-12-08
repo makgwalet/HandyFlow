@@ -91,7 +91,7 @@ export default function TaxRulesTab() {
             <input style={inp} type="date" value={form.effectiveFrom} onChange={e => setForm({ ...form, effectiveFrom: e.target.value })} aria-label="Takes effect from" />
           </div>
           <input style={{ ...inp, marginBottom: 8 }} placeholder="What changed (short summary)" value={form.summary} onChange={e => setForm({ ...form, summary: e.target.value })} />
-          <textarea style={{ ...inp, minHeight: 90, marginBottom: 8 }} placeholder="The rules (dates, periods, thresholds, wording)" value={form.content} onChange={e => setForm({ ...form, content: e.target.value })} />
+          <textarea style={{ ...inp, minHeight: 90, marginBottom: 8 }} placeholder={form.ruleKey === "DEADLINES" ? "One setting per line, for example:\nemp201Day = 7\nvatDue = LAST_BUSINESS_DAY   (or DAY_25)\nemp501Annual = 05-31\nemp501Interim = 10-31\nitr12NonProv.2027 = 2027-10-23   (from the SARS notice)" : "The rules (thresholds, wording)"} value={form.content} onChange={e => setForm({ ...form, content: e.target.value })} />
           <button style={btnPrimary} disabled={propose.isPending} onClick={() => propose.mutate()}>Save draft</button>
         </div>
       )}

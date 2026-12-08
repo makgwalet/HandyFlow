@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
 import za.co.handyflow.platform.earthmoving.domain.model.AssetStatus;
+import za.co.handyflow.platform.earthmoving.domain.model.HireTimeRules;
 import za.co.handyflow.platform.earthmoving.domain.model.EarthStatusEvent;
 import za.co.handyflow.platform.earthmoving.domain.model.ReleaseRules;
 import za.co.handyflow.platform.earthmoving.domain.model.AlertRules;
@@ -65,6 +66,7 @@ public class EarthAssetService {
     private final EarthMeterService meters;
     private final org.springframework.context.ApplicationEventPublisher publisher;
     private final EarthDeployCheckService deployChecks;
+    private final za.co.handyflow.platform.earthmoving.domain.repository.EarthHireChargeRepository hireCharges;
 
     // ── Assets ────────────────────────────────────────────────────────────
 
@@ -144,6 +146,13 @@ public class EarthAssetService {
         EarthAsset asset = findActive(tenantId, id);
         AssetStatus previousStatus = asset.getStatus();
         AssetStatus target = parseStatus(req.status());
+        // Putting a machine on hire is a deployment to a customer: that is what bills it and keeps its hire history. A bare HIRED_OUT
+        // status made a machine invisible to billing.
+        if (target == AssetStatus.HIRED_OUT) {
+            throw new IllegalArgumentException("A machine is put on hire with the Deploy action, which records the customer and site and bills the hire. Use that instead.");
+        }
+
+        if (req.effectiveDate() != null && previousStatus == AssetStatus.DEPLOYED) checkOffHireDate(tenantId, id, req.effectiveDate());
 
         String needed = EarthmovingRules.authorityForStatusChange(previousStatus, target);
         if (needed == null) {
@@ -221,7 +230,7 @@ public class EarthAssetService {
 
         // The deployment closes whenever the machine leaves DEPLOYED, for any reason (see EarthDeployment).
         if (previousStatus == AssetStatus.DEPLOYED && target != AssetStatus.DEPLOYED) {
-            closeOpenDeploymentIfAny(tenantId, id, target.name());
+            closeOpenDeploymentIfAny(tenantId, id, target.name(), req.effectiveDate());
         }
 
         if (target == AssetStatus.BREAKDOWN) {
@@ -251,6 +260,9 @@ public class EarthAssetService {
         boolean wasDue = asset.isDueForService();
         BigDecimal before = asset.getCurrentHours();
 
+        String jump = MeterRules.implausibleJump(asset.getMeterType(), before, req.currentHours(),
+                meters.latestRecordedAt(tenantId, id).orElse(null), Instant.now());
+        if (jump != null) throw new IllegalArgumentException(jump);
         asset.updateHours(req.currentHours());
         assetRepository.save(asset);
         meters.record(tenantId, asset, before, source, actor);
@@ -271,6 +283,13 @@ public class EarthAssetService {
         access.require(EarthmovingRules.DEPLOY, "deploy equipment");
         EarthAsset asset = findActive(tenantId, id);
         EarthmovingRules.checkDeployDates(req.startDate(), req.expectedEndDate());
+        // The day the machine really went on hire may be earlier than the day it is captured (within limits), never before its last hire ended.
+        LocalDate today = EarthHireService.today();
+        EarthDeployment lastHire = deploymentRepository.findLatestClosed(tenantId, id, org.springframework.data.domain.PageRequest.of(0, 1))
+                .stream().findFirst().orElse(null);
+        LocalDate lastEnded = lastHire == null ? null : lastHire.getReturnedAt().atZone(EarthHireService.ZONE).toLocalDate();
+        String dateProblem = HireTimeRules.problem(req.onHireDate(), today, lastEnded, "on-hire");
+        if (dateProblem != null) throw new IllegalArgumentException(dateProblem);
         EarthmovingRules.checkDeployable(asset.getStatus(), incidentRepository.countOpenCritical(tenantId, id),
                 asset.getOwnershipType(), asset.getHireEndDate(), LocalDate.now());
         AssetStatus previous = asset.getStatus();
@@ -291,6 +310,15 @@ public class EarthAssetService {
                 req.startDate(), req.expectedEndDate(), req.notes()
         ).withLinks(target.siteId(), target.customerId(), target.projectId());
         deployment.linkContract(req.contractId());
+        java.time.Instant now = java.time.Instant.now();
+        deployment.startedAt(HireTimeRules.effective(req.onHireDate(), true, today, now, EarthHireService.ZONE));
+        // A machine back from a breakdown or service stop with the same customer carries on that hire: its contract and
+        // auto-billing come with it, so it does not silently drop off the monthly run.
+        boolean carriesOn = lastHire != null && HireTimeRules.continues(lastHire.getEndReason(), lastHire.getReturnedAt(), lastHire.getCustomerId(), target.customerId(), now);
+        if (carriesOn) {
+            if (req.contractId() == null) deployment.linkContract(lastHire.getContractId());
+            deployment.setAutoBilling(lastHire.getAutoBillingBasis());
+        }
         deploymentRepository.save(deployment);
         statusEvents.save(EarthStatusEvent.of(tenantId, id, previous, AssetStatus.DEPLOYED,
                 "Deployed to " + target.siteName(), actor, asset.getCurrentHours()));
@@ -301,6 +329,8 @@ public class EarthAssetService {
                         "siteId", String.valueOf(target.siteId()),
                         "customerId", String.valueOf(target.customerId()),
                         "projectId", String.valueOf(target.projectId()),
+                        "onHireDate", String.valueOf(req.onHireDate() == null ? today : req.onHireDate()),
+                        "continuesHire", carriesOn ? lastHire.getId().toString() : "",
                         "warningsShown", String.join(" | ", allWarnings)));
 
         log.info("Asset deployed asset={} site={} client={}", id, target.siteName(), target.clientName());
@@ -327,11 +357,27 @@ public class EarthAssetService {
         return deploymentRepository.findByAsset(tenantId, assetId, pageable).map(this::toDeploymentResponse);
     }
 
+    /**
+     * The day a machine really came off hire may be earlier than the day it is captured, but not before it went on hire, and not
+     * before days that are already charged (void those charges first).
+     */
+    private void checkOffHireDate(TenantId tenantId, UUID assetId, LocalDate effective) {
+        deploymentRepository.findOpenForAsset(tenantId, assetId).ifPresent(d -> {
+            LocalDate startedOn = d.getDeployedAt().atZone(EarthHireService.ZONE).toLocalDate();
+            String problem = HireTimeRules.problem(effective, EarthHireService.today(), startedOn, "off-hire");
+            if (problem != null) throw new IllegalArgumentException(problem);
+            var charged = hireCharges.findLiveOverlapping(tenantId, d.getId(), effective.plusDays(1), LocalDate.of(2999, 12, 31));
+            if (!charged.isEmpty())
+                throw new IllegalStateException("Days after " + effective + " are already charged for this hire (" + charged.get(0).getPeriodFrom() + " to "
+                        + charged.get(0).getPeriodTo() + "). Void that charge first, or use a later off-hire date.");
+        });
+    }
+
     /** No-op if there is no open deployment for this asset. */
-    private void closeOpenDeploymentIfAny(TenantId tenantId, UUID assetId, String endReason) {
+    private void closeOpenDeploymentIfAny(TenantId tenantId, UUID assetId, String endReason, LocalDate effectiveDate) {
         deploymentRepository.findOpenForAsset(tenantId, assetId)
                 .ifPresent(d -> {
-                    d.close(endReason);
+                    d.close(endReason, HireTimeRules.effective(effectiveDate, false, EarthHireService.today(), java.time.Instant.now(), EarthHireService.ZONE));
                     log.info("Deployment closed asset={} reason={}", assetId, endReason);
                 });
     }
@@ -474,7 +520,7 @@ public class EarthAssetService {
                 .type(NotificationType.ASSET_MAINTENANCE_RECORDED)
                 .title("Maintenance recorded: " + displayName(asset))
                 .message(record.getType() + " recorded for " + displayName(asset) + ": " + record.getDescription())
-                .actionUrl("/earthmoving/assets/" + asset.getId())
+                .actionUrl("/earthmoving/assets?asset=" + asset.getId())
                 .sourceModule("earthmoving")
                 .sourceEntityId(asset.getId().toString())
                 .recipients(recipients)

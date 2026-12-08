@@ -2,6 +2,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { downloadPdf } from "./downloadPdf"
 import ClientMonthsPanel from "./ClientMonthsPanel"
 import { BookOpen, ChevronDown, ChevronUp, CheckCircle, AlertTriangle } from "lucide-react"
 import { fetchAllPaged } from "./allClients"
@@ -204,6 +205,12 @@ export default function JournalsTab() {
               </select>
               <input type="number" value={tbYear} onChange={e => setTbYear(parseInt(e.target.value) || now.getFullYear())}
                 style={{ width: 80, padding: "8px 10px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13 }} />
+              <button
+                onClick={() => downloadPdf(`/api/v1/accountant/clients/${selClient}/trial-balance/pdf`, `Trial balance ${tbYear}-${String(tbMonth).padStart(2, "0")}.pdf`,
+                  { periodYear: tbYear, periodMonth: tbMonth }).catch((e: any) => setError(e.response?.data?.message ?? "Failed to download the trial balance"))}
+                style={{ padding: "8px 12px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, fontWeight: 600, background: "var(--hf-surface)", cursor: "pointer" }}>
+                Download PDF
+              </button>
             </>
           )}
         </div>

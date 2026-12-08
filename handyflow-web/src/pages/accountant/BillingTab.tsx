@@ -2,6 +2,8 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { downloadPdf as downloadFile } from "./downloadPdf"
+import { usePermission } from "../../hooks/usePermission"
 import { FileText, Plus, X, Send, AlertTriangle, DollarSign, Download, Ban } from "lucide-react"
 import { fetchBankAccounts, usableForPayments } from "../../api/bankAccounts"
 import { useModule } from "../../hooks/useModule"
@@ -55,6 +57,7 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
   const bankRequired = accounting.isLoading || accounting.on
   const { data: allBanks = [] } = useQuery({ queryKey: ["acc-bank-accounts"], queryFn: fetchBankAccounts })
   const banks = usableForPayments(allBanks, bankRequired)
+  const mayWriteOff = usePermission("ACCOUNTANT_FEE_WRITEOFF")
   const [writeOffId, setWriteOffId] = useState<string | null>(null)
   const [writeOffReason, setWriteOffReason] = useState("")
   const [writeOffError, setWriteOffError] = useState("")
@@ -133,18 +136,17 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
   const downloadPdf = async (inv: any) => {
     setDownloadingPdf(inv.id)
     try {
-      const res = await apiClient.get(`/api/v1/accountant/fee-notes/${inv.id}/pdf`, { responseType: "blob" })
-      const blob = new Blob([res.data], { type: "application/pdf" })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement("a")
-      a.href = url; a.download = `${inv.invoiceNumber}.pdf`
-      document.body.appendChild(a); a.click(); a.remove()
-      URL.revokeObjectURL(url)
+      await downloadFile(`/api/v1/accountant/fee-notes/${inv.id}/pdf`, `${inv.invoiceNumber}.pdf`)
     } catch (e: any) {
       setError(e.response?.data?.message ?? "Failed to download PDF")
     } finally {
       setDownloadingPdf(null)
     }
+  }
+
+  // Receipts and statements print through the same document engine as the fee note.
+  const downloadDoc = async (url: string, fallback: string) => {
+    try { await downloadFile(url, fallback) } catch (e: any) { setError(e.response?.data?.message ?? "Failed to download PDF") }
   }
 
   // NEW: payment history for whichever invoice's "View payments" is
@@ -335,6 +337,15 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
                               </button>
                             </>
                           )}
+                          {inv.clientId && (
+                            <>
+                              {" · "}
+                              <button onClick={() => downloadDoc(`/api/v1/accountant/clients/${inv.clientId}/statement/pdf`, `Statement ${inv.clientName}.pdf`)}
+                                style={{ fontSize: 12, color: "var(--hf-primary-text)", background: "none", border: "none", cursor: "pointer", textDecoration: "underline", padding: 0 }}>
+                                Statement
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
@@ -375,7 +386,7 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
                             Credit
                           </button>
                         )}
-                        {canWriteOff(inv.status, Number(inv.balance ?? 0)) && (
+                        {mayWriteOff && canWriteOff(inv.status, Number(inv.balance ?? 0)) && (
                           <button onClick={() => { setWriteOffId(inv.id); setWriteOffReason(""); setWriteOffError("") }}
                             style={{ padding: "6px 12px", background: "var(--hf-surface)", color: "var(--hf-text-secondary)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                             Write off
@@ -410,7 +421,13 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
                                   {p.reference ? ` · Ref: ${p.reference}` : ""}
                                   {p.recordedByName ? ` · by ${p.recordedByName}` : ""}
                                 </span>
-                                <span style={{ fontWeight: 700, color: "var(--hf-success-text-strong)" }}>{fmtR(p.amount)}</span>
+                                <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                                  <button onClick={() => downloadDoc(`/api/v1/accountant/payments/${p.id}/receipt/pdf`, `Receipt ${inv.invoiceNumber}.pdf`)}
+                                    style={{ fontSize: 12, color: "var(--hf-primary-text)", background: "none", border: "none", cursor: "pointer", textDecoration: "underline", padding: 0 }}>
+                                    Receipt
+                                  </button>
+                                  <span style={{ fontWeight: 700, color: "var(--hf-success-text-strong)" }}>{fmtR(p.amount)}</span>
+                                </span>
                               </div>
                             ))}
                           </div>

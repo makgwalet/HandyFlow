@@ -42,6 +42,7 @@ CONTROLLER_TITLES = OrderedDict([
     ("AccountantPeriodController", "Closing and reopening client months"),
     ("AccountantTaxRuleController", "Tax rule versions and approval; tax invoice switch"),
     ("AccountantTaxDocumentController", "Tax invoices and credit notes"),
+    ("AccountantDocumentController", "Printed documents (PDF): tax documents, statements, receipts, engagement letters, trial balances"),
     ("AccountantRiskController", "Suggested client risk rating and recorded assessments"),
     ("AccountantRiskRuleController", "Versioned risk rules, approval and compliance officer"),
     ("AccountantFicaProfileController", "FICA risk profile, PEP checks, accountable-institution setting"),

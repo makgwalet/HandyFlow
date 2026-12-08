@@ -33,6 +33,15 @@ public interface TimeEntryRepository extends JpaRepository<TimeEntry, UUID> {
     """)
     List<TimeEntry> findUnbilledByClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId);
 
+    /** Every unbilled (WIP) entry in the practice, oldest first. Callers must filter by the clients the user may see. */
+    @Query("""
+        SELECT t FROM AccountantTimeEntry t
+        WHERE t.tenantId = :tenantId
+          AND t.status = 'UNBILLED'
+        ORDER BY t.entryDate ASC
+    """)
+    List<TimeEntry> findAllUnbilled(@Param("tenantId") UUID tenantId);
+
     /** All unbilled entries across all clients — for the firm WIP summary. */
     @Query("""
         SELECT t FROM AccountantTimeEntry t

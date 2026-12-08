@@ -64,6 +64,7 @@ public class EarthmovingIncidentService {
     private final EarthAlertService alerts;
     private final EarthSiteService sites;
     private final AuditTrailFacade trail;
+    private final za.co.handyflow.platform.earthmoving.domain.repository.EarthDeploymentRepository deployments;
 
     @Transactional(readOnly = true)
     public Page<IncidentResponse> getIncidents(TenantId tenantId, String status, String severity, Pageable pageable) {
@@ -100,6 +101,8 @@ public class EarthmovingIncidentService {
         log.info("Incident reported id={} asset={} type={} severity={}",
                 incident.getId(), req.assetId(), incident.getType(), incident.getSeverity());
 
+        // Look the site supervisor up BEFORE the hire closes: the machine is found at its site through the open deployment.
+        UUID siteSupervisor = AUTO_BREAKDOWN_TYPES.contains(incident.getType()) ? sites.supervisorForAsset(tenantId, asset.getId()).orElse(null) : null;
         maybeAutoBreakdown(tenantId, asset, incident, reportedByUserId);
         if (AUTO_BREAKDOWN_TYPES.contains(incident.getType())) {
             workOrderService.raiseFromIncident(tenantId, asset.getId(), incident.getId(), incident.getTitle(), incident.getSeverity(), reportedByUserId);
@@ -109,7 +112,7 @@ public class EarthmovingIncidentService {
                     "[" + incident.getSeverity() + "] " + incident.getType() + ": " + label,
                     incident.getTitle() + (incident.getSiteName() != null ? " at " + incident.getSiteName() : ""),
                     "BREAKDOWN:" + asset.getId(),
-                    sites.supervisorForAsset(tenantId, asset.getId()).map(List::of).orElse(null));
+                    siteSupervisor == null ? null : List.of(siteSupervisor));
         } else {
             notifyIncidentReported(tenantId, asset, incident);
         }
@@ -141,6 +144,13 @@ public class EarthmovingIncidentService {
             // Recorded so the history shows when the machine went out of service: release is judged against this time.
             statusEvents.save(EarthStatusEvent.of(tenantId, asset.getId(), before, AssetStatus.BREAKDOWN,
                     "Incident reported: " + incident.getTitle(), actor, asset.getCurrentHours()));
+            // Same rule as EarthAssetService.updateStatus: a machine that leaves DEPLOYED ends its open hire. Without this the
+            // monthly run kept billing the customer and the machine could never be deployed again (unique open deployment).
+            if (before == AssetStatus.DEPLOYED && deployments.closeOpen(tenantId, asset.getId(), AssetStatus.BREAKDOWN.name())) {
+                trail.record(tenantId, "EARTHMOVING_DEPLOYMENT_CLOSED", "EARTHMOVING_ASSET", asset.getId(),
+                        Map.of("status", AssetStatus.DEPLOYED.name()),
+                        Map.of("status", AssetStatus.BREAKDOWN.name(), "reason", "Incident reported: " + incident.getTitle()));
+            }
             log.info("Asset auto-transitioned to BREAKDOWN by incident={} asset={}", incident.getId(), asset.getId());
         } catch (InvalidAssetStatusTransitionException e) {
             log.warn("Could not auto-transition asset={} to BREAKDOWN for incident={}: {}",
@@ -163,7 +173,7 @@ public class EarthmovingIncidentService {
                 .channels(critical ? Set.of(NotificationChannel.IN_APP, NotificationChannel.EMAIL, NotificationChannel.SMS) : null)
                 .title("[" + incident.getSeverity() + "] " + incident.getType() + ": " + assetLabel)
                 .message(incident.getTitle() + (incident.getSiteName() != null ? " at " + incident.getSiteName() : ""))
-                .actionUrl("/earthmoving/incidents/" + incident.getId())
+                .actionUrl("/earthmoving/incidents")
                 .sourceModule("earthmoving")
                 .sourceEntityId(incident.getId().toString())
                 .recipients(recipients)

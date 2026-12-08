@@ -45,22 +45,34 @@ public final class DeadlineRules {
 
     /** {@code seasons}: gazetted closing dates for this tax year, keyed ITR12_NONPROV, ITR12_PROV, ITR12T. */
     public static List<Due> forClient(Profile p, int year, Predicate<LocalDate> isHoliday, java.util.Map<String, LocalDate> seasons) {
+        return forClient(p, year, isHoliday, seasons, DeadlineSettings.DEFAULT);
+    }
+
+    /** {@code settings}: the practice's approved DEADLINES rule set, or {@link DeadlineSettings#DEFAULT}. */
+    public static List<Due> forClient(Profile p, int year, Predicate<LocalDate> isHoliday, java.util.Map<String, LocalDate> seasons,
+                                      DeadlineSettings settings) {
+        DeadlineSettings cfg = settings == null ? DeadlineSettings.DEFAULT : settings;
+        // Closing dates approved in the practice's DEADLINES rule set win over the seeded table for the same tax year.
+        java.util.Map<String, LocalDate> merged = new java.util.HashMap<>(seasons);
+        cfg.filingSeasons().forEach((k, v) -> { if (k.endsWith(":" + year)) merged.put(k.substring(0, k.indexOf(':')), v); });
+        seasons = merged;
         List<Due> out = new ArrayList<>();
 
         if (p.payeRegistered()) {
             // Payroll month M is due on the 7th of M+1. December's falls in January of the next year.
             for (int month = 1; month <= 12; month++) {
-                LocalDate raw = month == 12 ? LocalDate.of(year + 1, 1, 7) : LocalDate.of(year, month + 1, 7);
+                LocalDate raw = month == 12 ? LocalDate.of(year + 1, 1, cfg.emp201Day()) : LocalDate.of(year, month + 1, cfg.emp201Day());
                 out.add(due("EMP201", year, month, raw, isHoliday));
             }
-            out.add(due("EMP501", year, 8, LocalDate.of(year, 10, 31), isHoliday)); // interim, Mar-Aug
-            out.add(due("EMP501", year, null, LocalDate.of(year, 5, 31), isHoliday)); // annual, Mar-Feb
+            out.add(due("EMP501", year, 8, cfg.emp501Interim().atYear(year), isHoliday)); // interim, Mar-Aug
+            out.add(due("EMP501", year, null, cfg.emp501Annual().atYear(year), isHoliday)); // annual, Mar-Feb
         }
 
         if (p.vatCategory() != null && !p.vatCategory().isBlank()) {
             for (int periodEnd : vatPeriodEnds(p.vatCategory().trim().toUpperCase(), p.yearEndMonth())) {
                 YearMonth after = YearMonth.of(year, periodEnd).plusMonths(1);
-                out.add(due("VAT201", year, periodEnd, after.atEndOfMonth(), isHoliday));
+                LocalDate vatRaw = DeadlineSettings.DAY_25.equals(cfg.vatDue()) ? after.atDay(25) : after.atEndOfMonth();
+                out.add(due("VAT201", year, periodEnd, vatRaw, isHoliday));
             }
         }
 

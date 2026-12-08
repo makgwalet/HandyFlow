@@ -138,6 +138,10 @@ public enum NotificationType {
     ASSET_MAINTENANCE_RECORDED(INFO, Set.of(IN_APP)),
     ASSET_DEPLOYED(INFO, Set.of(IN_APP)),
     ASSET_HIRE_ENDING_SOON(INFO, Set.of(IN_APP, EMAIL)),
+    // One type per alert so a person can mute service-due notices without losing insurance-expiry or disposal approvals.
+    ASSET_WORK_ORDER_OVERDUE(WARNING, Set.of(IN_APP, EMAIL)),
+    ASSET_DOCUMENT_EXPIRY(WARNING, Set.of(IN_APP, EMAIL)),
+    ASSET_DISPOSAL_APPROVAL(WARNING, Set.of(IN_APP, EMAIL)),
 
     // ── Events ───────────────────────────────────────────────────────────────
     EVENT_LIVE(INFO, Set.of(IN_APP)),

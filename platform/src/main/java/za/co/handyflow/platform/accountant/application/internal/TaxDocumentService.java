@@ -197,6 +197,29 @@ public class TaxDocumentService {
         return out;
     }
 
+    /** One tax invoice or credit note, after the caller's access to its client is checked. */
+    @Transactional(readOnly = true)
+    public Doc document(TenantId tenantId, UUID id) {
+        Doc doc = get(tenantId.getValue(), id);
+        access.require(tenantId, doc.clientId());
+        return doc;
+    }
+
+    /** The tax invoice issued for a fee note, if there is one (number and issue date). */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Doc> taxInvoiceFor(UUID tenant, UUID feeNoteId) {
+        List<UUID> ids = jdbc.query("SELECT id FROM acc_tax_documents WHERE tenant_id = ? AND fee_note_id = ? AND doc_type = 'TAX_INVOICE'",
+                (rs, i) -> rs.getObject(1, UUID.class), tenant, feeNoteId);
+        return ids.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(get(tenant, ids.get(0)));
+    }
+
+    /** Whether the practice has confirmed it is VAT registered (the first condition of the tax-invoice gate). */
+    @Transactional(readOnly = true)
+    public boolean practiceVatRegistered(UUID tenant) {
+        List<Boolean> r = jdbc.query("SELECT vat_registered FROM acc_billing_settings WHERE tenant_id = ?", (rs, i) -> rs.getBoolean(1), tenant);
+        return !r.isEmpty() && Boolean.TRUE.equals(r.get(0));
+    }
+
     private void requireOpen(TenantId tenantId, LocalDate today) {
         Settings s = settings(tenantId, today);
         if (!s.canIssue()) throw new HandyFlowException("Tax invoices are not switched on: " + String.join(" ", s.problems()), HttpStatus.CONFLICT, "GATE_CLOSED");

@@ -78,7 +78,7 @@ export const ALERT_TYPE_LABEL: Record<string, string> = {
 }
 
 export const STATUS_TRANSITIONS: Record<string, string[]> = {
-  AVAILABLE:   ["MAINTENANCE", "HIRED_OUT"],
+  AVAILABLE:   ["MAINTENANCE"], // putting a machine on hire is a deployment to a customer (Deployments), never a bare status
   DEPLOYED:    ["AVAILABLE", "BREAKDOWN", "MAINTENANCE"],
   MAINTENANCE: ["AVAILABLE", "BREAKDOWN"],
   BREAKDOWN:   ["AVAILABLE", "MAINTENANCE"],

@@ -401,6 +401,14 @@ public class AccountantController {
         return ResponseEntity.ok(ApiResponse.success("Time entry deleted", null));
     }
 
+    @GetMapping("/time/unbilled")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
+    @Operation(summary = "Unbilled (WIP) time for every client the user may see, with client names")
+    public ResponseEntity<ApiResponse<List<AccountantService.UnbilledEntry>>> getAllUnbilledTime() {
+        return ResponseEntity.ok(ApiResponse.success("Unbilled time",
+                accountantService.getAllUnbilledTime(TenantContext.getTenantIdAsObject())));
+    }
+
     @GetMapping("/clients/{id}/time/unbilled")
     @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "List unbilled (WIP) time entries for a client")
@@ -533,7 +541,7 @@ public class AccountantController {
     public record WriteOffRequest(@jakarta.validation.constraints.NotBlank String reason) {}
 
     @PostMapping("/fee-notes/{id}/write-off")
-    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_SIGNOFF', 'ACCOUNTANT_WRITE')")
+    @PreAuthorize("hasAuthority('ACCOUNTANT_FEE_WRITEOFF')")
     @Operation(summary = "Write off the unpaid balance of a sent fee note (bad debt)")
     public ResponseEntity<ApiResponse<FeeNoteResponse>> writeOffFeeNote(
             @PathVariable UUID id, @Valid @RequestBody WriteOffRequest req) {
@@ -580,11 +588,7 @@ public class AccountantController {
     @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FINANCE_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "Download a Fee Note PDF")
     public ResponseEntity<byte[]> downloadFeeNotePdf(@PathVariable UUID id) {
-        byte[] pdf = accountantService.generateFeeNotePdf(TenantContext.getTenantIdAsObject(), id);
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + id + ".pdf\"")
-                .contentType(MediaType.APPLICATION_PDF)
-                .body(pdf);
+        return AccountantDocumentController.pdf(accountantService.generateFeeNotePdf(TenantContext.getTenantIdAsObject(), id));
     }
 
     @GetMapping("/fee-notes/outstanding")

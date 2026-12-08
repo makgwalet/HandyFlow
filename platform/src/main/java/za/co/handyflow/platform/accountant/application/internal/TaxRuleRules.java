@@ -21,6 +21,7 @@ public final class TaxRuleRules {
         if (blank(summary)) return "Add a short summary of what changed.";
         if (summary.length() > 300) return "Keep the summary under 300 characters.";
         if (blank(content)) return "Add the rules themselves.";
+        if ("DEADLINES".equals(key)) return DeadlineSettings.parse(content).problem();
         return null;
     }
 

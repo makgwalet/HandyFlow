@@ -3,10 +3,11 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { downloadPdf } from "./downloadPdf"
 import { usePermission } from "../../hooks/usePermission"
 import { fmtR } from "./practice.logic"
 import { card, inpAuto as inp, btn, Notice, btnPrimary, btnDanger } from "./ui"
-import { fetchAllClients } from "./allClients"
+import ClientSearchSelect from "./ClientSearchSelect"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const link: React.CSSProperties = { background: "none", border: "none", padding: 0, color: "var(--hf-primary, #2563eb)", cursor: "pointer", font: "inherit" }
@@ -26,9 +27,8 @@ export default function GroupsTab({ onNavigate }: { onNavigate?: (tab: string, c
   })
 
   const { data: groups = [], isLoading } = useQuery<any[]>({ queryKey: ["acc-groups"], queryFn: async () => unwrap(await apiClient.get("/api/v1/accountant/client-groups")) ?? [] })
-  const { data: clients = [] } = useQuery<any[]>({ queryKey: ["acc-clients"], queryFn: async () => await fetchAllClients() })
+  const [addName, setAddName] = useState<Record<string, string>>({})
   const inGroup = new Set(groups.flatMap((g: any) => g.members.map((m: any) => m.clientId)))
-  const free = clients.filter((c: any) => !inGroup.has(c.id))
 
   const fail = (e: any) => setError(e?.response?.data?.message ?? "That did not work. Try again.")
   const refresh = () => { setError(""); qc.invalidateQueries({ queryKey: ["acc-groups"] }) }
@@ -77,7 +77,10 @@ export default function GroupsTab({ onNavigate }: { onNavigate?: (tab: string, c
             <div className="hf-print-area" style={{ border: "1px solid var(--hf-border)", borderRadius: 8, padding: 12, margin: "6px 0", fontSize: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                 <b>Statement for {stmt.groupName}, as at {stmt.asOf}</b>
-                <button style={btn} onClick={() => window.print()}>Print</button>
+                <span style={{ display: "flex", gap: 6 }}>
+                  <button style={btn} onClick={() => downloadPdf(`/api/v1/accountant/client-groups/${g.id}/statement/pdf`, `Group statement ${stmt.groupName}.pdf`).catch(fail)}>Download PDF</button>
+                  <button style={btn} onClick={() => window.print()}>Print</button>
+                </span>
               </div>
               {stmt.someClientsHidden && <div style={{ color: "var(--hf-text-secondary)", margin: "4px 0" }}>Some members are not shown because you do not have access to them, so this is not the group's full balance.</div>}
               <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 6 }}>
@@ -110,10 +113,8 @@ export default function GroupsTab({ onNavigate }: { onNavigate?: (tab: string, c
           </table>
           {canWrite && (
             <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-              <select aria-label={`Add a client to ${g.name}`} value={addTo[g.id] ?? ""} onChange={e => setAddTo({ ...addTo, [g.id]: e.target.value })} style={{ ...inp, minWidth: 240 }}>
-                <option value="">Add a client…</option>
-                {free.map((c: any) => <option key={c.id} value={c.id}>{c.tradingName}</option>)}
-              </select>
+              <ClientSearchSelect value={addTo[g.id] ?? ""} valueName={addName[g.id]} placeholder="Add a client: search by name…" exclude={inGroup}
+                onChange={(id, name) => { setAddTo({ ...addTo, [g.id]: id }); setAddName({ ...addName, [g.id]: name }) }} />
               <button style={btn} disabled={!addTo[g.id]} onClick={() => { assign.mutate({ clientId: addTo[g.id], groupId: g.id }); setAddTo({ ...addTo, [g.id]: "" }) }}>Add</button>
               <button style={{ ...btnDanger, marginLeft: "auto" }} disabled={remove.isPending} onClick={() => remove.mutate(g.id)}>Delete group</button>
             </div>

@@ -17,9 +17,10 @@ import java.util.UUID;
 public class EarthAlertEscalationScheduler {
     private final EarthAlertRepository alerts;
     private final EarthAlertService service;
+    private final za.co.handyflow.platform.shared.SchedulerLease lease;
 
     @Scheduled(cron = "0 */5 * * * *", zone = "Africa/Johannesburg")
-    public void run() { sweep(Instant.now()); }
+    public void run() { lease.runExclusively("earthmoving-alert-escalation", java.time.Duration.ofMinutes(4), () -> sweep(Instant.now())); }
 
     /** Returns how many alerts were escalated. */
     public int sweep(Instant now) {

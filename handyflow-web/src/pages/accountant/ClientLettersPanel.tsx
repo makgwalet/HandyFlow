@@ -4,6 +4,7 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { downloadPdf } from "./downloadPdf"
 import { usePermission } from "../../hooks/usePermission"
 import { emptyLetter, FEE_BASIS, formFromLetter, fmtR, LETTER_STATUS, letterActions, letterProblem, letterRequest, type LetterForm } from "./practice.logic"
 import { todayIso } from "./localDate"
@@ -60,7 +61,10 @@ export default function ClientLettersPanel({ clientId }: { clientId: string }) {
             {l.status === "DECLINED" && l.declineReason && ` · ${l.declineReason}`}</div>
           <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
             {letterActions(l.status).map(a => {
-              if (a === "view") return <button key={a} style={btn} onClick={() => view(l.id)}>Show letter</button>
+              if (a === "view") return <span key={a} style={{ display: "contents" }}>
+                <button style={btn} onClick={() => view(l.id)}>Show letter</button>
+                <button style={btn} onClick={() => downloadPdf(`${base}/letters/${l.id}/pdf`, `Engagement letter EL-${l.version}.pdf`).catch(fail)}>PDF</button>
+              </span>
               if (!canWrite) return null
               if (a === "edit") return <button key={a} style={btn} onClick={() => { setForm(formFromLetter(l)); setEditing(l.id) }}>Edit</button>
               if (a === "send") return <button key={a} style={btn} onClick={() => { if (window.confirm("Mark as sent? The wording is fixed from now on.")) act.mutate({ id: l.id, action: "send" }) }}>Mark as sent</button>

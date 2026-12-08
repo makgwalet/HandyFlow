@@ -4,6 +4,7 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { downloadPdf } from "./downloadPdf"
 import { usePermission } from "../../hooks/usePermission"
 import { fmtR } from "./practice.logic"
 import { creditDraftProblem, DOC_LABEL, LEDGER_EFFECT_TEXT } from "./taxDocuments.logic"
@@ -67,7 +68,10 @@ export default function ClientTaxDocumentsPanel({ clientId }: { clientId: string
               <td>{d.number}</td><td>{DOC_LABEL[d.type] ?? d.type}</td><td>{d.issueDate}</td>
               <td align="right">{d.type === "CREDIT_NOTE" ? "-" : ""}{fmtR(d.total)}</td>
               <td style={{ color: "var(--hf-text-secondary)" }}>{LEDGER_EFFECT_TEXT[d.ledgerEffect] ?? d.ledgerEffect}</td>
-              <td>{d.type === "TAX_INVOICE" && canIssue && settings.canIssue && <button style={btn} onClick={() => setCredit({ id: d.id, subtotal: "", vat: "", reason: "" })}>Credit note…</button>}</td>
+              <td style={{ whiteSpace: "nowrap" }}>
+                <button style={btn} onClick={() => downloadPdf(`/api/v1/accountant/tax-documents/${d.id}/pdf`, `${d.number}.pdf`).catch(fail)}>PDF</button>{" "}
+                {d.type === "TAX_INVOICE" && canIssue && settings.canIssue && <button style={btn} onClick={() => setCredit({ id: d.id, subtotal: "", vat: "", reason: "" })}>Credit note…</button>}
+              </td>
             </tr>))}</tbody>
         </table>
       )}

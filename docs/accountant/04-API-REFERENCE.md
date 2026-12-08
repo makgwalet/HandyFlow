@@ -2,7 +2,7 @@
 
 > **Generated** from the controllers by `docs/accountant/tools/generate-reference.py`. Do not edit by hand: change the code, then run the script.
 
-151 endpoints in 19 controllers. All paths are relative to the host and start with `/api/v1/accountant`. Every response is wrapped as `ApiResponse<T>` (`success`, `data`, `message`). Errors come back as `HandyFlowException` with an HTTP status and a code (for example `SEGREGATION_OF_DUTIES`, `FILE_LOCKED`, `TAX_RULES_PENDING_APPROVAL`).
+157 endpoints in 20 controllers. All paths are relative to the host and start with `/api/v1/accountant`. Every response is wrapped as `ApiResponse<T>` (`success`, `data`, `message`). Errors come back as `HandyFlowException` with an HTTP status and a code (for example `SEGREGATION_OF_DUTIES`, `FILE_LOCKED`, `TAX_RULES_PENDING_APPROVAL`).
 
 ## How to read the permission column
 
@@ -26,6 +26,7 @@
 - [Closing and reopening client months](#closing-and-reopening-client-months) (3)
 - [Tax rule versions and approval; tax invoice switch](#tax-rule-versions-and-approval-tax-invoice-switch) (5)
 - [Tax invoices and credit notes](#tax-invoices-and-credit-notes) (5)
+- [Printed documents (PDF): tax documents, statements, receipts, engagement letters, trial balances](#printed-documents-pdf-tax-documents-statements-receipts-engagement-letters-trial-balances) (6)
 - [Suggested client risk rating and recorded assessments](#suggested-client-risk-rating-and-recorded-assessments) (4)
 - [Versioned risk rules, approval and compliance officer](#versioned-risk-rules-approval-and-compliance-officer) (6)
 - [FICA risk profile, PEP checks, accountable-institution setting](#fica-risk-profile-pep-checks-accountable-institution-setting) (6)
@@ -245,6 +246,19 @@ Controller: `AccountantTaxDocumentController`
 | GET | `/clients/{clientId}/tax-documents` | `ACCOUNTANT_FINANCE_READ` (legacy accepted) | Tax invoices and credit notes issued to a client |
 | POST | `/fee-notes/{feeNoteId}/tax-invoice` | `ACCOUNTANT_TAX_INVOICE_ISSUE` | Issue a VAT tax invoice from a fee note. Does not post to the ledger again; the fee note already did |
 | POST | `/tax-invoices/{invoiceId}/credit-note` | `ACCOUNTANT_TAX_INVOICE_ISSUE` | Issue a credit note against a tax invoice. Recorded and numbered; not yet posted to the ledger or applied to the fee note |
+
+## Printed documents (PDF): tax documents, statements, receipts, engagement letters, trial balances
+
+Controller: `AccountantDocumentController`
+
+| Method | Path | Permission | What it does |
+|---|---|---|---|
+| GET | `/tax-documents/{id}/pdf` | `ACCOUNTANT_FINANCE_READ` (legacy accepted) | A recorded tax invoice or credit note as a PDF, exactly as issued |
+| GET | `/clients/{clientId}/statement/pdf` | `ACCOUNTANT_FINANCE_READ` (legacy accepted) | Statement of account for a client with ageing and a remittance advice; defaults to the last three months |
+| GET | `/client-groups/{id}/statement/pdf` | `ACCOUNTANT_FINANCE_READ` (legacy accepted) | Group statement as a PDF: every unpaid fee note of the group's clients the caller may see, with ageing |
+| GET | `/payments/{id}/receipt/pdf` | `ACCOUNTANT_FINANCE_READ` (legacy accepted) | Receipt for a payment recorded against a fee note |
+| GET | `/letters/{id}/pdf` | `ACCOUNTANT_CLIENT_READ` (legacy accepted) | Engagement letter as a PDF with signature blocks; a sent letter prints its frozen wording |
+| GET | `/clients/{clientId}/trial-balance/pdf` | `ACCOUNTANT_FINANCE_READ` (legacy accepted) | Trial balance for a client month as a PDF, grouped by account type, with the year's review status |
 
 ## Suggested client risk rating and recorded assessments
 

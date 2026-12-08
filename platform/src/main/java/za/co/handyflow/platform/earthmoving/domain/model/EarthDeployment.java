@@ -140,6 +140,17 @@ public class EarthDeployment {
         return returnedAt == null;
     }
 
+    /** Records the day the machine really went on hire (it may be captured days later). Only moves it earlier, never past the moment of capture. */
+    public void startedAt(Instant at) {
+        if (at != null && at.isBefore(this.deployedAt)) this.deployedAt = at;
+    }
+
+    /** Ends the hire as of a given moment (the day it really came off hire), never before it started. */
+    public void close(String endReason, Instant at) {
+        close(endReason);
+        if (at != null && !at.isBefore(deployedAt) && at.isBefore(returnedAt)) this.returnedAt = at;
+    }
+
     public void close(String endReason) {
         if (!isOpen()) {
             throw new IllegalStateException("Deployment " + id + " is already closed");

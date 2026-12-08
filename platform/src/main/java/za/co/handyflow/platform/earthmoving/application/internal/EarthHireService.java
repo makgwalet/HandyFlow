@@ -104,7 +104,17 @@ public class EarthHireService {
     /** What a charge would be, with no permission check: for the monthly billing run, whose caller has checked it (or is the schedule). */
     @Transactional(readOnly = true)
     public HireChargeResponse quote(TenantId tenantId, HireChargeRequest req, LocalDate today) {
-        Quote q = checked(tenantId, req, today);
+        return quote(tenantId, req, today, false);
+    }
+
+    /** Same, for one calendar-month slice of a hire in the monthly run: weekly and monthly quantities are pro rata (see {@link HireRules#runQuantity}). */
+    @Transactional(readOnly = true)
+    public HireChargeResponse quoteForRun(TenantId tenantId, HireChargeRequest req, LocalDate today) {
+        return quote(tenantId, req, today, true);
+    }
+
+    private HireChargeResponse quote(TenantId tenantId, HireChargeRequest req, LocalDate today, boolean run) {
+        Quote q = checked(tenantId, req, today, run);
         EarthHireCharge c = build(tenantId, q, req, null);
         return new HireChargeResponse(null, c.getDeploymentId(), c.getAssetId(), q.machine(), c.getCustomerId(), customerName(tenantId, c.getCustomerId()),
                 q.deployment().getSiteName(), c.getPeriodFrom(), c.getPeriodTo(), c.getBasis(), c.getQuantity(), c.getUnitRate(), c.getVatRate(),
@@ -126,7 +136,17 @@ public class EarthHireService {
     /** Raises a charge with no permission check: for the monthly billing run, whose caller has checked it (or is the schedule). */
     @Transactional
     public HireChargeResponse raise(TenantId tenantId, HireChargeRequest req, UUID actor, LocalDate today) {
-        Quote q = checked(tenantId, req, today);
+        return raise(tenantId, req, actor, today, false);
+    }
+
+    /** Same, for one calendar-month slice of a hire in the monthly run (pro-rata weekly and monthly quantities). */
+    @Transactional
+    public HireChargeResponse raiseForRun(TenantId tenantId, HireChargeRequest req, UUID actor, LocalDate today) {
+        return raise(tenantId, req, actor, today, true);
+    }
+
+    private HireChargeResponse raise(TenantId tenantId, HireChargeRequest req, UUID actor, LocalDate today, boolean run) {
+        Quote q = checked(tenantId, req, today, run);
         EarthHireCharge c = build(tenantId, q, req, actor);
         try {
             charges.saveAndFlush(c);
@@ -196,7 +216,7 @@ public class EarthHireService {
                 c.getDescription(), HireRules.unit(c.getBasis()), c.getQuantity(), c.getUnitRate(), c.getVatRate())).toList();
         String title = req.title() == null || req.title().isBlank() ? "Plant hire" : req.title().trim();
         InvoicingFacade.DraftInvoiceResult invoice = invoicing.createDraftInvoice(tenantId,
-                new InvoicingFacade.DraftInvoice(customer, title, "Raised from hire charges in HandyFlow Earthmoving.", req.dueDate(), lines));
+                new InvoicingFacade.DraftInvoice(customer, title, null, req.dueDate(), lines));
 
         for (EarthHireCharge c : picked) c.markInvoiced(invoice.id(), invoice.invoiceNumber());
         charges.saveAll(picked);
@@ -268,7 +288,7 @@ public class EarthHireService {
 
     // ── helpers ──────────────────────────────────────────────────────────────
 
-    private Quote checked(TenantId tenantId, HireChargeRequest req, LocalDate today) {
+    private Quote checked(TenantId tenantId, HireChargeRequest req, LocalDate today, boolean run) {
         EarthDeployment d = deployments.findByTenantAndId(tenantId, req.deploymentId())
                 .orElseThrow(() -> new ResourceNotFoundException("Deployment", String.valueOf(req.deploymentId())));
         if (d.getCustomerId() == null)
@@ -300,6 +320,8 @@ public class EarthHireService {
             quantity = HireRules.kilometres(start == null ? null : start.reading(), end == null ? null : end.reading(), included);
             describedAs = HireRules.describeKm(label(asset), d.getSiteName(), req.periodFrom(), req.periodTo(), start.reading(), end.reading(), included, quantity, rate);
         } else if (HireRules.DAILY.equals(basis)) quantity = BigDecimal.valueOf(HireRules.days(req.periodFrom(), req.periodTo())).setScale(2);
+        else if (run && (HireRules.WEEKLY.equals(basis) || HireRules.MONTHLY.equals(basis)))
+            quantity = HireRules.runQuantity(basis, deployedOn, req.periodFrom(), req.periodTo());
         else if (HireRules.WEEKLY.equals(basis)) quantity = BigDecimal.valueOf(HireRules.weeks(req.periodFrom(), req.periodTo())).setScale(2);
         else if (HireRules.MONTHLY.equals(basis)) quantity = BigDecimal.valueOf(HireRules.months(req.periodFrom(), req.periodTo())).setScale(2);
         else quantity = HireRules.hours(logs.sumHoursBetween(asset.getId(),

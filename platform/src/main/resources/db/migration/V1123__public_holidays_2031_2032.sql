@@ -1,0 +1,31 @@
+-- Public holidays 2031 and 2032, computed from the Public Holidays Act 36 of 1994 (a holiday on a Sunday moves to the Monday) and Easter.
+-- Not yet on the official list: check against gov.za when published.
+INSERT INTO acc_public_holidays (holiday_date, name, year) VALUES
+    ('2031-01-01', 'New Year''s Day', 2031),
+    ('2031-03-21', 'Human Rights Day', 2031),
+    ('2031-04-11', 'Good Friday', 2031),
+    ('2031-04-14', 'Family Day', 2031),
+    ('2031-04-27', 'Freedom Day', 2031),
+    ('2031-04-28', 'Freedom Day observed', 2031),
+    ('2031-05-01', 'Workers'' Day', 2031),
+    ('2031-06-16', 'Youth Day', 2031),
+    ('2031-08-09', 'National Women''s Day', 2031),
+    ('2031-09-24', 'Heritage Day', 2031),
+    ('2031-12-16', 'Day of Reconciliation', 2031),
+    ('2031-12-25', 'Christmas Day', 2031),
+    ('2031-12-26', 'Day of Goodwill', 2031),
+    ('2032-01-01', 'New Year''s Day', 2032),
+    ('2032-03-21', 'Human Rights Day', 2032),
+    ('2032-03-22', 'Human Rights Day observed', 2032),
+    ('2032-03-26', 'Good Friday', 2032),
+    ('2032-03-29', 'Family Day', 2032),
+    ('2032-04-27', 'Freedom Day', 2032),
+    ('2032-05-01', 'Workers'' Day', 2032),
+    ('2032-06-16', 'Youth Day', 2032),
+    ('2032-08-09', 'National Women''s Day', 2032),
+    ('2032-09-24', 'Heritage Day', 2032),
+    ('2032-12-16', 'Day of Reconciliation', 2032),
+    ('2032-12-25', 'Christmas Day', 2032),
+    ('2032-12-26', 'Day of Goodwill', 2032),
+    ('2032-12-27', 'Day of Goodwill observed', 2032)
+ON CONFLICT DO NOTHING;

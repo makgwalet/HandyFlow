@@ -49,13 +49,29 @@ public class DeadlineEngine {
         java.util.Map<String, LocalDate> seasons = new java.util.HashMap<>();
         jdbc.query("SELECT filing_type, closes_on FROM acc_filing_season_dates WHERE tax_year = ?",
                 rs -> { seasons.put(rs.getString(1), rs.getDate(2).toLocalDate()); }, year);
+        DeadlineSettings settings = approvedSettings(tenantId);
         List<TaxDeadline> deadlines = new ArrayList<>();
-        for (DeadlineRules.Due d : DeadlineRules.forClient(profile, year, holidays::contains, seasons)) {
+        for (DeadlineRules.Due d : DeadlineRules.forClient(profile, year, holidays::contains, seasons, settings)) {
             deadlines.add(TaxDeadline.create(tenantId, clientId, d.type(), d.periodYear(),
                     d.periodMonth(), d.raw(), d.adjusted()));
         }
         log.info("Generated {} deadlines for client={} year={}", deadlines.size(), clientId, year);
         return deadlines;
+    }
+
+    /** The practice's approved DEADLINES rule set in force today; the built-in defaults when there is none or it cannot be read. */
+    DeadlineSettings approvedSettings(UUID tenantId) {
+        List<String> rows = jdbc.queryForList("""
+                SELECT content FROM acc_tax_rule_sets
+                 WHERE tenant_id = ? AND rule_key = 'DEADLINES' AND status = 'APPROVED' AND effective_from <= CURRENT_DATE
+                 ORDER BY effective_from DESC, version DESC LIMIT 1""", String.class, tenantId);
+        if (rows.isEmpty()) return DeadlineSettings.DEFAULT;
+        DeadlineSettings.Result r = DeadlineSettings.parse(rows.get(0));
+        if (r.settings() == null) {
+            log.warn("Approved DEADLINES rule set for tenant {} is not in the settings format ({}); using the defaults", tenantId, r.problem());
+            return DeadlineSettings.DEFAULT;
+        }
+        return r.settings();
     }
 
     /**

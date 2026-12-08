@@ -54,7 +54,9 @@ Counts come from the test sources by `docs/accountant/tools/generate-reference.p
 | `TaxRuleRulesTest` | 8 | plain |
 | `UsageRulesTest` | 5 | plain |
 | `WorkpaperReviewRulesTest` | 13 | plain |
-| **Total** | **215** | 27 plain classes, 6 Mockito classes |
+| `AccDocFixtures` | 0 | plain |
+| `AccountantDocumentsTest` | 19 | plain |
+| **Total** | **234** | 29 plain classes, 6 Mockito classes |
 
 #### Frontend (`handyflow-web/src/pages/accountant`)
 
@@ -65,6 +67,7 @@ Counts come from the test sources by `docs/accountant/tools/generate-reference.p
 | `branches.logic.test.ts` | 2 |
 | `clientSignoff.logic.test.ts` | 5 |
 | `documentChecklist.logic.test.ts` | 3 |
+| `downloadPdf.test.ts` | 3 |
 | `ficaProfile.logic.test.ts` | 7 |
 | `legacyPermissionUse.test.ts` | 1 |
 | `lifecycle.logic.test.ts` | 4 |
@@ -74,7 +77,7 @@ Counts come from the test sources by `docs/accountant/tools/generate-reference.p
 | `taxDocuments.logic.test.ts` | 5 |
 | `taxRules.logic.test.ts` | 2 |
 | `usage.logic.test.ts` | 3 |
-| **Total** | **60** |
+| **Total** | **63** |
 <!--/GEN:TESTS-->
 
 ## 3. The source-scan tests, and what they promise

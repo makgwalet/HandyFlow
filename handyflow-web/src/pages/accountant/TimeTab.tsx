@@ -3,7 +3,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { Clock, Plus, X, TrendingUp, Pencil, Trash2 } from "lucide-react"
-import { fetchAllClients } from "./allClients"
+import ClientSearchSelect from "./ClientSearchSelect"
 import { isoDate, todayIso } from "./localDate"
 
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return Array.isArray(p) ? p : p?.content ?? [] }
@@ -63,24 +63,23 @@ export default function TimeTab({ initialClientId }: { initialClientId?: string 
   const [form, setForm] = useState(INIT())
   const f = (k: string, v: any) => setForm(p => ({ ...p, [k]: v }))
 
-  const { data: clients = [] } = useQuery<any[]>({
-    queryKey: ["acc-clients"],
-    queryFn: async () => await fetchAllClients(),
+  // Names come from the entries themselves (one request) and from whatever the user picked: no client list is loaded.
+  const [selName, setSelName] = useState("")
+  const [formClientName, setFormClientName] = useState("")
+  const { data: initialName } = useQuery<string>({
+    queryKey: ["acc-client-name", initialClientId],
+    queryFn: async () => { const r = await apiClient.get(`/api/v1/accountant/clients/${initialClientId}`); return (r.data?.data ?? r.data)?.tradingName ?? "" },
+    enabled: !!initialClientId,
   })
 
   const { data: allUnbilled = [] } = useQuery<any[]>({
-    queryKey: ["acc-unbilled"],
+    queryKey: ["acc-unbilled", selClient],
     queryFn: async () => {
       if (selClient && selClient !== "ALL") {
         return unwrap(await apiClient.get(`/api/v1/accountant/clients/${selClient}/time/unbilled`))
       }
-      // fetch all clients and aggregate
-      const list: any[] = await fetchAllClients()
-      const results = await Promise.all(list.map(async c => {
-        try { return unwrap(await apiClient.get(`/api/v1/accountant/clients/${c.id}/time/unbilled`)) }
-        catch { return [] }
-      }))
-      return results.flat()
+      // one request for every client the user may see; each row carries its client's name
+      return unwrap(await apiClient.get("/api/v1/accountant/time/unbilled")).map((r: any) => ({ ...r.entry, clientName: r.clientName }))
     },
     refetchOnWindowFocus: false,
   })
@@ -138,7 +137,8 @@ export default function TimeTab({ initialClientId }: { initialClientId?: string 
     : entries.filter((e: any) => e.clientId === selClient)
 
   // Group by client for display
-  const clientMap = (clients as any[]).reduce((m: any, c: any) => { m[c.id] = c.tradingName; return m }, {})
+  const clientMap = entries.reduce((m: any, e: any) => { if (e.clientName) m[e.clientId] = e.clientName; return m }, {} as Record<string, string>)
+  if (selClient !== "ALL") clientMap[selClient] = selName || initialName || clientMap[selClient]
 
   const grouped = filteredEntries.reduce((acc: any, e: any) => {
     const name = clientMap[e.clientId] ?? e.clientId
@@ -175,11 +175,15 @@ export default function TimeTab({ initialClientId }: { initialClientId?: string 
           </div>
         </div>
         <div style={{ display: "flex", gap: 10 }}>
-          <select value={selClient} onChange={e => { setSelClient(e.target.value); if (e.target.value === "ALL") setShowFullHistory(false) }}
-            style={{ padding: "7px 10px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, outline: "none", background: "var(--hf-surface)" }}>
-            <option value="ALL">All clients</option>
-            {(clients as any[]).map((c: any) => <option key={c.id} value={c.id}>{c.tradingName}</option>)}
-          </select>
+          <div style={{ minWidth: 240 }}>
+            <ClientSearchSelect value={selClient === "ALL" ? "" : selClient} valueName={selName || initialName || ""}
+              placeholder="All clients (type to pick one)"
+              onChange={(id, name) => { setSelClient(id || "ALL"); setSelName(name); if (!id) setShowFullHistory(false) }} />
+          </div>
+          {selClient !== "ALL" && (
+            <button onClick={() => { setSelClient("ALL"); setSelName(""); setShowFullHistory(false) }}
+              style={{ padding: "7px 10px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, background: "var(--hf-surface)", cursor: "pointer" }}>All clients</button>
+          )}
           {selClient !== "ALL" && (
             <button onClick={() => setShowFullHistory(v => !v)}
               style={{ padding: "7px 14px", border: `1px solid ${showFullHistory ? "var(--hf-primary)" : "var(--hf-border)"}`, borderRadius: 8, fontSize: 13, fontWeight: 600, background: showFullHistory ? "var(--hf-info-soft)" : "var(--hf-surface)", color: showFullHistory ? "var(--hf-primary-text)" : "var(--hf-text-muted)", cursor: "pointer" }}>
@@ -342,11 +346,8 @@ export default function TimeTab({ initialClientId }: { initialClientId?: string 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
               <div style={{ gridColumn: "1/-1" }}>
                 <label style={lbl}>Client *</label>
-                <select value={form.clientId} onChange={e => { f("clientId", e.target.value); const c = (clients as any[]).find(x => x.id === e.target.value); if (c) f("hourlyRate", "750") }}
-                  style={{ ...inp, background: "var(--hf-surface)" }}>
-                  <option value="">Select client...</option>
-                  {(clients as any[]).map((c: any) => <option key={c.id} value={c.id}>{c.tradingName}</option>)}
-                </select>
+                <ClientSearchSelect value={form.clientId} valueName={formClientName}
+                  onChange={(id, name) => { f("clientId", id); setFormClientName(name); if (id) f("hourlyRate", "750") }} />
               </div>
               <div>
                 <label style={lbl}>Date *</label>

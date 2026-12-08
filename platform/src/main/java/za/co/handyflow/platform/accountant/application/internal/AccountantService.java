@@ -13,9 +13,11 @@ import za.co.handyflow.platform.accountant.domain.model.*;
 import za.co.handyflow.platform.accountant.domain.repository.*;
 import za.co.handyflow.platform.accountant.dto.*;
 import za.co.handyflow.platform.shared.EmailService;
+import za.co.handyflow.platform.accountant.application.internal.documents.AccountantDocumentService;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
+import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.VatRateProvider;
 
 import java.math.BigDecimal;
@@ -46,7 +48,7 @@ public class AccountantService {
     private final AccountantProfileRepository profileRepo;
     private final EmailService             emailService;
     private final AccPaymentReceivedRepository paymentRepo;
-    private final AccFeeNotePdfGenerator   feeNotePdfGenerator;
+    private final AccountantDocumentService documents;
     private final AccFicaDocumentRepository ficaDocRepo;
     private final AccPeriodRepository       periodRepo;
     private final AccCoaAccountRepository   coaAccountRepo;
@@ -670,6 +672,20 @@ public class AccountantService {
                 .map(this::toTimeEntryResponse).toList();
     }
 
+    /** One unbilled entry with the client's name, so the Time tab needs no client list. */
+    public record UnbilledEntry(TimeEntryResponse entry, String clientName) {}
+
+    /** Unbilled time for every client the caller may see (one query, not one per client). */
+    @Transactional(readOnly = true)
+    public List<UnbilledEntry> getAllUnbilledTime(TenantId tenantId) {
+        List<TimeEntry> rows = clientAccess.visible(tenantId, timeEntryRepo.findAllUnbilled(tenantId.getValue()), TimeEntry::getClientId);
+        java.util.Map<UUID, String> names = new java.util.HashMap<>();
+        clientRepo.findAllById(rows.stream().map(TimeEntry::getClientId).collect(java.util.stream.Collectors.toSet()))
+                .forEach(c -> { if (tenantId.getValue().equals(c.getTenantId())) names.put(c.getId(), c.getTradingName()); });
+        return rows.stream().filter(t -> names.containsKey(t.getClientId()))
+                .map(t -> new UnbilledEntry(toTimeEntryResponse(t), names.get(t.getClientId()))).toList();
+    }
+
     @Transactional
     public TimeEntryResponse updateTimeEntry(TenantId tenantId, UUID entryId, UpdateTimeEntryRequest req) {
         TimeEntry entry = findOwnTimeEntry(tenantId, entryId);
@@ -816,9 +832,8 @@ public class AccountantService {
             String title = feeNote.getInvoiceNumber().startsWith("TI-") ? "Tax invoice" : "Fee note";
             List<za.co.handyflow.platform.shared.EmailService.Attachment> files = List.of();
             try {
-                byte[] pdf = generateFeeNotePdf(tenantId, feeNote.getId());
-                files = List.of(new za.co.handyflow.platform.shared.EmailService.Attachment(
-                        ClientEmailContent.pdfName(feeNote.getInvoiceNumber(), client.getTradingName()), pdf, "application/pdf"));
+                AccountantDocumentService.Pdf pdf = generateFeeNotePdf(tenantId, feeNote.getId());
+                files = List.of(new za.co.handyflow.platform.shared.EmailService.Attachment(pdf.fileName(), pdf.bytes(), "application/pdf"));
             } catch (Exception e) {
                 log.warn("Fee note {} PDF could not be attached: {}", feeNote.getInvoiceNumber(), e.getMessage());
             }
@@ -930,17 +945,10 @@ public class AccountantService {
                 .map(this::toPaymentResponse).toList();
     }
 
+    /** The fee note as printed (invoice, tax invoice or fee note, see AccDocRules.invoiceHeading). */
     @Transactional(readOnly = true)
-    public byte[] generateFeeNotePdf(TenantId tenantId, UUID feeNoteId) {
-        FeeNote feeNote = feeNoteRepo.findByTenantIdAndId(tenantId.getValue(), feeNoteId)
-                .orElseThrow(() -> new ResourceNotFoundException("FeeNote", feeNoteId.toString()));
-        clientAccess.require(tenantId, feeNote.getClientId());
-        AccClient client = clientRepo.findActiveById(tenantId, feeNote.getClientId())
-                .orElseThrow(() -> new ResourceNotFoundException("Client", feeNote.getClientId().toString()));
-        AccountantProfile profile = profileRepo.findByTenantId(tenantId)
-                .orElseThrow(() -> new ResourceNotFoundException("AccountantProfile", tenantId.getValue().toString()));
-
-        return feeNotePdfGenerator.generate(feeNote, client, profile);
+    public AccountantDocumentService.Pdf generateFeeNotePdf(TenantId tenantId, UUID feeNoteId) {
+        return documents.feeNote(tenantId, feeNoteId);
     }
 
     // ── FICA / KYC documents ────────────────────────────────────────────────

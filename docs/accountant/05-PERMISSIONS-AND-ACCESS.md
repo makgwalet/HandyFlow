@@ -38,7 +38,7 @@ Generated from the migrations and the controllers. "Endpoints" is the number of 
 | `ACCOUNTANT_ASSIGN` | assign | NORMAL | Assign staff to practice clients | 2 |
 | `ACCOUNTANT_BILLING_CONFIG` | billing_config | SENSITIVE | Confirm the practice's VAT registration and switch tax invoices on or off | 1 |
 | `ACCOUNTANT_BILLING_WRITE` | billing | FINANCIAL | Create and send fee notes, and bill service runs | 3 |
-| `ACCOUNTANT_CLIENT_READ` | client | NORMAL | Read practice clients, deadlines, time, letters, service schedules, document requests and assignments | 24 |
+| `ACCOUNTANT_CLIENT_READ` | client | NORMAL | Read practice clients, deadlines, time, letters, service schedules, document requests and assignments | 25 |
 | `ACCOUNTANT_CLIENT_WRITE` | client | NORMAL | Create, change and archive practice clients, and raise document requests | 16 |
 | `ACCOUNTANT_ENGAGEMENT_WRITE` | engagement | NORMAL | Engagement letters, service schedules, and preparing, reviewing and sending back a financial year | 13 |
 | `ACCOUNTANT_FICA_APPROVE` | fica | SENSITIVE | Verify FICA documents and mark a client's FICA complete | 2 |
@@ -46,7 +46,7 @@ Generated from the migrations and the controllers. "Endpoints" is the number of 
 | `ACCOUNTANT_FICA_PROFILE_WRITE` | fica_profile | SENSITIVE | Record and review a client's FICA risk profile and PEP checks | 4 |
 | `ACCOUNTANT_FICA_READ` | fica | SENSITIVE | Read and download FICA/KYC identity documents | 2 |
 | `ACCOUNTANT_FICA_WRITE` | fica | NORMAL | Upload and delete FICA documents | 2 |
-| `ACCOUNTANT_FINANCE_READ` | finance | FINANCIAL | Read client journals, trial balances, charts of accounts, fee notes, payments and debtors | 13 |
+| `ACCOUNTANT_FINANCE_READ` | finance | FINANCIAL | Read client journals, trial balances, charts of accounts, fee notes, payments and debtors | 18 |
 | `ACCOUNTANT_JOURNAL_POST` | journal | FINANCIAL | Approve and post a journal prepared by someone else | 1 |
 | `ACCOUNTANT_JOURNAL_WRITE` | journal | FINANCIAL | Create journals, submit them for review, and manage the client chart of accounts | 4 |
 | `ACCOUNTANT_PAYMENT_RECORD` | payment | FINANCIAL | Record a payment received against a fee note | 1 |
@@ -55,7 +55,7 @@ Generated from the migrations and the controllers. "Endpoints" is the number of 
 | `ACCOUNTANT_PORTAL_MANAGE` | portal | SENSITIVE | Invite client portal users and revoke their access | 2 |
 | `ACCOUNTANT_PRACTICE_MANAGE` | practice | SENSITIVE | Change the practice profile | 6 |
 | `ACCOUNTANT_PRACTICE_READ` | practice | FINANCIAL | Read workload, work in progress, profitability, the attention list, staff time summary and the practice profile | 8 |
-| `ACCOUNTANT_READ` | read | NORMAL | View accountant practice client document requests | 52 |
+| `ACCOUNTANT_READ` | read | NORMAL | View accountant practice client document requests | 58 |
 | `ACCOUNTANT_RISK_RULES_APPROVE` | risk_rules | SENSITIVE | Approve or reject a submitted version of the client risk rules | 2 |
 | `ACCOUNTANT_RISK_RULES_MANAGE` | risk_rules | SENSITIVE | Propose and submit a new version of the client risk rules, and name the compliance officer | 3 |
 | `ACCOUNTANT_SIGNOFF` | signoff | SENSITIVE | Sign off a client's financial year, and reopen a signed-off year | 2 |

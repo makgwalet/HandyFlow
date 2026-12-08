@@ -13,15 +13,21 @@ export function searchTerm(typed: string): string | null {
   return t.length >= MIN_SEARCH_CHARS ? t : null
 }
 
+/** Search results without the clients that are not wanted (already in the group, the client itself, …). */
+export function withoutExcluded(rows: any[], exclude?: Set<string>): any[] {
+  return exclude && exclude.size ? rows.filter(r => !exclude.has(r.id)) : rows
+}
+
 interface Props {
   value: string
   valueName?: string
   onChange: (id: string, name: string) => void
   placeholder?: string
   style?: React.CSSProperties
+  exclude?: Set<string>
 }
 
-export default function ClientSearchSelect({ value, valueName, onChange, placeholder = "Search for a client…", style }: Props) {
+export default function ClientSearchSelect({ value, valueName, onChange, placeholder = "Search for a client…", style, exclude }: Props) {
   const [typed, setTyped] = useState("")
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<any[]>([])
@@ -60,8 +66,8 @@ export default function ClientSearchSelect({ value, valueName, onChange, placeho
         <div style={{ position: "absolute", zIndex: 20, left: 0, right: 0, background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 8, maxHeight: 260, overflowY: "auto" }}>
           {busy && <div style={{ padding: 8, fontSize: 12 }}>Searching…</div>}
           {!busy && failed && <div style={{ padding: 8, fontSize: 12 }}>Could not search. Try again.</div>}
-          {!busy && !failed && rows.length === 0 && <div style={{ padding: 8, fontSize: 12 }}>No client matches.</div>}
-          {rows.map((c: any) => (
+          {!busy && !failed && withoutExcluded(rows, exclude).length === 0 && <div style={{ padding: 8, fontSize: 12 }}>No client matches.</div>}
+          {withoutExcluded(rows, exclude).map((c: any) => (
             <button key={c.id} type="button" onClick={() => { onChange(c.id, c.tradingName); setOpen(false); setTyped("") }}
               style={{ display: "block", width: "100%", textAlign: "left", padding: "7px 10px", background: "none", border: "none", cursor: "pointer", fontSize: 13 }}>
               {c.tradingName}{c.vatNumber ? <span style={{ color: "var(--hf-text-secondary)" }}> · VAT {c.vatNumber}</span> : null}

@@ -40,6 +40,8 @@ Migrations are never edited once applied. The next free number is **V1095**.
 | 0378 | | Fix generic Mockito stubbing in a finance visibility test | 10 |
 | 0379 | | Explicit bean names for `BranchService` and `UsageService`; `BeanNameClashTest` | 11 |
 | 0380 | | This documentation suite, the reference generator, and the role-template addendum | |
+| 0381 | | Printed documents redesigned on the shared OpenHTMLtoPDF renderer: invoice / tax invoice / fee note, credit note, client and group statements, receipt, engagement letter, trial balance; fee-note email attaches the PDF; OpenPDF generator removed | 16 |
+| ACCT-34 | V1124, V1125 | Write-off has its own permission (ACCOUNTANT_FEE_WRITEOFF, given to everyone with ACCOUNTANT_SIGNOFF). The approved DEADLINES rule set now drives EMP201 day, VAT due rule, EMP501 dates and ITR12/ITR12T closing dates (lines of `key = value`, format in `DeadlineSettings`). Public holidays 2033 to 2036. Time tab: one request for all unbilled time and a search picker. | |
 
 Section numbers (`s7`, `s15`) refer to the numbered sections of [06-BUSINESS-RULES.md](06-BUSINESS-RULES.md) or the file named in the column. If a section number drifts, search that file for the feature name.
 

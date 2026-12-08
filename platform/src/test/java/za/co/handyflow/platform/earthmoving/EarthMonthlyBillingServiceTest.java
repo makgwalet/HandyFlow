@@ -63,8 +63,8 @@ class EarthMonthlyBillingServiceTest {
         when(charges.findPendingStartingBetween(any(), any(), any())).thenReturn(List.of());
         when(runs.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
         when(runs.save(any())).thenAnswer(i -> i.getArgument(0));
-        when(hire.quote(eq(tenant), any(), any())).thenAnswer(i -> quoteOf(i.getArgument(1)));
-        when(hire.raise(eq(tenant), any(), any(), any())).thenAnswer(i -> quoteOf(i.getArgument(1)));
+        when(hire.quoteForRun(eq(tenant), any(), any())).thenAnswer(i -> quoteOf(i.getArgument(1)));
+        when(hire.raiseForRun(eq(tenant), any(), any(), any())).thenAnswer(i -> quoteOf(i.getArgument(1)));
         granted.add("EARTHMOVING_ADMIN");
     }
 
@@ -123,7 +123,7 @@ class EarthMonthlyBillingServiceTest {
         assertTrue(l.message().contains("Part of this month is already charged"));
     }
     @Test void whateverStopsAChargeIsShownAsTheReasonNotThrown() {
-        when(hire.quote(eq(tenant), any(), any())).thenThrow(new IllegalArgumentException("Set the machine's daily rate first."));
+        when(hire.quoteForRun(eq(tenant), any(), any())).thenThrow(new IllegalArgumentException("Set the machine's daily rate first."));
         BillingRunResponse r = service.preview(tenant, SEPT, TODAY);
         assertEquals(1, r.exceptions());
         assertEquals("Set the machine's daily rate first.", r.lines().get(0).message());
@@ -174,7 +174,7 @@ class EarthMonthlyBillingServiceTest {
         EarthDeployment d2 = onRun(second, "DAILY");
         when(assets.findActiveById(tenant, second.getId())).thenReturn(Optional.of(second));
         when(deployments.findAutoBilled(eq(tenant), any(), any())).thenReturn(List.of(deployment, d2));
-        when(hire.raise(eq(tenant), argThat(r -> r != null && r.deploymentId().equals(deployment.getId())), any(), any()))
+        when(hire.raiseForRun(eq(tenant), argThat(r -> r != null && r.deploymentId().equals(deployment.getId())), any(), any()))
                 .thenThrow(new IllegalStateException("Part of that period is already charged for this deployment."));
         BillingRunResponse r = service.run(tenant, SEPT, false, actor, TODAY);
         assertEquals(1, r.chargesCreated());

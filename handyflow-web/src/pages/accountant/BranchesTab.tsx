@@ -6,7 +6,7 @@ import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { branchLabel } from "./branches.logic"
 import { card, inpAuto as inp, btn, Notice, btnPrimary, btnDanger } from "./ui"
-import { fetchAllClients } from "./allClients"
+import ClientSearchSelect from "./ClientSearchSelect"
 const unwrap = (r: any) => r.data?.data ?? r.data
 
 const link: React.CSSProperties = { background: "none", border: "none", padding: 0, color: "var(--hf-primary, #2563eb)", cursor: "pointer", font: "inherit" }
@@ -20,10 +20,9 @@ export default function BranchesTab({ onNavigate }: { onNavigate?: (tab: string,
   const [addTo, setAddTo] = useState<Record<string, string>>({})
 
   const { data, isLoading } = useQuery<any>({ queryKey: ["acc-branches"], queryFn: async () => unwrap(await apiClient.get("/api/v1/accountant/branches")) })
-  const { data: clients = [] } = useQuery<any[]>({ queryKey: ["acc-clients"], queryFn: async () => await fetchAllClients() })
+  const [addName, setAddName] = useState<Record<string, string>>({})
   const branches: any[] = data?.branches ?? []
   const placed = new Set(branches.flatMap((b: any) => b.members.map((m: any) => m.clientId)))
-  const free = clients.filter((c: any) => !placed.has(c.id))
 
   const fail = (e: any) => setError(e?.response?.data?.message ?? "That did not work. Try again.")
   const refresh = () => { setError(""); qc.invalidateQueries({ queryKey: ["acc-branches"] }) }
@@ -72,10 +71,8 @@ export default function BranchesTab({ onNavigate }: { onNavigate?: (tab: string,
           </table>
           <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
             {canAssign && b.active && (<>
-              <select aria-label={`Add a client to ${b.name}`} value={addTo[b.id] ?? ""} onChange={e => setAddTo({ ...addTo, [b.id]: e.target.value })} style={{ ...inp, minWidth: 240 }}>
-                <option value="">Add a client…</option>
-                {free.map((c: any) => <option key={c.id} value={c.id}>{c.tradingName}</option>)}
-              </select>
+              <ClientSearchSelect value={addTo[b.id] ?? ""} valueName={addName[b.id]} placeholder="Add a client: search by name…" exclude={placed}
+                onChange={(id, name) => { setAddTo({ ...addTo, [b.id]: id }); setAddName({ ...addName, [b.id]: name }) }} />
               <button style={btn} disabled={!addTo[b.id]} onClick={() => { assign.mutate({ clientId: addTo[b.id], branchId: b.id }); setAddTo({ ...addTo, [b.id]: "" }) }}>Add</button>
             </>)}
             {canManage && (<span style={{ marginLeft: "auto" }}>

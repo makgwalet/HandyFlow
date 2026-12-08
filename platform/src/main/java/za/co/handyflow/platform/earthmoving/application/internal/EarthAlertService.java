@@ -208,7 +208,7 @@ public class EarthAlertService {
             try {
                 notificationService.send(NotificationRequest.builder()
                         .tenantId(tenantId)
-                        .type("BREAKDOWN".equals(a.getAlertType()) ? NotificationType.ASSET_BREAKDOWN : NotificationType.ASSET_SERVICE_DUE)
+                        .type(notificationTypeFor(a.getAlertType()))
                         .severity("CRITICAL".equals(a.getSeverity()) ? NotificationSeverity.CRITICAL : null)
                         .channels("CRITICAL".equals(a.getSeverity())
                                 ? Set.of(NotificationChannel.IN_APP, NotificationChannel.EMAIL, NotificationChannel.SMS) : null)
@@ -227,6 +227,18 @@ public class EarthAlertService {
             for (Recipient r : to) records.add(EarthAlertDelivery.of(tenantId, a.getId(), r.userId(), level, ok, ok ? via : failure));
         }
         deliveries.saveAll(records);
+    }
+
+    /** Each kind of alert has its own notification type, so muting one does not silence the others. */
+    public static NotificationType notificationTypeFor(String alertType) {
+        if (alertType == null) return NotificationType.ASSET_SERVICE_DUE;
+        return switch (alertType) {
+            case "BREAKDOWN" -> NotificationType.ASSET_BREAKDOWN;
+            case "WORK_ORDER_OVERDUE" -> NotificationType.ASSET_WORK_ORDER_OVERDUE;
+            case "DOCUMENT_EXPIRY" -> NotificationType.ASSET_DOCUMENT_EXPIRY;
+            case "DISPOSAL_APPROVAL" -> NotificationType.ASSET_DISPOSAL_APPROVAL;
+            default -> NotificationType.ASSET_SERVICE_DUE;
+        };
     }
 
     private EarthAlert find(TenantId tenantId, UUID id) {

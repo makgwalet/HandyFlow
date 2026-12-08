@@ -81,6 +81,27 @@ public final class MeterRules {
         return new BigDecimal[]{cur, last, every};
     }
 
+    /** The fastest a kilometre meter can plausibly run on average, plus a little room for a first short trip. */
+    private static final BigDecimal MAX_KM_PER_HOUR = new BigDecimal("120"), KM_ROOM = new BigDecimal("50"), HOURS_ROOM = BigDecimal.ONE;
+
+    /**
+     * A reading that went up by more than the machine could have run since the last one is almost always a typing slip
+     * (12,450 for 1,245). An hour meter cannot count more hours than the clock has; a kilometre meter is capped at an
+     * average speed. Returns null when the reading is believable (or there is nothing to compare with), else what to tell the person.
+     */
+    public static String implausibleJump(String type, BigDecimal previous, BigDecimal next, java.time.Instant previousAt, java.time.Instant now) {
+        if (previous == null || next == null || previousAt == null || now == null) return null;
+        BigDecimal rise = next.subtract(previous);
+        if (rise.signum() <= 0) return null;
+        BigDecimal elapsedHours = BigDecimal.valueOf(Math.max(0, java.time.Duration.between(previousAt, now).toMinutes())).divide(BigDecimal.valueOf(60), 2, java.math.RoundingMode.CEILING);
+        BigDecimal most = KILOMETRES.equals(type) ? elapsedHours.multiply(MAX_KM_PER_HOUR).add(KM_ROOM) : elapsedHours.add(HOURS_ROOM);
+        if (rise.compareTo(most) <= 0) return null;
+        return "This reading is " + rise.stripTrailingZeros().toPlainString() + " " + unit(type) + " above the last one, but at most "
+                + most.setScale(0, java.math.RoundingMode.CEILING).toPlainString() + " " + unit(type) + " are possible in the "
+                + elapsedHours.setScale(0, java.math.RoundingMode.CEILING).toPlainString() + " hours since it was taken. Check for a typing slip. "
+                + "If the reading is right, the last reading was wrong: ask a maintainer to correct it first.";
+    }
+
     public static final int MIN_DISPUTE_REASON = 5;
 
     /** A reading reduced to what billing needs. */

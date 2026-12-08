@@ -26,6 +26,19 @@ public interface EarthDeploymentRepository extends JpaRepository<EarthDeployment
             "AND d.returnedAt IS NULL ORDER BY d.deployedAt DESC")
     Optional<EarthDeployment> findOpenForAsset(TenantId tenantId, UUID assetId);
 
+    /** The machine's most recently ended hires, newest first (page 0 size 1 for the latest). */
+    @Query("SELECT d FROM EarthDeployment d WHERE d.tenantId = :tenantId AND d.assetId = :assetId AND d.returnedAt IS NOT NULL ORDER BY d.returnedAt DESC")
+    java.util.List<EarthDeployment> findLatestClosed(TenantId tenantId, UUID assetId, Pageable pageable);
+
+    /** Hires still out whose planned end date is the given day, across all companies (for the daily hire-ending reminder). */
+    @Query("SELECT d FROM EarthDeployment d WHERE d.returnedAt IS NULL AND d.plannedEndDate = :day")
+    java.util.List<EarthDeployment> findOpenEndingOn(java.time.LocalDate day);
+
+    /** Ends the machine's open hire, if it has one. Returns true when a hire was closed. Same effect as a status change away from DEPLOYED. */
+    default boolean closeOpen(TenantId tenantId, UUID assetId, String endReason) {
+        return findOpenForAsset(tenantId, assetId).map(d -> { d.close(endReason); save(d); return true; }).orElse(false);
+    }
+
     /** Deployments still missing a site link, or that name a client but have no customer link. */
     @Query("SELECT d FROM EarthDeployment d WHERE d.tenantId = :tenantId AND (d.siteId IS NULL OR (d.clientName IS NOT NULL AND d.customerId IS NULL)) ORDER BY d.deployedAt")
     java.util.List<EarthDeployment> findUnlinked(TenantId tenantId);

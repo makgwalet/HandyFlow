@@ -21,9 +21,10 @@ public class EarthmovingPlanScheduler {
     private final EarthMaintenancePlanService service;
     private final EarthWorkOrderRepository workOrders;
     private final EarthWorkOrderService workOrderService;
+    private final za.co.handyflow.platform.shared.SchedulerLease lease;
 
     @Scheduled(cron = "0 15 5 * * *", zone = "Africa/Johannesburg")
-    public void daily() { sweep(LocalDate.now(ZoneId.of("Africa/Johannesburg"))); }
+    public void daily() { lease.runExclusively("earthmoving-plan-scan", java.time.Duration.ofMinutes(30), () -> sweep(LocalDate.now(ZoneId.of("Africa/Johannesburg")))); }
 
     /** Returns how many work orders were raised. */
     public int sweep(LocalDate today) {

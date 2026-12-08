@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { emptySchedule, fmtR, FREQ_LABEL, scheduleProblem, scheduleRequest, SERVICE_LABEL, type ScheduleForm } from "./practice.logic"
-import { fetchAllClients } from "./allClients"
+import ClientSearchSelect from "./ClientSearchSelect"
 import { todayIso } from "./localDate"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -30,10 +30,7 @@ export default function ServicesTab() {
 
   const { data: runs = [] } = useQuery<any[]>({ queryKey: ["acc-runs"], queryFn: async () => unwrap(await apiClient.get(`${base}/service-runs?status=DUE`)) ?? [] })
   const { data: schedules = [] } = useQuery<any[]>({ queryKey: ["acc-schedules"], queryFn: async () => unwrap(await apiClient.get(`${base}/service-schedules`)) ?? [] })
-  const { data: clients = [] } = useQuery<any[]>({
-    queryKey: ["acc-clients-pick"], enabled: adding,
-    queryFn: async () => fetchAllClients(),
-  })
+  const [clientName, setClientName] = useState("")
   const refresh = () => { qc.invalidateQueries({ queryKey: ["acc-runs"] }); qc.invalidateQueries({ queryKey: ["acc-schedules"] }) }
   const fail = (e: any) => { setNotice(null); setError(errorOf(e)) }
   const create = useMutation({
@@ -93,8 +90,8 @@ export default function ServicesTab() {
         {canWrite && !adding && <button style={{ ...btn, marginTop: 10 }} onClick={() => setAdding(true)}>Add a recurring service</button>}
         {adding && (
           <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-            <label style={{ fontSize: 11 }}>Client<br /><select aria-label="Client" value={form.clientId} onChange={e => set({ clientId: e.target.value })} style={{ ...inp, width: 200 }}>
-              <option value="">Choose…</option>{clients.map((c: any) => <option key={c.id} value={c.id}>{c.tradingName ?? c.name}</option>)}</select></label>
+            <label style={{ fontSize: 11 }}>Client<br /><ClientSearchSelect value={form.clientId} valueName={clientName} style={{ minWidth: 200 }}
+              onChange={(id, n) => { set({ clientId: id }); setClientName(n) }} /></label>
             <label style={{ fontSize: 11 }}>Service<br /><select aria-label="Service" value={form.serviceType} onChange={e => set({ serviceType: e.target.value })} style={inp}>
               {Object.entries(SERVICE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
             <label style={{ fontSize: 11 }}>How often<br /><select aria-label="How often" value={form.frequency} onChange={e => set({ frequency: e.target.value })} style={inp}>

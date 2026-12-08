@@ -37,6 +37,7 @@ Most of these documents are written by hand. Four parts are **generated from the
 | 13 | [Changelog](13-CHANGELOG.md) | hand | Patch by patch: what changed and which migration |
 | 14 | [Glossary](14-GLOSSARY.md) | hand | Terms |
 | 15 | [Client portal guide](15-CLIENT-PORTAL-GUIDE.md) | hand | Plain-language guide a practice can give its own clients |
+| 16 | [Printed documents](16-PRINTED-DOCUMENTS.md) | hand | Every PDF the module prints, what each must contain, the title rules, and how they are checked |
 
 Also in this folder:
 

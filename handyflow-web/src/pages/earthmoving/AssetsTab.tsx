@@ -1,5 +1,5 @@
 // src/pages/earthmoving/AssetsTab.tsx
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import {
   Plus, Truck, AlertTriangle, ChevronDown, ChevronUp,
   Edit2, Eye, Clock, CheckCircle, AlertCircle, RefreshCw,
@@ -77,6 +77,18 @@ export default function AssetsTab() {
   const [apiError, setApiError]         = useState("")
 
   const { data: assets = [], isLoading } = useAssets()
+  // A notification links to /earthmoving/assets?asset=<id>: open that machine once the list has loaded.
+  // Read from the address bar directly so the tab does not need a router around it.
+  useEffect(() => {
+    if (isLoading || typeof window === "undefined") return
+    const url = new URL(window.location.href)
+    const wanted = url.searchParams.get("asset")
+    if (!wanted) return
+    const found = (assets as Asset[]).find(x => x.id === wanted)
+    if (found) setViewing(found)
+    url.searchParams.delete("asset")
+    window.history.replaceState(window.history.state, "", url.pathname + (url.search || "") + url.hash)
+  }, [isLoading, assets])
   const { data: latestInspections = [] } = useLatestInspections()
 
   const createAsset = useCreateAsset(() => {

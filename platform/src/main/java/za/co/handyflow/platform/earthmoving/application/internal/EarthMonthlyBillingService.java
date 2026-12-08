@@ -92,7 +92,7 @@ public class EarthMonthlyBillingService {
         for (BillingLine l : found) {
             if (!BillingRules.READY.equals(l.state())) { done.add(l); continue; }
             try {
-                hire.raise(tenantId, new HireChargeRequest(l.deploymentId(), l.basis(), l.periodFrom(), l.periodTo(), null, null, null, null), actor, today);
+                hire.raiseForRun(tenantId, new HireChargeRequest(l.deploymentId(), l.basis(), l.periodFrom(), l.periodTo(), null, null, null, null), actor, today);
                 created++;
                 done.add(l);
             } catch (RuntimeException e) {
@@ -158,7 +158,7 @@ public class EarthMonthlyBillingService {
                         "Part of this month is already charged for this deployment. Void that charge, or charge the rest by hand."));
                 default -> {
                     try {
-                        HireChargeResponse q = hire.quote(tenantId, new HireChargeRequest(d.getId(), d.getAutoBillingBasis(), span.from(), span.to(), null, null, null, null), today);
+                        HireChargeResponse q = hire.quoteForRun(tenantId, new HireChargeRequest(d.getId(), d.getAutoBillingBasis(), span.from(), span.to(), null, null, null, null), today);
                         out.add(new BillingLine(base.deploymentId(), base.assetId(), machine, customer, base.siteName(), base.basis(), span.from(), span.to(),
                                 BillingRules.READY, null, q.quantity(), q.unitRate(), q.amount(), q.total(), q.rateSource()));
                     } catch (RuntimeException e) {

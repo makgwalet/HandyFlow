@@ -58,9 +58,8 @@ public class AccountantPortalDataService {
     // NEW: backs uploadMyFicaDocument() — resolves the portal user's
     // real name for the uploaded_by_name field.
     private final za.co.handyflow.platform.shared.PortalUserRepository portalUserRepo;
-    // NEW: closes the "portal fee note PDF download" gap.
-    private final AccountantProfileRepository profileRepo;
-    private final AccFeeNotePdfGenerator feeNotePdfGenerator;
+    // The portal fee note PDF prints through the shared document service.
+    private final za.co.handyflow.platform.accountant.application.internal.documents.AccountantDocumentService documents;
     private final AccDocumentRequestRepository requestRepo;
     private final ObjectMapper objectMapper;
     private final TaxDeadlineRepository deadlineRepo;
@@ -188,7 +187,7 @@ public class AccountantPortalDataService {
      * to avoid needing to construct a TenantId object).
      */
     @Transactional(readOnly = true)
-    public byte[] downloadMyFeeNotePdf(UUID portalUserId, UUID clientId, UUID feeNoteId) {
+    public za.co.handyflow.platform.accountant.application.internal.documents.AccountantDocumentService.Pdf downloadMyFeeNotePdf(UUID portalUserId, UUID clientId, UUID feeNoteId) {
         AccPortalAccessGrant grant = requireAccess(portalUserId, clientId);
 
         FeeNote feeNote = feeNoteRepo.findByTenantIdAndId(grant.getTenantId(), feeNoteId)
@@ -198,11 +197,11 @@ public class AccountantPortalDataService {
         }
         AccClient client = clientInTenant(grant.getTenantId(), clientId)
                 .orElseThrow(() -> new HandyFlowException("Client not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
-        AccountantProfile profile = profileRepo.findByTenantIdRaw(grant.getTenantId())
-                .orElseThrow(() -> new HandyFlowException(
-                        "This firm hasn't completed its practice profile yet", HttpStatus.NOT_FOUND, "NO_PROFILE"));
-
-        return feeNotePdfGenerator.generate(feeNote, client, profile);
+        if ("DRAFT".equals(feeNote.getStatus())) {
+            // A draft has not been sent to the client yet.
+            throw new HandyFlowException("Fee note not found", HttpStatus.NOT_FOUND, "NOT_FOUND");
+        }
+        return documents.feeNote(grant.getTenantId(), feeNote, client);
     }
 
     public record FicaDocFile(byte[] content, String contentType, String fileName) {}

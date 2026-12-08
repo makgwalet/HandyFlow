@@ -13,7 +13,7 @@ class FeeNoteRulesTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 8);
     private static final LocalDate INV = LocalDate.of(2026, 12, 1);
     private static BigDecimal r(String s) { return new BigDecimal(s); }
-    private static String code(Runnable x) { return assertThrows(HandyFlowException.class, x).getErrorCode(); }
+    private static String code(Runnable x) { return assertThrows(HandyFlowException.class, x::run).getErrorCode(); }
 
     @Test void balanceIsTotalLessPaidAndCredited() {
         assertEquals(r("700.00"), FeeNoteRules.balance(r("1000.00"), r("200.00"), r("100.00")));

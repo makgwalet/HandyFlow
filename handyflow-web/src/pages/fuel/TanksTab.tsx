@@ -174,8 +174,6 @@ export default function TanksTab() {
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to record dip reading"),
   })
 
-  const totalCapacity = (tanks as Tank[]).reduce((s, t) => s + t.capacityLitres, 0)
-  const totalStock    = (tanks as Tank[]).reduce((s, t) => s + t.currentLitres, 0)
   const lowCount      = (tanks as Tank[]).filter(t => t.low).length
 
   const inp: React.CSSProperties = { width: "100%", padding: "9px 12px", border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 14, boxSizing: "border-box" as const, outline: "none" }
