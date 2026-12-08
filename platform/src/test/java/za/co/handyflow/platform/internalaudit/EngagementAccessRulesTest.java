@@ -38,14 +38,14 @@ class EngagementAccessRulesTest {
     @Test
     void everyEngagementRouteCallsTheGuard() throws IOException {
         int guarded = 0;
-        for (String f : List.of("InternalAuditController", "AuditEngagementSummaryController", "AuditProgrammeController", "AuditFollowUpController")) {
+        for (String f : List.of("InternalAuditController", "AuditEngagementSummaryController", "AuditProgrammeController", "AuditFollowUpController", "AuditEngagementLifecycleController")) {
             String s = Files.readString(API.resolve(f + ".java"));
             for (String part : s.split("(?=\\n    @(?:Get|Post|Put|Delete)Mapping)")) {
                 Matcher m = Pattern.compile("^\\n    @(?:Get|Post|Put|Delete)Mapping\\(\"([^\"]*)\"\\)").matcher(part);
                 if (!m.find()) continue;
                 String path = m.group(1);
                 boolean engagementRoute = f.equals("InternalAuditController") ? path.matches("/engagements/\\{id\\}.*")
-                        : f.equals("AuditEngagementSummaryController") ? true
+                        : (f.equals("AuditEngagementSummaryController") || f.equals("AuditEngagementLifecycleController")) ? true
                         : f.equals("AuditProgrammeController") ? path.startsWith("/engagements/{engagementId}")
                         : path.contains("{engagementId}");
                 if (!engagementRoute) continue;
@@ -53,7 +53,7 @@ class EngagementAccessRulesTest {
                 guarded++;
             }
         }
-        assertEquals(16 + 2 + 4 + 2, guarded);
+        assertEquals(16 + 2 + 4 + 2 + 6, guarded);
     }
 
     /** Routes opened by the id of something inside an engagement call requireFor. Counts them per controller, so a new one without it is noticed. */

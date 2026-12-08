@@ -33,6 +33,13 @@ Taken from the controllers on 2026-12-03 (118 endpoints at the survey; the two A
 | AuditActionPlan | POST | `/action-plans/{id}/validate` | MANAGE |
 | AuditActionPlan | POST | `/action-plans/{id}/return` | MANAGE |
 | AuditActionPlan | POST | `/action-plans/{id}/cancel` | MANAGE |
+| AuditEngagementLifecycle | GET | `/engagements/{id}/lifecycle` | READ |
+| AuditEngagementLifecycle | POST | `/engagements/{id}/lifecycle/declaration` | READ (and on the engagement's team; for yourself only) |
+| AuditEngagementLifecycle | POST | `/engagements/{id}/lifecycle/start-requests` | MANAGE or ENGAGEMENT_MANAGE |
+| AuditEngagementLifecycle | POST | `/engagements/{id}/lifecycle/start-requests/{requestId}/approve` | ADMIN, HEAD_APPROVE or PLAN_APPROVE |
+| AuditEngagementLifecycle | POST | `/engagements/{id}/lifecycle/start-requests/{requestId}/reject` | ADMIN, HEAD_APPROVE or PLAN_APPROVE |
+| AuditEngagementLifecycle | POST | `/engagements/{id}/lifecycle/start-requests/{requestId}/withdraw` | MANAGE or ENGAGEMENT_MANAGE (the requester) |
+| AuditEngagementLifecycle | POST | `/engagements/{id}/lifecycle/move` | MANAGE or ENGAGEMENT_MANAGE |
 | AuditActionExtension | GET | `/action-plans/{id}/extensions` | READ |
 | AuditActionExtension | POST | `/action-plans/{id}/extensions` | READ or MANAGE (owner of the action, or a manager) |
 | AuditActionExtension | GET | `/action-plan-extensions/pending` | READ |

@@ -13,7 +13,7 @@ public final class AuditApprovalMessages {
     private AuditApprovalMessages() {}
 
     public enum Kind {
-        EXTENSION("Due-date extension"), RISK_RATING("Risk rating change"), PLAN_CHANGE("Annual plan change"), RISK_ACCEPTANCE("Risk acceptance");
+        EXTENSION("Due-date extension"), RISK_RATING("Risk rating change"), PLAN_CHANGE("Annual plan change"), RISK_ACCEPTANCE("Risk acceptance"), ENGAGEMENT_START("Engagement start");
         public final String label;
         Kind(String label) { this.label = label; }
     }
