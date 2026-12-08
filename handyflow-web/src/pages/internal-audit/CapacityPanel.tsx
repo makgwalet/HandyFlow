@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import type { UserOption } from "./auditShared"
+import { StaffingCheck } from "./StaffingCheck"
 import { type CapacityView, MAX_AVAILABLE, MAX_BUDGET, addableUsers, auditorLoadLabel, daysInputProblem, entryLoadLabel, fmtDays, needsAttention, totalsText, warnings } from "./capacity.logic"
 
 const unwrap = <T,>(r: { data: { data?: T } & T }) => (r.data?.data ?? r.data) as T
@@ -120,7 +121,8 @@ export function CapacityPanel({ year }: { year: number }) {
               })}
             </tbody>
           </table>
-          <p style={{ margin: 0, fontSize: 11, color: "var(--hf-text-faint)" }}>These are planning numbers. They are not linked to engagement assignments or time spent, and nothing stops an auditor being allocated more days than they have.</p>
+          <StaffingCheck year={year} />
+          <p style={{ margin: 0, fontSize: 11, color: "var(--hf-text-faint)" }}>These are planning numbers. They are not tied to time spent, and the check above only compares names with engagement assignments. Nothing stops an auditor being allocated more days than they have.</p>
         </div>
       )}
     </div>
