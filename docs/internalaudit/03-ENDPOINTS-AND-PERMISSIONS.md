@@ -284,3 +284,12 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | POST `/retention/disposal/{id}/approve` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Refused while held; approving your own request needs a reason |
 | POST `/retention/disposal/{id}/reject` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Needs a reason |
 | POST `/retention/disposal/{id}/withdraw` | AUDIT_ADMIN, AUDIT_HEAD_APPROVE or AUDIT_MANAGE | Only the person who asked |
+
+### Time log (0445)
+
+| Endpoint | Authority | Notes |
+|---|---|---|
+| GET `/time/engagements/{id}` | AUDIT_READ | Time logged on the engagement; engagement scoping |
+| POST `/time/engagements/{id}` | AUDIT_MANAGE or AUDIT_WORKPAPER_MANAGE | Log your own time: quarter-hour steps, not in the future, at most 90 days back, not on a closed engagement, at most 24 hours a day |
+| DELETE `/time/engagements/{id}/entries/{entryId}` | AUDIT_MANAGE or AUDIT_WORKPAPER_MANAGE | Only the person who logged it, inside the 90 day window, engagement open |
+| GET `/time/{year}` | AUDIT_READ | Planned days against days worked for each plan entry; 8 hours to a day; over means more than 10% above plan |
