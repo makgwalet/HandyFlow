@@ -8,6 +8,7 @@ import ReminderSettingsSection from "./ReminderSettingsSection"
 import ApprovalSection from "./ApprovalSection"
 import OpeningDebtorsSection from "./OpeningDebtorsSection"
 import BranchesSection from "./BranchesSection"
+import EntitiesSection from "./EntitiesSection"
 import CustomFieldsSection from "./CustomFieldsSection"
 import AccountingExportSection from "./AccountingExportSection"
 import SmsRemindersSection from "./SmsRemindersSection"
@@ -48,6 +49,7 @@ export function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [activeTab, setActiveTab] = useState<Tab>("company")
   const canSeeRecords = usePermission("RECORDS_READ")
+  const canSeeEntities = usePermission("ENTITY_READ")
   const [saved, setSaved] = useState<string | null>(null)
   const [error, setError] = useState("")
   const [logoPreview, setLogoPreview] = useState<string | null>(null)
@@ -368,6 +370,12 @@ export function SettingsPage() {
           <Section title="Branches and number series" icon={Receipt}>
             <BranchesSection />
           </Section>
+
+          {canSeeEntities && (
+            <Section title="Legal entities and business units" icon={Receipt}>
+              <EntitiesSection />
+            </Section>
+          )}
 
           <Section title="SMS payment reminders" icon={Receipt}>
             <SmsRemindersSection />
