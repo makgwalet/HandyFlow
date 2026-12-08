@@ -27,6 +27,8 @@ export function SettingsSection() {
   const canEdit = usePermissions(["AUDIT_ADMIN", "AUDIT_SETTINGS_MANAGE"])
   const { data, isLoading, isError } = useQuery({ queryKey: ["ia-settings"], queryFn: auditSettingsApi.get })
   const gateQ = useQuery({ queryKey: ["ia-settings-gate"], queryFn: auditSettingsApi.getGate })
+  const closeQ = useQuery({ queryKey: ["ia-settings-close-gate"], queryFn: auditSettingsApi.getCloseGate })
+  const setClose = useMutation({ mutationFn: auditSettingsApi.setCloseGate, onSuccess: g => { qc.setQueryData(["ia-settings-close-gate"], g); setMessage(g.requireComplete ? "Closing now waits for every methodology requirement to have an outcome." : "Closing no longer waits for methodology requirements.") }, onError: () => setError("Could not change the setting.") })
   const setGate = useMutation({ mutationFn: auditSettingsApi.setGate, onSuccess: g => { qc.setQueryData(["ia-settings-gate"], g); setMessage(g.requireStarted ? "Work now needs a started engagement." : "Work no longer needs a started engagement.") }, onError: () => setError("Could not change the setting.") })
   const accessQ = useQuery({ queryKey: ["ia-settings-access"], queryFn: auditSettingsApi.getAccess })
   const setAccess = useMutation({ mutationFn: auditSettingsApi.setAccess, onSuccess: a => { qc.setQueryData(["ia-settings-access"], a); setMessage(a.engagementScoping ? "Engagement scoping is on." : "Engagement scoping is off.") }, onError: () => setError("Could not change engagement scoping.") })
@@ -103,6 +105,10 @@ export function SettingsSection() {
         <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>
           <input type="checkbox" checked={!!gateQ.data?.requireStarted} disabled={!canEdit || gateQ.isLoading || setGate.isPending} onChange={e => setGate.mutate(e.target.checked)} />
           <span>Do not allow workpaper files, sampling plans or findings on an engagement that is still in planning. When on, fieldwork has to be requested and approved first (Lifecycle tab). Engagements already in fieldwork or later are not affected, and this is off until you turn it on.</span>
+        </label>
+        <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, marginTop: 10 }}>
+          <input type="checkbox" checked={!!closeQ.data?.requireComplete} disabled={!canEdit || closeQ.isLoading || setClose.isPending} onChange={e => setClose.mutate(e.target.checked)} />
+          <span>Do not allow an engagement to be closed while any requirement of its methodology version has no recorded outcome. A requirement recorded as done, not applicable or a deviation with a reason counts as recorded. Engagements with no methodology version are not affected, and this is off until you turn it on.</span>
         </label>
       </Panel>
 
