@@ -24,6 +24,7 @@ public class AuditMethodologyController {
     private final AuditMethodologyService service;
     private final FeatureGuard featureGuard;
     private final EngagementAccess access;
+    private final za.co.handyflow.platform.internalaudit.application.internal.AuditMethodologyEvidenceService evidence;
 
     public record VersionRequest(String label, String title, String summary, UUID copyFromVersionId) {}
     public record ItemRequest(String reference, String title, String requirement, String standardReference, String stage) {}
@@ -131,5 +132,31 @@ public class AuditMethodologyController {
         featureGuard.requireModule("internal-audit");
         access.require(id);
         return ok(service.record(tenant(), id, itemId, r.outcome(), r.note(), me()));
+    }
+
+    @GetMapping("/engagements/{id}/methodology/evidence")
+    @PreAuthorize("hasAuthority('AUDIT_READ')")
+    @Operation(summary = "The workpaper files each requirement points at")
+    public ResponseEntity<ApiResponse<List<za.co.handyflow.platform.internalaudit.application.internal.AuditMethodologyEvidenceService.EvidenceRow>>> evidenceList(@PathVariable UUID id) {
+        featureGuard.requireModule("internal-audit");
+        access.require(id);
+        return ResponseEntity.ok(ApiResponse.success(evidence.list(tenant(), id)));
+    }
+
+    @PutMapping("/engagements/{id}/methodology/items/{itemId}/workpapers/{workpaperId}")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_ENGAGEMENT_MANAGE')")
+    @Operation(summary = "Point a requirement at a workpaper file of this engagement. A pointer only: the outcome is still recorded by a person.")
+    public ResponseEntity<ApiResponse<List<za.co.handyflow.platform.internalaudit.application.internal.AuditMethodologyEvidenceService.EvidenceRow>>> linkEvidence(@PathVariable UUID id, @PathVariable UUID itemId, @PathVariable UUID workpaperId) {
+        featureGuard.requireModule("internal-audit");
+        access.require(id);
+        return ResponseEntity.ok(ApiResponse.success(evidence.link(tenant(), id, itemId, workpaperId, me())));
+    }
+
+    @DeleteMapping("/engagements/{id}/methodology/items/{itemId}/workpapers/{workpaperId}")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_ENGAGEMENT_MANAGE')")
+    public ResponseEntity<ApiResponse<List<za.co.handyflow.platform.internalaudit.application.internal.AuditMethodologyEvidenceService.EvidenceRow>>> unlinkEvidence(@PathVariable UUID id, @PathVariable UUID itemId, @PathVariable UUID workpaperId) {
+        featureGuard.requireModule("internal-audit");
+        access.require(id);
+        return ResponseEntity.ok(ApiResponse.success(evidence.unlink(tenant(), id, itemId, workpaperId, me())));
     }
 }

@@ -270,3 +270,5 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | POST `/monitoring/custom-rules/preview` | AUDIT_MANAGE, AUDIT_ADMIN or AUDIT_MONITORING_MANAGE | What a rule would find; saves nothing |
 | GET `/committee/meetings/{id}/minutes` | AUDIT_COMMITTEE_READ or AUDIT_READ | Draft or approved minutes |
 | PUT `/committee/meetings/{id}/minutes`, POST `.../minutes/approve` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Held meetings only; frozen once approved; audit trail |
+| GET `/engagements/{id}/methodology/evidence` | AUDIT_READ | Workpaper files each requirement points at; engagement scoping |
+| PUT/DELETE `/engagements/{id}/methodology/items/{itemId}/workpapers/{workpaperId}` | AUDIT_MANAGE or AUDIT_ENGAGEMENT_MANAGE | A pointer only; not on a closed engagement; unlink stopped by a legal hold; audit trail |
