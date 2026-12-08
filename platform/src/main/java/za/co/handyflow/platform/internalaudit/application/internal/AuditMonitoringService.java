@@ -45,6 +45,7 @@ public class AuditMonitoringService {
     private final AuditFindingRepository findings;
     private final AuditTrailFacade trail;
     private final AuditMonitoringSettingsService settings;
+    private final AuditMonitoringCustomRuleService customRules;
 
     @Transactional(readOnly = true)
     public Alerts list(TenantId tenant) {
@@ -74,7 +75,8 @@ public class AuditMonitoringService {
         var people = users.findByTenantIdOrderByLastNameAscFirstNameAsc(tenant).stream().map(u -> new UserIn(u.getId(), (u.getFirstName() + " " + u.getLastName()).trim(), u.isActive(),
                 u.getRoles().stream().flatMap(r -> r.getPermissions().stream()).map(Permission::getName).collect(Collectors.toSet()))).toList();
 
-        var found = MonitoringSettingsRules.withoutDisabled(MonitoringRules.run(p, js, bank, people), saved.disabledRules());
+        var found = new ArrayList<>(MonitoringSettingsRules.withoutDisabled(MonitoringRules.run(p, js, bank, people), saved.disabledRules()));
+        found.addAll(CustomMonitoringRules.evaluateAll(customRules.enabled(tenant), js, bank));
         Map<String, AuditMonitorAlert> existing = new HashMap<>();
         if (!found.isEmpty()) alerts.findByTenantIdAndFingerprintIn(tenant.getValue(), found.stream().map(Candidate::fingerprint).toList()).forEach(a -> existing.put(a.getFingerprint(), a));
         int fresh = 0, again = 0;

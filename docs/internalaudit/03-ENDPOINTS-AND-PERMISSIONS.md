@@ -265,3 +265,5 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | POST `/committee/meetings/{id}/reports/{reportId}/acknowledge`, `/questions` | AUDIT_COMMITTEE_READ | Audit trail; once per member per report for acknowledgements |
 | POST `/committee/meetings/{id}/responses/{responseId}/answer` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Audit trail |
 | GET `/capacity/{year}/staffing` | AUDIT_READ | Allocated versus assigned people per engagement; read only |
+| GET `/monitoring/custom-rules` | AUDIT_READ | The company's own monitoring rules |
+| POST `/monitoring/custom-rules`, PUT/DELETE `/monitoring/custom-rules/{id}` | AUDIT_MANAGE, AUDIT_ADMIN or AUDIT_MONITORING_MANAGE | Plain conditions only; up to 20; audit trail |

@@ -34,6 +34,7 @@ class AuditMonitoringServiceTest {
     AuditFindingRepository findings = mock(AuditFindingRepository.class);
     AuditTrailFacade trail = mock(AuditTrailFacade.class);
     AuditMonitoringSettingsService settings = mock(AuditMonitoringSettingsService.class);
+    AuditMonitoringCustomRuleService customRules = mock(AuditMonitoringCustomRuleService.class);
     AuditMonitoringService service;
     UUID tenant = UUID.randomUUID(), ann = UUID.randomUUID(), bob = UUID.randomUUID(), rev = UUID.randomUUID();
     TenantId tid;
@@ -42,8 +43,9 @@ class AuditMonitoringServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new AuditMonitoringService(alerts, journals, bankAccounts, bankTx, users, findings, trail, settings);
+        service = new AuditMonitoringService(alerts, journals, bankAccounts, bankTx, users, findings, trail, settings, customRules);
         when(settings.saved(any())).thenReturn(MonitoringSettingsRules.Settings.none());
+        when(customRules.enabled(any())).thenReturn(List.of());
         tid = TenantId.of(tenant);
         stored.clear();
         when(alerts.save(any())).thenAnswer(i -> { var a = (AuditMonitorAlert) i.getArgument(0); if (!stored.contains(a)) stored.add(a); return a; });
