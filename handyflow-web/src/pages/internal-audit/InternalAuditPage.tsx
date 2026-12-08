@@ -18,6 +18,7 @@ import { MonitoringSection } from "./MonitoringSection"
 import { FollowUpSection } from "./FollowUpSection"
 import { InvestigationsSection } from "./InvestigationsSection"
 import { UniverseSection } from "./UniverseSection"
+import { AssurancePanel } from "./AssurancePanel"
 import { RisksSection } from "./RisksSection"
 import { PlansSection } from "./PlansSection"
 import { EngagementsSection } from "./EngagementsSection"
@@ -76,7 +77,7 @@ export default function InternalAuditPage() {
           case "committee":   return <CommitteeReport />
           case "committee-meetings": return <CommitteeMeetings />
           case "dashboard":   return <InternalAuditDashboard engagements={engagements} onGo={section => navigate(`/internal-audit/${section}`)} />
-          case "universe":    return <><LoadFailed show={universeError} /><UniverseSection universe={universe} isLoading={universeLoading} qc={qc} users={users} /></>
+          case "universe":    return <><LoadFailed show={universeError} /><UniverseSection universe={universe} isLoading={universeLoading} qc={qc} users={users} /><AssurancePanel /></>
           case "risks":       return <RisksSection universe={universe} users={users} />
           case "plans":       return <><LoadFailed show={plansError} /><PlansSection plans={plans} universe={universe} isLoading={plansLoading} qc={qc} /></>
           case "engagements": return <><LoadFailed show={engagementsError} /><EngagementsSection engagements={engagements} universe={universe} plans={plans} users={users} isLoading={engagementsLoading} qc={qc} /></>
