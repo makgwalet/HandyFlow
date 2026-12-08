@@ -151,6 +151,7 @@ public class EngagementLifecycleService {
         AuditEngagement e = engagement(tenant, engagementId);
         String problem = EngagementLifecycleRules.moveProblem(e.getStatus(), to, issuedReport(tenant, engagementId), reason);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, EngagementLifecycleRules.INVALID_MOVE_CODE);
+        if ("CLOSED".equals(to)) methodology.requireCompleteToClose(tenant, engagementId);
         String from = e.getStatus();
         e.advanceStatus(to);
         engagements.saveAndFlush(e);

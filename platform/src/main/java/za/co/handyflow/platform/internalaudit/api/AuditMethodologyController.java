@@ -34,6 +34,21 @@ public class AuditMethodologyController {
     private static za.co.handyflow.platform.shared.TenantId tenant() { return TenantContext.getTenantIdAsObject(); }
     private static UUID me() { return TenantContext.getCurrentUserId(); }
 
+    public record CloseGateRequest(boolean requireComplete) {}
+
+    @GetMapping("/settings/methodology-close-gate")
+    @PreAuthorize("hasAuthority('AUDIT_READ')")
+    public ResponseEntity<ApiResponse<CloseGateRequest>> closeGate() { featureGuard.requireModule("internal-audit"); return ok(new CloseGateRequest(service.closeGateOn(tenant().getValue()))); }
+
+    @PutMapping("/settings/methodology-close-gate")
+    @PreAuthorize("hasAnyAuthority('AUDIT_ADMIN', 'AUDIT_SETTINGS_MANAGE')")
+    @Operation(summary = "Turn on or off the rule that an engagement cannot be closed while methodology requirements have no outcome")
+    public ResponseEntity<ApiResponse<CloseGateRequest>> setCloseGate(@RequestBody CloseGateRequest r) {
+        featureGuard.requireModule("internal-audit");
+        service.setCloseGate(tenant(), r.requireComplete(), me());
+        return ok(new CloseGateRequest(r.requireComplete()));
+    }
+
     @GetMapping("/methodology")
     @PreAuthorize("hasAuthority('AUDIT_READ')")
     public ResponseEntity<ApiResponse<List<VersionRow>>> versions() { return ok(service.versions(tenant())); }

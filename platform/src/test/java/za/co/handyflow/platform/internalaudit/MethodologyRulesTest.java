@@ -77,4 +77,13 @@ class MethodologyRulesTest {
         assertEquals(3, routes);
         assertTrue(Files.readString(Path.of("src/main/java/za/co/handyflow/platform/internalaudit/application/internal/EngagementLifecycleService.java")).contains("methodology.pinIfMissing("));
     }
+
+    @Test
+    void closingIsOnlyHeldWhenTheSwitchIsOnAndRequirementsAreOpen() {
+        assertNull(MethodologyRules.closeProblem(false, true, 5));
+        assertNull(MethodologyRules.closeProblem(true, false, 5));
+        assertNull(MethodologyRules.closeProblem(true, true, 0));
+        assertTrue(MethodologyRules.closeProblem(true, true, 1).startsWith("1 methodology requirement has"));
+        assertTrue(MethodologyRules.closeProblem(true, true, 3).startsWith("3 methodology requirements have"));
+    }
 }

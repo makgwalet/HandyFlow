@@ -229,6 +229,8 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | GET `/methodology`, `/methodology/{id}` | AUDIT_READ | |
 | POST `/methodology`, PUT/DELETE `/methodology/{id}` | AUDIT_ADMIN or AUDIT_SETTINGS_MANAGE | Drafts only; audit trail |
 | POST `/methodology/{id}/items`, PUT/DELETE `/methodology/{id}/items/{itemId}` | AUDIT_ADMIN or AUDIT_SETTINGS_MANAGE | Drafts only |
+| GET `/settings/methodology-close-gate` | AUDIT_READ | Whether closing waits for every requirement to have an outcome |
+| PUT `/settings/methodology-close-gate` | AUDIT_ADMIN or AUDIT_SETTINGS_MANAGE | Audit trail; off by default |
 | POST `/methodology/{id}/publish` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Freezes the version, retires the previous one |
 | GET `/engagements/{id}/methodology` | AUDIT_READ | Engagement guard |
 | PUT `/engagements/{id}/methodology/pin` | AUDIT_MANAGE or AUDIT_ENGAGEMENT_MANAGE | Engagement guard |

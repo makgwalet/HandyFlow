@@ -49,6 +49,14 @@ public final class MethodologyRules {
         return null;
     }
 
+    public static final String CLOSE_CODE = "METHODOLOGY_INCOMPLETE";
+
+    /** Null when the engagement may be closed. A deviation or a not-applicable outcome counts as recorded; only requirements with no outcome hold closing back. */
+    public static String closeProblem(boolean gateOn, boolean pinned, int open) {
+        if (!gateOn || !pinned || open <= 0) return null;
+        return open + (open == 1 ? " methodology requirement has" : " methodology requirements have") + " no recorded outcome. Record each as done, not applicable or a deviation with a reason before closing.";
+    }
+
     public static String checkProblem(String outcome, String note) {
         if (outcome == null || !OUTCOMES.contains(outcome)) return "Choose DONE, NOT_APPLICABLE or DEVIATION.";
         if ("DONE".equals(outcome)) return note != null && note.length() > MAX_NOTE ? "The note can be up to " + MAX_NOTE + " characters." : null;

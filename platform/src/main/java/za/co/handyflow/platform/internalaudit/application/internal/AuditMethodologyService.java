@@ -167,6 +167,29 @@ public class AuditMethodologyService {
         return new EngagementView(engagementId, version(t, vid), rows, MethodologyRules.progress(ids, outcomes), true);
     }
 
+    @Transactional(readOnly = true)
+    public boolean closeGateOn(UUID tenant) {
+        List<Boolean> r = jdbc.queryForList("SELECT require_methodology_complete FROM audit_access_settings WHERE tenant_id = ?", Boolean.class, tenant);
+        return !r.isEmpty() && Boolean.TRUE.equals(r.get(0));
+    }
+
+    @Transactional
+    public void setCloseGate(TenantId tenant, boolean on, UUID by) {
+        boolean before = closeGateOn(tenant.getValue());
+        jdbc.update("INSERT INTO audit_access_settings (tenant_id, require_methodology_complete, updated_by, updated_at) VALUES (?, ?, ?, now()) "
+                + "ON CONFLICT (tenant_id) DO UPDATE SET require_methodology_complete = EXCLUDED.require_methodology_complete, updated_by = EXCLUDED.updated_by, updated_at = now()", tenant.getValue(), on, by);
+        trail.record(tenant, "AUDIT_METHODOLOGY_CLOSE_GATE_CHANGED", "AUDIT_SETTINGS", tenant.getValue(), Map.of("requireComplete", before), Map.of("requireComplete", on));
+    }
+
+    /** Throws 409 when the switch is on and the engagement still has requirements with no outcome. */
+    @Transactional(readOnly = true)
+    public void requireCompleteToClose(TenantId tenant, UUID engagementId) {
+        if (!closeGateOn(tenant.getValue())) return;
+        EngagementView v = forEngagement(tenant, engagementId);
+        String problem = MethodologyRules.closeProblem(true, v.pinned(), v.progress().open());
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, MethodologyRules.CLOSE_CODE);
+    }
+
     /** Pins the engagement to a version. Used by the person choosing it and, when fieldwork starts, by the system for an engagement not yet pinned. */
     @Transactional
     public EngagementView pin(TenantId tenant, UUID engagementId, UUID versionId, UUID by) {
