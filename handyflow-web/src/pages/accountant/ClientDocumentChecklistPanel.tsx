@@ -6,7 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { checklistSummary, CHECKLIST_STATUS_LABEL, dueDateProblem } from "./documentChecklist.logic"
-import { inpAuto as inp, btn, Notice, btnPrimary } from "./ui"
+import { inpAuto as inp, Notice, btnPrimary } from "./ui"
+import { todayIso } from "./localDate"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const COLOUR: Record<string, string> = { RECEIVED: "#15803d", REQUESTED: "#b45309", MISSING: "#b91c1c" }
@@ -26,7 +27,7 @@ export default function ClientDocumentChecklistPanel({ clientId }: { clientId: s
     onError: (e: any) => setError(e?.response?.data?.message ?? "That did not work. Try again."),
   })
   if (!c) return null
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayIso()
   const dueProblem = dueDateProblem(due, today)
 
   return (

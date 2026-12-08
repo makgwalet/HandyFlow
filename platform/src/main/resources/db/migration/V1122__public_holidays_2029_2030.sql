@@ -1,0 +1,30 @@
+-- Public holidays 2029 and 2030, computed from the Public Holidays Act 36 of 1994 (a holiday on a Sunday moves to the Monday) and Easter.
+-- These are not yet on the official list: check them against gov.za when it is published.
+INSERT INTO acc_public_holidays (holiday_date, name, year) VALUES
+    ('2029-01-01', 'New Year''s Day', 2029),
+    ('2029-03-21', 'Human Rights Day', 2029),
+    ('2029-03-30', 'Good Friday', 2029),
+    ('2029-04-02', 'Family Day', 2029),
+    ('2029-04-27', 'Freedom Day', 2029),
+    ('2029-05-01', 'Workers'' Day', 2029),
+    ('2029-06-16', 'Youth Day', 2029),
+    ('2029-08-09', 'National Women''s Day', 2029),
+    ('2029-09-24', 'Heritage Day', 2029),
+    ('2029-12-16', 'Day of Reconciliation', 2029),
+    ('2029-12-17', 'Day of Reconciliation observed', 2029),
+    ('2029-12-25', 'Christmas Day', 2029),
+    ('2029-12-26', 'Day of Goodwill', 2029),
+    ('2030-01-01', 'New Year''s Day', 2030),
+    ('2030-03-21', 'Human Rights Day', 2030),
+    ('2030-04-19', 'Good Friday', 2030),
+    ('2030-04-22', 'Family Day', 2030),
+    ('2030-04-27', 'Freedom Day', 2030),
+    ('2030-05-01', 'Workers'' Day', 2030),
+    ('2030-06-16', 'Youth Day', 2030),
+    ('2030-06-17', 'Youth Day observed', 2030),
+    ('2030-08-09', 'National Women''s Day', 2030),
+    ('2030-09-24', 'Heritage Day', 2030),
+    ('2030-12-16', 'Day of Reconciliation', 2030),
+    ('2030-12-25', 'Christmas Day', 2030),
+    ('2030-12-26', 'Day of Goodwill', 2030)
+ON CONFLICT DO NOTHING;

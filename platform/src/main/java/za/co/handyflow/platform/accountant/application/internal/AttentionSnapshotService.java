@@ -40,7 +40,7 @@ public class AttentionSnapshotService {
         BigDecimal wip = money("SELECT COALESCE(SUM(hours * hourly_rate), 0) FROM acc_time_entries WHERE tenant_id = ? AND status = 'UNBILLED' AND billable AND entry_date <= ?", tenant, d);
         BigDecimal wip60 = money("SELECT COALESCE(SUM(hours * hourly_rate), 0) FROM acc_time_entries WHERE tenant_id = ? AND status = 'UNBILLED' AND billable AND entry_date < ?", tenant, Date.valueOf(today.minusDays(60)));
         BigDecimal debtors = money("""
-                SELECT COALESCE(SUM(GREATEST(f.total - COALESCE((SELECT SUM(p.amount) FROM acc_payments_received p WHERE p.fee_note_id = f.id), 0), 0)), 0)
+                SELECT COALESCE(SUM(GREATEST(f.total - f.credited_amount - COALESCE((SELECT SUM(p.amount) FROM acc_payments_received p WHERE p.fee_note_id = f.id), 0), 0)), 0)
                   FROM acc_fee_notes f WHERE f.tenant_id = ? AND f.status IN ('SENT','PARTIAL','OVERDUE') AND f.due_date < ?""", tenant, d);
         int runs = one("SELECT COUNT(*) FROM acc_service_runs r JOIN acc_service_schedules s ON s.id = r.schedule_id WHERE r.tenant_id = ? AND r.status = 'DUE' AND s.status = 'ACTIVE' AND r.run_date <= ?", tenant, d);
         jdbc.update("""

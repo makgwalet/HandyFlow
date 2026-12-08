@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
+import za.co.handyflow.platform.shared.SeparationOfDutiesChecker;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.Instant;
@@ -26,6 +27,7 @@ public class ClientPeriodService {
     private final JdbcTemplate jdbc;
     private final ClientAccessService access;
     private final EngagementService engagements;
+    private final SeparationOfDutiesChecker duties;
 
     @Transactional(readOnly = true)
     public List<MonthRow> months(TenantId tenantId, UUID clientId, int year) {
@@ -87,6 +89,13 @@ public class ClientPeriodService {
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "REOPEN_REFUSED");
         // A signed-off financial year has to be reopened through the engagement first.
         engagements.requireNotSignedOff(tenantId, clientId, year, month);
+        // Second person: the one who closed the month cannot reopen it when someone else holds the reopen permission.
+        // A practice with a single person holding it can still reopen; that is written to the audit trail.
+        UUID closer = jdbc.query("SELECT closed_by FROM acc_periods WHERE tenant_id = ? AND client_id = ? AND period_year = ? AND period_month = ?",
+                (rs, i) -> (UUID) rs.getObject(1), t, clientId, year, month).stream().findFirst().orElse(null);
+        duties.require(tenantId, "ACCOUNTANT_PERIOD_REOPEN", closer, by,
+                "You closed this month, so someone else must reopen it", "CLIENT_PERIOD", clientId,
+                "Reopened " + month + "/" + year + " that the same person closed");
         jdbc.update("UPDATE acc_periods SET status = 'OPEN', closed_at = NULL, closed_by = NULL WHERE tenant_id = ? AND client_id = ? AND period_year = ? AND period_month = ?",
                 t, clientId, year, month);
         event(t, clientId, year, month, "REOPEN", reason.trim(), by);

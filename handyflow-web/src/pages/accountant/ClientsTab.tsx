@@ -10,6 +10,7 @@ import { VAT_CATEGORIES } from "./vatCategories"
 import ClientSignoffPanel from "./ClientSignoffPanel"
 import ClientLettersPanel from "./ClientLettersPanel"
 import ClientLinksPanel from "./ClientLinksPanel"
+import ClientStatementPanel from "./ClientStatementPanel"
 import ClientTaxDocumentsPanel from "./ClientTaxDocumentsPanel"
 import ClientLifecyclePanel from "./ClientLifecyclePanel"
 import ClientFicaProfilePanel from "./ClientFicaProfilePanel"
@@ -623,6 +624,7 @@ export default function ClientsTab({ onNavigate }: { onNavigate?: (tab: string, 
 
                   {/* Team and sign-off (finance F15) */}
                   <ClientLifecyclePanel clientId={workspaceFor.id} />
+                  <ClientStatementPanel clientId={workspaceFor.id} />
                   <ClientFicaProfilePanel clientId={workspaceFor.id} />
                   <ClientDocumentChecklistPanel clientId={workspaceFor.id} />
                   <ClientSignoffPanel clientId={workspaceFor.id} />

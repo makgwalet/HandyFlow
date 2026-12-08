@@ -94,7 +94,7 @@ public class FicaProfileService {
                 ON CONFLICT (link_id) DO UPDATE SET pep_status = EXCLUDED.pep_status, check_method = EXCLUDED.check_method, checked_on = EXCLUDED.checked_on,
                     note = EXCLUDED.note, checked_by = EXCLUDED.checked_by, updated_at = now()""",
                 linkId, t, clientId, status, "UNKNOWN".equals(status) ? null : method, checkedOn == null ? null : Date.valueOf(checkedOn), clean(note), actor);
-        String name = jdbc.queryForObject("SELECT COALESCE(l.holder_name, hc.trading_name) FROM acc_client_links l LEFT JOIN acc_clients hc ON hc.id = l.holder_client_id WHERE l.id = ?", String.class, linkId);
+        String name = jdbc.queryForObject("SELECT COALESCE(l.holder_name, hc.trading_name) FROM acc_client_links l LEFT JOIN acc_clients hc ON hc.id = l.holder_client_id WHERE l.id = ? AND l.tenant_id = ?", String.class, linkId, t);
         event(t, clientId, linkId, "PERSON_CHECKED", name + ": " + status + (method == null || "UNKNOWN".equals(status) ? "" : " by " + method), actor);
         return view(tenantId, clientId, today);
     }

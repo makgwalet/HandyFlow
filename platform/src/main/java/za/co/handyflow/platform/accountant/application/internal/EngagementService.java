@@ -39,8 +39,8 @@ public class EngagementService {
     @Transactional(readOnly = true)
     public List<EngagementResponse> list(TenantId tenantId, UUID clientId) {
         int yem = yearEndMonth(tenantId, clientId);
-        List<Integer> years = jdbc.queryForList("SELECT financial_year FROM acc_engagements WHERE client_id = ? ORDER BY financial_year DESC",
-                Integer.class, clientId);
+        List<Integer> years = jdbc.queryForList("SELECT financial_year FROM acc_engagements WHERE tenant_id = ? AND client_id = ? ORDER BY financial_year DESC",
+                Integer.class, tenantId.getValue(), clientId);
         int current = EngagementRules.financialYearOf(yem, LocalDate.now().getYear(), LocalDate.now().getMonthValue());
         if (!years.contains(current)) years.add(0, current);
         List<EngagementResponse> out = new ArrayList<>();
@@ -56,8 +56,8 @@ public class EngagementService {
         Row r = row(tenantId, clientId, fy);
         String problem = EngagementRules.prepareProblem(r.status(), unposted(tenantId, clientId, fy));
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "ENGAGEMENT_REFUSED");
-        jdbc.update("UPDATE acc_engagements SET status = 'PREPARED', prepared_by = ?, prepared_at = now(), reviewed_by = NULL, reviewed_at = NULL, note = ?, updated_at = now() WHERE id = ?",
-                by, trim(note), r.id());
+        jdbc.update("UPDATE acc_engagements SET status = 'PREPARED', prepared_by = ?, prepared_at = now(), reviewed_by = NULL, reviewed_at = NULL, note = ?, updated_at = now() WHERE id = ? AND tenant_id = ?",
+                by, trim(note), r.id(), tenantId.getValue());
         event(tenantId, r.id(), "PREPARED", by, note);
         return get(tenantId, clientId, fy);
     }
@@ -67,7 +67,7 @@ public class EngagementService {
         Row r = row(tenantId, clientId, fy);
         String problem = EngagementRules.reviewProblem(r.status(), r.preparedBy(), by);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "ENGAGEMENT_REFUSED");
-        jdbc.update("UPDATE acc_engagements SET status = 'REVIEWED', reviewed_by = ?, reviewed_at = now(), updated_at = now() WHERE id = ?", by, r.id());
+        jdbc.update("UPDATE acc_engagements SET status = 'REVIEWED', reviewed_by = ?, reviewed_at = now(), updated_at = now() WHERE id = ? AND tenant_id = ?", by, r.id(), tenantId.getValue());
         event(tenantId, r.id(), "REVIEWED", by, note);
         return get(tenantId, clientId, fy);
     }
@@ -85,7 +85,7 @@ public class EngagementService {
         if (EngagementRules.soleSigner(r.preparedBy(), by, others))
             log.warn("[Accountant] Year signed off by the person who prepared it; nobody else holds {}: tenant={} client={} fy={} user={}",
                     SIGNOFF, tenantId, clientId, fy, by);
-        jdbc.update("UPDATE acc_engagements SET status = 'SIGNED_OFF', signed_by = ?, signed_at = now(), updated_at = now() WHERE id = ?", by, r.id());
+        jdbc.update("UPDATE acc_engagements SET status = 'SIGNED_OFF', signed_by = ?, signed_at = now(), updated_at = now() WHERE id = ? AND tenant_id = ?", by, r.id(), tenantId.getValue());
         event(tenantId, r.id(), "SIGNED_OFF", by, note);
         return get(tenantId, clientId, fy);
     }
@@ -102,7 +102,7 @@ public class EngagementService {
             throw new HandyFlowException("A signed-off year can only be reopened by a partner", HttpStatus.FORBIDDEN, "ENGAGEMENT_REFUSED");
         String problem = EngagementRules.reopenProblem(r.status(), reason);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "ENGAGEMENT_REFUSED");
-        jdbc.update("UPDATE acc_engagements SET status = 'OPEN', reviewed_by = NULL, reviewed_at = NULL, signed_by = NULL, signed_at = NULL, updated_at = now() WHERE id = ?", r.id());
+        jdbc.update("UPDATE acc_engagements SET status = 'OPEN', reviewed_by = NULL, reviewed_at = NULL, signed_by = NULL, signed_at = NULL, updated_at = now() WHERE id = ? AND tenant_id = ?", r.id(), tenantId.getValue());
         event(tenantId, r.id(), EngagementRules.SIGNED_OFF.equals(r.status()) ? "REOPENED" : "SENT_BACK", by, reason.trim());
         log.warn("[Accountant] Year {} for client {} returned to OPEN from {} by {}: {}", fy, clientId, r.status(), by, reason.trim());
         return get(tenantId, clientId, fy);
@@ -189,13 +189,13 @@ public class EngagementService {
 
     private EngagementResponse toResponse(TenantId tenantId, UUID clientId, int fy, Row r) {
         int yem = yearEndMonth(tenantId, clientId);
-        Long overdue = jdbc.queryForObject("SELECT count(*) FROM acc_tax_deadlines WHERE client_id = ? AND status = 'OVERDUE'", Long.class, clientId);
-        Long openReq = jdbc.queryForObject("SELECT count(*) FROM acc_document_requests WHERE client_id = ? AND status = 'PENDING'", Long.class, clientId);
-        Boolean fica = jdbc.queryForObject("SELECT fica_completed FROM acc_clients WHERE id = ?", Boolean.class, clientId);
+        Long overdue = jdbc.queryForObject("SELECT count(*) FROM acc_tax_deadlines WHERE tenant_id = ? AND client_id = ? AND status = 'OVERDUE'", Long.class, tenantId.getValue(), clientId);
+        Long openReq = jdbc.queryForObject("SELECT count(*) FROM acc_document_requests WHERE tenant_id = ? AND client_id = ? AND status = 'PENDING'", Long.class, tenantId.getValue(), clientId);
+        Boolean fica = jdbc.queryForObject("SELECT fica_completed FROM acc_clients WHERE id = ? AND tenant_id = ?", Boolean.class, clientId, tenantId.getValue());
         List<EngagementResponse.Event> events = r.id() == null ? List.of() : jdbc.query(
-                "SELECT action, by_user, note, at FROM acc_engagement_events WHERE engagement_id = ? ORDER BY at",
+                "SELECT action, by_user, note, at FROM acc_engagement_events WHERE tenant_id = ? AND engagement_id = ? ORDER BY at",
                 (rs, n) -> new EngagementResponse.Event(rs.getString(1), rs.getObject(2, UUID.class), null, rs.getString(3), rs.getTimestamp(4).toInstant()),
-                r.id()).stream().map(e -> new EngagementResponse.Event(e.action(), e.byUser(), nameOf(e.byUser()), e.note(), e.at())).toList();
+                tenantId.getValue(), r.id()).stream().map(e -> new EngagementResponse.Event(e.action(), e.byUser(), nameOf(e.byUser()), e.note(), e.at())).toList();
         return new EngagementResponse(r.id(), clientId, fy, EngagementRules.start(yem, fy), EngagementRules.end(yem, fy), r.status(),
                 r.preparedBy(), nameOf(r.preparedBy()), inst(r.preparedAt()),
                 r.reviewedBy(), nameOf(r.reviewedBy()), inst(r.reviewedAt()),

@@ -21,6 +21,8 @@ import java.util.function.Predicate;
  * IRP6:   P1 = 6 months after the year starts; P2 = last day of the year; P3 (voluntary) =
  *         30 Sep for a February year-end, otherwise 6 months after year-end.
  * ITR14:  12 months after the financial year-end (companies and CCs).
+ * ITR12 / ITR12T: individuals and sole proprietors / trusts, on the closing date SARS gazettes for that tax year
+ *         (passed in as {@code seasons}; no date for a year means no deadline is made). Gazetted dates are not moved.
  */
 public final class DeadlineRules {
 
@@ -31,10 +33,18 @@ public final class DeadlineRules {
                           boolean payeRegistered, boolean provisionalTaxpayer) {}
 
     private static final Set<String> COMPANY = Set.of("PTY_LTD", "CC");
+    private static final Set<String> PERSON = Set.of("INDIVIDUAL", "SOLE_PROP");
+
+    public static final String ITR12_NONPROV = "ITR12_NONPROV", ITR12_PROV = "ITR12_PROV", ITR12T = "ITR12T";
 
     private DeadlineRules() {}
 
     public static List<Due> forClient(Profile p, int year, Predicate<LocalDate> isHoliday) {
+        return forClient(p, year, isHoliday, java.util.Map.of());
+    }
+
+    /** {@code seasons}: gazetted closing dates for this tax year, keyed ITR12_NONPROV, ITR12_PROV, ITR12T. */
+    public static List<Due> forClient(Profile p, int year, Predicate<LocalDate> isHoliday, java.util.Map<String, LocalDate> seasons) {
         List<Due> out = new ArrayList<>();
 
         if (p.payeRegistered()) {
@@ -58,6 +68,15 @@ public final class DeadlineRules {
 
         if (COMPANY.contains(p.entityType())) {
             out.add(due("ITR14", year, null, endOfMonth(yearEnd.plusMonths(12)), isHoliday));
+        }
+
+        if (PERSON.contains(p.entityType())) {
+            LocalDate d = seasons.get(p.provisionalTaxpayer() ? ITR12_PROV : ITR12_NONPROV);
+            if (d != null) out.add(new Due("ITR12", year, null, d, d));
+        }
+        if ("TRUST".equals(p.entityType())) {
+            LocalDate d = seasons.get(ITR12T);
+            if (d != null) out.add(new Due("ITR12T", year, null, d, d));
         }
 
         if (p.provisionalTaxpayer()) {

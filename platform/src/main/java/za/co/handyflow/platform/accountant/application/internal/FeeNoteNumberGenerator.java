@@ -4,24 +4,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.LocalDate;
 
 /**
- * Generates unique fee note numbers in FN-YYYY-NNNNN format.
- *
- * FIX (P0 backlog item 1.5): this used to be SELECT COUNT(*) + 1 —
- * the exact bug JournalNumberGenerator's own doc comment already
- * diagnosed and fixed elsewhere in this codebase ("two requests in the
- * same millisecond both read the same count and produce the same
- * sequence number"). Same fix here: a dedicated sequences table with
- * an atomic UPDATE … RETURNING, which holds a row lock and makes a
- * second concurrent request block until the first commits.
- *
- * REQUIRES migration V270__fee_note_and_fuel_receipt_sequences.sql.
+ * Fee note numbers in FN-YYYY-NNNNN format, where YYYY is the year of the invoice date.
+ * The counter row is locked inside the caller's transaction, so a fee note that fails to save gives its number back:
+ * no gaps, and two requests at once cannot get the same number (the second waits for the first to commit).
  */
 @Slf4j
 @Component
@@ -30,10 +21,10 @@ public class FeeNoteNumberGenerator {
 
     private final JdbcTemplate jdbc;
 
-    /** Generates: FN-2026-00001 */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public String next(TenantId tenantId) {
-        int year = LocalDate.now().getYear();
+    /** Generates: FN-2026-00001. Must be called inside the transaction that saves the fee note. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public String next(TenantId tenantId, LocalDate invoiceDate) {
+        int year = invoiceDate.getYear();
 
         jdbc.update("""
             INSERT INTO acc_fee_note_sequences (tenant_id, year, last_seq)
@@ -48,8 +39,12 @@ public class FeeNoteNumberGenerator {
             RETURNING last_seq
             """, Integer.class, tenantId.getValue(), year);
 
-        String number = String.format("FN-%d-%05d", year, seq != null ? seq : 1);
+        String number = format(year, seq != null ? seq : 1);
         log.debug("Generated fee note number={} tenant={}", number, tenantId);
         return number;
+    }
+
+    static String format(int year, int seq) {
+        return String.format("FN-%d-%05d", year, seq);
     }
 }

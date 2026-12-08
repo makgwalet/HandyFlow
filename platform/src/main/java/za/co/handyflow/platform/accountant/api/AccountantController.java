@@ -31,6 +31,8 @@ public class AccountantController {
 
     private final AccountantService accountantService;
     private final za.co.handyflow.platform.accountant.application.internal.PostingStatusService postingStatus;
+    private final za.co.handyflow.platform.accountant.application.internal.GroupStatementService groupStatements;
+    private final za.co.handyflow.platform.accountant.application.internal.FeeNoteReminderService feeNoteReminders;
 
     // ── Portfolio dashboard ───────────────────────────────────────────────────
 
@@ -48,9 +50,9 @@ public class AccountantController {
     @PreAuthorize("hasAnyAuthority('ACCOUNTANT_CLIENT_READ', 'ACCOUNTANT_READ')")
     @Operation(summary = "List all clients in portfolio")
     public ResponseEntity<ApiResponse<Page<ClientResponse>>> getClients(
-            @PageableDefault(size = 50) Pageable pageable) {
+            @PageableDefault(size = 50) Pageable pageable, @RequestParam(required = false) String q) {
         return ResponseEntity.ok(ApiResponse.success("Clients",
-                accountantService.getClients(TenantContext.getTenantIdAsObject(), pageable)));
+                accountantService.getClients(TenantContext.getTenantIdAsObject(), pageable, q)));
     }
 
     @GetMapping("/clients/{id}")
@@ -257,6 +259,34 @@ public class AccountantController {
                 accountantService.getClientJournals(TenantContext.getTenantIdAsObject(), id, pageable)));
     }
 
+    public record PaymentRemindersRequest(boolean on) {}
+
+    @GetMapping("/billing/payment-reminders")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FINANCE_READ', 'ACCOUNTANT_READ')")
+    @Operation(summary = "Are payment reminders to clients for overdue fee notes switched on?")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Boolean>>> paymentReminders() {
+        return ResponseEntity.ok(ApiResponse.success("Payment reminders",
+                java.util.Map.of("on", feeNoteReminders.isOn(TenantContext.getTenantIdAsObject()))));
+    }
+
+    @PutMapping("/billing/payment-reminders")
+    @PreAuthorize("hasAuthority('ACCOUNTANT_BILLING_CONFIG')")
+    @Operation(summary = "Switch payment reminders to clients on or off (sent 7, 30 and 60 days after the due date)")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Boolean>>> setPaymentReminders(@RequestBody PaymentRemindersRequest req) {
+        feeNoteReminders.set(TenantContext.getTenantIdAsObject(), req.on());
+        return ResponseEntity.ok(ApiResponse.success("Payment reminders",
+                java.util.Map.of("on", req.on())));
+    }
+
+    @GetMapping("/clients/{id}/statement")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FINANCE_READ', 'ACCOUNTANT_READ')")
+    @Operation(summary = "One client's statement: unpaid fee notes with payments and credits taken off, and ageing")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.accountant.application.internal.GroupStatementService.Statement>> clientStatement(
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Statement",
+                groupStatements.clientStatement(TenantContext.getTenantIdAsObject(), id, LocalDate.now())));
+    }
+
     // NEW: closes the "trial balance" gap.
     @GetMapping("/clients/{id}/trial-balance")
     @PreAuthorize("hasAnyAuthority('ACCOUNTANT_FINANCE_READ', 'ACCOUNTANT_READ')")
@@ -304,6 +334,19 @@ public class AccountantController {
         UUID reviewer = TenantContext.getCurrentUserId();
         return ResponseEntity.ok(ApiResponse.success("Journal submitted for review",
                 accountantService.approveJournal(TenantContext.getTenantIdAsObject(), clientId, id, reviewer)));
+    }
+
+    public record ReverseJournalRequest(@jakarta.validation.constraints.NotNull @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                                        @jakarta.validation.constraints.NotBlank String reason) {}
+
+    @PostMapping("/journals/{id}/reverse")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_JOURNAL_WRITE', 'ACCOUNTANT_WRITE')")
+    @Operation(summary = "Reverse a posted journal with an equal and opposite journal (needs review and posting like any other)")
+    public ResponseEntity<ApiResponse<JournalResponse>> reverseJournal(
+            @PathVariable UUID id, @RequestParam UUID clientId, @Valid @RequestBody ReverseJournalRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Reversal created",
+                accountantService.reverseJournal(TenantContext.getTenantIdAsObject(), clientId, id, req.date(), req.reason(),
+                        TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/journals/{id}/post")
@@ -496,6 +539,18 @@ public class AccountantController {
             @PathVariable UUID id, @Valid @RequestBody WriteOffRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Fee note written off",
                 accountantService.writeOffFeeNote(TenantContext.getTenantIdAsObject(), id, req.reason())));
+    }
+
+    public record CreditRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive java.math.BigDecimal amount,
+                                @jakarta.validation.constraints.NotBlank String reason) {}
+
+    @PostMapping("/fee-notes/{id}/credit")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTANT_SIGNOFF', 'ACCOUNTANT_WRITE')")
+    @Operation(summary = "Credit a sent fee note (practices that do not issue tax invoices)")
+    public ResponseEntity<ApiResponse<FeeNoteResponse>> creditFeeNote(
+            @PathVariable UUID id, @Valid @RequestBody CreditRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Fee note credited",
+                accountantService.creditFeeNote(TenantContext.getTenantIdAsObject(), id, req.amount(), req.reason(), TenantContext.getCurrentUserId())));
     }
 
     // NEW: closes the #1 must-fix gap from the accountant module audit —

@@ -64,7 +64,7 @@ public class EngagementLetterService {
             throw new HandyFlowException("Client not found", HttpStatus.NOT_FOUND, "NOT_FOUND");
         String problem = EngagementLetterRules.draftProblem(draft(req));
         if (problem != null) throw bad(problem);
-        Integer max = jdbc.queryForObject("SELECT COALESCE(MAX(version), 0) FROM acc_practice_letters WHERE client_id = ?", Integer.class, clientId);
+        Integer max = jdbc.queryForObject("SELECT COALESCE(MAX(version), 0) FROM acc_practice_letters WHERE tenant_id = ? AND client_id = ?", Integer.class, tenantId.getValue(), clientId);
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO acc_practice_letters (id, tenant_id, client_id, version, title, scope, exclusions, fee_basis, fee_amount, fee_notes, start_date, end_date, created_by)
@@ -94,7 +94,7 @@ public class EngagementLetterService {
         Draft d = new Draft(cur.title(), cur.scope(), cur.exclusions(), cur.feeBasis(), cur.feeAmount(), cur.feeNotes(), cur.startDate(), cur.endDate());
         String problem = EngagementLetterRules.sendProblem(cur.status(), d);
         if (problem != null) throw bad(problem);
-        String text = EngagementLetterRules.render(practice(tenantId), clientName(cur.clientId()), cur.version(), d, LocalDate.now());
+        String text = EngagementLetterRules.render(practice(tenantId), clientName(tenantId, cur.clientId()), cur.version(), d, LocalDate.now());
         jdbc.update("UPDATE acc_practice_letters SET status = 'SENT', body_text = ?, sent_by = ?, sent_at = now() WHERE id = ? AND tenant_id = ?",
                 text, by, id, tenantId.getValue());
         return load(tenantId, id);
@@ -137,8 +137,8 @@ public class EngagementLetterService {
     @Transactional(readOnly = true)
     public LetterText text(TenantId tenantId, UUID id) {
         LetterResponse cur = load(tenantId, id);
-        String frozen = jdbc.queryForObject("SELECT body_text FROM acc_practice_letters WHERE id = ?", String.class, id);
-        String text = frozen != null ? frozen : EngagementLetterRules.render(practice(tenantId), clientName(cur.clientId()), cur.version(),
+        String frozen = jdbc.queryForObject("SELECT body_text FROM acc_practice_letters WHERE id = ? AND tenant_id = ?", String.class, id, tenantId.getValue());
+        String text = frozen != null ? frozen : EngagementLetterRules.render(practice(tenantId), clientName(tenantId, cur.clientId()), cur.version(),
                 new Draft(cur.title(), cur.scope(), cur.exclusions(), cur.feeBasis(), cur.feeAmount(), cur.feeNotes(), cur.startDate(), cur.endDate()), LocalDate.now());
         return new LetterText(id, cur.version(), cur.status(), text);
     }
@@ -149,8 +149,8 @@ public class EngagementLetterService {
         return jdbc.queryForObject("SELECT name FROM tenants WHERE id = ?", String.class, tenantId.getValue());
     }
 
-    private String clientName(UUID clientId) {
-        return jdbc.queryForObject("SELECT COALESCE(registered_name, trading_name) FROM acc_clients WHERE id = ?", String.class, clientId);
+    private String clientName(TenantId tenantId, UUID clientId) {
+        return jdbc.queryForObject("SELECT COALESCE(registered_name, trading_name) FROM acc_clients WHERE id = ? AND tenant_id = ?", String.class, clientId, tenantId.getValue());
     }
 
     private static String blank(String s) { return s == null || s.isBlank() ? null : s.trim(); }

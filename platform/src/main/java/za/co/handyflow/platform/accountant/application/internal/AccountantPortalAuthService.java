@@ -26,6 +26,8 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
+import za.co.handyflow.platform.shared.TenantId;
 import java.util.UUID;
 
 /**
@@ -48,6 +50,7 @@ public class AccountantPortalAuthService {
     private final PortalJwtService portalJwtService;
     private final JdbcTemplate jdbc;
     private final EmailService emailService;
+    private final AccountantMailer mailer;
 
     @Value("${app.frontend.url:http://localhost:5173}")
     private String frontendUrl;
@@ -176,6 +179,17 @@ public class AccountantPortalAuthService {
                 user.getId(), sha256(token), java.sql.Timestamp.from(Instant.now().plusSeconds(RESET_MINUTES * 60)));
         String link = frontendUrl + "/accountant/portal/reset-password?token=" + token;
         try {
+            List<UUID> firms = jdbc.queryForList(
+                    "SELECT DISTINCT tenant_id FROM acc_portal_access_grants WHERE portal_user_id = ? AND status = 'ACTIVE'",
+                    UUID.class, user.getId());
+            UUID firm = ClientEmailContent.singleFirm(firms);
+            if (firm != null) {
+                TenantId tenant = TenantId.of(firm);
+                boolean sent = mailer.send(tenant, user.getEmail(), "Reset your client portal password",
+                        ClientEmailContent.passwordReset(user.getFullName(), mailer.firmName(tenant), link, RESET_MINUTES), List.of());
+                if (sent) return;
+            }
+            // Several practices, none, or the branded mail could not go: the neutral platform email still reaches the person.
             emailService.send(user.getEmail(), "Reset your client portal password",
                     EmailTemplates.passwordReset(user.getFullName(), link));
         } catch (Exception e) {

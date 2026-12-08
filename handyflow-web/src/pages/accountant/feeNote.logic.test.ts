@@ -33,3 +33,20 @@ describe("pickDefaultBank", () => {
     expect(pickDefaultBank(["a", "b"], "zzz")).toBe("")
   })
 })
+
+import { canCredit, creditProblem } from "./feeNote.logic"
+describe("credit rules", () => {
+  it("allows sent and paid notes that are not tax invoices", () => {
+    expect(canCredit("SENT", "FN-2026-00001")).toBe(true)
+    expect(canCredit("PAID", "FN-2026-00001")).toBe(true)
+    expect(canCredit("DRAFT", "FN-2026-00001")).toBe(false)
+    expect(canCredit("SENT", "TI-000042")).toBe(false)
+  })
+  it("checks the amount and reason", () => {
+    expect(creditProblem("", 1000, 0, "Billed twice")).toMatch(/above zero/)
+    expect(creditProblem("1.005", 1000, 0, "Billed twice")).toMatch(/2 decimals/)
+    expect(creditProblem("900", 1000, 200, "Billed twice")).toMatch(/Only R 800.00/)
+    expect(creditProblem("100", 1000, 0, "no")).toMatch(/reason/)
+    expect(creditProblem("100", 1000, 0, "Billed twice")).toBeNull()
+  })
+})

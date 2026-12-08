@@ -110,7 +110,7 @@ export default function TaxRulesTab() {
             {s.status === "DRAFT" && canManage && <button style={btnPrimary} onClick={() => submit.mutate(s.id)}>Submit for approval</button>}
             {s.status === "SUBMITTED" && canApprove && !decide && <button style={btnPrimary} onClick={() => setDecide({ id: s.id, reviewerName: "", reviewerRegistration: "", approvedOn: "", legislativeReference: "", reason: "" })}>Approve or reject…</button>}
           </div>
-          {decide?.id === s.id && (
+          {decide && decide.id === s.id && (
             <div style={{ marginTop: 8, display: "grid", gap: 6 }}>
               <input style={inp} placeholder="Reviewing tax practitioner's name" value={decide.reviewerName} onChange={e => setDecide({ ...decide, reviewerName: e.target.value })} />
               <input style={inp} placeholder="Practitioner's professional body registration number" value={decide.reviewerRegistration} onChange={e => setDecide({ ...decide, reviewerRegistration: e.target.value })} />

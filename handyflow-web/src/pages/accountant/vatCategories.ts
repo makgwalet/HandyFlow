@@ -1,3 +1,4 @@
+import { todayIso } from "./localDate"
 // SARS VAT Act s27 tax period categories. One list used by every client form.
 export const VAT_CATEGORIES: { value: string; label: string }[] = [
   { value: "A", label: "A — Every 2 months (Jan, Mar, May, Jul, Sep, Nov)" },
@@ -50,7 +51,7 @@ export function changedFields(orig: ClientEditForm, now: ClientEditForm): Partia
   return out
 }
 
-export function tcsProblem(pin: string, expiry: string, today = new Date().toISOString().slice(0, 10)): string | null {
+export function tcsProblem(pin: string, expiry: string, today = todayIso()): string | null {
   if (!pin.trim() && !expiry) return null
   if (!pin.trim()) return "Enter the PIN together with its expiry date."
   if (!expiry) return "Enter the TCS PIN expiry date."

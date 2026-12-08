@@ -12,7 +12,6 @@ import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.*;
 
 /** A client's stage in the engagement (onboarding, active, paused, offboarding, closed) and the history of moves. */
@@ -101,7 +100,7 @@ public class ClientLifecycleService {
         int[] unpaid = {0};
         BigDecimal[] balance = {BigDecimal.ZERO};
         jdbc.query("""
-                SELECT COUNT(*), COALESCE(SUM(f.total - COALESCE((SELECT SUM(p.amount) FROM acc_payments_received p WHERE p.fee_note_id = f.id), 0)), 0)
+                SELECT COUNT(*), COALESCE(SUM(GREATEST(f.total - f.credited_amount - COALESCE((SELECT SUM(p.amount) FROM acc_payments_received p WHERE p.fee_note_id = f.id), 0), 0)), 0)
                   FROM acc_fee_notes f WHERE f.tenant_id = ? AND f.client_id = ? AND f.status IN ('SENT','PARTIAL','OVERDUE')""",
                 rs -> { unpaid[0] = rs.getInt(1); balance[0] = rs.getBigDecimal(2); }, t, clientId);
         int deadlines = one("SELECT COUNT(*) FROM acc_tax_deadlines WHERE tenant_id = ? AND client_id = ? AND status IN ('PENDING','OVERDUE')", t, clientId);

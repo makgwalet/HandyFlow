@@ -4,7 +4,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import ClientMonthsPanel from "./ClientMonthsPanel"
 import { BookOpen, ChevronDown, ChevronUp, CheckCircle, AlertTriangle } from "lucide-react"
-import { fetchAllClients } from "./allClients"
+import { fetchAllPaged } from "./allClients"
+import ClientSearchSelect from "./ClientSearchSelect"
+import { todayIso } from "./localDate"
+import { canReverse, reverseProblem } from "./journal.logic"
 
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return Array.isArray(p) ? p : p?.content ?? [] }
 const fmtR   = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
@@ -48,15 +51,12 @@ export default function JournalsTab() {
   const [tbYear, setTbYear]   = useState(now.getFullYear())
   const [tbMonth, setTbMonth] = useState(now.getMonth() + 1)
 
-  const { data: clients = [] } = useQuery<any[]>({
-    queryKey: ["acc-clients"],
-    queryFn: async () => await fetchAllClients(),
-  })
+  const [selName, setSelName] = useState("")
 
   const { data: journals = [], isLoading } = useQuery<any[]>({
     queryKey: ["acc-journals", selClient],
     queryFn: async () => selClient
-      ? unwrap(await apiClient.get(`/api/v1/accountant/clients/${selClient}/journals?size=100`))
+      ? await fetchAllPaged(`/api/v1/accountant/clients/${selClient}/journals`)
       : [],
     enabled: !!selClient,
   })
@@ -109,7 +109,7 @@ export default function JournalsTab() {
   const [showCreateJournal, setShowCreateJournal] = useState(false)
   const JOURNAL_INIT = () => ({
     reference: "", description: "", journalType: "STANDARD",
-    journalDate: new Date().toISOString().split("T")[0],
+    journalDate: todayIso(),
     periodYear: now.getFullYear(), periodMonth: now.getMonth() + 1,
     lines: [
       { accountId: "", description: "", debit: "", credit: "" },
@@ -156,17 +156,24 @@ export default function JournalsTab() {
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to post journal"),
   })
 
-  const clientMap = (clients as any[]).reduce((m: any, c: any) => { m[c.id] = c.tradingName; return m }, {})
+  const [revFor, setRevFor] = useState<string | null>(null)
+  const [revDate, setRevDate] = useState(todayIso())
+  const [revReason, setRevReason] = useState("")
+  const reverseMut = useMutation({
+    mutationFn: ({ id, clientId, date, reason }: { id: string; clientId: string; date: string; reason: string }) =>
+      apiClient.post(`/api/v1/accountant/journals/${id}/reverse?clientId=${clientId}`, { date, reason }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["acc-journals", selClient] }); setRevFor(null); setRevReason(""); setError("") },
+    onError: (e: any) => setError(e.response?.data?.message ?? "Failed to reverse journal"),
+  })
+
+  const clientMap: Record<string, string> = { [selClient]: selName }
 
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18, flexWrap: "wrap", gap: 10 }}>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <select value={selClient} onChange={e => { setSelClient(e.target.value); setExpanded(null) }}
-            style={{ padding: "9px 12px", border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 14, outline: "none", background: "var(--hf-surface)", minWidth: 260 }}>
-            <option value="">Select a client to view journals...</option>
-            {(clients as any[]).map((c: any) => <option key={c.id} value={c.id}>{c.tradingName}</option>)}
-          </select>
+          <ClientSearchSelect value={selClient} valueName={selName} placeholder="Search for a client to view journals…"
+            onChange={(id, name) => { setSelClient(id); setSelName(name); setExpanded(null) }} />
           {/* NEW: closes the "trial balance" gap. */}
           <div style={{ display: "flex", border: "1px solid var(--hf-border)", borderRadius: 8, overflow: "hidden" }}>
             <button onClick={() => setView("journals")}
@@ -425,6 +432,26 @@ export default function JournalsTab() {
                           style={{ padding: "6px 14px", background: "var(--hf-info-soft)", color: "var(--hf-info-text)", border: "1px solid var(--hf-info-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                           {reviewMut.isPending ? "Submitting..." : "Submit for Review"}
                         </button>
+                      )}
+                      {canReverse(j) && revFor !== j.id && (
+                        <button onClick={() => { setRevFor(j.id); setRevDate(todayIso()); setError("") }}
+                          style={{ padding: "6px 14px", background: "var(--hf-surface-sunken)", color: "var(--hf-text-tertiary)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                          Reverse
+                        </button>
+                      )}
+                      {j.reversedByJournalId && <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Reversed by another journal</span>}
+                      {j.reversesJournalId && <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>This journal reverses an earlier one</span>}
+                      {revFor === j.id && (
+                        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                          <input type="date" value={revDate} onChange={e => setRevDate(e.target.value)} style={{ padding: "5px 8px", fontSize: 12 }} />
+                          <input placeholder="Why is it being reversed?" value={revReason} onChange={e => setRevReason(e.target.value)} style={{ padding: "5px 8px", fontSize: 12, minWidth: 220 }} />
+                          <button disabled={reverseMut.isPending} onClick={() => {
+                            const p = reverseProblem(j, revDate, revReason)
+                            if (p) { setError(p); return }
+                            reverseMut.mutate({ id: j.id, clientId: selClient, date: revDate, reason: revReason.trim() })
+                          }} style={{ padding: "6px 14px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>{reverseMut.isPending ? "Reversing..." : "Create reversal"}</button>
+                          <button onClick={() => setRevFor(null)} style={{ padding: "6px 10px", fontSize: 12, cursor: "pointer" }}>Cancel</button>
+                        </div>
                       )}
                       {j.status === "REVIEWED" && (
                         <button onClick={() => postMut.mutate({ id: j.id, clientId: selClient })}

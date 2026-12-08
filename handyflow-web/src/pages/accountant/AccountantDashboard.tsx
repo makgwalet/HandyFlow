@@ -7,7 +7,7 @@ const fmtR = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFr
 const fmtD = (d: any) => d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—"
 
 const DEADLINE_COLOR: Record<string, string> = {
-  VAT201: "var(--hf-accent-text)", ITR14: "var(--hf-info-text)", ITR12: "var(--hf-violet-text)",
+  VAT201: "var(--hf-accent-text)", ITR14: "var(--hf-info-text)", ITR12: "var(--hf-violet-text)", ITR12T: "var(--hf-violet-text)",
   EMP201: "var(--hf-warning-text)", EMP501: "var(--hf-orange-text)", IRP6_P1: "var(--hf-success-text-strong)",
   IRP6_P2: "var(--hf-success-text-strong)", CIPC_RETURN: "var(--hf-text-muted)", OTHER: "var(--hf-text-faint)",
 }

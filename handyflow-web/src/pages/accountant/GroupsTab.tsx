@@ -81,14 +81,14 @@ export default function GroupsTab({ onNavigate }: { onNavigate?: (tab: string, c
               </div>
               {stmt.someClientsHidden && <div style={{ color: "var(--hf-text-secondary)", margin: "4px 0" }}>Some members are not shown because you do not have access to them, so this is not the group's full balance.</div>}
               <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 6 }}>
-                <thead><tr><th style={{ textAlign: "left" }}>Invoice</th><th style={{ textAlign: "left" }}>Due</th><th style={{ textAlign: "right" }}>Total</th><th style={{ textAlign: "right" }}>Paid</th><th style={{ textAlign: "right" }}>Balance</th><th style={{ textAlign: "right" }}>Days overdue</th></tr></thead>
+                <thead><tr><th style={{ textAlign: "left" }}>Invoice</th><th style={{ textAlign: "left" }}>Due</th><th style={{ textAlign: "right" }}>Total</th><th style={{ textAlign: "right" }}>Paid</th><th style={{ textAlign: "right" }}>Credited</th><th style={{ textAlign: "right" }}>Balance</th><th style={{ textAlign: "right" }}>Days overdue</th></tr></thead>
                 {stmt.members.map((m: any) => (
                   <tbody key={m.clientId}>
-                    <tr><td colSpan={6} style={{ paddingTop: 8, fontWeight: 700 }}>{m.clientName}</td></tr>
-                    {m.lines.length === 0 && <tr><td colSpan={6} style={{ color: "var(--hf-text-secondary)" }}>Nothing owing.</td></tr>}
+                    <tr><td colSpan={7} style={{ paddingTop: 8, fontWeight: 700 }}>{m.clientName}</td></tr>
+                    {m.lines.length === 0 && <tr><td colSpan={7} style={{ color: "var(--hf-text-secondary)" }}>Nothing owing.</td></tr>}
                     {m.lines.map((l: any) => (
-                      <tr key={l.feeNoteId}><td>{l.invoiceNumber}</td><td>{l.dueDate}</td><td style={{ textAlign: "right" }}>{fmtR(l.total)}</td><td style={{ textAlign: "right" }}>{fmtR(l.paid)}</td><td style={{ textAlign: "right" }}>{fmtR(l.balance)}</td><td style={{ textAlign: "right" }}>{l.daysOverdue || "—"}</td></tr>))}
-                    {m.lines.length > 0 && <tr><td colSpan={4} style={{ textAlign: "right" }}>Subtotal</td><td style={{ textAlign: "right", fontWeight: 600 }}>{fmtR(m.balance)}</td><td /></tr>}
+                      <tr key={l.feeNoteId}><td>{l.invoiceNumber}</td><td>{l.dueDate}</td><td style={{ textAlign: "right" }}>{fmtR(l.total)}</td><td style={{ textAlign: "right" }}>{fmtR(l.paid)}</td><td style={{ textAlign: "right" }}>{fmtR(l.credited)}</td><td style={{ textAlign: "right" }}>{fmtR(l.balance)}</td><td style={{ textAlign: "right" }}>{l.daysOverdue || "—"}</td></tr>))}
+                    {m.lines.length > 0 && <tr><td colSpan={5} style={{ textAlign: "right" }}>Subtotal</td><td style={{ textAlign: "right", fontWeight: 600 }}>{fmtR(m.balance)}</td><td /></tr>}
                   </tbody>))}
               </table>
               <div style={{ marginTop: 8, display: "flex", gap: 14, flexWrap: "wrap" }}>

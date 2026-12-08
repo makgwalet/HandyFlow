@@ -37,8 +37,8 @@ public class ClientAssignmentService {
         List<String> who = jdbc.queryForList("SELECT first_name || ' ' || last_name FROM users WHERE tenant_id = ? AND id = ? AND status = 'ACTIVE'",
                 String.class, tenantId.getValue(), userId);
         if (who.isEmpty()) throw new ResourceNotFoundException("User", String.valueOf(userId));
-        Long already = jdbc.queryForObject("SELECT count(*) FROM acc_client_assignments WHERE client_id = ? AND user_id = ? AND role = ?",
-                Long.class, clientId, userId, role);
+        Long already = jdbc.queryForObject("SELECT count(*) FROM acc_client_assignments WHERE tenant_id = ? AND client_id = ? AND user_id = ? AND role = ?",
+                Long.class, tenantId.getValue(), clientId, userId, role);
         String problem = ClientAccessRules.assignProblem(role, already != null && already > 0);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "ASSIGN_REFUSED");
         UUID id = UUID.randomUUID();

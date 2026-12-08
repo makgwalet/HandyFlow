@@ -154,7 +154,7 @@ class AccountantJournalAndFeeNoteTest {
     }
 
     @Test void fixedFeeWithVatAddsFifteenPercentAndPostsTheRevenue() {
-        when(feeNoteNumberGen.next(tenant)).thenReturn("FN-0001");
+        when(feeNoteNumberGen.next(eq(tenant), any(java.time.LocalDate.class))).thenReturn("FN-0001");
         when(timeEntryRepo.findUnbilledByClient(tenant.getValue(), client)).thenReturn(List.of());
         var out = service.generateFeeNote(tenant, feeNote(List.of(), "1000.00", true));
         assertEquals(new BigDecimal("1000.00"), out.subtotal());
@@ -165,7 +165,7 @@ class AccountantJournalAndFeeNoteTest {
     }
 
     @Test void fixedFeeWithoutVatHasNoVat() {
-        when(feeNoteNumberGen.next(tenant)).thenReturn("FN-0002");
+        when(feeNoteNumberGen.next(eq(tenant), any(java.time.LocalDate.class))).thenReturn("FN-0002");
         when(timeEntryRepo.findUnbilledByClient(tenant.getValue(), client)).thenReturn(List.of());
         var out = service.generateFeeNote(tenant, feeNote(List.of(), "1000.00", false));
         assertEquals(0, out.vatAmount().compareTo(BigDecimal.ZERO));
@@ -174,7 +174,7 @@ class AccountantJournalAndFeeNoteTest {
 
     @Test void billedTimeEntriesAreMarkedBilledAndTotalled() {
         TimeEntry e = TimeEntry.create(tenant.getValue(), client, preparer, "Thandi", LocalDate.of(2026, 11, 20), "TAX", "Return", new BigDecimal("2"), new BigDecimal("500"), true);
-        when(feeNoteNumberGen.next(tenant)).thenReturn("FN-0003");
+        when(feeNoteNumberGen.next(eq(tenant), any(java.time.LocalDate.class))).thenReturn("FN-0003");
         when(timeEntryRepo.findUnbilledByClient(tenant.getValue(), client)).thenReturn(List.of(e));
         var out = service.generateFeeNote(tenant, feeNote(List.of(), null, false));
         assertEquals(new BigDecimal("1000.00"), out.subtotal());

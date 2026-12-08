@@ -23,6 +23,11 @@ public final class GroupStatementRules {
         return OVER_90;
     }
 
+    /** Total less payments and credits, floored at zero. */
+    public static BigDecimal balance(BigDecimal total, BigDecimal paid, BigDecimal credited) {
+        return balance(total.subtract(credited == null ? BigDecimal.ZERO : credited), paid);
+    }
+
     /** Total less payments, floored at zero so an overpayment never shows as negative debt on a statement. */
     public static BigDecimal balance(BigDecimal total, BigDecimal paid) {
         BigDecimal b = total.subtract(paid == null ? BigDecimal.ZERO : paid);

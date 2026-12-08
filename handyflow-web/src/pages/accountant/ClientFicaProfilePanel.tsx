@@ -9,10 +9,11 @@ import { usePermission } from "../../hooks/usePermission"
 import Chip, { type ChipTone } from "../../components/ui/Chip"
 import { PEP_LABEL, METHOD_LABEL, OVERALL_TEXT, personDraftProblem, normaliseCountry, accountableText } from "./ficaProfile.logic"
 import { inp, btn, btnPrimary, muted, Field, Notice, Actions } from "./ui"
+import { todayIso } from "./localDate"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
-const today = () => new Date().toISOString().slice(0, 10)
-const OVERALL: Record<string, { tone: ChipTone; icon: JSX.Element }> = {
+const today = () => todayIso()
+const OVERALL: Record<string, { tone: ChipTone; icon: React.JSX.Element }> = {
   OK: { tone: "ok", icon: <CheckCircle2 size={12} aria-hidden /> },
   INCOMPLETE: { tone: "neutral", icon: <CircleDashed size={12} aria-hidden /> },
   REVIEW: { tone: "warn", icon: <Eye size={12} aria-hidden /> },

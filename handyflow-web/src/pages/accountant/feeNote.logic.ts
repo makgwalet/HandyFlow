@@ -5,6 +5,19 @@ export const canPay = (status: string) => OPEN_STATUSES.includes(status)
 export const canCancel = (status: string) => status === "DRAFT"
 export const canWriteOff = (status: string, balance: number) => OPEN_STATUSES.includes(status) && balance > 0
 
+/** Credit on a fee note: not on a tax invoice (those take a credit note) and only once it has been sent. */
+export const canCredit = (status: string, number: string) =>
+  (OPEN_STATUSES.includes(status) || status === "PAID") && !number.startsWith("TI-")
+
+export function creditProblem(amount: string, total: number, credited: number, reason: string): string | null {
+  const a = parseFloat(amount)
+  if (!a || a <= 0) return "Enter an amount above zero."
+  if (Math.round(a * 100) / 100 !== a) return "Use at most 2 decimals."
+  if (a > total - credited + 0.0001) return `Only R ${(total - credited).toFixed(2)} is left on this fee note to credit.`
+  if (reason.trim().length < 5) return "Give a reason (at least 5 characters)."
+  return null
+}
+
 export function paymentProblem(p: {
   amount: string; balance: number; date: string; invoiceDate: string; today?: string
   bankRequired: boolean; bankAccountId: string

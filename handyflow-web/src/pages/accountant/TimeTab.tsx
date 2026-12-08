@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { Clock, Plus, X, TrendingUp, Pencil, Trash2 } from "lucide-react"
 import { fetchAllClients } from "./allClients"
+import { isoDate, todayIso } from "./localDate"
 
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return Array.isArray(p) ? p : p?.content ?? [] }
 const fmtR   = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
@@ -41,8 +42,8 @@ export default function TimeTab({ initialClientId }: { initialClientId?: string 
   // report" gap.
   const [view, setView] = useState<"my-time" | "staff-report">("my-time")
   const now = new Date()
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split("T")[0]
-  const todayStr = now.toISOString().split("T")[0]
+  const monthStart = isoDate(new Date(now.getFullYear(), now.getMonth(), 1))
+  const todayStr = isoDate(now)
   const [reportFrom, setReportFrom] = useState(monthStart)
   const [reportTo, setReportTo] = useState(todayStr)
 
@@ -55,7 +56,7 @@ export default function TimeTab({ initialClientId }: { initialClientId?: string 
   })
 
   const INIT = () => ({
-    clientId: "", entryDate: new Date().toISOString().split("T")[0],
+    clientId: "", entryDate: todayIso(),
     activityType: "BOOKKEEPING", description: "",
     hours: "", hourlyRate: "", billable: true,
   })

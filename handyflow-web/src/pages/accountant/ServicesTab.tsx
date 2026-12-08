@@ -7,10 +7,11 @@ import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { emptySchedule, fmtR, FREQ_LABEL, scheduleProblem, scheduleRequest, SERVICE_LABEL, type ScheduleForm } from "./practice.logic"
 import { fetchAllClients } from "./allClients"
+import { todayIso } from "./localDate"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const errorOf = (e: any) => e?.response?.data?.message ?? "Something went wrong. Please try again."
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayIso()
 const card: React.CSSProperties = { background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 16, marginBottom: 14 }
 const btn: React.CSSProperties = { padding: "6px 12px", border: "1px solid var(--hf-border)", borderRadius: 7, background: "var(--hf-surface)", fontSize: 12, fontWeight: 600, cursor: "pointer" }
 const inp: React.CSSProperties = { padding: "7px 9px", border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 12, background: "var(--hf-surface)", color: "var(--hf-text)" }

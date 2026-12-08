@@ -6,10 +6,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { emptyLetter, FEE_BASIS, formFromLetter, fmtR, LETTER_STATUS, letterActions, letterProblem, letterRequest, type LetterForm } from "./practice.logic"
+import { todayIso } from "./localDate"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const errorOf = (e: any) => e?.response?.data?.message ?? "Something went wrong. Please try again."
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayIso()
 const box: React.CSSProperties = { padding: "9px 12px", background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 12, marginBottom: 8 }
 const btn: React.CSSProperties = { padding: "6px 12px", border: "1px solid var(--hf-border)", borderRadius: 7, background: "var(--hf-surface)", fontSize: 12, fontWeight: 600, cursor: "pointer" }
 const inp: React.CSSProperties = { width: "100%", padding: "7px 9px", border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 12, boxSizing: "border-box", background: "var(--hf-surface)", color: "var(--hf-text)" }

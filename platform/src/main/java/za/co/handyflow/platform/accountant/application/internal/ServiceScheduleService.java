@@ -152,9 +152,9 @@ public class ServiceScheduleService {
         LocalDate today = LocalDate.now();
         var note = accountant.generateFixedFeeNote(tenantId, run.clientId(), today, today.plusDays(sch.dueDays()), sch.feeAmount(),
                 ServiceScheduleRules.runDescription(sch.serviceType(), sch.description(), run.runDate(), sch.frequency()), sch.includeVat());
-        jdbc.update("UPDATE acc_service_runs SET status = 'BILLED', fee_note_id = ?, handled_by = ?, handled_at = now() WHERE id = ?",
-                note.id(), currentUser(), runId);
-        return jdbc.query(RUN_SELECT + " WHERE r.id = ?", ServiceScheduleService::runMap, runId).get(0);
+        jdbc.update("UPDATE acc_service_runs SET status = 'BILLED', fee_note_id = ?, handled_by = ?, handled_at = now() WHERE id = ? AND tenant_id = ?",
+                note.id(), currentUser(), runId, tenantId.getValue());
+        return jdbc.query(RUN_SELECT + " WHERE r.tenant_id = ? AND r.id = ?", ServiceScheduleService::runMap, tenantId.getValue(), runId).get(0);
     }
 
     @Transactional
@@ -165,9 +165,9 @@ public class ServiceScheduleService {
         String problem = ServiceScheduleRules.skipProblem(r.get(0).status(), noteText);
         if (problem != null) throw bad(problem);
         String n = noteText.trim();
-        jdbc.update("UPDATE acc_service_runs SET status = 'SKIPPED', note = ?, handled_by = ?, handled_at = now() WHERE id = ?",
-                n.substring(0, Math.min(n.length(), 500)), currentUser(), runId);
-        return jdbc.query(RUN_SELECT + " WHERE r.id = ?", ServiceScheduleService::runMap, runId).get(0);
+        jdbc.update("UPDATE acc_service_runs SET status = 'SKIPPED', note = ?, handled_by = ?, handled_at = now() WHERE id = ? AND tenant_id = ?",
+                n.substring(0, Math.min(n.length(), 500)), currentUser(), runId, tenantId.getValue());
+        return jdbc.query(RUN_SELECT + " WHERE r.tenant_id = ? AND r.id = ?", ServiceScheduleService::runMap, tenantId.getValue(), runId).get(0);
     }
 
     private static UUID currentUser() {

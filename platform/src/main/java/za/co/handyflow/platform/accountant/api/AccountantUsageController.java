@@ -20,11 +20,19 @@ import java.time.LocalDate;
 public class AccountantUsageController {
 
     private final UsageService usage;
+    private final za.co.handyflow.platform.accountant.application.internal.AllClientsReportService allClients;
 
     @GetMapping
     @PreAuthorize("hasAuthority('ACCOUNTANT_PRACTICE_MANAGE')")
     @Operation(summary = "Usage today and by month (default 12 months): clients, staff, portal users, fee notes, documents and storage")
     public ResponseEntity<ApiResponse<UsageService.Report>> report(@RequestParam(defaultValue = "12") int months) {
         return ResponseEntity.ok(ApiResponse.success("Success", usage.report(TenantContext.getTenantIdAsObject(), months, LocalDate.now())));
+    }
+
+    @GetMapping("/all-clients")
+    @PreAuthorize("hasAuthority('ACCOUNTANT_PRACTICE_MANAGE')")
+    @Operation(summary = "Who can see every client of the practice, and through which role")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.accountant.application.internal.AllClientsReportService.Report>> allClients() {
+        return ResponseEntity.ok(ApiResponse.success("Success", allClients.report(TenantContext.getTenantIdAsObject())));
     }
 }

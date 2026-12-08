@@ -37,6 +37,7 @@ public class AccountantScheduler {
     private final AccFicaDocumentRepository ficaDocRepo;
     private final SchedulerLease        lease;
     private final AccountantMailer      mailer;
+    private final FeeNoteReminderService feeNoteReminders;
 
     /** Clients that must not be nagged or have things flipped: archived, inactive, or in a paused/closing stage. */
     private Set<UUID> quietClients() {
@@ -96,6 +97,14 @@ public class AccountantScheduler {
                 catch (Exception e) { log.warn("Could not mark fee note {} overdue: {}", f.getId(), e.toString()); }
             }
             if (n > 0) log.info("AccountantScheduler: marked {} fee notes OVERDUE", n);
+        });
+    }
+
+    @Scheduled(cron = "0 0 8 * * *", zone = "Africa/Johannesburg")
+    public void processFeeNoteReminders() {
+        lease.runExclusively("accountant-fee-note-reminders", Duration.ofMinutes(30), () -> {
+            int n = feeNoteReminders.run(LocalDate.now(), quietClients());
+            if (n > 0) log.info("AccountantScheduler: sent {} payment reminders", n);
         });
     }
 

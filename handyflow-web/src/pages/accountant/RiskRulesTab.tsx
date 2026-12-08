@@ -10,9 +10,10 @@ import Chip, { type ChipTone } from "../../components/ui/Chip"
 import { EmptyState } from "../../components/ui/EmptyState"
 import { FACTOR_LABEL, STATE_TEXT, STATUS_TEXT, type RuleDraft, draftProblem, changes } from "./riskRules.logic"
 import { card, inp, btn, btnPrimary, btnDanger, th, thNum, td, tdNum, muted, Field, Notice, Loading, TableWrap, Actions } from "./ui"
+import { todayIso } from "./localDate"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayIso()
 const STATUS_TONE: Record<string, ChipTone> = { DRAFT: "neutral", SUBMITTED: "warn", APPROVED: "ok", REJECTED: "bad" }
 const base = "/api/v1/accountant/risk-rules"
 
@@ -129,7 +130,7 @@ export default function RiskRulesTab() {
             {s.status === "SUBMITTED" && canApprove && rejecting?.id !== s.id && (
               <Actions><button style={btnPrimary} disabled={approve.isPending} onClick={() => approve.mutate(s.id)}>Approve</button><button style={btnDanger} onClick={() => setRejecting({ id: s.id, reason: "" })}>Reject</button></Actions>
             )}
-            {rejecting?.id === s.id && (
+            {rejecting && rejecting.id === s.id && (
               <>
                 <div style={{ marginTop: 8 }}><Field label="Reason for rejecting"><input style={inp} value={rejecting.reason} onChange={e => setRejecting({ id: s.id, reason: e.target.value })} /></Field></div>
                 <Actions><button style={btnDanger} disabled={!rejecting.reason.trim() || reject.isPending} onClick={() => reject.mutate(rejecting)}>Reject version</button><button style={btn} onClick={() => setRejecting(null)}>Cancel</button></Actions>

@@ -14,6 +14,41 @@ public final class FeeNoteRules {
 
     private FeeNoteRules() {}
 
+    /** Checks on a new fee note before a number is used up. */
+    public static void checkNew(LocalDate invoiceDate, LocalDate dueDate, BigDecimal subtotal) {
+        if (invoiceDate == null || dueDate == null)
+            throw bad("Give the fee note an invoice date and a due date.", "FEE_NOTE_DATES_REQUIRED");
+        if (dueDate.isBefore(invoiceDate))
+            throw bad("The due date (" + dueDate + ") is before the invoice date (" + invoiceDate + ").", "FEE_NOTE_DUE_BEFORE_INVOICE");
+        if (subtotal == null || subtotal.signum() <= 0)
+            throw bad("There is nothing to bill: the amount must be more than zero.", "NOTHING_TO_BILL");
+    }
+
+    /** What the client has overpaid once credits are counted: paid + credited above the total. Owed back to them. */
+    public static BigDecimal refundDue(BigDecimal total, BigDecimal paid, BigDecimal credited) {
+        BigDecimal extra = nz(paid).add(nz(credited)).subtract(total);
+        return extra.signum() < 0 ? BigDecimal.ZERO : extra;
+    }
+
+    /** A credit lowers a sent (or paid) fee note. VAT-registered practices credit the tax invoice instead. */
+    public static void checkCanCredit(String status, String number, BigDecimal total, BigDecimal credited, BigDecimal amount, String reason) {
+        if (number != null && number.startsWith("TI-"))
+            throw bad("This fee note is a tax invoice. Issue a credit note against it from the client's tax documents.", "USE_CREDIT_NOTE");
+        if (!(OPEN.contains(status) || "PAID".equals(status)))
+            throw bad("A fee note that is " + label(status) + " cannot be credited.", "FEE_NOTE_NOT_CREDITABLE");
+        if (amount == null || amount.signum() <= 0)
+            throw bad("The credit amount must be more than zero.", "CREDIT_AMOUNT_INVALID");
+        if (amount.scale() > 2 && amount.stripTrailingZeros().scale() > 2)
+            throw bad("The credit can have at most 2 decimals.", "CREDIT_AMOUNT_INVALID");
+        BigDecimal left = total.subtract(nz(credited));
+        if (amount.compareTo(left) > 0)
+            throw bad("Only R" + left.toPlainString() + " is left on this fee note to credit.", "CREDIT_EXCEEDS_FEE_NOTE");
+        if (reason == null || reason.trim().length() < 5)
+            throw bad("Give a reason for the credit (at least 5 characters).", "CREDIT_REASON_REQUIRED");
+        if (reason.trim().length() > 500)
+            throw bad("Keep the reason under 500 characters.", "CREDIT_REASON_LONG");
+    }
+
     public static BigDecimal balance(BigDecimal total, BigDecimal paid, BigDecimal credited) {
         BigDecimal b = total.subtract(nz(paid)).subtract(nz(credited));
         return b.signum() < 0 ? BigDecimal.ZERO : b;

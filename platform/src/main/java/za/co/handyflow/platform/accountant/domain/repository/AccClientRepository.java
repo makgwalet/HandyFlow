@@ -28,6 +28,20 @@ public interface AccClientRepository extends JpaRepository<AccClient, UUID> {
     @Query("""
         SELECT c FROM AccountantClient c
         WHERE c.tenantId = :tenantId
+          AND c.deletedAt IS NULL
+          AND (LOWER(c.tradingName) LIKE :q ESCAPE '!'
+            OR LOWER(COALESCE(c.registeredName, '')) LIKE :q ESCAPE '!'
+            OR LOWER(COALESCE(c.registrationNumber, '')) LIKE :q ESCAPE '!'
+            OR LOWER(COALESCE(c.taxReferenceNumber, '')) LIKE :q ESCAPE '!'
+            OR LOWER(COALESCE(c.vatNumber, '')) LIKE :q ESCAPE '!')
+        ORDER BY c.tradingName ASC
+    """)
+    Page<AccClient> searchActive(@Param("tenantId") TenantId tenantId, @Param("q") String likePattern, Pageable pageable);
+
+
+    @Query("""
+        SELECT c FROM AccountantClient c
+        WHERE c.tenantId = :tenantId
           AND c.id = :id
           AND c.deletedAt IS NULL
     """)

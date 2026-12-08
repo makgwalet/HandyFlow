@@ -51,6 +51,7 @@ public class AccJournal {
     @Column(name = "posted_at")    private Instant postedAt;
 
     @Column(name = "reversed_by_journal_id") private UUID reversedByJournalId;
+    @Column(name = "reverses_journal_id")    private UUID reversesJournalId;
 
     @Column(name = "journal_date", nullable = false) private LocalDate journalDate;
     @Column(name = "created_at",   nullable = false, updatable = false) private Instant createdAt;
@@ -131,6 +132,27 @@ public class AccJournal {
             throw new IllegalStateException("Journal must be APPROVED before posting. Current: " + status);
         this.status    = "POSTED";
         this.postedAt  = Instant.now();
+        this.updatedAt = Instant.now();
+    }
+
+    /** A new journal, in {@code periodId}, that undoes {@code original}: every debit becomes a credit and the reverse. */
+    public static AccJournal reversalOf(AccJournal original, UUID periodId, String reference, String description,
+                                        LocalDate date, UUID preparedBy) {
+        AccJournal j = create(original.tenantId, original.clientId, periodId, reference, description, "REVERSING", date, preparedBy);
+        j.reversesJournalId = original.id;
+        int order = 0;
+        for (AccJournalLine l : original.lines) {
+            boolean wasDebit = l.getDebit() != null && l.getDebit().signum() > 0;
+            j.lines.add(wasDebit
+                    ? AccJournalLine.credit(original.tenantId, j.id, l.getAccountId(), l.getDebit(), l.getDescription(), order++)
+                    : AccJournalLine.debit(original.tenantId, j.id, l.getAccountId(), l.getCredit(), l.getDescription(), order++));
+        }
+        return j;
+    }
+
+    /** The original stays POSTED (the trial balance counts posted journals, and the reversal cancels it); this only records the link. */
+    public void linkReversal(UUID reversalJournalId) {
+        this.reversedByJournalId = reversalJournalId;
         this.updatedAt = Instant.now();
     }
 

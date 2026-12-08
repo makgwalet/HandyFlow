@@ -3,7 +3,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { FolderOpen, FileText, Plus, Upload, Trash2, History, X, ChevronRight } from "lucide-react"
-import { fetchAllClients } from "./allClients"
+import ClientSearchSelect from "./ClientSearchSelect"
 
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return Array.isArray(p) ? p : p?.content ?? [] }
 const fmtD   = (d: any) => d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—"
@@ -44,10 +44,7 @@ export default function WorkpapersTab() {
   const [auditFile, setAuditFile] = useState<any>(null)
   const [error, setError] = useState("")
 
-  const { data: clients = [] } = useQuery<any[]>({
-    queryKey: ["acc-clients"],
-    queryFn: async () => await fetchAllClients(),
-  })
+  const [selName, setSelName] = useState("")
 
   const { data: folders = [], isLoading: foldersLoading } = useQuery<any[]>({
     queryKey: ["acc-wp-folders", selClient],
@@ -176,11 +173,8 @@ export default function WorkpapersTab() {
   return (
     <div>
       <div style={{ display: "flex", gap: 10, marginBottom: 20, alignItems: "center" }}>
-        <select value={selClient} onChange={e => { setSelClient(e.target.value); setSelFolder(null); setError("") }}
-          style={{ padding: "8px 12px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 14, outline: "none", background: "var(--hf-surface)", minWidth: 220 }}>
-          <option value="">Select a client...</option>
-          {(clients as any[]).map((c: any) => <option key={c.id} value={c.id}>{c.tradingName}</option>)}
-        </select>
+        <ClientSearchSelect value={selClient} valueName={selName}
+          onChange={(id, name) => { setSelClient(id); setSelName(name); setSelFolder(null); setError("") }} />
       </div>
 
       {!selClient ? (

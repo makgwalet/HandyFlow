@@ -125,6 +125,18 @@ public class FeeNote {
         this.updatedAt = Instant.now();
     }
 
+    /** A credit takes {@code amount} off what is owed. A fully credited unpaid note becomes CREDITED. */
+    public void applyCredit(BigDecimal amount) {
+        if (!java.util.Set.of("SENT", "PARTIAL", "OVERDUE", "PAID").contains(status))
+            throw new IllegalStateException("Cannot credit a fee note that is " + status);
+        this.creditedAmount = creditedAmount.add(amount);
+        if (!"PAID".equals(status)) {
+            if (balance().signum() == 0) this.status = amountPaid.signum() > 0 ? "PAID" : "CREDITED";
+            else if ("SENT".equals(status)) this.status = "PARTIAL";
+        }
+        this.updatedAt = Instant.now();
+    }
+
     public void cancel() {
         if (!"DRAFT".equals(status)) throw new IllegalStateException("Only a draft can be cancelled");
         this.status = "CANCELLED";

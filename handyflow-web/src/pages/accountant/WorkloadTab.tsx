@@ -4,13 +4,14 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { fmtR, overBudget, realisationText } from "./practice.logic"
+import { isoDate } from "./localDate"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const card: React.CSSProperties = { background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 16, marginBottom: 14 }
 const th: React.CSSProperties = { textAlign: "right", fontWeight: 600, color: "var(--hf-text-secondary)", padding: "4px 6px" }
 const td: React.CSSProperties = { textAlign: "right", padding: "5px 6px", borderTop: "1px solid var(--hf-border)" }
 const inp: React.CSSProperties = { padding: "6px 8px", border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 12, background: "var(--hf-surface)", color: "var(--hf-text)" }
-const iso = (d: Date) => d.toISOString().slice(0, 10)
+const iso = (d: Date) => isoDate(d)
 
 export default function WorkloadTab() {
   const base = "/api/v1/accountant"

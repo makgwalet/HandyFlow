@@ -21,6 +21,8 @@ public record FeeNoteResponse(
         String status,
         int daysOverdue,
         List<FeeNoteLineResponse> lines,
-        Instant createdAt
+        Instant createdAt,
+        BigDecimal creditedAmount,
+        BigDecimal refundDue
 ) {
 }

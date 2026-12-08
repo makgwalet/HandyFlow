@@ -52,6 +52,14 @@ export default function ClientLinksPanel({ clientId }: { clientId: string }) {
           {data.holdings.length > 0 && <>
             <div style={{ fontSize: 12, fontWeight: 600, margin: "8px 0 2px" }}>This client holds or directs</div>
             <ul className="hf-acc-list" style={{ margin: 0, paddingLeft: 18 }}>{data.holdings.map(row)}</ul></>}
+          {(data.ended ?? []).length > 0 && <>
+            <div style={{ fontSize: 12, fontWeight: 600, margin: "8px 0 2px", color: "var(--hf-text-secondary)" }}>Ended (kept for the FICA record)</div>
+            <ul className="hf-acc-list" style={{ margin: 0, paddingLeft: 18 }}>
+              {data.ended.map((l: any) => (
+                <li key={l.id} style={{ fontSize: 12, color: "var(--hf-text-secondary)", marginBottom: 3 }}>
+                  {l.name} ({KIND[l.kind] ?? l.kind}{l.percent != null ? `, ${l.percent}%` : ""}) — ended {l.endedOn}
+                </li>))}
+            </ul></>}
         </>
       )}
       {canWrite && (

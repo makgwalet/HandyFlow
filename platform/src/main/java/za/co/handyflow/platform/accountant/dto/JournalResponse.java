@@ -23,6 +23,8 @@ public record JournalResponse(
         BigDecimal totalCredits,
         boolean balanced,
         List<JournalLineResponse> lines,
-        Instant createdAt
+        Instant createdAt,
+        UUID reversedByJournalId,
+        UUID reversesJournalId
 ) {}
 

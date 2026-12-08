@@ -18,7 +18,8 @@ import java.util.*;
 public class ClientLinkService {
 
     public record Link(UUID id, UUID otherClientId, String otherName, String kind, BigDecimal percent, String notes, boolean otherHidden) {}
-    public record Links(UUID clientId, List<Link> holders, List<Link> holdings, BigDecimal shareholdingUnallocated) {}
+    public record Ended(UUID id, String name, String kind, BigDecimal percent, java.time.LocalDate endedOn) {}
+    public record Links(UUID clientId, List<Link> holders, List<Link> holdings, BigDecimal shareholdingUnallocated, List<Ended> ended) {}
 
     private final JdbcTemplate jdbc;
     private final ClientAccessService access;
@@ -49,7 +50,12 @@ public class ClientLinkService {
             holdings.add(new Link(rs.getObject(1, UUID.class), hidden ? null : entity, hidden ? "A client you do not have access to" : rs.getString(3),
                     rs.getString(4), rs.getBigDecimal(5), rs.getString(6), hidden));
         }, t, clientId);
-        return new Links(clientId, holders, holdings, ClientLinkRules.unallocated("SHAREHOLDER", existing));
+        List<Ended> ended = jdbc.query("""
+                SELECT l.id, COALESCE(c.trading_name, l.holder_name), l.kind, l.percent, l.ended_on
+                  FROM acc_client_links l LEFT JOIN acc_clients c ON c.id = l.holder_client_id
+                 WHERE l.tenant_id = ? AND l.entity_client_id = ? AND l.ended_on IS NOT NULL ORDER BY l.ended_on DESC, 2""",
+                (rs, i) -> new Ended(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getBigDecimal(4), rs.getDate(5).toLocalDate()), t, clientId);
+        return new Links(clientId, holders, holdings, ClientLinkRules.unallocated("SHAREHOLDER", existing), ended);
     }
 
     @Transactional
@@ -79,7 +85,7 @@ public class ClientLinkService {
         List<UUID> entity = jdbc.query("SELECT entity_client_id FROM acc_client_links WHERE tenant_id = ? AND id = ?", (rs, i) -> rs.getObject(1, UUID.class), t, linkId);
         if (entity.isEmpty()) throw new ResourceNotFoundException("Client link", linkId.toString());
         access.require(tenantId, entity.get(0));
-        Integer checks = jdbc.queryForObject("SELECT COUNT(*) FROM acc_fica_person_checks WHERE link_id = ?", Integer.class, linkId);
+        Integer checks = jdbc.queryForObject("SELECT COUNT(*) FROM acc_fica_person_checks WHERE tenant_id = ? AND link_id = ?", Integer.class, t, linkId);
         if (checks != null && checks > 0) {
             // A person who has been PEP-checked is part of the FICA record: end the link, do not erase the check with it.
             jdbc.update("UPDATE acc_client_links SET ended_on = CURRENT_DATE, ended_by = ? WHERE tenant_id = ? AND id = ? AND ended_on IS NULL", by, t, linkId);

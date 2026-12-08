@@ -49,4 +49,21 @@ class ClientEmailContentTest {
         assertEquals("TI-000042 Acme Pty Ltd.pdf", ClientEmailContent.pdfName("TI-000042", "Acme Pty Ltd"));
         assertEquals("FN-1 AB.pdf", ClientEmailContent.pdfName("FN-1", "A/B\"<>"));
     }
+
+    @Test void resetEmailNamesTheFirmOnlyWhenThereIsOne() {
+        Content one = ClientEmailContent.passwordReset("Thandi Dlamini", "Naidoo & Co", "https://x/reset?token=a", 15);
+        assertTrue(one.paragraphs().get(0).contains("Naidoo & Co client portal password"));
+        assertTrue(one.callout().text().contains("15 minutes"));
+        Content neutral = ClientEmailContent.passwordReset(null, null, "https://x/reset?token=a", 15);
+        assertEquals("Dear there,", neutral.greeting());
+        assertTrue(neutral.paragraphs().get(0).contains("your client portal password"));
+    }
+
+    @Test void singleFirmIsNullForNoneOrSeveral() {
+        java.util.UUID a = java.util.UUID.randomUUID(), b = java.util.UUID.randomUUID();
+        assertEquals(a, ClientEmailContent.singleFirm(List.of(a, a)));
+        assertNull(ClientEmailContent.singleFirm(List.of(a, b)));
+        assertNull(ClientEmailContent.singleFirm(List.of()));
+        assertNull(ClientEmailContent.singleFirm(null));
+    }
 }

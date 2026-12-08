@@ -15,7 +15,7 @@ public record CreateTimeEntryRequest(
         @NotNull LocalDate entryDate,
         @NotBlank String activityType,
         String description,
-        @NotNull @DecimalMin("0.25") BigDecimal hours,
+        @NotNull @DecimalMin("0.25") @jakarta.validation.constraints.DecimalMax(value = "24", message = "One entry cannot be more than 24 hours") BigDecimal hours,
         @NotNull @jakarta.validation.constraints.PositiveOrZero BigDecimal hourlyRate,
         boolean billable
 ) {

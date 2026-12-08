@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { Calendar, Layers } from "lucide-react"
+import { todayIso, plusDaysIso } from "./localDate"
 
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return Array.isArray(p) ? p : p?.content ?? [] }
 const fmtD   = (d: any) => d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—"
@@ -10,7 +11,7 @@ const inp: React.CSSProperties = { width: "100%", padding: "9px 12px", border: "
 const lbl: React.CSSProperties = { display: "block", fontSize: 13, fontWeight: 600, color: "var(--hf-text-secondary)", marginBottom: 5 }
 
 const TYPE_COLOR: Record<string, string> = {
-  VAT201: "var(--hf-accent-text)", ITR14: "var(--hf-info-text)", ITR12: "var(--hf-violet-text)", EMP201: "var(--hf-warning-text)",
+  VAT201: "var(--hf-accent-text)", ITR14: "var(--hf-info-text)", ITR12: "var(--hf-violet-text)", ITR12T: "var(--hf-violet-text)", EMP201: "var(--hf-warning-text)",
   EMP501: "var(--hf-orange-text)", IRP6_P1: "var(--hf-success-text-strong)", IRP6_P2: "var(--hf-success-text-strong)", IRP6_P3: "var(--hf-success-text-strong)",
   CIPC_RETURN: "var(--hf-text-muted)", OTHER: "var(--hf-text-faint)",
 }
@@ -45,8 +46,8 @@ export default function DeadlinesTab() {
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to generate deadlines"),
   })
 
-  const today = new Date().toISOString().split("T")[0]
-  const in90  = new Date(Date.now() + 90 * 864e5).toISOString().split("T")[0]
+  const today = todayIso()
+  const in90  = plusDaysIso(90)
 
   const { data: deadlines = [], isLoading } = useQuery<any[]>({
     queryKey: ["acc-deadlines"],

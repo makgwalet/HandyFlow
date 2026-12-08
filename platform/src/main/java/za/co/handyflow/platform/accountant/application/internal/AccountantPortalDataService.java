@@ -304,7 +304,8 @@ public class AccountantPortalDataService {
                 .toList();
         return new FeeNoteResponse(f.getId(), f.getClientId(), clientName, f.getInvoiceNumber(),
                 f.getInvoiceDate(), f.getDueDate(), f.getSubtotal(), f.getVatAmount(),
-                f.getTotal(), paid, balance, f.getStatus(), daysOverdue, lines, f.getCreatedAt());
+                f.getTotal(), paid, balance, f.getStatus(), daysOverdue, lines, f.getCreatedAt(),
+                f.getCreditedAmount(), FeeNoteRules.refundDue(f.getTotal(), f.getAmountPaid(), f.getCreditedAmount()));
     }
 
     @Transactional(readOnly = true)

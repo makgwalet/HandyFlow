@@ -22,3 +22,12 @@ export function fetchAllClients(): Promise<any[]> {
     return r.data?.data ?? r.data
   })
 }
+
+/** Every row of a paged list endpoint (path may already hold a query string). */
+export function fetchAllPaged(path: string): Promise<any[]> {
+  const sep = path.includes("?") ? "&" : "?"
+  return collectPages(async n => {
+    const r = await apiClient.get(`${path}${sep}size=${PAGE}&page=${n}`)
+    return r.data?.data ?? r.data
+  })
+}

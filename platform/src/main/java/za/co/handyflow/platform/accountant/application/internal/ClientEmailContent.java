@@ -51,6 +51,37 @@ public final class ClientEmailContent {
                 new Button("Set up your account", acceptUrl), null);
     }
 
+    /**
+     * Password reset for a portal user. {@code firmName} is the practice the person is a client of, or null when they
+     * belong to several practices (then the email stays neutral rather than naming the wrong one).
+     */
+    public static Content passwordReset(String fullName, String firmName, String resetUrl, long minutes) {
+        String who = fullName == null || fullName.isBlank() ? "there" : fullName.trim();
+        String what = firmName == null ? "your client portal password" : "your " + firmName + " client portal password";
+        return new Content("Reset your client portal password", "Reset your password", "Dear " + who + ",",
+                List.of("We received a request to reset " + what + "."),
+                List.of(), new Callout(Tone.INFO, "This link works for " + minutes + " minutes. If you did not ask for it, ignore this email. Your password has not been changed."),
+                new Button("Choose a new password", resetUrl), null);
+    }
+
+    /** A friendly reminder that a fee note is past its due date. Stage 7, 30 or 60 sets how firm the wording is. */
+    public static Content feeNoteOverdue(String clientName, String number, BigDecimal balance, LocalDate dueDate, long daysOverdue, int stage) {
+        String lead = stage >= 60 ? "Our records show fee note " + number + " is now " + daysOverdue + " days past its due date."
+                : stage >= 30 ? "Fee note " + number + " is " + daysOverdue + " days past its due date and is still unpaid."
+                : "A reminder that fee note " + number + " was due on " + date(dueDate) + " and has not been paid yet.";
+        return new Content("Payment reminder for " + number, "Payment reminder", "Dear " + clientName + ",",
+                List.of(lead, "If you have already paid, thank you, and please ignore this email. If anything on the fee note is wrong, reply and tell us."),
+                List.of(new Fact("Fee note", number), new Fact("Amount owing", money(balance)), new Fact("Was due", date(dueDate))),
+                null, null, null);
+    }
+
+    /** The one practice to name in a portal email: only when every active access belongs to the same practice. */
+    public static java.util.UUID singleFirm(java.util.Collection<java.util.UUID> tenantIds) {
+        java.util.Set<java.util.UUID> distinct = new java.util.HashSet<>(tenantIds == null ? List.of() : tenantIds);
+        distinct.remove(null);
+        return distinct.size() == 1 ? distinct.iterator().next() : null;
+    }
+
     /** {@code attached} is true only when the PDF really is on the email. */
     public static Content feeNote(String clientName, String number, String title, BigDecimal due, LocalDate dueDate, boolean attached) {
         List<String> paras = new ArrayList<>();

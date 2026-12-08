@@ -42,6 +42,7 @@ public class AccountantService {
     private final TaxDocumentService       taxDocuments;
     private final AccountantMailer         mailer;
     private final FicaDocumentAudit        ficaAudit;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final AccountantProfileRepository profileRepo;
     private final EmailService             emailService;
     private final AccPaymentReceivedRepository paymentRepo;
@@ -69,12 +70,21 @@ public class AccountantService {
 
     @Transactional(readOnly = true)
     public Page<ClientResponse> getClients(TenantId tenantId, Pageable pageable) {
+        return getClients(tenantId, pageable, null);
+    }
+
+    /** {@code search} narrows by name, registered name, registration, tax or VAT number (what a picker types). */
+    @Transactional(readOnly = true)
+    public Page<ClientResponse> getClients(TenantId tenantId, Pageable pageable, String search) {
+        String like = ClientSearchRules.likePattern(search);
         if (clientAccess.seesAll()) {
-            return clientRepo.findAllActive(tenantId, pageable).map(c -> toClientResponse(c, tenantId));
+            return (like == null ? clientRepo.findAllActive(tenantId, pageable) : clientRepo.searchActive(tenantId, like, pageable))
+                    .map(c -> toClientResponse(c, tenantId));
         }
         // Finance patch F15: staff without ACCOUNTANT_ALL_CLIENTS see only the clients they are assigned to.
         List<AccClient> mine = clientAccess.visible(tenantId,
-                clientRepo.findAllActive(tenantId, Pageable.unpaged()).getContent(), AccClient::getId);
+                (like == null ? clientRepo.findAllActive(tenantId, Pageable.unpaged()) : clientRepo.searchActive(tenantId, like, Pageable.unpaged())).getContent(),
+                AccClient::getId);
         int from = (int) Math.min(pageable.getOffset(), mine.size());
         int to = (int) Math.min(from + (long) pageable.getPageSize(), mine.size());
         return new org.springframework.data.domain.PageImpl<>(
@@ -233,7 +243,7 @@ public class AccountantService {
     }
 
     private static final java.util.Set<String> ENGINE_TYPES = java.util.Set.of(
-            "VAT201", "ITR14", "IRP6_P1", "IRP6_P2", "IRP6_P3", "EMP201", "EMP501");
+            "VAT201", "ITR14", "ITR12", "ITR12T", "IRP6_P1", "IRP6_P2", "IRP6_P3", "EMP201", "EMP501");
 
     private static String key(TaxDeadline d) {
         return d.getDeadlineType() + "|" + d.getPeriodYear() + "|" + d.getPeriodMonth();
@@ -343,6 +353,7 @@ public class AccountantService {
         if (!journal.getClientId().equals(clientId)) {
             throw new ResourceNotFoundException("Journal", journalId.toString());
         }
+        requirePeriodOpenFor(tenantId, clientId, journal.getPeriodId());
         journal.submitForReview(reviewer);
         journalRepo.save(journal);
         return toJournalResponse(journal);
@@ -366,6 +377,7 @@ public class AccountantService {
         if (!journal.getClientId().equals(clientId)) {
             throw new ResourceNotFoundException("Journal", journalId.toString());
         }
+        requirePeriodOpenFor(tenantId, clientId, journal.getPeriodId());
         if (journal.getPreparedBy() != null && journal.getPreparedBy().equals(approver)) {
             throw new HandyFlowException(
                     "This journal was prepared by you — a different person must approve and post it",
@@ -374,8 +386,52 @@ public class AccountantService {
         journal.approve(approver);
         journal.post();
         journalRepo.save(journal);
+        if (journal.getReversesJournalId() != null) {
+            journalRepo.findByTenantIdAndId(tenantId.getValue(), journal.getReversesJournalId()).ifPresent(orig -> {
+                orig.linkReversal(journal.getId());
+                journalRepo.save(orig);
+            });
+        }
         log.info("Posted journal={} client={}", journal.getReference(), clientId);
         return toJournalResponse(journal);
+    }
+
+    /**
+     * Undoes a posted journal with an equal and opposite one, dated {@code date} in that month's period. The reversal
+     * goes through the same review and posting steps, so a different person posts it.
+     */
+    @Transactional
+    public JournalResponse reverseJournal(TenantId tenantId, UUID clientId, UUID journalId, LocalDate date, String reason, UUID by) {
+        clientAccess.require(tenantId, clientId);
+        AccJournal orig = journalRepo.findByTenantIdAndId(tenantId.getValue(), journalId)
+                .orElseThrow(() -> new ResourceNotFoundException("Journal", journalId.toString()));
+        if (!orig.getClientId().equals(clientId)) throw new ResourceNotFoundException("Journal", journalId.toString());
+        Integer waiting = jdbc.queryForObject("SELECT count(*) FROM prac_journals WHERE tenant_id = ? AND reverses_journal_id = ?",
+                Integer.class, tenantId.getValue(), journalId);
+        String problem = JournalReversalRules.problem(orig.getStatus(), orig.getJournalType(), orig.getReversedByJournalId(),
+                orig.getReversesJournalId(), waiting != null && waiting > 0, orig.getJournalDate(), date, reason);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "REVERSAL_REFUSED");
+        engagements.requireNotSignedOff(tenantId, clientId, date.getYear(), date.getMonthValue());
+        AccPeriod period = periodRepo.findByClientAndYearMonth(clientId, date.getYear(), date.getMonthValue())
+                .orElseGet(() -> periodRepo.save(AccPeriod.create(tenantId.getValue(), clientId, date.getYear(), date.getMonthValue())));
+        if ("LOCKED".equals(period.getStatus()))
+            throw new HandyFlowException(String.format("Period %d/%d is closed. Date the reversal in an open month",
+                    date.getMonthValue(), date.getYear()), HttpStatus.BAD_REQUEST, "PERIOD_LOCKED");
+        AccJournal rev = AccJournal.reversalOf(orig, period.getId(), JournalReversalRules.reference(orig.getReference()),
+                JournalReversalRules.description(orig.getReference(), reason), date, by);
+        journalRepo.save(rev);
+        log.info("Reversal journal={} of={} client={} by={}", rev.getReference(), orig.getReference(), clientId, by);
+        return toJournalResponse(rev);
+    }
+
+    /** A journal prepared earlier cannot be posted into a month that has since been closed, or a year signed off. */
+    private void requirePeriodOpenFor(TenantId tenantId, UUID clientId, UUID periodId) {
+        AccPeriod period = periodRepo.findById(periodId).orElse(null);
+        if (period == null) return;
+        if ("LOCKED".equals(period.getStatus()))
+            throw new HandyFlowException(String.format("Period %d/%d is closed. Reopen it before posting this journal",
+                    period.getPeriodMonth(), period.getPeriodYear()), HttpStatus.BAD_REQUEST, "PERIOD_LOCKED");
+        engagements.requireNotSignedOff(tenantId, clientId, period.getPeriodYear(), period.getPeriodMonth());
     }
 
     @Transactional(readOnly = true)
@@ -674,12 +730,13 @@ public class AccountantService {
                 : entries.stream().map(TimeEntry::lineTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (subtotal.signum() <= 0)
             throw new HandyFlowException("There is nothing to bill: no unbilled time and no fixed fee.", HttpStatus.BAD_REQUEST, "NOTHING_TO_BILL");
+        FeeNoteRules.checkNew(req.invoiceDate(), req.dueDate(), subtotal);
 
         BigDecimal vatAmount = req.includeVat()
                 ? subtotal.multiply(vatRateProvider.rateFraction()).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
 
-        String invoiceNumber = feeNoteNumberGen.next(tenantId);
+        String invoiceNumber = feeNoteNumberGen.next(tenantId, req.invoiceDate());
         FeeNote feeNote = FeeNote.create(tenantId.getValue(), req.clientId(), invoiceNumber,
                 req.invoiceDate(), req.dueDate(), subtotal, vatAmount);
 
@@ -714,10 +771,11 @@ public class AccountantService {
                                                 BigDecimal amount, String description, boolean includeVat) {
         findActive(tenantId, clientId);
         clientAccess.require(tenantId, clientId);
+        FeeNoteRules.checkNew(invoiceDate, dueDate, amount);
         BigDecimal vatAmount = includeVat
                 ? amount.multiply(vatRateProvider.rateFraction()).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
-        String invoiceNumber = feeNoteNumberGen.next(tenantId);
+        String invoiceNumber = feeNoteNumberGen.next(tenantId, invoiceDate);
         FeeNote feeNote = FeeNote.create(tenantId.getValue(), clientId, invoiceNumber, invoiceDate, dueDate, amount, vatAmount);
         feeNote.getLines().add(FeeNoteLine.fixedFeeAtRate(feeNote.getId(), description, amount,
                 includeVat ? vatRateProvider.ratePercent() : BigDecimal.ZERO, 0));
@@ -837,6 +895,29 @@ public class AccountantService {
         feeNoteRepo.save(feeNote);
         posting.postWriteOff(tenantId, feeNote, owed, LocalDate.now());
         log.info("Wrote off R{} on fee note={} tenant={} by={}", owed, feeNote.getInvoiceNumber(), tenantId, TenantContext.getCurrentUserId());
+        return toFeeNoteResponse(feeNote);
+    }
+
+    /** Credit a sent fee note when the practice does not issue tax invoices. Posts the credit to the ledger. */
+    @Transactional
+    public FeeNoteResponse creditFeeNote(TenantId tenantId, UUID feeNoteId, BigDecimal amount, String reason, UUID by) {
+        FeeNote feeNote = feeNoteRepo.findByTenantIdAndId(tenantId.getValue(), feeNoteId)
+                .orElseThrow(() -> new ResourceNotFoundException("FeeNote", feeNoteId.toString()));
+        clientAccess.require(tenantId, feeNote.getClientId());
+        FeeNoteRules.checkCanCredit(feeNote.getStatus(), feeNote.getInvoiceNumber(), feeNote.getTotal(), feeNote.getCreditedAmount(), amount, reason);
+        UUID t = tenantId.getValue();
+        jdbc.update("INSERT INTO acc_fee_note_credit_sequences (tenant_id, last_seq) VALUES (?, 0) ON CONFLICT (tenant_id) DO NOTHING", t);
+        Integer seq = jdbc.queryForObject("UPDATE acc_fee_note_credit_sequences SET last_seq = last_seq + 1 WHERE tenant_id = ? RETURNING last_seq", Integer.class, t);
+        String number = String.format("CR-%06d", seq == null ? 1 : seq);
+        UUID id = UUID.randomUUID();
+        LocalDate today = LocalDate.now();
+        jdbc.update("INSERT INTO acc_fee_note_credits (id, tenant_id, client_id, fee_note_id, credit_number, amount, reason, credit_date, created_by) VALUES (?,?,?,?,?,?,?,?,?)",
+                id, t, feeNote.getClientId(), feeNote.getId(), number, amount, reason.trim(), java.sql.Date.valueOf(today), by);
+        feeNote.applyCredit(amount);
+        feeNoteRepo.save(feeNote);
+        // No tax invoice means no VAT split here: the credit goes against fee revenue and receivables in full.
+        posting.postCreditNote(tenantId, id, number, amount, BigDecimal.ZERO, amount, today);
+        log.info("Credited R{} ({}) on fee note={} tenant={} by={}", amount, number, feeNote.getInvoiceNumber(), tenantId, by);
         return toFeeNoteResponse(feeNote);
     }
 
@@ -1081,7 +1162,7 @@ public class AccountantService {
         return new JournalResponse(j.getId(), j.getClientId(), j.getPeriodId(),
                 j.getReference(), j.getDescription(), j.getJournalType(), j.getStatus(),
                 j.getJournalDate(), j.totalDebits(), j.totalCredits(), j.isBalanced(),
-                lines, j.getCreatedAt());
+                lines, j.getCreatedAt(), j.getReversedByJournalId(), j.getReversesJournalId());
     }
 
     private TimeEntryResponse toTimeEntryResponse(TimeEntry t) {
@@ -1104,7 +1185,8 @@ public class AccountantService {
                 .toList();
         return new FeeNoteResponse(f.getId(), f.getClientId(), clientName, f.getInvoiceNumber(),
                 f.getInvoiceDate(), f.getDueDate(), f.getSubtotal(), f.getVatAmount(),
-                f.getTotal(), paid, balance, f.getStatus(), daysOverdue, lines, f.getCreatedAt());
+                f.getTotal(), paid, balance, f.getStatus(), daysOverdue, lines, f.getCreatedAt(),
+                f.getCreditedAmount(), FeeNoteRules.refundDue(f.getTotal(), f.getAmountPaid(), f.getCreditedAmount()));
     }
 
     private PaymentResponse toPaymentResponse(AccPaymentReceived p) {

@@ -46,8 +46,11 @@ public class DeadlineEngine {
         java.util.Set<LocalDate> holidays = new java.util.HashSet<>(jdbc.queryForList(
                 "SELECT holiday_date FROM acc_public_holidays WHERE holiday_date BETWEEN ? AND ?",
                 LocalDate.class, LocalDate.of(year - 1, 1, 1), LocalDate.of(year + 2, 12, 31)));
+        java.util.Map<String, LocalDate> seasons = new java.util.HashMap<>();
+        jdbc.query("SELECT filing_type, closes_on FROM acc_filing_season_dates WHERE tax_year = ?",
+                rs -> { seasons.put(rs.getString(1), rs.getDate(2).toLocalDate()); }, year);
         List<TaxDeadline> deadlines = new ArrayList<>();
-        for (DeadlineRules.Due d : DeadlineRules.forClient(profile, year, holidays::contains)) {
+        for (DeadlineRules.Due d : DeadlineRules.forClient(profile, year, holidays::contains, seasons)) {
             deadlines.add(TaxDeadline.create(tenantId, clientId, d.type(), d.periodYear(),
                     d.periodMonth(), d.raw(), d.adjusted()));
         }

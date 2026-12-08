@@ -5,8 +5,10 @@ import { apiClient } from "../../api/client"
 import { FileText, Plus, X, Send, AlertTriangle, DollarSign, Download, Ban } from "lucide-react"
 import { fetchBankAccounts, usableForPayments } from "../../api/bankAccounts"
 import { useModule } from "../../hooks/useModule"
-import { canPay as canPayStatus, canCancel, canWriteOff, paymentProblem, pickDefaultBank, LAST_BANK_KEY } from "./feeNote.logic"
-import { fetchAllClients } from "./allClients"
+import { canPay as canPayStatus, canCancel, canWriteOff, canCredit, creditProblem, paymentProblem, pickDefaultBank, LAST_BANK_KEY } from "./feeNote.logic"
+import ClientSearchSelect from "./ClientSearchSelect"
+import PaymentRemindersToggle from "./PaymentRemindersToggle"
+import { todayIso, plusDaysIso } from "./localDate"
 
 const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return Array.isArray(p) ? p : p?.content ?? [] }
 const fmtR   = (n: any) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
@@ -45,7 +47,7 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
   // "billing has no money-in loop". A fee note previously had no path
   // to ever being marked paid once sent.
   const [payingId, setPayingId] = useState<string | null>(null)
-  const PAY_INIT = () => ({ amount: "", paymentDate: new Date().toISOString().split("T")[0], paymentMethod: "EFT", reference: "", notes: "" })
+  const PAY_INIT = () => ({ amount: "", paymentDate: todayIso(), paymentMethod: "EFT", reference: "", notes: "" })
   const [payForm, setPayForm] = useState(PAY_INIT())
   const [bankAccountId, setBankAccountId] = useState("")
   const [payingNote, setPayingNote] = useState<any | null>(null)
@@ -56,21 +58,21 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
   const [writeOffId, setWriteOffId] = useState<string | null>(null)
   const [writeOffReason, setWriteOffReason] = useState("")
   const [writeOffError, setWriteOffError] = useState("")
+  const [creditNote, setCreditNote] = useState<any>(null)
+  const [creditForm, setCreditForm] = useState({ amount: "", reason: "" })
+  const [creditError, setCreditError] = useState("")
   const [payError, setPayError] = useState("")
   const [expandedPayments, setExpandedPayments] = useState<string | null>(null)
 
   const INIT = () => ({
-    clientId: "", invoiceDate: new Date().toISOString().split("T")[0],
-    dueDate: new Date(Date.now() + 30*864e5).toISOString().split("T")[0],
+    clientId: "", invoiceDate: todayIso(),
+    dueDate: plusDaysIso(30),
     timeEntryIds: [] as string[], fixedFee: "", includeVat: true, notes: "",
   })
   const [form, setForm] = useState(INIT())
   const f = (k: string, v: any) => setForm(p => ({ ...p, [k]: v }))
 
-  const { data: clients = [] } = useQuery<any[]>({
-    queryKey: ["acc-clients"],
-    queryFn: async () => await fetchAllClients(),
-  })
+  const [clientName, setClientName] = useState("")
 
   const { data: outstanding = [], isLoading } = useQuery<any[]>({
     queryKey: ["acc-outstanding"],
@@ -171,6 +173,13 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
     onError: (e: any) => setWriteOffError(e.response?.data?.message ?? "Could not write off the fee note"),
   })
 
+  const creditMutation = useMutation({
+    mutationFn: ({ id, amount, reason }: { id: string; amount: number; reason: string }) =>
+      apiClient.post(`/api/v1/accountant/fee-notes/${id}/credit`, { amount, reason }),
+    onSuccess: () => { refreshNotes(); setCreditNote(null); setCreditForm({ amount: "", reason: "" }); setCreditError("") },
+    onError: (e: any) => setCreditError(e.response?.data?.message ?? "Could not credit the fee note"),
+  })
+
   const recordPayment = useMutation({
     mutationFn: ({ id, body }: { id: string; body: any }) =>
       apiClient.post(`/api/v1/accountant/fee-notes/${id}/payments`, body),
@@ -221,6 +230,8 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
           <Plus size={15} /> New Fee Note
         </button>
       </div>
+
+      <PaymentRemindersToggle />
 
       {tab === "client-history" && historyClientId && (
         <div>
@@ -329,6 +340,9 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
                       <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0 }}>
                         <div style={{ textAlign: "right" as const }}>
                           <div style={{ fontWeight: 800, fontSize: 15, color: "var(--hf-text)" }}>{fmtR(inv.total)}</div>
+                          {Number(inv.refundDue ?? 0) > 0 && (
+                            <div style={{ fontSize: 11, fontWeight: 700, color: "var(--hf-warning-text, #b45309)" }}>Owed back to client: {fmtR(inv.refundDue)}</div>
+                          )}
                           {inv.balance < inv.total && (
                             <div style={{ fontSize: 11, color: "var(--hf-accent-text)" }}>Balance: {fmtR(inv.balance)}</div>
                           )}
@@ -353,6 +367,12 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
                           <button onClick={() => { if (window.confirm(`Cancel draft ${inv.invoiceNumber}? Its time goes back to unbilled.`)) cancelNote.mutate(inv.id) }}
                             style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 12px", background: "var(--hf-surface)", color: "var(--hf-danger-text)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                             <Ban size={12} /> Cancel
+                          </button>
+                        )}
+                        {canCredit(inv.status, inv.invoiceNumber ?? "") && (
+                          <button onClick={() => { setCreditNote(inv); setCreditForm({ amount: "", reason: "" }); setCreditError("") }}
+                            style={{ padding: "6px 12px", background: "var(--hf-surface)", color: "var(--hf-text-secondary)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                            Credit
                           </button>
                         )}
                         {canWriteOff(inv.status, Number(inv.balance ?? 0)) && (
@@ -417,10 +437,8 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
               <div style={{ gridColumn: "1/-1" }}>
                 <label style={lbl}>Client *</label>
-                <select value={form.clientId} onChange={e => f("clientId", e.target.value)} style={{ ...inp, background: "var(--hf-surface)" }}>
-                  <option value="">Select client...</option>
-                  {(clients as any[]).map((c: any) => <option key={c.id} value={c.id}>{c.tradingName}</option>)}
-                </select>
+                <ClientSearchSelect value={form.clientId} valueName={clientName}
+                  onChange={(id, name) => { f("clientId", id); setClientName(name) }} />
               </div>
               <div>
                 <label style={lbl}>Invoice date *</label>
@@ -505,6 +523,34 @@ export default function BillingTab({ initialClientId }: { initialClientId?: stri
 
       {/* NEW: Record Payment modal — closes the #1 must-fix gap from the
           accountant module audit ("billing has no money-in loop"). */}
+      {creditNote && (
+        <div role="dialog" aria-modal="true" aria-label="Credit fee note" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60 }}>
+          <div style={{ background: "var(--hf-surface)", borderRadius: 14, padding: 24, width: 440, maxWidth: "94vw" }}>
+            <h3 style={{ margin: "0 0 6px", fontSize: 16 }}>Credit {creditNote.invoiceNumber}</h3>
+            <p style={{ margin: "0 0 14px", fontSize: 13, color: "var(--hf-text-muted)" }}>
+              Lowers what the client owes and reverses that amount of revenue. If the fee note was already paid, the amount credited is owed back to the client.
+            </p>
+            <label style={lbl} htmlFor="cr-amount">Amount (R) *</label>
+            <input id="cr-amount" type="number" min="0" step="0.01" value={creditForm.amount} onChange={e => setCreditForm(f => ({ ...f, amount: e.target.value }))} style={inp} />
+            <label style={{ ...lbl, marginTop: 10 }} htmlFor="cr-reason">Reason *</label>
+            <textarea id="cr-reason" value={creditForm.reason} onChange={e => setCreditForm(f => ({ ...f, reason: e.target.value }))} rows={3} style={{ ...inp, resize: "vertical" as const }} />
+            {creditError && <div role="alert" style={{ marginTop: 10, fontSize: 13, color: "var(--hf-danger-text)" }}>{creditError}</div>}
+            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 16 }}>
+              <button onClick={() => setCreditNote(null)} style={{ padding: "8px 16px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", cursor: "pointer" }}>Cancel</button>
+              <button disabled={creditMutation.isPending}
+                onClick={() => {
+                  const problem = creditProblem(creditForm.amount, Number(creditNote.total), Number(creditNote.creditedAmount ?? 0), creditForm.reason)
+                  if (problem) { setCreditError(problem); return }
+                  creditMutation.mutate({ id: creditNote.id, amount: parseFloat(creditForm.amount), reason: creditForm.reason.trim() })
+                }}
+                style={{ padding: "8px 18px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, fontWeight: 700, cursor: "pointer" }}>
+                {creditMutation.isPending ? "Crediting..." : "Issue credit"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {writeOffId && (
         <div role="dialog" aria-modal="true" aria-label="Write off fee note" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60 }}>
           <div style={{ background: "var(--hf-surface)", borderRadius: 14, padding: 24, width: 440, maxWidth: "94vw" }}>
