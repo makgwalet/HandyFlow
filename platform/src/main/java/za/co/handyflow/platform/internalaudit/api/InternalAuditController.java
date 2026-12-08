@@ -54,7 +54,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/universe")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_UNIVERSE_MANAGE')")
     public ResponseEntity<ApiResponse<UniverseEntryResponse>> createUniverseEntry(
             @Valid @RequestBody CreateUniverseEntryRequest req) {
         featureGuard.requireModule("internal-audit");
@@ -64,7 +64,7 @@ public class InternalAuditController {
     }
 
     @PutMapping("/universe/{id}")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_UNIVERSE_MANAGE')")
     public ResponseEntity<ApiResponse<UniverseEntryResponse>> updateUniverseEntry(
             @PathVariable UUID id, @Valid @RequestBody CreateUniverseEntryRequest req) {
         featureGuard.requireModule("internal-audit");
@@ -73,7 +73,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/universe/{id}/deactivate")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_UNIVERSE_MANAGE')")
     public ResponseEntity<ApiResponse<Void>> deactivateUniverseEntry(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
         auditService.deactivateUniverseEntry(TenantContext.getTenantIdAsObject(), id);
@@ -91,7 +91,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/universe/{id}/risk-assessments")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_UNIVERSE_MANAGE')")
     @Operation(summary = "Record a new risk assessment",
             description = "timeSinceLastAuditScore is calculated server-side from the universe entry's own lastAuditDate, " +
                     "not supplied by the caller — the one V1 input that's genuinely derivable from data.")
@@ -134,7 +134,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/plans")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_PLAN_MANAGE')")
     public ResponseEntity<ApiResponse<AnnualPlanResponse>> createAnnualPlan(
             @Valid @RequestBody CreateAnnualPlanRequest req) {
         featureGuard.requireModule("internal-audit");
@@ -155,7 +155,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/plans/{id}/entries")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_PLAN_MANAGE')")
     public ResponseEntity<ApiResponse<PlanEntryResponse>> addPlanEntry(
             @PathVariable UUID id, @Valid @RequestBody AddPlanEntryRequest req) {
         featureGuard.requireModule("internal-audit");
@@ -164,7 +164,7 @@ public class InternalAuditController {
     }
 
     @PutMapping("/plans/{id}/entries/{entryId}")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_PLAN_MANAGE')")
     @Operation(summary = "Change a plan entry's quarter, rationale or status. Once the plan is approved a reason of 10 to 300 characters is required.")
     public ResponseEntity<ApiResponse<PlanEntryResponse>> updatePlanEntry(
             @PathVariable UUID id, @PathVariable UUID entryId, @Valid @RequestBody UpdatePlanEntryRequest req) {
@@ -174,7 +174,7 @@ public class InternalAuditController {
     }
 
     @DeleteMapping("/plans/{id}/entries/{entryId}")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_PLAN_MANAGE')")
     @Operation(summary = "Remove an entry from a draft plan. Entries of an approved plan are marked Deferred instead.")
     public ResponseEntity<ApiResponse<Void>> removePlanEntry(@PathVariable UUID id, @PathVariable UUID entryId) {
         featureGuard.requireModule("internal-audit");
@@ -200,7 +200,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/engagements")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_ENGAGEMENT_MANAGE')")
     public ResponseEntity<ApiResponse<EngagementResponse>> createEngagement(
             @Valid @RequestBody CreateEngagementRequest req) {
         featureGuard.requireModule("internal-audit");
@@ -210,7 +210,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/engagements/{id}/assignments")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_ENGAGEMENT_MANAGE')")
     @Operation(summary = "Assign a user an engagement-scoped audit role",
             description = "Deliberately separate from system permissions — the same user can hold a different role on a different engagement. See EngagementAssignment's own class comment.")
     public ResponseEntity<ApiResponse<EngagementAssignmentResponse>> assignRole(
@@ -224,7 +224,7 @@ public class InternalAuditController {
     // ── Phase 2: Planning detail + Materiality ──────────────────────────────────
 
     @PutMapping("/engagements/{id}/planning")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_ENGAGEMENT_MANAGE')")
     @Operation(summary = "Set engagement planning detail and the engagement-level materiality thresholds")
     public ResponseEntity<ApiResponse<EngagementResponse>> updatePlanning(
             @PathVariable UUID id, @RequestBody UpdatePlanningRequest req) {
@@ -234,7 +234,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/engagements/{id}/specific-materiality")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_ENGAGEMENT_MANAGE')")
     @Operation(summary = "Add an optional account/GL-segment-specific materiality threshold",
             description = "Only created when the auditor decides a specific account genuinely needs its own threshold — not a required per-account configuration step.")
     public ResponseEntity<ApiResponse<SpecificMaterialityResponse>> addSpecificMateriality(
@@ -250,7 +250,7 @@ public class InternalAuditController {
     // reasoning.
 
     @PostMapping("/engagements/{id}/workpaper-folders")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_WORKPAPER_MANAGE')")
     public ResponseEntity<ApiResponse<WorkpaperFolderResponse>> createWorkpaperFolder(
             @PathVariable UUID id, @Valid @RequestBody CreateWorkpaperFolderRequest req) {
         featureGuard.requireModule("internal-audit");
@@ -267,7 +267,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/engagements/{id}/workpaper-files")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_WORKPAPER_MANAGE')")
     public ResponseEntity<ApiResponse<WorkpaperFileResponse>> uploadWorkpaperFile(
             @PathVariable UUID id, @Valid @RequestBody UploadWorkpaperFileRequest req) {
         featureGuard.requireModule("internal-audit");
@@ -312,7 +312,7 @@ public class InternalAuditController {
     }
 
     @DeleteMapping("/workpaper-files/{fileId}")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_WORKPAPER_MANAGE')")
     public ResponseEntity<ApiResponse<Void>> deleteWorkpaperFile(@PathVariable UUID fileId) {
         featureGuard.requireModule("internal-audit");
         auditService.deleteWorkpaperFile(TenantContext.getTenantIdAsObject(), fileId);
@@ -320,7 +320,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/workpaper-files/{fileId}/restore")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_WORKPAPER_MANAGE')")
     public ResponseEntity<ApiResponse<WorkpaperFileResponse>> restoreWorkpaperFile(@PathVariable UUID fileId) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(
@@ -330,7 +330,7 @@ public class InternalAuditController {
     // ── Phase 3: GL Sampling & Testing ──────────────────────────────────────────
 
     @PostMapping("/engagements/{id}/sampling-plans")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_TESTING_MANAGE')")
     @Operation(summary = "Create a sampling plan and draw the sample",
             description = "Population is calculated server-side from posted journal entries in the given period. The sample is drawn immediately using random selection.")
     public ResponseEntity<ApiResponse<SamplingPlanResponse>> createSamplingPlan(
@@ -350,7 +350,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/sampling-plans/{id}/review")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_TESTING_MANAGE')")
     @Operation(summary = "Review and finalize a sampling plan")
     public ResponseEntity<ApiResponse<SamplingPlanResponse>> reviewSamplingPlan(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
@@ -360,7 +360,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/sample-items/{id}/tests")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_TESTING_MANAGE')")
     public ResponseEntity<ApiResponse<AuditTestResponse>> createTest(
             @PathVariable UUID id, @Valid @RequestBody CreateAuditTestRequest req) {
         featureGuard.requireModule("internal-audit");
@@ -369,7 +369,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/tests/{id}/result")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_TESTING_MANAGE')")
     public ResponseEntity<ApiResponse<AuditTestResponse>> recordTestResult(
             @PathVariable UUID id, @Valid @RequestBody RecordTestResultRequest req) {
         featureGuard.requireModule("internal-audit");
@@ -379,7 +379,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/tests/{id}/exceptions")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_TESTING_MANAGE')")
     @Operation(summary = "Raise an exception against a test",
             description = "severity is independent of the engagement/sampling plan's own risk level — never derived from it, per the agreed hard constraint.")
     public ResponseEntity<ApiResponse<AuditExceptionResponse>> raiseException(
@@ -391,7 +391,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/exceptions/{id}/dismiss")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_TESTING_MANAGE')")
     public ResponseEntity<ApiResponse<AuditExceptionResponse>> dismissException(
             @PathVariable UUID id, @Valid @RequestBody DismissExceptionRequest req) {
         featureGuard.requireModule("internal-audit");
@@ -411,7 +411,7 @@ public class InternalAuditController {
     // ── Phase 4: Findings, Remediation, Report Sign-off ─────────────────────────
 
     @PostMapping("/engagements/{id}/findings")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_FINDING_MANAGE')")
     @Operation(summary = "Raise a finding — directly, or by promoting an exception",
             description = "sourceExceptionId is optional. When set, the referenced exception is atomically promoted (status -> PROMOTED_TO_FINDING) in the same call.")
     public ResponseEntity<ApiResponse<FindingResponse>> createFinding(
@@ -431,7 +431,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/findings/{id}/management-response")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_FINDING_MANAGE')")
     @Operation(summary = "Record the auditee's management response to a finding")
     public ResponseEntity<ApiResponse<FindingResponse>> recordManagementResponse(
             @PathVariable UUID id, @Valid @RequestBody RecordManagementResponseRequest req) {
@@ -449,7 +449,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/findings/{id}/resolve")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_FINDING_MANAGE')")
     public ResponseEntity<ApiResponse<FindingResponse>> resolveFinding(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(
@@ -457,7 +457,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/findings/{id}/close")
-    @PreAuthorize("hasAuthority('AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_ADMIN', 'AUDIT_FINDING_CLOSE')")
     @Operation(summary = "Close a resolved finding", description = "AUDIT_ADMIN-gated — closing is a final sign-off action, matching the same tier as approving the annual plan.")
     public ResponseEntity<ApiResponse<FindingResponse>> closeFinding(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
@@ -466,7 +466,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/findings/{id}/reopen")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_FINDING_MANAGE')")
     public ResponseEntity<ApiResponse<FindingResponse>> reopenFinding(
             @PathVariable UUID id, @Valid @RequestBody ReopenFindingRequest req) {
         featureGuard.requireModule("internal-audit");
@@ -479,7 +479,7 @@ public class InternalAuditController {
     // own tier immediately above — sharing is at least as consequential
     // as closing, arguably more so given it exposes data externally.
     @PostMapping("/findings/{id}/share-externally")
-    @PreAuthorize("hasAuthority('AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_ADMIN', 'AUDIT_EXTERNAL_SHARE')")
     @Operation(summary = "Share a CLOSED finding with this business's external auditor",
             description = "Requires the acting user to hold Head of Internal Audit on this finding's own " +
                     "engagement — a tenant-wide AUDIT_ADMIN permission alone is not sufficient.")
@@ -492,7 +492,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/findings/{id}/withdraw-sharing")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_FINDING_MANAGE')")
     @Operation(summary = "Withdraw a previously-shared finding from external auditor visibility")
     public ResponseEntity<ApiResponse<FindingResponse>> withdrawExternalSharing(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");

@@ -32,7 +32,7 @@ public class WorkpaperReviewController {
     }
 
     @PostMapping("/workpapers/{id}/review-notes")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_WORKPAPER_MANAGE')")
     public ResponseEntity<ApiResponse<NoteResponse>> raise(@PathVariable UUID id, @RequestBody TextRequest req) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
@@ -40,21 +40,21 @@ public class WorkpaperReviewController {
     }
 
     @PostMapping("/review-notes/{id}/respond")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_WORKPAPER_MANAGE')")
     public ResponseEntity<ApiResponse<NoteResponse>> respond(@PathVariable UUID id, @RequestBody TextRequest req) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(service.respond(TenantContext.getTenantIdAsObject(), id, req.text(), TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/review-notes/{id}/clear")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_WORKPAPER_MANAGE')")
     public ResponseEntity<ApiResponse<NoteResponse>> clear(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(service.clear(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/review-notes/{id}/return")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_WORKPAPER_MANAGE')")
     public ResponseEntity<ApiResponse<NoteResponse>> returnNote(@PathVariable UUID id, @RequestBody TextRequest req) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(service.returnNote(TenantContext.getTenantIdAsObject(), id, req.text(), TenantContext.getCurrentUserId())));
@@ -68,7 +68,7 @@ public class WorkpaperReviewController {
     }
 
     @PostMapping("/workpapers/{id}/links")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_WORKPAPER_MANAGE')")
     public ResponseEntity<ApiResponse<LinkResponse>> link(@PathVariable UUID id, @RequestBody LinkRequest req) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
@@ -76,7 +76,7 @@ public class WorkpaperReviewController {
     }
 
     @DeleteMapping("/workpapers/{id}/links/{linkId}")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_WORKPAPER_MANAGE')")
     public ResponseEntity<ApiResponse<Void>> unlink(@PathVariable UUID id, @PathVariable UUID linkId) {
         featureGuard.requireModule("internal-audit");
         service.unlink(TenantContext.getTenantIdAsObject(), id, linkId);

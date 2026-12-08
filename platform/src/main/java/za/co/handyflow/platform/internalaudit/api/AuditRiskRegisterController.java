@@ -34,7 +34,7 @@ public class AuditRiskRegisterController {
     }
 
     @PostMapping("/risks")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_RISK_REGISTER_MANAGE')")
     public ResponseEntity<ApiResponse<RiskView>> createRisk(@RequestBody RiskRequest req) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
@@ -42,7 +42,7 @@ public class AuditRiskRegisterController {
     }
 
     @PutMapping("/risks/{id}")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_RISK_REGISTER_MANAGE')")
     public ResponseEntity<ApiResponse<RiskView>> updateRisk(@PathVariable UUID id, @RequestBody RiskRequest req) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(service.updateRisk(TenantContext.getTenantIdAsObject(), id, req)));
@@ -57,7 +57,7 @@ public class AuditRiskRegisterController {
     }
 
     @PostMapping("/controls")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_RISK_REGISTER_MANAGE')")
     public ResponseEntity<ApiResponse<ControlView>> createControl(@RequestBody ControlRequest req) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
@@ -65,14 +65,14 @@ public class AuditRiskRegisterController {
     }
 
     @PutMapping("/controls/{id}")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_RISK_REGISTER_MANAGE')")
     public ResponseEntity<ApiResponse<ControlView>> updateControl(@PathVariable UUID id, @RequestBody ControlRequest req) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(service.updateControl(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
     @PutMapping("/risks/{riskId}/controls/{controlId}")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_RISK_REGISTER_MANAGE')")
     @Operation(summary = "Link a control to a risk (or change how fully it covers it)")
     public ResponseEntity<ApiResponse<RiskView>> link(@PathVariable UUID riskId, @PathVariable UUID controlId,
                                                       @RequestBody(required = false) Map<String, String> body) {
@@ -82,7 +82,7 @@ public class AuditRiskRegisterController {
     }
 
     @DeleteMapping("/risks/{riskId}/controls/{controlId}")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_RISK_REGISTER_MANAGE')")
     public ResponseEntity<ApiResponse<RiskView>> unlink(@PathVariable UUID riskId, @PathVariable UUID controlId) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(service.unlink(TenantContext.getTenantIdAsObject(), riskId, controlId)));

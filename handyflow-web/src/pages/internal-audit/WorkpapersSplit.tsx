@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Download, Upload } from "lucide-react"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
+import { usePermissions } from "../../hooks/usePermission"
 import { auditEngagementApi } from "../../api/auditEngagementSummary.api"
 import type { UserOption } from "./auditShared"
 import ReviewNotesPanel from "./ReviewNotesPanel"
@@ -22,7 +22,7 @@ export function WorkpapersSplit({ engagementId, users }: { engagementId: string;
   // One call for every workpaper of the engagement (without file contents), however many folders it has.
   const wpQ = useQuery({ queryKey: ["ia-wp-all", engagementId], queryFn: () => auditEngagementApi.workpapers(engagementId) })
   const qc = useQueryClient()
-  const canUpload = usePermission("AUDIT_MANAGE")
+  const canUpload = usePermissions(["AUDIT_MANAGE", "AUDIT_WORKPAPER_MANAGE"])
   const [uploadFolder, setUploadFolder] = useState("")
   const [uploadError, setUploadError] = useState("")
   const upload = useMutation({

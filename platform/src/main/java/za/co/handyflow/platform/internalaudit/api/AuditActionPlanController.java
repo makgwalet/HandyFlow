@@ -37,7 +37,7 @@ public class AuditActionPlanController {
     }
 
     @PostMapping("/findings/{findingId}/action-plans")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_FINDING_MANAGE')")
     public ResponseEntity<ApiResponse<Response>> create(@PathVariable UUID findingId, @Valid @RequestBody CreateRequest req) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
@@ -63,7 +63,7 @@ public class AuditActionPlanController {
     }
 
     @PostMapping("/action-plans/{id}/validate")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_FINDING_MANAGE')")
     @Operation(summary = "Confirm the work holds up. Not the person who completed it, and not the action's owner.")
     public ResponseEntity<ApiResponse<Response>> validate(@PathVariable UUID id, @RequestBody NoteRequest req) {
         featureGuard.requireModule("internal-audit");
@@ -71,7 +71,7 @@ public class AuditActionPlanController {
     }
 
     @PostMapping("/action-plans/{id}/return")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_FINDING_MANAGE')")
     @Operation(summary = "Send a completed action back for more work, with the reason")
     public ResponseEntity<ApiResponse<Response>> returnForRework(@PathVariable UUID id, @RequestBody NoteRequest req) {
         featureGuard.requireModule("internal-audit");
@@ -79,7 +79,7 @@ public class AuditActionPlanController {
     }
 
     @PostMapping("/action-plans/{id}/cancel")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_FINDING_MANAGE')")
     public ResponseEntity<ApiResponse<Response>> cancel(@PathVariable UUID id, @RequestBody NoteRequest req) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(service.cancel(TenantContext.getTenantIdAsObject(), id, req.note())));

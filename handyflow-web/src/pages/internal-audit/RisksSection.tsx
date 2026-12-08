@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
+import { usePermissions } from "../../hooks/usePermission"
 import { Plus, AlertTriangle } from "lucide-react"
 import { type UniverseEntry, type UserOption, type RiskRow, type ControlRow, lbl, inp, cancelBtn, submitBtn, modalOverlay, modalBox } from "./auditShared"
 import { RiskBadge } from "./RiskBadge"
@@ -18,7 +18,7 @@ const tabBtn = (on: boolean): React.CSSProperties => ({ padding: "7px 16px", bor
 
 export function RisksSection({ universe, users }: { universe: UniverseEntry[]; users: UserOption[] }) {
   const qc = useQueryClient()
-  const canManage = usePermission("AUDIT_MANAGE")
+  const canManage = usePermissions(["AUDIT_MANAGE", "AUDIT_RISK_REGISTER_MANAGE"])
   const [tab, setTab] = useState<"risks" | "controls">("risks")
   const [error, setError] = useState("")
   const [areaFilter, setAreaFilter] = useState("")

@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
+import { usePermissions } from "../../hooks/usePermission"
 
 export interface ReviewNote {
   id: string; workpaperId: string; note: string; raisedBy: string; raisedAt: string
@@ -15,9 +15,7 @@ const STATUS_TEXT = { OPEN: "Waiting for an answer", RESPONDED: "Answered, to be
 /** A reviewer's notes on one workpaper. The workpaper cannot be signed off until every note is cleared. */
 export default function ReviewNotesPanel({ workpaperId }: { workpaperId: string }) {
   const qc = useQueryClient()
-  const canManageAudit = usePermission("AUDIT_MANAGE")   // both hooks are always called; `||` between them would skip the second
-  const canAdminAudit = usePermission("AUDIT_ADMIN")
-  const canManage = canManageAudit || canAdminAudit
+  const canManage = usePermissions(["AUDIT_MANAGE", "AUDIT_ADMIN", "AUDIT_WORKPAPER_MANAGE"])
   const [text, setText] = useState("")
   const [error, setError] = useState("")
   const key = ["ia-review-notes", workpaperId]

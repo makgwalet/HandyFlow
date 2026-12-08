@@ -30,7 +30,7 @@ public class AuditSettingsController {
     }
 
     @PutMapping
-    @PreAuthorize("hasAuthority('AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_ADMIN', 'AUDIT_SETTINGS_MANAGE')")
     @Operation(summary = "Change the company's risk score bands and reminder timing. New assessments use the new bands; existing ones keep their level.")
     public ResponseEntity<ApiResponse<Settings>> update(@RequestBody Values values) {
         featureGuard.requireModule("internal-audit");
@@ -38,7 +38,7 @@ public class AuditSettingsController {
     }
 
     @DeleteMapping
-    @PreAuthorize("hasAuthority('AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_ADMIN', 'AUDIT_SETTINGS_MANAGE')")
     @Operation(summary = "Go back to the standard rules")
     public ResponseEntity<ApiResponse<Settings>> reset() {
         featureGuard.requireModule("internal-audit");

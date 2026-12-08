@@ -20,7 +20,7 @@ Priority: P0 must be dependable before serious production use, P1 needed to comp
 | G2 | No file hash or access log on workpaper files | P0 | 01, weakness 2 | 0383 (done) |
 | G3 | Plan approval has no creator check | P0 | 01, weakness 3 | 0384 (done) |
 | G4 | Risk override has no second person and no audit trail entry | P0 | 01, weakness 4 | 0384 (trail and post-approval restriction), 0393 (after plan approval a change needs a different approver; a one-person team can waive with a recorded reason). Before approval an override is still direct, which is the default you have not yet changed |
-| G5 | Five coarse permissions | P0 | 01, weakness 5 | 0385 (first four split off) and later |
+| G5 | Five coarse permissions | P0 | 01, weakness 5 | 0385 (first four split off), 0394 (ten more; reports, programmes, quality, follow-ups, monitoring and action completion are still on the old permissions); retiring the old ones is not done |
 | G6 | Workpaper files stored in the database row, not Documents | P0 | 01, weakness 2 | later (needs a data move plan) |
 | G7 | Flat universe | P0 | 01, weakness 6 | 0386 (hierarchy, type, owners, frequency done; link to risks and controls waits for G8) |
 | G8 | No risk register or control entities | P0 | 01, weakness 7 | 0387 (register, library and mapping done; testing of controls and feeding the area risk level from the register are not) |

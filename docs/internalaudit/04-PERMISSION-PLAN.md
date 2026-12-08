@@ -9,7 +9,7 @@ Today there are five permissions (see [03](03-ENDPOINTS-AND-PERMISSIONS.md)). Th
 | Review a workpaper | Not the person who prepared it | In place (0382) |
 | Sign off a workpaper | Not the preparer, not the reviewer | In place (0382) |
 | Approve an annual plan | Not the person who created it, unless a reason of 10 to 300 characters is recorded | In place (0384) |
-| Override a risk score for an area in an approved or active plan | Needs `AUDIT_ADMIN` (403 `OVERRIDE_AFTER_APPROVAL` otherwise). Every override is recorded with before and after | In place (0384) |
+| Override a risk score for an area in an approved or active plan | A request that a different approver accepts (409 `SECOND_PERSON_REQUIRED` on a direct change); a one-person team waives with a recorded reason. Every override is recorded with before and after | In place (0384, 0393) |
 | Validate an action plan | Not the owner | Already in place |
 | Approve a report | Approver is a named person through the approvals engine | Already in place |
 | Approve a risk acceptance | Not the risk owner | Not built (stage D) |
@@ -30,6 +30,27 @@ New permissions. The first two are granted to every role that holds `AUDIT_MANAG
 | `AUDIT_EVIDENCE_READ_LOG` | See the access log of workpaper files |
 
 The endpoints accept the new permission **or** the old one (`AUDIT_MANAGE` or `AUDIT_ADMIN`), so existing roles keep working. On the workpaper status endpoint the new permission lets a person review and sign off only; preparing and reopening still need `AUDIT_MANAGE` (403 `ACTION_NOT_PERMITTED`). Giving someone only `AUDIT_WORKPAPER_REVIEW` plus `AUDIT_READ` makes a reviewer who cannot prepare. A later patch removes `AUDIT_MANAGE` from roles by a guarded script, as was done for the Accountant module.
+
+## Second split (patch 0394, migration V1129, in place)
+
+Ten more permissions, each granted to every role that holds the permission it was split from, so nobody's access changed. Each endpoint accepts the new permission **or** the old one.
+
+| New permission | Split from | Endpoints | Covers |
+|---|---|---|---|
+| `AUDIT_UNIVERSE_MANAGE` | `AUDIT_MANAGE` | 4 | Create, change and deactivate universe entries; record risk assessments |
+| `AUDIT_RISK_REGISTER_MANAGE` | `AUDIT_MANAGE` | 6 | Create and change risks and controls; link and unlink them |
+| `AUDIT_PLAN_MANAGE` | `AUDIT_MANAGE` | 4 | Create a plan; add, change and remove plan entries (approval stays `AUDIT_PLAN_APPROVE`) |
+| `AUDIT_ENGAGEMENT_MANAGE` | `AUDIT_MANAGE` | 4 | Start an engagement; assign the team; planning; specific materiality |
+| `AUDIT_TESTING_MANAGE` | `AUDIT_MANAGE` | 6 | Sampling plans and their review; tests, results, exceptions and dismissals |
+| `AUDIT_WORKPAPER_MANAGE` | `AUDIT_MANAGE` | 10 | Workpaper folders; upload, delete and restore files; review notes; links (review and sign-off stay `AUDIT_WORKPAPER_REVIEW`) |
+| `AUDIT_FINDING_MANAGE` | `AUDIT_MANAGE` | 9 | Raise findings; management responses; resolve, reopen, withdraw sharing; create, validate, return and cancel action plans |
+| `AUDIT_FINDING_CLOSE` | `AUDIT_ADMIN` | 1 | Close a finding (sensitive) |
+| `AUDIT_EXTERNAL_SHARE` | `AUDIT_ADMIN` | 1 | Share a closed finding externally (sensitive) |
+| `AUDIT_SETTINGS_MANAGE` | `AUDIT_ADMIN` | 2 | Change or reset settings (sensitive) |
+
+**Left on the old permissions on purpose** (the code inside them decides what a manager or administrator may do, so splitting needs its own change): action completion and extension requests, extension approval, reports and their issue, programmes, quality reviews, follow-ups, monitoring scans and alert review, report submit and amend, and "My tasks". Investigations (`AUDIT_INVESTIGATE`) and the committee report (`AUDIT_COMMITTEE_READ`) already have their own permissions. Read endpoints still use `AUDIT_READ`.
+
+The screens for the risk register, workpaper upload and review notes now show their buttons to holders of the new permission. Other screens still look for `AUDIT_MANAGE`, so a role should keep `AUDIT_MANAGE` until the old permission is retired.
 
 ## Remaining target families
 
