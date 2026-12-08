@@ -274,3 +274,13 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | GET `/engagements/{id}/methodology/steps` | AUDIT_READ | Programme steps each requirement points at; engagement scoping |
 | PUT, DELETE `/engagements/{id}/methodology/items/{itemId}/steps/{stepId}` | AUDIT_MANAGE or AUDIT_ENGAGEMENT_MANAGE | Point a requirement at a programme step of the same engagement; unlink blocked by legal hold; closed engagements refused |
 | PUT/DELETE `/engagements/{id}/methodology/items/{itemId}/workpapers/{workpaperId}` | AUDIT_MANAGE or AUDIT_ENGAGEMENT_MANAGE | A pointer only; not on a closed engagement; unlink stopped by a legal hold; audit trail |
+
+### Disposal decisions (0442)
+
+| Endpoint | Authority | Notes |
+|---|---|---|
+| GET `/retention/disposal` | AUDIT_READ | Requests and decisions, with whether a legal hold applies now |
+| POST `/retention/disposal` | AUDIT_ADMIN, AUDIT_HEAD_APPROVE or AUDIT_MANAGE | Put a closed engagement past retention forward; needs a reason; refused if held, not past retention, or already requested or approved |
+| POST `/retention/disposal/{id}/approve` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Refused while held; approving your own request needs a reason |
+| POST `/retention/disposal/{id}/reject` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Needs a reason |
+| POST `/retention/disposal/{id}/withdraw` | AUDIT_ADMIN, AUDIT_HEAD_APPROVE or AUDIT_MANAGE | Only the person who asked |
