@@ -8,7 +8,8 @@ import {
 } from "lucide-react"
 import { type UniverseEntry, type AnnualPlan, type PlanEntry, lbl, inp, cancelBtn, submitBtn, modalOverlay, modalBox } from "./auditShared"
 import { PlanEntries } from "./PlanEntries"
-import { ENTRY_STATUSES, reasonProblem, reasonRequired, isClosed, canRemoveEntry, changeLabel, entryChangeBody, type PlanChange } from "./planChange.logic"
+import { ENTRY_STATUSES, reasonProblem, reasonRequired, isClosed, canRemoveEntry, changeLabel, entryChangeBody, changesNeedRequest, changeRequestBody, type PlanChange } from "./planChange.logic"
+import { PlanChangeRequests } from "./PlanChangeRequests"
 
 export function PlansSection({ plans, universe, isLoading, qc }: { plans: AnnualPlan[]; universe: UniverseEntry[]; isLoading: boolean; qc: ReturnType<typeof useQueryClient> }) {
   const [error, setError] = useState("")
@@ -44,14 +45,19 @@ export function PlansSection({ plans, universe, isLoading, qc }: { plans: Annual
       setError(e.response?.data?.message ?? "Failed to approve plan")
     },
   })
+  const refreshPlans = () => { for (const k of ["ia-plans", "ia-plan-changes", "ia-plan-change-requests", "ia-plan-versions"]) qc.invalidateQueries({ queryKey: [k] }) }
   const addEntry = useMutation({
-    mutationFn: () => apiClient.post(`/api/v1/internal-audit/plans/${showAddEntry}/entries`, entryForm),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["ia-plans"] }); qc.invalidateQueries({ queryKey: ["ia-plan-changes"] }); setShowAddEntry(null); setError("") },
+    mutationFn: () => changesNeedRequest(statusOf(showAddEntry!))
+      ? apiClient.post(`/api/v1/internal-audit/plans/${showAddEntry}/change-requests`, changeRequestBody("ADD_ENTRY", { ...entryForm }))
+      : apiClient.post(`/api/v1/internal-audit/plans/${showAddEntry}/entries`, entryForm),
+    onSuccess: () => { refreshPlans(); setShowAddEntry(null); setError("") },
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to add entry"),
   })
   const changeEntry = useMutation({
-    mutationFn: () => apiClient.put(`/api/v1/internal-audit/plans/${changing!.planId}/entries/${changing!.entry.id}`, entryChangeBody(changeForm)),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["ia-plans"] }); qc.invalidateQueries({ queryKey: ["ia-plan-changes"] }); setChanging(null); setError("") },
+    mutationFn: () => changesNeedRequest(statusOf(changing!.planId))
+      ? apiClient.post(`/api/v1/internal-audit/plans/${changing!.planId}/change-requests`, changeRequestBody("CHANGE_ENTRY", { entryId: changing!.entry.id, ...changeForm }))
+      : apiClient.put(`/api/v1/internal-audit/plans/${changing!.planId}/entries/${changing!.entry.id}`, entryChangeBody(changeForm)),
+    onSuccess: () => { refreshPlans(); setChanging(null); setError("") },
     onError: (e: any) => setError(e.response?.data?.message ?? "Failed to change entry"),
   })
   const removeEntry = useMutation({
@@ -113,6 +119,8 @@ export function PlansSection({ plans, universe, isLoading, qc }: { plans: Annual
                     </button>}
                   </div>
                   <PlanEntries entries={p.entries} onChange={isClosed(p.status) ? undefined : e => openChange(p.id, e)} />
+                  {!isClosed(p.status) && p.status !== "DRAFT" && <p style={{ fontSize: 12, color: "var(--hf-text-faint)", margin: "8px 0 0" }}>This plan is approved. Adding or changing an entry sends a request that a different approver accepts.</p>}
+                  {p.status !== "DRAFT" && <PlanChangeRequests planId={p.id} />}
                   <div style={{ marginTop: 14 }}>
                     <button onClick={() => setHistoryFor(historyFor === p.id ? null : p.id)}
                       style={{ background: "none", border: "none", padding: 0, fontSize: 12, fontWeight: 600, color: "var(--hf-primary-text)", cursor: "pointer" }}>
@@ -190,7 +198,7 @@ export function PlansSection({ plans, universe, isLoading, qc }: { plans: Annual
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
               <button onClick={() => setShowAddEntry(null)} style={cancelBtn}>Cancel</button>
               <button onClick={() => addEntry.mutate()} disabled={!entryForm.universeEntryId || !!addReasonProblem || addEntry.isPending} style={submitBtn}>
-                {addEntry.isPending ? "Adding…" : "Add"}
+                {addEntry.isPending ? "Sending…" : changesNeedRequest(statusOf(showAddEntry)) ? "Ask for approval" : "Add"}
               </button>
             </div>
           </div>
@@ -236,7 +244,7 @@ export function PlansSection({ plans, universe, isLoading, qc }: { plans: Annual
               </div>
               <div style={{ display: "flex", gap: 10 }}>
                 <button onClick={() => setChanging(null)} style={cancelBtn}>Cancel</button>
-                <button onClick={() => changeEntry.mutate()} disabled={!!changeReasonProblem || changeEntry.isPending} style={submitBtn}>{changeEntry.isPending ? "Saving…" : "Save"}</button>
+                <button onClick={() => changeEntry.mutate()} disabled={!!changeReasonProblem || changeEntry.isPending} style={submitBtn}>{changeEntry.isPending ? "Saving…" : changesNeedRequest(statusOf(changing.planId)) ? "Ask for approval" : "Save"}</button>
               </div>
             </div>
           </div>

@@ -119,6 +119,12 @@ Taken from the controllers on 2026-12-03 (118 endpoints at the survey; the two A
 | AuditRiskOverride | POST | `/risk-override-requests/{id}/withdraw` | MANAGE or AUDIT_RISK_OVERRIDE |
 | InternalAudit | GET | `/plans` | READ |
 | InternalAudit | GET | `/plans/{id}` | READ |
+| AuditPlanChange | GET | `/plans/{id}/versions` | READ |
+| AuditPlanChange | GET | `/plans/{id}/change-requests` | READ |
+| AuditPlanChange | POST | `/plans/{id}/change-requests` | MANAGE (or `AUDIT_PLAN_MANAGE`) |
+| AuditPlanChange | GET | `/plan-change-requests/pending` | READ |
+| AuditPlanChange | POST | `/plan-change-requests/{id}/approve` and `/reject` | ADMIN (or `AUDIT_PLAN_APPROVE`) |
+| AuditPlanChange | POST | `/plan-change-requests/{id}/withdraw` | MANAGE (or `AUDIT_PLAN_MANAGE`); the requester only |
 | InternalAudit | POST | `/plans` | MANAGE |
 | InternalAudit | POST | `/plans/{id}/approve` | ADMIN |
 | InternalAudit | POST | `/plans/{id}/entries` | MANAGE (optional `reason`; required once the plan is approved) |

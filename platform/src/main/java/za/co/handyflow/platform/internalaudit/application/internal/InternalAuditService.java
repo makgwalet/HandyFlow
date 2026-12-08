@@ -89,6 +89,7 @@ public class InternalAuditService {
     private final za.co.handyflow.platform.internalaudit.domain.repository.AuditActionPlanRepository actionPlanRepo;
     private final za.co.handyflow.platform.internalaudit.domain.repository.AuditReportAmendmentRepository amendmentRepo;
     private final AreaRegisterView areaRegister;
+    private final AuditPlanVersions planVersions;
 
     // ── Universe ─────────────────────────────────────────────────────────────
 
@@ -224,7 +225,8 @@ public class InternalAuditService {
         } catch (IllegalStateException ex) {
             throw new HandyFlowException(ex.getMessage(), HttpStatus.CONFLICT, "INVALID_STATUS");
         }
-        planRepo.save(p);
+        planRepo.saveAndFlush(p);
+        planVersions.snapshot(tenantId.getValue(), planId, "APPROVAL", separation.waived() ? exceptionReason : null, null, approvedBy);
         planChangeLog.record(tenantId.getValue(), planId, "PLAN_APPROVED", null, null, "plan approved", separation.waived() ? exceptionReason : null, p.getStatus(), approvedBy);
         trail(tenantId, "AUDIT_PLAN_APPROVED", "PLAN", p.getId(), Map.of("status", "DRAFT"), Map.of("status", "APPROVED", "planYear", p.getPlanYear()));
         if (separation.waived())
@@ -259,6 +261,8 @@ public class InternalAuditService {
     /** As {@link #openPlan}, and the change must carry a reason when the plan is no longer a draft. */
     private AnnualAuditPlan planForChange(TenantId tenantId, UUID planId, String reason) {
         AnnualAuditPlan p = openPlan(tenantId, planId);
+        String direct = PlanChangeRequestRules.directChangeProblem(p.getStatus());
+        if (direct != null) throw new HandyFlowException(direct, HttpStatus.CONFLICT, PlanChangeRequestRules.DIRECT_CODE);
         String problem = PlanChangeRules.reasonProblem(p.getStatus(), reason);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, PlanChangeRules.REASON_CODE);
         return p;

@@ -37,3 +37,33 @@ export function entryChangeBody(f: { plannedQuarter: number | string; rationale:
     rationale: f.rationale.trim() || null, status: f.status, reason: f.reason.trim() || null,
   }
 }
+
+// ── Approved plans change through a request (V1131) ──────────────────────────
+
+/** Once a plan is approved or active, entries are not changed directly: a request goes to a different approver. */
+export const changesNeedRequest = (planStatus: string) => planStatus === "APPROVED" || planStatus === "ACTIVE"
+
+export interface PlanChangeRequestRow {
+  id: string; planId: string; changeType: string; entryId: string | null; universeEntryId: string | null; areaName: string | null
+  plannedQuarter: number | null; rationale: string | null; entryStatus: string | null; summary: string; reason: string
+  requestedBy: string | null; requestedAt: string; status: string; decidedBy: string | null; decidedAt: string | null
+  decisionNote: string | null; separationWaived: boolean
+}
+export interface PlanVersionRow {
+  id: string; version: number; source: string; reason: string | null; requestId: string | null; createdBy: string | null; createdAt: string
+  entries: { entryId: string; area: string; quarter: number | null; status: string; rationale: string | null }[]; changesFromPrevious: string[]
+}
+
+export const requestLine = (r: Pick<PlanChangeRequestRow, "areaName" | "summary" | "changeType">) =>
+  `${r.areaName ?? "Area"}: ${r.changeType === "ADD_ENTRY" ? r.summary : `change (${r.summary})`}`
+
+export const versionLabel = (v: Pick<PlanVersionRow, "version" | "source">) => `Version ${v.version} · ${v.source === "APPROVAL" ? "as approved" : "after a change"}`
+
+/** Body for POST /plans/{id}/change-requests. A blank quarter or rationale leaves the entry's value alone. */
+export function changeRequestBody(kind: "ADD_ENTRY" | "CHANGE_ENTRY", f: { universeEntryId?: string; entryId?: string; plannedQuarter: number | string; rationale: string; status?: string; reason: string }) {
+  return {
+    changeType: kind, entryId: kind === "CHANGE_ENTRY" ? f.entryId : null, universeEntryId: kind === "ADD_ENTRY" ? f.universeEntryId : null,
+    plannedQuarter: f.plannedQuarter === "" ? null : Number(f.plannedQuarter), rationale: f.rationale.trim() || null,
+    status: kind === "CHANGE_ENTRY" ? f.status ?? null : null, reason: f.reason.trim(),
+  }
+}

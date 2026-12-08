@@ -165,7 +165,7 @@ public class InternalAuditController {
 
     @PutMapping("/plans/{id}/entries/{entryId}")
     @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_PLAN_MANAGE')")
-    @Operation(summary = "Change a plan entry's quarter, rationale or status. Once the plan is approved a reason of 10 to 300 characters is required.")
+    @Operation(summary = "Change a plan entry's quarter, rationale or status. Draft plans only: once the plan is approved, use POST /plans/{id}/change-requests (409 SECOND_PERSON_REQUIRED).")
     public ResponseEntity<ApiResponse<PlanEntryResponse>> updatePlanEntry(
             @PathVariable UUID id, @PathVariable UUID entryId, @Valid @RequestBody UpdatePlanEntryRequest req) {
         featureGuard.requireModule("internal-audit");
