@@ -6,6 +6,7 @@ import { auditSettingsApi, type AuditSettingValues } from "../../api/auditSettin
 import { usePermission, usePermissions } from "../../hooks/usePermission"
 import { Panel, Pill } from "./auditUi"
 import { RetentionPanel } from "./RetentionPanel"
+import { MethodologyPanel } from "./MethodologyPanel"
 import { filterField } from "./auditUi.styles"
 import { bandsFrom, problems, sameValues, toNumber } from "./settings.logic"
 
@@ -85,6 +86,8 @@ export function SettingsSection() {
       </div>
 
       <RetentionPanel />
+
+      <MethodologyPanel />
 
       <Panel title="Who sees which engagement">
         <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>
