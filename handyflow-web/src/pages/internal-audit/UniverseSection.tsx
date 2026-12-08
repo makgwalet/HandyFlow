@@ -1,5 +1,6 @@
 // Audit universe: the list of auditable areas, their risk assessments and overrides.
 
+import { EntityScopePanel } from "./EntityScopePanel"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
@@ -127,6 +128,7 @@ export function UniverseSection({ universe, isLoading, qc, users = [] }: { unive
 
               {expanded === u.id && (
                 <div style={{ padding: "0 16px 16px" }}>
+                  <div style={{ marginBottom: 10 }}><EntityScopePanel kind="universe" id={u.id} /></div>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, paddingTop: 12, borderTop: "1px solid var(--hf-border-subtle)" }}>
                     <span style={{ fontSize: 11, fontWeight: 700, color: "var(--hf-text-faint)", textTransform: "uppercase" as const }}>Risk Assessment History</span>
                     <button onClick={() => { setAssessForm({ inherentRiskScore: 3, controlRiskScore: 3, historicalFindingsScore: 3, businessRegulatoryImpactScore: 3 }); setShowAssessForm(u.id); setError("") }}

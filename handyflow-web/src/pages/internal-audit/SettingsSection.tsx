@@ -32,6 +32,8 @@ export function SettingsSection() {
   const setGate = useMutation({ mutationFn: auditSettingsApi.setGate, onSuccess: g => { qc.setQueryData(["ia-settings-gate"], g); setMessage(g.requireStarted ? "Work now needs a started engagement." : "Work no longer needs a started engagement.") }, onError: () => setError("Could not change the setting.") })
   const accessQ = useQuery({ queryKey: ["ia-settings-access"], queryFn: auditSettingsApi.getAccess })
   const setAccess = useMutation({ mutationFn: auditSettingsApi.setAccess, onSuccess: a => { qc.setQueryData(["ia-settings-access"], a); setMessage(a.engagementScoping ? "Engagement scoping is on." : "Engagement scoping is off.") }, onError: () => setError("Could not change engagement scoping.") })
+  const entityQ = useQuery({ queryKey: ["ia-settings-entity-scoping"], queryFn: auditSettingsApi.getEntityScoping })
+  const setEntity = useMutation({ mutationFn: auditSettingsApi.setEntityScoping, onSuccess: a => { qc.setQueryData(["ia-settings-entity-scoping"], a); setMessage(a.entityScoping ? "Entity scoping is on." : "Entity scoping is off.") }, onError: () => setError("Could not change entity scoping. Try again; if it keeps failing, contact support.") })
   const [draft, setDraft] = useState<Draft | null>(null)
   const [message, setMessage] = useState("")
   const [error, setError] = useState("")
@@ -98,6 +100,13 @@ export function SettingsSection() {
         <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>
           <input type="checkbox" checked={!!accessQ.data?.engagementScoping} disabled={!canEdit || accessQ.isLoading || setAccess.isPending} onChange={e => setAccess.mutate(e.target.checked)} />
           <span>Limit engagements to the people assigned to them. When on, only the Head of Internal Audit sees every engagement; everyone else sees the engagements they are assigned to or created, and everything inside them: workpapers, testing, findings, action plans, reports, quality reviews, programme and follow-up. Investigations and risk-to-finding links are not yet limited; the heat map, trends and committee report stay company-wide.</span>
+        </label>
+      </Panel>
+
+      <Panel title="Who sees which legal entity">
+        <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>
+          <input type="checkbox" checked={!!entityQ.data?.entityScoping} disabled={!canEdit || entityQ.isLoading || setEntity.isPending} onChange={e => setEntity.mutate(e.target.checked)} />
+          <span>Limit engagements to the legal entities a person is assigned to. When on, a person sees an engagement only if every legal entity and business unit in its scope is covered by one of their assignments (assigned under Settings, Legal entities). The Head of Internal Audit, administrators and people with cross-entity access still see everything. Engagements with no entity in scope are not limited, and nothing is lost if you turn it off again.</span>
         </label>
       </Panel>
 

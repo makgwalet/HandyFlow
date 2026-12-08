@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react"
 import { auditEngagementApi } from "../../api/auditEngagementSummary.api"
 import type { Engagement, UserOption } from "./auditShared"
 import { Meter, Panel, Pill, Stat, StagePill } from "./auditUi"
+import { EntityScopePanel } from "./EntityScopePanel"
 import { grid } from "./auditUi.styles"
 import { engagementStage, shortDate } from "./auditUi.logic"
 import { MILESTONE_STYLE, phaseColor, rand, roleLabel } from "./engagementDetail.logic"
@@ -103,6 +104,7 @@ function PlanningView({ e }: { e: Engagement }) {
         <Panel title="Scope"><div style={text}>{e.scope?.trim() || none}</div></Panel>
         <Panel title="Audit criteria"><div style={text}>{e.auditCriteria?.trim() || none}</div></Panel>
       </div>
+      <EntityScopePanel kind="engagement" id={e.id} />
       <Panel title="Materiality">
         <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 16px", margin: 0, fontSize: 13 }}>
           <dt style={label}>Overall</dt><dd style={{ margin: 0 }}>{rand(e.overallMateriality)}</dd>

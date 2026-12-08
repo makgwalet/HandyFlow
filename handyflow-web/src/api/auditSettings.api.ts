@@ -17,6 +17,8 @@ export const auditSettingsApi = {
   save: (v: AuditSettingValues) => apiClient.put("/api/v1/internal-audit/settings", v).then(r => unwrap<AuditSettings>(r)),
   getAccess: () => apiClient.get("/api/v1/internal-audit/settings/access").then(r => unwrap<{ engagementScoping: boolean }>(r)),
   setAccess: (engagementScoping: boolean) => apiClient.put("/api/v1/internal-audit/settings/access", { engagementScoping }).then(r => unwrap<{ engagementScoping: boolean }>(r)),
+  getEntityScoping: () => apiClient.get("/api/v1/internal-audit/settings/entity-scoping").then(r => unwrap<{ entityScoping: boolean }>(r)),
+  setEntityScoping: (entityScoping: boolean) => apiClient.put("/api/v1/internal-audit/settings/entity-scoping", { entityScoping }).then(r => unwrap<{ entityScoping: boolean }>(r)),
   getGate: () => apiClient.get("/api/v1/internal-audit/settings/fieldwork-gate").then(r => unwrap<{ requireStarted: boolean }>(r)),
   setGate: (requireStarted: boolean) => apiClient.put("/api/v1/internal-audit/settings/fieldwork-gate", { requireStarted }).then(r => unwrap<{ requireStarted: boolean }>(r)),
   getCloseGate: () => apiClient.get("/api/v1/internal-audit/settings/methodology-close-gate").then(r => unwrap<{ requireComplete: boolean }>(r)),
