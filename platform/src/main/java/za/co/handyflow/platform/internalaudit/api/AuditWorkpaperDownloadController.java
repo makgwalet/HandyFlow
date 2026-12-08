@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.internalaudit.api;
 
+import za.co.handyflow.platform.internalaudit.application.internal.EngagementAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -24,12 +25,14 @@ import java.util.UUID;
 public class AuditWorkpaperDownloadController {
     private final AuditWorkpaperDownloadService service;
     private final FeatureGuard featureGuard;
+    private final EngagementAccess access;
 
     @GetMapping(produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
     @PreAuthorize("hasAuthority('AUDIT_READ')")
     @Operation(summary = "Download a workpaper file (recorded in the audit trail)")
     public ResponseEntity<byte[]> get(@PathVariable UUID fileId) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.WORKPAPER, fileId);
         var d = service.download(TenantContext.getTenantIdAsObject(), fileId, TenantContext.getCurrentUserId());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + d.fileName() + "\"")

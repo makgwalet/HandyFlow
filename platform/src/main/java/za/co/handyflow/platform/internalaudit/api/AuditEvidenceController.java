@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.internalaudit.api;
 
+import za.co.handyflow.platform.internalaudit.application.internal.EngagementAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -25,12 +26,14 @@ import java.util.UUID;
 public class AuditEvidenceController {
     private final AuditEvidenceService service;
     private final FeatureGuard featureGuard;
+    private final EngagementAccess access;
 
     @GetMapping("/integrity")
     @PreAuthorize("hasAuthority('AUDIT_READ')")
     @Operation(summary = "Check a workpaper file against the fingerprint recorded at upload (the check is logged)")
     public ResponseEntity<ApiResponse<AuditEvidenceService.Integrity>> integrity(@PathVariable UUID fileId) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.WORKPAPER, fileId);
         return ResponseEntity.ok(ApiResponse.success(service.check(TenantContext.getTenantIdAsObject(), fileId, TenantContext.getCurrentUserId())));
     }
 
@@ -39,6 +42,7 @@ public class AuditEvidenceController {
     @Operation(summary = "Who downloaded or checked a workpaper file, newest first (last 200)")
     public ResponseEntity<ApiResponse<List<AuditWorkpaperAccessLog.Entry>>> accessLog(@PathVariable UUID fileId) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.WORKPAPER, fileId);
         return ResponseEntity.ok(ApiResponse.success(service.accessHistory(TenantContext.getTenantIdAsObject(), fileId)));
     }
 }

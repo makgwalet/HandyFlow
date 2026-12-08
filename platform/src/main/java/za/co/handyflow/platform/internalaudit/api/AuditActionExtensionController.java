@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.internalaudit.api;
 
+import za.co.handyflow.platform.internalaudit.application.internal.EngagementAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -27,6 +28,7 @@ import java.util.UUID;
 public class AuditActionExtensionController {
     private final ActionExtensionService service;
     private final FeatureGuard featureGuard;
+    private final EngagementAccess access;
 
     private static boolean has(Authentication auth, String... names) {
         return auth.getAuthorities().stream().anyMatch(a -> java.util.Arrays.asList(names).contains(a.getAuthority()));
@@ -37,6 +39,7 @@ public class AuditActionExtensionController {
     @Operation(summary = "Extension requests for an action, newest first")
     public ResponseEntity<ApiResponse<List<Extension>>> forAction(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.ACTION_PLAN, id);
         return ResponseEntity.ok(ApiResponse.success(service.forAction(TenantContext.getTenantIdAsObject(), id)));
     }
 
@@ -45,6 +48,7 @@ public class AuditActionExtensionController {
     @Operation(summary = "Ask to move an action's due date. The action's owner or an audit manager. One request at a time.")
     public ResponseEntity<ApiResponse<Extension>> request(@PathVariable UUID id, @Valid @RequestBody ExtensionRequest req, Authentication auth) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.ACTION_PLAN, id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(service.request(TenantContext.getTenantIdAsObject(), id,
                 req.requestedDueDate(), req.reason(), TenantContext.getCurrentUserId(), has(auth, "AUDIT_MANAGE", "AUDIT_ADMIN", "AUDIT_ACTION_MANAGE"))));
     }
@@ -62,6 +66,7 @@ public class AuditActionExtensionController {
     @Operation(summary = "Approve an extension. Not the requester or the action's owner (an administrator can with a reason); from the third extension only an audit administrator.")
     public ResponseEntity<ApiResponse<Extension>> approve(@PathVariable UUID id, @Valid @RequestBody(required = false) DecisionRequest req, Authentication auth) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.EXTENSION, id);
         return ResponseEntity.ok(ApiResponse.success(service.approve(TenantContext.getTenantIdAsObject(), id, req == null ? null : req.note(),
                 TenantContext.getCurrentUserId(), has(auth, "AUDIT_ADMIN", "AUDIT_HEAD_APPROVE"))));
     }
@@ -70,6 +75,7 @@ public class AuditActionExtensionController {
     @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ACTION_MANAGE')")
     public ResponseEntity<ApiResponse<Extension>> reject(@PathVariable UUID id, @Valid @RequestBody DecisionRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.EXTENSION, id);
         return ResponseEntity.ok(ApiResponse.success(service.reject(TenantContext.getTenantIdAsObject(), id, req.note(), TenantContext.getCurrentUserId())));
     }
 
@@ -77,6 +83,7 @@ public class AuditActionExtensionController {
     @PreAuthorize("hasAnyAuthority('AUDIT_READ','AUDIT_MANAGE','AUDIT_ACTION_MANAGE')")
     public ResponseEntity<ApiResponse<Extension>> withdraw(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.EXTENSION, id);
         return ResponseEntity.ok(ApiResponse.success(service.withdraw(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
     }
 }

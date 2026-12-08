@@ -30,7 +30,11 @@ public class AuditFollowUpController {
 
     @GetMapping
     @PreAuthorize("hasAuthority('AUDIT_READ')")
-    public ResponseEntity<ApiResponse<List<Summary>>> list() { return ok(service.list(TenantContext.getTenantIdAsObject())); }
+    public ResponseEntity<ApiResponse<List<Summary>>> list() {
+        var visible = access.visibleIds();
+        var all = service.list(TenantContext.getTenantIdAsObject());
+        return ok(visible == null ? all : all.stream().filter(r -> visible.contains(r.engagementId())).toList());
+    }
 
     @GetMapping("/{engagementId}")
     @PreAuthorize("hasAuthority('AUDIT_READ')")

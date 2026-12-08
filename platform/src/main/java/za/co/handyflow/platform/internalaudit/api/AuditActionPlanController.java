@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.internalaudit.api;
 
+import za.co.handyflow.platform.internalaudit.application.internal.EngagementAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -28,11 +29,13 @@ public class AuditActionPlanController {
 
     private final ActionPlanService service;
     private final FeatureGuard featureGuard;
+    private final EngagementAccess access;
 
     @GetMapping("/findings/{findingId}/action-plans")
     @PreAuthorize("hasAuthority('AUDIT_READ')")
     public ResponseEntity<ApiResponse<List<Response>>> forFinding(@PathVariable UUID findingId) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.FINDING, findingId);
         return ResponseEntity.ok(ApiResponse.success(service.forFinding(TenantContext.getTenantIdAsObject(), findingId)));
     }
 
@@ -40,6 +43,7 @@ public class AuditActionPlanController {
     @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_FINDING_MANAGE')")
     public ResponseEntity<ApiResponse<Response>> create(@PathVariable UUID findingId, @Valid @RequestBody CreateRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.FINDING, findingId);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 service.create(TenantContext.getTenantIdAsObject(), findingId, req, TenantContext.getCurrentUserId())));
     }
@@ -57,6 +61,7 @@ public class AuditActionPlanController {
     @Operation(summary = "Mark an action complete, with a note of what was done. The action's owner or an audit manager.")
     public ResponseEntity<ApiResponse<Response>> complete(@PathVariable UUID id, @RequestBody NoteRequest req, Authentication auth) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.ACTION_PLAN, id);
         boolean manager = auth.getAuthorities().stream().anyMatch(a -> "AUDIT_MANAGE".equals(a.getAuthority()) || "AUDIT_ADMIN".equals(a.getAuthority()) || "AUDIT_ACTION_MANAGE".equals(a.getAuthority()));
         return ResponseEntity.ok(ApiResponse.success(service.complete(TenantContext.getTenantIdAsObject(), id, req.note(),
                 TenantContext.getCurrentUserId(), manager)));
@@ -67,6 +72,7 @@ public class AuditActionPlanController {
     @Operation(summary = "Confirm the work holds up. Not the person who completed it, and not the action's owner.")
     public ResponseEntity<ApiResponse<Response>> validate(@PathVariable UUID id, @RequestBody NoteRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.ACTION_PLAN, id);
         return ResponseEntity.ok(ApiResponse.success(service.validate(TenantContext.getTenantIdAsObject(), id, req.note(), TenantContext.getCurrentUserId())));
     }
 
@@ -75,6 +81,7 @@ public class AuditActionPlanController {
     @Operation(summary = "Send a completed action back for more work, with the reason")
     public ResponseEntity<ApiResponse<Response>> returnForRework(@PathVariable UUID id, @RequestBody NoteRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.ACTION_PLAN, id);
         return ResponseEntity.ok(ApiResponse.success(service.returnForRework(TenantContext.getTenantIdAsObject(), id, req.note(), TenantContext.getCurrentUserId())));
     }
 
@@ -82,6 +89,7 @@ public class AuditActionPlanController {
     @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_FINDING_MANAGE')")
     public ResponseEntity<ApiResponse<Response>> cancel(@PathVariable UUID id, @RequestBody NoteRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.ACTION_PLAN, id);
         return ResponseEntity.ok(ApiResponse.success(service.cancel(TenantContext.getTenantIdAsObject(), id, req.note())));
     }
 }

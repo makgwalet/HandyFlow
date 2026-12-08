@@ -55,4 +55,17 @@ class EngagementAccessRulesTest {
         }
         assertEquals(16 + 2 + 4 + 2, guarded);
     }
+
+    /** Routes opened by the id of something inside an engagement call requireFor. Counts them per controller, so a new one without it is noticed. */
+    @Test
+    void routesOpenedByAnInnerIdCallTheGuard() throws IOException {
+        var expected = new java.util.LinkedHashMap<String, Integer>();
+        expected.put("InternalAuditController", 15); expected.put("AuditActionPlanController", 6); expected.put("AuditActionExtensionController", 5);
+        expected.put("WorkpaperReviewController", 8); expected.put("AuditEvidenceController", 2); expected.put("AuditWorkpaperDownloadController", 1);
+        expected.put("AuditReportController", 11); expected.put("AuditQualityController", 4);
+        for (var e : expected.entrySet()) {
+            String s = Files.readString(API.resolve(e.getKey() + ".java"));
+            assertEquals((int) e.getValue(), s.split("access\\.requireFor\\(", -1).length - 1, e.getKey());
+        }
+    }
 }

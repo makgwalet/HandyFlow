@@ -86,7 +86,9 @@ A company switch in Audit Settings ("Who sees which engagement"), **off by defau
 
 Covered: `GET /engagements` (filtered), every `/engagements/{id}/...` route in the main controller (16), the engagement summary and workpaper list (2), programme routes under an engagement (4), follow-up start, get and assess (3). `EngagementAccessRulesTest` counts the guarded routes so a new one without the guard is noticed.
 
-Not covered yet: routes opened by the id of something inside an engagement (a workpaper file, finding, action plan, test, sample, review note), reports and report lists, quality reviews, the follow-up list, "My tasks" and the dashboard counts. With the switch on, someone who knows such an id can still reach it. Do not rely on scoping for confidentiality until those are done. Scoping by legal entity is not built: the audit universe has no link to a company entity.
+Added in patch 0401: routes opened by the id of something inside an engagement (finding, action plan, extension request, workpaper file and its download, integrity check and access log, review note, sampling plan, sample, test, exception, report, quality review) look up that item's engagement and apply the same rule; the report, quality-review and follow-up lists are filtered. A report can still be read by a person named as a recipient without being assigned, because the report service already limits them to their own reports; managers are scoped. An id that matches nothing is left to the service to report as not found.
+
+Not covered yet: "My tasks", the dashboard and committee counts and the risk register's links to findings, monitoring alerts, and investigations. Check those before relying on scoping for confidentiality. Scoping by legal entity is not built: the audit universe has no link to a company entity.
 
 ## Remaining target families
 

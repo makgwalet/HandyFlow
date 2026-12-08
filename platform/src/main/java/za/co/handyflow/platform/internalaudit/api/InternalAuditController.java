@@ -313,6 +313,7 @@ public class InternalAuditController {
             @PathVariable UUID fileId, @Valid @RequestBody UpdateWorkpaperStatusRequest req,
             org.springframework.security.core.Authentication auth) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.WORKPAPER, fileId);
         var held = auth.getAuthorities().stream().map(a -> a.getAuthority()).collect(java.util.stream.Collectors.toSet());
         if (!za.co.handyflow.platform.internalaudit.application.internal.AuditPermissionRules.mayDoWorkpaperAction(req.action(), held))
             throw new za.co.handyflow.platform.shared.HandyFlowException("You may review and sign off workpapers, but not prepare or reopen them.",
@@ -327,6 +328,7 @@ public class InternalAuditController {
     @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_WORKPAPER_MANAGE')")
     public ResponseEntity<ApiResponse<Void>> deleteWorkpaperFile(@PathVariable UUID fileId) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.WORKPAPER, fileId);
         auditService.deleteWorkpaperFile(TenantContext.getTenantIdAsObject(), fileId);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
@@ -335,6 +337,7 @@ public class InternalAuditController {
     @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_WORKPAPER_MANAGE')")
     public ResponseEntity<ApiResponse<WorkpaperFileResponse>> restoreWorkpaperFile(@PathVariable UUID fileId) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.WORKPAPER, fileId);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.restoreWorkpaperFile(TenantContext.getTenantIdAsObject(), fileId)));
     }
@@ -368,6 +371,7 @@ public class InternalAuditController {
     @Operation(summary = "Review and finalize a sampling plan")
     public ResponseEntity<ApiResponse<SamplingPlanResponse>> reviewSamplingPlan(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.SAMPLING_PLAN, id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.reviewSamplingPlan(TenantContext.getTenantIdAsObject(), id,
                         TenantContext.getCurrentUserId())));
@@ -378,6 +382,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<AuditTestResponse>> createTest(
             @PathVariable UUID id, @Valid @RequestBody CreateAuditTestRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.SAMPLE_ITEM, id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.createTest(TenantContext.getTenantIdAsObject(), id, req)));
     }
@@ -387,6 +392,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<AuditTestResponse>> recordTestResult(
             @PathVariable UUID id, @Valid @RequestBody RecordTestResultRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.TEST, id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.recordTestResult(TenantContext.getTenantIdAsObject(), id, req,
                         TenantContext.getCurrentUserId())));
@@ -399,6 +405,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<AuditExceptionResponse>> raiseException(
             @PathVariable UUID id, @Valid @RequestBody RaiseExceptionRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.TEST, id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.raiseException(TenantContext.getTenantIdAsObject(), id, req,
                         TenantContext.getCurrentUserId())));
@@ -409,6 +416,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<AuditExceptionResponse>> dismissException(
             @PathVariable UUID id, @Valid @RequestBody DismissExceptionRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.EXCEPTION, id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.dismissException(TenantContext.getTenantIdAsObject(), id, req)));
     }
@@ -453,6 +461,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<FindingResponse>> recordManagementResponse(
             @PathVariable UUID id, @Valid @RequestBody RecordManagementResponseRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.FINDING, id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.recordManagementResponse(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId())));
     }
@@ -462,6 +471,7 @@ public class InternalAuditController {
     @Operation(summary = "Every management response recorded for a finding, newest first")
     public ResponseEntity<ApiResponse<List<AuditFindingResponseLog.Entry>>> findingResponses(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.FINDING, id);
         return ResponseEntity.ok(ApiResponse.success(auditService.findingResponses(TenantContext.getTenantIdAsObject(), id)));
     }
 
@@ -469,6 +479,7 @@ public class InternalAuditController {
     @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_FINDING_MANAGE')")
     public ResponseEntity<ApiResponse<FindingResponse>> resolveFinding(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.FINDING, id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.resolveFinding(TenantContext.getTenantIdAsObject(), id)));
     }
@@ -478,6 +489,7 @@ public class InternalAuditController {
     @Operation(summary = "Close a resolved finding", description = "AUDIT_ADMIN-gated — closing is a final sign-off action, matching the same tier as approving the annual plan.")
     public ResponseEntity<ApiResponse<FindingResponse>> closeFinding(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.FINDING, id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.closeFinding(TenantContext.getTenantIdAsObject(), id)));
     }
@@ -487,6 +499,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<FindingResponse>> reopenFinding(
             @PathVariable UUID id, @Valid @RequestBody ReopenFindingRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.FINDING, id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.reopenFinding(TenantContext.getTenantIdAsObject(), id, req)));
     }
@@ -503,6 +516,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<FindingResponse>> shareFindingExternally(
             @PathVariable UUID id, @Valid @RequestBody ShareFindingRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.FINDING, id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.shareFindingExternally(TenantContext.getTenantIdAsObject(), id, req,
                         TenantContext.getCurrentUserId())));
@@ -513,6 +527,7 @@ public class InternalAuditController {
     @Operation(summary = "Withdraw a previously-shared finding from external auditor visibility")
     public ResponseEntity<ApiResponse<FindingResponse>> withdrawExternalSharing(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.FINDING, id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.withdrawExternalSharing(TenantContext.getTenantIdAsObject(), id,
                         TenantContext.getCurrentUserId())));
