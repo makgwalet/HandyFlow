@@ -293,3 +293,14 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | POST `/time/engagements/{id}` | AUDIT_MANAGE or AUDIT_WORKPAPER_MANAGE | Log your own time: quarter-hour steps, not in the future, at most 90 days back, not on a closed engagement, at most 24 hours a day |
 | DELETE `/time/engagements/{id}/entries/{entryId}` | AUDIT_MANAGE or AUDIT_WORKPAPER_MANAGE | Only the person who logged it, inside the 90 day window, engagement open |
 | GET `/time/{year}` | AUDIT_READ | Planned days against days worked for each plan entry; 8 hours to a day; over means more than 10% above plan |
+
+### Multi-year strategy (0447)
+
+| Endpoint | Authority | Notes |
+|---|---|---|
+| GET `/strategy` | AUDIT_READ | The strategies, newest first |
+| GET `/strategy/{id}` | AUDIT_READ | Each audit area with its years in the strategy, its years in the annual plans, and what to look at |
+| POST `/strategy` | AUDIT_MANAGE, AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Start a draft, up to five years |
+| PUT `/strategy/{id}` | AUDIT_MANAGE, AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Name and objectives of a draft |
+| PUT, DELETE `/strategy/{id}/coverage/{universeEntryId}/{planYear}` | AUDIT_MANAGE, AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Say an area is to be covered in a year; draft only |
+| POST `/strategy/{id}/approve` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Needs at least one area and year; frozen afterwards |
