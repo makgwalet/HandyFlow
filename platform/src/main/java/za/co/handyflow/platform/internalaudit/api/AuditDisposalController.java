@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.internalaudit.application.internal.AuditDisposalService;
 import za.co.handyflow.platform.internalaudit.application.internal.AuditDisposalService.Decision;
 import za.co.handyflow.platform.shared.ApiResponse;
-import za.co.handyflow.platform.shared.FeatureGuard;
+import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.shared.TenantContext;
 
 import java.time.LocalDate;
