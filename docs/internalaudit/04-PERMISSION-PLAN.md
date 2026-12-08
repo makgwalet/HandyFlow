@@ -52,6 +52,17 @@ Ten more permissions, each granted to every role that holds the permission it wa
 
 The screens for the risk register, workpaper upload and review notes now show their buttons to holders of the new permission. Other screens still look for `AUDIT_MANAGE`, so a role should keep `AUDIT_MANAGE` until the old permission is retired.
 
+## Retiring AUDIT_MANAGE and AUDIT_ADMIN (patch 0398, not yet safe to apply)
+
+Two hand-run SQL files sit beside this document, as for the Accountant module. Neither is a Flyway migration.
+
+- `check-legacy-readiness.sql` is read-only. It lists each role that still holds `AUDIT_MANAGE` or `AUDIT_ADMIN` and how many of the permissions they were split into (9 and 5) the role holds, any split permission missing from the database, and who holds the sensitive ones.
+- `retire-legacy-permissions.sql` removes `AUDIT_MANAGE` from a role only if it holds all 9 split permissions, and `AUDIT_ADMIN` only if it holds all 5. A role missing any is skipped and reported. It deletes only `role_permissions` rows, never the permission itself, never `AUDIT_READ`. It is a dry run unless `-v apply=on` is given, and **applying also needs `-v endpoints_ready=on`**, otherwise it refuses and rolls back.
+
+`endpoints_ready` exists because 29 endpoint annotations still accept only `AUDIT_MANAGE` or `AUDIT_ADMIN` (plus `AUDIT_READ`). Removing the old permission from a role today would lock it out of: report drafting, sections, people, factual review, reopen and issue; programme steps; quality reviews and metrics; follow-up findings; monitoring alert review; action extension requests, withdrawals and action completion; and two endpoints in the main controller. `AuditLegacyRetirementTest` pins that number. Each time endpoints are split the test fails until the number is lowered; at 0 the `endpoints_ready` switch can be dropped.
+
+What it takes to get to 0, in order: split the report, programme, quality, follow-up and monitoring endpoints into their own permissions (the screens already read `AUDIT_MANAGE`, so they need the new names too); move the "owner or manager" checks inside action completion and extensions to the new permission; then run the readiness check, fix the roles it lists, and run the script as a dry run before applying. Keep the "removed" list it prints: it is the undo list.
+
 ## Remaining target families
 
 Taken from the product plan and to be added in later patches: configuration and methodology; universe; risk assessment; planning; engagements; programmes; workpapers; evidence (upload, classify, share, restrict, export); findings; actions (assign, verify, close, reopen, risk acceptance); reports (draft, review, approve, issue, distribute); committee; quality; investigations; external sharing; integrations.
