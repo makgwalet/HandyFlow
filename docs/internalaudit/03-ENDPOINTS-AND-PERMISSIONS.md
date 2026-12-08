@@ -339,3 +339,14 @@ These routes sit under `/api/v1/organisation` and are used by every module. Read
 | POST `/relationships`, POST `/relationships/{id}/end` | ENTITY_MANAGE | Record a link between two entities (subsidiary of, branch of, joint venture, associate, shareholder); end it on a date, the record stays |
 | GET `/assignments` | ENTITY_MANAGE | Who is assigned to which organisation, entity or unit |
 | POST `/assignments`, DELETE `/assignments/{id}` | ENTITY_MANAGE | Assign, or end (the record stays, marked ended) |
+
+### Entity scope (0457)
+
+| Endpoint | Authority | Notes |
+|---|---|---|
+| GET `/entity-scope/overview` | AUDIT_READ | Universe items assigned, group-wide and unassigned; engagements with no scope |
+| GET `/universe/{id}/entities` | AUDIT_READ | The entities and units a universe item is linked to, and its mode |
+| PUT `/universe/{id}/entities` | AUDIT_MANAGE or AUDIT_UNIVERSE_MANAGE | Set the mode (ASSIGNED, GROUP_WIDE, UNASSIGNED) and the list; replaces it |
+| GET `/engagements/{id}/entities` | AUDIT_READ | An engagement's scope (engagement scoping applies) |
+| PUT `/engagements/{id}/entities` | AUDIT_MANAGE or AUDIT_ENGAGEMENT_MANAGE | Set the scope; lines taken out are kept as removed; refused when the engagement is closed |
+| POST `/engagements/{id}/entities/from-universe` | AUDIT_MANAGE or AUDIT_ENGAGEMENT_MANAGE | Start the scope from the universe item's entities; refused when there are none or a scope already exists |

@@ -27,8 +27,8 @@ class AuditPermissionSecondSliceTest {
     static final Map<String, Integer> ENDPOINTS = new LinkedHashMap<>();
     static {
         String m = "AUDIT_MANAGE", a = "AUDIT_ADMIN";
-        put("AUDIT_UNIVERSE_MANAGE", m, 7); put("AUDIT_RISK_REGISTER_MANAGE", m, 9); put("AUDIT_PLAN_MANAGE", m, 9);
-        put("AUDIT_ENGAGEMENT_MANAGE", m, 13); put("AUDIT_TESTING_MANAGE", m, 6); put("AUDIT_WORKPAPER_MANAGE", m, 12);
+        put("AUDIT_UNIVERSE_MANAGE", m, 8); put("AUDIT_RISK_REGISTER_MANAGE", m, 9); put("AUDIT_PLAN_MANAGE", m, 9);
+        put("AUDIT_ENGAGEMENT_MANAGE", m, 15); put("AUDIT_TESTING_MANAGE", m, 6); put("AUDIT_WORKPAPER_MANAGE", m, 12);
         put("AUDIT_FINDING_MANAGE", m, 10); put("AUDIT_FINDING_CLOSE", a, 1); put("AUDIT_EXTERNAL_SHARE", a, 1); put("AUDIT_SETTINGS_MANAGE", a, 13);
     }
     static void put(String p, String from, int n) { FROM.put(p, from); ENDPOINTS.put(p, n); }
