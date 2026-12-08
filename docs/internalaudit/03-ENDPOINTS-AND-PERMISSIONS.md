@@ -304,3 +304,11 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | PUT `/strategy/{id}` | AUDIT_MANAGE, AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Name and objectives of a draft |
 | PUT, DELETE `/strategy/{id}/coverage/{universeEntryId}/{planYear}` | AUDIT_MANAGE, AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Say an area is to be covered in a year; draft only |
 | POST `/strategy/{id}/approve` | AUDIT_ADMIN or AUDIT_HEAD_APPROVE | Needs at least one area and year; frozen afterwards |
+
+### Combined assurance (0450)
+
+| Endpoint | Authority | Notes |
+|---|---|---|
+| GET `/assurance` | AUDIT_READ | Each audit area with its providers and what to look at |
+| POST `/assurance` | AUDIT_MANAGE or AUDIT_UNIVERSE_MANAGE | List a provider (line, who, what they do, when last done, how often); up to 30 per area |
+| PUT, DELETE `/assurance/{id}` | AUDIT_MANAGE or AUDIT_UNIVERSE_MANAGE | Change or remove |
