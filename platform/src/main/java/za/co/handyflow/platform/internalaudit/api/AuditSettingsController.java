@@ -20,6 +20,7 @@ import za.co.handyflow.platform.shared.TenantContext;
 public class AuditSettingsController {
     private final AuditSettingsService service;
     private final FeatureGuard featureGuard;
+    private final za.co.handyflow.platform.internalaudit.application.internal.EngagementAccess access;
 
     @GetMapping
     @PreAuthorize("hasAuthority('AUDIT_READ')")
@@ -43,5 +44,24 @@ public class AuditSettingsController {
     public ResponseEntity<ApiResponse<Settings>> reset() {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(service.reset(TenantContext.getTenantIdAsObject())));
+    }
+
+    public record AccessSettings(boolean engagementScoping) {}
+
+    @GetMapping("/access")
+    @PreAuthorize("hasAuthority('AUDIT_READ')")
+    @Operation(summary = "Whether engagement scoping is on: when on, people without head-of-audit access see only engagements they are assigned to or created")
+    public ResponseEntity<ApiResponse<AccessSettings>> accessSettings() {
+        featureGuard.requireModule("internal-audit");
+        return ResponseEntity.ok(ApiResponse.success(new AccessSettings(access.isOn(TenantContext.getTenantIdAsObject().getValue()))));
+    }
+
+    @PutMapping("/access")
+    @PreAuthorize("hasAnyAuthority('AUDIT_ADMIN', 'AUDIT_SETTINGS_MANAGE')")
+    @Operation(summary = "Turn engagement scoping on or off. Covers the engagement list and every route under an engagement; see docs 04.")
+    public ResponseEntity<ApiResponse<AccessSettings>> setAccessSettings(@RequestBody AccessSettings req) {
+        featureGuard.requireModule("internal-audit");
+        access.set(TenantContext.getTenantIdAsObject(), req.engagementScoping(), TenantContext.getCurrentUserId());
+        return ResponseEntity.ok(ApiResponse.success(req));
     }
 }

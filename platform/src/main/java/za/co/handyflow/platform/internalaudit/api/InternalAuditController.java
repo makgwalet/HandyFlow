@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.internalaudit.api;
 
+import za.co.handyflow.platform.internalaudit.application.internal.EngagementAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -43,6 +44,7 @@ public class InternalAuditController {
 
     private final InternalAuditService auditService;
     private final FeatureGuard featureGuard;
+    private final EngagementAccess access;
 
     // ── Universe ─────────────────────────────────────────────────────────────
 
@@ -196,7 +198,9 @@ public class InternalAuditController {
     @PreAuthorize("hasAuthority('AUDIT_READ')")
     public ResponseEntity<ApiResponse<List<EngagementResponse>>> getEngagements() {
         featureGuard.requireModule("internal-audit");
-        return ResponseEntity.ok(ApiResponse.success(auditService.getEngagements(TenantContext.getTenantIdAsObject())));
+        var visible = access.visibleIds();
+        var all = auditService.getEngagements(TenantContext.getTenantIdAsObject());
+        return ResponseEntity.ok(ApiResponse.success(visible == null ? all : all.stream().filter(e -> visible.contains(e.id())).toList()));
     }
 
     @PostMapping("/engagements")
@@ -216,6 +220,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<EngagementAssignmentResponse>> assignRole(
             @PathVariable UUID id, @Valid @RequestBody AssignEngagementRoleRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.assignRole(TenantContext.getTenantIdAsObject(), id, req,
                         TenantContext.getCurrentUserId())));
@@ -229,6 +234,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<EngagementResponse>> updatePlanning(
             @PathVariable UUID id, @RequestBody UpdatePlanningRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.updatePlanning(TenantContext.getTenantIdAsObject(), id, req)));
     }
@@ -240,6 +246,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<SpecificMaterialityResponse>> addSpecificMateriality(
             @PathVariable UUID id, @Valid @RequestBody AddSpecificMaterialityRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.addSpecificMateriality(TenantContext.getTenantIdAsObject(), id, req)));
     }
@@ -254,6 +261,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<WorkpaperFolderResponse>> createWorkpaperFolder(
             @PathVariable UUID id, @Valid @RequestBody CreateWorkpaperFolderRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.createWorkpaperFolder(TenantContext.getTenantIdAsObject(), id, req)));
     }
@@ -262,6 +270,7 @@ public class InternalAuditController {
     @PreAuthorize("hasAuthority('AUDIT_READ')")
     public ResponseEntity<ApiResponse<List<WorkpaperFolderResponse>>> getWorkpaperFolders(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.getWorkpaperFolders(TenantContext.getTenantIdAsObject(), id)));
     }
@@ -271,6 +280,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<WorkpaperFileResponse>> uploadWorkpaperFile(
             @PathVariable UUID id, @Valid @RequestBody UploadWorkpaperFileRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.uploadWorkpaperFile(TenantContext.getTenantIdAsObject(), id, req)));
     }
@@ -280,6 +290,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<List<WorkpaperFileResponse>>> getWorkpaperFiles(
             @PathVariable UUID id, @PathVariable UUID folderId) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.getWorkpaperFiles(TenantContext.getTenantIdAsObject(), folderId)));
     }
@@ -289,6 +300,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<List<WorkpaperFileResponse>>> getDeletedWorkpaperFiles(
             @PathVariable UUID id, @PathVariable UUID folderId) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.getDeletedWorkpaperFiles(TenantContext.getTenantIdAsObject(), folderId)));
     }
@@ -336,6 +348,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<SamplingPlanResponse>> createSamplingPlan(
             @PathVariable UUID id, @Valid @RequestBody CreateSamplingPlanRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.createSamplingPlan(TenantContext.getTenantIdAsObject(), id, req,
                         TenantContext.getCurrentUserId())));
@@ -345,6 +358,7 @@ public class InternalAuditController {
     @PreAuthorize("hasAuthority('AUDIT_READ')")
     public ResponseEntity<ApiResponse<List<SamplingPlanResponse>>> getSamplingPlans(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.getSamplingPlans(TenantContext.getTenantIdAsObject(), id)));
     }
@@ -404,6 +418,7 @@ public class InternalAuditController {
     @Operation(summary = "All exceptions across every sampling plan for this engagement")
     public ResponseEntity<ApiResponse<List<AuditExceptionResponse>>> getExceptions(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.getExceptionsForEngagement(TenantContext.getTenantIdAsObject(), id)));
     }
@@ -417,6 +432,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<FindingResponse>> createFinding(
             @PathVariable UUID id, @Valid @RequestBody CreateFindingRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.createFinding(TenantContext.getTenantIdAsObject(), id, req,
                         TenantContext.getCurrentUserId())));
@@ -426,6 +442,7 @@ public class InternalAuditController {
     @PreAuthorize("hasAuthority('AUDIT_READ')")
     public ResponseEntity<ApiResponse<List<FindingResponse>>> getFindings(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.getFindings(TenantContext.getTenantIdAsObject(), id)));
     }
@@ -508,6 +525,7 @@ public class InternalAuditController {
     public ResponseEntity<ApiResponse<za.co.handyflow.platform.approvals.dto.ApprovalRequestResponse>> submitReportForApproval(
             @PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
                 auditService.submitReportForApproval(TenantContext.getTenantIdAsObject(), id,
                         TenantContext.getCurrentUserId())));
@@ -521,6 +539,7 @@ public class InternalAuditController {
             description = "Head of Internal Audit on this engagement only. The reason is recorded; resubmitting the report locks the engagement again.")
     public ResponseEntity<ApiResponse<ReportSignOffStatusResponse>> amendReport(@PathVariable UUID id, @RequestBody AmendReportRequest req) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.ok(ApiResponse.success("Reopened for amendment",
                 auditService.amendReport(TenantContext.getTenantIdAsObject(), id, req.reason(), TenantContext.getCurrentUserId())));
     }
@@ -529,6 +548,7 @@ public class InternalAuditController {
     @PreAuthorize("hasAuthority('AUDIT_READ')")
     public ResponseEntity<ApiResponse<ReportSignOffStatusResponse>> getReportApprovalStatus(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.getReportApprovalStatus(TenantContext.getTenantIdAsObject(), id)));
     }

@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.internalaudit.api;
 
+import za.co.handyflow.platform.internalaudit.application.internal.EngagementAccess;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -22,6 +23,7 @@ import java.util.UUID;
 public class AuditFollowUpController {
     private final AuditFollowUpService service;
     private final FeatureGuard featureGuard;
+    private final EngagementAccess access;
 
     private Actor me() { return new Actor(TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()); }
     private <T> ResponseEntity<ApiResponse<T>> ok(T body) { featureGuard.requireModule("internal-audit"); return ResponseEntity.ok(ApiResponse.success(body)); }
@@ -32,17 +34,18 @@ public class AuditFollowUpController {
 
     @GetMapping("/{engagementId}")
     @PreAuthorize("hasAuthority('AUDIT_READ')")
-    public ResponseEntity<ApiResponse<View>> get(@PathVariable UUID engagementId) { return ok(service.get(TenantContext.getTenantIdAsObject(), engagementId)); }
+    public ResponseEntity<ApiResponse<View>> get(@PathVariable UUID engagementId) { access.require(engagementId); return ok(service.get(TenantContext.getTenantIdAsObject(), engagementId)); }
 
     @PostMapping
     @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_FOLLOWUP_MANAGE')")
     public ResponseEntity<ApiResponse<View>> start(@RequestBody StartRequest req) {
+        access.require(req.engagementId());
         return ok(service.start(TenantContext.getTenantIdAsObject(), me(), req.engagementId(), req.priorEngagementId()));
     }
 
     @PutMapping("/{engagementId}/findings/{findingId}")
     @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_FOLLOWUP_MANAGE')")
-    public ResponseEntity<ApiResponse<View>> assess(@PathVariable UUID engagementId, @PathVariable UUID findingId, @RequestBody AssessRequest req) {
+    public ResponseEntity<ApiResponse<View>> assess(@PathVariable UUID engagementId, @PathVariable UUID findingId, @RequestBody AssessRequest req) { access.require(engagementId);
         return ok(service.assess(TenantContext.getTenantIdAsObject(), me(), engagementId, findingId, req.outcome(), req.note()));
     }
 }

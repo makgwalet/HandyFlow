@@ -80,6 +80,14 @@ Eight more permissions, each granted to every role that held the permission it w
 
 Code that decides what a manager may do (report issue and list views, action completion and extensions, "My tasks") now treats the new permissions as manager permissions. The monitoring segregation check also flags `ACCOUNTING_MANAGE` together with `AUDIT_ENGAGEMENT_MANAGE`, because `AUDIT_MANAGE` will disappear from roles. The engagement, action and settings screens read the new permissions too.
 
+## Engagement scoping (patch 0400, migration V1134)
+
+A company switch in Audit Settings ("Who sees which engagement"), **off by default**. When on, a person without `AUDIT_ADMIN` or `AUDIT_HEAD_APPROVE` sees only engagements they are assigned to (any role) or created. Anyone else gets 404 `ENGAGEMENT_NOT_FOUND`, so the engagement's existence is not revealed. Turning it on or off needs `AUDIT_ADMIN` or `AUDIT_SETTINGS_MANAGE` and is written to the audit trail as `AUDIT_ENGAGEMENT_SCOPING_CHANGED`.
+
+Covered: `GET /engagements` (filtered), every `/engagements/{id}/...` route in the main controller (16), the engagement summary and workpaper list (2), programme routes under an engagement (4), follow-up start, get and assess (3). `EngagementAccessRulesTest` counts the guarded routes so a new one without the guard is noticed.
+
+Not covered yet: routes opened by the id of something inside an engagement (a workpaper file, finding, action plan, test, sample, review note), reports and report lists, quality reviews, the follow-up list, "My tasks" and the dashboard counts. With the switch on, someone who knows such an id can still reach it. Do not rely on scoping for confidentiality until those are done. Scoping by legal entity is not built: the audit universe has no link to a company entity.
+
 ## Remaining target families
 
 Taken from the product plan and to be added in later patches: configuration and methodology; universe; risk assessment; planning; engagements; programmes; workpapers; evidence (upload, classify, share, restrict, export); findings; actions (assign, verify, close, reopen, risk acceptance); reports (draft, review, approve, issue, distribute); committee; quality; investigations; external sharing; integrations.

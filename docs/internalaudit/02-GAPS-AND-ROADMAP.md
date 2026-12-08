@@ -24,7 +24,7 @@ Priority: P0 must be dependable before serious production use, P1 needed to comp
 | G6 | Workpaper files stored in the database row, not Documents | P0 | 01, weakness 2 | later (needs a data move plan) |
 | G7 | Flat universe | P0 | 01, weakness 6 | 0386 (hierarchy, type, owners, frequency) and 0395 (each area shows what the risk register says about it). Done, except entity scoping (G9) |
 | G8 | No risk register or control entities | P0 | 01, weakness 7 | 0387 (register, library, mapping) and 0395 (control testing; the register informs the area level as advice). Done. The register does not change an area's assessed rating by itself, by design |
-| G9 | Engagement not limited by assignment or entity | P0 | 01, permissions | later |
+| G9 | Engagement not limited by assignment or entity | P0 | 01, permissions | 0400 (first part: a company switch, off by default, limits the engagement list and every route under an engagement to assigned people, creators and the head of audit). Not yet: reports, quality reviews, action plans, findings, tests and workpaper files opened directly by their own id; scoping by legal entity (the universe has no link to a company entity) |
 | G10 | Four-status engagement lifecycle, no approval or conflict declaration | P0 | 01, weakness 8 | later |
 | G11 | Plan changes after approval not versioned | P0 | `AnnualAuditPlan` | 0388 (every change recorded with a reason) and 0396 (a full version saved at approval and after each approved change; changes to an approved plan need a second person). Done. Policy choice: a one-person team can approve its own change with a recorded reason |
 | G12 | Multi-year strategy, capacity and resource planning | P1 | none in code | later |

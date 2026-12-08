@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.internalaudit.api;
 
+import za.co.handyflow.platform.internalaudit.application.internal.EngagementAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -26,12 +27,14 @@ import java.util.UUID;
 public class AuditEngagementSummaryController {
     private final AuditEngagementSummaryService service;
     private final FeatureGuard featureGuard;
+    private final EngagementAccess access;
 
     @GetMapping("/summary")
     @PreAuthorize("hasAuthority('AUDIT_READ')")
     @Operation(summary = "Progress by phase (planning, fieldwork, testing, reporting), milestones, and counts of workpapers, findings and actions")
     public ResponseEntity<ApiResponse<Summary>> get(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.ok(ApiResponse.success(service.summary(TenantContext.getTenantIdAsObject(), id, LocalDate.now(ZoneId.of("Africa/Johannesburg")))));
     }
 
@@ -40,6 +43,7 @@ public class AuditEngagementSummaryController {
     @Operation(summary = "Every current workpaper of the engagement in one call (no file contents)")
     public ResponseEntity<ApiResponse<java.util.List<za.co.handyflow.platform.internalaudit.dto.WorkpaperFileResponse>>> workpapers(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
+        access.require(id);
         return ResponseEntity.ok(ApiResponse.success(service.workpapers(TenantContext.getTenantIdAsObject(), id)));
     }
 }

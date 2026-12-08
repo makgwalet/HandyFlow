@@ -23,6 +23,8 @@ export function SettingsSection() {
   const qc = useQueryClient()
   const canEdit = usePermissions(["AUDIT_ADMIN", "AUDIT_SETTINGS_MANAGE"])
   const { data, isLoading, isError } = useQuery({ queryKey: ["ia-settings"], queryFn: auditSettingsApi.get })
+  const accessQ = useQuery({ queryKey: ["ia-settings-access"], queryFn: auditSettingsApi.getAccess })
+  const setAccess = useMutation({ mutationFn: auditSettingsApi.setAccess, onSuccess: a => { qc.setQueryData(["ia-settings-access"], a); setMessage(a.engagementScoping ? "Engagement scoping is on." : "Engagement scoping is off.") }, onError: () => setError("Could not change engagement scoping.") })
   const [draft, setDraft] = useState<Draft | null>(null)
   const [message, setMessage] = useState("")
   const [error, setError] = useState("")
@@ -78,6 +80,13 @@ export function SettingsSection() {
           <p style={{ fontSize: 12, color: MUTED, margin: "10px 0 0" }}>Roles are given to people on each engagement, from the Engagements list.</p>
         </Panel>
       </div>
+
+      <Panel title="Who sees which engagement">
+        <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>
+          <input type="checkbox" checked={!!accessQ.data?.engagementScoping} disabled={!canEdit || accessQ.isLoading || setAccess.isPending} onChange={e => setAccess.mutate(e.target.checked)} />
+          <span>Limit engagements to the people assigned to them. When on, only the Head of Internal Audit sees every engagement; everyone else sees the engagements they are assigned to or created. It covers the engagement list and each engagement's workpapers, testing, findings, programme, summary, follow-up and report sign-off. Reports, quality reviews and action plans opened directly are not yet limited.</span>
+        </label>
+      </Panel>
 
       {canEdit && (
         <div style={{ display: "grid", gap: 8 }}>
