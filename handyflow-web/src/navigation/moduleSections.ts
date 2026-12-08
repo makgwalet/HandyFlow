@@ -1078,6 +1078,7 @@ export const INTERNAL_AUDIT_SECTIONS: ModuleSections = {
       sections: [
         { id: 'reports', label: 'Reports', icon: FileText },
         { id: 'committee', label: 'Risk & Control Report', icon: ShieldCheck, anyPermission: ['AUDIT_COMMITTEE_READ', 'AUDIT_READ'] },
+        { id: 'committee-meetings', label: 'Committee meetings', icon: Users, anyPermission: ['AUDIT_COMMITTEE_READ', 'AUDIT_READ'] },
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: 'AUDIT_READ' },
         { id: 'my-tasks', label: 'My Tasks', icon: ListChecks, permission: 'AUDIT_READ' },
       ],

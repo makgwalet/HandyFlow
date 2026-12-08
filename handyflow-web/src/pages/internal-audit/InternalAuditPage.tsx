@@ -7,6 +7,7 @@ import { apiClient } from "../../api/client"
 import { InternalAuditDashboard } from "./InternalAuditDashboard"
 import { CommitteeReport } from "./CommitteeReport"
 import { ReportsSection } from "./ReportsSection"
+import { CommitteeMeetings } from "./CommitteeMeetings"
 import { QualitySection } from "./QualitySection"
 import { RemediationSection } from "./RemediationSection"
 import { HeatMapSection } from "./HeatMapSection"
@@ -73,6 +74,7 @@ export default function InternalAuditPage() {
           case "follow-ups":  return <FollowUpSection />
           case "investigations": return <InvestigationsSection />
           case "committee":   return <CommitteeReport />
+          case "committee-meetings": return <CommitteeMeetings />
           case "dashboard":   return <InternalAuditDashboard engagements={engagements} onGo={section => navigate(`/internal-audit/${section}`)} />
           case "universe":    return <><LoadFailed show={universeError} /><UniverseSection universe={universe} isLoading={universeLoading} qc={qc} users={users} /></>
           case "risks":       return <RisksSection universe={universe} users={users} />
