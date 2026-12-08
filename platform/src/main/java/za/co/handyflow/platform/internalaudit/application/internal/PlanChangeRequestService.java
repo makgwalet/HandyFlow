@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
+import za.co.handyflow.platform.internalaudit.application.internal.AuditApprovalMessages.Kind;
 import za.co.handyflow.platform.internalaudit.domain.model.AnnualAuditPlan;
 import za.co.handyflow.platform.internalaudit.domain.model.AuditPlanEntry;
 import za.co.handyflow.platform.internalaudit.domain.model.AuditUniverseEntry;
@@ -49,6 +50,7 @@ public class PlanChangeRequestService {
     private final AuditPlanChangeLog changeLog;
     private final AuditPlanVersions versions;
     private final AuditTrailFacade trail;
+    private final AuditApprovalNotifier notifier;
 
     private static PlanChange map(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         return new PlanChange((UUID) rs.getObject(1), (UUID) rs.getObject(2), rs.getString(3), (UUID) rs.getObject(4), (UUID) rs.getObject(5), rs.getString(6),
@@ -120,6 +122,7 @@ public class PlanChangeRequestService {
         }
         trail.record(tenant, "AUDIT_PLAN_CHANGE_REQUESTED", "PLAN", planId, null,
                 Map.of("change", req.changeType(), "area", area, "summary", summary, "reason", req.reason().trim()));
+        notifier.requested(tenant, Kind.PLAN_CHANGE, id, userId, area + ": " + summary, req.reason(), false);
         return get(tenant, id);
     }
 
@@ -155,6 +158,7 @@ public class PlanChangeRequestService {
         trail.record(tenant, "AUDIT_PLAN_CHANGED", "PLAN", q.planId(), null, after);
         if (decision.waived())
             trail.record(tenant, "AUDIT_PLAN_CHANGE_SEPARATION_WAIVED", "PLAN", q.planId(), null, Map.of("reason", note.trim(), "by", String.valueOf(approver)));
+        notifier.decided(tenant, Kind.PLAN_CHANGE, requestId, q.requestedBy(), approver, q.areaName() + ": " + q.summary(), true, note);
         return get(tenant, requestId);
     }
 
@@ -165,6 +169,7 @@ public class PlanChangeRequestService {
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, PlanChangeRequestRules.INVALID_CODE);
         decide(requestId, "REJECTED", userId, note, false);
         trail.record(tenant, "AUDIT_PLAN_CHANGE_REJECTED", "PLAN", q.planId(), Map.of("summary", q.summary()), Map.of("note", note.trim()));
+        notifier.decided(tenant, Kind.PLAN_CHANGE, requestId, q.requestedBy(), userId, q.areaName() + ": " + q.summary() + " was declined", false, note);
         return get(tenant, requestId);
     }
 

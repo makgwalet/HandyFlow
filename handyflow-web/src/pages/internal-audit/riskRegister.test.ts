@@ -64,3 +64,34 @@ describe("control tests", () => {
     expect(registerHint({ currentRiskLevel: null })).toBeNull()
   })
 })
+
+import { acceptanceProblem, acceptanceBody, acceptedLabel, statusChoices, latestAcceptDate } from "./riskRegister.logic"
+
+describe("accepting a risk", () => {
+  const today = "2026-12-08", reason = "Cost of fixing the legacy interface outweighs the exposure"
+  it("accepts a good request", () => {
+    expect(acceptanceProblem("OPEN", reason, "2027-06-01", today)).toBeNull()
+    expect(acceptanceProblem("OPEN", reason, latestAcceptDate(today), today)).toBeNull()
+  })
+  it("refuses a risk that is not open, a short reason and bad dates", () => {
+    expect(acceptanceProblem("ACCEPTED", reason, "2027-06-01", today)).toContain("open")
+    expect(acceptanceProblem("OPEN", "too short", "2027-06-01", today)).toContain("20 to 500")
+    expect(acceptanceProblem("OPEN", reason, "", today)).toContain("date")
+    expect(acceptanceProblem("OPEN", reason, today, today)).toContain("after today")
+    expect(acceptanceProblem("OPEN", reason, "2027-12-09", today)).toContain("at most a year")
+  })
+  it("works out the latest date across a year end", () => {
+    expect(latestAcceptDate("2026-12-08")).toBe("2027-12-08")
+    expect(latestAcceptDate("2027-03-01")).toBe("2028-02-29")
+  })
+  it("builds the body and labels accepted risks", () => {
+    expect(acceptanceBody({ reason: " why ", until: "2027-01-01" })).toEqual({ reason: "why", acceptedUntil: "2027-01-01" })
+    expect(acceptedLabel("ACCEPTED", "2027-01-01")).toBe("Accepted until 2027-01-01")
+    expect(acceptedLabel("ACCEPTED", null)).toBe("Accepted (no end date recorded)")
+    expect(acceptedLabel("OPEN", "2027-01-01")).toBe("")
+  })
+  it("offers Accepted on the edit form only to a risk that already has it", () => {
+    expect(statusChoices("OPEN")).toEqual(["OPEN", "CLOSED"])
+    expect(statusChoices("ACCEPTED")).toEqual(["OPEN", "ACCEPTED", "CLOSED"])
+  })
+})

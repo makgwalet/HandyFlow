@@ -28,7 +28,7 @@ public class AuditRiskRegisterService {
                            int likelihood, int impact, int inherentScore, String inherentRating,
                            Integer residualLikelihood, Integer residualImpact, Integer residualScore, String residualRating,
                            String status, int activeControlCount, boolean unmitigated, int provenControlCount, boolean controlsUnproven,
-                           List<LinkedControl> controls, Instant updatedAt) {}
+                           List<LinkedControl> controls, Instant updatedAt, LocalDate acceptedUntil, UUID acceptedBy) {}
     public record ControlView(UUID id, String title, String description, String controlType, String nature, String frequency,
                               UUID ownerId, String status, int riskCount, Instant updatedAt, String lastTestResult, LocalDate lastTestedOn, String testStatus,
                               int testCount) {}
@@ -44,18 +44,20 @@ public class AuditRiskRegisterService {
 
     private final JdbcTemplate jdbc;
     private final AuditTrailFacade trail;
+    private final RiskAcceptanceService acceptances;
 
     // ── Risks ────────────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
     public List<RiskView> risks(TenantId tenant, UUID universeEntryId) {
         List<Object[]> rows = new ArrayList<>();
-        String sql = "SELECT id, universe_entry_id, title, description, category, owner_id, likelihood, impact, residual_likelihood, residual_impact, status, updated_at FROM audit_risks WHERE tenant_id = ?"
+        String sql = "SELECT id, universe_entry_id, title, description, category, owner_id, likelihood, impact, residual_likelihood, residual_impact, status, updated_at, accepted_until, accepted_by FROM audit_risks WHERE tenant_id = ?"
                 + (universeEntryId != null ? " AND universe_entry_id = ?" : "") + " ORDER BY likelihood * impact DESC, title";
         Object[] args = universeEntryId != null ? new Object[]{tenant.getValue(), universeEntryId} : new Object[]{tenant.getValue()};
         jdbc.query(sql, rs -> {
             rows.add(new Object[]{rs.getObject(1), rs.getObject(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getObject(6),
-                    rs.getInt(7), rs.getInt(8), (Integer) rs.getObject(9), (Integer) rs.getObject(10), rs.getString(11), rs.getTimestamp(12).toInstant()});
+                    rs.getInt(7), rs.getInt(8), (Integer) rs.getObject(9), (Integer) rs.getObject(10), rs.getString(11), rs.getTimestamp(12).toInstant(),
+                    rs.getDate(13) == null ? null : rs.getDate(13).toLocalDate(), rs.getObject(14)});
         }, args);
         Map<UUID, List<LinkedControl>> links = linksFor(tenant.getValue());
         List<RiskView> out = new ArrayList<>();
@@ -66,6 +68,7 @@ public class AuditRiskRegisterService {
     @Transactional
     public RiskView createRisk(TenantId tenant, UUID userId, RiskRequest req) {
         checkRisk(tenant, req, true);
+        acceptanceGate("OPEN", req.status());
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO audit_risks (id, tenant_id, universe_entry_id, title, description, category, owner_id, likelihood, impact,
@@ -81,14 +84,23 @@ public class AuditRiskRegisterService {
     public RiskView updateRisk(TenantId tenant, UUID id, RiskRequest req) {
         RiskView before = riskById(tenant, id);
         checkRisk(tenant, req, false);
+        acceptanceGate(before.status(), req.status());
         jdbc.update("""
                 UPDATE audit_risks SET universe_entry_id = ?, title = ?, description = ?, category = ?, owner_id = ?, likelihood = ?, impact = ?,
                   residual_likelihood = ?, residual_impact = ?, status = ?, updated_at = NOW() WHERE tenant_id = ? AND id = ?
                 """, req.universeEntryId(), req.title().trim(), req.description(), orDefault(req.category(), "OPERATIONAL"), req.ownerId(),
                 req.likelihood(), req.impact(), req.residualLikelihood(), req.residualImpact(), orDefault(req.status(), before.status()), tenant.getValue(), id);
+        if ("ACCEPTED".equals(before.status()) && !"ACCEPTED".equals(orDefault(req.status(), before.status()))) acceptances.reopened(tenant, id);
         RiskView after = riskById(tenant, id);
         trail.record(tenant, "AUDIT_RISK_UPDATED", "AUDIT_RISK", id, summary(before), summary(after));
         return after;
+    }
+
+    /** A risk becomes ACCEPTED only through an approved acceptance request (V1132). Staying accepted, or leaving it, is allowed. */
+    private static void acceptanceGate(String currentStatus, String requestedStatus) {
+        if ("ACCEPTED".equals(requestedStatus) && !"ACCEPTED".equals(currentStatus))
+            throw new HandyFlowException("A risk is accepted by asking for an acceptance, with a reason and an end date; a different approver decides.",
+                    HttpStatus.CONFLICT, RiskAcceptanceRules.REQUIRED_CODE);
     }
 
     private void checkRisk(TenantId tenant, RiskRequest req, boolean creating) {
@@ -118,7 +130,7 @@ public class AuditRiskRegisterService {
         return new RiskView((UUID) r[0], (UUID) r[1], (String) r[2], (String) r[3], (String) r[4], (UUID) r[5], l, i, inherent,
                 RiskRegisterRules.rating(inherent), rl, ri, residual, residual == null ? null : RiskRegisterRules.rating(residual),
                 status, active, RiskRegisterRules.unmitigated(inherent, status, active), proven,
-                RiskRegisterRules.controlsUnproven(inherent, status, active, proven), controls, (Instant) r[11]);
+                RiskRegisterRules.controlsUnproven(inherent, status, active, proven), controls, (Instant) r[11], (LocalDate) r[12], (UUID) r[13]);
     }
 
     private Map<UUID, List<LinkedControl>> linksFor(UUID tenant) {

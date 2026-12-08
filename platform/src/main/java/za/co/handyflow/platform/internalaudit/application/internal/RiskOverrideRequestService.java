@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
+import za.co.handyflow.platform.internalaudit.application.internal.AuditApprovalMessages.Kind;
 import za.co.handyflow.platform.internalaudit.domain.model.RiskAssessment;
 import za.co.handyflow.platform.internalaudit.domain.repository.RiskAssessmentRepository;
 import za.co.handyflow.platform.shared.HandyFlowException;
@@ -38,6 +39,7 @@ public class RiskOverrideRequestService {
     private final JdbcTemplate jdbc;
     private final RiskAssessmentRepository risks;
     private final AuditTrailFacade trail;
+    private final AuditApprovalNotifier notifier;
 
     private static OverrideRequest map(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         return new OverrideRequest((UUID) rs.getObject(1), (UUID) rs.getObject(2), (UUID) rs.getObject(3), rs.getString(4), rs.getString(5), rs.getString(6),
@@ -73,6 +75,7 @@ public class RiskOverrideRequestService {
                 """, id, tenant.getValue(), riskAssessmentId, r.getFinalAuditRisk(), requestedRisk, reason.trim(), userId);
         trail.record(tenant, "AUDIT_RISK_OVERRIDE_REQUESTED", "RISK_ASSESSMENT", riskAssessmentId, Map.of("finalAuditRisk", r.getFinalAuditRisk()),
                 Map.of("requestedRisk", requestedRisk, "reason", reason.trim()));
+        notifier.requested(tenant, Kind.RISK_RATING, id, userId, "Change an area's risk from " + r.getFinalAuditRisk() + " to " + requestedRisk, reason, false);
         return get(tenant, id);
     }
 
@@ -95,6 +98,7 @@ public class RiskOverrideRequestService {
         trail.record(tenant, "AUDIT_RISK_OVERRIDDEN", "RISK_ASSESSMENT", r.getId(), Map.of("finalAuditRisk", before, "systemCalculatedRisk", r.getSystemCalculatedRisk()), after);
         if (decision.waived())
             trail.record(tenant, "AUDIT_RISK_OVERRIDE_SEPARATION_WAIVED", "RISK_ASSESSMENT", r.getId(), null, Map.of("reason", note.trim(), "by", String.valueOf(approver)));
+        notifier.decided(tenant, Kind.RISK_RATING, requestId, q.requestedBy(), approver, q.areaName() + ": risk changed from " + before + " to " + q.requestedRisk(), true, note);
         return get(tenant, requestId);
     }
 
@@ -105,6 +109,7 @@ public class RiskOverrideRequestService {
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, OverrideRequestRules.INVALID_CODE);
         decide(requestId, "REJECTED", userId, note, false);
         trail.record(tenant, "AUDIT_RISK_OVERRIDE_REJECTED", "RISK_ASSESSMENT", q.riskAssessmentId(), Map.of("requestedRisk", q.requestedRisk()), Map.of("note", note.trim()));
+        notifier.decided(tenant, Kind.RISK_RATING, requestId, q.requestedBy(), userId, q.areaName() + ": the change to " + q.requestedRisk() + " was declined", false, note);
         return get(tenant, requestId);
     }
 

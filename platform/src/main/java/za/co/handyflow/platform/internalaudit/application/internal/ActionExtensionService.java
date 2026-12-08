@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
+import za.co.handyflow.platform.internalaudit.application.internal.AuditApprovalMessages.Kind;
 import za.co.handyflow.platform.internalaudit.domain.model.AuditActionPlan;
 import za.co.handyflow.platform.internalaudit.domain.repository.AuditActionPlanRepository;
 import za.co.handyflow.platform.shared.HandyFlowException;
@@ -38,6 +39,7 @@ public class ActionExtensionService {
     private final JdbcTemplate jdbc;
     private final AuditActionPlanRepository plans;
     private final AuditTrailFacade trail;
+    private final AuditApprovalNotifier notifier;
 
     private static LocalDate today() { return LocalDate.now(ZoneId.of("Africa/Johannesburg")); }
 
@@ -76,6 +78,7 @@ public class ActionExtensionService {
                 """, id, tenant.getValue(), actionPlanId, userId, a.getDueDate(), requestedDue, reason.trim(), head);
         trail.record(tenant, "ACTION_EXTENSION_REQUESTED", "ACTION_PLAN", actionPlanId, Map.of("dueDate", a.getDueDate().toString()),
                 Map.of("requestedDueDate", requestedDue.toString(), "reason", reason.trim(), "extensionsSoFar", a.getExtensionCount()));
+        notifier.requested(tenant, Kind.EXTENSION, id, userId, "Move the due date of \"" + a.getDescription() + "\" from " + a.getDueDate() + " to " + requestedDue, reason, head);
         return get(tenant, id);
     }
 
@@ -100,6 +103,7 @@ public class ActionExtensionService {
         trail.record(tenant, "ACTION_EXTENSION_APPROVED", "ACTION_PLAN", a.getId(), Map.of("dueDate", before.toString()), after);
         if (decision.waived())
             trail.record(tenant, "ACTION_EXTENSION_SEPARATION_WAIVED", "ACTION_PLAN", a.getId(), null, Map.of("reason", note.trim(), "by", String.valueOf(userId)));
+        notifier.decided(tenant, Kind.EXTENSION, extensionId, e.requestedBy(), userId, "The due date of \"" + a.getDescription() + "\" moves from " + before + " to " + a.getDueDate(), true, note);
         return get(tenant, extensionId);
     }
 
@@ -110,6 +114,7 @@ public class ActionExtensionService {
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, ExtensionRules.INVALID_CODE);
         decide(extensionId, "REJECTED", userId, note, false);
         trail.record(tenant, "ACTION_EXTENSION_REJECTED", "ACTION_PLAN", e.actionPlanId(), Map.of("requestedDueDate", e.requestedDueDate().toString()), Map.of("note", note.trim()));
+        notifier.decided(tenant, Kind.EXTENSION, extensionId, e.requestedBy(), userId, "The request to move a due date to " + e.requestedDueDate() + " was declined", false, note);
         return get(tenant, extensionId);
     }
 

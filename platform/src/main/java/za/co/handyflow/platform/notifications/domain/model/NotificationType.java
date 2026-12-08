@@ -523,6 +523,9 @@ public enum NotificationType {
     AUDIT_REPORT_ISSUED(INFO, Set.of(IN_APP, EMAIL)),
     AUDIT_ACTION_OVERDUE(WARNING, Set.of(IN_APP, EMAIL)),
     AUDIT_ACTION_ESCALATED(CRITICAL, Set.of(IN_APP, EMAIL)),
+    AUDIT_APPROVAL_REQUESTED(INFO, Set.of(IN_APP, EMAIL)),
+    AUDIT_APPROVAL_DECIDED(INFO, Set.of(IN_APP, EMAIL)),
+    AUDIT_RISK_ACCEPTANCE_ENDING(WARNING, Set.of(IN_APP, EMAIL)),
 
     // ── Catalogue approvals ──────────────────────────────────────────────────────
     CATALOGUE_PRICE_PENDING(INFO, Set.of(IN_APP, EMAIL)),

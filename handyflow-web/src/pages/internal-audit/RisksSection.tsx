@@ -7,9 +7,11 @@ import { usePermissions } from "../../hooks/usePermission"
 import { Plus, AlertTriangle } from "lucide-react"
 import { type UniverseEntry, type UserOption, type RiskRow, type ControlRow, type ControlTestRow, lbl, inp, cancelBtn, submitBtn, modalOverlay, modalBox } from "./auditShared"
 import { RiskBadge } from "./RiskBadge"
+import { RiskAcceptances } from "./RiskAcceptances"
 import {
   RISK_CATEGORIES, CONTROL_TYPES, CONTROL_NATURES, CONTROL_FREQUENCIES, SCALE, SCALE_LABELS, labelOf, ratingOf, riskPayload, coverLabel,
   TEST_TYPES, TEST_RESULTS, testStatusLabel, testProblem, testPayload,
+  acceptanceProblem, acceptanceBody, acceptedLabel, statusChoices, latestAcceptDate,
 } from "./riskRegister.logic"
 
 const emptyRisk = { universeEntryId: "", title: "", description: "", category: "OPERATIONAL", ownerId: "", likelihood: 3, impact: 3, residualLikelihood: "", residualImpact: "", status: "OPEN" }
@@ -31,6 +33,13 @@ export function RisksSection({ universe, users }: { universe: UniverseEntry[]; u
   const [cf, setCf] = useState(emptyControl)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [pick, setPick] = useState("")
+  const [accepting, setAccepting] = useState<RiskRow | null>(null)
+  const [af, setAf] = useState({ reason: "", until: "" })
+  const acceptProblem = accepting ? acceptanceProblem(accepting.status, af.reason, af.until, todayIso()) : null
+  const requestAcceptance = useMutation({
+    mutationFn: () => apiClient.post(`/api/v1/internal-audit/risks/${accepting!.id}/acceptances`, acceptanceBody(af)),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["ia-risk-acceptances-pending"] }); setAccepting(null); setAf({ reason: "", until: "" }); setError("") }, onError: fail,
+  })
   const [testing, setTesting] = useState<ControlRow | null>(null)
   const [tf, setTf] = useState(emptyTest())
   const testsQ = useQuery<ControlTestRow[]>({
@@ -106,6 +115,7 @@ export function RisksSection({ universe, users }: { universe: UniverseEntry[]; u
 
       {tab === "risks" && (
         <>
+          <RiskAcceptances />
           {unmitigated > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", background: "var(--hf-warning-soft)", borderRadius: 8, color: "var(--hf-warning-text-strong)", fontSize: 13, marginBottom: 12 }}>
               <AlertTriangle size={15} /> {unmitigated === 1 ? "1 open risk rated high or critical has no active control." : `${unmitigated} open risks rated high or critical have no active control.`}
@@ -131,6 +141,7 @@ export function RisksSection({ universe, users }: { universe: UniverseEntry[]; u
                         <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>
                           {labelOf(RISK_CATEGORIES, r.category)}{areaName(r.universeEntryId) ? ` · ${areaName(r.universeEntryId)}` : ""}{userName(r.ownerId) ? ` · Owner: ${userName(r.ownerId)}` : ""} · {r.status.charAt(0) + r.status.slice(1).toLowerCase()}
                         </div>
+                        {acceptedLabel(r.status, r.acceptedUntil) && <div style={{ fontSize: 12, color: "var(--hf-warning-text-strong)" }}>{acceptedLabel(r.status, r.acceptedUntil)}</div>}
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
                         <span style={{ fontSize: 11, color: "var(--hf-text-faint)" }}>Inherent</span><RiskBadge level={r.inherentRating} />
@@ -138,6 +149,7 @@ export function RisksSection({ universe, users }: { universe: UniverseEntry[]; u
                         <button onClick={() => setExpanded(expanded === r.id ? null : r.id)} style={{ padding: "5px 10px", borderRadius: 7, border: `1px solid ${r.unmitigated ? "var(--hf-warning-text-strong)" : "var(--hf-border)"}`, background: "var(--hf-surface)", color: r.unmitigated ? "var(--hf-warning-text-strong)" : "var(--hf-text-muted)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                           {coverLabel(r.activeControlCount, r.unmitigated)}
                         </button>
+                        {canManage && r.status === "OPEN" && <button onClick={() => { setAccepting(r); setAf({ reason: "", until: "" }); setError("") }} style={{ padding: "5px 10px", borderRadius: 7, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text-muted)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>Accept risk</button>}
                         {canManage && <button onClick={() => openRisk(r)} style={{ padding: "5px 10px", borderRadius: 7, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text-muted)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>Edit</button>}
                       </div>
                     </div>
@@ -193,6 +205,25 @@ export function RisksSection({ universe, users }: { universe: UniverseEntry[]; u
               ))}
             </div>
           )
+      )}
+
+      {accepting && (
+        <div style={modalOverlay}>
+          <div role="dialog" aria-modal="true" aria-label={`Accept the risk ${accepting.title}`} style={modalBox}>
+            <h3 style={{ margin: "0 0 6px", fontSize: 16, fontWeight: 700, color: "var(--hf-text)" }}>Accept the risk: {accepting.title}</h3>
+            <div style={{ fontSize: 12, color: "var(--hf-text-faint)", marginBottom: 14 }}>The risk stays open until a different approver, who is not the risk owner, accepts it. When the end date passes it returns to open.</div>
+            <div style={{ marginBottom: 12 }}><label htmlFor="ia-ac-d" style={lbl}>Accepted until *</label>
+              <input id="ia-ac-d" type="date" min={todayIso()} max={latestAcceptDate(todayIso())} value={af.until} onChange={e => setAf(f => ({ ...f, until: e.target.value }))} style={inp} /></div>
+            <div style={{ marginBottom: 8 }}><label htmlFor="ia-ac-r" style={lbl}>Why is accepting it reasonable? *</label>
+              <textarea id="ia-ac-r" rows={4} maxLength={500} value={af.reason} onChange={e => setAf(f => ({ ...f, reason: e.target.value }))} style={{ ...inp, resize: "vertical" as const }} placeholder="20 to 500 characters" /></div>
+            {acceptProblem && af.reason.length > 0 && <div style={{ fontSize: 12, color: "var(--hf-text-faint)", marginBottom: 8 }}>{acceptProblem}</div>}
+            {error && <div role="alert" style={{ color: "var(--hf-danger-text)", fontSize: 13, marginBottom: 10 }}>{error}</div>}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+              <button onClick={() => setAccepting(null)} style={cancelBtn}>Cancel</button>
+              <button disabled={!!acceptProblem || requestAcceptance.isPending} onClick={() => requestAcceptance.mutate()} style={submitBtn}>Ask for approval</button>
+            </div>
+          </div>
+        </div>
       )}
 
       {testing && (
@@ -256,7 +287,7 @@ export function RisksSection({ universe, users }: { universe: UniverseEntry[]; u
             <div style={{ display: "flex", gap: 12, marginBottom: 14 }}>
               <div style={{ flex: 1 }}><label htmlFor="ia-rk-o" style={lbl}>Risk owner</label>{ownerSelect("ia-rk-o", rf.ownerId, v => setRf(f => ({ ...f, ownerId: v })))}</div>
               {riskForm !== "new" && <div style={{ flex: 1 }}><label htmlFor="ia-rk-s" style={lbl}>Status</label>
-                <select id="ia-rk-s" value={rf.status} onChange={e => setRf(f => ({ ...f, status: e.target.value }))} style={inp}><option value="OPEN">Open</option><option value="ACCEPTED">Accepted</option><option value="CLOSED">Closed</option></select></div>}
+                <select id="ia-rk-s" value={rf.status} onChange={e => setRf(f => ({ ...f, status: e.target.value }))} style={inp}>{statusChoices((riskForm as RiskRow).status).map(s => <option key={s} value={s}>{s.charAt(0) + s.slice(1).toLowerCase()}</option>)}</select></div>}
             </div>
             <div style={{ display: "flex", gap: 12, marginBottom: 6 }}>
               <div style={{ flex: 1 }}><label htmlFor="ia-rk-l" style={lbl}>Likelihood</label>

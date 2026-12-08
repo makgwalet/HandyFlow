@@ -103,6 +103,11 @@ Taken from the controllers on 2026-12-03 (118 endpoints at the survey; the two A
 | InternalAudit | GET | `/risks` | READ |
 | InternalAudit | POST | `/risks` | MANAGE |
 | InternalAudit | PUT | `/risks/{id}` | MANAGE |
+| InternalAudit | GET | `/risks/{id}/acceptances` | READ |
+| InternalAudit | POST | `/risks/{id}/acceptances` | MANAGE (or `AUDIT_RISK_REGISTER_MANAGE`) |
+| InternalAudit | GET | `/risk-acceptances/pending` | READ |
+| InternalAudit | POST | `/risk-acceptances/{id}/approve` and `/reject` | ADMIN (or `AUDIT_PLAN_APPROVE`) |
+| InternalAudit | POST | `/risk-acceptances/{id}/withdraw` | MANAGE (or `AUDIT_RISK_REGISTER_MANAGE`); the requester only |
 | InternalAudit | GET | `/controls` | READ |
 | InternalAudit | GET | `/controls/{id}/tests` | READ |
 | InternalAudit | POST | `/controls/{id}/tests` | MANAGE (or `AUDIT_RISK_REGISTER_MANAGE`) |

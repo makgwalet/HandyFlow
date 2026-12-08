@@ -78,3 +78,36 @@ export function registerHint(u: { registerRiskLevel?: string | null; registerRis
   const base = `Risk register says ${u.registerRiskLevel} (${n === 1 ? "1 open risk" : `${n} open risks`})`
   return u.currentRiskLevel ? `${base}; assessed ${u.currentRiskLevel}` : `${base}; not yet assessed`
 }
+
+// ── Accepting a risk (V1132) ─────────────────────────────────────────────────
+
+export const MIN_ACCEPT_REASON = 20, MAX_ACCEPT_REASON = 500, MAX_ACCEPT_DAYS = 365
+export const ACCEPTANCE_REQUIRED_CODE = "ACCEPTANCE_REQUIRED"
+
+export interface AcceptanceRow {
+  id: string; riskId: string; riskTitle: string; riskOwnerId: string | null; reason: string; acceptedUntil: string
+  requestedBy: string | null; requestedAt: string; status: string; decidedBy: string | null; decisionNote: string | null; separationWaived: boolean
+}
+
+const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+export const latestAcceptDate = (today: string) => addDays(today, MAX_ACCEPT_DAYS)
+
+/** Mirrors the server so the form can say what is wrong before it is sent. Dates are YYYY-MM-DD. */
+export function acceptanceProblem(riskStatus: string, reason: string, until: string, today: string): string | null {
+  if (riskStatus !== "OPEN") return "Only an open risk can be accepted."
+  const n = reason.trim().length
+  if (n < MIN_ACCEPT_REASON || n > MAX_ACCEPT_REASON) return `The reason must be ${MIN_ACCEPT_REASON} to ${MAX_ACCEPT_REASON} characters.`
+  if (!until) return "Say the date the acceptance runs until."
+  if (until <= today) return "The acceptance must run until a date after today."
+  if (until > latestAcceptDate(today)) return "An acceptance can run for at most a year."
+  return null
+}
+
+export const acceptanceBody = (f: { reason: string; until: string }) => ({ reason: f.reason.trim(), acceptedUntil: f.until })
+
+/** What to show beside an accepted risk. Risks accepted before the end date was recorded show no date. */
+export const acceptedLabel = (status: string, until?: string | null) =>
+  status !== "ACCEPTED" ? "" : until ? `Accepted until ${until}` : "Accepted (no end date recorded)"
+
+/** An accepted risk cannot be set back by choosing Accepted on the edit form; the status list only offers it when the risk already has it. */
+export const statusChoices = (current: string) => ["OPEN", ...(current === "ACCEPTED" ? ["ACCEPTED"] : []), "CLOSED"]

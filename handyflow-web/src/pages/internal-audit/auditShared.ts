@@ -112,7 +112,7 @@ export interface RiskRow {
   likelihood: number; impact: number; inherentScore: number; inherentRating: string
   residualLikelihood: number | null; residualImpact: number | null; residualScore: number | null; residualRating: string | null
   status: string; activeControlCount: number; unmitigated: boolean; provenControlCount?: number; controlsUnproven?: boolean
-  controls: LinkedControl[]; updatedAt: string
+  controls: LinkedControl[]; updatedAt: string; acceptedUntil?: string | null; acceptedBy?: string | null
 }
 export interface ControlRow {
   id: string; title: string; description: string | null; controlType: string; nature: string; frequency: string
