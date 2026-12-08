@@ -956,6 +956,7 @@ public class InternalAuditService {
     public ReportSignOffStatusResponse amendReport(TenantId tenantId, UUID engagementId, String reason, UUID actingUserId) {
         engagementRepo.findByTenantAndId(tenantId.getValue(), engagementId)
                 .orElseThrow(() -> new ResourceNotFoundException("AuditEngagement", engagementId.toString()));
+        retention.requireNotHeld(tenantId.getValue(), engagementId);
         boolean isHead = assignmentRepo.findByEngagement(tenantId.getValue(), engagementId).stream()
                 .anyMatch(a -> "HEAD_OF_INTERNAL_AUDIT".equals(a.getRole()) && a.getUserId().equals(actingUserId));
         if (!isHead) {

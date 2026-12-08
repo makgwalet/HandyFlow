@@ -32,6 +32,7 @@ public class WorkpaperReviewService {
     private final AuditExceptionRepository exceptionRepo;
     private final AuditFindingRepository findingRepo;
     private final AuditTrailFacade trail;
+    private final AuditRetentionService retention;
 
     private AuditWorkpaperFile file(TenantId t, UUID id) {
         return fileRepo.findByTenantAndId(t.getValue(), id).orElseThrow(() -> new ResourceNotFoundException("WorkpaperFile", id.toString()));
@@ -123,6 +124,7 @@ public class WorkpaperReviewService {
     public void unlink(TenantId t, UUID workpaperId, UUID linkRowId) {
         AuditWorkpaperLink l = linkRepo.findById(linkRowId).filter(x -> x.getTenantId().equals(t.getValue()) && x.getWorkpaperId().equals(workpaperId))
                 .orElseThrow(() -> new ResourceNotFoundException("WorkpaperLink", linkRowId.toString()));
+        fileRepo.findById(workpaperId).ifPresent(f -> retention.requireNotHeld(t.getValue(), f.getEngagementId()));
         linkRepo.delete(l);
         trail.record(t, "WORKPAPER_UNLINKED", "WORKPAPER", workpaperId, Map.of("type", l.getLinkType(), "id", l.getLinkId().toString()), null);
     }
