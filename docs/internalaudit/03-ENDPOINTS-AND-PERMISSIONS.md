@@ -233,3 +233,11 @@ As of patch 0394 forty-seven more endpoints also accept a narrower permission: s
 | GET `/engagements/{id}/methodology` | AUDIT_READ | Engagement guard |
 | PUT `/engagements/{id}/methodology/pin` | AUDIT_MANAGE or AUDIT_ENGAGEMENT_MANAGE | Engagement guard |
 | PUT `/engagements/{id}/methodology/items/{itemId}` | AUDIT_MANAGE or AUDIT_ENGAGEMENT_MANAGE | Engagement guard; audit trail |
+
+### Setup and usage (0414)
+
+| Method and path | Permission | Notes |
+|---|---|---|
+| GET `/setup` | AUDIT_READ | Checklist and progress |
+| GET `/usage` | AUDIT_READ | Meters and soft limits |
+| PUT `/usage/limits/{meter}` | AUDIT_ADMIN or AUDIT_SETTINGS_MANAGE | null clears; audit trail; shows only, never blocks |
