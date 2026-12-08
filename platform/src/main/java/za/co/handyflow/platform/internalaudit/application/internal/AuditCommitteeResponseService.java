@@ -21,10 +21,19 @@ public class AuditCommitteeResponseService {
 
     private final JdbcTemplate jdbc;
     private final AuditTrailFacade trail;
+    private final AuditCommitteeNotifier notifier;
 
     private static void bad(String problem) { if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, CommitteeResponseRules.INVALID_CODE); }
     private static void state(String problem) { if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, CommitteeResponseRules.STATE_CODE); }
     private static String clean(String s) { return s == null || s.isBlank() ? null : s.trim(); }
+
+    private String reportTitle(UUID t, UUID reportId) {
+        return jdbc.queryForList("SELECT title FROM audit_reports WHERE tenant_id = ? AND id = ?", String.class, t, reportId).stream().findFirst().orElse("a report");
+    }
+
+    private String personName(UUID t, UUID userId) {
+        return jdbc.queryForList("SELECT COALESCE(NULLIF(trim(coalesce(first_name,'') || ' ' || coalesce(last_name,'')), ''), 'A committee member') FROM users WHERE id = ?", String.class, userId).stream().findFirst().orElse("A committee member");
+    }
 
     private void requireOpen(UUID t, UUID meetingId, UUID reportId) {
         String status = jdbc.queryForList("SELECT status FROM audit_committee_meetings WHERE tenant_id = ? AND id = ?", String.class, t, meetingId).stream().findFirst()
@@ -67,6 +76,7 @@ public class AuditCommitteeResponseService {
         bad(CommitteeResponseRules.questionProblem(question));
         jdbc.update("INSERT INTO audit_committee_responses (tenant_id, meeting_id, report_id, user_id, kind, body) VALUES (?, ?, ?, ?, 'QUESTION', ?)", t, meetingId, reportId, me, question.trim());
         trail.record(tenant, "AUDIT_COMMITTEE_QUESTION_RAISED", "AUDIT_COMMITTEE_MEETING", meetingId, null, Map.of("reportId", reportId.toString()));
+        notifier.questionRaised(tenant, meetingId, me, personName(t, me), reportTitle(t, reportId), question.trim());
         return overview(tenant, meetingId, me);
     }
 
@@ -79,6 +89,8 @@ public class AuditCommitteeResponseService {
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, CommitteeResponseRules.INVALID_CODE);
         jdbc.update("UPDATE audit_committee_responses SET answer = ?, answered_by = ?, answered_at = now() WHERE id = ?", answer.trim(), by, responseId);
         trail.record(tenant, "AUDIT_COMMITTEE_QUESTION_ANSWERED", "AUDIT_COMMITTEE_MEETING", meetingId, null, Map.of("responseId", responseId.toString()));
+        jdbc.query("SELECT user_id, report_id FROM audit_committee_responses WHERE id = ?",
+                rs -> { notifier.answered(tenant, meetingId, (UUID) rs.getObject(1), by, reportTitle(t, (UUID) rs.getObject(2)), answer.trim()); }, responseId);
         return overview(tenant, meetingId, by);
     }
 }

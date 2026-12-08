@@ -26,6 +26,7 @@ public class AuditCommitteeMeetingService {
 
     private final JdbcTemplate jdbc;
     private final AuditTrailFacade trail;
+    private final AuditCommitteeNotifier notifier;
 
     private static void bad(String problem) { if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, CommitteeRules.INVALID_CODE); }
     private static void state(String problem) { if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, CommitteeRules.STATE_CODE); }
@@ -71,6 +72,7 @@ public class AuditCommitteeMeetingService {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO audit_committee_meetings (id, tenant_id, title, meeting_date, agenda, created_by) VALUES (?, ?, ?, ?, ?, ?)", id, tenant.getValue(), title.trim(), date, clean(agenda), by);
         trail.record(tenant, "AUDIT_COMMITTEE_MEETING_CREATED", "AUDIT_COMMITTEE_MEETING", id, null, Map.of("title", title.trim(), "date", date.toString()));
+        notifier.scheduled(tenant, id, by, title.trim(), date);
         return get(tenant, id, today);
     }
 
@@ -100,6 +102,8 @@ public class AuditCommitteeMeetingService {
         state(CommitteeRules.packProblem(statusOf(t, id), reportStatus));
         jdbc.update("INSERT INTO audit_committee_pack_items (meeting_id, report_id, tenant_id, added_by) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", id, reportId, t, by);
         trail.record(tenant, "AUDIT_COMMITTEE_PACK_REPORT_ADDED", "AUDIT_COMMITTEE_MEETING", id, null, Map.of("reportId", reportId.toString()));
+        jdbc.query("SELECT m.title, m.meeting_date, r.title FROM audit_committee_meetings m, audit_reports r WHERE m.tenant_id = ? AND m.id = ? AND r.id = ?",
+                rs -> { notifier.packAdded(tenant, id, by, rs.getString(1), rs.getObject(2, LocalDate.class), rs.getString(3)); }, t, id, reportId);
         return get(tenant, id, today);
     }
 
