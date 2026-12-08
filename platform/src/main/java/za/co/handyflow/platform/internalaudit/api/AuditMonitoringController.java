@@ -32,13 +32,13 @@ public class AuditMonitoringController {
     public ResponseEntity<ApiResponse<Alerts>> alerts() { return ok(service.list(TenantContext.getTenantIdAsObject())); }
 
     @PostMapping("/scan")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_MONITORING_MANAGE')")
     public ResponseEntity<ApiResponse<ScanResult>> scan(@RequestBody(required = false) ScanRequest req) {
         return ok(service.scan(TenantContext.getTenantIdAsObject(), LocalDate.now(ZoneId.of("Africa/Johannesburg")), req));
     }
 
     @PostMapping("/alerts/{id}/review")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_MONITORING_MANAGE')")
     public ResponseEntity<ApiResponse<Alerts>> review(@PathVariable UUID id, @RequestBody ReviewRequest req) {
         return ok(service.review(TenantContext.getTenantIdAsObject(), me(), id, req.status(), req.note(), req.findingId()));
     }

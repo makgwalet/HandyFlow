@@ -17,11 +17,11 @@ import static org.junit.jupiter.api.Assertions.*;
  * Before AUDIT_MANAGE and AUDIT_ADMIN are taken off roles (docs/internalaudit/retire-legacy-permissions.sql), nothing may depend on them alone.
  * Reads the controllers, the migrations and the script (no database).
  *
- * Today some endpoints still do. {@link #STILL_ON_OLD_PERMISSION_ALONE} pins how many, so that splitting one more makes this test fail until the
- * number (and docs/internalaudit/04-PERMISSION-PLAN.md) is brought down. When it reaches 0 the script's endpoints_ready switch can go.
+ Since V1133 none do: {@link #STILL_ON_OLD_PERMISSION_ALONE} is 0, so adding an endpoint that takes only an old permission fails this test.
+ * The script's endpoints_ready switch is kept as a deliberate second confirmation (screens and tenant roles are the person's to check).
  */
 class AuditLegacyRetirementTest {
-    static final int STILL_ON_OLD_PERMISSION_ALONE = 29;
+    static final int STILL_ON_OLD_PERMISSION_ALONE = 0;
     static final Path API = Path.of("src/main/java/za/co/handyflow/platform/internalaudit/api");
     static final Path MIGRATIONS = Path.of("src/main/resources/db/migration");
     static final Path SCRIPT = Path.of("../docs/internalaudit/retire-legacy-permissions.sql");
@@ -29,8 +29,10 @@ class AuditLegacyRetirementTest {
     static final Pattern PRE_AUTH = Pattern.compile("@PreAuthorize\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*\\)");
     static final Pattern QUOTED = Pattern.compile("'(AUDIT_[A-Z_]+)'");
     static final List<String> MANAGE_SPLIT = List.of("AUDIT_WORKPAPER_REVIEW", "AUDIT_RISK_OVERRIDE", "AUDIT_UNIVERSE_MANAGE", "AUDIT_RISK_REGISTER_MANAGE",
-            "AUDIT_PLAN_MANAGE", "AUDIT_ENGAGEMENT_MANAGE", "AUDIT_TESTING_MANAGE", "AUDIT_WORKPAPER_MANAGE", "AUDIT_FINDING_MANAGE");
-    static final List<String> ADMIN_SPLIT = List.of("AUDIT_PLAN_APPROVE", "AUDIT_EVIDENCE_READ_LOG", "AUDIT_FINDING_CLOSE", "AUDIT_EXTERNAL_SHARE", "AUDIT_SETTINGS_MANAGE");
+            "AUDIT_PLAN_MANAGE", "AUDIT_ENGAGEMENT_MANAGE", "AUDIT_TESTING_MANAGE", "AUDIT_WORKPAPER_MANAGE", "AUDIT_FINDING_MANAGE",
+            "AUDIT_REPORT_MANAGE", "AUDIT_PROGRAMME_MANAGE", "AUDIT_QUALITY_MANAGE", "AUDIT_FOLLOWUP_MANAGE", "AUDIT_MONITORING_MANAGE", "AUDIT_ACTION_MANAGE");
+    static final List<String> ADMIN_SPLIT = List.of("AUDIT_PLAN_APPROVE", "AUDIT_EVIDENCE_READ_LOG", "AUDIT_FINDING_CLOSE", "AUDIT_EXTERNAL_SHARE", "AUDIT_SETTINGS_MANAGE",
+            "AUDIT_REPORT_ISSUE", "AUDIT_HEAD_APPROVE");
 
     @Test
     void theNumberOfEndpointsStillOnAnOldPermissionAloneIsPinned() throws IOException {
@@ -58,11 +60,11 @@ class AuditLegacyRetirementTest {
     void everyPermissionTheScriptNamesIsCreatedByAMigration() throws IOException {
         StringBuilder all = new StringBuilder();
         try (Stream<Path> files = Files.list(MIGRATIONS)) {
-            for (Path f : files.filter(p -> p.getFileName().toString().matches("V(1096|1129)__.*\\.sql")).toList()) all.append(Files.readString(f));
+            for (Path f : files.filter(p -> p.getFileName().toString().matches("V(1096|1129|1133)__.*\\.sql")).toList()) all.append(Files.readString(f));
         }
         String sql = all.toString();
-        for (String p : MANAGE_SPLIT) assertTrue(sql.contains("'" + p + "'"), p + " is not created by V1096 or V1129");
-        for (String p : ADMIN_SPLIT) assertTrue(sql.contains("'" + p + "'"), p + " is not created by V1096 or V1129");
+        for (String p : MANAGE_SPLIT) assertTrue(sql.contains("'" + p + "'"), p + " is not created by V1096, V1129 or V1133");
+        for (String p : ADMIN_SPLIT) assertTrue(sql.contains("'" + p + "'"), p + " is not created by V1096, V1129 or V1133");
     }
 
     @Test

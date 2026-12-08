@@ -41,12 +41,12 @@ public class AuditActionExtensionController {
     }
 
     @PostMapping("/action-plans/{id}/extensions")
-    @PreAuthorize("hasAnyAuthority('AUDIT_READ','AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_READ','AUDIT_MANAGE','AUDIT_ACTION_MANAGE')")
     @Operation(summary = "Ask to move an action's due date. The action's owner or an audit manager. One request at a time.")
     public ResponseEntity<ApiResponse<Extension>> request(@PathVariable UUID id, @Valid @RequestBody ExtensionRequest req, Authentication auth) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(service.request(TenantContext.getTenantIdAsObject(), id,
-                req.requestedDueDate(), req.reason(), TenantContext.getCurrentUserId(), has(auth, "AUDIT_MANAGE", "AUDIT_ADMIN"))));
+                req.requestedDueDate(), req.reason(), TenantContext.getCurrentUserId(), has(auth, "AUDIT_MANAGE", "AUDIT_ADMIN", "AUDIT_ACTION_MANAGE"))));
     }
 
     @GetMapping("/action-plan-extensions/pending")
@@ -58,23 +58,23 @@ public class AuditActionExtensionController {
     }
 
     @PostMapping("/action-plan-extensions/{id}/approve")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ACTION_MANAGE')")
     @Operation(summary = "Approve an extension. Not the requester or the action's owner (an administrator can with a reason); from the third extension only an audit administrator.")
     public ResponseEntity<ApiResponse<Extension>> approve(@PathVariable UUID id, @Valid @RequestBody(required = false) DecisionRequest req, Authentication auth) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(service.approve(TenantContext.getTenantIdAsObject(), id, req == null ? null : req.note(),
-                TenantContext.getCurrentUserId(), has(auth, "AUDIT_ADMIN"))));
+                TenantContext.getCurrentUserId(), has(auth, "AUDIT_ADMIN", "AUDIT_HEAD_APPROVE"))));
     }
 
     @PostMapping("/action-plan-extensions/{id}/reject")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ACTION_MANAGE')")
     public ResponseEntity<ApiResponse<Extension>> reject(@PathVariable UUID id, @Valid @RequestBody DecisionRequest req) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(service.reject(TenantContext.getTenantIdAsObject(), id, req.note(), TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/action-plan-extensions/{id}/withdraw")
-    @PreAuthorize("hasAnyAuthority('AUDIT_READ','AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_READ','AUDIT_MANAGE','AUDIT_ACTION_MANAGE')")
     public ResponseEntity<ApiResponse<Extension>> withdraw(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(service.withdraw(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));

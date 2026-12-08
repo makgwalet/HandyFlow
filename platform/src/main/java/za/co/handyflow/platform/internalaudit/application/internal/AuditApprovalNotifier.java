@@ -35,7 +35,7 @@ public class AuditApprovalNotifier {
     /** Approvers: for an extension, audit managers (audit administrators when it needs the head of audit); for the rest, plan approvers and administrators. */
     public void requested(TenantId tenant, Kind kind, UUID entityId, UUID actor, String subject, String reason, boolean headOfAudit) {
         try {
-            List<String> permissions = kind == Kind.EXTENSION && !headOfAudit ? List.of("AUDIT_MANAGE", "AUDIT_ADMIN") : List.of("AUDIT_PLAN_APPROVE", "AUDIT_ADMIN");
+            List<String> permissions = kind == Kind.EXTENSION && !headOfAudit ? List.of("AUDIT_MANAGE", "AUDIT_ACTION_MANAGE", "AUDIT_ADMIN") : List.of("AUDIT_PLAN_APPROVE", "AUDIT_HEAD_APPROVE", "AUDIT_ADMIN");
             Map<UUID, Recipient> found = new LinkedHashMap<>();
             for (String p : permissions) for (Recipient r : recipients.resolveByPermission(tenant, p, MAX_APPROVERS)) if (r.userId() != null) found.putIfAbsent(r.userId(), r);
             if (found.isEmpty()) for (Recipient r : recipients.resolveTenantAdmins(tenant)) if (r.userId() != null) found.putIfAbsent(r.userId(), r);

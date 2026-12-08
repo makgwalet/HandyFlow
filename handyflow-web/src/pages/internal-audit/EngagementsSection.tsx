@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
+import { usePermission, usePermissions } from "../../hooks/usePermission"
 import ActionPlansPanel from "./ActionPlansPanel"
 import { FindingResponses } from "./FindingResponses"
 import ReviewNotesPanel from "./ReviewNotesPanel"
@@ -203,8 +203,8 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["ia-wp-files", selectedFolder, showDeletedFiles] }); setUploadFileName(""); setError("") },
     onError: (e: any) => { setError(e.response?.data?.message ?? "Failed to upload file"); setUploadFileName("") },
   })
-  const isAuditAdmin = usePermission("AUDIT_ADMIN")
-  const canManageAudit = usePermission("AUDIT_MANAGE")
+  const isAuditAdmin = usePermissions(["AUDIT_ADMIN", "AUDIT_HEAD_APPROVE"])
+  const canManageAudit = usePermissions(["AUDIT_MANAGE", "AUDIT_FINDING_MANAGE"])
   const updateFileStatus = useMutation({
     mutationFn: ({ fileId, action, reason }: { fileId: string; action: string; reason?: string }) =>
       apiClient.post(`/api/v1/internal-audit/workpaper-files/${fileId}/status`, { action, reason }),

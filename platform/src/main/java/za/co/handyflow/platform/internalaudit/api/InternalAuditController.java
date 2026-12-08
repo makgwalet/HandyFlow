@@ -305,7 +305,7 @@ public class InternalAuditController {
         if (!za.co.handyflow.platform.internalaudit.application.internal.AuditPermissionRules.mayDoWorkpaperAction(req.action(), held))
             throw new za.co.handyflow.platform.shared.HandyFlowException("You may review and sign off workpapers, but not prepare or reopen them.",
                     org.springframework.http.HttpStatus.FORBIDDEN, "ACTION_NOT_PERMITTED");
-        boolean mayWaive = held.contains("AUDIT_ADMIN");
+        boolean mayWaive = held.contains("AUDIT_ADMIN") || held.contains("AUDIT_HEAD_APPROVE");
         return ResponseEntity.ok(ApiResponse.success(
                 auditService.updateWorkpaperFileStatus(TenantContext.getTenantIdAsObject(), fileId, req,
                         TenantContext.getCurrentUserId(), mayWaive)));
@@ -502,7 +502,7 @@ public class InternalAuditController {
     }
 
     @PostMapping("/engagements/{id}/report/submit")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_REPORT_MANAGE')")
     @Operation(summary = "Submit the engagement report for sign-off",
             description = "Routed to whoever holds the Head of Internal Audit role on this specific engagement (EngagementAssignment), not a tenant-wide rule.")
     public ResponseEntity<ApiResponse<za.co.handyflow.platform.approvals.dto.ApprovalRequestResponse>> submitReportForApproval(
@@ -516,7 +516,7 @@ public class InternalAuditController {
     public record AmendReportRequest(String reason) {}
 
     @PostMapping("/engagements/{id}/report/amend")
-    @PreAuthorize("hasAuthority('AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_REPORT_MANAGE')")
     @Operation(summary = "Reopen a locked engagement for changes",
             description = "Head of Internal Audit on this engagement only. The reason is recorded; resubmitting the report locks the engagement again.")
     public ResponseEntity<ApiResponse<ReportSignOffStatusResponse>> amendReport(@PathVariable UUID id, @RequestBody AmendReportRequest req) {

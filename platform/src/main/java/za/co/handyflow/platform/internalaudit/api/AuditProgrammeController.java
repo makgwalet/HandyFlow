@@ -34,19 +34,19 @@ public class AuditProgrammeController {
     public ResponseEntity<ApiResponse<Programme>> get(@PathVariable UUID engagementId) { return ok(service.get(TenantContext.getTenantIdAsObject(), engagementId)); }
 
     @PostMapping("/engagements/{engagementId}/apply")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_PROGRAMME_MANAGE')")
     public ResponseEntity<ApiResponse<Programme>> apply(@PathVariable UUID engagementId, @RequestBody ApplyRequest req) {
         return ok(service.apply(TenantContext.getTenantIdAsObject(), me(), engagementId, req.domains(), req.codes()));
     }
 
     @PutMapping("/engagements/{engagementId}/steps/{code}")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_PROGRAMME_MANAGE')")
     public ResponseEntity<ApiResponse<Programme>> record(@PathVariable UUID engagementId, @PathVariable String code, @RequestBody RecordRequest req) {
         return ok(service.record(TenantContext.getTenantIdAsObject(), me(), engagementId, code, req.status(), req.conclusion(), req.note()));
     }
 
     @PutMapping("/engagements/{engagementId}/steps/{code}/finding")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_PROGRAMME_MANAGE')")
     public ResponseEntity<ApiResponse<Programme>> link(@PathVariable UUID engagementId, @PathVariable String code, @RequestBody LinkRequest req) {
         return ok(service.linkFinding(TenantContext.getTenantIdAsObject(), me(), engagementId, code, req.findingId()));
     }

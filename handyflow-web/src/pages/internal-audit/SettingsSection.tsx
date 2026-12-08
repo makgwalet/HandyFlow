@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { auditSettingsApi, type AuditSettingValues } from "../../api/auditSettings.api"
-import { usePermission } from "../../hooks/usePermission"
+import { usePermission, usePermissions } from "../../hooks/usePermission"
 import { Panel, Pill } from "./auditUi"
 import { filterField } from "./auditUi.styles"
 import { bandsFrom, problems, sameValues, toNumber } from "./settings.logic"
@@ -21,7 +21,7 @@ const fromDraft = (d: Draft): AuditSettingValues => ({ lowMax: toNumber(d.lowMax
 
 export function SettingsSection() {
   const qc = useQueryClient()
-  const canEdit = usePermission("AUDIT_ADMIN")
+  const canEdit = usePermissions(["AUDIT_ADMIN", "AUDIT_SETTINGS_MANAGE"])
   const { data, isLoading, isError } = useQuery({ queryKey: ["ia-settings"], queryFn: auditSettingsApi.get })
   const [draft, setDraft] = useState<Draft | null>(null)
   const [message, setMessage] = useState("")

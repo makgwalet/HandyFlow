@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { useAuth } from "../../hooks/useAuth"
-import { usePermission } from "../../hooks/usePermission"
+import { usePermission, usePermissions } from "../../hooks/usePermission"
 import { requestProblem, canRequest, canDecide, isRequester, extendedLabel, needsHeadOfAudit, type ExtensionRow } from "./actionExtension.logic"
 
 export interface ActionPlan {
@@ -24,8 +24,8 @@ export default function ActionPlansPanel({ findingId, findingClosed, users }: { 
   const qc = useQueryClient()
   const { user } = useAuth()
   const myId: string | null = (user as any)?.userId ?? (user as any)?.id ?? null
-  const canManageAudit = usePermission("AUDIT_MANAGE")   // both hooks are always called; `||` between them would skip the second
-  const canAdminAudit = usePermission("AUDIT_ADMIN")
+  const canManageAudit = usePermissions(["AUDIT_MANAGE", "AUDIT_ACTION_MANAGE", "AUDIT_FINDING_MANAGE"])   // both hooks are always called; `||` between them would skip the second
+  const canAdminAudit = usePermissions(["AUDIT_ADMIN", "AUDIT_HEAD_APPROVE"])
   const canManage = canManageAudit || canAdminAudit
   const [adding, setAdding] = useState(false)
   const [form, setForm] = useState({ description: "", owner: "", dueDate: "" })

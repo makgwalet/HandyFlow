@@ -36,7 +36,8 @@ public final class MonitoringRules {
         new Conflict("AP_CAPTURE_PAY", "AP_MANAGE", "AP_PAY", "HIGH", "can capture and pay supplier bills"),
         new Conflict("PAYROLL_HR", "HR_MANAGE", "PAYROLL_RUN", "HIGH", "can change employee records and run payroll"),
         new Conflict("INVOICE_CREDIT", "INVOICE_CREATE", "CREDIT_NOTE_APPROVE", "MEDIUM", "can raise invoices and approve credit notes"),
-        new Conflict("LEDGER_AUDIT", "ACCOUNTING_MANAGE", "AUDIT_MANAGE", "MEDIUM", "can work in the ledger and audit it (independence)"));
+        new Conflict("LEDGER_AUDIT", "ACCOUNTING_MANAGE", "AUDIT_MANAGE", "MEDIUM", "can work in the ledger and audit it (independence)"),
+        new Conflict("LEDGER_AUDIT_ENGAGEMENT", "ACCOUNTING_MANAGE", "AUDIT_ENGAGEMENT_MANAGE", "MEDIUM", "can work in the ledger and run audit engagements (independence)"));
 
     public static List<Candidate> run(Params p, List<JournalIn> journals, List<BankIn> bank, List<UserIn> users) {
         List<Candidate> out = new ArrayList<>();

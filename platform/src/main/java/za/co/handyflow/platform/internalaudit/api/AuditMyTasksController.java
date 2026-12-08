@@ -32,6 +32,6 @@ public class AuditMyTasksController {
     public ResponseEntity<ApiResponse<Result>> mine(Authentication auth) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(service.forUser(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(),
-                auth != null && auth.getAuthorities().stream().anyMatch(a -> "AUDIT_MANAGE".equals(a.getAuthority())), LocalDate.now(ZoneId.of("Africa/Johannesburg")))));
+                auth != null && auth.getAuthorities().stream().anyMatch(a -> "AUDIT_MANAGE".equals(a.getAuthority()) || "AUDIT_ACTION_MANAGE".equals(a.getAuthority())), LocalDate.now(ZoneId.of("Africa/Johannesburg")))));
     }
 }

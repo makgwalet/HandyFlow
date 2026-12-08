@@ -186,4 +186,4 @@ Taken from the controllers on 2026-12-03 (118 endpoints at the survey; the two A
 
 As of patch 0385 four endpoints also accept a narrower permission: workpaper status (`AUDIT_WORKPAPER_REVIEW` for review and sign-off), annual plan approve (`AUDIT_PLAN_APPROVE`), risk override (`AUDIT_RISK_OVERRIDE`), and the access log (`AUDIT_EVIDENCE_READ_LOG`). The table above shows the original single permission.
 
-As of patch 0394 forty-seven more endpoints also accept a narrower permission: see the second split in [04](04-PERMISSION-PLAN.md#second-split-patch-0394-migration-v1129-in-place) for which. The table above shows the original single permission.
+As of patch 0394 forty-seven more endpoints also accept a narrower permission: see the second split in [04](04-PERMISSION-PLAN.md#second-split-patch-0394-migration-v1129-in-place) for which. As of patch 0399 the remaining twenty-nine endpoints do too: see the third split in [04](04-PERMISSION-PLAN.md#third-split-patch-0399-migration-v1133-in-place). The table above shows the original single permission.

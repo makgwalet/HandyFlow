@@ -53,11 +53,11 @@ public class AuditActionPlanController {
     }
 
     @PostMapping("/action-plans/{id}/complete")
-    @PreAuthorize("hasAnyAuthority('AUDIT_READ','AUDIT_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_READ','AUDIT_MANAGE','AUDIT_ACTION_MANAGE')")
     @Operation(summary = "Mark an action complete, with a note of what was done. The action's owner or an audit manager.")
     public ResponseEntity<ApiResponse<Response>> complete(@PathVariable UUID id, @RequestBody NoteRequest req, Authentication auth) {
         featureGuard.requireModule("internal-audit");
-        boolean manager = auth.getAuthorities().stream().anyMatch(a -> "AUDIT_MANAGE".equals(a.getAuthority()) || "AUDIT_ADMIN".equals(a.getAuthority()));
+        boolean manager = auth.getAuthorities().stream().anyMatch(a -> "AUDIT_MANAGE".equals(a.getAuthority()) || "AUDIT_ADMIN".equals(a.getAuthority()) || "AUDIT_ACTION_MANAGE".equals(a.getAuthority()));
         return ResponseEntity.ok(ApiResponse.success(service.complete(TenantContext.getTenantIdAsObject(), id, req.note(),
                 TenantContext.getCurrentUserId(), manager)));
     }

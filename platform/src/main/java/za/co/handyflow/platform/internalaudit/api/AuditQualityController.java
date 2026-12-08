@@ -44,25 +44,25 @@ public class AuditQualityController {
     public ResponseEntity<ApiResponse<View>> get(@PathVariable UUID id) { return ok(service.get(TenantContext.getTenantIdAsObject(), id)); }
 
     @PostMapping("/reviews")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_QUALITY_MANAGE')")
     public ResponseEntity<ApiResponse<View>> request(@RequestBody RequestReview req) {
         return ok(service.request(TenantContext.getTenantIdAsObject(), me(), req.engagementId(), req.reviewerId()));
     }
 
     @PutMapping("/reviews/{id}/checks/{code}")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_QUALITY_MANAGE')")
     public ResponseEntity<ApiResponse<View>> answer(@PathVariable UUID id, @PathVariable String code, @RequestBody AnswerRequest req) {
         return ok(service.answer(TenantContext.getTenantIdAsObject(), me(), id, code, req.result(), req.note()));
     }
 
     @PostMapping("/reviews/{id}/complete")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_QUALITY_MANAGE')")
     public ResponseEntity<ApiResponse<View>> complete(@PathVariable UUID id, @RequestBody CompleteRequest req) {
         return ok(service.complete(TenantContext.getTenantIdAsObject(), me(), id, req.conclusion(), req.note()));
     }
 
     @PostMapping("/reviews/{id}/cancel")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_QUALITY_MANAGE')")
     public ResponseEntity<ApiResponse<View>> cancel(@PathVariable UUID id, @RequestBody CancelRequest req) {
         return ok(service.cancel(TenantContext.getTenantIdAsObject(), me(), id, req.reason()));
     }

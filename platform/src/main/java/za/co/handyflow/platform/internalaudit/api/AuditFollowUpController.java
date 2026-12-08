@@ -35,13 +35,13 @@ public class AuditFollowUpController {
     public ResponseEntity<ApiResponse<View>> get(@PathVariable UUID engagementId) { return ok(service.get(TenantContext.getTenantIdAsObject(), engagementId)); }
 
     @PostMapping
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_FOLLOWUP_MANAGE')")
     public ResponseEntity<ApiResponse<View>> start(@RequestBody StartRequest req) {
         return ok(service.start(TenantContext.getTenantIdAsObject(), me(), req.engagementId(), req.priorEngagementId()));
     }
 
     @PutMapping("/{engagementId}/findings/{findingId}")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_FOLLOWUP_MANAGE')")
     public ResponseEntity<ApiResponse<View>> assess(@PathVariable UUID engagementId, @PathVariable UUID findingId, @RequestBody AssessRequest req) {
         return ok(service.assess(TenantContext.getTenantIdAsObject(), me(), engagementId, findingId, req.outcome(), req.note()));
     }

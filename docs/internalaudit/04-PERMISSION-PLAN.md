@@ -56,12 +56,29 @@ The screens for the risk register, workpaper upload and review notes now show th
 
 Two hand-run SQL files sit beside this document, as for the Accountant module. Neither is a Flyway migration.
 
-- `check-legacy-readiness.sql` is read-only. It lists each role that still holds `AUDIT_MANAGE` or `AUDIT_ADMIN` and how many of the permissions they were split into (9 and 5) the role holds, any split permission missing from the database, and who holds the sensitive ones.
-- `retire-legacy-permissions.sql` removes `AUDIT_MANAGE` from a role only if it holds all 9 split permissions, and `AUDIT_ADMIN` only if it holds all 5. A role missing any is skipped and reported. It deletes only `role_permissions` rows, never the permission itself, never `AUDIT_READ`. It is a dry run unless `-v apply=on` is given, and **applying also needs `-v endpoints_ready=on`**, otherwise it refuses and rolls back.
+- `check-legacy-readiness.sql` is read-only. It lists each role that still holds `AUDIT_MANAGE` or `AUDIT_ADMIN` and how many of the permissions they were split into (15 and 7) the role holds, any split permission missing from the database, and who holds the sensitive ones.
+- `retire-legacy-permissions.sql` removes `AUDIT_MANAGE` from a role only if it holds all 15 split permissions, and `AUDIT_ADMIN` only if it holds all 7. A role missing any is skipped and reported. It deletes only `role_permissions` rows, never the permission itself, never `AUDIT_READ`. It is a dry run unless `-v apply=on` is given, and **applying also needs `-v endpoints_ready=on`**, otherwise it refuses and rolls back.
 
-`endpoints_ready` exists because 29 endpoint annotations still accept only `AUDIT_MANAGE` or `AUDIT_ADMIN` (plus `AUDIT_READ`). Removing the old permission from a role today would lock it out of: report drafting, sections, people, factual review, reopen and issue; programme steps; quality reviews and metrics; follow-up findings; monitoring alert review; action extension requests, withdrawals and action completion; and two endpoints in the main controller. `AuditLegacyRetirementTest` pins that number. Each time endpoints are split the test fails until the number is lowered; at 0 the `endpoints_ready` switch can be dropped.
+`endpoints_ready` is kept as a deliberate second confirmation. Since patch 0399 no endpoint annotation accepts only `AUDIT_MANAGE` or `AUDIT_ADMIN` (plus `AUDIT_READ`); `AuditLegacyRetirementTest` pins that number at 0, so a new endpoint that takes only an old permission fails the build.
 
-What it takes to get to 0, in order: split the report, programme, quality, follow-up and monitoring endpoints into their own permissions (the screens already read `AUDIT_MANAGE`, so they need the new names too); move the "owner or manager" checks inside action completion and extensions to the new permission; then run the readiness check, fix the roles it lists, and run the script as a dry run before applying. Keep the "removed" list it prints: it is the undo list.
+Before applying: run the readiness check, fix the roles it lists, run the script as a dry run, then apply. Keep the "removed" list it prints: it is the undo list. Two edges to know about: a role that holds `AUDIT_ADMIN` but not `AUDIT_MANAGE` received the report, programme, quality, follow-up and monitoring permissions in V1133 (those endpoints accepted either), but not `AUDIT_ACTION_MANAGE`, which the extension endpoints granted to `AUDIT_MANAGE` alone; and the two report endpoints in the main controller (submit for sign-off, amend), which took `AUDIT_MANAGE` alone, now also take `AUDIT_REPORT_MANAGE`.
+
+## Third split (patch 0399, migration V1133, in place)
+
+Eight more permissions, each granted to every role that held the permission it was split from. Each endpoint accepts the new permission **or** the old one, so nobody's access changed.
+
+| New permission | Split from | What it covers |
+|---|---|---|
+| `AUDIT_REPORT_MANAGE` | `AUDIT_MANAGE` or `AUDIT_ADMIN` | Draft reports, sections, people, factual-accuracy review, reopen; submit for sign-off and amend (main controller) |
+| `AUDIT_PROGRAMME_MANAGE` | `AUDIT_MANAGE` or `AUDIT_ADMIN` | Apply a programme, edit steps, raise a finding from a step |
+| `AUDIT_QUALITY_MANAGE` | `AUDIT_MANAGE` or `AUDIT_ADMIN` | Engagement quality reviews and metrics |
+| `AUDIT_FOLLOWUP_MANAGE` | `AUDIT_MANAGE` or `AUDIT_ADMIN` | Follow-up engagements and assessments |
+| `AUDIT_MONITORING_MANAGE` | `AUDIT_MANAGE` or `AUDIT_ADMIN` | Run the monitoring scan, review alerts |
+| `AUDIT_ACTION_MANAGE` | `AUDIT_MANAGE` | Request, approve, reject or withdraw extensions; complete an action as a manager; "My tasks" validation list |
+| `AUDIT_REPORT_ISSUE` (sensitive) | `AUDIT_ADMIN` | Issue a report |
+| `AUDIT_HEAD_APPROVE` (sensitive) | `AUDIT_ADMIN` | Decide a third-or-later extension; waive the workpaper separation rule; receive head-of-audit approval alerts |
+
+Code that decides what a manager may do (report issue and list views, action completion and extensions, "My tasks") now treats the new permissions as manager permissions. The monitoring segregation check also flags `ACCOUNTING_MANAGE` together with `AUDIT_ENGAGEMENT_MANAGE`, because `AUDIT_MANAGE` will disappear from roles. The engagement, action and settings screens read the new permissions too.
 
 ## Remaining target families
 

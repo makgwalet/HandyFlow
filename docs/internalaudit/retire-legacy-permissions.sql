@@ -5,17 +5,15 @@
 --
 -- Two switches, both off by default:
 --   apply=on            commit instead of rolling back.
---   endpoints_ready=on  you confirm that no endpoint still needs AUDIT_MANAGE or AUDIT_ADMIN on its own. As of patch 0398 some still do
---                       (reports, programmes, quality reviews, follow-ups, monitoring, action completion and extensions, "My tasks"; the list is in
---                       docs/internalaudit/04-PERMISSION-PLAN.md and is pinned by AuditLegacyRetirementTest). Removing the old permission from a role
---                       now would lock that role out of those screens. With apply=on and without endpoints_ready=on the script refuses and rolls back.
+--   endpoints_ready=on  you confirm that no endpoint still needs AUDIT_MANAGE or AUDIT_ADMIN on its own. Since V1133 (patch 0399) none do on the server, and AuditLegacyRetirementTest pins that at 0; this switch is
+--                       your confirmation that you have read check-legacy-readiness.sql and the screens/roles you rely on. With apply=on and without endpoints_ready=on the script refuses and rolls back.
 --
 -- Before running it for real:
 --   1. mvn test passes. AuditLegacyRetirementTest reports how many endpoints still depend on an old permission alone; that number must be 0.
 --   2. check-legacy-readiness.sql has been read, and the people who hold the roles listed as "skipped" are known.
 --
--- What it does: removes AUDIT_MANAGE from a role only if the role holds all 9 permissions it was split into, and removes AUDIT_ADMIN only if the
--- role holds all 5 it was split into. A role missing any of them is skipped and reported, so nobody loses access. It does not delete the
+-- What it does: removes AUDIT_MANAGE from a role only if the role holds all 15 permissions it was split into, and removes AUDIT_ADMIN only if the
+-- role holds all 7 it was split into. A role missing any of them is skipped and reported, so nobody loses access. It does not delete the
 -- permission rows themselves, so code that still names them keeps working and the change can be undone by re-granting. It does not touch
 -- AUDIT_READ, AUDIT_INVESTIGATE or AUDIT_COMMITTEE_READ.
 --
@@ -38,9 +36,10 @@ CREATE TEMP TABLE legacy_skipped (role_name text, permission text, missing integ
 
 WITH manage_split AS (
     SELECT unnest(ARRAY['AUDIT_WORKPAPER_REVIEW', 'AUDIT_RISK_OVERRIDE', 'AUDIT_UNIVERSE_MANAGE', 'AUDIT_RISK_REGISTER_MANAGE', 'AUDIT_PLAN_MANAGE',
-                        'AUDIT_ENGAGEMENT_MANAGE', 'AUDIT_TESTING_MANAGE', 'AUDIT_WORKPAPER_MANAGE', 'AUDIT_FINDING_MANAGE']) AS name
+                        'AUDIT_ENGAGEMENT_MANAGE', 'AUDIT_TESTING_MANAGE', 'AUDIT_WORKPAPER_MANAGE', 'AUDIT_FINDING_MANAGE',
+                        'AUDIT_REPORT_MANAGE', 'AUDIT_PROGRAMME_MANAGE', 'AUDIT_QUALITY_MANAGE', 'AUDIT_FOLLOWUP_MANAGE', 'AUDIT_MONITORING_MANAGE', 'AUDIT_ACTION_MANAGE']) AS name
 ), admin_split AS (
-    SELECT unnest(ARRAY['AUDIT_PLAN_APPROVE', 'AUDIT_EVIDENCE_READ_LOG', 'AUDIT_FINDING_CLOSE', 'AUDIT_EXTERNAL_SHARE', 'AUDIT_SETTINGS_MANAGE']) AS name
+    SELECT unnest(ARRAY['AUDIT_PLAN_APPROVE', 'AUDIT_EVIDENCE_READ_LOG', 'AUDIT_FINDING_CLOSE', 'AUDIT_EXTERNAL_SHARE', 'AUDIT_SETTINGS_MANAGE', 'AUDIT_REPORT_ISSUE', 'AUDIT_HEAD_APPROVE']) AS name
 ), held AS (
     SELECT r.id AS role_id, r.name AS role_name, old.id AS old_id, old.name AS old_name,
            (SELECT COUNT(*) FROM (SELECT name FROM manage_split WHERE old.name = 'AUDIT_MANAGE'

@@ -30,14 +30,14 @@ public class AuditReportController {
     private final FeatureGuard featureGuard;
 
     private Actor actor(Authentication auth) {
-        boolean manager = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("AUDIT_MANAGE") || a.getAuthority().equals("AUDIT_ADMIN"));
+        boolean manager = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("AUDIT_MANAGE") || a.getAuthority().equals("AUDIT_ADMIN") || a.getAuthority().equals("AUDIT_REPORT_MANAGE"));
         return new Actor(TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName(), manager);
     }
     private <T> ResponseEntity<ApiResponse<T>> ok(T body) { return ResponseEntity.ok(ApiResponse.success(body)); }
     private void gate() { featureGuard.requireModule("internal-audit"); }
 
     @GetMapping("/templates")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_REPORT_MANAGE')")
     public ResponseEntity<ApiResponse<List<TemplateView>>> templates() { gate(); return ok(service.templates()); }
 
     @GetMapping
@@ -55,37 +55,37 @@ public class AuditReportController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_REPORT_MANAGE')")
     public ResponseEntity<ApiResponse<View>> create(Authentication auth, @RequestBody CreateRequest req) {
         gate(); return ok(service.create(TenantContext.getTenantIdAsObject(), actor(auth), req.engagementId(), req.template(), req.title()));
     }
 
     @PostMapping("/{id}/new-version")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_REPORT_MANAGE')")
     public ResponseEntity<ApiResponse<View>> newVersion(Authentication auth, @PathVariable UUID id) {
         gate(); return ok(service.newVersion(TenantContext.getTenantIdAsObject(), actor(auth), id));
     }
 
     @PutMapping("/{id}/sections/{position}")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_REPORT_MANAGE')")
     public ResponseEntity<ApiResponse<View>> editSection(Authentication auth, @PathVariable UUID id, @PathVariable int position, @RequestBody SectionRequest req) {
         gate(); return ok(service.editSection(TenantContext.getTenantIdAsObject(), actor(auth), id, position, req.title(), req.body()));
     }
 
     @PostMapping("/{id}/people")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_REPORT_MANAGE')")
     public ResponseEntity<ApiResponse<View>> addPerson(Authentication auth, @PathVariable UUID id, @RequestBody PersonRequest req) {
         gate(); return ok(service.addPerson(TenantContext.getTenantIdAsObject(), actor(auth), id, req.kind(), req.userId()));
     }
 
     @DeleteMapping("/{id}/people/{personId}")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_REPORT_MANAGE')")
     public ResponseEntity<ApiResponse<View>> removePerson(Authentication auth, @PathVariable UUID id, @PathVariable UUID personId) {
         gate(); return ok(service.removePerson(TenantContext.getTenantIdAsObject(), actor(auth), id, personId));
     }
 
     @PostMapping("/{id}/factual-review/start")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_REPORT_MANAGE')")
     public ResponseEntity<ApiResponse<View>> start(Authentication auth, @PathVariable UUID id) {
         gate(); return ok(service.startFactualReview(TenantContext.getTenantIdAsObject(), actor(auth), id));
     }
@@ -97,25 +97,25 @@ public class AuditReportController {
     }
 
     @PostMapping("/{id}/factual-review/items/{itemId}/respond")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_REPORT_MANAGE')")
     public ResponseEntity<ApiResponse<View>> respond(Authentication auth, @PathVariable UUID id, @PathVariable UUID itemId, @RequestBody RespondRequest req) {
         gate(); return ok(service.respondItem(TenantContext.getTenantIdAsObject(), actor(auth), id, itemId, req.decision(), req.response()));
     }
 
     @PostMapping("/{id}/factual-review/close")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_REPORT_MANAGE')")
     public ResponseEntity<ApiResponse<View>> close(Authentication auth, @PathVariable UUID id) {
         gate(); return ok(service.closeFactualReview(TenantContext.getTenantIdAsObject(), actor(auth), id));
     }
 
     @PostMapping("/{id}/reopen")
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN','AUDIT_REPORT_MANAGE')")
     public ResponseEntity<ApiResponse<View>> reopen(Authentication auth, @PathVariable UUID id) {
         gate(); return ok(service.reopen(TenantContext.getTenantIdAsObject(), actor(auth), id));
     }
 
     @PostMapping("/{id}/issue")
-    @PreAuthorize("hasAuthority('AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('AUDIT_ADMIN','AUDIT_REPORT_ISSUE')")
     @Operation(summary = "Issue the report: needs a closed factual-accuracy review and an approved sign-off")
     public ResponseEntity<ApiResponse<View>> issue(Authentication auth, @PathVariable UUID id) {
         gate(); return ok(service.issue(TenantContext.getTenantIdAsObject(), actor(auth), id));
