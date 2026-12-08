@@ -9,6 +9,7 @@ import {
 import { type UniverseEntry, type RiskAssessment, type UserOption, lbl, inp, cancelBtn, submitBtn, modalOverlay, modalBox } from "./auditShared"
 import { RiskBadge } from "./RiskBadge"
 import { RiskOverrideRequests } from "./RiskOverrideRequests"
+import { registerHint } from "./riskRegister.logic"
 import { needsSecondPerson, requestProblem as overrideRequestProblem } from "./riskOverride.logic"
 import { ENTITY_TYPES, entityTypeLabel, orderTree, parentChoices, reviewLabel } from "./universeTree.logic"
 
@@ -112,6 +113,7 @@ export function UniverseSection({ universe, isLoading, qc, users = [] }: { unive
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 14, color: "var(--hf-text)" }}>{u.name}</div>
                     <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>{entityTypeLabel(u.entityType)} · {u.processArea || "—"}{u.glAccountGroup ? ` · ${u.glAccountGroup}` : ""}{userName(u.businessOwnerId) ? ` · Owner: ${userName(u.businessOwnerId)}` : ""}{reviewLabel(u.nextReviewDate) ? ` · ${reviewLabel(u.nextReviewDate)}` : ""}</div>
+                    {registerHint(u) && <div style={{ fontSize: 12, fontWeight: 600, color: "var(--hf-warning-text-strong)" }}>{registerHint(u)}</div>}
                   </div>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

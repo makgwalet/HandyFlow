@@ -52,4 +52,12 @@ public final class RiskRegisterRules {
     public static boolean unmitigated(int inherentScore, String riskStatus, int activeControlCount) {
         return "OPEN".equals(riskStatus) && inherentScore >= UNMITIGATED_FROM_SCORE && activeControlCount == 0;
     }
+
+    /**
+     * An open risk rated high or critical has active controls, but none of them has been shown to work (the latest test of each is
+     * missing or INEFFECTIVE). Different from unmitigated, which means no active control at all.
+     */
+    public static boolean controlsUnproven(int inherentScore, String riskStatus, int activeControlCount, int provenControlCount) {
+        return "OPEN".equals(riskStatus) && inherentScore >= UNMITIGATED_FROM_SCORE && activeControlCount > 0 && provenControlCount == 0;
+    }
 }

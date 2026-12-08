@@ -104,6 +104,8 @@ Taken from the controllers on 2026-12-03 (118 endpoints at the survey; the two A
 | InternalAudit | POST | `/risks` | MANAGE |
 | InternalAudit | PUT | `/risks/{id}` | MANAGE |
 | InternalAudit | GET | `/controls` | READ |
+| InternalAudit | GET | `/controls/{id}/tests` | READ |
+| InternalAudit | POST | `/controls/{id}/tests` | MANAGE (or `AUDIT_RISK_REGISTER_MANAGE`) |
 | InternalAudit | POST | `/controls` | MANAGE |
 | InternalAudit | PUT | `/controls/{id}` | MANAGE |
 | InternalAudit | PUT | `/risks/{riskId}/controls/{controlId}` | MANAGE |

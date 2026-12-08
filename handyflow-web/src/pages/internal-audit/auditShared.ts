@@ -8,6 +8,7 @@ export interface UniverseEntry {
   createdAt: string; currentRiskLevel: string | null
   parentId?: string | null; entityType?: string; businessOwnerId?: string | null; riskOwnerId?: string | null
   auditFrequencyMonths?: number | null; nextReviewDate?: string | null
+  registerRiskLevel?: string | null; registerRiskCount?: number; registerHigher?: boolean
 }
 export interface RiskAssessment {
   id: string; universeEntryId: string
@@ -105,14 +106,20 @@ export const submitBtn: React.CSSProperties = { padding: "9px 18px", border: "no
 export const modalOverlay: React.CSSProperties = { position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }
 export const modalBox: React.CSSProperties = { background: "var(--hf-surface)", borderRadius: 14, padding: 26, width: 460, maxHeight: "85vh", overflowY: "auto" as const }
 
-export interface LinkedControl { controlId: string; title: string; status: string; coverage: string }
+export interface LinkedControl { controlId: string; title: string; status: string; coverage: string; lastTestResult?: string | null }
 export interface RiskRow {
   id: string; universeEntryId: string | null; title: string; description: string | null; category: string; ownerId: string | null
   likelihood: number; impact: number; inherentScore: number; inherentRating: string
   residualLikelihood: number | null; residualImpact: number | null; residualScore: number | null; residualRating: string | null
-  status: string; activeControlCount: number; unmitigated: boolean; controls: LinkedControl[]; updatedAt: string
+  status: string; activeControlCount: number; unmitigated: boolean; provenControlCount?: number; controlsUnproven?: boolean
+  controls: LinkedControl[]; updatedAt: string
 }
 export interface ControlRow {
   id: string; title: string; description: string | null; controlType: string; nature: string; frequency: string
   ownerId: string | null; status: string; riskCount: number; updatedAt: string
+  lastTestResult?: string | null; lastTestedOn?: string | null; testStatus?: string; testCount?: number
+}
+export interface ControlTestRow {
+  id: string; controlId: string; engagementId: string | null; testType: string; testedOn: string; result: string
+  sampleSize: number | null; exceptionsFound: number | null; notes: string | null; testedBy: string | null; createdAt: string
 }

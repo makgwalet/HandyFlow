@@ -41,3 +41,40 @@ export function coverLabel(activeControlCount: number, unmitigated: boolean): st
   if (activeControlCount === 0) return "No control linked"
   return activeControlCount === 1 ? "1 control" : `${activeControlCount} controls`
 }
+
+export const TEST_TYPES = [{ value: "DESIGN", label: "Design" }, { value: "OPERATING", label: "Operating" }]
+export const TEST_RESULTS = [{ value: "EFFECTIVE", label: "Effective" }, { value: "PARTLY_EFFECTIVE", label: "Partly effective" }, { value: "INEFFECTIVE", label: "Ineffective" }]
+export const MIN_TEST_NOTES = 10
+
+/** One line for how current a control's testing is. */
+export function testStatusLabel(status?: string | null, lastTestedOn?: string | null, lastResult?: string | null): string {
+  if (!status || status === "NEVER_TESTED") return "Never tested"
+  const r = labelOf(TEST_RESULTS, lastResult).toLowerCase()
+  return status === "STALE" ? `Last test over a year ago (${r}, ${lastTestedOn})` : `Tested ${lastTestedOn} · ${r}`
+}
+
+/** Mirrors the server: a result that is not fully effective needs notes saying what was found. Returns the problem, or null. */
+export function testProblem(f: { testType: string; result: string; testedOn: string; sampleSize: string; exceptionsFound: string; notes: string }, today: string): string | null {
+  if (!f.testedOn) return "Give the date the control was tested."
+  if (f.testedOn > today) return "The date tested cannot be in the future."
+  const s = f.sampleSize === "" ? null : Number(f.sampleSize), x = f.exceptionsFound === "" ? null : Number(f.exceptionsFound)
+  if ((s !== null && (!Number.isInteger(s) || s < 0)) || (x !== null && (!Number.isInteger(x) || x < 0))) return "Sample size and exceptions must be whole numbers, not negative."
+  if (s !== null && x !== null && x > s) return "There cannot be more exceptions than items in the sample."
+  if (f.result !== "EFFECTIVE" && f.notes.trim().length < MIN_TEST_NOTES) return `Say what was found (at least ${MIN_TEST_NOTES} characters) when the control is not fully effective.`
+  return null
+}
+
+export function testPayload(f: { testType: string; result: string; testedOn: string; sampleSize: string; exceptionsFound: string; notes: string }) {
+  return {
+    testType: f.testType, result: f.result, testedOn: f.testedOn, notes: f.notes.trim() || null,
+    sampleSize: f.sampleSize === "" ? null : Number(f.sampleSize), exceptionsFound: f.exceptionsFound === "" ? null : Number(f.exceptionsFound),
+  }
+}
+
+/** The hint on an audit area when the register rates it above its assessed level. Null when there is nothing to say. */
+export function registerHint(u: { registerRiskLevel?: string | null; registerRiskCount?: number; registerHigher?: boolean; currentRiskLevel: string | null }): string | null {
+  if (!u.registerHigher || !u.registerRiskLevel) return null
+  const n = u.registerRiskCount ?? 0
+  const base = `Risk register says ${u.registerRiskLevel} (${n === 1 ? "1 open risk" : `${n} open risks`})`
+  return u.currentRiskLevel ? `${base}; assessed ${u.currentRiskLevel}` : `${base}; not yet assessed`
+}

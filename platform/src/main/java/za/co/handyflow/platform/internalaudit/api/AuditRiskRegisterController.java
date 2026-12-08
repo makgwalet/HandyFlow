@@ -48,6 +48,23 @@ public class AuditRiskRegisterController {
         return ResponseEntity.ok(ApiResponse.success(service.updateRisk(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
+    @GetMapping("/controls/{id}/tests")
+    @PreAuthorize("hasAuthority('AUDIT_READ')")
+    @Operation(summary = "Test history of a control, newest first")
+    public ResponseEntity<ApiResponse<List<ControlTest>>> controlTests(@PathVariable UUID id) {
+        featureGuard.requireModule("internal-audit");
+        return ResponseEntity.ok(ApiResponse.success(service.tests(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/controls/{id}/tests")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_RISK_REGISTER_MANAGE')")
+    @Operation(summary = "Record a test of a control (append-only)")
+    public ResponseEntity<ApiResponse<ControlTest>> recordControlTest(@PathVariable UUID id, @RequestBody ControlTestRequest req) {
+        featureGuard.requireModule("internal-audit");
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
+                service.recordTest(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(), id, req)));
+    }
+
     @GetMapping("/controls")
     @PreAuthorize("hasAuthority('AUDIT_READ')")
     @Operation(summary = "Control library")

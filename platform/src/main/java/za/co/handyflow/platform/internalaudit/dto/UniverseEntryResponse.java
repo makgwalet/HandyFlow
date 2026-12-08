@@ -14,5 +14,7 @@ public record UniverseEntryResponse(
         String currentRiskLevel,
         // V1097: where the area sits, what kind of area it is, who owns it, and when it is next due.
         UUID parentId, String entityType, UUID businessOwnerId, UUID riskOwnerId,
-        Integer auditFrequencyMonths, LocalDate nextReviewDate
+        Integer auditFrequencyMonths, LocalDate nextReviewDate,
+        // V1130: what the risk register says about this area (open risks, residual rating when recorded). Advice only.
+        String registerRiskLevel, int registerRiskCount, boolean registerHigher
 ) {}

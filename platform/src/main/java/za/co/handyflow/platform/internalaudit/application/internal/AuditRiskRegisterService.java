@@ -11,6 +11,8 @@ import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 
 /** Risk register, control library and the mapping between them (V1098). */
@@ -21,13 +23,24 @@ public class AuditRiskRegisterService {
     public record RiskRequest(UUID universeEntryId, String title, String description, String category, UUID ownerId,
                               Integer likelihood, Integer impact, Integer residualLikelihood, Integer residualImpact, String status) {}
     public record ControlRequest(String title, String description, String controlType, String nature, String frequency, UUID ownerId, String status) {}
-    public record LinkedControl(UUID controlId, String title, String status, String coverage) {}
+    public record LinkedControl(UUID controlId, String title, String status, String coverage, String lastTestResult) {}
     public record RiskView(UUID id, UUID universeEntryId, String title, String description, String category, UUID ownerId,
                            int likelihood, int impact, int inherentScore, String inherentRating,
                            Integer residualLikelihood, Integer residualImpact, Integer residualScore, String residualRating,
-                           String status, int activeControlCount, boolean unmitigated, List<LinkedControl> controls, Instant updatedAt) {}
+                           String status, int activeControlCount, boolean unmitigated, int provenControlCount, boolean controlsUnproven,
+                           List<LinkedControl> controls, Instant updatedAt) {}
     public record ControlView(UUID id, String title, String description, String controlType, String nature, String frequency,
-                              UUID ownerId, String status, int riskCount, Instant updatedAt) {}
+                              UUID ownerId, String status, int riskCount, Instant updatedAt, String lastTestResult, LocalDate lastTestedOn, String testStatus,
+                              int testCount) {}
+    public record ControlTestRequest(String testType, LocalDate testedOn, String result, Integer sampleSize, Integer exceptionsFound, UUID engagementId, String notes) {}
+    public record ControlTest(UUID id, UUID controlId, UUID engagementId, String testType, LocalDate testedOn, String result, Integer sampleSize,
+                              Integer exceptionsFound, String notes, UUID testedBy, Instant createdAt) {}
+
+    /** The result and date of a control's latest test, as sub-selects over a control row aliased c. */
+    private static final String LAST_RESULT = "SELECT t.result FROM audit_control_tests t WHERE t.control_id = c.id ORDER BY t.tested_on DESC, t.created_at DESC LIMIT 1";
+    private static final String LAST_DATE = "SELECT t.tested_on FROM audit_control_tests t WHERE t.control_id = c.id ORDER BY t.tested_on DESC, t.created_at DESC LIMIT 1";
+
+    private static LocalDate today() { return LocalDate.now(ZoneId.of("Africa/Johannesburg")); }
 
     private final JdbcTemplate jdbc;
     private final AuditTrailFacade trail;
@@ -101,19 +114,21 @@ public class AuditRiskRegisterService {
         Integer residual = rl == null ? null : RiskRegisterRules.score(rl, ri);
         int active = (int) controls.stream().filter(c -> "ACTIVE".equals(c.status())).count();
         String status = (String) r[10];
+        int proven = (int) controls.stream().filter(c -> "ACTIVE".equals(c.status()) && ControlTestRules.shownToWork(c.lastTestResult())).count();
         return new RiskView((UUID) r[0], (UUID) r[1], (String) r[2], (String) r[3], (String) r[4], (UUID) r[5], l, i, inherent,
                 RiskRegisterRules.rating(inherent), rl, ri, residual, residual == null ? null : RiskRegisterRules.rating(residual),
-                status, active, RiskRegisterRules.unmitigated(inherent, status, active), controls, (Instant) r[11]);
+                status, active, RiskRegisterRules.unmitigated(inherent, status, active), proven,
+                RiskRegisterRules.controlsUnproven(inherent, status, active, proven), controls, (Instant) r[11]);
     }
 
     private Map<UUID, List<LinkedControl>> linksFor(UUID tenant) {
         Map<UUID, List<LinkedControl>> m = new HashMap<>();
         jdbc.query("""
-                SELECT rc.risk_id, c.id, c.title, c.status, rc.coverage FROM audit_risk_controls rc
+                SELECT rc.risk_id, c.id, c.title, c.status, rc.coverage, (%s) FROM audit_risk_controls rc
                 JOIN audit_controls c ON c.id = rc.control_id WHERE rc.tenant_id = ? ORDER BY c.title
-                """, rs -> {
+                """.formatted(LAST_RESULT), rs -> {
             m.computeIfAbsent((UUID) rs.getObject(1), k -> new ArrayList<>())
-                    .add(new LinkedControl((UUID) rs.getObject(2), rs.getString(3), rs.getString(4), rs.getString(5)));
+                    .add(new LinkedControl((UUID) rs.getObject(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6)));
         }, tenant);
         return m;
     }
@@ -132,10 +147,16 @@ public class AuditRiskRegisterService {
     public List<ControlView> controls(TenantId tenant) {
         return jdbc.query("""
                 SELECT c.id, c.title, c.description, c.control_type, c.nature, c.frequency, c.owner_id, c.status, c.updated_at,
-                  (SELECT COUNT(*) FROM audit_risk_controls rc WHERE rc.control_id = c.id) FROM audit_controls c
+                  (SELECT COUNT(*) FROM audit_risk_controls rc WHERE rc.control_id = c.id),
+                  (%s), (%s),
+                  (SELECT COUNT(*) FROM audit_control_tests t WHERE t.control_id = c.id) FROM audit_controls c
                 WHERE c.tenant_id = ? ORDER BY c.title
-                """, (rs, n) -> new ControlView((UUID) rs.getObject(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
-                (UUID) rs.getObject(7), rs.getString(8), rs.getInt(10), rs.getTimestamp(9).toInstant()), tenant.getValue());
+                """.formatted(LAST_RESULT, LAST_DATE), (rs, n) -> {
+                    LocalDate last = rs.getDate(12) == null ? null : rs.getDate(12).toLocalDate();
+                    return new ControlView((UUID) rs.getObject(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
+                            (UUID) rs.getObject(7), rs.getString(8), rs.getInt(10), rs.getTimestamp(9).toInstant(), rs.getString(11), last,
+                            ControlTestRules.status(last, today()), rs.getInt(13));
+                }, tenant.getValue());
     }
 
     @Transactional
@@ -211,6 +232,40 @@ public class AuditRiskRegisterService {
         int n = jdbc.update("DELETE FROM audit_risk_controls WHERE tenant_id = ? AND risk_id = ? AND control_id = ?", tenant.getValue(), riskId, controlId);
         if (n > 0) trail.record(tenant, "AUDIT_RISK_CONTROL_UNLINKED", "AUDIT_RISK", riskId, Map.of("controlId", controlId), null);
         return riskById(tenant, riskId);
+    }
+
+    // ── Control tests (V1130) ────────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public List<ControlTest> tests(TenantId tenant, UUID controlId) {
+        controlById(tenant, controlId);
+        return jdbc.query("""
+                SELECT id, control_id, engagement_id, test_type, tested_on, result, sample_size, exceptions_found, notes, tested_by, created_at
+                FROM audit_control_tests WHERE tenant_id = ? AND control_id = ? ORDER BY tested_on DESC, created_at DESC
+                """, (rs, n) -> new ControlTest((UUID) rs.getObject(1), (UUID) rs.getObject(2), (UUID) rs.getObject(3), rs.getString(4), rs.getDate(5).toLocalDate(),
+                rs.getString(6), (Integer) rs.getObject(7), (Integer) rs.getObject(8), rs.getString(9), (UUID) rs.getObject(10), rs.getTimestamp(11).toInstant()),
+                tenant.getValue(), controlId);
+    }
+
+    @Transactional
+    public ControlTest recordTest(TenantId tenant, UUID userId, UUID controlId, ControlTestRequest req) {
+        ControlView c = controlById(tenant, controlId);
+        String problem = ControlTestRules.problem(c.status(), req.testType(), req.result(), req.testedOn(), req.sampleSize(), req.exceptionsFound(), req.notes(), today());
+        if (problem == null && req.engagementId() != null && Boolean.FALSE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM audit_engagements WHERE tenant_id = ? AND id = ?)", Boolean.class, tenant.getValue(), req.engagementId())))
+            problem = "The engagement was not found.";
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, ControlTestRules.INVALID_CODE);
+        UUID id = UUID.randomUUID();
+        String notes = req.notes() == null || req.notes().isBlank() ? null : req.notes().trim();
+        jdbc.update("""
+                INSERT INTO audit_control_tests (id, tenant_id, control_id, engagement_id, test_type, tested_on, result, sample_size, exceptions_found, notes, tested_by)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                """, id, tenant.getValue(), controlId, req.engagementId(), req.testType(), req.testedOn(), req.result(), req.sampleSize(), req.exceptionsFound(), notes, userId);
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("controlTitle", c.title()); after.put("testType", req.testType()); after.put("result", req.result()); after.put("testedOn", req.testedOn().toString());
+        if (c.lastTestResult() != null) after.put("previousResult", c.lastTestResult());
+        trail.record(tenant, "AUDIT_CONTROL_TESTED", "AUDIT_CONTROL", controlId, null, after);
+        return tests(tenant, controlId).stream().filter(t -> t.id().equals(id)).findFirst().orElseThrow();
     }
 
     private static String orDefault(String v, String d) { return v == null || v.isBlank() ? d : v; }

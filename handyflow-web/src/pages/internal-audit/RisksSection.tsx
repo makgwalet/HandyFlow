@@ -5,14 +5,17 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { Plus, AlertTriangle } from "lucide-react"
-import { type UniverseEntry, type UserOption, type RiskRow, type ControlRow, lbl, inp, cancelBtn, submitBtn, modalOverlay, modalBox } from "./auditShared"
+import { type UniverseEntry, type UserOption, type RiskRow, type ControlRow, type ControlTestRow, lbl, inp, cancelBtn, submitBtn, modalOverlay, modalBox } from "./auditShared"
 import { RiskBadge } from "./RiskBadge"
 import {
   RISK_CATEGORIES, CONTROL_TYPES, CONTROL_NATURES, CONTROL_FREQUENCIES, SCALE, SCALE_LABELS, labelOf, ratingOf, riskPayload, coverLabel,
+  TEST_TYPES, TEST_RESULTS, testStatusLabel, testProblem, testPayload,
 } from "./riskRegister.logic"
 
 const emptyRisk = { universeEntryId: "", title: "", description: "", category: "OPERATIONAL", ownerId: "", likelihood: 3, impact: 3, residualLikelihood: "", residualImpact: "", status: "OPEN" }
 const emptyControl = { title: "", description: "", controlType: "PREVENTIVE", nature: "MANUAL", frequency: "MONTHLY", ownerId: "", status: "ACTIVE" }
+const todayIso = () => new Date().toISOString().slice(0, 10)
+const emptyTest = () => ({ testType: "OPERATING", result: "EFFECTIVE", testedOn: todayIso(), sampleSize: "", exceptionsFound: "", notes: "" })
 const tabBtn = (on: boolean): React.CSSProperties => ({ padding: "7px 16px", borderRadius: 8, border: "1px solid var(--hf-border)", fontSize: 13, fontWeight: 600, cursor: "pointer",
   background: on ? "var(--hf-primary)" : "var(--hf-surface)", color: on ? "var(--hf-text-on-solid)" : "var(--hf-text-muted)" })
 
@@ -28,6 +31,17 @@ export function RisksSection({ universe, users }: { universe: UniverseEntry[]; u
   const [cf, setCf] = useState(emptyControl)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [pick, setPick] = useState("")
+  const [testing, setTesting] = useState<ControlRow | null>(null)
+  const [tf, setTf] = useState(emptyTest())
+  const testsQ = useQuery<ControlTestRow[]>({
+    queryKey: ["ia-control-tests", testing?.id], enabled: !!testing,
+    queryFn: async () => (await apiClient.get(`/api/v1/internal-audit/controls/${testing!.id}/tests`)).data,
+  })
+  const testProblemText = testProblem(tf, todayIso())
+  const recordTest = useMutation({
+    mutationFn: () => apiClient.post(`/api/v1/internal-audit/controls/${testing!.id}/tests`, testPayload(tf)),
+    onSuccess: () => { refresh(); qc.invalidateQueries({ queryKey: ["ia-control-tests", testing?.id] }); setTf(emptyTest()); setError("") }, onError: fail,
+  })
 
   const risksQ = useQuery<RiskRow[]>({ queryKey: ["ia-risks"], queryFn: async () => (await apiClient.get("/api/v1/internal-audit/risks")).data })
   const controlsQ = useQuery<ControlRow[]>({ queryKey: ["ia-controls"], queryFn: async () => (await apiClient.get("/api/v1/internal-audit/controls")).data })
@@ -130,9 +144,10 @@ export function RisksSection({ universe, users }: { universe: UniverseEntry[]; u
                     {expanded === r.id && (
                       <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--hf-border-subtle)" }}>
                         {r.description && <p style={{ fontSize: 13, color: "var(--hf-text-muted)", margin: "0 0 10px" }}>{r.description}</p>}
+                        {r.controlsUnproven && <p role="note" style={{ fontSize: 12, fontWeight: 600, color: "var(--hf-warning-text-strong)", margin: "0 0 10px" }}>None of the linked controls has been shown to work. Test them on the Controls tab.</p>}
                         {r.controls.length === 0 ? <p style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>No controls linked.</p> : r.controls.map(c => (
                           <div key={c.controlId} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 0", fontSize: 13 }}>
-                            <span>{c.title} <span style={{ color: "var(--hf-text-faint)" }}>· {c.coverage === "FULL" ? "Full cover" : "Partial cover"}{c.status === "RETIRED" ? " · Retired" : ""}</span></span>
+                            <span>{c.title} <span style={{ color: "var(--hf-text-faint)" }}>· {c.coverage === "FULL" ? "Full cover" : "Partial cover"}{c.status === "RETIRED" ? " · Retired" : ""}{c.lastTestResult ? ` · Last test: ${labelOf(TEST_RESULTS, c.lastTestResult).toLowerCase()}` : ""}</span></span>
                             {canManage && <button onClick={() => unlink.mutate({ riskId: r.id, controlId: c.controlId })} style={{ ...cancelBtn, padding: "4px 10px", fontSize: 12 }}>Unlink</button>}
                           </div>
                         ))}
@@ -166,12 +181,62 @@ export function RisksSection({ universe, users }: { universe: UniverseEntry[]; u
                     <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>
                       {labelOf(CONTROL_TYPES, c.controlType)} · {labelOf(CONTROL_NATURES, c.nature)} · {labelOf(CONTROL_FREQUENCIES, c.frequency)}{userName(c.ownerId) ? ` · Owner: ${userName(c.ownerId)}` : ""} · {c.riskCount === 1 ? "covers 1 risk" : `covers ${c.riskCount} risks`}
                     </div>
+                    <div style={{ fontSize: 12, color: c.testStatus === "INEFFECTIVE" || c.lastTestResult === "INEFFECTIVE" ? "var(--hf-danger-text)" : c.testStatus === "CURRENT" ? "var(--hf-text-muted)" : "var(--hf-warning-text-strong)" }}>
+                      {testStatusLabel(c.testStatus, c.lastTestedOn, c.lastTestResult)}
+                    </div>
                   </div>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <button onClick={() => { setTesting(c); setTf(emptyTest()); setError("") }} style={{ padding: "5px 10px", borderRadius: 7, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text-muted)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>Tests{c.testCount ? ` (${c.testCount})` : ""}</button>
                   {canManage && <button onClick={() => openControl(c)} style={{ padding: "5px 10px", borderRadius: 7, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text-muted)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>Edit</button>}
+                  </div>
                 </div>
               ))}
             </div>
           )
+      )}
+
+      {testing && (
+        <div style={modalOverlay}>
+          <div role="dialog" aria-modal="true" aria-label={`Tests of ${testing.title}`} style={{ ...modalBox, width: 560 }}>
+            <h3 style={{ margin: "0 0 4px", fontSize: 16, fontWeight: 700, color: "var(--hf-text)" }}>Tests of {testing.title}</h3>
+            <div style={{ fontSize: 12, color: "var(--hf-text-faint)", marginBottom: 14 }}>Tests are a permanent record: they can be added to, not changed or removed.</div>
+            {testsQ.isError ? <div role="alert" style={{ color: "var(--hf-danger-text)", fontSize: 13 }}>The test history could not be loaded.</div>
+              : testsQ.isLoading ? <div style={{ color: "var(--hf-text-faint)", fontSize: 13 }}>Loading…</div>
+              : (testsQ.data ?? []).length === 0 ? <div style={{ color: "var(--hf-text-faint)", fontSize: 13, marginBottom: 6 }}>Never tested.</div>
+              : (testsQ.data ?? []).map(t => (
+                <div key={t.id} style={{ padding: "8px 0", borderBottom: "1px solid var(--hf-border-subtle)", fontSize: 13 }}>
+                  <div><strong>{labelOf(TEST_RESULTS, t.result)}</strong> · {labelOf(TEST_TYPES, t.testType)} test · {t.testedOn}{t.sampleSize != null ? ` · ${t.exceptionsFound ?? 0} exception(s) in ${t.sampleSize}` : ""}{userName(t.testedBy) ? ` · ${userName(t.testedBy)}` : ""}</div>
+                  {t.notes && <div style={{ color: "var(--hf-text-muted)", fontSize: 12 }}>{t.notes}</div>}
+                </div>
+              ))}
+            {canManage && testing.status === "ACTIVE" && (
+              <div style={{ marginTop: 16 }}>
+                <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
+                  <div style={{ flex: 1 }}><label htmlFor="ia-tt-y" style={lbl}>Type of test</label>
+                    <select id="ia-tt-y" value={tf.testType} onChange={e => setTf(f => ({ ...f, testType: e.target.value }))} style={inp}>{TEST_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</select></div>
+                  <div style={{ flex: 1 }}><label htmlFor="ia-tt-r" style={lbl}>Result</label>
+                    <select id="ia-tt-r" value={tf.result} onChange={e => setTf(f => ({ ...f, result: e.target.value }))} style={inp}>{TEST_RESULTS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</select></div>
+                  <div style={{ flex: 1 }}><label htmlFor="ia-tt-d" style={lbl}>Date tested</label>
+                    <input id="ia-tt-d" type="date" max={todayIso()} value={tf.testedOn} onChange={e => setTf(f => ({ ...f, testedOn: e.target.value }))} style={inp} /></div>
+                </div>
+                <div style={{ display: "flex", gap: 12, marginBottom: 12 }}>
+                  <div style={{ flex: 1 }}><label htmlFor="ia-tt-s" style={lbl}>Sample size</label>
+                    <input id="ia-tt-s" type="number" min={0} value={tf.sampleSize} onChange={e => setTf(f => ({ ...f, sampleSize: e.target.value }))} style={inp} /></div>
+                  <div style={{ flex: 1 }}><label htmlFor="ia-tt-x" style={lbl}>Exceptions found</label>
+                    <input id="ia-tt-x" type="number" min={0} value={tf.exceptionsFound} onChange={e => setTf(f => ({ ...f, exceptionsFound: e.target.value }))} style={inp} /></div>
+                </div>
+                <div style={{ marginBottom: 8 }}><label htmlFor="ia-tt-n" style={lbl}>Notes{tf.result !== "EFFECTIVE" ? " *" : ""}</label>
+                  <textarea id="ia-tt-n" rows={3} value={tf.notes} onChange={e => setTf(f => ({ ...f, notes: e.target.value }))} style={{ ...inp, resize: "vertical" as const }} /></div>
+                {testProblemText && <div style={{ fontSize: 12, color: "var(--hf-text-faint)", marginBottom: 8 }}>{testProblemText}</div>}
+              </div>
+            )}
+            {error && <div role="alert" style={{ color: "var(--hf-danger-text)", fontSize: 13, marginBottom: 10 }}>{error}</div>}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+              <button onClick={() => setTesting(null)} style={cancelBtn}>Close</button>
+              {canManage && testing.status === "ACTIVE" && <button disabled={!!testProblemText || recordTest.isPending} onClick={() => recordTest.mutate()} style={submitBtn}>Record test</button>}
+            </div>
+          </div>
+        </div>
       )}
 
       {riskForm && (

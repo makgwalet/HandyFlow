@@ -88,6 +88,7 @@ public class InternalAuditService {
     private final WorkpaperReviewService reviewService;
     private final za.co.handyflow.platform.internalaudit.domain.repository.AuditActionPlanRepository actionPlanRepo;
     private final za.co.handyflow.platform.internalaudit.domain.repository.AuditReportAmendmentRepository amendmentRepo;
+    private final AreaRegisterView areaRegister;
 
     // ── Universe ─────────────────────────────────────────────────────────────
 
@@ -97,7 +98,7 @@ public class InternalAuditService {
                 req.processArea(), req.glAccountGroup(), createdBy);
         applyStructure(tenantId, e, req);
         universeRepo.save(e);
-        return toUniverseResponse(e);
+        return toUniverseResponse(e, areaRegister.byArea(tenantId.getValue()));
     }
 
     @Transactional
@@ -107,7 +108,7 @@ public class InternalAuditService {
         e.update(req.name(), req.description(), req.processArea(), req.glAccountGroup());
         applyStructure(tenantId, e, req);
         universeRepo.save(e);
-        return toUniverseResponse(e);
+        return toUniverseResponse(e, areaRegister.byArea(tenantId.getValue()));
     }
 
     @Transactional
@@ -136,16 +137,19 @@ public class InternalAuditService {
 
     @Transactional(readOnly = true)
     public List<UniverseEntryResponse> getUniverse(TenantId tenantId) {
-        return universeRepo.findAllActive(tenantId.getValue()).stream().map(this::toUniverseResponse).toList();
+        Map<UUID, AreaRegisterView.Summary> summary = areaRegister.byArea(tenantId.getValue());
+        return universeRepo.findAllActive(tenantId.getValue()).stream().map(e -> toUniverseResponse(e, summary)).toList();
     }
 
-    private UniverseEntryResponse toUniverseResponse(AuditUniverseEntry e) {
+    private UniverseEntryResponse toUniverseResponse(AuditUniverseEntry e, Map<UUID, AreaRegisterView.Summary> register) {
+        AreaRegisterView.Summary reg = register.getOrDefault(e.getId(), AreaRegisterView.Summary.NONE);
         String currentRisk = riskRepo.findLatestForUniverseEntry(e.getTenantId(), e.getId())
                 .map(RiskAssessment::getFinalAuditRisk).orElse(null);
         return new UniverseEntryResponse(e.getId(), e.getName(), e.getDescription(), e.getProcessArea(),
                 e.getGlAccountGroup(), e.getLastAuditDate(), e.isActive(), e.getCreatedAt(), currentRisk,
                 e.getParentId(), e.getEntityType(), e.getBusinessOwnerId(), e.getRiskOwnerId(), e.getAuditFrequencyMonths(),
-                UniverseHierarchyRules.nextReview(e.getLastAuditDate(), e.getAuditFrequencyMonths()));
+                UniverseHierarchyRules.nextReview(e.getLastAuditDate(), e.getAuditFrequencyMonths()),
+                reg.rating(), reg.openRisks(), AreaRegisterRules.registerHigher(reg.rating(), currentRisk));
     }
 
     // ── Risk Assessment ──────────────────────────────────────────────────────
