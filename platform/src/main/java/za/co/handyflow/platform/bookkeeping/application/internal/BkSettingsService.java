@@ -21,18 +21,23 @@ public class BkSettingsService {
     private final JdbcTemplate jdbc;
     private final AuditTrailFacade trail;
 
-    public record Settings(String journalSeparation, int closeDueDay, String clientReminders, int reminderAfterDays) {}
+    public record Settings(String journalSeparation, int closeDueDay, String clientReminders, int reminderAfterDays, String reconciliationReview) {}
 
     @Transactional(readOnly = true)
     public Settings get(TenantId tenantId) {
-        List<Settings> r = jdbc.query("SELECT journal_separation, close_due_day, client_reminders, reminder_after_days FROM bk_settings WHERE tenant_id = ?",
-                (rs, n) -> new Settings(rs.getString(1), rs.getInt(2), rs.getString(3), rs.getInt(4)), tenantId.getValue());
-        return r.isEmpty() ? new Settings("OFF", BkDeadlineRules.DEFAULT_DUE_DAY, "OFF", BkReminderRules.DEFAULT_AFTER_DAYS) : r.get(0);
+        List<Settings> r = jdbc.query("SELECT journal_separation, close_due_day, client_reminders, reminder_after_days, reconciliation_review FROM bk_settings WHERE tenant_id = ?",
+                (rs, n) -> new Settings(rs.getString(1), rs.getInt(2), rs.getString(3), rs.getInt(4), rs.getString(5)), tenantId.getValue());
+        return r.isEmpty() ? new Settings("OFF", BkDeadlineRules.DEFAULT_DUE_DAY, "OFF", BkReminderRules.DEFAULT_AFTER_DAYS, "OFF") : r.get(0);
     }
 
     @Transactional(readOnly = true)
     public boolean journalSeparationOn(TenantId tenantId) {
         return "ON".equals(get(tenantId).journalSeparation());
+    }
+
+    @Transactional(readOnly = true)
+    public boolean reconciliationReviewOn(TenantId tenantId) {
+        return "ON".equals(get(tenantId).reconciliationReview());
     }
 
     @Transactional
@@ -82,6 +87,21 @@ public class BkSettingsService {
         trail.record(tenantId, "BK_CLIENT_REMINDERS_CHANGED", "BK_SETTINGS", tenantId.getValue(),
                 Map.of("clientReminders", was.clientReminders(), "reminderAfterDays", was.reminderAfterDays()),
                 Map.of("clientReminders", newMode, "reminderAfterDays", newDays));
+        return get(tenantId);
+    }
+
+    @Transactional
+    public Settings setReconciliationReview(TenantId tenantId, String mode, UUID by) {
+        if (!"ON".equals(mode) && !"OFF".equals(mode)) {
+            throw new HandyFlowException("Reconciliation review must be ON or OFF", HttpStatus.BAD_REQUEST, "INVALID_SETTING");
+        }
+        String was = get(tenantId).reconciliationReview();
+        jdbc.update("""
+                INSERT INTO bk_settings (tenant_id, reconciliation_review, updated_by, updated_at) VALUES (?, ?, ?, now())
+                ON CONFLICT (tenant_id) DO UPDATE SET reconciliation_review = EXCLUDED.reconciliation_review,
+                    updated_by = EXCLUDED.updated_by, updated_at = now()""", tenantId.getValue(), mode, by);
+        trail.record(tenantId, "BK_RECONCILIATION_REVIEW_CHANGED", "BK_SETTINGS", tenantId.getValue(), Map.of("reconciliationReview", was),
+                Map.of("reconciliationReview", mode));
         return get(tenantId);
     }
 }

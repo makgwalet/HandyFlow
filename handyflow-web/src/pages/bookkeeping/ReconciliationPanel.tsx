@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { dateText, errorOf, money, rowsOf, unwrap } from "./bookkeeping.logic"
-import { amountOf, isClean, lastMonth, monthName, signProblem, type ReconFigures, type ReconRecord } from "./reconciliation.logic"
+import { amountOf, isClean, lastMonth, monthName, reviewBody, reviewState, reviewedMessage, signProblem, type ReconFigures, type ReconRecord } from "./reconciliation.logic"
 import { btn, card, danger, field, muted, primary, td, th, right } from "./ui"
 
 export default function ReconciliationPanel({ clientId, bankAccountId }: { clientId: string; bankAccountId: string }) {
@@ -16,6 +16,7 @@ export default function ReconciliationPanel({ clientId, bankAccountId }: { clien
   const [year, setYear] = useState(start.year), [month, setMonth] = useState(start.month)
   const [opening, setOpening] = useState(""), [closing, setClosing] = useState(""), [note, setNote] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const [reviewing, setReviewing] = useState<string | null>(null), [reviewWhy, setReviewWhy] = useState(""), [reviewedNote, setReviewedNote] = useState<string | null>(null)
   const o = amountOf(opening), c = amountOf(closing)
   const { data: figures } = useQuery<ReconFigures>({
     queryKey: ["bk-recon-figures", bankAccountId, year, month, o, c], enabled: open,
@@ -25,6 +26,11 @@ export default function ReconciliationPanel({ clientId, bankAccountId }: { clien
   const sign = useMutation({
     mutationFn: () => apiClient.post(base, { year, month, statementOpening: o, statementClosing: c, note: note.trim() || null }),
     onSuccess: () => { setError(null); setNote(""); qc.invalidateQueries({ queryKey: ["bk-recon"] }) }, onError: e => setError(errorOf(e)),
+  })
+  const review = useMutation({
+    mutationFn: (id: string) => apiClient.post(`${base}/${id}/review`, reviewBody(reviewWhy)),
+    onSuccess: () => { setError(null); setReviewing(null); setReviewWhy(""); setReviewedNote(reviewedMessage); qc.invalidateQueries({ queryKey: ["bk-recon"] }) },
+    onError: e => { setReviewedNote(null); setError(errorOf(e)) },
   })
   if (!open) return <div style={{ marginBottom: 10 }}><button style={btn} onClick={() => setOpen(true)}>Month-end reconciliation</button></div>
   const f = o != null && c != null ? figures : undefined
@@ -63,13 +69,24 @@ export default function ReconciliationPanel({ clientId, bankAccountId }: { clien
       {error && <div role="alert" style={{ ...danger, marginTop: 8 }}>{error}</div>}
       {history.length > 0 && (
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, marginTop: 12 }}>
-          <thead><tr><th style={th}>Month</th><th style={{ ...th, ...right }}>Closing</th><th style={{ ...th, ...right }}>Difference</th><th style={th}>Open lines</th><th style={th}>Signed</th><th style={th}>Reason</th></tr></thead>
+          <thead><tr><th style={th}>Month</th><th style={{ ...th, ...right }}>Closing</th><th style={{ ...th, ...right }}>Difference</th><th style={th}>Open lines</th><th style={th}>Signed</th><th style={th}>Reason</th><th style={th}>Review</th></tr></thead>
           <tbody>{history.map(h => (
             <tr key={h.id} style={{ borderTop: "1px solid var(--hf-border)", opacity: h.current ? 1 : 0.55 }}>
               <td style={td}>{monthName(h.year, h.month)}{h.current ? "" : " (replaced)"}</td><td style={{ ...td, ...right }}>{money(h.statementClosing)}</td>
               <td style={{ ...td, ...right }}>{money(h.statementDifference)}</td><td style={td}>{h.unreconciled}</td><td style={td}>{dateText(h.signedAt)}</td><td style={td}>{h.note || "—"}</td>
+              <td style={td}>{reviewState(h) === "REVIEWED" ? <>Reviewed {dateText(h.reviewedAt as string)}{h.reviewNote && <div style={muted}>{h.reviewNote}</div>}</>
+                : reviewState(h) === "AWAITING" ? <>Awaiting review{canSign && <>{" "}<button style={btn} onClick={() => { setReviewing(reviewing === h.id ? null : h.id); setError(null) }}>Review</button></>}</>
+                : "—"}</td>
             </tr>))}</tbody>
         </table>
+      )}
+      {reviewedNote && <div role="status" style={{ ...muted, marginTop: 8 }}>{reviewedNote}</div>}
+      {reviewing && (
+        <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <input aria-label="Why you are reviewing it" placeholder="Only needed if you signed it yourself" value={reviewWhy} onChange={e => setReviewWhy(e.target.value)} style={{ ...field, width: 300 }} />
+          <button style={primary} disabled={review.isPending} onClick={() => review.mutate(reviewing)}>Confirm review</button>
+          <button style={btn} onClick={() => { setReviewing(null); setReviewWhy("") }}>Cancel</button>
+        </div>
       )}
     </div>
   )

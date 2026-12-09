@@ -16,7 +16,7 @@ import za.co.handyflow.platform.shared.TenantContext;
 @Tag(name = "Bookkeeping - settings", description = "Per-business switches, off until an administrator turns them on")
 public class BkSettingsController {
 
-    public record UpdateRequest(String journalSeparation, Integer closeDueDay, String clientReminders, Integer reminderAfterDays) {}
+    public record UpdateRequest(String journalSeparation, Integer closeDueDay, String clientReminders, Integer reminderAfterDays, String reconciliationReview) {}
 
     private final BkSettingsService settings;
     private final FeatureGuard featureGuard;
@@ -36,6 +36,7 @@ public class BkSettingsController {
         var by = TenantContext.getCurrentUserId();
         if (request.journalSeparation() != null) settings.setJournalSeparation(tenant, request.journalSeparation(), by);
         if (request.closeDueDay() != null) settings.setCloseDueDay(tenant, request.closeDueDay(), by);
+        if (request.reconciliationReview() != null) settings.setReconciliationReview(tenant, request.reconciliationReview(), by);
         if (request.clientReminders() != null || request.reminderAfterDays() != null) settings.setClientReminders(tenant, request.clientReminders(), request.reminderAfterDays(), by);
         return ResponseEntity.ok(ApiResponse.success("Saved", settings.get(tenant)));
     }

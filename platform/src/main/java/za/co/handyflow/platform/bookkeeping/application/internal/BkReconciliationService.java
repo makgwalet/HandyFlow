@@ -24,6 +24,8 @@ public class BkReconciliationService {
 
     private final JdbcTemplate jdbc;
     private final AuditTrailFacade trail;
+    private final BkClientAccessService access;
+    private final BkSettingsService settings;
 
     public record Figures(int year, int month, BigDecimal statementOpening, BigDecimal statementClosing, BigDecimal linesIn,
                           BigDecimal linesOut, BigDecimal statementDifference, BigDecimal bookBalance, BigDecimal bookDifference,
@@ -31,11 +33,15 @@ public class BkReconciliationService {
 
     public record Record(UUID id, UUID bankAccountId, int year, int month, BigDecimal statementOpening, BigDecimal statementClosing,
                          BigDecimal statementDifference, BigDecimal bookBalance, BigDecimal bookDifference, int unreconciled,
-                         String note, UUID signedBy, Instant signedAt, boolean current) {}
+                         String note, UUID signedBy, Instant signedAt, boolean current,
+                         UUID reviewedBy, Instant reviewedAt, String reviewNote) {}
+
+    public record ReviewRequest(String note) {}
 
     public record SignRequest(Integer year, Integer month, BigDecimal statementOpening, BigDecimal statementClosing, String note) {}
 
     private UUID ledgerAccountOf(TenantId tenantId, UUID clientId, UUID bankAccountId) {
+        access.require(tenantId, clientId);
         List<UUID> r = jdbc.query("SELECT account_id FROM bk_bank_accounts WHERE id = ? AND client_id = ? AND tenant_id = ? AND deleted_at IS NULL",
                 (rs, n) -> rs.getObject("account_id", UUID.class), bankAccountId, clientId, tenantId.getValue());
         if (r.isEmpty()) throw new HandyFlowException("Bank account not found for this client", HttpStatus.NOT_FOUND, "BANK_ACCOUNT_NOT_FOUND");
@@ -108,7 +114,29 @@ public class BkReconciliationService {
                         rs.getInt("period_month"), rs.getBigDecimal("statement_opening"), rs.getBigDecimal("statement_closing"),
                         rs.getBigDecimal("statement_difference"), rs.getBigDecimal("book_balance"), rs.getBigDecimal("book_difference"),
                         rs.getInt("unreconciled_count"), rs.getString("note"), rs.getObject("signed_by", UUID.class),
-                        rs.getTimestamp("signed_at").toInstant(), rs.getTimestamp("superseded_at") == null),
+                        rs.getTimestamp("signed_at").toInstant(), rs.getTimestamp("superseded_at") == null,
+                        rs.getObject("reviewed_by", UUID.class), rs.getTimestamp("reviewed_at") == null ? null : rs.getTimestamp("reviewed_at").toInstant(),
+                        rs.getString("review_note")),
                 tenantId.getValue(), clientId, bankAccountId);
+    }
+
+    /** A second person confirms a signed reconciliation. Only the current record, only once; reviewing your own sign-off needs a reason when separation is on. */
+    @Transactional
+    public Record review(TenantId tenantId, UUID clientId, UUID bankAccountId, UUID reconId, UUID by, ReviewRequest req) {
+        ledgerAccountOf(tenantId, clientId, bankAccountId); // also checks the account belongs to the client and that the person may see the client
+        List<Object[]> rows = jdbc.query("SELECT signed_by, superseded_at, reviewed_at FROM bk_reconciliations WHERE id = ? AND tenant_id = ? AND client_id = ? AND bank_account_id = ?",
+                (rs, n) -> new Object[]{rs.getObject(1, UUID.class), rs.getTimestamp(2), rs.getTimestamp(3)}, reconId, tenantId.getValue(), clientId, bankAccountId);
+        if (rows.isEmpty()) throw new HandyFlowException("Reconciliation not found", HttpStatus.NOT_FOUND, "RECONCILIATION_NOT_FOUND");
+        Object[] r = rows.get(0);
+        boolean self = by != null && by.equals(r[0]);
+        String note = req == null || req.note() == null || req.note().isBlank() ? null : req.note().trim();
+        String problem = BkReconReviewRules.problem(r[1] != null, r[2] != null, settings.reconciliationReviewOn(tenantId), self, note);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "RECONCILIATION_REVIEW_REFUSED");
+        int done = jdbc.update("UPDATE bk_reconciliations SET reviewed_by = ?, reviewed_at = now(), review_note = ? WHERE id = ? AND tenant_id = ? AND reviewed_at IS NULL AND superseded_at IS NULL",
+                by, note, reconId, tenantId.getValue());
+        if (done == 0) throw new HandyFlowException("This reconciliation has just been reviewed or replaced. Reload and try again.", HttpStatus.CONFLICT, "RECONCILIATION_REVIEW_REFUSED");
+        trail.record(tenantId, "BK_RECONCILIATION_REVIEWED", "BK_RECONCILIATION", reconId, Map.of(),
+                Map.of("reviewedBy", String.valueOf(by), "signedBy", String.valueOf(r[0]), "samePerson", self, "note", note == null ? "" : note));
+        return list(tenantId, clientId, bankAccountId).stream().filter(x -> x.id().equals(reconId)).findFirst().orElseThrow();
     }
 }

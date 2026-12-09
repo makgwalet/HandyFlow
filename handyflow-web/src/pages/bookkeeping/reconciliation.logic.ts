@@ -8,6 +8,7 @@ export interface ReconFigures {
 export interface ReconRecord {
   id: string; year: number; month: number; statementOpening: number; statementClosing: number; statementDifference: number
   bookBalance: number | null; bookDifference: number | null; unreconciled: number; note: string | null; signedAt: string; current: boolean
+  reviewedBy?: string | null; reviewedAt?: string | null; reviewNote?: string | null
 }
 
 /** A typed amount such as "1 650,50" or "R1650.5"; null when it is not a number. */
@@ -33,3 +34,13 @@ export function lastMonth(today = new Date()): { year: number; month: number } {
   const d = new Date(today.getFullYear(), today.getMonth() - 1, 1)
   return { year: d.getFullYear(), month: d.getMonth() + 1 }
 }
+
+/** Where a signed reconciliation stands with a second person. */
+export function reviewState(h: Pick<ReconRecord, "current" | "reviewedAt">): "REVIEWED" | "AWAITING" | "REPLACED" {
+  if (!h.current) return "REPLACED"
+  return h.reviewedAt ? "REVIEWED" : "AWAITING"
+}
+
+export const reviewBody = (note: string) => ({ note: note.trim() || null })
+
+export const reviewedMessage = "Reconciliation reviewed."

@@ -46,4 +46,13 @@ public class BkReconciliationController {
         return ResponseEntity.ok(ApiResponse.success("Reconciliation signed off", service.signOff(TenantContext.getTenantIdAsObject(), clientId,
                 bankAccountId, TenantContext.getCurrentUserId(), request)));
     }
+
+    @PostMapping("/{reconciliationId}/review")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
+    public ResponseEntity<ApiResponse<BkReconciliationService.Record>> review(@PathVariable UUID clientId, @PathVariable UUID bankAccountId,
+            @PathVariable UUID reconciliationId, @RequestBody(required = false) BkReconciliationService.ReviewRequest request) {
+        featureGuard.requireModule("bookkeeping");
+        return ResponseEntity.ok(ApiResponse.success("Reconciliation reviewed", service.review(TenantContext.getTenantIdAsObject(), clientId,
+                bankAccountId, reconciliationId, TenantContext.getCurrentUserId(), request)));
+    }
 }

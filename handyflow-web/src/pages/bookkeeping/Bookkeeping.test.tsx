@@ -436,6 +436,47 @@ describe("ReconciliationPanel", () => {
     fireEvent.click(screen.getByText("Sign off"))
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/bank-accounts/b1/reconciliations", expect.objectContaining({ statementOpening: 1000, statementClosing: 1650, note: null })))
   })
+  describe("review by a second person", () => {
+    const rec = (o: any) => ({ id: "r1", bankAccountId: "b1", year: 2026, month: 10, statementOpening: 1000, statementClosing: 1650, statementDifference: 0, bookBalance: 1650, bookDifference: 0,
+      unreconciled: 0, note: null, signedBy: "u1", signedAt: "2026-11-02T08:00:00Z", current: true, reviewedBy: null, reviewedAt: null, reviewNote: null, ...o })
+    const serveHistory = (list: any[]) => get.mockImplementation((url: string) => url.includes("/figures") ? ok(figs({})) : url.endsWith("/reconciliations") ? ok(list) : ok([]))
+    const openPanel = async () => { show(<ReconciliationPanel clientId="c1" bankAccountId="b1" />); fireEvent.click(screen.getByText("Month-end reconciliation")) }
+
+    it("offers a review on a current signed reconciliation and sends the reason", async () => {
+      serveHistory([rec({})])
+      await openPanel()
+      await screen.findByText("Awaiting review")
+      fireEvent.click(screen.getByRole("button", { name: "Review" }))
+      fireEvent.change(screen.getByLabelText("Why you are reviewing it"), { target: { value: "  Sole bookkeeper  " } })
+      fireEvent.click(screen.getByText("Confirm review"))
+      await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/bank-accounts/b1/reconciliations/r1/review", { note: "Sole bookkeeper" }))
+      await screen.findByText("Reconciliation reviewed.")
+    })
+    it("sends no reason when none is typed", async () => {
+      serveHistory([rec({})])
+      await openPanel()
+      await screen.findByText("Awaiting review")
+      fireEvent.click(screen.getByRole("button", { name: "Review" }))
+      fireEvent.click(screen.getByText("Confirm review"))
+      await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/r1/review"), { note: null }))
+    })
+    it("shows the server's refusal", async () => {
+      serveHistory([rec({})])
+      post.mockRejectedValueOnce({ response: { data: { message: "You signed this reconciliation. To review it yourself, say why." } } })
+      await openPanel()
+      await screen.findByText("Awaiting review")
+      fireEvent.click(screen.getByRole("button", { name: "Review" }))
+      fireEvent.click(screen.getByText("Confirm review"))
+      await screen.findByText(/You signed this reconciliation/)
+    })
+    it("shows a reviewed one as reviewed and a replaced one without a button", async () => {
+      serveHistory([rec({ reviewedAt: "2026-11-03T08:00:00Z", reviewedBy: "u2", reviewNote: "Checked against the statement" }), rec({ id: "r0", current: false })])
+      await openPanel()
+      await screen.findByText(/Reviewed/)
+      expect(screen.getByText("Checked against the statement")).toBeTruthy()
+      expect(screen.queryByRole("button", { name: "Review" })).toBeNull()
+    })
+  })
   it("open lines hold the button until a reason is given", async () => {
     serve(figs({ unreconciled: 3 }))
     show(<ReconciliationPanel clientId="c1" bankAccountId="b1" />)
@@ -494,6 +535,14 @@ describe("client reminders setting", () => {
     fireEvent.change(input, { target: { value: "14" } })
     fireEvent.click(screen.getByText("Save days"))
     await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/bookkeeping/settings", { reminderAfterDays: 14 }))
+  })
+  it("an administrator turns reconciliation review on and off", async () => {
+    serveSettings({})
+    show(<ProfileTab />)
+    await screen.findByText(/Off: anyone who can manage the books can review a signed reconciliation/)
+    await waitFor(() => expect((screen.getByText("Turn on reconciliation review") as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByText("Turn on reconciliation review"))
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/bookkeeping/settings", { reconciliationReview: "ON" }))
   })
   it("is not offered to someone who is not an administrator", async () => {
     perms = new Set(["BOOKKEEPING_READ", "BOOKKEEPING_MANAGE"])

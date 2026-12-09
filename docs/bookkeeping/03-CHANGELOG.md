@@ -534,3 +534,20 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 
 **Checked:** 8 rule tests (timing of first and later reminders, the cap of 3, open only, days range, wording, shortening); the migration run twice on the scratch database with the default off and both constraints refusing bad values; the sweep's two queries run on the scratch database (they parse and return nothing on an empty set); 3 logic tests and 4 screen tests (off by default and turned on; on and turned off; days saved only when valid; hidden from a non-administrator); the bookkeeping front end suites (254 tests) pass; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build; the sweep end to end against seeded data (no email was sent, and the notification dispatch and email delivery were not exercised); the settings endpoint; the screen in a browser.
 
+## 0517 — a second person can review a signed bank reconciliation
+
+**What changed.** A signed bank reconciliation can now be reviewed by a second person. The review is recorded on the reconciliation: who, when, and any reason. A "Review" button sits beside each current, not-yet-reviewed reconciliation in the history; reviewed ones show the date and reason.
+
+- Migration V1182: `bk_reconciliations.reviewed_by`, `reviewed_at`, `review_note`; `bk_settings.reconciliation_review` ('OFF' default).
+- `POST /api/v1/bookkeeping/clients/{clientId}/bank-accounts/{bankAccountId}/reconciliations/{id}/review` (manage or admin, optional reason). Only the current record can be reviewed, and only once; a race that reviews it twice is refused.
+- **D2 default applied, off by default.** With "Reconciliation review" switched ON on the Profile tab (administrators), the person who signed a reconciliation can review it only by giving a reason of at least 10 characters, which is kept with it. Someone else reviewing needs nothing. With the setting OFF anyone may review and who did is still recorded. This is the same approach as posting your own journal (0481).
+- Audit: `BK_RECONCILIATION_REVIEWED` (with whether it was the same person) and `BK_RECONCILIATION_REVIEW_CHANGED`.
+- **Also fixed:** the reconciliation endpoints (list, figures, sign off, review) did not check client assignments (0479), so a person limited to their assigned clients could read or sign another client's reconciliations if they knew the ids. They now go through the same client access check as the other client screens. With assignments off, which is the default, nothing changes.
+
+**Things to know.**
+- **Closing a month does not wait for a review.** The close check still asks only for a signed reconciliation. Making a review a close blocker would change the close check and its screen; say if you want that.
+- This rests on D2 being right for you. If a sole bookkeeper should not be able to review their own work at all, that is a one-line change, but small practices could then not close.
+- It is a record of who looked, not proof that they checked the figures.
+
+**Checked:** 4 rule tests (someone else; own sign-off with and without separation; replaced and already reviewed; a reason of spaces); the migration run twice on the scratch database with the default off and the check refusing a bad value; the review queries run on seeded data (the guarded update applies once and then changes nothing); 2 logic tests and 5 screen tests (review with a reason, with none, the server's refusal, reviewed and replaced rows, the setting toggle); the bookkeeping front end suites (261 tests) pass; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build; the endpoints; the client-assignment check on these endpoints with assignments switched on; the screens in a browser.
+

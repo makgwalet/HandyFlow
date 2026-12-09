@@ -30,7 +30,7 @@ export default function ProfileTab() {
     onError: e => { setSaved(false); setError(errorOf(e)) },
   })
   const canAdmin = usePermissions(["BOOKKEEPING_ADMIN"])
-  type Settings = { journalSeparation: string; closeDueDay?: number; clientReminders?: string; reminderAfterDays?: number }
+  type Settings = { journalSeparation: string; closeDueDay?: number; clientReminders?: string; reminderAfterDays?: number; reconciliationReview?: string }
   const { data: settings } = useQuery<Settings>({ queryKey: ["bk-settings"], queryFn: async () => unwrap(await apiClient.get("/api/v1/bookkeeping/settings")) as Settings })
   const separationOn = settings?.journalSeparation === "ON"
   const [dueDay, setDueDay] = useState("")
@@ -42,6 +42,11 @@ export default function ProfileTab() {
   })
   const toggle = useMutation({
     mutationFn: () => apiClient.put("/api/v1/bookkeeping/settings", { journalSeparation: separationOn ? "OFF" : "ON" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["bk-settings"] }), onError: e => setError(errorOf(e)),
+  })
+  const reviewOn = settings?.reconciliationReview === "ON"
+  const toggleReview = useMutation({
+    mutationFn: () => apiClient.put("/api/v1/bookkeeping/settings", { reconciliationReview: reviewOn ? "OFF" : "ON" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["bk-settings"] }), onError: e => setError(errorOf(e)),
   })
   const remindersOn = settings?.clientReminders === "ON"
@@ -85,6 +90,12 @@ export default function ProfileTab() {
         {" "}Who posted each journal is recorded either way.
       </p>
       {canAdmin && <button style={btn} disabled={toggle.isPending || !settings} onClick={() => toggle.mutate()}>{separationOn ? "Turn off" : "Turn on"} separate posting</button>}
+      <h3 style={{ marginTop: 28 }}>Reconciliation review</h3>
+      <p style={muted}>
+        {reviewOn ? "On: a second person can review a signed bank reconciliation. Someone who signed one can review it only by saying why, and the reason is kept with it." : "Off: anyone who can manage the books can review a signed reconciliation, including the person who signed it."}
+        {" "}Who signed and who reviewed each reconciliation is recorded either way. Closing a month does not wait for a review.
+      </p>
+      {canAdmin && <button style={btn} disabled={toggleReview.isPending || !settings} onClick={() => toggleReview.mutate()}>{reviewOn ? "Turn off" : "Turn on"} reconciliation review</button>}
       <h3 style={{ marginTop: 28 }}>Month-end deadline</h3>
       <p style={muted}>A month's books are due on this day of the following month. The work queue shows a client as overdue after it. Weekends and public holidays are not skipped.</p>
       {canAdmin && (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { amountOf, isClean, lastMonth, signProblem, type ReconFigures } from "./reconciliation.logic"
+import { amountOf, isClean, lastMonth, reviewBody, reviewState, signProblem, type ReconFigures } from "./reconciliation.logic"
 
 const base: ReconFigures = { year: 2026, month: 10, statementOpening: 1000, statementClosing: 1650, linesIn: 900, linesOut: 250, statementDifference: 0, bookBalance: 1650, bookDifference: 0, unreconciled: 0, suggestedOpening: null }
 
@@ -26,4 +26,17 @@ describe("reconciliation record", () => {
     expect(signProblem({ ...base, statementDifference: null }, "a long enough note")).not.toBeNull()
   })
   it("last month wraps the year", () => { expect(lastMonth(new Date(2026, 0, 15))).toEqual({ year: 2025, month: 12 }) })
+})
+
+describe("review by a second person", () => {
+  it("tells where a reconciliation stands", () => {
+    expect(reviewState({ current: true, reviewedAt: null })).toBe("AWAITING")
+    expect(reviewState({ current: true, reviewedAt: "2026-11-03T08:00:00Z" })).toBe("REVIEWED")
+    expect(reviewState({ current: false, reviewedAt: null })).toBe("REPLACED")
+    expect(reviewState({ current: false, reviewedAt: "2026-11-03T08:00:00Z" })).toBe("REPLACED")
+  })
+  it("sends the reason trimmed, or null", () => {
+    expect(reviewBody("  Because  ")).toEqual({ note: "Because" })
+    expect(reviewBody("   ")).toEqual({ note: null })
+  })
 })
