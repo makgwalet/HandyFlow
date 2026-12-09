@@ -175,3 +175,15 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - Invoice numbers are already unique per practice because they carry the practice's code, so the shared-index problem found for journals (0478) does not apply to them. I checked this because the unique index is global.
 
 **Checked:** 2 rule tests (bucket edges at 0, 30, 60 and 90 days; which statuses are owed); the base query run by hand on a scratch database with sent, part-paid, paid and draft invoices; Java syntax check; 2 logic tests and 2 component tests (146 across the Bookkeeping and navigation tests, all passing); `tsc` clean. The existing billing controller test needed a mock for the new service and was updated; it was not run (no Spring test run here). **Not run:** Maven build, Spring start-up, the endpoint against a database, the screen in a browser.
+
+## 0489 — practice profitability: effort and revenue per client (Phase 4)
+
+**What it does.** A new **Profitability** section under Billing the client (people with `BOOKKEEPING_BILLING` or `BOOKKEEPING_ADMIN`) shows, for a date range (default the last 90 days), each client's hours logged, the value of billable time at the rates recorded on the entries, how much of that was billed, left unbilled or written off, the "billed share" of the time's value, the amount invoiced (before VAT, by issue date, excluding draft, void and cancelled) and invoiced revenue per hour logged, with a total row. Clients with no time and no invoices in the range are left out. A banner names clients where more than a fifth of the time's value is unbilled or written off. `GET /api/v1/bookkeeping/profitability?from=&to=` (range up to 800 days).
+
+**Things to know.**
+- **This is not profit.** Bookkeeping holds no staff cost or overhead figures, so only effort and revenue are reported. Adding cost needs a decision on where staff cost rates come from.
+- Time is counted by the date it was worked and invoices by issue date, so a month's work billed next month shows in different ranges. Billed time value and invoiced revenue will not match when retainers or fixed fees are invoiced, or when rates changed.
+- "Per hour" divides everything invoiced by all hours logged, including non-billable hours.
+- Restricted to billing roles because it shows rates and revenue for every client; clients the person may not see are left out.
+
+**Checked:** 4 rule tests; the report query run by hand on a scratch database (entries outside the range excluded; non-billable hours counted in hours but not time value; billed, unbilled and written-off split correctly; draft invoice excluded). That run caught a wrong placeholder count in my first Java version, now fixed and recounted (15). Java syntax check; 4 logic tests and 2 component tests (152 across the Bookkeeping and navigation tests, all passing); `tsc` clean. The billing controller test was updated with a mock for the new service; it was not run. **Not run:** Maven build, Spring start-up, the endpoint against a database, the screen in a browser.

@@ -22,6 +22,7 @@ import ProfileTab from "./ProfileTab"
 import ReconciliationPanel from "./ReconciliationPanel"
 import ComplianceTab from "./ComplianceTab"
 import DebtorsTab from "./DebtorsTab"
+import ProfitabilityTab from "./ProfitabilityTab"
 
 const ok = (data: any) => Promise.resolve({ data: { data } })
 const clients = [{ id: "c1", clientCode: "BK-001", tradingName: "Acme Traders", status: "ACTIVE", vatNumber: "4123", contactName: "Jo", contactEmail: "jo@acme.test" },
@@ -483,5 +484,22 @@ describe("DebtorsTab", () => {
     get.mockImplementation((url: string) => url.includes("/debtors") ? ok({ asAt: "2026-12-09", rows: [], totals: r({ clientId: null, clientName: "Total" }) }) : ok([]))
     show(<DebtorsTab />)
     await screen.findByText("Nobody owes the practice anything.")
+  })
+})
+
+describe("ProfitabilityTab", () => {
+  const p = (o: any) => ({ clientId: "c1", clientName: "Acme Traders", hours: 5, billableHours: 4, timeValue: 2000, billedValue: 1000, unbilledValue: 500, writtenOffValue: 500, invoiced: 200, realisationPct: 50, revenuePerHour: 40, ...o })
+  it("shows the figures and flags a client whose time is not being billed", async () => {
+    get.mockImplementation((url: string) => url.includes("/profitability") ? ok({ from: "2026-09-10", to: "2026-12-09", rows: [p({})], totals: p({ clientId: null, clientName: "Total" }) }) : ok([]))
+    show(<ProfitabilityTab />)
+    await screen.findByText(/Time not being billed/)
+    expect(screen.getByText("Total")).toBeTruthy()
+    expect(get.mock.calls.some(c => String(c[0]).includes("/profitability?from="))).toBe(true)
+  })
+  it("will not ask for a backwards range", async () => {
+    get.mockImplementation(() => ok({}))
+    show(<ProfitabilityTab />)
+    fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2020-01-01" } })
+    await screen.findByText("The end date is before the start date.")
   })
 })

@@ -1372,6 +1372,7 @@ export const BOOKKEEPING_SECTIONS: ModuleSections = {
         { id: 'agreements', label: 'Agreements', icon: Handshake, anyPermission: ['BOOKKEEPING_READ', 'BOOKKEEPING_MANAGE', 'BOOKKEEPING_ADMIN'] },
         { id: 'invoices', label: 'Invoices', icon: Receipt, anyPermission: ['BOOKKEEPING_READ', 'BOOKKEEPING_MANAGE', 'BOOKKEEPING_ADMIN'] },
         { id: 'debtors', label: 'Aged debtors', icon: Receipt, anyPermission: ['BOOKKEEPING_READ', 'BOOKKEEPING_MANAGE', 'BOOKKEEPING_ADMIN'] },
+        { id: 'profitability', label: 'Profitability', icon: Receipt, anyPermission: ['BOOKKEEPING_BILLING', 'BOOKKEEPING_ADMIN'] },
         { id: 'portal', label: 'Client portal', icon: Users, anyPermission: ['BOOKKEEPING_READ', 'BOOKKEEPING_MANAGE', 'BOOKKEEPING_ADMIN'] },
       ],
     },

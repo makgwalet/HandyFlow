@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.bookkeeping.application.internal.BkBillingService;
 import za.co.handyflow.platform.bookkeeping.application.internal.BkDebtorsService;
+import za.co.handyflow.platform.bookkeeping.application.internal.BkProfitRules;
+import za.co.handyflow.platform.bookkeeping.application.internal.BkProfitabilityService;
 import za.co.handyflow.platform.bookkeeping.application.internal.BkPdfService;
 import za.co.handyflow.platform.bookkeeping.dto.BkInvoiceResponse;
 import za.co.handyflow.platform.bookkeeping.dto.GenerateBkInvoiceRequest;
@@ -41,6 +43,7 @@ public class BkBillingController {
     private final BkBillingService billingService;
     private final BkPdfService pdfService;
     private final BkDebtorsService debtorsService;
+    private final BkProfitabilityService profitabilityService;
     private final FeatureGuard featureGuard;
 
     @GetMapping("/invoices")
@@ -89,6 +92,18 @@ public class BkBillingController {
     public ResponseEntity<ApiResponse<BkDebtorsService.Report>> debtors() {
         featureGuard.requireModule("bookkeeping");
         return ResponseEntity.ok(ApiResponse.success(debtorsService.report(TenantContext.getTenantIdAsObject(), java.time.LocalDate.now())));
+    }
+
+    @GetMapping("/profitability")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_ADMIN','BOOKKEEPING_BILLING')")
+    @Operation(summary = "Hours, billed, unbilled and written-off time and invoiced revenue per client. Revenue and effort, not profit: no staff costs are held.")
+    public ResponseEntity<ApiResponse<BkProfitabilityService.Report>> profitability(
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        featureGuard.requireModule("bookkeeping");
+        java.time.LocalDate end = to == null ? java.time.LocalDate.now() : to;
+        java.time.LocalDate start = from == null ? end.minusDays(BkProfitRules.DEFAULT_DAYS) : from;
+        return ResponseEntity.ok(ApiResponse.success(profitabilityService.report(TenantContext.getTenantIdAsObject(), start, end)));
     }
 
     @PostMapping("/clients/{clientId}/invoices/generate")
