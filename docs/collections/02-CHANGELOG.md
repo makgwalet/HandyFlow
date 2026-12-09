@@ -606,3 +606,23 @@
 
 **Not run**
 - Maven compile, Spring start, the query against the real tables, the endpoint, and a browser check.
+
+## Patch 0558: do-not-contact register screen (Debt Collection)
+
+**What changed**
+- A new screen, "Do not contact", under Collections (managers and administrators). It shows the register that the server already kept, which until now had no screen: each email address or phone number, the channel it applies to (all channels, SMS, email, letter or WhatsApp), the reason, who added it and when. It can be searched by contact or reason.
+- Staff can add an entry (an email or phone number, a channel, and a reason of at least 5 characters). The form checks that an email has an @ and a dot, and that a phone number has at least 7 digits, before it can be sent.
+- A supervisor (administrator) can lift an entry, with a reason. The server keeps the history; lifted entries drop off this list.
+- Front end only. No migration, no setting and no change to the server: it uses the existing `GET/POST /api/v1/debtcollection/communication-opt-outs` and `POST .../{id}/revoke`.
+
+**Known limits**
+- Only active entries are listed; lifted ones, and who lifted them and why, are not shown on this screen.
+- Entries are not linked to a debtor or case; they are by contact. To see whether a particular case is affected, check the case's communications.
+- The screen does not import a list of opt-outs.
+- Whether an opt-out must apply to calls and in-person contact is not covered; the register governs the channels the system sends on. Counsel should confirm the policy.
+
+**Checked**
+- vitest for the debt collection and navigation folders: 227 pass (new: logic 5, screen 5); `tsc` reports nothing.
+
+**Not run**
+- Anything on the server (nothing there changed), and a browser check.
