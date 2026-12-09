@@ -342,3 +342,11 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - No screen yet.
 
 **Checked:** 8 rule tests (the twelve months and a leap year, a profit and a loss each closed to balanced lines, zero balances and other types ignored, a break-even year, each reason a draft is refused, the warnings, the default year); V1177 run twice, the month check and the one-closing-journal index rejecting a duplicate; the balances query run by hand on seeded data (posted only, inside the year only, a reversed pair netting to nil, a draft excluded) and the drafts count; Java syntax check including the project-sources pass. **Not run:** the Maven build, the endpoints against a database, drafting a closing journal through the service, the other counts queries by hand (unreconciled lines, earlier open months), any screen.
+
+## 0502 — financial year end screen (front end)
+
+**What it does.** A "Year end" section in Client books (read, manage or admin). Choose the month the client's year ends and save it (manage or admin), pick the year, and see revenue, expenses and net profit or loss from posted journals, the server's warnings, and why a closing journal cannot yet be drafted if it cannot. "Draft closing journal" saves the draft and says to check and post it under Journals. If one already exists its number is shown and the button stays off. Someone with read access only sees the figures and no buttons. It shows what the server says and decides nothing itself.
+
+**Not included:** tax, depreciation, accruals, statements or locking the year (see 0501); a link from the message to the journal; showing which months are still open.
+
+**Checked:** 4 logic tests and 5 screen tests (figures and warnings then drafting, a refusal with its reason, an existing closing journal, setting the month, read-only view); the bookkeeping front end suite (170 tests) passes; `tsc` shows no errors in these files. **Not run:** the screen in a browser, or against the server.

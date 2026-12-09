@@ -24,6 +24,7 @@ import ComplianceTab from "./ComplianceTab"
 import DebtorsTab from "./DebtorsTab"
 import ProfitabilityTab from "./ProfitabilityTab"
 import OpeningBalancesTab from "./OpeningBalancesTab"
+import YearEndTab from "./YearEndTab"
 
 const ok = (data: any) => Promise.resolve({ data: { data } })
 const clients = [{ id: "c1", clientCode: "BK-001", tradingName: "Acme Traders", status: "ACTIVE", vatNumber: "4123", contactName: "Jo", contactEmail: "jo@acme.test" },
@@ -622,5 +623,53 @@ describe("Correcting a bank line", () => {
     await showMatched()
     expect(screen.queryByText("Unmatch")).toBeNull()
     expect(screen.queryByText("Undo categorisation")).toBeNull()
+  })
+})
+
+describe("YearEndTab", () => {
+  const view = { yearEndMonth: 2, endYear: 2026, from: "2025-03-01", to: "2026-02-28", revenue: 1000, expenses: 300, netProfit: 700,
+    warnings: ["2 draft journals are left out of these figures."], problem: null, canDraft: true, closingNumber: null, retainedEarningsCode: "3100" }
+  const serve = (v: any) => get.mockImplementation((url: string) => url.includes("/clients?") ? ok({ content: clients }) : url.includes("/year-end") ? ok(v) : ok([]))
+
+  it("shows the figures and warnings and drafts the closing journal", async () => {
+    serve(view)
+    post.mockImplementation(() => ok({ entryNumber: "J-90" }))
+    show(<YearEndTab />)
+    await screen.findByText("Net profit")
+    expect(screen.getByText(/2 draft journals/)).toBeTruthy()
+    fireEvent.click(screen.getByText("Draft closing journal"))
+    await screen.findByText(/Closing journal J-90 drafted/)
+    expect(post.mock.calls[0][0]).toBe("/api/v1/bookkeeping/clients/c1/year-end/closing-journal")
+    expect(post.mock.calls[0][1]).toEqual({ endYear: 2026 })
+  })
+  it("does not offer to draft when the server says it cannot, and shows why", async () => {
+    serve({ ...view, canDraft: false, problem: "This client has no account 3100 (retained earnings)." })
+    show(<YearEndTab />)
+    await screen.findByText(/no account 3100/)
+    expect((screen.getByText("Draft closing journal") as HTMLButtonElement).disabled).toBe(true)
+  })
+  it("says a closing journal already exists", async () => {
+    serve({ ...view, canDraft: false, closingNumber: "J-12", problem: "A closing journal already exists." })
+    show(<YearEndTab />)
+    await screen.findByText(/Closing journal J-12 already exists/)
+  })
+  it("asks for the year end month first, and saves it", async () => {
+    serve({ ...view, yearEndMonth: null, endYear: null, from: null, to: null, canDraft: false, warnings: [], problem: "Set the financial year end month first." })
+    put.mockImplementation(() => ok({ month: 6 }))
+    show(<YearEndTab />)
+    await screen.findByText(/Set the financial year end month first/)
+    expect((screen.getByText("Save year end") as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Year end month"), { target: { value: "6" } })
+    fireEvent.click(screen.getByText("Save year end"))
+    await waitFor(() => expect(put).toHaveBeenCalled())
+    expect(put.mock.calls[0][1]).toEqual({ month: 6 })
+  })
+  it("hides the buttons from someone who can only read", async () => {
+    perms = new Set(["BOOKKEEPING_READ"])
+    serve(view)
+    show(<YearEndTab />)
+    await screen.findByText("Net profit")
+    expect(screen.queryByText("Draft closing journal")).toBeNull()
+    expect(screen.queryByText("Save year end")).toBeNull()
   })
 })

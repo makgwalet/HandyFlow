@@ -1364,6 +1364,7 @@ export const BOOKKEEPING_SECTIONS: ModuleSections = {
         { id: 'accounts', label: 'Chart of accounts', icon: BookIcon, anyPermission: ['BOOKKEEPING_READ', 'BOOKKEEPING_MANAGE', 'BOOKKEEPING_ADMIN'] },
         { id: 'journals', label: 'Journals', icon: FileText, anyPermission: ['BOOKKEEPING_READ', 'BOOKKEEPING_MANAGE', 'BOOKKEEPING_ADMIN'] },
         { id: 'opening', label: 'Opening balances', icon: FileText, anyPermission: ['BOOKKEEPING_MANAGE', 'BOOKKEEPING_ADMIN'] },
+        { id: 'yearend', label: 'Year end', icon: Calendar, anyPermission: ['BOOKKEEPING_READ', 'BOOKKEEPING_MANAGE', 'BOOKKEEPING_ADMIN'] },
       ],
     },
     {

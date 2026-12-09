@@ -18,6 +18,7 @@ import ComplianceTab from "./ComplianceTab"
 import DebtorsTab from "./DebtorsTab"
 import ProfitabilityTab from "./ProfitabilityTab"
 import OpeningBalancesTab from "./OpeningBalancesTab"
+import YearEndTab from "./YearEndTab"
 
 export function BookkeepingPage() {
   return (
@@ -33,6 +34,7 @@ export function BookkeepingPage() {
         case "accounts": return <AccountsTab />
         case "journals": return <JournalsTab />
         case "opening":  return <OpeningBalancesTab />
+        case "yearend":  return <YearEndTab />
         case "time":     return <TimeTab />
         case "agreements": return <AgreementsTab />
         case "invoices": return <InvoicesTab />
