@@ -159,3 +159,26 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, `PermissionConsistencyTest` and `ArchitectureVerificationTest`; the issue and sign paths through the real service.
+
+## 0581 — Audit Practice: roll-forward to the next period (end of step C)
+
+**What changed**
+- **Roll forward** a completed or archived engagement into next period's engagement, once per engagement (the database refuses a second one). The new engagement is a new proposal with its own number and a link back to the one it came from.
+- **Carried over:** client, entity, type, the team (only people still active in the firm, in the same places), the budget (to be revisited), and the wording of the latest engagement letter **as a new draft** to be reviewed and issued by a second person.
+- **Starts fresh, on purpose:** acceptance (a second person decides again), independence declarations (each person declares again), time, signed letters and history. The screen says what was and was not carried over.
+- **Period:** suggested as the day after the old period ended to the same month end a year on (28 Feb 2027 becomes 29 Feb 2028 and back); the person can change it. It must start after the old period ended.
+- **Name:** the screen suggests the old name with each four-digit year moved up one (for example "FY2025 audit" becomes "FY2026 audit").
+
+**Known limits**
+- Request lists, workpaper templates and the audit programme are not carried over because they do not exist yet (steps D and E will add them to the roll-forward).
+- The roll-forward cannot be undone; an unwanted new proposal stays on the list (there is no delete for engagements).
+- Which prior-year balances, risk assessments or findings carry over is not decided; nothing of that kind exists yet.
+
+**Checked**
+- `RollForwardRulesTest`: 3 pass; `AuditPracticeTenantScopeTest`: 2 pass with the new service included.
+- Front end: 4 new tests (name and period suggestions including leap years, offered only for a finished engagement and sends the suggested period, hidden while running and for readers, server refusal shown). One test caught a real bug in the name suggestion (`FY2025` was not bumped); fixed. All Audit Practice and navigation tests pass (72); type check clean for the changed files.
+- V1206 runs twice on a scratch Postgres; the copy statements run: an inactive member is not copied, the budget and the latest letter's wording (as a draft) are, and a second roll-forward of the same engagement is refused.
+- Syntax check of the Java.
+
+**Not run**
+- Maven compile, Spring start, the endpoint, `PermissionConsistencyTest` and `ArchitectureVerificationTest`; the roll-forward through the real service.

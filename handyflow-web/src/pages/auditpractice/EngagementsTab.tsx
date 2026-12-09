@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { LettersSection, TimeSection } from "./EngagementExtras"
-import { ENGAGEMENT_TYPES, TEAM_ROLES, independenceState, nameProblem, nextStatuses, periodProblem, roleLabel, statusLabel, teamRoleLabel, teamRolesFor } from "./auditPractice.logic"
+import { canRollForward, dayAfterIso, nextName, nextYearIso, ENGAGEMENT_TYPES, TEAM_ROLES, independenceState, nameProblem, nextStatuses, periodProblem, roleLabel, statusLabel, teamRoleLabel, teamRolesFor } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice"
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -33,7 +33,7 @@ export default function EngagementsTab() {
     onError: (e: any) => setError(e?.response?.data?.message ?? "Could not save. Please try again.") })
   const problem = !f.clientId ? "Choose a client." : nameProblem("engagement", f.name) ?? periodProblem(f.periodStart, f.periodEnd)
 
-  if (open) return <EngagementView id={open} manage={manage} onBack={() => { setOpen(null); qc.invalidateQueries({ queryKey: ["ap-engagements"] }) }} />
+  if (open) return <EngagementView id={open} manage={manage} onOpen={setOpen} onBack={() => { setOpen(null); qc.invalidateQueries({ queryKey: ["ap-engagements"] }) }} />
   const rows = list.data ?? []
   return (
     <div style={{ maxWidth: 900 }}>
@@ -65,7 +65,7 @@ export default function EngagementsTab() {
   )
 }
 
-function EngagementView({ id, manage, onBack }: { id: string; manage: boolean; onBack: () => void }) {
+function EngagementView({ id, manage, onBack, onOpen }: { id: string; manage: boolean; onBack: () => void; onOpen: (id: string) => void }) {
   const qc = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   const q = useQuery<Detail>({ queryKey: ["ap-engagement", id], queryFn: async () => unwrap(await apiClient.get(`${BASE}/engagements/${id}`)) })
@@ -80,6 +80,10 @@ function EngagementView({ id, manage, onBack }: { id: string; manage: boolean; o
   const declare = useMutation({ mutationFn: post("/independence"), onSuccess: done, onError: fail })
   const resolve = useMutation({ mutationFn: (v: { teamId: string; body: any }) => post(`/team/${v.teamId}/independence-resolution`)(v.body), onSuccess: done, onError: fail })
   const move = useMutation({ mutationFn: post("/status"), onSuccess: done, onError: fail })
+  const [roll, setRoll] = useState<{ name: string; periodStart: string; periodEnd: string } | null>(null)
+  const [rolled, setRolled] = useState<{ id: string; copied: string[]; startedFresh: string[] } | null>(null)
+  const rollFwd = useMutation({ mutationFn: (v: { name: string; periodStart: string; periodEnd: string }) => apiClient.post(`${BASE}/engagements/${id}/roll-forward`, v),
+    onSuccess: (r: any) => { const x = unwrap(r); setError(null); setRolled({ id: x.engagement.engagement.id, copied: x.copied, startedFresh: x.startedFresh }); qc.invalidateQueries({ queryKey: ["ap-engagements"] }) }, onError: fail })
 
   const [acc, setAcc] = useState({ integrityOk: false, competenceOk: false, resourcesOk: false, conflictsOk: false, riskRating: "MEDIUM", notes: "" })
   const [note, setNote] = useState("")
@@ -111,6 +115,29 @@ function EngagementView({ id, manage, onBack }: { id: string; manage: boolean; o
         )}
         {e.status === "ACCEPTED" && d.startBlockers.length > 0 && (
           <ul aria-label="Before planning can start" style={{ fontSize: 12, color: "var(--hf-text-muted)", margin: "8px 0 0", paddingLeft: 18 }}>{d.startBlockers.map(b => <li key={b}>{b}</li>)}</ul>
+        )}
+
+        {manage && canRollForward(e.status) && !rolled && (
+          <div style={{ marginTop: 10 }}>
+            {!roll
+              ? <button style={btn} onClick={() => setRoll({ name: nextName(e.name), periodStart: dayAfterIso(e.periodEnd), periodEnd: nextYearIso(e.periodEnd) })}>Roll forward to next period</button>
+              : (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  <input aria-label="New engagement name" style={{ ...inp, minWidth: 220 }} value={roll.name} onChange={ev => setRoll({ ...roll, name: ev.target.value })} />
+                  <input aria-label="New period start" type="date" style={inp} value={roll.periodStart} onChange={ev => setRoll({ ...roll, periodStart: ev.target.value })} />
+                  <input aria-label="New period end" type="date" style={inp} value={roll.periodEnd} onChange={ev => setRoll({ ...roll, periodEnd: ev.target.value })} />
+                  <button style={btn} disabled={!roll.name.trim() || rollFwd.isPending} onClick={() => rollFwd.mutate({ ...roll, name: roll.name.trim() })}>Start the new engagement</button>
+                </div>
+              )}
+          </div>
+        )}
+        {rolled && (
+          <div style={{ marginTop: 10, fontSize: 13 }}>
+            <p style={{ margin: "0 0 4px" }}><strong>The new engagement has been started.</strong></p>
+            <p style={{ margin: 0 }}>Carried over: {rolled.copied.length ? rolled.copied.join("; ") : "nothing besides the client details"}.</p>
+            <p style={{ margin: "2px 0 6px" }}>Starts fresh: {rolled.startedFresh.join("; ")}.</p>
+            <button style={btn} onClick={() => onOpen(rolled.id)}>Open the new engagement</button>
+          </div>
         )}
 
         <h3 style={h3}>Acceptance</h3>

@@ -33,6 +33,7 @@ public class EngagementController {
     private static final String MANAGE = "hasAnyAuthority('AUDITPRACTICE_MANAGE','AUDITPRACTICE_ADMIN')";
 
     private final EngagementService service;
+    private final za.co.handyflow.platform.auditpractice.application.internal.RollForwardService rollForward;
     private final FeatureGuard featureGuard;
 
     private TenantId tenant() {
@@ -82,6 +83,12 @@ public class EngagementController {
     @PostMapping("/{id}/team/{teamId}/independence-resolution") @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<Detail>> resolve(@PathVariable UUID id, @PathVariable UUID teamId, @RequestBody ResolveBody b) {
         return ok(service.resolveIndependence(tenant(), id, teamId, b.resolution(), b.safeguards(), TenantContext.getCurrentUserId()));
+    }
+
+    @PostMapping("/{id}/roll-forward") @PreAuthorize(MANAGE)
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.auditpractice.application.internal.RollForwardService.Result>> roll(
+            @PathVariable UUID id, @RequestBody za.co.handyflow.platform.auditpractice.application.internal.RollForwardService.Request r) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Rolled forward", rollForward.roll(tenant(), id, r, TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/{id}/status") @PreAuthorize(MANAGE)

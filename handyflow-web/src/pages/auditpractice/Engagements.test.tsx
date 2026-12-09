@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import EngagementsTab from "./EngagementsTab"
-import { nextStatuses, teamRolesFor, periodProblem, independenceState, statusLabel, hoursProblem, usedLabel, canEditLetter, letterStatusLabel } from "./auditPractice.logic"
+import { nextStatuses, teamRolesFor, periodProblem, independenceState, statusLabel, hoursProblem, usedLabel, canEditLetter, letterStatusLabel, nextName, nextYearIso, dayAfterIso, canRollForward } from "./auditPractice.logic"
 
 const perm = vi.hoisted(() => ({ manage: true }))
 vi.mock("../../hooks/usePermission", () => ({ usePermission: () => perm.manage }))
@@ -229,5 +229,63 @@ describe("letters, time and budget", () => {
     await screen.findByText(/no budget set/)
     expect(screen.queryByText("Log my time")).toBeNull()
     expect(screen.queryByText("Save budget")).toBeNull()
+  })
+})
+
+describe("roll-forward", () => {
+  beforeEach(() => { perm.manage = true; api.get.mockReset(); api.post.mockReset(); api.put.mockReset(); api.delete.mockReset() })
+  afterEach(() => cleanup())
+
+  it("works out next year's name and period", () => {
+    expect(nextName("FY2025 audit")).toBe("FY2026 audit")
+    expect(nextName("Audit 2025/2026")).toBe("Audit 2026/2027")
+    expect(nextName("Group audit")).toBe("Group audit")
+    expect(nextYearIso("2026-02-28")).toBe("2027-02-28")
+    expect(nextYearIso("2027-02-28")).toBe("2028-02-29")
+    expect(nextYearIso("2028-02-29")).toBe("2029-02-28")
+    expect(nextYearIso("2025-12-31")).toBe("2026-12-31")
+    expect(dayAfterIso("2026-02-28")).toBe("2026-03-01")
+    expect(dayAfterIso("2025-12-31")).toBe("2026-01-01")
+    expect(canRollForward("COMPLETED")).toBe(true)
+    expect(canRollForward("FIELDWORK")).toBe(false)
+  })
+
+  it("is offered only for a finished engagement and sends the suggested period", async () => {
+    wire(detail("COMPLETED"))
+    api.post.mockResolvedValue({ data: { data: { engagement: detail("PROPOSAL", { engagement: { ...eng("PROPOSAL"), id: "e2" } }), copied: ["Team (2 people)"], startedFresh: ["Acceptance (a second person decides again)"] } } })
+    wrap(<EngagementsTab />)
+    fireEvent.click(await screen.findByText("Open"))
+    fireEvent.click(await screen.findByText("Roll forward to next period"))
+    expect((screen.getByLabelText("New engagement name") as HTMLInputElement).value).toBe("FY2027 audit")
+    expect((screen.getByLabelText("New period start") as HTMLInputElement).value).toBe("2026-03-01")
+    expect((screen.getByLabelText("New period end") as HTMLInputElement).value).toBe("2027-02-28")
+    fireEvent.click(screen.getByText("Start the new engagement"))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/audit-practice/engagements/e1/roll-forward", { name: "FY2027 audit", periodStart: "2026-03-01", periodEnd: "2027-02-28" }))
+    expect(await screen.findByText(/Team \(2 people\)/)).toBeTruthy()
+    expect(screen.getByText(/Acceptance \(a second person decides again\)/)).toBeTruthy()
+  })
+
+  it("is not offered while the engagement runs, or to someone who can only read", async () => {
+    wire(detail("FIELDWORK"))
+    wrap(<EngagementsTab />)
+    fireEvent.click(await screen.findByText("Open"))
+    await screen.findByText(/FY2026 audit|FY2025/)
+    expect(screen.queryByText("Roll forward to next period")).toBeNull()
+    cleanup(); perm.manage = false
+    wire(detail("COMPLETED"))
+    wrap(<EngagementsTab />)
+    fireEvent.click(await screen.findByText("Open"))
+    await screen.findByText(/no budget set/)
+    expect(screen.queryByText("Roll forward to next period")).toBeNull()
+  })
+
+  it("shows the server's reason when the roll-forward is refused", async () => {
+    wire(detail("COMPLETED"))
+    api.post.mockRejectedValue({ response: { data: { message: "This engagement has already been rolled forward" } } })
+    wrap(<EngagementsTab />)
+    fireEvent.click(await screen.findByText("Open"))
+    fireEvent.click(await screen.findByText("Roll forward to next period"))
+    fireEvent.click(screen.getByText("Start the new engagement"))
+    expect(await screen.findByText("This engagement has already been rolled forward")).toBeTruthy()
   })
 })

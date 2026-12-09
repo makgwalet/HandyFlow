@@ -96,3 +96,24 @@ export function usedLabel(used: number, budget: number | null): string {
   const pct = Math.round((used / budget) * 100)
   return `${used} of ${budget} hours (${pct}%)${pct > 100 ? ", over budget" : ""}`
 }
+
+// ---- roll-forward ----
+/** Bumps each four-digit year in a name ("FY2025 audit" becomes "FY2026 audit"). */
+export const nextName = (name: string) => name.replace(/(?<!\d)(19|20)\d{2}(?!\d)/g, y => String(Number(y) + 1))
+
+/** One year on for an ISO date; a month end stays a month end (28 Feb 2026 becomes 28 Feb 2027, 28 Feb 2027 becomes 29 Feb 2028). */
+export function nextYearIso(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number)
+  const lastDay = d === new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const ny = y + 1
+  const nd = lastDay ? new Date(Date.UTC(ny, m, 0)).getUTCDate() : d
+  return `${ny}-${String(m).padStart(2, "0")}-${String(nd).padStart(2, "0")}`
+}
+
+/** The day after an ISO date. */
+export function dayAfterIso(iso: string): string {
+  const t = new Date(iso + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + 1)
+  return t.toISOString().slice(0, 10)
+}
+
+export const canRollForward = (status: string) => status === "COMPLETED" || status === "ARCHIVED"
