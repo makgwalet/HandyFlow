@@ -17,11 +17,12 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/auditors/dashboard")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+@PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_MANAGE','AUDIT_MANAGE','AUDIT_ADMIN')")
 @Tag(name = "External audit dashboard", description = "Open requests, overdue responses, open queries and unresolved review notes")
 public class ExternalAuditDashboardController {
     private final ExternalAuditDashboardService service;
 
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_READ','EXTERNAL_AUDIT_MANAGE','AUDIT_MANAGE','AUDIT_ADMIN')")
     @GetMapping
     @Operation(summary = "External audit dashboard, optionally for one engagement")
     public ResponseEntity<ApiResponse<Dashboard>> get(@RequestParam(required = false) UUID engagementId) {

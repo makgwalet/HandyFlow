@@ -35,14 +35,14 @@ public class AuditShareController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_READ','EXTERNAL_AUDIT_MANAGE','EXTERNAL_AUDIT_SHARE','AUDIT_MANAGE','AUDIT_ADMIN')")
     @Operation(summary = "Everything shared with auditors, and what was withdrawn, newest first")
     public ResponseEntity<ApiResponse<List<ShareResponse>>> list() {
         return ResponseEntity.ok(ApiResponse.success(service.list(TenantContext.getTenantIdAsObject()).stream().map(ShareResponse::of).toList()));
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_SHARE','AUDIT_EXTERNAL_SHARE','AUDIT_ADMIN')")
     @Operation(summary = "Show an evidence item or a control exception to external auditors")
     public ResponseEntity<ApiResponse<ShareResponse>> share(@RequestBody ShareRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Shared with auditors", ShareResponse.of(service.share(
@@ -51,7 +51,7 @@ public class AuditShareController {
     }
 
     @PostMapping("/{id}/withdraw")
-    @PreAuthorize("hasAuthority('AUDIT_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_SHARE','AUDIT_EXTERNAL_SHARE','AUDIT_ADMIN')")
     @Operation(summary = "Stop showing an item to auditors; the record of the share stays")
     public ResponseEntity<ApiResponse<ShareResponse>> withdraw(@PathVariable UUID id, @RequestBody WithdrawRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Withdrawn", ShareResponse.of(service.withdraw(

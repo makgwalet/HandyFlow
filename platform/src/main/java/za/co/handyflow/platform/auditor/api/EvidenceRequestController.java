@@ -23,7 +23,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/auditors/evidence-requests")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+@PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_MANAGE','AUDIT_MANAGE','AUDIT_ADMIN')")
 @Tag(name = "Evidence requests", description = "Requests for evidence between the business and its external auditors")
 public class EvidenceRequestController {
 
@@ -31,11 +31,13 @@ public class EvidenceRequestController {
 
     private static Actor me() { return Actor.staff(TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()); }
 
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_READ','EXTERNAL_AUDIT_MANAGE','AUDIT_MANAGE','AUDIT_ADMIN')")
     @GetMapping
     public ResponseEntity<ApiResponse<List<RequestView>>> list() {
         return ResponseEntity.ok(ApiResponse.success(service.list(TenantContext.getTenantIdAsObject(), Scope.all())));
     }
 
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_READ','EXTERNAL_AUDIT_MANAGE','AUDIT_MANAGE','AUDIT_ADMIN')")
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<RequestView>> detail(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(service.detail(TenantContext.getTenantIdAsObject(), Scope.all(), id)));
@@ -74,6 +76,7 @@ public class EvidenceRequestController {
         return ResponseEntity.ok(ApiResponse.success(service.cancel(TenantContext.getTenantIdAsObject(), Scope.all(), me(), id, req.text())));
     }
 
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_READ','EXTERNAL_AUDIT_MANAGE','AUDIT_MANAGE','AUDIT_ADMIN')")
     @GetMapping("/{id}/files/{evidenceId}")
     public ResponseEntity<byte[]> download(@PathVariable UUID id, @PathVariable UUID evidenceId) {
         EvidenceFacade.DownloadedEvidence f = service.download(TenantContext.getTenantIdAsObject(), Scope.all(), id, evidenceId);

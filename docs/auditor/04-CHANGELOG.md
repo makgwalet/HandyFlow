@@ -43,3 +43,24 @@
 
 **Not run**
 - Maven compile, Spring start, the Mockito tests, the endpoints.
+
+## Patch 0575: the external audit gets its own permissions (finding F3)
+
+**What changed**
+- Four new permissions (migration V1202): `EXTERNAL_AUDIT_READ` (see the screens), `EXTERNAL_AUDIT_MANAGE` (answer evidence requests and queries), `EXTERNAL_AUDIT_SHARE` (share and withdraw evidence and exceptions), `EXTERNAL_AUDIT_ENGAGEMENT_MANAGE` (create, change, start, complete, archive engagements). `EXTERNAL_AUDIT_INVITE` stays for invitations.
+- **Nobody loses access.** The migration copies today's access: holders of `AUDIT_MANAGE` / `AUDIT_ADMIN` get READ and MANAGE; `AUDIT_ADMIN` and `AUDIT_EXTERNAL_SHARE` holders get SHARE; `EXTERNAL_AUDIT_INVITE` holders get ENGAGEMENT_MANAGE and READ. The endpoints accept the new permission **or** the old one.
+- Why now: Internal Audit is retiring `AUDIT_MANAGE` and `AUDIT_ADMIN` from roles (`docs/internalaudit/retire-legacy-permissions.sql`), and its readiness check and test only look at Internal Audit's own endpoints. The external-audit business screens depended on those two permissions alone, so running that script would have removed them without any check noticing. A note was added to the script's header.
+- Reading is separate from changing: a user with only `EXTERNAL_AUDIT_READ` can list and open but not answer, share or change engagements.
+
+**Known limits**
+- The old permissions are still **accepted**, so Internal Audit management still opens the external-audit screens until the old permissions are removed from roles. Removing the overlap is a later step once you have checked roles.
+- No screen change: the business-side section does not hide buttons by permission (the server refuses).
+- Role templates were not updated; new businesses made from a template get the new permissions only when added there.
+- Engagement actions still do not separate who creates from who completes (maker-checker comes with the firm work).
+
+**Checked**
+- `ExternalAuditPermissionsTest` (3 pass): every business-side external-audit endpoint names an `EXTERNAL_AUDIT_` permission, every new name is created by V1202, and the migration copies access from the old permissions. It reads source text, so it keeps guarding new endpoints.
+- Migration V1202 on a scratch Postgres with five test roles: runs twice; manage-only role gets MANAGE+READ, admin gets MANAGE+READ+SHARE, invite-only gets ENGAGEMENT_MANAGE+READ, share-only gets SHARE, read-only gets nothing (it had no external-audit access before).
+
+**Not run**
+- Maven compile, Spring start, the endpoints with real tokens (that each role can still open the screens it could before).

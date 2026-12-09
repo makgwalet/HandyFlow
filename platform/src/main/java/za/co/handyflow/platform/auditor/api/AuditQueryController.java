@@ -19,7 +19,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/auditors/queries")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyAuthority('AUDIT_MANAGE','AUDIT_ADMIN')")
+@PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_MANAGE','AUDIT_MANAGE','AUDIT_ADMIN')")
 @Tag(name = "Audit queries", description = "Queries and review notes raised by external auditors")
 public class AuditQueryController {
 
@@ -27,11 +27,13 @@ public class AuditQueryController {
 
     private static Actor me() { return Actor.staff(TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()); }
 
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_READ','EXTERNAL_AUDIT_MANAGE','AUDIT_MANAGE','AUDIT_ADMIN')")
     @GetMapping
     public ResponseEntity<ApiResponse<List<QueryView>>> list() {
         return ResponseEntity.ok(ApiResponse.success(service.list(TenantContext.getTenantIdAsObject(), Scope.all(), me())));
     }
 
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_READ','EXTERNAL_AUDIT_MANAGE','AUDIT_MANAGE','AUDIT_ADMIN')")
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<QueryView>> detail(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(service.detail(TenantContext.getTenantIdAsObject(), Scope.all(), me(), id)));

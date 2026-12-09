@@ -1,4 +1,5 @@
 -- Retires AUDIT_MANAGE and AUDIT_ADMIN from roles. NOT a Flyway migration: run it by hand, once the checks pass.
+-- NOTE: the external-audit endpoints no longer depend on AUDIT_MANAGE/AUDIT_ADMIN alone: V1202 gives their holders EXTERNAL_AUDIT_READ / _MANAGE / _SHARE / _ENGAGEMENT_MANAGE. Run V1202 (it is a normal migration) before this script.
 --
 --   psql -v ON_ERROR_STOP=1 -f retire-legacy-permissions.sql                                        -- dry run: shows what would change, then rolls back
 --   psql -v ON_ERROR_STOP=1 -v apply=on -v endpoints_ready=on -f retire-legacy-permissions.sql      -- does it

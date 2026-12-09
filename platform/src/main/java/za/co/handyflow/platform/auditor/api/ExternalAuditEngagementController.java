@@ -34,13 +34,13 @@ public class ExternalAuditEngagementController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('EXTERNAL_AUDIT_INVITE')")
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_READ','EXTERNAL_AUDIT_ENGAGEMENT_MANAGE','EXTERNAL_AUDIT_INVITE')")
     public ResponseEntity<ApiResponse<List<EngagementResponse>>> list() {
         return ResponseEntity.ok(ApiResponse.success(service.list(TenantContext.getTenantIdAsObject()).stream().map(EngagementResponse::of).toList()));
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('EXTERNAL_AUDIT_INVITE')")
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_ENGAGEMENT_MANAGE','EXTERNAL_AUDIT_INVITE')")
     @Operation(summary = "Plan an external audit")
     public ResponseEntity<ApiResponse<EngagementResponse>> create(@RequestBody EngagementRequest r) {
         return ResponseEntity.ok(ApiResponse.success("Engagement created", EngagementResponse.of(service.create(TenantContext.getTenantIdAsObject(),
@@ -48,35 +48,35 @@ public class ExternalAuditEngagementController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('EXTERNAL_AUDIT_INVITE')")
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_ENGAGEMENT_MANAGE','EXTERNAL_AUDIT_INVITE')")
     public ResponseEntity<ApiResponse<EngagementResponse>> update(@PathVariable UUID id, @RequestBody EngagementRequest r) {
         return ResponseEntity.ok(ApiResponse.success(EngagementResponse.of(service.update(TenantContext.getTenantIdAsObject(), id,
                 r.name(), r.firmName(), r.periodFrom(), r.periodTo(), r.entitiesInScope(), r.scopeNote()))));
     }
 
     @PostMapping("/{id}/start")
-    @PreAuthorize("hasAuthority('EXTERNAL_AUDIT_INVITE')")
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_ENGAGEMENT_MANAGE','EXTERNAL_AUDIT_INVITE')")
     @Operation(summary = "Open the engagement: attached auditors can now get in")
     public ResponseEntity<ApiResponse<EngagementResponse>> start(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(EngagementResponse.of(service.start(TenantContext.getTenantIdAsObject(), id))));
     }
 
     @PostMapping("/{id}/complete")
-    @PreAuthorize("hasAuthority('EXTERNAL_AUDIT_INVITE')")
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_ENGAGEMENT_MANAGE','EXTERNAL_AUDIT_INVITE')")
     @Operation(summary = "Finish the engagement: attached auditors lose access")
     public ResponseEntity<ApiResponse<EngagementResponse>> complete(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(EngagementResponse.of(service.complete(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId()))));
     }
 
     @PostMapping("/{id}/archive")
-    @PreAuthorize("hasAuthority('EXTERNAL_AUDIT_INVITE')")
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_ENGAGEMENT_MANAGE','EXTERNAL_AUDIT_INVITE')")
     @Operation(summary = "Archive a finished engagement and revoke every grant that belonged to it")
     public ResponseEntity<ApiResponse<EngagementResponse>> archive(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(EngagementResponse.of(service.archive(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId()))));
     }
 
     @GetMapping("/{id}/manifest")
-    @PreAuthorize("hasAuthority('EXTERNAL_AUDIT_INVITE')")
+    @PreAuthorize("hasAnyAuthority('EXTERNAL_AUDIT_READ','EXTERNAL_AUDIT_ENGAGEMENT_MANAGE','EXTERNAL_AUDIT_INVITE')")
     @Operation(summary = "Who had access and what was shared, for the audit file")
     public ResponseEntity<ApiResponse<Object>> manifest(@PathVariable UUID id) {
         var m = service.manifest(TenantContext.getTenantIdAsObject(), id);
