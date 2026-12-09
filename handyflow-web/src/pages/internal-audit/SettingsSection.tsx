@@ -9,6 +9,7 @@ import { Panel, Pill } from "./auditUi"
 import { RetentionPanel } from "./RetentionPanel"
 import { MethodologyPanel } from "./MethodologyPanel"
 import { UsagePanel } from "./UsagePanel"
+import { TierPanel } from "./TierPanel"
 import { filterField } from "./auditUi.styles"
 import { bandsFrom, problems, sameValues, toNumber } from "./settings.logic"
 
@@ -95,6 +96,7 @@ export function SettingsSection() {
 
       <MethodologyPanel />
 
+      <TierPanel />
       <UsagePanel />
 
       <Panel title="Who sees which engagement">
