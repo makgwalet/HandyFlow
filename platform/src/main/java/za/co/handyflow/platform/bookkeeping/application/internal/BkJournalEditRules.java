@@ -20,6 +20,14 @@ public final class BkJournalEditRules {
 
     private static BigDecimal n(BigDecimal v) { return v == null ? BigDecimal.ZERO : v; }
 
+    /** The per-line amount checks alone (used when a journal is first created, where the other checks already exist). */
+    public static String amountProblem(BigDecimal debit, BigDecimal credit) {
+        BigDecimal d = n(debit), c = n(credit);
+        if (d.signum() < 0 || c.signum() < 0) return "Amounts cannot be negative. Put a reduction on the other side instead.";
+        if (d.stripTrailingZeros().scale() > 2 || c.stripTrailingZeros().scale() > 2) return "Amounts can have at most two decimals.";
+        return null;
+    }
+
     public static String linesProblem(List<Line> lines) {
         if (lines == null || lines.size() < 2) return "A journal needs at least two lines.";
         BigDecimal debits = BigDecimal.ZERO, credits = BigDecimal.ZERO;

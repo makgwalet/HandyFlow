@@ -86,6 +86,8 @@ public class BkJournalService {
 
             BigDecimal debit = lineReq.debitAmount() != null ? lineReq.debitAmount() : BigDecimal.ZERO;
             BigDecimal credit = lineReq.creditAmount() != null ? lineReq.creditAmount() : BigDecimal.ZERO;
+            String amountProblem = BkJournalEditRules.amountProblem(debit, credit);
+            if (amountProblem != null) throw new IllegalArgumentException(amountProblem);
             if (debit.signum() != 0 && credit.signum() != 0) {
                 throw new IllegalArgumentException("A journal line cannot have both a debit and a credit amount");
             }

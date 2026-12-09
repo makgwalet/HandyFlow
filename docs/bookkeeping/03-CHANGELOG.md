@@ -581,3 +581,14 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 
 **Checked:** the query run on the scratch database on seeded events (three events across two months come back newest first with the month, the name where there is one, and the reason); 1 logic test and 2 screen tests (every event listed with its month and reason, then hidden; an empty list and a failed load say so); the bookkeeping front end suites (272 tests) pass; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build; the endpoint; the new access checks with assignments switched on (and the work queue, which calls the month service, was not run against them); the screen in a browser.
 
+
+## 0521 — a new journal can no longer be saved with a negative amount
+
+**What changed.** Creating a journal (by hand, from a bank line, a split, opening balances or year end) now refuses a negative debit or credit and an amount with more than two decimals, the same rules draft editing (0518) already had. Before this, a line with a debit of -100 passed creation (it was only checked for "both" or "neither") and could produce a journal that balanced on paper but was wrong.
+
+- `BkJournalEditRules.amountProblem` (pure) is called in `BkJournalService.createJournal`; refusal is the same `IllegalArgumentException` path as the existing line checks. No migration, no screen change.
+- The internal callers (year-end closing, opening balances, bank reconcile and split) were read and send positive amounts (year-end negates before sending), so they should be unaffected.
+- **Not changed:** existing journals already saved with negative lines are left alone; nothing here finds them.
+
+**Checked:** 3 rule tests pass (positive and trailing-zero amounts pass; negatives refused; more than two decimals refused); syntax check of the service.
+**Not run:** Maven build, the create endpoint against a database, the internal callers end to end.
