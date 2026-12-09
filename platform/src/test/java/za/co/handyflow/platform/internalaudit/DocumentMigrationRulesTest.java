@@ -128,4 +128,21 @@ class DocumentMigrationRulesTest {
         assertEquals("VERIFICATION_FAILED", v.status());
         assertTrue(v.reason().contains("changed"));
     }
+
+    @Test
+    void readFromServesDatabaseUntilCutOver() {
+        assertEquals("DATABASE", DocumentMigrationRules.readFrom(false, "abc", "abc"));
+    }
+
+    @Test
+    void readFromServesDocumentsOnlyWhenChecksumMatches() {
+        assertEquals("DOCUMENTS", DocumentMigrationRules.readFrom(true, "ABC", "abc"));
+    }
+
+    @Test
+    void readFromFallsBackWhenDocumentsFailsOrDiffers() {
+        assertEquals("DATABASE_FALLBACK", DocumentMigrationRules.readFrom(true, null, "abc"));
+        assertEquals("DATABASE_FALLBACK", DocumentMigrationRules.readFrom(true, "xyz", "abc"));
+        assertEquals("DATABASE_FALLBACK", DocumentMigrationRules.readFrom(true, "abc", null));
+    }
 }

@@ -24,12 +24,14 @@ public class AuditEvidenceService {
     private final AuditWorkpaperFileRepository files;
     private final AuditWorkpaperAccessLog accessLog;
     private final AuditTrailFacade trail;
+    private final WorkpaperContentSource contentSource;
 
     /** Works out the file's fingerprint now and compares it with the one recorded at upload. The check itself is logged. */
     @Transactional
     public Integrity check(TenantId tenant, UUID fileId, UUID userId) {
         AuditWorkpaperFile f = find(tenant, fileId);
-        String current = EvidenceFingerprint.fromBase64(f.getFileContentBase64());
+        String current;
+        try { current = EvidenceFingerprint.sha256Hex(contentSource.read(tenant, f.getId(), userId, f.getFileContentBase64())); } catch (RuntimeException e) { current = null; }
         EvidenceFingerprint.Result r = current == null ? EvidenceFingerprint.Result.MISMATCH
                 : EvidenceFingerprint.compare(f.getContentSha256(), current);
         if (f.getContentSha256() == null || f.getContentSha256().isBlank()) r = EvidenceFingerprint.Result.NOT_RECORDED;

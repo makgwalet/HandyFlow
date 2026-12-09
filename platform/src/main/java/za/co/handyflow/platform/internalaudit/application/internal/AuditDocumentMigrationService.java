@@ -28,9 +28,9 @@ public class AuditDocumentMigrationService {
 
     public record Item(UUID id, UUID engagementId, UUID workpaperId, UUID sourceFileId, int versionNumber, String fileName, boolean sourceDeleted, Long sizeBytes, String status, String reason) {}
     public record DiscoveryResult(int discovered, int pending, int needsReview, boolean more) {}
-    public record Overview(Map<String, Integer> byStatus, int total, int percentDone, int needsAttention, int lineages, List<Item> attention, String note) {}
+    public record Overview(Map<String, Integer> byStatus, int total, int percentDone, int needsAttention, int lineages, int fallbacksLast7Days, List<Item> attention, String note) {}
 
-    static final String NOTE = "Discovery only. Nothing has been copied and no stored file has been changed. Files the Documents service will not take are held for review, never forced through.";
+    static final String NOTE = "Stored files are only ever read by this process. Files the Documents service will not take are held for review, never forced through. Cut-over files fall back to the database copy if Documents cannot give back the same bytes; a fallback count above zero means look at it.";
 
     private final JdbcTemplate jdbc;
     private final AuditTrailFacade trail;
@@ -85,10 +85,11 @@ public class AuditDocumentMigrationService {
         int total = by.values().stream().mapToInt(Integer::intValue).sum();
         int attention = DocumentMigrationRules.NEEDS_ATTENTION.stream().mapToInt(s -> by.getOrDefault(s, 0)).sum();
         int lineages = jdbc.queryForObject("SELECT count(DISTINCT workpaper_id) FROM audit_document_migration_items WHERE tenant_id = ?", Integer.class, t);
+        int fallbacks = jdbc.queryForObject("SELECT count(*) FROM audit_workpaper_access_log WHERE tenant_id = ? AND action = 'FALLBACK_TO_DATABASE' AND at > now() - interval '7 days'", Integer.class, t);
         List<Item> items = jdbc.query("""
                 SELECT id, engagement_id, workpaper_id, source_file_id, version_number, file_name, source_deleted, source_size_bytes, status, reason FROM audit_document_migration_items
                  WHERE tenant_id = ? AND status IN ('FAILED', 'VERIFICATION_FAILED', 'MANUAL_REVIEW_REQUIRED') ORDER BY lower(file_name), version_number LIMIT 200""", (rs, i) -> item(rs), t);
-        return new Overview(by, total, DocumentMigrationRules.percentDone(by), attention, lineages, items, NOTE);
+        return new Overview(by, total, DocumentMigrationRules.percentDone(by), attention, lineages, fallbacks, items, NOTE);
     }
 
     /** Takes an item out of the migration, with a reason, for example a file that is meant to stay as it is. The stored file is untouched. */

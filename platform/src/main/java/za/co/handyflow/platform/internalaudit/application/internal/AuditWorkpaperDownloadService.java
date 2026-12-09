@@ -10,7 +10,6 @@ import za.co.handyflow.platform.internalaudit.domain.repository.AuditWorkpaperFi
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
 
-import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
 
@@ -23,6 +22,7 @@ public class AuditWorkpaperDownloadService {
     private final AuditWorkpaperFileRepository files;
     private final AuditTrailFacade trail;
     private final AuditWorkpaperAccessLog accessLog;
+    private final WorkpaperContentSource contentSource;
 
     /** noRollbackFor: a failed integrity check must still leave its log row and trail entry behind. */
     @Transactional(noRollbackFor = HandyFlowException.class)
@@ -33,7 +33,7 @@ public class AuditWorkpaperDownloadService {
         if (f.getFileContentBase64() == null || f.getFileContentBase64().isBlank())
             throw new HandyFlowException("This workpaper has no stored file", HttpStatus.NOT_FOUND, "NO_CONTENT");
         byte[] bytes;
-        try { bytes = Base64.getDecoder().decode(f.getFileContentBase64()); }
+        try { bytes = contentSource.read(tenant, f.getId(), userId, f.getFileContentBase64()); }
         catch (IllegalArgumentException e) { throw new HandyFlowException("The stored file is damaged", HttpStatus.INTERNAL_SERVER_ERROR, "CORRUPT_FILE"); }
         String current = EvidenceFingerprint.sha256Hex(bytes);
         if (EvidenceFingerprint.compare(f.getContentSha256(), current) == EvidenceFingerprint.Result.MISMATCH) {

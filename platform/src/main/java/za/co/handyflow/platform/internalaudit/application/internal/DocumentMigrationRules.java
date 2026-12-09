@@ -96,6 +96,18 @@ public final class DocumentMigrationRules {
         return new Verdict("VERIFIED", null);
     }
 
+    public static final String FROM_DATABASE = "DATABASE", FROM_DOCUMENTS = "DOCUMENTS", FALLBACK = "DATABASE_FALLBACK";
+
+    /**
+     * Where a file's bytes are served from. Only a file that has been cut over is served from Documents, and only when what Documents returned matches the reference
+     * taken from the source. If Documents could not be read or returned something different, the database copy (still there until cleanup) is served and the fallback is recorded.
+     */
+    public static String readFrom(boolean cutOver, String documentsSha256, String expectedSha256) {
+        if (!cutOver) return FROM_DATABASE;
+        if (documentsSha256 == null || expectedSha256 == null || !documentsSha256.equalsIgnoreCase(expectedSha256)) return FALLBACK;
+        return FROM_DOCUMENTS;
+    }
+
     /** Whole-number percent done, counting verified and cut over as done; excluded items are left out of the count. */
     public static int percentDone(Map<String, Integer> byStatus) {
         int excluded = byStatus.getOrDefault("EXCLUDED", 0);

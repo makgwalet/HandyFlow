@@ -22,10 +22,13 @@ import java.util.UUID;
 public class AuditDocumentMigrationController {
     private final AuditDocumentMigrationService service;
     private final za.co.handyflow.platform.internalaudit.application.internal.AuditDocumentBackfillService backfill;
+    private final za.co.handyflow.platform.internalaudit.application.internal.AuditDocumentCutoverService cutover;
     private final FeatureGuard featureGuard;
 
     public record DiscoverBody(Integer limit) {}
     public record ReasonBody(String reason) {}
+    public record CutoverBody(Integer limit, UUID engagementId) {}
+    public record RollbackBody(UUID engagementId) {}
 
     private static <T> ResponseEntity<ApiResponse<T>> ok(T t) { return ResponseEntity.ok(ApiResponse.success(t)); }
 
@@ -91,5 +94,30 @@ public class AuditDocumentMigrationController {
     public ResponseEntity<ApiResponse<Map<String, Integer>>> recover() {
         featureGuard.requireModule("internal-audit");
         return ok(Map.of("putBack", backfill.recover(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PostMapping("/cutover")
+    @PreAuthorize("hasAuthority('AUDIT_DOCUMENT_MIGRATE')")
+    @Operation(summary = "Serve the next batch (up to 100) of verified files from the Documents service. Each is read back once more first. Pass an engagement to pilot on one. The database copy is left untouched.")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.internalaudit.application.internal.AuditDocumentCutoverService.CutoverResult>> cutover(@RequestBody(required = false) CutoverBody b) {
+        featureGuard.requireModule("internal-audit");
+        return ok(cutover.cutover(TenantContext.getTenantIdAsObject(), b == null ? null : b.engagementId(), b == null || b.limit() == null ? 25 : b.limit(), TenantContext.getCurrentUserId()));
+    }
+
+    @PostMapping("/rollback")
+    @PreAuthorize("hasAuthority('AUDIT_DOCUMENT_MIGRATE')")
+    @Operation(summary = "Serve every cut-over file (or one engagement's) from the database again. Takes effect at once; the copies stay in Documents.")
+    public ResponseEntity<ApiResponse<Map<String, Integer>>> rollback(@RequestBody(required = false) RollbackBody b) {
+        featureGuard.requireModule("internal-audit");
+        return ok(Map.of("rolledBack", cutover.rollback(TenantContext.getTenantIdAsObject(), b == null ? null : b.engagementId(), TenantContext.getCurrentUserId())));
+    }
+
+    @PostMapping("/items/{id}/rollback")
+    @PreAuthorize("hasAuthority('AUDIT_DOCUMENT_MIGRATE')")
+    @Operation(summary = "Serve one cut-over file from the database again")
+    public ResponseEntity<ApiResponse<Void>> rollbackItem(@PathVariable UUID id) {
+        featureGuard.requireModule("internal-audit");
+        cutover.rollbackItem(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId());
+        return ok(null);
     }
 }

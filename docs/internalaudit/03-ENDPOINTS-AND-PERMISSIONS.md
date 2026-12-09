@@ -385,3 +385,6 @@ Changing an engagement's scope (`PUT /engagements/{id}/entities`) is refused whi
 | POST `/document-migration/verify` | AUDIT_DOCUMENT_MIGRATE | Read the next batch of copied versions back and compare checksum, size and type with the source |
 | POST `/document-migration/items/{id}/retry` | AUDIT_DOCUMENT_MIGRATE | Failed or held: back to pending. Failed its check: checked again, not copied again |
 | POST `/document-migration/recover` | AUDIT_DOCUMENT_MIGRATE | Put back files stuck in copying for over fifteen minutes |
+| POST `/document-migration/cutover` | AUDIT_DOCUMENT_MIGRATE | Serve the next batch (default 25, up to 100) of verified files from Documents; optional `engagementId` to pilot; each re-checked first |
+| POST `/document-migration/rollback` | AUDIT_DOCUMENT_MIGRATE | Serve every cut-over file (or one engagement's) from the database again; copies stay in Documents |
+| POST `/document-migration/items/{id}/rollback` | AUDIT_DOCUMENT_MIGRATE | Same for one file |
