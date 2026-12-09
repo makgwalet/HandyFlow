@@ -20,6 +20,7 @@ import PeriodsTab from "./PeriodsTab"
 import JournalsTab from "./JournalsTab"
 import ProfileTab from "./ProfileTab"
 import ReconciliationPanel from "./ReconciliationPanel"
+import ComplianceTab from "./ComplianceTab"
 
 const ok = (data: any) => Promise.resolve({ data: { data } })
 const clients = [{ id: "c1", clientCode: "BK-001", tradingName: "Acme Traders", status: "ACTIVE", vatNumber: "4123", contactName: "Jo", contactEmail: "jo@acme.test" },
@@ -428,5 +429,41 @@ describe("deadlines", () => {
     fireEvent.change(input, { target: { value: "5" } })
     fireEvent.click(screen.getByText("Save due day"))
     await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/bookkeeping/settings", { closeDueDay: 5 }))
+  })
+})
+
+describe("ComplianceTab", () => {
+  const entries = [
+    { itemId: "i1", clientId: "c1", clientName: "Acme Traders", name: "Monthly return", frequency: "MONTHLY", dueDate: "2026-12-01", state: "OVERDUE", doneAt: null },
+    { itemId: "i2", clientId: "c1", clientName: "Acme Traders", name: "Annual filing", frequency: "ANNUAL", dueDate: "2026-12-30", state: "UPCOMING", doneAt: null },
+  ]
+  const serve = () => get.mockImplementation((url: string) => url.includes("/compliance/calendar") ? ok(entries) : url.includes("/clients") ? ok({ content: clients }) : ok([]))
+
+  it("lists overdue first and marks one done for its due date", async () => {
+    serve()
+    show(<ComplianceTab />)
+    await screen.findByText("Monthly return")
+    expect(screen.getByText("1 overdue")).toBeTruthy()
+    fireEvent.click(screen.getAllByText("Mark done")[0])
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/compliance/i1/done", { dueDate: "2026-12-01" }))
+  })
+  it("adds a monthly deadline once it is complete", async () => {
+    serve()
+    show(<ComplianceTab />)
+    await screen.findByText("Monthly return")
+    fireEvent.click(screen.getByText("Add a deadline"))
+    expect((screen.getByText("Save deadline") as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Deadline client"), { target: { value: "c1" } })
+    fireEvent.change(screen.getByLabelText("Deadline name"), { target: { value: "Payroll return" } })
+    fireEvent.change(screen.getByLabelText("Due day of the month"), { target: { value: "7" } })
+    fireEvent.click(screen.getByText("Save deadline"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/compliance", { name: "Payroll return", frequency: "MONTHLY", dueDay: 7, anchorMonth: null, dueDate: null }))
+  })
+  it("a reader can see but not change", async () => {
+    serve(); perms = new Set(["BOOKKEEPING_READ"])
+    show(<ComplianceTab />)
+    await screen.findByText("Monthly return")
+    expect(screen.queryByText("Mark done")).toBeNull()
+    expect(screen.queryByText("Add a deadline")).toBeNull()
   })
 })

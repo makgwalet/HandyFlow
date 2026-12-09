@@ -148,3 +148,17 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - A client can answer only an open request, once. A wrong answer needs the practice to reopen it, which is not built (closing is).
 
 **Checked:** the listing query run by hand on a scratch database (open first, answered next, closed and another client's excluded); the "answer another client's request" update touches no rows; Java syntax check; 4 logic tests; `tsc` clean. **Not run:** Maven build, Spring start-up, the endpoints with a real portal login, the portal screen in a browser or any component test of it.
+
+## 0487 — compliance calendar (Phase 3)
+
+**What it does.** A new **Deadlines** section under Overview lists what the practice has to get done for its clients, across every client the person may see: overdue first, then due soon (within 7 days), then upcoming, with the last 90 days and next 60 shown. Each row can be marked done for that due date, or the deadline removed for that client. Staff with manage rights add a deadline for a client: a name, and how often it falls due (every month, every three months from a chosen month, once a year in a chosen month, or one time on a date) with a due day. A day that does not exist in a short month falls on that month's last day. Nothing is preloaded: **the practice types every due day itself, and the screen makes no claim about statutory dates.** Marking done and adding and removing are written to the audit trail (`BK_DEADLINE_DONE/ADDED/REMOVED`). Migration V1172 adds `bk_compliance_items` and `bk_compliance_done`. API under `/api/v1/bookkeeping/compliance/calendar` and `/clients/{clientId}/compliance`; the client-access check applies through the URL, and the calendar only lists clients the person may see.
+
+**Things to know.**
+- A deadline counts only from the day it was created, so adding a monthly one does not produce a run of past misses. Occurrences older than 90 days that were never ticked drop off the screen.
+- Calendar days only: weekends and public holidays are not moved.
+- Only active clients are shown.
+- Done is per due date and cannot be undone from the screen; there is no editing of a deadline (remove and add again).
+- No reminders or notifications yet, and no link to the work queue's "Books due" column.
+- No templates for common returns; that needs verified statutory dates, which I have not put in.
+
+**Checked:** 7 rule tests (monthly with month-end clamping, quarterly anchors, annual, one-off, window edges, states, validation); migration run twice with the frequency constraint confirmed; the done-once behaviour and the active-client query run by hand on a scratch database; Java syntax check; 7 logic tests and 3 component tests (98 in the Bookkeeping folder, all passing, plus the navigation tests); `tsc` clean. **Not run:** Maven build, Spring start-up, the endpoints against a database, the screen in a browser.

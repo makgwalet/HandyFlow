@@ -14,6 +14,7 @@ import AgreementsTab from "./AgreementsTab"
 import InvoicesTab from "./InvoicesTab"
 import PortalUsersTab from "./PortalUsersTab"
 import ProfileTab from "./ProfileTab"
+import ComplianceTab from "./ComplianceTab"
 
 export function BookkeepingPage() {
   return (
@@ -32,6 +33,7 @@ export function BookkeepingPage() {
         case "agreements": return <AgreementsTab />
         case "invoices": return <InvoicesTab />
         case "portal":   return <PortalUsersTab />
+        case "compliance": return <ComplianceTab />
         case "profile":  return <ProfileTab />
         default:         return null
       }

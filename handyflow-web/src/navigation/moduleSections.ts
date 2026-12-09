@@ -1351,7 +1351,7 @@ export const BOOKKEEPING_SECTIONS: ModuleSections = {
   icon: BookIcon,
   defaultSection: 'queue',
   groups: [
-    { label: 'Overview', sections: [{ id: 'queue', label: 'Work queue', icon: ListChecks, anyPermission: ['BOOKKEEPING_READ', 'BOOKKEEPING_MANAGE', 'BOOKKEEPING_ADMIN'] }] },
+    { label: 'Overview', sections: [{ id: 'queue', label: 'Work queue', icon: ListChecks, anyPermission: ['BOOKKEEPING_READ', 'BOOKKEEPING_MANAGE', 'BOOKKEEPING_ADMIN'] }, { id: 'compliance', label: 'Deadlines', icon: CalendarCheck, anyPermission: ['BOOKKEEPING_READ', 'BOOKKEEPING_MANAGE', 'BOOKKEEPING_ADMIN'] }] },
     { label: 'Clients', sections: [{ id: 'clients', label: 'Clients', icon: Users, anyPermission: ['BOOKKEEPING_READ', 'BOOKKEEPING_MANAGE', 'BOOKKEEPING_ADMIN'] }] },
     {
       label: 'Client books',
