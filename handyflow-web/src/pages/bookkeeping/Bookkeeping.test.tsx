@@ -829,3 +829,42 @@ describe("Month history", () => {
     expect(screen.getAllByText("History").length).toBe(2)
   })
 })
+
+describe("Only my clients", () => {
+  const serve = (mine: string[]) => get.mockImplementation(((orig: any) => (url: string) => url.includes("/my-clients") ? ok(mine) : orig(url))(get.getMockImplementation()))
+
+  it("narrows the client list to the ones I am assigned to", async () => {
+    serve(["c1"])
+    show(<ClientsTab />)
+    await screen.findByText("Acme Traders")
+    expect(screen.getByText("Old Co")).toBeTruthy()
+    fireEvent.click(screen.getByLabelText("Only my clients"))
+    await waitFor(() => expect(screen.queryByText("Old Co")).toBeNull())
+    expect(screen.getByText("Acme Traders")).toBeTruthy()
+    fireEvent.click(screen.getByLabelText("Only my clients"))
+    await screen.findByText("Old Co")
+  })
+  it("says so when I am not assigned to anyone", async () => {
+    serve([])
+    show(<ClientsTab />)
+    await screen.findByText("Acme Traders")
+    fireEvent.click(screen.getByLabelText("Only my clients"))
+    await screen.findByText(/not assigned to any clients yet/)
+  })
+  it("narrows the work queue too", async () => {
+    serve(["c2"])
+    work = [{ ...work[0] }, { ...work[1], unreconciled: 3 }]
+    show(<WorkQueueTab />)
+    await screen.findByText("Acme Traders")
+    fireEvent.click(screen.getByLabelText("Only my clients"))
+    await waitFor(() => expect(screen.queryByText("Acme Traders")).toBeNull())
+    expect(screen.getByText("Old Co")).toBeTruthy()
+  })
+  it("shows everything when the list cannot be fetched", async () => {
+    get.mockImplementation(((orig: any) => (url: string) => url.includes("/my-clients") ? Promise.reject({ response: { status: 500 } }) : orig(url))(get.getMockImplementation()))
+    show(<ClientsTab />)
+    await screen.findByText("Acme Traders")
+    fireEvent.click(screen.getByLabelText("Only my clients"))
+    expect(screen.getByText("Old Co")).toBeTruthy()
+  })
+})

@@ -108,3 +108,12 @@ export function handoverProblem(periodEnd: string, today: string, work: WorkRow 
 export const returnProblem = (note: string) => (note.trim().length < MIN_RETURN_NOTE ? `Say what needs fixing (at least ${MIN_RETURN_NOTE} characters) so the bookkeeper can act on it.` : null)
 
 export const monthName = (year: number, month: number) => new Date(year, month - 1, 1).toLocaleDateString("en-ZA", { month: "long", year: "numeric" })
+
+/** Narrows a list to the clients the person is assigned to. With no list yet (still loading or failed) nothing is hidden. */
+export function onlyMine<T>(items: T[], mine: string[] | undefined, on: boolean, clientOf: (t: T) => string): T[] {
+  if (!on || !mine) return items
+  const ids = new Set(mine)
+  return items.filter(i => ids.has(clientOf(i)))
+}
+
+export const noMineMessage = "You are not assigned to any clients yet. Untick \"Only my clients\" to see them all."

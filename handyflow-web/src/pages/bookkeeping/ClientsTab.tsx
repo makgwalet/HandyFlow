@@ -5,7 +5,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
-import { errorOf, type Client } from "./bookkeeping.logic"
+import { errorOf, noMineMessage, onlyMine, type Client } from "./bookkeeping.logic"
+import { useMyClients } from "./useMyClients"
 import ClientTeamPanel from "./ClientTeamPanel"
 import { useClients } from "./ClientScope"
 import { btn, card, danger, field, muted, primary, td, th } from "./ui"
@@ -21,6 +22,8 @@ export default function ClientsTab() {
   const [editing, setEditing] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState("")
+  const [mineOnly, setMineOnly] = useState(false)
+  const { data: mine } = useMyClients()
   const [teamFor, setTeamFor] = useState<string | null>(null)
   const set = (k: keyof typeof blank, v: string) => setForm(f => ({ ...f, [k]: v }))
   const done = () => { setError(null); setForm(blank); setEditing(null); qc.invalidateQueries({ queryKey: ["bk-clients"] }); qc.invalidateQueries({ queryKey: ["bk-work-queue"] }) }
@@ -35,7 +38,7 @@ export default function ClientsTab() {
   })
   const submitGuard = useSubmitGuard(form.tradingName.trim() ? null : "Enter the client's trading name.")
   const edit = (c: Client) => { setEditing(c.id); setForm({ tradingName: c.tradingName, registrationNumber: c.registrationNumber ?? "", vatNumber: c.vatNumber ?? "", contactName: c.contactName ?? "", contactEmail: c.contactEmail ?? "", contactPhone: c.contactPhone ?? "", address: c.address ?? "" }) }
-  const shown = clients.filter(c => !search.trim() || `${c.tradingName} ${c.clientCode} ${c.vatNumber ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const shown = onlyMine(clients, mine, mineOnly, c => c.id).filter(c => !search.trim() || `${c.tradingName} ${c.clientCode} ${c.vatNumber ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()))
 
   return (
     <div>
@@ -59,8 +62,9 @@ export default function ClientsTab() {
       )}
       <div style={card}>
         <input aria-label="Search clients" placeholder="Search clients" value={search} onChange={e => setSearch(e.target.value)} style={{ ...field, width: 240, marginBottom: 10 }} />
+        <label style={{ ...muted, marginLeft: 12 }}><input type="checkbox" aria-label="Only my clients" checked={mineOnly} onChange={e => setMineOnly(e.target.checked)} /> Only my clients</label>
         {isLoading && <p style={{ fontSize: 13 }}>Loading…</p>}
-        {!isLoading && shown.length === 0 && <p style={muted}>{clients.length === 0 ? "No clients yet." : "No client matches that search."}</p>}
+        {!isLoading && shown.length === 0 && <p style={muted}>{clients.length === 0 ? "No clients yet." : mineOnly && mine && mine.length === 0 ? noMineMessage : "No client matches that search."}</p>}
         {shown.length > 0 && (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
             <thead><tr><th style={th}>Code</th><th style={th}>Client</th><th style={th}>Contact</th><th style={th}>VAT</th><th style={th}>Status</th><th /></tr></thead>

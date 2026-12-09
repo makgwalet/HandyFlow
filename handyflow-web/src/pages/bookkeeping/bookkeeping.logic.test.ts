@@ -74,3 +74,15 @@ describe("helpers", () => {
     expect(rowsOf({ data: { data: null } })).toEqual([])
   })
 })
+
+import { onlyMine, noMineMessage } from "./bookkeeping.logic"
+describe("only my clients", () => {
+  const rows = [{ id: "a" }, { id: "b" }, { id: "c" }]
+  it("narrows to the assigned clients when on", () => { expect(onlyMine(rows, ["a", "c"], true, r => r.id)).toEqual([{ id: "a" }, { id: "c" }]) })
+  it("shows everything when off", () => { expect(onlyMine(rows, ["a"], false, r => r.id)).toEqual(rows) })
+  it("hides nothing while the list has not arrived", () => { expect(onlyMine(rows, undefined, true, r => r.id)).toEqual(rows) })
+  it("an empty assignment list shows nothing, and there is a message for it", () => {
+    expect(onlyMine(rows, [], true, r => r.id)).toEqual([])
+    expect(noMineMessage).toMatch(/not assigned to any clients/)
+  })
+})

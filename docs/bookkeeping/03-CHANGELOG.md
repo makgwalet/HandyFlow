@@ -429,3 +429,11 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 **Not included:** a client-wide history across all months, the other places a month's status can change, export.
 
 **Checked:** 3 logic and 3 screen tests (who closed and reopened with the reason and what was open, a month with no history and Hide, shown to a reader); the bookkeeping front end suite (214 tests) passes; `tsc` shows no errors; Java syntax check; the events query with the new join run on the scratch database with a temporary users table (newest first; a person who cannot be found comes back empty). **Not run:** the Maven build, the endpoint, the screen in a browser, or the join against the real users table.
+
+## 0510 — "Only my clients" on the client list and the work queue
+
+**What it does.** A tick box "Only my clients" on the Clients list and on the Work queue narrows the list to the clients the signed-in person is assigned to, in any role (bookkeeper, reviewer and so on). It is off by default, so what anyone sees today does not change. A new `GET /api/v1/bookkeeping/my-clients` (read, manage or admin) returns just the ids, using the assignment lookup that already existed. It narrows what a person sees; it grants and removes no access, and people limited to their assigned clients already only see those. If the person is assigned to nobody, the screen says so and how to see everyone. If the ids cannot be fetched, nothing is hidden. No migration.
+
+**Not included:** remembering the tick between visits, the same filter on other screens (bank lines, debtors and so on), assigning from here.
+
+**Checked:** 4 logic tests (on, off, list not arrived, nobody assigned) and 4 screen tests (narrowing the client list and back, the nobody-assigned message, narrowing the work queue, nothing hidden if the ids cannot be fetched); the bookkeeping front end suite (222 tests) passes; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build, the endpoint, the screens in a browser.
