@@ -421,3 +421,11 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - The endpoint does not check the client assignment (as with send and record payment).
 
 **Checked:** 5 rule tests; V1178 run twice on the scratch database; 3 logic and 5 screen tests (voiding with a reason and the time given back, the Accounting advice passed on, not offered for a part-paid or void invoice nor to someone without billing, a void invoice not counted as owing, the server's refusal shown); the bookkeeping front end suite (208 tests) passes; `tsc` shows no errors; Java syntax check including the project-sources pass. **Not run:** the Maven build, the endpoint, the service against a database (the void itself, releasing time entries, the opposite entry reaching Accounting, the posting-failure path), the screen in a browser.
+
+## 0509 — month history on the Months screen
+
+**What it does.** Each month on the Months screen now has a "History" button (anyone who can read) that lists, newest first, when it was closed and reopened, by whom, the reason given, and for a close, how many bank lines not categorised and draft journals were still open at the time. The server already kept this (`bk_period_events`, and `GET /api/v1/bookkeeping/periods/{id}/events`) but no screen showed it. The one change on the server is that each event now also carries the person's name (`doneByName`, from the users table; empty if the user can no longer be found, and the screen then says "Someone"). No migration.
+
+**Not included:** a client-wide history across all months, the other places a month's status can change, export.
+
+**Checked:** 3 logic and 3 screen tests (who closed and reopened with the reason and what was open, a month with no history and Hide, shown to a reader); the bookkeeping front end suite (214 tests) passes; `tsc` shows no errors; Java syntax check; the events query with the new join run on the scratch database with a temporary users table (newest first; a person who cannot be found comes back empty). **Not run:** the Maven build, the endpoint, the screen in a browser, or the join against the real users table.

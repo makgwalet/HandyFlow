@@ -117,10 +117,11 @@ public class BkPeriodService {
     @Transactional(readOnly = true)
     public List<BkPeriodDtos.Event> events(TenantId tenantId, UUID id) {
         findActive(tenantId, id);
-        return jdbc.query("SELECT id, event, note, unreconciled, drafts, done_by, done_at FROM bk_period_events " +
-                        "WHERE tenant_id = ? AND period_id = ? ORDER BY done_at DESC",
+        return jdbc.query("SELECT e.id, e.event, e.note, e.unreconciled, e.drafts, e.done_by, u.first_name || ' ' || u.last_name AS done_by_name, e.done_at " +
+                        "FROM bk_period_events e LEFT JOIN users u ON u.id = e.done_by " +
+                        "WHERE e.tenant_id = ? AND e.period_id = ? ORDER BY e.done_at DESC",
                 (rs, n) -> new BkPeriodDtos.Event(rs.getObject("id", UUID.class), rs.getString("event"), rs.getString("note"),
-                        rs.getInt("unreconciled"), rs.getInt("drafts"), rs.getObject("done_by", UUID.class),
+                        rs.getInt("unreconciled"), rs.getInt("drafts"), rs.getObject("done_by", UUID.class), rs.getString("done_by_name"),
                         rs.getTimestamp("done_at").toInstant()),
                 tenantId.getValue(), id);
     }

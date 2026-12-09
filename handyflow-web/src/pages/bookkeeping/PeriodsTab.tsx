@@ -1,11 +1,11 @@
 // A client's months: open or closed, with the trial balance for each.
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { errorOf, monthName, rowsOf, unwrap, type Period } from "./bookkeeping.logic"
 import ClientScope from "./ClientScope"
-import { closeBody, closeNoteProblem, closeWarning, hasBlockers, reopenReasonProblem, type CloseCheck } from "./period.logic"
+import { closeBody, closeNoteProblem, closeWarning, eventText, eventWhen, hasBlockers, reopenReasonProblem, type CloseCheck, type PeriodEvent } from "./period.logic"
 import { btn, card, danger, field, muted, primary, td, th } from "./ui"
 
 export default function PeriodsTab() {
@@ -24,6 +24,11 @@ function Periods({ clientId }: { clientId: string }) {
   const done = () => { setError(null); qc.invalidateQueries({ queryKey: ["bk-periods"] }) }
   const [panel, setPanel] = useState<{ kind: "close" | "reopen"; period: Period; check?: CloseCheck } | null>(null)
   const [note, setNote] = useState("")
+  const [history, setHistory] = useState<string | null>(null)
+  const { data: events = [], isLoading: loadingEvents } = useQuery<PeriodEvent[]>({
+    queryKey: ["bk-period-events", history], enabled: history != null,
+    queryFn: async () => rowsOf<PeriodEvent>(await apiClient.get(`/api/v1/bookkeeping/periods/${history}/events`)),
+  })
   const act = useMutation({
     mutationFn: (v: { id: string; what: "close" | "reopen"; body?: object }) => apiClient.post(`/api/v1/bookkeeping/periods/${v.id}/${v.what}`, v.body ?? {}),
     onSuccess: () => { setPanel(null); setNote(""); done() },
@@ -78,14 +83,23 @@ function Periods({ clientId }: { clientId: string }) {
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
           <thead><tr><th style={th}>Month</th><th style={th}>Status</th><th /></tr></thead>
           <tbody>{periods.map(p => (
-            <tr key={p.id} style={{ borderTop: "1px solid var(--hf-border)" }}>
+            <Fragment key={p.id}><tr style={{ borderTop: "1px solid var(--hf-border)" }}>
               <td style={td}>{monthName(p.periodYear, p.periodMonth)}</td><td style={td}>{p.status === "CLOSED" ? "Closed" : "Open"}</td>
               <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>
+                <button style={btn} onClick={() => setHistory(history === p.id ? null : p.id)}>{history === p.id ? "Hide history" : "History"}</button>{" "}
                 <button style={btn} onClick={() => trialBalance(p)}>Trial balance (PDF)</button>{" "}
                 {canManage && p.status !== "CLOSED" && <button style={btn} onClick={() => startClose(p)}>Close month</button>}
                 {canReopen && p.status === "CLOSED" && <button style={btn} onClick={() => startReopen(p)}>Reopen</button>}
               </td>
-            </tr>))}</tbody>
+            </tr>
+            {history === p.id && (
+              <tr><td colSpan={3} style={td}>
+                {loadingEvents && <span style={muted}>Loading…</span>}
+                {!loadingEvents && events.length === 0 && <span style={muted}>Nothing has been closed or reopened for this month yet.</span>}
+                {events.length > 0 && <ul style={{ margin: 0, paddingLeft: 18 }}>{events.map(e => (
+                  <li key={e.id}>{eventText(e)} <span style={muted}>· {eventWhen(e.doneAt)}</span>{e.note ? <div style={muted}>“{e.note}”</div> : null}</li>))}</ul>}
+              </td></tr>
+            )}</Fragment>))}</tbody>
         </table>
       )}
     </div>

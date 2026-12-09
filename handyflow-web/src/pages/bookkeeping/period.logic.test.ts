@@ -35,3 +35,19 @@ describe("reopening a month", () => {
     expect(reopenReasonProblem("Late supplier invoice found")).toBeNull()
   })
 })
+
+import { eventText, eventWhen, type PeriodEvent } from "./period.logic"
+const ev = (o: Partial<PeriodEvent>): PeriodEvent => ({ id: "e", event: "CLOSED", note: null, unreconciled: 0, drafts: 0, doneBy: "u", doneByName: "Thandi Mokoena", doneAt: "2026-03-31T10:00:00Z", ...o })
+describe("month history wording", () => {
+  it("a clean close, one with items open, and a reopen", () => {
+    expect(eventText(ev({}))).toBe("Closed by Thandi Mokoena")
+    expect(eventText(ev({ unreconciled: 1 }))).toBe("Closed by Thandi Mokoena with 1 bank line not categorised still open")
+    expect(eventText(ev({ unreconciled: 3, drafts: 2 }))).toBe("Closed by Thandi Mokoena with 3 bank lines not categorised and 2 draft journals still open")
+    expect(eventText(ev({ event: "REOPENED" }))).toBe("Reopened by Thandi Mokoena")
+  })
+  it("an unknown person and an unknown event do not break it", () => {
+    expect(eventText(ev({ doneByName: null }))).toBe("Closed by Someone")
+    expect(eventText(ev({ event: "SIGNED", doneByName: " " }))).toBe("SIGNED by Someone")
+  })
+  it("a bad date gives nothing rather than Invalid Date", () => { expect(eventWhen("nonsense")).toBe(""); expect(eventWhen("2026-03-31T10:00:00Z")).not.toBe("") })
+})

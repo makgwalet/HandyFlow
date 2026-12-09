@@ -794,3 +794,38 @@ describe("Splitting a bank line", () => {
     expect(screen.queryByText("Split")).toBeNull()
   })
 })
+
+describe("Month history", () => {
+  const events = [
+    { id: "e2", event: "REOPENED", note: "Late supplier invoice found", unreconciled: 0, drafts: 0, doneBy: "u1", doneByName: "Thandi Mokoena", doneAt: "2026-04-02T09:00:00Z" },
+    { id: "e1", event: "CLOSED", note: "Client lost the slips", unreconciled: 2, drafts: 1, doneBy: "u1", doneByName: "Thandi Mokoena", doneAt: "2026-03-31T10:00:00Z" },
+  ]
+  const serve = (list: any[]) => get.mockImplementation(((orig: any) => (url: string) => url.includes("/events") ? ok(list) : orig(url))(get.getMockImplementation()))
+
+  it("shows who closed and reopened a month, with the reason and what was still open", async () => {
+    serve(events)
+    show(<PeriodsTab />)
+    await screen.findByText(/September 2026/)
+    fireEvent.click(screen.getAllByText("History")[1])
+    await screen.findByText(/Reopened by Thandi Mokoena/)
+    expect(screen.getByText(/Closed by Thandi Mokoena with 2 bank lines not categorised and 1 draft journal still open/)).toBeTruthy()
+    expect(screen.getByText(/Client lost the slips/)).toBeTruthy()
+    expect(get.mock.calls.some(c => String(c[0]).endsWith("/periods/p0/events"))).toBe(true)
+  })
+  it("says so when a month has no history, and Hide closes it", async () => {
+    serve([])
+    show(<PeriodsTab />)
+    await screen.findByText(/September 2026/)
+    fireEvent.click(screen.getAllByText("History")[0])
+    await screen.findByText(/Nothing has been closed or reopened/)
+    fireEvent.click(screen.getByText("Hide history"))
+    expect(screen.queryByText(/Nothing has been closed or reopened/)).toBeNull()
+  })
+  it("is visible to someone who can only read", async () => {
+    perms = new Set(["BOOKKEEPING_READ"])
+    serve(events)
+    show(<PeriodsTab />)
+    await screen.findByText(/September 2026/)
+    expect(screen.getAllByText("History").length).toBe(2)
+  })
+})
