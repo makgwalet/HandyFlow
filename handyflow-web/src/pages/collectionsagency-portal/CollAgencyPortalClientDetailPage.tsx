@@ -10,6 +10,8 @@ import { useParams, useNavigate } from "react-router-dom"
 import { ArrowLeft, LogOut, Handshake, ArrowDownCircle, ArrowUpCircle } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { usePortalAuthStore } from "../../store/portalAuth.store"
+import CollAgencyPortalStatement from "./CollAgencyPortalStatement"
+import { lineLabel } from "./statement.logic"
 
 const ACCENT = "var(--hf-violet-solid-strong)"
 const fmtMoney = (n: number) => new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR" }).format(n ?? 0)
@@ -106,7 +108,9 @@ export function CollAgencyPortalClientDetailPage() {
           </div>
         )}
 
-        <p style={{ fontSize: 13, fontWeight: 700, color: "var(--hf-text)", margin: "0 0 10px" }}>Trust statement</p>
+        {clientId && <CollAgencyPortalStatement clientId={clientId} />}
+
+        <p style={{ fontSize: 13, fontWeight: 700, color: "var(--hf-text)", margin: "0 0 10px" }}>All trust movements</p>
         {trustLoading ? (
           <p style={{ color: "var(--hf-text-faint)", fontSize: 13 }}>Loading…</p>
         ) : trust.length === 0 ? (
@@ -118,7 +122,7 @@ export function CollAgencyPortalClientDetailPage() {
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   {t.transactionType === "RECEIPT" ? <ArrowDownCircle size={17} style={{ color: 'var(--hf-success-text)' }} /> : <ArrowUpCircle size={17} style={{ color: 'var(--hf-warning-text)' }} />}
                   <div>
-                    <p style={{ fontSize: 12.5, fontWeight: 600, color: "var(--hf-text)", margin: "0 0 2px" }}>{t.transactionType === "RECEIPT" ? "Payment received" : "Remittance paid to you"}{t.reference ? ` · ${t.reference}` : ""}</p>
+                    <p style={{ fontSize: 12.5, fontWeight: 600, color: "var(--hf-text)", margin: "0 0 2px" }}>{lineLabel(t.transactionType)}{t.reference ? ` · ${t.reference}` : ""}</p>
                     <p style={{ fontSize: 11.5, color: "var(--hf-text-faint)", margin: 0 }}>{t.transactionDate}</p>
                   </div>
                 </div>

@@ -254,3 +254,25 @@
 
 **Not run**
 - Maven compile, Spring start, the service SQL through the service, the endpoints, and a browser check.
+
+## Patch 0542: creditor trust statement in the client portal
+
+**What changed**
+- New portal endpoint `GET /api/v1/collections-agency/portal/clients/{clientId}/statement?from=&to=` (default: this month so far). It returns the balance held at the start, each movement with a running balance, the balance held at the end, and totals received, reversed and paid to the client. Access is the same grant check as the other portal reads.
+- The statement is built by a pure class, `CollAgencyStatementRules`, from the same trust ledger rows the portal already lists. Opening plus received, less reversed and paid, equals closing.
+- The client portal page now has a Statement section with a period picker, a Last month button and Print. The screen refuses to show a statement whose figures do not add up.
+- Fix: the existing portal list called a reversal "Remittance paid to you" (a gap left by patch 0529's reversal type). It now says "Payment reversed".
+
+**Known limits**
+- The account reference on a line is shown only for debtor accounts that are still active.
+- Money held is treated as the ledger balance: receipts less reversals less payments to the client. Commission is taken inside each payment to the client, so the statement does not list commission as a separate line.
+- There is no PDF; Print uses the browser.
+- Only the portal side. Staff see the same ledger in the trust tab.
+
+**Checked**
+- `CollAgencyStatementRulesTest`: 5 pass.
+- vitest for the portal folder: 8 pass; `tsc` reports nothing for the agency files.
+- Syntax check of the changed Java files.
+
+**Not run**
+- Maven compile, Spring start, the endpoint, and a browser check of the page or printing.

@@ -69,6 +69,23 @@ public class CollAgencyPortalDataService {
         return trustRepo.findByClient(resolveTenantId(clientId), clientId);
     }
 
+    /** The client's own trust statement for a period, built from the same ledger rows as the trust statement list. */
+    @Transactional(readOnly = true)
+    public CollAgencyStatementRules.Statement getMyStatement(UUID portalUserId, UUID clientId, java.time.LocalDate from, java.time.LocalDate to) {
+        requireAccess(portalUserId, clientId);
+        String problem = CollAgencyStatementRules.periodProblem(from, to);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "INVALID_PERIOD");
+        UUID tenantId = resolveTenantId(clientId);
+        java.util.Map<UUID, String> refs = new java.util.HashMap<>();
+        for (CollAgencyDebtorAccount a : debtorAccountRepo.findAllActiveForClient(tenantId, clientId)) refs.put(a.getId(), a.getAccountReference());
+        List<CollAgencyStatementRules.Row> rows = trustRepo.findByClient(tenantId, clientId).stream()
+                .map(t -> new CollAgencyStatementRules.Row(t.getId().toString(), t.getTransactionDate(), t.getCreatedAt(),
+                        t.getTransactionType(), t.getAmount(), t.getReference(),
+                        t.getDebtorAccountId() == null ? null : refs.get(t.getDebtorAccountId()), t.getNotes()))
+                .toList();
+        return CollAgencyStatementRules.build(rows, from, to);
+    }
+
     private CollAgencyPortalAccessGrant requireAccess(UUID portalUserId, UUID clientId) {
         return grantRepo.findActiveGrant(portalUserId, clientId)
                 .orElseThrow(() -> new HandyFlowException(

@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyPortalDataService;
+import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyStatementRules;
 import za.co.handyflow.platform.collectionsagency.domain.model.CollAgencyDebtorAccount;
 import za.co.handyflow.platform.collectionsagency.domain.model.CollAgencyTrustTransaction;
 import za.co.handyflow.platform.collectionsagency.dto.*;
@@ -50,6 +51,17 @@ public class CollAgencyPortalDataController {
         return ResponseEntity.ok(ApiResponse.success(
                 portalDataService.getMyTrustStatement(getPortalUserId(), clientId).stream()
                         .map(this::toTrustResponse).toList()));
+    }
+
+    @GetMapping("/clients/{clientId}/statement")
+    @Operation(summary = "Trust statement for a period (default: this month so far): opening balance, each movement with a running balance, closing balance")
+    public ResponseEntity<ApiResponse<CollAgencyStatementRules.Statement>> getMyStatement(
+            @PathVariable UUID clientId,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        java.time.LocalDate end = to != null ? to : java.time.LocalDate.now();
+        java.time.LocalDate start = from != null ? from : end.withDayOfMonth(1);
+        return ResponseEntity.ok(ApiResponse.success(portalDataService.getMyStatement(getPortalUserId(), clientId, start, end)));
     }
 
     private TrustTransactionResponse toTrustResponse(CollAgencyTrustTransaction t) {
