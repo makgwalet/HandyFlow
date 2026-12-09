@@ -81,7 +81,6 @@ export const MODULE_REGISTRY: Record<string, Omit<ModuleNavItem, 'key'>> = {
   legalcompliance:    { icon: Scale,          label: 'Legal & Compliance',           route: '/legalcompliance'    },
   compliancetender:   { icon: ClipboardCheck, label: 'Business Compliance & Tender', route: '/compliancetender'   },
   complianceservices: { icon: Building2,      label: 'Compliance Services',          route: '/complianceservices' },
-  auditpractice:      { icon: FileSearch,     label: 'Audit Practice',               route: '/audit-practice'     },
   debtcollection:     { icon: Landmark,       label: 'Debt Collection',              route: '/debtcollection'     },
   projects:           { icon: HardHat,        label: 'Projects',                     route: '/projects'           },
   // Active catalogue modules that were on neither the dashboard nor the sidebar.

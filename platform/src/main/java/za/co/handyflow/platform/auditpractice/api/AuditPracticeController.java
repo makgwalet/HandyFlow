@@ -35,7 +35,7 @@ public class AuditPracticeController {
     private final FeatureGuard featureGuard;
 
     private za.co.handyflow.platform.shared.TenantId tenant() {
-        featureGuard.requireModule("auditpractice");
+        featureGuard.requireModule("externalaudit");
         return TenantContext.getTenantIdAsObject();
     }
 

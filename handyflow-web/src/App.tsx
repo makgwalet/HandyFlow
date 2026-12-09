@@ -37,7 +37,7 @@ import { FuelDetailRedirect } from "./pages/fuel/FuelDetailRedirect"
 import { FacilitiesPage }               from "./pages/facilities/FacilitiesPage"
 import { FmPage }                       from "./pages/facilitiesmanagement/FmPage"
 import InternalAuditPage                from "./pages/internal-audit/InternalAuditPage"
-import ExternalAuditPage                from "./pages/external-audit/ExternalAuditPage"
+import ExternalAuditPage, { AuditPracticeRedirect } from "./pages/external-audit/ExternalAuditPage"
 import { PropertyPage }                 from "./pages/property/PropertyPage"
 import { FleetPage }                    from "./pages/fleet/FleetPage"
 import VehicleProfilePage from "./pages/fleet/VehicleProfilePage"
@@ -166,7 +166,6 @@ import TenderPricingPage, { ClientTenderPricingPage } from "./pages/compliancete
 import ComplianceServicesPage from "./pages/complianceservices/ComplianceServicesPage"
 import ClientDetailPage from "./pages/complianceservices/ClientDetailPage"
 import ClientTenderDetailPage from "./pages/complianceservices/ClientTenderDetailPage"
-import { AuditPracticePage } from "./pages/auditpractice/AuditPracticePage"
 import { DebtCollectionPage } from "./pages/debtcollection/DebtCollectionPage"
 import { CollectionsAgencyPage } from "./pages/collectionsagency/CollectionsAgencyPage"
 import { CollAgencyPortalAcceptInvitePage } from "./pages/collectionsagency-portal/CollAgencyPortalAcceptInvitePage"
@@ -483,7 +482,7 @@ export default function App() {
             <Route path="/facilitiesmanagement/:section?" element={<FmPage />} />
             <Route path="/internal-audit/:section/:engagementId" element={<InternalAuditPage />} />
             <Route path="/internal-audit/:section?" element={<InternalAuditPage />} />
-            <Route path="/external-audit" element={<ExternalAuditPage />} />
+            <Route path="/external-audit/:section?" element={<ExternalAuditPage />} />
             <Route path="/earthmoving/:section?" element={<EarthMovingPage />} />
             <Route path="/property/:section?" element={<PropertyPage />} />
             <Route path="/fleet/vehicles/:vehicleId" element={<VehicleProfilePage />} />
@@ -531,7 +530,7 @@ export default function App() {
             <Route path="/complianceservices/clients/:clientId"        element={<ClientDetailPage />} />
             <Route path="/complianceservices/tenders/:id"              element={<ClientTenderDetailPage />} />
             <Route path="/complianceservices/tenders/:id/pricing"      element={<ClientTenderPricingPage />} />
-            <Route path="/audit-practice/:section?" element={<AuditPracticePage />} />
+            <Route path="/audit-practice/:section?" element={<AuditPracticeRedirect />} />
             <Route path="/debtcollection/:section?" element={<DebtCollectionPage />} />
             <Route path="/recruitment-agency/:section?" element={<RecruitmentAgencyPage />} />
             <Route path="/collections-agency/:section?" element={<CollectionsAgencyPage />} />

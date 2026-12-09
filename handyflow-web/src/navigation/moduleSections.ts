@@ -953,14 +953,25 @@ export const DEBT_COLLECTION_SECTIONS: ModuleSections = {
   ],
 }
 
-export const AUDIT_PRACTICE_SECTIONS: ModuleSections = {
-  moduleKey: 'auditpractice',
-  basePath: '/audit-practice',
-  title: 'Audit Practice',
+/**
+ * External Audit: one module with two sides. "Your auditors" is the business being audited (invite auditors, evidence
+ * requests, queries, audit pack). "Audit firm" is the firm's own workspace (clients, engagements, methodology).
+ * Each side is shown only to people with its permissions; the firm side needs AUDITPRACTICE_READ.
+ */
+export const EXTERNAL_AUDIT_SECTIONS: ModuleSections = {
+  moduleKey: 'externalaudit',
+  basePath: '/external-audit',
+  title: 'External Audit',
   icon: FileSearch,
-  defaultSection: 'engagements',
+  defaultSection: 'auditors',
   groups: [
-    { label: 'Practice', sections: [{ id: 'engagements', label: 'Engagements', icon: FileSearch, permission: 'AUDITPRACTICE_READ' }, { id: 'clients', label: 'Clients', icon: Building2, permission: 'AUDITPRACTICE_READ' }, { id: 'methodology', label: 'Methodology', icon: ListChecks, permission: 'AUDITPRACTICE_READ' }, { id: 'firm', label: 'Firm', icon: UserCheck, permission: 'AUDITPRACTICE_READ' }] },
+    { label: 'Your auditors', sections: [{ id: 'auditors', label: 'Auditor access & audit pack', icon: ShieldCheck }] },
+    { label: 'Audit firm', sections: [
+      { id: 'engagements', label: 'Engagements', icon: FileSearch, permission: 'AUDITPRACTICE_READ' },
+      { id: 'clients', label: 'Clients', icon: Building2, permission: 'AUDITPRACTICE_READ' },
+      { id: 'methodology', label: 'Methodology', icon: ListChecks, permission: 'AUDITPRACTICE_READ' },
+      { id: 'firm', label: 'Firm', icon: UserCheck, permission: 'AUDITPRACTICE_READ' },
+    ] },
   ],
 }
 
@@ -1576,7 +1587,7 @@ const REGISTRY: ModuleSections[] = [
   SUPPLY_CHAIN_SECTIONS, COMPLIANCE_TENDER_SECTIONS,
   EVENTS_SECTIONS, CONTRACTING_SECTIONS, AP_SECTIONS, PROPERTY_SECTIONS, CLINIC_SECTIONS,
   DEBT_COLLECTION_SECTIONS, MARKETING_SECTIONS, TRAINING_SECTIONS, WAREHOUSING_SECTIONS, COLLECTIONS_AGENCY_SECTIONS,
-  INTERNAL_AUDIT_SECTIONS, AUDIT_PRACTICE_SECTIONS,
+  INTERNAL_AUDIT_SECTIONS, EXTERNAL_AUDIT_SECTIONS,
   RECRUITER_SECTIONS, CREATIVE_SECTIONS, CATALOGUE_SECTIONS, COMPLIANCE_SERVICES_SECTIONS, DESK_SECTIONS,
   EXPENSES_SECTIONS, POS_SECTIONS, PROJECTS_SECTIONS, TASKS_SECTIONS, CRM_SECTIONS, FM_SECTIONS, RECRUITMENT_AGENCY_SECTIONS,
   INSURANCE_SECTIONS, INSURANCE_BROKERAGE_SECTIONS, LEGAL_PRACTICE_SECTIONS,

@@ -336,3 +336,24 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`.
+
+## 0589 — One External Audit module (merges Audit Practice into it)
+
+**What changed**
+- Audit Practice was a separate module (`auditpractice`) with no dashboard tile and no `tenant_modules` rows, so nobody could reach it. It is now part of **External Audit** (`externalaudit`), which already has the dashboard tile.
+- One page at `/external-audit/:section` with one section menu in two groups: **Your auditors** (the business side: auditor access, evidence requests, queries, audit pack; shown to everyone with the module) and **Audit firm** (Engagements, Clients, Methodology, Firm; shown only with `AUDITPRACTICE_READ`).
+- `/audit-practice` and `/audit-practice/<section>` redirect to the same section under `/external-audit`, so old links and bookmarks work.
+- The separate Audit Practice entry is removed from the module list; the External Audit dashboard tile text now mentions the firm side.
+- Back end: all Audit Practice endpoints check the `externalaudit` module. `V1214` moves the three `AUDITPRACTICE_*` permissions to module `externalaudit`, carries any `auditpractice` tenant module rows over to `externalaudit`, gives a business that already started a firm profile the module (a 60-day trial, as V1059 did), deletes the old rows and switches the old catalogue entry off. Price stays 0.
+
+**Known limits**
+- A business with External Audit now has the firm side available too. What its users see is decided by the permissions: only the ADMIN role has `AUDITPRACTICE_*` today, so every business admin sees the firm group. If that is not wanted, the permissions should not be given to ADMIN by default; say so and I will change it.
+- The old catalogue row is switched off, not deleted, so existing references stay valid.
+- Whether anything else in the system lists modules by the key `auditpractice` (reports, billing or admin screens) has not been checked beyond the code searched.
+
+**Checked**
+- Front end: 6 new tests for the merged page (menu per permission, default section, firm sections open and are refused without the permission, old links redirect); Audit Practice, External Audit and navigation tests pass (130); `tsc` clean for the files changed.
+- V1214 runs twice on a scratch Postgres with stand-in tables: permissions re-keyed, tenant rows moved (one tenant with both rows ends with one; one with only the old key gets the new; a tenant with a firm profile gets a trial), old catalogue entry off.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`, and V1214 against the real schema.

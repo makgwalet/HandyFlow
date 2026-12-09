@@ -30,7 +30,7 @@ public class PlanningController {
     private final FeatureGuard featureGuard;
 
     private TenantId tenant() {
-        featureGuard.requireModule("auditpractice");
+        featureGuard.requireModule("externalaudit");
         return TenantContext.getTenantIdAsObject();
     }
 
