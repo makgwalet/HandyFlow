@@ -53,6 +53,14 @@ public class WriteOffRequestController {
         return ResponseEntity.ok(ApiResponse.success(service.pending(TenantContext.getTenantIdAsObject())));
     }
 
+    @GetMapping("/write-off-requests/pending-with-case")
+    @PreAuthorize("hasAuthority('DEBTCOLLECTION_ADMIN')")
+    @Operation(summary = "Waiting write-off requests with case number, debtor and amount outstanding, oldest first")
+    public ResponseEntity<ApiResponse<List<WriteOffApprovalService.PendingRow>>> pendingWithCase() {
+        featureGuard.requireModule("debtcollection");
+        return ResponseEntity.ok(ApiResponse.success(service.pendingWithCase(TenantContext.getTenantIdAsObject())));
+    }
+
     @PostMapping("/write-off-requests/{id}/approve")
     @PreAuthorize("hasAuthority('DEBTCOLLECTION_ADMIN')")
     @Operation(summary = "Approve and carry out the write-off. The person who asked cannot approve unless nobody else could")

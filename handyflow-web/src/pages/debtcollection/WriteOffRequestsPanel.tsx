@@ -3,13 +3,15 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { STATUS_LABEL, canDecide, declineProblem, type WriteOffRequest } from "./writeoff.logic"
+import { useAuthStore } from "../../store/auth.store"
+import { STATUS_LABEL, canCancel, canDecide, declineProblem, type WriteOffRequest } from "./writeoff.logic"
 
 const fmtR = (n: any) => `R ${Number(n).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
 const btn: React.CSSProperties = { padding: "6px 12px", border: "1px solid var(--hf-border)", borderRadius: 7, background: "var(--hf-surface)", fontSize: 12, fontWeight: 600, cursor: "pointer" }
 
 export default function WriteOffRequestsPanel({ caseId, canAdmin, onChanged }: { caseId: string; canAdmin: boolean; onChanged?: () => void }) {
   const qc = useQueryClient()
+  const userId = useAuthStore(s => s.user?.userId)
   const [declining, setDeclining] = useState<string | null>(null)
   const [note, setNote] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -19,6 +21,8 @@ export default function WriteOffRequestsPanel({ caseId, canAdmin, onChanged }: {
   const fail = (e: any) => setError(e?.response?.data?.message ?? "Could not save. Please try again.")
   const approve = useMutation({ mutationFn: (id: string) => apiClient.post(`/api/v1/debtcollection/write-off-requests/${id}/approve`, {}), onSuccess: done, onError: fail })
   const reject = useMutation({ mutationFn: (v: { id: string; note: string }) => apiClient.post(`/api/v1/debtcollection/write-off-requests/${v.id}/reject`, { note: v.note }), onSuccess: done, onError: fail })
+
+  const cancel = useMutation({ mutationFn: (id: string) => apiClient.post(`/api/v1/debtcollection/write-off-requests/${id}/cancel`), onSuccess: done, onError: fail })
 
   if (list.length === 0) return null
   return (
@@ -33,6 +37,7 @@ export default function WriteOffRequestsPanel({ caseId, canAdmin, onChanged }: {
           {canDecide(r, canAdmin) && (
             <div style={{ marginTop: 6, display: "flex", gap: 6, flexWrap: "wrap" }}>
               <button style={btn} onClick={() => approve.mutate(r.id)} disabled={approve.isPending}>Approve write-off</button>
+              {canCancel(r, userId) && <button style={btn} onClick={() => cancel.mutate(r.id)} disabled={cancel.isPending}>Cancel my request</button>}
               <button style={btn} onClick={() => { setDeclining(declining === r.id ? null : r.id); setNote("") }}>Decline</button>
             </div>
           )}

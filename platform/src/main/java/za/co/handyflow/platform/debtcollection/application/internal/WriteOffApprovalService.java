@@ -100,6 +100,19 @@ public class WriteOffApprovalService {
                 this::map, tenantId.getValue());
     }
 
+    public record PendingRow(UUID id, UUID caseId, String caseNumber, String debtorName, BigDecimal outstanding, BigDecimal amount, String reason, UUID requestedBy, Instant requestedAt) {}
+
+    /** Waiting requests with the case they belong to, oldest first. */
+    @Transactional(readOnly = true)
+    public List<PendingRow> pendingWithCase(TenantId tenantId) {
+        return jdbc.query("SELECT r.id, r.case_id, c.case_number, c.debtor_name, c.total_outstanding, r.amount, r.reason, r.requested_by, r.requested_at "
+                        + "FROM debtcollection_write_off_requests r JOIN debtcollection_cases c ON c.id = r.case_id AND c.tenant_id = r.tenant_id "
+                        + "WHERE r.tenant_id = ? AND r.status = 'PENDING' ORDER BY r.requested_at",
+                (rs, i) -> new PendingRow(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4), rs.getBigDecimal(5), rs.getBigDecimal(6),
+                        rs.getString(7), rs.getObject(8, UUID.class), rs.getTimestamp(9) == null ? null : rs.getTimestamp(9).toInstant()),
+                tenantId.getValue());
+    }
+
     @Transactional(readOnly = true)
     public Request get(TenantId tenantId, UUID id) {
         List<Request> rows = jdbc.query("SELECT * FROM debtcollection_write_off_requests WHERE tenant_id = ? AND id = ?", this::map, tenantId.getValue(), id);

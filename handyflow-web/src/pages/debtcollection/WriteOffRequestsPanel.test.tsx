@@ -4,6 +4,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import WriteOffRequestsPanel from "./WriteOffRequestsPanel"
 
+vi.mock("../../store/auth.store", () => ({ useAuthStore: (sel: any) => sel({ user: { userId: "u1" } }) }))
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock("../../api/client", () => ({ apiClient: api }))
 const req = (o: any = {}) => ({ id: "r1", caseId: "c1", status: "PENDING", amount: 400, reason: "Debtor untraceable", requestedBy: "u1", requestedAt: "2026-12-01T08:00:00Z", decidedBy: null, decidedAt: null, decisionNote: null, ...o })
@@ -48,5 +49,14 @@ describe("WriteOffRequestsPanel", () => {
     cleanup(); mount([req({ status: "REJECTED", decisionNote: "paid" })], true)
     await screen.findByText("Declined")
     expect(screen.queryByRole("button", { name: "Approve write-off" })).toBeNull()
+  })
+  it("lets the requester cancel their own waiting request, and nobody else", async () => {
+    mount([req({ requestedBy: "u1" })])
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel my request" }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/debtcollection/write-off-requests/r1/cancel"))
+    cleanup(); api.post.mockReset()
+    mount([req({ requestedBy: "u2" })])
+    await screen.findByText("Waiting for a decision")
+    expect(screen.queryByRole("button", { name: "Cancel my request" })).toBeNull()
   })
 })

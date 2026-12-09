@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { requestProblem, declineProblem, canDecide } from "./writeoff.logic"
+import { requestProblem, declineProblem, canDecide, canCancel, daysWaiting } from "./writeoff.logic"
 
 describe("write-off logic", () => {
   it("accepts a good request", () => { expect(requestProblem("400", "Debtor untraceable", 1000)).toBeNull() })
@@ -14,5 +14,16 @@ describe("write-off logic", () => {
     expect(canDecide({ status: "PENDING" }, true)).toBe(true)
     expect(canDecide({ status: "PENDING" }, false)).toBe(false)
     expect(canDecide({ status: "APPROVED" }, true)).toBe(false)
+  })
+
+  it("lets only the requester cancel a waiting request", () => {
+    expect(canCancel({ status: "PENDING", requestedBy: "u1" }, "u1")).toBe(true)
+    expect(canCancel({ status: "PENDING", requestedBy: "u1" }, "u2")).toBe(false)
+    expect(canCancel({ status: "APPROVED", requestedBy: "u1" }, "u1")).toBe(false)
+    expect(canCancel({ status: "PENDING", requestedBy: null }, null)).toBe(false)
+  })
+  it("counts whole days waiting", () => {
+    expect(daysWaiting("2026-12-01T08:00:00Z", new Date("2026-12-09T07:00:00Z"))).toBe(7)
+    expect(daysWaiting("junk", new Date())).toBe(0)
   })
 })

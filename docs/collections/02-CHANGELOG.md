@@ -586,3 +586,23 @@
 
 **Not run**
 - Maven compile, Spring start, the query against the real tables, the endpoints, and a browser check.
+
+## Patch 0557: waiting write-off requests and Cancel (Debt Collection)
+
+**What changed**
+- A new screen, "Write-off requests", under Collections (administrators). It lists every write-off request waiting for a decision across all cases, oldest first, with the case number, debtor, amount requested against amount outstanding, the reason, and how many days it has waited. A supervisor can approve or decline from the list without opening the case. Approve and decline behave as before (the person who asked cannot approve their own request unless nobody else could; declining needs a reason). `GET /api/v1/debtcollection/write-off-requests/pending-with-case`.
+- A "Cancel my request" button, on the list and on the case, shown only to the person who made the request while it is still waiting. This uses the cancel action that already existed on the server, which already refuses anyone else.
+- No migration and no setting. Nothing changes unless write-off approval is switched on.
+
+**Known limits**
+- Cancel needs administrator access, the same as asking for a write-off, so it appears only for administrators.
+- No notification is sent when a request is made or decided; supervisors see it only by opening the screen.
+- A request cannot be edited; cancel it and ask again.
+
+**Checked**
+- vitest for the debt collection and navigation folders: 217 pass (new: logic 2, list screen 5, case panel 1); `tsc` reports nothing.
+- The list query ran on scratch Postgres with stand-in tables: it returned only the waiting request for the right tenant, joined to its case, and left out an approved one and another tenant's.
+- Syntax check of the changed Java files.
+
+**Not run**
+- Maven compile, Spring start, the query against the real tables, the endpoint, and a browser check.

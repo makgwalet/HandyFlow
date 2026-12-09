@@ -18,3 +18,14 @@ export const declineProblem = (note: string) => (note.trim().length < MIN_REASON
 
 /** Only a waiting request can be decided. */
 export const canDecide = (r: Pick<WriteOffRequest, "status">, isAdmin: boolean) => isAdmin && r.status === "PENDING"
+
+/** Only the person who asked can withdraw a waiting request. */
+export const canCancel = (r: Pick<WriteOffRequest, "status" | "requestedBy">, userId: string | null | undefined) => r.status === "PENDING" && !!userId && r.requestedBy === userId
+
+export interface PendingWriteOff { id: string; caseId: string; caseNumber: string; debtorName: string; outstanding: number; amount: number; reason: string; requestedBy: string | null; requestedAt: string }
+
+/** Whole days a request has been waiting. */
+export function daysWaiting(requestedAt: string, now: Date): number {
+  const t = Date.parse(requestedAt)
+  return Number.isNaN(t) ? 0 : Math.max(0, Math.floor((now.getTime() - t) / 86400000))
+}
