@@ -24,6 +24,7 @@ import HandoverPanel from "./HandoverPanel"
 import CommunicationsPanel from "./CommunicationsPanel"
 import PtpPanel from "./PtpPanel"
 import DisputesPanel from "./DisputesPanel"
+import HistoryPanel from "./HistoryPanel"
 import StrategyNote from "./StrategyNote"
 import NewCaseDialog from "./NewCaseDialog"
 import CollectorSelect from "./CollectorSelect"
@@ -184,6 +185,8 @@ function CaseDetailPanel({ c, canManage, canAdmin, invalidate }: { c: Case; canM
       <CommunicationsPanel caseId={c.id} canManage={canManage} onChanged={invalidate} />
       <PtpPanel caseId={c.id} canManage={canManage} onChanged={invalidate} />
       <DisputesPanel caseId={c.id} invoiceIds={c.linkedInvoiceIds} canManage={canManage} onChanged={invalidate} />
+
+      <HistoryPanel caseId={c.id} />
 
       {/* Contact log */}
       <div style={{ marginBottom: 18, paddingTop: 14, borderTop: "1px solid var(--hf-border)" }}>

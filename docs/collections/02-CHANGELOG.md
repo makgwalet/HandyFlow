@@ -391,3 +391,21 @@
 
 **Not run**
 - Maven compile, Spring start, the service through the service (import, match, summary), the endpoints, and a browser check.
+
+## Patch 0548: case history on the Debt Collection case screen
+
+**What changed**
+- Each case now has a "Show history" section that lists every recorded change: what happened, who did it (or "System" for automatic changes), when, and the detail. It is closed by default and loads only when opened. A search box filters by event, person or detail. It is read-only.
+- Front end only. The back end endpoint (`GET /api/v1/debtcollection/cases/{caseId}/audit`, read access or above) already existed and is unchanged, so there is nothing new to migrate or switch on.
+
+**Known limits**
+- It shows only what the back end records today: case opening, closing, write-off, status changes, assignment and allocation, next action, notes, balance refresh, invoice and contract links, payments, reversals, fees, waivers, and disputes. Notices, handovers, messages sent and promises to pay are not written to this trail yet, so they do not appear here; they are still visible in their own sections.
+- Notes edits show only that the notes changed and how long they are, not the old and new text.
+- No paging: the whole history of the case is loaded when opened.
+
+**Checked**
+- `audit.logic.test.ts` 4 pass and `HistoryPanel.test.tsx` 4 pass (nothing loaded until opened, newest first, "System" label, search, empty and error states).
+- vitest for the debt collection folder: 121 pass; `tsc` reports nothing for these files.
+
+**Not run**
+- A browser check, and the endpoint against a running server.
