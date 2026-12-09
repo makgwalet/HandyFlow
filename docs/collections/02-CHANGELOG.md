@@ -542,3 +542,25 @@
 
 **Not run**
 - Maven compile, Spring start, the service query against a database, the endpoint, and a browser check. The query only reads columns already used elsewhere in the module.
+
+## Patch 0555: "My work" list (Collections Agency)
+
+**What changed**
+- A new screen, "My work", at the top of the agency's Portfolio section (managers and administrators). It lists the debtor accounts that need attention today and why, most urgent first: an open dispute; a broken promise to pay (the promised date has passed and no receipt has come in since the promise was logged); a promise due within 2 days; an account never contacted 3 or more days after placement; and an account with no contact for 14 days or more (the number of days can be changed on the screen).
+- An account appears once, under its most pressing reason; its other reasons are listed with it. Accounts that are settled, returned, written off or closed, and accounts with nothing owing, are left out. An account with an open dispute shows only the dispute, because chasing it is paused until the dispute is dealt with.
+- "My accounts" shows accounts assigned to the collector profile linked to your user; "All accounts" shows everyone's. If your user is not linked to a collector profile the screen says so instead of showing an empty list.
+- **Nothing is stored.** The list is worked out each time from the contact log, trust receipts and disputes. There is no migration and no setting. `GET /api/v1/collections-agency/my-work?scope=mine|all&staleDays=14`.
+
+**Known limits**
+- A promise counts as kept if any receipt (not reversed) was recorded on or after the day the promise was logged, whatever its amount. A part payment therefore clears a broken promise.
+- Only the latest promise to pay is looked at. Debtor accounts have no "next action" date, so a follow-up agreed outside a promise is not tracked.
+- Contact hours and the prescription watch are not applied here; this is a to-do list, not a rule check.
+- Shows at most 500 accounts and says so. The 3-day and 2-day thresholds are fixed in code; only the stale-contact days can be changed on the screen.
+
+**Checked**
+- `CollAgencyWorkRulesTest`: 9 pass (reason order, dispute pause, broken and due promises, part payments, never contacted, stale contact, terminal and zero-balance accounts, sorting).
+- The service query ran on scratch Postgres with stand-in tables: it returned the latest promise, last contact, last receipt and open dispute per account, left out a closed account and another tenant's account, and the collector filter returned only that collector's account.
+- vitest (logic 4, screen 4) pass; `tsc` reports nothing. Syntax check of the new Java files.
+
+**Not run**
+- Maven compile, Spring start, the query against the real tables (the stand-ins use the column names found in the module's migrations and entities), the endpoint, and a browser check.
