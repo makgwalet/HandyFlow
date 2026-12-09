@@ -166,6 +166,7 @@ import TenderPricingPage, { ClientTenderPricingPage } from "./pages/compliancete
 import ComplianceServicesPage from "./pages/complianceservices/ComplianceServicesPage"
 import ClientDetailPage from "./pages/complianceservices/ClientDetailPage"
 import ClientTenderDetailPage from "./pages/complianceservices/ClientTenderDetailPage"
+import { AuditPracticePage } from "./pages/auditpractice/AuditPracticePage"
 import { DebtCollectionPage } from "./pages/debtcollection/DebtCollectionPage"
 import { CollectionsAgencyPage } from "./pages/collectionsagency/CollectionsAgencyPage"
 import { CollAgencyPortalAcceptInvitePage } from "./pages/collectionsagency-portal/CollAgencyPortalAcceptInvitePage"
@@ -530,6 +531,7 @@ export default function App() {
             <Route path="/complianceservices/clients/:clientId"        element={<ClientDetailPage />} />
             <Route path="/complianceservices/tenders/:id"              element={<ClientTenderDetailPage />} />
             <Route path="/complianceservices/tenders/:id/pricing"      element={<ClientTenderPricingPage />} />
+            <Route path="/audit-practice/:section?" element={<AuditPracticePage />} />
             <Route path="/debtcollection/:section?" element={<DebtCollectionPage />} />
             <Route path="/recruitment-agency/:section?" element={<RecruitmentAgencyPage />} />
             <Route path="/collections-agency/:section?" element={<CollectionsAgencyPage />} />

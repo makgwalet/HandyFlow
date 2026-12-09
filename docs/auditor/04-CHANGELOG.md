@@ -83,3 +83,27 @@
 
 **Not run**
 - Maven compile, Spring start, two real simultaneous creates.
+
+## 0577 — Audit Practice: the firm, its staff and its client register (step B)
+
+**What changed**
+- **New module `auditpractice`** (off until a business is given it; catalogue price 0, no billing built). A firm is a HandyFlow business, so the firm's own staff are its users.
+- **Database (V1203).** Firm profile, offices, staff roles (16 firm roles: owner, administrator, managing partner, quality management partner, engagement partner and manager, supervisor, senior, associate, independent reviewer, technical/IT/tax specialists, data analyst, engagement administrator, read-only inspector), clients, each client's legal entities (company, trust, NPO, partnership, sole proprietor, other, with an optional parent entity for group structure) and contacts (at most one primary). Permissions `AUDITPRACTICE_READ/MANAGE/ADMIN` go to the ADMIN role only.
+- **API** under `/api/v1/audit-practice`: firm, offices, members (firm roles), users, clients, entities, contacts. Every query is limited to the firm's business. Reading needs READ; changing clients, entities, contacts and offices needs MANAGE; firm details and staff roles need ADMIN.
+- **Screens:** Clients (list, add, open with entities, group parent and contacts) and Firm (details, offices, staff and roles).
+- **Rules** kept in a plain class (`AuditPracticeRules`): names, email, role, entity type, currency, and a check that a group structure never loops.
+
+**Known limits**
+- Firm roles are labels for now. They do not change what anyone can open; that is still the access role. Role templates for the new permissions are not added, so only ADMIN sees the module.
+- No link yet between a client and the business's own HandyFlow account, and existing auditor invitations are not yet "claimed" by a firm. Both need the client business's consent through its access grant and come later.
+- Offices and entities cannot be deleted, only switched off; entity details other than the parent cannot be edited on screen yet (the API allows it).
+- No client numbers, acceptance, independence or engagements; those are step C.
+
+**Checked**
+- `AuditPracticeRulesTest`: 6 pass.
+- Front end: 7 tests pass (rules, add client, read-only view, server error message, entity under a parent, staff roles); navigation tests pass; type check clean for the changed files.
+- V1203 runs twice on a scratch Postgres; ADMIN gets the 3 permissions, other roles none; constraints fire (duplicate names, second primary contact, bad role/type); the service's list queries run.
+- Syntax check of the Java.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, `PermissionConsistencyTest` and `ArchitectureVerificationTest` (the new module's allowed dependencies are `shared` and `billing`).
