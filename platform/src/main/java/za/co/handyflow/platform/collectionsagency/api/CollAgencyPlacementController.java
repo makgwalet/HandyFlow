@@ -11,6 +11,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyImportRules;
 import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyPlacementService;
 import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyPlacementService.DebtorPlacementLine;
 import za.co.handyflow.platform.collectionsagency.domain.model.CollAgencyDebtorAccount;
@@ -73,12 +74,46 @@ public class CollAgencyPlacementController {
                         .stream().map(CollAgencyDebtorAccountController::toResponseStatic).toList()));
     }
 
+    @PostMapping("/preview")
+    @PreAuthorize("hasAnyAuthority('COLLECTIONSAGENCY_MANAGE','COLLECTIONSAGENCY_ADMIN')")
+    @Operation(summary = "Check a portfolio import without placing it: row problems, duplicate references, and whether the count and total match the client's cover note")
+    public ResponseEntity<ApiResponse<CollAgencyImportRules.Result>> preview(@PathVariable UUID clientId,
+                                                                              @RequestBody PreviewPlacementRequest req) {
+        featureGuard.requireModule("collectionsagency");
+        List<PreviewPlacementRequest.PreviewLine> in = req.lines() == null ? List.of() : req.lines();
+        return ResponseEntity.ok(ApiResponse.success(placementService.preview(TenantContext.getTenantIdAsObject(), clientId,
+                toImportLines(in), req.statedCount(), req.statedTotal())));
+    }
+
+    private static List<CollAgencyImportRules.Line> toImportLines(List<PreviewPlacementRequest.PreviewLine> in) {
+        List<CollAgencyImportRules.Line> out = new java.util.ArrayList<>();
+        for (int i = 0; i < in.size(); i++) {
+            var l = in.get(i);
+            out.add(new CollAgencyImportRules.Line(i + 1, l.accountReference(), l.debtorName(), l.originalDebtAmount(),
+                    l.debtorEmail(), l.debtorPhone(), l.debtorAddress(), l.originalDebtDate()));
+        }
+        return out;
+    }
+
     @PostMapping
     @PreAuthorize("hasAnyAuthority('COLLECTIONSAGENCY_MANAGE','COLLECTIONSAGENCY_ADMIN')")
     @Operation(summary = "Place a new batch of debtor accounts with this agency (bulk import)")
     public ResponseEntity<ApiResponse<PlacementBatchResponse>> createBatch(@PathVariable UUID clientId,
                                                                             @Valid @RequestBody CreatePlacementBatchRequest req) {
         featureGuard.requireModule("collectionsagency");
+        if (req.statedCount() != null || req.statedTotal() != null || Boolean.TRUE.equals(req.verify())) {
+            var checked = placementService.preview(TenantContext.getTenantIdAsObject(), clientId,
+                    toImportLines(req.lines().stream().map(l -> new PreviewPlacementRequest.PreviewLine(l.accountReference(), l.debtorName(),
+                            l.originalDebtAmount(), l.debtorEmail(), l.debtorPhone(), l.debtorAddress(), l.originalDebtDate())).toList()),
+                    req.statedCount(), req.statedTotal());
+            if (!checked.canPlace()) {
+                String why = checked.problems().stream().filter(p -> "ERROR".equals(p.severity())).findFirst()
+                        .map(p -> "Row " + p.row() + ": " + p.message()).orElseGet(() -> CollAgencyImportRules.reconciliationProblem(
+                                checked.count(), checked.total(), req.statedCount(), req.statedTotal()));
+                throw new za.co.handyflow.platform.shared.HandyFlowException(why != null ? why : "The batch did not pass the checks.",
+                        HttpStatus.CONFLICT, "BATCH_DOES_NOT_RECONCILE");
+            }
+        }
         List<DebtorPlacementLine> lines = req.lines().stream()
                 .map(l -> new DebtorPlacementLine(l.accountReference(), l.debtorName(), l.debtorIdNumber(),
                         l.debtorEmail(), l.debtorPhone(), l.debtorAddress(), l.originalCreditorName(),

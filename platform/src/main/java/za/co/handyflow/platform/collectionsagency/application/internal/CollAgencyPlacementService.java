@@ -82,6 +82,18 @@ public class CollAgencyPlacementService {
         return batch;
     }
 
+    /** Checks an import against this client's existing accounts and the client's own cover note, without placing anything. */
+    @Transactional(readOnly = true)
+    public CollAgencyImportRules.Result preview(TenantId tenantId, UUID clientId, List<CollAgencyImportRules.Line> lines,
+                                                Integer statedCount, BigDecimal statedTotal) {
+        clientService.findActive(tenantId, clientId); // 404s if the client isn't this tenant's
+        java.util.Set<String> placed = new java.util.HashSet<>();
+        for (CollAgencyDebtorAccount a : debtorAccountRepository.findAllActiveForClient(tenantId.getValue(), clientId)) {
+            if (a.getAccountReference() != null && !a.getAccountReference().isBlank()) placed.add(a.getAccountReference().trim().toLowerCase());
+        }
+        return CollAgencyImportRules.check(lines, placed, statedCount, statedTotal, LocalDate.now());
+    }
+
     @Transactional
     public CollAgencyPlacementBatch acknowledge(TenantId tenantId, UUID batchId, UUID acknowledgedBy) {
         CollAgencyPlacementBatch batch = findActive(tenantId, batchId);

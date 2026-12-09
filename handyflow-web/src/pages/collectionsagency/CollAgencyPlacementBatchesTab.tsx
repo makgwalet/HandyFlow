@@ -16,6 +16,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Plus, X, Trash2, CheckCircle2 } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { CA_ACCENT, CA_ACCENT_TEXT } from "./constants"
+import ImportBatchModal from "./ImportBatchModal"
 
 interface PlacementBatchResponse {
   id: string; clientId: string; batchReference: string | null; placedDate: string
@@ -115,6 +116,7 @@ function NewBatchModal({ clientId, onClose }: { clientId: string; onClose: () =>
 export default function CollAgencyPlacementBatchesTab({ clientId }: { clientId: string }) {
   const qc = useQueryClient()
   const [showNew, setShowNew] = useState(false)
+  const [showImport, setShowImport] = useState(false)
 
   const { data: batches = [], isLoading } = useQuery<PlacementBatchResponse[]>({
     queryKey: ["ca-batches", clientId],
@@ -129,9 +131,14 @@ export default function CollAgencyPlacementBatchesTab({ clientId }: { clientId: 
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <p style={{ fontSize: 13, color: "var(--hf-text-muted)", margin: 0 }}>{batches.length} batch{batches.length === 1 ? "" : "es"} placed</p>
+        <div style={{ display: "flex", gap: 8 }}>
+        <button onClick={() => setShowImport(true)} style={{ background: "none", border: "1px solid var(--hf-border)", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 600, color: CA_ACCENT_TEXT, cursor: "pointer" }}>
+          Import from spreadsheet
+        </button>
         <button onClick={() => setShowNew(true)} style={{ display: "flex", alignItems: "center", gap: 6, background: CA_ACCENT, color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
           <Plus size={14} /> Place new batch
         </button>
+        </div>
       </div>
 
       {isLoading ? (
@@ -160,6 +167,7 @@ export default function CollAgencyPlacementBatchesTab({ clientId }: { clientId: 
         </div>
       )}
 
+      {showImport && <ImportBatchModal clientId={clientId} onClose={() => setShowImport(false)} />}
       {showNew && <NewBatchModal clientId={clientId} onClose={() => setShowNew(false)} />}
     </div>
   )

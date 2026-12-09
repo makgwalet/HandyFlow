@@ -298,3 +298,25 @@
 
 **Not run**
 - `CollAgencyDebtorAccountTest` with the three new tests (entity classes do not compile in my workspace), Maven compile, Spring start, the endpoint, and a browser check.
+
+## Patch 0544: portfolio import with checks and reconciliation
+
+**What changed**
+- Placement batches could only be typed in one debtor at a time. The Placement Batches tab now has "Import from spreadsheet": choose a CSV file or paste the rows, and columns are matched by their usual names (account number, debtor name, balance, cell, email, and so on). Amounts such as "R1 234,50" and dates such as 05/03/2026 are read.
+- "Check the file" calls the new `POST .../placement-batches/preview`, which reports, per row: a missing name, a bad amount, a reference used twice in the file, and a reference already placed for this client (all errors that block placing). Missing references, missing contact details, a bad email and a future debt date are warnings.
+- Staff can type the number of accounts and the total from the client's cover note. The screen and the server both refuse a batch that does not match them.
+- `POST .../placement-batches` takes optional `statedCount`, `statedTotal` and `verify`. When any is sent, the same checks run before anything is created and a failure is 409 `BATCH_DOES_NOT_RECONCILE`. Without them the endpoint behaves as before, so the existing typed-in form is unchanged.
+
+**Known limits**
+- CSV only, not .xlsx. Save the spreadsheet as CSV first.
+- Duplicate checking uses the account reference only. It does not compare debtor ID numbers or names, and it ignores references on deleted accounts.
+- South African ID numbers are not validated.
+- Nothing is saved from a failed check, and a placed batch cannot be undone here.
+
+**Checked**
+- `CollAgencyImportRulesTest`: 8 pass.
+- vitest for the agency folder: 44 pass (import parsing 7, the import screen 5); `tsc` reports nothing for the agency files.
+- Syntax check of the changed Java files with the DTOs on the path.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, and a browser check with a real spreadsheet.
