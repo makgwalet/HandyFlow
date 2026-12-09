@@ -20,7 +20,7 @@ public final class CollAgencyStatementRules {
                        BigDecimal signedAmount, BigDecimal balanceAfter) {}
 
     public record Statement(LocalDate from, LocalDate to, BigDecimal openingBalance, BigDecimal received, BigDecimal reversed,
-                            BigDecimal paidToClient, BigDecimal closingBalance, List<Line> lines) {}
+                            BigDecimal paidToClient, BigDecimal closingBalance, List<Line> lines, BigDecimal refundedToDebtors) {}
 
     public static BigDecimal signed(String type, BigDecimal amount) {
         return "RECEIPT".equals(type) ? amount : amount.negate();
@@ -31,6 +31,7 @@ public final class CollAgencyStatementRules {
             case "RECEIPT" -> "Payment received from debtor";
             case "REVERSAL" -> "Payment reversed";
             case "REMITTANCE" -> "Paid to you, after our commission";
+            case "REFUND" -> "Refunded to a debtor who overpaid";
             default -> type;
         };
     }
@@ -46,7 +47,7 @@ public final class CollAgencyStatementRules {
     public static Statement build(List<Row> allRows, LocalDate from, LocalDate to) {
         List<Row> sorted = new ArrayList<>(allRows);
         sorted.sort(Comparator.comparing(Row::date).thenComparing(Row::createdAt));
-        BigDecimal balance = BigDecimal.ZERO, received = BigDecimal.ZERO, reversed = BigDecimal.ZERO, paid = BigDecimal.ZERO;
+        BigDecimal balance = BigDecimal.ZERO, received = BigDecimal.ZERO, reversed = BigDecimal.ZERO, paid = BigDecimal.ZERO, refunded = BigDecimal.ZERO;
         BigDecimal opening = null;
         List<Line> lines = new ArrayList<>();
         for (Row r : sorted) {
@@ -62,11 +63,12 @@ public final class CollAgencyStatementRules {
                 case "RECEIPT" -> received = received.add(r.amount());
                 case "REVERSAL" -> reversed = reversed.add(r.amount());
                 case "REMITTANCE" -> paid = paid.add(r.amount());
+                case "REFUND" -> refunded = refunded.add(r.amount());
                 default -> { }
             }
             lines.add(new Line(r.id(), r.date(), r.type(), describe(r.type()), r.reference(), r.accountReference(), s, balance));
         }
         if (opening == null) opening = balance; // nothing in the period: opening and closing are the balance carried forward
-        return new Statement(from, to, opening, received, reversed, paid, balance, lines);
+        return new Statement(from, to, opening, received, reversed, paid, balance, lines, refunded);
     }
 }

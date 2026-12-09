@@ -169,6 +169,10 @@ public class CollAgencyTrustTransactionService {
             throw new za.co.handyflow.platform.shared.HandyFlowException(problem,
                     org.springframework.http.HttpStatus.CONFLICT, "RECEIPT_NOT_REVERSIBLE");
         }
+        if (receipt.getDebtorAccountId() != null && trustRepository.hasRefund(tenantId.getValue(), receipt.getDebtorAccountId())) {
+            throw new za.co.handyflow.platform.shared.HandyFlowException("Part of this debtor's money has already been refunded to them, so this receipt cannot be reversed here. "
+                    + "Record the correction separately.", org.springframework.http.HttpStatus.CONFLICT, "RECEIPT_NOT_REVERSIBLE");
+        }
         CollAgencyDebtorAccount account = debtorAccountRepository.findActiveById(tenantId.getValue(), receipt.getDebtorAccountId())
                 .orElseThrow(() -> new za.co.handyflow.platform.shared.ResourceNotFoundException(
                         "CollAgencyDebtorAccount", receipt.getDebtorAccountId().toString()));

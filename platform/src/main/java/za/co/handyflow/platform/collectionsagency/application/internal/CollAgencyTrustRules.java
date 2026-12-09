@@ -35,23 +35,24 @@ public final class CollAgencyTrustRules {
     /** One line of a trust reconciliation: what the ledger rows add up to against the balance the client record holds. */
     public record Reconciliation(BigDecimal receipts, BigDecimal reversals, BigDecimal remittances,
                                  BigDecimal expectedBalance, BigDecimal recordedBalance, BigDecimal difference,
-                                 boolean balanced) {}
+                                 boolean balanced, BigDecimal refunds) {}
 
     public record Row(String type, BigDecimal amount) {}
 
     public static Reconciliation reconcile(List<Row> rows, BigDecimal recordedBalance) {
-        BigDecimal receipts = BigDecimal.ZERO, reversals = BigDecimal.ZERO, remittances = BigDecimal.ZERO;
+        BigDecimal receipts = BigDecimal.ZERO, reversals = BigDecimal.ZERO, remittances = BigDecimal.ZERO, refunds = BigDecimal.ZERO;
         for (Row r : rows) {
             switch (r.type()) {
                 case "RECEIPT" -> receipts = receipts.add(r.amount());
                 case "REVERSAL" -> reversals = reversals.add(r.amount());
                 case "REMITTANCE" -> remittances = remittances.add(r.amount());
+                case "REFUND" -> refunds = refunds.add(r.amount());
                 default -> { }
             }
         }
-        BigDecimal expected = receipts.subtract(reversals).subtract(remittances);
+        BigDecimal expected = receipts.subtract(reversals).subtract(remittances).subtract(refunds);
         BigDecimal recorded = recordedBalance == null ? BigDecimal.ZERO : recordedBalance;
         BigDecimal diff = recorded.subtract(expected);
-        return new Reconciliation(receipts, reversals, remittances, expected, recorded, diff, diff.signum() == 0);
+        return new Reconciliation(receipts, reversals, remittances, expected, recorded, diff, diff.signum() == 0, refunds);
     }
 }

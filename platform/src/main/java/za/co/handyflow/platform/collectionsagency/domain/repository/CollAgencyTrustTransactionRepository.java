@@ -23,6 +23,9 @@ public interface CollAgencyTrustTransactionRepository extends JpaRepository<Coll
     @Query("SELECT COUNT(t) > 0 FROM CollAgencyTrustTransaction t WHERE t.tenantId = :tenantId AND t.clientId = :clientId AND t.transactionType = 'RECEIPT' AND LOWER(t.reference) = LOWER(:reference)")
     boolean receiptReferenceExists(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId, @Param("reference") String reference);
 
+    @Query("SELECT COUNT(t) > 0 FROM CollAgencyTrustTransaction t WHERE t.tenantId = :tenantId AND t.debtorAccountId = :debtorAccountId AND t.transactionType = 'REFUND'")
+    boolean hasRefund(@Param("tenantId") UUID tenantId, @Param("debtorAccountId") UUID debtorAccountId);
+
     @Query("SELECT COUNT(t) > 0 FROM CollAgencyTrustTransaction t WHERE t.tenantId = :tenantId AND t.reversesTransactionId = :receiptId")
     boolean isReversed(@Param("tenantId") UUID tenantId, @Param("receiptId") UUID receiptId);
 

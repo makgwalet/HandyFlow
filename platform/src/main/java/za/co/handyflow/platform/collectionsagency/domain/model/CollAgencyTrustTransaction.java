@@ -56,7 +56,7 @@ public class CollAgencyTrustTransaction {
     private UUID debtorAccountId; // null for REMITTANCE — see class Javadoc
 
     @Column(name = "transaction_type", nullable = false)
-    private String transactionType; // RECEIPT | REMITTANCE | REVERSAL
+    private String transactionType; // RECEIPT | REMITTANCE | REVERSAL | REFUND (money paid back to a debtor out of trust)
 
     @Column(name = "amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal amount; // always positive; meaning depends on transactionType
@@ -98,6 +98,13 @@ public class CollAgencyTrustTransaction {
                                                          UUID recordedByUserId) {
         return create(tenantId, clientId, null, "REMITTANCE", amount, transactionDate, reference, notes,
                 recordedByUserId);
+    }
+
+    /** Money paid back to a debtor who overpaid: leaves the client's trust balance. */
+    public static CollAgencyTrustTransaction refund(UUID tenantId, UUID clientId, UUID debtorAccountId, BigDecimal amount,
+                                                    LocalDate transactionDate, String reference, String notes, UUID recordedByUserId) {
+        if (debtorAccountId == null) throw new IllegalArgumentException("debtorAccountId is required for a REFUND");
+        return create(tenantId, clientId, debtorAccountId, "REFUND", amount, transactionDate, reference, notes, recordedByUserId);
     }
 
     /** A reversal of an earlier receipt: a new row that points at it. The receipt itself is never edited. */

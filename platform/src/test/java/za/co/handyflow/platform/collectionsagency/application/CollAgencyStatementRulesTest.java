@@ -41,6 +41,15 @@ class CollAgencyStatementRulesTest {
     }
 
     @Test
+    void refundToADebtorLowersTheBalanceAndIsTotalledSeparately() {
+        var rows = List.of(row("2026-11-02", "RECEIPT", "500.00"), row("2026-11-05", "REFUND", "80.00"));
+        var s = CollAgencyStatementRules.build(rows, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30));
+        assertEquals(0, d("80.00").compareTo(s.refundedToDebtors()));
+        assertEquals(0, d("420.00").compareTo(s.closingBalance()));
+        assertEquals("Refunded to a debtor who overpaid", s.lines().get(1).description());
+    }
+
+    @Test
     void emptyPeriodShowsTheBalanceCarriedForward() {
         var s = CollAgencyStatementRules.build(List.of(row("2026-01-05", "RECEIPT", "300.00")), LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30));
         assertTrue(s.lines().isEmpty());

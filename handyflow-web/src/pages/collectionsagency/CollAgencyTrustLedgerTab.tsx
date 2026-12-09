@@ -13,6 +13,7 @@ import { CA_ACCENT, CA_ACCENT_TEXT } from "./constants"
 import type { ClientResponse } from "./CollAgencyClientsTab"
 import type { DebtorAccountResponse } from "./CollAgencyDebtorAccountsTab"
 import OverpaymentsPanel from "./OverpaymentsPanel"
+import RefundRequestsPanel from "./RefundRequestsPanel"
 
 interface TrustTransactionResponse {
   id: string; clientId: string; debtorAccountId: string | null; transactionType: string; amount: number
@@ -174,6 +175,7 @@ export default function CollAgencyTrustLedgerTab({ clientId, client }: { clientI
       </div>
 
       <OverpaymentsPanel clientId={clientId} />
+      <RefundRequestsPanel clientId={clientId} />
 
       {isLoading ? (
         <p style={{ color: "var(--hf-text-faint)", fontSize: 13 }}>Loading…</p>
@@ -186,7 +188,7 @@ export default function CollAgencyTrustLedgerTab({ clientId, client }: { clientI
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 {t.transactionType === "RECEIPT" ? <ArrowDownCircle size={18} style={{ color: 'var(--hf-success-text)' }} /> : <ArrowUpCircle size={18} style={{ color: 'var(--hf-warning-text)' }} />}
                 <div>
-                  <p style={{ fontSize: 12.5, fontWeight: 600, color: "var(--hf-text)", margin: "0 0 2px" }}>{t.transactionType === "RECEIPT" ? "Payment received" : "Remittance"}{t.reference ? ` · ${t.reference}` : ""}</p>
+                  <p style={{ fontSize: 12.5, fontWeight: 600, color: "var(--hf-text)", margin: "0 0 2px" }}>{t.transactionType === "RECEIPT" ? "Payment received" : t.transactionType === "REFUND" ? "Refund to debtor" : t.transactionType === "REVERSAL" ? "Payment reversed" : "Remittance"}{t.reference ? ` · ${t.reference}` : ""}</p>
                   <p style={{ fontSize: 11.5, color: "var(--hf-text-faint)", margin: 0 }}>{t.transactionDate}{t.notes ? ` · ${t.notes}` : ""}</p>
                 </div>
               </div>

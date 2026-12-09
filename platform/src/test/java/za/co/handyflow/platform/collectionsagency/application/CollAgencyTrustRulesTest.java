@@ -45,4 +45,12 @@ class CollAgencyTrustRulesTest {
         assertFalse(off.balanced());
         assertEquals(0, off.difference().compareTo(d("-100")));
     }
+
+    @Test
+    void reconciliationTakesRefundsOffTheExpectedBalance() {
+        var r = CollAgencyTrustRules.reconcile(List.of(new Row("RECEIPT", d("1000")), new Row("REFUND", d("80"))), d("920"));
+        assertEquals(0, r.refunds().compareTo(d("80")));
+        assertEquals(0, r.expectedBalance().compareTo(d("920")));
+        assertTrue(r.balanced());
+    }
 }

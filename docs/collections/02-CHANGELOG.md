@@ -767,3 +767,28 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints (including the separation-of-duties call and the row locking), and a browser check. The service itself was not run against Postgres; only its SQL was.
+
+## Patch 0567: refund an overpayment to the debtor, with a second approver (Collections Agency)
+
+**What changed**
+- When a debtor has paid more than they owed, the trust ledger tab now offers **Refund** next to each overpaid account (managers and administrators). A refund request has an amount, up to the overpaid amount and up to what is held in trust for the client, and a reason of at least 5 characters. One waiting request per debtor account.
+- An administrator approves or declines. **A different person must approve**, and the approver records the **bank payment reference**. The person who asked can approve their own only if "allow self-approval" is on in the trust settings (it is OFF by default), and then must give a reason, which is kept. The requester can withdraw a waiting request. On approval the amount and the overpaid amount are checked again, because either can change after the request.
+- Approval writes a new **REFUND** row to the trust ledger (new migration V1197 widens the allowed row types), lowers the debtor's overpaid amount and the client's trust balance. The trust reconciliation now subtracts refunds, so it still balances, and shows the refunds total. The client statement shows the refund line, "Refunded to a debtor who overpaid", with its own total (`refundedToDebtors`); its closing balance already reflected it.
+- A receipt cannot be reversed once any refund has been made to that debtor (the message says to record the correction separately).
+- The ledger list labels reversals and refunds correctly (it showed both as "Remittance").
+- Nothing changes until someone asks for a refund.
+
+**Known limits**
+- **Records the payout; does not move money.** The bank payment is made outside, and nothing is posted to the general ledger (the trust ledger stays this module's own record).
+- Commission is not touched: the refund comes out of the client's trust balance, and commission on a later remittance is worked out on what is then held. The decision to charge no commission on an overpaid excess is therefore only fully true if the refund is made before the remittance; an excess remitted before a refund is not clawed back here.
+- Managers cannot see waiting requests (the list is for administrators); after sending they only see a confirmation.
+- The refund is by amount, not tied to a particular receipt. Part of a refund is not tracked back to which payment caused the overpayment.
+- No notice goes to the debtor or the client.
+
+**Checked**
+- `CollAgencyRefundRulesTest` 12 pass; trust rules test 5 pass (new: refunds off the expected balance); statement rules test 6 pass (new: refund line and total). Syntax check of all changed Java.
+- Migration V1197 on a scratch Postgres (with the earlier constraint migration): runs twice; a REFUND row without a debtor account is refused; a second waiting request for the same debtor is refused; a zero amount is refused.
+- vitest for the agency folder: 128 pass (new: logic 8, panel 8); `tsc` reports nothing in the touched files.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, the refund service against a database (the approve path writes through JPA and JDBC in one transaction and has not been run), and a browser check. Existing code that reads trust ledger rows by type was searched; the statement and reconciliation were updated, and the bank matching and work-list queries only read RECEIPT rows.

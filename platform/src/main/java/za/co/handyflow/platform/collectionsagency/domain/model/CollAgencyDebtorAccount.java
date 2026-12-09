@@ -215,6 +215,14 @@ public class CollAgencyDebtorAccount {
         this.updatedAt = Instant.now();
     }
 
+    /** Takes a refunded amount off the overpaid amount. Never goes below zero; refused if more than is overpaid. */
+    public void refundOverpaid(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) throw new IllegalArgumentException("amount must be positive");
+        if (amount.compareTo(this.overpaidAmount) > 0) throw new IllegalArgumentException("Cannot refund " + amount + ": only " + this.overpaidAmount + " is overpaid");
+        this.overpaidAmount = this.overpaidAmount.subtract(amount);
+        this.updatedAt = Instant.now();
+    }
+
     public void softDelete() {
         this.deletedAt = Instant.now();
         this.updatedAt = Instant.now();
