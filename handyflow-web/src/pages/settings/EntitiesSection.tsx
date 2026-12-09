@@ -4,8 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import {
-  ENTITY_TYPES, formProblem, nextStatuses, registrationText, statusLabel, toBody, typeLabel, unitsOf,
-  type BusinessUnit, type EntityForm, type LegalEntity,
+  ENTITY_TYPES, assignProblem, assignmentText, assignmentsOn, formProblem, nextStatuses, registrationText, scopeChoices, statusLabel, toBody, typeLabel, unitsOf,
+  type Assignment, type BusinessUnit, type EntityForm, type LegalEntity, type ScopeChoice,
 } from "./entities.logic"
 
 const base = "/api/v1/organisation"
@@ -24,9 +24,25 @@ export default function EntitiesSection() {
   const [open, setOpen] = useState<string | null>(null)
   const [unitName, setUnitName] = useState("")
   const [moving, setMoving] = useState<{ id: string; to: string; reason: string } | null>(null)
+  const [who, setWho] = useState({ userId: "", scopeKey: "", role: "" })
 
   const entities = useQuery<LegalEntity[]>({ queryKey: ["legal-entities"], enabled: canRead, retry: false, queryFn: async () => unwrap<LegalEntity[]>(await apiClient.get(`${base}/legal-entities`)) })
   const units = useQuery<BusinessUnit[]>({ queryKey: ["business-units"], enabled: canRead, retry: false, queryFn: async () => unwrap<BusinessUnit[]>(await apiClient.get(`${base}/business-units`)) })
+  const assignmentsQ = useQuery<Assignment[]>({ queryKey: ["entity-assignments"], enabled: canManage, retry: false, queryFn: async () => unwrap<Assignment[]>(await apiClient.get(`${base}/assignments`)) })
+  const orgsQ = useQuery<{ id: string; name: string; isDefault: boolean }[]>({ queryKey: ["organisations"], enabled: canManage, retry: false, queryFn: async () => unwrap(await apiClient.get(`${base}/organisations`)) })
+  const [orgUser, setOrgUser] = useState("")
+  const usersQ = useQuery<{ id: string; name: string }[]>({
+    queryKey: ["entity-assign-users"], enabled: canManage, retry: false,
+    queryFn: async () => { const r = await apiClient.get("/api/v1/identity/users?size=200"); const d = r.data?.content ?? r.data?.data?.content ?? r.data?.data ?? r.data; return Array.isArray(d) ? d : [] },
+  })
+  const assign = useMutation({
+    mutationFn: (a: { c: ScopeChoice; userId: string; role: string }) => apiClient.post(`${base}/assignments`, { userId: a.userId, scopeType: a.c.type, scopeId: a.c.id, roleLabel: a.role.trim() || null }),
+    onSuccess: () => { setWho({ userId: "", scopeKey: "", role: "" }); setErr(""); qc.invalidateQueries({ queryKey: ["entity-assignments"] }) }, onError: e => setErr(apiMsg(e, "Could not assign")),
+  })
+  const unassign = useMutation({
+    mutationFn: (id: string) => apiClient.delete(`${base}/assignments/${id}`),
+    onSuccess: () => { setErr(""); qc.invalidateQueries({ queryKey: ["entity-assignments"] }) }, onError: e => setErr(apiMsg(e, "Could not end the assignment")),
+  })
   const refresh = () => { qc.invalidateQueries({ queryKey: ["legal-entities"] }); qc.invalidateQueries({ queryKey: ["business-units"] }) }
 
   const add = useMutation({ mutationFn: () => apiClient.post(`${base}/legal-entities`, toBody(form)), onSuccess: () => { setForm(empty); setErr(""); refresh() }, onError: e => setErr(apiMsg(e, "Could not add the legal entity")) })
@@ -74,6 +90,33 @@ export default function EntitiesSection() {
                         <button style={btn} disabled={!unitName.trim() || addUnit.isPending} onClick={() => addUnit.mutate(e.id)}>Add unit</button>
                       </div>
                     )}
+                    {canManage && assignmentsQ.data && (() => {
+                      const choices = scopeChoices(e, units.data ?? [])
+                      const here = assignmentsOn(assignmentsQ.data, choices.map(c => c.id))
+                      const picked = choices.find(c => `${c.type}:${c.id}` === who.scopeKey) ?? choices[0]
+                      const prob = who.userId ? assignProblem(who.userId, picked, assignmentsQ.data) : null
+                      return (
+                        <div style={{ display: "grid", gap: 6, borderTop: "1px solid var(--hf-border-subtle)", paddingTop: 8 }}>
+                          <strong style={{ fontSize: 12 }}>People assigned</strong>
+                          {here.length === 0 ? <span style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>Nobody is assigned here yet. With entity scoping on, only people assigned here (or to the whole organisation) see audit work in this entity.</span>
+                            : <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>{here.map(a => (
+                              <li key={a.id}>{assignmentText(a)} <button style={{ ...btn, padding: "2px 8px", marginLeft: 6 }} disabled={unassign.isPending} onClick={() => unassign.mutate(a.id)}>End</button></li>
+                            ))}</ul>}
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            <select aria-label="Person" style={input} value={who.userId} onChange={x => setWho({ ...who, userId: x.target.value })}>
+                              <option value="">Choose a person</option>
+                              {(usersQ.data ?? []).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                            </select>
+                            <select aria-label="Assigned to" style={input} value={`${picked.type}:${picked.id}`} onChange={x => setWho({ ...who, scopeKey: x.target.value })}>
+                              {choices.map(c => <option key={c.id} value={`${c.type}:${c.id}`}>{c.label}</option>)}
+                            </select>
+                            <input aria-label="Role" placeholder="Role (optional)" style={{ ...input, width: 150 }} value={who.role} maxLength={60} onChange={x => setWho({ ...who, role: x.target.value })} />
+                            <button style={btn} disabled={!who.userId || !!prob || assign.isPending} title={prob ?? undefined} onClick={() => assign.mutate({ c: picked, userId: who.userId, role: who.role })}>Assign</button>
+                          </div>
+                          {prob && <span style={{ fontSize: 12, color: "var(--hf-danger-text)" }}>{prob}</span>}
+                        </div>
+                      )
+                    })()}
                     {moves.length > 0 && (
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                         {moves.map(s => <button key={s} style={btn} onClick={() => setMoving({ id: e.id, to: s, reason: "" })}>Mark {statusLabel(s).toLowerCase()}</button>)}
@@ -93,6 +136,30 @@ export default function EntitiesSection() {
           })}
         </ul>
       )}
+      {canManage && assignmentsQ.data && orgsQ.data && orgsQ.data.length > 0 && (() => {
+        const org = orgsQ.data.find(o => o.isDefault) ?? orgsQ.data[0]
+        const choice: ScopeChoice = { type: "ORGANISATION", id: org.id, label: org.name }
+        const here = assignmentsQ.data.filter(a => a.scopeType === "ORGANISATION" && a.scopeId === org.id)
+        const prob = orgUser ? assignProblem(orgUser, choice, assignmentsQ.data) : null
+        return (
+          <div style={{ display: "grid", gap: 6, maxWidth: 720 }}>
+            <strong style={{ fontSize: 13 }}>Access to every legal entity</strong>
+            <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>People assigned to the whole organisation ({org.name}) are covered for all of its legal entities and business units.</span>
+            {here.length > 0 && <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>{here.map(a => (
+              <li key={a.id}>{assignmentText(a)} <button style={{ ...btn, padding: "2px 8px", marginLeft: 6 }} disabled={unassign.isPending} onClick={() => unassign.mutate(a.id)}>End</button></li>
+            ))}</ul>}
+            <div style={{ display: "flex", gap: 6 }}>
+              <select aria-label="Person for the whole organisation" style={input} value={orgUser} onChange={x => setOrgUser(x.target.value)}>
+                <option value="">Choose a person</option>
+                {(usersQ.data ?? []).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </select>
+              <button style={btn} disabled={!orgUser || !!prob || assign.isPending} title={prob ?? undefined}
+                onClick={() => assign.mutate({ c: choice, userId: orgUser, role: "" }, { onSuccess: () => setOrgUser("") })}>Assign</button>
+            </div>
+            {prob && <span style={{ fontSize: 12, color: "var(--hf-danger-text)" }}>{prob}</span>}
+          </div>
+        )
+      })()}
       {canManage && (
         <div style={{ display: "grid", gap: 6, maxWidth: 720 }}>
           <strong style={{ fontSize: 13 }}>Add a legal entity</strong>

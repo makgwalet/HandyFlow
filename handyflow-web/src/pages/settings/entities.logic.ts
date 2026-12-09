@@ -48,3 +48,30 @@ export const registrationText = (e: LegalEntity) =>
   e.registrationNumber ? `${e.registrationCountry ?? ""} ${e.registrationNumber}`.trim() : e.registrationCountry ?? "No registration number"
 
 export const unitsOf = (units: BusinessUnit[], entityId: string) => units.filter(u => u.legalEntityId === entityId)
+
+// ---- who is assigned to what -------------------------------------------------------------------------------------------------------------------
+
+export interface Assignment { id: string; userId: string; userName: string; scopeType: string; scopeId: string; scopeName: string | null; roleLabel: string | null }
+export interface ScopeChoice { type: "ORGANISATION" | "LEGAL_ENTITY" | "BUSINESS_UNIT"; id: string; label: string }
+
+export const SCOPE_LABEL: Record<string, string> = { ORGANISATION: "Whole organisation", LEGAL_ENTITY: "Whole legal entity", BUSINESS_UNIT: "Business unit" }
+
+/** The scopes one can assign to under a legal entity: the entity itself, then each of its active units. */
+export const scopeChoices = (e: LegalEntity, units: BusinessUnit[]): ScopeChoice[] => [
+  { type: "LEGAL_ENTITY", id: e.id, label: "Whole legal entity" },
+  ...unitsOf(units, e.id).filter(u => u.status === "ACTIVE").map(u => ({ type: "BUSINESS_UNIT" as const, id: u.id, label: u.name })),
+]
+
+/** The assignments that sit on any of the given scopes, by scope id. */
+export const assignmentsOn = (all: Assignment[], scopeIds: string[]): Assignment[] => all.filter(a => scopeIds.includes(a.scopeId))
+
+export const assignmentText = (a: Assignment) =>
+  `${a.userName}${a.roleLabel ? ` (${a.roleLabel})` : ""} · ${a.scopeType === "BUSINESS_UNIT" ? (a.scopeName ?? "Business unit") : SCOPE_LABEL[a.scopeType] ?? a.scopeType}`
+
+/** The first thing wrong with a new assignment, or null. */
+export const assignProblem = (userId: string, scope: ScopeChoice | undefined, existing: Assignment[]): string | null => {
+  if (!userId) return "Choose a person."
+  if (!scope) return "Choose what they are assigned to."
+  if (existing.some(a => a.userId === userId && a.scopeType === scope.type && a.scopeId === scope.id)) return "That person is already assigned there."
+  return null
+}
