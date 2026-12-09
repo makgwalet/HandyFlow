@@ -107,3 +107,31 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, `PermissionConsistencyTest` and `ArchitectureVerificationTest` (the new module's allowed dependencies are `shared` and `billing`).
+
+## 0579 — Audit Practice: engagements, acceptance, team and independence (step C, first part)
+
+**What changed**
+- **Engagements** for the firm (`ENG-0001`, numbered per firm under a lock): client, optional entity, type (audit, review, agreed-upon procedures, other assurance), period, status.
+- **Lifecycle:** Proposal → Waiting for acceptance decision → Accepted (or Declined) → Planning → Fieldwork → Review → Reporting → Completed → Archived (Review can go back to Fieldwork, Reporting back to Review). Acceptance moves happen only through the acceptance decision, never with the status button.
+- **Acceptance with a second person.** The requester answers four questions (integrity, competence, resources, conflicts) and gives a risk rating (a high rating needs a note). A different person, holding a partner, quality management partner or firm owner role, approves or declines. Approval needs every answer to be yes; declining needs a reason.
+- **Team.** People already holding a firm role are placed on the engagement. A team place only fits certain firm roles (for example the partner place needs an engagement or managing partner; the quality reviewer place needs an independent reviewer or the quality management partner). Removing a person keeps the record.
+- **Independence.** Each team member declares for themselves: independent, or a threat with a description. A threat is resolved by someone else with an approving role: accepted with described safeguards, or the person is removed from the team. **Planning cannot start** until there is a partner and every active team member is cleared; the screen lists what is missing.
+- **History.** Every status change is written to an append-only history (the database refuses updates and deletes of it).
+- **Screens:** an Engagements tab (list, add, open with acceptance, team, independence, status steps and history).
+- **Guard test:** `AuditPracticeTenantScopeTest` fails if a statement in the Audit Practice services is not limited to the firm.
+
+**Known limits**
+- **Not yet in this step:** engagement letters, roll-forward from the prior year, time and budget, and the engagement quality review sign-off (planned: C, then G). A quality reviewer can be placed on the team, but nothing requires one; that is the firm's policy.
+- Which firm roles may approve is fixed in the code for now, not set per firm.
+- A person's firm roles are still labels for who may do what in the app; the screens' change buttons are gated by the Audit Practice permissions, and the approving-role check is made on the server for the acceptance decision and threat resolution only.
+- Existing engagements cannot be edited (name, period) after creation, and an accepted engagement cannot be re-opened for acceptance.
+- No link to the client business's own HandyFlow account or its auditor grant yet.
+
+**Checked**
+- `EngagementRulesTest`: 8 pass; `AuditPracticeTenantScopeTest`: 2 pass (a statement without the firm made it fail, then restored).
+- Front end: 10 new tests pass (next steps, team places by role, period check, create, acceptance sent, server refusal shown, planning blockers, independence declare and resolve, read-only view); all Audit Practice and navigation tests pass (61); type check clean for the changed files.
+- V1204 runs twice on a scratch Postgres; a period that ends before it starts, a duplicate reference, and any update or delete of the history are refused; the list, number-next, team and independence queries run.
+- Syntax check of the Java.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, `PermissionConsistencyTest` and `ArchitectureVerificationTest`; two people creating at once; the state-change and decision paths through the real service (they use the same checked rules and queries).

@@ -35,3 +35,44 @@ export function parentChoices<T extends { id: string; parentEntityId: string | n
   }
   return entities.filter(e => !below.has(e.id))
 }
+
+// ---- engagements ----
+export const ENGAGEMENT_TYPES: { value: string; label: string }[] = [
+  { value: "AUDIT", label: "Audit" }, { value: "REVIEW", label: "Review" },
+  { value: "AGREED_UPON_PROCEDURES", label: "Agreed-upon procedures" }, { value: "OTHER_ASSURANCE", label: "Other assurance" },
+]
+export const STATUS_LABELS: Record<string, string> = {
+  PROPOSAL: "Proposal", ACCEPTANCE_PENDING: "Waiting for acceptance decision", ACCEPTED: "Accepted", DECLINED: "Declined", PLANNING: "Planning",
+  FIELDWORK: "Fieldwork", REVIEW: "Review", REPORTING: "Reporting", COMPLETED: "Completed", ARCHIVED: "Archived",
+}
+export const statusLabel = (s: string) => STATUS_LABELS[s] ?? s
+
+/** The moves the status buttons offer. Acceptance moves come only from the acceptance decision. */
+const NEXT: Record<string, string[]> = {
+  ACCEPTED: ["PLANNING"], PLANNING: ["FIELDWORK"], FIELDWORK: ["REVIEW"], REVIEW: ["REPORTING", "FIELDWORK"], REPORTING: ["COMPLETED", "REVIEW"], COMPLETED: ["ARCHIVED"],
+}
+export const nextStatuses = (s: string): string[] => NEXT[s] ?? []
+
+export const TEAM_ROLES: { value: string; label: string }[] = [
+  { value: "PARTNER", label: "Engagement partner" }, { value: "MANAGER", label: "Manager" }, { value: "SUPERVISOR", label: "Supervisor" },
+  { value: "SENIOR", label: "Senior" }, { value: "ASSOCIATE", label: "Associate" }, { value: "SPECIALIST", label: "Specialist" }, { value: "QUALITY_REVIEWER", label: "Quality reviewer" },
+]
+const TEAM_ROLE_FIRM_ROLES: Record<string, string[]> = {
+  PARTNER: ["ENGAGEMENT_PARTNER", "MANAGING_PARTNER"], MANAGER: ["ENGAGEMENT_MANAGER"], SUPERVISOR: ["AUDIT_SUPERVISOR"], SENIOR: ["SENIOR_AUDITOR"],
+  ASSOCIATE: ["AUDIT_ASSOCIATE"], SPECIALIST: ["TECHNICAL_SPECIALIST", "IT_AUDIT_SPECIALIST", "TAX_SPECIALIST", "DATA_ANALYST"],
+  QUALITY_REVIEWER: ["INDEPENDENT_REVIEWER", "QUALITY_MANAGEMENT_PARTNER"],
+}
+/** The team places a person with this firm role may take (the server checks again). */
+export const teamRolesFor = (firmRole: string) => TEAM_ROLES.filter(r => TEAM_ROLE_FIRM_ROLES[r.value].includes(firmRole))
+export const teamRoleLabel = (r: string) => TEAM_ROLES.find(x => x.value === r)?.label ?? r
+
+export function periodProblem(start: string, end: string): string | null {
+  if (!start || !end) return "Give the period start and end."
+  return end < start ? "The period cannot end before it starts." : null
+}
+
+/** One word for where a team member's independence stands. */
+export function independenceState(status: string | null, resolution: string | null): "NOT_DECLARED" | "CLEARED" | "OPEN_THREAT" {
+  if (!status) return "NOT_DECLARED"
+  return status === "INDEPENDENT" || resolution === "ACCEPTED_WITH_SAFEGUARDS" ? "CLEARED" : "OPEN_THREAT"
+}

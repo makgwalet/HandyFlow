@@ -1,5 +1,6 @@
 import ClientsTab from "./ClientsTab"
 import FirmTab from "./FirmTab"
+import EngagementsTab from "./EngagementsTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { AUDIT_PRACTICE_SECTIONS } from "../../navigation/moduleSections"
 
@@ -10,6 +11,7 @@ export function AuditPracticePage() {
       render={(id) => {
         switch (id) {
           case "firm": return <FirmTab />
+          case "engagements": return <EngagementsTab />
           default: return <ClientsTab />
         }
       }} />

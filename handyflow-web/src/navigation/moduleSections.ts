@@ -958,9 +958,9 @@ export const AUDIT_PRACTICE_SECTIONS: ModuleSections = {
   basePath: '/audit-practice',
   title: 'Audit Practice',
   icon: FileSearch,
-  defaultSection: 'clients',
+  defaultSection: 'engagements',
   groups: [
-    { label: 'Practice', sections: [{ id: 'clients', label: 'Clients', icon: Building2, permission: 'AUDITPRACTICE_READ' }, { id: 'firm', label: 'Firm', icon: UserCheck, permission: 'AUDITPRACTICE_READ' }] },
+    { label: 'Practice', sections: [{ id: 'engagements', label: 'Engagements', icon: FileSearch, permission: 'AUDITPRACTICE_READ' }, { id: 'clients', label: 'Clients', icon: Building2, permission: 'AUDITPRACTICE_READ' }, { id: 'firm', label: 'Firm', icon: UserCheck, permission: 'AUDITPRACTICE_READ' }] },
   ],
 }
 
