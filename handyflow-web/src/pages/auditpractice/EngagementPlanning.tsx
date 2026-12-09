@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { ASSERTIONS, BENCHMARKS, LEVEL_LABEL, STEP_STATUS, assertionLabel, benchmarkLabel, computeMateriality, materialityProblem, money, progressLabel, riskProblem, stepProblem, suggestedLevel } from "./auditPractice.logic"
+import { ASSERTIONS, BENCHMARKS, LEVEL_LABEL, STEP_STATUS, assertionLabel, benchmarkLabel, computeMateriality, materialityProblem, money, accountProblem, importNote, progressLabel, riskProblem, stepProblem, suggestedLevel } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice/engagements"
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -180,6 +180,71 @@ export function ProgrammeSection({ id, status, manage }: { id: string; status: s
         </div>
       )}
       <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>A programme is copied in as it is now; later versions of the template do not change it.</p>
+    </section>
+  )
+}
+
+interface Account { id: string; accountCode: string; accountName: string; fsCaption: string; inScope: boolean; scopeReason: string | null; riskId: string | null; riskArea: string | null }
+interface MapOverview { accounts: Account[]; captions: { caption: string; accounts: number; inScope: number }[] }
+
+export function AccountMapSection({ id, status, manage }: { id: string; status: string; manage: boolean }) {
+  const qc = useQueryClient()
+  const [error, setError] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const [paste, setPaste] = useState("")
+  const [edit, setEdit] = useState<{ id: string; accountCode: string; accountName: string; fsCaption: string; inScope: boolean; scopeReason: string; riskId: string } | null>(null)
+  const q = useQuery<MapOverview>({ queryKey: ["ap-accounts", id], queryFn: async () => unwrap(await apiClient.get(`${BASE}/${id}/accounts`)) })
+  const risks = useQuery<Risk[]>({ queryKey: ["ap-risks", id], queryFn: async () => unwrap(await apiClient.get(`${BASE}/${id}/risks`)) ?? [] })
+  const done = () => { setError(null); setEdit(null); qc.invalidateQueries({ queryKey: ["ap-accounts", id] }) }
+  const fail = (e: any) => { setNote(null); setError(e?.response?.data?.message ?? "Could not save. Please try again.") }
+  const imp = useMutation({ mutationFn: async () => unwrap(await apiClient.post(`${BASE}/${id}/accounts/import`, { text: paste })),
+    onSuccess: (r: any) => { setPaste(""); setNote(importNote(r)); done() }, onError: fail })
+  const save = useMutation({ mutationFn: () => apiClient.put(`${BASE}/${id}/accounts/${edit!.id}`, { accountCode: edit!.accountCode.trim(), accountName: edit!.accountName.trim(), fsCaption: edit!.fsCaption.trim(), inScope: edit!.inScope, scopeReason: edit!.inScope ? null : edit!.scopeReason.trim(), riskId: edit!.riskId || null }), onSuccess: done, onError: fail })
+  const drop = useMutation({ mutationFn: (aid: string) => apiClient.delete(`${BASE}/${id}/accounts/${aid}`), onSuccess: done, onError: fail })
+  const open = OPEN.includes(status)
+  const o = q.data
+  const accounts = o?.accounts ?? []
+  const problem = edit ? accountProblem(edit.accountCode, edit.accountName, edit.fsCaption, edit.inScope, edit.scopeReason) : null
+  return (
+    <section>
+      <h3 style={h3}>Accounts and statement lines</h3>
+      {error && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>{error}</p>}
+      {note && <p role="status" style={{ fontSize: 13 }}>{note}</p>}
+      {q.isError && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>Could not load the accounts. Please try again.</p>}
+      {o && accounts.length === 0 && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No accounts mapped yet.</p>}
+      {(o?.captions ?? []).map(c => (
+        <div key={c.caption} style={{ marginTop: 8, fontSize: 13 }}>
+          <strong>{c.caption}</strong> · {c.accounts} account{c.accounts === 1 ? "" : "s"}, {c.inScope} in scope
+          {accounts.filter(a => a.fsCaption === c.caption).map(a => (
+            <div key={a.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "4px 0", borderTop: "1px solid var(--hf-border-subtle)" }}>
+              <span>{a.accountCode} · {a.accountName}{a.riskArea ? ` · Risk: ${a.riskArea}` : ""}{!a.inScope ? ` · Out of scope: ${a.scopeReason}` : ""}</span>
+              {manage && open && <span style={{ display: "flex", gap: 6 }}>
+                <button style={btn} onClick={() => setEdit({ id: a.id, accountCode: a.accountCode, accountName: a.accountName, fsCaption: a.fsCaption, inScope: a.inScope, scopeReason: a.scopeReason ?? "", riskId: a.riskId ?? "" })}>Change {a.accountCode}</button>
+                <button style={btn} onClick={() => drop.mutate(a.id)}>Remove {a.accountCode}</button>
+              </span>}
+            </div>
+          ))}
+        </div>
+      ))}
+      {edit && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
+          <input aria-label="Account code" style={{ ...inp, width: 110 }} value={edit.accountCode} onChange={e => setEdit({ ...edit, accountCode: e.target.value })} />
+          <input aria-label="Account name" style={{ ...inp, minWidth: 200 }} value={edit.accountName} onChange={e => setEdit({ ...edit, accountName: e.target.value })} />
+          <input aria-label="Statement line" style={{ ...inp, minWidth: 200 }} value={edit.fsCaption} onChange={e => setEdit({ ...edit, fsCaption: e.target.value })} />
+          <label style={{ fontSize: 12 }}><input type="checkbox" checked={edit.inScope} onChange={e => setEdit({ ...edit, inScope: e.target.checked })} /> In scope</label>
+          {!edit.inScope && <input aria-label="Why out of scope" style={{ ...inp, minWidth: 220 }} placeholder="Why out of scope" value={edit.scopeReason} onChange={e => setEdit({ ...edit, scopeReason: e.target.value })} />}
+          <select aria-label="Account risk" style={inp} value={edit.riskId} onChange={e => setEdit({ ...edit, riskId: e.target.value })}><option value="">No linked risk</option>{(risks.data ?? []).map(r => <option key={r.id} value={r.id}>{r.area}</option>)}</select>
+          <button style={btn} disabled={!!problem || save.isPending} onClick={() => save.mutate()}>Save account</button>
+          <button style={btn} onClick={() => setEdit(null)}>Cancel</button>
+        </div>
+      )}
+      {manage && open && (
+        <div style={{ marginTop: 10 }}>
+          <textarea aria-label="Paste accounts" style={{ ...inp, width: "100%", minHeight: 80 }} placeholder={"Paste one account per line: code, name, statement line\n1000, Bank, Cash and cash equivalents"} value={paste} onChange={e => setPaste(e.target.value)} />
+          <button style={btn} disabled={!paste.trim() || imp.isPending} onClick={() => imp.mutate()}>Add pasted accounts</button>
+        </div>
+      )}
+      <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Codes already on the engagement are skipped, and lines that cannot be read are listed rather than guessed. Balances are not held here.</p>
     </section>
   )
 }

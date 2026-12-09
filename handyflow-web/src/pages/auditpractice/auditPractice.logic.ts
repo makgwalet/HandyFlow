@@ -180,3 +180,18 @@ export function progressLabel(steps: { status: string }[]): string {
   const done = applicable.filter(s => s.status === "DONE").length
   return `${done} of ${applicable.length} done`
 }
+
+// ---- account map ----
+export function accountProblem(code: string, name: string, caption: string, inScope: boolean, reason: string): string | null {
+  if (!code.trim()) return "Enter the account code."
+  if (!name.trim()) return "Enter the account name."
+  if (!caption.trim()) return "Enter the statement line."
+  if (!inScope && !reason.trim()) return "Record why this account is out of scope."
+  return null
+}
+export function importNote(r: { added: number; skippedExisting: number; problems: string[] }): string {
+  const parts = [`${r.added} added`]
+  if (r.skippedExisting) parts.push(`${r.skippedExisting} already on the engagement`)
+  if (r.problems?.length) parts.push(`${r.problems.length} not read: ${r.problems.slice(0, 3).join("; ")}${r.problems.length > 3 ? "..." : ""}`)
+  return parts.join(", ") + "."
+}

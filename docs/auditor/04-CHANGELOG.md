@@ -245,3 +245,25 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`.
+
+## 0585 — Audit Practice: account map
+
+**What changed**
+- Each engagement has a list of the client's accounts (code, name) mapped to the financial statement line they belong to, with an in-scope flag (a reason is required when out of scope) and an optional link to a risk.
+- Accounts can be added one at a time or pasted as lines of `code, name, statement line` (tab or comma). A header line is skipped; codes already on the engagement (case-insensitive) are skipped and counted; lines that cannot be read are listed, not guessed.
+- The screen groups accounts by statement line with counts of accounts and accounts in scope.
+- Changes only while the engagement is in planning, fieldwork or review.
+- `V1210`; endpoints under `/api/v1/audit-practice/engagements/{id}/accounts` (+ `/import`); `AccountMapService` added to the tenant-scope guard.
+
+**Known limits**
+- No balances: those come with trial balance snapshots (step F). Mapping is not yet used for lead schedules or risk coverage.
+- The statement lines are free text the firm chooses, not a supplied list.
+- No file upload of a chart of accounts yet, only pasted text.
+
+**Checked**
+- `AccountMapRulesTest` (4) and the scope guard (2) pass.
+- V1210 runs twice on scratch Postgres; the skip-existing insert (case-insensitive), the plain duplicate refusal, the out-of-scope check, the grouped overview and unlinking when a risk is deleted run.
+- Front end: 7 new tests; 101 pass across Audit Practice and navigation; `tsc` clean for Audit Practice.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`.
