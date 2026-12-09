@@ -367,3 +367,27 @@
 
 **Not run**
 - Maven compile, Spring start, the service through the service, the endpoints, and a browser check.
+
+## Patch 0547: bank statement check for agency trust receipts
+
+**What changed**
+- Staff can load the trust account bank statement (CSV) and check that each recorded receipt really reached the bank. Nothing is switched on or changed for anyone who does not use it: it adds two tables (migration V1192) and posts nothing to any ledger or balance. It is evidence for checking, not a second ledger.
+- Lines already loaded are skipped when the same file or an overlapping one is loaded again. A credit with the same amount as a receipt, where the receipt's reference appears on the statement line and only one receipt fits, is matched automatically. A credit with the same amount within 3 days and no other candidate is only suggested; staff confirm it. When two receipts could fit, nothing is guessed. Staff can also pick a receipt by hand (the amounts must be equal), undo a match, or mark a line as not a debtor payment (a reason is required).
+- `GET /api/v1/collections-agency/bank/summary?bankBalance=` shows the amount the ledger says is held for all clients against the bank balance typed in, in words, with the bank credits not yet matched and the receipts with no bank line. `GET .../unverified-receipts` lists receipts with no bank line. Endpoints need manage or admin.
+- Screen: "Bank statement check" in the sidebar.
+
+**Known limits**
+- Credits only. Remittance rows in the trust ledger are the gross amount while the bank payment to the client is net of commission, so money out is shown but not matched.
+- A receipt that was reversed is left out of the receipts to match.
+- The statement columns are read by name (date, description, reference, amount, or credit and debit). A bank file with other column names will say which are missing.
+- The 3-day tolerance and the reference rule are fixed in code, not settings.
+- The balance comparison is a check on the day: it does not allow for payments in transit.
+
+**Checked**
+- `CollAgencyBankMatchRulesTest`: 9 pass (exact, suggested, ties, wrong amount, debits, manual rules, repeated lines, balance difference).
+- vitest for the agency folder: 82 pass (statement reading and labels 8, screen 6); `tsc` reports nothing for the agency files.
+- Syntax check of the new Java files.
+- The migration ran twice on scratch Postgres. The database refuses a repeated line, a matched line with no receipt, and an ignored line with no reason. The receipts-to-match query ran there: a matched receipt and a reversed receipt are left out.
+
+**Not run**
+- Maven compile, Spring start, the service through the service (import, match, summary), the endpoints, and a browser check.
