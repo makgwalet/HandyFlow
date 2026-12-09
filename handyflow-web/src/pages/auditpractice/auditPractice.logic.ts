@@ -167,3 +167,16 @@ export function riskProblem(area: string, inherent: string, control: string, fin
   return null
 }
 export const money = (n: number) => n.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+// ---- engagement programme ----
+export const STEP_STATUS: Record<string, string> = { NOT_STARTED: "Not started", IN_PROGRESS: "In progress", DONE: "Done", NOT_APPLICABLE: "Not applicable" }
+export function stepProblem(status: string, conclusion: string, naReason: string): string | null {
+  if (status === "DONE" && !conclusion.trim()) return "Record the conclusion before marking a step done."
+  if (status === "NOT_APPLICABLE" && !naReason.trim()) return "Record why the step does not apply."
+  return null
+}
+export function progressLabel(steps: { status: string }[]): string {
+  const applicable = steps.filter(s => s.status !== "NOT_APPLICABLE")
+  const done = applicable.filter(s => s.status === "DONE").length
+  return `${done} of ${applicable.length} done`
+}

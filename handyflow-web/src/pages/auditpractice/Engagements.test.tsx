@@ -23,6 +23,7 @@ function wire(d: any) {
     if (u.endsWith("/engagements/e1")) return ok(d)
     if (u.endsWith("/members")) return ok([{ id: "m1", userName: "Ann Auditor", role: "ENGAGEMENT_PARTNER", active: true }, { id: "m2", userName: "Ben", role: "AUDIT_ASSOCIATE", active: true }])
     if (u.endsWith("/clients")) return ok([{ id: "c1", name: "Acme" }])
+    if (u.endsWith("/programmes")) return ok({ programmes: [], uncoveredRisks: [] })
     if (u.endsWith("/time")) return ok(timeSummary)
     if (u.endsWith("/letters")) return ok(letters)
     return ok([])

@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { ASSERTIONS, BENCHMARKS, LEVEL_LABEL, assertionLabel, benchmarkLabel, computeMateriality, materialityProblem, money, riskProblem, suggestedLevel } from "./auditPractice.logic"
+import { ASSERTIONS, BENCHMARKS, LEVEL_LABEL, STEP_STATUS, assertionLabel, benchmarkLabel, computeMateriality, materialityProblem, money, progressLabel, riskProblem, stepProblem, suggestedLevel } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice/engagements"
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -112,6 +112,74 @@ export function RiskSection({ id, status, manage }: { id: string; status: string
         </div>
       )}
       <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>The suggested rating is the higher of inherent and control risk. A different final rating needs a recorded reason, and every change is kept in the history.</p>
+    </section>
+  )
+}
+
+interface Step { id: string; seq: number; title: string; objective: string | null; assertion: string | null; testType: string | null; riskId: string | null; riskArea: string | null; status: string; conclusion: string | null; naReason: string | null }
+interface Programme { id: string; name: string; version: number; steps: Step[] }
+interface Overview { programmes: Programme[]; uncoveredRisks: { riskId: string; area: string; finalLevel: string; significant: boolean }[] }
+
+export function ProgrammeSection({ id, status, manage }: { id: string; status: string; manage: boolean }) {
+  const qc = useQueryClient()
+  const [error, setError] = useState<string | null>(null)
+  const [pick, setPick] = useState("")
+  const [edit, setEdit] = useState<{ id: string; status: string; conclusion: string; naReason: string; riskId: string } | null>(null)
+  const q = useQuery<Overview>({ queryKey: ["ap-programmes", id], queryFn: async () => unwrap(await apiClient.get(`${BASE}/${id}/programmes`)) })
+  const methods = useQuery<{ id: string; kind: string; name: string; publishedVersion: number | null }[]>({ queryKey: ["ap-methods"], queryFn: async () => unwrap(await apiClient.get("/api/v1/audit-practice/methodology")) ?? [] })
+  const risks = useQuery<Risk[]>({ queryKey: ["ap-risks", id], queryFn: async () => unwrap(await apiClient.get(`${BASE}/${id}/risks`)) ?? [] })
+  const done = () => { setError(null); setEdit(null); setPick(""); qc.invalidateQueries({ queryKey: ["ap-programmes", id] }) }
+  const fail = (e: any) => setError(e?.response?.data?.message ?? "Could not save. Please try again.")
+  const add = useMutation({ mutationFn: () => apiClient.post(`${BASE}/${id}/programmes`, { templateId: pick }), onSuccess: done, onError: fail })
+  const drop = useMutation({ mutationFn: (pid: string) => apiClient.delete(`${BASE}/${id}/programmes/${pid}`), onSuccess: done, onError: fail })
+  const save = useMutation({ mutationFn: () => apiClient.put(`${BASE}/${id}/programmes/steps/${edit!.id}`, { status: edit!.status, conclusion: edit!.conclusion.trim() || null, naReason: edit!.naReason.trim() || null, riskId: edit!.riskId || null }), onSuccess: done, onError: fail })
+  const open = OPEN.includes(status)
+  const available = (methods.data ?? []).filter(m => m.kind === "PROGRAMME" && m.publishedVersion)
+  const o = q.data
+  const problem = edit ? stepProblem(edit.status, edit.conclusion, edit.naReason) : null
+  return (
+    <section>
+      <h3 style={h3}>Audit programme</h3>
+      {error && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>{error}</p>}
+      {q.isError && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>Could not load the programme. Please try again.</p>}
+      {o && (o.programmes ?? []).length === 0 && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No programme added yet.</p>}
+      {o && (o.uncoveredRisks ?? []).length > 0 && (
+        <p role="status" style={{ fontSize: 13 }}>High or significant risks with no programme step: {o.uncoveredRisks.map(u => u.area).join(", ")}.</p>
+      )}
+      {(o?.programmes ?? []).map(p => (
+        <div key={p.id} style={{ marginTop: 10, fontSize: 13 }}>
+          <strong>{p.name}</strong> · version {p.version} · {progressLabel(p.steps)}
+          {manage && open && <> <button style={btn} onClick={() => drop.mutate(p.id)}>Remove programme</button></>}
+          {p.steps.map(s => (
+            <div key={s.id} style={{ padding: "6px 0", borderTop: "1px solid var(--hf-border-subtle)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+                <span>{s.seq}. {s.title}{s.assertion ? ` · ${assertionLabel(s.assertion)}` : ""} · {STEP_STATUS[s.status]}{s.riskArea ? ` · Risk: ${s.riskArea}` : ""}
+                  {s.conclusion && <div style={{ color: "var(--hf-text-secondary)" }}>Conclusion: {s.conclusion}</div>}
+                  {s.naReason && <div style={{ color: "var(--hf-text-secondary)" }}>Not applicable because: {s.naReason}</div>}
+                </span>
+                {manage && open && <button style={btn} onClick={() => setEdit({ id: s.id, status: s.status, conclusion: s.conclusion ?? "", naReason: s.naReason ?? "", riskId: s.riskId ?? "" })}>Update step {s.seq}</button>}
+              </div>
+              {edit?.id === s.id && (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
+                  <select aria-label="Step status" style={inp} value={edit.status} onChange={e => setEdit({ ...edit, status: e.target.value })}>{Object.entries(STEP_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                  <select aria-label="Linked risk" style={inp} value={edit.riskId} onChange={e => setEdit({ ...edit, riskId: e.target.value })}><option value="">No linked risk</option>{(risks.data ?? []).map(r => <option key={r.id} value={r.id}>{r.area}</option>)}</select>
+                  <input aria-label="Conclusion" style={{ ...inp, minWidth: 260 }} placeholder="Conclusion" value={edit.conclusion} onChange={e => setEdit({ ...edit, conclusion: e.target.value })} />
+                  {edit.status === "NOT_APPLICABLE" && <input aria-label="Reason not applicable" style={{ ...inp, minWidth: 220 }} placeholder="Why it does not apply" value={edit.naReason} onChange={e => setEdit({ ...edit, naReason: e.target.value })} />}
+                  <button style={btn} disabled={!!problem || save.isPending} onClick={() => save.mutate()}>Save step</button>
+                  <button style={btn} onClick={() => setEdit(null)}>Cancel</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      ))}
+      {manage && open && (
+        <div style={{ marginTop: 10, display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <select aria-label="Programme to add" style={inp} value={pick} onChange={e => setPick(e.target.value)}><option value="">Add a published programme</option>{available.map(m => <option key={m.id} value={m.id}>{m.name} (version {m.publishedVersion})</option>)}</select>
+          <button style={btn} disabled={!pick || add.isPending} onClick={() => add.mutate()}>Add programme</button>
+        </div>
+      )}
+      <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>A programme is copied in as it is now; later versions of the template do not change it.</p>
     </section>
   )
 }

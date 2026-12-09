@@ -223,3 +223,25 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`.
+
+## 0584 — Audit Practice: audit programme in the engagement
+
+**What changed**
+- A published programme template is added to an engagement as a snapshot (title, objective, assertion, test type of each procedure as published). Later template versions do not change it. A given template version can be added once per engagement.
+- Each step has a status (not started, in progress, done, not applicable), a conclusion (required for done), a reason (required for not applicable), an optional linked risk and an optional assignee from the engagement team. Done records who and when.
+- The engagement screen shows progress per programme and lists high-rated or significant risks that no step is linked to.
+- A programme can be removed only while no step has been worked on. Changes only while the engagement is in planning, fieldwork or review.
+- `V1209`; endpoints under `/api/v1/audit-practice/engagements/{id}/programmes`; `ProgrammeService` added to the tenant-scope guard.
+
+**Known limits**
+- No ad hoc steps (only those from the template), no reordering, and no assignee control on the screen yet (the endpoint accepts it).
+- "Uncovered" is a prompt, not a gate: planning can still start and the engagement can still move on.
+- Done is a status, not a review sign-off; reviewer sign-off arrives with workpapers.
+
+**Checked**
+- `ProgrammeRulesTest` (2) and the scope guard (2) pass.
+- V1207–V1209 run on scratch Postgres (twice for each); the copy of procedures, the duplicate refusal, the uncovered-risk query, the done/not-applicable checks, unlinking when a risk is deleted, and the "worked on" guard query run.
+- Front end: 7 new tests; 94 pass across Audit Practice and navigation; `tsc` clean for Audit Practice.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`.
