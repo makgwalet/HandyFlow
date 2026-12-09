@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { btn, submitBtn } from "./auditShared"
+import { cancelBtn as btn, submitBtn } from "./auditShared"
 import { FindingInsightFields } from "./FindingInsightFields"
 import { type Insight, insightEdit } from "./findingInsight.logic"
 
