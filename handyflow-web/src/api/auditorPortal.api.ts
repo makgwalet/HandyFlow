@@ -42,6 +42,9 @@ export interface ControlExceptionItem {
 export const auditorPortalApi = {
   login: (body: { email: string; password: string }) =>
     portalApiClient.post("/api/v1/auditor/portal/auth/login", body).then(r => r.data as AuditorPortalAuthResponse),
+  /** Take up a further invite with an account you already have. Must be signed in. */
+  acceptInvite: (inviteToken: string) =>
+    portalApiClient.post("/api/v1/auditor/portal/auth/accept-invite", { inviteToken }).then(r => r.data as { tenantId: string; engagementId: string | null }),
   register: (body: { inviteToken: string; password: string; fullName: string }) =>
     portalApiClient.post("/api/v1/auditor/portal/auth/register", body).then(r => r.data as AuditorPortalAuthResponse),
   getMyTenants: () =>

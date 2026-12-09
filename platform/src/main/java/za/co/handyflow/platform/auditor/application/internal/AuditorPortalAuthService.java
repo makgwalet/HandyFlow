@@ -65,6 +65,29 @@ public class AuditorPortalAuthService {
         return new AuditorPortalAuthResponse(token, user.getId(), user.getEmail(), user.getFullName());
     }
 
+    public record AcceptedInvite(java.util.UUID tenantId, java.util.UUID engagementId) {}
+
+    /** An auditor who already has a portal account takes up a further invite. The invite must have been sent to the signed-in account's email. */
+    @Transactional
+    public AcceptedInvite acceptInviteWithExistingAccount(java.util.UUID portalUserId, String inviteToken) {
+        AuditorAccessGrant grant = grantRepo.findByInviteToken(inviteToken == null ? "" : inviteToken)
+                .orElseThrow(() -> new HandyFlowException(
+                        "This invite link is invalid", HttpStatus.BAD_REQUEST, "INVALID_INVITE"));
+        if (!grant.isInviteValid()) {
+            throw new HandyFlowException(
+                    "This invite link has expired or has already been used",
+                    HttpStatus.BAD_REQUEST, "INVITE_EXPIRED");
+        }
+        PortalUser user = portalUserRepo.findById(portalUserId)
+                .orElseThrow(() -> new HandyFlowException("Please sign in again", HttpStatus.UNAUTHORIZED, "NOT_SIGNED_IN"));
+        String problem = AuditorInviteRules.acceptProblem(grant.getInviteEmail(), user.getEmail(), user.isActive());
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.FORBIDDEN, "INVITE_EMAIL_MISMATCH");
+        grant.acceptInvite(user.getId());
+        grantRepo.save(grant);
+        log.info("Auditor portal user {} accepted a further invite", user.getEmail());
+        return new AcceptedInvite(grant.getTenantId(), grant.getEngagementId());
+    }
+
     @Transactional
     public AuditorPortalAuthResponse login(String email, String password) {
         PortalUser user = portalUserRepo.findByEmail(email.toLowerCase().trim())

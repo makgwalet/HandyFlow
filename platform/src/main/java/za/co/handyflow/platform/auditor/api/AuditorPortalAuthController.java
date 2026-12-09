@@ -27,6 +27,17 @@ public class AuditorPortalAuthController {
                 authService.registerViaInvite(req.inviteToken(), req.password(), req.fullName())));
     }
 
+    public record AcceptRequest(String inviteToken) {}
+
+    @PostMapping("/accept-invite")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('PORTAL_USER')")
+    @Operation(summary = "Take up a further invite with an account you already have (signed in)")
+    public ResponseEntity<ApiResponse<AuditorPortalAuthService.AcceptedInvite>> acceptInvite(@RequestBody AcceptRequest req) {
+        java.util.UUID me = java.util.UUID.fromString(
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication().getPrincipal().toString());
+        return ResponseEntity.ok(ApiResponse.success("Access added", authService.acceptInviteWithExistingAccount(me, req.inviteToken())));
+    }
+
     @PostMapping("/login")
     @Operation(summary = "Auditor portal login")
     public ResponseEntity<ApiResponse<AuditorPortalAuthResponse>> login(@RequestBody LoginRequest req) {
