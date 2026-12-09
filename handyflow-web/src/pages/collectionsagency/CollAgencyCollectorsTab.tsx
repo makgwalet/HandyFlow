@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Plus, X, Pencil, Power, PowerOff, Trash2, AlertTriangle } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { CA_ACCENT } from "./constants"
+import { useAuthStore } from "../../store/auth.store"
 
 interface CollectorResponse {
   id: string; userId: string | null; fullName: string; registrationNumber: string | null
@@ -60,6 +61,8 @@ function CollectorFormModal({ collector, onClose }: { collector: CollectorRespon
 export default function CollAgencyCollectorsTab() {
   const qc = useQueryClient()
   const [modal, setModal] = useState<CollectorResponse | null | "new">(null)
+  const myUserId = useAuthStore(st => st.user?.userId)
+  const [linkError, setLinkError] = useState<string | null>(null)
 
   const { data: collectors = [], isLoading } = useQuery<CollectorResponse[]>({
     queryKey: ["ca-collectors-full"],
@@ -68,6 +71,11 @@ export default function CollAgencyCollectorsTab() {
   const toggleActive = useMutation({
     mutationFn: async (c: CollectorResponse) => apiClient.post(`/api/v1/collections-agency/collectors/${c.id}/${c.active ? "deactivate" : "reactivate"}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ca-collectors-full"] }),
+  })
+  const link = useMutation({
+    mutationFn: async (v: { id: string; on: boolean }) => apiClient.post(`/api/v1/collections-agency/collectors/${v.id}/${v.on ? "link-me" : "unlink"}`),
+    onSuccess: () => { setLinkError(null); qc.invalidateQueries({ queryKey: ["ca-collectors-full"] }); qc.invalidateQueries({ queryKey: ["ca-my-work"] }) },
+    onError: (e: any) => setLinkError(e?.response?.data?.message ?? "Could not change the link. Please try again."),
   })
   const remove = useMutation({
     mutationFn: async (id: string) => apiClient.delete(`/api/v1/collections-agency/collectors/${id}`),
@@ -85,6 +93,7 @@ export default function CollAgencyCollectorsTab() {
         </button>
       </div>
 
+      {linkError && <p role="alert" style={{ color: "var(--hf-danger-text)", fontSize: 12.5 }}>{linkError}</p>}
       {isLoading ? (
         <p style={{ color: "var(--hf-text-faint)", fontSize: 13 }}>Loading…</p>
       ) : collectors.length === 0 ? (
@@ -111,9 +120,12 @@ export default function CollAgencyCollectorsTab() {
                     {c.registrationNumber ? `Reg. ${c.registrationNumber}` : "No registration number on file"}
                     {c.registrationExpiryDate ? ` · Expires ${c.registrationExpiryDate}` : ""}
                     {c.email ? ` · ${c.email}` : ""}
+                    {c.userId && c.userId === myUserId ? " · Linked to you" : c.userId ? " · Linked to a user" : ""}
                   </p>
                 </div>
-                <div style={{ display: "flex", gap: 4 }}>
+                <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                  {c.userId ? <button onClick={() => link.mutate({ id: c.id, on: false })} disabled={link.isPending} style={{ fontSize: 12, background: "none", border: "none", cursor: "pointer", color: "var(--hf-text-muted)" }}>Unlink user</button>
+                    : <button onClick={() => link.mutate({ id: c.id, on: true })} disabled={link.isPending} style={{ fontSize: 12, background: "none", border: "none", cursor: "pointer", color: "var(--hf-orange-text-strong)", fontWeight: 600 }}>Link to me</button>}
                   <button title="Edit" onClick={() => setModal(c)} style={{ background: "none", border: "none", cursor: "pointer", padding: 6 }}><Pencil size={15} style={{ color: 'var(--hf-text-muted)' }} /></button>
                   <button title={c.active ? "Deactivate" : "Reactivate"} onClick={() => toggleActive.mutate(c)} style={{ background: "none", border: "none", cursor: "pointer", padding: 6 }}>
                     {c.active ? <PowerOff size={15} style={{ color: 'var(--hf-warning-text)' }} /> : <Power size={15} style={{ color: 'var(--hf-success-text)' }} />}

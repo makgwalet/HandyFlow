@@ -667,3 +667,23 @@
 
 **Not run**
 - Anything on the server (nothing there changed), and a browser check.
+
+## Patch 0561: link a collector profile to your user (Collections Agency)
+
+**What changed**
+- The "My work" list (patch 0555) shows "My accounts" only for the collector profile linked to your user, but nothing in the screens could create that link (the server stored a user on a collector, yet no screen set it). The Collectors page now has "Link to me" on a profile with no user, and "Unlink user" on one that has one. A linked profile shows "Linked to you" or "Linked to a user".
+- A person can be linked to only one active collector profile; a second attempt is refused with a message saying to unlink the first. `POST /api/v1/collections-agency/collectors/{id}/link-me` and `.../unlink` (manage or admin).
+- No migration. The `user_id` column already existed. Nothing changes for anyone who does not press the buttons.
+
+**Known limits**
+- You can link only yourself. An administrator cannot link another person to a profile; for that, the user would have to sign in and press "Link to me" themselves.
+- Any manager or administrator can unlink any profile.
+- The link is not written to a history.
+- A user who is linked to a profile that is later deactivated or deleted shows no accounts under "My accounts".
+
+**Checked**
+- The link and unlink SQL ran on scratch Postgres with a stand-in table: it found the other profile already linked to the same user, and cleared a link, returning one row.
+- vitest for the agency folder: 103 pass (the Collectors page had no test before; 5 new, covering the list, expired registration, linking, unlinking and the refusal message). `tsc` reports nothing. Syntax check of the new Java files.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, and a browser check.
