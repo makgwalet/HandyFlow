@@ -183,3 +183,26 @@
 
 **Not run**
 - The screen in a browser against the running back end, and an actual allocation run.
+
+## 0539 — Collections Agency: configurable contact-hours rule
+
+**What changed (Collections Agency only; off by default, so nothing changes until switched on)**
+- The plan asks for contact restrictions to be a central, configurable compliance rule with its legal source recorded, not a hard-coded condition. This adds it as settings: switch on/off, earliest hour (default 6), latest hour (default 21), whether Sundays are allowed (default no), the time zone (default Africa/Johannesburg), a source note, and a "verified by counsel" flag.
+- `GET/PUT /api/v1/collections-agency/contact-rules` (PUT needs ADMIN; invalid hours or an unknown time zone are refused with a plain message).
+- `GET /api/v1/collections-agency/contact-rules/check?at=<time>` answers "may a debtor be contacted at this moment (default now)?" with `allowed` and a reason, using the configured zone. Contact is allowed from the earliest hour up to and including the latest hour on the dot.
+- Migration V1186 (re-runnable) holds the settings per tenant.
+
+**Not decided here**
+- The 06:00, 21:00 and Sunday values come from the plan's reading of the Council for Debt Collectors' published FAQ. They are only defaults; counsel should confirm them and the source before the rule is switched on, then tick "verified by counsel".
+- Public holidays are not treated as restricted days.
+
+**Known limits**
+- The rule is a check only: nothing yet calls it automatically and no screen shows it. The agency contact log records the date of a contact but not a time, so it cannot judge contacts already logged; recording a time on a contact, and calling this check before sending, are the next steps.
+
+**Checked**
+- `CollAgencyContactHoursRulesTest` (6 tests: off by default, boundaries at 06:00 and 21:00, before and after, Sundays, the configured zone against UTC, settings validation) compiled and passed.
+- V1186 applied twice to scratch PostgreSQL 16; the settings upsert works and the database rejects an earliest hour after the latest.
+- Parse-level check of the new service and controller: clean.
+
+**Not run**
+- Maven compile and Spring start; the service's SQL was run by hand, not through the service; the endpoints against a running app.
