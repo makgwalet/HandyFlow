@@ -24,3 +24,25 @@
 - Maven compile and Spring start (Maven Central is blocked from my workspace), so the service, controller and repository query changes are unproven until you build.
 - `CollAgencyReversalModelTest` (needs JPA/Lombok to compile; written, not run).
 - The new endpoints against a running app.
+
+## 0530 — Collections Agency: optional two-person remittance
+
+**What changed (Collections Agency only; off by default, so nothing changes until you switch it on)**
+- New settings `GET/PUT /api/v1/collections-agency/trust-settings` (PUT needs ADMIN): `requireRemittanceApproval` and `allowSelfApproval`, both false by default.
+- With approval required: `POST /clients/{id}/remittance-requests` records a request with the amount held at that moment (one open request per client). `POST /remittance-requests/{id}/approve` (ADMIN) needs the bank payment reference, must be a different person from the requester, and is refused if the amount held has changed since the request. It then runs the existing remittance and stores the payment reference in the ledger note. `POST /remittance-requests/{id}/reject` closes it. `GET /clients/{id}/remittance-requests` lists them.
+- A sole user can approve their own request only when `allowSelfApproval` is on, and a reason is then required and recorded on the request.
+- With the setting on, the old direct `POST /clients/{id}/trust-transactions/remittance` returns 409 `REMITTANCE_APPROVAL_REQUIRED`. With it off it works as before (the bank reference is optional there).
+- Migration V1185 adds `collagency_trust_settings` and `collagency_remittance_requests` (re-runnable; a unique index allows one pending request per client).
+
+**Known limits**
+- API only, no screens. No notification to the approver. Requests cannot be cancelled by the requester yet (only rejected by an admin).
+- VAT on commission and commission expenses still undecided/unbuilt.
+
+**Checked**
+- `CollAgencyRemittanceRulesTest` (5 tests) compiled and passed.
+- V1185 applied twice to scratch PostgreSQL 16 after V1184: clean. Settings upsert twice works; a second pending request for the same client is rejected; a new one is accepted after the first is rejected.
+- Parse-level check of the new and changed files shows no new errors (two existing errors in untouched Agency files come from libraries missing in my workspace).
+
+**Not run**
+- Maven compile and Spring start. The service uses `JdbcTemplate` directly; its SQL strings were run by hand, not through the service.
+- The controller test with the new mock (`CollAgencyTrustControllerTest` gained a `@MockitoBean` for the approval service) and the endpoints against a running app.

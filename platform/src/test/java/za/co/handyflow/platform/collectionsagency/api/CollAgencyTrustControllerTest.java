@@ -44,6 +44,7 @@ class CollAgencyTrustControllerTest {
 
     @MockitoBean CollAgencyTrustTransactionService trustService;
     @MockitoBean FeatureGuard featureGuard;
+    @MockitoBean za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyRemittanceApprovalService approvalService;
 
     static final String BASE = "/api/v1/collections-agency";
 

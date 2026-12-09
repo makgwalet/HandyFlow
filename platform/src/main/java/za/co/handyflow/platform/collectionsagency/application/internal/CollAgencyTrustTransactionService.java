@@ -109,6 +109,13 @@ public class CollAgencyTrustTransactionService {
     @Transactional
     public RemittanceResult processRemittance(TenantId tenantId, UUID clientId, LocalDate remittanceDate,
                                                BigDecimal commissionRatePctOverride, UUID recordedByUserId) {
+        return processRemittance(tenantId, clientId, remittanceDate, commissionRatePctOverride, recordedByUserId, null);
+    }
+
+    @Transactional
+    public RemittanceResult processRemittance(TenantId tenantId, UUID clientId, LocalDate remittanceDate,
+                                               BigDecimal commissionRatePctOverride, UUID recordedByUserId,
+                                               String paymentReference) {
         CollAgencyClient client = clientService.findActive(tenantId, clientId);
         BigDecimal totalHeld = client.getTrustBalance();
         if (totalHeld.signum() <= 0) {
@@ -134,7 +141,8 @@ public class CollAgencyTrustTransactionService {
         CollAgencyTrustTransaction remittance = CollAgencyTrustTransaction.remittance(tenantId.getValue(), clientId,
                 totalHeld, remittanceDate, invoiceNumber,
                 "Net R" + net + " paid to client, commission R" + commission + " (" + commissionRatePct
-                        + "%) retained — see commission invoice " + invoiceNumber,
+                        + "%) retained — see commission invoice " + invoiceNumber
+                        + (paymentReference == null || paymentReference.isBlank() ? "" : ". Bank payment reference: " + paymentReference.trim()),
                 recordedByUserId);
         remittance = trustRepository.save(remittance);
 

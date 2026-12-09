@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyRemittanceApprovalService;
 import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyTrustRules;
 import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyTrustTransactionService;
 import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyTrustTransactionService.RemittanceResult;
@@ -38,6 +39,7 @@ public class CollAgencyTrustController {
 
     private final CollAgencyTrustTransactionService trustService;
     private final FeatureGuard featureGuard;
+    private final CollAgencyRemittanceApprovalService approvalService;
 
     @GetMapping("/clients/{clientId}/trust-transactions")
     @PreAuthorize("hasAnyAuthority('COLLECTIONSAGENCY_READ','COLLECTIONSAGENCY_MANAGE','COLLECTIONSAGENCY_ADMIN')")
@@ -77,6 +79,12 @@ public class CollAgencyTrustController {
     public ResponseEntity<ApiResponse<RemittanceResultResponse>> processRemittance(@PathVariable UUID clientId,
             @Valid @RequestBody ProcessRemittanceRequest req) {
         featureGuard.requireModule("collectionsagency");
+        var settings = approvalService.settings(TenantContext.getTenantIdAsObject());
+        if (settings != null && settings.requireRemittanceApproval()) {
+            throw new za.co.handyflow.platform.shared.HandyFlowException(
+                    "Remittances need a second person's approval. Raise a remittance request instead.",
+                    HttpStatus.CONFLICT, "REMITTANCE_APPROVAL_REQUIRED");
+        }
         RemittanceResult result = trustService.processRemittance(TenantContext.getTenantIdAsObject(), clientId,
                 req.remittanceDate() != null ? req.remittanceDate() : java.time.LocalDate.now(),
                 req.commissionRatePctOverride(), TenantContext.getCurrentUserId());
