@@ -40,4 +40,11 @@ class BkEntitlementRulesTest {
         assertEquals("GROWTH", nextTierThatFits(10, tiers, Map.of(CLIENT_FILES, 30L, USERS, 2L)));
         assertNull(nextTierThatFits(10, tiers, Map.of(CLIENT_FILES, 100L, USERS, 1L)));
     }
+    @Test void extrasPastTheIncludedAllowance() {
+        java.math.BigDecimal r25 = new java.math.BigDecimal("25.00");
+        assertEquals(0, extraCharge(15, 15, r25).signum());
+        assertEquals(0, new java.math.BigDecimal("50.00").compareTo(extraCharge(17, 15, r25)));
+        assertEquals(0, extraCharge(900, null, r25).signum());
+        assertEquals(0, extraCharge(900, 250, null).signum());
+    }
 }

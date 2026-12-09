@@ -200,3 +200,14 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - No screen yet; a read-only panel in the Profile would follow.
 
 **Checked:** 5 rule tests (bands at 80 and 100 percent, only ENFORCE refuses, missing limit never blocks, next tier that fits); the migration run twice on a scratch database (re-runnable, zero limit rejected by the constraint, seeded tiers, limits and unapproved prices read back); the tier, client file count, enforcement and price queries run by hand; Java syntax check. **Not run:** Maven build, Spring start-up, the endpoints against a database, the people count query (the scratch database has no users or roles tables), the full V638 migration on the scratch database (it stopped at an unrelated warehousing seed after creating the tier tables; the Bookkeeping migration does not depend on that part), and no screen.
+
+## 0491 — revised Bookkeeping tier table (replaces the figures in 0490)
+
+**What it does.** Replaces the first proposal with the revised table: Solo R449, Practice R1,290, Firm R3,490 and Enterprise from R9,500 (negotiated), monthly, excl. VAT, all still **unapproved**. Limits become **included allowances**: client files 15 / 60 / 250 / unlimited and users 2 / 5 / 15 / unlimited, with the price of each extra stored (client R25 / R20 / R15; user R149 / R149 / R129). The tier panel data now returns, per measure, the extra price and what the extras would cost this month. Starter, Growth and Business from 0490 are switched off, with their unapproved prices and limits removed. Migration **V1174** (run twice on a scratch database).
+
+**Things to know.**
+- **Not built from the table:** feature gating by tier (maker-checker, OCR, packages, client teams, API and so on are not switched by tier); OCR page allowances (no OCR exists); billing of extras (the amount is calculated and shown only); Enterprise client bands from 800 and the R10–R12 extra client price (stored as no fixed price). Many listed features do not exist yet, see the gap list.
+- ENFORCE now means a hard cap at the included allowance. Since the table prices extras instead of refusing them, OFF or MONITOR is the natural setting; ENFORCE is only for a practice that wants a cap.
+- The "R329 flat today" and the market comparison in the proposal are not checked here.
+
+**Checked:** 6 rule tests (new: extra charge); V1174 run twice on a scratch database and read back (tiers, active flags, prices, allowances); Java syntax check. **Not run:** Maven build, Spring start-up, the endpoints, any screen.

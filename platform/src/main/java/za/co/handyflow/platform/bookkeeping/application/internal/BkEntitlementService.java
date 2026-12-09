@@ -26,7 +26,7 @@ import java.util.*;
 public class BkEntitlementService {
     static final String MODULE = "bookkeeping";
 
-    public record Limit(String key, String label, Integer limit, long used, String status, boolean enforced) {}
+    public record Limit(String key, String label, Integer limit, long used, String status, boolean enforced, BigDecimal extraUnitPrice, BigDecimal extraCharge) {}
     public record Price(BigDecimal monthlyExclVat, boolean approved) {}
     public record View(String tier, String tierName, String enforcement, List<Limit> limits, Price price, String upgradeTo, boolean warning, String note) {}
 
@@ -40,17 +40,18 @@ public class BkEntitlementService {
         Map<String, Long> used = usage(t);
         if (tier == null) {
             List<Limit> l = new ArrayList<>();
-            for (String k : BkEntitlementRules.KEYS) l.add(new Limit(k, BkEntitlementRules.LABEL.get(k), null, used.get(k), "NO_LIMIT", false));
+            for (String k : BkEntitlementRules.KEYS) l.add(new Limit(k, BkEntitlementRules.LABEL.get(k), null, used.get(k), "NO_LIMIT", false, null, BigDecimal.ZERO));
             return new View(null, null, mode.name(), l, null, null, false, "No tier is assigned, so nothing is limited.");
         }
         Map<String, Integer> limits = limitsOf(tier);
+        Map<String, BigDecimal> extras = extrasOf(tier);
         List<Limit> out = new ArrayList<>();
         boolean warn = false;
         for (String k : BkEntitlementRules.KEYS) {
             Integer lim = limits.get(k);
             String st = BkEntitlementRules.status(used.get(k), lim);
             if (!st.equals("OK") && !st.equals("NO_LIMIT")) warn = true;
-            out.add(new Limit(k, BkEntitlementRules.LABEL.get(k), lim, used.get(k), st, BkEntitlementRules.CLIENT_FILES.equals(k)));
+            out.add(new Limit(k, BkEntitlementRules.LABEL.get(k), lim, used.get(k), st, BkEntitlementRules.CLIENT_FILES.equals(k), extras.get(k), BkEntitlementRules.extraCharge(used.get(k), lim, extras.get(k))));
         }
         List<Map<String, Object>> t1 = jdbc.queryForList("SELECT name, sort_order FROM module_tiers WHERE module_key = ? AND tier_code = ?", MODULE, tier);
         String name = t1.isEmpty() ? tier : (String) t1.get(0).get("name");
@@ -61,9 +62,9 @@ public class BkEntitlementService {
         Price price = jdbc.query("SELECT amount, approved FROM module_tier_prices WHERE module_key = ? AND tier_code = ? AND billing_period = 'MONTHLY' AND effective_from <= CURRENT_DATE ORDER BY effective_from DESC LIMIT 1",
                 rs -> rs.next() ? new Price(rs.getBigDecimal(1), rs.getBoolean(2)) : null, MODULE, tier);
         String note = switch (mode) {
-            case OFF -> "Limits are shown for information. Nothing is blocked.";
+            case OFF -> "Allowances are shown for information, with what the extras would cost. Nothing is blocked or billed.";
             case MONITOR -> "Limits are watched and warned on. Nothing is blocked.";
-            case ENFORCE -> "At the client file limit, adding or reactivating a client file is refused. Everything you already have stays readable and is never archived or deleted. The number of people is shown but not enforced.";
+            case ENFORCE -> "At the included client file allowance, adding or reactivating a client file is refused (a hard cap; the tier table prices extras instead, so ENFORCE is only for a practice that wants a cap). Everything you already have stays readable and is never archived or deleted. The number of people is shown but not enforced.";
         };
         return new View(tier, name, mode.name(), out, price, up, warn, note);
     }
@@ -110,6 +111,12 @@ public class BkEntitlementService {
     private Map<String, Integer> limitsOf(String tier) {
         Map<String, Integer> m = new HashMap<>();
         jdbc.query("SELECT limit_key, limit_value FROM bk_tier_limits WHERE tier_code = ?", rs -> { m.put(rs.getString(1), (Integer) rs.getObject(2)); }, tier);
+        return m;
+    }
+
+    private Map<String, BigDecimal> extrasOf(String tier) {
+        Map<String, BigDecimal> m = new HashMap<>();
+        jdbc.query("SELECT limit_key, extra_unit_price FROM bk_tier_limits WHERE tier_code = ?", rs -> { m.put(rs.getString(1), rs.getBigDecimal(2)); }, tier);
         return m;
     }
 

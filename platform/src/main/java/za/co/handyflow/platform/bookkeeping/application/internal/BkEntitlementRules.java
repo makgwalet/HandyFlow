@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.bookkeeping.application.internal;
 
+import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,12 @@ public final class BkEntitlementRules {
         if (used > limit) return "OVER";
         if (used == limit) return "AT_LIMIT";
         return used >= limit * 0.8 ? "NEAR" : "OK";
+    }
+
+    /** What the extras past the included allowance would cost for a month, excl. VAT. Zero when within the allowance, unlimited, or the extra price is not fixed. */
+    public static BigDecimal extraCharge(long used, Integer included, BigDecimal unitPrice) {
+        if (included == null || unitPrice == null || used <= included) return BigDecimal.ZERO;
+        return unitPrice.multiply(BigDecimal.valueOf(used - included));
     }
 
     public static Mode parse(String s) {

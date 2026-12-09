@@ -9,7 +9,7 @@ Order follows the plan's own rule: protect the books first, then workflow, then 
 | D1 | Keep client books in Bookkeeping tables, or move them to Accounting ledgers (one ledger per client)? | The plan says Accounting must be the single ledger. Today Accounting holds only the practice's own books. Moving is L-XL work and touches every journal screen. | Keep as is for now; add a posting-reference layer later. Do not build a second statement/report engine in Bookkeeping. |
 | D2 | Is a sole bookkeeper allowed to approve their own journal? | Maker-checker would block small practices. | Allowed with a recorded reason, as in Internal Audit. |
 | D3 | VAT: do clients' books carry VAT codes (needs a tax rate table and per-line tax)? | Needed for VAT201; changes the journal shape. | Yes, date-effective rates in a table. Not reviewed by a tax practitioner. |
-| D4 | Tier prices in the plan (R349 / R799 / R1,699 / R3,499 by client files and users) | Same approach as Internal Audit: built off, prices unapproved. | Proposed only. **Server built, 0490 (off by default, prices unapproved); no screen yet.** |
+| D4 | Tier prices: revised table (Solo R449, Practice R1,290, Firm R3,490, Enterprise from R9,500; client and user allowances with a price per extra) | Same approach as Internal Audit: built off, prices unapproved. | Proposed only. **Server built, 0490 and revised in 0491 (off by default, prices unapproved); no screen yet. Per-tier feature gating, OCR page allowances, overage billing and the Enterprise client bands are not built.** |
 
 ## Phase 1 — protect the books (no decision needed)
 
