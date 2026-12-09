@@ -31,7 +31,8 @@ public record DebtCollectionCaseResponse(
         BigDecimal writeOffAmount,
         String notes,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        UUID teamId
 ) {
     public static DebtCollectionCaseResponse of(DebtCollectionCase c) {
         return new DebtCollectionCaseResponse(
@@ -39,6 +40,6 @@ public record DebtCollectionCaseResponse(
                 c.getDebtorPhone(), c.getStatus(), c.getTotalOutstanding(), c.getLinkedInvoiceIds(),
                 c.getOpenedDate(), c.getClosedDate(), c.getClosureReason(), c.getAssignedToUserId(),
                 c.getAssignedToUserName(), c.getLinkedContractId(), c.getLastContactDate(), c.getNextActionDate(),
-                c.getWriteOffAmount(), c.getNotes(), c.getCreatedAt(), c.getUpdatedAt());
+                c.getWriteOffAmount(), c.getNotes(), c.getCreatedAt(), c.getUpdatedAt(), c.getTeamId());
     }
 }

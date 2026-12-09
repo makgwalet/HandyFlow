@@ -841,3 +841,29 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints. The suggestion and mark-done queries reuse the My work account query with a null collector parameter and one extra account filter; that null parameter has only been tested as a literal NULL, not through JDBC. A browser check.
+
+## Patch 0570: team scope for cases (Debt Collection)
+
+**What changed**
+- New **Teams** screen (Setup). An administrator creates teams (name unique per business, ignoring capitals), switches them off and on, and ticks which registered collectors are on each team.
+- A case can be put on a team (administrators, "Team" field on the case) or taken off every team. The change is recorded in the case history. A case with no team is visible to everyone with Debt Collection access, as today.
+- New permission **DEBTCOLLECTION_ALL_TEAMS** ("See every collection case"). Migration V1200 gives it to every role that holds any Debt Collection permission, so **nobody sees less on day one**. Take it off a role and its people see: cases with no team, cases of a team they are on (the team must be switched on), and cases assigned to them.
+- For people without it, the case list, the case count, the register export and every `/cases/{id}/...` address are limited this way; an address for a case outside their view is refused with a message saying to ask for team membership or assignment.
+- The case response now carries `teamId`. New tables `debtcollection_teams`, `debtcollection_team_members`; new column `debtcollection_cases.team_id` (all in V1200, re-runnable).
+
+**Known limits**
+- **Not a security boundary yet.** Only the case list, count, export and the `/cases/{id}/...` addresses are scoped. Not scoped: records addressed by their own id (write-off requests, settlement offers, payment plans, promises, disputes), My Work, the pending lists, the dashboard totals, aging and recovery reports, the overdue-no-case list and notifications. A person outside a team can still see totals and some records that include those cases.
+- Switching a team off hides its cases from its members (they see them only if assigned). Cases stay on the switched-off team until moved.
+- Members are chosen from registered collectors, so someone who is not a collector cannot be put on a team.
+- Role templates were not updated: new businesses created from a template will not get the new permission until it is added there. Existing roles are covered by the migration.
+- The permission is not shown to the role editor in any special way; it is a normal permission to grant or remove.
+- No bulk "move these cases to a team" action.
+
+**Checked**
+- `CaseScopeRulesTest`: 9 pass (see-all, no team, own team, other team, assigned to me, no user, case id in addresses including `/count` and other trees, team name). Syntax check of the changed Java (the two configuration `@Override` messages are the missing Spring stubs of the local checker).
+- Migration V1200 on a scratch Postgres: runs twice; the permission is granted only to the role that held a Debt Collection permission; duplicate team name in different capitals refused.
+- vitest for the debtcollection folder: 255 pass (new: logic 4, screens 8); `tsc` reports nothing in the touched files.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, the interceptor. The scoped JPQL queries (`findAllActiveScoped`, `countScoped`, with the `IN` list and a placeholder id when the person is on no team) have not been run against Hibernate. The new `teamId` on the case response changes the constructor; no other caller was found by search.
+- No browser check of the Teams screen or the case field.

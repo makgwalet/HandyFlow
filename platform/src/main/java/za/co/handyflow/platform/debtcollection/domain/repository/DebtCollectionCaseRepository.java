@@ -27,6 +27,21 @@ public interface DebtCollectionCaseRepository extends JpaRepository<DebtCollecti
         """)
     Page<DebtCollectionCase> findAllActive(TenantId tenantId, CaseStatus status, Pageable pageable);
 
+    /** Team-scoped list: cases with no team, of the given teams, or assigned to the user. */
+    @Query("""
+        SELECT c FROM DebtCollectionCase c WHERE c.tenantId = :tenantId
+        AND c.deletedAt IS NULL
+        AND (:status IS NULL OR c.status = :status)
+        AND (c.teamId IS NULL OR c.teamId IN :teamIds OR c.assignedToUserId = :userId)
+        ORDER BY c.openedDate DESC
+        """)
+    Page<DebtCollectionCase> findAllActiveScoped(TenantId tenantId, CaseStatus status, java.util.Collection<UUID> teamIds,
+                                                 UUID userId, Pageable pageable);
+
+    @Query("SELECT COUNT(c) FROM DebtCollectionCase c WHERE c.tenantId = :tenantId AND c.deletedAt IS NULL "
+            + "AND (c.teamId IS NULL OR c.teamId IN :teamIds OR c.assignedToUserId = :userId)")
+    long countScoped(TenantId tenantId, java.util.Collection<UUID> teamIds, UUID userId);
+
     @Query("SELECT c FROM DebtCollectionCase c WHERE c.tenantId = :tenantId AND c.id = :id AND c.deletedAt IS NULL")
     Optional<DebtCollectionCase> findActiveById(TenantId tenantId, UUID id);
 

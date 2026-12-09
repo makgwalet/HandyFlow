@@ -29,6 +29,7 @@ import CaseRulesTab from "./CaseRulesTab"
 import AllocationTab from "./AllocationTab"
 import FeeRulesTab from "./FeeRulesTab"
 import StrategiesTab from "./StrategiesTab"
+import TeamsTab from "./TeamsTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { DEBT_COLLECTION_SECTIONS } from "../../navigation/moduleSections"
 
@@ -52,6 +53,7 @@ export function DebtCollectionPage() {
           case "case-rules": return <CaseRulesTab />
           case "fees":      return <FeeRulesTab />
           case "strategies": return <StrategiesTab />
+          case "teams":     return <TeamsTab />
           default:          return null
         }
       }} />

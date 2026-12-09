@@ -61,6 +61,19 @@ public class DebtCollectionCaseService {
     private final CaseAuditService audit;
     private final CaseControlsService controls;
 
+    /** Team scope; optional so constructors and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CaseScopeService scope;
+
+    private java.util.List<UUID> scopeTeams(TenantId tenantId) {
+        if (scope == null) return null;
+        java.util.Set<UUID> t = scope.limitedTeams(tenantId);
+        if (t == null) return null;
+        java.util.List<UUID> l = new java.util.ArrayList<>(t);
+        if (l.isEmpty()) l.add(new UUID(0, 0)); // an empty IN list is not portable
+        return l;
+    }
+
     @Transactional
     public DebtCollectionCase open(TenantId tenantId, UUID customerId, String debtorName, String debtorEmail,
                                     String debtorPhone, Set<UUID> invoiceIds, LocalDate openedDate,
@@ -236,13 +249,15 @@ public class DebtCollectionCaseService {
 
     @Transactional(readOnly = true)
     public Page<DebtCollectionCase> list(TenantId tenantId, CaseStatus status, Pageable pageable) {
-        return repository.findAllActive(tenantId, status, pageable);
+        java.util.List<UUID> teams = scopeTeams(tenantId);
+        if (teams == null) return repository.findAllActive(tenantId, status, pageable);
+        return repository.findAllActiveScoped(tenantId, status, teams, scope.currentUser(), pageable);
     }
 
     /** Unpaginated — used by DebtCollectionPdfService's register export. */
     @Transactional(readOnly = true)
     public List<DebtCollectionCase> listAll(TenantId tenantId) {
-        return repository.findAllActive(tenantId, null, Pageable.unpaged(Sort.by("openedDate").descending())).getContent();
+        return list(tenantId, null, Pageable.unpaged(Sort.by("openedDate").descending())).getContent();
     }
 
     @Transactional(readOnly = true)
@@ -252,7 +267,8 @@ public class DebtCollectionCaseService {
 
     @Transactional(readOnly = true)
     public long count(TenantId tenantId) {
-        return repository.countByTenant(tenantId);
+        java.util.List<UUID> teams = scopeTeams(tenantId);
+        return teams == null ? repository.countByTenant(tenantId) : repository.countScoped(tenantId, teams, scope.currentUser());
     }
 
     @Transactional

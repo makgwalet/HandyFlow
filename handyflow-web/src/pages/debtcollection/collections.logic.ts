@@ -4,7 +4,7 @@ export interface Customer { id: string; name: string; email: string | null; phon
 export interface InvoiceRow { id: string; invoiceNumber: string; status: string; customerId: string | null; total: number; amountPaid: number | null; creditedAmount: number | null; balanceDue: number | null; dueDate: string | null; walkinClientName: string | null; walkinClientEmail: string | null; walkinClientPhone: string | null }
 export interface OutstandingInvoice { id: string; invoiceNumber: string; dueDate: string | null; total: number; amountPaid: number; outstanding: number }
 export interface Collector { userId: string; userName: string; active: boolean; openCases: number | null; utilisationPercent: number | null; awayUntil: string | null }
-export interface CaseRow { id: string; caseNumber: string; debtorName: string; status: string; totalOutstanding: number; assignedToUserId: string | null; assignedToUserName: string | null; nextActionDate: string | null; openedDate: string }
+export interface CaseRow { id: string; caseNumber: string; debtorName: string; status: string; totalOutstanding: number; assignedToUserId: string | null; assignedToUserName: string | null; nextActionDate: string | null; openedDate: string; teamId?: string | null }
 export interface AgingBucket { label: string; amount: number; invoiceCount: number; caseCount: number; share: number }
 export interface Aging { asOf: string; totalOutstanding: number; buckets: AgingBucket[] }
 export interface PeriodStats { from: string; to: string; casesOpened: number; casesClosed: number; casesClosedSuccessfully: number; successRate: number | null }

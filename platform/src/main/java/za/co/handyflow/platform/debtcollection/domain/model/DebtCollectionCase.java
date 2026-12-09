@@ -91,6 +91,10 @@ public class DebtCollectionCase extends AggregateRoot<DebtCollectionCase> {
     @Column(name = "assigned_to_user_name", length = 255)
     private String assignedToUserName;
 
+    /** Team that works this case; null = no team (visible to everyone with Debt Collection access). */
+    @Column(name = "team_id")
+    private UUID teamId;
+
     /** Optional link to a contracting.Contract (an Acknowledgment of Debt, typically) — id only, see package-info for why. */
     @Column(name = "linked_contract_id")
     private UUID linkedContractId;
@@ -159,6 +163,10 @@ public class DebtCollectionCase extends AggregateRoot<DebtCollectionCase> {
 
     public void unlinkInvoice(UUID invoiceId) {
         this.linkedInvoiceIds.remove(invoiceId);
+    }
+
+    public void setTeam(UUID teamId) {
+        this.teamId = teamId;
     }
 
     public void assign(UUID userId, String userName) {
