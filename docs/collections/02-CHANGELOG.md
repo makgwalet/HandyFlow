@@ -744,3 +744,26 @@
 
 **Not run**
 - Maven compile (the service gains an `EvidenceFacade` dependency; the module already depends on `evidence`, and no test builds this service by hand), Spring start, the endpoints, and a browser check. The package is read from the existing endpoint and its checksum from the `X-Package-Sha256` header, which the browser can read only if the server's CORS setup exposes it; if it does not, the screen falls back to the checksum stored on the handover.
+
+## Patch 0565: settlement offers, approved by a second supervisor (Debt Collection)
+
+**What changed**
+- A manager can make a **settlement offer** on a case: the debtor pays a lower amount in full and final settlement, with a date the offer is open until and a reason. The offer must be below the balance, the date cannot be in the past or more than 365 days away, and a reason of at least 5 characters is needed. Only one waiting or approved offer can exist on a case at a time.
+- A supervisor with administrator access approves or declines it (declining needs a reason). **The person who made the offer cannot approve it** unless nobody else could; that case is recorded as a sole-approver exception through the same separation-of-duties check used for write-offs. The person who made a waiting offer can withdraw it.
+- Once approved, the case shows payment progress: payments recorded on the case since approval, less reversals, against the agreed amount (waiting, open, paid in full, or expired). A supervisor closes an approved offer when it is paid, expired or no longer wanted, so another can be made.
+- New screens: "Settlement offers" panel on the case, and a "Settlement offers" list for supervisors (all waiting offers, oldest first).
+- New table `debtcollection_settlement_offers` (migration V1196). Nothing changes for anyone until an offer is made.
+
+**Known limits**
+- **Tracking only.** Approval does not reduce the case balance, post anything, write anything off, or change the case status. When the agreed amount is paid, the discount still has to be written off (through the write-off request) and the case closed by hand.
+- Payments are counted by the time they were recorded (on or after approval), not by whether they were meant for this offer. Payments recorded before approval do not count.
+- No entry is added to the case history, and the debtor is not told anything.
+- Whether a "full and final" discount is allowed, and on what terms, is a business and legal matter; this records the agreement, it does not make it binding.
+
+**Checked**
+- `SettlementRulesTest`: 12 pass. Syntax check of the three Java files.
+- Migration V1196 on a scratch Postgres: runs twice without error; a second waiting/approved offer on the same case is refused; an offer at or above the balance is refused; the payment-since-approval query returned 300 for 400 paid, 100 reversed and one payment before approval.
+- vitest for the debt collection folder: 243 pass (new: logic 12, panel 10, supervisor list 5); `tsc` reports nothing in the touched files.
+
+**Not run**
+- Maven compile, Spring start, the endpoints (including the separation-of-duties call and the row locking), and a browser check. The service itself was not run against Postgres; only its SQL was.

@@ -27,6 +27,7 @@ import PtpPanel from "./PtpPanel"
 import DisputesPanel from "./DisputesPanel"
 import HistoryPanel from "./HistoryPanel"
 import WriteOffRequestsPanel from "./WriteOffRequestsPanel"
+import SettlementPanel from "./SettlementPanel"
 import { requestProblem } from "./writeoff.logic"
 import { statusChoices, CONTROLLED_NOTE, type Allowed } from "./transitions.logic"
 import StrategyNote from "./StrategyNote"
@@ -191,6 +192,7 @@ function CaseDetailPanel({ c, canManage, canAdmin, invalidate }: { c: Case; canM
       <PtpPanel caseId={c.id} canManage={canManage} onChanged={invalidate} />
       <DisputesPanel caseId={c.id} invoiceIds={c.linkedInvoiceIds} canManage={canManage} onChanged={invalidate} />
 
+      <SettlementPanel caseId={c.id} outstanding={c.totalOutstanding ?? null} canManage={canManage} canAdmin={canAdmin} onChanged={invalidate} />
       <WriteOffRequestsPanel caseId={c.id} canAdmin={canAdmin} onChanged={invalidate} />
       <HistoryPanel caseId={c.id} />
 

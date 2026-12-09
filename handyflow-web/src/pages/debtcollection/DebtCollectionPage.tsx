@@ -20,6 +20,7 @@ import CasesTab from "./CasesTab"
 import MyWorkTab from "./MyWorkTab"
 import DuplicatesTab from "./DuplicatesTab"
 import WriteOffPendingTab from "./WriteOffPendingTab"
+import SettlementPendingTab from "./SettlementPendingTab"
 import OptOutTab from "./OptOutTab"
 import TemplatesTab from "./TemplatesTab"
 import PrescriptionTab from "./PrescriptionTab"
@@ -44,6 +45,7 @@ export function DebtCollectionPage() {
           case "prescription": return <PrescriptionTab />
           case "duplicates": return <DuplicatesTab />
           case "write-offs": return <WriteOffPendingTab />
+          case "settlements": return <SettlementPendingTab />
           case "do-not-contact": return <OptOutTab />
           case "templates": return <TemplatesTab />
           case "allocation": return <AllocationTab />
