@@ -72,7 +72,8 @@ public class BkPeriodService {
         BkPeriod period = findActive(tenantId, id);
         int unreconciled = unreconciled(tenantId, period);
         int drafts = (int) journalEntryRepository.countDraftsInPeriod(tenantId, period.getId());
-        return new BkPeriodDtos.CloseCheck(unreconciled, drafts, BkPeriodRules.blockers(unreconciled, drafts));
+        int unsigned = unsignedBankAccounts(tenantId, period), queries = openQueries(tenantId, period);
+        return new BkPeriodDtos.CloseCheck(unreconciled, drafts, unsigned, queries, BkPeriodRules.blockers(unreconciled, drafts, unsigned, queries));
     }
 
     @Transactional
@@ -82,14 +83,16 @@ public class BkPeriodService {
         int drafts = (int) journalEntryRepository.countDraftsInPeriod(tenantId, period.getId());
         boolean ack = req != null && Boolean.TRUE.equals(req.acknowledge());
         String note = req == null || req.note() == null ? null : req.note().trim();
-        String problem = BkPeriodRules.closeProblem(unreconciled, drafts, ack, note);
+        int unsigned = unsignedBankAccounts(tenantId, period), queries = openQueries(tenantId, period);
+        String problem = BkPeriodRules.closeProblem(unreconciled, drafts, unsigned, queries, ack, note);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "PERIOD_CLOSE_BLOCKED");
 
         period.close(closedBy);
         periodRepository.save(period);
         event(tenantId, period, "CLOSED", note, unreconciled, drafts, closedBy);
         trail.record(tenantId, "BK_PERIOD_CLOSED", "BK_PERIOD", period.getId(), Map.of("status", "OPEN"),
-                Map.of("status", "CLOSED", "unreconciled", unreconciled, "drafts", drafts, "note", note == null ? "" : note));
+                Map.of("status", "CLOSED", "unreconciled", unreconciled, "drafts", drafts, "unsignedBankAccounts", unsigned,
+                        "openQueries", queries, "note", note == null ? "" : note));
         log.info("Bookkeeping period closed id={} tenant={}", id, tenantId);
         return toResponse(period);
     }
@@ -120,6 +123,23 @@ public class BkPeriodService {
                         rs.getInt("unreconciled"), rs.getInt("drafts"), rs.getObject("done_by", UUID.class),
                         rs.getTimestamp("done_at").toInstant()),
                 tenantId.getValue(), id);
+    }
+
+    /** Active bank accounts of the client with no current signed reconciliation for this month. */
+    private int unsignedBankAccounts(TenantId tenantId, BkPeriod period) {
+        Integer n = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM bk_bank_accounts b WHERE b.tenant_id = ? AND b.client_id = ? AND b.active = true AND b.deleted_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM bk_reconciliations r WHERE r.bank_account_id = b.id AND r.period_year = ? AND r.period_month = ?
+                                      AND r.superseded_at IS NULL)""",
+                Integer.class, tenantId.getValue(), period.getClientId(), period.getPeriodYear(), period.getPeriodMonth());
+        return n == null ? 0 : n;
+    }
+
+    /** Client queries still waiting for an answer (queries carry no month, so this is the client's whole open list). */
+    private int openQueries(TenantId tenantId, BkPeriod period) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM bk_client_queries WHERE tenant_id = ? AND client_id = ? AND status = 'OPEN'",
+                Integer.class, tenantId.getValue(), period.getClientId());
+        return n == null ? 0 : n;
     }
 
     private int unreconciled(TenantId tenantId, BkPeriod period) {

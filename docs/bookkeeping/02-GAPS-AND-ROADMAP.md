@@ -33,7 +33,7 @@ Order follows the plan's own rule: protect the books first, then workflow, then 
 
 ## Phase 3 — close, VAT, workflow
 
-Month-end close checklist; VAT codes and VAT201 schedule (D3); work queue with deadlines; client document requests on the portal; compliance calendar.
+Month-end close checklist (**first slice built, 0484: close check includes reconciliations and queries; no separate screen or manual items**); VAT codes and VAT201 schedule (D3); work queue with deadlines; client document requests on the portal; compliance calendar.
 
 ## Phase 4 — commercial and later
 

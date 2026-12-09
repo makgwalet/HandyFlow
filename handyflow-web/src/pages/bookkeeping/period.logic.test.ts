@@ -4,6 +4,14 @@ import { closeBody, closeNoteProblem, closeWarning, hasBlockers, reopenReasonPro
 const clean = { unreconciledBankLines: 0, draftJournals: 0, message: "" }
 const open = { unreconciledBankLines: 3, draftJournals: 1, message: "3 bank lines are not reconciled and 1 journal is still a draft" }
 
+describe("close check extras", () => {
+  it("an unsigned bank account or open query is a blocker", () => {
+    expect(hasBlockers({ ...clean, unsignedBankAccounts: 1 })).toBe(true)
+    expect(hasBlockers({ ...clean, openQueries: 2 })).toBe(true)
+    expect(hasBlockers({ ...clean, unsignedBankAccounts: 0, openQueries: 0 })).toBe(false)
+  })
+})
+
 describe("closing a month", () => {
   it("a clean month closes without a note", () => {
     expect(hasBlockers(clean)).toBe(false)

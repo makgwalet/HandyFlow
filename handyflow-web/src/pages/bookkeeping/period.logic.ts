@@ -2,9 +2,9 @@
 export const MIN_CLOSE_NOTE = 5
 export const MIN_REOPEN_REASON = 10
 
-export type CloseCheck = { unreconciledBankLines: number; draftJournals: number; message: string }
+export type CloseCheck = { unreconciledBankLines: number; draftJournals: number; unsignedBankAccounts?: number; openQueries?: number; message: string }
 
-export const hasBlockers = (c: CloseCheck) => c.unreconciledBankLines > 0 || c.draftJournals > 0
+export const hasBlockers = (c: CloseCheck) => c.unreconciledBankLines > 0 || c.draftJournals > 0 || (c.unsignedBankAccounts ?? 0) > 0 || (c.openQueries ?? 0) > 0
 
 /** Null when the note is good enough to close a month that still has open items. */
 export function closeNoteProblem(note: string): string | null {

@@ -111,3 +111,15 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - Opening balances for the first month are typed by hand.
 
 **Checked:** 6 rule tests; migration run twice; the figure queries run on a scratch database with seeded data (in-month money in, open count and posted-only book balance came out right; draft journals and other months excluded; a second current record for the same month is refused and allowed once the first is superseded); Java syntax check; 5 logic tests and 2 component tests (81 in the Bookkeeping folder, all passing); `tsc` clean. **Not run:** Maven build, Spring start-up, the service itself against a database (only its SQL was run by hand), the screen in a browser.
+
+## 0484 — the month-end close check also looks at reconciliations and client queries (Phase 3, close checklist)
+
+**What it does.** The check the Periods tab runs before closing a month now lists four things instead of two: unreconciled bank lines, draft journals, **active bank accounts with no current signed reconciliation for that month** (0483), and **client queries still unanswered**. Any of them needs the same acknowledgement and written reason as before; with none, the month closes straight away. The period history and audit trail (`BK_PERIOD_CLOSED`) record the new counts too (the history table itself still stores only the first two).
+
+**Things to know.**
+- Client queries carry no month, so the check counts the client's whole list of open queries, not only those raised in the month being closed.
+- A client with no bank accounts at all is not held up by the reconciliation item.
+- This is a warning-with-reason, not a hard stop, for the same reason as before: there is no way to delete a draft or force a client to answer.
+- Not built: a separate checklist screen, manual checklist items (for example "client confirmed balances"), and VAT.
+
+**Checked:** 1 new rule test (6 in the file); the two new counting queries run by hand on a scratch database (a month with a current signed reconciliation counts 0 unsigned accounts, one without counts 1; open-query count runs); Java syntax check; 1 new logic test (82 in the Bookkeeping folder, all passing); `tsc` clean. **Not run:** Maven build, Spring start-up, the close check against a running app, the screen in a browser.
