@@ -293,3 +293,13 @@ export function tbImportProblem(label: string, periodEnd: string, text: string):
 
 /** Balance shown as debit (positive) or credit (negative); a nil balance prints as 0.00. */
 export const signedMoney = (n: number | null) => (n === null || n === undefined ? "—" : money(n))
+
+// ---- flux ----
+export function thresholdProblem(percent: string, amount: string): string | null {
+  for (const [v, l] of [[percent, "percentage"], [amount, "amount"]] as const) {
+    if (v.trim() === "") continue
+    const n = Number(v)
+    if (Number.isNaN(n) || n < 0) return `The ${l} threshold must be a number, zero or more.`
+  }
+  return null
+}

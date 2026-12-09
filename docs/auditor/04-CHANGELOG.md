@@ -419,3 +419,21 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`, and V1217 against the real schema.
+
+## 0593 — Flux review
+
+**What changed**
+- Each engagement has a flux review on top of the lead schedule. The firm sets its own thresholds, an amount, a percentage, or both. A line is flagged when it moves by at least either one. With no thresholds set, nothing is flagged and no default is assumed.
+- Flagged lines need an explanation. An explanation is never edited or deleted (database trigger): a new one is added and the earlier ones stay in a history. The screen shows how many lines are flagged and how many have no explanation yet.
+- Back end: `V1218` (`ap_flux_settings`, `ap_flux_explanations`), `FluxRules/Service/Controller` under `/engagements/{id}/flux` (GET, `/history`, PUT `/settings`, POST `/explanations`). Front end: `FluxSection` on the engagement.
+
+**Known limits**
+- It reviews statement-line totals only, not individual accounts. Explanations are free text; they are not linked to evidence or workpapers, and an unexplained flagged line does not yet block anything (for example completing the engagement).
+- Thresholds are not tied to materiality; the firm types them.
+
+**Checked**
+- Rules tests (3), the tenant-scope guard (now includes FluxService), 107 front-end tests and `tsc`.
+- V1218 on a scratch Postgres, run twice: the settings upsert (second save replaces the first), blank explanation refused, negative threshold refused, update and delete of an explanation refused.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`, and V1218 against the real schema.
