@@ -1,0 +1,119 @@
+// Judgmental samples of an engagement: the auditor chooses the items, records why, tests each one and concludes.
+import { useState } from "react"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { apiClient } from "../../api/client"
+import { SAMPLE_RESULT, money, sampleCompleteProblem, sampleProblem, sampleResultProblem } from "./auditPractice.logic"
+
+const BASE = "/api/v1/audit-practice/engagements"
+const unwrap = (r: any) => r.data?.data ?? r.data
+const inp: React.CSSProperties = { padding: "7px 10px", border: "1.5px solid var(--hf-border)", borderRadius: 7, fontSize: 13, background: "var(--hf-surface)", color: "var(--hf-text)" }
+const btn: React.CSSProperties = { padding: "6px 12px", border: "1px solid var(--hf-border)", borderRadius: 7, background: "var(--hf-surface)", fontSize: 12, fontWeight: 600, cursor: "pointer" }
+const h3: React.CSSProperties = { fontSize: 14, margin: "20px 0 6px" }
+
+interface Row { id: string; ref: string; title: string; status: string; items: number; tested: number; exceptions: number }
+interface Item { id: string; seq: number; itemRef: string; description: string | null; amount: number | null; result: string; note: string | null }
+interface Detail { id: string; ref: string; title: string; populationDesc: string; populationCount: number | null; populationValue: number | null; selectionBasis: string; status: string; conclusion: string | null
+  items: Item[]; tested: number; exceptions: number; sampleValue: number | null; coveragePercent: number | null; exceptionRate: number | null }
+
+export function SampleSection({ id, status, manage }: { id: string; status: string; manage: boolean }) {
+  const qc = useQueryClient()
+  const [error, setError] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [f, setF] = useState({ title: "", population: "", count: "", value: "", basis: "" })
+  const [paste, setPaste] = useState("")
+  const [test, setTest] = useState<{ item: string; result: string; note: string } | null>(null)
+  const [conclusion, setConclusion] = useState("")
+  const [notice, setNotice] = useState<string | null>(null)
+  const list = useQuery<Row[]>({ queryKey: ["ap-samples", id], queryFn: async () => unwrap(await apiClient.get(`${BASE}/${id}/samples`)) })
+  const det = useQuery<Detail>({ queryKey: ["ap-sample", id, openId], enabled: !!openId, queryFn: async () => unwrap(await apiClient.get(`${BASE}/${id}/samples/${openId}`)) })
+  const refresh = () => { setError(null); qc.invalidateQueries({ queryKey: ["ap-samples", id] }); qc.invalidateQueries({ queryKey: ["ap-sample", id] }) }
+  const fail = (e: any) => setError(e?.response?.data?.message ?? "Could not save. Please try again.")
+  const num = (s: string) => (s.trim() === "" ? null : Number(s))
+  const create = useMutation({ mutationFn: async () => unwrap(await apiClient.post(`${BASE}/${id}/samples`, { title: f.title.trim(), populationDesc: f.population.trim(), populationCount: num(f.count), populationValue: num(f.value), selectionBasis: f.basis.trim() })),
+    onSuccess: (d: Detail) => { setF({ title: "", population: "", count: "", value: "", basis: "" }); setOpenId(d?.id ?? null); refresh() }, onError: fail })
+  const add = useMutation({ mutationFn: async () => unwrap(await apiClient.post(`${BASE}/${id}/samples/${openId}/items`, { text: paste })),
+    onSuccess: (r: any) => { setPaste(""); setNotice(`${r?.added ?? 0} added, ${r?.skippedExisting ?? 0} already in the sample${r?.problems?.length ? `, ${r.problems.length} line(s) could not be read: ${r.problems.join(" ")}` : ""}.`); refresh() }, onError: fail })
+  const remove = useMutation({ mutationFn: (itemId: string) => apiClient.delete(`${BASE}/${id}/samples/${openId}/items/${itemId}`), onSuccess: refresh, onError: fail })
+  const save = useMutation({ mutationFn: () => apiClient.post(`${BASE}/${id}/samples/${openId}/items/${test!.item}/result`, { result: test!.result, note: test!.note.trim() || null }),
+    onSuccess: () => { setTest(null); refresh() }, onError: fail })
+  const complete = useMutation({ mutationFn: () => apiClient.post(`${BASE}/${id}/samples/${openId}/complete`, { conclusion: conclusion.trim() }), onSuccess: () => { setConclusion(""); refresh() }, onError: fail })
+  const rows = list.data ?? []
+  const d = det.data
+  const open = manage && ["PLANNING", "FIELDWORK", "REVIEW", "REPORTING"].includes(status)
+  const editable = open && d?.status === "OPEN"
+  const newProblem = sampleProblem(f.title, f.population, f.basis)
+  const testProblem = test ? sampleResultProblem(test.result, test.note) : null
+  const doneProblem = d ? sampleCompleteProblem(d.items.length, d.tested, conclusion) : null
+  return (
+    <section>
+      <h3 style={h3}>Samples</h3>
+      {error && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>{error}</p>}
+      {list.isError && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>Could not load the samples. Please try again.</p>}
+      {list.data && rows.length === 0 && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No samples yet.</p>}
+      {rows.map(r => (
+        <div key={r.id} style={{ padding: "6px 0", borderTop: "1px solid var(--hf-border-subtle)", fontSize: 13 }}>
+          <strong>{r.ref}</strong> · {r.title} · {r.status === "COMPLETED" ? "Completed" : "Open"} · {r.tested} of {r.items} tested, {r.exceptions} exception{r.exceptions === 1 ? "" : "s"}{" "}
+          <button style={btn} onClick={() => { setOpenId(openId === r.id ? null : r.id); setTest(null); setNotice(null); setConclusion("") }}>{openId === r.id ? `Close ${r.ref}` : `Open ${r.ref}`}</button>
+        </div>
+      ))}
+      {openId && d && (
+        <div style={{ margin: "8px 0", padding: 10, border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13 }}>
+          <div><strong>{d.ref}</strong> · {d.title}</div>
+          <div style={{ color: "var(--hf-text-secondary)" }}>Population: {d.populationDesc}{d.populationCount !== null ? ` (${d.populationCount} items)` : ""}{d.populationValue !== null ? ` · ${money(d.populationValue)}` : ""}</div>
+          <div style={{ color: "var(--hf-text-secondary)" }}>Why these items: {d.selectionBasis}</div>
+          <div style={{ marginTop: 4 }}>
+            {d.items.length} selected · {d.tested} tested · {d.exceptions} exception{d.exceptions === 1 ? "" : "s"}
+            {d.exceptionRate !== null && <> ({d.exceptionRate}% of those tested)</>}
+            {d.sampleValue !== null && <> · Value selected {money(d.sampleValue)}</>}
+            {d.coveragePercent !== null && <> ({d.coveragePercent}% of the population value)</>}
+          </div>
+          {d.items.map(it => (
+            <div key={it.id} style={{ padding: "5px 0", borderTop: "1px solid var(--hf-border-subtle)" }}>
+              {it.itemRef}{it.description ? ` · ${it.description}` : ""}{it.amount !== null ? ` · ${money(it.amount)}` : ""} · {SAMPLE_RESULT[it.result]}
+              {it.note && <div style={{ color: "var(--hf-text-secondary)" }}>{it.note}</div>}
+              {editable && (
+                <div style={{ display: "flex", gap: 6, marginTop: 3 }}>
+                  <button style={btn} onClick={() => setTest({ item: it.id, result: it.result === "PENDING" ? "NO_EXCEPTION" : it.result, note: it.note ?? "" })}>Test {it.itemRef}</button>
+                  {it.result === "PENDING" && <button style={btn} onClick={() => remove.mutate(it.id)}>Remove {it.itemRef}</button>}
+                </div>
+              )}
+              {test?.item === it.id && (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4, alignItems: "center" }}>
+                  <select aria-label="Result" style={inp} value={test.result} onChange={e => setTest({ ...test, result: e.target.value })}>{Object.entries(SAMPLE_RESULT).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                  <input aria-label="Note" style={{ ...inp, minWidth: 300 }} placeholder="What was found" value={test.note} onChange={e => setTest({ ...test, note: e.target.value })} />
+                  <button style={btn} disabled={!!testProblem || save.isPending} onClick={() => save.mutate()}>Save result</button>
+                  <button style={btn} onClick={() => setTest(null)}>Cancel entry</button>
+                  {testProblem && <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{testProblem}</span>}
+                </div>
+              )}
+            </div>
+          ))}
+          {editable && (
+            <div style={{ marginTop: 8 }}>
+              <textarea aria-label="Items to add" style={{ ...inp, width: "100%", minHeight: 70 }} placeholder={"One per line: reference, description, amount\nINV-001, Acme Ltd, 12500.00"} value={paste} onChange={e => setPaste(e.target.value)} />
+              <button style={btn} disabled={!paste.trim() || add.isPending} onClick={() => add.mutate()}>Add items</button>
+              {notice && <p style={{ fontSize: 12, color: "var(--hf-text-secondary)" }}>{notice}</p>}
+              <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <input aria-label="Conclusion" style={{ ...inp, minWidth: 360 }} placeholder="Conclusion on the sample" value={conclusion} onChange={e => setConclusion(e.target.value)} />
+                <button style={btn} disabled={!!doneProblem || complete.isPending} onClick={() => complete.mutate()}>Complete sample</button>
+                {doneProblem && <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{doneProblem}</span>}
+              </div>
+            </div>
+          )}
+          {d.status === "COMPLETED" && <p style={{ marginTop: 6 }}>Conclusion: {d.conclusion} (completed; it can no longer be changed)</p>}
+        </div>
+      )}
+      {open && (
+        <div style={{ marginTop: 10, display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <input aria-label="Sample title" style={{ ...inp, minWidth: 200 }} placeholder="Title" value={f.title} onChange={e => setF({ ...f, title: e.target.value })} />
+          <input aria-label="Population" style={{ ...inp, minWidth: 240 }} placeholder="Population it is drawn from" value={f.population} onChange={e => setF({ ...f, population: e.target.value })} />
+          <input aria-label="Population count" style={{ ...inp, width: 110 }} inputMode="numeric" placeholder="Items (optional)" value={f.count} onChange={e => setF({ ...f, count: e.target.value })} />
+          <input aria-label="Population value" style={{ ...inp, width: 140 }} inputMode="decimal" placeholder="Value (optional)" value={f.value} onChange={e => setF({ ...f, value: e.target.value })} />
+          <input aria-label="Why these items" style={{ ...inp, minWidth: 260 }} placeholder="Why these items were selected" value={f.basis} onChange={e => setF({ ...f, basis: e.target.value })} />
+          <button style={btn} disabled={!!newProblem || create.isPending} onClick={() => create.mutate()}>Start sample</button>
+        </div>
+      )}
+      <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>These are judgmental samples: you choose the items and record why. The figures show what was selected and tested; they make no statistical claim about the population. A completed sample cannot be changed.</p>
+    </section>
+  )
+}

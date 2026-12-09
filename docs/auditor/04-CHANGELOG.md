@@ -357,3 +357,24 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`, and V1214 against the real schema.
+
+## 0590 — Judgmental samples
+
+**What changed**
+- Each engagement can hold samples (SAMP-001, …): a title, the population it is drawn from (description, optional item count and value), the reason the items were chosen, and an optional link to a programme step or workpaper.
+- Items are pasted as lines of "reference, description, amount". References already in the sample are skipped and counted; lines that cannot be read are listed. Each item is tested one by one: no exception, or an exception that must carry a note.
+- The sample shows items tested, exceptions, the exception rate of items tested, the value selected and its share of the population value.
+- Completing a sample needs at least one item, every item tested and a conclusion. A completed sample and its items cannot be changed (database trigger), and a sample can never be deleted. A tested item cannot be removed.
+- Back end: `V1215`, `SampleRules/Service/Controller` under `/engagements/{id}/samples`. Front end: `SampleSection` on the engagement.
+
+**Known limits**
+- Judgmental only. No random or statistical selection yet, and the figures make no statistical claim about the population.
+- Items are tested on screen one by one; they are not yet linked to evidence or to tick marks.
+- Samples are not yet linked to misstatements; an exception is a note only.
+
+**Checked**
+- Rules tests (5), the tenant-scope guard (now includes SampleService), front end: 7 new tests; Audit Practice and External Audit suites (93) and `tsc` pass.
+- V1215 runs twice on a scratch Postgres: first insert into an empty sample, case-insensitive duplicate skipped, exception without a note refused, completion without a conclusion refused, and after completion the sample, its items and any delete are refused.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`, and V1215 against the real schema.

@@ -245,3 +245,25 @@ export function replyProblem(book: number | null, replyAmount: string, repliedOn
   return null
 }
 export const sendProblem = (sentOn: string, dueOn: string): string | null => !sentOn ? "Give the date it was sent." : dueOn && dueOn < sentOn ? "The reply date cannot be before the date sent." : null
+
+// ---- judgmental samples ----
+export const SAMPLE_RESULT: Record<string, string> = { PENDING: "Not yet tested", NO_EXCEPTION: "No exception", EXCEPTION: "Exception" }
+
+export function sampleProblem(title: string, population: string, basis: string): string | null {
+  if (!title.trim()) return "Give the sample a title."
+  if (!population.trim()) return "Describe the population the sample is drawn from."
+  if (!basis.trim()) return "Record why these items were selected."
+  return null
+}
+
+export function sampleResultProblem(result: string, note: string): string | null {
+  if (result === "EXCEPTION" && !note.trim()) return "Describe the exception."
+  return null
+}
+
+export function sampleCompleteProblem(items: number, tested: number, conclusion: string): string | null {
+  if (items === 0) return "Add the items selected first."
+  if (tested < items) return `Test every item first (${items - tested} not yet tested).`
+  if (!conclusion.trim()) return "Record the conclusion."
+  return null
+}
