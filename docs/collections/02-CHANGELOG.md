@@ -687,3 +687,22 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, and a browser check.
+
+## Patch 0562: tests for the agency Profile and Commission invoices screens
+
+**What changed**
+- Tests only. No screen, server or data change. Two existing agency screens had no tests: the agency Profile screen and the Commission invoices list on a client.
+
+**What the tests cover**
+- Profile: the form fills from the saved profile; with no profile it starts at a 15% default commission and cannot be saved without an agency name; saving sends the edited values; a server error message is shown.
+- Commission invoices: the empty state; the request made for a client; "Record payment" appears only while a balance is owing; the payment amount starts at the balance and is sent as entered; a server refusal is shown.
+
+**Worth knowing (not changed here)**
+- The record-payment box does not check the amount in the browser (for example, more than the balance or zero); it relies on the server to refuse it. The test confirms the server's message is displayed.
+- The Profile screen reads the saved profile once; if the profile is saved from another browser, this screen shows the old values until it is reloaded.
+
+**Checked**
+- vitest: 9 new tests pass; `tsc` reports nothing.
+
+**Not run**
+- A browser check, and the server side (not touched).
