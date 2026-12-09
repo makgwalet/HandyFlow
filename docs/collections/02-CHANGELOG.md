@@ -61,3 +61,19 @@
 
 **Not run**
 - The screen in a browser against the running back end.
+
+## 0532 — Debt Collection: promise-to-pay panel on a case
+
+**What changed (front end only; no back-end change)**
+- A **Promises to pay** panel in the case detail (above Disputes), using the existing promise-to-pay API. It lists each promise with amount, date, status, grace end, amount received and shortfall, terms and who recorded it.
+- **+ Record promise** (amount, date, how it was promised, one-off or recurring with further promises, grace days, terms, and whether the debtor confirmed). The date cannot be in the past; grace days 0–30 and further promises 0–60 match the server's limits.
+- Per promise, with manage permission: **Debtor confirmed** (proposed only), **Record payment** (for money Invoicing does not show yet), **Re-check payment**, **Cancel promise** (reason required). The server's message is shown if a save fails.
+
+**Known limits**
+- Not yet: the promise history/events view, the receipts list, the performance metrics, and linking a promise to the work item that prompted it.
+
+**Checked**
+- 9 new tests (3 logic, 6 panel) pass; whole Debt Collection folder passes (54 tests); `tsc` reports nothing for these files.
+
+**Not run**
+- The panel in a browser against the running back end.
