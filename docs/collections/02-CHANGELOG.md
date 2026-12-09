@@ -344,3 +344,26 @@
 
 **Not run**
 - Maven compile, Spring start, the service SQL through the service, the endpoints, and a browser check.
+
+## Patch 0546: prescription watch for agency debtor accounts
+
+**What changed**
+- A watch for old debts that may be time-barred. Off by default; with it off nothing is flagged and no behaviour changes. The number of years (default 3), the warning period (default 90 days), whether a payment from the debtor restarts the clock (default no), and the legal source are settings, not code, so your lawyer can confirm and change them (migration V1191). It cannot be switched on without a recorded source, and the screen says plainly that the values are unconfirmed until marked as confirmed by counsel and that this is a prompt to take advice, not a legal opinion.
+- The date counted from is the latest of the original debt date, any interruption staff have recorded (for example the debtor acknowledged the debt in writing; a date and a note are required), and, only if the setting says so, the last payment that was not reversed.
+- `GET /api/v1/collections-agency/prescription/watch` (manage or admin) returns open accounts with a balance that have passed the limit or are within the warning period, soonest first, and how many open accounts have no debt date and so cannot be checked. Also: settings (administrator to change), and record or list interruptions per account.
+- Screen: "Prescription watch" in the sidebar with the settings, the list, and a form to record something that restarts the clock.
+
+**Known limits**
+- It does not decide whether a debt has prescribed, which depends on the kind of debt and on facts only a lawyer can weigh. It counts years from a date.
+- It does not stop anyone from collecting on a flagged account. A hold like the dispute hold could be added once counsel says what should happen.
+- Interruptions recorded by staff are trusted as entered. There is no approval step.
+- Accounts without a debt date are only counted, not listed.
+
+**Checked**
+- `CollAgencyPrescriptionRulesTest`: 9 pass (bands, last day, leap day, interruptions, payment setting, unknown date).
+- vitest for the agency folder: 69 pass (prescription logic 5, screen 7); `tsc` reports nothing for the agency files.
+- Syntax check of the new Java files.
+- The migration ran twice on scratch Postgres, the watch query ran there (closed and zero-balance accounts excluded, a reversed receipt ignored), and the database refuses 0 or 40 years.
+
+**Not run**
+- Maven compile, Spring start, the service through the service, the endpoints, and a browser check.
