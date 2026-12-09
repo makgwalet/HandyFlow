@@ -24,7 +24,7 @@ public final class DocumentMigrationRules {
             "VERIFIED", Set.of("CUTOVER", "EXCLUDED"),
             "CUTOVER", Set.of("VERIFIED"),                                   // rolling back goes to VERIFIED: the copy is still good, reads go back to the database
             "FAILED", Set.of("PENDING", "EXCLUDED"),
-            "VERIFICATION_FAILED", Set.of("PENDING", "MANUAL_REVIEW_REQUIRED", "EXCLUDED"),
+            "VERIFICATION_FAILED", Set.of("COPIED", "MANUAL_REVIEW_REQUIRED", "EXCLUDED"),   // a failed check is checked again, never copied again
             "MANUAL_REVIEW_REQUIRED", Set.of("PENDING", "EXCLUDED"),
             "EXCLUDED", Set.of("PENDING"));
 
@@ -62,6 +62,38 @@ public final class DocumentMigrationRules {
         if (f.recordedSha256() == null || f.recordedSha256().isBlank())
             return new Verdict("PENDING", "No checksum was recorded at upload; the one taken now will be the reference.");
         return new Verdict("PENDING", null);
+    }
+
+    public record Candidate(String status) {}
+
+    /**
+     * The next item of one file's lineage that may be copied, given its items in version order, or -1 when none may.
+     * Versions go in order so the Documents history reads the same as the original. Versions already copied, checked, live or deliberately left out are passed over;
+     * the first pending one is next; anything else in the way (failed, held for review, being copied, failed its check) blocks the rest until it is dealt with.
+     */
+    public static int nextToCopy(List<Candidate> inVersionOrder) {
+        for (int i = 0; i < inVersionOrder.size(); i++) {
+            String s = inVersionOrder.get(i).status();
+            if ("PENDING".equals(s)) return i;
+            if (!Set.of("COPIED", "VERIFIED", "CUTOVER", "EXCLUDED").contains(s)) return -1;
+        }
+        return -1;
+    }
+
+    /** What was stored in the Documents service, as read back. */
+    public record Stored(long sizeBytes, String contentType, String sha256) {}
+
+    /** What the source looks like now, compared with what was recorded at discovery and with what the Documents service holds. The type compared is the one the bytes show, not the one the upload declared. */
+    public static Verdict verify(String recordedSourceSha, long sourceSize, String sourceSniffedType, String currentSourceSha, Stored stored) {
+        if (stored == null) return new Verdict("VERIFICATION_FAILED", "The copy could not be read back from the Documents service.");
+        if (recordedSourceSha != null && !recordedSourceSha.equalsIgnoreCase(currentSourceSha))
+            return new Verdict("VERIFICATION_FAILED", "The source file has changed since it was discovered, so the copy no longer matches it.");
+        if (stored.sha256() == null || !stored.sha256().equalsIgnoreCase(currentSourceSha))
+            return new Verdict("VERIFICATION_FAILED", "The checksum of the copy does not match the source.");
+        if (stored.sizeBytes() != sourceSize) return new Verdict("VERIFICATION_FAILED", "The size of the copy does not match the source.");
+        if (sourceSniffedType == null || !sourceSniffedType.equalsIgnoreCase(stored.contentType()))
+            return new Verdict("VERIFICATION_FAILED", "The content type of the copy does not match the source.");
+        return new Verdict("VERIFIED", null);
     }
 
     /** Whole-number percent done, counting verified and cut over as done; excluded items are left out of the count. */

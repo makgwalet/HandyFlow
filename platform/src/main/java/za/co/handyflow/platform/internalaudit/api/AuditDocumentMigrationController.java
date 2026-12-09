@@ -12,6 +12,7 @@ import za.co.handyflow.platform.internalaudit.application.internal.AuditDocument
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
 
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -20,6 +21,7 @@ import java.util.UUID;
 @Tag(name = "Internal Audit - Document migration", description = "Moving workpaper file bytes into the Documents service. Discovery and mapping only so far: nothing is copied.")
 public class AuditDocumentMigrationController {
     private final AuditDocumentMigrationService service;
+    private final za.co.handyflow.platform.internalaudit.application.internal.AuditDocumentBackfillService backfill;
     private final FeatureGuard featureGuard;
 
     public record DiscoverBody(Integer limit) {}
@@ -56,5 +58,38 @@ public class AuditDocumentMigrationController {
         featureGuard.requireModule("internal-audit");
         service.include(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId());
         return ok(null);
+    }
+
+    @PostMapping("/copy")
+    @PreAuthorize("hasAuthority('AUDIT_DOCUMENT_MIGRATE')")
+    @Operation(summary = "Copy the next batch (up to 100) of pending file versions into the Documents service, in version order. Source files are only read. Nothing reads from Documents yet.")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.internalaudit.application.internal.AuditDocumentBackfillService.BatchResult>> copy(@RequestBody(required = false) DiscoverBody b) {
+        featureGuard.requireModule("internal-audit");
+        return ok(backfill.copyBatch(TenantContext.getTenantIdAsObject(), b == null || b.limit() == null ? 25 : b.limit(), TenantContext.getCurrentUserId()));
+    }
+
+    @PostMapping("/verify")
+    @PreAuthorize("hasAuthority('AUDIT_DOCUMENT_MIGRATE')")
+    @Operation(summary = "Read the next batch (up to 100) of copied files back from the Documents service and compare checksum, size and type with the source")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.internalaudit.application.internal.AuditDocumentBackfillService.VerifyResult>> verify(@RequestBody(required = false) DiscoverBody b) {
+        featureGuard.requireModule("internal-audit");
+        return ok(backfill.verifyBatch(TenantContext.getTenantIdAsObject(), b == null || b.limit() == null ? 25 : b.limit(), TenantContext.getCurrentUserId()));
+    }
+
+    @PostMapping("/items/{id}/retry")
+    @PreAuthorize("hasAuthority('AUDIT_DOCUMENT_MIGRATE')")
+    @Operation(summary = "Try a failed or held file again. A file that failed its check is checked again, not copied again.")
+    public ResponseEntity<ApiResponse<Void>> retry(@PathVariable UUID id) {
+        featureGuard.requireModule("internal-audit");
+        backfill.retry(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId());
+        return ok(null);
+    }
+
+    @PostMapping("/recover")
+    @PreAuthorize("hasAuthority('AUDIT_DOCUMENT_MIGRATE')")
+    @Operation(summary = "Put back files stuck in copying for more than fifteen minutes")
+    public ResponseEntity<ApiResponse<Map<String, Integer>>> recover() {
+        featureGuard.requireModule("internal-audit");
+        return ok(Map.of("putBack", backfill.recover(TenantContext.getTenantIdAsObject())));
     }
 }

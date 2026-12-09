@@ -376,3 +376,12 @@ Changing an engagement's scope (`PUT /engagements/{id}/entities`) is refused whi
 | POST `/document-migration/discover` | AUDIT_DOCUMENT_MIGRATE | Record the next batch (up to 500) of stored file versions and where each starts; repeatable; copies nothing |
 | POST `/document-migration/items/{id}/exclude` | AUDIT_DOCUMENT_MIGRATE | Leave a file out with a reason (not once it is cut over) |
 | POST `/document-migration/items/{id}/include` | AUDIT_DOCUMENT_MIGRATE | Put an excluded file back |
+
+### Document migration, backfill and verification (0463)
+
+| Endpoint | Authority | Notes |
+|---|---|---|
+| POST `/document-migration/copy` | AUDIT_DOCUMENT_MIGRATE | Copy the next batch (default 25, up to 100) of pending versions into the Documents service, in version order |
+| POST `/document-migration/verify` | AUDIT_DOCUMENT_MIGRATE | Read the next batch of copied versions back and compare checksum, size and type with the source |
+| POST `/document-migration/items/{id}/retry` | AUDIT_DOCUMENT_MIGRATE | Failed or held: back to pending. Failed its check: checked again, not copied again |
+| POST `/document-migration/recover` | AUDIT_DOCUMENT_MIGRATE | Put back files stuck in copying for over fifteen minutes |

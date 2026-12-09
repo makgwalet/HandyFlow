@@ -4,7 +4,10 @@ import org.junit.jupiter.api.Test;
 import za.co.handyflow.platform.internalaudit.application.internal.DocumentMigrationRules.Facts;
 import za.co.handyflow.platform.internalaudit.application.internal.DocumentMigrationRules.Verdict;
 
+import java.util.List;
 import java.util.Map;
+import za.co.handyflow.platform.internalaudit.application.internal.DocumentMigrationRules.Candidate;
+import za.co.handyflow.platform.internalaudit.application.internal.DocumentMigrationRules.Stored;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -84,5 +87,45 @@ class DocumentMigrationRulesTest {
         assertEquals(100, DocumentMigrationRules.percentDone(Map.of("VERIFIED", 4, "EXCLUDED", 6)));
         assertEquals(0, DocumentMigrationRules.percentDone(Map.of("EXCLUDED", 6)));
         assertEquals(33, DocumentMigrationRules.percentDone(Map.of("PENDING", 2, "VERIFIED", 1)));
+    }
+
+    private static List<Candidate> c(String... statuses) { return java.util.Arrays.stream(statuses).map(Candidate::new).toList(); }
+
+    @Test void versionsAreCopiedInOrder() {
+        assertEquals(0, DocumentMigrationRules.nextToCopy(c("PENDING", "PENDING", "PENDING")));
+        assertEquals(1, DocumentMigrationRules.nextToCopy(c("COPIED", "PENDING", "PENDING")));
+        assertEquals(2, DocumentMigrationRules.nextToCopy(c("VERIFIED", "CUTOVER", "PENDING")));
+        assertEquals(1, DocumentMigrationRules.nextToCopy(c("EXCLUDED", "PENDING")));      // left out on purpose, so passed over
+        assertEquals(-1, DocumentMigrationRules.nextToCopy(c("COPIED", "COPIED")));         // nothing pending
+        assertEquals(-1, DocumentMigrationRules.nextToCopy(c()));
+    }
+
+    @Test void anythingInTheWayBlocksTheLaterVersions() {
+        for (String blocker : List.of("FAILED", "MANUAL_REVIEW_REQUIRED", "COPYING", "VERIFICATION_FAILED"))
+            assertEquals(-1, DocumentMigrationRules.nextToCopy(c("COPIED", blocker, "PENDING")), blocker);
+    }
+
+    @Test void aFailedCheckIsCheckedAgainNotCopiedAgain() {
+        assertTrue(DocumentMigrationRules.moveAllowed("VERIFICATION_FAILED", "COPIED"));
+        assertFalse(DocumentMigrationRules.moveAllowed("VERIFICATION_FAILED", "PENDING"));
+    }
+
+    @Test void verificationNeedsEveryComparisonToHold() {
+        Stored good = new Stored(100, PDF, "abc");
+        assertEquals("VERIFIED", DocumentMigrationRules.verify("abc", 100, PDF, "abc", good).status());
+        assertEquals("VERIFIED", DocumentMigrationRules.verify(null, 100, PDF, "abc", good).status());            // no recorded reference: the current source is the reference
+        assertEquals("VERIFIED", DocumentMigrationRules.verify("ABC", 100, PDF, "abc", new Stored(100, PDF, "ABC")).status());
+        assertEquals("VERIFICATION_FAILED", DocumentMigrationRules.verify("abc", 100, PDF, "abc", null).status());
+        assertEquals("VERIFICATION_FAILED", DocumentMigrationRules.verify("abc", 100, PDF, "abc", new Stored(100, PDF, "zzz")).status());
+        assertEquals("VERIFICATION_FAILED", DocumentMigrationRules.verify("abc", 100, PDF, "abc", new Stored(99, PDF, "abc")).status());
+        assertEquals("VERIFICATION_FAILED", DocumentMigrationRules.verify("abc", 100, PDF, "abc", new Stored(100, "image/png", "abc")).status());
+        assertEquals("VERIFICATION_FAILED", DocumentMigrationRules.verify("abc", 100, null, "abc", good).status());
+        assertEquals("VERIFICATION_FAILED", DocumentMigrationRules.verify("abc", 100, PDF, "abc", new Stored(100, PDF, null)).status());
+    }
+
+    @Test void aSourceThatChangedSinceDiscoveryNeverVerifies() {
+        Verdict v = DocumentMigrationRules.verify("abc", 100, PDF, "changed", new Stored(100, PDF, "changed"));
+        assertEquals("VERIFICATION_FAILED", v.status());
+        assertTrue(v.reason().contains("changed"));
     }
 }
