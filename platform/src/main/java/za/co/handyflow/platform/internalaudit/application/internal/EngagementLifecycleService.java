@@ -38,6 +38,7 @@ public class EngagementLifecycleService {
     private final AuditEngagementRepository engagements;
     private final AuditTrailFacade trail;
     private final AuditApprovalNotifier notifier;
+    private final AuditEntitlementService entitlements;
 
     private static StartRequestView map(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         return new StartRequestView((UUID) rs.getObject(1), rs.getString(2), (UUID) rs.getObject(3), rs.getTimestamp(4).toInstant(), rs.getString(5),
@@ -111,6 +112,7 @@ public class EngagementLifecycleService {
         if (conflict != null) throw new HandyFlowException(conflict, HttpStatus.CONFLICT, EngagementLifecycleRules.CONFLICT_CODE);
         jdbc.update("UPDATE audit_engagement_start_requests SET status = 'APPROVED', decided_by = ?, decided_at = now(), decision_note = ?, separation_waived = ?, conflicts_accepted = ? WHERE id = ?",
                 approver, note == null || note.isBlank() ? null : note.trim(), decision.waived(), v.conflicts() > 0, requestId);
+        entitlements.requireRoom(tenant, AuditEntitlementRules.ENGAGEMENTS, 1);
         e.advanceStatus("FIELDWORK");
         engagements.saveAndFlush(e);
         trail.record(tenant, "AUDIT_ENGAGEMENT_STARTED", "AUDIT_ENGAGEMENT", engagementId, Map.of("status", "PLANNING"), Map.of("status", "FIELDWORK", "requestId", requestId.toString()));

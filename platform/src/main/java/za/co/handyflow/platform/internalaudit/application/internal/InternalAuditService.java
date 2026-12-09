@@ -77,6 +77,7 @@ public class InternalAuditService {
     private final SpecificMaterialityRepository specificMaterialityRepo;
     private final AuditWorkpaperFolderRepository workpaperFolderRepo;
     private final AuditWorkpaperFileRepository workpaperFileRepo;
+    private final AuditEntitlementService entitlements;
     private final SamplingPlanRepository samplingPlanRepo;
     private final SampleItemRepository sampleItemRepo;
     private final AuditTestRepository auditTestRepo;
@@ -491,6 +492,8 @@ public class InternalAuditService {
                     "File is too large — maximum is " + (MAX_WORKPAPER_FILE_BYTES / (1024 * 1024)) + "MB",
                     HttpStatus.BAD_REQUEST, "FILE_TOO_LARGE");
         }
+
+        entitlements.requireStorage(tenantId, approxDecodedBytes);
 
         AuditWorkpaperFile previous = workpaperFileRepo
                 .findCurrentVersionByName(tenantId.getValue(), req.folderId(), req.fileName()).orElse(null);

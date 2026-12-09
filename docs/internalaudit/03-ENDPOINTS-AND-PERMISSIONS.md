@@ -393,3 +393,11 @@ Changing an engagement's scope (`PUT /engagements/{id}/entities`) is refused whi
 | POST `/document-migration/cleanup/confirm` | AUDIT_DOCUMENT_CLEANUP | Backup check or owner approval, with a required note; counts for 14 days |
 | POST `/document-migration/cleanup/release` | AUDIT_DOCUMENT_CLEANUP | Blank the database copy of the next batch (default 25, up to 100) of eligible files; refused unless every condition is met |
 | POST `/document-migration/items/{id}/restore` | AUDIT_DOCUMENT_CLEANUP | Put a released file's bytes back from Documents |
+
+### Tier and limits (0468)
+
+| Endpoint | Permission | What it does |
+|---|---|---|
+| GET `/api/v1/internal-audit/entitlements` | AUDIT_READ | Tier, limits, usage and status (warning at 80 and 100 percent), proposed price, next tier that fits |
+| GET `/api/v1/admin/internal-audit/tenants/{tenantId}/entitlement` | platform administrator | Same, for one business |
+| PUT `/api/v1/admin/internal-audit/tenants/{tenantId}/entitlement` | platform administrator | Set OFF, MONITOR or ENFORCE |
