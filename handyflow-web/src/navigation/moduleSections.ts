@@ -949,7 +949,7 @@ export const DEBT_COLLECTION_SECTIONS: ModuleSections = {
     { label: 'Overview', sections: [{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
     { label: 'Collections', sections: [{ id: 'work', label: 'My Work', icon: ListChecks }, { id: 'cases', label: 'Cases', icon: Landmark }] },
     // Finance patch F23: when to call, remind, demand or review, by balance and days overdue.
-    { label: 'Setup', sections: [{ id: 'strategies', label: 'Strategies', icon: GitBranch, permission: 'DEBTCOLLECTION_READ' }] },
+    { label: 'Setup', sections: [{ id: 'strategies', label: 'Strategies', icon: GitBranch, permission: 'DEBTCOLLECTION_READ' }, { id: 'fees', label: 'Fee rules', icon: Coins, anyPermission: ['DEBTCOLLECTION_MANAGE', 'DEBTCOLLECTION_ADMIN'] }] },
   ],
 }
 

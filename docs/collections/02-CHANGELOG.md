@@ -146,3 +146,21 @@
 
 **Not run**
 - The panel in a browser against the running back end.
+
+## 0537 — Debt Collection: fee rules screen
+
+**What changed (front end only; no back-end change)**
+- New section **Fee rules** under Setup in Debt Collection (visible to managers and supervisors), using the existing fee-rule API. Each rule shows code and version, description, amount (fixed or a percentage of the amount outstanding), dates, limits per case and per month, the stated legal basis, status, who approved it and any retirement reason.
+- Supervisors can **draft** a rule (the legal basis is required, the percentage must be 0–100, the end date cannot precede the start), **approve** a draft (the server refuses the author, and its message is shown) and **retire** an approved rule with a reason. Until a rule is approved, it cannot be charged on a case.
+
+**Not decided here**
+- No fee amounts are loaded. The 2026 regulatory fee amounts still need a lawyer to confirm them before anyone drafts them.
+
+**Known limits**
+- Allocation settings and rules, and collector set-up, are not yet on screen (next).
+
+**Checked**
+- 9 new tests (3 logic, 6 screen) pass; whole Debt Collection folder and navigation tests pass; `tsc` reports nothing for these files.
+
+**Not run**
+- The screen in a browser against the running back end.
