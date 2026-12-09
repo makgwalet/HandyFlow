@@ -195,3 +195,22 @@ export function importNote(r: { added: number; skippedExisting: number; problems
   if (r.problems?.length) parts.push(`${r.problems.length} not read: ${r.problems.slice(0, 3).join("; ")}${r.problems.length > 3 ? "..." : ""}`)
   return parts.join(", ") + "."
 }
+
+// ---- client requests (PBC) and evidence ----
+export const PBC_STATUS: Record<string, string> = { REQUESTED: "Requested", RECEIVED: "Received", ACCEPTED: "Accepted", RETURNED: "Returned", NOT_AVAILABLE: "Not available" }
+export const PBC_NEXT: Record<string, string[]> = { REQUESTED: ["RECEIVED", "NOT_AVAILABLE"], RECEIVED: ["ACCEPTED", "RETURNED"], RETURNED: ["RECEIVED", "NOT_AVAILABLE"], ACCEPTED: ["RETURNED"], NOT_AVAILABLE: ["REQUESTED"] }
+export const PBC_ACTION: Record<string, string> = { RECEIVED: "Mark received", ACCEPTED: "Accept", RETURNED: "Return", NOT_AVAILABLE: "Not available", REQUESTED: "Ask again" }
+export const EVIDENCE_SOURCE: Record<string, string> = { CLIENT: "From the client", FIRM: "Obtained by the firm", THIRD_PARTY: "From a third party" }
+export const pbcOpen = (engagementStatus: string) => ["ACCEPTED", "PLANNING", "FIELDWORK", "REVIEW", "REPORTING"].includes(engagementStatus)
+/** What a move needs before it is offered: the reason for returning or not available; evidence before accepting. */
+export function pbcMoveProblem(to: string, note: string, evidenceCount: number): string | null {
+  if (to === "ACCEPTED" && evidenceCount === 0) return "Record the evidence received before accepting."
+  if ((to === "RETURNED" || to === "NOT_AVAILABLE") && !note.trim()) return "Say why."
+  return null
+}
+export function evidenceProblem(title: string, fileName: string, fileRef: string, description: string, receivedOn: string): string | null {
+  if (!title.trim()) return "Name the evidence."
+  if (!fileName.trim() && !fileRef.trim() && !description.trim()) return "Give the file name, where it is kept, or a description."
+  if (!receivedOn) return "Give the date it was received."
+  return null
+}

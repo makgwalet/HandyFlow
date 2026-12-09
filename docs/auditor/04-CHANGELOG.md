@@ -267,3 +267,26 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`.
+
+## 0586 — Audit Practice: client request list (PBC) and evidence index
+
+**What changed**
+- The firm keeps its own request list per engagement: numbered `PBC-001…` per engagement, with title, optional description, statement line, who it was requested from and a due date. Status moves requested → received → accepted / returned, or not available; a not-available request can be asked for again, an accepted one reopened by returning it. Accepting needs evidence recorded; returning or not available needs the reason. Every move is kept in an append-only history. Past-due requests still with the client show as overdue.
+- An evidence index records what was received or obtained (source: client, firm or third party; file name, where it is kept, or a description; date received), optionally against a request or a programme step. Evidence behind an accepted request cannot be removed until the request is returned.
+- Requests are never deleted (the history is append-only); withdraw by marking not available with a reason.
+- Changes only while the engagement is accepted and running (accepted to reporting).
+- `V1211`; endpoints under `/api/v1/audit-practice/engagements/{id}/pbc`; `PbcService` added to the tenant-scope guard.
+
+**Known limits**
+- This is the firm's own list. It is not connected to the client business's evidence-request module or the portal, because a firm client is not yet linked to a business account (needs the client's consent through an access grant). Nothing is sent to the client.
+- The index holds metadata only: no file upload, hashing or virus scan here. Linking to the shared evidence module comes with that client link.
+- Request history has an endpoint but no screen; the latest note shows on the request.
+- Programme steps can be linked in the API (`stepId`) but the screen only links evidence to requests.
+
+**Checked**
+- `PbcRulesTest` (6) and the scope guard (2) pass.
+- V1211 runs twice on scratch Postgres; numbering, duplicate refusal, the append-only history, the latest-note subquery, the evidence checks (needs a locator, source list) and the evidence-to-request status lookup run.
+- Front end: 8 new tests; 109 pass across Audit Practice and navigation; `tsc` clean for Audit Practice.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`.

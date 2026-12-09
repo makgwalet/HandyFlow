@@ -25,6 +25,7 @@ function wire(d: any) {
     if (u.endsWith("/clients")) return ok([{ id: "c1", name: "Acme" }])
     if (u.endsWith("/programmes")) return ok({ programmes: [], uncoveredRisks: [] })
     if (u.endsWith("/accounts")) return ok({ accounts: [], captions: [] })
+    if (u.endsWith("/pbc")) return ok({ items: [], otherEvidence: [], open: 0, overdue: 0 })
     if (u.endsWith("/time")) return ok(timeSummary)
     if (u.endsWith("/letters")) return ok(letters)
     return ok([])

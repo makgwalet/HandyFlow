@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { ASSERTIONS, BENCHMARKS, LEVEL_LABEL, STEP_STATUS, assertionLabel, benchmarkLabel, computeMateriality, materialityProblem, money, accountProblem, importNote, progressLabel, riskProblem, stepProblem, suggestedLevel } from "./auditPractice.logic"
+import { ASSERTIONS, BENCHMARKS, LEVEL_LABEL, STEP_STATUS, assertionLabel, benchmarkLabel, computeMateriality, materialityProblem, money, EVIDENCE_SOURCE, PBC_ACTION, PBC_NEXT, PBC_STATUS, accountProblem, evidenceProblem, importNote, pbcMoveProblem, pbcOpen, progressLabel, riskProblem, stepProblem, suggestedLevel } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice/engagements"
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -245,6 +245,92 @@ export function AccountMapSection({ id, status, manage }: { id: string; status: 
         </div>
       )}
       <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Codes already on the engagement are skipped, and lines that cannot be read are listed rather than guessed. Balances are not held here.</p>
+    </section>
+  )
+}
+
+interface Ev { id: string; pbcId: string | null; title: string; description: string | null; source: string; fileName: string | null; fileRef: string | null; receivedOn: string }
+interface PbcItem { id: string; ref: string; title: string; description: string | null; fsCaption: string | null; requestedFrom: string | null; dueDate: string | null; status: string; overdue: boolean; lastNote: string | null; evidence: Ev[] }
+interface PbcOverview { items: PbcItem[]; otherEvidence: Ev[]; open: number; overdue: number }
+
+export function PbcSection({ id, status, manage }: { id: string; status: string; manage: boolean }) {
+  const qc = useQueryClient()
+  const [error, setError] = useState<string | null>(null)
+  const [f, setF] = useState({ title: "", requestedFrom: "", dueDate: "" })
+  const [move, setMove] = useState<{ itemId: string; to: string; note: string } | null>(null)
+  const [ev, setEv] = useState<{ pbcId: string | null; title: string; source: string; fileName: string; fileRef: string; description: string; receivedOn: string } | null>(null)
+  const q = useQuery<PbcOverview>({ queryKey: ["ap-pbc", id], queryFn: async () => unwrap(await apiClient.get(`${BASE}/${id}/pbc`)) })
+  const done = () => { setError(null); setMove(null); setEv(null); qc.invalidateQueries({ queryKey: ["ap-pbc", id] }) }
+  const fail = (e: any) => setError(e?.response?.data?.message ?? "Could not save. Please try again.")
+  const add = useMutation({ mutationFn: () => apiClient.post(`${BASE}/${id}/pbc/items`, { title: f.title.trim(), requestedFrom: f.requestedFrom.trim() || null, dueDate: f.dueDate || null }), onSuccess: () => { setF({ title: "", requestedFrom: "", dueDate: "" }); done() }, onError: fail })
+  const go = useMutation({ mutationFn: () => apiClient.post(`${BASE}/${id}/pbc/items/${move!.itemId}/status`, { status: move!.to, note: move!.note.trim() || null }), onSuccess: done, onError: fail })
+  const addEv = useMutation({ mutationFn: () => apiClient.post(`${BASE}/${id}/pbc/evidence`, { pbcId: ev!.pbcId, title: ev!.title.trim(), source: ev!.source, fileName: ev!.fileName.trim() || null, fileRef: ev!.fileRef.trim() || null, description: ev!.description.trim() || null, receivedOn: ev!.receivedOn }), onSuccess: done, onError: fail })
+  const rmEv = useMutation({ mutationFn: (eid: string) => apiClient.delete(`${BASE}/${id}/pbc/evidence/${eid}`), onSuccess: done, onError: fail })
+  const o = q.data
+  const items = o?.items ?? []
+  const open = pbcOpen(status)
+  const moveItem = move ? items.find(i => i.id === move.itemId) : undefined
+  const moveProblem = move ? pbcMoveProblem(move.to, move.note, moveItem?.evidence.length ?? 0) : null
+  const evProblem = ev ? evidenceProblem(ev.title, ev.fileName, ev.fileRef, ev.description, ev.receivedOn) : null
+  const evRow = (e: Ev) => (
+    <div key={e.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, color: "var(--hf-text-secondary)" }}>
+      <span>{e.title} · {EVIDENCE_SOURCE[e.source]} · {e.receivedOn}{e.fileName ? ` · ${e.fileName}` : ""}{e.fileRef ? ` · ${e.fileRef}` : ""}{e.description ? ` · ${e.description}` : ""}</span>
+      {manage && open && <button style={btn} onClick={() => rmEv.mutate(e.id)}>Remove evidence {e.title}</button>}
+    </div>
+  )
+  return (
+    <section>
+      <h3 style={h3}>Client requests and evidence</h3>
+      {error && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>{error}</p>}
+      {q.isError && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>Could not load the requests. Please try again.</p>}
+      {o && items.length === 0 && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No requests yet.</p>}
+      {o && items.length > 0 && <p style={{ fontSize: 13 }}>{o.open} open, {o.overdue} overdue.</p>}
+      {items.map(i => (
+        <div key={i.id} style={{ padding: "8px 0", borderTop: "1px solid var(--hf-border-subtle)", fontSize: 13 }}>
+          <strong>{i.ref}</strong> · {i.title} · {PBC_STATUS[i.status]}{i.overdue ? " · Overdue" : ""}{i.dueDate ? ` · due ${i.dueDate}` : ""}{i.requestedFrom ? ` · from ${i.requestedFrom}` : ""}
+          {i.lastNote && <div style={{ color: "var(--hf-text-secondary)" }}>Note: {i.lastNote}</div>}
+          {i.evidence.map(evRow)}
+          {manage && open && (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+              {(PBC_NEXT[i.status] ?? []).map(to => <button key={to} style={btn} onClick={() => setMove({ itemId: i.id, to, note: "" })}>{PBC_ACTION[to]} {i.ref}</button>)}
+              <button style={btn} onClick={() => setEv({ pbcId: i.id, title: "", source: "CLIENT", fileName: "", fileRef: "", description: "", receivedOn: "" })}>Record evidence for {i.ref}</button>
+            </div>
+          )}
+          {move?.itemId === i.id && (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4, alignItems: "center" }}>
+              <input aria-label="Note" style={{ ...inp, minWidth: 260 }} placeholder="Note (needed to return or mark not available)" value={move.note} onChange={e => setMove({ ...move, note: e.target.value })} />
+              <button style={btn} disabled={!!moveProblem || go.isPending} onClick={() => go.mutate()}>Confirm: {PBC_ACTION[move.to]}</button>
+              <button style={btn} onClick={() => setMove(null)}>Cancel</button>
+              {moveProblem && <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{moveProblem}</span>}
+            </div>
+          )}
+        </div>
+      ))}
+      {(o?.otherEvidence ?? []).length > 0 && (
+        <div style={{ marginTop: 8, fontSize: 13 }}><strong>Other evidence</strong>{o!.otherEvidence.map(evRow)}</div>
+      )}
+      {ev && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
+          <input aria-label="Evidence title" style={{ ...inp, minWidth: 200 }} placeholder="Evidence" value={ev.title} onChange={e => setEv({ ...ev, title: e.target.value })} />
+          <select aria-label="Evidence source" style={inp} value={ev.source} onChange={e => setEv({ ...ev, source: e.target.value })}>{Object.entries(EVIDENCE_SOURCE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          <input aria-label="File name" style={inp} placeholder="File name" value={ev.fileName} onChange={e => setEv({ ...ev, fileName: e.target.value })} />
+          <input aria-label="Where it is kept" style={inp} placeholder="Where it is kept" value={ev.fileRef} onChange={e => setEv({ ...ev, fileRef: e.target.value })} />
+          <input aria-label="Evidence description" style={inp} placeholder="Description" value={ev.description} onChange={e => setEv({ ...ev, description: e.target.value })} />
+          <input aria-label="Date received" type="date" style={inp} value={ev.receivedOn} onChange={e => setEv({ ...ev, receivedOn: e.target.value })} />
+          <button style={btn} disabled={!!evProblem || addEv.isPending} onClick={() => addEv.mutate()}>Save evidence</button>
+          <button style={btn} onClick={() => setEv(null)}>Cancel</button>
+        </div>
+      )}
+      {manage && open && (
+        <div style={{ marginTop: 10, display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <input aria-label="Request" style={{ ...inp, minWidth: 260 }} placeholder="What do you need from the client?" value={f.title} onChange={e => setF({ ...f, title: e.target.value })} />
+          <input aria-label="Requested from" style={inp} placeholder="From (name)" value={f.requestedFrom} onChange={e => setF({ ...f, requestedFrom: e.target.value })} />
+          <input aria-label="Due date" type="date" style={inp} value={f.dueDate} onChange={e => setF({ ...f, dueDate: e.target.value })} />
+          <button style={btn} disabled={!f.title.trim() || add.isPending} onClick={() => add.mutate()}>Add request</button>
+          {!ev && <button style={btn} onClick={() => setEv({ pbcId: null, title: "", source: "FIRM", fileName: "", fileRef: "", description: "", receivedOn: "" })}>Record other evidence</button>}
+        </div>
+      )}
+      <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>The index records what was received and where it is kept; files stay where the firm keeps them. A request is accepted only once evidence is recorded, and every move is kept in its history.</p>
     </section>
   )
 }
