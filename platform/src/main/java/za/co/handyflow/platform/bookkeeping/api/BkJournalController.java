@@ -14,6 +14,7 @@ import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.bookkeeping.application.internal.BkJournalService;
 import za.co.handyflow.platform.bookkeeping.dto.BkJournalEntryResponse;
 import za.co.handyflow.platform.bookkeeping.dto.CreateBkJournalEntryRequest;
+import za.co.handyflow.platform.bookkeeping.dto.UpdateBkJournalEntryRequest;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
 
@@ -54,6 +55,15 @@ public class BkJournalController {
         featureGuard.requireModule("bookkeeping");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Journal entry created",
                 journalService.createJournal(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(), request)));
+    }
+
+    @PutMapping("/journal-entries/{id}")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Change a draft journal's date, words and lines in place. Only drafts; a posted journal is reversed. Recorded in the audit trail.")
+    public ResponseEntity<ApiResponse<BkJournalEntryResponse>> updateJournal(@PathVariable UUID id, @Valid @RequestBody UpdateBkJournalEntryRequest request) {
+        featureGuard.requireModule("bookkeeping");
+        return ResponseEntity.ok(ApiResponse.success("Draft journal updated",
+                journalService.update(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), request)));
     }
 
     @PostMapping("/journal-entries/{id}/post")

@@ -35,3 +35,30 @@ export const lineDeletedMessage = (advice?: string | null) => ["Bank line delete
 export const unmatchedMessage = (advice?: string | null) => ["Match removed. The journal was left as it is.", advice].filter(Boolean).join(" ")
 export const undoneMessage = (reversal: string | undefined, advice?: string | null) =>
   [`Categorisation undone and reversed${reversal ? ` as ${reversal}` : ""}.`, advice].filter(Boolean).join(" ")
+
+// ── editing a draft in place ────────────────────────────────────────────
+type EditableJournal = { status: string; entryDate: string; description: string | null; reference: string | null; lines: { accountId: string; description: string | null; debitAmount: number; creditAmount: number }[] }
+
+/** Only a draft can be edited; a posted journal is reversed. The server also refuses a draft a bank line is matched to, or one in a closed month. */
+export const canEdit = (j: Pick<EditableJournal, "status">) => j.status !== "POSTED"
+
+const plain = (n: number) => (n ? String(n) : "")
+
+/** A draft as the journal form shows it. */
+export function formFromJournal(j: EditableJournal) {
+  return {
+    date: j.entryDate, description: j.description ?? "", reference: j.reference ?? "",
+    lines: j.lines.map(l => ({ accountId: l.accountId, description: l.description ?? "", debit: plain(l.debitAmount), credit: plain(l.creditAmount) })),
+  }
+}
+
+/** The body for changing a draft: the same lines as a new journal, but no client (it cannot change). */
+export function editBody(date: string, description: string, reference: string, lines: { accountId: string; description: string; debit: string; credit: string }[]) {
+  const n = (s: string) => (s.trim() === "" ? 0 : Number(s))
+  return {
+    entryDate: date, description: description.trim() || null, reference: reference.trim() || null,
+    lines: lines.filter(l => l.accountId).map(l => ({ accountId: l.accountId, description: l.description.trim() || null, debitAmount: n(l.debit) || 0, creditAmount: n(l.credit) || 0 })),
+  }
+}
+
+export const editedMessage = (number: string | null) => `Draft ${number ?? "journal"} updated.`

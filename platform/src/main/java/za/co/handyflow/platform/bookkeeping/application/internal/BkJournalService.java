@@ -15,6 +15,7 @@ import za.co.handyflow.platform.bookkeeping.domain.repository.BkClientRepository
 import za.co.handyflow.platform.bookkeeping.domain.repository.BkJournalEntryRepository;
 import za.co.handyflow.platform.bookkeeping.dto.BkJournalEntryResponse;
 import za.co.handyflow.platform.bookkeeping.dto.CreateBkJournalEntryRequest;
+import za.co.handyflow.platform.bookkeeping.dto.UpdateBkJournalEntryRequest;
 import org.springframework.http.HttpStatus;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
@@ -112,6 +113,63 @@ public class BkJournalService {
     }
 
     /**
+     * Change a draft in place: date, words and lines. The number stays and the change is recorded with what it was before. Not for a posted journal (reverse
+     * it), nor one a bank line points at, nor one in a closed month, nor into a closed month. Someone who edits another person's draft is then a preparer of it.
+     */
+    @Transactional
+    public BkJournalEntryResponse update(TenantId tenantId, UUID id, UUID by, UpdateBkJournalEntryRequest req) {
+        BkJournalEntry entry = findActive(tenantId, id);
+        access.require(tenantId, entry.getClientId());
+        int matched = 0;
+        for (BkJournalLine l : entry.getLines()) if (bankTransactions.existsByJournalLine(tenantId, entry.getClientId(), l.getId())) matched++;
+        String problem = BkJournalEditRules.statusProblem(entry.getStatus(), matched);
+        if (problem == null) problem = BkJournalEditRules.linesProblem(req.lines().stream()
+                .map(l -> new BkJournalEditRules.Line(l.debitAmount(), l.creditAmount())).toList());
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "JOURNAL_EDIT_REFUSED");
+        if (!periodService.findActive(tenantId, entry.getPeriodId()).isOpen()) {
+            throw new HandyFlowException("This draft is in a closed month. Reopen the month to change it.", HttpStatus.CONFLICT, "JOURNAL_EDIT_REFUSED");
+        }
+        BkPeriod period = periodService.resolveOrCreate(tenantId, entry.getClientId(), req.entryDate());
+        if (!period.isOpen()) {
+            throw new HandyFlowException("The " + period.getPeriodYear() + "/" + period.getPeriodMonth() + " month for this client is closed, so the date cannot move into it.",
+                    HttpStatus.CONFLICT, "JOURNAL_EDIT_REFUSED");
+        }
+        List<BkJournalLine> newLines = new java.util.ArrayList<>();
+        int sortOrder = 0;
+        for (CreateBkJournalEntryRequest.JournalLineRequest lineReq : req.lines()) {
+            accountRepository.findActiveById(tenantId, lineReq.accountId())
+                    .filter(a -> a.getClientId().equals(entry.getClientId()))
+                    .orElseThrow(() -> new ResourceNotFoundException("BkAccount", lineReq.accountId().toString()));
+            BigDecimal debit = lineReq.debitAmount() != null ? lineReq.debitAmount() : BigDecimal.ZERO;
+            BigDecimal credit = lineReq.creditAmount() != null ? lineReq.creditAmount() : BigDecimal.ZERO;
+            newLines.add(debit.signum() != 0
+                    ? BkJournalLine.debit(entry.getId(), lineReq.accountId(), debit, lineReq.description(), sortOrder)
+                    : BkJournalLine.credit(entry.getId(), lineReq.accountId(), credit, lineReq.description(), sortOrder));
+            sortOrder++;
+        }
+        Map<String, Object> before = new java.util.HashMap<>();
+        before.put("date", String.valueOf(entry.getEntryDate()));
+        before.put("description", String.valueOf(entry.getDescription()));
+        before.put("reference", String.valueOf(entry.getReference()));
+        before.put("lines", entry.getLines().size());
+        before.put("total", entry.getTotalDebit().toPlainString());
+        entry.edit(period.getId(), req.entryDate(), req.description(), req.reference(), newLines, by);
+        journalEntryRepository.save(entry);
+        Map<String, Object> after = new java.util.HashMap<>();
+        after.put("number", entry.getEntryNumber());
+        after.put("date", String.valueOf(entry.getEntryDate()));
+        after.put("description", String.valueOf(entry.getDescription()));
+        after.put("reference", String.valueOf(entry.getReference()));
+        after.put("lines", entry.getLines().size());
+        after.put("total", entry.getTotalDebit().toPlainString());
+        after.put("editedBy", String.valueOf(by));
+        after.put("createdBy", String.valueOf(entry.getCreatedBy()));
+        trail.record(tenantId, "BK_JOURNAL_EDITED", "BK_JOURNAL", entry.getId(), before, after);
+        log.info("Bookkeeping draft journal {} edited tenant={}", entry.getEntryNumber(), tenantId);
+        return toResponse(entry);
+    }
+
+    /**
      * Post an entry that reconciliation has just made from a bank line: the bookkeeper is acting on the bank statement, not
      * approving their own journal, so the preparer rule does not apply. Who posted it is still recorded.
      */
@@ -124,7 +182,7 @@ public class BkJournalService {
     @Transactional
     public BkJournalEntryResponse postJournalEntry(TenantId tenantId, UUID id, UUID postedBy, String reason) {
         BkJournalEntry entry = findActive(tenantId, id);
-        boolean self = BkJournalRules.isSelf(entry.getCreatedBy(), postedBy);
+        boolean self = BkJournalRules.isSelf(entry.getCreatedBy(), postedBy) || BkJournalRules.isSelf(entry.getLastEditedBy(), postedBy);
         String why = reason == null ? null : reason.trim();
         String problem = BkJournalRules.selfPostProblem(settings.journalSeparationOn(tenantId), self, why);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "SELF_POST_NEEDS_REASON");

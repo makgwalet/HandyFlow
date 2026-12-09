@@ -88,6 +88,13 @@ public class BkJournalEntry {
     @Column(name = "reversal_reason")
     private String reversalReason;
 
+    /** Who last edited this draft and when. Someone who edited another person's draft counts as a preparer for the separate-posting rule. */
+    @Column(name = "last_edited_by")
+    private UUID lastEditedBy;
+
+    @Column(name = "last_edited_at")
+    private Instant lastEditedAt;
+
     @Version
     private Long version;
 
@@ -114,6 +121,19 @@ public class BkJournalEntry {
     }
 
     public void addLine(BkJournalLine line) { this.lines.add(line); }
+
+    /** Changes a draft in place: its date, words and lines. The number, the creator and the history stay. Posted entries are reversed, never edited. */
+    public void edit(UUID periodId, LocalDate entryDate, String description, String reference, List<BkJournalLine> newLines, UUID by) {
+        if (!"DRAFT".equals(status)) throw new IllegalStateException("Only a DRAFT entry can be edited — current status: " + status);
+        this.periodId = periodId;
+        this.entryDate = entryDate;
+        this.description = description;
+        this.reference = reference;
+        this.lines.clear();
+        this.lines.addAll(newLines);
+        this.lastEditedBy = by;
+        this.lastEditedAt = Instant.now();
+    }
 
     public BigDecimal getTotalDebit() {
         return lines.stream().map(BkJournalLine::getDebitAmount).reduce(BigDecimal.ZERO, BigDecimal::add);

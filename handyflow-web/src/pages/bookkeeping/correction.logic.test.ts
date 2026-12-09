@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { canDeleteLine, lineDeletedMessage, canDiscard, canReverse, discardBody, discardedMessage, canUndo, canUnmatch, correctionReasonProblem, reasonBody, reversalNote, reverseBody, undoneMessage, unmatchedMessage } from "./correction.logic"
+import { canEdit, editBody, editedMessage, formFromJournal, canDeleteLine, lineDeletedMessage, canDiscard, canReverse, discardBody, discardedMessage, canUndo, canUnmatch, correctionReasonProblem, reasonBody, reversalNote, reverseBody, undoneMessage, unmatchedMessage } from "./correction.logic"
 
 describe("reasons and bodies", () => {
   it("needs ten characters", () => {
@@ -53,4 +53,20 @@ describe("deleting a bank line", () => {
     expect(lineDeletedMessage()).toMatch(/balance after each later line/)
     expect(lineDeletedMessage("Sign it off again.")).toMatch(/Sign it off again\.$/)
   })
+})
+
+describe("editing a draft journal", () => {
+  const draft = { status: "DRAFT", entryDate: "2026-10-01", description: null, reference: null, lines: [{ accountId: "a1", description: null, debitAmount: 500, creditAmount: 0 }, { accountId: "a2", description: "Sale", debitAmount: 0, creditAmount: 500 }] }
+  it("is for drafts only", () => { expect(canEdit({ status: "DRAFT" })).toBe(true); expect(canEdit({ status: "POSTED" })).toBe(false) })
+  it("fills the form from the draft, with blanks for a nil side and empty words", () => {
+    expect(formFromJournal(draft)).toEqual({ date: "2026-10-01", description: "", reference: "", lines: [
+      { accountId: "a1", description: "", debit: "500", credit: "" }, { accountId: "a2", description: "Sale", debit: "", credit: "500" }] })
+  })
+  it("sends trimmed words, nulls for empty ones, numbers for amounts, and no client", () => {
+    const b = editBody("2026-10-02", "  Rent ", " ", [{ accountId: "a1", description: " ", debit: "450.50", credit: "" }, { accountId: "", description: "", debit: "", credit: "" }, { accountId: "a2", description: "", debit: "", credit: "450.50" }])
+    expect(b).toEqual({ entryDate: "2026-10-02", description: "Rent", reference: null, lines: [
+      { accountId: "a1", description: null, debitAmount: 450.5, creditAmount: 0 }, { accountId: "a2", description: null, debitAmount: 0, creditAmount: 450.5 }] })
+    expect("clientId" in b).toBe(false)
+  })
+  it("says what happened", () => { expect(editedMessage("J-7")).toBe("Draft J-7 updated."); expect(editedMessage(null)).toBe("Draft journal updated.") })
 })

@@ -7,7 +7,7 @@ import { usePermissions } from "../../hooks/usePermission"
 import { dateText, errorOf, money, rowsOf, unwrap, type Account } from "./bookkeeping.logic"
 import { emptyLine, journalProblem, journalRequest, journalTotals, type Journal } from "./practice.logic"
 import { MIN_SELF_POST_REASON, needsSelfPostReason, selfPostBody, selfPostReasonProblem } from "./journalPost.logic"
-import { canDiscard, canReverse, correctionReasonProblem, discardBody, discardedMessage, reverseBody, reversalNote } from "./correction.logic"
+import { canDiscard, canEdit, canReverse, correctionReasonProblem, discardBody, discardedMessage, editBody, editedMessage, formFromJournal, reverseBody, reversalNote } from "./correction.logic"
 import ClientScope from "./ClientScope"
 import { btn, card, danger, field, muted, primary, right, td, th } from "./ui"
 
@@ -24,12 +24,18 @@ function Journals({ clientId }: { clientId: string }) {
   const [error, setError] = useState<string | null>(null)
   const [asking, setAsking] = useState<string | null>(null), [reason, setReason] = useState("")
   const [reversing, setReversing] = useState<string | null>(null), [revReason, setRevReason] = useState(""), [revDate, setRevDate] = useState(""), [note, setNote] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
   const [discarding, setDiscarding] = useState<string | null>(null), [discardWhy, setDiscardWhy] = useState("")
   const { data: accounts = [] } = useQuery<Account[]>({ queryKey: ["bk-accounts", clientId], queryFn: async () => rowsOf<Account>(await apiClient.get(`${base}/clients/${clientId}/accounts`)) })
   const { data: journals = [] } = useQuery<Journal[]>({ queryKey: ["bk-journals", clientId], queryFn: async () => rowsOf<Journal>(await apiClient.get(`${base}/clients/${clientId}/journal-entries?size=50&sort=entryDate,desc`)) })
   const refresh = () => { qc.invalidateQueries({ queryKey: ["bk-journals"] }); qc.invalidateQueries({ queryKey: ["bk-work-queue"] }) }
   const create = useMutation({ mutationFn: () => apiClient.post(`${base}/journal-entries`, journalRequest(clientId, date, description, reference, lines)),
     onSuccess: () => { setError(null); setDescription(""); setReference(""); setLines([emptyLine(), emptyLine()]); refresh() }, onError: e => setError(errorOf(e)) })
+  const resetForm = () => { setEditing(null); setDate(new Date().toISOString().slice(0, 10)); setDescription(""); setReference(""); setLines([emptyLine(), emptyLine()]) }
+  const update = useMutation({
+    mutationFn: (id: string) => apiClient.put(`${base}/journal-entries/${id}`, editBody(date, description, reference, lines)),
+    onSuccess: (_r, id) => { setError(null); setNote(editedMessage(numberOf(id))); resetForm(); refresh() }, onError: e => setError(errorOf(e)) })
+  const startEdit = (j: Journal) => { const f = formFromJournal(j); setEditing(j.id); setDate(f.date); setDescription(f.description); setReference(f.reference); setLines(f.lines.length >= 2 ? f.lines : [...f.lines, emptyLine()]); setNote(null); setError(null); setOpen(null) }
   // The first try sends no reason; if the business keeps preparer and poster apart and this is your own journal, ask why.
   const post = useMutation({
     mutationFn: ({ id, why }: { id: string; why?: string }) => why === undefined ? apiClient.post(`${base}/journal-entries/${id}/post`) : apiClient.post(`${base}/journal-entries/${id}/post`, selfPostBody(why)),
@@ -56,7 +62,8 @@ function Journals({ clientId }: { clientId: string }) {
     <div>
       {canManage && (
         <div style={card}>
-          <h3 style={{ marginTop: 0 }}>New journal</h3>
+          <h3 style={{ marginTop: 0 }}>{editing ? `Edit draft ${numberOf(editing) ?? ""}` : "New journal"}</h3>
+          {editing && <p style={muted}>You are changing a draft in place. The number stays the same and the change is recorded. Nothing is posted until you post it.</p>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
             <input aria-label="Journal date" type="date" value={date} onChange={e => setDate(e.target.value)} style={field} />
             <input aria-label="Journal description" placeholder="Description" value={description} onChange={e => setDescription(e.target.value)} style={{ ...field, width: 280 }} />
@@ -77,7 +84,10 @@ function Journals({ clientId }: { clientId: string }) {
             </tbody>
           </table>
           <div style={{ marginTop: 8, display: "flex", gap: 10, alignItems: "center" }}>
-            <button style={primary} disabled={create.isPending} onClick={submitGuard.guard(() => create.mutate())}>Save as draft</button>
+            {editing
+              ? <><button style={primary} disabled={update.isPending} onClick={submitGuard.guard(() => update.mutate(editing))}>Save changes</button>
+                  <button style={btn} onClick={resetForm}>Cancel edit</button></>
+              : <button style={primary} disabled={create.isPending} onClick={submitGuard.guard(() => create.mutate())}>Save as draft</button>}
             {submitGuard.shown && <span role="alert" style={danger}>{submitGuard.shown}</span>}
             {problem && lines.some(l => l.accountId || l.debit || l.credit) && <span style={muted}>{problem}</span>}
           </div>
@@ -128,6 +138,7 @@ function Journals({ clientId }: { clientId: string }) {
                   <td style={{ ...td, ...right }}>{money(j.totalDebit)}</td><td style={td}>{j.status === "POSTED" ? "Posted" : "Draft"}{reversalNote(j, numberOf) && <div style={muted}>{reversalNote(j, numberOf)}</div>}</td>
                   <td style={{ ...td, ...right }}><button style={btn} onClick={() => setOpen(open === j.id ? null : j.id)}>{open === j.id ? "Hide" : "Lines"}</button>{" "}
                     {canPost && j.status !== "POSTED" && <button style={primary} disabled={post.isPending} onClick={() => post.mutate({ id: j.id })}>Post</button>}
+                    {canManage && canEdit(j) && <button style={btn} onClick={() => startEdit(j)}>Edit</button>}{" "}
                     {canManage && canDiscard(j) && <button style={btn} onClick={() => { setDiscarding(j.id); setNote(null); setError(null) }}>Delete draft</button>}{" "}
                     {canPost && canReverse(j) && <button style={btn} onClick={() => { setReversing(j.id); setNote(null); setError(null) }}>Reverse</button>}</td>
                 </tr>

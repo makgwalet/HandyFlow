@@ -8,8 +8,8 @@ import { MemoryRouter } from "react-router-dom"
 let perms = new Set<string>()
 vi.mock("../../hooks/usePermission", () => ({ usePermission: (p: string) => perms.has(p),
   usePermissions: (ps: string[], mode: 'any' | 'all' = 'any') => { const f = ((p: string) => perms.has(p)) as (p: string) => boolean; return mode === 'all' ? ps.every(f) : ps.some(f) } }))
-const get = vi.fn(), post = vi.fn(), del = vi.fn()
-vi.mock("../../api/client", () => ({ apiClient: { get: (...a: any[]) => get(...a), post: (...a: any[]) => post(...a), put: vi.fn(), delete: (...a: any[]) => del(...a) } }))
+const get = vi.fn(), post = vi.fn(), put = vi.fn(), del = vi.fn()
+vi.mock("../../api/client", () => ({ apiClient: { get: (...a: any[]) => get(...a), post: (...a: any[]) => post(...a), put: (...a: any[]) => put(...a), delete: (...a: any[]) => del(...a) } }))
 import AccountsTab from "./AccountsTab"
 import JournalsTab from "./JournalsTab"
 import TimeTab from "./TimeTab"
@@ -32,7 +32,7 @@ const show = (ui: React.ReactElement) => render(
 
 beforeEach(() => {
   perms = new Set(["BOOKKEEPING_READ", "BOOKKEEPING_MANAGE", "BOOKKEEPING_ADMIN"])
-  get.mockReset(); post.mockReset(); del.mockReset()
+  get.mockReset(); post.mockReset(); put.mockReset(); del.mockReset()
   get.mockImplementation((url: string) =>
     url.includes("/journal-entries") ? ok({ content: journals })
     : url.includes("/time-entries/unbilled") ? ok(time)
@@ -261,6 +261,67 @@ describe("Reversing a journal", () => {
     show(<JournalsTab />)
     await screen.findByText("J-2")
     expect(screen.queryByText("Reverse")).toBeNull()
+  })
+})
+
+describe("Editing a draft journal", () => {
+  const lines = [{ id: "l1", accountId: "a1", description: null, debitAmount: 500, creditAmount: 0 }, { id: "l2", accountId: "a2", description: "Sale", debitAmount: 0, creditAmount: 500 }]
+  const j = (o: any) => ({ id: "j7", entryNumber: "J-7", entryDate: "2026-10-01", description: "Rent", reference: "R1", entryType: "MANUAL", status: "DRAFT", totalDebit: 500, totalCredit: 500, lines, ...o })
+  const withJournals = (list: any[]) => get.mockImplementation(((orig: any) => (url: string) => url.includes("/journal-entries") ? ok({ content: list }) : orig(url))(get.getMockImplementation()))
+
+  it("loads the draft into the form and saves the changes in place", async () => {
+    withJournals([j({})])
+    put.mockResolvedValueOnce({ data: { data: {} } })
+    show(<JournalsTab />)
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }))
+    await screen.findByText("Edit draft J-7")
+    expect((screen.getByLabelText("Journal description") as HTMLInputElement).value).toBe("Rent")
+    expect((screen.getByLabelText("Line 1 debit") as HTMLInputElement).value).toBe("500")
+    expect((screen.getByLabelText("Line 2 credit") as HTMLInputElement).value).toBe("500")
+    fireEvent.change(screen.getByLabelText("Journal description"), { target: { value: "  October rent  " } })
+    fireEvent.change(screen.getByLabelText("Line 1 debit"), { target: { value: "450" } })
+    fireEvent.change(screen.getByLabelText("Line 2 credit"), { target: { value: "450" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/bookkeeping/journal-entries/j7", {
+      entryDate: "2026-10-01", description: "October rent", reference: "R1",
+      lines: [{ accountId: "a1", description: null, debitAmount: 450, creditAmount: 0 }, { accountId: "a2", description: "Sale", debitAmount: 0, creditAmount: 450 }],
+    }))
+    expect(post).not.toHaveBeenCalled()
+    await screen.findByText(/Draft J-7 updated/)
+    expect(screen.queryByText("Edit draft J-7")).toBeNull()
+  })
+  it("does not save an unbalanced draft and Cancel edit sends nothing", async () => {
+    withJournals([j({})])
+    show(<JournalsTab />)
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }))
+    fireEvent.change(screen.getByLabelText("Line 1 debit"), { target: { value: "450" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
+    expect((await screen.findAllByText(/differ by/)).length).toBeGreaterThan(0)
+    expect(put).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Cancel edit" }))
+    expect(screen.getByText("New journal")).toBeTruthy()
+    expect(put).not.toHaveBeenCalled()
+  })
+  it("shows the server's refusal and keeps the form", async () => {
+    withJournals([j({})])
+    put.mockRejectedValueOnce({ response: { data: { message: "This draft is in a closed month. Reopen the month to change it." } } })
+    show(<JournalsTab />)
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }))
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
+    await screen.findByText(/closed month/)
+    expect(screen.getByText("Edit draft J-7")).toBeTruthy()
+  })
+  it("is not offered for a posted journal or to someone who cannot manage", async () => {
+    withJournals([j({ status: "POSTED" })])
+    show(<JournalsTab />)
+    await screen.findByText("J-7")
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull()
+    cleanup()
+    perms = new Set(["BOOKKEEPING_READ"])
+    withJournals([j({})])
+    show(<JournalsTab />)
+    await screen.findByText("J-7")
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull()
   })
 })
 

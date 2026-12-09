@@ -551,3 +551,20 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 
 **Checked:** 4 rule tests (someone else; own sign-off with and without separation; replaced and already reviewed; a reason of spaces); the migration run twice on the scratch database with the default off and the check refusing a bad value; the review queries run on seeded data (the guarded update applies once and then changes nothing); 2 logic tests and 5 screen tests (review with a reason, with none, the server's refusal, reviewed and replaced rows, the setting toggle); the bookkeeping front end suites (261 tests) pass; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build; the endpoints; the client-assignment check on these endpoints with assignments switched on; the screens in a browser.
 
+## 0518 — edit a draft journal in place
+
+**What changed.** A draft journal can now be corrected instead of deleted and typed again. An "Edit" button on a draft loads it into the journal form; "Save changes" updates its date, description, reference and lines. The journal number stays.
+
+- `PUT /api/v1/bookkeeping/journal-entries/{id}` (manage or admin). Migration V1183 adds `last_edited_by` and `last_edited_at`.
+- **Refused:** a posted journal (reverse it instead); a draft a bank line is matched to; a draft in a closed month; a date that moves it into a closed month; an account that is not this client's; fewer than two lines; a line with both or neither of debit and credit; a negative amount; more than two decimals; debits not equal to credits. The message names the reason.
+- Recorded as `BK_JOURNAL_EDITED` with the date, words, number of lines and total before and after, and who edited it.
+- **Separate posting (0481) is not weakened.** Someone who edits another person's draft counts as a preparer of it, so with that setting on they cannot post it without a reason. The original creator is kept.
+- Negative amounts are refused here. Creating a journal still accepts them, which is a gap in creating, not in editing; say if you want it closed.
+
+**Things to know.**
+- The edit replaces the lines (the old lines are removed and new ones written), so line ids change. Nothing else points at a draft's lines, which is why a draft with a bank match is refused.
+- No history of earlier versions beyond the before-and-after summary in the audit trail.
+- The screen reuses the new-journal form. While editing, the heading says "Edit draft J-n", and "Cancel edit" puts the form back.
+
+**Checked:** 6 rule tests (status and bank match; balanced; line count; the unbalanced message with both totals; bad lines; trailing zeros); the migration run twice on the scratch database; 3 logic tests and 4 screen tests (the draft loads into the form and saves the changes; an unbalanced draft is not sent and Cancel edit sends nothing; the server's refusal keeps the form; not offered for a posted journal or to someone who cannot manage); the bookkeeping front end suites (269 tests) pass; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build; the service against a database (replacing lines through the JPA mapping, the period move, the bank-match check, the audit entry); the endpoint; the screen in a browser; the separate-posting rule with an edited draft.
+
