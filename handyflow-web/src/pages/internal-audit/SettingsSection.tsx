@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { auditSettingsApi, type AuditSettingValues } from "../../api/auditSettings.api"
 import { usePermission, usePermissions } from "../../hooks/usePermission"
+import { DocumentMigrationPanel } from "./DocumentMigrationPanel"
 import { Panel, Pill } from "./auditUi"
 import { RetentionPanel } from "./RetentionPanel"
 import { MethodologyPanel } from "./MethodologyPanel"
@@ -109,6 +110,8 @@ export function SettingsSection() {
           <span>Limit engagements to the legal entities a person is assigned to. When on, a person sees an engagement only if every legal entity and business unit in its scope is covered by one of their assignments (assigned under Settings, Legal entities). The Head of Internal Audit, administrators and people with cross-entity access still see everything. Engagements with no entity in scope are not limited, and nothing is lost if you turn it off again.</span>
         </label>
       </Panel>
+
+      <DocumentMigrationPanel />
 
       <Panel title="Starting an engagement">
         <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 }}>
