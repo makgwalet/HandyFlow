@@ -471,3 +471,21 @@
 
 **Not run**
 - Spring start itself, so there may be further start-up problems (the new migrations V1204–V1219 run for the first time when it starts).
+
+## 0596 — Fix: the old Audit Practice module was still offered
+
+**What was wrong**
+- First real start-up (your log): all 19 migrations (1201–1219) applied cleanly and the app started. But at 19:40:55 the module `auditpractice` was activated for your tenant, although 0589 (V1214) was meant to retire it.
+- Cause: V1214 switched the old catalogue row off with the column `is_active`. The tenant catalogue reads the other column, `active` (the original column; `is_active` was added later for admin screens). So the old module was still listed and could be switched on. A tenant that does so gets a module row that nothing uses, so External Audit and its "Audit firm" group would not appear for it.
+
+**What changed**
+- `V1220` switches the old row off on both columns, and moves any tenant that switched the old module on since V1214 over to External Audit (same status and trial end), then removes the old tenant rows. Re-runnable. Checked on a scratch Postgres run twice: the old row is off on both columns, a tenant with only the old module gets External Audit, and a tenant that already had External Audit keeps its row.
+
+**Not changed (platform code, not Audit Practice)**
+- `ModuleService.activateModule` looks the module up by key without checking it is active, so any retired module can still be switched on by a direct call. Worth a guard, but it is shared billing code, so I left it for you to decide.
+
+**Seen in the log, not caused by this work**
+- The `ClientAbortException` errors are the browser dropping connections while the dashboard loaded. The entitlement and token-version reports are the platform's report-only modes (`token=2 current=3`): sign out and in again to refresh the token's permissions.
+
+**Not run**
+- The Audit Practice endpoints and screens against the running app.
