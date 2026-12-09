@@ -10,7 +10,8 @@ import java.util.UUID;
 public record BkJournalEntryResponse(
         UUID id, UUID clientId, UUID periodId, String entryNumber, LocalDate entryDate, String description,
         String reference, String entryType, String status, BigDecimal totalDebit, BigDecimal totalCredit,
-        UUID createdBy, Instant createdAt, Instant postedAt, List<JournalLineResponse> lines
+        UUID createdBy, Instant createdAt, Instant postedAt, List<JournalLineResponse> lines,
+        UUID postedBy, boolean selfPosted, String selfPostReason
 ) {
     public record JournalLineResponse(
             UUID id, UUID accountId, String description, BigDecimal debitAmount, BigDecimal creditAmount, int sortOrder

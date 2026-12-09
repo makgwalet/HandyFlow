@@ -25,6 +25,8 @@ import java.util.UUID;
 @Tag(name = "Bookkeeping - Journal", description = "A client's own DRAFT->POSTED journal, period-locked")
 public class BkJournalController {
 
+    public record PostRequest(String reason) {}
+
     private final BkJournalService journalService;
     private final FeatureGuard featureGuard;
 
@@ -54,9 +56,11 @@ public class BkJournalController {
 
     @PostMapping("/journal-entries/{id}/post")
     @PreAuthorize("hasAnyAuthority('BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
-    public ResponseEntity<ApiResponse<BkJournalEntryResponse>> postJournalEntry(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<BkJournalEntryResponse>> postJournalEntry(@PathVariable UUID id,
+            @RequestBody(required = false) PostRequest request) {
         featureGuard.requireModule("bookkeeping");
         return ResponseEntity.ok(ApiResponse.success("Journal entry posted",
-                journalService.postJournalEntry(TenantContext.getTenantIdAsObject(), id)));
+                journalService.postJournalEntry(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(),
+                        request == null ? null : request.reason())));
     }
 }

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { errorOf, unwrap } from "./bookkeeping.logic"
-import { danger, field, muted, primary } from "./ui"
+import { btn, danger, field, muted, primary } from "./ui"
 
 interface Profile { id: string; practiceName: string; registrationNumber: string | null; contactEmail: string | null; contactPhone: string | null; notes: string | null }
 const EMPTY = { practiceName: "", registrationNumber: "", contactEmail: "", contactPhone: "", notes: "" }
@@ -25,6 +25,13 @@ export default function ProfileTab() {
     mutationFn: () => apiClient.put("/api/v1/bookkeeping/profile", Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim() || null]))),
     onSuccess: () => { setError(null); setSaved(true); qc.invalidateQueries({ queryKey: ["bk-profile"] }) },
     onError: e => { setSaved(false); setError(errorOf(e)) },
+  })
+  const canAdmin = usePermissions(["BOOKKEEPING_ADMIN"])
+  const { data: settings } = useQuery<{ journalSeparation: string }>({ queryKey: ["bk-settings"], queryFn: async () => unwrap(await apiClient.get("/api/v1/bookkeeping/settings")) as { journalSeparation: string } })
+  const separationOn = settings?.journalSeparation === "ON"
+  const toggle = useMutation({
+    mutationFn: () => apiClient.put("/api/v1/bookkeeping/settings", { journalSeparation: separationOn ? "OFF" : "ON" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["bk-settings"] }), onError: e => setError(errorOf(e)),
   })
   const valid = form.practiceName.trim().length > 0 && looksLikeEmail(form.contactEmail)
   const row = (label: string, key: keyof typeof EMPTY, props: object = {}) => (
@@ -53,6 +60,12 @@ export default function ProfileTab() {
           {canEdit && <button style={{ ...primary, marginTop: 8 }} disabled={!valid || save.isPending} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : "Save details"}</button>}
         </>
       )}
+      <h3 style={{ marginTop: 28 }}>Journal posting</h3>
+      <p style={muted}>
+        {separationOn ? "On: someone who prepared a journal can post it only by saying why, and the reason is kept with it." : "Off: anyone who can manage the books can post a journal they prepared."}
+        {" "}Who posted each journal is recorded either way.
+      </p>
+      {canAdmin && <button style={btn} disabled={toggle.isPending || !settings} onClick={() => toggle.mutate()}>{separationOn ? "Turn off" : "Turn on"} separate posting</button>}
     </div>
   )
 }

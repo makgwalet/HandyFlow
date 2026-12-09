@@ -73,3 +73,16 @@ SELECT journal_line_id, COUNT(*), array_agg(id)
 Clients tab: a **Team** button on each client opens who is assigned and in which role (bookkeeper, reviewer, manager). People holding `BOOKKEEPING_ASSIGN` can add and remove people; everyone else sees the list only. A person is not offered a role they already hold on the client; a person whose account is gone shows as "Former member of staff". Staff are listed from the identity users list, as Accountant does.
 
 **Checked:** 4 logic tests; `tsc` clean. Two component tests were added to the Bookkeeping test file but cannot run here (no DOM). **Not run:** the screen in a browser. Not done: showing the team in the client list itself, and a "my clients" filter.
+
+## 0481 — who posts a journal (BK-8, journals; audit B4)
+
+**What it does.** Every posted journal now records who posted it, whether that was the person who prepared it, and the reason they gave. A new per-business switch, **separate posting**, is **off by default**; an administrator (`BOOKKEEPING_ADMIN`) turns it on from the Profile tab. With it on, the person who prepared a journal can post it only by giving a reason of at least 10 characters (a one-person practice has no one else, so this is a recorded waiver, not a block: decision D2). Someone else posting needs nothing. Journals made by bank reconciliation are posted without the rule because the bookkeeper is acting on the statement; the poster is still recorded.
+
+**How it works.** `POST /journal-entries/{id}/post` takes an optional `{reason}`. If a reason is needed and missing it answers 409 `SELF_POST_NEEDS_REASON`; the screen then shows a reason box and posts again with it. New `GET/PUT /api/v1/bookkeeping/settings`. Migration V1168 adds `posted_by`, `self_posted`, `self_post_reason` to journals and creates `bk_settings`. The audit trail entry `BK_JOURNAL_POSTED` now carries `selfPosted` and the reason; `BK_JOURNAL_SEPARATION_CHANGED` records the switch.
+
+**Things to know.**
+- Journals posted before this patch have no poster recorded.
+- Reconciliation sign-off by a second person is not done; it comes with BK-10.
+- The rule is only as strong as the user accounts: two people sharing a login look like one.
+
+**Checked:** 4 rule tests; migration run twice on a scratch database, with the new columns, defaults and the ON/OFF check constraint confirmed; Java syntax check; 3 logic tests and 4 component tests (72 in the Bookkeeping folder, all passing); `tsc` clean. The two component tests added in 0480 were not run then and now pass. **Not run:** Maven build, Spring start-up, Mockito tests, the screen in a browser.

@@ -17,6 +17,8 @@ import BankRulesTab from "./BankRulesTab"
 import QueriesTab from "./QueriesTab"
 import HandoverTab from "./HandoverTab"
 import PeriodsTab from "./PeriodsTab"
+import JournalsTab from "./JournalsTab"
+import ProfileTab from "./ProfileTab"
 
 const ok = (data: any) => Promise.resolve({ data: { data } })
 const clients = [{ id: "c1", clientCode: "BK-001", tradingName: "Acme Traders", status: "ACTIVE", vatNumber: "4123", contactName: "Jo", contactEmail: "jo@acme.test" },
@@ -314,5 +316,49 @@ describe("ClientTeamPanel on the clients tab", () => {
     await screen.findByText(/Thandi Mokoena — Bookkeeper/)
     expect(screen.queryByText("Assign")).toBeNull()
     expect(screen.queryByText("Remove")).toBeNull()
+  })
+})
+
+describe("posting a journal you prepared", () => {
+  const draft = { id: "j1", entryNumber: "JE-00001", entryDate: "2026-10-01", description: "Accrual", reference: null, entryType: "MANUAL", status: "DRAFT", totalDebit: 100, totalCredit: 100, lines: [] }
+  const withJournals = () => get.mockImplementation(((orig: any) => (url: string) => url.includes("/journal-entries") ? ok({ content: [draft] }) : orig(url))(get.getMockImplementation()))
+
+  it("asks for a reason when the server says the preparer must give one, then posts with it", async () => {
+    withJournals()
+    post.mockRejectedValueOnce({ response: { data: { errorCode: "SELF_POST_NEEDS_REASON", message: "x" } } })
+    show(<JournalsTab />)
+    await screen.findByText("JE-00001")
+    fireEvent.click(screen.getByText("Post"))
+    await screen.findByText(/You prepared this journal/)
+    expect((screen.getByText("Post journal") as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Why you are posting your own journal"), { target: { value: "Only person in the practice" } })
+    fireEvent.click(screen.getByText("Post journal"))
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith("/api/v1/bookkeeping/journal-entries/j1/post", { reason: "Only person in the practice" }))
+  })
+  it("posts straight away when no reason is needed", async () => {
+    withJournals()
+    show(<JournalsTab />)
+    await screen.findByText("JE-00001")
+    fireEvent.click(screen.getByText("Post"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/journal-entries/j1/post"))
+    expect(screen.queryByText(/You prepared this journal/)).toBeNull()
+  })
+})
+
+describe("separate posting setting", () => {
+  it("an administrator can turn it on", async () => {
+    get.mockImplementation(((orig: any) => (url: string) => url.includes("/settings") ? ok({ journalSeparation: "OFF" }) : url.includes("/profile") ? ok({ id: "p", practiceName: "Prac" }) : orig(url))(get.getMockImplementation()))
+    show(<ProfileTab />)
+    const btnOn = await screen.findByText("Turn on separate posting")
+    await waitFor(() => expect((btnOn as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(btnOn)
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/bookkeeping/settings", { journalSeparation: "ON" }))
+  })
+  it("others do not get the button", async () => {
+    perms = new Set(["BOOKKEEPING_READ", "BOOKKEEPING_MANAGE"])
+    get.mockImplementation(((orig: any) => (url: string) => url.includes("/settings") ? ok({ journalSeparation: "OFF" }) : url.includes("/profile") ? ok({ id: "p", practiceName: "Prac" }) : orig(url))(get.getMockImplementation()))
+    show(<ProfileTab />)
+    await screen.findByText("Journal posting")
+    expect(screen.queryByText("Turn on separate posting")).toBeNull()
   })
 })

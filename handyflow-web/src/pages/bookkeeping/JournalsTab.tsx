@@ -6,6 +6,7 @@ import { useSubmitGuard } from "../../hooks/useSubmitGuard"
 import { usePermissions } from "../../hooks/usePermission"
 import { dateText, errorOf, money, rowsOf, type Account } from "./bookkeeping.logic"
 import { emptyLine, journalProblem, journalRequest, journalTotals, type Journal } from "./practice.logic"
+import { MIN_SELF_POST_REASON, needsSelfPostReason, selfPostBody, selfPostReasonProblem } from "./journalPost.logic"
 import ClientScope from "./ClientScope"
 import { btn, card, danger, field, muted, primary, right, td, th } from "./ui"
 
@@ -19,12 +20,18 @@ function Journals({ clientId }: { clientId: string }) {
   const [lines, setLines] = useState([emptyLine(), emptyLine()])
   const [open, setOpen] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [asking, setAsking] = useState<string | null>(null), [reason, setReason] = useState("")
   const { data: accounts = [] } = useQuery<Account[]>({ queryKey: ["bk-accounts", clientId], queryFn: async () => rowsOf<Account>(await apiClient.get(`${base}/clients/${clientId}/accounts`)) })
   const { data: journals = [] } = useQuery<Journal[]>({ queryKey: ["bk-journals", clientId], queryFn: async () => rowsOf<Journal>(await apiClient.get(`${base}/clients/${clientId}/journal-entries?size=50&sort=entryDate,desc`)) })
   const refresh = () => { qc.invalidateQueries({ queryKey: ["bk-journals"] }); qc.invalidateQueries({ queryKey: ["bk-work-queue"] }) }
   const create = useMutation({ mutationFn: () => apiClient.post(`${base}/journal-entries`, journalRequest(clientId, date, description, reference, lines)),
     onSuccess: () => { setError(null); setDescription(""); setReference(""); setLines([emptyLine(), emptyLine()]); refresh() }, onError: e => setError(errorOf(e)) })
-  const post = useMutation({ mutationFn: (id: string) => apiClient.post(`${base}/journal-entries/${id}/post`), onSuccess: () => { setError(null); refresh() }, onError: e => setError(errorOf(e)) })
+  // The first try sends no reason; if the business keeps preparer and poster apart and this is your own journal, ask why.
+  const post = useMutation({
+    mutationFn: ({ id, why }: { id: string; why?: string }) => why === undefined ? apiClient.post(`${base}/journal-entries/${id}/post`) : apiClient.post(`${base}/journal-entries/${id}/post`, selfPostBody(why)),
+    onSuccess: () => { setError(null); setAsking(null); setReason(""); refresh() },
+    onError: (e, v) => { if (needsSelfPostReason(e)) { setError(null); setAsking(v.id) } else setError(errorOf(e)) },
+  })
   const setLine = (i: number, k: string, v: string) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
   const problem = journalProblem(date, lines)
   const submitGuard = useSubmitGuard(problem)
@@ -62,6 +69,16 @@ function Journals({ clientId }: { clientId: string }) {
         </div>
       )}
       {error && <div role="alert" style={{ ...danger, marginBottom: 8 }}>{error}</div>}
+      {asking && (
+        <div style={card}>
+          <b>You prepared this journal.</b> <span style={muted}>Your practice asks for a second person to post journals. If you are the only person, say why you are posting it yourself; the reason is kept with the journal.</span>
+          <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <input aria-label="Why you are posting your own journal" value={reason} onChange={e => setReason(e.target.value)} placeholder={`At least ${MIN_SELF_POST_REASON} characters`} style={{ ...field, width: 340 }} />
+            <button style={primary} disabled={!!selfPostReasonProblem(reason) || post.isPending} onClick={() => post.mutate({ id: asking, why: reason })}>Post journal</button>
+            <button style={btn} onClick={() => { setAsking(null); setReason("") }}>Cancel</button>
+          </div>
+        </div>
+      )}
       <div style={card}>
         {journals.length === 0 && <p style={muted}>No journals yet.</p>}
         {journals.length > 0 && (
@@ -73,7 +90,7 @@ function Journals({ clientId }: { clientId: string }) {
                   <td style={{ ...td, fontFamily: "monospace" }}>{j.entryNumber}</td><td style={td}>{dateText(j.entryDate)}</td><td style={td}>{j.description || j.reference || "—"}</td>
                   <td style={{ ...td, ...right }}>{money(j.totalDebit)}</td><td style={td}>{j.status === "POSTED" ? "Posted" : "Draft"}</td>
                   <td style={{ ...td, ...right }}><button style={btn} onClick={() => setOpen(open === j.id ? null : j.id)}>{open === j.id ? "Hide" : "Lines"}</button>{" "}
-                    {canManage && j.status !== "POSTED" && <button style={primary} disabled={post.isPending} onClick={() => post.mutate(j.id)}>Post</button>}</td>
+                    {canManage && j.status !== "POSTED" && <button style={primary} disabled={post.isPending} onClick={() => post.mutate({ id: j.id })}>Post</button>}</td>
                 </tr>
                 {open === j.id && j.lines.map(l => (
                   <tr key={l.id} style={{ background: "var(--hf-surface-2, transparent)" }}>

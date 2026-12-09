@@ -15,6 +15,8 @@ import za.co.handyflow.platform.bookkeeping.domain.repository.BkClientRepository
 import za.co.handyflow.platform.bookkeeping.domain.repository.BkJournalEntryRepository;
 import za.co.handyflow.platform.bookkeeping.dto.BkJournalEntryResponse;
 import za.co.handyflow.platform.bookkeeping.dto.CreateBkJournalEntryRequest;
+import org.springframework.http.HttpStatus;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
@@ -45,6 +47,7 @@ public class BkJournalService {
     private final BkPeriodService periodService;
     private final BkNumberGenerator numberGenerator;
     private final AuditTrailFacade trail;
+    private final BkSettingsService settings;
 
     @Transactional(readOnly = true)
     public Page<BkJournalEntryResponse> getJournalEntries(TenantId tenantId, UUID clientId, Pageable pageable) {
@@ -106,18 +109,38 @@ public class BkJournalService {
         return toResponse(entry);
     }
 
+    /**
+     * Post an entry that reconciliation has just made from a bank line: the bookkeeper is acting on the bank statement, not
+     * approving their own journal, so the preparer rule does not apply. Who posted it is still recorded.
+     */
     @Transactional
     public BkJournalEntryResponse postJournalEntry(TenantId tenantId, UUID id) {
+        return doPost(tenantId, id, TenantContext.getCurrentUserId(), false, null);
+    }
+
+    /** Post a journal a person prepared: with the business's switch on, the preparer posting it must say why. */
+    @Transactional
+    public BkJournalEntryResponse postJournalEntry(TenantId tenantId, UUID id, UUID postedBy, String reason) {
+        BkJournalEntry entry = findActive(tenantId, id);
+        boolean self = BkJournalRules.isSelf(entry.getCreatedBy(), postedBy);
+        String why = reason == null ? null : reason.trim();
+        String problem = BkJournalRules.selfPostProblem(settings.journalSeparationOn(tenantId), self, why);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "SELF_POST_NEEDS_REASON");
+        return doPost(tenantId, id, postedBy, self, why);
+    }
+
+    private BkJournalEntryResponse doPost(TenantId tenantId, UUID id, UUID postedBy, boolean self, String why) {
         BkJournalEntry entry = findActive(tenantId, id);
         BkPeriod period = periodService.findActive(tenantId, entry.getPeriodId());
         if (!period.isOpen()) {
             throw new IllegalStateException("Cannot post — the period this entry belongs to is CLOSED");
         }
-        entry.post();
+        entry.post(postedBy, self, why);
         journalEntryRepository.save(entry);
         trail.record(tenantId, "BK_JOURNAL_POSTED", "BK_JOURNAL", entry.getId(), Map.of("status", "DRAFT"),
                 Map.of("status", "POSTED", "number", entry.getEntryNumber(), "createdBy", String.valueOf(entry.getCreatedBy()),
-                        "postedBy", String.valueOf(TenantContext.getCurrentUserId())));
+                        "postedBy", String.valueOf(postedBy), "selfPosted", self,
+                        "reason", self && why != null ? why : ""));
         log.info("Bookkeeping journal entry posted number={} tenant={}", entry.getEntryNumber(), tenantId);
         return toResponse(entry);
     }
@@ -134,6 +157,6 @@ public class BkJournalService {
                 .toList();
         return new BkJournalEntryResponse(e.getId(), e.getClientId(), e.getPeriodId(), e.getEntryNumber(), e.getEntryDate(),
                 e.getDescription(), e.getReference(), e.getEntryType(), e.getStatus(), e.getTotalDebit(), e.getTotalCredit(),
-                e.getCreatedBy(), e.getCreatedAt(), e.getPostedAt(), lines);
+                e.getCreatedBy(), e.getCreatedAt(), e.getPostedAt(), lines, e.getPostedBy(), e.isSelfPosted(), e.getSelfPostReason());
     }
 }

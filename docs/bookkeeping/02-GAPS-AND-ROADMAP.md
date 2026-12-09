@@ -27,7 +27,7 @@ Order follows the plan's own rule: protect the books first, then workflow, then 
 | Id | Item | Size |
 |---|---|---|
 | BK-7 | Client assignments (staff see only assigned clients; setting off by default) | M — **built (0479 server, 0480 screen)** |
-| BK-8 | Prepare/review on journals and reconciliations with a recorded waiver (D2) | M |
+| BK-8 | Prepare/review on journals and reconciliations with a recorded waiver (D2) | M — **journals built (0481); reconciliation sign-off comes with BK-10** |
 | BK-9 | Granular permissions: split READ/MANAGE/ADMIN into the plan's families, grandfather existing roles | M |
 | BK-10 | Reconciliation as a record: statement balances, variance, sign-off, history | L |
 

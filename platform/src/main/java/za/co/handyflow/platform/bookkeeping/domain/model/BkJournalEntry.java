@@ -68,6 +68,16 @@ public class BkJournalEntry {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    /** Who posted it, and whether that was the person who prepared it (with the reason they gave). */
+    @Column(name = "posted_by")
+    private UUID postedBy;
+
+    @Column(name = "self_posted", nullable = false)
+    private boolean selfPosted = false;
+
+    @Column(name = "self_post_reason")
+    private String selfPostReason;
+
     @Version
     private Long version;
 
@@ -107,11 +117,16 @@ public class BkJournalEntry {
         return getTotalDebit().compareTo(getTotalCredit()) == 0;
     }
 
-    public void post() {
+    public void post() { post(null, false, null); }
+
+    public void post(UUID by, boolean selfPosted, String selfPostReason) {
         if (!"DRAFT".equals(status)) throw new IllegalStateException("Only DRAFT entries can be posted — current status: " + status);
         if (!isBalanced()) throw new IllegalStateException("Journal does not balance");
         this.status = "POSTED";
         this.postedAt = Instant.now();
+        this.postedBy = by;
+        this.selfPosted = selfPosted;
+        this.selfPostReason = selfPosted ? selfPostReason : null;
     }
 
     public boolean isDeleted() { return deletedAt != null; }
