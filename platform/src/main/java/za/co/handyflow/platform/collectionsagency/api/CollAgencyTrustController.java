@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyTrustRules;
 import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyTrustTransactionService;
 import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyTrustTransactionService.RemittanceResult;
 import za.co.handyflow.platform.collectionsagency.domain.model.CollAgencyCommissionInvoice;
@@ -80,6 +81,26 @@ public class CollAgencyTrustController {
                 req.remittanceDate() != null ? req.remittanceDate() : java.time.LocalDate.now(),
                 req.commissionRatePctOverride(), TenantContext.getCurrentUserId());
         return ResponseEntity.ok(ApiResponse.success("Remittance processed", toResultResponse(result)));
+    }
+
+    @PostMapping("/trust-transactions/{transactionId}/reverse")
+    @PreAuthorize("hasAuthority('COLLECTIONSAGENCY_ADMIN')")
+    @Operation(summary = "Reverse a debtor receipt held in trust (reason required; refused once remitted)")
+    public ResponseEntity<ApiResponse<TrustTransactionResponse>> reverseReceipt(@PathVariable UUID transactionId,
+            @RequestBody ReasonRequest req) {
+        featureGuard.requireModule("collectionsagency");
+        CollAgencyTrustTransaction txn = trustService.reverseReceipt(TenantContext.getTenantIdAsObject(),
+                transactionId, req == null ? null : req.reason(), TenantContext.getCurrentUserId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Receipt reversed", toResponse(txn)));
+    }
+
+    @GetMapping("/clients/{clientId}/trust-reconciliation")
+    @PreAuthorize("hasAnyAuthority('COLLECTIONSAGENCY_READ','COLLECTIONSAGENCY_MANAGE','COLLECTIONSAGENCY_ADMIN')")
+    @Operation(summary = "Add up the trust ledger for a client and compare it with the balance held")
+    public ResponseEntity<ApiResponse<CollAgencyTrustRules.Reconciliation>> reconcile(@PathVariable UUID clientId) {
+        featureGuard.requireModule("collectionsagency");
+        return ResponseEntity.ok(ApiResponse.success(
+                trustService.reconcile(TenantContext.getTenantIdAsObject(), clientId)));
     }
 
     private TrustTransactionResponse toResponse(CollAgencyTrustTransaction t) {

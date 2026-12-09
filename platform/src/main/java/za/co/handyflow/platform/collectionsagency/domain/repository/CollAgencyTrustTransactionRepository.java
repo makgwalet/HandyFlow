@@ -19,4 +19,13 @@ public interface CollAgencyTrustTransactionRepository extends JpaRepository<Coll
     /** Receipts not yet covered by a subsequent remittance — used for the trust reconciliation report. Simple date-ordered replay is left to the service layer rather than modeled as a "settled" flag here, since a receipt is never mutated once recorded (see entity Javadoc). */
     @Query("SELECT t FROM CollAgencyTrustTransaction t WHERE t.tenantId = :tenantId AND t.clientId = :clientId AND t.transactionType = 'RECEIPT' ORDER BY t.transactionDate ASC")
     List<CollAgencyTrustTransaction> findReceiptsByClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId);
+
+    @Query("SELECT COUNT(t) > 0 FROM CollAgencyTrustTransaction t WHERE t.tenantId = :tenantId AND t.clientId = :clientId AND t.transactionType = 'RECEIPT' AND LOWER(t.reference) = LOWER(:reference)")
+    boolean receiptReferenceExists(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId, @Param("reference") String reference);
+
+    @Query("SELECT COUNT(t) > 0 FROM CollAgencyTrustTransaction t WHERE t.tenantId = :tenantId AND t.reversesTransactionId = :receiptId")
+    boolean isReversed(@Param("tenantId") UUID tenantId, @Param("receiptId") UUID receiptId);
+
+    @Query("SELECT t FROM CollAgencyTrustTransaction t WHERE t.tenantId = :tenantId AND t.id = :id")
+    java.util.Optional<CollAgencyTrustTransaction> findInTenant(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 }

@@ -80,6 +80,15 @@ public class CollAgencyTrustTransactionService {
                         "CollAgencyDebtorAccount", debtorAccountId.toString()));
         CollAgencyClient client = clientService.findActive(tenantId, account.getClientId());
 
+        String dup = CollAgencyTrustRules.duplicateReferenceProblem(reference,
+                reference != null && !reference.isBlank()
+                        && trustRepository.receiptReferenceExists(tenantId.getValue(), client.getId(), reference.trim()));
+        if (dup != null) {
+            throw new za.co.handyflow.platform.shared.HandyFlowException(dup,
+                    org.springframework.http.HttpStatus.CONFLICT, "DUPLICATE_RECEIPT_REFERENCE");
+        }
+        reference = reference == null || reference.isBlank() ? null : reference.trim();
+
         CollAgencyTrustTransaction txn = CollAgencyTrustTransaction.receipt(tenantId.getValue(), client.getId(),
                 debtorAccountId, amount, transactionDate, reference, notes, recordedByUserId);
         txn = trustRepository.save(txn);
@@ -112,7 +121,7 @@ public class CollAgencyTrustTransactionService {
         BigDecimal net = totalHeld.subtract(commission);
 
         String invoiceNumber = numberGenerator.nextCommissionInvoiceNumber(tenantId, clientId);
-        String description = "Commission on remittance " + remittanceDate + " (" + commissionRatePct + "%% of R"
+        String description = "Commission on remittance " + remittanceDate + " (" + commissionRatePct + "% of R"
                 + totalHeld + " collected)";
         BigDecimal vatAmount = BigDecimal.ZERO; // VAT-on-commission treatment is a real question this session should not guess at — see status doc
         CollAgencyCommissionInvoice invoice = CollAgencyCommissionInvoice.create(tenantId.getValue(), clientId,
@@ -125,7 +134,7 @@ public class CollAgencyTrustTransactionService {
         CollAgencyTrustTransaction remittance = CollAgencyTrustTransaction.remittance(tenantId.getValue(), clientId,
                 totalHeld, remittanceDate, invoiceNumber,
                 "Net R" + net + " paid to client, commission R" + commission + " (" + commissionRatePct
-                        + "%%) retained — see commission invoice " + invoiceNumber,
+                        + "%) retained — see commission invoice " + invoiceNumber,
                 recordedByUserId);
         remittance = trustRepository.save(remittance);
 
@@ -135,6 +144,44 @@ public class CollAgencyTrustTransactionService {
         log.info("[CollectionsAgency] Remittance processed tenant={} client={} totalHeld={} commission={} net={} invoice={}",
                 tenantId.getValue(), clientId, totalHeld, commission, net, invoiceNumber);
         return new RemittanceResult(remittance, invoice, net, commission);
+    }
+
+    /** Cancels a receipt held in trust: a new REVERSAL row, the debtor's balance restored, the client's trust balance reduced. Refused once the money has been remitted. */
+    @Transactional
+    public CollAgencyTrustTransaction reverseReceipt(TenantId tenantId, UUID receiptId, String reason, UUID recordedByUserId) {
+        CollAgencyTrustTransaction receipt = trustRepository.findInTenant(tenantId.getValue(), receiptId)
+                .orElseThrow(() -> new za.co.handyflow.platform.shared.ResourceNotFoundException(
+                        "CollAgencyTrustTransaction", receiptId.toString()));
+        CollAgencyClient client = clientService.findActive(tenantId, receipt.getClientId());
+        String problem = CollAgencyTrustRules.reversalProblem(receipt.getTransactionType(),
+                trustRepository.isReversed(tenantId.getValue(), receiptId), client.getTrustBalance(),
+                receipt.getAmount(), reason);
+        if (problem != null) {
+            throw new za.co.handyflow.platform.shared.HandyFlowException(problem,
+                    org.springframework.http.HttpStatus.CONFLICT, "RECEIPT_NOT_REVERSIBLE");
+        }
+        CollAgencyDebtorAccount account = debtorAccountRepository.findActiveById(tenantId.getValue(), receipt.getDebtorAccountId())
+                .orElseThrow(() -> new za.co.handyflow.platform.shared.ResourceNotFoundException(
+                        "CollAgencyDebtorAccount", receipt.getDebtorAccountId().toString()));
+
+        CollAgencyTrustTransaction reversal = trustRepository.save(
+                CollAgencyTrustTransaction.reversal(receipt, reason, LocalDate.now(), recordedByUserId));
+        account.reversePayment(receipt.getAmount());
+        debtorAccountRepository.save(account);
+        client.decreaseTrustBalance(receipt.getAmount());
+        clientService.saveTrustBalanceChange(client);
+        log.info("[CollectionsAgency] Receipt reversed tenant={} receipt={} client={} amount={}",
+                tenantId.getValue(), receiptId, client.getId(), receipt.getAmount());
+        return reversal;
+    }
+
+    /** Adds the ledger rows up and compares them with the balance held on the client record. */
+    @Transactional(readOnly = true)
+    public CollAgencyTrustRules.Reconciliation reconcile(TenantId tenantId, UUID clientId) {
+        CollAgencyClient client = clientService.findActive(tenantId, clientId);
+        List<CollAgencyTrustRules.Row> rows = trustRepository.findByClient(tenantId.getValue(), clientId).stream()
+                .map(t -> new CollAgencyTrustRules.Row(t.getTransactionType(), t.getAmount())).toList();
+        return CollAgencyTrustRules.reconcile(rows, client.getTrustBalance());
     }
 
     @Transactional(readOnly = true)

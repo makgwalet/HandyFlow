@@ -187,6 +187,20 @@ public class CollAgencyDebtorAccount {
         this.updatedAt = Instant.now();
     }
 
+    /** Puts a reversed receipt back on the balance (never above the original debt) and reopens a RECOVERED account. */
+    public void reversePayment(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("amount must be positive");
+        }
+        BigDecimal restored = this.currentBalance.add(amount);
+        this.currentBalance = restored.compareTo(this.originalDebtAmount) > 0 ? this.originalDebtAmount : restored;
+        if ("RECOVERED".equals(this.status) && this.currentBalance.signum() > 0) {
+            this.status = "IN_PROGRESS";
+            this.closedDate = null;
+        }
+        this.updatedAt = Instant.now();
+    }
+
     public void softDelete() {
         this.deletedAt = Instant.now();
         this.updatedAt = Instant.now();

@@ -56,7 +56,7 @@ public class CollAgencyTrustTransaction {
     private UUID debtorAccountId; // null for REMITTANCE — see class Javadoc
 
     @Column(name = "transaction_type", nullable = false)
-    private String transactionType; // RECEIPT | REMITTANCE
+    private String transactionType; // RECEIPT | REMITTANCE | REVERSAL
 
     @Column(name = "amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal amount; // always positive; meaning depends on transactionType
@@ -69,6 +69,9 @@ public class CollAgencyTrustTransaction {
 
     @Column(name = "notes", columnDefinition = "TEXT")
     private String notes;
+
+    @Column(name = "reverses_transaction_id")
+    private UUID reversesTransactionId; // set only on a REVERSAL row: the receipt it cancels
 
     @Column(name = "recorded_by_user_id")
     private UUID recordedByUserId;
@@ -91,6 +94,21 @@ public class CollAgencyTrustTransaction {
                                                          UUID recordedByUserId) {
         return create(tenantId, clientId, null, "REMITTANCE", amount, transactionDate, reference, notes,
                 recordedByUserId);
+    }
+
+    /** A reversal of an earlier receipt: a new row that points at it. The receipt itself is never edited. */
+    public static CollAgencyTrustTransaction reversal(CollAgencyTrustTransaction receipt, String reason,
+                                                      java.time.LocalDate date, UUID recordedByUserId) {
+        if (!"RECEIPT".equals(receipt.transactionType)) {
+            throw new IllegalArgumentException("Only a RECEIPT can be reversed");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("A reason is required to reverse a receipt");
+        }
+        CollAgencyTrustTransaction t = create(receipt.tenantId, receipt.clientId, receipt.debtorAccountId, "REVERSAL",
+                receipt.amount, date, receipt.reference, "Reversal: " + reason.trim(), recordedByUserId);
+        t.reversesTransactionId = receipt.id;
+        return t;
     }
 
     private static CollAgencyTrustTransaction create(UUID tenantId, UUID clientId, UUID debtorAccountId,
