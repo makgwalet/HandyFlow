@@ -21,6 +21,7 @@ import JournalsTab from "./JournalsTab"
 import ProfileTab from "./ProfileTab"
 import ReconciliationPanel from "./ReconciliationPanel"
 import ComplianceTab from "./ComplianceTab"
+import DebtorsTab from "./DebtorsTab"
 
 const ok = (data: any) => Promise.resolve({ data: { data } })
 const clients = [{ id: "c1", clientCode: "BK-001", tradingName: "Acme Traders", status: "ACTIVE", vatNumber: "4123", contactName: "Jo", contactEmail: "jo@acme.test" },
@@ -465,5 +466,22 @@ describe("ComplianceTab", () => {
     await screen.findByText("Monthly return")
     expect(screen.queryByText("Mark done")).toBeNull()
     expect(screen.queryByText("Add a deadline")).toBeNull()
+  })
+})
+
+describe("DebtorsTab", () => {
+  const r = (o: any) => ({ clientId: "c1", clientName: "Acme Traders", current: 0, d1to30: 0, d31to60: 0, d61to90: 0, d90plus: 0, total: 0, oldestDaysLate: 0, invoices: 1, ...o })
+  it("shows what is owed by age with a total and who to chase", async () => {
+    const rows = [r({ d61to90: 200, total: 200, oldestDaysLate: 70 }), r({ clientId: "c2", clientName: "Old Co", current: 50, total: 50 })]
+    get.mockImplementation((url: string) => url.includes("/debtors") ? ok({ asAt: "2026-12-09", rows, totals: r({ clientId: null, clientName: "Total", current: 50, d61to90: 200, total: 250, oldestDaysLate: 70, invoices: 2 }) }) : ok([]))
+    show(<DebtorsTab />)
+    await screen.findByText("Acme Traders")
+    expect(screen.getByText("1 client")).toBeTruthy()
+    expect(screen.getByText("80%")).toBeTruthy()
+  })
+  it("says so when nobody owes anything", async () => {
+    get.mockImplementation((url: string) => url.includes("/debtors") ? ok({ asAt: "2026-12-09", rows: [], totals: r({ clientId: null, clientName: "Total" }) }) : ok([]))
+    show(<DebtorsTab />)
+    await screen.findByText("Nobody owes the practice anything.")
   })
 })

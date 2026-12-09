@@ -15,6 +15,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.bookkeeping.application.internal.BkBillingService;
+import za.co.handyflow.platform.bookkeeping.application.internal.BkDebtorsService;
 import za.co.handyflow.platform.bookkeeping.application.internal.BkPdfService;
 import za.co.handyflow.platform.bookkeeping.dto.BkInvoiceResponse;
 import za.co.handyflow.platform.bookkeeping.dto.GenerateBkInvoiceRequest;
@@ -39,6 +40,7 @@ public class BkBillingController {
 
     private final BkBillingService billingService;
     private final BkPdfService pdfService;
+    private final BkDebtorsService debtorsService;
     private final FeatureGuard featureGuard;
 
     @GetMapping("/invoices")
@@ -79,6 +81,14 @@ public class BkBillingController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"trial-balance.pdf\"")
                 .contentType(MediaType.APPLICATION_PDF)
                 .body(pdf);
+    }
+
+    @GetMapping("/debtors")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_READ','BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
+    @Operation(summary = "What clients owe the practice, by how late it is")
+    public ResponseEntity<ApiResponse<BkDebtorsService.Report>> debtors() {
+        featureGuard.requireModule("bookkeeping");
+        return ResponseEntity.ok(ApiResponse.success(debtorsService.report(TenantContext.getTenantIdAsObject(), java.time.LocalDate.now())));
     }
 
     @PostMapping("/clients/{clientId}/invoices/generate")

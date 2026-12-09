@@ -42,6 +42,7 @@ class BkBillingControllerTest {
 
     @MockitoBean BkBillingService billingService;
     @MockitoBean BkPdfService pdfService;
+    @MockitoBean za.co.handyflow.platform.bookkeeping.application.internal.BkDebtorsService debtorsService;
     @MockitoBean FeatureGuard featureGuard;
 
     static final String BASE = "/api/v1/bookkeeping";

@@ -162,3 +162,16 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - No templates for common returns; that needs verified statutory dates, which I have not put in.
 
 **Checked:** 7 rule tests (monthly with month-end clamping, quarterly anchors, annual, one-off, window edges, states, validation); migration run twice with the frequency constraint confirmed; the done-once behaviour and the active-client query run by hand on a scratch database; Java syntax check; 7 logic tests and 3 component tests (98 in the Bookkeeping folder, all passing, plus the navigation tests); `tsc` clean. **Not run:** Maven build, Spring start-up, the endpoints against a database, the screen in a browser.
+
+## 0488 — aged debtors (Phase 4)
+
+**What it does.** A new **Aged debtors** section under Billing the client shows what each client owes the practice, split into not yet due, 1–30, 31–60, 61–90 and over 90 days past the due date, with a total per client, the oldest invoice's days late, and a grand total. Above the table: total owed, the share that is more than 30 days late, and how many clients are over 60 days late. Clicking a client opens their invoices. An invoice counts when it has gone out (not draft), is not paid, void or cancelled, and has a balance; the amount counted is total less paid, so part payments reduce it. Only clients the person may see are included. `GET /api/v1/bookkeeping/debtors`. No migration.
+
+**Things to know.**
+- It is as at today only; there is no "as at a past date" because later payments would make an old date wrong.
+- Ageing is from the invoice due date in calendar days.
+- Invoices are not yet sent as reminders from here; chasing is manual. A chase action would need decisions on wording and who is told.
+- VAT is included in the amounts (they are invoice totals).
+- Invoice numbers are already unique per practice because they carry the practice's code, so the shared-index problem found for journals (0478) does not apply to them. I checked this because the unique index is global.
+
+**Checked:** 2 rule tests (bucket edges at 0, 30, 60 and 90 days; which statuses are owed); the base query run by hand on a scratch database with sent, part-paid, paid and draft invoices; Java syntax check; 2 logic tests and 2 component tests (146 across the Bookkeeping and navigation tests, all passing); `tsc` clean. The existing billing controller test needed a mock for the new service and was updated; it was not run (no Spring test run here). **Not run:** Maven build, Spring start-up, the endpoint against a database, the screen in a browser.

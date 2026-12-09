@@ -37,7 +37,7 @@ Month-end close checklist (**first slice built, 0484: close check includes recon
 
 ## Phase 4 — commercial and later
 
-Tier limits (D4), practice profitability, aged debtors, management packs, then bank feeds, OCR, multi-entity and currency, automation.
+Tier limits (D4), practice profitability, aged debtors (**built, 0488**), management packs, then bank feeds, OCR, multi-entity and currency, automation.
 
 ## Out of scope until D1 is settled
 
