@@ -35,7 +35,7 @@ export function nextStep(by: Record<string, number>): Next {
 export function percentText(percent: number): string { return `${Math.max(0, Math.min(100, Math.round(percent)))}% done` }
 
 /** One line for a batch result from copy, verify, cutover, or discover. */
-export function resultText(kind: "discover" | "copy" | "verify" | "cutover" | "rollback" | "release", r: Record<string, any>): string {
+export function resultText(kind: "discover" | "copy" | "verify" | "cutover" | "rollback" | "release" | "recover", r: Record<string, any>): string {
   const num = (k: string) => Number(r?.[k] ?? 0)
   switch (kind) {
     case "discover": return `Looked at ${num("discovered")} file(s): ${num("pending")} ready to copy, ${num("needsReview")} need a person to look.${r?.more ? " More are waiting; run it again." : ""}`
@@ -43,6 +43,7 @@ export function resultText(kind: "discover" | "copy" | "verify" | "cutover" | "r
     case "verify": return `Checked ${num("checked")}: ${num("verified")} matched the source, ${num("failed")} did not.`
     case "cutover": return `${num("cutOver")} cut over, ${num("heldBack")} held back (see the list for why).`
     case "rollback": return `${num("rolledBack")} file(s) are served from the database again.`
+    case "recover": return num("putBack") === 0 ? "Nothing was stuck." : `${num("putBack")} stuck copy(ies) were put back to waiting.`
     case "release": return `${num("released")} database copy(ies) released, ${num("held")} held back.`
   }
 }
@@ -65,4 +66,22 @@ export function gateState(at: string | undefined, now: Date = new Date()): "miss
 
 export function noteProblem(note: string): string | null {
   return note.trim().length === 0 ? "Say what was checked or approved." : null
+}
+
+/** The request body for a cutover or rollback: the whole business, or one engagement chosen as a pilot. */
+export function scopeBody(limit: number | null, engagementId: string): Record<string, unknown> {
+  const body: Record<string, unknown> = {}
+  if (limit != null) body.limit = limit
+  if (engagementId) body.engagementId = engagementId
+  return body
+}
+
+export const pilotText = (engagementName: string | null) =>
+  engagementName ? `Pilot: only "${engagementName}" is affected.` : "All engagements are affected."
+
+/** Reads a list of engagements out of either a plain array or a paged response. */
+export function engagementRows(data: any): { id: string; name: string }[] {
+  const d = data?.data ?? data
+  const list = Array.isArray(d) ? d : Array.isArray(d?.content) ? d.content : []
+  return list.filter((e: any) => e && typeof e.id === "string").map((e: any) => ({ id: e.id, name: String(e.name ?? e.title ?? e.id) }))
 }

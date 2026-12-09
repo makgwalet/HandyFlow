@@ -24,6 +24,8 @@ describe("resultText", () => {
     expect(resultText("cutover", { cutOver: 2, heldBack: 1 })).toBe("2 cut over, 1 held back (see the list for why).")
     expect(resultText("discover", { discovered: 10, pending: 8, needsReview: 2, more: true })).toContain("run it again")
     expect(resultText("rollback", { rolledBack: 4 })).toContain("4 file(s)")
+    expect(resultText("recover", { putBack: 0 })).toBe("Nothing was stuck.")
+    expect(resultText("recover", { putBack: 2 })).toContain("2 stuck")
   })
 })
 
@@ -39,4 +41,24 @@ describe("gateState", () => {
 describe("misc", () => {
   it("labels unknown statuses as they are", () => { expect(labelOf("CUTOVER")).toBe("Served from Documents"); expect(labelOf("X")).toBe("X") })
   it("needs a note", () => { expect(noteProblem("  ")).not.toBeNull(); expect(noteProblem("Restore test 8 Dec")).toBeNull() })
+})
+
+import { engagementRows, pilotText, scopeBody } from "./documentMigration.logic"
+
+describe("pilot scope", () => {
+  it("sends only what was chosen", () => {
+    expect(scopeBody(25, "")).toEqual({ limit: 25 })
+    expect(scopeBody(25, "e1")).toEqual({ limit: 25, engagementId: "e1" })
+    expect(scopeBody(null, "e1")).toEqual({ engagementId: "e1" })
+    expect(scopeBody(null, "")).toEqual({})
+  })
+  it("says who is affected", () => {
+    expect(pilotText(null)).toContain("All engagements")
+    expect(pilotText("Procurement 2026")).toContain("Procurement 2026")
+  })
+  it("reads engagements from an array or a page and ignores junk", () => {
+    expect(engagementRows([{ id: "a", name: "A" }, null, { name: "no id" }])).toEqual([{ id: "a", name: "A" }])
+    expect(engagementRows({ data: { content: [{ id: "b", title: "B" }] } })).toEqual([{ id: "b", name: "B" }])
+    expect(engagementRows(undefined)).toEqual([])
+  })
 })

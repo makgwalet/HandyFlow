@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { Panel } from "./auditUi"
-import { GATES, GATE_LABEL, STATUS_ORDER, gateState, labelOf, nextStep, noteProblem, percentText, resultText, type Step } from "./documentMigration.logic"
+import { GATES, GATE_LABEL, STATUS_ORDER, engagementRows, gateState, labelOf, nextStep, noteProblem, percentText, pilotText, resultText, scopeBody, type Step } from "./documentMigration.logic"
 
 const unwrap = <T,>(r: { data: { data?: T } & T }) => (r.data?.data ?? r.data) as T
 const errorOf = (e: any, fallback: string) => e?.response?.data?.message ?? fallback
@@ -27,13 +27,15 @@ export function DocumentMigrationPanel() {
   const [reason, setReason] = useState("")
   const [confirm, setConfirm] = useState<"rollback" | "release" | null>(null)
   const [note, setNote] = useState<Record<string, string>>({})
+  const [pilot, setPilot] = useState("")
 
   const q = useQuery<Overview>({ queryKey: ["ia-doc-migration"], retry: false, queryFn: async () => unwrap(await apiClient.get(base)) })
+  const engQ = useQuery<{ id: string; name: string }[]>({ queryKey: ["ia-doc-migration-engagements"], retry: false, queryFn: async () => engagementRows((await apiClient.get("/api/v1/internal-audit/engagements")).data) })
   const c = useQuery<Readiness>({ queryKey: ["ia-doc-cleanup"], retry: false, queryFn: async () => unwrap(await apiClient.get(`${base}/cleanup`)) })
   const refresh = () => { qc.invalidateQueries({ queryKey: ["ia-doc-migration"] }); qc.invalidateQueries({ queryKey: ["ia-doc-cleanup"] }) }
 
   const run = useMutation({
-    mutationFn: async (a: { kind: "discover" | "copy" | "verify" | "cutover" | "rollback" | "release"; path: string; body?: object }) => ({ kind: a.kind, r: unwrap<Record<string, any>>(await apiClient.post(`${base}${a.path}`, a.body ?? {})) }),
+    mutationFn: async (a: { kind: "discover" | "copy" | "verify" | "cutover" | "rollback" | "release" | "recover"; path: string; body?: object }) => ({ kind: a.kind, r: unwrap<Record<string, any>>(await apiClient.post(`${base}${a.path}`, a.body ?? {})) }),
     onSuccess: ({ kind, r }) => { setError(""); setConfirm(null); setMessage(resultText(kind, r)); refresh() },
     onError: e => { setConfirm(null); setMessage(""); setError(errorOf(e, "That did not work. Try again; if it keeps failing, contact support.")) },
   })
@@ -57,7 +59,7 @@ export function DocumentMigrationPanel() {
   const o = q.data
   const next = nextStep(o.byStatus)
   const busy = run.isPending || item.isPending
-  const go = (step: Exclude<Step, null>) => run.mutate({ kind: step, path: `/${step}`, body: step === "discover" ? { limit: 500 } : step === "cutover" ? { limit: 25 } : { limit: 25 } })
+  const go = (step: Exclude<Step, null>) => run.mutate({ kind: step, path: `/${step}`, body: step === "discover" ? { limit: 500 } : step === "cutover" ? scopeBody(25, pilot) : { limit: 25 } })
   const stepLabel: Record<Exclude<Step, null>, string> = { discover: "Look for stored files", copy: "Copy next batch", verify: "Check copies", cutover: "Cut over next batch" }
   const cl = c.data
 
@@ -75,13 +77,23 @@ export function DocumentMigrationPanel() {
         </ul>
 
         <p style={{ margin: 0 }}>{next.text}</p>
+        {canMove && (engQ.data ?? []).length > 0 && (o.byStatus.VERIFIED ?? 0) + (o.byStatus.CUTOVER ?? 0) > 0 && (
+          <label style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <span>Cut over and roll back for:</span>
+            <select aria-label="Engagement to pilot on" value={pilot} onChange={e => setPilot(e.target.value)} style={{ fontSize: 12, padding: "3px 6px" }}>
+              <option value="">All engagements</option>
+              {(engQ.data ?? []).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </select>
+            <span style={muted}>{pilotText((engQ.data ?? []).find(e => e.id === pilot)?.name ?? null)}</span>
+          </label>
+        )}
         {canMove && (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {next.step && <button type="button" style={primary} disabled={busy} onClick={() => go(next.step!)}>{stepLabel[next.step]}</button>}
             {next.step !== "discover" && <button type="button" style={btn} disabled={busy} onClick={() => go("discover")}>{stepLabel.discover}</button>}
-            <button type="button" style={btn} disabled={busy} onClick={() => run.mutate({ kind: "rollback", path: "/recover" })} title="Put back files stuck in copying for over fifteen minutes">Recover stuck copies</button>
+            <button type="button" style={btn} disabled={busy} onClick={() => run.mutate({ kind: "recover", path: "/recover" })} title="Put back files stuck in copying for over fifteen minutes">Recover stuck copies</button>
             {(o.byStatus.CUTOVER ?? 0) > 0 && (confirm === "rollback"
-              ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>Serve every file from the database again? <button type="button" style={btn} disabled={busy} onClick={() => run.mutate({ kind: "rollback", path: "/rollback" })}>Yes, roll back</button><button type="button" style={btn} onClick={() => setConfirm(null)}>No</button></span>
+              ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>{pilot ? "Serve this engagement's files from the database again?" : "Serve every file from the database again?"} <button type="button" style={btn} disabled={busy} onClick={() => run.mutate({ kind: "rollback", path: "/rollback", body: scopeBody(null, pilot) })}>Yes, roll back</button><button type="button" style={btn} onClick={() => setConfirm(null)}>No</button></span>
               : <button type="button" style={btn} disabled={busy} onClick={() => setConfirm("rollback")}>Roll back to the database</button>)}
           </div>
         )}
