@@ -325,6 +325,41 @@ public class BkBankTransactionService {
         return new UndoResult(un.transaction(), rev.entryNumber(), un.reconciliationNeedsSigning(), un.advice());
     }
 
+    public record DeleteResult(BigDecimal accountBalance, boolean reconciliationNeedsSigning, String advice) {}
+
+    /**
+     * Deletes an imported bank line that should not be there (for example imported twice). Only an unmatched line in an open month, with no open client
+     * query about it and a reason. The line is removed (it is not an accounting record: no journal is touched), the bank account's balance is put back by
+     * the amount, and the audit trail keeps everything the line said. The "balance after" figures shown on later lines are not recalculated.
+     */
+    @Transactional
+    public DeleteResult deleteLine(TenantId tenantId, UUID clientId, UUID transactionId, UUID by, String reason) {
+        BkBankTransaction tx = findOwnedTransaction(tenantId, clientId, transactionId);
+        boolean monthOpen = periodService.resolveOrCreate(tenantId, clientId, tx.getTransactionDate()).isOpen();
+        Long q = jdbc.queryForObject("SELECT count(*) FROM bk_client_queries WHERE tenant_id = ? AND client_id = ? AND transaction_id = ? AND status = 'OPEN'",
+                Long.class, tenantId.getValue(), clientId, transactionId);
+        String problem = BkBankLineDeleteRules.problem(tx.isReconciled(), monthOpen, q == null ? 0 : q.intValue(), reason);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "BANK_LINE_DELETE_NOT_ALLOWED");
+        BkBankAccount account = findActiveBankAccount(tenantId, clientId, tx.getBankAccountId());
+        boolean signed = signedReconciliationExists(tenantId, tx);
+        BigDecimal back = "CREDIT".equals(tx.getTransactionType()) ? tx.getAmount().negate() : tx.getAmount();
+        account.updateBalance(account.getCurrentBalance().add(back));
+        bankAccountRepository.save(account);
+        java.util.Map<String, Object> before = new java.util.HashMap<>();
+        before.put("date", String.valueOf(tx.getTransactionDate()));
+        before.put("description", String.valueOf(tx.getDescription()));
+        before.put("reference", String.valueOf(tx.getReference()));
+        before.put("amount", tx.getAmount().toPlainString());
+        before.put("type", tx.getTransactionType());
+        before.put("bankAccountId", String.valueOf(tx.getBankAccountId()));
+        before.put("importId", String.valueOf(tx.getImportId()));
+        transactionRepository.delete(tx);
+        trail.record(tenantId, "BK_BANK_LINE_DELETED", "BK_BANK_TRANSACTION", transactionId, before,
+                java.util.Map.of("by", String.valueOf(by), "reason", reason.trim(), "accountBalance", account.getCurrentBalance().toPlainString()));
+        log.info("Bookkeeping bank line deleted id={} client={} tenant={}", transactionId, clientId, tenantId);
+        return new DeleteResult(account.getCurrentBalance(), signed, BkUnmatchRules.advice(signed));
+    }
+
     private boolean signedReconciliationExists(TenantId tenantId, BkBankTransaction tx) {
         Long n = jdbc.queryForObject("SELECT count(*) FROM bk_reconciliations WHERE tenant_id = ? AND bank_account_id = ? AND period_year = ? AND period_month = ? AND superseded_at IS NULL",
                 Long.class, tenantId.getValue(), tx.getBankAccountId(), tx.getTransactionDate().getYear(), tx.getTransactionDate().getMonthValue());

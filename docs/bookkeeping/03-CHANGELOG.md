@@ -368,3 +368,19 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 **Not included:** editing a draft in place (delete it and make it again); deleting a bank line; splitting a bank line over several accounts.
 
 **Checked:** 4 rule tests; 3 logic and 5 screen tests (delete with and without a reason, Cancel sends nothing, not offered for a posted journal or without manage, the server's refusal shown); the bookkeeping front end suite (184 tests) passes; `tsc` shows no errors; Java syntax check including the project-sources pass; on the scratch database a closing journal reference can be used again once the earlier draft is marked deleted. **Not run:** the Maven build, the endpoint, the service against a database (including the audit record and the bank-match check), the screen in a browser.
+
+## 0505 — delete a mistaken bank line
+
+**What it does.** An imported bank line that should not be there (for example imported twice) can be deleted (manage or admin): `POST /api/v1/bookkeeping/clients/{clientId}/bank-transactions/{id}/delete` with a reason of at least 10 characters. The Bank lines screen shows "Delete line" on lines not yet categorised, asks for the reason, and says if the server refuses. The bank account's balance is put back by the amount. No journal is touched. The audit trail (`BK_BANK_LINE_DELETED`) keeps the date, description, reference, amount, type, bank account and import the line came from, who deleted it and why. No migration.
+
+**Refused:** a line matched to a journal (use Unmatch or Undo categorisation first), a line in a closed month, a line with an open client query about it, and no reason. If that month's bank reconciliation had been signed off the screen says to sign it off again.
+
+**Things to know.**
+- The line is removed outright, not marked deleted: bank lines have no deleted marker, and many existing queries and counts would have had to learn to skip one. The audit record is the history.
+- The "balance after" shown on **later lines is not recalculated**; only the account's current balance is put back. The screen says so.
+- A statement file already imported is still recorded as imported, so deleting one line does not let the same file be imported again.
+- The open-query check reads `bk_client_queries.transaction_id`, which has no foreign key; the query was run by hand and returns a count.
+
+**Not included:** splitting a line over several accounts, recalculating later balances, deleting a whole import.
+
+**Checked:** 6 rule tests; 2 logic and 4 screen tests (delete with a reason, not offered for a matched line or to a reader, the server's refusal shown); the bookkeeping front end suite (190 tests) passes; `tsc` shows no errors; Java syntax check including the project-sources pass; the open-query count query run on the scratch database. **Not run:** the Maven build, the endpoint, the service against a database (the balance put back, the audit record, the delete itself), the screen in a browser.

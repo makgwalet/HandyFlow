@@ -86,6 +86,15 @@ public class BkBankTransactionController {
                 TenantContext.getCurrentUserId(), request.reason())));
     }
 
+    @PostMapping("/bank-transactions/{id}/delete")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Delete an imported bank line that should not be there. Only an unmatched line in an open month with no open query about it. A reason is required; the bank account balance is put back.")
+    public ResponseEntity<ApiResponse<BkBankTransactionService.DeleteResult>> deleteLine(@PathVariable UUID clientId, @PathVariable UUID id, @RequestBody ReasonRequest request) {
+        featureGuard.requireModule("bookkeeping");
+        return ResponseEntity.ok(ApiResponse.success("Bank line deleted", transactionService.deleteLine(TenantContext.getTenantIdAsObject(), clientId, id,
+                TenantContext.getCurrentUserId(), request.reason())));
+    }
+
     @PostMapping("/bank-transactions/{id}/undo")
     @PreAuthorize("hasAnyAuthority('BOOKKEEPING_JOURNAL_POST','BOOKKEEPING_ADMIN')")
     @io.swagger.v3.oas.annotations.Operation(summary = "Undo a categorisation: remove the match and reverse the journal this line created, in one step. Only for lines categorised from here.")

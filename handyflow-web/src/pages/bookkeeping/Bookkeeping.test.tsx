@@ -692,3 +692,44 @@ describe("Plan panel in Profile", () => {
     await screen.findByText(/a month excl. VAT/)
   })
 })
+
+describe("Deleting a bank line", () => {
+  const withLine = (extra: any) => get.mockImplementation(((orig: any) => (url: string) =>
+    url.includes("/bank-transactions?") ? ok({ content: [{ ...txs[0], description: "DUPLICATE LINE 9", ...extra }], last: true }) : orig(url))(get.getMockImplementation()))
+  const showLine = async () => { show(<BankLinesTab />); await screen.findByText("DUPLICATE LINE 9") }
+
+  it("deletes an unmatched line with a reason and says the balance was put back", async () => {
+    withLine({})
+    post.mockResolvedValueOnce({ data: { data: { advice: "" } } })
+    await showLine()
+    fireEvent.click(screen.getByText("Delete line"))
+    const go = screen.getByText("Delete the line") as HTMLButtonElement
+    expect(go.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Why"), { target: { value: "Imported twice by mistake" } })
+    fireEvent.click(go)
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/bank-transactions/t1/delete", { reason: "Imported twice by mistake" }))
+    await screen.findByText(/balance put back/)
+  })
+  it("is not offered for a matched line", async () => {
+    withLine({ reconciled: true })
+    show(<BankLinesTab />)
+    fireEvent.click(await screen.findByLabelText("Only lines not yet categorised"))
+    await screen.findByText("DUPLICATE LINE 9")
+    expect(screen.queryByText("Delete line")).toBeNull()
+  })
+  it("is not offered to someone who can only read", async () => {
+    perms = new Set(["BOOKKEEPING_READ"])
+    withLine({})
+    await showLine()
+    expect(screen.queryByText("Delete line")).toBeNull()
+  })
+  it("shows the server's reason when it refuses", async () => {
+    withLine({})
+    post.mockRejectedValueOnce({ response: { data: { message: "An open client query is about this line. Close the query first." } } })
+    await showLine()
+    fireEvent.click(screen.getByText("Delete line"))
+    fireEvent.change(screen.getByLabelText("Why"), { target: { value: "Imported twice by mistake" } })
+    fireEvent.click(screen.getByText("Delete the line"))
+    await screen.findByText(/Close the query first/)
+  })
+})

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { canDiscard, canReverse, discardBody, discardedMessage, canUndo, canUnmatch, correctionReasonProblem, reasonBody, reversalNote, reverseBody, undoneMessage, unmatchedMessage } from "./correction.logic"
+import { canDeleteLine, lineDeletedMessage, canDiscard, canReverse, discardBody, discardedMessage, canUndo, canUnmatch, correctionReasonProblem, reasonBody, reversalNote, reverseBody, undoneMessage, unmatchedMessage } from "./correction.logic"
 
 describe("reasons and bodies", () => {
   it("needs ten characters", () => {
@@ -45,4 +45,12 @@ describe("deleting a draft", () => {
   it("only drafts", () => { expect(canDiscard({ status: "DRAFT" })).toBe(true); expect(canDiscard({ status: "POSTED" })).toBe(false) })
   it("reason is optional", () => { expect(discardBody("  ")).toEqual({ reason: null }); expect(discardBody(" Wrong date ")).toEqual({ reason: "Wrong date" }) })
   it("message", () => { expect(discardedMessage("J-5")).toMatch(/Draft J-5 deleted/); expect(discardedMessage(null)).toMatch(/Draft journal deleted/) })
+})
+
+describe("deleting a bank line", () => {
+  it("only an unmatched line", () => { expect(canDeleteLine({ reconciled: false })).toBe(true); expect(canDeleteLine({ reconciled: true })).toBe(false) })
+  it("message mentions the balance and any advice", () => {
+    expect(lineDeletedMessage()).toMatch(/balance put back/)
+    expect(lineDeletedMessage("Sign it off again.")).toMatch(/Sign it off again\.$/)
+  })
 })

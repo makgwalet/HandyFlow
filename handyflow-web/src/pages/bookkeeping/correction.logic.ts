@@ -28,6 +28,10 @@ export const canUnmatch = (t: T) => t.reconciled
 /** Undo only where this very line made the journal; otherwise only the match can be removed. */
 export const canUndo = (t: T) => t.reconciled && !!t.bookedJournalId
 
+/** Only a line that is matched to nothing; the server also refuses a closed month or an open client query about the line. */
+export const canDeleteLine = (t: T) => !t.reconciled
+export const lineDeletedMessage = (advice?: string | null) => ["Bank line deleted and the account balance put back. The balance shown after later lines is not recalculated.", advice].filter(Boolean).join(" ")
+
 export const unmatchedMessage = (advice?: string | null) => ["Match removed. The journal was left as it is.", advice].filter(Boolean).join(" ")
 export const undoneMessage = (reversal: string | undefined, advice?: string | null) =>
   [`Categorisation undone and reversed${reversal ? ` as ${reversal}` : ""}.`, advice].filter(Boolean).join(" ")
