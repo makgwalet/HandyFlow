@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { apiClient } from "../../api/client"
 import { dateText, daysSince, rowsOf, workRows, type WorkRow } from "./bookkeeping.logic"
+import { monthName } from "./deadline.logic"
 import { card, muted, right, td, th } from "./ui"
 
 export default function WorkQueueTab() {
@@ -26,7 +27,7 @@ export default function WorkQueueTab() {
         <div style={card}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
             <thead><tr><th style={th}>Client</th><th style={{ ...th, ...right }}>Not categorised</th><th style={th}>Oldest</th><th style={{ ...th, ...right }}>Open queries</th>
-              <th style={{ ...th, ...right }}>Missing documents</th><th style={{ ...th, ...right }}>Draft journals</th></tr></thead>
+              <th style={{ ...th, ...right }}>Missing documents</th><th style={{ ...th, ...right }}>Draft journals</th><th style={th}>Books due</th></tr></thead>
             <tbody>{rows.map(r => {
               const age = daysSince(r.oldestUnreconciled, today)
               return (
@@ -37,6 +38,9 @@ export default function WorkQueueTab() {
                   <td style={{ ...td, ...right }}>{link(r, "queries", r.openQueries)}</td>
                   <td style={{ ...td, ...right }}>{link(r, "queries", r.missingDocuments)}</td>
                   <td style={{ ...td, ...right }}>{r.draftJournals === 0 ? <span style={muted}>—</span> : r.draftJournals}</td>
+                  <td style={td}>{!r.booksDue ? <span style={muted}>—</span>
+                    : (r.overdueDays ?? 0) > 0 ? <span style={{ color: "var(--hf-danger-text, #b91c1c)" }}>{monthName(r.oldestOpenMonth!)} — {r.overdueDays} {r.overdueDays === 1 ? "day" : "days"} overdue</span>
+                    : <>{monthName(r.oldestOpenMonth!)} due {dateText(r.booksDue)}</>}</td>
                 </tr>)
             })}</tbody>
           </table>

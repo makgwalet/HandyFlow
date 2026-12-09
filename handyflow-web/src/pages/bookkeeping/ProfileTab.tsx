@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { errorOf, unwrap } from "./bookkeeping.logic"
+import { dueDayOf } from "./deadline.logic"
 import { btn, danger, field, muted, primary } from "./ui"
 
 interface Profile { id: string; practiceName: string; registrationNumber: string | null; contactEmail: string | null; contactPhone: string | null; notes: string | null }
@@ -27,8 +28,15 @@ export default function ProfileTab() {
     onError: e => { setSaved(false); setError(errorOf(e)) },
   })
   const canAdmin = usePermissions(["BOOKKEEPING_ADMIN"])
-  const { data: settings } = useQuery<{ journalSeparation: string }>({ queryKey: ["bk-settings"], queryFn: async () => unwrap(await apiClient.get("/api/v1/bookkeeping/settings")) as { journalSeparation: string } })
+  const { data: settings } = useQuery<{ journalSeparation: string; closeDueDay?: number }>({ queryKey: ["bk-settings"], queryFn: async () => unwrap(await apiClient.get("/api/v1/bookkeeping/settings")) as { journalSeparation: string; closeDueDay?: number } })
   const separationOn = settings?.journalSeparation === "ON"
+  const [dueDay, setDueDay] = useState("")
+  useEffect(() => { if (settings?.closeDueDay != null) setDueDay(String(settings.closeDueDay)) }, [settings?.closeDueDay])
+  const day = dueDayOf(dueDay)
+  const saveDay = useMutation({
+    mutationFn: () => apiClient.put("/api/v1/bookkeeping/settings", { closeDueDay: day }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["bk-settings"] }); qc.invalidateQueries({ queryKey: ["bk-work-queue"] }) }, onError: e => setError(errorOf(e)),
+  })
   const toggle = useMutation({
     mutationFn: () => apiClient.put("/api/v1/bookkeeping/settings", { journalSeparation: separationOn ? "OFF" : "ON" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["bk-settings"] }), onError: e => setError(errorOf(e)),
@@ -66,6 +74,15 @@ export default function ProfileTab() {
         {" "}Who posted each journal is recorded either way.
       </p>
       {canAdmin && <button style={btn} disabled={toggle.isPending || !settings} onClick={() => toggle.mutate()}>{separationOn ? "Turn off" : "Turn on"} separate posting</button>}
+      <h3 style={{ marginTop: 28 }}>Month-end deadline</h3>
+      <p style={muted}>A month's books are due on this day of the following month. The work queue shows a client as overdue after it. Weekends and public holidays are not skipped.</p>
+      {canAdmin && (
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <input aria-label="Books due on day" value={dueDay} onChange={e => setDueDay(e.target.value)} style={{ ...field, width: 70 }} />
+          <button style={btn} disabled={day == null || saveDay.isPending || day === settings?.closeDueDay} onClick={() => saveDay.mutate()}>Save due day</button>
+          {day == null && <span style={muted}>A whole number from 1 to 28.</span>}
+        </div>
+      )}
     </div>
   )
 }

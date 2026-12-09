@@ -413,3 +413,20 @@ describe("ReconciliationPanel", () => {
     expect((screen.getByText("Sign off") as HTMLButtonElement).disabled).toBe(false)
   })
 })
+
+describe("deadlines", () => {
+  it("the work queue says how overdue a client's books are", async () => {
+    work = [{ ...work[0], oldestOpenMonth: "2026-10-01", booksDue: "2026-11-10", overdueDays: 29 } as any, { ...work[1] }]
+    show(<WorkQueueTab />)
+    await screen.findByText(/29 days overdue/)
+  })
+  it("an administrator saves the due day", async () => {
+    get.mockImplementation(((orig: any) => (url: string) => url.includes("/settings") ? ok({ journalSeparation: "OFF", closeDueDay: 10 }) : url.includes("/profile") ? ok({ id: "p", practiceName: "Prac" }) : orig(url))(get.getMockImplementation()))
+    show(<ProfileTab />)
+    const input = await screen.findByLabelText("Books due on day")
+    await waitFor(() => expect((input as HTMLInputElement).value).toBe("10"))
+    fireEvent.change(input, { target: { value: "5" } })
+    fireEvent.click(screen.getByText("Save due day"))
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/bookkeeping/settings", { closeDueDay: 5 }))
+  })
+})

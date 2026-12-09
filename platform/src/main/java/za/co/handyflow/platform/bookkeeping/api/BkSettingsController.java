@@ -16,7 +16,7 @@ import za.co.handyflow.platform.shared.TenantContext;
 @Tag(name = "Bookkeeping - settings", description = "Per-business switches, off until an administrator turns them on")
 public class BkSettingsController {
 
-    public record UpdateRequest(String journalSeparation) {}
+    public record UpdateRequest(String journalSeparation, Integer closeDueDay) {}
 
     private final BkSettingsService settings;
     private final FeatureGuard featureGuard;
@@ -32,7 +32,10 @@ public class BkSettingsController {
     @PreAuthorize("hasAuthority('BOOKKEEPING_ADMIN')")
     public ResponseEntity<ApiResponse<BkSettingsService.Settings>> update(@RequestBody UpdateRequest request) {
         featureGuard.requireModule("bookkeeping");
-        return ResponseEntity.ok(ApiResponse.success("Saved", settings.setJournalSeparation(TenantContext.getTenantIdAsObject(),
-                request.journalSeparation(), TenantContext.getCurrentUserId())));
+        var tenant = TenantContext.getTenantIdAsObject();
+        var by = TenantContext.getCurrentUserId();
+        if (request.journalSeparation() != null) settings.setJournalSeparation(tenant, request.journalSeparation(), by);
+        if (request.closeDueDay() != null) settings.setCloseDueDay(tenant, request.closeDueDay(), by);
+        return ResponseEntity.ok(ApiResponse.success("Saved", settings.get(tenant)));
     }
 }

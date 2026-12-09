@@ -123,3 +123,16 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - Not built: a separate checklist screen, manual checklist items (for example "client confirmed balances"), and VAT.
 
 **Checked:** 1 new rule test (6 in the file); the two new counting queries run by hand on a scratch database (a month with a current signed reconciliation counts 0 unsigned accounts, one without counts 1; open-query count runs); Java syntax check; 1 new logic test (82 in the Bookkeeping folder, all passing); `tsc` clean. **Not run:** Maven build, Spring start-up, the close check against a running app, the screen in a browser.
+
+## 0485 — work queue shows when each client's books are due (Phase 3, deadlines)
+
+**What it does.** Each client row on the work queue now has a **Books due** column. It takes the oldest month before this one that is still open (a month not closed, or a month with unreconciled bank lines) and shows when its books were due: the practice's **due day** of the following month. Past that day the cell turns red and says how many days overdue. The practice sets the due day (1 to 28, default 10) on the Profile tab (administrators; audit trail `BK_CLOSE_DUE_DAY_CHANGED`). A client that is overdue counts as outstanding, so it shows even when nothing else is waiting. Migration V1171 adds `close_due_day` to `bk_settings`.
+
+**Things to know.**
+- Calendar days only: weekends and public holidays are not skipped.
+- One due day for the whole practice, not per client or per service agreement.
+- Open months come from the periods table and from unreconciled bank lines. A month with no activity at all is never counted. A closed month that later gets a new unreconciled line counts again.
+- The queue is still ordered by backlog, not by how overdue a client is.
+- The due date is not yet used for notifications or reminders.
+
+**Checked:** 4 rule tests; migration run twice with the 1-to-28 constraint confirmed; the oldest-open-month query run by hand on a scratch database (a closed month and a future month were ignored, the open October was found); Java syntax check; 2 logic tests and 2 component tests (86 in the Bookkeeping folder, all passing); `tsc` clean. **Not run:** Maven build, Spring start-up, the work queue endpoint against a database, the screens in a browser.

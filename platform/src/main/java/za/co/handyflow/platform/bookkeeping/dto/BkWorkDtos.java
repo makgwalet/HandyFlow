@@ -34,7 +34,7 @@ public final class BkWorkDtos {
                                 String documentRef, Instant askedAt, Instant answeredAt, long daysOpen) {}
 
     public record WorkQueueRow(UUID clientId, String clientName, long unreconciled, LocalDate oldestUnreconciled, long openQueries,
-                               long missingDocuments, long draftJournals) {}
+                               long missingDocuments, long draftJournals, LocalDate oldestOpenMonth, LocalDate booksDue, long overdueDays) {}
 
     public record HandoverRequest(LocalDate periodEnd, String note) {}
 

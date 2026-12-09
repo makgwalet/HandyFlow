@@ -10,7 +10,7 @@ export interface Rule { id: string; name: string; bankAccountId: string | null; 
 export interface Suggestion { transactionId: string; date: string; description: string; amount: number; type: string; ruleId: string; ruleName: string; contraAccountId: string }
 export interface Query { id: string; kind: string; transactionId: string | null; question: string; status: string; answer: string | null; documentRef: string | null; askedAt: string; answeredAt: string | null; daysOpen: number }
 export interface Handover { id: string; periodEnd: string; status: string; openQueries: number; note: string | null; sentAt: string; respondedAt: string | null; responseNote: string | null; warnings: string[] }
-export interface WorkRow { clientId: string; clientName: string; unreconciled: number; oldestUnreconciled: string | null; openQueries: number; missingDocuments: number; draftJournals: number }
+export interface WorkRow { clientId: string; clientName: string; unreconciled: number; oldestUnreconciled: string | null; openQueries: number; missingDocuments: number; draftJournals: number; oldestOpenMonth?: string | null; booksDue?: string | null; overdueDays?: number }
 export interface Period { id: string; periodYear: number; periodMonth: number; status: string }
 
 export const MAX_BULK = 200
@@ -32,7 +32,7 @@ export function chunks<T>(items: T[], size = MAX_BULK): T[][] {
 }
 
 // ── work queue ──────────────────────────────────────────────────────────
-export const backlog = (r: WorkRow) => r.unreconciled + r.openQueries + r.missingDocuments + r.draftJournals
+export const backlog = (r: WorkRow) => r.unreconciled + r.openQueries + r.missingDocuments + r.draftJournals + ((r.overdueDays ?? 0) > 0 ? 1 : 0)
 
 /** Clients with something outstanding, biggest backlog first; optionally everyone, A to Z within equal backlog. */
 export function workRows(rows: WorkRow[], showAll: boolean): WorkRow[] {

@@ -35,6 +35,7 @@ public class BkWorkService {
     private final BkBankTransactionService transactions;
     private final BkPeriodService periods;
     private final BkClientAccessService access;
+    private final BkSettingsService settings;
 
     // ── rules ──────────────────────────────────────────────────────────────
 
@@ -193,11 +194,23 @@ public class BkWorkService {
                        (SELECT min(t.transaction_date) FROM bk_bank_transactions t WHERE t.client_id = c.id AND NOT t.reconciled),
                        (SELECT count(*) FROM bk_client_queries q WHERE q.client_id = c.id AND q.status = 'OPEN'),
                        (SELECT count(*) FROM bk_client_queries q WHERE q.client_id = c.id AND q.status = 'OPEN' AND q.kind = 'MISSING_DOCUMENT'),
-                       (SELECT count(*) FROM bk_journal_entries j WHERE j.client_id = c.id AND j.status = 'DRAFT' AND j.deleted_at IS NULL)
+                       (SELECT count(*) FROM bk_journal_entries j WHERE j.client_id = c.id AND j.status = 'DRAFT' AND j.deleted_at IS NULL),
+                       (SELECT min(m) FROM (
+                            SELECT make_date(p.period_year, p.period_month, 1) AS m FROM bk_periods p WHERE p.client_id = c.id AND p.status <> 'CLOSED'
+                            UNION ALL
+                            SELECT date_trunc('month', t.transaction_date)::date FROM bk_bank_transactions t WHERE t.client_id = c.id AND NOT t.reconciled
+                        ) x WHERE m < date_trunc('month', current_date)::date)
                   FROM bk_clients c WHERE c.tenant_id = ? AND c.deleted_at IS NULL ORDER BY 3 DESC, 5 DESC, c.trading_name""",
                 (rs, n) -> new WorkQueueRow(rs.getObject(1, UUID.class), rs.getString(2), rs.getLong(3),
-                        rs.getDate(4) == null ? null : rs.getDate(4).toLocalDate(), rs.getLong(5), rs.getLong(6), rs.getLong(7)),
+                        rs.getDate(4) == null ? null : rs.getDate(4).toLocalDate(), rs.getLong(5), rs.getLong(6), rs.getLong(7),
+                        rs.getDate(8) == null ? null : rs.getDate(8).toLocalDate(), null, 0),
                 tenantId.getValue());
+        int dueDay = settings.get(tenantId).closeDueDay();
+        LocalDate today = LocalDate.now();
+        rows = rows.stream().map(r -> new WorkQueueRow(r.clientId(), r.clientName(), r.unreconciled(), r.oldestUnreconciled(), r.openQueries(),
+                r.missingDocuments(), r.draftJournals(), r.oldestOpenMonth(),
+                r.oldestOpenMonth() == null ? null : BkDeadlineRules.dueDate(r.oldestOpenMonth(), dueDay),
+                BkDeadlineRules.overdueDays(r.oldestOpenMonth(), dueDay, today))).toList();
         return access.visible(tenantId, rows, WorkQueueRow::clientId);
     }
 
