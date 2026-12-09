@@ -1058,6 +1058,7 @@ export const COLLECTIONS_AGENCY_SECTIONS: ModuleSections = {
       sections: [
         { id: 'my-work', label: 'My work', icon: Gavel, anyPermission: ['COLLECTIONSAGENCY_MANAGE', 'COLLECTIONSAGENCY_ADMIN'] },
         { id: 'allocation', label: 'Allocation', icon: Gavel, anyPermission: ['COLLECTIONSAGENCY_MANAGE', 'COLLECTIONSAGENCY_ADMIN'] },
+        { id: 'strategies', label: 'Strategies', icon: Gavel },
         { id: 'clients', label: 'Clients', icon: Users },
         { id: 'collectors', label: 'Collectors', icon: UserCog },
         { id: 'disputes', label: 'Disputes', icon: Gavel },

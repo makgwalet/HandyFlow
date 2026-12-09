@@ -816,3 +816,28 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, the hook inside client and collector creation (added as an optional field, so the services' constructors are unchanged), and a browser check.
+
+## Patch 0569: strategies for the agency, as suggestions (Collections Agency)
+
+**What changed**
+- A new **Strategies** screen. An administrator writes strategies: a balance band and a days-since-placement band, an order, a wait-after-contact period (0 to 30 days), and up to 12 steps by day (call, send a reminder, send a formal demand, report to the creditor client, review for return to the client, other), each with an optional instruction. A strategy can be switched off.
+- For each open account the first matching strategy (lowest order number, then name) gives the **next step**: the latest step whose day has come and that has not been handled. Earlier unhandled steps are passed over, so an account that joins late does not get a pile of steps. Collectors see these under "Next steps" (optionally only their own accounts) and press **Done**, which records who and when. Done on a step that is no longer the next one is refused with a message.
+- An account is **left alone** while a dispute is open, while a promise to pay is still open (a broken promise does not hold a step back), or if the debtor was contacted within the strategy's wait period. Terminal accounts and accounts with no balance are not listed.
+- Editing a strategy keeps a step on the same day as the same step, so what was already done on accounts still counts; steps on days no longer listed are removed.
+- New tables `collagency_strategies`, `collagency_strategy_steps`, `collagency_strategy_done` (migration V1199). **No strategy is shipped**, so nothing is suggested until one is written.
+
+**Known limits**
+- **Suggestions only.** Nothing is sent to a debtor, no task is created, and no account or contact log is changed; "Done" only records that the step was done. Doing the step (the call, the letter) is still logged by hand in the contact log.
+- Days are counted from the **placement date**, not the original due date, because the agency does not reliably hold the latter. The same strategy therefore ages accounts from when they came to the agency.
+- No scheduler and no notifications; the list is worked out when the screen is opened (first 500 accounts).
+- Risk, collector workload and the creditor client are not criteria.
+- A step is not tied to a contact log entry; a collector can press Done without logging a contact.
+- Changing a strategy's bands changes which accounts it applies to straight away; steps already marked done on an account stay done even if a different strategy later applies (done is recorded per step, so a different strategy's steps start fresh).
+
+**Checked**
+- `CollAgencyStrategyRulesTest`: 8 pass (validation, bands, order, skip reasons including broken and open promises, latest step suggested and earlier passed over, title). Syntax check of the changed Java.
+- Migration V1199 on a scratch Postgres: runs twice; two steps on the same day and an unknown action are refused; a step on the same day keeps its id and its done record; deleting a strategy removes its steps; recording done twice keeps one row.
+- vitest for the agency folder: 149 pass (new: logic 8, screen 9); `tsc` reports nothing in the touched files.
+
+**Not run**
+- Maven compile, Spring start, the endpoints. The suggestion and mark-done queries reuse the My work account query with a null collector parameter and one extra account filter; that null parameter has only been tested as a literal NULL, not through JDBC. A browser check.
