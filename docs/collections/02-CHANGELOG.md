@@ -521,3 +521,24 @@
 
 **Not run**
 - Maven compile, Spring start, the service against real invoices (the due-date lookup through invoicing), the endpoints, and a browser check.
+
+## Patch 0554: possible duplicate cases (Debt Collection)
+
+**What changed**
+- A new screen, "Possible duplicates", under Collections (managers and supervisors). It lists open cases that may be the same debtor opened more than once: cases that share a customer, an email address, a phone number, or a name. Emails are compared ignoring case and spaces, and phone numbers the way opt-outs are (so "082 123 4567" and "+27 82 123 4567" match). Names are compared ignoring case, punctuation and word order. Cases linked by a chain of matches appear in one group.
+- Each group shows why the cases were linked, the combined amount outstanding, and whether the match is likely (a shared customer, email or phone) or weak (a shared name only, marked "check before acting"). Strong groups come first, then the largest.
+- **Read-only.** It merges nothing, changes nothing and sends nothing; there is no migration and no setting, so nothing changes for anyone who does not open the screen. `GET /api/v1/debtcollection/cases/possible-duplicates` (manage or admin).
+
+**Known limits**
+- It is a pointer, not a merge: to combine or close cases, open them from the Cases screen. There is no merge, and no way yet to mark a pair as "checked, not a duplicate", so a true pair of cases for one customer keeps appearing.
+- Name matching is exact after tidying, so spelling differences or "Acme" against "Acme Pty Ltd" are not matched by name (they can still match on email or phone). Two different people with the same name are shown as a weak match.
+- Only open cases (not Closed, not deleted) are compared. It shows at most 200 groups and says so.
+- A customer should not be able to have two open cases through the normal "open for customer" action; this finds the ones created by hand or with different customer links.
+
+**Checked**
+- `DuplicateRulesTest`: 6 pass (name tidying, shared email and phone including different phone formats, weak name matches, chains forming one group, shared customer and blank contacts, ordering).
+- vitest for the debt collection and navigation folders: 209 pass (logic 3, screen 3); `tsc` reports nothing for these files.
+- Syntax check of the new Java files.
+
+**Not run**
+- Maven compile, Spring start, the service query against a database, the endpoint, and a browser check. The query only reads columns already used elsewhere in the module.
