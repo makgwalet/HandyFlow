@@ -253,3 +253,13 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - No screen yet, and a Sage or Xero chart export has not been tried; the type mapping is from the usual words used.
 
 **Checked:** 6 rule tests (type mapping, add-only, each bad-row message, nothing to add, every template clean and not clashing with the standard chart); Java syntax check. **Not run:** Maven build, Spring start-up, the endpoints against a database, saving accounts, any screen.
+
+## 0495 — chart setup screen (client take-on)
+
+**What it does.** On a client's **Chart of accounts** page, people with Bookkeeping manage or admin get a "Set up the chart from a template or a list…" panel. Choose a starter chart (the five from 0494, with their account counts) or paste or upload the client's own list, press **See what would be added**, and review: the new accounts (code, name, type), the codes already on the chart that will be left as they are, and any problem by row. **Add these accounts** is only enabled when the check is clean and there is something to add; afterwards it says how many were added and how many were left alone, and the chart refreshes.
+
+**What it reads.** Comma, semicolon or tab separated. With a heading row it finds code (or account no), name (or description), type (or category) and subtype by name; without one the columns are code, name, type and an optional subtype. Type words are sent as written and the server maps them (Income, Cost of Sales, Capital and so on); an unknown type is reported by row and nothing is added.
+
+**Things to know.** Add-only: nothing already on the chart is changed. The import's own account types are not guessed on this screen. No `.xlsx` upload (paste the cells or save as CSV). The shared delimiter and line-splitting helpers moved into the opening balances logic file so both screens read files the same way.
+
+**Checked:** 7 logic tests (columns by heading in any order, no heading, subtype column, a line missing its code or name named, empty input, readiness, the added message); 3 component tests (template preview then add, an import with a server problem blocks the add, hidden from read-only people); 177 across the Bookkeeping and navigation tests, all passing; `tsc` clean. **Not run:** the screen in a browser, a real file upload, a real Sage or Xero export, the Maven build, the endpoints against a database.

@@ -7,6 +7,7 @@ import { usePermissions } from "../../hooks/usePermission"
 import { errorOf, money, rowsOf } from "./bookkeeping.logic"
 import { ACCOUNT_TYPES, accountProblem, typeLabel } from "./practice.logic"
 import ClientScope from "./ClientScope"
+import ChartSetupPanel from "./ChartSetupPanel"
 import { card, danger, field, muted, primary, right, td, th } from "./ui"
 
 export default function AccountsTab() { return <ClientScope>{id => <Accounts clientId={id} />}</ClientScope> }
@@ -25,6 +26,7 @@ function Accounts({ clientId }: { clientId: string }) {
   const submitGuard = useSubmitGuard(problem)
   return (
     <div>
+      {canManage && <ChartSetupPanel clientId={clientId} />}
       {canManage && (
         <div style={card}>
           <h3 style={{ marginTop: 0 }}>Add an account</h3>

@@ -47,6 +47,42 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+describe("Chart setup", () => {
+  const tpl = [{ id: "RETAIL", name: "Retail and trading", accounts: 12 }]
+  const check = { toAdd: [{ code: "4020", name: "Sales - Online", type: "REVENUE", subtype: "OPERATING_REVENUE" }], alreadyThere: ["4010"], problems: [] }
+  const open = async () => { show(<AccountsTab />); await screen.findByText("Sales"); fireEvent.click(screen.getByText(/Set up the chart from a template/)) }
+  beforeEach(() => {
+    const base = get.getMockImplementation()!
+    get.mockImplementation((url: string) => url.includes("/chart/templates") ? ok(tpl) : base(url))
+  })
+  it("previews a template then adds it", async () => {
+    post.mockImplementation((url: string) => url.endsWith("/preview") ? ok(check) : ok({ added: 1, alreadyThere: ["4010"] }))
+    await open()
+    await screen.findByText(/Retail and trading \(12\)/)
+    fireEvent.change(screen.getByLabelText("Starter chart"), { target: { value: "RETAIL" } })
+    fireEvent.click(screen.getByText("See what would be added"))
+    await screen.findByText("Sales - Online")
+    expect(post.mock.calls[0][1]).toEqual({ templateId: "RETAIL" })
+    fireEvent.click(screen.getByText("Add these accounts"))
+    await screen.findByText(/Added 1 account\./)
+  })
+  it("sends an imported list and shows the server's problems without allowing the add", async () => {
+    post.mockResolvedValue({ data: { data: { toAdd: [], alreadyThere: [], problems: ["Row 1 (7000): could not tell the account type from \"Mystery\"."] } } })
+    await open()
+    fireEvent.change(await screen.findByLabelText("Chart list"), { target: { value: "Code,Name,Type\n7000,Depreciation,Mystery" } })
+    fireEvent.click(screen.getByText("See what would be added"))
+    await screen.findByText(/could not tell the account type/)
+    expect(post.mock.calls[0][1].rows[0]).toEqual({ code: "7000", name: "Depreciation", type: "Mystery", subtype: null })
+    expect((screen.getByText("Add these accounts") as HTMLButtonElement).disabled).toBe(true)
+  })
+  it("is not offered to someone who can only read", async () => {
+    perms = new Set(["BOOKKEEPING_READ"])
+    show(<AccountsTab />)
+    await screen.findByText("Sales")
+    expect(screen.queryByText(/Set up the chart from a template/)).toBeNull()
+  })
+})
+
 describe("AccountsTab", () => {
   it("adds a custom account", async () => {
     show(<AccountsTab />)

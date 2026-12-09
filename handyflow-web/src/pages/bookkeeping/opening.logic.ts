@@ -26,7 +26,7 @@ export function parseAmount(raw: string): number | null {
   return neg ? -n : n
 }
 
-function splitLine(line: string, delim: string): string[] {
+export function splitLine(line: string, delim: string): string[] {
   const out: string[] = []
   let cur = "", quoted = false
   for (let i = 0; i < line.length; i++) {
@@ -43,12 +43,15 @@ function splitLine(line: string, delim: string): string[] {
  * Columns are found by their headings when there are any (code, debit, credit, or a single balance), otherwise by how many there are:
  * 2 = code, balance; 3 = code, debit, credit; 4 or more = code, name, debit, credit. A single balance column reads positive as debit and negative as credit.
  */
+/** Tab, then semicolon, then comma, judged from the first line. */
+export const detectDelimiter = (first: string) => (first.includes("\t") ? "\t" : first.includes(";") ? ";" : ",")
+
 export function parseTrialBalance(text: string): Parsed {
   const problems: string[] = []
   const lines = (text ?? "").split(/\r?\n/).map((l, i) => ({ l, n: i + 1 })).filter(x => x.l.trim() !== "")
   if (lines.length === 0) return { rows: [], problems: ["Paste or upload the trial balance first."] }
   const first = lines[0].l
-  const delim = first.includes("\t") ? "\t" : first.includes(";") ? ";" : ","
+  const delim = detectDelimiter(first)
   const cells = lines.map(x => ({ n: x.n, c: splitLine(x.l, delim) }))
   const head = cells[0].c.length >= 2 && cells[0].c.slice(1).every(c => c !== "" && parseAmount(c) === null) ? cells[0].c.map(c => c.toLowerCase()) : null
   const body = head ? cells.slice(1) : cells
