@@ -42,15 +42,17 @@ public class BkPeriodService {
     private final BkJournalEntryRepository journalEntryRepository;
     private final JdbcTemplate jdbc;
     private final AuditTrailFacade trail;
+    private final BkClientAccessService access;
 
     @Transactional(readOnly = true)
     public Page<BkPeriodResponse> getPeriods(TenantId tenantId, UUID clientId, Pageable pageable) {
+        access.require(tenantId, clientId);
         return periodRepository.findAllForClient(tenantId, clientId, pageable).map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
     public BkPeriodResponse getPeriod(TenantId tenantId, UUID id) {
-        return toResponse(findActive(tenantId, id));
+        return toResponse(findAccessible(tenantId, id));
     }
 
     /** Find-or-create the period covering {@code date} for this client — package-visible for {@code BkJournalService}. */
@@ -69,7 +71,7 @@ public class BkPeriodService {
     /** What is still open in the month; the screen asks this before it offers to close. */
     @Transactional(readOnly = true)
     public BkPeriodDtos.CloseCheck closeCheck(TenantId tenantId, UUID id) {
-        BkPeriod period = findActive(tenantId, id);
+        BkPeriod period = findAccessible(tenantId, id);
         int unreconciled = unreconciled(tenantId, period);
         int drafts = (int) journalEntryRepository.countDraftsInPeriod(tenantId, period.getId());
         int unsigned = unsignedBankAccounts(tenantId, period), queries = openQueries(tenantId, period);
@@ -78,7 +80,7 @@ public class BkPeriodService {
 
     @Transactional
     public BkPeriodResponse close(TenantId tenantId, UUID id, UUID closedBy, BkPeriodDtos.CloseRequest req) {
-        BkPeriod period = findActive(tenantId, id);
+        BkPeriod period = findAccessible(tenantId, id);
         int unreconciled = unreconciled(tenantId, period);
         int drafts = (int) journalEntryRepository.countDraftsInPeriod(tenantId, period.getId());
         boolean ack = req != null && Boolean.TRUE.equals(req.acknowledge());
@@ -102,7 +104,7 @@ public class BkPeriodService {
         String reason = req == null || req.reason() == null ? null : req.reason().trim();
         String problem = BkPeriodRules.reopenProblem(reason);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "REOPEN_REASON_REQUIRED");
-        BkPeriod period = findActive(tenantId, id);
+        BkPeriod period = findAccessible(tenantId, id);
         Map<String, Object> before = Map.of("status", "CLOSED", "closedBy", String.valueOf(period.getClosedBy()),
                 "closedAt", String.valueOf(period.getClosedAt()));
         period.reopen();
@@ -116,7 +118,7 @@ public class BkPeriodService {
 
     @Transactional(readOnly = true)
     public List<BkPeriodDtos.Event> events(TenantId tenantId, UUID id) {
-        findActive(tenantId, id);
+        findAccessible(tenantId, id);
         return jdbc.query("SELECT e.id, e.event, e.note, e.unreconciled, e.drafts, e.done_by, u.first_name || ' ' || u.last_name AS done_by_name, e.done_at " +
                         "FROM bk_period_events e LEFT JOIN users u ON u.id = e.done_by " +
                         "WHERE e.tenant_id = ? AND e.period_id = ? ORDER BY e.done_at DESC",
@@ -124,6 +126,19 @@ public class BkPeriodService {
                         rs.getInt("unreconciled"), rs.getInt("drafts"), rs.getObject("done_by", UUID.class), rs.getString("done_by_name"),
                         rs.getTimestamp("done_at").toInstant()),
                 tenantId.getValue(), id);
+    }
+
+    /** Every close and reopen across a client's months, newest first, with the month each is about. Capped so a long-standing client stays quick. */
+    @Transactional(readOnly = true)
+    public List<BkPeriodDtos.ClientEvent> clientEvents(TenantId tenantId, UUID clientId) {
+        access.require(tenantId, clientId);
+        return jdbc.query("SELECT e.id, e.event, e.note, e.unreconciled, e.drafts, e.done_by, u.first_name || ' ' || u.last_name AS done_by_name, e.done_at, p.period_year, p.period_month " +
+                        "FROM bk_period_events e JOIN bk_periods p ON p.id = e.period_id AND p.tenant_id = e.tenant_id LEFT JOIN users u ON u.id = e.done_by " +
+                        "WHERE e.tenant_id = ? AND e.client_id = ? ORDER BY e.done_at DESC LIMIT 200",
+                (rs, n) -> new BkPeriodDtos.ClientEvent(rs.getObject("id", UUID.class), rs.getString("event"), rs.getString("note"),
+                        rs.getInt("unreconciled"), rs.getInt("drafts"), rs.getObject("done_by", UUID.class), rs.getString("done_by_name"),
+                        rs.getTimestamp("done_at").toInstant(), rs.getInt("period_year"), rs.getInt("period_month")),
+                tenantId.getValue(), clientId);
     }
 
     /** Active bank accounts of the client with no current signed reconciliation for this month. */
@@ -152,6 +167,13 @@ public class BkPeriodService {
         jdbc.update("INSERT INTO bk_period_events (id, tenant_id, client_id, period_id, event, note, unreconciled, drafts, done_by) " +
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 UUID.randomUUID(), tenantId.getValue(), period.getClientId(), period.getId(), event, note, unreconciled, drafts, by);
+    }
+
+    /** The month, after checking the person may see its client (client assignments, 0479). */
+    private BkPeriod findAccessible(TenantId tenantId, UUID id) {
+        BkPeriod p = findActive(tenantId, id);
+        access.require(tenantId, p.getClientId());
+        return p;
     }
 
     BkPeriod findActive(TenantId tenantId, UUID id) {

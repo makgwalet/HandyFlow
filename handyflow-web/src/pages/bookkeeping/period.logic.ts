@@ -41,3 +41,10 @@ export const eventWhen = (iso: string) => {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("en-ZA", { dateStyle: "medium", timeStyle: "short" })
 }
+
+export type ClientPeriodEvent = PeriodEvent & { periodYear: number; periodMonth: number }
+
+/** A line of the client-wide history: which month it is about, then what happened. */
+export function clientEventText(e: ClientPeriodEvent, monthLabel: (y: number, m: number) => string): string {
+  return `${monthLabel(e.periodYear, e.periodMonth)}: ${eventText(e)}`
+}

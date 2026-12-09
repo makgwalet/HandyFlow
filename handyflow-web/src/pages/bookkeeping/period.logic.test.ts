@@ -51,3 +51,11 @@ describe("month history wording", () => {
   })
   it("a bad date gives nothing rather than Invalid Date", () => { expect(eventWhen("nonsense")).toBe(""); expect(eventWhen("2026-03-31T10:00:00Z")).not.toBe("") })
 })
+
+import { clientEventText } from "./period.logic"
+describe("client-wide history line", () => {
+  it("puts the month first, then what happened", () => {
+    const e = { id: "1", event: "REOPENED", note: null, unreconciled: 0, drafts: 0, doneBy: null, doneByName: "Sam", doneAt: "2026-10-09T08:00:00Z", periodYear: 2026, periodMonth: 9 }
+    expect(clientEventText(e, (y, m) => `${y}-${m}`)).toBe("2026-9: Reopened by Sam")
+  })
+})

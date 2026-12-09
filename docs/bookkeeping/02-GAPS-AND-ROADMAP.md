@@ -58,3 +58,7 @@ Posting references to Accounting ledgers; subledger reconciliation; financial st
 ## Portal
 
 Clients can answer requests and send files (**built, 0515**, no virus scan, no removal of a sent file). Client reminders about open requests (**built, 0516**, off by default, email only, up to 3). Not built: deadline reminders, and anything in the portal beyond requests, invoices and time.
+
+## Known gap: client-assignment checks
+
+The reconciliation (0517) and month (0519) endpoints now check client assignments. Still to check: journal post, bank-line actions by line id, invoice actions by invoice id, and the work-queue handover and query-by-id endpoints. Each should call `BkClientAccessService.require` on the record's client.

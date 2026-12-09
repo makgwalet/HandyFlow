@@ -50,6 +50,14 @@ public class BkPeriodController {
         return ResponseEntity.ok(ApiResponse.success(periodService.closeCheck(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    @GetMapping("/clients/{clientId}/period-events")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_READ','BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Every close and reopen across a client's months, newest first, up to 200")
+    public ResponseEntity<ApiResponse<List<BkPeriodDtos.ClientEvent>>> clientEvents(@PathVariable UUID clientId) {
+        featureGuard.requireModule("bookkeeping");
+        return ResponseEntity.ok(ApiResponse.success(periodService.clientEvents(TenantContext.getTenantIdAsObject(), clientId)));
+    }
+
     @GetMapping("/periods/{id}/events")
     @PreAuthorize("hasAnyAuthority('BOOKKEEPING_READ','BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
     public ResponseEntity<ApiResponse<List<BkPeriodDtos.Event>>> events(@PathVariable UUID id) {

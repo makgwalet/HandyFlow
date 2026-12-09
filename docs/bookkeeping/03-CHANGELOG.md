@@ -568,3 +568,16 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 
 **Checked:** 6 rule tests (status and bank match; balanced; line count; the unbalanced message with both totals; bad lines; trailing zeros); the migration run twice on the scratch database; 3 logic tests and 4 screen tests (the draft loads into the form and saves the changes; an unbalanced draft is not sent and Cancel edit sends nothing; the server's refusal keeps the form; not offered for a posted journal or to someone who cannot manage); the bookkeeping front end suites (269 tests) pass; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build; the service against a database (replacing lines through the JPA mapping, the period move, the bank-match check, the audit entry); the endpoint; the screen in a browser; the separate-posting rule with an edited draft.
 
+## 0519 — a client's whole month history in one list, and the month endpoints now respect client assignments
+
+**What changed.** An "All history" button above the months on the Periods tab lists every close and reopen across all of a client's months, newest first, each line saying which month it is about, who did it, when, and the reason given. It is the 0509 per-month history, seen across the whole client. Up to the latest 200.
+
+- `GET /api/v1/bookkeeping/clients/{clientId}/period-events` (read, manage or admin). No migration.
+- **Also fixed:** the month endpoints (list months, one month, close check, history, close, reopen) did not check client assignments (0479), so a person limited to their assigned clients could see, close or reopen another client's months if they knew the ids. They now use the same client access check as the other client screens. With assignments off, which is the default, nothing changes. This is the second such gap found after the reconciliation endpoints (0517); the journal posting endpoint (`/journal-entries/{id}/post`) and the work-queue handover endpoints should be checked next.
+
+**Things to know.**
+- A line with no name shows "Someone" (a user who no longer exists).
+- Only closes and reopens are history. Edits to journals and bank lines are in the audit trail, not here.
+
+**Checked:** the query run on the scratch database on seeded events (three events across two months come back newest first with the month, the name where there is one, and the reason); 1 logic test and 2 screen tests (every event listed with its month and reason, then hidden; an empty list and a failed load say so); the bookkeeping front end suites (272 tests) pass; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build; the endpoint; the new access checks with assignments switched on (and the work queue, which calls the month service, was not run against them); the screen in a browser.
+

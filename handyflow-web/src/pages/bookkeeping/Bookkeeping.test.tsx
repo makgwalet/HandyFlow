@@ -938,6 +938,41 @@ describe("Month history", () => {
     fireEvent.click(screen.getByText("Hide history"))
     expect(screen.queryByText(/Nothing has been closed or reopened/)).toBeNull()
   })
+  describe("across all months", () => {
+    const all = [
+      { id: "x1", event: "CLOSED", note: "Two drafts left", unreconciled: 0, drafts: 2, doneBy: "u1", doneByName: "Thandi Mokoena", doneAt: "2026-11-05T08:00:00Z", periodYear: 2026, periodMonth: 10 },
+      { id: "x2", event: "REOPENED", note: "Late invoice", unreconciled: 0, drafts: 0, doneBy: "u1", doneByName: null, doneAt: "2026-10-09T08:00:00Z", periodYear: 2026, periodMonth: 9 },
+    ]
+    const serveAll = (list: () => Promise<any>) => get.mockImplementation(((orig: any) => (url: string) => url.endsWith("/period-events") ? list() : orig(url))(get.getMockImplementation()))
+
+    it("lists every close and reopen with its month, newest first", async () => {
+      serveAll(() => ok(all))
+      show(<PeriodsTab />)
+      await screen.findByText(/September 2026/)
+      fireEvent.click(screen.getByRole("button", { name: "All history" }))
+      const items = await screen.findAllByRole("listitem")
+      const text = items.map(i => i.textContent ?? "")
+      expect(text[0]).toMatch(/October 2026: Closed by Thandi Mokoena with 2 draft journals still open/)
+      expect(text[1]).toMatch(/September 2026: Reopened by Someone/)
+      expect(screen.getByText(/Late invoice/)).toBeTruthy()
+      expect(get.mock.calls.some(c => String(c[0]).endsWith("/clients/c1/period-events"))).toBe(true)
+      fireEvent.click(screen.getByRole("button", { name: "Hide all history" }))
+      expect(screen.queryByText(/Every close and reopen/)).toBeNull()
+    })
+    it("says so when there is nothing, and when it cannot be loaded", async () => {
+      serveAll(() => ok([]))
+      show(<PeriodsTab />)
+      await screen.findByText(/September 2026/)
+      fireEvent.click(screen.getByRole("button", { name: "All history" }))
+      await screen.findByText(/No month has been closed or reopened for this client yet/)
+      cleanup()
+      serveAll(() => Promise.reject({ response: { status: 500 } }))
+      show(<PeriodsTab />)
+      await screen.findByText(/September 2026/)
+      fireEvent.click(screen.getByRole("button", { name: "All history" }))
+      await screen.findByText(/The history could not be loaded/)
+    })
+  })
   it("is visible to someone who can only read", async () => {
     perms = new Set(["BOOKKEEPING_READ"])
     serve(events)

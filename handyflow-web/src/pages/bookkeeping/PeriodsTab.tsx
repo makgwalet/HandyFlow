@@ -5,7 +5,7 @@ import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { errorOf, monthName, rowsOf, unwrap, type Period } from "./bookkeeping.logic"
 import ClientScope from "./ClientScope"
-import { closeBody, closeNoteProblem, closeWarning, eventText, eventWhen, hasBlockers, reopenReasonProblem, type CloseCheck, type PeriodEvent } from "./period.logic"
+import { clientEventText, closeBody, closeNoteProblem, closeWarning, eventText, eventWhen, hasBlockers, reopenReasonProblem, type ClientPeriodEvent, type CloseCheck, type PeriodEvent } from "./period.logic"
 import { btn, card, danger, field, muted, primary, td, th } from "./ui"
 
 export default function PeriodsTab() {
@@ -28,6 +28,11 @@ function Periods({ clientId }: { clientId: string }) {
   const { data: events = [], isLoading: loadingEvents } = useQuery<PeriodEvent[]>({
     queryKey: ["bk-period-events", history], enabled: history != null,
     queryFn: async () => rowsOf<PeriodEvent>(await apiClient.get(`/api/v1/bookkeeping/periods/${history}/events`)),
+  })
+  const [showAll, setShowAll] = useState(false)
+  const { data: allEvents = [], isLoading: loadingAll, isError: allError } = useQuery<ClientPeriodEvent[]>({
+    queryKey: ["bk-client-period-events", clientId], enabled: showAll, retry: false,
+    queryFn: async () => rowsOf<ClientPeriodEvent>(await apiClient.get(`/api/v1/bookkeeping/clients/${clientId}/period-events`)),
   })
   const act = useMutation({
     mutationFn: (v: { id: string; what: "close" | "reopen"; body?: object }) => apiClient.post(`/api/v1/bookkeeping/periods/${v.id}/${v.what}`, v.body ?? {}),
@@ -76,6 +81,18 @@ function Periods({ clientId }: { clientId: string }) {
             <button style={btn} onClick={() => { setPanel(null); setNote("") }}>Cancel</button>
           </div>
           {note.length > 0 && problem && <div style={{ ...danger, marginTop: 6 }}>{problem}</div>}
+        </div>
+      )}
+      {periods.length > 0 && <div style={{ marginBottom: 8 }}><button style={btn} onClick={() => setShowAll(v => !v)}>{showAll ? "Hide all history" : "All history"}</button></div>}
+      {showAll && (
+        <div style={{ border: "1px solid var(--hf-border)", borderRadius: 8, padding: 12, marginBottom: 10 }}>
+          <strong style={{ fontSize: 13 }}>Every close and reopen, newest first</strong>
+          {loadingAll && <p style={muted}>Loading…</p>}
+          {allError && <p role="alert" style={danger}>The history could not be loaded.</p>}
+          {!loadingAll && !allError && allEvents.length === 0 && <p style={muted}>No month has been closed or reopened for this client yet.</p>}
+          {allEvents.length > 0 && <ul aria-label="All history" style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 12 }}>{allEvents.map(e => (
+            <li key={e.id}>{clientEventText(e, monthName)} <span style={muted}>· {eventWhen(e.doneAt)}</span>{e.note ? <div style={muted}>“{e.note}”</div> : null}</li>))}</ul>}
+          {allEvents.length >= 200 && <p style={muted}>Showing the latest 200.</p>}
         </div>
       )}
       {periods.length === 0 && <p style={muted}>No months yet. They appear once the client has journals.</p>}

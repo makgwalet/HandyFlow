@@ -16,4 +16,8 @@ public final class BkPeriodDtos {
     public record CloseCheck(int unreconciledBankLines, int draftJournals, int unsignedBankAccounts, int openQueries, String message) {}
 
     public record Event(UUID id, String event, String note, int unreconciled, int drafts, UUID doneBy, String doneByName, Instant doneAt) {}
+
+    /** The same, across all of a client's months, so it says which month each one is about. */
+    public record ClientEvent(UUID id, String event, String note, int unreconciled, int drafts, UUID doneBy, String doneByName, Instant doneAt,
+                              int periodYear, int periodMonth) {}
 }
