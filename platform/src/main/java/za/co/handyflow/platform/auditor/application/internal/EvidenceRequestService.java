@@ -43,6 +43,10 @@ public class EvidenceRequestService {
     private final UserRepository userRepo;
     private final za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail;
 
+    /** Optional so constructors and tests are unchanged; without it numbering works as before. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AuditorNumberLock numberLock;
+
     /** Who is acting: the business's staff, or an auditor in the portal. */
     public record Actor(String kind, UUID id, String label) {
         public static Actor staff(UUID id, String name) { return new Actor("STAFF", id, name); }
@@ -66,6 +70,7 @@ public class EvidenceRequestService {
             if (!eng.acceptsInvites()) throw new HandyFlowException("That engagement has finished", HttpStatus.CONFLICT, "ENGAGEMENT_CLOSED");
         }
         UUID assignee = actor.isStaff() ? req.assignedTo() : null;
+        if (numberLock != null) numberLock.lock(tenantId.getValue(), "ER");
         String reference = String.format("ER-%04d", repo.highestNumber(tenantId.getValue()) + 1);
         EvidenceRequest r = guard(() -> EvidenceRequest.create(tenantId.getValue(), engagementId, reference, req.title(), req.description(),
                 req.priority(), req.dueDate(), assignee, actor.kind(), actor.id(), actor.label()));

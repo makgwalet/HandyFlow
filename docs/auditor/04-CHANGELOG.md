@@ -64,3 +64,22 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints with real tokens (that each role can still open the screens it could before).
+
+## Patch 0576: safe reference numbers, and a guard on tenant scope (findings F4, F7)
+
+**What changed**
+- **Reference numbers.** Evidence requests (`ER-0005`) and queries/review notes (`Q-0003`, `RN-0002`) were numbered "highest so far + 1". Two people creating at the same moment could both read the same highest number, and one would fail on the unique constraint with a conflict. Creating now takes a short lock per business (held until the transaction ends), so the second waits and takes the next number. Numbers and formats are unchanged.
+- **Guard test for tenant scope.** `AuditorRepositoryTenantScopeTest` reads the auditor repositories and fails if any method does not take the business (`tenantId`), except three listed ones that are looked up by something already specific (an invite token, an auditor's own account, comments of a request already found for the business). A new unscoped method fails the build.
+
+**Known limits**
+- **This is not an end-to-end cross-tenant test.** I did not add endpoint tests that sign in as a user of another business: the project's integration tests need the full Spring and database set-up, which I cannot run here. The existing service tests already check another engagement's request or query is not found, and the portal tests check another business's records are refused. A real cross-tenant endpoint test should be added where it can be run (the one worth having: staff of business B asking for an evidence request id of business A and getting 404).
+- The lock uses Postgres advisory locks; it does nothing on other databases (the project uses Postgres 16).
+- Numbering uses a lock only when the lock component is present, so tests that build the services by hand are unchanged and unlocked.
+
+**Checked**
+- `AuditorRepositoryTenantScopeTest`: 2 pass, scanning 19 repository methods; a deliberately unscoped method made it fail (then removed).
+- The lock statement (`pg_advisory_xact_lock(hashtextextended(...))`) runs inside a transaction on a scratch Postgres.
+- Syntax check of the changed Java.
+
+**Not run**
+- Maven compile, Spring start, two real simultaneous creates.

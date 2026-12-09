@@ -36,11 +36,16 @@ public class AuditQueryService {
     private final AuditFindingRepository findingRepo;
     private final za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail;
 
+    /** Optional so constructors and tests are unchanged; without it numbering works as before. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AuditorNumberLock numberLock;
+
     @Transactional
     public QueryView raise(TenantId tenantId, Scope scope, Actor actor, RaiseRequest req) {
         requireAuditor(actor, "raise a query or review note");
         String kind = req.kind() == null ? "QUERY" : req.kind().toUpperCase();
         String prefix = "QUERY".equals(kind) ? "Q-" : "RN-";
+        if (numberLock != null) numberLock.lock(tenantId.getValue(), "QUERY");
         String reference = prefix + String.format("%04d", repo.highestNumber(tenantId.getValue(), kind, prefix.length() + 1) + 1);
         AuditQuery q = guard(() -> AuditQuery.raise(tenantId.getValue(), scope.engagementId(), kind, reference, req.title(), req.text(),
                 req.subjectType(), req.subjectId(), req.subjectLabel(), req.dueDate(), actor.id(), actor.label()));
