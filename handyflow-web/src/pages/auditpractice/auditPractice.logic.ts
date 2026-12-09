@@ -117,3 +117,23 @@ export function dayAfterIso(iso: string): string {
 }
 
 export const canRollForward = (status: string) => status === "COMPLETED" || status === "ARCHIVED"
+
+// ---- methodology library ----
+export const ASSERTIONS: { value: string; label: string }[] = [
+  ["EXISTENCE", "Existence"], ["OCCURRENCE", "Occurrence"], ["COMPLETENESS", "Completeness"], ["ACCURACY", "Accuracy"], ["VALUATION", "Valuation"],
+  ["RIGHTS_AND_OBLIGATIONS", "Rights and obligations"], ["CUT_OFF", "Cut-off"], ["CLASSIFICATION", "Classification"], ["PRESENTATION", "Presentation"],
+].map(([value, label]) => ({ value, label }))
+export const TEST_TYPES: { value: string; label: string }[] = [
+  ["INQUIRY", "Inquiry"], ["OBSERVATION", "Observation"], ["INSPECTION", "Inspection"], ["RECALCULATION", "Recalculation"], ["REPERFORMANCE", "Reperformance"],
+  ["ANALYTICAL", "Analytical procedure"], ["CONFIRMATION", "Confirmation"], ["OTHER", "Other"],
+].map(([value, label]) => ({ value, label }))
+export const assertionLabel = (a: string | null) => ASSERTIONS.find(x => x.value === a)?.label ?? ""
+export const testTypeLabel = (a: string | null) => TEST_TYPES.find(x => x.value === a)?.label ?? ""
+export const KIND_LABEL: Record<string, string> = { PROGRAMME: "Audit programme", WORKPAPER: "Workpaper template" }
+export const VERSION_STATUS: Record<string, string> = { DRAFT: "Draft", PUBLISHED: "Published", RETIRED: "Replaced by a later version" }
+
+/** What the publish button needs, in words; null when the draft is ready. (The server checks again, and a second person must publish.) */
+export function publishReadiness(kind: string, procedureCount: number, body: string | null): string | null {
+  if (kind === "PROGRAMME") return procedureCount > 0 ? null : "Add at least one procedure before publishing."
+  return body && body.trim() ? null : "Write the template text before publishing."
+}

@@ -182,3 +182,24 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoint, `PermissionConsistencyTest` and `ArchitectureVerificationTest`; the roll-forward through the real service.
+
+## 0582 — Audit Practice: methodology library
+
+**What changed**
+- A firm keeps its own audit programmes and workpaper templates in versions (Methodology section). A programme is a list of procedures (title, objective, assertion, test type); a workpaper template is text.
+- A new version starts as a draft copied from the latest one. A draft is edited, then published by a second person with an approving role; the previous published version is marked replaced. A published version and its procedures cannot be changed (database trigger).
+- `V1207` adds `ap_method_templates`, `ap_method_versions`, `ap_method_procedures`; endpoints under `/api/v1/audit-practice/methodology`.
+- `MethodologyService` is added to the tenant-scope guard test.
+
+**Known limits**
+- No content is supplied: the firm writes its own programmes and templates.
+- A procedure cannot be edited or reordered once added; remove it and add it again.
+- Not yet used by engagements (next patches: programme instantiated into an engagement).
+
+**Checked**
+- `MethodologyRulesTest` (6) and the tenant-scope guard (2) pass.
+- V1207 runs twice on scratch Postgres; triggers and constraints refuse changes to published versions, a second draft and a bad assertion; the list, new-version copy and retire-then-publish statements run.
+- Front end: 7 new tests; 79 pass across Audit Practice and navigation; `tsc` shows no Audit Practice errors.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, `PermissionConsistencyTest` and `ArchitectureVerificationTest`.
