@@ -59,6 +59,6 @@ Posting references to Accounting ledgers; subledger reconciliation; financial st
 
 Clients can answer requests and send files (**built, 0515**, no virus scan, no removal of a sent file). Client reminders about open requests (**built, 0516**, off by default, email only, up to 3). Not built: deadline reminders, and anything in the portal beyond requests, invoices and time.
 
-## Known gap: client-assignment checks
+## Client-assignment checks: audited, no known gap
 
-The reconciliation (0517) and month (0519) endpoints now check client assignments. Still to check: journal post, bank-line actions by line id, invoice actions by invoice id, and the work-queue handover and query-by-id endpoints. Each should call `BkClientAccessService.require` on the record's client.
+`BkClientAccessConfig` (an interceptor on `/api/v1/bookkeeping/**`, excluding the portal) checks client access for `/clients/{id}/...`, for `/{resource}/{id}/...` on bank accounts, journals, periods, invoices, time entries, service agreements and handovers, and for `?clientId=`. Bank-line actions live under `/clients/{clientId}/bank-transactions/{id}` and the service ties the line to that client. Requests that carry the client only in the body are checked in the services. An earlier version of this file listed gaps here; they were not real. Not tested against a running server: this is from reading the code.

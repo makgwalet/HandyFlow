@@ -418,7 +418,7 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - If the invoice's own original posting never reached Accounting, the opposite entry would still be posted; this is not detected.
 - A voided invoice can still be downloaded as a PDF and the PDF does not say void.
 - Not a credit note for part of an invoice, and not a refund of a paid one.
-- The endpoint does not check the client assignment (as with send and record payment).
+- Client assignment is checked centrally by `BkClientAccessConfig` for `/invoices/{id}/...` (the earlier wording here said it was not; that was wrong).
 
 **Checked:** 5 rule tests; V1178 run twice on the scratch database; 3 logic and 5 screen tests (voiding with a reason and the time given back, the Accounting advice passed on, not offered for a part-paid or void invoice nor to someone without billing, a void invoice not counted as owing, the server's refusal shown); the bookkeeping front end suite (208 tests) passes; `tsc` shows no errors; Java syntax check including the project-sources pass. **Not run:** the Maven build, the endpoint, the service against a database (the void itself, releasing time entries, the opposite entry reaching Accounting, the posting-failure path), the screen in a browser.
 
@@ -542,7 +542,7 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - `POST /api/v1/bookkeeping/clients/{clientId}/bank-accounts/{bankAccountId}/reconciliations/{id}/review` (manage or admin, optional reason). Only the current record can be reviewed, and only once; a race that reviews it twice is refused.
 - **D2 default applied, off by default.** With "Reconciliation review" switched ON on the Profile tab (administrators), the person who signed a reconciliation can review it only by giving a reason of at least 10 characters, which is kept with it. Someone else reviewing needs nothing. With the setting OFF anyone may review and who did is still recorded. This is the same approach as posting your own journal (0481).
 - Audit: `BK_RECONCILIATION_REVIEWED` (with whether it was the same person) and `BK_RECONCILIATION_REVIEW_CHANGED`.
-- **Also fixed:** the reconciliation endpoints (list, figures, sign off, review) did not check client assignments (0479), so a person limited to their assigned clients could read or sign another client's reconciliations if they knew the ids. They now go through the same client access check as the other client screens. With assignments off, which is the default, nothing changes.
+- **Correction (added after 0519):** an earlier version of this note said the reconciliation endpoints did not check client assignments. That was wrong: the central `BkClientAccessConfig` interceptor already checks every `/clients/{clientId}/...` URL. The extra check added to `BkReconciliationService.ledgerAccountOf` is a second, harmless layer and changes no behaviour.
 
 **Things to know.**
 - **Closing a month does not wait for a review.** The close check still asks only for a signed reconciliation. Making a review a close blocker would change the close check and its screen; say if you want that.
@@ -568,12 +568,12 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 
 **Checked:** 6 rule tests (status and bank match; balanced; line count; the unbalanced message with both totals; bad lines; trailing zeros); the migration run twice on the scratch database; 3 logic tests and 4 screen tests (the draft loads into the form and saves the changes; an unbalanced draft is not sent and Cancel edit sends nothing; the server's refusal keeps the form; not offered for a posted journal or to someone who cannot manage); the bookkeeping front end suites (269 tests) pass; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build; the service against a database (replacing lines through the JPA mapping, the period move, the bank-match check, the audit entry); the endpoint; the screen in a browser; the separate-posting rule with an edited draft.
 
-## 0519 — a client's whole month history in one list, and the month endpoints now respect client assignments
+## 0519 — a client's whole month history in one list
 
 **What changed.** An "All history" button above the months on the Periods tab lists every close and reopen across all of a client's months, newest first, each line saying which month it is about, who did it, when, and the reason given. It is the 0509 per-month history, seen across the whole client. Up to the latest 200.
 
 - `GET /api/v1/bookkeeping/clients/{clientId}/period-events` (read, manage or admin). No migration.
-- **Also fixed:** the month endpoints (list months, one month, close check, history, close, reopen) did not check client assignments (0479), so a person limited to their assigned clients could see, close or reopen another client's months if they knew the ids. They now use the same client access check as the other client screens. With assignments off, which is the default, nothing changes. This is the second such gap found after the reconciliation endpoints (0517); the journal posting endpoint (`/journal-entries/{id}/post`) and the work-queue handover endpoints should be checked next.
+- **Correction (added after 0519):** an earlier version of this note said the month endpoints did not check client assignments. That was wrong: `BkClientAccessConfig` already covers `/clients/{clientId}/...` and `/periods/{id}/...`. The service-level checks added here (`findAccessible`) are a second, harmless layer and change no behaviour.
 
 **Things to know.**
 - A line with no name shows "Someone" (a user who no longer exists).
