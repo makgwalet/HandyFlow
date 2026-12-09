@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.UUID;
 
 /**
@@ -55,6 +56,10 @@ public class CollAgencyContactLog {
     @Column(name = "contact_date", nullable = false)
     private LocalDate contactDate;
 
+    /** Optional local time of day of the contact; null when only the date was recorded. */
+    @Column(name = "contact_time")
+    private LocalTime contactTime;
+
     @Column(name = "contact_method", nullable = false)
     private String contactMethod; // PHONE_CALL | EMAIL | SMS | WHATSAPP | LETTER | IN_PERSON | OTHER
 
@@ -95,6 +100,18 @@ public class CollAgencyContactLog {
                                                String notes, LocalDate promisedPaymentDate,
                                                BigDecimal promisedPaymentAmount, UUID recordedByUserId,
                                                String recordedByUserName) {
+        return record(tenantId, debtorAccountId, contactDate, null, contactMethod, outcome,
+                disclosedThirdPartyCollector, disclosedOriginalCreditor, disclosedDebtorRights, notes,
+                promisedPaymentDate, promisedPaymentAmount, recordedByUserId, recordedByUserName);
+    }
+
+    public static CollAgencyContactLog record(UUID tenantId, UUID debtorAccountId, LocalDate contactDate,
+                                               LocalTime contactTime, String contactMethod, String outcome,
+                                               boolean disclosedThirdPartyCollector,
+                                               boolean disclosedOriginalCreditor, boolean disclosedDebtorRights,
+                                               String notes, LocalDate promisedPaymentDate,
+                                               BigDecimal promisedPaymentAmount, UUID recordedByUserId,
+                                               String recordedByUserName) {
         if (debtorAccountId == null) {
             throw new IllegalArgumentException("debtorAccountId is required");
         }
@@ -113,6 +130,7 @@ public class CollAgencyContactLog {
         log.tenantId = tenantId;
         log.debtorAccountId = debtorAccountId;
         log.contactDate = contactDate != null ? contactDate : LocalDate.now();
+        log.contactTime = contactTime;
         log.contactMethod = contactMethod;
         log.outcome = outcome;
         log.disclosedThirdPartyCollector = disclosedThirdPartyCollector;

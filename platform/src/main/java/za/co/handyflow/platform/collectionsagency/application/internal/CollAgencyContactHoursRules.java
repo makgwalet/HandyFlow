@@ -2,6 +2,7 @@ package za.co.handyflow.platform.collectionsagency.application.internal;
 
 import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -36,10 +37,15 @@ public final class CollAgencyContactHoursRules {
     public static Check check(Settings s, Instant at) {
         if (!s.enabled()) return new Check(true, "The contact-hours rule is not switched on.");
         ZonedDateTime local = at.atZone(ZoneId.of(s.zone()));
-        if (!s.allowSunday() && local.getDayOfWeek() == DayOfWeek.SUNDAY) {
+        return checkLocal(s, local.toLocalDate(), local.toLocalTime());
+    }
+
+    /** Judge a contact by its local date and time of day in the rule's zone (as logged by staff). */
+    public static Check checkLocal(Settings s, LocalDate date, LocalTime t) {
+        if (!s.enabled()) return new Check(true, "The contact-hours rule is not switched on.");
+        if (!s.allowSunday() && date.getDayOfWeek() == DayOfWeek.SUNDAY) {
             return new Check(false, "Contact is not permitted on Sundays.");
         }
-        LocalTime t = local.toLocalTime();
         LocalTime earliest = LocalTime.of(s.earliestHour(), 0);
         LocalTime latest = s.latestHour() == 24 ? LocalTime.MAX : LocalTime.of(s.latestHour(), 0);
         if (t.isBefore(earliest)) return new Check(false, "Too early: contact is not permitted before " + earliest + ".");

@@ -15,7 +15,9 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyClientService;
+import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyContactHoursRules;
 import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyContactLogService;
+import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyContactRuleService;
 import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyDebtorAccountService;
 import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyPaymentPlanService;
 import za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyPdfService;
@@ -53,6 +55,7 @@ public class CollAgencyDebtorAccountController {
 
     private final CollAgencyDebtorAccountService debtorAccountService;
     private final CollAgencyContactLogService contactLogService;
+    private final CollAgencyContactRuleService contactRuleService;
     private final CollAgencyPaymentPlanService paymentPlanService;
     private final CollAgencyClientService clientService;
     private final CollAgencyProfileService profileService;
@@ -123,9 +126,10 @@ public class CollAgencyDebtorAccountController {
     @PreAuthorize("hasAnyAuthority('COLLECTIONSAGENCY_READ','COLLECTIONSAGENCY_MANAGE','COLLECTIONSAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<List<ContactLogResponse>>> listContacts(@PathVariable UUID id) {
         featureGuard.requireModule("collectionsagency");
+        CollAgencyContactHoursRules.Settings rule = contactRuleService.settings(TenantContext.getTenantIdAsObject());
         return ResponseEntity.ok(ApiResponse.success(
                 contactLogService.listForDebtorAccount(TenantContext.getTenantIdAsObject(), id)
-                        .stream().map(this::toContactResponse).toList()));
+                        .stream().map(l -> toContactResponse(l, rule)).toList()));
     }
 
     @PostMapping("/debtor-accounts/{id}/contacts")
@@ -135,11 +139,11 @@ public class CollAgencyDebtorAccountController {
                                                                           @Valid @RequestBody RecordContactRequest req) {
         featureGuard.requireModule("collectionsagency");
         CollAgencyContactLog log = contactLogService.record(TenantContext.getTenantIdAsObject(), id,
-                req.contactDate(), req.contactMethod(), req.outcome(), req.disclosedThirdPartyCollector(),
+                req.contactDate(), req.contactTime(), req.contactMethod(), req.outcome(), req.disclosedThirdPartyCollector(),
                 req.disclosedOriginalCreditor(), req.disclosedDebtorRights(), req.notes(),
                 req.promisedPaymentDate(), req.promisedPaymentAmount(), TenantContext.getCurrentUserId(),
                 TenantContext.getCurrentUserName());
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Contact recorded", toContactResponse(log)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Contact recorded", toContactResponse(log, contactRuleService.settings(TenantContext.getTenantIdAsObject()))));
     }
 
     // ── Payment plan sub-resource ────────────────────────────────────────────
@@ -266,11 +270,18 @@ public class CollAgencyDebtorAccountController {
                 a.getPlacedDate(), a.getClosedDate(), a.getNotes());
     }
 
-    private ContactLogResponse toContactResponse(CollAgencyContactLog l) {
-        return new ContactLogResponse(l.getId(), l.getDebtorAccountId(), l.getContactDate(), l.getContactMethod(),
-                l.getOutcome(), l.isDisclosedThirdPartyCollector(), l.isDisclosedOriginalCreditor(),
+    private ContactLogResponse toContactResponse(CollAgencyContactLog l, CollAgencyContactHoursRules.Settings rule) {
+        Boolean outOfHours = null;
+        String reason = null;
+        if (rule.enabled() && l.getContactTime() != null) {
+            CollAgencyContactHoursRules.Check c = CollAgencyContactHoursRules.checkLocal(rule, l.getContactDate(), l.getContactTime());
+            outOfHours = !c.allowed();
+            reason = c.allowed() ? null : c.reason();
+        }
+        return new ContactLogResponse(l.getId(), l.getDebtorAccountId(), l.getContactDate(), l.getContactTime(),
+                l.getContactMethod(), l.getOutcome(), l.isDisclosedThirdPartyCollector(), l.isDisclosedOriginalCreditor(),
                 l.isDisclosedDebtorRights(), l.getNotes(), l.getPromisedPaymentDate(), l.getPromisedPaymentAmount(),
-                l.getRecordedByUserId(), l.getRecordedByUserName());
+                l.getRecordedByUserId(), l.getRecordedByUserName(), outOfHours, reason);
     }
 
     private PaymentPlanResponse toPlanResponse(CollAgencyPaymentPlan p) {

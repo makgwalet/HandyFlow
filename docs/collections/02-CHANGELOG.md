@@ -206,3 +206,26 @@
 
 **Not run**
 - Maven compile and Spring start; the service's SQL was run by hand, not through the service; the endpoints against a running app.
+
+## Patch 0540: contact time on the agency contact log, and the contact-hours screen
+
+**What changed**
+- A contact can now be logged with an optional time of day (migration V1187, nullable `contact_time`). Callers that send only a date behave as before: the old `record(...)` overloads still exist and pass no time.
+- The contact trail returns `outOfHours` and `outOfHoursReason`. They are set only when the rule is on and a time was logged. A contact outside the hours is flagged, not refused, because the log must say what happened.
+- New `GET /api/v1/collections-agency/contact-rules/out-of-hours?from=&to=` (manage or admin) lists logged contacts that broke the rule, last 30 days by default. It is empty while the rule is off.
+- New agency screen "Contact hours" (Setup): view and, for administrators, change the rule, see the unconfirmed-by-lawyer warning, and see the flagged contacts. The contact form has a time field and the trail shows the time and a red flag.
+- The rule can now judge a local date and time as well as an instant (`checkLocal`).
+
+**Known limits**
+- Contacts logged before this patch, or with a date only, cannot be judged and are not listed.
+- The logged time is taken as local time in the rule's zone.
+- The hour values are still not confirmed by a lawyer.
+
+**Checked**
+- `CollAgencyContactHoursRulesTest`: 7 pass.
+- vitest for the agency folder: 10 pass; `tsc` reports nothing for the agency files or the navigation file.
+- Syntax check of the changed Java files.
+- The migration statement was run twice on a scratch Postgres table and the out-of-hours date and time filter ran; the migration file was not run through Flyway.
+
+**Not run**
+- Maven compile (entity, service, controller and DTO changes), Spring start, the endpoints, and a browser check of the screen and the form.

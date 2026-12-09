@@ -63,4 +63,14 @@ class CollAgencyContactHoursRulesTest {
         assertNotNull(CollAgencyContactHoursRules.settingsProblem(new Settings(true, 6, 21, false, "Mars/Base", null, false)));
         assertNull(CollAgencyContactHoursRules.settingsProblem(new Settings(true, 0, 24, true, "UTC", null, false)));
     }
+
+    @Test
+    void loggedLocalTimeIsJudgedLikeAnInstant() {
+        java.time.LocalDate wed = java.time.LocalDate.of(2026, 12, 9);
+        assertTrue(CollAgencyContactHoursRules.checkLocal(on(), wed, java.time.LocalTime.of(9, 30)).allowed());
+        assertFalse(CollAgencyContactHoursRules.checkLocal(on(), wed, java.time.LocalTime.of(5, 59)).allowed());
+        assertFalse(CollAgencyContactHoursRules.checkLocal(on(), wed, java.time.LocalTime.of(21, 1)).allowed());
+        assertFalse(CollAgencyContactHoursRules.checkLocal(on(), java.time.LocalDate.of(2026, 12, 6), java.time.LocalTime.of(10, 0)).allowed());
+        assertTrue(CollAgencyContactHoursRules.checkLocal(CollAgencyContactHoursRules.defaults(), wed, java.time.LocalTime.of(3, 0)).allowed());
+    }
 }

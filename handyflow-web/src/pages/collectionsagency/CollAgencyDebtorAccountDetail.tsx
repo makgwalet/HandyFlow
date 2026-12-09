@@ -20,7 +20,8 @@ import { CA_ACCENT, CA_ACCENT_TEXT } from "./constants"
 import { STATUSES, STATUS_COLORS, fmtMoney, type DebtorAccountResponse } from "./CollAgencyDebtorAccountsTab"
 
 interface ContactLogResponse {
-  id: string; debtorAccountId: string; contactDate: string; contactMethod: string; outcome: string
+  id: string; debtorAccountId: string; contactDate: string; contactTime?: string | null; contactMethod: string; outcome: string
+  outOfHours?: boolean | null; outOfHoursReason?: string | null
   disclosedThirdPartyCollector: boolean; disclosedOriginalCreditor: boolean; disclosedDebtorRights: boolean
   notes: string | null; promisedPaymentDate: string | null; promisedPaymentAmount: number | null
   recordedByUserId: string; recordedByUserName: string | null
@@ -40,7 +41,7 @@ const labelStyle: React.CSSProperties = { fontSize: 11.5, fontWeight: 600, color
 function ContactLogForm({ accountId, onDone }: { accountId: string; onDone: () => void }) {
   const qc = useQueryClient()
   const [form, setForm] = useState({
-    contactDate: new Date().toISOString().slice(0, 10), contactMethod: "PHONE", outcome: "NO_ANSWER",
+    contactDate: new Date().toISOString().slice(0, 10), contactTime: "", contactMethod: "PHONE", outcome: "NO_ANSWER",
     disclosedThirdPartyCollector: false, disclosedOriginalCreditor: false, disclosedDebtorRights: false,
     notes: "", promisedPaymentDate: "", promisedPaymentAmount: "",
   })
@@ -51,6 +52,7 @@ function ContactLogForm({ accountId, onDone }: { accountId: string; onDone: () =
   const save = useMutation({
     mutationFn: async () => apiClient.post(`/api/v1/collections-agency/debtor-accounts/${accountId}/contacts`, {
       ...form,
+      contactTime: form.contactTime || null,
       promisedPaymentDate: needsPromise ? form.promisedPaymentDate : null,
       promisedPaymentAmount: needsPromise ? parseFloat(form.promisedPaymentAmount) : null,
     }),
@@ -63,6 +65,8 @@ function ContactLogForm({ accountId, onDone }: { accountId: string; onDone: () =
         <div>
           <label style={labelStyle}>Contact date</label>
           <input type="date" style={inputStyle} value={form.contactDate} onChange={e => setForm({ ...form, contactDate: e.target.value })} />
+          <label style={{ ...labelStyle, marginTop: 8 }} htmlFor="ca-contact-time">Time of contact (optional)</label>
+          <input id="ca-contact-time" type="time" style={inputStyle} value={form.contactTime} onChange={e => setForm({ ...form, contactTime: e.target.value })} />
         </div>
         <div>
           <label style={labelStyle}>Method</label>
@@ -284,8 +288,9 @@ export default function CollAgencyDebtorAccountDetail({ accountId, clientId: _cl
             <div key={c.id} style={{ padding: "11px 16px", borderTop: i === 0 ? "none" : "1px solid var(--hf-border-subtle)" }}>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
                 <p style={{ fontSize: 12.5, fontWeight: 600, color: "var(--hf-text)", margin: 0 }}>{c.contactMethod.replace(/_/g, " ")} — {c.outcome.replace(/_/g, " ")}</p>
-                <p style={{ fontSize: 11.5, color: "var(--hf-text-faint)", margin: 0 }}>{c.contactDate}{c.recordedByUserName ? ` · ${c.recordedByUserName}` : ""}</p>
+                <p style={{ fontSize: 11.5, color: "var(--hf-text-faint)", margin: 0 }}>{c.contactDate}{c.contactTime ? ` ${c.contactTime.slice(0, 5)}` : ""}{c.recordedByUserName ? ` · ${c.recordedByUserName}` : ""}</p>
               </div>
+              {c.outOfHours && <p style={{ fontSize: 11.5, fontWeight: 600, color: "var(--hf-danger-text)", margin: "4px 0 0" }}>Outside permitted contact hours. {c.outOfHoursReason}</p>}
               {c.notes && <p style={{ fontSize: 12, color: "var(--hf-text-muted)", margin: "4px 0 0" }}>{c.notes}</p>}
               {c.promisedPaymentDate && <p style={{ fontSize: 11.5, color: "var(--hf-warning-text-deep)", margin: "4px 0 0" }}>Promised {fmtMoney(c.promisedPaymentAmount ?? 0)} by {c.promisedPaymentDate}</p>}
             </div>

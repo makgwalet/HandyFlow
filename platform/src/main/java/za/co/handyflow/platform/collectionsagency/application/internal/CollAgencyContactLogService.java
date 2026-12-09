@@ -9,6 +9,7 @@ import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,9 +35,21 @@ public class CollAgencyContactLogService {
                                         String notes, LocalDate promisedPaymentDate,
                                         BigDecimal promisedPaymentAmount, UUID recordedByUserId,
                                         String recordedByUserName) {
+        return record(tenantId, debtorAccountId, contactDate, null, contactMethod, outcome,
+                disclosedThirdPartyCollector, disclosedOriginalCreditor, disclosedDebtorRights, notes,
+                promisedPaymentDate, promisedPaymentAmount, recordedByUserId, recordedByUserName);
+    }
+
+    @Transactional
+    public CollAgencyContactLog record(TenantId tenantId, UUID debtorAccountId, LocalDate contactDate,
+                                        LocalTime contactTime, String contactMethod, String outcome, boolean disclosedThirdPartyCollector,
+                                        boolean disclosedOriginalCreditor, boolean disclosedDebtorRights,
+                                        String notes, LocalDate promisedPaymentDate,
+                                        BigDecimal promisedPaymentAmount, UUID recordedByUserId,
+                                        String recordedByUserName) {
         debtorAccountService.findActive(tenantId, debtorAccountId); // 404s if the account doesn't exist or isn't this tenant's
         CollAgencyContactLog log = CollAgencyContactLog.record(tenantId.getValue(), debtorAccountId, contactDate,
-                contactMethod, outcome, disclosedThirdPartyCollector, disclosedOriginalCreditor,
+                contactTime, contactMethod, outcome, disclosedThirdPartyCollector, disclosedOriginalCreditor,
                 disclosedDebtorRights, notes, promisedPaymentDate, promisedPaymentAmount, recordedByUserId,
                 recordedByUserName);
         return repository.save(log);

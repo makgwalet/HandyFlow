@@ -49,4 +49,16 @@ public class CollAgencyContactRuleController {
         featureGuard.requireModule("collectionsagency");
         return ResponseEntity.ok(ApiResponse.success(service.check(TenantContext.getTenantIdAsObject(), at)));
     }
+
+    @GetMapping("/out-of-hours")
+    @PreAuthorize("hasAnyAuthority('COLLECTIONSAGENCY_MANAGE','COLLECTIONSAGENCY_ADMIN')")
+    @Operation(summary = "Logged contacts whose recorded time falls outside the permitted hours (default: last 30 days). Empty while the rule is off")
+    public ResponseEntity<ApiResponse<java.util.List<CollAgencyContactRuleService.OutOfHoursContact>>> outOfHours(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        featureGuard.requireModule("collectionsagency");
+        java.time.LocalDate end = to != null ? to : java.time.LocalDate.now();
+        java.time.LocalDate start = from != null ? from : end.minusDays(30);
+        return ResponseEntity.ok(ApiResponse.success(service.outOfHours(TenantContext.getTenantIdAsObject(), start, end)));
+    }
 }

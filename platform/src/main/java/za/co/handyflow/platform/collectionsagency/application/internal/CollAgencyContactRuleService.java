@@ -46,4 +46,30 @@ public class CollAgencyContactRuleService {
     public Check check(TenantId tenantId, Instant at) {
         return CollAgencyContactHoursRules.check(settings(tenantId), at != null ? at : Instant.now());
     }
+
+    /** A logged contact that falls outside the permitted hours. */
+    public record OutOfHoursContact(java.util.UUID id, java.util.UUID debtorAccountId, java.time.LocalDate contactDate,
+                                    java.time.LocalTime contactTime, String contactMethod, String recordedByUserName,
+                                    String reason) {}
+
+    /** Contacts with a logged time that break the rule, newest first. Empty when the rule is off. */
+    @Transactional(readOnly = true)
+    public List<OutOfHoursContact> outOfHours(TenantId tenantId, java.time.LocalDate from, java.time.LocalDate to) {
+        Settings s = settings(tenantId);
+        if (!s.enabled()) return List.of();
+        List<OutOfHoursContact> out = new java.util.ArrayList<>();
+        jdbc.query("SELECT id, debtor_account_id, contact_date, contact_time, contact_method, recorded_by_user_name "
+                        + "FROM collagency_contact_logs WHERE tenant_id = ? AND contact_time IS NOT NULL "
+                        + "AND contact_date >= ? AND contact_date <= ? ORDER BY contact_date DESC, contact_time DESC LIMIT 2000",
+                rs -> {
+                    java.time.LocalDate d = rs.getDate(3).toLocalDate();
+                    java.time.LocalTime t = rs.getTime(4).toLocalTime();
+                    Check c = CollAgencyContactHoursRules.checkLocal(s, d, t);
+                    if (!c.allowed()) {
+                        out.add(new OutOfHoursContact(rs.getObject(1, java.util.UUID.class), rs.getObject(2, java.util.UUID.class),
+                                d, t, rs.getString(5), rs.getString(6), c.reason()));
+                    }
+                }, tenantId.getValue(), java.sql.Date.valueOf(from), java.sql.Date.valueOf(to));
+        return out;
+    }
 }
