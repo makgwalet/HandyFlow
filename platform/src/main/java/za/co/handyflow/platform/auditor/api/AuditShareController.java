@@ -24,13 +24,13 @@ public class AuditShareController {
 
     private final AuditShareService service;
 
-    public record ShareRequest(@NotNull String itemType, @NotNull UUID itemId, String reason) {}
+    public record ShareRequest(@NotNull String itemType, @NotNull UUID itemId, String reason, UUID engagementId) {}
     public record WithdrawRequest(String reason) {}
     public record ShareResponse(UUID id, String itemType, UUID itemId, String reason, String sharedByName, Instant sharedAt,
-                                Instant withdrawnAt, String withdrawnByName, String withdrawnReason, boolean live) {
+                                Instant withdrawnAt, String withdrawnByName, String withdrawnReason, boolean live, UUID engagementId) {
         static ShareResponse of(AuditShare s) {
             return new ShareResponse(s.getId(), s.getItemType(), s.getItemId(), s.getReason(), s.getSharedByName(), s.getSharedAt(),
-                    s.getWithdrawnAt(), s.getWithdrawnByName(), s.getWithdrawnReason(), s.isLive());
+                    s.getWithdrawnAt(), s.getWithdrawnByName(), s.getWithdrawnReason(), s.isLive(), s.getEngagementId());
         }
     }
 
@@ -47,7 +47,7 @@ public class AuditShareController {
     public ResponseEntity<ApiResponse<ShareResponse>> share(@RequestBody ShareRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Shared with auditors", ShareResponse.of(service.share(
                 TenantContext.getTenantIdAsObject(), req.itemType(), req.itemId(), req.reason(),
-                TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()))));
+                TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName(), req.engagementId()))));
     }
 
     @PostMapping("/{id}/withdraw")

@@ -88,8 +88,9 @@ public class ExternalAuditEngagementService {
     }
 
     /**
-     * What the engagement had access to, for the file: who was let in and what was shared. Sharing is still decided for the business
-     * as a whole (not per engagement), so the share list is every share that was live at any point in the engagement's life.
+     * What the engagement had access to, for the file: who was let in and what was shared. A share with no engagement is for the
+     * business as a whole, so it is listed when it was live at any point in the engagement's life; a share made for another
+     * engagement is left out.
      */
     @Transactional(readOnly = true)
     public Manifest manifest(TenantId tenantId, UUID id) {
@@ -100,6 +101,7 @@ public class ExternalAuditEngagementService {
         Instant to = e.getCompletedAt() != null ? e.getCompletedAt() : Instant.now();
         List<ShareLine> shares = shareRepo.findAllForTenant(tenantId.getValue()).stream()
                 .filter(s -> overlaps(s, from, to))
+                .filter(s -> AuditShareRules.visibleTo(s.getEngagementId(), id))
                 .map(s -> new ShareLine(s.getItemType(), s.getItemId(), s.getReason(), s.getSharedByName(), s.getSharedAt(), s.getWithdrawnAt(), s.getWithdrawnReason()))
                 .toList();
         return new Manifest(e, auditors, shares);

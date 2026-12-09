@@ -188,4 +188,42 @@ class AuditorPortalIsolationTest {
         g.attachToEngagement(UUID.randomUUID());
         assertThrows(HandyFlowException.class, () -> service.getEvidence(auditor, tenantA));
     }
+
+    // ---- shares limited to one engagement (finding F2) ----
+
+    private AuditorAccessGrant grantForEngagement(UUID tenant, UUID engagement) {
+        AuditorAccessGrant g = AuditorAccessGrant.createInvite(tenant, "a@firm.test", UUID.randomUUID());
+        g.attachToEngagement(engagement);
+        g.acceptInvite(auditor);
+        when(grants.findByTenantId(tenant)).thenReturn(List.of(g));
+        var eng = mock(za.co.handyflow.platform.auditor.domain.model.ExternalAuditEngagement.class);
+        when(eng.grantsAccess()).thenReturn(true);
+        when(engagements.findById(engagement)).thenReturn(Optional.of(eng));
+        return g;
+    }
+
+    @Test
+    void aShareForAnotherEngagementIsNotShownToThisEngagementsAuditor() {
+        UUID mine = UUID.randomUUID(), other = UUID.randomUUID(), forMine = UUID.randomUUID(), forOther = UUID.randomUUID(), forAll = UUID.randomUUID();
+        grantForEngagement(tenantA, mine);
+        when(shares.findLive(tenantA, AuditShare.EVIDENCE)).thenReturn(List.of(
+                shareOf(tenantA, AuditShare.EVIDENCE, forMine).forEngagement(mine),
+                shareOf(tenantA, AuditShare.EVIDENCE, forOther).forEngagement(other),
+                shareOf(tenantA, AuditShare.EVIDENCE, forAll)));
+        when(evidence.listByIds(any(), any())).thenReturn(List.of());
+        service.getEvidence(auditor, tenantA);
+        verify(evidence).listByIds(TenantId.of(tenantA), Set.of(forMine, forAll));
+    }
+
+    @Test
+    void accessWithoutAnEngagementSeesOnlyBusinessWideShares() {
+        UUID eng = UUID.randomUUID(), scoped = UUID.randomUUID(), wide = UUID.randomUUID();
+        grantFor(tenantA);
+        when(shares.findLive(tenantA, AuditShare.CONTROL_EXCEPTION)).thenReturn(List.of(
+                shareOf(tenantA, AuditShare.CONTROL_EXCEPTION, scoped).forEngagement(eng),
+                shareOf(tenantA, AuditShare.CONTROL_EXCEPTION, wide)));
+        when(exceptions.listByIds(any(), any())).thenReturn(List.of());
+        service.getControlExceptions(auditor, tenantA);
+        verify(exceptions).listByIds(TenantId.of(tenantA), Set.of(wide));
+    }
 }

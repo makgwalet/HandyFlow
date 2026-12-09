@@ -20,3 +20,26 @@
 **Not run**
 - Maven compile, Spring start, the endpoint. Whether the portal token filter authenticates requests on this path (it is under the open `/auth/**` pattern, but the method requires `PORTAL_USER`) was reasoned from the security config, not run; if the endpoint answers 401 for a signed-in auditor, that is the first thing to look at.
 - No browser check.
+
+## Patch 0574: a share can be limited to one engagement (finding F2)
+
+**What changed**
+- A share of evidence or a control exception can now name an engagement (`engagementId` on `POST /api/v1/auditors/shares`, shown in the share list). A share that names none is shown to every auditor access of the business, exactly as before, so **no existing share changes**.
+- An auditor whose access belongs to an engagement sees: shares for that engagement, plus business-wide shares. Shares for another engagement are not shown. Access with no engagement (the older kind) sees only business-wide shares.
+- The engagement manifest leaves out shares made for a different engagement.
+- Sharing to an unknown engagement of the business is refused (404).
+- Migration V1201 adds `audit_shares.engagement_id` (nullable, foreign key to the engagement, re-runnable).
+
+**Known limits**
+- **Findings are not covered.** Internal Audit findings still reach auditors through their own sharing columns, business-wide. Scoping them needs a change in Internal Audit and is not done.
+- An item has one live share, so it can be for one engagement or for the business, not for two named engagements. To show an item to two engagements, share it business-wide.
+- No screen change: the business-side section does not offer an engagement choice when sharing; only the API does.
+- Evidence requests and queries were already scoped to the engagement and are unchanged.
+
+**Checked**
+- `AuditShareRulesTest`: 3 pass. Two new portal tests (another engagement's share hidden; access without an engagement sees only business-wide shares) written alongside the existing isolation tests; they use Mockito and have not been run here.
+- Migration V1201 on a scratch Postgres: runs twice; an existing row keeps no engagement; an unknown engagement id is refused by the foreign key.
+- Syntax check: the only message is on `AuditorPortalDataService`'s stream line ("invalid method reference"), which the local checker raises because it does not process Lombok getters; it passed before this change and the same lambda pattern is used elsewhere. A real compile will settle it.
+
+**Not run**
+- Maven compile, Spring start, the Mockito tests, the endpoints.

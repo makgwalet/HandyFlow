@@ -44,15 +44,15 @@ public class AuditorPortalDataService {
     }
 
     public List<EvidenceResponse> getEvidence(UUID portalUserId, UUID tenantId) {
-        requireActiveGrant(portalUserId, tenantId);
+        var grant = requireGrant(portalUserId, tenantId);
         trail.recordAs(TenantId.of(tenantId), "AUDITOR", portalUserId, null, "AUDITOR_VIEWED_EVIDENCE", "TENANT", tenantId, null, null);
-        return evidenceFacade.listByIds(TenantId.of(tenantId), sharedIds(tenantId, AuditShare.EVIDENCE));
+        return evidenceFacade.listByIds(TenantId.of(tenantId), sharedIds(tenantId, AuditShare.EVIDENCE, grant.getEngagementId()));
     }
 
     public List<ControlExceptionResponse> getControlExceptions(UUID portalUserId, UUID tenantId) {
-        requireActiveGrant(portalUserId, tenantId);
+        var grant = requireGrant(portalUserId, tenantId);
         trail.recordAs(TenantId.of(tenantId), "AUDITOR", portalUserId, null, "AUDITOR_VIEWED_EXCEPTIONS", "TENANT", tenantId, null, null);
-        return controlExceptionFacade.listByIds(TenantId.of(tenantId), sharedIds(tenantId, AuditShare.CONTROL_EXCEPTION));
+        return controlExceptionFacade.listByIds(TenantId.of(tenantId), sharedIds(tenantId, AuditShare.CONTROL_EXCEPTION, grant.getEngagementId()));
     }
 
     // FIX: closes the confirmed "no internal-audit engine reachable by
@@ -77,8 +77,10 @@ public class AuditorPortalDataService {
                 f.getSharedAt(), f.getSharingReason());
     }
 
-    private java.util.Set<UUID> sharedIds(UUID tenantId, String itemType) {
-        return shareRepo.findLive(tenantId, itemType).stream().map(AuditShare::getItemId).collect(java.util.stream.Collectors.toSet());
+    private java.util.Set<UUID> sharedIds(UUID tenantId, String itemType, UUID grantEngagementId) {
+        return shareRepo.findLive(tenantId, itemType).stream()
+                .filter(s -> AuditShareRules.visibleTo(s.getEngagementId(), grantEngagementId))
+                .map(AuditShare::getItemId).collect(java.util.stream.Collectors.toSet());
     }
 
     /** A grant works if it is live and not past its date, and, when it belongs to an engagement, that engagement is running. */

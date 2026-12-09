@@ -26,6 +26,8 @@ public class AuditShare {
     @Column(name = "shared_by", nullable = false) private UUID sharedBy;
     @Column(name = "shared_by_name") private String sharedByName;
     @Column(name = "shared_at", nullable = false) private Instant sharedAt = Instant.now();
+    /** Empty = every auditor access of the business; set = only access belonging to this engagement. */
+    @Column(name = "engagement_id") private UUID engagementId;
     @Column(name = "withdrawn_by") private UUID withdrawnBy;
     @Column(name = "withdrawn_by_name") private String withdrawnByName;
     @Column(name = "withdrawn_at") private Instant withdrawnAt;
@@ -38,6 +40,8 @@ public class AuditShare {
         s.tenantId = tenantId; s.itemType = itemType; s.itemId = itemId; s.reason = reason.trim(); s.sharedBy = by; s.sharedByName = byName;
         return s;
     }
+
+    public AuditShare forEngagement(UUID engagementId) { this.engagementId = engagementId; return this; }
 
     public boolean isLive() { return withdrawnAt == null; }
 
