@@ -18,6 +18,7 @@
 import DebtCollectionDashboard from "./DebtCollectionDashboard"
 import CasesTab from "./CasesTab"
 import MyWorkTab from "./MyWorkTab"
+import CaseRulesTab from "./CaseRulesTab"
 import AllocationTab from "./AllocationTab"
 import FeeRulesTab from "./FeeRulesTab"
 import StrategiesTab from "./StrategiesTab"
@@ -34,6 +35,7 @@ export function DebtCollectionPage() {
           case "work":      return <MyWorkTab />
           case "cases":     return <CasesTab />
           case "allocation": return <AllocationTab />
+          case "case-rules": return <CaseRulesTab />
           case "fees":      return <FeeRulesTab />
           case "strategies": return <StrategiesTab />
           default:          return null

@@ -25,6 +25,7 @@ import CommunicationsPanel from "./CommunicationsPanel"
 import PtpPanel from "./PtpPanel"
 import DisputesPanel from "./DisputesPanel"
 import HistoryPanel from "./HistoryPanel"
+import { statusChoices, CONTROLLED_NOTE, type Allowed } from "./transitions.logic"
 import StrategyNote from "./StrategyNote"
 import NewCaseDialog from "./NewCaseDialog"
 import CollectorSelect from "./CollectorSelect"
@@ -332,6 +333,7 @@ export default function CasesTab() {
   const [showSchedule, setShowSchedule] = useState<Case | null>(null)
   const [nextActionDate, setNextActionDate] = useState("")
   const [showAdvance, setShowAdvance] = useState<Case | null>(null)
+  const { data: allowed } = useQuery<Allowed>({ queryKey: ["dc-allowed", showAdvance?.id], enabled: !!showAdvance, queryFn: async () => { const r = await apiClient.get(`/api/v1/debtcollection/cases/${showAdvance!.id}/allowed-statuses`); return r.data?.data ?? r.data } })
   const [newStatus, setNewStatus] = useState("")
   const [showClose, setShowClose] = useState<Case | null>(null)
   const [closureReason, setClosureReason] = useState("PAID_IN_FULL")
@@ -528,7 +530,7 @@ export default function CasesTab() {
         <Overlay onClose={() => { setShowAdvance(null); setApiError("") }}>
           <MHead title={`Advance Status — ${showAdvance.caseNumber}`} onClose={() => { setShowAdvance(null); setApiError("") }} />
           <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>
-            {STATUSES.filter(s => s !== showAdvance.status && s !== "CLOSED").map(s => {
+            {statusChoices(STATUSES, showAdvance.status, allowed).map(s => {
               const cfg = STATUS_CFG[s]; const sel = newStatus === s
               return (
                 <button key={s} onClick={() => setNewStatus(s)}
@@ -538,7 +540,8 @@ export default function CasesTab() {
               )
             })}
           </div>
-          <div style={{ fontSize: 11, color: "var(--hf-text-faint)", marginBottom: 10 }}>Use "Close case" to close — CLOSED can't be set here.</div>
+          {allowed?.controlled && statusChoices(STATUSES, showAdvance.status, allowed).length === 0 && <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginBottom: 8 }}>This case cannot be moved by hand from its current status.</div>}
+          <div style={{ fontSize: 11, color: "var(--hf-text-faint)", marginBottom: 10 }}>{allowed?.controlled ? CONTROLLED_NOTE : "Use \"Close case\" to close — CLOSED can't be set here."}</div>
           {apiError && <ErrBanner msg={apiError} />}
           <MFoot onCancel={() => { setShowAdvance(null); setApiError("") }} onSubmit={() => advanceStatus.mutate({ id: showAdvance.id, status: newStatus })} loading={advanceStatus.isPending} label="Update Status" disabled={!newStatus} />
         </Overlay>

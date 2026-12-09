@@ -428,3 +428,25 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoint, and a browser check. The query was run against stand-in tables with the same columns as the migrations, not through the service.
+
+## Patch 0550: controlled manual status changes for Debt Collection cases
+
+**What changed**
+- A new per-tenant switch, "Control manual status changes", under Setup > Case rules. **Off by default**: with it off, staff can move a case to any status except Closed exactly as before, and nothing else changes (migration V1193 adds one small table).
+- With it on, the "Advance Status" action only allows these moves: between Open, Demand sent and Payment plan active; to Settled only when nothing is outstanding; and from Settled back to Open. Dispute, legal handover, write-off and close cannot be chosen by hand, because each has its own action (which also needs its own permission and checks), and a case that is Disputed, Handed to legal, Written off or Closed cannot be moved by hand. The server refuses a blocked move with a sentence saying why and what to do instead (409, `STATUS_NOT_ALLOWED`), so the rule holds even if someone calls the endpoint directly. The Advance Status dialog shows only the allowed choices.
+- Changing the switch needs DEBTCOLLECTION_ADMIN. `GET /api/v1/debtcollection/cases/{id}/allowed-statuses` returns what a person may choose.
+- Moves made by the system itself (opening or resolving a dispute) do not go through this check and are unchanged.
+
+**Known limits**
+- Until the switch is turned on, the existing gap stays: Advance Status can set Written off, Handed to legal or Settled without the write-off, handover or balance checks. That is why it is worth turning on once you have tried it.
+- The allowed moves are fixed in code, not editable per tenant, and there are no required fields per move (for example a reason). A settled case with a balance that later changes is not re-checked.
+- The balance used is the case's stored total outstanding, which is refreshed on request; it is not recalculated at the moment of the move.
+
+**Checked**
+- `CaseTransitionRulesTest`: 6 pass, including one that walks every status pair and checks that "allowed" and "no problem" agree.
+- vitest for the debt collection and navigation folders: 172 pass (picker logic 2, Case rules screen 3); `tsc` reports nothing for these files.
+- Syntax check of the new and changed Java files.
+- The migration ran twice on scratch Postgres, and the switch's upsert ran there, on then off.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, and a browser check. `DebtCollectionCaseService` has a new constructor dependency; I found no test that builds it by hand, but only the Maven run will confirm.

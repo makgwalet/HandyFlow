@@ -59,6 +59,7 @@ public class DebtCollectionCaseService {
     private final InvoicingFacade invoicingFacade;
     private final CrmFacade crmFacade;
     private final CaseAuditService audit;
+    private final CaseControlsService controls;
 
     @Transactional
     public DebtCollectionCase open(TenantId tenantId, UUID customerId, String debtorName, String debtorEmail,
@@ -176,6 +177,7 @@ public class DebtCollectionCaseService {
     public DebtCollectionCase advanceStatus(TenantId tenantId, UUID id, CaseStatus newStatus) {
         DebtCollectionCase c = findActive(tenantId, id);
         CaseStatus before = c.getStatus();
+        controls.checkManualMove(tenantId, c, newStatus);
         c.advanceStatus(newStatus);
         audit.record(tenantId, id, "STATUS_CHANGED", before + " → " + newStatus);
         return repository.save(c);
