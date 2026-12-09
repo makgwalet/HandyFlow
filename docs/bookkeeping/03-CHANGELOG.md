@@ -358,3 +358,13 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 **Not included:** changing plan, an admin screen for the off, monitor and enforce setting, or billing of extras (all still off).
 
 **Checked:** 4 logic tests and 2 screen tests (allowances and extras with an unapproved price hidden; an approved price shown); the bookkeeping front end suite (176 tests) passes; `tsc` shows no errors in these files. **Not run:** the panel in a browser or against the server.
+
+## 0504 — delete a draft journal
+
+**What it does.** A draft journal can now be deleted (manage or admin): `POST /api/v1/bookkeeping/journal-entries/{id}/discard`, with an optional reason. Until now a wrong draft, such as opening balances or a year end closing journal, could not be thrown away, though both screens told people to delete it. The Journals screen shows "Delete draft" on drafts, asks once more, and says so if the server refuses. It is a soft delete: the row stays with a deleted time, and the audit trail records who, the journal number, the total and the reason (`BK_JOURNAL_DISCARDED`). Because the opening balances and closing journal checks ignore deleted rows, the draft can then be made again. No migration.
+
+**Refused:** a posted journal (it is reversed instead, so the record stays), and a draft with a bank line matched to it (unmatch the line first).
+
+**Not included:** editing a draft in place (delete it and make it again); deleting a bank line; splitting a bank line over several accounts.
+
+**Checked:** 4 rule tests; 3 logic and 5 screen tests (delete with and without a reason, Cancel sends nothing, not offered for a posted journal or without manage, the server's refusal shown); the bookkeeping front end suite (184 tests) passes; `tsc` shows no errors; Java syntax check including the project-sources pass; on the scratch database a closing journal reference can be used again once the earlier draft is marked deleted. **Not run:** the Maven build, the endpoint, the service against a database (including the audit record and the bank-match check), the screen in a browser.

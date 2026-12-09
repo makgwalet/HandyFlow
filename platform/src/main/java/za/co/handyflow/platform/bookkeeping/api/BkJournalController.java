@@ -26,6 +26,7 @@ import java.util.UUID;
 public class BkJournalController {
 
     public record PostRequest(String reason) {}
+    public record DiscardRequest(String reason) {}
     public record ReverseRequest(java.time.LocalDate date, String reason) {}
 
     private final BkJournalService journalService;
@@ -72,5 +73,14 @@ public class BkJournalController {
         featureGuard.requireModule("bookkeeping");
         return ResponseEntity.ok(ApiResponse.success("Journal reversed", journalService.reverse(TenantContext.getTenantIdAsObject(), id,
                 TenantContext.getCurrentUserId(), request.date(), request.reason())));
+    }
+
+    @PostMapping("/journal-entries/{id}/discard")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Delete a draft journal so it can be made again. Only drafts; a posted journal is reversed instead. A reason is optional and goes in the audit trail.")
+    public ResponseEntity<ApiResponse<Void>> discard(@PathVariable UUID id, @RequestBody(required = false) DiscardRequest request) {
+        featureGuard.requireModule("bookkeeping");
+        journalService.discard(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), request == null ? null : request.reason());
+        return ResponseEntity.ok(ApiResponse.success("Draft journal deleted", null));
     }
 }

@@ -147,5 +147,11 @@ public class BkJournalEntry {
         this.reversedByEntryId = reversalId;
     }
 
+    /** Soft-deletes a draft. Posted entries are reversed, never deleted. */
+    public void discard() {
+        if (!"DRAFT".equals(status)) throw new IllegalStateException("Only a DRAFT entry can be deleted — current status: " + status);
+        this.deletedAt = java.time.Instant.now();
+    }
+
     public boolean isDeleted() { return deletedAt != null; }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { canReverse, canUndo, canUnmatch, correctionReasonProblem, reasonBody, reversalNote, reverseBody, undoneMessage, unmatchedMessage } from "./correction.logic"
+import { canDiscard, canReverse, discardBody, discardedMessage, canUndo, canUnmatch, correctionReasonProblem, reasonBody, reversalNote, reverseBody, undoneMessage, unmatchedMessage } from "./correction.logic"
 
 describe("reasons and bodies", () => {
   it("needs ten characters", () => {
@@ -39,4 +39,10 @@ describe("what can be corrected", () => {
     expect(unmatchedMessage("")).toBe("Match removed. The journal was left as it is.")
     expect(undoneMessage("J-12", "")).toBe("Categorisation undone and reversed as J-12.")
   })
+})
+
+describe("deleting a draft", () => {
+  it("only drafts", () => { expect(canDiscard({ status: "DRAFT" })).toBe(true); expect(canDiscard({ status: "POSTED" })).toBe(false) })
+  it("reason is optional", () => { expect(discardBody("  ")).toEqual({ reason: null }); expect(discardBody(" Wrong date ")).toEqual({ reason: "Wrong date" }) })
+  it("message", () => { expect(discardedMessage("J-5")).toMatch(/Draft J-5 deleted/); expect(discardedMessage(null)).toMatch(/Draft journal deleted/) })
 })

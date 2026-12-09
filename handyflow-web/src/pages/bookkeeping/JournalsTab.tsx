@@ -7,7 +7,7 @@ import { usePermissions } from "../../hooks/usePermission"
 import { dateText, errorOf, money, rowsOf, unwrap, type Account } from "./bookkeeping.logic"
 import { emptyLine, journalProblem, journalRequest, journalTotals, type Journal } from "./practice.logic"
 import { MIN_SELF_POST_REASON, needsSelfPostReason, selfPostBody, selfPostReasonProblem } from "./journalPost.logic"
-import { canReverse, correctionReasonProblem, reverseBody, reversalNote } from "./correction.logic"
+import { canDiscard, canReverse, correctionReasonProblem, discardBody, discardedMessage, reverseBody, reversalNote } from "./correction.logic"
 import ClientScope from "./ClientScope"
 import { btn, card, danger, field, muted, primary, right, td, th } from "./ui"
 
@@ -24,6 +24,7 @@ function Journals({ clientId }: { clientId: string }) {
   const [error, setError] = useState<string | null>(null)
   const [asking, setAsking] = useState<string | null>(null), [reason, setReason] = useState("")
   const [reversing, setReversing] = useState<string | null>(null), [revReason, setRevReason] = useState(""), [revDate, setRevDate] = useState(""), [note, setNote] = useState<string | null>(null)
+  const [discarding, setDiscarding] = useState<string | null>(null), [discardWhy, setDiscardWhy] = useState("")
   const { data: accounts = [] } = useQuery<Account[]>({ queryKey: ["bk-accounts", clientId], queryFn: async () => rowsOf<Account>(await apiClient.get(`${base}/clients/${clientId}/accounts`)) })
   const { data: journals = [] } = useQuery<Journal[]>({ queryKey: ["bk-journals", clientId], queryFn: async () => rowsOf<Journal>(await apiClient.get(`${base}/clients/${clientId}/journal-entries?size=50&sort=entryDate,desc`)) })
   const refresh = () => { qc.invalidateQueries({ queryKey: ["bk-journals"] }); qc.invalidateQueries({ queryKey: ["bk-work-queue"] }) }
@@ -38,6 +39,11 @@ function Journals({ clientId }: { clientId: string }) {
   const reverse = useMutation({
     mutationFn: async (id: string) => unwrap(await apiClient.post(`${base}/journal-entries/${id}/reverse`, reverseBody(revDate, revReason))) as { entryNumber?: string },
     onSuccess: r => { setError(null); setNote(`Reversed. The reversal is journal ${r?.entryNumber ?? "posted"}.`); setReversing(null); setRevReason(""); setRevDate(""); refresh() },
+    onError: e => setError(errorOf(e)),
+  })
+  const discard = useMutation({
+    mutationFn: async (id: string) => unwrap(await apiClient.post(`${base}/journal-entries/${id}/discard`, discardBody(discardWhy))),
+    onSuccess: (_r, id) => { setError(null); setNote(discardedMessage(numberOf(id))); setDiscarding(null); setDiscardWhy(""); setOpen(null); refresh() },
     onError: e => setError(errorOf(e)),
   })
   const numberOf = (id: string) => journals.find(j => j.id === id)?.entryNumber ?? null
@@ -89,6 +95,16 @@ function Journals({ clientId }: { clientId: string }) {
           </div>
         </div>
       )}
+      {discarding && (
+        <div style={card}>
+          <b>Delete draft {numberOf(discarding) ?? ""}</b> <span style={muted}>Only drafts can be deleted. Nothing has been posted, so no figures change. If a bank line is matched to it, remove that match first. A posted journal is reversed instead.</span>
+          <input aria-label="Why delete (optional)" value={discardWhy} onChange={e => setDiscardWhy(e.target.value)} placeholder="Why (optional)" style={{ ...field, width: "100%", marginTop: 6 }} />
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <button style={primary} disabled={discard.isPending} onClick={() => discard.mutate(discarding)}>Delete draft journal</button>
+            <button style={btn} onClick={() => { setDiscarding(null); setDiscardWhy("") }}>Cancel</button>
+          </div>
+        </div>
+      )}
       {reversing && (
         <div style={card}>
           <b>Reverse {numberOf(reversing) ?? "this journal"}</b> <span style={muted}>A new posted journal swaps every debit and credit. Nothing is edited or deleted, and the two are linked. If a bank line is matched to this journal, remove that match first.</span>
@@ -112,6 +128,7 @@ function Journals({ clientId }: { clientId: string }) {
                   <td style={{ ...td, ...right }}>{money(j.totalDebit)}</td><td style={td}>{j.status === "POSTED" ? "Posted" : "Draft"}{reversalNote(j, numberOf) && <div style={muted}>{reversalNote(j, numberOf)}</div>}</td>
                   <td style={{ ...td, ...right }}><button style={btn} onClick={() => setOpen(open === j.id ? null : j.id)}>{open === j.id ? "Hide" : "Lines"}</button>{" "}
                     {canPost && j.status !== "POSTED" && <button style={primary} disabled={post.isPending} onClick={() => post.mutate({ id: j.id })}>Post</button>}
+                    {canManage && canDiscard(j) && <button style={btn} onClick={() => { setDiscarding(j.id); setNote(null); setError(null) }}>Delete draft</button>}{" "}
                     {canPost && canReverse(j) && <button style={btn} onClick={() => { setReversing(j.id); setNote(null); setError(null) }}>Reverse</button>}</td>
                 </tr>
                 {open === j.id && j.lines.map(l => (

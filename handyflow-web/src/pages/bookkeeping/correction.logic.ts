@@ -15,6 +15,11 @@ export function reversalNote(j: J, numberOf: (id: string) => string | null): str
   return null
 }
 
+/** Only a draft can be deleted; a posted journal is reversed. The server also refuses a draft that a bank line is matched to. */
+export const canDiscard = (j: J) => j.status !== "POSTED"
+export const discardBody = (reason: string) => ({ reason: reason.trim() || null })
+export const discardedMessage = (number: string | null) => `Draft ${number ?? "journal"} deleted. It can be made again.`
+
 export const reverseBody = (date: string, reason: string) => ({ date: date || null, reason: reason.trim() })
 export const reasonBody = (reason: string) => ({ reason: reason.trim() })
 

@@ -190,6 +190,26 @@ public class BkJournalService {
         return toResponse(rev);
     }
 
+    /**
+     * Deletes a draft journal (soft delete: the row stays with a deleted time, and the audit trail records who and why). Lets a wrong draft, such as opening
+     * balances or a closing journal, be thrown away and made again. Posted journals are not deleted; reverse them.
+     */
+    @Transactional
+    public void discard(TenantId tenantId, UUID id, UUID by, String reason) {
+        BkJournalEntry entry = findActive(tenantId, id);
+        access.require(tenantId, entry.getClientId());
+        int matched = 0;
+        for (BkJournalLine l : entry.getLines()) if (bankTransactions.existsByJournalLine(tenantId, entry.getClientId(), l.getId())) matched++;
+        String problem = BkDiscardRules.problem(entry.getStatus(), matched);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "DISCARD_NOT_ALLOWED");
+        entry.discard();
+        journalEntryRepository.save(entry);
+        trail.record(tenantId, "BK_JOURNAL_DISCARDED", "BK_JOURNAL", entry.getId(), Map.of("status", "DRAFT"),
+                Map.of("number", entry.getEntryNumber(), "by", String.valueOf(by), "reason", reason == null ? "" : reason.trim(),
+                        "total", entry.getTotalDebit().toPlainString()));
+        log.info("Bookkeeping draft journal {} deleted tenant={}", entry.getEntryNumber(), tenantId);
+    }
+
     BkJournalEntry findActive(TenantId tenantId, UUID id) {
         return journalEntryRepository.findActiveById(tenantId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("BkJournalEntry", id.toString()));

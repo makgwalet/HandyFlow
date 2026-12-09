@@ -253,3 +253,53 @@ describe("Reversing a journal", () => {
     expect(screen.queryByText("Reverse")).toBeNull()
   })
 })
+
+describe("Deleting a draft journal", () => {
+  const line = { id: "l9", accountId: "a1", description: null, debitAmount: 500, creditAmount: 0 }
+  const j = (o: any) => ({ id: "j5", entryNumber: "J-5", entryDate: "2026-10-01", description: "Opening", reference: null, entryType: "MANUAL", status: "DRAFT", totalDebit: 500, totalCredit: 500, lines: [line], ...o })
+  const withJournals = (list: any[]) => get.mockImplementation(((orig: any) => (url: string) => url.includes("/journal-entries") ? ok({ content: list }) : orig(url))(get.getMockImplementation()))
+
+  it("deletes a draft after a second click, sending the reason if given", async () => {
+    withJournals([j({})])
+    post.mockResolvedValueOnce({ data: { data: null } })
+    show(<JournalsTab />)
+    fireEvent.click(await screen.findByText("Delete draft"))
+    expect(post).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText("Why delete (optional)"), { target: { value: "Wrong date" } })
+    fireEvent.click(screen.getByText("Delete draft journal"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/journal-entries/j5/discard", { reason: "Wrong date" }))
+    await screen.findByText(/Draft J-5 deleted/)
+  })
+  it("sends no reason when none is given, and Cancel sends nothing", async () => {
+    withJournals([j({})])
+    post.mockResolvedValueOnce({ data: { data: null } })
+    show(<JournalsTab />)
+    fireEvent.click(await screen.findByText("Delete draft"))
+    fireEvent.click(screen.getByText("Cancel"))
+    expect(post).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText("Delete draft"))
+    fireEvent.click(screen.getByText("Delete draft journal"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/journal-entries/j5/discard", { reason: null }))
+  })
+  it("is not offered for a posted journal", async () => {
+    withJournals([j({ status: "POSTED" })])
+    show(<JournalsTab />)
+    await screen.findByText("J-5")
+    expect(screen.queryByText("Delete draft")).toBeNull()
+  })
+  it("is not offered to someone who cannot manage", async () => {
+    perms = new Set(["BOOKKEEPING_READ"])
+    withJournals([j({})])
+    show(<JournalsTab />)
+    await screen.findByText("J-5")
+    expect(screen.queryByText("Delete draft")).toBeNull()
+  })
+  it("shows the server's reason when it refuses", async () => {
+    withJournals([j({})])
+    post.mockRejectedValueOnce({ response: { data: { message: "A bank line is matched to this draft. Unmatch the bank line first." } } })
+    show(<JournalsTab />)
+    fireEvent.click(await screen.findByText("Delete draft"))
+    fireEvent.click(screen.getByText("Delete draft journal"))
+    await screen.findByText(/Unmatch the bank line first/)
+  })
+})
