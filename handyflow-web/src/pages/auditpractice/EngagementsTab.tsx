@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
+import { LettersSection, TimeSection } from "./EngagementExtras"
 import { ENGAGEMENT_TYPES, TEAM_ROLES, independenceState, nameProblem, nextStatuses, periodProblem, roleLabel, statusLabel, teamRoleLabel, teamRolesFor } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice"
@@ -179,6 +180,9 @@ function EngagementView({ id, manage, onBack }: { id: string; manage: boolean; o
             <button style={btn} disabled={declare.isPending} onClick={() => declare.mutate(mine)}>Declare</button>
           </div>
         </div>
+
+        <LettersSection id={id} status={e.status} manage={manage} />
+        <TimeSection id={id} status={e.status} manage={manage} />
 
         <h3 style={h3}>History</h3>
         {d.history.map((h, i) => <div key={i} style={{ fontSize: 12, color: "var(--hf-text-muted)", padding: "2px 0" }}>{h.changedAt?.slice(0, 16).replace("T", " ")} · {h.fromStatus ? `${statusLabel(h.fromStatus)} to ` : "Created as "}{statusLabel(h.toStatus)}{h.note ? ` · ${h.note}` : ""}</div>)}

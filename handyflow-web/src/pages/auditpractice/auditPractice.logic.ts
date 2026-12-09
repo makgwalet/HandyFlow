@@ -76,3 +76,23 @@ export function independenceState(status: string | null, resolution: string | nu
   if (!status) return "NOT_DECLARED"
   return status === "INDEPENDENT" || resolution === "ACCEPTED_WITH_SAFEGUARDS" ? "CLEARED" : "OPEN_THREAT"
 }
+
+// ---- engagement letters, time and budget ----
+export const LETTER_STATUS: Record<string, string> = { DRAFT: "Draft", ISSUED: "Issued, waiting for the client's signature", SIGNED: "Signed", SUPERSEDED: "Replaced by a later version" }
+export const letterStatusLabel = (s: string) => LETTER_STATUS[s] ?? s
+/** Only the newest open letter (draft or issued) is acted on. */
+export const canEditLetter = (status: string) => status === "DRAFT"
+
+export function hoursProblem(h: string): string | null {
+  const n = Number(h)
+  if (!h.trim() || Number.isNaN(n) || n <= 0) return "Hours must be more than zero."
+  if (n > 24) return "A day has at most 24 hours."
+  if (!/^\d+(\.\d{1,2})?$/.test(h.trim())) return "Use at most two decimals."
+  return null
+}
+
+export function usedLabel(used: number, budget: number | null): string {
+  if (budget == null || budget <= 0) return `${used} hours logged, no budget set`
+  const pct = Math.round((used / budget) * 100)
+  return `${used} of ${budget} hours (${pct}%)${pct > 100 ? ", over budget" : ""}`
+}

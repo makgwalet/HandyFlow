@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import EngagementsTab from "./EngagementsTab"
-import { nextStatuses, teamRolesFor, periodProblem, independenceState, statusLabel } from "./auditPractice.logic"
+import { nextStatuses, teamRolesFor, periodProblem, independenceState, statusLabel, hoursProblem, usedLabel, canEditLetter, letterStatusLabel } from "./auditPractice.logic"
 
 const perm = vi.hoisted(() => ({ manage: true }))
 vi.mock("../../hooks/usePermission", () => ({ usePermission: () => perm.manage }))
@@ -14,12 +14,17 @@ const ok = (data: any) => Promise.resolve({ data: { data } })
 
 const eng = (status: string) => ({ id: "e1", reference: "ENG-0001", name: "FY2026 audit", clientId: "c1", clientName: "Acme", entityId: null, entityName: null, type: "AUDIT", periodStart: "2025-03-01", periodEnd: "2026-02-28", status })
 const detail = (status: string, over: any = {}) => ({ engagement: eng(status), acceptance: null, team: [], history: [{ fromStatus: null, toStatus: "PROPOSAL", changedBy: null, note: null, changedAt: "2026-12-09T10:00:00Z" }], startBlockers: [], ...over })
+let letters: any[] = []
+let timeSummary: any = { budgetHours: null, budgetFee: null, hoursLogged: 0, billableHours: 0, usedPercent: null, byPerson: [], entries: [] }
 function wire(d: any) {
+  letters = []; timeSummary = { budgetHours: null, budgetFee: null, hoursLogged: 0, billableHours: 0, usedPercent: null, byPerson: [], entries: [] }
   api.get.mockImplementation((u: string) => {
     if (u.endsWith("/engagements")) return ok([eng(d.engagement.status)])
     if (u.endsWith("/engagements/e1")) return ok(d)
     if (u.endsWith("/members")) return ok([{ id: "m1", userName: "Ann Auditor", role: "ENGAGEMENT_PARTNER", active: true }, { id: "m2", userName: "Ben", role: "AUDIT_ASSOCIATE", active: true }])
     if (u.endsWith("/clients")) return ok([{ id: "c1", name: "Acme" }])
+    if (u.endsWith("/time")) return ok(timeSummary)
+    if (u.endsWith("/letters")) return ok(letters)
     return ok([])
   })
   api.post.mockResolvedValue({ data: {} }); api.delete.mockResolvedValue({ data: {} })
@@ -134,5 +139,95 @@ describe("EngagementsTab", () => {
     await screen.findByText(/FY2026 audit/)
     expect(screen.queryByText("Move to Planning")).toBeNull()
     expect(screen.queryByText("Add to team")).toBeNull()
+  })
+})
+
+describe("letters, time and budget", () => {
+  beforeEach(() => { perm.manage = true; api.get.mockReset(); api.post.mockReset(); api.put.mockReset(); api.delete.mockReset() })
+  afterEach(() => cleanup())
+
+  it("checks hours and describes budget use", () => {
+    expect(hoursProblem("")).toMatch(/more than zero/)
+    expect(hoursProblem("0")).toMatch(/more than zero/)
+    expect(hoursProblem("25")).toMatch(/at most 24/)
+    expect(hoursProblem("1.234")).toMatch(/two decimals/)
+    expect(hoursProblem("7.5")).toBeNull()
+    expect(usedLabel(60, 120)).toBe("60 of 120 hours (50%)")
+    expect(usedLabel(150, 120)).toMatch(/over budget/)
+    expect(usedLabel(10, null)).toMatch(/no budget set/)
+    expect(canEditLetter("DRAFT")).toBe(true)
+    expect(canEditLetter("ISSUED")).toBe(false)
+    expect(letterStatusLabel("SIGNED")).toBe("Signed")
+  })
+
+  it("drafts the first letter once the engagement is accepted", async () => {
+    wire(detail("ACCEPTED"))
+    wrap(<EngagementsTab />)
+    fireEvent.click(await screen.findByText("Open"))
+    expect(await screen.findByText("No letter yet.")).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("New letter text"), { target: { value: "Dear client, ..." } })
+    fireEvent.click(screen.getByText("Draft the letter"))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/audit-practice/engagements/e1/letters", { body: "Dear client, ..." }))
+  })
+
+  it("does not offer a letter while the engagement is only a proposal", async () => {
+    wire(detail("PROPOSAL"))
+    wrap(<EngagementsTab />)
+    fireEvent.click(await screen.findByText("Open"))
+    await screen.findByText("No letter yet.")
+    expect(screen.queryByLabelText("New letter text")).toBeNull()
+  })
+
+  it("lets an issued letter be recorded as signed and offers no edit of its text", async () => {
+    wire(detail("PLANNING"))
+    letters = [{ id: "l1", version: 1, body: "Dear client", status: "ISSUED", signedOn: null, signedByName: null, signedByTitle: null, signedReference: null }]
+    wrap(<EngagementsTab />)
+    fireEvent.click(await screen.findByText("Open"))
+    await screen.findByText(/Issued, waiting for the client's signature/)
+    expect(screen.queryByText("Edit draft")).toBeNull()
+    expect(screen.queryByLabelText("New letter text")).toBeNull()   // one open letter at a time
+    fireEvent.change(screen.getByLabelText("Signed on"), { target: { value: "2026-12-08" } })
+    fireEvent.change(screen.getByLabelText("Signed by"), { target: { value: "J Smith" } })
+    fireEvent.click(screen.getByText("Record as signed"))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/audit-practice/engagements/e1/letters/l1/signed", { signedOn: "2026-12-08", signedByName: "J Smith", signedReference: "" }))
+  })
+
+  it("shows the server's reason when issuing is refused", async () => {
+    wire(detail("PLANNING"))
+    letters = [{ id: "l1", version: 1, body: "Dear client", status: "DRAFT", signedOn: null, signedByName: null, signedByTitle: null, signedReference: null }]
+    api.post.mockRejectedValue({ response: { data: { message: "Someone other than the person who asked must decide" } } })
+    wrap(<EngagementsTab />)
+    fireEvent.click(await screen.findByText("Open"))
+    fireEvent.click(await screen.findByText("Issue (a second person)"))
+    expect(await screen.findByText(/Someone other than the person who asked/)).toBeTruthy()
+  })
+
+  it("logs time, shows budget use and saves a budget", async () => {
+    wire(detail("FIELDWORK"))
+    timeSummary = { budgetHours: 100, budgetFee: 50000, hoursLogged: 40, billableHours: 36, usedPercent: 40, byPerson: [{ userId: "u1", userName: "Ann Auditor", hours: 40 }],
+      entries: [{ id: "t1", userId: "u1", userName: "Ann Auditor", workDate: "2026-12-01", hours: 7.5, description: "planning", billable: true }] }
+    wrap(<EngagementsTab />)
+    fireEvent.click(await screen.findByText("Open"))
+    expect(await screen.findByText(/40 of 100 hours \(40%\)/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Date worked"), { target: { value: "2026-12-02" } })
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "25" } })
+    expect((screen.getByText("Log my time") as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "6.5" } })
+    fireEvent.click(screen.getByText("Log my time"))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/audit-practice/engagements/e1/time", { workDate: "2026-12-02", hours: 6.5, description: "", billable: true }))
+    api.put.mockResolvedValue({ data: {} })
+    fireEvent.change(screen.getByLabelText("Budget hours"), { target: { value: "120" } })
+    fireEvent.click(screen.getByText("Save budget"))
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/v1/audit-practice/engagements/e1/budget", { budgetHours: 120, budgetFee: null }))
+  })
+
+  it("does not offer time logging before the engagement runs, and hides the budget from readers", async () => {
+    perm.manage = false
+    wire(detail("PROPOSAL"))
+    wrap(<EngagementsTab />)
+    fireEvent.click(await screen.findByText("Open"))
+    await screen.findByText(/no budget set/)
+    expect(screen.queryByText("Log my time")).toBeNull()
+    expect(screen.queryByText("Save budget")).toBeNull()
   })
 })

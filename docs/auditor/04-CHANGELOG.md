@@ -135,3 +135,27 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, `PermissionConsistencyTest` and `ArchitectureVerificationTest`; two people creating at once; the state-change and decision paths through the real service (they use the same checked rules and queries).
+
+## 0580 — Audit Practice: engagement letters, time and budget (step C, second part)
+
+**What changed**
+- **Engagement letters, versioned.** A letter is drafted in the firm's own wording (nothing is supplied), then **issued by a second person** holding a partner, quality management partner or firm owner role, and later recorded as signed (who signed for the client, the date, and where the signed copy is kept). The engagement must be accepted and still running. **Once issued, the text cannot change** (the database refuses it, and refuses deleting an issued letter); a change is a new version, and issuing it marks the earlier signed one as replaced. Only one letter is open at a time.
+- **Time.** People on the engagement team log their own time (date, hours up to two decimals, what was done, billable or not) while the engagement is accepted or running. A day cannot pass 24 hours for a person (checked under a lock so two entries at once cannot both pass), nothing can be dated in the future, and people remove only their own entries.
+- **Budget.** Budget hours and an optional fee budget per engagement (amounts are what the firm types in; no rates or prices are built in). The screen shows hours used as a percent of budget and says when over budget, with hours by person.
+- **Screens:** "Engagement letter" and "Time and budget" sections on the engagement screen.
+- The tenant-scope guard test now also covers the new service.
+
+**Known limits**
+- No billing, invoicing, rates or write-offs; this is hours and a budget only. Time cannot be edited, only removed and logged again; approval of timesheets is not built.
+- The letter is plain text. No templates, no letterhead or PDF, no e-signature (a signed copy is recorded by reference only). Which approving roles may issue is fixed in the code.
+- Time entries are not tied to a phase or task; that comes with the audit programme (step D).
+- Roll-forward from the prior year (the last part of step C) is not in this patch.
+
+**Checked**
+- `EngagementWorkRulesTest`: 6 pass; `AuditPracticeTenantScopeTest`: 2 pass with the new service included.
+- Front end: 7 new tests (hours and budget wording, first draft only once accepted, no letter at proposal stage, issued letter has no edit and can be recorded as signed, refusal reason shown, time logged and budget saved, read-only view); the earlier tests were updated for the new sections; all Audit Practice and navigation tests pass (68); type check clean for the changed files.
+- V1205 runs twice on a scratch Postgres: editing or deleting an issued letter is refused, a second open letter is refused, a new draft is allowed once the earlier one is signed, an earlier letter can be marked replaced, hours of 0 or over 24 are refused; the budget upsert, time list, day total and next-version queries run.
+- Syntax check of the Java.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, `PermissionConsistencyTest` and `ArchitectureVerificationTest`; the issue and sign paths through the real service.
