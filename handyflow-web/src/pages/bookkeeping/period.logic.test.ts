@@ -8,6 +8,8 @@ describe("close check extras", () => {
   it("an unsigned bank account or open query is a blocker", () => {
     expect(hasBlockers({ ...clean, unsignedBankAccounts: 1 })).toBe(true)
     expect(hasBlockers({ ...clean, openQueries: 2 })).toBe(true)
+    expect(hasBlockers({ ...clean, unreviewedReconciliations: 1 })).toBe(true)
+    expect(hasBlockers({ ...clean, unreviewedReconciliations: 0 })).toBe(false)
     expect(hasBlockers({ ...clean, unsignedBankAccounts: 0, openQueries: 0 })).toBe(false)
   })
 })

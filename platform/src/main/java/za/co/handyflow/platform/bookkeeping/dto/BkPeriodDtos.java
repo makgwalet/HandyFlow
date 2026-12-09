@@ -13,7 +13,7 @@ public final class BkPeriodDtos {
 
     public record ReopenRequest(@Size(max = 1000) String reason) {}
 
-    public record CloseCheck(int unreconciledBankLines, int draftJournals, int unsignedBankAccounts, int openQueries, String message) {}
+    public record CloseCheck(int unreconciledBankLines, int draftJournals, int unsignedBankAccounts, int openQueries, int unreviewedReconciliations, String message) {}
 
     public record Event(UUID id, String event, String note, int unreconciled, int drafts, UUID doneBy, String doneByName, Instant doneAt) {}
 

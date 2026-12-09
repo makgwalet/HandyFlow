@@ -12,7 +12,10 @@ public final class BkPeriodRules {
     public static String blockers(int unreconciled, int drafts) { return blockers(unreconciled, drafts, 0, 0); }
 
     /** The same, also naming bank accounts with no signed reconciliation for the month and client queries still unanswered. */
-    public static String blockers(int unreconciled, int drafts, int unsignedBanks, int openQueries) {
+    public static String blockers(int unreconciled, int drafts, int unsignedBanks, int openQueries) { return blockers(unreconciled, drafts, unsignedBanks, openQueries, 0); }
+
+    /** The same, also naming signed reconciliations still waiting for a second person's review (only counted when the review setting is on). */
+    public static String blockers(int unreconciled, int drafts, int unsignedBanks, int openQueries, int unreviewed) {
         StringBuilder sb = new StringBuilder();
         if (unreconciled > 0) sb.append(unreconciled).append(unreconciled == 1 ? " bank line is" : " bank lines are").append(" not reconciled");
         if (drafts > 0) {
@@ -27,6 +30,10 @@ public final class BkPeriodRules {
             if (sb.length() > 0) sb.append(" and ");
             sb.append(openQueries).append(openQueries == 1 ? " client query is" : " client queries are").append(" unanswered");
         }
+        if (unreviewed > 0) {
+            if (sb.length() > 0) sb.append(" and ");
+            sb.append(unreviewed).append(unreviewed == 1 ? " reconciliation is" : " reconciliations are").append(" not yet reviewed");
+        }
         return sb.toString();
     }
 
@@ -39,8 +46,12 @@ public final class BkPeriodRules {
     }
 
     public static String closeProblem(int unreconciled, int drafts, int unsignedBanks, int openQueries, boolean acknowledged, String note) {
-        if (unreconciled <= 0 && drafts <= 0 && unsignedBanks <= 0 && openQueries <= 0) return null;
-        String what = blockers(unreconciled, drafts, unsignedBanks, openQueries);
+        return closeProblem(unreconciled, drafts, unsignedBanks, openQueries, 0, acknowledged, note);
+    }
+
+    public static String closeProblem(int unreconciled, int drafts, int unsignedBanks, int openQueries, int unreviewed, boolean acknowledged, String note) {
+        if (unreconciled <= 0 && drafts <= 0 && unsignedBanks <= 0 && openQueries <= 0 && unreviewed <= 0) return null;
+        String what = blockers(unreconciled, drafts, unsignedBanks, openQueries, unreviewed);
         if (!acknowledged) return what.substring(0, 1).toUpperCase() + what.substring(1)
                 + ". Close anyway only after saying why.";
         if (note == null || note.trim().length() < MIN_CLOSE_NOTE) return "Say why the month is closing with " + what + " (at least "

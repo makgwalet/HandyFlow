@@ -605,3 +605,15 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 
 **Checked:** 7 upload rule tests pass (including the new one); syntax check of the service and controller; `tsc` clean for bookkeeping files; the existing portal tests still pass.
 **Not run:** Maven build, the endpoint against a database or real storage, the portal in a browser.
+
+## 0523 — with review switched on, an unreviewed reconciliation is a reason to stop and say why before closing a month
+
+**What changed.** When the practice has switched on second-person review of reconciliations (0517), closing a month now treats a signed but unreviewed reconciliation like the other open items (unreconciled lines, drafts, unsigned bank accounts, unanswered queries): the close check names it ("1 reconciliation is not yet reviewed"), and closing needs the person to acknowledge it and give a note of at least 5 characters. It is a warning that can be overridden with a reason, not a hard stop, the same as the rest. With review off (the default) the count is always 0 and nothing changes.
+
+- `BkPeriodRules.blockers` and `closeProblem` have overloads taking the unreviewed count; the old signatures still work and give the old answers.
+- `CloseCheck` gains `unreviewedReconciliations`. The close audit entry records it. `BkPeriodService.unreviewedReconciliations` counts current (not superseded) signed reconciliations for the month with no review. No migration. The screen already shows the server's message; only the "has anything open" test was extended.
+
+**Not changed:** it is not a hard block (a closer can still acknowledge and close); reviews are not counted for a month with no signed reconciliation (that is already the "unsigned" item).
+
+**Checked:** 3 new rule tests and the 6 existing period rule tests pass; the count query's columns run on the scratch database (it returns 0 on an empty month; not seeded with real reconciliations); syntax check of the service; 272 front end tests pass and `tsc` is clean for bookkeeping files.
+**Not run:** Maven build; the close check and close endpoints against a database with review on; the screen with the new field.

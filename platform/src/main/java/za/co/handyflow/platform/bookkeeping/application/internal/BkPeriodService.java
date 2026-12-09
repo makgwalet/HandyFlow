@@ -43,6 +43,7 @@ public class BkPeriodService {
     private final JdbcTemplate jdbc;
     private final AuditTrailFacade trail;
     private final BkClientAccessService access;
+    private final BkSettingsService settings;
 
     @Transactional(readOnly = true)
     public Page<BkPeriodResponse> getPeriods(TenantId tenantId, UUID clientId, Pageable pageable) {
@@ -74,8 +75,8 @@ public class BkPeriodService {
         BkPeriod period = findAccessible(tenantId, id);
         int unreconciled = unreconciled(tenantId, period);
         int drafts = (int) journalEntryRepository.countDraftsInPeriod(tenantId, period.getId());
-        int unsigned = unsignedBankAccounts(tenantId, period), queries = openQueries(tenantId, period);
-        return new BkPeriodDtos.CloseCheck(unreconciled, drafts, unsigned, queries, BkPeriodRules.blockers(unreconciled, drafts, unsigned, queries));
+        int unsigned = unsignedBankAccounts(tenantId, period), queries = openQueries(tenantId, period), unreviewed = unreviewedReconciliations(tenantId, period);
+        return new BkPeriodDtos.CloseCheck(unreconciled, drafts, unsigned, queries, unreviewed, BkPeriodRules.blockers(unreconciled, drafts, unsigned, queries, unreviewed));
     }
 
     @Transactional
@@ -85,8 +86,8 @@ public class BkPeriodService {
         int drafts = (int) journalEntryRepository.countDraftsInPeriod(tenantId, period.getId());
         boolean ack = req != null && Boolean.TRUE.equals(req.acknowledge());
         String note = req == null || req.note() == null ? null : req.note().trim();
-        int unsigned = unsignedBankAccounts(tenantId, period), queries = openQueries(tenantId, period);
-        String problem = BkPeriodRules.closeProblem(unreconciled, drafts, unsigned, queries, ack, note);
+        int unsigned = unsignedBankAccounts(tenantId, period), queries = openQueries(tenantId, period), unreviewed = unreviewedReconciliations(tenantId, period);
+        String problem = BkPeriodRules.closeProblem(unreconciled, drafts, unsigned, queries, unreviewed, ack, note);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "PERIOD_CLOSE_BLOCKED");
 
         period.close(closedBy);
@@ -94,7 +95,7 @@ public class BkPeriodService {
         event(tenantId, period, "CLOSED", note, unreconciled, drafts, closedBy);
         trail.record(tenantId, "BK_PERIOD_CLOSED", "BK_PERIOD", period.getId(), Map.of("status", "OPEN"),
                 Map.of("status", "CLOSED", "unreconciled", unreconciled, "drafts", drafts, "unsignedBankAccounts", unsigned,
-                        "openQueries", queries, "note", note == null ? "" : note));
+                        "openQueries", queries, "unreviewedReconciliations", unreviewed, "note", note == null ? "" : note));
         log.info("Bookkeeping period closed id={} tenant={}", id, tenantId);
         return toResponse(period);
     }
@@ -147,6 +148,16 @@ public class BkPeriodService {
                 SELECT COUNT(*) FROM bk_bank_accounts b WHERE b.tenant_id = ? AND b.client_id = ? AND b.active = true AND b.deleted_at IS NULL
                    AND NOT EXISTS (SELECT 1 FROM bk_reconciliations r WHERE r.bank_account_id = b.id AND r.period_year = ? AND r.period_month = ?
                                       AND r.superseded_at IS NULL)""",
+                Integer.class, tenantId.getValue(), period.getClientId(), period.getPeriodYear(), period.getPeriodMonth());
+        return n == null ? 0 : n;
+    }
+
+    /** Current signed reconciliations for the month that nobody has reviewed. Always 0 while the review setting is off, so nothing changes for anyone who has not turned it on. */
+    private int unreviewedReconciliations(TenantId tenantId, BkPeriod period) {
+        if (!settings.reconciliationReviewOn(tenantId)) return 0;
+        Integer n = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM bk_reconciliations r WHERE r.tenant_id = ? AND r.client_id = ? AND r.period_year = ? AND r.period_month = ?
+                   AND r.superseded_at IS NULL AND r.reviewed_at IS NULL""",
                 Integer.class, tenantId.getValue(), period.getClientId(), period.getPeriodYear(), period.getPeriodMonth());
         return n == null ? 0 : n;
     }
