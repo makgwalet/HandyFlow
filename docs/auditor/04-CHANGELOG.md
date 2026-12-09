@@ -314,3 +314,25 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`.
+
+## 0588 — Audit Practice: external confirmations register
+
+**What changed**
+- A register of external confirmations per engagement, numbered `CONF-001…`: type (bank, debtor, creditor, legal, other), who is asked, optional account reference, currency and amount per the books; optional link to a programme step and a workpaper (API).
+- Status: not sent → sent (date, reply-by date, and a recorded yes/no for "sent by the firm directly") → replied (date, amount confirmed, a yes/no for "reply came directly to the firm") or no reply (alternative procedures required), or cancelled (reason required). A late reply can still be recorded after no reply.
+- The difference between the books and the reply is computed; a reply that differs needs its explanation (service and, for the other cases, database checks). Sent requests past their reply-by date show as overdue. The screen summarises outstanding, overdue, replied and with-difference.
+- Changes only while the engagement is in planning, fieldwork, review or reporting. Only a draft can be edited.
+- `V1213`; endpoints under `/api/v1/audit-practice/engagements/{id}/confirmations`; `ConfirmationService` added to the tenant-scope guard.
+
+**Known limits**
+- A register only: nothing is sent to a third party and no letter is generated. The "sent directly" and "reply direct" boxes record what the firm says happened; they are not verified.
+- No history table of status moves (dates and who sent are stored on the row); a replied confirmation cannot be edited, only noted in the workpaper.
+- Tick marks and tie-out are not built yet; they need the trial balance and ledger snapshots (step F) to be worth having.
+
+**Checked**
+- `ConfirmationRulesTest` (5) and the scope guard (2) pass.
+- V1213 runs twice on scratch Postgres; the constraints refuse sent without a date, replied without a date, no reply without alternative procedures, cancelled without a reason and a duplicate number; the difference arithmetic runs.
+- Front end: 7 new tests; 124 pass across Audit Practice and navigation; `tsc` clean for Audit Practice.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`.

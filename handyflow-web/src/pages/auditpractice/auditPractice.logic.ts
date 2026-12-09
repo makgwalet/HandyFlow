@@ -233,3 +233,15 @@ export const WP_NEXT: Record<string, { to: string; label: string }[]> = {
   REVIEWED: [{ to: "LOCKED", label: "Lock" }, { to: "DRAFT", label: "Return to preparer" }],
   LOCKED: [],
 }
+
+// ---- confirmations ----
+export const CONF_TYPE: Record<string, string> = { BANK: "Bank", DEBTOR: "Debtor", CREDITOR: "Creditor", LEGAL: "Legal", OTHER: "Other" }
+export const CONF_STATUS: Record<string, string> = { DRAFT: "Not sent", SENT: "Sent", REPLIED: "Replied", NO_REPLY: "No reply", CANCELLED: "Cancelled" }
+/** A reply that differs from the books needs its explanation; the amount is needed when the books have one. */
+export function replyProblem(book: number | null, replyAmount: string, repliedOn: string, note: string): string | null {
+  if (!repliedOn) return "Give the date the reply was received."
+  if (book !== null && replyAmount.trim() === "") return "Enter the amount the other party confirmed."
+  if (book !== null && replyAmount.trim() !== "" && Number(replyAmount) !== book && !note.trim()) return "The reply differs from the books; record the explanation."
+  return null
+}
+export const sendProblem = (sentOn: string, dueOn: string): string | null => !sentOn ? "Give the date it was sent." : dueOn && dueOn < sentOn ? "The reply date cannot be before the date sent." : null
