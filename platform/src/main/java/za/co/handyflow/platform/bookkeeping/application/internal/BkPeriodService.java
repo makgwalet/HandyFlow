@@ -7,12 +7,21 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkPeriod;
+import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
+import za.co.handyflow.platform.bookkeeping.domain.repository.BkBankTransactionRepository;
+import za.co.handyflow.platform.bookkeeping.domain.repository.BkJournalEntryRepository;
 import za.co.handyflow.platform.bookkeeping.domain.repository.BkPeriodRepository;
+import za.co.handyflow.platform.bookkeeping.dto.BkPeriodDtos;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.bookkeeping.dto.BkPeriodResponse;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -29,6 +38,10 @@ import java.util.UUID;
 public class BkPeriodService {
 
     private final BkPeriodRepository periodRepository;
+    private final BkBankTransactionRepository transactionRepository;
+    private final BkJournalEntryRepository journalEntryRepository;
+    private final JdbcTemplate jdbc;
+    private final AuditTrailFacade trail;
 
     @Transactional(readOnly = true)
     public Page<BkPeriodResponse> getPeriods(TenantId tenantId, UUID clientId, Pageable pageable) {
@@ -53,22 +66,71 @@ public class BkPeriodService {
                 });
     }
 
-    @Transactional
-    public BkPeriodResponse close(TenantId tenantId, UUID id, UUID closedBy) {
+    /** What is still open in the month; the screen asks this before it offers to close. */
+    @Transactional(readOnly = true)
+    public BkPeriodDtos.CloseCheck closeCheck(TenantId tenantId, UUID id) {
         BkPeriod period = findActive(tenantId, id);
+        int unreconciled = unreconciled(tenantId, period);
+        int drafts = (int) journalEntryRepository.countDraftsInPeriod(tenantId, period.getId());
+        return new BkPeriodDtos.CloseCheck(unreconciled, drafts, BkPeriodRules.blockers(unreconciled, drafts));
+    }
+
+    @Transactional
+    public BkPeriodResponse close(TenantId tenantId, UUID id, UUID closedBy, BkPeriodDtos.CloseRequest req) {
+        BkPeriod period = findActive(tenantId, id);
+        int unreconciled = unreconciled(tenantId, period);
+        int drafts = (int) journalEntryRepository.countDraftsInPeriod(tenantId, period.getId());
+        boolean ack = req != null && Boolean.TRUE.equals(req.acknowledge());
+        String note = req == null || req.note() == null ? null : req.note().trim();
+        String problem = BkPeriodRules.closeProblem(unreconciled, drafts, ack, note);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "PERIOD_CLOSE_BLOCKED");
+
         period.close(closedBy);
         periodRepository.save(period);
+        event(tenantId, period, "CLOSED", note, unreconciled, drafts, closedBy);
+        trail.record(tenantId, "BK_PERIOD_CLOSED", "BK_PERIOD", period.getId(), Map.of("status", "OPEN"),
+                Map.of("status", "CLOSED", "unreconciled", unreconciled, "drafts", drafts, "note", note == null ? "" : note));
         log.info("Bookkeeping period closed id={} tenant={}", id, tenantId);
         return toResponse(period);
     }
 
     @Transactional
-    public BkPeriodResponse reopen(TenantId tenantId, UUID id) {
+    public BkPeriodResponse reopen(TenantId tenantId, UUID id, UUID reopenedBy, BkPeriodDtos.ReopenRequest req) {
+        String reason = req == null || req.reason() == null ? null : req.reason().trim();
+        String problem = BkPeriodRules.reopenProblem(reason);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "REOPEN_REASON_REQUIRED");
         BkPeriod period = findActive(tenantId, id);
+        Map<String, Object> before = Map.of("status", "CLOSED", "closedBy", String.valueOf(period.getClosedBy()),
+                "closedAt", String.valueOf(period.getClosedAt()));
         period.reopen();
         periodRepository.save(period);
+        event(tenantId, period, "REOPENED", reason, 0, 0, reopenedBy);
+        trail.record(tenantId, "BK_PERIOD_REOPENED", "BK_PERIOD", period.getId(), before,
+                Map.of("status", "OPEN", "reason", reason));
         log.info("Bookkeeping period reopened id={} tenant={}", id, tenantId);
         return toResponse(period);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BkPeriodDtos.Event> events(TenantId tenantId, UUID id) {
+        findActive(tenantId, id);
+        return jdbc.query("SELECT id, event, note, unreconciled, drafts, done_by, done_at FROM bk_period_events " +
+                        "WHERE tenant_id = ? AND period_id = ? ORDER BY done_at DESC",
+                (rs, n) -> new BkPeriodDtos.Event(rs.getObject("id", UUID.class), rs.getString("event"), rs.getString("note"),
+                        rs.getInt("unreconciled"), rs.getInt("drafts"), rs.getObject("done_by", UUID.class),
+                        rs.getTimestamp("done_at").toInstant()),
+                tenantId.getValue(), id);
+    }
+
+    private int unreconciled(TenantId tenantId, BkPeriod period) {
+        LocalDate from = LocalDate.of(period.getPeriodYear(), period.getPeriodMonth(), 1);
+        return (int) transactionRepository.countUnreconciledInRange(tenantId, period.getClientId(), from, from.withDayOfMonth(from.lengthOfMonth()));
+    }
+
+    private void event(TenantId tenantId, BkPeriod period, String event, String note, int unreconciled, int drafts, UUID by) {
+        jdbc.update("INSERT INTO bk_period_events (id, tenant_id, client_id, period_id, event, note, unreconciled, drafts, done_by) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                UUID.randomUUID(), tenantId.getValue(), period.getClientId(), period.getId(), event, note, unreconciled, drafts, by);
     }
 
     BkPeriod findActive(TenantId tenantId, UUID id) {

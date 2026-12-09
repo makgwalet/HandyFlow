@@ -47,6 +47,11 @@ public interface BkBankTransactionRepository extends JpaRepository<BkBankTransac
                        @Param("amount") BigDecimal amount, @Param("transactionType") String transactionType,
                        @Param("description") String description);
 
+    @Query("SELECT COUNT(t) FROM BkBankTransaction t WHERE t.tenantId.value = :#{#tenantId.value} AND t.clientId = :clientId " +
+           "AND t.reconciled = false AND t.transactionDate >= :from AND t.transactionDate <= :to")
+    long countUnreconciledInRange(@Param("tenantId") TenantId tenantId, @Param("clientId") UUID clientId,
+                                  @Param("from") LocalDate from, @Param("to") LocalDate to);
+
     @Query("SELECT COUNT(t) > 0 FROM BkBankTransaction t WHERE t.tenantId.value = :#{#tenantId.value} AND t.clientId = :clientId " +
            "AND t.journalLineId = :journalLineId")
     boolean existsByJournalLine(@Param("tenantId") TenantId tenantId, @Param("clientId") UUID clientId,

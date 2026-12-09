@@ -22,3 +22,17 @@ SELECT journal_line_id, COUNT(*), array_agg(id)
 ```
 
 **Checked:** 13 rule tests pass; migration run twice and with a seeded double match on a scratch database; syntax check. **Not run:** Maven build, Spring start-up, Mockito tests, screens. Existing data imported before this patch has no import record, so re-sending an old file is stopped by the line counts, not by the file hash.
+
+## 0477 — audit trail, month close and reopen controls (BK-3, BK-4; audit B5, B6, B7)
+
+**Audit trail.** The module now writes to the shared audit trail (`BK_STATEMENT_IMPORTED`, `BK_BANK_RECONCILED`, `BK_JOURNAL_CREATED`, `BK_JOURNAL_POSTED`, `BK_PERIOD_CLOSED`, `BK_PERIOD_REOPENED`). Journal posting records who created and who posted, which is the evidence base for the preparer/reviewer rule (BK-8). Bookkeeping now depends on the `audittrail` module in `package-info.java`.
+
+**Closing a month.** `GET /api/v1/bookkeeping/periods/{id}/close-check` returns the number of unreconciled bank lines dated in the month and draft journals in it. A clean month closes as before. With anything open, `POST .../close` is refused (409 `PERIOD_CLOSE_BLOCKED`) unless the body says `{acknowledge: true, note}` with a note of at least 5 characters. This is a recorded override, not a hard block, because drafts cannot be deleted today and some bank lines never get explained. The body is optional, so old callers still work for a clean month.
+
+**Reopening.** `POST .../reopen` (still administrators only) now needs `{reason}` of at least 10 characters, else 400 `REOPEN_REASON_REQUIRED`. Who closed it and when is kept in the audit trail before it is cleared.
+
+**History.** Every close and reopen is kept in `bk_period_events` (migration V1165) with who, when, the note and the counts at the time. `GET .../periods/{id}/events` lists them. There is no screen for the history yet.
+
+**Screen.** Periods tab: a clean month closes at once; a month with open items shows what is open and asks for a reason; reopen asks for a reason. Replaces the browser confirm box.
+
+**Checked:** 5 rule tests, 4 screen-logic tests (15 across the module's logic files); `tsc` clean; migration run twice and its check constraint tested on a scratch database; Java syntax check. **Not run:** Maven build, Spring start-up, Mockito tests, the screen in a browser; the three Periods component tests were written but cannot run here (no DOM).

@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkJournalEntry;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkJournalLine;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkPeriod;
@@ -15,10 +16,12 @@ import za.co.handyflow.platform.bookkeeping.domain.repository.BkJournalEntryRepo
 import za.co.handyflow.platform.bookkeeping.dto.BkJournalEntryResponse;
 import za.co.handyflow.platform.bookkeeping.dto.CreateBkJournalEntryRequest;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
+import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -40,6 +43,7 @@ public class BkJournalService {
     private final BkAccountRepository accountRepository;
     private final BkPeriodService periodService;
     private final BkNumberGenerator numberGenerator;
+    private final AuditTrailFacade trail;
 
     @Transactional(readOnly = true)
     public Page<BkJournalEntryResponse> getJournalEntries(TenantId tenantId, UUID clientId, Pageable pageable) {
@@ -94,6 +98,8 @@ public class BkJournalService {
         }
 
         journalEntryRepository.save(entry);
+        trail.record(tenantId, "BK_JOURNAL_CREATED", "BK_JOURNAL", entry.getId(), Map.of(),
+                Map.of("number", entryNumber, "client", req.clientId().toString(), "total", entry.getTotalDebit().toPlainString()));
         log.info("Bookkeeping journal entry created number={} client={} tenant={}", entryNumber, req.clientId(), tenantId);
         return toResponse(entry);
     }
@@ -107,6 +113,9 @@ public class BkJournalService {
         }
         entry.post();
         journalEntryRepository.save(entry);
+        trail.record(tenantId, "BK_JOURNAL_POSTED", "BK_JOURNAL", entry.getId(), Map.of("status", "DRAFT"),
+                Map.of("status", "POSTED", "number", entry.getEntryNumber(), "createdBy", String.valueOf(entry.getCreatedBy()),
+                        "postedBy", String.valueOf(TenantContext.getCurrentUserId())));
         log.info("Bookkeeping journal entry posted number={} tenant={}", entry.getEntryNumber(), tenantId);
         return toResponse(entry);
     }

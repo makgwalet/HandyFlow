@@ -255,11 +255,35 @@ describe("HandoverTab", () => {
 })
 
 describe("PeriodsTab", () => {
-  it("closes an open month and offers reopen only on a closed one", async () => {
+  const withCheck = (check: object) =>
+    get.mockImplementation(((orig: any) => (url: string) => url.includes("/close-check") ? ok(check) : orig(url))(get.getMockImplementation()))
+
+  it("closes a clean month straight away and offers reopen only on a closed one", async () => {
+    withCheck({ unreconciledBankLines: 0, draftJournals: 0, message: "" })
     show(<PeriodsTab />)
     await screen.findByText(/September 2026/)
     fireEvent.click(screen.getByText("Close month"))
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/periods/p1/close"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/periods/p1/close", { acknowledge: false }))
     expect(screen.getAllByText("Reopen")).toHaveLength(1)
+  })
+  it("a month with open items needs a reason to close", async () => {
+    withCheck({ unreconciledBankLines: 2, draftJournals: 0, message: "2 bank lines are not reconciled" })
+    show(<PeriodsTab />)
+    await screen.findByText(/September 2026/)
+    fireEvent.click(screen.getByText("Close month"))
+    await screen.findByText(/2 bank lines are not reconciled/)
+    expect((screen.getByText("Close anyway") as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Why close with items open"), { target: { value: "Client lost the slips" } })
+    fireEvent.click(screen.getByText("Close anyway"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/periods/p1/close", { acknowledge: true, note: "Client lost the slips" }))
+  })
+  it("reopening needs a reason", async () => {
+    show(<PeriodsTab />)
+    await screen.findByText(/September 2026/)
+    fireEvent.click(screen.getByText("Reopen"))
+    expect((screen.getByText("Reopen month") as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Why reopen"), { target: { value: "Late supplier invoice found" } })
+    fireEvent.click(screen.getByText("Reopen month"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/periods/p0/reopen", { reason: "Late supplier invoice found" }))
   })
 })

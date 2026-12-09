@@ -24,6 +24,10 @@ public interface BkJournalEntryRepository extends JpaRepository<BkJournalEntry, 
     @Query("SELECT e FROM BkJournalEntry e WHERE e.tenantId.value = :#{#tenantId.value} AND e.periodId = :periodId AND e.deletedAt IS NULL ORDER BY e.entryDate DESC")
     List<BkJournalEntry> findAllForPeriod(@Param("tenantId") TenantId tenantId, @Param("periodId") UUID periodId);
 
+    @Query("SELECT COUNT(e) FROM BkJournalEntry e WHERE e.tenantId.value = :#{#tenantId.value} AND e.periodId = :periodId " +
+           "AND e.status = 'DRAFT' AND e.deletedAt IS NULL")
+    long countDraftsInPeriod(@Param("tenantId") TenantId tenantId, @Param("periodId") UUID periodId);
+
     /**
      * POSTED entries for a client within a date range — the pool
      * {@code BkBankTransactionService.getMatchCandidates} scans, iterating

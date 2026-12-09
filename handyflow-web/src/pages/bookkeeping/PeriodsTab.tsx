@@ -3,9 +3,10 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission, usePermissions } from "../../hooks/usePermission"
-import { errorOf, monthName, rowsOf, type Period } from "./bookkeeping.logic"
+import { errorOf, monthName, rowsOf, unwrap, type Period } from "./bookkeeping.logic"
 import ClientScope from "./ClientScope"
-import { btn, card, danger, muted, td, th } from "./ui"
+import { closeBody, closeNoteProblem, closeWarning, hasBlockers, reopenReasonProblem, type CloseCheck } from "./period.logic"
+import { btn, card, danger, field, muted, primary, td, th } from "./ui"
 
 export default function PeriodsTab() {
   return <ClientScope>{clientId => <Periods clientId={clientId} />}</ClientScope>
@@ -21,7 +22,29 @@ function Periods({ clientId }: { clientId: string }) {
     queryFn: async () => rowsOf<Period>(await apiClient.get(`/api/v1/bookkeeping/clients/${clientId}/periods?size=60&sort=periodYear,desc&sort=periodMonth,desc`)),
   })
   const done = () => { setError(null); qc.invalidateQueries({ queryKey: ["bk-periods"] }) }
-  const act = useMutation({ mutationFn: (v: { id: string; what: "close" | "reopen" }) => apiClient.post(`/api/v1/bookkeeping/periods/${v.id}/${v.what}`), onSuccess: done, onError: e => setError(errorOf(e)) })
+  const [panel, setPanel] = useState<{ kind: "close" | "reopen"; period: Period; check?: CloseCheck } | null>(null)
+  const [note, setNote] = useState("")
+  const act = useMutation({
+    mutationFn: (v: { id: string; what: "close" | "reopen"; body?: object }) => apiClient.post(`/api/v1/bookkeeping/periods/${v.id}/${v.what}`, v.body ?? {}),
+    onSuccess: () => { setPanel(null); setNote(""); done() },
+    onError: e => setError(errorOf(e)),
+  })
+  // Ask the server what is still open before offering to close; a clean month closes straight away.
+  const startClose = async (p: Period) => {
+    try {
+      const check = unwrap(await apiClient.get(`/api/v1/bookkeeping/periods/${p.id}/close-check`)) as CloseCheck
+      if (hasBlockers(check)) { setError(null); setNote(""); setPanel({ kind: "close", period: p, check }) }
+      else act.mutate({ id: p.id, what: "close", body: closeBody(check, "") })
+    } catch (e) { setError(errorOf(e)) }
+  }
+  const startReopen = (p: Period) => { setError(null); setNote(""); setPanel({ kind: "reopen", period: p }) }
+  const problem = panel?.kind === "close" ? closeNoteProblem(note) : panel ? reopenReasonProblem(note) : null
+  const submit = () => {
+    if (!panel || problem) return
+    act.mutate(panel.kind === "close"
+      ? { id: panel.period.id, what: "close", body: closeBody(panel.check!, note) }
+      : { id: panel.period.id, what: "reopen", body: { reason: note.trim() } })
+  }
   const trialBalance = async (p: Period) => {
     try {
       const r = await apiClient.get(`/api/v1/bookkeeping/clients/${clientId}/periods/${p.id}/trial-balance.pdf`, { responseType: "blob" })
@@ -33,6 +56,23 @@ function Periods({ clientId }: { clientId: string }) {
   return (
     <div style={card}>
       {error && <div role="alert" style={{ ...danger, marginBottom: 8 }}>{error}</div>}
+      {panel && (
+        <div role="group" aria-label={panel.kind === "close" ? "Close month" : "Reopen month"} style={{ border: "1px solid var(--hf-border)", borderRadius: 8, padding: 12, marginBottom: 10 }}>
+          <strong style={{ fontSize: 13 }}>{panel.kind === "close" ? "Close" : "Reopen"} {monthName(panel.period.periodYear, panel.period.periodMonth)}</strong>
+          <p style={{ ...muted, margin: "6px 0" }}>
+            {panel.kind === "close"
+              ? `${closeWarning(panel.check!)} You can still close the month; the reason is kept with who closed it.`
+              : "A closed month is protected. Reopening is recorded with your name and this reason."}
+          </p>
+          <textarea aria-label={panel.kind === "close" ? "Why close with items open" : "Why reopen"} value={note} onChange={e => setNote(e.target.value)} rows={2}
+            style={{ ...field, width: "100%", boxSizing: "border-box" }} placeholder={panel.kind === "close" ? "Why is it closing with items open?" : "Why does it need to reopen?"} />
+          <div style={{ marginTop: 8, display: "flex", gap: 8 }}>
+            <button style={primary} disabled={!!problem || act.isPending} onClick={submit}>{panel.kind === "close" ? "Close anyway" : "Reopen month"}</button>
+            <button style={btn} onClick={() => { setPanel(null); setNote("") }}>Cancel</button>
+          </div>
+          {note.length > 0 && problem && <div style={{ ...danger, marginTop: 6 }}>{problem}</div>}
+        </div>
+      )}
       {periods.length === 0 && <p style={muted}>No months yet. They appear once the client has journals.</p>}
       {periods.length > 0 && (
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
@@ -42,8 +82,8 @@ function Periods({ clientId }: { clientId: string }) {
               <td style={td}>{monthName(p.periodYear, p.periodMonth)}</td><td style={td}>{p.status === "CLOSED" ? "Closed" : "Open"}</td>
               <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>
                 <button style={btn} onClick={() => trialBalance(p)}>Trial balance (PDF)</button>{" "}
-                {canManage && p.status !== "CLOSED" && <button style={btn} onClick={() => act.mutate({ id: p.id, what: "close" })}>Close month</button>}
-                {canReopen && p.status === "CLOSED" && <button style={btn} onClick={() => { if (window.confirm(`Reopen ${monthName(p.periodYear, p.periodMonth)}?`)) act.mutate({ id: p.id, what: "reopen" }) }}>Reopen</button>}
+                {canManage && p.status !== "CLOSED" && <button style={btn} onClick={() => startClose(p)}>Close month</button>}
+                {canReopen && p.status === "CLOSED" && <button style={btn} onClick={() => startReopen(p)}>Reopen</button>}
               </td>
             </tr>))}</tbody>
         </table>

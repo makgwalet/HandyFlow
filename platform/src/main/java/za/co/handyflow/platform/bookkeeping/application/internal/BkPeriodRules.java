@@ -1,0 +1,42 @@
+package za.co.handyflow.platform.bookkeeping.application.internal;
+
+/** Pure rules for closing and reopening a client's month (Bookkeeping audit B6, B7). No framework. */
+public final class BkPeriodRules {
+
+    private BkPeriodRules() {}
+
+    public static final int MIN_CLOSE_NOTE = 5;
+    public static final int MIN_REOPEN_REASON = 10;
+
+    /** What is still open in the month, in a sentence; empty when nothing is. */
+    public static String blockers(int unreconciled, int drafts) {
+        StringBuilder sb = new StringBuilder();
+        if (unreconciled > 0) sb.append(unreconciled).append(unreconciled == 1 ? " bank line is" : " bank lines are").append(" not reconciled");
+        if (drafts > 0) {
+            if (sb.length() > 0) sb.append(" and ");
+            sb.append(drafts).append(drafts == 1 ? " journal is" : " journals are").append(" still a draft");
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Null when the month may close. With anything still open, closing needs the person to say they know and to give a
+     * note, because drafts cannot be deleted and a month can hold bank lines the client will never explain.
+     */
+    public static String closeProblem(int unreconciled, int drafts, boolean acknowledged, String note) {
+        if (unreconciled <= 0 && drafts <= 0) return null;
+        String what = blockers(unreconciled, drafts);
+        if (!acknowledged) return what.substring(0, 1).toUpperCase() + what.substring(1)
+                + ". Close anyway only after saying why.";
+        if (note == null || note.trim().length() < MIN_CLOSE_NOTE) return "Say why the month is closing with " + what + " (at least "
+                + MIN_CLOSE_NOTE + " characters).";
+        return null;
+    }
+
+    public static String reopenProblem(String reason) {
+        if (reason == null || reason.trim().length() < MIN_REOPEN_REASON) {
+            return "Give a reason for reopening the month (at least " + MIN_REOPEN_REASON + " characters).";
+        }
+        return null;
+    }
+}

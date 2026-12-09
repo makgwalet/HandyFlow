@@ -10,10 +10,12 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.bookkeeping.application.internal.BkPeriodService;
+import za.co.handyflow.platform.bookkeeping.dto.BkPeriodDtos;
 import za.co.handyflow.platform.bookkeeping.dto.BkPeriodResponse;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -41,19 +43,35 @@ public class BkPeriodController {
         return ResponseEntity.ok(ApiResponse.success(periodService.getPeriod(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    @GetMapping("/periods/{id}/close-check")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_READ','BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
+    public ResponseEntity<ApiResponse<BkPeriodDtos.CloseCheck>> closeCheck(@PathVariable UUID id) {
+        featureGuard.requireModule("bookkeeping");
+        return ResponseEntity.ok(ApiResponse.success(periodService.closeCheck(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @GetMapping("/periods/{id}/events")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_READ','BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
+    public ResponseEntity<ApiResponse<List<BkPeriodDtos.Event>>> events(@PathVariable UUID id) {
+        featureGuard.requireModule("bookkeeping");
+        return ResponseEntity.ok(ApiResponse.success(periodService.events(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @PostMapping("/periods/{id}/close")
     @PreAuthorize("hasAnyAuthority('BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
-    public ResponseEntity<ApiResponse<BkPeriodResponse>> close(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<BkPeriodResponse>> close(@PathVariable UUID id,
+            @RequestBody(required = false) BkPeriodDtos.CloseRequest request) {
         featureGuard.requireModule("bookkeeping");
         return ResponseEntity.ok(ApiResponse.success("Period closed",
-                periodService.close(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
+                periodService.close(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), request)));
     }
 
     @PostMapping("/periods/{id}/reopen")
     @PreAuthorize("hasAuthority('BOOKKEEPING_ADMIN')")
-    public ResponseEntity<ApiResponse<BkPeriodResponse>> reopen(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<BkPeriodResponse>> reopen(@PathVariable UUID id,
+            @RequestBody(required = false) BkPeriodDtos.ReopenRequest request) {
         featureGuard.requireModule("bookkeeping");
         return ResponseEntity.ok(ApiResponse.success("Period reopened",
-                periodService.reopen(TenantContext.getTenantIdAsObject(), id)));
+                periodService.reopen(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), request)));
     }
 }

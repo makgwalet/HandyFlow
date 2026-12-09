@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkBankAccount;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkBankTransaction;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkJournalEntry;
@@ -35,6 +36,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -68,6 +70,7 @@ public class BkBankTransactionService {
     private final BkJournalLineRepository journalLineRepository;
     private final BkJournalService journalService;
     private final BkStatementImportRepository importRepository;
+    private final AuditTrailFacade trail;
 
     @Transactional(readOnly = true)
     public Page<BkBankTransactionResponse> getTransactions(TenantId tenantId, UUID clientId, UUID bankAccountId, Pageable pageable) {
@@ -145,6 +148,9 @@ public class BkBankTransactionService {
         }
         batch.setCounts(imported, skippedDuplicates);
         importRepository.save(batch);
+        trail.record(tenantId, "BK_STATEMENT_IMPORTED", "BK_STATEMENT_IMPORT", batch.getId(), Map.of(),
+                Map.of("client", clientId.toString(), "bankAccount", bankAccount.getId().toString(), "rows", totalRows,
+                        "imported", imported, "skipped", skippedDuplicates));
 
         bankAccount.updateBalance(runningBalance);
         bankAccountRepository.save(bankAccount);
@@ -222,6 +228,8 @@ public class BkBankTransactionService {
 
         transaction.reconcile(journalLineId);
         transactionRepository.save(transaction);
+        trail.record(tenantId, "BK_BANK_RECONCILED", "BK_BANK_TRANSACTION", transactionId, Map.of("reconciled", false),
+                Map.of("reconciled", true, "journalLine", journalLineId.toString(), "amount", transaction.getAmount().toPlainString()));
         log.info("Bank transaction reconciled id={} against journalLine={} client={} tenant={}",
                 transactionId, journalLineId, clientId, tenantId.getValue());
         return toResponse(transaction);
@@ -265,6 +273,9 @@ public class BkBankTransactionService {
 
         transaction.reconcile(newBankLineId);
         transactionRepository.save(transaction);
+        trail.record(tenantId, "BK_BANK_RECONCILED", "BK_BANK_TRANSACTION", transactionId, Map.of("reconciled", false),
+                Map.of("reconciled", true, "journalLine", newBankLineId.toString(), "newJournal", created.entryNumber(),
+                        "amount", transaction.getAmount().toPlainString()));
         log.info("Bank transaction reconciled with new journal id={} entry={} client={} tenant={}",
                 transactionId, created.entryNumber(), clientId, tenantId.getValue());
         return toResponse(transaction);

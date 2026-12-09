@@ -79,7 +79,7 @@
  * (daily sweep — unreconciled transactions ageing, period not closed,
  * agreement expiring, invoice overdue).
  */
-@ApplicationModule(allowedDependencies = {"shared", "identity", "billing", "accounting", "accounting::*", "notifications", "notifications::*"})
+@ApplicationModule(allowedDependencies = {"shared", "identity", "billing", "accounting", "accounting::*", "notifications", "notifications::*", "audittrail", "audittrail::*"})
 package za.co.handyflow.platform.bookkeeping;
 
 import org.springframework.modulith.ApplicationModule;
