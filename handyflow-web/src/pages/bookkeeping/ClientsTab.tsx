@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { errorOf, noMineMessage, onlyMine, type Client } from "./bookkeeping.logic"
-import { useMyClients } from "./useMyClients"
+import { useMineOnly, useMyClients } from "./useMyClients"
 import ClientTeamPanel from "./ClientTeamPanel"
 import { useClients } from "./ClientScope"
 import { btn, card, danger, field, muted, primary, td, th } from "./ui"
@@ -22,7 +22,7 @@ export default function ClientsTab() {
   const [editing, setEditing] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState("")
-  const [mineOnly, setMineOnly] = useState(false)
+  const [mineOnly, setMineOnly] = useMineOnly()
   const { data: mine } = useMyClients()
   const [teamFor, setTeamFor] = useState<string | null>(null)
   const set = (k: keyof typeof blank, v: string) => setForm(f => ({ ...f, [k]: v }))

@@ -53,6 +53,7 @@ const show = (ui: React.ReactElement, at = "/bookkeeping/x?client=c1") => render
 
 beforeEach(() => {
   perms = new Set(["BOOKKEEPING_READ", "BOOKKEEPING_MANAGE", "BOOKKEEPING_ADMIN"])
+  try { window.localStorage.clear() } catch { /* ignore */ }
   get.mockReset(); post.mockReset(); put.mockReset(); del.mockReset(); handovers = []
   work = [{ ...work[0] }, { ...work[1] }]
   get.mockImplementation((url: string) =>
@@ -844,6 +845,33 @@ describe("Only my clients", () => {
     expect(screen.getByText("Acme Traders")).toBeTruthy()
     fireEvent.click(screen.getByLabelText("Only my clients"))
     await screen.findByText("Old Co")
+  })
+  it("remembers the tick next time, and the other screen follows it", async () => {
+    serve(["c1"])
+    const first = show(<ClientsTab />)
+    await screen.findByText("Acme Traders")
+    fireEvent.click(screen.getByLabelText("Only my clients"))
+    await waitFor(() => expect(screen.queryByText("Old Co")).toBeNull())
+    first.unmount()
+    show(<ClientsTab />)
+    await screen.findByText("Acme Traders")
+    expect((screen.getByLabelText("Only my clients") as HTMLInputElement).checked).toBe(true)
+    expect(screen.queryByText("Old Co")).toBeNull()
+    cleanup()
+    show(<WorkQueueTab />)
+    expect((await screen.findByLabelText("Only my clients") as HTMLInputElement).checked).toBe(true)
+  })
+  it("forgets it when unticked, and works when storage is blocked", async () => {
+    serve(["c1"])
+    show(<ClientsTab />)
+    await screen.findByText("Acme Traders")
+    fireEvent.click(screen.getByLabelText("Only my clients"))
+    fireEvent.click(screen.getByLabelText("Only my clients"))
+    expect(window.localStorage.getItem("hf-bk-only-my-clients")).toBeNull()
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked") })
+    fireEvent.click(screen.getByLabelText("Only my clients"))
+    await waitFor(() => expect(screen.queryByText("Old Co")).toBeNull())
+    spy.mockRestore()
   })
   it("says so when I am not assigned to anyone", async () => {
     serve([])

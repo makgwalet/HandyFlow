@@ -486,3 +486,14 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 
 **Checked:** 4 tests on the number format and the profit/loss word; 2 screen tests (the button asks for the PDF for the chosen dates as a file, shows the server's refusal, and is off when the dates are impossible); the bookkeeping front end suite (239 tests) passes; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build, the endpoint, the PDF itself (the PDF library is not available in the test setup, so no PDF was produced or looked at), the layout on a long chart of accounts, the screen in a browser.
 
+## 0514 — "Only my clients" is remembered
+
+**What changed.** The "Only my clients" tick on the client list and the work queue (0510) is now remembered in this browser, and both screens share it: tick it on one and the other starts ticked. Unticking forgets it. Default is still off, so nobody sees a narrowed list they did not ask for.
+
+**Things to know.**
+- It is stored in the browser only (key `hf-bk-only-my-clients`), per browser and not per user account, so a shared computer keeps the last person's choice until it is unticked. Nothing is stored on the server.
+- If the browser blocks storage, the tick still works for that visit and is simply not remembered.
+- The tick only narrows lists; it grants no access (unchanged).
+
+**Checked:** 2 new screen tests (remembered across a reload and followed by the work queue; forgotten when unticked, and still works when storage throws); the bookkeeping front end suite (241 tests) passes; `tsc` shows no errors. **Not run:** the screen in a browser; any Java build (no server change).
+

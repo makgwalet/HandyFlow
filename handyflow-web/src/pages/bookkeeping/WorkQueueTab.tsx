@@ -4,13 +4,13 @@ import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { apiClient } from "../../api/client"
 import { dateText, daysSince, noMineMessage, onlyMine, rowsOf, workRows, type WorkRow } from "./bookkeeping.logic"
-import { useMyClients } from "./useMyClients"
+import { useMineOnly, useMyClients } from "./useMyClients"
 import { monthName } from "./deadline.logic"
 import { card, muted, right, td, th } from "./ui"
 
 export default function WorkQueueTab() {
   const navigate = useNavigate()
-  const [showAll, setShowAll] = useState(false), [mineOnly, setMineOnly] = useState(false)
+  const [showAll, setShowAll] = useState(false), [mineOnly, setMineOnly] = useMineOnly()
   const { data: mine } = useMyClients()
   const { data = [], isLoading } = useQuery<WorkRow[]>({ queryKey: ["bk-work-queue"], queryFn: async () => rowsOf<WorkRow>(await apiClient.get("/api/v1/bookkeeping/work-queue")) })
   const rows = onlyMine(workRows(data, showAll), mine, mineOnly, r => r.clientId)
