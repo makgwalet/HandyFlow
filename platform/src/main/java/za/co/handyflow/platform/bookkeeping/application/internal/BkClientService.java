@@ -25,6 +25,7 @@ public class BkClientService {
     private final BkNumberGenerator numberGenerator;
     private final BkClientAccessService access;
     private final BkAssignmentService assignments;
+    private final BkEntitlementService entitlements;
 
     @Transactional(readOnly = true)
     public Page<BkClientResponse> getClients(TenantId tenantId, Pageable pageable) {
@@ -41,6 +42,7 @@ public class BkClientService {
 
     @Transactional
     public BkClientResponse createClient(TenantId tenantId, CreateBkClientRequest req) {
+        entitlements.requireRoomForClientFile(tenantId, 1);
         String code = numberGenerator.nextClientCode(tenantId);
         BkClient client = BkClient.create(tenantId, code, req.tradingName(), req.registrationNumber(),
                 req.vatNumber(), req.contactName(), req.contactEmail(), req.contactPhone(), req.address());
@@ -70,6 +72,7 @@ public class BkClientService {
     @Transactional
     public BkClientResponse reactivate(TenantId tenantId, UUID id) {
         BkClient client = findActive(tenantId, id);
+        if (!client.isActive()) entitlements.requireRoomForClientFile(tenantId, 1);
         client.reactivate();
         clientRepository.save(client);
         return toResponse(client);

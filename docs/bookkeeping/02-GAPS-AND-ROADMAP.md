@@ -9,7 +9,7 @@ Order follows the plan's own rule: protect the books first, then workflow, then 
 | D1 | Keep client books in Bookkeeping tables, or move them to Accounting ledgers (one ledger per client)? | The plan says Accounting must be the single ledger. Today Accounting holds only the practice's own books. Moving is L-XL work and touches every journal screen. | Keep as is for now; add a posting-reference layer later. Do not build a second statement/report engine in Bookkeeping. |
 | D2 | Is a sole bookkeeper allowed to approve their own journal? | Maker-checker would block small practices. | Allowed with a recorded reason, as in Internal Audit. |
 | D3 | VAT: do clients' books carry VAT codes (needs a tax rate table and per-line tax)? | Needed for VAT201; changes the journal shape. | Yes, date-effective rates in a table. Not reviewed by a tax practitioner. |
-| D4 | Tier prices in the plan (R349 / R799 / R1,699 / R3,499 by client files and users) | Same approach as Internal Audit: built off, prices unapproved. | Proposed only. |
+| D4 | Tier prices in the plan (R349 / R799 / R1,699 / R3,499 by client files and users) | Same approach as Internal Audit: built off, prices unapproved. | Proposed only. **Server built, 0490 (off by default, prices unapproved); no screen yet.** |
 
 ## Phase 1 — protect the books (no decision needed)
 
@@ -37,7 +37,7 @@ Month-end close checklist (**first slice built, 0484: close check includes recon
 
 ## Phase 4 — commercial and later
 
-Tier limits (D4), practice profitability (**built, 0489: effort and revenue, not profit**), aged debtors (**built, 0488**), management packs, then bank feeds, OCR, multi-entity and currency, automation.
+Tier limits (D4; **server built, 0490, no screen yet**), practice profitability (**built, 0489: effort and revenue, not profit**), aged debtors (**built, 0488**), management packs, then bank feeds, OCR, multi-entity and currency, automation.
 
 ## Out of scope until D1 is settled
 
