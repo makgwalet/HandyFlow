@@ -110,3 +110,22 @@
 
 **Not run**
 - The panel in a browser against the running back end, and a real handover through to Legal Practice.
+
+## 0535 — Debt Collection: legal notices panel on a case
+
+**What changed (front end only; no back-end change)**
+- A **Legal notices** panel in the case detail (above Legal handover), using the existing notice API. It lists each notice: type and template version, date sent, method, tracking number, delivery state and date, address used, and legal review state with the reviewer's note.
+- **+ Record notice** (manage): type, template version, address and where it came from, method, date sent, tracking number (required for registered post), date the debtor defaulted if known.
+- **Record delivery** (manage): delivered (date required), returned uncollected, or failed. A reminder says new delivery facts clear any earlier review.
+- **Legal review** (supervisor only, and only once delivery facts exist): accept or reject with a note. The server insists the reviewer is a different person from the recorder and its message is shown if refused.
+- For Section 129 notices the panel shows the server's date calculation, labelled advisory and not a legal ruling, warns when public holidays are not set up, and shows the caveat text.
+
+**Known limits**
+- Not yet: linking the notice to a letter already recorded in Communications (which would pre-fill address and delivery), attaching evidence, refreshing from that letter, and the notice history view.
+
+**Checked**
+- 9 new tests (3 logic, 6 panel) pass; whole Debt Collection folder passes (82 tests); `tsc` reports nothing for these files.
+
+**Not run**
+- The panel in a browser against the running back end.
+- I did not check the advisory dates themselves; they come from the server and have not been reviewed by a lawyer.
