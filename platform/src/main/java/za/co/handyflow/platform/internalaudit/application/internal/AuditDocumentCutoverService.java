@@ -68,7 +68,7 @@ public class AuditDocumentCutoverService {
     /** Puts cut-over files back to reading from the database. The copies stay in Documents, still verified. Optionally only one engagement's. */
     public int rollback(TenantId tenant, UUID engagementId, UUID by) {
         UUID t = tenant.getValue();
-        int n = jdbc.update("UPDATE audit_document_migration_items SET status = 'VERIFIED', cutover_at = NULL, updated_at = now() WHERE tenant_id = ? AND status = 'CUTOVER' AND (?::uuid IS NULL OR engagement_id = ?)", t, engagementId, engagementId);
+        int n = jdbc.update("UPDATE audit_document_migration_items SET status = 'VERIFIED', cutover_at = NULL, updated_at = now() WHERE tenant_id = ? AND status = 'CUTOVER' AND legacy_released_at IS NULL AND (?::uuid IS NULL OR engagement_id = ?)", t, engagementId, engagementId);
         trail.record(tenant, "AUDIT_DOCUMENT_ROLLBACK", "AUDIT_DOCUMENT_MIGRATION", t, Map.of(), Map.of("rolledBack", n, "engagement", String.valueOf(engagementId)));
         return n;
     }
@@ -77,6 +77,8 @@ public class AuditDocumentCutoverService {
         UUID t = tenant.getValue();
         List<String> s = jdbc.queryForList("SELECT status FROM audit_document_migration_items WHERE tenant_id = ? AND id = ?", String.class, t, id);
         if (s.isEmpty()) throw new ResourceNotFoundException("Migration item", id.toString());
+        if (jdbc.queryForObject("SELECT legacy_released_at IS NOT NULL FROM audit_document_migration_items WHERE tenant_id = ? AND id = ?", Boolean.class, t, id))
+            throw new HandyFlowException("The database copy of this file has been released, so it cannot be rolled back until it is restored from Documents.", HttpStatus.CONFLICT, "AUDIT_DOCUMENT_MIGRATION_INVALID");
         if (!DocumentMigrationRules.moveAllowed(s.get(0), "VERIFIED") || !"CUTOVER".equals(s.get(0)))
             throw new HandyFlowException("Only a file that has been cut over can be rolled back.", HttpStatus.BAD_REQUEST, "AUDIT_DOCUMENT_MIGRATION_INVALID");
         jdbc.update("UPDATE audit_document_migration_items SET status = 'VERIFIED', cutover_at = NULL, updated_at = now() WHERE tenant_id = ? AND id = ?", t, id);

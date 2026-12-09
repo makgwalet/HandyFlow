@@ -7,6 +7,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
 import za.co.handyflow.platform.documents.application.DocumentsFacade;
+import org.springframework.http.HttpStatus;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.util.Base64;
@@ -30,10 +32,19 @@ public class WorkpaperContentSource {
     private final AuditWorkpaperAccessLog accessLog;
     private final AuditTrailFacade trail;
 
+    /** True when the row has content, or when its content has been released to Documents. */
+    public boolean hasContent(TenantId tenant, UUID fileId, String databaseBase64) {
+        if (databaseBase64 != null && !databaseBase64.isBlank()) return true;
+        return jdbc.queryForObject("SELECT count(*) FROM audit_document_migration_items WHERE tenant_id = ? AND source_file_id = ? AND status = 'CUTOVER' AND legacy_released_at IS NOT NULL", Integer.class, tenant.getValue(), fileId) > 0;
+    }
+
     /** The file's bytes. {@code databaseBase64} is the stored content of the row. Throws IllegalArgumentException when the database copy is needed and cannot be decoded. */
     public byte[] read(TenantId tenant, UUID fileId, UUID userId, String databaseBase64) {
-        List<Map<String, Object>> cut = jdbc.queryForList("SELECT document_id, document_version_no, source_sha256 FROM audit_document_migration_items WHERE tenant_id = ? AND source_file_id = ? AND status = 'CUTOVER'", tenant.getValue(), fileId);
-        if (cut.isEmpty()) return Base64.getDecoder().decode(databaseBase64);
+        List<Map<String, Object>> cut = jdbc.queryForList("SELECT document_id, document_version_no, source_sha256, legacy_released_at IS NOT NULL AS released FROM audit_document_migration_items WHERE tenant_id = ? AND source_file_id = ? AND status = 'CUTOVER'", tenant.getValue(), fileId);
+        if (cut.isEmpty()) {
+            if (databaseBase64 == null || databaseBase64.isBlank()) throw new IllegalArgumentException("No stored content");
+            return Base64.getDecoder().decode(databaseBase64);
+        }
         Map<String, Object> m = cut.get(0);
         byte[] fromDocuments = null; String sha = null;
         try {
@@ -44,6 +55,12 @@ public class WorkpaperContentSource {
         }
         String from = DocumentMigrationRules.readFrom(true, sha, (String) m.get("source_sha256"));
         if (DocumentMigrationRules.FROM_DOCUMENTS.equals(from)) return fromDocuments;
+        if (Boolean.TRUE.equals(m.get("released"))) {
+            // The database copy was released at cleanup: there is nothing to fall back to, so say so rather than serve something wrong.
+            accessLog.record(tenant.getValue(), fileId, userId, "DOCUMENT_UNAVAILABLE", sha);
+            trail.record(tenant, "AUDIT_DOCUMENT_UNAVAILABLE", "WORKPAPER", fileId, Map.of("expected", String.valueOf(m.get("source_sha256"))), Map.of("documentsSha256", String.valueOf(sha)));
+            throw new HandyFlowException("This file could not be retrieved from the document store right now, so it was not released. Try again, and tell the head of internal audit if it keeps happening.", HttpStatus.SERVICE_UNAVAILABLE, "DOCUMENT_UNAVAILABLE");
+        }
         accessLog.record(tenant.getValue(), fileId, userId, "FALLBACK_TO_DATABASE", sha);
         trail.record(tenant, "AUDIT_DOCUMENT_CUTOVER_FALLBACK", "WORKPAPER", fileId, Map.of("expected", String.valueOf(m.get("source_sha256"))), Map.of("documentsSha256", String.valueOf(sha)));
         return Base64.getDecoder().decode(databaseBase64);

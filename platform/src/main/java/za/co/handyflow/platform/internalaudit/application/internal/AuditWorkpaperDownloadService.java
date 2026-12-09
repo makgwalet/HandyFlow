@@ -30,7 +30,7 @@ public class AuditWorkpaperDownloadService {
         AuditWorkpaperFile f = files.findByTenantAndId(tenant.getValue(), fileId)
                 .filter(x -> x.getDeletedAt() == null)
                 .orElseThrow(() -> new HandyFlowException("Workpaper not found", HttpStatus.NOT_FOUND, "NOT_FOUND"));
-        if (f.getFileContentBase64() == null || f.getFileContentBase64().isBlank())
+        if (!contentSource.hasContent(tenant, f.getId(), f.getFileContentBase64()))
             throw new HandyFlowException("This workpaper has no stored file", HttpStatus.NOT_FOUND, "NO_CONTENT");
         byte[] bytes;
         try { bytes = contentSource.read(tenant, f.getId(), userId, f.getFileContentBase64()); }

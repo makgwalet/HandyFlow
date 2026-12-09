@@ -388,3 +388,8 @@ Changing an engagement's scope (`PUT /engagements/{id}/entities`) is refused whi
 | POST `/document-migration/cutover` | AUDIT_DOCUMENT_MIGRATE | Serve the next batch (default 25, up to 100) of verified files from Documents; optional `engagementId` to pilot; each re-checked first |
 | POST `/document-migration/rollback` | AUDIT_DOCUMENT_MIGRATE | Serve every cut-over file (or one engagement's) from the database again; copies stay in Documents |
 | POST `/document-migration/items/{id}/rollback` | AUDIT_DOCUMENT_MIGRATE | Same for one file |
+| GET `/document-migration/cleanup` | AUDIT_DOCUMENT_CLEANUP | Whether release is allowed, what blocks it, confirmations, eligible and released counts |
+| POST `/document-migration/cleanup/retrieval-test` | AUDIT_DOCUMENT_CLEANUP | Read a random sample (default 25, up to 50) of cut-over files from Documents and compare checksums; a pass records the confirmation |
+| POST `/document-migration/cleanup/confirm` | AUDIT_DOCUMENT_CLEANUP | Backup check or owner approval, with a required note; counts for 14 days |
+| POST `/document-migration/cleanup/release` | AUDIT_DOCUMENT_CLEANUP | Blank the database copy of the next batch (default 25, up to 100) of eligible files; refused unless every condition is met |
+| POST `/document-migration/items/{id}/restore` | AUDIT_DOCUMENT_CLEANUP | Put a released file's bytes back from Documents |
