@@ -229,3 +229,28 @@
 
 **Not run**
 - Maven compile (entity, service, controller and DTO changes), Spring start, the endpoints, and a browser check of the screen and the form.
+
+## Patch 0541: client mandate with dates, settlement limits and scope
+
+**What changed**
+- A creditor client can now have a mandate: start and end date, what it covers, the lowest settlement it accepts (percent of the balance), the longest payment plan (months), and the reference of the signed document (migration V1188, table `collagency_mandates`).
+- Saving a mandate ends the previous one and records a new one, so the history is kept. Only one is current per client.
+- Limits are checked only when the mandate is marked enforced, and enforcing needs the signed reference. With no mandate, or an unenforced one, nothing changes.
+- When enforced: a placement batch dated outside the mandate is refused, and a payment plan is refused if the mandate has ended, if it collects less than the minimum settlement, or if it runs longer than the longest plan. Refusals are 409 `OUTSIDE_MANDATE` with the reason.
+- New endpoints under `/api/v1/collections-agency/clients/{clientId}/mandate`: current with status (not started, in force, ends within 30 days, expired), replace (admin only), history.
+- New "Mandate" tab on the client page.
+
+**Known limits**
+- A refused plan has no override. To go below the limit, an administrator changes the mandate first, which is recorded.
+- Settlements on the debtor account other than payment plans are not checked.
+- Scope is free text and is not enforced.
+- The check uses the debtor's current balance, not the original amount.
+
+**Checked**
+- `CollAgencyMandateRulesTest`: 7 pass.
+- vitest for the agency folder: 20 pass; `tsc` reports nothing for the agency files.
+- Syntax check of the new and changed Java files.
+- The migration was run twice on scratch Postgres; one current mandate per client and the date check both hold.
+
+**Not run**
+- Maven compile, Spring start, the service SQL through the service, the endpoints, and a browser check.

@@ -17,7 +17,7 @@
 // not as polished as it could be — wire in a permission check here to
 // match your app's convention if you have one.
 import { useState } from "react"
-import { ArrowLeft, Users2, Package, Wallet, Receipt, KeyRound } from "lucide-react"
+import { ArrowLeft, Users2, Package, Wallet, Receipt, KeyRound, FileSignature } from "lucide-react"
 import { CA_ACCENT, CA_ACCENT_TEXT } from "./constants"
 import type { ClientResponse } from "./CollAgencyClientsTab"
 import CollAgencyDebtorAccountsTab from "./CollAgencyDebtorAccountsTab"
@@ -25,14 +25,16 @@ import CollAgencyPlacementBatchesTab from "./CollAgencyPlacementBatchesTab"
 import CollAgencyTrustLedgerTab from "./CollAgencyTrustLedgerTab"
 import CollAgencyCommissionInvoicesTab from "./CollAgencyCommissionInvoicesTab"
 import CollAgencyPortalAccessTab from "./CollAgencyPortalAccessTab"
+import CollAgencyMandateTab from "./CollAgencyMandateTab"
 
-type SubTab = "debtors" | "batches" | "trust" | "invoices" | "portal"
+type SubTab = "debtors" | "batches" | "trust" | "invoices" | "mandate" | "portal"
 
 const SUB_TABS: { id: SubTab; label: string; icon: React.ElementType }[] = [
   { id: "debtors",  label: "Debtor Accounts",     icon: Users2   },
   { id: "batches",  label: "Placement Batches",   icon: Package  },
   { id: "trust",    label: "Trust Ledger",        icon: Wallet   },
   { id: "invoices", label: "Commission Invoices", icon: Receipt  },
+  { id: "mandate",  label: "Mandate",             icon: FileSignature },
   { id: "portal",   label: "Portal Access",       icon: KeyRound },
 ]
 
@@ -86,6 +88,7 @@ export default function CollAgencyClientDetail({ clientId, client, onBack }: { c
       {sub === "batches"  && <CollAgencyPlacementBatchesTab clientId={clientId} />}
       {sub === "trust"    && <CollAgencyTrustLedgerTab clientId={clientId} client={client} />}
       {sub === "invoices" && <CollAgencyCommissionInvoicesTab clientId={clientId} />}
+      {sub === "mandate"  && <CollAgencyMandateTab clientId={clientId} />}
       {sub === "portal"   && <CollAgencyPortalAccessTab clientId={clientId} />}
     </div>
   )

@@ -36,6 +36,7 @@ public class CollAgencyPlacementService {
     private final CollAgencyPlacementBatchRepository batchRepository;
     private final CollAgencyDebtorAccountRepository debtorAccountRepository;
     private final CollAgencyClientService clientService;
+    private final CollAgencyMandateService mandateService;
 
     /** One line in a placement batch — one debtor account to be created. originalCreditorName may be left null to default to the client's own tradingName (the common case: the client IS the original creditor). */
     public record DebtorPlacementLine(
@@ -58,6 +59,7 @@ public class CollAgencyPlacementService {
             throw new IllegalArgumentException("A placement batch must contain at least one debtor account");
         }
         CollAgencyClient client = clientService.findActive(tenantId, clientId);
+        mandateService.requirePlacementAllowed(tenantId, clientId, placedDate != null ? placedDate : java.time.LocalDate.now());
 
         BigDecimal totalValue = lines.stream()
                 .map(DebtorPlacementLine::originalDebtAmount)
