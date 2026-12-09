@@ -6,6 +6,7 @@ import { usePermissions } from "../../hooks/usePermission"
 import { errorOf, unwrap } from "./bookkeeping.logic"
 import { dueDayOf } from "./deadline.logic"
 import { btn, danger, field, muted, primary } from "./ui"
+import PlanPanel from "./PlanPanel"
 
 interface Profile { id: string; practiceName: string; registrationNumber: string | null; contactEmail: string | null; contactPhone: string | null; notes: string | null }
 const EMPTY = { practiceName: "", registrationNumber: "", contactEmail: "", contactPhone: "", notes: "" }
@@ -83,6 +84,7 @@ export default function ProfileTab() {
           {day == null && <span style={muted}>A whole number from 1 to 28.</span>}
         </div>
       )}
+      <PlanPanel />
     </div>
   )
 }

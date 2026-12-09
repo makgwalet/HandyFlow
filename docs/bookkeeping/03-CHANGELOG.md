@@ -350,3 +350,11 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 **Not included:** tax, depreciation, accruals, statements or locking the year (see 0501); a link from the message to the journal; showing which months are still open.
 
 **Checked:** 4 logic tests and 5 screen tests (figures and warnings then drafting, a refusal with its reason, an existing closing journal, setting the month, read-only view); the bookkeeping front end suite (170 tests) passes; `tsc` shows no errors in these files. **Not run:** the screen in a browser, or against the server.
+
+## 0503 — plan and allowances panel in Profile (front end)
+
+**What it does.** Profile now ends with a read-only "Plan" panel from the existing `GET /api/v1/bookkeeping/entitlements` (0490): the plan name, what is used against each allowance, what each extra costs and how many are over, a warning with the next plan that would cover current use, and the server's note on whether anything is blocked. A monthly price is shown **only once approved**; a proposed price is never shown. If the response is not recognised the panel shows nothing. It changes no plan and no setting.
+
+**Not included:** changing plan, an admin screen for the off, monitor and enforce setting, or billing of extras (all still off).
+
+**Checked:** 4 logic tests and 2 screen tests (allowances and extras with an unapproved price hidden; an approved price shown); the bookkeeping front end suite (176 tests) passes; `tsc` shows no errors in these files. **Not run:** the panel in a browser or against the server.

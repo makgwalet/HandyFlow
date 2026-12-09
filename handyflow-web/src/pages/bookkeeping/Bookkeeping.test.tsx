@@ -673,3 +673,22 @@ describe("YearEndTab", () => {
     expect(screen.queryByText("Save year end")).toBeNull()
   })
 })
+
+describe("Plan panel in Profile", () => {
+  const plan = { tier: "PRACTICE", tierName: "Practice", enforcement: "OFF", price: { monthlyExclVat: 1290, approved: false }, upgradeTo: "FIRM", warning: true, note: "Allowances are shown for information.",
+    limits: [{ key: "CLIENT_FILES", label: "Client files", limit: 60, used: 63, status: "OVER", enforced: false, extraUnitPrice: 20, extraCharge: 60 }] }
+  const serve = (p: any) => get.mockImplementation((url: string) => url.includes("/entitlements") ? ok(p) : url.includes("/settings") ? ok({ journalSeparation: "OFF" }) : url.includes("/profile") ? ok({ id: "p", practiceName: "Prac" }) : ok([]))
+  it("shows allowances and extras, but not an unapproved price", async () => {
+    serve(plan)
+    show(<ProfileTab />)
+    await screen.findByText(/Client files: 63 of 60/)
+    expect(screen.getByText(/3 over/)).toBeTruthy()
+    expect(screen.getByText(/would cover your current use/)).toBeTruthy()
+    expect(screen.queryByText(/1.?290/)).toBeNull()
+  })
+  it("shows an approved price", async () => {
+    serve({ ...plan, price: { monthlyExclVat: 1290, approved: true }, warning: false })
+    show(<ProfileTab />)
+    await screen.findByText(/a month excl. VAT/)
+  })
+})
