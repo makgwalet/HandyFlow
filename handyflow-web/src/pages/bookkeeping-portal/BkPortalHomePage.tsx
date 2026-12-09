@@ -2,9 +2,10 @@
 // What a bookkeeping client sees after signing in: what they owe and what has been paid, and the time logged for them.
 // The server works out which client(s) the login belongs to; nothing here picks a client.
 import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { bookkeepingPortalApi } from "../../api/bookkeepingPortal.api"
+import { answerBody, answerProblem, kindLabel, openCount } from "./portalRequests.logic"
 import { usePortalAuthStore } from "../../store/portalAuth.store"
 import { color, radius, shadow, space, type } from "../accountant-portal/portal-theme"
 
@@ -26,10 +27,19 @@ export function BkPortalHomePage() {
   const navigate = useNavigate()
   const user = usePortalAuthStore(s => s.user)
   const logout = usePortalAuthStore(s => s.logout)
-  const [tab, setTab] = useState<"invoices" | "time">("invoices")
+  const [tab, setTab] = useState<"invoices" | "time" | "requests">("invoices")
   const [page, setPage] = useState(0)
   const invoices = useQuery({ queryKey: ["bk-portal-invoices"], queryFn: bookkeepingPortalApi.invoices })
   const time = useQuery({ queryKey: ["bk-portal-time", page], queryFn: () => bookkeepingPortalApi.timeEntries(page), enabled: tab === "time" })
+  const qc = useQueryClient()
+  const requests = useQuery({ queryKey: ["bk-portal-requests"], queryFn: bookkeepingPortalApi.requests })
+  const [replying, setReplying] = useState<string | null>(null), [form, setForm] = useState({ answer: "", documentRef: "" }), [sendError, setSendError] = useState<string | null>(null)
+  const send = useMutation({
+    mutationFn: (id: string) => bookkeepingPortalApi.answerRequest(id, answerBody(form)),
+    onSuccess: () => { setReplying(null); setForm({ answer: "", documentRef: "" }); setSendError(null); qc.invalidateQueries({ queryKey: ["bk-portal-requests"] }) },
+    onError: (e: any) => setSendError(e?.response?.data?.message ?? "We could not send your answer. Please try again."),
+  })
+  const waiting = openCount(requests.data ?? [])
   const owing = (invoices.data ?? []).filter(i => !["PAID", "VOID", "CANCELLED", "DRAFT"].includes(i.status)).reduce((s, i) => s + (i.balance ?? 0), 0)
   const first = user?.fullName?.split(" ")[0]
 
@@ -50,7 +60,7 @@ export function BkPortalHomePage() {
         </p>
 
         <div role="tablist" style={{ display: "flex", gap: space(2), marginBottom: space(4) }}>
-          {([["invoices", "Invoices"], ["time", "Time logged"]] as const).map(([id, label]) => (
+          {([["invoices", "Invoices"], ["time", "Time logged"], ["requests", waiting > 0 ? `Requests (${waiting})` : "Requests"]] as const).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
               style={{ padding: `${space(2)} ${space(4)}`, borderRadius: 8, border: `1px solid ${tab === id ? color.navy : color.border}`, background: tab === id ? color.navy : color.surface, color: tab === id ? "var(--hf-text-on-solid)" : color.slate, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>{label}</button>
           ))}
@@ -72,6 +82,31 @@ export function BkPortalHomePage() {
                     <td style={td}><Chip status={i.status} /></td>
                   </tr>))}</tbody>
               </table>
+          )}
+          {tab === "requests" && (
+            requests.isError ? <p style={empty}>We could not load your requests. Please try again.</p>
+            : (requests.data ?? []).length === 0 && !requests.isLoading ? <p style={empty}>Nothing is needed from you right now.</p>
+            : <div>{(requests.data ?? []).map(r => (
+                <div key={r.id} style={{ padding: space(4), borderBottom: `1px solid ${color.border}` }}>
+                  <div style={{ display: "flex", gap: space(2), alignItems: "center", flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: color.muted, textTransform: "uppercase" }}>{kindLabel(r.kind)}</span>
+                    <span style={{ fontSize: 11.5, color: color.muted }}>Asked {day(r.askedAt)}</span>
+                  </div>
+                  <div style={{ fontWeight: 600, color: color.ink, margin: `${space(1)} 0` }}>{r.question}</div>
+                  {r.lineDate && <div style={sub}>About the {r.lineType === "CREDIT" ? "payment in" : "payment out"} on {day(r.lineDate)}: {r.lineDescription ?? "bank line"}, {money(r.lineAmount)}</div>}
+                  {r.status === "ANSWERED" ? <div style={{ ...sub, color: color.greenText }}>You answered on {day(r.answeredAt)}{r.answer ? `: ${r.answer}` : ""}{r.documentRef ? ` (document: ${r.documentRef})` : ""}</div>
+                  : replying === r.id ? (
+                    <div style={{ marginTop: space(2), display: "grid", gap: space(2), maxWidth: 520 }}>
+                      <textarea aria-label="Your answer" rows={3} value={form.answer} onChange={e => setForm(f => ({ ...f, answer: e.target.value }))} placeholder="What happened?" style={{ padding: 8, border: `1px solid ${color.border}`, borderRadius: 8, fontFamily: "inherit" }} />
+                      <input aria-label="Where the document is" value={form.documentRef} onChange={e => setForm(f => ({ ...f, documentRef: e.target.value }))} placeholder="Where can we find the document? (for example: emailed on 3 December)" style={{ padding: 8, border: `1px solid ${color.border}`, borderRadius: 8 }} />
+                      {sendError && <div role="alert" style={{ color: color.redText, fontSize: 12.5 }}>{sendError}</div>}
+                      <div style={{ display: "flex", gap: space(2) }}>
+                        <button disabled={!!answerProblem(form) || send.isPending} title={answerProblem(form) ?? ""} onClick={() => send.mutate(r.id)} style={{ ...pager, background: color.navy, color: "var(--hf-text-on-solid)" }}>Send answer</button>
+                        <button onClick={() => { setReplying(null); setSendError(null) }} style={pager}>Cancel</button>
+                      </div>
+                    </div>
+                  ) : <button onClick={() => { setReplying(r.id); setForm({ answer: "", documentRef: "" }); setSendError(null) }} style={{ ...pager, marginTop: space(2) }}>Answer</button>}
+                </div>))}</div>
           )}
           {tab === "time" && (
             time.isError ? <p style={empty}>We could not load the time entries. Please try again.</p>

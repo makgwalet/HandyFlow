@@ -12,6 +12,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.bookkeeping.application.internal.BkPortalDataService;
+import za.co.handyflow.platform.bookkeeping.application.internal.BkPortalRequestService;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkInvoice;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkTimeEntry;
 import za.co.handyflow.platform.bookkeeping.dto.BkInvoiceResponse;
@@ -39,6 +40,7 @@ import java.util.UUID;
 public class BkPortalDataController {
 
     private final BkPortalDataService portalDataService;
+    private final BkPortalRequestService requestService;
 
     @GetMapping("/invoices")
     @PreAuthorize("hasAuthority('PORTAL_USER')")
@@ -57,6 +59,22 @@ public class BkPortalDataController {
         TenantId tenantId = TenantContext.getTenantIdAsObject();
         return ResponseEntity.ok(ApiResponse.success(
                 portalDataService.getMyTimeEntries(tenantId, getPortalUserId(), pageable).map(this::toResponse)));
+    }
+
+    @GetMapping("/requests")
+    @PreAuthorize("hasAuthority('PORTAL_USER')")
+    @Operation(summary = "What the practice has asked this client for")
+    public ResponseEntity<ApiResponse<List<BkPortalRequestService.Request>>> getMyRequests() {
+        return ResponseEntity.ok(ApiResponse.success(requestService.mine(TenantContext.getTenantIdAsObject(), getPortalUserId())));
+    }
+
+    @PostMapping("/requests/{id}/answer")
+    @PreAuthorize("hasAuthority('PORTAL_USER')")
+    @Operation(summary = "Answer a request: say what happened, or where the document is")
+    public ResponseEntity<ApiResponse<List<BkPortalRequestService.Request>>> answerRequest(@PathVariable UUID id,
+            @RequestBody BkPortalRequestService.AnswerRequest request) {
+        return ResponseEntity.ok(ApiResponse.success("Thank you, your answer has been sent",
+                requestService.answer(TenantContext.getTenantIdAsObject(), getPortalUserId(), id, request)));
     }
 
     /** PortalJwtFilter stores the portal user's ID (UUID string) as the Authentication principal — confirmed against every sibling portal-data controller's own identical helper. */

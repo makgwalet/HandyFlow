@@ -136,3 +136,15 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - The due date is not yet used for notifications or reminders.
 
 **Checked:** 4 rule tests; migration run twice with the 1-to-28 constraint confirmed; the oldest-open-month query run by hand on a scratch database (a closed month and a future month were ignored, the open October was found); Java syntax check; 2 logic tests and 2 component tests (86 in the Bookkeeping folder, all passing); `tsc` clean. **Not run:** Maven build, Spring start-up, the work queue endpoint against a database, the screens in a browser.
+
+## 0486 — clients see and answer the practice's requests on the portal (Phase 3, portal)
+
+**What it does.** The client portal has a new **Requests** tab (with a count of open ones). It lists what the practice has asked for through the existing client queries, a missing document or a question, newest first, with the bank line it is about when there is one (date, description, amount). The client taps Answer and says what happened and/or where the document can be found, and sends it. The request becomes ANSWERED and shows on the practice's Queries tab as it already does for answers entered by staff; the practice then closes it. `GET /api/v1/bookkeeping/portal/me/requests`, `POST .../requests/{id}/answer`. The client is the one the portal login is granted; no client id is accepted from the request, and another client's request answers "not found". The audit trail records `BK_CLIENT_REQUEST_ANSWERED` with the portal user. No migration.
+
+**Things to know.**
+- **No file upload.** The client types where the document is (for example "emailed on 3 December"); the file itself is not attached. An upload needs a decision on where client files are stored.
+- The practice is not notified when a client answers; they see it on the Queries tab and in the work queue's open-query counts falling.
+- Staff cannot yet create requests from anywhere but the existing Queries tab, and there are no reminders for requests left unanswered.
+- A client can answer only an open request, once. A wrong answer needs the practice to reopen it, which is not built (closing is).
+
+**Checked:** the listing query run by hand on a scratch database (open first, answered next, closed and another client's excluded); the "answer another client's request" update touches no rows; Java syntax check; 4 logic tests; `tsc` clean. **Not run:** Maven build, Spring start-up, the endpoints with a real portal login, the portal screen in a browser or any component test of it.

@@ -59,7 +59,7 @@ public class BkPortalDataService {
      * a security gap: nothing here fabricates access to a client the
      * caller wasn't actually granted.
      */
-    private UUID resolveClientId(TenantId tenantId, UUID portalUserId) {
+    public UUID resolveClientId(TenantId tenantId, UUID portalUserId) {
         return grantRepo.findByPortalUserId(portalUserId).stream()
                 .filter(g -> tenantId.getValue().equals(g.getTenantId()))
                 .findFirst()
