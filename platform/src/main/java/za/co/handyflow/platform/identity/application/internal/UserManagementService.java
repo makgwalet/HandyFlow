@@ -101,6 +101,8 @@ public class UserManagementService {
                 throw new HandyFlowException("You cannot change your own role. Ask another administrator.",
                         HttpStatus.FORBIDDEN, GrantCeiling.CODE);
             GrantCeiling.assertWithin(callerAuth, permissionNames(role), "assign the role " + role.getName());
+            za.co.handyflow.platform.shared.TierLimitGate roleGate = tierGate == null ? null : tierGate.getIfAvailable();
+            if (roleGate != null) roleGate.requireRoomForRoleChange(tenantId, userId, role.getId());
             GrantCeiling.assertWithin(callerAuth, user.getPermissionNames(),
                     "change the role of a user who has more access than you");
 
@@ -487,6 +489,8 @@ public class UserManagementService {
         Set<String> added = new TreeSet<>(after);
         added.removeAll(before);
         GrantCeiling.assertWithin(GrantCeiling.callerAuthorities(), added, "add these permissions to the role");
+        za.co.handyflow.platform.shared.TierLimitGate permGate = tierGate == null ? null : tierGate.getIfAvailable();
+        if (permGate != null) permGate.requireRoomForRolePermissions(tenantId, roleId, added);
 
         role.clearPermissions();
         requested.forEach(role::addPermission);

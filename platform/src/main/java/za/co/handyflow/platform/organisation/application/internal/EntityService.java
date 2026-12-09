@@ -150,6 +150,10 @@ public class EntityService {
         LegalEntity e = entity(tenant, id);
         if (reason == null || reason.isBlank()) throw bad("A reason is needed to change the status of a legal entity.");
         if (!EntityRules.statusMoveAllowed(e.status(), to)) throw bad("A legal entity cannot move from " + e.status() + " to " + to + ".");
+        if ("ACTIVE".equals(to) && !"ACTIVE".equals(e.status())) {
+            za.co.handyflow.platform.shared.TierLimitGate gate = tierGate == null ? null : tierGate.getIfAvailable();
+            if (gate != null) gate.requireRoomForLegalEntity(tenant);
+        }
         jdbc.update("UPDATE legal_entities SET status = ?, updated_at = now() WHERE tenant_id = ? AND id = ?", to, tenant.getValue(), id);
         jdbc.update("INSERT INTO entity_status_history (tenant_id, legal_entity_id, from_status, to_status, reason, changed_by) VALUES (?, ?, ?, ?, ?, ?)", tenant.getValue(), id, e.status(), to, reason.trim(), by);
         trail.record(tenant, "LEGAL_ENTITY_STATUS_CHANGED", "LEGAL_ENTITY", id, Map.of("status", e.status()), Map.of("status", to, "reason", reason.trim()));

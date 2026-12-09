@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.shared;
 
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -13,4 +14,10 @@ public interface TierLimitGate {
 
     /** Before creating a legal entity. */
     void requireRoomForLegalEntity(TenantId tenant);
+
+    /** Before giving an existing person a role. Counts only when the role gives access to the tiered module and the person does not already have it. */
+    void requireRoomForRoleChange(TenantId tenant, UUID userId, UUID newRoleId);
+
+    /** Before adding permissions to a role. Counts the active people in the role who would gain access to the tiered module. */
+    void requireRoomForRolePermissions(TenantId tenant, UUID roleId, Set<String> addedPermissionNames);
 }

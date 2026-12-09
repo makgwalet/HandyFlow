@@ -27,11 +27,15 @@ public class AuditEvidenceService {
     private final WorkpaperContentSource contentSource;
 
     /** Works out the file's fingerprint now and compares it with the one recorded at upload. The check itself is logged. */
-    @Transactional
+    @Transactional(noRollbackFor = HandyFlowException.class)
     public Integrity check(TenantId tenant, UUID fileId, UUID userId) {
         AuditWorkpaperFile f = find(tenant, fileId);
         String current;
-        try { current = EvidenceFingerprint.sha256Hex(contentSource.read(tenant, f.getId(), userId, f.getFileContentBase64())); } catch (RuntimeException e) { current = null; }
+        try { current = EvidenceFingerprint.sha256Hex(contentSource.read(tenant, f.getId(), userId, f.getFileContentBase64())); } catch (HandyFlowException e) {
+            // The document store could not return the file: that is not an integrity failure. The unavailability is already logged; tell the person plainly.
+            if ("DOCUMENT_UNAVAILABLE".equals(e.getErrorCode())) throw e;
+            current = null;
+        } catch (RuntimeException e) { current = null; }
         EvidenceFingerprint.Result r = current == null ? EvidenceFingerprint.Result.MISMATCH
                 : EvidenceFingerprint.compare(f.getContentSha256(), current);
         if (f.getContentSha256() == null || f.getContentSha256().isBlank()) r = EvidenceFingerprint.Result.NOT_RECORDED;

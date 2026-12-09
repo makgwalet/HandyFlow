@@ -99,9 +99,32 @@ public class AuditEntitlementService implements za.co.handyflow.platform.shared.
     @Override
     public void requireRoomForInvitation(TenantId tenant, UUID roleId) {
         if (roleId == null || !grantsAudit(roleId)) return;
-        UUID t = tenant.getValue();
+        requireRoom(tenant, AuditEntitlementRules.USERS, 1, usedWithWaiting(tenant.getValue()));
+    }
+
+    /** People with access plus people invited into a role that gives access and not yet joined. */
+    private long usedWithWaiting(UUID t) {
         long waiting = count("SELECT count(*) FROM user_invitations i WHERE i.tenant_id = ? AND i.status = 'PENDING' AND i.expires_at > now() AND EXISTS (SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE rp.role_id = i.role_id AND p.name LIKE 'AUDIT\\_%')", t);
-        requireRoom(tenant, AuditEntitlementRules.USERS, 1, usage(t).get(AuditEntitlementRules.USERS) + waiting);
+        return usage(t).get(AuditEntitlementRules.USERS) + waiting;
+    }
+
+    /** Giving an existing person a role that carries Internal Audit access takes a place unless they already have access through another role. */
+    @Override
+    public void requireRoomForRoleChange(TenantId tenant, UUID userId, UUID newRoleId) {
+        if (newRoleId == null || userId == null || !grantsAudit(newRoleId)) return;
+        Long has = jdbc.queryForObject("SELECT count(*) FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id JOIN permissions p ON p.id = rp.permission_id WHERE ur.user_id = ? AND p.name LIKE 'AUDIT\\_%'", Long.class, userId);
+        if (has != null && has > 0) return;
+        requireRoom(tenant, AuditEntitlementRules.USERS, 1, usedWithWaiting(tenant.getValue()));
+    }
+
+    /** Adding Internal Audit permissions to a role gives every active person in it, who has no access yet, a place. */
+    @Override
+    public void requireRoomForRolePermissions(TenantId tenant, UUID roleId, java.util.Set<String> added) {
+        if (roleId == null || added == null || added.stream().noneMatch(n -> n != null && n.startsWith("AUDIT_"))) return;
+        UUID t = tenant.getValue();
+        Long gain = jdbc.queryForObject("SELECT count(*) FROM users u JOIN user_roles ur ON ur.user_id = u.id WHERE u.tenant_id = ? AND u.status = 'ACTIVE' AND ur.role_id = ? AND NOT EXISTS (SELECT 1 FROM user_roles r2 JOIN role_permissions rp ON rp.role_id = r2.role_id JOIN permissions p ON p.id = rp.permission_id WHERE r2.user_id = u.id AND p.name LIKE 'AUDIT\\_%')", Long.class, t, roleId);
+        if (gain == null || gain == 0) return;
+        requireRoom(tenant, AuditEntitlementRules.USERS, gain, usedWithWaiting(t));
     }
 
     private boolean grantsAudit(UUID roleId) {
