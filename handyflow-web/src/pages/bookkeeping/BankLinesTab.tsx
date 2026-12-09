@@ -6,6 +6,7 @@ import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { chunks, dateText, errorOf, money, rowsOf, type Account, type BankAccount, type BankTx, type MatchCandidate, type Suggestion } from "./bookkeeping.logic"
 import ClientScope from "./ClientScope"
+import ReconciliationPanel from "./ReconciliationPanel"
 import { btn, card, danger, field, muted, primary, right, td, th } from "./ui"
 
 export default function BankLinesTab() {
@@ -76,6 +77,7 @@ function Bank({ clientId }: { clientId: string }) {
   return (
     <div>
       <BankAccountsBar clientId={clientId} banks={banks} accounts={accounts} selected={selected} onSelect={id => { setBankId(id); setPage(0) }} canManage={canManage} />
+      {bank && <ReconciliationPanel clientId={clientId} bankAccountId={bank.id} />}
       {bank && !bank.accountId && <div role="status" style={{ ...card, fontSize: 13 }}>This bank account is not linked to a ledger account yet, so lines cannot be booked. Link it above.</div>}
       {message && <div role="status" style={{ ...card, fontSize: 13 }}>{message}</div>}
       {error && <div role="alert" style={{ ...danger, marginBottom: 10 }}>{error}</div>}

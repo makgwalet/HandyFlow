@@ -19,6 +19,7 @@ import HandoverTab from "./HandoverTab"
 import PeriodsTab from "./PeriodsTab"
 import JournalsTab from "./JournalsTab"
 import ProfileTab from "./ProfileTab"
+import ReconciliationPanel from "./ReconciliationPanel"
 
 const ok = (data: any) => Promise.resolve({ data: { data } })
 const clients = [{ id: "c1", clientCode: "BK-001", tradingName: "Acme Traders", status: "ACTIVE", vatNumber: "4123", contactName: "Jo", contactEmail: "jo@acme.test" },
@@ -383,5 +384,32 @@ describe("granular bookkeeping permissions", () => {
     await screen.findByText(/September 2026/)
     expect(screen.getByText("Close month")).toBeTruthy()
     expect(screen.queryByText("Reopen")).toBeNull()
+  })
+})
+
+describe("ReconciliationPanel", () => {
+  const figs = (o: any) => ({ year: 2026, month: 10, statementOpening: 1000, statementClosing: 1650, linesIn: 900, linesOut: 250, statementDifference: 0, bookBalance: 1650, bookDifference: 0, unreconciled: 0, suggestedOpening: 1000, ...o })
+  const serve = (f: any) => get.mockImplementation((url: string) => url.includes("/figures") ? ok(f) : ok([]))
+
+  it("signs off a clean month without a reason", async () => {
+    serve(figs({}))
+    show(<ReconciliationPanel clientId="c1" bankAccountId="b1" />)
+    fireEvent.click(screen.getByText("Month-end reconciliation"))
+    fireEvent.change(screen.getByLabelText("Statement opening balance"), { target: { value: "1000" } })
+    fireEvent.change(screen.getByLabelText("Statement closing balance"), { target: { value: "1650" } })
+    await screen.findByText("Everything agrees.")
+    fireEvent.click(screen.getByText("Sign off"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/bank-accounts/b1/reconciliations", expect.objectContaining({ statementOpening: 1000, statementClosing: 1650, note: null })))
+  })
+  it("open lines hold the button until a reason is given", async () => {
+    serve(figs({ unreconciled: 3 }))
+    show(<ReconciliationPanel clientId="c1" bankAccountId="b1" />)
+    fireEvent.click(screen.getByText("Month-end reconciliation"))
+    fireEvent.change(screen.getByLabelText("Statement opening balance"), { target: { value: "1000" } })
+    fireEvent.change(screen.getByLabelText("Statement closing balance"), { target: { value: "1650" } })
+    await screen.findByText("Lines not yet reconciled")
+    expect((screen.getByText("Sign off") as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Reason for signing off with differences"), { target: { value: "Three slips outstanding" } })
+    expect((screen.getByText("Sign off") as HTMLButtonElement).disabled).toBe(false)
   })
 })

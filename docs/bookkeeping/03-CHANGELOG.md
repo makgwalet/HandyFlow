@@ -97,3 +97,17 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - Reopen and billing were already ADMIN-only; they now have their own names so they can be given separately.
 
 **Checked:** migration run twice on a scratch database with three seeded roles (manage got post and close; admin got all four; read-only got none); Java syntax check; 2 new component tests, 74 in the Bookkeeping folder all passing; `tsc` clean. **Not run:** Maven build, Spring start-up, a real request refused for lack of the permission, the screens in a browser.
+
+## 0483 — bank reconciliation as a signed record (BK-10; audit B13)
+
+**What it does.** On a client's Bank tab, **Month-end reconciliation** takes a month and the statement's own opening and closing balances, and shows: money in and out on the imported lines; the statement check (opening + in − out − closing, which is zero when the import holds every line); what the books hold on the bank's ledger account at month end (posted journals only) and its difference from the statement closing; and how many lines are still unreconciled. Signing records all of it with who signed and when. If anything is not zero, or lines are open, a reason of at least 10 characters is required, and it is kept. Signing the same month again replaces the earlier record, which stays in the history marked "replaced". "Use last month's closing" fills the opening balance from the previous signed month.
+
+**API.** `GET .../clients/{clientId}/bank-accounts/{bankAccountId}/reconciliations` (history), `GET .../figures?year=&month=&opening=&closing=`, `POST` to sign. Signing needs `BOOKKEEPING_MANAGE` or `BOOKKEEPING_ADMIN`; the client-access check applies through the URL. Audit trail: `BK_RECONCILIATION_SIGNED_OFF`. Migration V1170 creates `bk_reconciliations`.
+
+**Things to know.**
+- Signing is by one person. The "second person signs" rule exists for journals only (0481); a reconciliation shows who signed but cannot require someone else.
+- Signing does not lock the month or stop later lines being imported or reconciled; the record shows the position at signing time.
+- The book balance is the ledger account's total of posted journals to month end, including any opening balance journal. If the bank account is not linked to a ledger account the book figures show as not linked.
+- Opening balances for the first month are typed by hand.
+
+**Checked:** 6 rule tests; migration run twice; the figure queries run on a scratch database with seeded data (in-month money in, open count and posted-only book balance came out right; draft journals and other months excluded; a second current record for the same month is refused and allowed once the first is superseded); Java syntax check; 5 logic tests and 2 component tests (81 in the Bookkeeping folder, all passing); `tsc` clean. **Not run:** Maven build, Spring start-up, the service itself against a database (only its SQL was run by hand), the screen in a browser.
