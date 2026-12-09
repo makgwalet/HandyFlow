@@ -7,5 +7,5 @@ import java.util.UUID;
 
 public record TrustTransactionResponse(
         UUID id, UUID clientId, UUID debtorAccountId, String transactionType, BigDecimal amount,
-        LocalDate transactionDate, String reference, String notes, UUID recordedByUserId, Instant createdAt
+        LocalDate transactionDate, String reference, String notes, UUID recordedByUserId, Instant createdAt, BigDecimal overpaidAmount
 ) {}

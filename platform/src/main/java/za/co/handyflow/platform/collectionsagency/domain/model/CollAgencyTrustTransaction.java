@@ -70,6 +70,10 @@ public class CollAgencyTrustTransaction {
     @Column(name = "notes", columnDefinition = "TEXT")
     private String notes;
 
+    /** For a RECEIPT: the part of the amount that exceeded the debtor's balance. Zero otherwise. */
+    @Column(name = "overpaid_amount", nullable = false, precision = 15, scale = 2)
+    private BigDecimal overpaidAmount = BigDecimal.ZERO;
+
     @Column(name = "reverses_transaction_id")
     private UUID reversesTransactionId; // set only on a REVERSAL row: the receipt it cancels
 
@@ -97,6 +101,11 @@ public class CollAgencyTrustTransaction {
     }
 
     /** A reversal of an earlier receipt: a new row that points at it. The receipt itself is never edited. */
+    /** Records how much of this receipt exceeded the balance owed. Called once, before the receipt is saved. */
+    public void recordOverpaid(BigDecimal excess) {
+        this.overpaidAmount = excess == null || excess.signum() < 0 ? BigDecimal.ZERO : excess;
+    }
+
     public static CollAgencyTrustTransaction reversal(CollAgencyTrustTransaction receipt, String reason,
                                                       java.time.LocalDate date, UUID recordedByUserId) {
         if (!"RECEIPT".equals(receipt.transactionType)) {

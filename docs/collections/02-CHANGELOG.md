@@ -276,3 +276,25 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoint, and a browser check of the page or printing.
+
+## Patch 0543: overpayment tracking on agency debtor accounts
+
+**What changed**
+- A debtor payment above the balance owed is now recorded. Before, the balance stopped at zero and the excess was lost from the account while it still went into the client's trust balance. Each receipt now carries the excess it contained (`overpaid_amount`) and the account holds the running total (migration V1189). Existing rows start at zero.
+- Reversing a receipt that carried an excess puts back only the part that was applied to the balance, and takes the excess off the account. A reversal of an ordinary receipt behaves as before.
+- New `GET /api/v1/collections-agency/overpayments` lists accounts holding an excess, largest first. Responses for debtor accounts and trust transactions carry `overpaidAmount`.
+- Screens: a warning panel on the client's Trust Ledger tab, and a line on the debtor account page.
+
+**Known limits**
+- The excess stays inside the client's trust balance. A remittance still includes it, and commission is still worked out on it. There is no refund step yet. Settle it with the debtor before remitting. How to treat commission on an excess, and how a refund to the debtor should be recorded in trust, are decisions for you and your accountant.
+- Overpayments made before this patch were never recorded and are not reconstructed.
+- Every debtor payment goes through one service method (the only caller of `applyPayment`), so no payment path escapes the tracking.
+
+**Checked**
+- `CollAgencyOverpaymentRulesTest`: 4 pass.
+- vitest for the agency folder: 32 pass; `tsc` reports nothing for the agency files.
+- Syntax check of the changed Java files.
+- The migration ran twice on scratch Postgres and its check rejects a negative amount.
+
+**Not run**
+- `CollAgencyDebtorAccountTest` with the three new tests (entity classes do not compile in my workspace), Maven compile, Spring start, the endpoint, and a browser check.

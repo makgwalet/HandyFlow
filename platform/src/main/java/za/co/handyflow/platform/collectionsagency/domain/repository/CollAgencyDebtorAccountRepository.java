@@ -27,6 +27,9 @@ public interface CollAgencyDebtorAccountRepository extends JpaRepository<CollAge
     @Query("SELECT a FROM CollAgencyDebtorAccount a WHERE a.tenantId = :tenantId AND a.placementBatchId = :batchId AND a.deletedAt IS NULL")
     List<CollAgencyDebtorAccount> findByPlacementBatch(@Param("tenantId") UUID tenantId, @Param("batchId") UUID batchId);
 
+    @Query("SELECT a FROM CollAgencyDebtorAccount a WHERE a.tenantId = :tenantId AND a.overpaidAmount > 0 AND a.deletedAt IS NULL ORDER BY a.overpaidAmount DESC")
+    List<CollAgencyDebtorAccount> findOverpaid(@Param("tenantId") UUID tenantId);
+
     /** Unpaginated — used by the client portfolio/recovery report and PDF export. */
     @Query("SELECT a FROM CollAgencyDebtorAccount a WHERE a.tenantId = :tenantId AND a.clientId = :clientId AND a.deletedAt IS NULL ORDER BY a.placedDate DESC")
     List<CollAgencyDebtorAccount> findAllActiveForClient(@Param("tenantId") UUID tenantId, @Param("clientId") UUID clientId);

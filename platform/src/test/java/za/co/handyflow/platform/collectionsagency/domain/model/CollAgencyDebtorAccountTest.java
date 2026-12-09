@@ -92,4 +92,30 @@ class CollAgencyDebtorAccountTest {
         a.softDelete();
         assertTrue(a.isDeleted());
     }
+
+    @Test
+    void paymentAboveTheBalanceIsRememberedAsOverpaid() {
+        CollAgencyDebtorAccount a = newAccount();
+        a.applyPayment(new BigDecimal("1050.00"));
+        assertEquals(0, BigDecimal.ZERO.compareTo(a.getCurrentBalance()));
+        assertEquals(0, new BigDecimal("50.00").compareTo(a.getOverpaidAmount()));
+        assertEquals("RECOVERED", a.getStatus());
+    }
+
+    @Test
+    void paymentWithinTheBalanceLeavesNothingOverpaid() {
+        CollAgencyDebtorAccount a = newAccount();
+        a.applyPayment(new BigDecimal("400.00"));
+        assertEquals(0, BigDecimal.ZERO.compareTo(a.getOverpaidAmount()));
+    }
+
+    @Test
+    void reversingAnOverpaidReceiptRestoresOnlyTheAppliedPart() {
+        CollAgencyDebtorAccount a = newAccount();
+        a.applyPayment(new BigDecimal("1050.00"));
+        a.reversePayment(new BigDecimal("1050.00"), new BigDecimal("50.00"));
+        assertEquals(0, new BigDecimal("1000.00").compareTo(a.getCurrentBalance()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(a.getOverpaidAmount()));
+        assertEquals("IN_PROGRESS", a.getStatus());
+    }
 }

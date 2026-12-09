@@ -102,6 +102,15 @@ public class CollAgencyTrustController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Receipt reversed", toResponse(txn)));
     }
 
+    @GetMapping("/overpayments")
+    @PreAuthorize("hasAnyAuthority('COLLECTIONSAGENCY_READ','COLLECTIONSAGENCY_MANAGE','COLLECTIONSAGENCY_ADMIN')")
+    @Operation(summary = "Debtor accounts holding money paid above what was owed, largest first. The excess is still inside the client's trust balance")
+    public ResponseEntity<ApiResponse<java.util.List<DebtorAccountResponse>>> overpayments() {
+        featureGuard.requireModule("collectionsagency");
+        return ResponseEntity.ok(ApiResponse.success(trustService.overpaidAccounts(TenantContext.getTenantIdAsObject())
+                .stream().map(CollAgencyDebtorAccountController::toResponseStatic).toList()));
+    }
+
     @GetMapping("/clients/{clientId}/trust-reconciliation")
     @PreAuthorize("hasAnyAuthority('COLLECTIONSAGENCY_READ','COLLECTIONSAGENCY_MANAGE','COLLECTIONSAGENCY_ADMIN')")
     @Operation(summary = "Add up the trust ledger for a client and compare it with the balance held")
@@ -114,7 +123,7 @@ public class CollAgencyTrustController {
     private TrustTransactionResponse toResponse(CollAgencyTrustTransaction t) {
         return new TrustTransactionResponse(t.getId(), t.getClientId(), t.getDebtorAccountId(),
                 t.getTransactionType(), t.getAmount(), t.getTransactionDate(), t.getReference(), t.getNotes(),
-                t.getRecordedByUserId(), t.getCreatedAt());
+                t.getRecordedByUserId(), t.getCreatedAt(), t.getOverpaidAmount());
     }
 
     private CommissionInvoiceResponse toInvoiceResponse(CollAgencyCommissionInvoice i) {

@@ -12,10 +12,11 @@ import { apiClient } from "../../api/client"
 import { CA_ACCENT, CA_ACCENT_TEXT } from "./constants"
 import type { ClientResponse } from "./CollAgencyClientsTab"
 import type { DebtorAccountResponse } from "./CollAgencyDebtorAccountsTab"
+import OverpaymentsPanel from "./OverpaymentsPanel"
 
 interface TrustTransactionResponse {
   id: string; clientId: string; debtorAccountId: string | null; transactionType: string; amount: number
-  transactionDate: string; reference: string | null; notes: string | null; recordedByUserId: string; createdAt: string
+  transactionDate: string; reference: string | null; notes: string | null; recordedByUserId: string; createdAt: string; overpaidAmount?: number
 }
 
 const fmtMoney = (n: number) => new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR" }).format(n ?? 0)
@@ -171,6 +172,8 @@ export default function CollAgencyTrustLedgerTab({ clientId, client }: { clientI
           </button>
         </div>
       </div>
+
+      <OverpaymentsPanel clientId={clientId} />
 
       {isLoading ? (
         <p style={{ color: "var(--hf-text-faint)", fontSize: 13 }}>Loading…</p>

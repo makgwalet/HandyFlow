@@ -83,6 +83,10 @@ public class CollAgencyDebtorAccount {
     @Column(name = "current_balance", nullable = false, precision = 15, scale = 2)
     private BigDecimal currentBalance;
 
+    /** Money paid above what was owed and not yet dealt with. Stays in the client's trust balance until it is refunded or otherwise settled. */
+    @Column(name = "overpaid_amount", nullable = false, precision = 15, scale = 2)
+    private BigDecimal overpaidAmount = BigDecimal.ZERO;
+
     @Column(name = "status", nullable = false)
     private String status = "PLACED";
     // PLACED | IN_PROGRESS | PAYMENT_PLAN_ACTIVE | DISPUTED | RECOVERED |
@@ -176,6 +180,8 @@ public class CollAgencyDebtorAccount {
         if (amount == null || amount.signum() <= 0) {
             throw new IllegalArgumentException("amount must be positive");
         }
+        this.overpaidAmount = this.overpaidAmount.add(
+                za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyOverpaymentRules.excess(this.currentBalance, amount));
         this.currentBalance = this.currentBalance.subtract(amount);
         if (this.currentBalance.signum() <= 0) {
             this.currentBalance = BigDecimal.ZERO;
@@ -189,10 +195,18 @@ public class CollAgencyDebtorAccount {
 
     /** Puts a reversed receipt back on the balance (never above the original debt) and reopens a RECOVERED account. */
     public void reversePayment(BigDecimal amount) {
+        reversePayment(amount, BigDecimal.ZERO);
+    }
+
+    /** As above, for a receipt that carried an excess: only the applied part goes back on the balance and the excess is taken off the overpaid amount. */
+    public void reversePayment(BigDecimal amount, BigDecimal receiptOverpaid) {
         if (amount == null || amount.signum() <= 0) {
             throw new IllegalArgumentException("amount must be positive");
         }
-        BigDecimal restored = this.currentBalance.add(amount);
+        this.overpaidAmount = za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyOverpaymentRules
+                .overpaidAfterReversal(this.overpaidAmount, receiptOverpaid);
+        BigDecimal restored = this.currentBalance.add(
+                za.co.handyflow.platform.collectionsagency.application.internal.CollAgencyOverpaymentRules.restoreToBalance(amount, receiptOverpaid));
         this.currentBalance = restored.compareTo(this.originalDebtAmount) > 0 ? this.originalDebtAmount : restored;
         if ("RECOVERED".equals(this.status) && this.currentBalance.signum() > 0) {
             this.status = "IN_PROGRESS";

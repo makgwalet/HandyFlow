@@ -9,7 +9,7 @@ export interface DebtorAccountResponse {
   debtorName: string; debtorIdNumber: string | null; debtorEmail: string | null; debtorPhone: string | null
   debtorAddress: string | null; originalCreditorName: string; originalDebtDate: string | null
   originalDebtAmount: number; currentBalance: number; status: string; assignedCollectorId: string | null
-  placedDate: string; closedDate: string | null; notes: string | null
+  placedDate: string; closedDate: string | null; notes: string | null; overpaidAmount?: number
 }
 
 const STATUSES = ["PLACED", "IN_PROGRESS", "PAYMENT_PLAN_ACTIVE", "DISPUTED", "RECOVERED", "RETURNED_TO_CLIENT", "WRITTEN_OFF", "CLOSED"]

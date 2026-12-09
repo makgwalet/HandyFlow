@@ -9,5 +9,5 @@ public record DebtorAccountResponse(
         String debtorIdNumber, String debtorEmail, String debtorPhone, String debtorAddress,
         String originalCreditorName, LocalDate originalDebtDate, BigDecimal originalDebtAmount,
         BigDecimal currentBalance, String status, UUID assignedCollectorId, LocalDate placedDate,
-        LocalDate closedDate, String notes
+        LocalDate closedDate, String notes, BigDecimal overpaidAmount
 ) {}

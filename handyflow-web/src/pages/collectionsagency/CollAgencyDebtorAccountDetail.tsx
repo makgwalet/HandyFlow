@@ -253,6 +253,7 @@ export default function CollAgencyDebtorAccountDetail({ accountId, clientId: _cl
         <div style={{ background: "var(--hf-surface-muted)", borderRadius: 10, padding: 14 }}>
           <p style={{ fontSize: 11, color: "var(--hf-text-faint)", margin: "0 0 4px" }}>Current balance / Original</p>
           <p style={{ fontSize: 16, fontWeight: 800, color: "var(--hf-text)", margin: 0 }}>{fmtMoney(account.currentBalance)} <span style={{ fontWeight: 400, fontSize: 12, color: "var(--hf-text-faint)" }}>/ {fmtMoney(account.originalDebtAmount)}</span></p>
+          {(account.overpaidAmount ?? 0) > 0 && <p style={{ fontSize: 11.5, fontWeight: 600, color: "var(--hf-warning-text-deep)", margin: "2px 0 0" }}>Paid above the balance: {fmtMoney(account.overpaidAmount ?? 0)}</p>}
         </div>
         <div style={{ background: "var(--hf-surface-muted)", borderRadius: 10, padding: 14 }}>
           <p style={{ fontSize: 11, color: "var(--hf-text-faint)", margin: "0 0 6px" }}>Assigned collector</p>

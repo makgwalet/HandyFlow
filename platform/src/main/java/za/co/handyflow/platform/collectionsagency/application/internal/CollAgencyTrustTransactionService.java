@@ -91,6 +91,7 @@ public class CollAgencyTrustTransactionService {
 
         CollAgencyTrustTransaction txn = CollAgencyTrustTransaction.receipt(tenantId.getValue(), client.getId(),
                 debtorAccountId, amount, transactionDate, reference, notes, recordedByUserId);
+        txn.recordOverpaid(CollAgencyOverpaymentRules.excess(account.getCurrentBalance(), amount));
         txn = trustRepository.save(txn);
 
         account.applyPayment(amount);
@@ -174,7 +175,7 @@ public class CollAgencyTrustTransactionService {
 
         CollAgencyTrustTransaction reversal = trustRepository.save(
                 CollAgencyTrustTransaction.reversal(receipt, reason, LocalDate.now(), recordedByUserId));
-        account.reversePayment(receipt.getAmount());
+        account.reversePayment(receipt.getAmount(), receipt.getOverpaidAmount());
         debtorAccountRepository.save(account);
         client.decreaseTrustBalance(receipt.getAmount());
         clientService.saveTrustBalanceChange(client);
@@ -276,5 +277,11 @@ public class CollAgencyTrustTransactionService {
                 .map(AccountResponse::id)
                 .findFirst()
                 .orElse(null);
+    }
+
+    /** Debtor accounts that hold money paid above what was owed. */
+    @Transactional(readOnly = true)
+    public java.util.List<CollAgencyDebtorAccount> overpaidAccounts(TenantId tenantId) {
+        return debtorAccountRepository.findOverpaid(tenantId.getValue());
     }
 }

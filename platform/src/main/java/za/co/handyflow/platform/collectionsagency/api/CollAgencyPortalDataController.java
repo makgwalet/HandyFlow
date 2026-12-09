@@ -67,7 +67,7 @@ public class CollAgencyPortalDataController {
     private TrustTransactionResponse toTrustResponse(CollAgencyTrustTransaction t) {
         return new TrustTransactionResponse(t.getId(), t.getClientId(), t.getDebtorAccountId(),
                 t.getTransactionType(), t.getAmount(), t.getTransactionDate(), t.getReference(), t.getNotes(),
-                t.getRecordedByUserId(), t.getCreatedAt());
+                t.getRecordedByUserId(), t.getCreatedAt(), t.getOverpaidAmount());
     }
 
     private UUID getPortalUserId() {

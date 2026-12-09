@@ -267,7 +267,7 @@ public class CollAgencyDebtorAccountController {
                 a.getAccountReference(), a.getDebtorName(), a.getDebtorIdNumber(), a.getDebtorEmail(),
                 a.getDebtorPhone(), a.getDebtorAddress(), a.getOriginalCreditorName(), a.getOriginalDebtDate(),
                 a.getOriginalDebtAmount(), a.getCurrentBalance(), a.getStatus(), a.getAssignedCollectorId(),
-                a.getPlacedDate(), a.getClosedDate(), a.getNotes());
+                a.getPlacedDate(), a.getClosedDate(), a.getNotes(), a.getOverpaidAmount());
     }
 
     private ContactLogResponse toContactResponse(CollAgencyContactLog l, CollAgencyContactHoursRules.Settings rule) {
