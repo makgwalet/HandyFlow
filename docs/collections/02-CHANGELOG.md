@@ -129,3 +129,20 @@
 **Not run**
 - The panel in a browser against the running back end.
 - I did not check the advisory dates themselves; they come from the server and have not been reviewed by a lawyer.
+
+## 0536 — Debt Collection: recovery ledger panel on a case
+
+**What changed (front end only; no back-end change)**
+- A **Recovery ledger** panel in the case detail (above Legal notices), using the existing ledger API: four totals (recovered net, principal recovered, fees owed, still owed per Invoicing), a warning when the case's own figure and Invoicing's differ, and the list of entries with date, type, source, reference, principal/fee split and a signed amount.
+- **+ Record payment** (manage): amount, how paid, bank reference, optional part for fees. A note says the same bank reference is only counted once.
+- **+ Charge fee** (manage): pick from approved fee rules; the amount is calculated by the server, never typed.
+- **Reverse** on a payment (supervisor only, once per payment, reason required) and **Waive fees** (supervisor only, only while fees are owed, cannot exceed fees owed, reason required). Server messages are shown on failure.
+
+**Known limits**
+- Not yet: the case audit trail view, linking a payment to a promise to pay, and the fee-rule and allocation settings screens (next).
+
+**Checked**
+- 11 new tests (4 logic, 7 panel) pass; whole Debt Collection folder passes (93 tests); `tsc` reports nothing for these files.
+
+**Not run**
+- The panel in a browser against the running back end.

@@ -18,6 +18,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission, usePermissions } from "../../hooks/usePermission"
+import LedgerPanel from "./LedgerPanel"
 import NoticesPanel from "./NoticesPanel"
 import HandoverPanel from "./HandoverPanel"
 import CommunicationsPanel from "./CommunicationsPanel"
@@ -177,6 +178,7 @@ function CaseDetailPanel({ c, canManage, canAdmin, invalidate }: { c: Case; canM
       {c.notes && <div style={{ marginBottom: 14, padding: "8px 12px", background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, color: "var(--hf-text-secondary)" }}>{c.notes}</div>}
 
       <StrategyNote caseId={c.id} />
+      <LedgerPanel caseId={c.id} canManage={canManage} canAdmin={canAdmin} onChanged={invalidate} />
       <NoticesPanel caseId={c.id} canManage={canManage} canAdmin={canAdmin} onChanged={invalidate} />
       <HandoverPanel caseId={c.id} canManage={canManage} canAdmin={canAdmin} onChanged={invalidate} />
       <CommunicationsPanel caseId={c.id} canManage={canManage} onChanged={invalidate} />
