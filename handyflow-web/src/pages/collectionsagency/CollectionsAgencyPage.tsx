@@ -27,6 +27,7 @@ import CollAgencyDisputesTab from "./CollAgencyDisputesTab"
 import CollAgencyPrescriptionTab from "./CollAgencyPrescriptionTab"
 import CollAgencyBankTab from "./CollAgencyBankTab"
 import CollAgencyWorkTab from "./CollAgencyWorkTab"
+import CollAgencyAllocationTab from "./CollAgencyAllocationTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { COLLECTIONS_AGENCY_SECTIONS } from "../../navigation/moduleSections"
 
@@ -43,6 +44,7 @@ export function CollectionsAgencyPage() {
           case "prescription": return <CollAgencyPrescriptionTab />
           case "bank-check": return <CollAgencyBankTab />
           case "my-work":    return <CollAgencyWorkTab />
+          case "allocation": return <CollAgencyAllocationTab />
           case "disputes":   return <CollAgencyDisputesTab />
           case "contact-hours": return <CollAgencyContactHoursTab />
           default:           return null

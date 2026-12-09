@@ -564,3 +564,25 @@
 
 **Not run**
 - Maven compile, Spring start, the query against the real tables (the stand-ins use the column names found in the module's migrations and entities), the endpoint, and a browser check.
+
+## Patch 0556: allocation of unassigned accounts (Collections Agency)
+
+**What changed**
+- A new screen, "Allocation", in the agency's Portfolio section (managers and administrators). It lists debtor accounts that have no collector and proposes one for each, spreading them by current workload: the largest balances are given out first, each to the collector with the fewest open accounts (ties go to the lower balance, then the name). It shows what each collector has now, would receive, and would have after.
+- Nothing changes until you press "Assign". The server then works the proposal out again from the current data and fills only accounts that still have no collector, so an account someone assigned in the meantime is never moved. `GET /api/v1/collections-agency/allocation/preview` and `POST /api/v1/collections-agency/allocation/apply` (manage or admin).
+- A collector whose recorded registration expiry date has passed is left out and named on the screen. A collector with no expiry recorded is not restricted. This is a check of the date held on the collector, not a statement about whether anyone is registered.
+- No migration and no setting; nothing changes for anyone who does not use the screen.
+
+**Known limits**
+- Workload means number of open accounts, then balance. Debt age, client, region and collector skill are not considered, and there are no rules to edit.
+- Assignments made here are not written to a history; the account only shows its collector. (The existing single "assign" action also keeps no history.)
+- Shows and assigns up to 1000 accounts at a time (largest first) and says so; press Assign again for the rest.
+- Accounts already assigned to a collector who is no longer active are not treated as unassigned.
+
+**Checked**
+- `CollAgencyAllocationRulesTest`: 7 pass (even spread, busier collectors get fewer, largest first, expired registration left out, no eligible collector gives a message rather than a guess, nothing to do, same input gives same answer).
+- On scratch Postgres with stand-in tables: the workload query counted open accounts and balance per collector, and the unassigned query left out a closed account and another tenant's. The update statement was run but its row counts were not inspected.
+- vitest for the agency and navigation folders: 142 pass (logic 3, screen 5); `tsc` reports nothing. Syntax check of the new Java files.
+
+**Not run**
+- Maven compile, Spring start, the query against the real tables, the endpoints, and a browser check.
