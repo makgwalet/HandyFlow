@@ -82,6 +82,8 @@ public class BkAccountService {
     public BkAccountResponse createCustomAccount(TenantId tenantId, UUID clientId, CreateBkAccountRequest req) {
         clientRepository.findActiveById(tenantId, clientId)
                 .orElseThrow(() -> new ResourceNotFoundException("BkClient", clientId.toString()));
+        // A never-opened chart must get the standard accounts first; once any account exists the seeding below never runs.
+        if (accountRepository.findAllForClient(tenantId, clientId).isEmpty()) seedStandardChart(tenantId, clientId);
         accountRepository.findByClientAndCode(tenantId, clientId, req.accountCode()).ifPresent(a -> {
             throw new IllegalArgumentException("An account with code " + req.accountCode() + " already exists for this client");
         });

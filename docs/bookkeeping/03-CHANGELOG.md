@@ -278,3 +278,9 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - No OFX or QIF, no closing-balance check at import (the reconciliation record covers closing balances), and no .xlsx.
 
 **Checked:** 12 logic tests (each date style and impossible dates, day or month first detection, details above the heading, debit and credit columns, no heading, ambiguous dates, balance rows skipped, unreadable lines named, no guessed column, output quoting, UTF-8 base64); 2 component tests (debit and credit file mapped, previewed and sent as the standard file; an unreadable line blocks the import); a sample of the file the mapper writes (quoted comma, doubled quote, empty reference, negative amount) run through the real Java statement parser, which read it correctly (that check is not saved in the repository); 191 across the Bookkeeping and navigation tests, all passing; `tsc` clean. **Not run:** the screen in a browser, any real bank export, the full import against a running server and database, the Maven build.
+
+## 0497 — fix: a first custom account no longer stops the standard chart being made
+
+**What it fixes.** Found while building 0494: "add a custom account" did not make the standard chart first, so for a client whose chart had never been opened, the first custom account added meant the standard accounts (bank, receivables, VAT control and so on) were never created for that client. It now makes the standard chart first when the client has no accounts, exactly as opening the chart does, then adds the account. Nothing changes for a client that already has a chart. No migration.
+
+**Checked:** Java syntax check only. **Not run:** a test, the Maven build, the endpoint against a database. The reachable case is narrow (adding a custom account before the chart is ever opened), and the screen always opens the chart first, so most users would not have hit it.
