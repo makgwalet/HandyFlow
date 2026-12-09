@@ -314,3 +314,16 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - No screen yet.
 
 **Checked:** 5 rule tests (matched, open month with a reason; not matched; closed month; reason rules; the advice message); V1176 run twice on a scratch database; the "signed reconciliation for that account and month" query run by hand (March found, April not); Java syntax check including the project-sources pass. **Not run:** the Maven build, the endpoints against a database, unmatch and undo through the services (the transaction rollback, the reversal and the audit record are untested), any screen.
+
+## 0500 — screens for reversing a journal, unmatching a bank line and undoing a categorisation
+
+**What it does.** **Journals:** a posted journal gets a **Reverse** button (people with the journal-posting permission). It opens a panel asking why (at least 10 characters) and for an optional date (blank means the journal's own date); on success it says which journal the reversal is. A journal and its reversal show "Reversed by J-n" and "Reversal of J-n", and neither offers a second reversal. **Bank lines:** a categorised line gets **Unmatch** (manage or admin), and a line that this screen's categorisation made gets **Undo categorisation** (journal-posting permission). Both ask why, say what they will do ("removes the match only; the journal stays as it is" or "removes the match and reverses the journal this line created"), and show the server's reason if it refuses (for example a closed month or a bank line still matched). If the month's bank reconciliation had been signed off, the message tells the person to check it and sign it off again. Uses the endpoints from 0498 and 0499.
+
+**Also fixed.** The journals list was missing a React list key (it printed a warning in every test run); the rows are now keyed properly.
+
+**Things to know.**
+- Lines categorised before 0499 show Unmatch but not Undo (their journal was not recorded). To correct one: Unmatch it, then Reverse its journal under Journals, then book it again.
+- The Reverse button is offered on every posted journal that has not been reversed; if a bank line is matched to it, the server refuses with the reason. The screen does not look up bank matches itself.
+- Not built: delete a bank line, split a line over several accounts, edit a draft journal.
+
+**Checked:** 6 logic tests (reason length, request bodies, what can be reversed, the reversal note, when undo is offered, messages); 8 component tests (reverse with a reason and a result message; the link between a journal and its reversal and no second reversal; the server's refusal shown; hidden without the permission; unmatch with a signed-reconciliation message; undo only where the line made the journal and the reversal reported; the server's refusal shown; hidden for read-only people); 205 across the Bookkeeping and navigation tests, all passing and no longer printing the key warning; `tsc` clean. **Not run:** the screens in a browser, the screens against the server (0498 and 0499 have not been run), the Maven build.

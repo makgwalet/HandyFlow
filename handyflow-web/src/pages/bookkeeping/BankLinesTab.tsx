@@ -8,6 +8,7 @@ import { chunks, dateText, errorOf, money, rowsOf, type Account, type BankAccoun
 import ClientScope from "./ClientScope"
 import ReconciliationPanel from "./ReconciliationPanel"
 import StatementMapPanel from "./StatementMapPanel"
+import { canUndo, canUnmatch, correctionReasonProblem, reasonBody, undoneMessage, unmatchedMessage } from "./correction.logic"
 import { utf8ToBase64 } from "./statementMap.logic"
 import { btn, card, danger, field, muted, primary, right, td, th } from "./ui"
 
@@ -120,7 +121,7 @@ function Bank({ clientId }: { clientId: string }) {
           {rows.length > 0 && (
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
               <thead><tr><th style={th}>Date</th><th style={th}>Description</th><th style={th}>Reference</th><th style={{ ...th, ...right }}>Amount</th><th style={th}>Status</th><th /></tr></thead>
-              <tbody>{rows.map(t => <Line key={t.id} t={t} clientId={clientId} accounts={accounts} canManage={canManage} onDone={refresh} onError={fail} />)}</tbody>
+              <tbody>{rows.map(t => <Line key={t.id} t={t} clientId={clientId} accounts={accounts} canManage={canManage} onDone={refresh} onError={fail} onNote={m => { setError(null); setMessage(m) }} />)}</tbody>
             </table>
           )}
           <div style={{ marginTop: 8, display: "flex", gap: 8 }}>
@@ -180,7 +181,9 @@ function BankAccountsBar({ clientId, banks, accounts, selected, onSelect, canMan
   )
 }
 
-function Line({ t, clientId, accounts, canManage, onDone, onError }: { t: BankTx; clientId: string; accounts: Account[]; canManage: boolean; onDone: () => void; onError: (e: any) => void }) {
+function Line({ t, clientId, accounts, canManage, onDone, onError, onNote }: { t: BankTx; clientId: string; accounts: Account[]; canManage: boolean; onDone: () => void; onError: (e: any) => void; onNote: (m: string) => void }) {
+  const canPost = usePermissions(["BOOKKEEPING_JOURNAL_POST", "BOOKKEEPING_ADMIN"])
+  const [undoing, setUndoing] = useState<null | "unmatch" | "undo">(null), [why, setWhy] = useState("")
   const base = `/api/v1/bookkeeping/clients/${clientId}/bank-transactions/${t.id}`
   const [mode, setMode] = useState<null | "book" | "match">(null)
   const [contra, setContra] = useState("")
@@ -190,6 +193,12 @@ function Line({ t, clientId, accounts, canManage, onDone, onError }: { t: BankTx
   })
   const book = useMutation({ mutationFn: () => apiClient.post(`${base}/reconcile-new`, { contraAccountId: contra, description: t.description }), onSuccess: () => { setMode(null); onDone() }, onError })
   const match = useMutation({ mutationFn: (journalLineId: string) => apiClient.post(`${base}/reconcile`, { journalLineId }), onSuccess: () => { setMode(null); onDone() }, onError })
+  const unmatch = useMutation({
+    mutationFn: async () => (await apiClient.post(`${base}/unmatch`, reasonBody(why))).data?.data as { advice?: string },
+    onSuccess: r => { setUndoing(null); setWhy(""); onNote(unmatchedMessage(r?.advice)); onDone() }, onError })
+  const undo = useMutation({
+    mutationFn: async () => (await apiClient.post(`${base}/undo`, reasonBody(why))).data?.data as { reversalNumber?: string; advice?: string },
+    onSuccess: r => { setUndoing(null); setWhy(""); onNote(undoneMessage(r?.reversalNumber, r?.advice)); onDone() }, onError })
   const credit = t.transactionType === "CREDIT"
   return (
     <>
@@ -199,8 +208,18 @@ function Line({ t, clientId, accounts, canManage, onDone, onError }: { t: BankTx
         <td style={td}>{t.reconciled ? "Categorised" : "Not categorised"}</td>
         <td style={{ ...td, ...right }}>{canManage && !t.reconciled && <>
           <button style={btn} onClick={() => setMode(mode === "book" ? null : "book")}>Book to account</button>{" "}
-          <button style={btn} onClick={() => setMode(mode === "match" ? null : "match")}>Match</button></>}</td>
+          <button style={btn} onClick={() => setMode(mode === "match" ? null : "match")}>Match</button></>}
+          {canManage && canUnmatch(t) && <button style={btn} onClick={() => setUndoing(undoing === "unmatch" ? null : "unmatch")}>Unmatch</button>}{" "}
+          {canPost && canUndo(t) && <button style={btn} onClick={() => setUndoing(undoing === "undo" ? null : "undo")}>Undo categorisation</button>}</td>
       </tr>
+      {undoing && (
+        <tr><td colSpan={6} style={td}>
+          <span style={muted}>{undoing === "undo" ? "This removes the match and reverses the journal this line created. " : "This removes the match only; the journal stays as it is. "}A month that is closed cannot be changed.</span>{" "}
+          <input aria-label="Why" value={why} onChange={e => setWhy(e.target.value)} placeholder="Why (at least 10 characters)" style={{ ...field, width: 300 }} />{" "}
+          <button style={primary} disabled={!!correctionReasonProblem(why) || unmatch.isPending || undo.isPending} onClick={() => (undoing === "undo" ? undo.mutate() : unmatch.mutate())}>{undoing === "undo" ? "Undo it" : "Remove the match"}</button>{" "}
+          <button style={btn} onClick={() => { setUndoing(null); setWhy("") }}>Cancel</button>
+        </td></tr>
+      )}
       {mode === "book" && (
         <tr><td colSpan={6} style={td}>
           <select aria-label="Account to book to" value={contra} onChange={e => setContra(e.target.value)} style={{ ...field, minWidth: 260 }}>

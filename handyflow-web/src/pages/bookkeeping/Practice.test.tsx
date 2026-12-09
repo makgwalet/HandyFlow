@@ -211,3 +211,45 @@ describe("PortalUsersTab", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/portal-users/p1/revoke"))
   })
 })
+
+describe("Reversing a journal", () => {
+  const line = { id: "l9", accountId: "a1", description: null, debitAmount: 500, creditAmount: 0 }
+  const posted = (o: any) => ({ id: "j2", entryNumber: "J-2", entryDate: "2026-10-01", description: "Rent", reference: null, entryType: "MANUAL", status: "POSTED", totalDebit: 500, totalCredit: 500, lines: [line], ...o })
+  const withJournals = (list: any[]) => get.mockImplementation(((orig: any) => (url: string) => url.includes("/journal-entries") ? ok({ content: list }) : orig(url))(get.getMockImplementation()))
+
+  it("reverses a posted journal with a reason", async () => {
+    withJournals([posted({})])
+    post.mockResolvedValueOnce({ data: { data: { entryNumber: "J-3" } } })
+    show(<JournalsTab />)
+    fireEvent.click(await screen.findByText("Reverse"))
+    const go = screen.getByText("Reverse journal") as HTMLButtonElement
+    expect(go.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Why it is being reversed"), { target: { value: "Posted to the wrong client" } })
+    fireEvent.click(go)
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/journal-entries/j2/reverse", { date: null, reason: "Posted to the wrong client" }))
+    await screen.findByText(/The reversal is journal J-3/)
+  })
+  it("shows how a journal and its reversal are linked and offers no second reversal", async () => {
+    withJournals([posted({ reversedByEntryId: "j3" }), posted({ id: "j3", entryNumber: "J-3", reversesEntryId: "j2" })])
+    show(<JournalsTab />)
+    await screen.findByText("Reversed by J-3")
+    expect(screen.getByText("Reversal of J-2")).toBeTruthy()
+    expect(screen.queryByText("Reverse")).toBeNull()
+  })
+  it("shows the server's reason when it refuses", async () => {
+    withJournals([posted({})])
+    post.mockRejectedValueOnce({ response: { data: { message: "A bank line is matched to this journal. Unmatch the bank line first, then reverse the journal." } } })
+    show(<JournalsTab />)
+    fireEvent.click(await screen.findByText("Reverse"))
+    fireEvent.change(screen.getByLabelText("Why it is being reversed"), { target: { value: "Posted to the wrong client" } })
+    fireEvent.click(screen.getByText("Reverse journal"))
+    await screen.findByText(/Unmatch the bank line first/)
+  })
+  it("is not offered without the journal posting permission", async () => {
+    perms = new Set(["BOOKKEEPING_READ", "BOOKKEEPING_MANAGE"])
+    withJournals([posted({})])
+    show(<JournalsTab />)
+    await screen.findByText("J-2")
+    expect(screen.queryByText("Reverse")).toBeNull()
+  })
+})

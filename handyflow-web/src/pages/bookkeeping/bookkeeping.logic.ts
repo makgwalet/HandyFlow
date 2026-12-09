@@ -3,7 +3,7 @@
 
 export interface Client { id: string; clientCode: string; tradingName: string; registrationNumber: string | null; vatNumber: string | null; contactName: string | null; contactEmail: string | null; contactPhone: string | null; address: string | null; status: string }
 export interface BankAccount { id: string; clientId: string; accountId: string | null; bankName: string; accountName: string; accountNumber: string; accountType: string; currentBalance: number; active: boolean }
-export interface BankTx { id: string; bankAccountId: string; transactionDate: string; description: string; reference: string | null; amount: number; transactionType: "CREDIT" | "DEBIT" | string; reconciled: boolean }
+export interface BankTx { id: string; bankAccountId: string; transactionDate: string; description: string; reference: string | null; amount: number; transactionType: "CREDIT" | "DEBIT" | string; reconciled: boolean; bookedJournalId?: string | null }
 export interface Account { id: string; accountCode: string; accountName: string; accountType: string }
 export interface MatchCandidate { journalLineId: string; entryNumber: string; entryDate: string; description: string; amount: number; exactMatch: boolean }
 export interface Rule { id: string; name: string; bankAccountId: string | null; direction: string; text: string | null; field: string; min: number | null; max: number | null; priority: number; active: boolean; contraAccountId: string }

@@ -577,3 +577,50 @@ describe("Bank file with other columns", () => {
     expect((screen.getByText("Import these lines") as HTMLButtonElement).disabled).toBe(true)
   })
 })
+
+describe("Correcting a bank line", () => {
+  const withLine = (extra: any) => get.mockImplementation(((orig: any) => (url: string) =>
+    url.includes("/bank-transactions?") ? ok({ content: [{ ...txs[1], ...extra }], last: true }) : orig(url))(get.getMockImplementation()))
+  const showMatched = async () => { show(<BankLinesTab />); fireEvent.click(await screen.findByLabelText("Only lines not yet categorised")); await screen.findByText("SALE INV 7") }
+
+  it("removes a match with a reason, and says when a signed reconciliation needs signing again", async () => {
+    withLine({})
+    post.mockResolvedValueOnce({ data: { data: { advice: "This month's bank reconciliation was signed off before this change and no longer matches the lines. Check it and sign it off again." } } })
+    await showMatched()
+    expect(screen.queryByText("Undo categorisation")).toBeNull() // this line was matched to an existing journal
+    fireEvent.click(screen.getByText("Unmatch"))
+    const go = screen.getByText("Remove the match") as HTMLButtonElement
+    expect(go.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Why"), { target: { value: "Matched to the wrong payment" } })
+    expect(go.disabled).toBe(false)
+    fireEvent.click(go)
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/bank-transactions/t2/unmatch", { reason: "Matched to the wrong payment" }))
+    await screen.findByText(/sign it off again/)
+  })
+  it("offers undo only where the line made the journal, and reports the reversal", async () => {
+    withLine({ bookedJournalId: "jx" })
+    post.mockResolvedValueOnce({ data: { data: { reversalNumber: "J-12", advice: "" } } })
+    await showMatched()
+    fireEvent.click(screen.getByText("Undo categorisation"))
+    fireEvent.change(screen.getByLabelText("Why"), { target: { value: "Booked to the wrong account" } })
+    fireEvent.click(screen.getByText("Undo it"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/bank-transactions/t2/undo", { reason: "Booked to the wrong account" }))
+    await screen.findByText(/reversed as J-12/)
+  })
+  it("shows the server's reason when it refuses", async () => {
+    withLine({})
+    post.mockRejectedValueOnce({ response: { data: { message: "The month of this line is closed. Reopen the month first if it must change." } } })
+    await showMatched()
+    fireEvent.click(screen.getByText("Unmatch"))
+    fireEvent.change(screen.getByLabelText("Why"), { target: { value: "A good enough reason" } })
+    fireEvent.click(screen.getByText("Remove the match"))
+    await screen.findByText(/is closed/)
+  })
+  it("offers neither to someone who can only read", async () => {
+    perms = new Set(["BOOKKEEPING_READ"])
+    withLine({ bookedJournalId: "jx" })
+    await showMatched()
+    expect(screen.queryByText("Unmatch")).toBeNull()
+    expect(screen.queryByText("Undo categorisation")).toBeNull()
+  })
+})

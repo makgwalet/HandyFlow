@@ -1,12 +1,13 @@
 // A client's own journal: draft, check it balances, post.
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { useSubmitGuard } from "../../hooks/useSubmitGuard"
 import { usePermissions } from "../../hooks/usePermission"
-import { dateText, errorOf, money, rowsOf, type Account } from "./bookkeeping.logic"
+import { dateText, errorOf, money, rowsOf, unwrap, type Account } from "./bookkeeping.logic"
 import { emptyLine, journalProblem, journalRequest, journalTotals, type Journal } from "./practice.logic"
 import { MIN_SELF_POST_REASON, needsSelfPostReason, selfPostBody, selfPostReasonProblem } from "./journalPost.logic"
+import { canReverse, correctionReasonProblem, reverseBody, reversalNote } from "./correction.logic"
 import ClientScope from "./ClientScope"
 import { btn, card, danger, field, muted, primary, right, td, th } from "./ui"
 
@@ -22,6 +23,7 @@ function Journals({ clientId }: { clientId: string }) {
   const [open, setOpen] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [asking, setAsking] = useState<string | null>(null), [reason, setReason] = useState("")
+  const [reversing, setReversing] = useState<string | null>(null), [revReason, setRevReason] = useState(""), [revDate, setRevDate] = useState(""), [note, setNote] = useState<string | null>(null)
   const { data: accounts = [] } = useQuery<Account[]>({ queryKey: ["bk-accounts", clientId], queryFn: async () => rowsOf<Account>(await apiClient.get(`${base}/clients/${clientId}/accounts`)) })
   const { data: journals = [] } = useQuery<Journal[]>({ queryKey: ["bk-journals", clientId], queryFn: async () => rowsOf<Journal>(await apiClient.get(`${base}/clients/${clientId}/journal-entries?size=50&sort=entryDate,desc`)) })
   const refresh = () => { qc.invalidateQueries({ queryKey: ["bk-journals"] }); qc.invalidateQueries({ queryKey: ["bk-work-queue"] }) }
@@ -33,6 +35,12 @@ function Journals({ clientId }: { clientId: string }) {
     onSuccess: () => { setError(null); setAsking(null); setReason(""); refresh() },
     onError: (e, v) => { if (needsSelfPostReason(e)) { setError(null); setAsking(v.id) } else setError(errorOf(e)) },
   })
+  const reverse = useMutation({
+    mutationFn: async (id: string) => unwrap(await apiClient.post(`${base}/journal-entries/${id}/reverse`, reverseBody(revDate, revReason))) as { entryNumber?: string },
+    onSuccess: r => { setError(null); setNote(`Reversed. The reversal is journal ${r?.entryNumber ?? "posted"}.`); setReversing(null); setRevReason(""); setRevDate(""); refresh() },
+    onError: e => setError(errorOf(e)),
+  })
+  const numberOf = (id: string) => journals.find(j => j.id === id)?.entryNumber ?? null
   const setLine = (i: number, k: string, v: string) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
   const problem = journalProblem(date, lines)
   const submitGuard = useSubmitGuard(problem)
@@ -70,6 +78,7 @@ function Journals({ clientId }: { clientId: string }) {
         </div>
       )}
       {error && <div role="alert" style={{ ...danger, marginBottom: 8 }}>{error}</div>}
+      {note && <div role="status" style={card}>{note}</div>}
       {asking && (
         <div style={card}>
           <b>You prepared this journal.</b> <span style={muted}>Your practice asks for a second person to post journals. If you are the only person, say why you are posting it yourself; the reason is kept with the journal.</span>
@@ -80,25 +89,37 @@ function Journals({ clientId }: { clientId: string }) {
           </div>
         </div>
       )}
+      {reversing && (
+        <div style={card}>
+          <b>Reverse {numberOf(reversing) ?? "this journal"}</b> <span style={muted}>A new posted journal swaps every debit and credit. Nothing is edited or deleted, and the two are linked. If a bank line is matched to this journal, remove that match first.</span>
+          <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <input aria-label="Why it is being reversed" value={revReason} onChange={e => setRevReason(e.target.value)} placeholder="Why (at least 10 characters)" style={{ ...field, width: 340 }} />
+            <label style={muted}>Reversal date (blank = the journal's own date) <input aria-label="Reversal date" type="date" value={revDate} onChange={e => setRevDate(e.target.value)} style={field} /></label>
+            <button style={primary} disabled={!!correctionReasonProblem(revReason) || reverse.isPending} onClick={() => reverse.mutate(reversing)}>Reverse journal</button>
+            <button style={btn} onClick={() => { setReversing(null); setRevReason(""); setRevDate("") }}>Cancel</button>
+          </div>
+        </div>
+      )}
       <div style={card}>
         {journals.length === 0 && <p style={muted}>No journals yet.</p>}
         {journals.length > 0 && (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
             <thead><tr><th style={th}>No.</th><th style={th}>Date</th><th style={th}>Description</th><th style={{ ...th, ...right }}>Amount</th><th style={th}>Status</th><th /></tr></thead>
             <tbody>{journals.map(j => (
-              <>
-                <tr key={j.id} style={{ borderTop: "1px solid var(--hf-border)" }}>
+              <Fragment key={j.id}>
+                <tr style={{ borderTop: "1px solid var(--hf-border)" }}>
                   <td style={{ ...td, fontFamily: "monospace" }}>{j.entryNumber}</td><td style={td}>{dateText(j.entryDate)}</td><td style={td}>{j.description || j.reference || "—"}</td>
-                  <td style={{ ...td, ...right }}>{money(j.totalDebit)}</td><td style={td}>{j.status === "POSTED" ? "Posted" : "Draft"}</td>
+                  <td style={{ ...td, ...right }}>{money(j.totalDebit)}</td><td style={td}>{j.status === "POSTED" ? "Posted" : "Draft"}{reversalNote(j, numberOf) && <div style={muted}>{reversalNote(j, numberOf)}</div>}</td>
                   <td style={{ ...td, ...right }}><button style={btn} onClick={() => setOpen(open === j.id ? null : j.id)}>{open === j.id ? "Hide" : "Lines"}</button>{" "}
-                    {canPost && j.status !== "POSTED" && <button style={primary} disabled={post.isPending} onClick={() => post.mutate({ id: j.id })}>Post</button>}</td>
+                    {canPost && j.status !== "POSTED" && <button style={primary} disabled={post.isPending} onClick={() => post.mutate({ id: j.id })}>Post</button>}
+                    {canPost && canReverse(j) && <button style={btn} onClick={() => { setReversing(j.id); setNote(null); setError(null) }}>Reverse</button>}</td>
                 </tr>
                 {open === j.id && j.lines.map(l => (
                   <tr key={l.id} style={{ background: "var(--hf-surface-2, transparent)" }}>
                     <td /><td colSpan={2} style={td}>{nameOf(l.accountId)}{l.description ? ` — ${l.description}` : ""}</td>
                     <td style={{ ...td, ...right }}>{l.debitAmount ? `Dr ${money(l.debitAmount)}` : `Cr ${money(l.creditAmount)}`}</td><td colSpan={2} />
                   </tr>))}
-              </>))}</tbody>
+              </Fragment>))}</tbody>
           </table>
         )}
       </div>

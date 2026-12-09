@@ -1,7 +1,7 @@
 // Bookkeeping front end, part 2: chart of accounts, journals, time, service agreements, invoices, portal users.
 import { money } from "./bookkeeping.logic"
 
-export interface Journal { id: string; entryNumber: string; entryDate: string; description: string | null; reference: string | null; entryType: string; status: string; totalDebit: number; totalCredit: number; lines: { id: string; accountId: string; description: string | null; debitAmount: number; creditAmount: number }[] }
+export interface Journal { reversesEntryId?: string | null; reversedByEntryId?: string | null; reversalReason?: string | null; id: string; entryNumber: string; entryDate: string; description: string | null; reference: string | null; entryType: string; status: string; totalDebit: number; totalCredit: number; lines: { id: string; accountId: string; description: string | null; debitAmount: number; creditAmount: number }[] }
 export interface TimeEntry { id: string; practitionerName: string | null; entryDate: string; activityType: string; description: string | null; hours: number; hourlyRate: number; lineTotal: number; billable: boolean; status: string; invoiceId: string | null }
 export interface Agreement { id: string; billingType: string; monthlyFee: number | null; hourlyRate: number | null; startDate: string; endDate: string | null; status: string }
 export interface BkInvoice { id: string; invoiceNumber: string; periodStart: string; periodEnd: string; issueDate: string; dueDate: string; total: number; amountPaid: number; balance: number; status: string }
