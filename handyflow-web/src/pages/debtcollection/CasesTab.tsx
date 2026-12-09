@@ -22,6 +22,7 @@ import LedgerPanel from "./LedgerPanel"
 import NoticesPanel from "./NoticesPanel"
 import HandoverPanel from "./HandoverPanel"
 import CommunicationsPanel from "./CommunicationsPanel"
+import ManualCommsPanel from "./ManualCommsPanel"
 import PtpPanel from "./PtpPanel"
 import DisputesPanel from "./DisputesPanel"
 import HistoryPanel from "./HistoryPanel"
@@ -186,6 +187,7 @@ function CaseDetailPanel({ c, canManage, canAdmin, invalidate }: { c: Case; canM
       <NoticesPanel caseId={c.id} canManage={canManage} canAdmin={canAdmin} onChanged={invalidate} />
       <HandoverPanel caseId={c.id} canManage={canManage} canAdmin={canAdmin} onChanged={invalidate} />
       <CommunicationsPanel caseId={c.id} canManage={canManage} onChanged={invalidate} />
+      <ManualCommsPanel caseId={c.id} canManage={canManage} onChanged={invalidate} />
       <PtpPanel caseId={c.id} canManage={canManage} onChanged={invalidate} />
       <DisputesPanel caseId={c.id} invoiceIds={c.linkedInvoiceIds} canManage={canManage} onChanged={invalidate} />
 

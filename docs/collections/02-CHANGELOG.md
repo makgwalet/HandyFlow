@@ -626,3 +626,24 @@
 
 **Not run**
 - Anything on the server (nothing there changed), and a browser check.
+
+## Patch 0559: record replies and posted letters on a case (Debt Collection)
+
+**What changed**
+- On each case, under Communications, three new things for managers and administrators:
+  - "+ Record a reply": log a debtor's reply received by SMS, email, WhatsApp or letter (who it came from, what was said). The server already treated an opt-out word in an SMS or WhatsApp reply as a do-not-contact request and raised a review item; the screen now tells the user that can happen.
+  - "+ Record a posted letter": log a letter staff sent by post, registered post, courier or hand delivery (purpose, address, subject, optional tracking reference and summary). It only records the letter; nothing is sent. Registered post and courier show a reminder to add the tracking reference.
+  - "Letters waiting for a result": sent letters with no result yet, each with Delivered and Returned buttons.
+- Front end only. It uses the server's existing `POST /cases/{id}/communications/inbound`, `.../letters` and `POST /communications/{id}/delivery-status`. No migration, no setting, nothing changes for anyone who does not use them.
+
+**Known limits**
+- The reply and letter are stamped with the time they are saved; the forms do not let you enter an earlier date received or sent.
+- A letter cannot be linked to a stored copy or proof of posting from here (the server accepts an evidence link; this form does not offer one).
+- A letter's result can be Delivered or Returned only; there is no way to undo it.
+- A letter appears in "waiting for a result" only while its status is Sent.
+
+**Checked**
+- vitest for the debt collection folder: 192 pass (new: logic 4, panel 5); `tsc` reports nothing.
+
+**Not run**
+- Anything on the server (nothing there changed), and a browser check.
