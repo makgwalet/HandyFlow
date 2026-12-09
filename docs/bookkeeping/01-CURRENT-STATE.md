@@ -24,6 +24,8 @@ Client books are kept **inside Bookkeeping** (`bk_accounts`, `bk_journal_entries
 
 ## Confirmed defects and weak controls
 
+B1, B2, B3 and B12 were fixed in patch 0476 (see `03-CHANGELOG.md`); the table is as found on 2026-12-09.
+
 | # | Finding | Evidence |
 |---|---|---|
 | B1 | **Genuine repeat payments are dropped on import.** Duplicate test is same account + date + amount + description. Two real R5,000 payments with the same text on one day: the second is skipped silently, and the running balance is then wrong. | `BkBankTransactionRepository.existsDuplicate`, `importTransactions` |

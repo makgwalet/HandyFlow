@@ -38,6 +38,20 @@ public interface BkBankTransactionRepository extends JpaRepository<BkBankTransac
                              @Param("bankAccountId") UUID bankAccountId, @Param("transactionDate") LocalDate transactionDate,
                              @Param("amount") BigDecimal amount, @Param("description") String description);
 
+    /** How many lines the books already hold with this date, amount, direction and text on this bank account. */
+    @Query("SELECT COUNT(t) FROM BkBankTransaction t WHERE t.tenantId.value = :#{#tenantId.value} AND t.clientId = :clientId " +
+           "AND t.bankAccountId = :bankAccountId AND t.transactionDate = :transactionDate AND t.amount = :amount " +
+           "AND t.transactionType = :transactionType AND t.description = :description")
+    long countMatching(@Param("tenantId") TenantId tenantId, @Param("clientId") UUID clientId,
+                       @Param("bankAccountId") UUID bankAccountId, @Param("transactionDate") LocalDate transactionDate,
+                       @Param("amount") BigDecimal amount, @Param("transactionType") String transactionType,
+                       @Param("description") String description);
+
+    @Query("SELECT COUNT(t) > 0 FROM BkBankTransaction t WHERE t.tenantId.value = :#{#tenantId.value} AND t.clientId = :clientId " +
+           "AND t.journalLineId = :journalLineId")
+    boolean existsByJournalLine(@Param("tenantId") TenantId tenantId, @Param("clientId") UUID clientId,
+                                @Param("journalLineId") UUID journalLineId);
+
     @Query("SELECT t.journalLineId FROM BkBankTransaction t WHERE t.tenantId.value = :#{#tenantId.value} AND t.clientId = :clientId AND t.journalLineId IS NOT NULL")
     List<UUID> findLinkedJournalLineIds(@Param("tenantId") TenantId tenantId, @Param("clientId") UUID clientId);
 

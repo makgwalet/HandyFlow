@@ -11,21 +11,28 @@ import za.co.handyflow.platform.bookkeeping.domain.model.BkBankAccount;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkBankTransaction;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkJournalEntry;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkJournalLine;
+import za.co.handyflow.platform.bookkeeping.domain.model.BkStatementImport;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkStatementParser;
 import za.co.handyflow.platform.bookkeeping.domain.repository.BkBankAccountRepository;
 import za.co.handyflow.platform.bookkeeping.domain.repository.BkBankTransactionRepository;
 import za.co.handyflow.platform.bookkeeping.domain.repository.BkJournalEntryRepository;
 import za.co.handyflow.platform.bookkeeping.domain.repository.BkJournalLineRepository;
+import za.co.handyflow.platform.bookkeeping.domain.repository.BkStatementImportRepository;
 import za.co.handyflow.platform.bookkeeping.dto.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
+import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -60,6 +67,7 @@ public class BkBankTransactionService {
     private final BkJournalEntryRepository journalEntryRepository;
     private final BkJournalLineRepository journalLineRepository;
     private final BkJournalService journalService;
+    private final BkStatementImportRepository importRepository;
 
     @Transactional(readOnly = true)
     public Page<BkBankTransactionResponse> getTransactions(TenantId tenantId, UUID clientId, UUID bankAccountId, Pageable pageable) {
@@ -86,12 +94,18 @@ public class BkBankTransactionService {
     public ImportBkTransactionsResponse importTransactions(TenantId tenantId, UUID clientId, ImportBkTransactionsRequest req) {
         BkBankAccount bankAccount = findActiveBankAccount(tenantId, clientId, req.bankAccountId());
 
-        String csv;
+        byte[] fileBytes;
         try {
-            csv = new String(Base64.getDecoder().decode(req.csvBase64()));
+            fileBytes = Base64.getDecoder().decode(req.csvBase64());
         } catch (IllegalArgumentException e) {
             throw new HandyFlowException("csvBase64 is not valid base64", HttpStatus.BAD_REQUEST, "INVALID_CSV_ENCODING");
         }
+        String sha = sha256(fileBytes);
+        importRepository.findByFile(tenantId, bankAccount.getId(), sha).ifPresent(prev -> {
+            throw new HandyFlowException("This exact file was already imported on " + prev.getCreatedAt().toString().substring(0, 10)
+                    + ". Nothing was imported.", HttpStatus.CONFLICT, "DUPLICATE_STATEMENT_FILE");
+        });
+        String csv = new String(fileBytes, StandardCharsets.UTF_8);
 
         List<BkStatementParser.Row> rows;
         try {
@@ -102,27 +116,35 @@ public class BkBankTransactionService {
         int totalRows = rows.size(), imported = 0, skippedDuplicates = 0;
         BigDecimal runningBalance = bankAccount.getCurrentBalance();
 
+        // Count, don't just compare: a line already held is skipped once per time it is already held, so a re-sent
+        // statement adds nothing but two real payments with the same text on one day both come in.
+        List<BkImportRules.Key> keys = new ArrayList<>();
         for (BkStatementParser.Row row : rows) {
-            LocalDate transactionDate = row.date();
-            String description = row.description();
-            String reference = row.reference();
-            BigDecimal signedAmount = row.amount();
+            keys.add(new BkImportRules.Key(row.date(), row.amount().abs(), row.amount().signum() >= 0 ? "CREDIT" : "DEBIT", row.description()));
+        }
+        boolean[] isNew = BkImportRules.keep(keys, k -> (int) transactionRepository.countMatching(tenantId, clientId,
+                bankAccount.getId(), k.date(), k.amount(), k.type(), k.description()));
 
-            String transactionType = signedAmount.signum() >= 0 ? "CREDIT" : "DEBIT";
-            BigDecimal amount = signedAmount.abs().setScale(2, RoundingMode.HALF_UP);
+        BkStatementImport batch = importRepository.save(BkStatementImport.create(tenantId, clientId, bankAccount.getId(),
+                sha, totalRows, TenantContext.getCurrentUserId()));
 
-            if (transactionRepository.existsDuplicate(tenantId, clientId, bankAccount.getId(), transactionDate, amount, description)) {
+        for (int i = 0; i < rows.size(); i++) {
+            BkStatementParser.Row row = rows.get(i);
+            BkImportRules.Key key = keys.get(i);
+            if (!isNew[i]) {
                 skippedDuplicates++;
                 continue;
             }
-
-            runningBalance = "CREDIT".equals(transactionType) ? runningBalance.add(amount) : runningBalance.subtract(amount);
+            runningBalance = "CREDIT".equals(key.type()) ? runningBalance.add(key.amount()) : runningBalance.subtract(key.amount());
 
             BkBankTransaction transaction = BkBankTransaction.create(tenantId, clientId, bankAccount.getId(),
-                    transactionDate, description, reference, amount, transactionType, runningBalance);
+                    row.date(), row.description(), row.reference(), key.amount(), key.type(), runningBalance);
+            transaction.markImportedBy(batch.getId());
             transactionRepository.save(transaction);
             imported++;
         }
+        batch.setCounts(imported, skippedDuplicates);
+        importRepository.save(batch);
 
         bankAccount.updateBalance(runningBalance);
         bankAccountRepository.save(bankAccount);
@@ -184,8 +206,19 @@ public class BkBankTransactionService {
     @Transactional
     public BkBankTransactionResponse reconcileTransaction(TenantId tenantId, UUID clientId, UUID transactionId, UUID journalLineId) {
         BkBankTransaction transaction = findOwnedTransaction(tenantId, clientId, transactionId);
-        journalLineRepository.findByIdForClient(tenantId, clientId, journalLineId)
+        BkJournalLine line = journalLineRepository.findByIdForClient(tenantId, clientId, journalLineId)
                 .orElseThrow(() -> new ResourceNotFoundException("BkJournalLine", journalLineId.toString()));
+        BkBankAccount bankAccount = findActiveBankAccount(tenantId, clientId, transaction.getBankAccountId());
+        BkJournalEntry entry = journalEntryRepository.findActiveById(tenantId, line.getJournalEntryId())
+                .orElseThrow(() -> new ResourceNotFoundException("BkJournalEntry", line.getJournalEntryId().toString()));
+
+        String problem = BkReconcileRules.problem(new BkReconcileRules.Check(transaction.getTransactionType(),
+                transaction.getAmount(), bankAccount.getAccountId(), line.getAccountId(), line.getDebitAmount(),
+                line.getCreditAmount(), "POSTED".equals(entry.getStatus()),
+                transactionRepository.existsByJournalLine(tenantId, clientId, journalLineId)));
+        if (problem != null) {
+            throw new HandyFlowException(problem, HttpStatus.CONFLICT, "RECONCILE_NOT_ALLOWED");
+        }
 
         transaction.reconcile(journalLineId);
         transactionRepository.save(transaction);
@@ -235,6 +268,14 @@ public class BkBankTransactionService {
         log.info("Bank transaction reconciled with new journal id={} entry={} client={} tenant={}",
                 transactionId, created.entryNumber(), clientId, tenantId.getValue());
         return toResponse(transaction);
+    }
+
+    private static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private BkBankTransaction findOwnedTransaction(TenantId tenantId, UUID clientId, UUID transactionId) {

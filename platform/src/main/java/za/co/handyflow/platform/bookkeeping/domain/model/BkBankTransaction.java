@@ -66,6 +66,13 @@ public class BkBankTransaction {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** The statement import this line came from; null for lines imported before imports were recorded. */
+    @Column(name = "import_id")
+    private UUID importId;
+
+    @Version
+    private Long version;
+
     public static BkBankTransaction create(TenantId tenantId, UUID clientId, UUID bankAccountId,
                                             LocalDate transactionDate, String description, String reference,
                                             BigDecimal amount, String transactionType, BigDecimal balanceAfter) {
@@ -84,6 +91,8 @@ public class BkBankTransaction {
         t.updatedAt = Instant.now();
         return t;
     }
+
+    public void markImportedBy(UUID importId) { this.importId = importId; }
 
     public void reconcile(UUID journalLineId) {
         if (reconciled) throw new IllegalStateException("This transaction is already reconciled");

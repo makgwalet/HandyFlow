@@ -15,8 +15,8 @@ Order follows the plan's own rule: protect the books first, then workflow, then 
 
 | Id | Item | Fixes | Size |
 |---|---|---|---|
-| BK-1 | Reconcile checks: line is POSTED, on the bank's account, not already linked, amount agrees; `@Version` and a unique index on `journal_line_id` | B2, B3 | S |
-| BK-2 | Safer duplicate detection: keep identical lines inside one file, flag against earlier imports for review instead of dropping; statement file hash to refuse the same file twice; import batch record; UTF-8 | B1, B12 | M |
+| BK-1 | Reconcile checks: line is POSTED, on the bank's account, not already linked, amount agrees; `@Version` and a unique index on `journal_line_id` | B2, B3 | S — **built (0476)** |
+| BK-2 | Safer duplicate detection: count lines instead of dropping repeats; statement file hash to refuse the same file twice; import batch record; UTF-8 | B1, B12 | M — **built (0476)**; no review queue for suspected duplicates, counting replaced it |
 | BK-3 | Audit trail for import, post, reconcile, close, reopen | B5 | S |
 | BK-4 | Period reopen needs a reason and is recorded; close blockers (unreconciled lines, draft journals) shown and, by setting, enforced | B6, B7 | M |
 | BK-5 | Duplicate invoice guard per client and period; revenue journal dated to the invoice | B8, B9 | S |
