@@ -458,3 +458,16 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints (including the sample made from entries, which calls the existing sample service), `PermissionConsistencyTest`, `ArchitectureVerificationTest`, and V1219 against the real schema.
+
+## 0595 — Fix: start-up failed on a duplicate bean name
+
+**What was wrong**
+- The application did not start. Both the accountant module and Audit Practice have a class called `EngagementService`, and Spring names both beans `engagementService`. It reported a conflicting bean definition. (Found when you ran it: the code compiled, so this was the first start-up problem.)
+
+**What changed**
+- The Audit Practice one is now named `auditPracticeEngagementService`. Nothing refers to it by name, only by type, so no other code changes.
+- A new test, `BeanNamesAreUniqueTest`, scans every Spring component in the platform and fails if two share a bean name. Checked here: it fails on the original clash and passes with the fix. It found no other clashes.
+- Also checked: no two Audit Practice endpoints share a method and path (108 mappings).
+
+**Not run**
+- Spring start itself, so there may be further start-up problems (the new migrations V1204–V1219 run for the first time when it starts).

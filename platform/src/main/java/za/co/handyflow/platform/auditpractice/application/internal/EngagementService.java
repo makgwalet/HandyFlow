@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /** A firm's engagements: acceptance (maker-checker), team, independence declarations and the lifecycle. Every query is limited to the firm. */
-@Service
+@Service("auditPracticeEngagementService")
 @RequiredArgsConstructor
 public class EngagementService {
 
