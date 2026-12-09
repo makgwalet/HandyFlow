@@ -262,7 +262,8 @@ public class BkWorkService {
                 accept ? "ACCEPTED" : "RETURNED", by, trim(note), handoverId, tenantId.getValue());
         if (accept) {
             BkPeriod period = periods.resolveOrCreate(tenantId, h.clientId(), h.periodEnd());
-            if ("OPEN".equals(period.getStatus())) periods.close(tenantId, period.getId(), by);
+            if ("OPEN".equals(period.getStatus()))
+                periods.close(tenantId, period.getId(), by, new za.co.handyflow.platform.bookkeeping.dto.BkPeriodDtos.CloseRequest(true, "Closed when the handover was accepted."));
         }
         return handovers(tenantId, h.clientId());
     }

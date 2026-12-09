@@ -629,3 +629,13 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 
 **Checked:** the query run on the scratch database on two seeded journals (one with two negative lines, one clean): only the negative one came back, once; 2 screen tests (notice shown with the numbers; nothing shown when none); 274 front end tests pass; `tsc` clean for bookkeeping files; syntax check of the service and controller. Seeded rows removed afterwards.
 **Not run:** Maven build; the endpoint against a database through the application.
+
+## 0525 — build fix: first real compile of the patches (two errors)
+
+The first Maven compile of the project (run by the owner, 2026-12-09) reported two errors. Both are fixed here.
+
+- **`BkWorkService` (Bookkeeping).** Accepting a handover closes the month by calling `BkPeriodService.close`, which now takes a `CloseRequest` (since the month-close controls, BK-3/BK-4). The call still passed three arguments and did not compile. It now passes an acknowledged request with the note "Closed when the handover was accepted.", which keeps what the call did before (it closed the month without stopping for open items) and records a reason in the month history. **Decision for you:** if accepting a handover should instead stop when the month has open items (unreconciled lines, drafts, unanswered queries), say so and I will pass no acknowledgement; accepting would then fail with the usual "close anyway only after saying why" message.
+- **`AuditEntityScopeController` (Internal Audit, not Bookkeeping).** The `tags` method returned `List<Tag>`, but `Tag` there meant the Swagger annotation (a single import beats the wildcard import of the service's own `Tag`). The return type is now written as `AuditEntityScopeService.Tag`. This file is outside the Bookkeeping module; I changed only that one type name.
+
+**Checked:** syntax check of both files; the Bookkeeping call checked against the `close` signature with javac on the project sources.
+**Not run:** the full Maven build again (not possible in my workspace); please re-run `mvn spring-boot:run` and send any further errors.

@@ -81,7 +81,7 @@ public class AuditEntityScopeController {
     @GetMapping("/engagements/{id}/entity-tags")
     @PreAuthorize("hasAuthority('AUDIT_READ')")
     @Operation(summary = "The workpaper files and findings of an engagement that are tagged with a legal entity or business unit")
-    public ResponseEntity<ApiResponse<List<Tag>>> tags(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<List<AuditEntityScopeService.Tag>>> tags(@PathVariable UUID id) {
         featureGuard.requireModule("internal-audit");
         access.require(id);
         return ok(service.tags(TenantContext.getTenantIdAsObject(), id));
