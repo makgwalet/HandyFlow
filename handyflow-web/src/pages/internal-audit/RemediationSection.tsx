@@ -1,5 +1,6 @@
 // Findings & Remediation: every finding across all engagements, and the action plans that put them right.
 
+import { EntityTagControl } from "./EntityTagControl"
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { auditRemediationApi, type RemediationAction, type RemediationFinding } from "../../api/auditRemediation.api"
@@ -85,6 +86,7 @@ export function RemediationSection({ today, engagementId }: { today?: string; en
                       <td style={td}>
                         <strong>{r.title}</strong>{r.repeat && <span style={{ marginLeft: 6 }}><Pill label="Repeat" tone="warning" /></span>}
                         <div style={{ fontSize: 12, color: MUTED }}>{[r.engagement, r.area].filter(Boolean).join(" · ")}</div>
+                        {engagementId && <div style={{ marginTop: 4 }}><EntityTagControl kind="finding" id={r.id} engagementId={engagementId} /></div>}
                       </td>
                       <td style={td}><Pill label={severityLabel(r.severity)} tone={severityTone(r.severity)} /></td>
                       <td style={td}><Pill label={findingStatus(r.status).label} tone={findingStatus(r.status).tone} /></td>

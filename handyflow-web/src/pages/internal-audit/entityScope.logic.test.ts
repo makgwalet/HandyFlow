@@ -32,3 +32,40 @@ describe("display", () => {
   it("names the whole entity or a unit", () => { expect(lineText(l(null))).toBe("Acme (whole entity)"); expect(lineText(l("Payroll"))).toBe("Acme · Payroll") })
   it("turns lines into picks", () => { expect(toPicks([l("Payroll")])).toEqual([{ legalEntityId: "e1", businessUnitId: "u1" }]) })
 })
+
+import { choiceKey, tagChoices, tagText, type Tag } from "./entityScope.logic"
+
+describe("tagChoices", () => {
+  const units = [
+    { id: "u1", legalEntityId: "e1", name: "Retail", status: "ACTIVE" },
+    { id: "u2", legalEntityId: "e1", name: "Old", status: "CLOSED" },
+    { id: "u3", legalEntityId: "e2", name: "Other", status: "ACTIVE" },
+  ]
+  const line = (e: string, name: string, u: string | null = null, un: string | null = null) => ({ legalEntityId: e, legalName: name, businessUnitId: u, businessUnitName: un })
+  it("a whole-entity line allows the entity and its active units only", () => {
+    const c = tagChoices([line("e1", "Acme")], units)
+    expect(c.map(x => x.text)).toEqual(["Acme (whole entity)", "Acme · Retail"])
+  })
+  it("a unit line allows just that unit", () => {
+    const c = tagChoices([line("e1", "Acme", "u1", "Retail")], units)
+    expect(c).toHaveLength(1)
+    expect(c[0].businessUnitId).toBe("u1")
+  })
+  it("never lists the same choice twice", () => {
+    expect(tagChoices([line("e1", "Acme"), line("e1", "Acme", "u1", "Retail")], units)).toHaveLength(2)
+  })
+  it("nothing in scope means nothing to choose", () => { expect(tagChoices([], units)).toEqual([]) })
+})
+
+describe("tagText and choiceKey", () => {
+  const t = (over: Partial<Tag>): Tag => ({ kind: "WORKPAPER", id: "w", name: "f", legalEntityId: "e1", legalName: "Acme", businessUnitId: null, businessUnitName: null, ...over })
+  it("reads the tag in words", () => {
+    expect(tagText(undefined)).toBe("Not tagged")
+    expect(tagText(t({}))).toBe("Acme (whole entity)")
+    expect(tagText(t({ businessUnitId: "u1", businessUnitName: "Retail" }))).toBe("Acme · Retail")
+  })
+  it("keys a pick, and nothing for no tag", () => {
+    expect(choiceKey({ legalEntityId: "e1", businessUnitId: "u1" })).toBe("e1|u1")
+    expect(choiceKey(null)).toBe("")
+  })
+})

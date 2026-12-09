@@ -1,5 +1,6 @@
 // Workpapers of one engagement: the list on the left, the chosen workpaper on the right.
 
+import { EntityTagControl } from "./EntityTagControl"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Download, Upload } from "lucide-react"
@@ -131,6 +132,7 @@ export function WorkpapersSplit({ engagementId, users }: { engagementId: string;
               </div>
               {downloadError && <div role="alert" style={{ color: "var(--hf-danger-text)", fontSize: 12 }}>{downloadError}</div>}
               <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 14px", margin: 0, fontSize: 13 }}>
+                <dt style={label}>Entity</dt><dd style={{ margin: 0 }}><EntityTagControl kind="workpaper" id={chosen.id} engagementId={engagementId} /></dd>
                 <dt style={label}>Status</dt><dd style={{ margin: 0 }}><Pill label={workpaperStatus(chosen.reviewStatus).label} tone={workpaperStatus(chosen.reviewStatus).tone} /></dd>
                 <dt style={label}>Prepared</dt><dd style={{ margin: 0 }}>{personName(chosen.preparedBy, names)}{chosen.preparedAt ? `, ${shortDate(chosen.preparedAt)}` : ""}</dd>
                 <dt style={label}>Reviewed</dt><dd style={{ margin: 0 }}>{chosen.reviewedBy ? `${personName(chosen.reviewedBy, names)}${chosen.reviewedAt ? `, ${shortDate(chosen.reviewedAt)}` : ""}` : "Not yet"}</dd>

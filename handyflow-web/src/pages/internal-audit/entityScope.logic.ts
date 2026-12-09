@@ -31,3 +31,31 @@ export function problem(mode: Mode, picks: Pick[]): string | null {
 export const picksFor = (mode: Mode, picks: Pick[]): Pick[] => (mode === "ASSIGNED" ? picks : [])
 
 export const sameSet = (a: Pick[], b: Pick[]) => a.length === b.length && a.every(x => has(b, x))
+
+// ---- Tags on workpaper files and findings ----
+
+export interface Tag { kind: string; id: string; name: string; legalEntityId: string | null; legalName: string | null; businessUnitId: string | null; businessUnitName: string | null }
+export interface UnitLite { id: string; legalEntityId: string; name: string; status: string }
+export interface Choice extends Pick { text: string }
+
+/** What an item may be tagged with: only what the engagement's scope covers. A whole-entity line allows the entity and any of its active units; a unit line allows just that unit. */
+export function tagChoices(lines: Line[], units: UnitLite[]): Choice[] {
+  const out: Choice[] = []
+  const add = (c: Choice) => { if (!out.some(x => x.legalEntityId === c.legalEntityId && x.businessUnitId === c.businessUnitId)) out.push(c) }
+  for (const l of lines) {
+    if (l.businessUnitId === null) {
+      add({ legalEntityId: l.legalEntityId, businessUnitId: null, text: `${l.legalName} (whole entity)` })
+      for (const u of units) if (u.legalEntityId === l.legalEntityId && u.status === "ACTIVE") add({ legalEntityId: l.legalEntityId, businessUnitId: u.id, text: `${l.legalName} · ${u.name}` })
+    } else {
+      add({ legalEntityId: l.legalEntityId, businessUnitId: l.businessUnitId, text: `${l.legalName} · ${l.businessUnitName ?? "business unit"}` })
+    }
+  }
+  return out
+}
+
+export const choiceKey = (p: Pick | null) => (p ? `${p.legalEntityId}|${p.businessUnitId ?? ""}` : "")
+
+export function tagText(t: Tag | undefined): string {
+  if (!t || !t.legalEntityId) return "Not tagged"
+  return t.businessUnitName ? `${t.legalName} · ${t.businessUnitName}` : `${t.legalName} (whole entity)`
+}
