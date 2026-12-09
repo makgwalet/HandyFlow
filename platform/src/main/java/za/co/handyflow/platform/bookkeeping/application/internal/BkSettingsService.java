@@ -21,13 +21,13 @@ public class BkSettingsService {
     private final JdbcTemplate jdbc;
     private final AuditTrailFacade trail;
 
-    public record Settings(String journalSeparation, int closeDueDay) {}
+    public record Settings(String journalSeparation, int closeDueDay, String clientReminders, int reminderAfterDays) {}
 
     @Transactional(readOnly = true)
     public Settings get(TenantId tenantId) {
-        List<Settings> r = jdbc.query("SELECT journal_separation, close_due_day FROM bk_settings WHERE tenant_id = ?",
-                (rs, n) -> new Settings(rs.getString(1), rs.getInt(2)), tenantId.getValue());
-        return r.isEmpty() ? new Settings("OFF", BkDeadlineRules.DEFAULT_DUE_DAY) : r.get(0);
+        List<Settings> r = jdbc.query("SELECT journal_separation, close_due_day, client_reminders, reminder_after_days FROM bk_settings WHERE tenant_id = ?",
+                (rs, n) -> new Settings(rs.getString(1), rs.getInt(2), rs.getString(3), rs.getInt(4)), tenantId.getValue());
+        return r.isEmpty() ? new Settings("OFF", BkDeadlineRules.DEFAULT_DUE_DAY, "OFF", BkReminderRules.DEFAULT_AFTER_DAYS) : r.get(0);
     }
 
     @Transactional(readOnly = true)
@@ -60,6 +60,28 @@ public class BkSettingsService {
                 ON CONFLICT (tenant_id) DO UPDATE SET close_due_day = EXCLUDED.close_due_day, updated_by = EXCLUDED.updated_by, updated_at = now()""",
                 tenantId.getValue(), day, by);
         trail.record(tenantId, "BK_CLOSE_DUE_DAY_CHANGED", "BK_SETTINGS", tenantId.getValue(), Map.of("closeDueDay", was), Map.of("closeDueDay", day));
+        return get(tenantId);
+    }
+
+    @Transactional
+    public Settings setClientReminders(TenantId tenantId, String mode, Integer afterDays, UUID by) {
+        if (mode != null && !"ON".equals(mode) && !"OFF".equals(mode)) {
+            throw new HandyFlowException("Client reminders must be ON or OFF", HttpStatus.BAD_REQUEST, "INVALID_SETTING");
+        }
+        if (afterDays != null) {
+            String problem = BkReminderRules.daysProblem(afterDays);
+            if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "INVALID_SETTING");
+        }
+        Settings was = get(tenantId);
+        String newMode = mode != null ? mode : was.clientReminders();
+        int newDays = afterDays != null ? afterDays : was.reminderAfterDays();
+        jdbc.update("""
+                INSERT INTO bk_settings (tenant_id, client_reminders, reminder_after_days, updated_by, updated_at) VALUES (?, ?, ?, ?, now())
+                ON CONFLICT (tenant_id) DO UPDATE SET client_reminders = EXCLUDED.client_reminders, reminder_after_days = EXCLUDED.reminder_after_days,
+                    updated_by = EXCLUDED.updated_by, updated_at = now()""", tenantId.getValue(), newMode, newDays, by);
+        trail.record(tenantId, "BK_CLIENT_REMINDERS_CHANGED", "BK_SETTINGS", tenantId.getValue(),
+                Map.of("clientReminders", was.clientReminders(), "reminderAfterDays", was.reminderAfterDays()),
+                Map.of("clientReminders", newMode, "reminderAfterDays", newDays));
         return get(tenantId);
     }
 }

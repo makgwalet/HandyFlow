@@ -51,6 +51,7 @@ public class BkNotificationScheduler {
     private final BkInvoiceRepository invoiceRepository;
     private final NotificationService notificationService;
     private final TenantAdminRecipients tenantAdminRecipients;
+    private final BkClientReminderService clientReminders;
 
     @Scheduled(cron = "0 15 9 * * *")
     public void runDailySweep() {
@@ -58,9 +59,15 @@ public class BkNotificationScheduler {
         int unreconciledAlerts = alertUnreconciledTransactions();
         int expiringAgreementAlerts = alertExpiringAgreements();
         int overdueInvoiceAlerts = alertOverdueInvoices();
+        int clientReminders = 0;
+        try {
+            clientReminders = this.clientReminders.sweep(java.time.Instant.now());
+        } catch (Exception e) {
+            log.error("[Bookkeeping] Client reminder sweep failed: {}", e.getMessage(), e);
+        }
         log.info("[Bookkeeping] Daily sweep complete — {} unreconciled-transaction alerts, " +
-                "{} expiring-agreement alerts, {} overdue-invoice alerts",
-                unreconciledAlerts, expiringAgreementAlerts, overdueInvoiceAlerts);
+                "{} expiring-agreement alerts, {} overdue-invoice alerts, {} client request reminders",
+                unreconciledAlerts, expiringAgreementAlerts, overdueInvoiceAlerts, clientReminders);
     }
 
     @Transactional(readOnly = true)

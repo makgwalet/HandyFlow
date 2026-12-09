@@ -5,6 +5,7 @@ import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { errorOf, unwrap } from "./bookkeeping.logic"
 import { dueDayOf } from "./deadline.logic"
+import { reminderDaysOf, remindersSummary } from "./reminders.logic"
 import { btn, danger, field, muted, primary } from "./ui"
 import PlanPanel from "./PlanPanel"
 
@@ -29,7 +30,8 @@ export default function ProfileTab() {
     onError: e => { setSaved(false); setError(errorOf(e)) },
   })
   const canAdmin = usePermissions(["BOOKKEEPING_ADMIN"])
-  const { data: settings } = useQuery<{ journalSeparation: string; closeDueDay?: number }>({ queryKey: ["bk-settings"], queryFn: async () => unwrap(await apiClient.get("/api/v1/bookkeeping/settings")) as { journalSeparation: string; closeDueDay?: number } })
+  type Settings = { journalSeparation: string; closeDueDay?: number; clientReminders?: string; reminderAfterDays?: number }
+  const { data: settings } = useQuery<Settings>({ queryKey: ["bk-settings"], queryFn: async () => unwrap(await apiClient.get("/api/v1/bookkeeping/settings")) as Settings })
   const separationOn = settings?.journalSeparation === "ON"
   const [dueDay, setDueDay] = useState("")
   useEffect(() => { if (settings?.closeDueDay != null) setDueDay(String(settings.closeDueDay)) }, [settings?.closeDueDay])
@@ -41,6 +43,14 @@ export default function ProfileTab() {
   const toggle = useMutation({
     mutationFn: () => apiClient.put("/api/v1/bookkeeping/settings", { journalSeparation: separationOn ? "OFF" : "ON" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["bk-settings"] }), onError: e => setError(errorOf(e)),
+  })
+  const remindersOn = settings?.clientReminders === "ON"
+  const [remDays, setRemDays] = useState("")
+  useEffect(() => { if (settings?.reminderAfterDays != null) setRemDays(String(settings.reminderAfterDays)) }, [settings?.reminderAfterDays])
+  const remDaysValue = reminderDaysOf(remDays)
+  const saveReminders = useMutation({
+    mutationFn: (body: { clientReminders?: string; reminderAfterDays?: number }) => apiClient.put("/api/v1/bookkeeping/settings", body),
+    onSuccess: () => { setError(null); qc.invalidateQueries({ queryKey: ["bk-settings"] }) }, onError: e => setError(errorOf(e)),
   })
   const valid = form.practiceName.trim().length > 0 && looksLikeEmail(form.contactEmail)
   const row = (label: string, key: keyof typeof EMPTY, props: object = {}) => (
@@ -82,6 +92,16 @@ export default function ProfileTab() {
           <input aria-label="Books due on day" value={dueDay} onChange={e => setDueDay(e.target.value)} style={{ ...field, width: 70 }} />
           <button style={btn} disabled={day == null || saveDay.isPending || day === settings?.closeDueDay} onClick={() => saveDay.mutate()}>Save due day</button>
           {day == null && <span style={muted}>A whole number from 1 to 28.</span>}
+        </div>
+      )}
+      <h3 style={{ marginTop: 28 }}>Client reminders</h3>
+      <p style={muted}>{remindersSummary(remindersOn, settings?.reminderAfterDays ?? 7)} Only clients with an active portal login are emailed.</p>
+      {canAdmin && (
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <button style={btn} disabled={saveReminders.isPending || !settings} onClick={() => saveReminders.mutate({ clientReminders: remindersOn ? "OFF" : "ON" })}>{remindersOn ? "Turn off" : "Turn on"} client reminders</button>
+          <input aria-label="Remind after days" value={remDays} onChange={e => setRemDays(e.target.value)} style={{ ...field, width: 70 }} />
+          <button style={btn} disabled={remDaysValue == null || saveReminders.isPending || remDaysValue === settings?.reminderAfterDays} onClick={() => saveReminders.mutate({ reminderAfterDays: remDaysValue as number })}>Save days</button>
+          {remDaysValue == null && <span style={muted}>A whole number from 2 to 60.</span>}
         </div>
       )}
       <PlanPanel />

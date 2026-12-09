@@ -515,3 +515,22 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 
 **Checked:** 6 rule tests (open only, limits, programs and mismatched names, safe file names); 2 tests on the answer rule; the migration run twice and a zero-size row refused on the scratch database; 4 portal logic tests; 2 practice screen tests (list and download an answered request's file, and the empty message); the bookkeeping front end suites (247 tests) pass; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build; the upload and download endpoints; storing and reading a real file; the portal screen (it has no component test and was not opened in a browser); a large file against the server limit. The application's multipart limit is already 10 MB per file (12 MB per request) in `application.yaml`, the same as this patch's limit, so nothing was changed there.
 
+## 0516 — reminders to clients about open requests
+
+**What changed.** A practice can switch on a daily email to its clients' portal users about requests still open. **Off by default.** It is a switch and a number of days on the Profile tab (administrators only).
+
+- Migration V1181: `bk_settings.client_reminders` ('OFF' or 'ON') and `reminder_after_days` (2 to 60, default 7); `bk_client_queries.reminders_sent` and `last_reminded_at`.
+- The existing 09:15 daily sweep gains a fourth step (`BkClientReminderService`). For each business with reminders ON, a request is reminded once it has been open the set number of days, then again after that many more, **at most 3 times**. After that the practice follows up itself.
+- One email per active portal user per client, listing the first five requests and a count of the rest. A client with no active portal login is skipped, and a request is marked reminded only after an email went out for it, so nothing repeats.
+- New notification type `BK_CLIENT_REQUEST_REMINDER`, email only (the client is not a platform user, so there is no in-app inbox). Each sweep for a client is recorded (`BK_CLIENT_REMINDER_SENT`); turning the setting on or off or changing the days is recorded (`BK_CLIENT_REMINDERS_CHANGED`).
+- The settings endpoint accepts `clientReminders` and `reminderAfterDays` and returns them. The two existing fields are unchanged.
+
+**Things to know.**
+- The wording is plain and makes no claim about consequences. It asks the client to reply in the portal or tell the practice if it was sent another way.
+- Reminders go to the grant's invite email address, which is where the portal login was invited.
+- Nothing is sent outside the daily sweep, and nothing for a business that has not switched it on. Requests already open when a business switches it on count from when they were asked, so the first run can remind about several old requests at once.
+- Reminders are about open requests only. Deadline reminders (VAT due dates and the like) are not built.
+- There is no screen showing which requests were reminded or when, apart from the audit trail.
+
+**Checked:** 8 rule tests (timing of first and later reminders, the cap of 3, open only, days range, wording, shortening); the migration run twice on the scratch database with the default off and both constraints refusing bad values; the sweep's two queries run on the scratch database (they parse and return nothing on an empty set); 3 logic tests and 4 screen tests (off by default and turned on; on and turned off; days saved only when valid; hidden from a non-administrator); the bookkeeping front end suites (254 tests) pass; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build; the sweep end to end against seeded data (no email was sent, and the notification dispatch and email delivery were not exercised); the settings endpoint; the screen in a browser.
+

@@ -466,6 +466,44 @@ describe("deadlines", () => {
   })
 })
 
+describe("client reminders setting", () => {
+  const serveSettings = (o: any) => get.mockImplementation(((orig: any) => (url: string) => url.includes("/settings") ? ok({ journalSeparation: "OFF", closeDueDay: 10, clientReminders: "OFF", reminderAfterDays: 7, ...o }) : url.includes("/profile") ? ok({ id: "p", practiceName: "Prac" }) : orig(url))(get.getMockImplementation()))
+
+  it("is off by default and an administrator turns it on", async () => {
+    serveSettings({})
+    show(<ProfileTab />)
+    await screen.findByText(/Off: clients are not emailed/)
+    await waitFor(() => expect((screen.getByText("Turn on client reminders") as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByText("Turn on client reminders"))
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/bookkeeping/settings", { clientReminders: "ON" }))
+  })
+  it("says what it does once on, and turns off again", async () => {
+    serveSettings({ clientReminders: "ON", reminderAfterDays: 5 })
+    show(<ProfileTab />)
+    await screen.findByText(/On: a client's portal users are emailed when a request has been open 5 days/)
+    fireEvent.click(screen.getByText("Turn off client reminders"))
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/bookkeeping/settings", { clientReminders: "OFF" }))
+  })
+  it("saves the days only when they are a whole number from 2 to 60", async () => {
+    serveSettings({})
+    show(<ProfileTab />)
+    const input = await screen.findByLabelText("Remind after days")
+    await waitFor(() => expect((input as HTMLInputElement).value).toBe("7"))
+    fireEvent.change(input, { target: { value: "1" } })
+    expect((screen.getByText("Save days") as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(input, { target: { value: "14" } })
+    fireEvent.click(screen.getByText("Save days"))
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/bookkeeping/settings", { reminderAfterDays: 14 }))
+  })
+  it("is not offered to someone who is not an administrator", async () => {
+    perms = new Set(["BOOKKEEPING_READ", "BOOKKEEPING_MANAGE"])
+    serveSettings({})
+    show(<ProfileTab />)
+    await screen.findByText(/Off: clients are not emailed/)
+    expect(screen.queryByText("Turn on client reminders")).toBeNull()
+  })
+})
+
 describe("ComplianceTab", () => {
   const entries = [
     { itemId: "i1", clientId: "c1", clientName: "Acme Traders", name: "Monthly return", frequency: "MONTHLY", dueDate: "2026-12-01", state: "OVERDUE", doneAt: null },

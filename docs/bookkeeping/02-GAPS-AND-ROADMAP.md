@@ -57,4 +57,4 @@ Posting references to Accounting ledgers; subledger reconciliation; financial st
 
 ## Portal
 
-Clients can answer requests and send files (**built, 0515**, no virus scan, no removal of a sent file). Not built: client reminders (the daily admin sweep exists, `BkNotificationScheduler`), and anything beyond requests, invoices and time.
+Clients can answer requests and send files (**built, 0515**, no virus scan, no removal of a sent file). Client reminders about open requests (**built, 0516**, off by default, email only, up to 3). Not built: deadline reminders, and anything in the portal beyond requests, invoices and time.

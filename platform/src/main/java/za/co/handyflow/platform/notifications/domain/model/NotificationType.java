@@ -476,6 +476,8 @@ public enum NotificationType {
     BK_TRANSACTION_UNRECONCILED(WARNING, Set.of(IN_APP, EMAIL)),
     BK_AGREEMENT_EXPIRING(WARNING, Set.of(IN_APP, EMAIL)),
     BK_INVOICE_OVERDUE(WARNING, Set.of(IN_APP, EMAIL)),
+    /** A reminder to a client's portal users that the practice is still waiting on a request. Email only: the client is not a platform user. */
+    BK_CLIENT_REQUEST_REMINDER(INFO, Set.of(EMAIL)),
 
     // ── Insurance — Internal (Track 7 Module 8a) ─────────────────────────────
     // WARNING for the 30-day-out reminder, CRITICAL for auto-EXPIRED —
