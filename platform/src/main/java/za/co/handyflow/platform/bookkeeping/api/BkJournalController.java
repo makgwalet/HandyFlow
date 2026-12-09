@@ -42,6 +42,13 @@ public class BkJournalController {
                 journalService.getJournalEntries(TenantContext.getTenantIdAsObject(), clientId, pageable)));
     }
 
+    @GetMapping("/clients/{clientId}/journal-checks")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_READ','BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
+    public ResponseEntity<ApiResponse<BkJournalService.JournalCheck>> check(@PathVariable UUID clientId) {
+        featureGuard.requireModule("bookkeeping");
+        return ResponseEntity.ok(ApiResponse.success(journalService.check(TenantContext.getTenantIdAsObject(), clientId)));
+    }
+
     @GetMapping("/journal-entries/{id}")
     @PreAuthorize("hasAnyAuthority('BOOKKEEPING_READ','BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
     public ResponseEntity<ApiResponse<BkJournalEntryResponse>> getJournalEntry(@PathVariable UUID id) {

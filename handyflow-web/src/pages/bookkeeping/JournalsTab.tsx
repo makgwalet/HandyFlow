@@ -27,6 +27,7 @@ function Journals({ clientId }: { clientId: string }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [discarding, setDiscarding] = useState<string | null>(null), [discardWhy, setDiscardWhy] = useState("")
   const { data: accounts = [] } = useQuery<Account[]>({ queryKey: ["bk-accounts", clientId], queryFn: async () => rowsOf<Account>(await apiClient.get(`${base}/clients/${clientId}/accounts`)) })
+  const { data: check } = useQuery<{ journalsWithNegativeLines?: number; entryNumbers?: string[] }>({ queryKey: ["bk-journal-check", clientId], queryFn: async () => unwrap(await apiClient.get(`${base}/clients/${clientId}/journal-checks`)) as any })
   const { data: journals = [] } = useQuery<Journal[]>({ queryKey: ["bk-journals", clientId], queryFn: async () => rowsOf<Journal>(await apiClient.get(`${base}/clients/${clientId}/journal-entries?size=50&sort=entryDate,desc`)) })
   const refresh = () => { qc.invalidateQueries({ queryKey: ["bk-journals"] }); qc.invalidateQueries({ queryKey: ["bk-work-queue"] }) }
   const create = useMutation({ mutationFn: () => apiClient.post(`${base}/journal-entries`, journalRequest(clientId, date, description, reference, lines)),
@@ -60,6 +61,11 @@ function Journals({ clientId }: { clientId: string }) {
   const nameOf = (id: string) => { const a = accounts.find(x => x.id === id); return a ? `${a.accountCode} ${a.accountName}` : "—" }
   return (
     <div>
+      {(check?.journalsWithNegativeLines ?? 0) > 0 && (
+        <div role="alert" style={{ ...card, ...danger }}>
+          {check?.journalsWithNegativeLines} {check?.journalsWithNegativeLines === 1 ? "journal has" : "journals have"} a negative amount on a line ({(check?.entryNumbers ?? []).join(", ")}). New journals no longer allow this. Reverse each one and enter the correct journal.
+        </div>
+      )}
       {canManage && (
         <div style={card}>
           <h3 style={{ marginTop: 0 }}>{editing ? `Edit draft ${numberOf(editing) ?? ""}` : "New journal"}</h3>

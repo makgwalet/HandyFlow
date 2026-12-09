@@ -1133,3 +1133,18 @@ describe("ReportsTab", () => {
     await screen.findByText(/No access to this client/)
   })
 })
+
+describe("journals already saved with a negative amount", () => {
+  const withCheck = (c: any) => get.mockImplementation(((orig: any) => (url: string) => url.includes("/journal-checks") ? ok(c) : orig(url))(get.getMockImplementation()))
+  it("warns, naming the journals", async () => {
+    withCheck({ journalsWithNegativeLines: 2, entryNumbers: ["JE-00003", "JE-00007"] })
+    show(<JournalsTab />)
+    expect(await screen.findByText(/2 journals have a negative amount on a line \(JE-00003, JE-00007\)/)).toBeTruthy()
+  })
+  it("says nothing when there are none", async () => {
+    withCheck({ journalsWithNegativeLines: 0, entryNumbers: [] })
+    show(<JournalsTab />)
+    await screen.findByText("New journal")
+    expect(screen.queryByText(/negative amount on a line/)).toBeNull()
+  })
+})

@@ -43,6 +43,7 @@ import java.util.UUID;
 public class BkJournalService {
 
     private final BkClientAccessService access;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final BkJournalEntryRepository journalEntryRepository;
     private final BkClientRepository clientRepository;
     private final BkAccountRepository accountRepository;
@@ -60,6 +61,19 @@ public class BkJournalService {
     @Transactional(readOnly = true)
     public BkJournalEntryResponse getJournalEntry(TenantId tenantId, UUID id) {
         return toResponse(findActive(tenantId, id));
+    }
+
+    public record JournalCheck(int journalsWithNegativeLines, java.util.List<String> entryNumbers) {}
+
+    /** Read-only: journals already saved with a negative debit or credit (possible before 0521 refused them). Nothing is changed; up to 50 numbers are listed. */
+    @Transactional(readOnly = true)
+    public JournalCheck check(TenantId tenantId, UUID clientId) {
+        access.require(tenantId, clientId);
+        java.util.List<String> numbers = jdbc.queryForList("""
+                SELECT DISTINCT e.entry_number FROM bk_journal_entries e JOIN bk_journal_lines l ON l.journal_entry_id = e.id
+                 WHERE e.tenant_id = ? AND e.client_id = ? AND e.deleted_at IS NULL AND (l.debit_amount < 0 OR l.credit_amount < 0)
+                 ORDER BY e.entry_number LIMIT 50""", String.class, tenantId.getValue(), clientId);
+        return new JournalCheck(numbers.size(), numbers);
     }
 
     @Transactional

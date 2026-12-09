@@ -617,3 +617,15 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 
 **Checked:** 3 new rule tests and the 6 existing period rule tests pass; the count query's columns run on the scratch database (it returns 0 on an empty month; not seeded with real reconciliations); syntax check of the service; 272 front end tests pass and `tsc` is clean for bookkeeping files.
 **Not run:** Maven build; the close check and close endpoints against a database with review on; the screen with the new field.
+
+## 0524 — a warning for journals already saved with a negative amount
+
+**What changed.** 0521 stops new journals being saved with a negative debit or credit, but any saved before that are still in the books. The Journals tab now shows a red notice when the client has any, naming up to 50 of them ("2 journals have a negative amount on a line (JE-00003, JE-00007). ... Reverse each one and enter the correct journal."). With none, nothing is shown.
+
+- `GET /api/v1/bookkeeping/clients/{clientId}/journal-checks` (read, manage or admin; client access checked). Read-only: nothing is changed or fixed automatically. No migration.
+- It looks at every journal that is not deleted, draft or posted. A posted one is corrected by reversing it (existing feature).
+
+**Not changed:** it does not look at other possible data problems (for example lines with more than two decimals cannot exist because the column is numeric(15,2)); it does not block closing a month or posting.
+
+**Checked:** the query run on the scratch database on two seeded journals (one with two negative lines, one clean): only the negative one came back, once; 2 screen tests (notice shown with the numbers; nothing shown when none); 274 front end tests pass; `tsc` clean for bookkeeping files; syntax check of the service and controller. Seeded rows removed afterwards.
+**Not run:** Maven build; the endpoint against a database through the application.
