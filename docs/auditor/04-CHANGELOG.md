@@ -398,3 +398,24 @@
 
 **Not run**
 - Maven compile, Spring start, the select endpoint, `PermissionConsistencyTest`, `ArchitectureVerificationTest`, and V1216 against the real schema.
+
+## 0592 — Trial balance snapshots and lead schedule
+
+**What changed**
+- Each engagement can import trial balances: pasted lines of "code, name, debit, credit" (tab or comma), labelled, marked current or prior year, with the period end and where it came from. Each import is a snapshot (TB-001, …) that is never edited or deleted (database trigger); a corrected trial balance is a new snapshot.
+- Any unreadable line, repeated account code or non-numeric amount stops the import and is listed, because a trial balance has to be whole. A trial balance that does not balance is saved and flagged with the difference, not refused.
+- The lead schedule takes the latest current and latest prior snapshot and groups the balances by the statement lines of the account map: accounts, current, prior, change and change %. It lists mapped accounts missing from the trial balance, and trial balance accounts that are not in the account map. Debits are positive, credits negative.
+- This is not a general ledger: only imported snapshots are held.
+- Back end: `V1217` (`ap_tb_snapshots`, `ap_tb_lines`), `TrialBalanceRules/Service/Controller` under `/engagements/{id}/trial-balances` and `/lead-schedule`. Front end: `TrialBalanceSection` and `LeadScheduleSection` on the engagement.
+
+**Known limits**
+- Names containing commas must be pasted tab-separated. Only a "debit, credit" layout is read; a single signed balance column is not.
+- No comparison of two snapshots of the same year, no adjusting journals, no link from a lead schedule line to workpapers or materiality yet.
+- Accounting-package file imports (Xero, Sage, etc.) are not built; the firm pastes an export.
+
+**Checked**
+- Rules tests (5), the tenant-scope guard (now includes TrialBalanceService), 101 front-end tests and `tsc`.
+- V1217 on a scratch Postgres, run twice: totals and the debit minus credit query, duplicate code refused, bad year refused, update and delete of snapshots and lines refused.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`, and V1217 against the real schema.

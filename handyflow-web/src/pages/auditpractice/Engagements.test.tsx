@@ -29,6 +29,7 @@ function wire(d: any) {
     if (u.endsWith("/workpapers")) return ok([])
     if (u.endsWith("/confirmations")) return ok({ items: [], summary: { total: 0, sent: 0, replied: 0, outstanding: 0, overdue: 0, noReply: 0, withDifference: 0 } })
     if (u.endsWith("/samples")) return ok([])
+    if (u.endsWith("/lead-schedule")) return ok({ current: null, prior: null, rows: [], unmapped: [] })
     if (u.endsWith("/time")) return ok(timeSummary)
     if (u.endsWith("/letters")) return ok(letters)
     return ok([])

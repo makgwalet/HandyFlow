@@ -280,3 +280,16 @@ export function selectProblem(title: string, population: string, size: string, t
   if (n > lines) return `The sample size cannot be more than the population (${lines}).`
   return null
 }
+
+// ---- trial balance ----
+export const TB_KIND: Record<string, string> = { CURRENT: "Current year", PRIOR: "Prior year" }
+
+export function tbImportProblem(label: string, periodEnd: string, text: string): string | null {
+  if (!label.trim()) return "Give the trial balance a label."
+  if (!periodEnd) return "Enter the period end date."
+  if (!text.trim()) return "Paste the trial balance."
+  return null
+}
+
+/** Balance shown as debit (positive) or credit (negative); a nil balance prints as 0.00. */
+export const signedMoney = (n: number | null) => (n === null || n === undefined ? "—" : money(n))
