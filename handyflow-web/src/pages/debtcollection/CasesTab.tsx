@@ -25,6 +25,8 @@ import CommunicationsPanel from "./CommunicationsPanel"
 import PtpPanel from "./PtpPanel"
 import DisputesPanel from "./DisputesPanel"
 import HistoryPanel from "./HistoryPanel"
+import WriteOffRequestsPanel from "./WriteOffRequestsPanel"
+import { requestProblem } from "./writeoff.logic"
 import { statusChoices, CONTROLLED_NOTE, type Allowed } from "./transitions.logic"
 import StrategyNote from "./StrategyNote"
 import NewCaseDialog from "./NewCaseDialog"
@@ -187,6 +189,7 @@ function CaseDetailPanel({ c, canManage, canAdmin, invalidate }: { c: Case; canM
       <PtpPanel caseId={c.id} canManage={canManage} onChanged={invalidate} />
       <DisputesPanel caseId={c.id} invoiceIds={c.linkedInvoiceIds} canManage={canManage} onChanged={invalidate} />
 
+      <WriteOffRequestsPanel caseId={c.id} canAdmin={canAdmin} onChanged={invalidate} />
       <HistoryPanel caseId={c.id} />
 
       {/* Contact log */}
@@ -373,9 +376,13 @@ export default function CasesTab() {
     onSuccess: () => { invalidate(); setShowClose(null); setOutcomeNotes(""); setApiError("") },
     onError: (e: any) => setApiError(e.response?.data?.message ?? "Failed to close case"),
   })
+  const { data: caseControls } = useQuery<{ requireWriteOffApproval?: boolean }>({ queryKey: ["dc-case-controls"], enabled: !!showWriteOff, queryFn: async () => { const r = await apiClient.get("/api/v1/debtcollection/case-controls"); return r.data?.data ?? r.data ?? {} } })
+  const needsApproval = !!caseControls?.requireWriteOffApproval
   const writeOff = useMutation({
-    mutationFn: ({ id, amount, reason }: { id: string; amount: number; reason: string }) => apiClient.post(`/api/v1/debtcollection/cases/${id}/write-off`, { amount, reason: reason || null }),
-    onSuccess: () => { invalidate(); setShowWriteOff(null); setWriteOffAmount(""); setWriteOffReason(""); setApiError("") },
+    mutationFn: ({ id, amount, reason }: { id: string; amount: number; reason: string }) => needsApproval
+      ? apiClient.post(`/api/v1/debtcollection/cases/${id}/write-off-requests`, { amount, reason })
+      : apiClient.post(`/api/v1/debtcollection/cases/${id}/write-off`, { amount, reason: reason || null }),
+    onSuccess: () => { invalidate(); qc.invalidateQueries({ queryKey: ["dc-writeoffs"] }); setShowWriteOff(null); setWriteOffAmount(""); setWriteOffReason(""); setApiError("") },
     onError: (e: any) => setApiError(e.response?.data?.message ?? "Failed to write off case"),
   })
   const deleteCase = useMutation({
@@ -567,7 +574,7 @@ export default function CasesTab() {
         <Overlay onClose={() => { setShowWriteOff(null); setApiError("") }}>
           <MHead title={`Write Off — ${showWriteOff.caseNumber}`} onClose={() => { setShowWriteOff(null); setApiError("") }} />
           <div style={{ padding: "10px 12px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, fontSize: 13, color: "var(--hf-danger-text)", marginBottom: 14 }}>
-            A formal financial determination that this debt will not be recovered. Restricted to Admin.
+            A formal financial determination that this debt will not be recovered. Restricted to Admin.{needsApproval && " A different supervisor must approve it before the case is written off."}
           </div>
           <div style={{ marginBottom: 14 }}>
             <label style={lbl}>Write-off amount *</label>
@@ -576,7 +583,7 @@ export default function CasesTab() {
           <label style={lbl}>Reason</label>
           <textarea value={writeOffReason} onChange={e => setWriteOffReason(e.target.value)} rows={2} style={{ ...inp, width: "100%", resize: "vertical" as const }} />
           {apiError && <ErrBanner msg={apiError} />}
-          <MFoot onCancel={() => { setShowWriteOff(null); setApiError("") }} onSubmit={() => writeOff.mutate({ id: showWriteOff.id, amount: Number(writeOffAmount), reason: writeOffReason })} loading={writeOff.isPending} label="Write Off" disabled={!writeOffAmount || Number(writeOffAmount) <= 0} />
+          <MFoot onCancel={() => { setShowWriteOff(null); setApiError("") }} onSubmit={() => writeOff.mutate({ id: showWriteOff.id, amount: Number(writeOffAmount), reason: writeOffReason })} loading={writeOff.isPending} label={needsApproval ? "Request Write Off" : "Write Off"} disabled={needsApproval ? !!requestProblem(writeOffAmount, writeOffReason, showWriteOff.totalOutstanding ?? null) : (!writeOffAmount || Number(writeOffAmount) <= 0)} />
         </Overlay>
       )}
     </div>

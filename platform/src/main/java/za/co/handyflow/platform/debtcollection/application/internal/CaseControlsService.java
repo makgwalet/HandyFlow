@@ -30,6 +30,20 @@ public class CaseControlsService {
         return !rows.isEmpty() && rows.get(0);
     }
 
+    @Transactional(readOnly = true)
+    public boolean requireWriteOffApproval(TenantId tenantId) {
+        List<Boolean> rows = jdbc.query("SELECT require_write_off_approval FROM debtcollection_case_controls WHERE tenant_id = ?", (rs, i) -> rs.getBoolean(1), tenantId.getValue());
+        return !rows.isEmpty() && rows.get(0);
+    }
+
+    /** Saves both switches. Each is off unless set. */
+    @Transactional
+    public void save(TenantId tenantId, boolean controlledTransitions, boolean requireWriteOffApproval, UUID userId) {
+        jdbc.update("INSERT INTO debtcollection_case_controls (tenant_id, controlled_transitions, require_write_off_approval, updated_by, updated_at) VALUES (?, ?, ?, ?, now()) "
+                + "ON CONFLICT (tenant_id) DO UPDATE SET controlled_transitions = EXCLUDED.controlled_transitions, require_write_off_approval = EXCLUDED.require_write_off_approval, "
+                + "updated_by = EXCLUDED.updated_by, updated_at = now()", tenantId.getValue(), controlledTransitions, requireWriteOffApproval, userId);
+    }
+
     @Transactional
     public void setEnabled(TenantId tenantId, boolean enabled, UUID userId) {
         jdbc.update("INSERT INTO debtcollection_case_controls (tenant_id, controlled_transitions, updated_by, updated_at) VALUES (?, ?, ?, now()) "
@@ -44,6 +58,10 @@ public class CaseControlsService {
     /** Throws when the switch is on and the move is not allowed. With the switch off it does nothing. */
     @Transactional(readOnly = true)
     public void checkManualMove(TenantId tenantId, DebtCollectionCase c, CaseStatus to) {
+        // A write-off that needs a second person cannot be reached by simply choosing the status.
+        if (to == CaseStatus.WRITTEN_OFF && requireWriteOffApproval(tenantId)) {
+            throw new HandyFlowException("Write-offs need a second person. Submit a write-off request instead.", HttpStatus.CONFLICT, "APPROVAL_REQUIRED");
+        }
         if (!enabled(tenantId)) return;
         String problem = CaseTransitionRules.problem(c.getStatus(), to, nothingOutstanding(c));
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "STATUS_NOT_ALLOWED");

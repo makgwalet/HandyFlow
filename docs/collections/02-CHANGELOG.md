@@ -450,3 +450,28 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, and a browser check. `DebtCollectionCaseService` has a new constructor dependency; I found no test that builds it by hand, but only the Maven run will confirm.
+
+## Patch 0551: two-person write-off for Debt Collection (off by default)
+
+**What changed**
+- A second switch under Setup > Case rules: "Write-offs need a second supervisor". **Off by default**: with it off, a supervisor writes a case off directly exactly as before. Migration V1194 adds one column and a requests table; it needs 0550 (V1193).
+- With it on, the Write Off dialog becomes "Request Write Off" (amount not above what is owed, a reason of at least 5 characters). The request waits on the case under "Write-off requests". A different supervisor (DEBTCOLLECTION_ADMIN) approves, which carries out the write-off and records it in the case history as before, or declines with a reason. The person who asked can cancel (the endpoint exists; there is no cancel button yet).
+- The same person cannot approve their own request, unless nobody else holds DEBTCOLLECTION_ADMIN; then it is allowed and written to the audit trail as a sole-approver exception, using the shared separation-of-duties check other modules use. Approval re-checks the case: it must not be closed or written off meanwhile, and the amount must still be no more than what is owed.
+- With the switch on, the direct write-off endpoint and the Advance Status action both refuse "Written off" (409 `APPROVAL_REQUIRED`), so the rule cannot be walked around. Only one request can wait per case.
+- Endpoints (all supervisor): `POST /cases/{id}/write-off-requests`, `GET /cases/{id}/write-off-requests` (read access too), `GET /write-off-requests/pending`, `POST /write-off-requests/{id}/approve | reject | cancel`.
+
+**Known limits**
+- This is the module's own two-person step, not the shared approvals engine with routing and multi-step chains. It does what the Fuel and Warehousing approvals do. Moving to the engine, with amount-based approvers, would be a later change.
+- No amount thresholds: every write-off needs approval once the switch is on. There is no settlement or discount approval yet.
+- Anyone with DEBTCOLLECTION_ADMIN can approve; there is no separate approver permission, and the approver list is not narrowed by amount.
+- There is no list of all waiting requests in the screens yet (the endpoint exists); they appear on each case. No notification is sent to the approver.
+- A case that is partly recovered between request and approval is checked only against the amount still owed.
+
+**Checked**
+- `WriteOffApprovalRulesTest`: 6 pass (valid request, finished cases, amount rules, reason, re-check at approval, declining).
+- vitest for the debt collection folder: 139 pass (write-off logic 5, requests panel 5, Case rules screen 4 including that the two settings do not overwrite each other); `tsc` reports nothing for these files.
+- Syntax check of the new and changed Java files, which found and fixed a name clash with Spring's `@RequestBody` in the new controller.
+- The migration ran twice on scratch Postgres. The database refuses a second waiting request for a case, a zero amount, and a decided request with no decision time; both switches default to off.
+
+**Not run**
+- Maven compile, Spring start, the service (including the approval and the separation-of-duties check), the endpoints, and a browser check. `DebtCollectionCaseService.writeOff` now has a check and a new `writeOffApproved` method; the existing `DebtCollectionCaseControllerTest` mocks the service, so I expect it to be unaffected, but only the Maven run will confirm.

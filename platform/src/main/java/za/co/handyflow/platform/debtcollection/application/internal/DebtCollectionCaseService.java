@@ -183,8 +183,23 @@ public class DebtCollectionCaseService {
         return repository.save(c);
     }
 
+    /** Direct write-off. Refused when the tenant requires a second person; then it goes through a write-off request. */
     @Transactional
     public DebtCollectionCase writeOff(TenantId tenantId, UUID id, BigDecimal amount, String reason) {
+        if (controls.requireWriteOffApproval(tenantId)) {
+            throw new za.co.handyflow.platform.shared.HandyFlowException("Write-offs need a second person. Submit a write-off request instead.",
+                    org.springframework.http.HttpStatus.CONFLICT, "APPROVAL_REQUIRED");
+        }
+        return applyWriteOff(tenantId, id, amount, reason);
+    }
+
+    /** Called by the approval step once a second person has agreed. Not exposed as an endpoint. */
+    @Transactional
+    public DebtCollectionCase writeOffApproved(TenantId tenantId, UUID id, BigDecimal amount, String reason) {
+        return applyWriteOff(tenantId, id, amount, reason);
+    }
+
+    private DebtCollectionCase applyWriteOff(TenantId tenantId, UUID id, BigDecimal amount, String reason) {
         DebtCollectionCase c = findActive(tenantId, id);
         CaseStatus before = c.getStatus();
         c.writeOff(amount, reason);

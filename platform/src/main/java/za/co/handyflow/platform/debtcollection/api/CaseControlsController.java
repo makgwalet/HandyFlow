@@ -21,7 +21,7 @@ import java.util.UUID;
 @Tag(name = "Debt Collection - Case controls")
 public class CaseControlsController {
 
-    public record Settings(boolean controlledTransitions) {}
+    public record Settings(boolean controlledTransitions, boolean requireWriteOffApproval) {}
 
     private final CaseControlsService service;
     private final DebtCollectionCaseService caseService;
@@ -31,16 +31,16 @@ public class CaseControlsController {
     @PreAuthorize("hasAnyAuthority('DEBTCOLLECTION_READ','DEBTCOLLECTION_MANAGE','DEBTCOLLECTION_ADMIN')")
     public ResponseEntity<ApiResponse<Settings>> get() {
         featureGuard.requireModule("debtcollection");
-        return ResponseEntity.ok(ApiResponse.success(new Settings(service.enabled(TenantContext.getTenantIdAsObject()))));
+        return ResponseEntity.ok(ApiResponse.success(new Settings(service.enabled(TenantContext.getTenantIdAsObject()), service.requireWriteOffApproval(TenantContext.getTenantIdAsObject()))));
     }
 
     @PutMapping("/case-controls")
     @PreAuthorize("hasAuthority('DEBTCOLLECTION_ADMIN')")
-    @Operation(summary = "Switch controlled manual status changes on or off. Off (the default) keeps every move open as before")
+    @Operation(summary = "Switch controlled manual status changes and two-person write-offs on or off. Both off (the default) keep everything as before")
     public ResponseEntity<ApiResponse<Settings>> put(@RequestBody Settings body) {
         featureGuard.requireModule("debtcollection");
-        service.setEnabled(TenantContext.getTenantIdAsObject(), body.controlledTransitions(), TenantContext.getCurrentUserId());
-        return ResponseEntity.ok(ApiResponse.success(new Settings(body.controlledTransitions())));
+        service.save(TenantContext.getTenantIdAsObject(), body.controlledTransitions(), body.requireWriteOffApproval(), TenantContext.getCurrentUserId());
+        return ResponseEntity.ok(ApiResponse.success(body));
     }
 
     @GetMapping("/cases/{id}/allowed-statuses")
