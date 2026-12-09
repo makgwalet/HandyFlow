@@ -20,7 +20,7 @@ import java.util.*;
  */
 @Service
 @RequiredArgsConstructor
-public class AuditEntitlementService {
+public class AuditEntitlementService implements za.co.handyflow.platform.shared.TierLimitGate {
     static final String MODULE = "internal-audit";
     private static final long MB = 1_048_576L;
 
@@ -67,14 +67,17 @@ public class AuditEntitlementService {
     }
 
     /** Refuses adding {@code adding} of a counted thing past the tier's limit, only when enforcement is ENFORCE. In MONITOR the overshoot is only noted in the audit trail. */
-    public void requireRoom(TenantId tenant, String key, long adding) {
+    public void requireRoom(TenantId tenant, String key, long adding) { requireRoom(tenant, key, adding, null); }
+
+    /** {@code usedOverride}, when given, replaces the measured usage (invitations also count people who have been invited but not yet joined). */
+    private void requireRoom(TenantId tenant, String key, long adding, Long usedOverride) {
         UUID t = tenant.getValue();
         Mode mode = mode(t);
         if (mode == Mode.OFF) return;
         String tier = tierCode(t);
         if (tier == null) return;
         Integer limit = limitsOf(tier).get(key);
-        long used = usage(t).get(key);
+        long used = usedOverride != null ? usedOverride : usage(t).get(key);
         if (!AuditEntitlementRules.wouldExceed(used, adding, limit)) return;
         if (mode == Mode.MONITOR) {
             trail.record(tenant, "AUDIT_TIER_LIMIT_PASSED", "AUDIT_ENTITLEMENT", t, Map.of("limit", key), Map.of("limit", String.valueOf(limit), "used", used, "tier", tier));
@@ -87,6 +90,23 @@ public class AuditEntitlementService {
     /** The storage check for an incoming file, in bytes (rounded up to whole MB, which errs towards the limit). */
     public void requireStorage(TenantId tenant, long incomingBytes) {
         requireRoom(tenant, AuditEntitlementRules.STORAGE, Math.max(1, (incomingBytes + MB - 1) / MB));
+    }
+
+    @Override
+    public void requireRoomForLegalEntity(TenantId tenant) { requireRoom(tenant, AuditEntitlementRules.ENTITIES, 1); }
+
+    /** An invitation counts only when its role gives Internal Audit access; people already invited and waiting count as taking a place. */
+    @Override
+    public void requireRoomForInvitation(TenantId tenant, UUID roleId) {
+        if (roleId == null || !grantsAudit(roleId)) return;
+        UUID t = tenant.getValue();
+        long waiting = count("SELECT count(*) FROM user_invitations i WHERE i.tenant_id = ? AND i.status = 'PENDING' AND i.expires_at > now() AND EXISTS (SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE rp.role_id = i.role_id AND p.name LIKE 'AUDIT\\_%')", t);
+        requireRoom(tenant, AuditEntitlementRules.USERS, 1, usage(t).get(AuditEntitlementRules.USERS) + waiting);
+    }
+
+    private boolean grantsAudit(UUID roleId) {
+        Long n = jdbc.queryForObject("SELECT count(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE rp.role_id = ? AND p.name LIKE 'AUDIT\\_%'", Long.class, roleId);
+        return n != null && n > 0;
     }
 
     public View setEnforcement(TenantId tenant, String enforcement, UUID by) {

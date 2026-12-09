@@ -40,6 +40,7 @@ public class EntityService {
     private final JdbcTemplate jdbc;
     private final AuditTrailFacade trail;
     private final ObjectMapper mapper;
+    private final org.springframework.beans.factory.ObjectProvider<za.co.handyflow.platform.shared.TierLimitGate> tierGate;
 
     // ---- organisations -------------------------------------------------------------------------------------------------------------------------
 
@@ -99,6 +100,8 @@ public class EntityService {
     @Transactional
     public LegalEntity createEntity(TenantId tenant, EntityInput in, UUID by) {
         UUID t = tenant.getValue();
+        za.co.handyflow.platform.shared.TierLimitGate gate = tierGate == null ? null : tierGate.getIfAvailable();
+        if (gate != null) gate.requireRoomForLegalEntity(tenant);
         check(EntityRules.validateEntity(in.legalName(), in.entityType() == null ? "COMPANY" : in.entityType(), in.registrationCountry(), in.registrationNumber(),
                 in.incorporationDate(), in.effectiveFrom(), in.effectiveTo(), in.taxReferences()));
         UUID org = in.organisationId() != null ? requireOrganisation(t, in.organisationId()) : defaultOrganisation(tenant);

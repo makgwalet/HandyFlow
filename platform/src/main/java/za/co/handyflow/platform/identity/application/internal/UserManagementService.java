@@ -41,6 +41,7 @@ public class UserManagementService {
     private final RefreshTokenSecuritySweep securitySweep;
     private final TokenPermissions tokenPermissions;
     private final za.co.handyflow.platform.shared.TokenVersions tokenVersions;
+    private final org.springframework.beans.factory.ObjectProvider<za.co.handyflow.platform.shared.TierLimitGate> tierGate;
 
     /** Base URL of the web app used in emailed links (property app.frontend.url, same as the other modules). */
     @org.springframework.beans.factory.annotation.Value("${app.frontend.url:https://app.handyflow.co.za}")
@@ -250,6 +251,10 @@ public class UserManagementService {
 
         if (userRepository.existsByTenantIdAndEmail(tenantId, email))
             throw bad("A user with email " + email + " already exists in this company");
+
+        // Tier limits owned by another module (Internal Audit). Nothing happens unless that business has switched enforcement on.
+        za.co.handyflow.platform.shared.TierLimitGate gate = tierGate == null ? null : tierGate.getIfAvailable();
+        if (gate != null) gate.requireRoomForInvitation(tenantId, req.roleId());
 
         // Cancel any existing pending invite for this email
         invitationRepository.findByTenantIdOrderByCreatedAtDesc(tenantId).stream()
