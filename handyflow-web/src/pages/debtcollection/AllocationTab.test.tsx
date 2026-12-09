@@ -6,7 +6,7 @@ import AllocationTab from "./AllocationTab"
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }))
 vi.mock("../../api/client", () => ({ apiClient: api }))
-const perms = vi.hoisted(() => ({ admin: true }))
+const perms = vi.hoisted(() => ({ admin: true, rule: {} as any }))
 vi.mock("../../hooks/usePermission", () => ({ usePermission: () => perms.admin, usePermissions: () => perms.admin }))
 
 const collector = (over: any = {}) => ({ userId: "u1", userName: "Thandi", tier: "SENIOR", team: "Legal", active: true, openCases: 4, maxOpenCases: 10, utilisationPercent: 40, portfolioValue: 25000, skills: ["hardship"], ...over })
@@ -16,7 +16,7 @@ function mount(admin = true, plan: any = { scope: "UNASSIGNED", assignments: [{ 
   api.get.mockImplementation(async (url: string) => {
     if (url.endsWith("/settings")) return { data: { data: { enabled: false, defaultStrategy: "LEAST_LOADED", reallocateUnavailable: false } } }
     if (url.endsWith("/collectors")) return { data: { data: [collector()] } }
-    if (url.endsWith("/rules")) return { data: { data: [{ id: "r1", name: "Large debts", ruleOrder: 10, active: true, minBalance: 50000, strategy: "LEAST_VALUE" }] } }
+    if (url.endsWith("/rules")) return { data: { data: [{ id: "r1", name: "Large debts", ruleOrder: 10, active: true, minBalance: 50000, strategy: "LEAST_VALUE", ...perms.rule }] } }
     if (url.endsWith("/preview")) return { data: { data: plan } }
     if (url.includes("/identity/users")) return { data: { content: [{ id: "u2", firstName: "Sipho", lastName: "Dlamini" }] } }
     return { data: { data: [] } }
@@ -27,7 +27,7 @@ function mount(admin = true, plan: any = { scope: "UNASSIGNED", assignments: [{ 
 }
 
 describe("AllocationTab", () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks(); perms.rule = {} })
   afterEach(() => cleanup())
 
   it("shows the switch off by default, collectors with load and rules", async () => {
@@ -99,5 +99,21 @@ describe("AllocationTab", () => {
     fireEvent.click(screen.getByText("Save rule"))
     expect(await screen.findByText("A rule with that order already exists")).toBeTruthy()
     expect(api.post).toHaveBeenCalledWith("/api/v1/debtcollection/allocation/rules", expect.objectContaining({ name: "Old small debts", ruleOrder: 10, maxAgeDays: 120, minBalance: null, statuses: [] }))
+  })
+  it("edits a rule and keeps the statuses it already had", async () => {
+    perms.rule = { statuses: ["OPEN", "DEMAND_SENT"], maxBalance: 90000 }
+    mount()
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }))
+    expect((screen.getByLabelText("Rule name") as HTMLInputElement).value).toBe("Large debts")
+    expect((screen.getByLabelText("Largest balance (R)") as HTMLInputElement).value).toBe("90000")
+    fireEvent.change(screen.getByLabelText("Order"), { target: { value: "20" } })
+    fireEvent.click(screen.getByText("Save changes"))
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/v1/debtcollection/allocation/rules/r1", expect.objectContaining({ name: "Large debts", ruleOrder: 20, minBalance: 50000, maxBalance: 90000, statuses: ["OPEN", "DEMAND_SENT"] })))
+    expect(api.post).not.toHaveBeenCalledWith("/api/v1/debtcollection/allocation/rules", expect.anything())
+  })
+  it("offers no Edit button without the admin permission", async () => {
+    mount(false)
+    await screen.findByText(/Large debts/)
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull()
   })
 })

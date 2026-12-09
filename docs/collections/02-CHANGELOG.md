@@ -706,3 +706,21 @@
 
 **Not run**
 - A browser check, and the server side (not touched).
+
+## Patch 0563: edit allocation rules (Debt Collection)
+
+**What changed**
+- Allocation routing rules could be created and switched on or off, but not changed; to fix a rule you had to make a new one. Each rule on the Allocation screen now has an "Edit" button (administrators). It fills the rule form with the saved values; "Save changes" updates the rule through the server's existing `PUT /api/v1/debtcollection/allocation/rules/{id}`.
+- The case statuses a rule is limited to are not shown on the form. Editing sends the rule's existing statuses back unchanged, so editing a name or balance does not silently clear them.
+- Front end only. No migration, no setting, no server change. Managers (not administrators) still see the rules read-only.
+
+**Known limits**
+- The screen still cannot set or change a rule's case statuses (it could not on creation either); a rule created here applies to every status.
+- Editing a rule's order does not check clashes in the browser; the server refuses a duplicate order and its message is shown.
+- Editing a rule does not move cases already allocated; it affects only later allocation runs, which you can preview first.
+
+**Checked**
+- vitest: 14 pass for the allocation screen and logic (new: editing keeps statuses and uses the update call, no Edit button for non-administrators, saved rule to form); `tsc` reports nothing.
+
+**Not run**
+- A browser check; the server side (not touched).

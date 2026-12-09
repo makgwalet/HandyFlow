@@ -29,6 +29,13 @@ export function collectorProblem(f: CollectorForm): string | null {
 export interface RuleForm { name: string; ruleOrder: string; minBalance: string; maxBalance: string; minAgeDays: string; maxAgeDays: string; requiredTeam: string; requiredSkill: string; minTier: string; strategy: string }
 export const EMPTY_RULE: RuleForm = { name: "", ruleOrder: "10", minBalance: "", maxBalance: "", minAgeDays: "", maxAgeDays: "", requiredTeam: "", requiredSkill: "", minTier: "", strategy: "" }
 
+/** A saved rule as form fields, so it can be edited. Numbers become text; missing values become blank. */
+export function ruleToForm(r: any): RuleForm {
+  const t = (v: any) => (v === null || v === undefined ? "" : String(v))
+  return { name: t(r.name), ruleOrder: t(r.ruleOrder), minBalance: t(r.minBalance), maxBalance: t(r.maxBalance), minAgeDays: t(r.minAgeDays), maxAgeDays: t(r.maxAgeDays),
+    requiredTeam: t(r.requiredTeam), requiredSkill: t(r.requiredSkill), minTier: t(r.minTier), strategy: t(r.strategy) }
+}
+
 export function ruleProblem(f: RuleForm): string | null {
   if (f.name.trim() === "") return "Name the rule."
   if (!(Number.isInteger(Number(f.ruleOrder)) && Number(f.ruleOrder) >= 0) || f.ruleOrder === "") return "The order must be a whole number, 0 or more."

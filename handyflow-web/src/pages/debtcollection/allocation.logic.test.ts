@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { parseSkills, collectorProblem, EMPTY_COLLECTOR, ruleProblem, EMPTY_RULE, scopeProblem, canApply, planSummary, utilisationText } from "./allocation.logic"
+import { parseSkills, collectorProblem, EMPTY_COLLECTOR, ruleProblem, EMPTY_RULE, scopeProblem, canApply, planSummary, utilisationText, ruleToForm } from "./allocation.logic"
 
 describe("allocation.logic", () => {
   it("parses skills", () => {
@@ -37,5 +37,10 @@ describe("allocation.logic", () => {
     expect(planSummary({ scope: "X", assignments: [], unallocated: [] })).toBe("Nothing to allocate.")
     expect(utilisationText({ openCases: 4, maxOpenCases: 10, utilisationPercent: 40 })).toBe("4 of 10 cases (40%)")
     expect(utilisationText({ openCases: 4 })).toBe("4 cases")
+  })
+  it("turns a saved rule into form fields", () => {
+    const f = ruleToForm({ name: "Big", ruleOrder: 5, minBalance: 100, maxBalance: null, minAgeDays: 0, requiredTeam: "Legal", minTier: "SENIOR", strategy: null })
+    expect(f).toMatchObject({ name: "Big", ruleOrder: "5", minBalance: "100", maxBalance: "", minAgeDays: "0", maxAgeDays: "", requiredTeam: "Legal", requiredSkill: "", minTier: "SENIOR", strategy: "" })
+    expect(ruleProblem(f)).toBeNull()
   })
 })

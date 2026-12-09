@@ -8,7 +8,7 @@ import { usePermission } from "../../hooks/usePermission"
 import { card, inp, lbl, primaryBtn, ghostBtn } from "./ui"
 import {
   STRATEGY_LABEL, TIER_LABEL, SCOPE_LABEL, parseSkills, collectorProblem, EMPTY_COLLECTOR, ruleProblem, EMPTY_RULE,
-  scopeProblem, canApply, planSummary, utilisationText, type PlanLike,
+  scopeProblem, ruleToForm, canApply, planSummary, utilisationText, type PlanLike,
 } from "./allocation.logic"
 
 const BASE = "/api/v1/debtcollection/allocation"
@@ -30,6 +30,7 @@ export default function AllocationTab() {
   const [cf, setCf] = useState({ ...EMPTY_COLLECTOR })
   const [addingRule, setAddingRule] = useState(false)
   const [rf, setRf] = useState({ ...EMPTY_RULE })
+  const [editingRule, setEditingRule] = useState<{ id: string; statuses: string[] } | null>(null)
   const [scope, setScope] = useState("UNASSIGNED")
   const [from, setFrom] = useState("")
   const [plan, setPlan] = useState<PlanLike | null>(null)
@@ -61,14 +62,15 @@ export default function AllocationTab() {
     onSuccess: () => refresh("dc-collectors"), onError: fail,
   })
   const saveRule = useMutation({
-    mutationFn: () => apiClient.post(`${BASE}/rules`, {
+    mutationFn: () => (editingRule ? apiClient.put(`${BASE}/rules/${editingRule.id}`, ruleBody()) : apiClient.post(`${BASE}/rules`, ruleBody())),
+    onSuccess: () => { refresh("dc-alloc-rules"); setAddingRule(false); setEditingRule(null); setRf({ ...EMPTY_RULE }) }, onError: fail,
+  })
+  const ruleBody = () => ({
       name: rf.name.trim(), ruleOrder: Number(rf.ruleOrder),
       minBalance: rf.minBalance === "" ? null : Number(rf.minBalance), maxBalance: rf.maxBalance === "" ? null : Number(rf.maxBalance),
       minAgeDays: rf.minAgeDays === "" ? null : Number(rf.minAgeDays), maxAgeDays: rf.maxAgeDays === "" ? null : Number(rf.maxAgeDays),
       requiredTeam: rf.requiredTeam.trim() || null, requiredSkill: rf.requiredSkill.trim() || null,
-      minTier: rf.minTier || null, strategy: rf.strategy || null, statuses: [],
-    }),
-    onSuccess: () => { refresh("dc-alloc-rules"); setAddingRule(false); setRf({ ...EMPTY_RULE }) }, onError: fail,
+      minTier: rf.minTier || null, strategy: rf.strategy || null, statuses: editingRule ? editingRule.statuses : [],
   })
   const toggleRule = useMutation({
     mutationFn: (r: any) => apiClient.post(`${BASE}/rules/${r.id}/${r.active ? "deactivate" : "activate"}`),
@@ -160,7 +162,7 @@ export default function AllocationTab() {
 
       <div style={h}>Routing rules</div>
       <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginBottom: 8 }}>Rules are tried from the lowest order number up; the first one that matches decides who gets the case.</div>
-      {canAdmin && <button style={{ ...ghostBtn, marginBottom: 8 }} onClick={() => setAddingRule(a => !a)}>{addingRule ? "Cancel" : "New rule"}</button>}
+      {canAdmin && <button style={{ ...ghostBtn, marginBottom: 8 }} onClick={() => { setAddingRule(a => !a); setEditingRule(null); setRf({ ...EMPTY_RULE }) }}>{addingRule ? "Cancel" : "New rule"}</button>}
       {addingRule && (
         <div style={{ ...card, marginBottom: 10 }}>
           <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr", gap: 10, marginBottom: 10 }}>
@@ -180,7 +182,7 @@ export default function AllocationTab() {
               <select id="ru-strat" style={inp} value={rf.strategy} onChange={setRule("strategy")}><option value="">Default</option>{Object.entries(STRATEGY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
           </div>
           {rProblem && <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginBottom: 8 }}>{rProblem}</div>}
-          <button style={primaryBtn(!!rProblem || saveRule.isPending)} disabled={!!rProblem || saveRule.isPending} onClick={() => saveRule.mutate()}>Save rule</button>
+          <button style={primaryBtn(!!rProblem || saveRule.isPending)} disabled={!!rProblem || saveRule.isPending} onClick={() => saveRule.mutate()}>{editingRule ? "Save changes" : "Save rule"}</button>
         </div>
       )}
       {(rules.data ?? []).length === 0 && !rules.isLoading && <div style={{ ...card, color: "var(--hf-text-muted)", textAlign: "center" }}>No rules. Every case is placed using the default choice above.</div>}
@@ -196,7 +198,10 @@ export default function AllocationTab() {
                   r.minTier ? `${TIER_LABEL[r.minTier] ?? r.minTier} or above` : null, r.strategy ? STRATEGY_LABEL[r.strategy] : null].filter(Boolean).join(" · ") || "matches every case"}
               </div>
             </div>
-            {canAdmin && <button style={ghostBtn} disabled={toggleRule.isPending} onClick={() => toggleRule.mutate(r)}>{r.active ? "Switch off" : "Switch on"}</button>}
+            {canAdmin && <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
+              <button style={ghostBtn} onClick={() => { setRf(ruleToForm(r)); setEditingRule({ id: r.id, statuses: Array.isArray(r.statuses) ? r.statuses : [] }); setAddingRule(true) }}>Edit</button>
+              <button style={ghostBtn} disabled={toggleRule.isPending} onClick={() => toggleRule.mutate(r)}>{r.active ? "Switch off" : "Switch on"}</button>
+            </div>}
           </div>
         ))}
       </div>
