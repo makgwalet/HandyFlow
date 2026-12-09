@@ -5,6 +5,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import HandoverEvidence from "./HandoverEvidence"
 import {
   STATUS_LABEL, AGREEMENT_LABEL, isOpenHandover, availableActions, reasonProblem, noteProblem, draftProblem, summariseFindings,
   type HandoverAction,
@@ -118,6 +119,7 @@ export default function HandoverPanel({ caseId, canManage, canAdmin, onChanged }
                 {h.legalMatterNumber && <div>Legal matter {h.legalMatterNumber}{h.legalStatus ? ` · ${h.legalStatus}` : ""}</div>}
                 {h.lastReturnReason && h.status === "DRAFT" && <div style={{ color: "var(--hf-text-secondary)" }}>Returned: {h.lastReturnReason}</div>}
                 {h.cancelReason && <div style={{ color: "var(--hf-text-secondary)" }}>Cancelled: {h.cancelReason}</div>}
+                <HandoverEvidence caseId={caseId} handover={h} canManage={canManage} onChanged={onChanged} />
 
                 {fs && (
                   <div style={{ marginTop: 8 }}>

@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import za.co.handyflow.platform.debtcollection.application.LegalMatterGateway;
+import za.co.handyflow.platform.evidence.application.EvidenceFacade;
 import za.co.handyflow.platform.debtcollection.application.LegalMatterGateway.HandoverTransfer;
 import za.co.handyflow.platform.debtcollection.application.LegalMatterGateway.MatterRef;
 import za.co.handyflow.platform.debtcollection.application.internal.HandoverReadinessChecker.Facts;
@@ -69,6 +70,7 @@ public class LegalHandoverService {
     private final HandoverReadinessChecker checker;
     private final ObjectProvider<LegalMatterGateway> gateway;
     private final TransactionTemplate tx;
+    private final EvidenceFacade evidenceFacade;
 
     // ── drafting ─────────────────────────────────────────────────────────────
 
@@ -79,16 +81,27 @@ public class LegalHandoverService {
         if (!repository.findOpenByCaseId(tenantId, caseId).isEmpty()) {
             throw new IllegalStateException("This case already has an open legal handover — finish or cancel it first");
         }
+        requireOwnEvidence(tenantId, caseId, evidenceIds);
         LegalHandover h = repository.save(LegalHandover.draft(tenantId, caseId, agreementType, authorityNote, evidenceIds,
                 notes, actorId, actorName));
         audit(h, "CREATED", "agreement type " + h.getAgreementType(), actorId, actorName);
         return h;
     }
 
+    /** Evidence named on a handover must be evidence kept on the same case; the package lists these ids for Legal Practice to pull. */
+    private void requireOwnEvidence(TenantId tenantId, UUID caseId, Set<UUID> requested) {
+        if (requested == null || requested.isEmpty()) return;
+        if (HandoverEvidenceRules.hasNull(requested)) throw new IllegalArgumentException("An evidence item was not identified");
+        List<UUID> own = evidenceFacade.listFor(tenantId, "debtcollection", "DebtCollectionCase", caseId).stream().map(e -> e.id()).toList();
+        Set<UUID> foreign = HandoverEvidenceRules.foreign(requested, own);
+        if (!foreign.isEmpty()) throw new IllegalArgumentException("Evidence can only be attached from this case's own evidence. Not found on this case: " + foreign);
+    }
+
     @Transactional
     public LegalHandover updateDraft(TenantId tenantId, UUID id, CreditAgreementType agreementType, String authorityNote,
                                      Set<UUID> evidenceIds, String notes, UUID actorId, String actorName) {
         LegalHandover h = find(tenantId, id);
+        requireOwnEvidence(tenantId, h.getCaseId(), evidenceIds);
         CreditAgreementType before = h.getAgreementType();
         h.updateDraft(agreementType, authorityNote, evidenceIds, notes);
         audit(h, "DRAFT_UPDATED", before != h.getAgreementType()

@@ -724,3 +724,23 @@
 
 **Not run**
 - A browser check; the server side (not touched).
+
+## Patch 0564: handover evidence choice and package view; server check on evidence (Debt Collection)
+
+**What changed**
+- On a draft handover to Legal Practice, "Choose evidence" lists the documents kept on that case (name, type, size) with tick boxes, and "Save evidence choice" attaches the ticked ones. Until now every handover was created with no evidence, even though the server supported it and the package lists the evidence references. The draft's agreement type, creditor authority note and notes are sent back unchanged. A chosen document that has since gone from the case is left out when saving, and the screen says so.
+- "View package" (managers and administrators), once a package has been built by submitting, shows the frozen package exactly as Legal Practice receives it, with its version and SHA-256 checksum, and a reminder that it contains personal information.
+- **Server check (the one back-end change):** when a handover is created or a draft edited, every evidence id named must be evidence kept on that same case; otherwise the request is refused with a message. Before, the server accepted any id, and the package then listed it for Legal Practice to pull, so a hand-made request could name another case's document. The screen only ever offers the case's own documents, so normal use is unaffected. No migration and no setting.
+
+**Known limits**
+- The check applies when the draft is saved. Handovers saved before this patch are not re-checked.
+- Evidence ids are validated against what the evidence service lists for the case; a document removed after being attached is not detected until the draft is next saved.
+- The package is shown as raw JSON, not a formatted document, and cannot be downloaded or printed from here.
+- Whether the right documents were chosen is still the reviewer's judgement; the readiness check only needs either an authority note or at least one document.
+
+**Checked**
+- `HandoverEvidenceRulesTest`: 5 pass (own evidence passes, another case's flagged, nothing requested, no evidence on the case, null id).
+- vitest for the debt collection folder: 216 pass (new: logic 6, screen 6; the existing handover panel tests still pass); `tsc` reports nothing. Syntax check of the changed Java files.
+
+**Not run**
+- Maven compile (the service gains an `EvidenceFacade` dependency; the module already depends on `evidence`, and no test builds this service by hand), Spring start, the endpoints, and a browser check. The package is read from the existing endpoint and its checksum from the `X-Package-Sha256` header, which the browser can read only if the server's CORS setup exposes it; if it does not, the screen falls back to the checksum stored on the handover.
