@@ -56,6 +56,16 @@ public class CaseScopeService {
         }
     }
 
+    /** For a URL naming a record (a write-off request, a promise ...): check the case it belongs to. Unknown records pass through to a 404. */
+    public void requireForRecord(TenantId tenantId, String resource, UUID recordId) {
+        if (seesAll()) return;
+        String table = CaseScopeRules.RESOURCE_TABLES.get(resource);
+        if (table == null) return;
+        List<UUID> r = jdbc.queryForList("SELECT case_id FROM " + table + " WHERE tenant_id = ? AND id = ?",
+                UUID.class, tenantId.getValue(), recordId);
+        if (!r.isEmpty()) require(tenantId, r.get(0));
+    }
+
     /** Teams the person is limited to, or null when they see every case. */
     public Set<UUID> limitedTeams(TenantId tenantId) {
         return seesAll() ? null : myTeams(tenantId, currentUser());

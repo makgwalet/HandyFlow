@@ -35,4 +35,14 @@ class CaseScopeRulesTest {
         assertNotNull(CaseScopeRules.teamNameProblem("x".repeat(101)));
         assertNull(CaseScopeRules.teamNameProblem("Retail"));
     }
+
+    @Test void recordUrlsAreTracedToACase() {
+        UUID id = UUID.randomUUID();
+        assertEquals(java.util.List.of("write-off-requests", id.toString()), java.util.List.of(CaseScopeRules.resourceIn("/api/v1/debtcollection/write-off-requests/" + id + "/approve")));
+        assertEquals(java.util.List.of("payment-plans", id.toString()), java.util.List.of(CaseScopeRules.resourceIn("/api/v1/debtcollection/payment-plans/" + id)));
+        assertNull(CaseScopeRules.resourceIn("/api/v1/debtcollection/write-off-requests/pending"));
+        assertNull(CaseScopeRules.resourceIn("/api/v1/debtcollection/teams/" + id));
+        assertNull(CaseScopeRules.resourceIn("/api/v1/debtcollection/webhooks/" + id));
+        assertNull(CaseScopeRules.resourceIn("/api/v1/debtcollection/cases/" + id));
+    }
 }

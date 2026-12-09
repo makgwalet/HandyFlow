@@ -13,7 +13,7 @@ import za.co.handyflow.platform.shared.TenantContext;
 
 import java.util.UUID;
 
-/** Refuses any /cases/{id}/... URL for a case of a team the person is not in (unless they hold DEBTCOLLECTION_ALL_TEAMS). */
+/** Refuses any /cases/{id}/... URL, and any record URL (write-off request, settlement offer, promise ...) of a case, for a case of a team the person is not in (unless they hold DEBTCOLLECTION_ALL_TEAMS). */
 @Configuration
 public class CaseScopeConfig implements WebMvcConfigurer {
 
@@ -32,9 +32,12 @@ public class CaseScopeConfig implements WebMvcConfigurer {
                 CaseScopeService svc = scope.getIfAvailable();
                 if (svc == null || !TenantContext.hasTenant()) return true;
                 UUID caseId = CaseScopeRules.caseIdIn(request.getRequestURI());
-                if (caseId != null) svc.require(TenantContext.getTenantIdAsObject(), caseId);
+                var tenant = TenantContext.getTenantIdAsObject();
+                if (caseId != null) svc.require(tenant, caseId);
+                String[] record = CaseScopeRules.resourceIn(request.getRequestURI());
+                if (record != null) svc.requireForRecord(tenant, record[0], UUID.fromString(record[1]));
                 return true;
             }
-        }).addPathPatterns("/api/v1/debtcollection/cases/**");
+        }).addPathPatterns("/api/v1/debtcollection/**").excludePathPatterns("/api/v1/debtcollection/webhooks/**");
     }
 }

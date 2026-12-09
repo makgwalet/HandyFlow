@@ -867,3 +867,19 @@
 **Not run**
 - Maven compile, Spring start, the endpoints, the interceptor. The scoped JPQL queries (`findAllActiveScoped`, `countScoped`, with the `IN` list and a placeholder id when the person is on no team) have not been run against Hibernate. The new `teamId` on the case response changes the constructor; no other caller was found by search.
 - No browser check of the Teams screen or the case field.
+
+## Patch 0571: team scope also covers records of a case (Debt Collection)
+
+**What changed**
+- For people without "See every collection case", addresses for a record of a case by its own id are now refused when the case is on a team they are not in: settlement offers, write-off requests, promises to pay, disputes, legal handovers, legal notices, communications, payment plans and work items (for example `/write-off-requests/{id}/approve`). Records of unknown ids still give a 404.
+- The webhook receiver and webhook admin addresses are left out.
+
+**Known limits**
+- Still not scoped: the pending lists (write-offs, settlement offers), My Work, the dashboard totals, aging and recovery reports, the overdue-no-case list, suspense, and notifications. The pending lists are administrator screens, and administrators normally keep "see every case".
+- Still not a security boundary until those are done.
+
+**Checked**
+- `CaseScopeRulesTest`: 10 pass (new: record addresses traced to a case; `/pending`, teams, webhooks and cases are not matched as records).
+
+**Not run**
+- Maven compile, Spring start, the interceptor. The table names in the fixed list were read from the migrations; each has `tenant_id`, `case_id` and `id`, but the query was not run against every table.
