@@ -226,3 +226,16 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - No screen and no CSV or Excel upload yet; rows are sent as JSON.
 
 **Checked:** 5 rule tests (balanced, unbalanced with difference, zero rows, each bad-row message, nothing to post); the "already exists" query run by hand on a scratch database; Java syntax check. **Not run:** Maven build, Spring start-up, the endpoints against a database, creating the journal through the service, any screen.
+
+## 0493 — opening balances screen (client take-on)
+
+**What it does.** A new **Opening balances** section under Client books (Bookkeeping manage or admin). Pick a client, choose the as-at date, paste rows from Excel or upload a CSV, and press **Check**. The server's check is shown: each account code with its debit and credit, totals, and any problem by row. **Save as draft journal** is only enabled when the check is clean, balanced, the date is chosen and the client has no opening journal yet; the saved journal's number is shown and it is then posted under Journals as usual.
+
+**What it reads.** Comma, semicolon or tab separated. With a heading row it finds the code, debit, credit (or a single balance) columns by name; without one, two columns are code and balance, three are code, debit and credit, four or more are code, name, debit and credit. A single balance column reads positive as debit and negative as credit. Amounts such as `1 234,50`, `1,234.50`, `R1234.5`, `(250.00)` and `250.00-` are read. **It refuses to guess** an amount it is unsure of: `1.234` could be 1,234 or 1.234, so the line is named and nothing is sent.
+
+**Things to know.**
+- Account codes must already exist on the client's chart; unknown codes are reported, not created. Chart templates and a chart import are still not built.
+- Still no bank opening balance, no reverse step for a posted opening journal, and no Excel (.xlsx) upload: copy the cells and paste, or save as CSV.
+- A file is read in the browser as text; a CSV in an unusual character set may show odd characters in names, which are not used.
+
+**Checked:** 11 logic tests (number styles, each column layout, quoted commas, unreadable lines named, readiness rule); 4 component tests (check then save, unbalanced refused with the reason shown, unreadable line stops before the server, no date no save); 167 across the Bookkeeping and navigation tests, all passing; `tsc` clean. **Not run:** the screen in a browser, a real file upload, the Maven build, or the endpoints against a database (so the screen and server have not been run together).

@@ -37,7 +37,7 @@ Month-end close checklist (**first slice built, 0484: close check includes recon
 
 ## Client take-on
 
-Opening balances from a trial balance (**server built, 0492: one balanced draft journal; no screen, no file upload, no bank opening balance, no chart templates or chart import, no financial year end**).
+Opening balances from a trial balance (**built: server 0492, screen 0493 with paste or CSV upload; one balanced draft journal; no bank opening balance, no chart templates or chart import, no financial year end**).
 
 ## Phase 4 — commercial and later
 

@@ -23,6 +23,7 @@ import ReconciliationPanel from "./ReconciliationPanel"
 import ComplianceTab from "./ComplianceTab"
 import DebtorsTab from "./DebtorsTab"
 import ProfitabilityTab from "./ProfitabilityTab"
+import OpeningBalancesTab from "./OpeningBalancesTab"
 
 const ok = (data: any) => Promise.resolve({ data: { data } })
 const clients = [{ id: "c1", clientCode: "BK-001", tradingName: "Acme Traders", status: "ACTIVE", vatNumber: "4123", contactName: "Jo", contactEmail: "jo@acme.test" },
@@ -501,5 +502,52 @@ describe("ProfitabilityTab", () => {
     show(<ProfitabilityTab />)
     fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2020-01-01" } })
     await screen.findByText("The end date is before the start date.")
+  })
+})
+
+describe("OpeningBalancesTab", () => {
+  const good = { alreadyExists: false, result: { lines: [{ code: "1000", debit: 500, credit: 0 }, { code: "2000", debit: 0, credit: 500 }], totalDebit: 500, totalCredit: 500, difference: 0, zeroRowsSkipped: 1, problems: [] } }
+  const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+  beforeEach(() => { get.mockImplementation((url: string) => url.includes("/clients?") ? ok({ content: clients }) : ok([])) })
+
+  it("checks the trial balance, then saves it as a draft journal", async () => {
+    post.mockImplementation((url: string) => url.endsWith("/preview") ? ok(good) : ok({ entryNumber: "J-77" }))
+    show(<OpeningBalancesTab />)
+    await screen.findByLabelText("Trial balance")
+    type("Trial balance", "Code,Debit,Credit\n1000,500,\n2000,,500\n3000,0,0")
+    type("As at date", "2026-03-01")
+    fireEvent.click(screen.getByText("Check"))
+    await screen.findByText(/Ready to save as a draft journal/)
+    expect(post.mock.calls[0][0]).toBe("/api/v1/bookkeeping/clients/c1/opening-balances/preview")
+    expect(post.mock.calls[0][1].rows.length).toBe(3)
+    fireEvent.click(screen.getByText("Save as draft journal"))
+    await screen.findByText(/Saved as draft journal J-77/)
+  })
+  it("will not save an unbalanced trial balance and shows the server's reason", async () => {
+    post.mockImplementation(() => ok({ alreadyExists: false, result: { ...good.result, difference: 100, problems: ["The trial balance does not balance: debits 500, credits 400, difference 100."] } }))
+    show(<OpeningBalancesTab />)
+    await screen.findByLabelText("Trial balance")
+    type("Trial balance", "1000,500,0\n2000,0,400")
+    type("As at date", "2026-03-01")
+    fireEvent.click(screen.getByText("Check"))
+    await screen.findByText(/does not balance/)
+    expect((screen.getByText("Save as draft journal") as HTMLButtonElement).disabled).toBe(true)
+  })
+  it("names a line it cannot read and does not ask the server", async () => {
+    show(<OpeningBalancesTab />)
+    await screen.findByLabelText("Trial balance")
+    type("Trial balance", "1000,abc,0")
+    fireEvent.click(screen.getByText("Check"))
+    await screen.findByText(/Line 1/)
+    expect(post).not.toHaveBeenCalled()
+  })
+  it("will not save without an as-at date even when the check is clean", async () => {
+    post.mockImplementation(() => ok(good))
+    show(<OpeningBalancesTab />)
+    await screen.findByLabelText("Trial balance")
+    type("Trial balance", "1000,500,0\n2000,0,500")
+    fireEvent.click(screen.getByText("Check"))
+    await screen.findByText("Total")
+    expect((screen.getByText("Save as draft journal") as HTMLButtonElement).disabled).toBe(true)
   })
 })
