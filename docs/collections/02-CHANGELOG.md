@@ -475,3 +475,26 @@
 
 **Not run**
 - Maven compile, Spring start, the service (including the approval and the separation-of-duties check), the endpoints, and a browser check. `DebtCollectionCaseService.writeOff` now has a check and a new `writeOffApproved` method; the existing `DebtCollectionCaseControllerTest` mocks the service, so I expect it to be unaffected, but only the Maven run will confirm.
+
+## Patch 0552: overdue invoices without a case (Debt Collection intake)
+
+**What changed**
+- A new screen, "Overdue, no case", under Collections (managers and supervisors). It lists customers who have invoices overdue by at least a chosen number of days (default 30) and no open case, largest amount first, with the number of invoices, the oldest invoice's age and the amount overdue. An optional "owing at least" amount filters small balances out.
+- Opening a case is still a person's decision: "Open case" asks for confirmation, saying what the case will cover, then uses the existing "open for customer" action. **Nothing opens automatically, nothing is scheduled, and no migration or setting is added**, so nothing changes for anyone who does not use the screen.
+- The list leaves out customers who already have an open case, and any invoice already on a case. It tells you what it could not list: outstanding invoices with no customer (walk-in), and invoices with no due date (cannot be called overdue). When more than 200 customers match, it shows the largest 200 and says so.
+- `GET /api/v1/debtcollection/intake/overdue?minDaysOverdue=&minBalance=` (manage or admin). Read-only.
+
+**Known limits**
+- The case opened takes every outstanding invoice of the customer, including invoices not yet overdue (the screen says so before you confirm). Choosing which invoices go on the case is possible only through the case's own invoice-linking after it is opened.
+- "Open case" here means any case that is not Closed, as the existing open-for-customer check does, so a customer whose last case was written off or settled is not suggested again until that case is closed.
+- It is a list to work from, not a scheduled sweep. There is no automatic opening, no duplicate-guard beyond the open-case rule, and no import. Amounts use the invoice total less payments and credit notes as invoicing reports them.
+- Customer names are looked up one by one for up to 200 customers, which is fine at normal sizes but not tuned for very large books.
+
+**Checked**
+- `IntakeRulesTest`: 6 pass (grouping and order, not-yet-overdue invoices, customers and invoices already covered, minimum days and amount, due today, walk-in and missing due date).
+- vitest for the debt collection and navigation folders: 191 pass (intake logic 4, screen 4); `tsc` reports nothing for these files.
+- Syntax check of the new Java files.
+- The two queries that find invoices and customers already covered ran on scratch Postgres: a closed case, a deleted case and another tenant's case were not counted.
+
+**Not run**
+- Maven compile, Spring start, the service against real invoices and customers, the endpoint, and a browser check.
