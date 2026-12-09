@@ -43,6 +43,10 @@ Opening balances from a trial balance (**built: server 0492, screen 0493 with pa
 
 A column mapper with preview for bank files with other layouts (**built, 0496: front end only; reads the file in the browser and sends the usual statement file**). Not built: fixed profiles for named banks, OFX/QIF, closing-balance check on import, unmatch, delete line, split a line over several accounts, transfers between client accounts.
 
+## Corrections
+
+Reverse a posted journal (**server built, 0498; no screen; bank-matched journals need unmatch first**). Not built: unmatch a bank line, delete a bank line, split a line over several accounts, edit a draft journal, recurring journals, journal attachments.
+
 ## Phase 4 — commercial and later
 
 Tier limits (D4; **server built, 0490, no screen yet**), practice profitability (**built, 0489: effort and revenue, not profit**), aged debtors (**built, 0488**), management packs, then bank feeds, OCR, multi-entity and currency, automation.

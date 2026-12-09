@@ -26,6 +26,7 @@ import java.util.UUID;
 public class BkJournalController {
 
     public record PostRequest(String reason) {}
+    public record ReverseRequest(java.time.LocalDate date, String reason) {}
 
     private final BkJournalService journalService;
     private final FeatureGuard featureGuard;
@@ -62,5 +63,14 @@ public class BkJournalController {
         return ResponseEntity.ok(ApiResponse.success("Journal entry posted",
                 journalService.postJournalEntry(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(),
                         request == null ? null : request.reason())));
+    }
+
+    @PostMapping("/journal-entries/{id}/reverse")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_JOURNAL_POST','BOOKKEEPING_ADMIN')")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Reverse a posted journal with a new posted journal that swaps every debit and credit. A reason is required; the date defaults to the original date.")
+    public ResponseEntity<ApiResponse<BkJournalEntryResponse>> reverse(@PathVariable UUID id, @RequestBody ReverseRequest request) {
+        featureGuard.requireModule("bookkeeping");
+        return ResponseEntity.ok(ApiResponse.success("Journal reversed", journalService.reverse(TenantContext.getTenantIdAsObject(), id,
+                TenantContext.getCurrentUserId(), request.date(), request.reason())));
     }
 }

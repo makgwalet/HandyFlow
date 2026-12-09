@@ -284,3 +284,17 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 **What it fixes.** Found while building 0494: "add a custom account" did not make the standard chart first, so for a client whose chart had never been opened, the first custom account added meant the standard accounts (bank, receivables, VAT control and so on) were never created for that client. It now makes the standard chart first when the client has no accounts, exactly as opening the chart does, then adds the account. Nothing changes for a client that already has a chart. No migration.
 
 **Checked:** Java syntax check only. **Not run:** a test, the Maven build, the endpoint against a database. The reachable case is narrow (adding a custom account before the chart is ever opened), and the screen always opens the chart first, so most users would not have hit it.
+
+## 0498 — reversing a posted journal, server side
+
+**What it does.** `POST /api/v1/bookkeeping/journal-entries/{id}/reverse` with a reason and an optional date (people with `BOOKKEEPING_JOURNAL_POST` or `BOOKKEEPING_ADMIN`). It makes a **new posted journal with every debit and credit swapped**, dated the original date unless another is given, reference "REVERSAL OF J-n". Nothing is edited or deleted: the reversal and the original are linked both ways, the reason is kept on the reversal, and the audit trail records it. The journal responses now carry `reversesEntryId`, `reversedByEntryId` and `reversalReason`. Migration **V1175** (three columns, a unique index so a journal can be reversed only once even if two people try at once, and a check that a journal cannot reverse itself).
+
+**It refuses, in plain words:** a draft journal (delete it instead); a journal that is itself a reversal; one already reversed; one with a bank line matched to it ("unmatch the bank line first"); no reason of at least 10 characters; a date before the original journal's; and a date in a closed month.
+
+**Things to know.**
+- **Bank-categorised journals cannot be reversed yet.** Categorising a bank line creates a posted journal and matches the line to it, so reversing it needs the bank line unmatched first, and unmatching does not exist yet. That is the next patch.
+- The person reversing has in effect made and posted the reversal alone, so it is recorded as self-posted with their reason, whatever the separation setting. It needs the journal-posting permission.
+- Two people reversing the same journal at the same moment: the second is stopped by the database and would show as a general error rather than the friendly message.
+- No screen yet. A reversal posts to the month of its own date, which may differ from the original's month.
+
+**Checked:** 8 rule tests (each refusal, same-day allowed); V1175 run twice on a scratch database, and a second reversal of the same journal and a journal reversing itself both rejected by the database as intended; Java syntax check. **Not run:** the Maven build, the endpoint against a database, creating a reversal through the service (the swap of lines, the linking and the audit record are untested), any screen.

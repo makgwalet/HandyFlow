@@ -78,6 +78,16 @@ public class BkJournalEntry {
     @Column(name = "self_post_reason")
     private String selfPostReason;
 
+    /** Reversal links: a reversal points at the journal it reverses, and the reversed journal points back at its reversal. */
+    @Column(name = "reverses_entry_id")
+    private UUID reversesEntryId;
+
+    @Column(name = "reversed_by_entry_id")
+    private UUID reversedByEntryId;
+
+    @Column(name = "reversal_reason")
+    private String reversalReason;
+
     @Version
     private Long version;
 
@@ -127,6 +137,14 @@ public class BkJournalEntry {
         this.postedBy = by;
         this.selfPosted = selfPosted;
         this.selfPostReason = selfPosted ? selfPostReason : null;
+    }
+
+    public void markReversalOf(UUID originalId, String reason) { this.reversesEntryId = originalId; this.reversalReason = reason; }
+
+    public void markReversedBy(UUID reversalId) {
+        if (!"POSTED".equals(status)) throw new IllegalStateException("Only a posted entry can be reversed");
+        if (reversedByEntryId != null) throw new IllegalStateException("This entry has already been reversed");
+        this.reversedByEntryId = reversalId;
     }
 
     public boolean isDeleted() { return deletedAt != null; }

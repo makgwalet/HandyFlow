@@ -22,6 +22,7 @@ import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -48,6 +49,7 @@ public class BkJournalService {
     private final BkNumberGenerator numberGenerator;
     private final AuditTrailFacade trail;
     private final BkSettingsService settings;
+    private final za.co.handyflow.platform.bookkeeping.domain.repository.BkBankTransactionRepository bankTransactions;
 
     @Transactional(readOnly = true)
     public Page<BkJournalEntryResponse> getJournalEntries(TenantId tenantId, UUID clientId, Pageable pageable) {
@@ -145,6 +147,49 @@ public class BkJournalService {
         return toResponse(entry);
     }
 
+    /**
+     * Reverse a posted journal with a new posted journal that swaps every debit and credit. Nothing is edited or deleted: the two are linked, the reason is kept
+     * on the reversal, and the whole thing is recorded in the audit trail. The person doing it has made and posted the reversal alone, so it is recorded as
+     * self-posted with the reason they gave. At most one reversal per journal; a reversal cannot itself be reversed.
+     */
+    @Transactional
+    public BkJournalEntryResponse reverse(TenantId tenantId, UUID id, UUID by, LocalDate date, String reason) {
+        BkJournalEntry original = findActive(tenantId, id);
+        access.require(tenantId, original.getClientId());
+        LocalDate on = date != null ? date : original.getEntryDate();
+        boolean periodOpen = periodService.resolveOrCreate(tenantId, original.getClientId(), on).isOpen();
+        int matched = 0;
+        for (BkJournalLine l : original.getLines()) if (bankTransactions.existsByJournalLine(tenantId, original.getClientId(), l.getId())) matched++;
+        String problem = BkReversalRules.problem(new BkReversalRules.Check(original.getStatus(), original.getReversesEntryId() != null,
+                original.getReversedByEntryId() != null, matched, reason, original.getEntryDate(), on, periodOpen));
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "REVERSAL_NOT_ALLOWED");
+        String why = reason.trim();
+
+        BkPeriod period = periodService.resolveOrCreate(tenantId, original.getClientId(), on);
+        String number = numberGenerator.nextEntryNumber(tenantId);
+        BkJournalEntry rev = BkJournalEntry.create(tenantId, original.getClientId(), period.getId(), number, on,
+                "Reversal of " + original.getEntryNumber() + (original.getDescription() == null || original.getDescription().isBlank() ? "" : ": " + original.getDescription()),
+                "REVERSAL OF " + original.getEntryNumber(), "MANUAL", by);
+        rev.markReversalOf(original.getId(), why);
+        int sort = 0;
+        for (BkJournalLine l : original.getLines()) {
+            String d = "Reversal: " + (l.getDescription() == null ? "" : l.getDescription());
+            rev.addLine(l.getDebitAmount().signum() != 0 ? BkJournalLine.credit(rev.getId(), l.getAccountId(), l.getDebitAmount(), d, sort++)
+                    : BkJournalLine.debit(rev.getId(), l.getAccountId(), l.getCreditAmount(), d, sort++));
+        }
+        if (!rev.isBalanced()) throw new IllegalStateException("The reversal does not balance");
+        journalEntryRepository.save(rev);
+        original.markReversedBy(rev.getId());
+        journalEntryRepository.save(original);
+        rev.post(by, true, why);
+        journalEntryRepository.save(rev);
+        trail.record(tenantId, "BK_JOURNAL_REVERSED", "BK_JOURNAL", original.getId(), Map.of("status", "POSTED"),
+                Map.of("original", original.getEntryNumber(), "reversal", number, "reversalDate", on.toString(), "by", String.valueOf(by), "reason", why,
+                        "total", rev.getTotalDebit().toPlainString()));
+        log.info("Bookkeeping journal {} reversed by {} tenant={}", original.getEntryNumber(), number, tenantId);
+        return toResponse(rev);
+    }
+
     BkJournalEntry findActive(TenantId tenantId, UUID id) {
         return journalEntryRepository.findActiveById(tenantId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("BkJournalEntry", id.toString()));
@@ -157,6 +202,7 @@ public class BkJournalService {
                 .toList();
         return new BkJournalEntryResponse(e.getId(), e.getClientId(), e.getPeriodId(), e.getEntryNumber(), e.getEntryDate(),
                 e.getDescription(), e.getReference(), e.getEntryType(), e.getStatus(), e.getTotalDebit(), e.getTotalCredit(),
-                e.getCreatedBy(), e.getCreatedAt(), e.getPostedAt(), lines, e.getPostedBy(), e.isSelfPosted(), e.getSelfPostReason());
+                e.getCreatedBy(), e.getCreatedAt(), e.getPostedAt(), lines, e.getPostedBy(), e.isSelfPosted(), e.getSelfPostReason(),
+                e.getReversesEntryId(), e.getReversedByEntryId(), e.getReversalReason());
     }
 }
