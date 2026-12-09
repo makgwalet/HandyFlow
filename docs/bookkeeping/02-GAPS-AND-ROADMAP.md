@@ -1,0 +1,44 @@
+# Bookkeeping — gaps and roadmap
+
+Order follows the plan's own rule: protect the books first, then workflow, then new product. Sizes: S about a day, M a few days, L a week or more. Nothing here is started.
+
+## Decisions needed before the big items
+
+| # | Decision | Why it matters | My default |
+|---|---|---|---|
+| D1 | Keep client books in Bookkeeping tables, or move them to Accounting ledgers (one ledger per client)? | The plan says Accounting must be the single ledger. Today Accounting holds only the practice's own books. Moving is L-XL work and touches every journal screen. | Keep as is for now; add a posting-reference layer later. Do not build a second statement/report engine in Bookkeeping. |
+| D2 | Is a sole bookkeeper allowed to approve their own journal? | Maker-checker would block small practices. | Allowed with a recorded reason, as in Internal Audit. |
+| D3 | VAT: do clients' books carry VAT codes (needs a tax rate table and per-line tax)? | Needed for VAT201; changes the journal shape. | Yes, date-effective rates in a table. Not reviewed by a tax practitioner. |
+| D4 | Tier prices in the plan (R349 / R799 / R1,699 / R3,499 by client files and users) | Same approach as Internal Audit: built off, prices unapproved. | Proposed only. |
+
+## Phase 1 — protect the books (no decision needed)
+
+| Id | Item | Fixes | Size |
+|---|---|---|---|
+| BK-1 | Reconcile checks: line is POSTED, on the bank's account, not already linked, amount agrees; `@Version` and a unique index on `journal_line_id` | B2, B3 | S |
+| BK-2 | Safer duplicate detection: keep identical lines inside one file, flag against earlier imports for review instead of dropping; statement file hash to refuse the same file twice; import batch record; UTF-8 | B1, B12 | M |
+| BK-3 | Audit trail for import, post, reconcile, close, reopen | B5 | S |
+| BK-4 | Period reopen needs a reason and is recorded; close blockers (unreconciled lines, draft journals) shown and, by setting, enforced | B6, B7 | M |
+| BK-5 | Duplicate invoice guard per client and period; revenue journal dated to the invoice | B8, B9 | S |
+| BK-6 | Journal numbers unique per tenant (migration) | unverified item | S |
+
+## Phase 2 — people and control
+
+| Id | Item | Size |
+|---|---|---|
+| BK-7 | Client assignments (staff see only assigned clients; setting off by default) | M |
+| BK-8 | Prepare/review on journals and reconciliations with a recorded waiver (D2) | M |
+| BK-9 | Granular permissions: split READ/MANAGE/ADMIN into the plan's families, grandfather existing roles | M |
+| BK-10 | Reconciliation as a record: statement balances, variance, sign-off, history | L |
+
+## Phase 3 — close, VAT, workflow
+
+Month-end close checklist; VAT codes and VAT201 schedule (D3); work queue with deadlines; client document requests on the portal; compliance calendar.
+
+## Phase 4 — commercial and later
+
+Tier limits (D4), practice profitability, aged debtors, management packs, then bank feeds, OCR, multi-entity and currency, automation.
+
+## Out of scope until D1 is settled
+
+Posting references to Accounting ledgers; subledger reconciliation; financial statements from client books.
