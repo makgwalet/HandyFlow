@@ -8,6 +8,7 @@ import { AccountMapSection, MaterialitySection, PbcSection, ProgrammeSection, Ri
 import { WorkpaperSection } from "./EngagementWorkpapers"
 import { ConfirmationSection } from "./EngagementConfirmations"
 import { SampleSection } from "./EngagementSamples"
+import { JournalSection } from "./EngagementJournals"
 import { FluxSection } from "./EngagementFlux"
 import { TrialBalanceSection, LeadScheduleSection } from "./EngagementTrialBalance"
 import { canRollForward, dayAfterIso, nextName, nextYearIso, ENGAGEMENT_TYPES, TEAM_ROLES, independenceState, nameProblem, nextStatuses, periodProblem, roleLabel, statusLabel, teamRoleLabel, teamRolesFor } from "./auditPractice.logic"
@@ -220,6 +221,7 @@ function EngagementView({ id, manage, onBack, onOpen }: { id: string; manage: bo
         <TrialBalanceSection id={id} status={e.status} manage={manage} />
         <LeadScheduleSection id={id} />
         <FluxSection id={id} status={e.status} manage={manage} />
+        <JournalSection id={id} status={e.status} manage={manage} />
         <ProgrammeSection id={id} status={e.status} manage={manage} />
         <PbcSection id={id} status={e.status} manage={manage} />
         <WorkpaperSection id={id} status={e.status} manage={manage} />

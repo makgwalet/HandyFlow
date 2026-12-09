@@ -303,3 +303,21 @@ export function thresholdProblem(percent: string, amount: string): string | null
   }
   return null
 }
+
+// ---- journal entry testing ----
+export interface JournalCriteria { weekend: boolean; round: string; min: string; after: string; before: string; blank: boolean; postedBy: string; account: string; unbalanced: boolean; mode: "ANY" | "ALL" }
+export const NO_CRITERIA: JournalCriteria = { weekend: false, round: "", min: "", after: "", before: "", blank: false, postedBy: "", account: "", unbalanced: false, mode: "ANY" }
+
+export function journalCriteriaProblem(c: JournalCriteria): string | null {
+  const chosen = c.weekend || c.round.trim() || c.min.trim() || c.after || c.before || c.blank || c.postedBy.trim() || c.account.trim() || c.unbalanced
+  if (!chosen) return "Choose at least one criterion."
+  if (c.round.trim() && !(Number(c.round) > 0)) return "The round amount must be more than zero."
+  if (c.min.trim() && !(Number(c.min) >= 0)) return "The minimum amount must be zero or more."
+  if (c.after && c.before && c.after > c.before) return "The start of the date range is after its end."
+  return null
+}
+
+export function journalCriteriaBody(c: JournalCriteria) {
+  return { weekend: c.weekend, roundMultiple: c.round.trim() ? Number(c.round) : null, minAmount: c.min.trim() ? Number(c.min) : null, onOrAfter: c.after || null, onOrBefore: c.before || null,
+    blankDescription: c.blank, postedBy: c.postedBy.trim() || null, accountCode: c.account.trim() || null, unbalanced: c.unbalanced, mode: c.mode }
+}

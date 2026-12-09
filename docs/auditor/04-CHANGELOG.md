@@ -437,3 +437,24 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`, and V1218 against the real schema.
+
+## 0594 — Journal entry testing
+
+**What changed**
+- Each engagement can import the client's journal listing (JE-001, …): pasted lines of "entry no, date, account, description, debit, credit, posted by". A listing is never edited or deleted (database trigger); a corrected one is a new listing. Any unreadable line stops the import and is listed. It shows entries, lines, the date range and how many entries do not balance.
+- The firm picks its own criteria and runs them: posted on a weekend, round amounts (a multiple the firm types), an amount of at least a given figure, a date range, no description, posted by a named person, posted to an account, and entries whose debits do not equal credits. Entries can be required to meet any criterion or all of them. Running only reads; it stores nothing.
+- The entries found can be made into a judgmental sample (existing samples feature), with the criteria written into the sample's basis, so each entry is tested and concluded on like any other sample. Up to 2 000 entries; more must be narrowed.
+- Back end: `V1219` (`ap_journal_imports`, `ap_journal_lines`), `JournalRules/Service/Controller` under `/engagements/{id}/journals` (list, import, `/{jid}/run`, `/{jid}/to-sample`). Front end: `JournalSection` on the engagement.
+
+**Known limits**
+- The criteria only choose entries to look at. They are not a standard, none is applied by default, and a match says nothing about whether an entry is wrong. No claim of conformity with any standard is made.
+- Descriptions with commas need tab-separated pasting. Only the layout above is read; no accounting-package file imports.
+- Listings are not tied to a trial balance snapshot, and totals are not reconciled to one. Up to 100 000 lines per listing; the matching is done in memory.
+- Individual lines of an entry are not shown on screen.
+
+**Checked**
+- Rules tests (5), the tenant-scope guard (now includes JournalService), 112 front-end tests and `tsc`.
+- V1219 on a scratch Postgres, run twice: entries counted case-insensitively, the unbalanced-entry query, negative amount refused, update and delete of a listing refused.
+
+**Not run**
+- Maven compile, Spring start, the endpoints (including the sample made from entries, which calls the existing sample service), `PermissionConsistencyTest`, `ArchitectureVerificationTest`, and V1219 against the real schema.
