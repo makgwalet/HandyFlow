@@ -217,6 +217,34 @@ describe("QueriesTab", () => {
     fireEvent.click(screen.getByText("Ask"))
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/queries", { kind: "QUESTION", transactionId: null, question: "Statement for August" }))
   })
+  describe("files the client sent", () => {
+    const answered = { ...query, id: "q2", status: "ANSWERED", question: "August statement", answeredAt: "2026-10-05T08:00:00Z" }
+    const file = { id: "f1", queryId: "q2", fileName: "august.pdf", contentType: "application/pdf", sizeBytes: 2048, uploadedAt: "2026-10-05T08:00:00Z" }
+    const serveFiles = (files: any[]) => get.mockImplementation(((orig: any) => (url: string) =>
+      url.endsWith("/queries") ? ok([query, answered]) : url.endsWith("/queries/q2/files") ? ok(files) : orig(url))(get.getMockImplementation()))
+
+    it("lists them for an answered request and downloads one", async () => {
+      serveFiles([file])
+      ;(URL as any).createObjectURL = vi.fn(() => "blob:x"); (URL as any).revokeObjectURL = vi.fn()
+      show(<QueriesTab />)
+      await screen.findByText("Slip for R250")
+      fireEvent.change(screen.getByLabelText("Show"), { target: { value: "ALL" } })
+      await screen.findByText("August statement")
+      expect(screen.getAllByRole("button", { name: "Files" }).length).toBe(1) // not offered while a request is still open
+      fireEvent.click(screen.getByRole("button", { name: "Files" }))
+      fireEvent.click(await screen.findByRole("button", { name: "Download august.pdf" }))
+      await waitFor(() => expect(get.mock.calls.some(c => String(c[0]).endsWith("/clients/c1/request-files/f1") && c[1]?.responseType === "blob")).toBe(true))
+    })
+    it("says when the client sent nothing", async () => {
+      serveFiles([])
+      show(<QueriesTab />)
+      await screen.findByText("Slip for R250")
+      fireEvent.change(screen.getByLabelText("Show"), { target: { value: "ALL" } })
+      await screen.findByText("August statement")
+      fireEvent.click(screen.getByRole("button", { name: "Files" }))
+      await screen.findByText(/has not sent any files/)
+    })
+  })
   it("records an answer", async () => {
     show(<QueriesTab />)
     await screen.findByText("Slip for R250")

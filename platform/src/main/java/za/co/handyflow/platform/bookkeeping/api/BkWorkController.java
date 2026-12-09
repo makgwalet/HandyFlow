@@ -3,10 +3,15 @@ package za.co.handyflow.platform.bookkeeping.api;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.bookkeeping.application.internal.BkRequestFileService;
 import za.co.handyflow.platform.bookkeeping.application.internal.BkWorkService;
 import za.co.handyflow.platform.bookkeeping.dto.BkWorkDtos.*;
 import za.co.handyflow.platform.shared.ApiResponse;
@@ -26,6 +31,7 @@ public class BkWorkController {
     private static final String MANAGE = "hasAnyAuthority('BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')";
 
     private final BkWorkService service;
+    private final BkRequestFileService fileService;
     private final FeatureGuard featureGuard;
 
     private static <T> ResponseEntity<ApiResponse<T>> ok(String message, T body) {
@@ -114,6 +120,28 @@ public class BkWorkController {
     public ResponseEntity<ApiResponse<List<QueryResponse>>> close(@PathVariable UUID clientId, @PathVariable UUID queryId) {
         featureGuard.requireModule("bookkeeping");
         return ok("Closed", service.close(TenantContext.getTenantIdAsObject(), clientId, queryId));
+    }
+
+    @GetMapping("/clients/{clientId}/queries/{queryId}/files")
+    @PreAuthorize(READ)
+    @Operation(summary = "Files the client sent from the portal for this request")
+    public ResponseEntity<ApiResponse<List<BkRequestFileService.FileInfo>>> requestFiles(@PathVariable UUID clientId, @PathVariable UUID queryId) {
+        featureGuard.requireModule("bookkeeping");
+        return ok("Success", fileService.list(TenantContext.getTenantIdAsObject(), clientId, queryId));
+    }
+
+    @GetMapping("/clients/{clientId}/request-files/{fileId}")
+    @PreAuthorize(READ)
+    @Operation(summary = "Download one file a client sent")
+    public ResponseEntity<byte[]> downloadRequestFile(@PathVariable UUID clientId, @PathVariable UUID fileId) {
+        featureGuard.requireModule("bookkeeping");
+        BkRequestFileService.Download d = fileService.download(TenantContext.getTenantIdAsObject(), clientId, fileId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(d.fileName()).build().toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(d.bytes());
     }
 
     // handover

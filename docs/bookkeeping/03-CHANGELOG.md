@@ -497,3 +497,21 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 
 **Checked:** 2 new screen tests (remembered across a reload and followed by the work queue; forgotten when unticked, and still works when storage throws); the bookkeeping front end suite (241 tests) passes; `tsc` shows no errors. **Not run:** the screen in a browser; any Java build (no server change).
 
+## 0515 — clients can send files from the portal
+
+**What changed.** A client answering an open request in the portal can now attach files (PDF, photo, Word or Excel) instead of only typing where the document is. The practice sees the files on the Queries tab and downloads them.
+
+- Migration V1180 adds `bk_client_query_files` (storage key, name, type, size, who, when). The bytes go to the shared `FileStorageService`, which today is the database stand-in; the file store is unchanged and a real object store later needs no change here.
+- Portal: `GET` and `POST /api/v1/bookkeeping/portal/me/requests/{id}/files`. Practice: `GET /clients/{clientId}/queries/{queryId}/files` and `GET /clients/{clientId}/request-files/{fileId}` (read access, and the client-assignment check applies).
+- Rules (`BkUploadRules`): only while the request is open; up to 5 files of 10 MB per request; the file's opening bytes must agree with its name (a renamed program is refused); names are stripped of folders and control characters. Another client's request looks like one that does not exist.
+- A client who has sent a file may answer with no words: the files count as the answer (`BkWorkRules.answerProblem` gained a file-count form; the old form is unchanged).
+- Downloads are sent as attachments, never rendered in the browser, with no caching and `nosniff`. Each upload is audited (`BK_CLIENT_REQUEST_FILE_ADDED`).
+
+**Things to know.**
+- **No virus scan.** The check is a sanity check on the file's type, not malware protection. A scan is a separate control and is still open; consider one before opening this to real clients.
+- Files are kept in the database stand-in storage, which the storage service itself says is not for real volume.
+- A client cannot remove a file once sent, and the practice cannot yet delete one. Files stay with the request.
+- Only the portal request answer screen and the Queries tab changed. The practice's own "Record answer" is unchanged.
+
+**Checked:** 6 rule tests (open only, limits, programs and mismatched names, safe file names); 2 tests on the answer rule; the migration run twice and a zero-size row refused on the scratch database; 4 portal logic tests; 2 practice screen tests (list and download an answered request's file, and the empty message); the bookkeeping front end suites (247 tests) pass; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build; the upload and download endpoints; storing and reading a real file; the portal screen (it has no component test and was not opened in a browser); a large file against the server limit. The application's multipart limit is already 10 MB per file (12 MB per request) in `application.yaml`, the same as this patch's limit, so nothing was changed there.
+

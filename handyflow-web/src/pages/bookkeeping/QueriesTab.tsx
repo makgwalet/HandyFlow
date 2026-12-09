@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { useSubmitGuard } from "../../hooks/useSubmitGuard"
 import { usePermissions } from "../../hooks/usePermission"
-import { QUERY_KINDS, answerProblem, dateText, errorOf, kindText, queryProblem, rowsOf, type Query } from "./bookkeeping.logic"
+import { QUERY_KINDS, answerProblem, dateText, errorOf, fileSizeText, kindText, queryProblem, rowsOf, type Query, type RequestFile } from "./bookkeeping.logic"
 import ClientScope from "./ClientScope"
 import { btn, card, danger, field, muted, primary, td, th } from "./ui"
 
@@ -21,6 +21,16 @@ function Queries({ clientId }: { clientId: string }) {
   const [answering, setAnswering] = useState<string | null>(null), [answer, setAnswer] = useState(""), [docRef, setDocRef] = useState("")
   const [error, setError] = useState<string | null>(null)
   const { data: all = [] } = useQuery<Query[]>({ queryKey: ["bk-queries", clientId], queryFn: async () => rowsOf<Query>(await apiClient.get(base)) })
+  const [viewing, setViewing] = useState<string | null>(null)
+  const files = useQuery<RequestFile[]>({ queryKey: ["bk-query-files", clientId, viewing], enabled: !!viewing, retry: false, queryFn: async () => rowsOf<RequestFile>(await apiClient.get(`${base}/${viewing}/files`)) })
+  const download = async (f: RequestFile) => {
+    try {
+      const r = await apiClient.get(`/api/v1/bookkeeping/clients/${clientId}/request-files/${f.id}`, { responseType: "blob" })
+      const url = URL.createObjectURL(new Blob([r.data], { type: f.contentType || "application/octet-stream" }))
+      const a = document.createElement("a"); a.href = url; a.download = f.fileName; document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+    } catch (e) { setError(errorOf(e)) }
+  }
   const list = all.filter(q => status === "ALL" || q.status === status)
   const changed = (r: any) => { setError(null); qc.setQueryData(["bk-queries", clientId], rowsOf<Query>(r)); qc.invalidateQueries({ queryKey: ["bk-work-queue"] }) }
   const fail = (e: any) => setError(errorOf(e))
@@ -60,11 +70,25 @@ function Queries({ clientId }: { clientId: string }) {
                 <td style={td}>{kindText(q.kind)}</td><td style={td}>{q.question}</td>
                 <td style={td}>{q.answer || q.documentRef ? <>{q.answer}{q.documentRef && <div style={muted}>Document: {q.documentRef}</div>}</> : "—"}</td>
                 <td style={td}>{q.status === "OPEN" ? "Open" : q.status === "CLOSED" ? "Closed" : "Answered"}</td>
-                <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{canManage && <>
+                <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>
+                  {q.status !== "OPEN" && <><button style={btn} onClick={() => setViewing(viewing === q.id ? null : q.id)}>Files</button>{" "}</>}
+                  {canManage && <>
                   {q.status === "OPEN" && <><button style={btn} onClick={() => setAnswering(answering === q.id ? null : q.id)}>Record answer</button>{" "}</>}
                   {q.status !== "CLOSED" && <button style={btn} onClick={() => close.mutate(q.id)}>Close</button>}</>}</td>
               </tr>))}</tbody>
           </table>
+        )}
+        {viewing && (
+          <div style={{ marginTop: 10 }}>
+            {files.isError && <p role="alert" style={danger}>{errorOf(files.error)}</p>}
+            {files.data && files.data.length === 0 && <p style={muted}>The client has not sent any files for this request.</p>}
+            {files.data && files.data.length > 0 && (
+              <ul aria-label="Files the client sent" style={{ margin: 0, paddingLeft: 18, fontSize: 12 }}>
+                {files.data.map(f => <li key={f.id}>{f.fileName} <span style={muted}>({fileSizeText(f.sizeBytes)}, {dateText(f.uploadedAt)})</span>{" "}
+                  <button style={btn} onClick={() => download(f)}>Download {f.fileName}</button></li>)}
+              </ul>
+            )}
+          </div>
         )}
         {answering && (
           <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap" }}>

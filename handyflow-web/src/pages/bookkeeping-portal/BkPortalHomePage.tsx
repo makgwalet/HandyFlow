@@ -5,7 +5,7 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { bookkeepingPortalApi } from "../../api/bookkeepingPortal.api"
-import { answerBody, answerProblem, kindLabel, openCount } from "./portalRequests.logic"
+import { answerBody, answerProblem, fileProblem, fileSizeText, kindLabel, openCount } from "./portalRequests.logic"
 import { usePortalAuthStore } from "../../store/portalAuth.store"
 import { color, radius, shadow, space, type } from "../accountant-portal/portal-theme"
 
@@ -39,6 +39,19 @@ export function BkPortalHomePage() {
     onSuccess: () => { setReplying(null); setForm({ answer: "", documentRef: "" }); setSendError(null); qc.invalidateQueries({ queryKey: ["bk-portal-requests"] }) },
     onError: (e: any) => setSendError(e?.response?.data?.message ?? "We could not send your answer. Please try again."),
   })
+  const files = useQuery({ queryKey: ["bk-portal-request-files", replying], enabled: !!replying, queryFn: () => bookkeepingPortalApi.requestFiles(replying as string) })
+  const sentFiles = files.data ?? []
+  const upload = useMutation({
+    mutationFn: (v: { id: string; file: File }) => bookkeepingPortalApi.sendRequestFile(v.id, v.file),
+    onSuccess: (list, v) => { setSendError(null); qc.setQueryData(["bk-portal-request-files", v.id], list) },
+    onError: (e: any) => setSendError(e?.response?.data?.message ?? "We could not send that file. Please try again."),
+  })
+  const attach = (id: string, file: File | undefined) => {
+    if (!file) return
+    const problem = fileProblem(file.name, file.size, sentFiles.length)
+    if (problem) { setSendError(problem); return }
+    upload.mutate({ id, file })
+  }
   const waiting = openCount(requests.data ?? [])
   const owing = (invoices.data ?? []).filter(i => !["PAID", "VOID", "CANCELLED", "DRAFT"].includes(i.status)).reduce((s, i) => s + (i.balance ?? 0), 0)
   const first = user?.fullName?.split(" ")[0]
@@ -99,9 +112,15 @@ export function BkPortalHomePage() {
                     <div style={{ marginTop: space(2), display: "grid", gap: space(2), maxWidth: 520 }}>
                       <textarea aria-label="Your answer" rows={3} value={form.answer} onChange={e => setForm(f => ({ ...f, answer: e.target.value }))} placeholder="What happened?" style={{ padding: 8, border: `1px solid ${color.border}`, borderRadius: 8, fontFamily: "inherit" }} />
                       <input aria-label="Where the document is" value={form.documentRef} onChange={e => setForm(f => ({ ...f, documentRef: e.target.value }))} placeholder="Where can we find the document? (for example: emailed on 3 December)" style={{ padding: 8, border: `1px solid ${color.border}`, borderRadius: 8 }} />
+                      <div style={{ fontSize: 12.5, color: color.muted }}>
+                        <label>Attach a file (PDF, photo, Word or Excel, up to 10 MB){" "}
+                          <input aria-label="Attach a file" type="file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx" disabled={upload.isPending}
+                            onChange={e => { attach(r.id, e.target.files?.[0]); e.target.value = "" }} /></label>
+                        {sentFiles.length > 0 && <ul aria-label="Files sent" style={{ margin: `${space(1)} 0 0`, paddingLeft: 18 }}>{sentFiles.map(f => <li key={f.id}>{f.fileName} ({fileSizeText(f.sizeBytes)})</li>)}</ul>}
+                      </div>
                       {sendError && <div role="alert" style={{ color: color.redText, fontSize: 12.5 }}>{sendError}</div>}
                       <div style={{ display: "flex", gap: space(2) }}>
-                        <button disabled={!!answerProblem(form) || send.isPending} title={answerProblem(form) ?? ""} onClick={() => send.mutate(r.id)} style={{ ...pager, background: color.navy, color: "var(--hf-text-on-solid)" }}>Send answer</button>
+                        <button disabled={!!answerProblem(form, sentFiles.length) || send.isPending} title={answerProblem(form, sentFiles.length) ?? ""} onClick={() => send.mutate(r.id)} style={{ ...pager, background: color.navy, color: "var(--hf-text-on-solid)" }}>Send answer</button>
                         <button onClick={() => { setReplying(null); setSendError(null) }} style={pager}>Cancel</button>
                       </div>
                     </div>

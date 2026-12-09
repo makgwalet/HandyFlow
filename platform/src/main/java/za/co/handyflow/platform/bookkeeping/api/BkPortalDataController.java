@@ -6,13 +6,17 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import za.co.handyflow.platform.bookkeeping.application.internal.BkPortalDataService;
 import za.co.handyflow.platform.bookkeeping.application.internal.BkPortalRequestService;
+import za.co.handyflow.platform.bookkeeping.application.internal.BkRequestFileService;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkInvoice;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkTimeEntry;
 import za.co.handyflow.platform.bookkeeping.dto.BkInvoiceResponse;
@@ -41,6 +45,7 @@ public class BkPortalDataController {
 
     private final BkPortalDataService portalDataService;
     private final BkPortalRequestService requestService;
+    private final BkRequestFileService fileService;
 
     @GetMapping("/invoices")
     @PreAuthorize("hasAuthority('PORTAL_USER')")
@@ -75,6 +80,22 @@ public class BkPortalDataController {
             @RequestBody BkPortalRequestService.AnswerRequest request) {
         return ResponseEntity.ok(ApiResponse.success("Thank you, your answer has been sent",
                 requestService.answer(TenantContext.getTenantIdAsObject(), getPortalUserId(), id, request)));
+    }
+
+    @GetMapping("/requests/{id}/files")
+    @PreAuthorize("hasAuthority('PORTAL_USER')")
+    @Operation(summary = "The files this client has already sent for one request")
+    public ResponseEntity<ApiResponse<List<BkRequestFileService.FileInfo>>> getRequestFiles(@PathVariable UUID id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success(fileService.listMine(TenantContext.getTenantIdAsObject(), getPortalUserId(), id)));
+    }
+
+    @PostMapping(value = "/requests/{id}/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('PORTAL_USER')")
+    @Operation(summary = "Send a file in answer to an open request (PDF, image, Word or Excel; up to 5 files of 10 MB)")
+    public ResponseEntity<ApiResponse<List<BkRequestFileService.FileInfo>>> sendRequestFile(@PathVariable UUID id, @RequestPart("file") MultipartFile file) {
+        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success("File sent", fileService.upload(TenantContext.getTenantIdAsObject(), getPortalUserId(), id, file)));
     }
 
     /** PortalJwtFilter stores the portal user's ID (UUID string) as the Authentication principal — confirmed against every sibling portal-data controller's own identical helper. */

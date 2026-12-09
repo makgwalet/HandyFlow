@@ -86,11 +86,14 @@ public final class BkWorkRules {
         return null;
     }
 
-    public static String answerProblem(String status, String answer, String documentRef) {
+    public static String answerProblem(String status, String answer, String documentRef) { return answerProblem(status, answer, documentRef, 0); }
+
+    /** A client who has sent files from the portal has answered a request even with no words: the files are the answer. */
+    public static String answerProblem(String status, String answer, String documentRef, int filesSent) {
         if (!"OPEN".equals(status)) return "Only an open query can be answered.";
         boolean hasAnswer = answer != null && answer.trim().length() >= 2;
         boolean hasDoc = documentRef != null && !documentRef.isBlank();
-        if (!hasAnswer && !hasDoc) return "Record the client's answer or where the document is.";
+        if (!hasAnswer && !hasDoc && filesSent <= 0) return "Record the client's answer or where the document is.";
         return null;
     }
 

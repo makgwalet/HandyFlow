@@ -58,7 +58,9 @@ public class BkPortalRequestService {
         if (status.isEmpty()) throw new HandyFlowException("Request not found", HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND");
         String answer = req == null || req.answer() == null || req.answer().isBlank() ? null : req.answer().trim();
         String ref = req == null || req.documentRef() == null || req.documentRef().isBlank() ? null : req.documentRef().trim();
-        String problem = BkWorkRules.answerProblem(status.get(0), answer, ref);
+        Integer files = jdbc.queryForObject("SELECT count(*) FROM bk_client_query_files WHERE tenant_id = ? AND client_id = ? AND query_id = ?",
+                Integer.class, tenantId.getValue(), clientId, queryId);
+        String problem = BkWorkRules.answerProblem(status.get(0), answer, ref, files == null ? 0 : files);
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "REQUEST_NOT_OPEN");
         jdbc.update("""
                 UPDATE bk_client_queries SET status = 'ANSWERED', answer = ?, document_ref = ?, answered_by = ?, answered_at = now()

@@ -9,6 +9,12 @@ export interface MatchCandidate { journalLineId: string; entryNumber: string; en
 export interface Rule { id: string; name: string; bankAccountId: string | null; direction: string; text: string | null; field: string; min: number | null; max: number | null; priority: number; active: boolean; contraAccountId: string }
 export interface Suggestion { transactionId: string; date: string; description: string; amount: number; type: string; ruleId: string; ruleName: string; contraAccountId: string }
 export interface Query { id: string; kind: string; transactionId: string | null; question: string; status: string; answer: string | null; documentRef: string | null; askedAt: string; answeredAt: string | null; daysOpen: number }
+export interface RequestFile { id: string; queryId: string; fileName: string; contentType: string | null; sizeBytes: number; uploadedAt: string }
+export function fileSizeText(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
 export interface Handover { id: string; periodEnd: string; status: string; openQueries: number; note: string | null; sentAt: string; respondedAt: string | null; responseNote: string | null; warnings: string[] }
 export interface WorkRow { clientId: string; clientName: string; unreconciled: number; oldestUnreconciled: string | null; openQueries: number; missingDocuments: number; draftJournals: number; oldestOpenMonth?: string | null; booksDue?: string | null; overdueDays?: number }
 export interface Period { id: string; periodYear: number; periodMonth: number; status: string }

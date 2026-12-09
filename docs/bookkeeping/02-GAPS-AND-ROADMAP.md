@@ -1,6 +1,6 @@
 # Bookkeeping — gaps and roadmap
 
-Order follows the plan's own rule: protect the books first, then workflow, then new product. Sizes: S about a day, M a few days, L a week or more. Nothing here is started.
+Order follows the plan's own rule: protect the books first, then workflow, then new product. Sizes: S about a day, M a few days, L a week or more. Items marked built are in the patches; the rest are not started. Checked against the code on 9 December 2026.
 
 ## Decisions needed before the big items
 
@@ -54,3 +54,7 @@ Tier limits (D4; **server built, 0490, no screen yet**), practice profitability 
 ## Out of scope until D1 is settled
 
 Posting references to Accounting ledgers; subledger reconciliation; financial statements from client books.
+
+## Portal
+
+Clients can answer requests and send files (**built, 0515**, no virus scan, no removal of a sent file). Not built: client reminders (the daily admin sweep exists, `BkNotificationScheduler`), and anything beyond requests, invoices and time.
