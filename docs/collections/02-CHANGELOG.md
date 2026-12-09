@@ -498,3 +498,26 @@
 
 **Not run**
 - Maven compile, Spring start, the service against real invoices and customers, the endpoint, and a browser check.
+
+## Patch 0553: prescription watch for Debt Collection cases
+
+**What changed**
+- A watch for old debts that may be time-barred, as built for the agency in 0546 but for internal cases. **Off by default**: with it off nothing is flagged and nothing changes. The number of years (default 3), the warning period (default 90 days), whether a payment from the debtor restarts the clock (default no) and the legal source are settings, not code, so your lawyer can confirm and change them (migration V1195). It cannot be switched on without a recorded source, and the screen says the values are unconfirmed until marked as confirmed by counsel and that this is a prompt to take advice, not a legal opinion.
+- The date counted from is the latest of: the oldest due date among the case's invoices that are still outstanding; any interruption staff have recorded (a date and a note are required, for example the debtor acknowledged the debt in writing); and, only if the setting says so, the last payment on the case that has not been reversed.
+- Screen: Setup > Prescription watch, with the settings, the cases past the limit or within the warning period (soonest first), and a form on each row to record something that restarts the clock. Cases with no invoice date to count from are only counted, with a note.
+- Endpoints: `GET/PUT /api/v1/debtcollection/prescription/settings` (change needs DEBTCOLLECTION_ADMIN), `GET .../prescription/watch` (manage or admin), `POST/GET .../cases/{id}/prescription-events`.
+
+**Known limits**
+- It does not decide whether a debt has prescribed, which depends on the kind of debt and on facts only a lawyer can weigh. It counts years from a date. It does not stop anyone collecting on a flagged case.
+- The date counted from uses invoices that are still outstanding, so it reflects the oldest invoice still owed, not necessarily the oldest invoice ever linked. A promise to pay or a payment plan is not counted as an interruption unless staff record it, because whether it counts is a legal question.
+- Interruptions recorded by staff are trusted as entered; there is no approval step. Interruptions are not yet shown on the case itself.
+- One period for the whole tenant: it does not vary by kind of debt.
+
+**Checked**
+- `PrescriptionRulesTest` (copied from the agency rules, renamed): 9 pass.
+- vitest for the debt collection and navigation folders: 203 pass (prescription logic 5, screen 7); `tsc` reports nothing for these files.
+- Syntax check of the new Java files.
+- The migration ran twice on scratch Postgres, and the watch's case query ran there against stand-in tables: a closed case, a case with nothing outstanding, a deleted case and another tenant's case were left out, and a payment that had been reversed was ignored when finding the last payment.
+
+**Not run**
+- Maven compile, Spring start, the service against real invoices (the due-date lookup through invoicing), the endpoints, and a browser check.

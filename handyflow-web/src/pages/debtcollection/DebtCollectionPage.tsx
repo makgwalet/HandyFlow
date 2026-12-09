@@ -18,6 +18,7 @@
 import DebtCollectionDashboard from "./DebtCollectionDashboard"
 import CasesTab from "./CasesTab"
 import MyWorkTab from "./MyWorkTab"
+import PrescriptionTab from "./PrescriptionTab"
 import IntakeTab from "./IntakeTab"
 import CaseRulesTab from "./CaseRulesTab"
 import AllocationTab from "./AllocationTab"
@@ -36,6 +37,7 @@ export function DebtCollectionPage() {
           case "work":      return <MyWorkTab />
           case "cases":     return <CasesTab />
           case "intake":    return <IntakeTab />
+          case "prescription": return <PrescriptionTab />
           case "allocation": return <AllocationTab />
           case "case-rules": return <CaseRulesTab />
           case "fees":      return <FeeRulesTab />

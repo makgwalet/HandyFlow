@@ -949,7 +949,7 @@ export const DEBT_COLLECTION_SECTIONS: ModuleSections = {
     { label: 'Overview', sections: [{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
     { label: 'Collections', sections: [{ id: 'work', label: 'My Work', icon: ListChecks }, { id: 'cases', label: 'Cases', icon: Landmark }, { id: 'intake', label: 'Overdue, no case', icon: ListChecks, anyPermission: ['DEBTCOLLECTION_MANAGE', 'DEBTCOLLECTION_ADMIN'] }] },
     // Finance patch F23: when to call, remind, demand or review, by balance and days overdue.
-    { label: 'Setup', sections: [{ id: 'strategies', label: 'Strategies', icon: GitBranch, permission: 'DEBTCOLLECTION_READ' }, { id: 'fees', label: 'Fee rules', icon: Coins, anyPermission: ['DEBTCOLLECTION_MANAGE', 'DEBTCOLLECTION_ADMIN'] }, { id: 'allocation', label: 'Allocation', icon: UserCheck, anyPermission: ['DEBTCOLLECTION_MANAGE', 'DEBTCOLLECTION_ADMIN'] }, { id: 'case-rules', label: 'Case rules', icon: GitBranch, anyPermission: ['DEBTCOLLECTION_MANAGE', 'DEBTCOLLECTION_ADMIN'] }] },
+    { label: 'Setup', sections: [{ id: 'strategies', label: 'Strategies', icon: GitBranch, permission: 'DEBTCOLLECTION_READ' }, { id: 'fees', label: 'Fee rules', icon: Coins, anyPermission: ['DEBTCOLLECTION_MANAGE', 'DEBTCOLLECTION_ADMIN'] }, { id: 'allocation', label: 'Allocation', icon: UserCheck, anyPermission: ['DEBTCOLLECTION_MANAGE', 'DEBTCOLLECTION_ADMIN'] }, { id: 'case-rules', label: 'Case rules', icon: GitBranch, anyPermission: ['DEBTCOLLECTION_MANAGE', 'DEBTCOLLECTION_ADMIN'] }, { id: 'prescription', label: 'Prescription watch', icon: Gavel, anyPermission: ['DEBTCOLLECTION_MANAGE', 'DEBTCOLLECTION_ADMIN'] }] },
   ],
 }
 
