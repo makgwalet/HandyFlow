@@ -39,6 +39,10 @@ Month-end close checklist (**first slice built, 0484: close check includes recon
 
 Opening balances from a trial balance (**built: server 0492, screen 0493 with paste or CSV upload; one balanced draft journal; no bank opening balance, **chart templates and chart import: built, server 0494, screen 0495**, no financial year end**).
 
+## Bank import
+
+A column mapper with preview for bank files with other layouts (**built, 0496: front end only; reads the file in the browser and sends the usual statement file**). Not built: fixed profiles for named banks, OFX/QIF, closing-balance check on import, unmatch, delete line, split a line over several accounts, transfers between client accounts.
+
 ## Phase 4 — commercial and later
 
 Tier limits (D4; **server built, 0490, no screen yet**), practice profitability (**built, 0489: effort and revenue, not profit**), aged debtors (**built, 0488**), management packs, then bank feeds, OCR, multi-entity and currency, automation.

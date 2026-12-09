@@ -7,6 +7,8 @@ import { usePermissions } from "../../hooks/usePermission"
 import { chunks, dateText, errorOf, money, rowsOf, type Account, type BankAccount, type BankTx, type MatchCandidate, type Suggestion } from "./bookkeeping.logic"
 import ClientScope from "./ClientScope"
 import ReconciliationPanel from "./ReconciliationPanel"
+import StatementMapPanel from "./StatementMapPanel"
+import { utf8ToBase64 } from "./statementMap.logic"
 import { btn, card, danger, field, muted, primary, right, td, th } from "./ui"
 
 export default function BankLinesTab() {
@@ -71,6 +73,10 @@ function Bank({ clientId }: { clientId: string }) {
     mutationFn: async (file: File) => (await apiClient.post(`${base}/bank-transactions/import`, { bankAccountId: selected, csvBase64: await readFile(file) })),
     onSuccess: r => { const d = (r.data?.data ?? r.data) as any; setError(null); setMessage(`${d.imported} imported, ${d.skippedDuplicates} already there.`); setPage(0); refresh() }, onError: fail,
   })
+  const doImportText = useMutation({
+    mutationFn: async (csv: string) => (await apiClient.post(`${base}/bank-transactions/import`, { bankAccountId: selected, csvBase64: utf8ToBase64(csv) })),
+    onSuccess: r => { const d = (r.data?.data ?? r.data) as any; setError(null); setMessage(`${d.imported} imported, ${d.skippedDuplicates} already there.`); setPage(0); refresh() }, onError: fail,
+  })
   const nameOf = (id: string) => { const a = accounts.find(x => x.id === id); return a ? `${a.accountCode} ${a.accountName}` : "—" }
   const rows = (txPage?.rows ?? []).filter(t => !onlyOpen || !t.reconciled)
 
@@ -109,6 +115,7 @@ function Bank({ clientId }: { clientId: string }) {
               <input aria-label="Import CSV" type="file" accept=".csv,text/csv" style={{ display: "none" }}
                 onChange={e => { const f = e.target.files?.[0]; if (f) doImport.mutate(f); e.target.value = "" }} /></label>}
           </div>
+          {canManage && <StatementMapPanel onImport={csv => doImportText.mutate(csv)} busy={doImportText.isPending} />}
           {rows.length === 0 && <p style={muted}>{onlyOpen ? "Nothing left to categorise on this page." : "No lines yet. Import a statement to start."}</p>}
           {rows.length > 0 && (
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>

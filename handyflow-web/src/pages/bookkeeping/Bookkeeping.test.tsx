@@ -551,3 +551,29 @@ describe("OpeningBalancesTab", () => {
     expect((screen.getByText("Save as draft journal") as HTMLButtonElement).disabled).toBe(true)
   })
 })
+
+describe("Bank file with other columns", () => {
+  const file = (text: string) => new File([text], "stmt.csv", { type: "text/csv" })
+  it("maps debit and credit columns, shows a preview and imports the standard file", async () => {
+    post.mockImplementation(() => ok({ imported: 2, skippedDuplicates: 0 }))
+    show(<BankLinesTab />)
+    const pick = await screen.findAllByText(/FNB/)
+    fireEvent.click(pick[0])
+    fireEvent.click(await screen.findByText("Import a file with other columns…"))
+    fireEvent.change(screen.getByLabelText("Bank file"), { target: { files: [file("Date;Narrative;Debit;Credit\n01/03/2026;ENGEN;250,00;\n02/03/2026;SALE;;900,00")] } })
+    await screen.findByText(/2 lines in stmt\.csv/)
+    expect(screen.getByText("ENGEN")).toBeTruthy()
+    fireEvent.click(screen.getByText("Import these lines"))
+    await waitFor(() => expect(post).toHaveBeenCalled())
+    const sent = post.mock.calls.find(c => String(c[0]).endsWith("/bank-transactions/import"))!
+    expect(atob(sent[1].csvBase64)).toBe('Date,Description,Reference,Amount\n2026-03-01,"ENGEN","",-250.00\n2026-03-02,"SALE","",900.00')
+  })
+  it("will not import while a line cannot be read", async () => {
+    show(<BankLinesTab />)
+    fireEvent.click((await screen.findAllByText(/FNB/))[0])
+    fireEvent.click(await screen.findByText("Import a file with other columns…"))
+    fireEvent.change(screen.getByLabelText("Bank file"), { target: { files: [file("Date,Description,Amount\n01/03/2026,OK,5\n02/03/2026,BAD,abc")] } })
+    await screen.findByText(/Line 3/)
+    expect((screen.getByText("Import these lines") as HTMLButtonElement).disabled).toBe(true)
+  })
+})
