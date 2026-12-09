@@ -34,6 +34,7 @@ public class BkWorkService {
     private final JdbcTemplate jdbc;
     private final BkBankTransactionService transactions;
     private final BkPeriodService periods;
+    private final BkClientAccessService access;
 
     // ── rules ──────────────────────────────────────────────────────────────
 
@@ -186,7 +187,7 @@ public class BkWorkService {
     /** One row per active client with what is waiting, busiest first. */
     @Transactional(readOnly = true)
     public List<WorkQueueRow> workQueue(TenantId tenantId) {
-        return jdbc.query("""
+        List<WorkQueueRow> rows = jdbc.query("""
                 SELECT c.id, c.trading_name,
                        (SELECT count(*) FROM bk_bank_transactions t WHERE t.client_id = c.id AND NOT t.reconciled),
                        (SELECT min(t.transaction_date) FROM bk_bank_transactions t WHERE t.client_id = c.id AND NOT t.reconciled),
@@ -197,6 +198,7 @@ public class BkWorkService {
                 (rs, n) -> new WorkQueueRow(rs.getObject(1, UUID.class), rs.getString(2), rs.getLong(3),
                         rs.getDate(4) == null ? null : rs.getDate(4).toLocalDate(), rs.getLong(5), rs.getLong(6), rs.getLong(7)),
                 tenantId.getValue());
+        return access.visible(tenantId, rows, WorkQueueRow::clientId);
     }
 
     // ── handover ───────────────────────────────────────────────────────────

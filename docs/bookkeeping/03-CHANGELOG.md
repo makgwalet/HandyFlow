@@ -48,3 +48,22 @@ SELECT journal_line_id, COUNT(*), array_agg(id)
 **Audit finding B9 withdrawn.** I said the revenue journal was dated today instead of the invoice date. The invoice's issue date is also today, so they are the same; revenue on the issue date is normal. No change made.
 
 **Checked:** 5 rule tests; migration run twice, with the collision shown before and gone after; Java syntax check. **Not run:** Maven build, Spring start-up, Mockito tests.
+
+## 0479 — client assignments, server side (BK-7; audit B10)
+
+**What it does.** Staff with the new `BOOKKEEPING_ALL_CLIENTS` permission see every client (as today). Anyone without it sees only the clients they are assigned to, as BOOKKEEPER, REVIEWER or MANAGER. The migration (V1167) grants `BOOKKEEPING_ALL_CLIENTS` to every role that holds any Bookkeeping permission, so nobody loses access on the day; to restrict a role, take the permission off it. `BOOKKEEPING_ASSIGN` (given to roles holding `BOOKKEEPING_ADMIN`) is needed to assign or remove people. The same approach as `ACCOUNTANT_ALL_CLIENTS`.
+
+**Where it is enforced.**
+- One request interceptor refuses (403 `CLIENT_NOT_ASSIGNED`) any staff URL that names a client (`/clients/{id}/...`), a record of a client (periods, journal entries, bank accounts, invoices, time entries, service agreements, handovers, looked up to their client in the database), or carries `?clientId=`.
+- Services check requests that carry the client in the body (create bank account, log time, create journal), filter the client list and the work queue, and put the person who registers a client on it as BOOKKEEPER.
+- The client portal URLs are not touched.
+
+**API.** `GET/POST /api/v1/bookkeeping/clients/{clientId}/assignments`, `DELETE .../{assignmentId}`. Assigning and removing are written to the audit trail.
+
+**Things to know.**
+- A role created after this migration does not hold `BOOKKEEPING_ALL_CLIENTS` unless someone grants it, so its people see only assigned clients. That is the intended least-privilege default, but it will surprise a practice that adds a role and sees an empty client list.
+- The daily notification sweep still tells business admins about every client's overdue items; it is not filtered.
+- A person who is removed from the business keeps their assignment rows (they cannot sign in); remove them if you want a clean list.
+- There is no screen for assignments yet (next patch).
+
+**Checked:** 6 rule tests (URL recognition, filtering, roles); migration run twice with seeded roles on a scratch database (ALL_CLIENTS went to both roles, ASSIGN only to the admin role; bad role refused); Java syntax check. The checker reports two false errors on the new web configuration because it has no web library on its path; the existing Accountant configuration gives the identical two errors. **Not run:** Maven build, Spring start-up, the interceptor in a running app, any integration test of "unassigned user is refused".

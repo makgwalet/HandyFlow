@@ -29,6 +29,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class BkTimeEntryService {
 
+    private final BkClientAccessService access;
     private final BkTimeEntryRepository timeEntryRepository;
     private final BkClientRepository clientRepository;
 
@@ -49,6 +50,7 @@ public class BkTimeEntryService {
 
     @Transactional
     public BkTimeEntryResponse logTime(TenantId tenantId, CreateBkTimeEntryRequest req) {
+        access.require(tenantId, req.clientId());
         clientRepository.findActiveById(tenantId, req.clientId())
                 .orElseThrow(() -> new ResourceNotFoundException("BkClient", req.clientId().toString()));
 

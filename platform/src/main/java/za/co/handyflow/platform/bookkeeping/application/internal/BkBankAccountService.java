@@ -23,6 +23,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class BkBankAccountService {
 
+    private final BkClientAccessService access;
     private final BkBankAccountRepository bankAccountRepository;
     private final BkClientRepository clientRepository;
     private final BkAccountRepository accountRepository;
@@ -39,6 +40,7 @@ public class BkBankAccountService {
 
     @Transactional
     public BkBankAccountResponse createBankAccount(TenantId tenantId, CreateBkBankAccountRequest req) {
+        access.require(tenantId, req.clientId());
         clientRepository.findActiveById(tenantId, req.clientId())
                 .orElseThrow(() -> new ResourceNotFoundException("BkClient", req.clientId().toString()));
 

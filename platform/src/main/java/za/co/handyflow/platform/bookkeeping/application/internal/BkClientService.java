@@ -23,10 +23,15 @@ public class BkClientService {
 
     private final BkClientRepository clientRepository;
     private final BkNumberGenerator numberGenerator;
+    private final BkClientAccessService access;
+    private final BkAssignmentService assignments;
 
     @Transactional(readOnly = true)
     public Page<BkClientResponse> getClients(TenantId tenantId, Pageable pageable) {
-        return clientRepository.findAllActive(tenantId, pageable).map(this::toResponse);
+        java.util.Set<UUID> limit = access.limitedTo(tenantId);
+        if (limit == null) return clientRepository.findAllActive(tenantId, pageable).map(this::toResponse);
+        if (limit.isEmpty()) return Page.empty(pageable);
+        return clientRepository.findActiveByIds(tenantId, limit, pageable).map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
@@ -40,6 +45,7 @@ public class BkClientService {
         BkClient client = BkClient.create(tenantId, code, req.tradingName(), req.registrationNumber(),
                 req.vatNumber(), req.contactName(), req.contactEmail(), req.contactPhone(), req.address());
         clientRepository.save(client);
+        assignments.assignCreator(tenantId, client.getId(), za.co.handyflow.platform.shared.TenantContext.getCurrentUserId());
         log.info("Bookkeeping client created code={} tenant={}", code, tenantId);
         return toResponse(client);
     }
