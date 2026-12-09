@@ -3,6 +3,7 @@ import { useState, useEffect } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { CA_ACCENT } from "./constants"
+import EntitlementCard from "./EntitlementCard"
 
 interface ProfileResponse {
   id: string | null; agencyName: string | null; firmRegistrationNumber: string | null
@@ -73,6 +74,7 @@ export default function CollAgencyProfileTab() {
         style={{ marginTop: 20, padding: "10px 20px", borderRadius: 8, border: "none", background: CA_ACCENT, color: "var(--hf-text-on-solid)", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
         {save.isPending ? "Saving…" : "Save profile"}
       </button>
+      <EntitlementCard />
     </div>
   )
 }

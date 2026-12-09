@@ -18,6 +18,10 @@ public class CollAgencyCollectorService {
 
     private final CollAgencyCollectorRepository repository;
 
+    // Tier limits: optional and not final, so the constructor (and tests that call it) are unchanged. Refuses only when enforcement is ENFORCE.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CollAgencyEntitlementService entitlements;
+
     @Transactional(readOnly = true)
     public List<CollAgencyCollector> list(TenantId tenantId) {
         return repository.findAllActive(tenantId.getValue());
@@ -31,6 +35,7 @@ public class CollAgencyCollectorService {
     @Transactional
     public CollAgencyCollector create(TenantId tenantId, UUID userId, String fullName, String registrationNumber,
                                        LocalDate registrationExpiryDate, String email, String phone) {
+        if (entitlements != null) entitlements.requireRoomFor(tenantId, CollAgencyEntitlementRules.COLLECTORS, 1);
         CollAgencyCollector collector = CollAgencyCollector.create(tenantId.getValue(), userId, fullName,
                 registrationNumber, registrationExpiryDate, email, phone);
         return repository.save(collector);
@@ -54,6 +59,7 @@ public class CollAgencyCollectorService {
     @Transactional
     public CollAgencyCollector reactivate(TenantId tenantId, UUID id) {
         CollAgencyCollector collector = findActive(tenantId, id);
+        if (entitlements != null && !collector.isActive()) entitlements.requireRoomFor(tenantId, CollAgencyEntitlementRules.COLLECTORS, 1);
         collector.reactivate();
         return repository.save(collector);
     }

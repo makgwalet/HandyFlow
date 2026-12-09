@@ -20,6 +20,10 @@ public class CollAgencyClientService {
 
     private final CollAgencyClientRepository repository;
 
+    // Tier limits: optional and not final, so the constructor (and tests that call it) are unchanged. Refuses only when enforcement is ENFORCE.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CollAgencyEntitlementService entitlements;
+
     @Transactional(readOnly = true)
     public Page<CollAgencyClient> list(TenantId tenantId, Pageable pageable) {
         return repository.findAllActive(tenantId.getValue(), pageable);
@@ -40,6 +44,7 @@ public class CollAgencyClientService {
     public CollAgencyClient create(TenantId tenantId, String tradingName, String registrationNumber,
                                     BigDecimal commissionRatePct, String contactName, String contactEmail,
                                     String contactPhone, String address) {
+        if (entitlements != null) entitlements.requireRoomFor(tenantId, CollAgencyEntitlementRules.CREDITOR_CLIENTS, 1);
         CollAgencyClient client = CollAgencyClient.create(tenantId.getValue(), tradingName, registrationNumber,
                 commissionRatePct, contactName, contactEmail, contactPhone, address);
         return repository.save(client);
@@ -65,6 +70,7 @@ public class CollAgencyClientService {
     @Transactional
     public CollAgencyClient reactivate(TenantId tenantId, UUID id) {
         CollAgencyClient client = findActive(tenantId, id);
+        if (entitlements != null && !"ACTIVE".equals(client.getStatus())) entitlements.requireRoomFor(tenantId, CollAgencyEntitlementRules.CREDITOR_CLIENTS, 1);
         client.reactivate();
         return repository.save(client);
     }

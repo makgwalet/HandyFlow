@@ -792,3 +792,27 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, the refund service against a database (the approve path writes through JPA and JDBC in one transaction and has not been run), and a browser check. Existing code that reads trust ledger rows by type was searched; the statement and reconciliation were updated, and the bank matching and work-list queries only read RECEIPT rows.
+
+## Patch 0568: tiers and limits for the agency, off by default (Collections Agency)
+
+**What changed**
+- The agency can now have a tier from the shared module tier book, with limits on **active creditor clients**, **active collectors** and **open debtor accounts**, and an optional price for each extra. Each limit can be empty (no limit).
+- **Nothing is shipped: no tier, price or limit is seeded**, because the plan figures for this module are not in the project. A platform administrator defines tiers and limits through new administrator endpoints (`PUT /api/v1/admin/collections-agency/tiers/{code}` and `.../tiers/{code}/limits/{key}`); assigning a tier to a business and pricing it use the existing module tier endpoints. A business with no tier has no limits, exactly as today.
+- Enforcement is per business and **OFF** by default. MONITOR only writes a line to the server log. ENFORCE refuses adding or reactivating a creditor client, or a collector, past the limit, with a message that says what the limit is and that nothing existing has been touched. Open debtor accounts are counted and shown but never refused, because refusing would stop a placement or import half-way.
+- Agency users with Collections Agency access see "Your plan" at the foot of the Profile tab (only when a tier is assigned): usage against each limit, the warning at 80% and 100%, what extras would cost, and the plan price marked "not yet approved" when it is.
+- New tables `collagency_tier_limits` and `collagency_entitlement_settings` (migration V1198).
+
+**Known limits**
+- Because nothing is seeded, this does nothing until an administrator creates a tier, sets limits, assigns it and (to refuse anything) switches enforcement on.
+- No billing: prices and extras are shown, never invoiced; overage billing is not built.
+- No audit-trail entry when the mode is changed or a limit is passed (the module is not allowed to depend on the audit trail); both are written to the server log only.
+- Collector users are not refused through the shared sign-in/user hook, only when a collector record is created or reactivated. Feature gating by tier (which screens a tier unlocks) is not built.
+- Counts "active collectors" as collector records marked active, not people with Collections Agency permissions.
+
+**Checked**
+- `CollAgencyEntitlementRulesTest`: 7 pass. Syntax check of the five changed or new Java files.
+- Migration V1198 on a scratch Postgres (with stand-ins for the shared tier tables): runs twice; an unknown tier and an unknown limit key are refused; the three usage counts, the current-tier lookup and the limit upsert gave the expected results on seeded rows.
+- vitest for the agency folder: 132 pass (new: logic 2, card 2); `tsc` reports nothing in the touched files.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, the hook inside client and collector creation (added as an optional field, so the services' constructors are unchanged), and a browser check.
