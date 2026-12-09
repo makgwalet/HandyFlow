@@ -36,7 +36,7 @@ public class AuditMethodologyService {
         return new VersionRow((UUID) rs.getObject(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getInt(6), (UUID) rs.getObject(7), rs.getString(8), rs.getString(9));
     }
     private VersionRow version(UUID t, UUID id) {
-        return jdbc.query(VERSION_SELECT + "WHERE v.tenant_id = ? AND v.id = ?", AuditMethodologyService::versionRow, t, id).stream().findFirst()
+        return jdbc.query(VERSION_SELECT + " WHERE v.tenant_id = ? AND v.id = ?", AuditMethodologyService::versionRow, t, id).stream().findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("AuditMethodologyVersion", id.toString()));
     }
     private List<ItemRow> items(UUID versionId) {
@@ -46,7 +46,7 @@ public class AuditMethodologyService {
 
     @Transactional(readOnly = true)
     public List<VersionRow> versions(TenantId tenant) {
-        return jdbc.query(VERSION_SELECT + "WHERE v.tenant_id = ? ORDER BY v.created_at DESC", AuditMethodologyService::versionRow, tenant.getValue());
+        return jdbc.query(VERSION_SELECT + " WHERE v.tenant_id = ? ORDER BY v.created_at DESC", AuditMethodologyService::versionRow, tenant.getValue());
     }
 
     @Transactional(readOnly = true)

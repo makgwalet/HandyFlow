@@ -38,7 +38,7 @@ export function RisksSection({ universe, users }: { universe: UniverseEntry[]; u
   const acceptProblem = accepting ? acceptanceProblem(accepting.status, af.reason, af.until, todayIso()) : null
   const requestAcceptance = useMutation({
     mutationFn: () => apiClient.post(`/api/v1/internal-audit/risks/${accepting!.id}/acceptances`, acceptanceBody(af)),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["ia-risk-acceptances-pending"] }); setAccepting(null); setAf({ reason: "", until: "" }); setError("") }, onError: fail,
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["ia-risk-acceptances-pending"] }); setAccepting(null); setAf({ reason: "", until: "" }); setError("") }, onError: (e: any) => fail(e),
   })
   const [testing, setTesting] = useState<ControlRow | null>(null)
   const [tf, setTf] = useState(emptyTest())
@@ -49,7 +49,7 @@ export function RisksSection({ universe, users }: { universe: UniverseEntry[]; u
   const testProblemText = testProblem(tf, todayIso())
   const recordTest = useMutation({
     mutationFn: () => apiClient.post(`/api/v1/internal-audit/controls/${testing!.id}/tests`, testPayload(tf)),
-    onSuccess: () => { refresh(); qc.invalidateQueries({ queryKey: ["ia-control-tests", testing?.id] }); setTf(emptyTest()); setError("") }, onError: fail,
+    onSuccess: () => { refresh(); qc.invalidateQueries({ queryKey: ["ia-control-tests", testing?.id] }); setTf(emptyTest()); setError("") }, onError: (e: any) => fail(e),
   })
 
   const risksQ = useQuery<RiskRow[]>({ queryKey: ["ia-risks"], queryFn: async () => (await apiClient.get("/api/v1/internal-audit/risks")).data })
