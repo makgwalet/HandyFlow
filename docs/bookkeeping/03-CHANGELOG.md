@@ -592,3 +592,16 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 
 **Checked:** 3 rule tests pass (positive and trailing-zero amounts pass; negatives refused; more than two decimals refused); syntax check of the service.
 **Not run:** Maven build, the create endpoint against a database, the internal callers end to end.
+
+## 0522 — a client can take back a file they sent by mistake
+
+**What changed.** In the portal reply panel each sent file now has a Remove button. A client who attached the wrong document can remove it and send the right one, as long as the request is still open. Once the request is answered or closed the files are locked, because the practice may already be using them.
+
+- `DELETE /api/v1/bookkeeping/portal/me/requests/{id}/files/{fileId}`. The request and the file must belong to the signed-in client; another client's ids look like "not found". No migration.
+- The row is deleted first, then the stored bytes. If the stored bytes cannot be deleted the row is already gone and a warning is logged (an unreferenced blob is left, nothing is shown wrongly). The audit trail records `BK_CLIENT_REQUEST_FILE_REMOVED` with the file name and who removed it, so a removal is not invisible to the practice.
+- `BkUploadRules.removeProblem` (pure).
+
+**Not changed:** the practice cannot remove a client's file; there is no "undo" for a removal; the portal page still has no screen test (this button is untested on screen).
+
+**Checked:** 7 upload rule tests pass (including the new one); syntax check of the service and controller; `tsc` clean for bookkeeping files; the existing portal tests still pass.
+**Not run:** Maven build, the endpoint against a database or real storage, the portal in a browser.

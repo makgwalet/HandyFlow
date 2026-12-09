@@ -70,6 +70,25 @@ public class BkRequestFileService {
         return filesFor(tenant, clientId, queryId);
     }
 
+    /** The client takes back a file they sent, while the request is still open. The row goes first; a storage failure afterwards leaves only an unreferenced blob, which is logged. */
+    @Transactional
+    public List<FileInfo> remove(TenantId tenant, UUID portalUserId, UUID queryId, UUID fileId) {
+        UUID clientId = portalData.resolveClientId(tenant, portalUserId);
+        List<String> status = jdbc.queryForList("SELECT status FROM bk_client_queries WHERE id = ? AND tenant_id = ? AND client_id = ?",
+                String.class, queryId, tenant.getValue(), clientId);
+        if (status.isEmpty()) throw new HandyFlowException("Request not found", HttpStatus.NOT_FOUND, "REQUEST_NOT_FOUND");
+        String problem = BkUploadRules.removeProblem(status.get(0));
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "FILE_LOCKED");
+        List<String[]> rows = jdbc.query("SELECT storage_key, file_name FROM bk_client_query_files WHERE id = ? AND tenant_id = ? AND client_id = ? AND query_id = ?",
+                (rs, n) -> new String[]{rs.getString(1), rs.getString(2)}, fileId, tenant.getValue(), clientId, queryId);
+        if (rows.isEmpty()) throw new HandyFlowException("File not found", HttpStatus.NOT_FOUND, "FILE_NOT_FOUND");
+        jdbc.update("DELETE FROM bk_client_query_files WHERE id = ? AND tenant_id = ? AND client_id = ? AND query_id = ?", fileId, tenant.getValue(), clientId, queryId);
+        try { storage.delete(rows.get(0)[0]); } catch (IOException | RuntimeException e) { log.warn("[Bookkeeping] removed file row {} but could not delete its stored bytes {}", fileId, rows.get(0)[0]); }
+        trail.record(tenant, "BK_CLIENT_REQUEST_FILE_REMOVED", "BK_CLIENT_QUERY", queryId, Map.of("fileId", fileId.toString(), "fileName", rows.get(0)[1]),
+                Map.of("removedBy", String.valueOf(portalUserId), "viaPortal", true));
+        return filesFor(tenant, clientId, queryId);
+    }
+
     @Transactional(readOnly = true)
     public List<FileInfo> listMine(TenantId tenant, UUID portalUserId, UUID queryId) {
         return filesFor(tenant, portalData.resolveClientId(tenant, portalUserId), queryId);

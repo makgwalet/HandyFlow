@@ -28,5 +28,6 @@ export const bookkeepingPortalApi = {
     const form = new FormData(); form.append("file", file)
     return c.post<BkPortalRequestFile[]>(`/api/v1/bookkeeping/portal/me/requests/${id}/files`, form, { headers: { "Content-Type": "multipart/form-data" } }).then(r => r.data)
   },
+  removeRequestFile: (id: string, fileId: string) => c.delete<BkPortalRequestFile[]>(`/api/v1/bookkeeping/portal/me/requests/${id}/files/${fileId}`).then(r => r.data),
   timeEntries: (page: number) => c.get<Paged<BkPortalTime>>('/api/v1/bookkeeping/portal/me/time-entries', { params: { page, size: 20 } }).then(r => r.data),
 }

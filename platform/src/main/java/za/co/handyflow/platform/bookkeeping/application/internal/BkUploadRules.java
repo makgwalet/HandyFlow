@@ -22,6 +22,11 @@ public final class BkUploadRules {
         return FileSignatureRules.problem(fileName, head, FileSignatureRules.DOCUMENT_TYPES);
     }
 
+    /** Null when a sent file may be taken back: only while the request is still open (after that the practice may already be relying on it). */
+    public static String removeProblem(String requestStatus) {
+        return "OPEN".equals(requestStatus) ? null : "This request is no longer open, so the files sent for it can no longer be removed. Please contact your bookkeeper.";
+    }
+
     /** The name as kept: no folders, no control characters, and not so long it fills a row. */
     public static String safeName(String raw) {
         String s = raw == null ? "" : raw;

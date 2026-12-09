@@ -38,4 +38,10 @@ class BkUploadRulesTest {
         assertEquals(BkUploadRules.MAX_NAME, n.length());
         assertTrue(n.endsWith(".pdf"));
     }
+    @Test void aSentFileCanOnlyBeTakenBackWhileTheRequestIsOpen() {
+        assertNull(BkUploadRules.removeProblem("OPEN"));
+        assertNotNull(BkUploadRules.removeProblem("ANSWERED"));
+        assertNotNull(BkUploadRules.removeProblem("CLOSED"));
+        assertNotNull(BkUploadRules.removeProblem(null));
+    }
 }

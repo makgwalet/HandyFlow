@@ -46,6 +46,11 @@ export function BkPortalHomePage() {
     onSuccess: (list, v) => { setSendError(null); qc.setQueryData(["bk-portal-request-files", v.id], list) },
     onError: (e: any) => setSendError(e?.response?.data?.message ?? "We could not send that file. Please try again."),
   })
+  const unsend = useMutation({
+    mutationFn: (v: { id: string; fileId: string }) => bookkeepingPortalApi.removeRequestFile(v.id, v.fileId),
+    onSuccess: (list, v) => { setSendError(null); qc.setQueryData(["bk-portal-request-files", v.id], list) },
+    onError: (e: any) => setSendError(e?.response?.data?.message ?? "We could not remove that file. Please try again."),
+  })
   const attach = (id: string, file: File | undefined) => {
     if (!file) return
     const problem = fileProblem(file.name, file.size, sentFiles.length)
@@ -116,7 +121,7 @@ export function BkPortalHomePage() {
                         <label>Attach a file (PDF, photo, Word or Excel, up to 10 MB){" "}
                           <input aria-label="Attach a file" type="file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx" disabled={upload.isPending}
                             onChange={e => { attach(r.id, e.target.files?.[0]); e.target.value = "" }} /></label>
-                        {sentFiles.length > 0 && <ul aria-label="Files sent" style={{ margin: `${space(1)} 0 0`, paddingLeft: 18 }}>{sentFiles.map(f => <li key={f.id}>{f.fileName} ({fileSizeText(f.sizeBytes)})</li>)}</ul>}
+                        {sentFiles.length > 0 && <ul aria-label="Files sent" style={{ margin: `${space(1)} 0 0`, paddingLeft: 18 }}>{sentFiles.map(f => <li key={f.id}>{f.fileName} ({fileSizeText(f.sizeBytes)}){" "}<button type="button" aria-label={`Remove ${f.fileName}`} disabled={unsend.isPending} onClick={() => unsend.mutate({ id: r.id, fileId: f.id })}>Remove</button></li>)}</ul>}
                       </div>
                       {sendError && <div role="alert" style={{ color: color.redText, fontSize: 12.5 }}>{sendError}</div>}
                       <div style={{ display: "flex", gap: space(2) }}>

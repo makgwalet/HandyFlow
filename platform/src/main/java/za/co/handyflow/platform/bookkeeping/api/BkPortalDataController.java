@@ -98,6 +98,14 @@ public class BkPortalDataController {
                 .body(ApiResponse.success("File sent", fileService.upload(TenantContext.getTenantIdAsObject(), getPortalUserId(), id, file)));
     }
 
+    @DeleteMapping("/requests/{id}/files/{fileId}")
+    @PreAuthorize("hasAuthority('PORTAL_USER')")
+    @Operation(summary = "Take back a file sent for a request, while the request is still open")
+    public ResponseEntity<ApiResponse<List<BkRequestFileService.FileInfo>>> removeRequestFile(@PathVariable UUID id, @PathVariable UUID fileId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success("File removed", fileService.remove(TenantContext.getTenantIdAsObject(), getPortalUserId(), id, fileId)));
+    }
+
     /** PortalJwtFilter stores the portal user's ID (UUID string) as the Authentication principal — confirmed against every sibling portal-data controller's own identical helper. */
     private UUID getPortalUserId() {
         try {
