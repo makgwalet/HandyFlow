@@ -164,3 +164,22 @@
 
 **Not run**
 - The screen in a browser against the running back end.
+
+## 0538 — Debt Collection: allocation screen
+
+**What changed (front end only; no back-end change)**
+- New section **Allocation** under Setup in Debt Collection (visible to managers and supervisors), using the existing allocation API.
+- **Automatic allocation** switch (off by default), the default way to choose a collector (fewest open cases, lowest portfolio value or in turn), and whether to move cases off collectors who are away or inactive. Supervisors can change these; everyone else sees them read-only.
+- **Collectors**: each with level, team, current open cases against their limit, portfolio value, overdue tasks, leave dates and skills; supervisors can add or update one (picked from the company user list, so no IDs are typed), and deactivate or activate.
+- **Routing rules**: listed in order with plain-words conditions; supervisors can add a rule (balance range, case age, needed team, skill or level, how to pick) and switch rules on or off.
+- **Run an allocation**: choose the cases (no collector, collectors away or inactive, or everything held by one collector), **Preview** (changes nothing) shows who would get which case and which could not be placed and why; **Apply this plan** (supervisors) is only enabled after a preview of the same choice that has something to do, and then reports assigned, skipped and failed with any per-case problems.
+
+**Known limits**
+- Rules cannot yet be edited after creation or limited to case statuses from this screen (the API supports both); a collector's details are updated by choosing them again under Add or update.
+- A manual single-case assignment already exists on the Cases screen; unchanged.
+
+**Checked**
+- 11 new tests (4 logic, 7 screen) pass; whole Debt Collection folder and navigation tests pass (157); `tsc` reports nothing for these files.
+
+**Not run**
+- The screen in a browser against the running back end, and an actual allocation run.

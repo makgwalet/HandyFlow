@@ -18,6 +18,7 @@
 import DebtCollectionDashboard from "./DebtCollectionDashboard"
 import CasesTab from "./CasesTab"
 import MyWorkTab from "./MyWorkTab"
+import AllocationTab from "./AllocationTab"
 import FeeRulesTab from "./FeeRulesTab"
 import StrategiesTab from "./StrategiesTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
@@ -32,6 +33,7 @@ export function DebtCollectionPage() {
           case "dashboard": return <DebtCollectionDashboard onNavigate={goTo} />
           case "work":      return <MyWorkTab />
           case "cases":     return <CasesTab />
+          case "allocation": return <AllocationTab />
           case "fees":      return <FeeRulesTab />
           case "strategies": return <StrategiesTab />
           default:          return null
