@@ -36,3 +36,15 @@ SELECT journal_line_id, COUNT(*), array_agg(id)
 **Screen.** Periods tab: a clean month closes at once; a month with open items shows what is open and asks for a reason; reopen asks for a reason. Replaces the browser confirm box.
 
 **Checked:** 5 rule tests, 4 screen-logic tests (15 across the module's logic files); `tsc` clean; migration run twice and its check constraint tested on a scratch database; Java syntax check. **Not run:** Maven build, Spring start-up, Mockito tests, the screen in a browser; the three Periods component tests were written but cannot run here (no DOM).
+
+## 0478 — duplicate retainer invoices and journal numbers per business (BK-5, BK-6; audit B8)
+
+**Journal numbers (V1166).** Confirmed on a scratch database: with the old index, a second business's first journal (`JE-00001`) was refused because another business already held that number. The unique index is now on business plus number. Existing data is unaffected (it was already unique across all businesses).
+
+**Retainer invoices.** Generating a retainer invoice for dates that overlap an invoice already raised for the client is refused (409 `RETAINER_ALREADY_INVOICED`, naming the invoice and dates). Back-to-back periods are fine. Time-and-materials is unchanged: entries are marked billed one by one, so a second invoice only picks up new entries. Limits: there is no way to void an invoice today, so a retainer raised by mistake blocks its period until a void or credit-note step exists; and two requests at the very same moment could both pass the check (no database rule can express it without an invoice type column).
+
+**Audit trail** now also records `BK_INVOICE_GENERATED` and `BK_INVOICE_PAYMENT_RECORDED`.
+
+**Audit finding B9 withdrawn.** I said the revenue journal was dated today instead of the invoice date. The invoice's issue date is also today, so they are the same; revenue on the issue date is normal. No change made.
+
+**Checked:** 5 rule tests; migration run twice, with the collision shown before and gone after; Java syntax check. **Not run:** Maven build, Spring start-up, Mockito tests.

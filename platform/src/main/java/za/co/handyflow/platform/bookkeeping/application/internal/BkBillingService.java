@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.accounting.application.AccountingFacade;
@@ -11,6 +12,7 @@ import za.co.handyflow.platform.accounting.application.PostingKeys;
 import za.co.handyflow.platform.accounting.dto.AccountResponse;
 import za.co.handyflow.platform.accounting.dto.CreateJournalEntryRequest;
 import za.co.handyflow.platform.accounting.dto.JournalEntryResponse;
+import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkClient;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkInvoice;
 import za.co.handyflow.platform.bookkeeping.domain.model.BkServiceAgreement;
@@ -18,11 +20,13 @@ import za.co.handyflow.platform.bookkeeping.domain.model.BkTimeEntry;
 import za.co.handyflow.platform.bookkeeping.domain.repository.*;
 import za.co.handyflow.platform.bookkeeping.dto.BkInvoiceResponse;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -73,6 +77,7 @@ public class BkBillingService {
     private final BkTimeEntryRepository timeEntryRepository;
     private final BkNumberGenerator numberGenerator;
     private final AccountingFacade accountingFacade;
+    private final AuditTrailFacade trail;
 
     // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
     // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
@@ -104,6 +109,14 @@ public class BkBillingService {
         List<BkTimeEntry> billableTimeEntries;
 
         if (retainerAgreement != null) {
+            // A flat fee is charged once for each period: refuse a second invoice over days already invoiced.
+            invoiceRepository.findAllForClientList(tenantId, clientId).stream()
+                    .filter(i -> BkBillingRules.overlaps(periodStart, periodEnd, i.getPeriodStart(), i.getPeriodEnd()))
+                    .findFirst()
+                    .ifPresent(i -> {
+                        throw new HandyFlowException(BkBillingRules.retainerOverlapMessage(i.getInvoiceNumber(), i.getPeriodStart(), i.getPeriodEnd()),
+                                HttpStatus.CONFLICT, "RETAINER_ALREADY_INVOICED");
+                    });
             subtotal = retainerAgreement.getMonthlyFee();
             billableTimeEntries = List.of();
         } else {
@@ -127,6 +140,9 @@ public class BkBillingService {
         }
 
         postRevenueJournal(tenantId, invoice, client);
+        trail.record(tenantId, "BK_INVOICE_GENERATED", "BK_INVOICE", invoice.getId(), Map.of(),
+                Map.of("number", invoiceNumber, "client", clientId.toString(), "total", invoice.getTotal().toPlainString(),
+                        "from", periodStart.toString(), "to", periodEnd.toString(), "basis", retainerAgreement != null ? "RETAINER" : "TIME"));
 
         log.info("Bookkeeping invoice generated number={} client={} tenant={} subtotal={} timeEntries={}",
                 invoiceNumber, clientId, tenantId.getValue(), subtotal, billableTimeEntries.size());
@@ -146,6 +162,8 @@ public class BkBillingService {
         BkInvoice invoice = findInvoice(tenantId, invoiceId);
         invoice.recordPayment(amount);
         invoiceRepository.save(invoice);
+        trail.record(tenantId, "BK_INVOICE_PAYMENT_RECORDED", "BK_INVOICE", invoice.getId(), Map.of(),
+                Map.of("number", invoice.getInvoiceNumber(), "amount", amount.toPlainString(), "status", invoice.getStatus()));
         log.info("Bookkeeping payment recorded invoice={} tenant={} amount={} newStatus={}",
                 invoice.getInvoiceNumber(), tenantId.getValue(), amount, invoice.getStatus());
         return toResponse(invoice);
