@@ -70,6 +70,10 @@ public class BkBankTransaction {
     @Column(name = "import_id")
     private UUID importId;
 
+    /** The journal this line created when it was categorised, if it did; "undo" reverses this one and no other. */
+    @Column(name = "booked_journal_id")
+    private UUID bookedJournalId;
+
     @Version
     private Long version;
 
@@ -99,6 +103,18 @@ public class BkBankTransaction {
         this.reconciled = true;
         this.journalLineId = journalLineId;
         this.reconciledAt = Instant.now();
+        this.updatedAt = Instant.now();
+    }
+
+    public void markBookedJournal(UUID journalId) { this.bookedJournalId = journalId; }
+
+    /** Takes the line back out of its match. The journal it was matched to is not touched here. */
+    public void unreconcile() {
+        if (!reconciled) throw new IllegalStateException("This transaction is not reconciled");
+        this.reconciled = false;
+        this.journalLineId = null;
+        this.reconciledAt = null;
+        this.bookedJournalId = null;
         this.updatedAt = Instant.now();
     }
 }

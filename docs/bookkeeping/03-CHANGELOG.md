@@ -298,3 +298,19 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - No screen yet. A reversal posts to the month of its own date, which may differ from the original's month.
 
 **Checked:** 8 rule tests (each refusal, same-day allowed); V1175 run twice on a scratch database, and a second reversal of the same journal and a journal reversing itself both rejected by the database as intended; Java syntax check. **Not run:** the Maven build, the endpoint against a database, creating a reversal through the service (the swap of lines, the linking and the audit record are untested), any screen.
+
+## 0499 — unmatch a bank line, and undo a categorisation (server side)
+
+**What it does.** Two endpoints on a client's bank lines. `POST /bank-transactions/{id}/unmatch` (manage or admin) takes a matched line back out of its match with a reason; the journal is **not touched** and can be matched again. `POST /bank-transactions/{id}/undo` (journal-posting permission or admin) undoes a categorisation: it removes the match and **reverses the journal that this very line created** (using 0498), in one step, in one transaction. Both record the reason and who did it in the audit trail. Migration **V1176**: bank lines now remember the journal they created when categorised (`booked_journal_id`).
+
+**It refuses, in plain words:** a line that is not matched; a line in a **closed month** (reopen the month first); no reason of at least 10 characters; and for undo, a line that was matched to a journal that already existed or was categorised before this was recorded ("that journal was not made from the line, use Unmatch").
+
+**Signed-off months.** If that month's bank reconciliation had been signed off, the change is allowed but the answer says so (`reconciliationNeedsSigning` and a message): the signed record no longer matches the lines, so check it and sign it off again. The old record stays for history. The audit entry notes that a signed reconciliation was affected.
+
+**Things to know.**
+- Lines categorised **before this patch** have no recorded journal, so they can only be unmatched; an unmatched line whose journal was made from it leaves that posted journal in the books, and categorising the line again would make a second journal. To correct such a line, reverse the journal first (0498, after unmatching) and then re-book it.
+- Undo reverses on the line's own date. If a reversal cannot be made (for example the journal was already reversed by hand), the whole undo is rolled back and nothing changes.
+- Bank lines in the list now carry `bookedJournalId`, so the screen can show Undo only where it works.
+- No screen yet.
+
+**Checked:** 5 rule tests (matched, open month with a reason; not matched; closed month; reason rules; the advice message); V1176 run twice on a scratch database; the "signed reconciliation for that account and month" query run by hand (March found, April not); Java syntax check including the project-sources pass. **Not run:** the Maven build, the endpoints against a database, unmatch and undo through the services (the transaction rollback, the reversal and the audit record are untested), any screen.

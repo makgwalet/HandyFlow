@@ -45,7 +45,7 @@ A column mapper with preview for bank files with other layouts (**built, 0496: f
 
 ## Corrections
 
-Reverse a posted journal (**server built, 0498; no screen; bank-matched journals need unmatch first**). Not built: unmatch a bank line, delete a bank line, split a line over several accounts, edit a draft journal, recurring journals, journal attachments.
+Reverse a posted journal (**server built, 0498; no screen; bank-matched journals need unmatch first**). Unmatch a bank line and undo a categorisation (**server built, 0499; no screen**). Not built: delete a bank line, split a line over several accounts, edit a draft journal, recurring journals, journal attachments.
 
 ## Phase 4 — commercial and later
 

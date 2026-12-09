@@ -71,6 +71,8 @@ public class BkBankTransactionService {
     private final BkJournalService journalService;
     private final BkStatementImportRepository importRepository;
     private final AuditTrailFacade trail;
+    private final BkPeriodService periodService;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Transactional(readOnly = true)
     public Page<BkBankTransactionResponse> getTransactions(TenantId tenantId, UUID clientId, UUID bankAccountId, Pageable pageable) {
@@ -272,6 +274,7 @@ public class BkBankTransactionService {
                 .orElseThrow(() -> new IllegalStateException("Failed to resolve the newly-created bank-side journal line"));
 
         transaction.reconcile(newBankLineId);
+        transaction.markBookedJournal(created.id());
         transactionRepository.save(transaction);
         trail.record(tenantId, "BK_BANK_RECONCILED", "BK_BANK_TRANSACTION", transactionId, Map.of("reconciled", false),
                 Map.of("reconciled", true, "journalLine", newBankLineId.toString(), "newJournal", created.entryNumber(),
@@ -279,6 +282,53 @@ public class BkBankTransactionService {
         log.info("Bank transaction reconciled with new journal id={} entry={} client={} tenant={}",
                 transactionId, created.entryNumber(), clientId, tenantId.getValue());
         return toResponse(transaction);
+    }
+
+    public record UnmatchResult(BkBankTransactionResponse transaction, boolean reconciliationNeedsSigning, String advice) {}
+    public record UndoResult(BkBankTransactionResponse transaction, String reversalNumber, boolean reconciliationNeedsSigning, String advice) {}
+
+    /**
+     * Takes a matched line back out of its match. Only the match is removed: the journal stays exactly as it is, and can be matched again. A month that is
+     * closed is refused. If that month's bank reconciliation had been signed off, the person is told to sign it off again.
+     */
+    @Transactional
+    public UnmatchResult unmatch(TenantId tenantId, UUID clientId, UUID transactionId, UUID by, String reason) {
+        BkBankTransaction tx = findOwnedTransaction(tenantId, clientId, transactionId);
+        boolean monthOpen = periodService.resolveOrCreate(tenantId, clientId, tx.getTransactionDate()).isOpen();
+        String problem = BkUnmatchRules.problem(tx.isReconciled(), monthOpen, reason);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "UNMATCH_NOT_ALLOWED");
+        UUID wasLine = tx.getJournalLineId();
+        boolean signed = signedReconciliationExists(tenantId, tx);
+        tx.unreconcile();
+        transactionRepository.save(tx);
+        trail.record(tenantId, "BK_BANK_UNMATCHED", "BK_BANK_TRANSACTION", transactionId,
+                Map.of("reconciled", true, "journalLine", String.valueOf(wasLine)),
+                Map.of("reconciled", false, "by", String.valueOf(by), "reason", reason.trim(), "amount", tx.getAmount().toPlainString(), "signedReconciliationAffected", signed));
+        log.info("Bank transaction unmatched id={} client={} tenant={}", transactionId, clientId, tenantId.getValue());
+        return new UnmatchResult(toResponse(tx), signed, BkUnmatchRules.advice(signed));
+    }
+
+    /**
+     * Undoes a categorisation: removes the match and reverses the journal that this very line created, in one step. A line matched to a journal that already
+     * existed (or categorised before this was recorded) is refused: that journal was not made from the line, so only the match can be removed.
+     */
+    @Transactional
+    public UndoResult undoCategorisation(TenantId tenantId, UUID clientId, UUID transactionId, UUID by, String reason) {
+        BkBankTransaction tx = findOwnedTransaction(tenantId, clientId, transactionId);
+        UUID booked = tx.getBookedJournalId();
+        if (tx.isReconciled() && booked == null) {
+            throw new HandyFlowException("This line was matched to a journal that was not made from it, so the journal is left alone. Use Unmatch to remove the match.",
+                    HttpStatus.CONFLICT, "UNDO_NOT_AVAILABLE");
+        }
+        UnmatchResult un = unmatch(tenantId, clientId, transactionId, by, reason);
+        BkJournalEntryResponse rev = journalService.reverse(tenantId, booked, by, null, reason);
+        return new UndoResult(un.transaction(), rev.entryNumber(), un.reconciliationNeedsSigning(), un.advice());
+    }
+
+    private boolean signedReconciliationExists(TenantId tenantId, BkBankTransaction tx) {
+        Long n = jdbc.queryForObject("SELECT count(*) FROM bk_reconciliations WHERE tenant_id = ? AND bank_account_id = ? AND period_year = ? AND period_month = ? AND superseded_at IS NULL",
+                Long.class, tenantId.getValue(), tx.getBankAccountId(), tx.getTransactionDate().getYear(), tx.getTransactionDate().getMonthValue());
+        return n != null && n > 0;
     }
 
     private static String sha256(byte[] bytes) {
@@ -304,6 +354,6 @@ public class BkBankTransactionService {
     private BkBankTransactionResponse toResponse(BkBankTransaction t) {
         return new BkBankTransactionResponse(t.getId(), t.getClientId(), t.getBankAccountId(), t.getTransactionDate(),
                 t.getDescription(), t.getReference(), t.getAmount(), t.getTransactionType(), t.getBalanceAfter(),
-                t.isReconciled(), t.getReconciledAt(), t.getJournalLineId(), t.getCreatedAt());
+                t.isReconciled(), t.getReconciledAt(), t.getJournalLineId(), t.getCreatedAt(), t.getBookedJournalId());
     }
 }

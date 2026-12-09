@@ -74,4 +74,24 @@ public class BkBankTransactionController {
                 transactionService.reconcileWithNewJournal(TenantContext.getTenantIdAsObject(), clientId, id,
                         TenantContext.getCurrentUserId(), request)));
     }
+
+    public record ReasonRequest(String reason) {}
+
+    @PostMapping("/bank-transactions/{id}/unmatch")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Take a matched line back out of its match. The journal is not touched. A reason is required; a closed month is refused.")
+    public ResponseEntity<ApiResponse<BkBankTransactionService.UnmatchResult>> unmatch(@PathVariable UUID clientId, @PathVariable UUID id, @RequestBody ReasonRequest request) {
+        featureGuard.requireModule("bookkeeping");
+        return ResponseEntity.ok(ApiResponse.success("Match removed", transactionService.unmatch(TenantContext.getTenantIdAsObject(), clientId, id,
+                TenantContext.getCurrentUserId(), request.reason())));
+    }
+
+    @PostMapping("/bank-transactions/{id}/undo")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_JOURNAL_POST','BOOKKEEPING_ADMIN')")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Undo a categorisation: remove the match and reverse the journal this line created, in one step. Only for lines categorised from here.")
+    public ResponseEntity<ApiResponse<BkBankTransactionService.UndoResult>> undo(@PathVariable UUID clientId, @PathVariable UUID id, @RequestBody ReasonRequest request) {
+        featureGuard.requireModule("bookkeeping");
+        return ResponseEntity.ok(ApiResponse.success("Categorisation undone", transactionService.undoCategorisation(TenantContext.getTenantIdAsObject(), clientId, id,
+                TenantContext.getCurrentUserId(), request.reason())));
+    }
 }
