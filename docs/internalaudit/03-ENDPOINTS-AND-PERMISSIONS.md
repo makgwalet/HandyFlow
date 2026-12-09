@@ -401,3 +401,12 @@ Changing an engagement's scope (`PUT /engagements/{id}/entities`) is refused whi
 | GET `/api/v1/internal-audit/entitlements` | AUDIT_READ | Tier, limits, usage and status (warning at 80 and 100 percent), proposed price, next tier that fits |
 | GET `/api/v1/admin/internal-audit/tenants/{tenantId}/entitlement` | platform administrator | Same, for one business |
 | PUT `/api/v1/admin/internal-audit/tenants/{tenantId}/entitlement` | platform administrator | Set OFF, MONITOR or ENFORCE |
+
+### AI guardrails (0471)
+
+| Endpoint | Permission | What it does |
+|---|---|---|
+| GET `/api/v1/internal-audit/ai/settings` | AUDIT_AI_MANAGE | Whether AI is on, and the four readiness checks |
+| PUT `/api/v1/internal-audit/ai/settings` | AUDIT_AI_MANAGE | Switch on or off; refused while a readiness check is unmet |
+| POST `/api/v1/internal-audit/ai/check` | AUDIT_AI_USE | Would AI be allowed on this engagement for me; logged either way |
+| GET `/api/v1/internal-audit/ai/requests` | AUDIT_AI_MANAGE | Latest requests, allowed and refused |
