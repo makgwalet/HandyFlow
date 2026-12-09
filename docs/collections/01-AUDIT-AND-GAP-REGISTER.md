@@ -98,3 +98,16 @@ Read from `CollAgencyTrustTransactionService` and `CollAgencyClient`; not run.
 2. Who may approve a remittance in a one-person agency? The plan allows a self-approval with a reason only where the law and agreement permit it. Default proposed: **a second person is required; a sole user may self-approve with a recorded reason only if a setting is turned on** (same shape as Bookkeeping D2).
 3. Is VAT on commission to be charged (15% if the agency is VAT registered)? Not decided in code; needs your accountant.
 4. The 2026 regulatory fee amounts in the plan (Notice R.7207) have not been verified by me; they should be loaded as a versioned fee table only after a lawyer confirms them.
+
+## Defaults adopted on 2026-12-09 ("use recommended defaults")
+
+These are decisions of the owner, taken as the proposed defaults. None of them is a legal or tax opinion; the tax and legal ones are still for an accountant or lawyer to confirm.
+
+| Item | Default adopted | Effect on the build |
+|---|---|---|
+| VAT on agency commission | Stays at zero (not charged) until an accountant confirms the agency's VAT position. | When built, a setting that is OFF by default; no VAT figures are produced meanwhile. |
+| Commission on an overpaid excess | Commission is charged on the amount actually owed only, not on the excess. | The excess is shown as owed back to the debtor (see next row). |
+| Refund of an overpayment to the debtor | Recorded as a payout from trust, needing a second approver (a sole user may self-approve with a recorded reason only if that setting is on; it is off). | Agency overpayment refund step, still to build. |
+| Debtor merge | **Not built.** Possible duplicates stay a list for people to review; nothing is merged automatically. | Merging rewrites history and cannot be undone safely. |
+| 2026 regulatory fee amounts, contact-hour values, prescription period, "payments restart the clock" | Held as settings that ship OFF or EMPTY, labelled "for counsel to confirm". No figure is preloaded. | Nothing enforces a legal value until it is entered. |
+| Prescription-flagged accounts | Warn only; never blocked (already built). | None further. |

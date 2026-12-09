@@ -639,3 +639,19 @@ The first Maven compile of the project (run by the owner, 2026-12-09) reported t
 
 **Checked:** syntax check of both files; the Bookkeeping call checked against the `close` signature with javac on the project sources.
 **Not run:** the full Maven build again (not possible in my workspace); please re-run `mvn spring-boot:run` and send any further errors.
+
+## 0566 — defaults adopted for D1–D4 and handover accept; client code no longer collides
+
+**Defaults adopted (2026-12-09, "use recommended defaults"); no behaviour change from the code already built:**
+- **D1** client books stay in Bookkeeping tables; no second statement or report engine.
+- **D2** a sole bookkeeper may approve their own journal with a recorded reason (built, 0481 and 0517).
+- **D3** VAT codes carry date-effective rates in a table, not reviewed by a tax practitioner. Not built yet.
+- **D4** tier prices stay proposed and unapproved (built off, 0490/0491).
+- **Accepting a handover** closes that month and records the note "Closed when the handover was accepted.", without stopping for open items (as in 0525). If you later want it to stop when the month has open items, that is a one-line change.
+
+**What changed (the one code change).** Creating a client takes the next code (CLI-0001, CLI-0002, ...) and the database allows each code once per business. If the counter was behind the codes already in use, creating a client failed with the generic "This change conflicts with existing data" (409). It now skips codes already used by an active client of the business, up to 100 tries, then refuses with a clear message.
+
+**Known limits.** This is the most likely cause of the 409 on creating a client, not a confirmed one: I could not see the response or the log. Other causes that give the same 409 are the client-file limit of the tier (only when enforcement is ON, which has its own message) and a different constraint on the client row. If it still happens, the server log has a line starting "Data integrity violation:" with the real reason; please send it.
+
+**Checked:** syntax check of the two Java files.
+**Not run:** Maven build, the endpoint.

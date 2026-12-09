@@ -21,4 +21,7 @@ public interface BkClientRepository extends JpaRepository<BkClient, UUID> {
 
     @Query("SELECT c FROM BkClient c WHERE c.tenantId.value = :#{#tenantId.value} AND c.deletedAt IS NULL AND c.id IN :ids")
     Page<BkClient> findActiveByIds(@Param("tenantId") TenantId tenantId, @Param("ids") java.util.Collection<UUID> ids, Pageable pageable);
+
+    @Query("SELECT COUNT(c) > 0 FROM BkClient c WHERE c.tenantId.value = :#{#tenantId.value} AND c.clientCode = :code AND c.deletedAt IS NULL")
+    boolean existsActiveByCode(@Param("tenantId") TenantId tenantId, @Param("code") String code);
 }

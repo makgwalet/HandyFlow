@@ -43,13 +43,27 @@ public class BkClientService {
     @Transactional
     public BkClientResponse createClient(TenantId tenantId, CreateBkClientRequest req) {
         entitlements.requireRoomForClientFile(tenantId, 1);
-        String code = numberGenerator.nextClientCode(tenantId);
+        String code = nextFreeClientCode(tenantId);
         BkClient client = BkClient.create(tenantId, code, req.tradingName(), req.registrationNumber(),
                 req.vatNumber(), req.contactName(), req.contactEmail(), req.contactPhone(), req.address());
         clientRepository.save(client);
         assignments.assignCreator(tenantId, client.getId(), za.co.handyflow.platform.shared.TenantContext.getCurrentUserId());
         log.info("Bookkeeping client created code={} tenant={}", code, tenantId);
         return toResponse(client);
+    }
+
+    /**
+     * The next generated code that no active client of this business already uses. The code must be unique per business, and
+     * a counter that is behind the codes already in use (clients imported or created with another numbering) used to end in a
+     * generic "conflicts with existing data" refusal. Gives up after a bounded number of tries and says so.
+     */
+    private String nextFreeClientCode(TenantId tenantId) {
+        for (int i = 0; i < 100; i++) {
+            String code = numberGenerator.nextClientCode(tenantId);
+            if (!clientRepository.existsActiveByCode(tenantId, code)) return code;
+        }
+        throw new za.co.handyflow.platform.shared.HandyFlowException("Could not find a free client code. Please try again or contact support.",
+                org.springframework.http.HttpStatus.CONFLICT, "BK_CLIENT_CODE_EXHAUSTED");
     }
 
     @Transactional
