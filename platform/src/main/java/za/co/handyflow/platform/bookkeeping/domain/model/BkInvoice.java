@@ -75,6 +75,15 @@ public class BkInvoice {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "voided_at")
+    private Instant voidedAt;
+
+    @Column(name = "void_reason")
+    private String voidReason;
+
+    @Column(name = "voided_by")
+    private UUID voidedBy;
+
     @Version
     private Long version;
 
@@ -115,6 +124,14 @@ public class BkInvoice {
         } else if (this.amountPaid.compareTo(BigDecimal.ZERO) > 0) {
             this.status = "PARTIAL";
         }
+    }
+
+    /** Marks the invoice void. The row stays; who, when and why are kept. Whether it may be voided is decided by BkInvoiceVoidRules. */
+    public void markVoid(UUID by, String reason) {
+        this.status = "VOID";
+        this.voidedAt = Instant.now();
+        this.voidedBy = by;
+        this.voidReason = reason;
     }
 
     public BigDecimal balance() { return total.subtract(amountPaid); }

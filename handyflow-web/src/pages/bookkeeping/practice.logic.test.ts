@@ -67,3 +67,27 @@ describe("agreements, invoices, accounts", () => {
     expect(accountProblem("9000", "Petty cash", "ASSET")).toBeNull()
   })
 })
+
+import { canVoid, voidBody, voidedMessage, voidReasonProblem, invoiceStatus } from "./practice.logic"
+describe("voiding an invoice", () => {
+  it("offered only for an unpaid invoice that is not void", () => {
+    expect(canVoid({ status: "DRAFT", amountPaid: 0 })).toBe(true)
+    expect(canVoid({ status: "SENT", amountPaid: 0 })).toBe(true)
+    expect(canVoid({ status: "OVERDUE", amountPaid: 0 })).toBe(true)
+    expect(canVoid({ status: "PARTIAL", amountPaid: 10 })).toBe(false)
+    expect(canVoid({ status: "PAID", amountPaid: 100 })).toBe(false)
+    expect(canVoid({ status: "VOID", amountPaid: 0 })).toBe(false)
+    expect(canVoid({ status: "SENT", amountPaid: 5 })).toBe(false)
+  })
+  it("needs a reason of ten characters", () => {
+    expect(voidReasonProblem("short")).not.toBeNull()
+    expect(voidReasonProblem("Raised for the wrong client")).toBeNull()
+    expect(voidBody("  Wrong client entirely  ")).toEqual({ reason: "Wrong client entirely" })
+  })
+  it("words the result", () => {
+    expect(voidedMessage("BKI-1", 1)).toBe("Invoice BKI-1 voided. 1 time entry was given back to be billed again.")
+    expect(voidedMessage("BKI-1", 0, "Check Accounting.")).toBe("Invoice BKI-1 voided. Check Accounting.")
+    expect(voidedMessage(null, 0)).toBe("Invoice voided.")
+    expect(invoiceStatus("VOID")).toBe("Void")
+  })
+})

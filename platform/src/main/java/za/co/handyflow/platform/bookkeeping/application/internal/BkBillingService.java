@@ -111,7 +111,7 @@ public class BkBillingService {
         if (retainerAgreement != null) {
             // A flat fee is charged once for each period: refuse a second invoice over days already invoiced.
             invoiceRepository.findAllForClientList(tenantId, clientId).stream()
-                    .filter(i -> BkBillingRules.overlaps(periodStart, periodEnd, i.getPeriodStart(), i.getPeriodEnd()))
+                    .filter(i -> !BkInvoiceVoidRules.VOID.equals(i.getStatus()) && BkBillingRules.overlaps(periodStart, periodEnd, i.getPeriodStart(), i.getPeriodEnd()))
                     .findFirst()
                     .ifPresent(i -> {
                         throw new HandyFlowException(BkBillingRules.retainerOverlapMessage(i.getInvoiceNumber(), i.getPeriodStart(), i.getPeriodEnd()),
@@ -167,6 +167,58 @@ public class BkBillingService {
         log.info("Bookkeeping payment recorded invoice={} tenant={} amount={} newStatus={}",
                 invoice.getInvoiceNumber(), tenantId.getValue(), amount, invoice.getStatus());
         return toResponse(invoice);
+    }
+
+    public record VoidResult(BkInvoiceResponse invoice, int timeEntriesReleased, boolean ledgerReversed, String advice) {}
+
+    /**
+     * Voids an invoice raised by mistake. Only one with no payment on it. The invoice stays, marked VOID with who, when and why; any time billed on it is
+     * given back to be billed again; and an opposite entry (debit revenue, credit debtors) is posted to Accounting, once, with the same call that posted the
+     * invoice. Accounting is not edited. If that entry cannot be posted it is queued under Accounting's posting problems and the result says so.
+     */
+    @Transactional
+    public VoidResult voidInvoice(TenantId tenantId, UUID invoiceId, UUID by, String reason) {
+        BkInvoice invoice = findInvoice(tenantId, invoiceId);
+        String problem = BkInvoiceVoidRules.problem(invoice.getStatus(), invoice.getAmountPaid(), reason);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "INVOICE_VOID_NOT_ALLOWED");
+        String why = reason.trim();
+        String before = invoice.getStatus();
+        invoice.markVoid(by, why);
+        invoiceRepository.save(invoice);
+        List<BkTimeEntry> released = timeEntryRepository.findByInvoice(tenantId, invoice.getId());
+        for (BkTimeEntry t : released) { t.releaseFromInvoice(); timeEntryRepository.save(t); }
+        boolean reversed = postVoidJournal(tenantId, invoice);
+        trail.record(tenantId, "BK_INVOICE_VOIDED", "BK_INVOICE", invoice.getId(), Map.of("status", before),
+                Map.of("number", invoice.getInvoiceNumber(), "total", invoice.getTotal().toPlainString(), "by", String.valueOf(by), "reason", why,
+                        "timeEntriesReleased", released.size(), "ledgerReversed", reversed));
+        log.info("Bookkeeping invoice {} voided tenant={} timeEntriesReleased={} ledgerReversed={}", invoice.getInvoiceNumber(), tenantId.getValue(), released.size(), reversed);
+        String advice = reversed ? "" : "The reversing entry could not be posted to Accounting just now. It has been queued under Accounting's posting problems; retry it there so the revenue and debtors figures come right.";
+        return new VoidResult(toResponse(invoice), released.size(), reversed, advice);
+    }
+
+    /** The opposite of {@link #postRevenueJournal}: debit revenue, credit debtors, once per invoice. Returns false (and queues it) rather than failing the void. */
+    private boolean postVoidJournal(TenantId tenantId, BkInvoice invoice) {
+        if (seams != null && seams.skip(tenantId, "accounting", "bookkeeping:invoice")) return true;
+        try {
+            List<AccountResponse> accounts = accountingFacade.getAccounts(tenantId);
+            UUID arAccountId = findAccountByCode(accounts, AR_ACCOUNT_CODE);
+            UUID revenueAccountId = findAccountByCode(accounts, REVENUE_ACCOUNT_CODE);
+            String source = PostingKeys.of("bookkeeping", "invoice-voided", invoice.getId());
+            if (arAccountId == null || revenueAccountId == null) {
+                accountingFacade.recordPostingFailure(tenantId, source, "Bookkeeping invoice " + invoice.getInvoiceNumber() + " voided",
+                        "Chart of Accounts is missing account " + AR_ACCOUNT_CODE + " or " + REVENUE_ACCOUNT_CODE);
+                return false;
+            }
+            List<CreateJournalEntryRequest.JournalLineRequest> lines = List.of(
+                    new CreateJournalEntryRequest.JournalLineRequest(revenueAccountId, "Void of bookkeeping invoice " + invoice.getInvoiceNumber(), invoice.getTotal(), null),
+                    new CreateJournalEntryRequest.JournalLineRequest(arAccountId, "Void of bookkeeping invoice " + invoice.getInvoiceNumber(), null, invoice.getTotal()));
+            accountingFacade.postOnceOrRecord(tenantId, source, new CreateJournalEntryRequest(LocalDate.now(),
+                    "Void of bookkeeping invoice " + invoice.getInvoiceNumber(), invoice.getInvoiceNumber() + "-VOID", "MANUAL", lines));
+            return true;
+        } catch (Exception e) {
+            log.error("Failed to post the reversing journal for voided bookkeeping invoice={} tenant={}: {}", invoice.getInvoiceNumber(), tenantId.getValue(), e.getMessage(), e);
+            return false;
+        }
     }
 
     BkInvoice findInvoice(TenantId tenantId, UUID id) {

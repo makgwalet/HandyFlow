@@ -303,3 +303,53 @@ describe("Deleting a draft journal", () => {
     await screen.findByText(/Unmatch the bank line first/)
   })
 })
+
+describe("Voiding an invoice", () => {
+  const withInvoices = (list: any[]) => get.mockImplementation(((orig: any) => (url: string) => url.includes("/invoices") ? ok({ content: list }) : orig(url))(get.getMockImplementation()))
+  const draft = invoices[0], part = invoices[1]
+
+  it("voids an unpaid invoice with a reason and says time was given back", async () => {
+    post.mockResolvedValueOnce({ data: { data: { timeEntriesReleased: 3, ledgerReversed: true, advice: "" } } })
+    show(<InvoicesTab />)
+    await screen.findByText("BKI-1")
+    fireEvent.click(screen.getByRole("button", { name: "Void" }))
+    const go = screen.getByText("Void invoice") as HTMLButtonElement
+    expect(go.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Why void"), { target: { value: "Raised for the wrong client" } })
+    fireEvent.click(go)
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/invoices/i0/void", { reason: "Raised for the wrong client" }))
+    await screen.findByText(/BKI-1 voided\. 3 time entries were given back/)
+  })
+  it("passes on the advice when Accounting could not be updated", async () => {
+    post.mockResolvedValueOnce({ data: { data: { timeEntriesReleased: 0, ledgerReversed: false, advice: "The reversing entry could not be posted to Accounting just now." } } })
+    show(<InvoicesTab />)
+    await screen.findByText("BKI-1")
+    fireEvent.click(screen.getByRole("button", { name: "Void" }))
+    fireEvent.change(screen.getByLabelText("Why void"), { target: { value: "Raised for the wrong client" } })
+    fireEvent.click(screen.getByText("Void invoice"))
+    await screen.findByText(/could not be posted to Accounting/)
+  })
+  it("is not offered for a part-paid or an already void invoice, and a void one is not owing", async () => {
+    withInvoices([part, { ...draft, id: "i9", invoiceNumber: "BKI-9", status: "VOID", total: 700, balance: 700 }])
+    show(<InvoicesTab />)
+    await screen.findByText("BKI-9")
+    expect(screen.queryByRole("button", { name: "Void" })).toBeNull()
+    expect(screen.getByText(/Owing on sent invoices/).textContent).toMatch(/1[\s\u00a0]?000/)
+    expect(screen.getByText(/Owing on sent invoices/).textContent).not.toMatch(/1[\s\u00a0]?700/)
+  })
+  it("is not offered to someone without billing permission", async () => {
+    perms = new Set(["BOOKKEEPING_READ", "BOOKKEEPING_MANAGE"])
+    show(<InvoicesTab />)
+    await screen.findByText("BKI-1")
+    expect(screen.queryByRole("button", { name: "Void" })).toBeNull()
+  })
+  it("shows the server's reason when it refuses", async () => {
+    post.mockRejectedValueOnce({ response: { data: { message: "Payments have been recorded against this invoice." } } })
+    show(<InvoicesTab />)
+    await screen.findByText("BKI-1")
+    fireEvent.click(screen.getByRole("button", { name: "Void" }))
+    fireEvent.change(screen.getByLabelText("Why void"), { target: { value: "Raised for the wrong client" } })
+    fireEvent.click(screen.getByText("Void invoice"))
+    await screen.findByText(/Payments have been recorded/)
+  })
+})

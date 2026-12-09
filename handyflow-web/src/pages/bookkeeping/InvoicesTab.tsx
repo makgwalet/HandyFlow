@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { dateText, errorOf, money, rowsOf } from "./bookkeeping.logic"
-import { invoiceStatus, monthRange, paymentProblem, periodProblem, type BkInvoice } from "./practice.logic"
+import { canVoid, invoiceStatus, monthRange, paymentProblem, periodProblem, voidBody, voidedMessage, voidReasonProblem, type BkInvoice } from "./practice.logic"
 import ClientScope from "./ClientScope"
 import { btn, card, danger, field, muted, primary, right, td, th } from "./ui"
 
@@ -16,13 +16,17 @@ function Invoices({ clientId }: { clientId: string }) {
   const base = "/api/v1/bookkeeping"
   const [range, setRange] = useState(monthRange(new Date()))
   const [paying, setPaying] = useState<string | null>(null), [amount, setAmount] = useState("")
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null), [note, setNote] = useState<string | null>(null)
+  const [voiding, setVoiding] = useState<string | null>(null), [voidWhy, setVoidWhy] = useState("")
   const { data = [] } = useQuery<BkInvoice[]>({ queryKey: ["bk-invoices", clientId], queryFn: async () => rowsOf<BkInvoice>(await apiClient.get(`${base}/invoices?clientId=${clientId}&size=50&sort=issueDate,desc`)) })
   const refresh = () => { setError(null); qc.invalidateQueries({ queryKey: ["bk-invoices"] }); qc.invalidateQueries({ queryKey: ["bk-unbilled"] }); qc.invalidateQueries({ queryKey: ["bk-time"] }) }
   const fail = (e: any) => setError(errorOf(e))
   const generate = useMutation({ mutationFn: () => apiClient.post(`${base}/clients/${clientId}/invoices/generate`, { periodStart: range[0], periodEnd: range[1] }), onSuccess: refresh, onError: fail })
   const send = useMutation({ mutationFn: (id: string) => apiClient.post(`${base}/invoices/${id}/send`), onSuccess: refresh, onError: fail })
   const pay = useMutation({ mutationFn: (id: string) => apiClient.post(`${base}/invoices/${id}/payments`, { amount: Number(amount) }), onSuccess: () => { setPaying(null); setAmount(""); refresh() }, onError: fail })
+  const voidIt = useMutation({
+    mutationFn: async (id: string) => (await apiClient.post(`${base}/invoices/${id}/void`, voidBody(voidWhy))).data?.data as { timeEntriesReleased?: number; advice?: string },
+    onSuccess: (r, id) => { setNote(voidedMessage(data.find(i => i.id === id)?.invoiceNumber ?? null, r?.timeEntriesReleased ?? 0, r?.advice)); setVoiding(null); setVoidWhy(""); refresh() }, onError: fail })
   const pdf = async (i: BkInvoice) => {
     try {
       const r = await apiClient.get(`${base}/invoices/${i.id}/invoice.pdf`, { responseType: "blob" })
@@ -32,7 +36,7 @@ function Invoices({ clientId }: { clientId: string }) {
   const periodIssue = periodProblem(range[0], range[1])
   const target = data.find(i => i.id === paying)
   const payIssue = target ? paymentProblem(amount, target.balance) : null
-  const owing = data.reduce((t, i) => t + (i.status === "DRAFT" ? 0 : i.balance), 0)
+  const owing = data.reduce((t, i) => t + (i.status === "DRAFT" || i.status === "VOID" ? 0 : i.balance), 0)
   return (
     <div>
       <div style={{ ...card, fontSize: 13 }}>Owing on sent invoices: <b>{money(owing)}</b></div>
@@ -48,6 +52,7 @@ function Invoices({ clientId }: { clientId: string }) {
           <p style={{ ...muted, marginBottom: 0 }}>Uses the client's agreement: a retainer is one flat fee; time and materials bills the unbilled time in the period. VAT is not added yet.</p>
         </div>
       )}
+      {note && <div role="status" style={card}>{note}</div>}
       {error && <div role="alert" style={{ ...danger, marginBottom: 8 }}>{error}</div>}
       <div style={card}>
         {data.length === 0 && <p style={muted}>No invoices yet.</p>}
@@ -61,10 +66,21 @@ function Invoices({ clientId }: { clientId: string }) {
                 <td style={{ ...td, ...right }}>
                   <button style={btn} onClick={() => pdf(i)}>PDF</button>{" "}
                   {isAdmin && i.status === "DRAFT" && <button style={btn} disabled={send.isPending} onClick={() => send.mutate(i.id)}>Send</button>}
-                  {isAdmin && i.status !== "DRAFT" && i.balance > 0 && <button style={btn} onClick={() => { setPaying(paying === i.id ? null : i.id); setAmount("") }}>Record payment</button>}
+                  {isAdmin && i.status !== "DRAFT" && i.status !== "VOID" && i.balance > 0 && <button style={btn} onClick={() => { setPaying(paying === i.id ? null : i.id); setAmount("") }}>Record payment</button>}{" "}
+                  {isAdmin && canVoid(i) && <button style={btn} onClick={() => { setVoiding(voiding === i.id ? null : i.id); setVoidWhy(""); setNote(null) }}>Void</button>}
                 </td>
               </tr>))}</tbody>
           </table>
+        )}
+        {voiding && (
+          <div style={{ marginTop: 10 }}>
+            <span style={muted}>Voiding {data.find(i => i.id === voiding)?.invoiceNumber} keeps the invoice, marked void, posts an opposite entry to Accounting and gives any billed time back. It cannot be undone; raise a new invoice if one is still due.</span>
+            <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+              <input aria-label="Why void" value={voidWhy} onChange={e => setVoidWhy(e.target.value)} placeholder="Why (at least 10 characters)" style={{ ...field, width: 320 }} />
+              <button style={primary} disabled={!!voidReasonProblem(voidWhy) || voidIt.isPending} onClick={() => voidIt.mutate(voiding)}>Void invoice</button>
+              <button style={btn} onClick={() => { setVoiding(null); setVoidWhy("") }}>Cancel</button>
+            </div>
+          </div>
         )}
         {target && (
           <div style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "center" }}>

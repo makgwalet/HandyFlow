@@ -405,3 +405,19 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - The statement file stays recorded as imported (unchanged from 0505).
 
 **Checked:** 3 rule tests; the update statement run on the scratch database on four seeded lines (a line before the deleted one unchanged; two after it each moved by 250.00, 1269.50 to 1019.50 and 1299.50 to 1049.50); the bookkeeping front end suite (200 tests) passes; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build, the endpoint, the service against a database (the statement as it runs inside the service, with the real timestamps from a real import), the screen in a browser.
+
+## 0508 — void an invoice raised by mistake
+
+**What it does.** An invoice with no payment on it (draft, sent or overdue) can be voided by someone with billing or admin: `POST /api/v1/bookkeeping/invoices/{id}/void` with a reason of at least 10 characters. The Invoices screen shows "Void" on such invoices, asks for the reason, and reports the result. The invoice stays, marked **VOID**, with who, when and why (migration **V1178**: `voided_at`, `void_reason`, `voided_by`). Any time billed on it is given back to be billed again. An **opposite entry** (debit revenue 4000, credit debtors 1100, for the invoice total) is posted to Accounting, once per invoice, using the same call that posted the invoice (`postOnceOrRecord`); Accounting itself is not edited and its public interface has no reversal call, so none was invented. The retainer "already invoiced for these days" check now ignores void invoices, so the period can be invoiced again. The screen no longer counts a void invoice as owing or offers payment on it (Debtors and Profitability already ignored VOID). Audit action `BK_INVOICE_VOIDED`.
+
+**Refused:** an invoice with any payment on it (there is no refund step, so a paid or part-paid invoice cannot be voided here), one already void, and no reason.
+
+**Things to know.**
+- If the opposite entry cannot be posted (a missing account 1100 or 4000, a closed Accounting period) the invoice is **still voided** and the failure is queued under Accounting's posting problems; the result and screen say so, and it can be retried there. Until then Accounting still shows the revenue.
+- The opposite entry is dated **today**, not the invoice date.
+- If the invoice's own original posting never reached Accounting, the opposite entry would still be posted; this is not detected.
+- A voided invoice can still be downloaded as a PDF and the PDF does not say void.
+- Not a credit note for part of an invoice, and not a refund of a paid one.
+- The endpoint does not check the client assignment (as with send and record payment).
+
+**Checked:** 5 rule tests; V1178 run twice on the scratch database; 3 logic and 5 screen tests (voiding with a reason and the time given back, the Accounting advice passed on, not offered for a part-paid or void invoice nor to someone without billing, a void invoice not counted as owing, the server's refusal shown); the bookkeeping front end suite (208 tests) passes; `tsc` shows no errors; Java syntax check including the project-sources pass. **Not run:** the Maven build, the endpoint, the service against a database (the void itself, releasing time entries, the opposite entry reaching Accounting, the posting-failure path), the screen in a browser.

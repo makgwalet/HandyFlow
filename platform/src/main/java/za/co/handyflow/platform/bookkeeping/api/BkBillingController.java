@@ -124,6 +124,17 @@ public class BkBillingController {
                 billingService.sendInvoice(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    public record VoidRequest(String reason) {}
+
+    @PostMapping("/invoices/{id}/void")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_BILLING','BOOKKEEPING_ADMIN')")
+    @Operation(summary = "Void an invoice raised by mistake: only one with no payment on it. Posts an opposite entry to Accounting and gives the billed time back. A reason is required.")
+    public ResponseEntity<ApiResponse<BkBillingService.VoidResult>> voidInvoice(@PathVariable UUID id, @RequestBody VoidRequest request) {
+        featureGuard.requireModule("bookkeeping");
+        return ResponseEntity.ok(ApiResponse.success("Invoice voided",
+                billingService.voidInvoice(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), request.reason())));
+    }
+
     @PostMapping("/invoices/{id}/payments")
     @PreAuthorize("hasAnyAuthority('BOOKKEEPING_BILLING','BOOKKEEPING_ADMIN')")
     @Operation(summary = "Record a payment against an invoice — ADMIN-only, financially-critical")

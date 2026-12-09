@@ -25,6 +25,9 @@ public interface BkTimeEntryRepository extends JpaRepository<BkTimeEntry, UUID> 
     @Query("SELECT t FROM BkTimeEntry t WHERE t.tenantId.value = :#{#tenantId.value} AND t.clientId = :clientId AND t.status = 'UNBILLED' ORDER BY t.entryDate")
     List<BkTimeEntry> findUnbilledByClient(@Param("tenantId") TenantId tenantId, @Param("clientId") UUID clientId);
 
+    @Query("SELECT t FROM BkTimeEntry t WHERE t.tenantId.value = :#{#tenantId.value} AND t.invoiceId = :invoiceId")
+    List<BkTimeEntry> findByInvoice(@Param("tenantId") TenantId tenantId, @Param("invoiceId") UUID invoiceId);
+
     /** Billing-period candidates for {@code BkBillingService}'s time-and-materials branch. */
     @Query("SELECT t FROM BkTimeEntry t WHERE t.tenantId.value = :#{#tenantId.value} AND t.clientId = :clientId " +
            "AND t.status = 'UNBILLED' AND t.billable = true AND t.entryDate BETWEEN :periodStart AND :periodEnd ORDER BY t.entryDate")

@@ -122,6 +122,14 @@ public class BkTimeEntry {
         this.updatedAt = Instant.now();
     }
 
+    /** Gives time billed on a voided invoice back, so it can be billed again. Only BILLED time is touched. */
+    public void releaseFromInvoice() {
+        if (!"BILLED".equals(status)) return;
+        this.status = "UNBILLED";
+        this.invoiceId = null;
+        this.updatedAt = Instant.now();
+    }
+
     public void writeOff() {
         this.status = "WRITTEN_OFF";
         this.updatedAt = Instant.now();

@@ -89,9 +89,18 @@ export function paymentProblem(amount: string, balance: number): string | null {
   if (Math.round(n * 100) > Math.round(balance * 100)) return `That is more than the ${money(balance)} still owing.`
   return null
 }
-export const invoiceStatus = (s: string) => ({ DRAFT: "Draft", SENT: "Sent", PAID: "Paid", PARTIAL: "Part paid", OVERDUE: "Overdue" } as Record<string, string>)[s] ?? s
+export const invoiceStatus = (s: string) => ({ DRAFT: "Draft", SENT: "Sent", PAID: "Paid", PARTIAL: "Part paid", OVERDUE: "Overdue", VOID: "Void" } as Record<string, string>)[s] ?? s
 export const monthRange = (today: Date): [string, string] => {
   const y = today.getMonth() === 0 ? today.getFullYear() - 1 : today.getFullYear(), m = today.getMonth() === 0 ? 12 : today.getMonth()
   const last = new Date(y, m, 0).getDate(), p = (n: number) => String(n).padStart(2, "0")
   return [`${y}-${p(m)}-01`, `${y}-${p(m)}-${p(last)}`]
 }
+
+export const MIN_VOID_REASON = 10
+/** Not already void, not paid or part paid. The server also checks, and says so if it must refuse. */
+export const canVoid = (i: { status: string; amountPaid: number }) => !["VOID", "PAID", "PARTIAL"].includes(i.status) && !(i.amountPaid > 0)
+export const voidReasonProblem = (reason: string): string | null => reason.trim().length >= MIN_VOID_REASON ? null : `Say why in at least ${MIN_VOID_REASON} characters.`
+export const voidBody = (reason: string) => ({ reason: reason.trim() })
+export const voidedMessage = (number: string | null, released: number, advice?: string | null) =>
+  [`Invoice ${number ?? ""} voided.`.replace("Invoice  voided", "Invoice voided"),
+   released > 0 ? `${released} time ${released === 1 ? "entry was" : "entries were"} given back to be billed again.` : "", advice].filter(Boolean).join(" ")
