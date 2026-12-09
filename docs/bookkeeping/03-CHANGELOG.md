@@ -211,3 +211,18 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - The "R329 flat today" and the market comparison in the proposal are not checked here.
 
 **Checked:** 6 rule tests (new: extra charge); V1174 run twice on a scratch database and read back (tiers, active flags, prices, allowances); Java syntax check. **Not run:** Maven build, Spring start-up, the endpoints, any screen.
+
+## 0492 — opening balances from a trial balance, server side (client take-on)
+
+**What it does.** Two endpoints under `/api/v1/bookkeeping/clients/{clientId}/opening-balances` (Bookkeeping manage or admin): `POST /preview` checks a trial balance (rows of account code, debit, credit, and an as-at date) against the client's chart without saving anything, and `POST` saves it as **one draft journal** (reference "OPENING BALANCES") through the ordinary journal service. So the usual rules apply: the period must be open, the journal still has to be posted, and the separation-of-duties setting and audit trail work as for any journal. No migration.
+
+**What it refuses, naming the row.** Unknown account code; a negative amount; both a debit and a credit on one row; more than two decimals; a code listed twice; nothing to post; and a trial balance that does not balance (the difference is shown, and **nothing is balanced or plugged for the person**). Zero rows are skipped and counted. A client can have only one opening balances journal (409 `BK_OPENING_EXISTS`) until that draft is deleted.
+
+**Things to know.**
+- Accounts must already exist on the client's chart; this does not create accounts. Chart templates and a chart import from Sage or Xero are not built.
+- It does not set the existing "opening balance" field on accounts or a bank account's opening balance; the amounts live in the journal only. A bank opening balance is therefore not yet handled, so a bank reconciliation's opening figure is still typed in.
+- An opening journal that has been posted can be found by its reference, but there is no reverse step in Bookkeeping yet, so a posted mistake cannot be undone from here.
+- The "already exists" check counts any non-deleted journal with that reference, including posted ones.
+- No screen and no CSV or Excel upload yet; rows are sent as JSON.
+
+**Checked:** 5 rule tests (balanced, unbalanced with difference, zero rows, each bad-row message, nothing to post); the "already exists" query run by hand on a scratch database; Java syntax check. **Not run:** Maven build, Spring start-up, the endpoints against a database, creating the journal through the service, any screen.

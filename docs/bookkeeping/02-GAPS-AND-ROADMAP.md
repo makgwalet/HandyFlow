@@ -35,6 +35,10 @@ Order follows the plan's own rule: protect the books first, then workflow, then 
 
 Month-end close checklist (**first slice built, 0484: close check includes reconciliations and queries; no separate screen or manual items**); VAT codes and VAT201 schedule (D3); work queue with deadlines (**built, 0485: books-due column and a practice due day**); client document requests on the portal (**first slice built, 0486: client sees and answers the practice's requests; no file upload**); compliance calendar (**built, 0487: practice-entered deadlines per client, no statutory dates preloaded**).
 
+## Client take-on
+
+Opening balances from a trial balance (**server built, 0492: one balanced draft journal; no screen, no file upload, no bank opening balance, no chart templates or chart import, no financial year end**).
+
 ## Phase 4 — commercial and later
 
 Tier limits (D4; **server built, 0490, no screen yet**), practice profitability (**built, 0489: effort and revenue, not profit**), aged debtors (**built, 0488**), management packs, then bank feeds, OCR, multi-entity and currency, automation.
