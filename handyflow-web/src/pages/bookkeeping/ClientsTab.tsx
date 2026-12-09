@@ -1,11 +1,12 @@
 // The practice's bookkeeping clients: add, edit, switch off and back on.
 import { useSubmitGuard } from "../../hooks/useSubmitGuard"
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { apiClient } from "../../api/client"
 import { usePermissions } from "../../hooks/usePermission"
 import { errorOf, type Client } from "./bookkeeping.logic"
+import ClientTeamPanel from "./ClientTeamPanel"
 import { useClients } from "./ClientScope"
 import { btn, card, danger, field, muted, primary, td, th } from "./ui"
 
@@ -20,6 +21,7 @@ export default function ClientsTab() {
   const [editing, setEditing] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState("")
+  const [teamFor, setTeamFor] = useState<string | null>(null)
   const set = (k: keyof typeof blank, v: string) => setForm(f => ({ ...f, [k]: v }))
   const done = () => { setError(null); setForm(blank); setEditing(null); qc.invalidateQueries({ queryKey: ["bk-clients"] }); qc.invalidateQueries({ queryKey: ["bk-work-queue"] }) }
   const body = () => Object.fromEntries(Object.entries(form).map(([k, v]) => [k, typeof v === "string" && v.trim() === "" && k !== "tradingName" ? null : (v as string).trim()]))
@@ -62,17 +64,20 @@ export default function ClientsTab() {
         {shown.length > 0 && (
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
             <thead><tr><th style={th}>Code</th><th style={th}>Client</th><th style={th}>Contact</th><th style={th}>VAT</th><th style={th}>Status</th><th /></tr></thead>
-            <tbody>{shown.map(c => (
-              <tr key={c.id} style={{ borderTop: "1px solid var(--hf-border)", opacity: c.status === "ACTIVE" ? 1 : 0.6 }}>
+            <tbody>{shown.map(c => (<Fragment key={c.id}>
+              <tr style={{ borderTop: "1px solid var(--hf-border)", opacity: c.status === "ACTIVE" ? 1 : 0.6 }}>
                 <td style={{ ...td, fontFamily: "monospace" }}>{c.clientCode}</td><td style={td}><b>{c.tradingName}</b></td>
                 <td style={td}>{[c.contactName, c.contactEmail].filter(Boolean).join(" · ") || "—"}</td><td style={td}>{c.vatNumber || "—"}</td>
                 <td style={td}>{c.status === "ACTIVE" ? "Active" : "Inactive"}</td>
                 <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>
                   <button style={btn} onClick={() => navigate(`/bookkeeping/bank?client=${c.id}`)}>Open</button>{" "}
+                  <button style={btn} aria-expanded={teamFor === c.id} onClick={() => setTeamFor(teamFor === c.id ? null : c.id)}>Team</button>{" "}
                   {canManage && <><button style={btn} onClick={() => edit(c)}>Edit</button>{" "}
                     <button style={btn} onClick={() => toggle.mutate(c)}>{c.status === "ACTIVE" ? "Switch off" : "Switch on"}</button></>}
                 </td>
-              </tr>))}</tbody>
+              </tr>
+              {teamFor === c.id && <tr><td colSpan={6} style={{ background: "var(--hf-surface-muted)" }}><ClientTeamPanel clientId={c.id} /></td></tr>}
+            </Fragment>))}</tbody>
           </table>
         )}
       </div>

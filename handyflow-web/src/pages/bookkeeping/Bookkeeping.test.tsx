@@ -287,3 +287,32 @@ describe("PeriodsTab", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/periods/p0/reopen", { reason: "Late supplier invoice found" }))
   })
 })
+
+describe("ClientTeamPanel on the clients tab", () => {
+  const team = [{ id: "a1", userId: "u1", userName: "Thandi Mokoena", role: "BOOKKEEPER" }]
+  const withTeam = () => get.mockImplementation(((orig: any) => (url: string) =>
+    url.includes("/assignments") ? ok(team)
+    : url.includes("/identity/users") ? ok({ content: [{ id: "u1", firstName: "Thandi", lastName: "Mokoena" }, { id: "u2", firstName: "Sipho", lastName: "Dlamini" }] })
+    : orig(url))(get.getMockImplementation()))
+
+  it("shows who is on the client and assigns someone", async () => {
+    perms = new Set(["BOOKKEEPING_READ", "BOOKKEEPING_MANAGE", "BOOKKEEPING_ADMIN", "BOOKKEEPING_ASSIGN"])
+    withTeam()
+    show(<ClientsTab />)
+    await screen.findByText("Acme Traders")
+    fireEvent.click(screen.getAllByText("Team")[0])
+    await screen.findByText(/Thandi Mokoena — Bookkeeper/)
+    fireEvent.change(screen.getByLabelText("Person"), { target: { value: "u2" } })
+    fireEvent.click(screen.getByText("Assign"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/assignments", { userId: "u2", role: "BOOKKEEPER" }))
+  })
+  it("without the assign permission the team is read only", async () => {
+    withTeam()
+    show(<ClientsTab />)
+    await screen.findByText("Acme Traders")
+    fireEvent.click(screen.getAllByText("Team")[0])
+    await screen.findByText(/Thandi Mokoena — Bookkeeper/)
+    expect(screen.queryByText("Assign")).toBeNull()
+    expect(screen.queryByText("Remove")).toBeNull()
+  })
+})

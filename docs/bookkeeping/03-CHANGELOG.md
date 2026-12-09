@@ -67,3 +67,9 @@ SELECT journal_line_id, COUNT(*), array_agg(id)
 - There is no screen for assignments yet (next patch).
 
 **Checked:** 6 rule tests (URL recognition, filtering, roles); migration run twice with seeded roles on a scratch database (ALL_CLIENTS went to both roles, ASSIGN only to the admin role; bad role refused); Java syntax check. The checker reports two false errors on the new web configuration because it has no web library on its path; the existing Accountant configuration gives the identical two errors. **Not run:** Maven build, Spring start-up, the interceptor in a running app, any integration test of "unassigned user is refused".
+
+## 0480 — client team screen (BK-7, screen)
+
+Clients tab: a **Team** button on each client opens who is assigned and in which role (bookkeeper, reviewer, manager). People holding `BOOKKEEPING_ASSIGN` can add and remove people; everyone else sees the list only. A person is not offered a role they already hold on the client; a person whose account is gone shows as "Former member of staff". Staff are listed from the identity users list, as Accountant does.
+
+**Checked:** 4 logic tests; `tsc` clean. Two component tests were added to the Bookkeeping test file but cannot run here (no DOM). **Not run:** the screen in a browser. Not done: showing the team in the client list itself, and a "my clients" filter.
