@@ -320,3 +320,27 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, and a browser check with a real spreadsheet.
+
+## Patch 0545: disputes and an optional hold on agency debtor accounts
+
+**What changed**
+- Flipping an account to DISPUTED left no record of who disputed it, why, when or how it ended. A dispute is now a record (migration V1190, table `collagency_disputes`): who raised it (debtor, client or someone else), what is disputed, the date, and later the outcome and the reason for it. An account can have one open dispute at a time.
+- Raising a dispute moves the account to DISPUTED and remembers the status it was in. Resolving it with "the debt stands" puts the account back where it was (a payment plan stays active; PLACED becomes in progress). Resolving it as "returned to the client" returns the account to the client. A note is required to resolve. If staff moved the account on in the meantime, resolving does not change its status.
+- Optional hold, off by default (`collagency_dispute_settings`): when an administrator switches it on, a new payment plan on an account with an open dispute is refused with 409 `ACCOUNT_ON_HOLD`. Recording contacts is deliberately never blocked, because the contact log must say what happened.
+- Endpoints: raise and list per account, resolve, list all open disputes, read and change the hold setting (administrator).
+- Screens: a Disputes panel on the debtor account (raise, resolve, history, a "do not pursue" notice), and a Disputes section in the sidebar listing every open dispute with the hold switch.
+
+**Known limits**
+- Two outcomes only. A debt that is reduced after a dispute is not handled here; the usual route is a credit note from the client and a fresh placement.
+- Setting the status to DISPUTED by hand still works and creates no dispute record.
+- Disputes that were raised before this patch have no record.
+- Nothing yet reminds anyone about a dispute that has been open a long time, and no time limit is set for resolving one.
+
+**Checked**
+- `CollAgencyDisputeRulesTest`: 6 pass.
+- vitest for the agency folder: 57 pass (disputes logic 4, panel 5, section 4); `tsc` reports nothing for the agency files.
+- Syntax check of the new and changed Java files.
+- The migration ran twice on scratch Postgres. The database refuses a second open dispute, a resolved dispute without an outcome and note, and an unknown "raised by".
+
+**Not run**
+- Maven compile, Spring start, the service SQL through the service, the endpoints, and a browser check.

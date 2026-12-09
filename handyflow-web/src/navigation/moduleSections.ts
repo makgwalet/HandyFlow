@@ -1058,6 +1058,7 @@ export const COLLECTIONS_AGENCY_SECTIONS: ModuleSections = {
       sections: [
         { id: 'clients', label: 'Clients', icon: Users },
         { id: 'collectors', label: 'Collectors', icon: UserCog },
+        { id: 'disputes', label: 'Disputes', icon: Gavel },
       ],
     },
     { label: 'Setup', sections: [{ id: 'profile', label: 'Agency Profile', icon: Gavel }, { id: 'contact-hours', label: 'Contact hours', icon: Gavel }] },

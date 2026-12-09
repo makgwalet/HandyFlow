@@ -17,6 +17,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, Download, Plus, ShieldAlert } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { CA_ACCENT, CA_ACCENT_TEXT } from "./constants"
+import DisputesPanel from "./DisputesPanel"
+import { usePermission } from "../../hooks/usePermission"
 import { STATUSES, STATUS_COLORS, fmtMoney, type DebtorAccountResponse } from "./CollAgencyDebtorAccountsTab"
 
 interface ContactLogResponse {
@@ -173,6 +175,9 @@ export default function CollAgencyDebtorAccountDetail({ accountId, clientId: _cl
   const qc = useQueryClient()
   const [showContactForm, setShowContactForm] = useState(false)
   const [showPlanForm, setShowPlanForm] = useState(false)
+  const isManager = usePermission("COLLECTIONSAGENCY_MANAGE")
+  const isAdmin = usePermission("COLLECTIONSAGENCY_ADMIN")
+  const canManage = isManager || isAdmin
 
   const { data: account } = useQuery<DebtorAccountResponse>({
     queryKey: ["ca-debtor-account", accountId],
@@ -271,6 +276,8 @@ export default function CollAgencyDebtorAccountDetail({ accountId, clientId: _cl
           </select>
         </div>
       </div>
+
+      {account && <DisputesPanel accountId={accountId} status={account.status} canManage={canManage} />}
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
         <p style={{ fontSize: 13, fontWeight: 700, color: "var(--hf-text)", margin: 0 }}>Contact trail ({contacts.length})</p>

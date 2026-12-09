@@ -20,11 +20,13 @@ public class CollAgencyPaymentPlanService {
     private final CollAgencyPaymentPlanRepository repository;
     private final CollAgencyDebtorAccountService debtorAccountService;
     private final CollAgencyMandateService mandateService;
+    private final CollAgencyDisputeService disputeService;
 
     @Transactional
     public CollAgencyPaymentPlan propose(TenantId tenantId, UUID debtorAccountId, BigDecimal totalAgreedAmount,
                                           BigDecimal installmentAmount, String frequency, LocalDate startDate,
                                           Integer numberOfInstallments, String notes) {
+        disputeService.requirePlanAllowed(tenantId, debtorAccountId);
         var account = debtorAccountService.findActive(tenantId, debtorAccountId); // 404s if the account doesn't exist or isn't this tenant's
         if (totalAgreedAmount != null && numberOfInstallments != null && numberOfInstallments > 0) {
             mandateService.requirePlanAllowed(tenantId, account.getClientId(), totalAgreedAmount, account.getCurrentBalance(),
