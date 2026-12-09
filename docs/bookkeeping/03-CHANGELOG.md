@@ -470,3 +470,19 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - No PDF or export yet; the existing per-month trial balance PDF is unchanged and still lists only that month's movement.
 
 **Checked:** 9 rule tests (balancing, profit and loss, the unclosed profit line, after a year end close, a loss, liabilities as positive amounts, nil accounts left out, old INCOME as revenue, an empty client); the query run on the scratch database on seeded journals (a draft excluded; the closing journal counted in the cumulative figures and left out of the period figures; 5,700 / 5,000 / nil / nil as expected); 4 logic tests and 7 screen tests (the three statements, new figures when dates change, the drafts note, an unbalanced warning, a loss, no request for an impossible range, the server's refusal); the bookkeeping front end suite (237 tests) passes; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build, the endpoint, the service, the screen in a browser, the figures against a real client's books.
+
+## 0513 — Reports as a PDF
+
+**What changed.** The three statements from 0512 can be downloaded as one PDF: profit and loss for the dates, then the balance sheet and trial balance as at the end date. A "Download PDF" button sits beside the dates on the Reports tab.
+
+- `GET /api/v1/bookkeeping/clients/{clientId}/reports/pdf?from=&to=` (read, manage or admin). It runs the same `BkReportService.view` as the screen, so the same client-access check applies and the figures cannot differ from what is on screen.
+- The first page carries the client's name, the dates, and the working-figures wording. It also says how many draft journals are left out, and warns on the page if either statement does not balance.
+- Numbers are written as on screen: two decimals, spaces for thousands, a minus sign for a negative.
+
+**Things to know.**
+- This is a first management pack, not a finished one: no cover design, no logo, no comparatives, no notes, no accountant's report, and no claim to follow any reporting standard.
+- It is not saved anywhere; each download is made fresh from the posted journals.
+- Nothing in the database changes.
+
+**Checked:** 4 tests on the number format and the profit/loss word; 2 screen tests (the button asks for the PDF for the chosen dates as a file, shows the server's refusal, and is off when the dates are impossible); the bookkeeping front end suite (239 tests) passes; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build, the endpoint, the PDF itself (the PDF library is not available in the test setup, so no PDF was produced or looked at), the layout on a long chart of accounts, the screen in a browser.
+

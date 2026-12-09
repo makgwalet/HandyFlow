@@ -5,7 +5,7 @@ import { apiClient } from "../../api/client"
 import { errorOf, money, unwrap } from "./bookkeeping.logic"
 import { defaultRange, draftsNote, rangeProblem, resultWord, type Report, type RSection } from "./reports.logic"
 import ClientScope from "./ClientScope"
-import { card, danger, field, muted, right, td, th } from "./ui"
+import { btn, card, danger, field, muted, right, td, th } from "./ui"
 
 export default function ReportsTab() { return <ClientScope>{id => <Reports clientId={id} />}</ClientScope> }
 
@@ -23,6 +23,14 @@ function Reports({ clientId }: { clientId: string }) {
     queryKey: ["bk-report", clientId, range[0], range[1]], enabled: !problem, retry: false,
     queryFn: async () => unwrap(await apiClient.get(`/api/v1/bookkeeping/clients/${clientId}/reports`, { params: { from: range[0], to: range[1] } })) as Report,
   })
+  const [pdfError, setPdfError] = useState<string | null>(null)
+  const pdf = async () => {
+    setPdfError(null)
+    try {
+      const res = await apiClient.get(`/api/v1/bookkeeping/clients/${clientId}/reports/pdf`, { params: { from: range[0], to: range[1] }, responseType: "blob" })
+      const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" })); window.open(url, "_blank"); setTimeout(() => URL.revokeObjectURL(url), 60000)
+    } catch (e) { setPdfError(errorOf(e)) }
+  }
   const r = q.data?.report
   const note = q.data ? draftsNote(q.data.draftJournalsInRange) : null
   return (
@@ -31,6 +39,8 @@ function Reports({ clientId }: { clientId: string }) {
       <div style={card}>
         <label style={muted}>From <input aria-label="Report from" type="date" value={range[0]} onChange={e => setRange([e.target.value, range[1]])} style={field} /></label>{" "}
         <label style={muted}>To <input aria-label="Report to" type="date" value={range[1]} onChange={e => setRange([range[0], e.target.value])} style={field} /></label>
+        {" "}<button type="button" style={btn} disabled={!!problem || !r} onClick={pdf}>Download PDF</button>
+        {pdfError && <p role="alert" style={danger}>{pdfError}</p>}
         {problem && <p style={muted}>{problem}</p>}
         {q.isError && <p role="alert" style={danger}>{errorOf(q.error)}</p>}
         {note && <p role="status" style={muted}>{note}</p>}
