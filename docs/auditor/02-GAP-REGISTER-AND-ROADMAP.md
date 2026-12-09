@@ -52,3 +52,7 @@ Each step is a patch (or a few) in the same style as the Collections work: off b
 ## Standing rules for the build (from your plan and earlier decisions)
 
 Off by default or behaviour-preserving; no legal or standards-conformity claims (standards references are labels, a firm's counsel confirms); never a second general ledger (imports are snapshots); signed records are never edited in place; the client portal never sees firm workpapers or review notes; Internal Audit findings stay private unless explicitly shared; client portal users do not use paid seats; no prices, tiers or limits invented beyond what you give (your plan's ZAR prices are labelled hypotheses and I would not put them in billing until you confirm).
+
+## Update after the market scan (0578)
+
+See `05-MARKET-SCAN.md`. The scan found the roadmap above lacks several features most audit software has: engagement letters, roll-forward of the prior-year file, a firm-level methodology and template library, external confirmations, statistical sampling, flux analysis, engagement quality review, going concern and subsequent events checklists, time and budget tracking, and file assembly with a lock and retention date. Proposed placement is in that document; the step order above is unchanged until you confirm it.
