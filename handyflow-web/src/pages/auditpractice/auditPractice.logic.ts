@@ -214,3 +214,22 @@ export function evidenceProblem(title: string, fileName: string, fileRef: string
   if (!receivedOn) return "Give the date it was received."
   return null
 }
+
+// ---- workpapers ----
+export const WP_STATUS: Record<string, string> = { DRAFT: "Draft", PREPARED: "Prepared", REVIEWED: "Reviewed", LOCKED: "Locked" }
+export const NOTE_STATUS: Record<string, string> = { OPEN: "Open", ANSWERED: "Answered", CLEARED: "Cleared" }
+export const wpOpen = (engagementStatus: string) => ["PLANNING", "FIELDWORK", "REVIEW", "REPORTING"].includes(engagementStatus)
+/** What the next move needs, in words, before the button is offered. The server checks the person's team role and that the reviewer is not the preparer. */
+export function wpMoveProblem(to: string, body: string, note: string, openNotes: number, uncleared: number): string | null {
+  if (to === "PREPARED" && !body.trim()) return "Write the workpaper before signing it off as prepared."
+  if (to === "REVIEWED" && openNotes > 0) return "Answer or clear the open review notes first."
+  if (to === "LOCKED" && uncleared > 0) return "Clear every review note before locking."
+  if (to === "DRAFT" && !note.trim()) return "Say what needs to change."
+  return null
+}
+export const WP_NEXT: Record<string, { to: string; label: string }[]> = {
+  DRAFT: [{ to: "PREPARED", label: "Sign off as prepared" }],
+  PREPARED: [{ to: "REVIEWED", label: "Sign off as reviewed" }, { to: "DRAFT", label: "Return to preparer" }],
+  REVIEWED: [{ to: "LOCKED", label: "Lock" }, { to: "DRAFT", label: "Return to preparer" }],
+  LOCKED: [],
+}

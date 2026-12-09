@@ -290,3 +290,27 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`.
+
+## 0587 — Audit Practice: workpapers and review notes (and a fix to 0584)
+
+**What changed**
+- Workpapers per engagement, numbered `WP-001…`, started blank or from the published version of a workpaper template (text copied as it was). Optional link to a programme step and a statement line.
+- Lifecycle: draft → prepared → reviewed → locked. Anyone on the engagement team prepares (text required). A different person with a reviewing team role (partner, manager, supervisor, senior, quality reviewer; an associate prepares but does not review) signs off the review and later locks. Returning a workpaper to the preparer needs the reason, clears the sign-offs and records the reason as a review note. A locked workpaper cannot be changed or deleted (database trigger); the content of a prepared or reviewed one is fixed until it is returned.
+- Review notes: a reviewer raises a note on a prepared or reviewed workpaper; a team member answers it; only the person who raised it clears it. Reviewing needs no open notes; locking needs every note cleared. Notes cannot be rewritten or deleted (trigger).
+- Changes only while the engagement is in planning, fieldwork, review or reporting.
+- `V1212`; endpoints under `/api/v1/audit-practice/engagements/{id}/workpapers`; `WorkpaperService` added to the tenant-scope guard.
+- **Fix (0584):** the programme step assignee check queried `ap_engagement_team.user_id`, a column that does not exist (the team table holds `member_id`). It now joins `ap_members`. My earlier scratch test used a stand-in table with the wrong column, so it did not catch this.
+
+**Known limits**
+- Which team roles may review is a workflow choice made here, not a standards rule and not yet configurable per firm.
+- A locked workpaper cannot be reopened; a correction is a new workpaper. A reopen with a recorded reason can be added if you want it.
+- No tick marks, cross-references or file attachments yet; text only. Evidence index entries are not shown inside the workpaper.
+- A user who holds two firm roles is treated as their highest reviewing team role.
+
+**Checked**
+- `WorkpaperRulesTest` (7) and the scope guard (2) pass.
+- V1212 runs twice on scratch Postgres using the same column layout as the real team and member tables; triggers refuse editing a signed-off workpaper, deleting it, changing it once locked, rewriting or deleting a note, and an answer with no response. The team-role lookup, the list with open-note counts and the return-to-draft path run.
+- Front end: 8 new tests; 117 pass across Audit Practice and navigation; `tsc` clean for Audit Practice.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`.

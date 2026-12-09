@@ -5,6 +5,7 @@ import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { LettersSection, TimeSection } from "./EngagementExtras"
 import { AccountMapSection, MaterialitySection, PbcSection, ProgrammeSection, RiskSection } from "./EngagementPlanning"
+import { WorkpaperSection } from "./EngagementWorkpapers"
 import { canRollForward, dayAfterIso, nextName, nextYearIso, ENGAGEMENT_TYPES, TEAM_ROLES, independenceState, nameProblem, nextStatuses, periodProblem, roleLabel, statusLabel, teamRoleLabel, teamRolesFor } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice"
@@ -214,6 +215,7 @@ function EngagementView({ id, manage, onBack, onOpen }: { id: string; manage: bo
         <AccountMapSection id={id} status={e.status} manage={manage} />
         <ProgrammeSection id={id} status={e.status} manage={manage} />
         <PbcSection id={id} status={e.status} manage={manage} />
+        <WorkpaperSection id={id} status={e.status} manage={manage} />
         <LettersSection id={id} status={e.status} manage={manage} />
         <TimeSection id={id} status={e.status} manage={manage} />
 

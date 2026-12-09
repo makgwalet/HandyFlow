@@ -26,6 +26,7 @@ function wire(d: any) {
     if (u.endsWith("/programmes")) return ok({ programmes: [], uncoveredRisks: [] })
     if (u.endsWith("/accounts")) return ok({ accounts: [], captions: [] })
     if (u.endsWith("/pbc")) return ok({ items: [], otherEvidence: [], open: 0, overdue: 0 })
+    if (u.endsWith("/workpapers")) return ok([])
     if (u.endsWith("/time")) return ok(timeSummary)
     if (u.endsWith("/letters")) return ok(letters)
     return ok([])

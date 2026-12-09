@@ -89,7 +89,7 @@ public class ProgrammeService {
         bad(ProgrammeRules.stepProblem(engStatus, b.status(), b.conclusion(), b.naReason()));
         if (b.riskId() != null && count("SELECT count(*) FROM ap_risks WHERE tenant_id = ? AND engagement_id = ? AND id = ?", t.getValue(), engagementId, b.riskId()) == 0)
             throw new HandyFlowException("That risk is not on this engagement", HttpStatus.BAD_REQUEST, "INVALID");
-        if (b.assignee() != null && count("SELECT count(*) FROM ap_engagement_team WHERE tenant_id = ? AND engagement_id = ? AND user_id = ?", t.getValue(), engagementId, b.assignee()) == 0)
+        if (b.assignee() != null && count("SELECT count(*) FROM ap_engagement_team et JOIN ap_members m ON m.id = et.member_id AND m.tenant_id = et.tenant_id WHERE et.tenant_id = ? AND et.engagement_id = ? AND et.active AND m.user_id = ?", t.getValue(), engagementId, b.assignee()) == 0)
             throw new HandyFlowException("The assignee is not on the engagement team", HttpStatus.BAD_REQUEST, "INVALID");
         boolean done = "DONE".equals(b.status());
         jdbc.update("UPDATE ap_programme_steps SET status = ?, conclusion = ?, na_reason = ?, assignee = ?, risk_id = ?, "
