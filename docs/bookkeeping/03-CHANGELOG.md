@@ -239,3 +239,17 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - A file is read in the browser as text; a CSV in an unusual character set may show odd characters in names, which are not used.
 
 **Checked:** 11 logic tests (number styles, each column layout, quoted commas, unreadable lines named, readiness rule); 4 component tests (check then save, unbalanced refused with the reason shown, unreadable line stops before the server, no date no save); 167 across the Bookkeeping and navigation tests, all passing; `tsc` clean. **Not run:** the screen in a browser, a real file upload, the Maven build, or the endpoints against a database (so the screen and server have not been run together).
+
+## 0494 — chart templates and chart import, server side (client take-on)
+
+**What it does.** Three endpoints under `/api/v1/bookkeeping/clients/{clientId}/chart`: `GET /templates` lists five starter charts (Services and consulting, Retail and trading, Construction and contracting, Property and rentals, Non-profit organisation; 11 to 15 accounts each); `POST /preview` shows what a template or an imported list of accounts would add, which codes are already on the chart, and any problems by row, without saving; `POST /apply` adds them (Bookkeeping manage or admin). An import row is code, name, type and an optional subtype. Type words from other packages are mapped (for example Current Assets, Income, Cost of Sales, Capital). Added accounts are recorded in the audit trail. No migration.
+
+**Add-only.** An account whose code is already on the chart is left exactly as it is (not renamed, retyped or removed) and listed as already there, so nothing already posted to can change meaning. Any problem row (bad code, no name, unknown type, a code listed twice, more than 1,000 rows) stops the whole apply, with the row named. Template codes were checked against the standard chart so none clash.
+
+**Things to know.**
+- The standard chart is made first if the client has none yet, exactly as opening the chart already does. So a practice that imports a client's own chart still gets the standard accounts alongside it; there is no delete or hide account step yet.
+- **Found, not changed:** the existing "add a custom account" endpoint does not do that, so the first account added to a never-opened chart stops the standard chart from ever being made. It is only reachable if an account is added before the chart is first opened. A one-line fix is available; I have not changed existing behaviour without being asked.
+- The templates are generic starting points assembled for this build, not reviewed by an accountant, with no tax or AFS mapping.
+- No screen yet, and a Sage or Xero chart export has not been tried; the type mapping is from the usual words used.
+
+**Checked:** 6 rule tests (type mapping, add-only, each bad-row message, nothing to add, every template clean and not clashing with the standard chart); Java syntax check. **Not run:** Maven build, Spring start-up, the endpoints against a database, saving accounts, any screen.
