@@ -46,3 +46,18 @@
 **Not run**
 - Maven compile and Spring start. The service uses `JdbcTemplate` directly; its SQL strings were run by hand, not through the service.
 - The controller test with the new mock (`CollAgencyTrustControllerTest` gained a `@MockitoBean` for the approval service) and the endpoints against a running app.
+
+## 0531 — Debt Collection: My Work screen
+
+**What changed (front end only; no back-end change)**
+- New section **My Work** in Debt Collection (above Cases): counts per priority band, then the collector's ranked items from the existing `/api/v1/debtcollection/work-items/my`. Each row shows type, debtor, case number, balance, due or overdue wording, priority band and score, and the plain-words reasons behind its ranking.
+- **Complete** offers only the outcomes valid for that item's type (from the server's `allowedDispositions`); "Other" and "No action required" need a note. **Snooze** needs a future date and a reason. Both buttons show only with manage permission, and the server's message is shown if a save fails.
+
+**Known limits**
+- Not yet: team queue and reassignment for supervisors, priority override, manual item creation, history view, a link from an item to its case, paging beyond the first 25 items.
+
+**Checked**
+- 9 new tests (3 logic, 6 screen) pass; the whole Debt Collection folder passes (45 tests); `tsc` reports nothing for these files.
+
+**Not run**
+- The screen in a browser against the running back end.
