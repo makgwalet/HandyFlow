@@ -647,3 +647,23 @@
 
 **Not run**
 - Anything on the server (nothing there changed), and a browser check.
+
+## Patch 0560: message templates screen (Debt Collection)
+
+**What changed**
+- A new screen, "Message templates", in the Setup section of Collections. It shows the latest version of each template the server already kept (code, channel, version, text), with a "Versions" button to read earlier wording. Anyone with Debt Collection access can read it.
+- Administrators can publish a template (a code, a channel of SMS, email or letter, a subject for email, and the text) or press "New version" to start from an existing one. Publishing an existing code creates the next version; earlier versions are kept, as the server already did.
+- The form checks the placeholders before publishing and shows an example with sample values filled in, so a mistyped placeholder is easy to see. Allowed: `{{debtorName}}`, `{{caseNumber}}`, `{{totalOutstanding}}`, `{{openedDate}}` and `{{custom.anything}}`. The server applies the same rule and remains the final check.
+- Front end only. It uses the existing `GET/POST /api/v1/debtcollection/communication-templates` and `.../{code}/versions`. No migration, no setting, no server change.
+
+**Known limits**
+- A template cannot be deleted, switched off or edited in place, only superseded by a new version (the server's design).
+- The code is saved in capitals; a code that already exists on another channel is refused by the server with its message.
+- Letter templates can be published here, but whether a letter is built from a template depends on the letter workflow, which is not changed by this patch.
+- The wording itself is not checked for compliance. The screen says so, because that review belongs to whoever is responsible for it.
+
+**Checked**
+- vitest for the debt collection and navigation folders: 245 pass (new: logic 4, screen 5); `tsc` reports nothing.
+
+**Not run**
+- Anything on the server (nothing there changed), and a browser check.
