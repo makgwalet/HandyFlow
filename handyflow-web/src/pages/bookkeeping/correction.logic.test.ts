@@ -50,7 +50,7 @@ describe("deleting a draft", () => {
 describe("deleting a bank line", () => {
   it("only an unmatched line", () => { expect(canDeleteLine({ reconciled: false })).toBe(true); expect(canDeleteLine({ reconciled: true })).toBe(false) })
   it("message mentions the balance and any advice", () => {
-    expect(lineDeletedMessage()).toMatch(/balance put back/)
+    expect(lineDeletedMessage()).toMatch(/balance after each later line/)
     expect(lineDeletedMessage("Sign it off again.")).toMatch(/Sign it off again\.$/)
   })
 })

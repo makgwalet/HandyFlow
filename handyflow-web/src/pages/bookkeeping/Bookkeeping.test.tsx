@@ -708,7 +708,7 @@ describe("Deleting a bank line", () => {
     fireEvent.change(screen.getByLabelText("Why"), { target: { value: "Imported twice by mistake" } })
     fireEvent.click(go)
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/bank-transactions/t1/delete", { reason: "Imported twice by mistake" }))
-    await screen.findByText(/balance put back/)
+    await screen.findByText(/balance after each later line/)
   })
   it("is not offered for a matched line", async () => {
     withLine({ reconciled: true })

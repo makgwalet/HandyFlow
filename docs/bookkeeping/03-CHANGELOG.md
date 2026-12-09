@@ -394,3 +394,14 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 **Not included:** VAT split helpers (a VAT part is just another account the person chooses, with no rate worked out), saving a split as a bank rule, splitting an already matched line.
 
 **Checked:** 11 rule tests; 5 logic tests (cents arithmetic, each message, the request body) and 5 screen tests (the button stays off with 5.00 unallocated, then enables; the request body; adding and removing parts; the server's refusal shown; not offered to a reader); the bookkeeping front end suite (200 tests) passes; `tsc` shows no errors; Java syntax check including the project-sources pass. **Not run:** the Maven build, the endpoint, the service against a database (the journal made and posted, the match, the audit record, undo on a split journal), the screen in a browser.
+
+## 0507 — deleting a bank line now puts later balances right
+
+**What changed.** 0505 put the bank account's balance back when a line was deleted but left the "balance after" shown on later lines wrong. Deleting a line now also moves the "balance after" of every line imported **after** it by the same amount (money in comes back out, money out goes back in), in the same transaction. The screen message no longer carries the caveat. No migration.
+
+**Things to know.**
+- "After" means saved later: lines are ordered by the time each was saved, which is the order a statement file was read in, since "balance after" is a running balance in that order. It is not date order. Two lines saved at the identical microsecond could be misjudged; the import saves them one at a time, so this is not expected.
+- Lines imported before the deleted one are untouched, and so is a line with no balance recorded.
+- The statement file stays recorded as imported (unchanged from 0505).
+
+**Checked:** 3 rule tests; the update statement run on the scratch database on four seeded lines (a line before the deleted one unchanged; two after it each moved by 250.00, 1269.50 to 1019.50 and 1299.50 to 1049.50); the bookkeeping front end suite (200 tests) passes; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build, the endpoint, the service against a database (the statement as it runs inside the service, with the real timestamps from a real import), the screen in a browser.

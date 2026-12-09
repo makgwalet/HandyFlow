@@ -225,7 +225,7 @@ function Line({ t, clientId, accounts, canManage, onDone, onError, onNote }: { t
       </tr>
       {undoing && (
         <tr><td colSpan={6} style={td}>
-          <span style={muted}>{undoing === "delete" ? "This removes the line from the statement, for example one imported twice, and puts the account balance back. No journal is touched. " : undoing === "undo" ? "This removes the match and reverses the journal this line created. " : "This removes the match only; the journal stays as it is. "}A month that is closed cannot be changed.</span>{" "}
+          <span style={muted}>{undoing === "delete" ? "This removes the line from the statement, for example one imported twice, and puts the account balance and the balances after later lines right. No journal is touched. " : undoing === "undo" ? "This removes the match and reverses the journal this line created. " : "This removes the match only; the journal stays as it is. "}A month that is closed cannot be changed.</span>{" "}
           <input aria-label="Why" value={why} onChange={e => setWhy(e.target.value)} placeholder="Why (at least 10 characters)" style={{ ...field, width: 300 }} />{" "}
           <button style={primary} disabled={!!correctionReasonProblem(why) || unmatch.isPending || undo.isPending || remove.isPending} onClick={() => (undoing === "delete" ? remove.mutate() : undoing === "undo" ? undo.mutate() : unmatch.mutate())}>{undoing === "delete" ? "Delete the line" : undoing === "undo" ? "Undo it" : "Remove the match"}</button>{" "}
           <button style={btn} onClick={() => { setUndoing(null); setWhy("") }}>Cancel</button>

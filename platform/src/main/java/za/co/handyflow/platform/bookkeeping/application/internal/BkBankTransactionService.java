@@ -371,7 +371,7 @@ public class BkBankTransactionService {
     /**
      * Deletes an imported bank line that should not be there (for example imported twice). Only an unmatched line in an open month, with no open client
      * query about it and a reason. The line is removed (it is not an accounting record: no journal is touched), the bank account's balance is put back by
-     * the amount, and the audit trail keeps everything the line said. The "balance after" figures shown on later lines are not recalculated.
+     * the amount, and the audit trail keeps everything the line said. The "balance after" of lines imported later is moved by the same amount.
      */
     @Transactional
     public DeleteResult deleteLine(TenantId tenantId, UUID clientId, UUID transactionId, UUID by, String reason) {
@@ -383,9 +383,12 @@ public class BkBankTransactionService {
         if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "BANK_LINE_DELETE_NOT_ALLOWED");
         BkBankAccount account = findActiveBankAccount(tenantId, clientId, tx.getBankAccountId());
         boolean signed = signedReconciliationExists(tenantId, tx);
-        BigDecimal back = "CREDIT".equals(tx.getTransactionType()) ? tx.getAmount().negate() : tx.getAmount();
+        BigDecimal back = BkBalanceRules.shiftOnDelete(tx.getTransactionType(), tx.getAmount());
         account.updateBalance(account.getCurrentBalance().add(back));
         bankAccountRepository.save(account);
+        // The "balance after" of every line imported after this one carried this line in it, so each moves by the same amount.
+        jdbc.update("UPDATE bk_bank_transactions SET balance_after = balance_after + ? WHERE tenant_id = ? AND bank_account_id = ? AND created_at > ? AND id <> ? AND balance_after IS NOT NULL",
+                back, tenantId.getValue(), tx.getBankAccountId(), java.sql.Timestamp.from(tx.getCreatedAt()), transactionId);
         java.util.Map<String, Object> before = new java.util.HashMap<>();
         before.put("date", String.valueOf(tx.getTransactionDate()));
         before.put("description", String.valueOf(tx.getDescription()));
