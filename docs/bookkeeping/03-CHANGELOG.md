@@ -384,3 +384,13 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 **Not included:** splitting a line over several accounts, recalculating later balances, deleting a whole import.
 
 **Checked:** 6 rule tests; 2 logic and 4 screen tests (delete with a reason, not offered for a matched line or to a reader, the server's refusal shown); the bookkeeping front end suite (190 tests) passes; `tsc` shows no errors; Java syntax check including the project-sources pass; the open-query count query run on the scratch database. **Not run:** the Maven build, the endpoint, the service against a database (the balance put back, the audit record, the delete itself), the screen in a browser.
+
+## 0506 — split one bank line over several accounts
+
+**What it does.** "Split" on a bank line not yet categorised (manage or admin) opens a panel of parts, each an account, an amount and an optional note, with "Add a part" and "Remove part" (never below two), what is left to allocate, and "Book the split", which stays off until the parts add up to the line **exactly**. Nothing is rounded or balanced for the person. On the server, `POST /api/v1/bookkeeping/clients/{clientId}/bank-transactions/{id}/reconcile-split` checks the same again and makes and posts **one journal**: a single bank-side line for the whole amount and one line per part, then matches the bank line to the bank-side line, so it behaves like any other categorisation. **Undo categorisation reverses the whole journal.** Audit action `BK_BANK_RECONCILED_SPLIT`. No migration.
+
+**Refused:** fewer than two parts or more than 20; a part with no account, no amount, an amount of zero or less, or more than two decimal places; a part on the bank account itself; parts that do not add up (it says how much is unallocated or too much); a line already matched; a bank account not tied to the chart. A closed month is refused by the journal step as for any journal.
+
+**Not included:** VAT split helpers (a VAT part is just another account the person chooses, with no rate worked out), saving a split as a bank rule, splitting an already matched line.
+
+**Checked:** 11 rule tests; 5 logic tests (cents arithmetic, each message, the request body) and 5 screen tests (the button stays off with 5.00 unallocated, then enables; the request body; adding and removing parts; the server's refusal shown; not offered to a reader); the bookkeeping front end suite (200 tests) passes; `tsc` shows no errors; Java syntax check including the project-sources pass. **Not run:** the Maven build, the endpoint, the service against a database (the journal made and posted, the match, the audit record, undo on a split journal), the screen in a browser.

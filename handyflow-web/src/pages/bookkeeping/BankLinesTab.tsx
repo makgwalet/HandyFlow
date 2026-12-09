@@ -8,6 +8,7 @@ import { chunks, dateText, errorOf, money, rowsOf, type Account, type BankAccoun
 import ClientScope from "./ClientScope"
 import ReconciliationPanel from "./ReconciliationPanel"
 import StatementMapPanel from "./StatementMapPanel"
+import { emptyParts, remaining, splitBody, splitDoneMessage, splitProblem, type SplitPartInput } from "./split.logic"
 import { canDeleteLine, canUndo, canUnmatch, lineDeletedMessage, correctionReasonProblem, reasonBody, undoneMessage, unmatchedMessage } from "./correction.logic"
 import { utf8ToBase64 } from "./statementMap.logic"
 import { btn, card, danger, field, muted, primary, right, td, th } from "./ui"
@@ -185,7 +186,9 @@ function Line({ t, clientId, accounts, canManage, onDone, onError, onNote }: { t
   const canPost = usePermissions(["BOOKKEEPING_JOURNAL_POST", "BOOKKEEPING_ADMIN"])
   const [undoing, setUndoing] = useState<null | "unmatch" | "undo" | "delete">(null), [why, setWhy] = useState("")
   const base = `/api/v1/bookkeeping/clients/${clientId}/bank-transactions/${t.id}`
-  const [mode, setMode] = useState<null | "book" | "match">(null)
+  const [mode, setMode] = useState<null | "book" | "match" | "split">(null)
+  const [parts, setParts] = useState<SplitPartInput[]>(emptyParts)
+  const setPart = (i: number, k: keyof SplitPartInput, v: string) => setParts(ps => ps.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
   const [contra, setContra] = useState("")
   const { data: candidates = [] } = useQuery<MatchCandidate[]>({
     queryKey: ["bk-candidates", t.id], enabled: mode === "match",
@@ -199,6 +202,9 @@ function Line({ t, clientId, accounts, canManage, onDone, onError, onNote }: { t
   const undo = useMutation({
     mutationFn: async () => (await apiClient.post(`${base}/undo`, reasonBody(why))).data?.data as { reversalNumber?: string; advice?: string },
     onSuccess: r => { setUndoing(null); setWhy(""); onNote(undoneMessage(r?.reversalNumber, r?.advice)); onDone() }, onError })
+  const split = useMutation({
+    mutationFn: async () => apiClient.post(`${base}/reconcile-split`, { ...splitBody(parts), description: t.description }),
+    onSuccess: () => { const n = parts.length; setMode(null); setParts(emptyParts()); onNote(splitDoneMessage(n)); onDone() }, onError })
   const remove = useMutation({
     mutationFn: async () => (await apiClient.post(`${base}/delete`, reasonBody(why))).data?.data as { advice?: string },
     onSuccess: r => { setUndoing(null); setWhy(""); onNote(lineDeletedMessage(r?.advice)); onDone() }, onError })
@@ -211,6 +217,7 @@ function Line({ t, clientId, accounts, canManage, onDone, onError, onNote }: { t
         <td style={td}>{t.reconciled ? "Categorised" : "Not categorised"}</td>
         <td style={{ ...td, ...right }}>{canManage && !t.reconciled && <>
           <button style={btn} onClick={() => setMode(mode === "book" ? null : "book")}>Book to account</button>{" "}
+          <button style={btn} onClick={() => setMode(mode === "split" ? null : "split")}>Split</button>{" "}
           <button style={btn} onClick={() => setMode(mode === "match" ? null : "match")}>Match</button>{" "}
           {canDeleteLine(t) && <button style={btn} onClick={() => setUndoing(undoing === "delete" ? null : "delete")}>Delete line</button>}</>}
           {canManage && canUnmatch(t) && <button style={btn} onClick={() => setUndoing(undoing === "unmatch" ? null : "unmatch")}>Unmatch</button>}{" "}
@@ -229,6 +236,26 @@ function Line({ t, clientId, accounts, canManage, onDone, onError, onNote }: { t
           <select aria-label="Account to book to" value={contra} onChange={e => setContra(e.target.value)} style={{ ...field, minWidth: 260 }}>
             <option value="">Choose an account…</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.accountCode} {a.accountName}</option>)}</select>{" "}
           <button style={primary} disabled={!contra || book.isPending} onClick={() => book.mutate()}>Book it</button>
+        </td></tr>
+      )}
+      {mode === "split" && (
+        <tr><td colSpan={6} style={td}>
+          <span style={muted}>Split {money(Math.abs(t.amount))} over several accounts. The parts must add up to the line exactly; nothing is rounded for you.</span>
+          {parts.map((x, i) => (
+            <div key={i} style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+              <select aria-label={`Part ${i + 1} account`} value={x.accountId} onChange={e => setPart(i, "accountId", e.target.value)} style={{ ...field, minWidth: 220 }}>
+                <option value="">Choose an account…</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.accountCode} {a.accountName}</option>)}</select>
+              <input aria-label={`Part ${i + 1} amount`} value={x.amount} onChange={e => setPart(i, "amount", e.target.value)} placeholder="Amount" style={{ ...field, width: 100 }} />
+              <input aria-label={`Part ${i + 1} note`} value={x.note} onChange={e => setPart(i, "note", e.target.value)} placeholder="Note (optional)" style={{ ...field, width: 180 }} />
+              {parts.length > 2 && <button style={btn} onClick={() => setParts(ps => ps.filter((_, j) => j !== i))}>Remove part {i + 1}</button>}
+            </div>
+          ))}
+          <div style={{ display: "flex", gap: 8, marginTop: 8, alignItems: "center" }}>
+            <button style={btn} onClick={() => setParts(ps => [...ps, { accountId: "", amount: "", note: "" }])}>Add a part</button>
+            <button style={primary} disabled={!!splitProblem(Math.abs(t.amount), parts) || split.isPending} onClick={() => split.mutate()}>Book the split</button>
+            <span style={muted}>{splitProblem(Math.abs(t.amount), parts) ?? "Adds up. Ready to book."}</span>
+            <span style={muted}>Left to allocate: {money(remaining(Math.abs(t.amount), parts))}</span>
+          </div>
         </td></tr>
       )}
       {mode === "match" && (

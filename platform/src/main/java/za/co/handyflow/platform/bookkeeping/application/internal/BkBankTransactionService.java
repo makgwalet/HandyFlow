@@ -284,6 +284,47 @@ public class BkBankTransactionService {
         return toResponse(transaction);
     }
 
+    public record SplitPart(UUID accountId, BigDecimal amount, String note) {}
+
+    /**
+     * Books one bank line over several accounts: one posted journal with a single bank-side line for the whole amount and one line per part, and the bank
+     * line is matched to the bank-side line. The parts must add up to the bank line exactly; nothing is rounded for the person. It is recorded like any
+     * categorisation, so Undo categorisation reverses the whole journal.
+     */
+    @Transactional
+    public BkBankTransactionResponse reconcileSplit(TenantId tenantId, UUID clientId, UUID transactionId, UUID createdBy, String description, List<SplitPart> parts) {
+        BkBankTransaction transaction = findOwnedTransaction(tenantId, clientId, transactionId);
+        BkBankAccount bankAccount = findActiveBankAccount(tenantId, clientId, transaction.getBankAccountId());
+        List<BkSplitRules.Part> check = parts == null ? null : parts.stream().map(p -> new BkSplitRules.Part(p.accountId(), p.amount())).toList();
+        String problem = BkSplitRules.problem(transaction.getAmount(), bankAccount.getAccountId(), transaction.isReconciled(), check);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "SPLIT_NOT_ALLOWED");
+
+        String text = description != null && !description.isBlank() ? description.trim() : transaction.getDescription();
+        boolean isCredit = "CREDIT".equals(transaction.getTransactionType()); // money in -> debit the bank account
+        List<CreateBkJournalEntryRequest.JournalLineRequest> lines = new java.util.ArrayList<>();
+        lines.add(new CreateBkJournalEntryRequest.JournalLineRequest(bankAccount.getAccountId(), text,
+                isCredit ? transaction.getAmount() : null, isCredit ? null : transaction.getAmount()));
+        for (SplitPart p : parts) {
+            String note = p.note() != null && !p.note().isBlank() ? p.note().trim() : text;
+            lines.add(new CreateBkJournalEntryRequest.JournalLineRequest(p.accountId(), note, isCredit ? null : p.amount(), isCredit ? p.amount() : null));
+        }
+        BkJournalEntryResponse created = journalService.createJournal(tenantId, createdBy, new CreateBkJournalEntryRequest(clientId,
+                transaction.getTransactionDate(), text, transaction.getReference(), "MANUAL", lines));
+        journalService.postJournalEntry(tenantId, created.id());
+
+        UUID bankSideLine = created.lines().stream().filter(l -> l.accountId().equals(bankAccount.getAccountId())).findFirst()
+                .map(BkJournalEntryResponse.JournalLineResponse::id)
+                .orElseThrow(() -> new IllegalStateException("Failed to resolve the newly-created bank-side journal line"));
+        transaction.reconcile(bankSideLine);
+        transaction.markBookedJournal(created.id());
+        transactionRepository.save(transaction);
+        trail.record(tenantId, "BK_BANK_RECONCILED_SPLIT", "BK_BANK_TRANSACTION", transactionId, Map.of("reconciled", false),
+                Map.of("reconciled", true, "journalLine", bankSideLine.toString(), "newJournal", created.entryNumber(),
+                        "amount", transaction.getAmount().toPlainString(), "parts", String.valueOf(parts.size())));
+        log.info("Bank transaction split over {} accounts id={} entry={} client={} tenant={}", parts.size(), transactionId, created.entryNumber(), clientId, tenantId.getValue());
+        return toResponse(transaction);
+    }
+
     public record UnmatchResult(BkBankTransactionResponse transaction, boolean reconciliationNeedsSigning, String advice) {}
     public record UndoResult(BkBankTransactionResponse transaction, String reversalNumber, boolean reconciliationNeedsSigning, String advice) {}
 

@@ -733,3 +733,64 @@ describe("Deleting a bank line", () => {
     await screen.findByText(/Close the query first/)
   })
 })
+
+describe("Splitting a bank line", () => {
+  const withLine = () => get.mockImplementation(((orig: any) => (url: string) =>
+    url.includes("/bank-transactions?") ? ok({ content: [{ ...txs[0], description: "SPLIT ME 7", amount: 115 }], last: true }) : orig(url))(get.getMockImplementation()))
+  const open = async () => { show(<BankLinesTab />); await screen.findByText("SPLIT ME 7"); fireEvent.click(screen.getByText("Split")) }
+  const fill = (i: number, account: string, amount: string) => {
+    fireEvent.change(screen.getByLabelText(`Part ${i} account`), { target: { value: account } })
+    fireEvent.change(screen.getByLabelText(`Part ${i} amount`), { target: { value: amount } })
+  }
+
+  it("will not book until the parts add up, and says how much is left", async () => {
+    withLine()
+    await open()
+    const go = screen.getByText("Book the split") as HTMLButtonElement
+    expect(go.disabled).toBe(true)
+    fill(1, "a1", "100")
+    fill(2, "led1", "10")
+    await screen.findByText("5.00 is still to allocate.")
+    expect(go.disabled).toBe(true)
+    fill(2, "led1", "15")
+    await screen.findByText(/Adds up/)
+    expect(go.disabled).toBe(false)
+  })
+  it("books the split with the parts and says it can be undone as a whole", async () => {
+    withLine()
+    post.mockResolvedValueOnce({ data: { data: {} } })
+    await open()
+    fill(1, "a1", "100")
+    fill(2, "led1", "15")
+    fireEvent.change(screen.getByLabelText("Part 1 note"), { target: { value: "Diesel" } })
+    fireEvent.click(screen.getByText("Book the split"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/bank-transactions/t1/reconcile-split",
+      { parts: [{ accountId: "a1", amount: 100, note: "Diesel" }, { accountId: "led1", amount: 15, note: null }], description: "SPLIT ME 7" }))
+    await screen.findByText(/Booked over 2 accounts/)
+  })
+  it("adds and removes parts, never below two", async () => {
+    withLine()
+    await open()
+    expect(screen.queryByText("Remove part 1")).toBeNull()
+    fireEvent.click(screen.getByText("Add a part"))
+    expect(screen.getByLabelText("Part 3 amount")).toBeTruthy()
+    fireEvent.click(screen.getByText("Remove part 3"))
+    expect(screen.queryByLabelText("Part 3 amount")).toBeNull()
+  })
+  it("shows the server's reason when it refuses", async () => {
+    withLine()
+    post.mockRejectedValueOnce({ response: { data: { message: "Part 2 is on the bank account itself. Choose the account the money was for." } } })
+    await open()
+    fill(1, "a1", "100")
+    fill(2, "led1", "15")
+    fireEvent.click(screen.getByText("Book the split"))
+    await screen.findByText(/bank account itself/)
+  })
+  it("is not offered to someone who can only read", async () => {
+    perms = new Set(["BOOKKEEPING_READ"])
+    withLine()
+    show(<BankLinesTab />)
+    await screen.findByText("SPLIT ME 7")
+    expect(screen.queryByText("Split")).toBeNull()
+  })
+})

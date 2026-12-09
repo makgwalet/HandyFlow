@@ -75,6 +75,17 @@ public class BkBankTransactionController {
                         TenantContext.getCurrentUserId(), request)));
     }
 
+    public record SplitRequest(String description, java.util.List<BkBankTransactionService.SplitPart> parts) {}
+
+    @PostMapping("/bank-transactions/{id}/reconcile-split")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Book one bank line over several accounts. The parts must add up to the bank line exactly. Makes and posts one journal and matches the line to it.")
+    public ResponseEntity<ApiResponse<BkBankTransactionResponse>> reconcileSplit(@PathVariable UUID clientId, @PathVariable UUID id, @RequestBody SplitRequest request) {
+        featureGuard.requireModule("bookkeeping");
+        return ResponseEntity.ok(ApiResponse.success("Transaction split and reconciled", transactionService.reconcileSplit(TenantContext.getTenantIdAsObject(), clientId, id,
+                TenantContext.getCurrentUserId(), request.description(), request.parts())));
+    }
+
     public record ReasonRequest(String reason) {}
 
     @PostMapping("/bank-transactions/{id}/unmatch")
