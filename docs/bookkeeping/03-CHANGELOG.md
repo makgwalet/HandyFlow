@@ -437,3 +437,16 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 **Not included:** remembering the tick between visits, the same filter on other screens (bank lines, debtors and so on), assigning from here.
 
 **Checked:** 4 logic tests (on, off, list not arrived, nobody assigned) and 4 screen tests (narrowing the client list and back, the nobody-assigned message, narrowing the work queue, nothing hidden if the ids cannot be fetched); the bookkeeping front end suite (222 tests) passes; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build, the endpoint, the screens in a browser.
+
+## 0511 — fix: income accounts added from the screen were not Revenue
+
+**The problem.** The Chart of accounts screen offered the type "Income" (stored as `INCOME`), while everything else in Bookkeeping uses `REVENUE`: the standard chart, the chart import and templates, and the year end close (0501), which only closes Revenue and Expense accounts. The server did not check the type it was given. So an income account added by hand was stored as `INCOME`, and the year end close would have left it out, leaving that income unclosed and the closing journal wrong. Any report built on account type would have missed it too. This was found while starting the reports; 0501 had not exposed it yet only because it has not been run.
+
+**The fix.**
+- The screen now offers Revenue (still labelled "Income") and shows an older `INCOME` account as Income.
+- The server reads the type the same way chart import does (Income, Sales, Turnover and so on become Revenue) and refuses a type it does not understand instead of storing it.
+- Migration **V1179** changes existing `INCOME` accounts to `REVENUE`. It touches no other type, so running it again does nothing.
+
+**Not included:** any other account type that might have been typed by hand elsewhere (only `INCOME` was ever offered); journals are not touched.
+
+**Checked:** V1179 run twice on the scratch database on seeded accounts (INCOME became REVENUE; REVENUE and EXPENSE unchanged); 3 logic tests (the types offered, labels for the new and old value, the old value no longer accepted) and 1 screen test (an income account is added as REVENUE); the bookkeeping front end suite (226 tests) passes; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build, creating an account through the service or the endpoint, the screen in a browser.

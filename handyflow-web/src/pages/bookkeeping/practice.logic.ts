@@ -7,8 +7,8 @@ export interface Agreement { id: string; billingType: string; monthlyFee: number
 export interface BkInvoice { id: string; invoiceNumber: string; periodStart: string; periodEnd: string; issueDate: string; dueDate: string; total: number; amountPaid: number; balance: number; status: string }
 export interface Grant { id: string; inviteEmail: string; status: string; acceptedAt: string | null; invitedAt: string }
 
-export const ACCOUNT_TYPES = [{ value: "ASSET", label: "Asset" }, { value: "LIABILITY", label: "Liability" }, { value: "EQUITY", label: "Equity" }, { value: "INCOME", label: "Income" }, { value: "EXPENSE", label: "Expense" }]
-export const typeLabel = (t: string) => ACCOUNT_TYPES.find(x => x.value === t)?.label ?? t
+export const ACCOUNT_TYPES = [{ value: "ASSET", label: "Asset" }, { value: "LIABILITY", label: "Liability" }, { value: "EQUITY", label: "Equity" }, { value: "REVENUE", label: "Income" }, { value: "EXPENSE", label: "Expense" }]
+export const typeLabel = (t: string) => ACCOUNT_TYPES.find(x => x.value === (t === "INCOME" ? "REVENUE" : t))?.label ?? t
 
 export function accountProblem(code: string, name: string, type: string): string | null {
   if (!code.trim()) return "Give the account a code."

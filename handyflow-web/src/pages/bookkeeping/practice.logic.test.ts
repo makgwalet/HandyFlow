@@ -91,3 +91,21 @@ describe("voiding an invoice", () => {
     expect(invoiceStatus("VOID")).toBe("Void")
   })
 })
+
+import { ACCOUNT_TYPES, typeLabel, accountProblem } from "./practice.logic"
+describe("account types match the server", () => {
+  it("offers Revenue (shown as Income), never the old Income value", () => {
+    expect(ACCOUNT_TYPES.map(t => t.value)).toEqual(["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"])
+    expect(ACCOUNT_TYPES.find(t => t.value === "REVENUE")?.label).toBe("Income")
+  })
+  it("labels both the new and the old stored value as Income", () => {
+    expect(typeLabel("REVENUE")).toBe("Income")
+    expect(typeLabel("INCOME")).toBe("Income")
+    expect(typeLabel("EXPENSE")).toBe("Expense")
+    expect(typeLabel("SOMETHING")).toBe("SOMETHING")
+  })
+  it("accepts Revenue when adding an account", () => {
+    expect(accountProblem("4200", "Fees", "REVENUE")).toBeNull()
+    expect(accountProblem("4200", "Fees", "INCOME")).toBe("Choose the account type.")
+  })
+})

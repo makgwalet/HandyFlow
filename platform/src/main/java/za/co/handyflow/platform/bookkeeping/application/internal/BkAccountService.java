@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.bookkeeping.application.internal;
 
+import org.springframework.http.HttpStatus;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -88,8 +90,11 @@ public class BkAccountService {
             throw new IllegalArgumentException("An account with code " + req.accountCode() + " already exists for this client");
         });
 
+        // The type must be one the rest of Bookkeeping understands (year end, reports). "Income" and the like are read as Revenue.
+        String type = BkChartRules.normaliseType(req.accountType());
+        if (type == null) throw new HandyFlowException("Choose the account type: Asset, Liability, Equity, Revenue or Expense.", HttpStatus.BAD_REQUEST, "INVALID_ACCOUNT_TYPE");
         BkAccount account = BkAccount.create(tenantId, clientId, req.accountCode(), req.accountName(),
-                req.accountType(), req.accountSubtype(), false, req.description());
+                type, req.accountSubtype(), false, req.description());
         accountRepository.save(account);
         log.info("Custom bookkeeping account created code={} client={} tenant={}", req.accountCode(), clientId, tenantId);
         return toResponse(account);

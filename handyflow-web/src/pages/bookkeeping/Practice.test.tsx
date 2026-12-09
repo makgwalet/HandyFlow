@@ -92,6 +92,16 @@ describe("AccountsTab", () => {
     fireEvent.click(screen.getByText("Add"))
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/accounts", expect.objectContaining({ accountCode: "6500", accountName: "Petty cash", accountType: "EXPENSE" })))
   })
+  it("adds an income account as Revenue, the type the rest of Bookkeeping uses, and shows an older Income account as Income", async () => {
+    show(<AccountsTab />)
+    await screen.findByText("Sales")
+    fireEvent.change(screen.getByLabelText("Account code"), { target: { value: "4200" } })
+    fireEvent.change(screen.getByLabelText("Account name"), { target: { value: "Consulting fees" } })
+    fireEvent.change(screen.getByLabelText("Account type"), { target: { value: "REVENUE" } })
+    fireEvent.click(screen.getByText("Add"))
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/bookkeeping/clients/c1/accounts", expect.objectContaining({ accountCode: "4200", accountType: "REVENUE" })))
+    expect(screen.getAllByText("Income").length).toBeGreaterThan(0)
+  })
 })
 
 describe("JournalsTab", () => {
