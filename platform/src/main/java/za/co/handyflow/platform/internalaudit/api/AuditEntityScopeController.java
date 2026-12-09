@@ -28,6 +28,8 @@ public class AuditEntityScopeController {
 
     public record UniverseBody(String mode, List<Pick> lines) {}
     public record ScopeBody(List<Pick> lines) {}
+    public record TagBody(UUID legalEntityId, UUID businessUnitId) {}
+    private static Pick pick(TagBody b) { return b == null || b.legalEntityId() == null ? null : new Pick(b.legalEntityId(), b.businessUnitId()); }
 
     private static <T> ResponseEntity<ApiResponse<T>> ok(T t) { return ResponseEntity.ok(ApiResponse.success(t)); }
 
@@ -74,5 +76,34 @@ public class AuditEntityScopeController {
         featureGuard.requireModule("internal-audit");
         access.require(id);
         return ok(service.copyFromUniverse(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId()));
+    }
+
+    @GetMapping("/engagements/{id}/entity-tags")
+    @PreAuthorize("hasAuthority('AUDIT_READ')")
+    @Operation(summary = "The workpaper files and findings of an engagement that are tagged with a legal entity or business unit")
+    public ResponseEntity<ApiResponse<List<Tag>>> tags(@PathVariable UUID id) {
+        featureGuard.requireModule("internal-audit");
+        access.require(id);
+        return ok(service.tags(TenantContext.getTenantIdAsObject(), id));
+    }
+
+    @PutMapping("/workpaper-files/{id}/entity")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_WORKPAPER_MANAGE')")
+    @Operation(summary = "Tag a workpaper file with a legal entity (and business unit) inside the engagement's scope, or clear the tag by sending no entity")
+    public ResponseEntity<ApiResponse<Void>> tagWorkpaper(@PathVariable UUID id, @RequestBody TagBody b) {
+        featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.WORKPAPER, id);
+        service.tagWorkpaper(TenantContext.getTenantIdAsObject(), id, pick(b), TenantContext.getCurrentUserId());
+        return ok(null);
+    }
+
+    @PutMapping("/findings/{id}/entity")
+    @PreAuthorize("hasAnyAuthority('AUDIT_MANAGE', 'AUDIT_FINDING_MANAGE')")
+    @Operation(summary = "Tag a finding with a legal entity (and business unit) inside the engagement's scope, or clear the tag by sending no entity")
+    public ResponseEntity<ApiResponse<Void>> tagFinding(@PathVariable UUID id, @RequestBody TagBody b) {
+        featureGuard.requireModule("internal-audit");
+        access.requireFor(EngagementAccess.Kind.FINDING, id);
+        service.tagFinding(TenantContext.getTenantIdAsObject(), id, pick(b), TenantContext.getCurrentUserId());
+        return ok(null);
     }
 }

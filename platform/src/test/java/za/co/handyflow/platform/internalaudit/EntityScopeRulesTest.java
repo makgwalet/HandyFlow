@@ -57,4 +57,33 @@ class EntityScopeRulesTest {
         assertEquals("2 legal entities, 1 business unit in scope.", EntityScopeRules.scopeLine(2, 1));
         assertEquals("1 legal entity, 3 business units in scope.", EntityScopeRules.scopeLine(1, 3));
     }
+
+    @Test void workCanBeTaggedOnlyInsideTheScope() {
+        List<Pick> scope = List.of(new Pick(e1, null), new Pick(e2, u2));
+        assertTrue(EntityScopeRules.withinScope(new Pick(e1, null), scope));
+        assertTrue(EntityScopeRules.withinScope(new Pick(e1, u1), scope));      // a unit under an entity taken whole
+        assertTrue(EntityScopeRules.withinScope(new Pick(e2, u2), scope));
+        assertTrue(EntityScopeRules.withinScope(new Pick(e2, null), scope));    // no unit named: the entity is in scope through one of its units
+        assertFalse(EntityScopeRules.withinScope(new Pick(e2, u1b()), scope));
+        assertFalse(EntityScopeRules.withinScope(new Pick(UUID.randomUUID(), null), scope));
+        assertFalse(EntityScopeRules.withinScope(null, scope));
+    }
+
+    private UUID u1b() { return UUID.randomUUID(); }
+
+    @Test void taggingProblems() {
+        List<Pick> scope = List.of(new Pick(e1, null));
+        assertNull(EntityScopeRules.tagProblem(null, List.of()));               // clearing is always fine
+        assertNotNull(EntityScopeRules.tagProblem(new Pick(e1, null), List.of())); // no scope yet
+        assertNull(EntityScopeRules.tagProblem(new Pick(e1, u1), scope));
+        assertNotNull(EntityScopeRules.tagProblem(new Pick(e2, null), scope));
+    }
+
+    @Test void droppingScopeThatIsStillTaggedIsCounted() {
+        List<Pick> tags = List.of(new Pick(e1, null), new Pick(e1, u1), new Pick(e2, null));
+        assertEquals(0, EntityScopeRules.stranded(tags, List.of(new Pick(e1, null), new Pick(e2, null))));
+        assertEquals(1, EntityScopeRules.stranded(tags, List.of(new Pick(e1, null))));
+        assertEquals(3, EntityScopeRules.stranded(tags, List.of()));
+        assertEquals(0, EntityScopeRules.stranded(List.of(), List.of()));
+    }
 }

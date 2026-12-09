@@ -357,3 +357,13 @@ These routes sit under `/api/v1/organisation` and are used by every module. Read
 |---|---|---|
 | GET `/settings/entity-scoping` | AUDIT_READ | Whether entity scoping is on |
 | PUT `/settings/entity-scoping` | AUDIT_ADMIN or AUDIT_SETTINGS_MANAGE | Turn it on or off; off by default |
+
+### Entity tags on workpapers and findings (0461)
+
+| Endpoint | Authority | Notes |
+|---|---|---|
+| GET `/engagements/{id}/entity-tags` | AUDIT_READ | Workpaper files and findings of the engagement that carry an entity tag (engagement scoping applies) |
+| PUT `/workpaper-files/{id}/entity` | AUDIT_MANAGE or AUDIT_WORKPAPER_MANAGE | Tag with an entity (and business unit) inside the engagement's scope; send no entity to clear; refused when the engagement is closed or has no scope |
+| PUT `/findings/{id}/entity` | AUDIT_MANAGE or AUDIT_FINDING_MANAGE | Same for a finding |
+
+Changing an engagement's scope (`PUT /engagements/{id}/entities`) is refused while workpapers or findings are tagged with an entity or unit the new scope would drop.

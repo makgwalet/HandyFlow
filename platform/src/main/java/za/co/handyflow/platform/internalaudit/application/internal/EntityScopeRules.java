@@ -56,4 +56,32 @@ public final class EntityScopeRules {
         if (entities == 0) return "No legal entity in scope yet.";
         return entities + (entities == 1 ? " legal entity" : " legal entities") + (units > 0 ? ", " + units + (units == 1 ? " business unit" : " business units") : "") + " in scope.";
     }
+
+    /**
+     * May work be tagged with this entity (and unit)? Only when it sits inside the engagement's scope: the entity must be one of its lines, and a unit must be
+     * either named by a line or sit under a line that takes the whole entity. An engagement with no scope list takes no tags.
+     */
+    public static boolean withinScope(Pick tag, List<Pick> scope) {
+        if (tag == null || tag.legalEntityId() == null || scope == null) return false;
+        for (Pick line : scope) {
+            if (!tag.legalEntityId().equals(line.legalEntityId())) continue;
+            if (tag.businessUnitId() == null) return true;                       // the entity is in scope
+            if (line.businessUnitId() == null || tag.businessUnitId().equals(line.businessUnitId())) return true;
+        }
+        return false;
+    }
+
+    /** What is wrong with tagging, or null: the engagement must have a scope and the tag must be inside it. */
+    public static String tagProblem(Pick tag, List<Pick> scope) {
+        if (tag == null) return null; // clearing a tag is always allowed
+        if (scope == null || scope.isEmpty()) return "Set the engagement's scope first; work can only be tagged with an entity that is in it.";
+        return withinScope(tag, scope) ? null : "That legal entity or business unit is not in the engagement's scope.";
+    }
+
+    /** How many already-tagged items would fall outside the scope if it became {@code newScope}. */
+    public static int stranded(List<Pick> tags, List<Pick> newScope) {
+        int n = 0;
+        for (Pick t : tags) if (!withinScope(t, newScope)) n++;
+        return n;
+    }
 }

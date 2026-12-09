@@ -26,6 +26,7 @@ public class AuditEntityScopeService {
     public record Line(UUID legalEntityId, String legalName, UUID businessUnitId, String businessUnitName) {}
     public record UniverseScope(UUID universeEntryId, String mode, List<Line> lines) {}
     public record EngagementScope(UUID engagementId, List<Line> lines, String summary) {}
+    public record Tag(String kind, UUID id, String name, UUID legalEntityId, String legalName, UUID businessUnitId, String businessUnitName) {}
     public record Overview(int universeItems, int unassigned, int assigned, int groupWide, int engagementsWithoutScope, int engagements, String note) {}
 
     static final String NOTE = "Linking records the scope. It does not by itself limit who can see an engagement. Items that were there before are left unassigned until someone assigns them.";
@@ -74,6 +75,9 @@ public class AuditEntityScopeService {
         if (problem != null) throw bad(problem);
         List<Pick> list = EntityScopeRules.distinct(picks);
         check(list, t);
+        List<Pick> tagged = taggedPicks(t, id);
+        int stranded = EntityScopeRules.stranded(tagged, list);
+        if (stranded > 0) throw bad(stranded + (stranded == 1 ? " workpaper or finding is" : " workpapers and findings are") + " tagged with an entity or unit this scope would drop. Change their tags first.");
         Set<Pick> keep = new HashSet<>(list);
         List<Pick> current = jdbc.query("SELECT legal_entity_id, business_unit_id FROM audit_engagement_scope WHERE tenant_id = ? AND engagement_id = ? AND removed_at IS NULL",
                 (rs, i) -> new Pick((UUID) rs.getObject(1), (UUID) rs.getObject(2)), t, id);
@@ -111,6 +115,53 @@ public class AuditEntityScopeService {
         int without = jdbc.queryForObject("SELECT count(*) FROM audit_engagements e WHERE e.tenant_id = ? AND NOT EXISTS (SELECT 1 FROM audit_engagement_scope s WHERE s.engagement_id = e.id AND s.removed_at IS NULL)", Integer.class, t);
         int a = m.getOrDefault("ASSIGNED", 0), g = m.getOrDefault("GROUP_WIDE", 0), u = m.getOrDefault("UNASSIGNED", 0);
         return new Overview(a + g + u, u, a, g, without, eng, NOTE);
+    }
+
+    // ---- tagging workpapers and findings -------------------------------------------------------------------------------------------------------
+
+    @Transactional(readOnly = true)
+    public List<Tag> tags(TenantId tenant, UUID engagementId) {
+        engagementStatus(tenant.getValue(), engagementId);
+        List<Tag> out = new java.util.ArrayList<>();
+        out.addAll(jdbc.query("SELECT 'WORKPAPER', w.id, w.file_name, w.legal_entity_id, e.legal_name, w.business_unit_id, b.name FROM audit_workpaper_files w JOIN legal_entities e ON e.id = w.legal_entity_id LEFT JOIN business_units b ON b.id = w.business_unit_id "
+                + "WHERE w.tenant_id = ? AND w.engagement_id = ? AND w.deleted_at IS NULL ORDER BY lower(e.legal_name), lower(w.file_name)", (rs, i) -> tag(rs), tenant.getValue(), engagementId));
+        out.addAll(jdbc.query("SELECT 'FINDING', f.id, f.title, f.legal_entity_id, e.legal_name, f.business_unit_id, b.name FROM audit_findings f JOIN legal_entities e ON e.id = f.legal_entity_id LEFT JOIN business_units b ON b.id = f.business_unit_id "
+                + "WHERE f.tenant_id = ? AND f.engagement_id = ? ORDER BY lower(e.legal_name), lower(f.title)", (rs, i) -> tag(rs), tenant.getValue(), engagementId));
+        return out;
+    }
+
+    /** Tags a workpaper file with the entity (and unit) it is about, or clears the tag when {@code tag} is null. The tag must be inside the engagement's scope. */
+    @Transactional
+    public void tagWorkpaper(TenantId tenant, UUID id, Pick tag, UUID by) { tagItem(tenant, "audit_workpaper_files", "WORKPAPER", id, tag, by); }
+
+    @Transactional
+    public void tagFinding(TenantId tenant, UUID id, Pick tag, UUID by) { tagItem(tenant, "audit_findings", "FINDING", id, tag, by); }
+
+    private void tagItem(TenantId tenant, String table, String kind, UUID id, Pick tag, UUID by) {
+        UUID t = tenant.getValue();
+        List<UUID> eng = jdbc.queryForList("SELECT engagement_id FROM " + table + " WHERE tenant_id = ? AND id = ?", UUID.class, t, id);
+        if (eng.isEmpty()) throw new ResourceNotFoundException(kind.equals("WORKPAPER") ? "Workpaper file" : "Finding", id.toString());
+        String closed = EntityScopeRules.engagementProblem(engagementStatus(t, eng.get(0)));
+        if (closed != null) throw bad("The engagement is closed; its entity tags cannot be changed.");
+        if (tag != null) check(List.of(tag), t);
+        List<Pick> scope = jdbc.query("SELECT legal_entity_id, business_unit_id FROM audit_engagement_scope WHERE tenant_id = ? AND engagement_id = ? AND removed_at IS NULL",
+                (rs, i) -> new Pick((UUID) rs.getObject(1), (UUID) rs.getObject(2)), t, eng.get(0));
+        String problem = EntityScopeRules.tagProblem(tag, scope);
+        if (problem != null) throw bad(problem);
+        jdbc.update("UPDATE " + table + " SET legal_entity_id = ?, business_unit_id = ? WHERE tenant_id = ? AND id = ?", tag == null ? null : tag.legalEntityId(), tag == null ? null : tag.businessUnitId(), t, id);
+        trail.record(tenant, "AUDIT_" + kind + "_ENTITY_TAG_CHANGED", "AUDIT_" + kind, id, Map.of(), tag == null ? Map.of("cleared", true) : Map.of("legalEntityId", tag.legalEntityId().toString(), "businessUnitId", String.valueOf(tag.businessUnitId())));
+    }
+
+    private List<Pick> taggedPicks(UUID t, UUID engagementId) {
+        List<Pick> out = new java.util.ArrayList<>(jdbc.query("SELECT legal_entity_id, business_unit_id FROM audit_workpaper_files WHERE tenant_id = ? AND engagement_id = ? AND deleted_at IS NULL AND legal_entity_id IS NOT NULL",
+                (rs, i) -> new Pick((UUID) rs.getObject(1), (UUID) rs.getObject(2)), t, engagementId));
+        out.addAll(jdbc.query("SELECT legal_entity_id, business_unit_id FROM audit_findings WHERE tenant_id = ? AND engagement_id = ? AND legal_entity_id IS NOT NULL",
+                (rs, i) -> new Pick((UUID) rs.getObject(1), (UUID) rs.getObject(2)), t, engagementId));
+        return out;
+    }
+
+    private static Tag tag(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new Tag(rs.getString(1), (UUID) rs.getObject(2), rs.getString(3), (UUID) rs.getObject(4), rs.getString(5), (UUID) rs.getObject(6), rs.getString(7));
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------------------------------------------
