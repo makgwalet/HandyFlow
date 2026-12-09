@@ -367,3 +367,12 @@ These routes sit under `/api/v1/organisation` and are used by every module. Read
 | PUT `/findings/{id}/entity` | AUDIT_MANAGE or AUDIT_FINDING_MANAGE | Same for a finding |
 
 Changing an engagement's scope (`PUT /engagements/{id}/entities`) is refused while workpapers or findings are tagged with an entity or unit the new scope would drop.
+
+### Document migration (0462, discovery only)
+
+| Endpoint | Authority | Notes |
+|---|---|---|
+| GET `/document-migration` | AUDIT_DOCUMENT_MIGRATE | Files by status, percent done, and the files that need attention |
+| POST `/document-migration/discover` | AUDIT_DOCUMENT_MIGRATE | Record the next batch (up to 500) of stored file versions and where each starts; repeatable; copies nothing |
+| POST `/document-migration/items/{id}/exclude` | AUDIT_DOCUMENT_MIGRATE | Leave a file out with a reason (not once it is cut over) |
+| POST `/document-migration/items/{id}/include` | AUDIT_DOCUMENT_MIGRATE | Put an excluded file back |
