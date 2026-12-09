@@ -92,3 +92,21 @@
 
 **Not run**
 - The panel in a browser against the running back end, and an actual send (needs a configured sender).
+
+## 0534 — Debt Collection: legal handover panel on a case
+
+**What changed (front end only; no back-end change)**
+- A **Legal handover** panel in the case detail, using the existing handover API. It shows each handover for the case: agreement type, status (draft, in review, approved, transferred, cancelled), who prepared and approved it, package version, whether prescription has been reviewed, the Legal matter number and status once transferred, and any return or cancel reason.
+- **+ Start handover** (manage; not offered while one is open): agreement type, where the creditor's authority is recorded, notes.
+- Draft: **Record prescription review** (note required), **Check readiness** (lists "Must fix" and "Check" items), **Submit for review**. In review: **Approve** and **Return to draft** (supervisor only). Approved: **Transfer to Legal** and **Return to draft** (supervisor only). **Cancel handover** (reason required) while open.
+- The server returns success when a blocking finding stops a step; the screen reads that and shows the findings with "Not done yet". The server's message is shown for failures such as "approver must differ from the preparer".
+
+**Known limits**
+- Not yet: choosing evidence to include (a new draft is created with none, so the readiness check may ask for it), editing a draft's details, viewing the transfer package and its hash, the history view, recording the status reported by Legal Practice.
+- The screen cannot tell who the preparer is, so it still shows Approve to the preparer; the server refuses it.
+
+**Checked**
+- 11 new tests (3 logic, 8 panel) pass; whole Debt Collection folder passes (73 tests); `tsc` reports nothing for these files.
+
+**Not run**
+- The panel in a browser against the running back end, and a real handover through to Legal Practice.

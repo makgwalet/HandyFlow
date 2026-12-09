@@ -18,6 +18,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission, usePermissions } from "../../hooks/usePermission"
+import HandoverPanel from "./HandoverPanel"
 import CommunicationsPanel from "./CommunicationsPanel"
 import PtpPanel from "./PtpPanel"
 import DisputesPanel from "./DisputesPanel"
@@ -97,7 +98,7 @@ async function downloadDemandLetter(caseId: string, caseNumber: string) {
   URL.revokeObjectURL(url)
 }
 
-function CaseDetailPanel({ c, canManage, canAdmin: _canAdmin, invalidate }: { c: Case; canManage: boolean; canAdmin: boolean; invalidate: () => void }) {
+function CaseDetailPanel({ c, canManage, canAdmin, invalidate }: { c: Case; canManage: boolean; canAdmin: boolean; invalidate: () => void }) {
   const qc = useQueryClient()
   const [showContactForm, setShowContactForm] = useState(false)
   const [contactForm, setContactForm] = useState({ contactDate: new Date().toISOString().split("T")[0], contactMethod: "PHONE_CALL", outcome: "NO_ANSWER", notes: "", promisedPaymentDate: "", promisedPaymentAmount: "" })
@@ -175,6 +176,7 @@ function CaseDetailPanel({ c, canManage, canAdmin: _canAdmin, invalidate }: { c:
       {c.notes && <div style={{ marginBottom: 14, padding: "8px 12px", background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, color: "var(--hf-text-secondary)" }}>{c.notes}</div>}
 
       <StrategyNote caseId={c.id} />
+      <HandoverPanel caseId={c.id} canManage={canManage} canAdmin={canAdmin} onChanged={invalidate} />
       <CommunicationsPanel caseId={c.id} canManage={canManage} onChanged={invalidate} />
       <PtpPanel caseId={c.id} canManage={canManage} onChanged={invalidate} />
       <DisputesPanel caseId={c.id} invoiceIds={c.linkedInvoiceIds} canManage={canManage} onChanged={invalidate} />
