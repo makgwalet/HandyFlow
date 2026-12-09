@@ -15,6 +15,7 @@ export default function JournalsTab() { return <ClientScope>{id => <Journals cli
 function Journals({ clientId }: { clientId: string }) {
   const qc = useQueryClient()
   const canManage = usePermissions(["BOOKKEEPING_MANAGE", "BOOKKEEPING_ADMIN"])
+  const canPost = usePermissions(["BOOKKEEPING_JOURNAL_POST", "BOOKKEEPING_ADMIN"])
   const base = "/api/v1/bookkeeping"
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10)), [description, setDescription] = useState(""), [reference, setReference] = useState("")
   const [lines, setLines] = useState([emptyLine(), emptyLine()])
@@ -90,7 +91,7 @@ function Journals({ clientId }: { clientId: string }) {
                   <td style={{ ...td, fontFamily: "monospace" }}>{j.entryNumber}</td><td style={td}>{dateText(j.entryDate)}</td><td style={td}>{j.description || j.reference || "—"}</td>
                   <td style={{ ...td, ...right }}>{money(j.totalDebit)}</td><td style={td}>{j.status === "POSTED" ? "Posted" : "Draft"}</td>
                   <td style={{ ...td, ...right }}><button style={btn} onClick={() => setOpen(open === j.id ? null : j.id)}>{open === j.id ? "Hide" : "Lines"}</button>{" "}
-                    {canManage && j.status !== "POSTED" && <button style={primary} disabled={post.isPending} onClick={() => post.mutate({ id: j.id })}>Post</button>}</td>
+                    {canPost && j.status !== "POSTED" && <button style={primary} disabled={post.isPending} onClick={() => post.mutate({ id: j.id })}>Post</button>}</td>
                 </tr>
                 {open === j.id && j.lines.map(l => (
                   <tr key={l.id} style={{ background: "var(--hf-surface-2, transparent)" }}>

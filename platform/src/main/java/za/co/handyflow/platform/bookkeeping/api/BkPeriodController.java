@@ -58,7 +58,7 @@ public class BkPeriodController {
     }
 
     @PostMapping("/periods/{id}/close")
-    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_PERIOD_CLOSE','BOOKKEEPING_ADMIN')")
     public ResponseEntity<ApiResponse<BkPeriodResponse>> close(@PathVariable UUID id,
             @RequestBody(required = false) BkPeriodDtos.CloseRequest request) {
         featureGuard.requireModule("bookkeeping");
@@ -67,7 +67,7 @@ public class BkPeriodController {
     }
 
     @PostMapping("/periods/{id}/reopen")
-    @PreAuthorize("hasAuthority('BOOKKEEPING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_PERIOD_REOPEN','BOOKKEEPING_ADMIN')")
     public ResponseEntity<ApiResponse<BkPeriodResponse>> reopen(@PathVariable UUID id,
             @RequestBody(required = false) BkPeriodDtos.ReopenRequest request) {
         featureGuard.requireModule("bookkeeping");

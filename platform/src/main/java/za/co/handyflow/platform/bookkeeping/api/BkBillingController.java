@@ -82,7 +82,7 @@ public class BkBillingController {
     }
 
     @PostMapping("/clients/{clientId}/invoices/generate")
-    @PreAuthorize("hasAuthority('BOOKKEEPING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_BILLING','BOOKKEEPING_ADMIN')")
     @Operation(summary = "Generate a client invoice for a billing period — ADMIN-only, financially-critical")
     public ResponseEntity<ApiResponse<BkInvoiceResponse>> generateInvoice(
             @PathVariable UUID clientId, @Valid @RequestBody GenerateBkInvoiceRequest request) {
@@ -92,7 +92,7 @@ public class BkBillingController {
     }
 
     @PostMapping("/invoices/{id}/send")
-    @PreAuthorize("hasAuthority('BOOKKEEPING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_BILLING','BOOKKEEPING_ADMIN')")
     public ResponseEntity<ApiResponse<BkInvoiceResponse>> sendInvoice(@PathVariable UUID id) {
         featureGuard.requireModule("bookkeeping");
         return ResponseEntity.ok(ApiResponse.success("Invoice sent",
@@ -100,7 +100,7 @@ public class BkBillingController {
     }
 
     @PostMapping("/invoices/{id}/payments")
-    @PreAuthorize("hasAuthority('BOOKKEEPING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_BILLING','BOOKKEEPING_ADMIN')")
     @Operation(summary = "Record a payment against an invoice — ADMIN-only, financially-critical")
     public ResponseEntity<ApiResponse<BkInvoiceResponse>> recordPayment(
             @PathVariable UUID id, @Valid @RequestBody RecordBkPaymentRequest request) {

@@ -86,3 +86,14 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 - The rule is only as strong as the user accounts: two people sharing a login look like one.
 
 **Checked:** 4 rule tests; migration run twice on a scratch database, with the new columns, defaults and the ON/OFF check constraint confirmed; Java syntax check; 3 logic tests and 4 component tests (72 in the Bookkeeping folder, all passing); `tsc` clean. The two component tests added in 0480 were not run then and now pass. **Not run:** Maven build, Spring start-up, Mockito tests, the screen in a browser.
+
+## 0482 — separate permissions for the sensitive actions (BK-9, first slice)
+
+**What it does.** Four actions get their own permission: `BOOKKEEPING_JOURNAL_POST` (post a journal), `BOOKKEEPING_PERIOD_CLOSE` (close a month), `BOOKKEEPING_PERIOD_REOPEN` (reopen) and `BOOKKEEPING_BILLING` (generate and send invoices, record payments). Each endpoint accepts the new permission **or** `BOOKKEEPING_ADMIN`, so administrators are unchanged. Migration V1169 grants post and close to every role holding MANAGE or ADMIN, and reopen and billing to every role holding ADMIN, which is exactly who could do these things before: nobody gains or loses anything on the day. To restrict someone, take the permission off their role. The screens hide the Post, Close month, Reopen, Send, Generate and Record payment buttons from people without the matching permission.
+
+**Things to know.**
+- A role created after this migration that holds only MANAGE can no longer post journals or close months until someone grants those permissions. That is the point, but it is a change from "MANAGE can do everything day to day".
+- This is a first slice. Reading, bank import and reconciliation, rules, handovers and queries still use READ/MANAGE/ADMIN; the plan's finer families are not split yet.
+- Reopen and billing were already ADMIN-only; they now have their own names so they can be given separately.
+
+**Checked:** migration run twice on a scratch database with three seeded roles (manage got post and close; admin got all four; read-only got none); Java syntax check; 2 new component tests, 74 in the Bookkeeping folder all passing; `tsc` clean. **Not run:** Maven build, Spring start-up, a real request refused for lack of the permission, the screens in a browser.

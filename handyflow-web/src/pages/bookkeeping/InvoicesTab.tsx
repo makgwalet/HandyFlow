@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
+import { usePermissions } from "../../hooks/usePermission"
 import { dateText, errorOf, money, rowsOf } from "./bookkeeping.logic"
 import { invoiceStatus, monthRange, paymentProblem, periodProblem, type BkInvoice } from "./practice.logic"
 import ClientScope from "./ClientScope"
@@ -12,7 +12,7 @@ export default function InvoicesTab() { return <ClientScope>{id => <Invoices cli
 
 function Invoices({ clientId }: { clientId: string }) {
   const qc = useQueryClient()
-  const isAdmin = usePermission("BOOKKEEPING_ADMIN")
+  const isAdmin = usePermissions(["BOOKKEEPING_BILLING", "BOOKKEEPING_ADMIN"])
   const base = "/api/v1/bookkeeping"
   const [range, setRange] = useState(monthRange(new Date()))
   const [paying, setPaying] = useState<string | null>(null), [amount, setAmount] = useState("")

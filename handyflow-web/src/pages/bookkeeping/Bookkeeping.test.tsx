@@ -362,3 +362,26 @@ describe("separate posting setting", () => {
     expect(screen.queryByText("Turn on separate posting")).toBeNull()
   })
 })
+
+describe("granular bookkeeping permissions", () => {
+  it("manage alone does not show Post or Close month; the specific permissions do", async () => {
+    const draft = { id: "j1", entryNumber: "JE-00002", entryDate: "2026-10-01", description: "x", reference: null, entryType: "MANUAL", status: "DRAFT", totalDebit: 1, totalCredit: 1, lines: [] }
+    get.mockImplementation(((orig: any) => (url: string) => url.includes("/journal-entries") ? ok({ content: [draft] }) : orig(url))(get.getMockImplementation()))
+    perms = new Set(["BOOKKEEPING_READ", "BOOKKEEPING_MANAGE"])
+    const a = show(<JournalsTab />)
+    await screen.findByText("JE-00002")
+    expect(screen.queryByText("Post")).toBeNull()
+    a.unmount()
+    perms = new Set(["BOOKKEEPING_READ", "BOOKKEEPING_JOURNAL_POST"])
+    show(<JournalsTab />)
+    await screen.findByText("JE-00002")
+    expect(screen.getByText("Post")).toBeTruthy()
+  })
+  it("closing and reopening are separate", async () => {
+    perms = new Set(["BOOKKEEPING_READ", "BOOKKEEPING_PERIOD_CLOSE"])
+    show(<PeriodsTab />)
+    await screen.findByText(/September 2026/)
+    expect(screen.getByText("Close month")).toBeTruthy()
+    expect(screen.queryByText("Reopen")).toBeNull()
+  })
+})

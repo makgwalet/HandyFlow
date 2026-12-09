@@ -55,7 +55,7 @@ public class BkJournalController {
     }
 
     @PostMapping("/journal-entries/{id}/post")
-    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_MANAGE','BOOKKEEPING_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKKEEPING_JOURNAL_POST','BOOKKEEPING_ADMIN')")
     public ResponseEntity<ApiResponse<BkJournalEntryResponse>> postJournalEntry(@PathVariable UUID id,
             @RequestBody(required = false) PostRequest request) {
         featureGuard.requireModule("bookkeeping");
