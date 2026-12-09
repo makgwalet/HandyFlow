@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { SAMPLE_RESULT, money, sampleCompleteProblem, sampleProblem, sampleResultProblem } from "./auditPractice.logic"
+import { SAMPLE_RESULT, SELECT_METHOD, money, sampleCompleteProblem, sampleProblem, sampleResultProblem, selectProblem } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice/engagements"
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -12,7 +12,7 @@ const h3: React.CSSProperties = { fontSize: 14, margin: "20px 0 6px" }
 
 interface Row { id: string; ref: string; title: string; status: string; items: number; tested: number; exceptions: number }
 interface Item { id: string; seq: number; itemRef: string; description: string | null; amount: number | null; result: string; note: string | null }
-interface Detail { id: string; ref: string; title: string; populationDesc: string; populationCount: number | null; populationValue: number | null; selectionBasis: string; status: string; conclusion: string | null
+interface Detail { id: string; ref: string; title: string; populationDesc: string; populationCount: number | null; populationValue: number | null; selectionBasis: string; status: string; conclusion: string | null; selectionMethod: string; seed: number | null; populationHash: string | null
   items: Item[]; tested: number; exceptions: number; sampleValue: number | null; coveragePercent: number | null; exceptionRate: number | null }
 
 export function SampleSection({ id, status, manage }: { id: string; status: string; manage: boolean }) {
@@ -20,6 +20,7 @@ export function SampleSection({ id, status, manage }: { id: string; status: stri
   const [error, setError] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [f, setF] = useState({ title: "", population: "", count: "", value: "", basis: "" })
+  const [g, setG] = useState({ title: "", population: "", method: "RANDOM", size: "", seed: "", note: "", text: "" })
   const [paste, setPaste] = useState("")
   const [test, setTest] = useState<{ item: string; result: string; note: string } | null>(null)
   const [conclusion, setConclusion] = useState("")
@@ -31,6 +32,8 @@ export function SampleSection({ id, status, manage }: { id: string; status: stri
   const num = (s: string) => (s.trim() === "" ? null : Number(s))
   const create = useMutation({ mutationFn: async () => unwrap(await apiClient.post(`${BASE}/${id}/samples`, { title: f.title.trim(), populationDesc: f.population.trim(), populationCount: num(f.count), populationValue: num(f.value), selectionBasis: f.basis.trim() })),
     onSuccess: (d: Detail) => { setF({ title: "", population: "", count: "", value: "", basis: "" }); setOpenId(d?.id ?? null); refresh() }, onError: fail })
+  const pick = useMutation({ mutationFn: async () => unwrap(await apiClient.post(`${BASE}/${id}/samples/select`, { title: g.title.trim(), populationDesc: g.population.trim(), method: g.method, size: Number(g.size), seed: g.seed.trim() === "" ? null : Number(g.seed), note: g.note.trim() || null, text: g.text })),
+    onSuccess: (d: Detail) => { setG({ title: "", population: "", method: "RANDOM", size: "", seed: "", note: "", text: "" }); setOpenId(d?.id ?? null); refresh() }, onError: fail })
   const add = useMutation({ mutationFn: async () => unwrap(await apiClient.post(`${BASE}/${id}/samples/${openId}/items`, { text: paste })),
     onSuccess: (r: any) => { setPaste(""); setNotice(`${r?.added ?? 0} added, ${r?.skippedExisting ?? 0} already in the sample${r?.problems?.length ? `, ${r.problems.length} line(s) could not be read: ${r.problems.join(" ")}` : ""}.`); refresh() }, onError: fail })
   const remove = useMutation({ mutationFn: (itemId: string) => apiClient.delete(`${BASE}/${id}/samples/${openId}/items/${itemId}`), onSuccess: refresh, onError: fail })
@@ -42,6 +45,7 @@ export function SampleSection({ id, status, manage }: { id: string; status: stri
   const open = manage && ["PLANNING", "FIELDWORK", "REVIEW", "REPORTING"].includes(status)
   const editable = open && d?.status === "OPEN"
   const newProblem = sampleProblem(f.title, f.population, f.basis)
+  const pickProblem = selectProblem(g.title, g.population, g.size, g.text)
   const testProblem = test ? sampleResultProblem(test.result, test.note) : null
   const doneProblem = d ? sampleCompleteProblem(d.items.length, d.tested, conclusion) : null
   return (
@@ -61,6 +65,7 @@ export function SampleSection({ id, status, manage }: { id: string; status: stri
           <div><strong>{d.ref}</strong> · {d.title}</div>
           <div style={{ color: "var(--hf-text-secondary)" }}>Population: {d.populationDesc}{d.populationCount !== null ? ` (${d.populationCount} items)` : ""}{d.populationValue !== null ? ` · ${money(d.populationValue)}` : ""}</div>
           <div style={{ color: "var(--hf-text-secondary)" }}>Why these items: {d.selectionBasis}</div>
+          {d.selectionMethod !== "JUDGMENTAL" && <div style={{ color: "var(--hf-text-secondary)" }}>Method: {SELECT_METHOD[d.selectionMethod]} · Seed {d.seed} · Population fingerprint {d.populationHash?.slice(0, 12)}</div>}
           <div style={{ marginTop: 4 }}>
             {d.items.length} selected · {d.tested} tested · {d.exceptions} exception{d.exceptions === 1 ? "" : "s"}
             {d.exceptionRate !== null && <> ({d.exceptionRate}% of those tested)</>}
@@ -113,7 +118,24 @@ export function SampleSection({ id, status, manage }: { id: string; status: stri
           <button style={btn} disabled={!!newProblem || create.isPending} onClick={() => create.mutate()}>Start sample</button>
         </div>
       )}
-      <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>These are judgmental samples: you choose the items and record why. The figures show what was selected and tested; they make no statistical claim about the population. A completed sample cannot be changed.</p>
+      {open && (
+        <details style={{ marginTop: 10 }}>
+          <summary style={{ fontSize: 13, cursor: "pointer" }}>Select at random or systematically from a population</summary>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+            <input aria-label="Selection title" style={{ ...inp, minWidth: 200 }} placeholder="Title" value={g.title} onChange={e => setG({ ...g, title: e.target.value })} />
+            <input aria-label="Selection population" style={{ ...inp, minWidth: 240 }} placeholder="Population it is drawn from" value={g.population} onChange={e => setG({ ...g, population: e.target.value })} />
+            <select aria-label="Selection method" style={inp} value={g.method} onChange={e => setG({ ...g, method: e.target.value })}>{Object.entries(SELECT_METHOD).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            <input aria-label="Sample size" style={{ ...inp, width: 110 }} inputMode="numeric" placeholder="Sample size" value={g.size} onChange={e => setG({ ...g, size: e.target.value })} />
+            <input aria-label="Seed" style={{ ...inp, width: 140 }} inputMode="numeric" placeholder="Seed (optional)" value={g.seed} onChange={e => setG({ ...g, seed: e.target.value })} />
+            <input aria-label="Selection note" style={{ ...inp, minWidth: 220 }} placeholder="Note (optional)" value={g.note} onChange={e => setG({ ...g, note: e.target.value })} />
+            <textarea aria-label="Population list" style={{ ...inp, width: "100%", minHeight: 80 }} placeholder={"The whole population, one per line: reference, description, amount"} value={g.text} onChange={e => setG({ ...g, text: e.target.value })} />
+            <button style={btn} disabled={!!pickProblem || pick.isPending} onClick={() => pick.mutate()}>Select sample</button>
+            {pickProblem && g.text.trim() && <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{pickProblem}</span>}
+          </div>
+          <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>The seed is recorded (one is drawn if you leave it empty). The same population, method, size and seed give the same items, so the selection can be repeated and checked. Items are not stored for the whole population, only the sample, with a fingerprint of the population.</p>
+        </details>
+      )}
+      <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Where you choose the items yourself, you record why. Whatever the method, the figures show what was selected and tested; they make no claim about the population beyond that. A completed sample cannot be changed.</p>
     </section>
   )
 }

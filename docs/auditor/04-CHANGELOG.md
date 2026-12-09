@@ -378,3 +378,23 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`, and V1215 against the real schema.
+
+## 0591 — Random and systematic selection
+
+**What changed**
+- A sample can now be selected from a pasted population: random (without replacement) or systematic (every k-th item from a random start). The firm gives the size and may give a seed; if none is given one is drawn. The seed, the method and a SHA-256 fingerprint of the population's references are kept with the sample.
+- The population is put in a fixed order before selecting, so the same population, method, size and seed always give the same items, however the list was pasted. Duplicate references and unreadable lines stop the selection. Up to 50 000 population lines and 2 000 sampled items.
+- Only the sample is stored, not the whole population. The population count and value (when every line has an amount) are set from what was pasted.
+- Back end: `V1216` (three columns on `ap_samples`; existing samples stay judgmental), `POST /engagements/{id}/samples/select`. Front end: a "Select at random or systematically" panel.
+
+**Known limits**
+- The tool does not work out sample sizes, intervals for a confidence level, or evaluate results statistically; the firm decides the size and what an exception means. No claim of conformity with any sampling standard is made.
+- The seed can be repeated only with the same population, which the fingerprint helps to show; the population itself is not kept.
+- Stratification and monetary-unit sampling are not built.
+
+**Checked**
+- Rules tests (8): same seed gives same items regardless of paste order, different seed differs, systematic spacing, request checks. Scope guard, 95 front-end tests and `tsc` pass.
+- V1216 on a scratch Postgres on top of V1215, run twice: existing sample stays judgmental, a RANDOM sample with a seed is accepted, an unknown method is refused, and updates still work.
+
+**Not run**
+- Maven compile, Spring start, the select endpoint, `PermissionConsistencyTest`, `ArchitectureVerificationTest`, and V1216 against the real schema.

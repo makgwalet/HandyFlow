@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import za.co.handyflow.platform.auditpractice.application.internal.SampleRules;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -60,5 +62,52 @@ class SampleRulesTest {
         assertNull(SampleRules.coveragePercent(d("5"), d("0")));
         assertEquals(0, d("12.5").compareTo(SampleRules.exceptionRate(1, 8)));
         assertNull(SampleRules.exceptionRate(0, 0));
+    }
+
+    private static List<SampleRules.Line> pop(int n) {
+        List<SampleRules.Line> l = new ArrayList<>();
+        for (int i = n; i >= 1; i--) l.add(new SampleRules.Line("R" + String.format("%03d", i), null, d("10")));
+        return l;
+    }
+
+    @Test
+    void sameSeedGivesSameItems_whateverTheOrderPasted() {
+        List<SampleRules.Line> a = SampleRules.sortedPopulation(pop(100));
+        List<SampleRules.Line> shuffled = new ArrayList<>(pop(100));
+        java.util.Collections.shuffle(shuffled, new java.util.Random(7));
+        List<SampleRules.Line> b = SampleRules.sortedPopulation(shuffled);
+        List<SampleRules.Line> x = SampleRules.pick(a, "RANDOM", 10, 42L);
+        List<SampleRules.Line> y = SampleRules.pick(b, "RANDOM", 10, 42L);
+        assertEquals(x, y);
+        assertEquals(10, x.size());
+        assertEquals(10, x.stream().map(SampleRules.Line::ref).distinct().toList().size());
+        assertFalse(x.equals(SampleRules.pick(a, "RANDOM", 10, 43L)));
+        assertEquals(SampleRules.populationHash(a), SampleRules.populationHash(b));
+        assertEquals(64, SampleRules.populationHash(a).length());
+    }
+
+    @Test
+    void systematicTakesEveryKthItem() {
+        List<SampleRules.Line> a = SampleRules.sortedPopulation(pop(100));
+        List<SampleRules.Line> x = SampleRules.pick(a, "SYSTEMATIC", 10, 5L);
+        assertEquals(10, x.size());
+        int first = Integer.parseInt(x.get(0).ref().substring(1));
+        for (int k = 0; k < 10; k++) assertEquals(first + 10 * k, Integer.parseInt(x.get(k).ref().substring(1)));
+        assertTrue(first >= 1 && first <= 10);
+        assertEquals(7, SampleRules.pick(SampleRules.sortedPopulation(pop(7)), "SYSTEMATIC", 7, 1L).size());
+    }
+
+    @Test
+    void checksTheSelectionRequest() {
+        assertNull(SampleRules.selectProblem("RANDOM", 5, 10));
+        assertNotNull(SampleRules.selectProblem("JUDGMENTAL", 5, 10));
+        assertNotNull(SampleRules.selectProblem("RANDOM", 0, 10));
+        assertNotNull(SampleRules.selectProblem("RANDOM", 11, 10));
+        assertNotNull(SampleRules.selectProblem("RANDOM", 1, 0));
+        assertNotNull(SampleRules.duplicateProblem(SampleRules.parse("a,x\nA,y").lines()));
+        assertNull(SampleRules.duplicateProblem(SampleRules.parse("a\nb").lines()));
+        assertNull(SampleRules.populationValue(SampleRules.parse("a,x,1\nb").lines()));
+        assertEquals(0, d("3").compareTo(SampleRules.populationValue(SampleRules.parse("a,x,1\nb,y,2").lines())));
+        assertTrue(SampleRules.basisText("RANDOM", 5, 50, 9L, "Debtors").contains("seed 9"));
     }
 }

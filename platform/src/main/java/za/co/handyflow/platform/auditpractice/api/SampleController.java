@@ -50,6 +50,11 @@ public class SampleController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Sample started", service.create(tenant(), id, b, TenantContext.getCurrentUserId())));
     }
 
+    @PostMapping("/select") @PreAuthorize(MANAGE)
+    public ResponseEntity<ApiResponse<Detail>> select(@PathVariable UUID id, @RequestBody SelectBody b) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Sample selected", service.select(tenant(), id, b, TenantContext.getCurrentUserId())));
+    }
+
     @PutMapping("/{sid}") @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<Detail>> edit(@PathVariable UUID id, @PathVariable UUID sid, @RequestBody Body b) { return ok(service.edit(tenant(), id, sid, b)); }
 

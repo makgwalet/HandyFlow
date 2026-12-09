@@ -21,9 +21,10 @@ public class SampleService {
     public record Row(UUID id, String ref, String title, String status, int items, int tested, int exceptions) {}
     public record Item(UUID id, int seq, String itemRef, String description, BigDecimal amount, String result, String note) {}
     public record Detail(UUID id, String ref, String title, UUID stepId, UUID workpaperId, String populationDesc, Integer populationCount, BigDecimal populationValue, String selectionBasis,
-                         String status, String conclusion, List<Item> items, int tested, int exceptions, BigDecimal sampleValue, BigDecimal coveragePercent, BigDecimal exceptionRate) {}
+                         String status, String conclusion, String selectionMethod, Long seed, String populationHash, List<Item> items, int tested, int exceptions, BigDecimal sampleValue, BigDecimal coveragePercent, BigDecimal exceptionRate) {}
     public record Body(String title, UUID stepId, UUID workpaperId, String populationDesc, Integer populationCount, BigDecimal populationValue, String selectionBasis) {}
     public record ImportResult(int added, int skippedExisting, List<String> problems, Detail detail) {}
+    public record SelectBody(String title, UUID stepId, UUID workpaperId, String populationDesc, String note, String method, Integer size, Long seed, String text) {}
     public record ResultBody(String result, String note) {}
 
     private final JdbcTemplate jdbc;
@@ -42,10 +43,10 @@ public class SampleService {
     @Transactional(readOnly = true)
     public Detail detail(TenantId t, UUID engagementId, UUID id) {
         status(t, engagementId);
-        List<Object[]> s = jdbc.query("SELECT id, seq, title, step_id, workpaper_id, population_desc, population_count, population_value, selection_basis, status, conclusion "
+        List<Object[]> s = jdbc.query("SELECT id, seq, title, step_id, workpaper_id, population_desc, population_count, population_value, selection_basis, status, conclusion, selection_method, seed, population_hash "
                         + "FROM ap_samples WHERE tenant_id = ? AND engagement_id = ? AND id = ?",
                 (rs, i) -> new Object[]{rs.getObject(1, UUID.class), rs.getInt(2), rs.getString(3), rs.getObject(4, UUID.class), rs.getObject(5, UUID.class), rs.getString(6), (Integer) rs.getObject(7),
-                        rs.getBigDecimal(8), rs.getString(9), rs.getString(10), rs.getString(11)}, t.getValue(), engagementId, id);
+                        rs.getBigDecimal(8), rs.getString(9), rs.getString(10), rs.getString(11), rs.getString(12), (Long) rs.getObject(13), rs.getString(14)}, t.getValue(), engagementId, id);
         if (s.isEmpty()) throw new ResourceNotFoundException("Sample", id.toString());
         Object[] r = s.get(0);
         List<Item> items = jdbc.query("SELECT id, seq, item_ref, description, amount, result, note FROM ap_sample_items WHERE tenant_id = ? AND sample_id = ? ORDER BY seq",
@@ -55,7 +56,7 @@ public class SampleService {
         BigDecimal value = null;
         for (Item x : items) if (x.amount() != null) value = value == null ? x.amount() : value.add(x.amount());
         return new Detail((UUID) r[0], String.format("SAMP-%03d", (Integer) r[1]), (String) r[2], (UUID) r[3], (UUID) r[4], (String) r[5], (Integer) r[6], (BigDecimal) r[7], (String) r[8], (String) r[9],
-                (String) r[10], items, tested, exceptions, value, SampleRules.coveragePercent(value, (BigDecimal) r[7]), SampleRules.exceptionRate(exceptions, tested));
+                (String) r[10], (String) r[11], (Long) r[12], (String) r[13], items, tested, exceptions, value, SampleRules.coveragePercent(value, (BigDecimal) r[7]), SampleRules.exceptionRate(exceptions, tested));
     }
 
     @Transactional
@@ -68,6 +69,33 @@ public class SampleService {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO ap_samples (id, tenant_id, engagement_id, seq, title, step_id, workpaper_id, population_desc, population_count, population_value, selection_basis, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 id, t.getValue(), engagementId, next, b.title().trim(), b.stepId(), b.workpaperId(), b.populationDesc().trim(), b.populationCount(), b.populationValue(), b.selectionBasis().trim(), by);
+        return detail(t, engagementId, id);
+    }
+
+    /** Starts a sample by random or systematic selection from a pasted population. The seed is kept (one is drawn if none is given) so the selection can be repeated. */
+    @Transactional
+    public Detail select(TenantId t, UUID engagementId, SelectBody b, UUID by) {
+        bad(WorkpaperRules.openProblem(status(t, engagementId)));
+        if (b.title() == null || b.title().isBlank()) bad("Give the sample a title");
+        if (b.populationDesc() == null || b.populationDesc().isBlank()) bad("Describe the population the sample is drawn from");
+        SampleRules.Parsed p = SampleRules.parse(b.text(), SampleRules.MAX_POPULATION);
+        if (!p.problems().isEmpty()) bad("The population could not be read: " + String.join(" ", p.problems()));
+        bad(SampleRules.duplicateProblem(p.lines()));
+        int size = b.size() == null ? 0 : b.size();
+        bad(SampleRules.selectProblem(b.method(), size, p.lines().size()));
+        links(t, engagementId, new Body(b.title(), b.stepId(), b.workpaperId(), b.populationDesc(), null, null, "x"));
+        List<SampleRules.Line> sorted = SampleRules.sortedPopulation(p.lines());
+        long seed = b.seed() != null ? b.seed() : new java.security.SecureRandom().nextLong() & 0xFFFFFFFFL;
+        List<SampleRules.Line> picked = SampleRules.pick(sorted, b.method(), size, seed);
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> { }, t.getValue() + ":ap-sample:" + engagementId);
+        Integer next = jdbc.queryForObject("SELECT COALESCE(MAX(seq), 0) + 1 FROM ap_samples WHERE tenant_id = ? AND engagement_id = ?", Integer.class, t.getValue(), engagementId);
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO ap_samples (id, tenant_id, engagement_id, seq, title, step_id, workpaper_id, population_desc, population_count, population_value, selection_basis, selection_method, seed, population_hash, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                id, t.getValue(), engagementId, next, b.title().trim(), b.stepId(), b.workpaperId(), b.populationDesc().trim(), sorted.size(), SampleRules.populationValue(sorted),
+                SampleRules.basisText(b.method(), size, sorted.size(), seed, b.note()), b.method(), seed, SampleRules.populationHash(sorted), by);
+        int seq = 0;
+        for (SampleRules.Line l : picked)
+            jdbc.update("INSERT INTO ap_sample_items (tenant_id, sample_id, seq, item_ref, description, amount) VALUES (?,?,?,?,?,?)", t.getValue(), id, ++seq, l.ref(), l.description(), l.amount());
         return detail(t, engagementId, id);
     }
 
