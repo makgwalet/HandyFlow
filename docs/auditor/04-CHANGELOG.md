@@ -203,3 +203,23 @@
 
 **Not run**
 - Maven compile, Spring start, the endpoints, `PermissionConsistencyTest` and `ArchitectureVerificationTest`.
+
+## 0583 — Audit Practice: materiality and risk assessment
+
+**What changed**
+- Materiality per engagement: benchmark, amount and three percentages entered by the firm (nothing is suggested), with overall, performance and clearly-trivial amounts computed to the cent. A change is a new version; the latest is in force. A second person with an approving role approves a version. A recorded version cannot be edited or deleted (database trigger; only the approval fills in, once).
+- Risk register per engagement: area, optional assertion, inherent and control rating, suggested rating (the higher of the two), final rating, significant-risk and fraud-risk flags, planned response. A final rating that differs from the suggested one needs a recorded reason (service and database check). Every add, change and removal is written to an append-only history.
+- Both are changeable only while the engagement is in planning, fieldwork or review.
+- `V1208`; endpoints under `/api/v1/audit-practice/engagements/{id}/materiality` and `/risks` (+ `/risks/history`); `PlanningService` added to the tenant-scope guard; two sections on the engagement screen.
+
+**Known limits**
+- "Higher of the two" is a plain labelling rule, not a standards matrix; the firm's own rating scheme and the percentages are its own to set and confirm.
+- The risk history has an endpoint but no screen yet. Risks are not yet linked to programme procedures (next).
+
+**Checked**
+- `PlanningRulesTest` (6) and the scope guard (2) pass.
+- V1208 runs twice on scratch Postgres; triggers refuse changing, re-approving or deleting a materiality version and changing the history; the override check and bad assertion are refused; the history insert and list ordering run.
+- Front end: 9 new tests; 88 pass across Audit Practice and navigation; `tsc` clean for Audit Practice.
+
+**Not run**
+- Maven compile, Spring start, the endpoints, `PermissionConsistencyTest`, `ArchitectureVerificationTest`.

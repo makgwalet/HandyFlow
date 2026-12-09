@@ -137,3 +137,33 @@ export function publishReadiness(kind: string, procedureCount: number, body: str
   if (kind === "PROGRAMME") return procedureCount > 0 ? null : "Add at least one procedure before publishing."
   return body && body.trim() ? null : "Write the template text before publishing."
 }
+
+// ---- planning: materiality and risks ----
+export const BENCHMARKS: { value: string; label: string }[] = [
+  ["REVENUE", "Revenue"], ["PROFIT_BEFORE_TAX", "Profit before tax"], ["TOTAL_ASSETS", "Total assets"], ["EQUITY", "Equity"], ["TOTAL_EXPENSES", "Total expenses"], ["OTHER", "Other"],
+].map(([value, label]) => ({ value, label }))
+export const benchmarkLabel = (b: string) => BENCHMARKS.find(x => x.value === b)?.label ?? b
+export const LEVEL_LABEL: Record<string, string> = { LOW: "Low", MEDIUM: "Medium", HIGH: "High" }
+const rank = (l: string) => (l === "HIGH" ? 3 : l === "MEDIUM" ? 2 : 1)
+export const suggestedLevel = (inherent: string, control: string) => (rank(inherent) >= rank(control) ? inherent : control)
+
+/** The same arithmetic the server does, so the figures can be previewed before saving. Cents, half up. */
+export function computeMateriality(amount: number, benchPct: number, perfPct: number, trivialPct: number) {
+  const r = (x: number) => Math.round((x + Number.EPSILON) * 100) / 100
+  const overall = r((amount * benchPct) / 100)
+  return { overall, performance: r((overall * perfPct) / 100), trivial: r((overall * trivialPct) / 100) }
+}
+export function materialityProblem(amount: number, benchPct: number, perfPct: number, trivialPct: number, rationale: string): string | null {
+  if (!(amount > 0)) return "Enter the benchmark amount."
+  for (const [p, what] of [[benchPct, "benchmark"], [perfPct, "performance materiality"], [trivialPct, "clearly trivial"]] as const)
+    if (!(p > 0 && p <= 100)) return `The ${what} percentage must be above 0 and at most 100.`
+  if (!rationale.trim()) return "Record why this benchmark and these percentages were chosen."
+  return null
+}
+export function riskProblem(area: string, inherent: string, control: string, finalLevel: string, reason: string): string | null {
+  if (!area.trim()) return "Name the area or account at risk."
+  if (!inherent || !control) return "Rate the inherent and the control risk."
+  if (finalLevel && finalLevel !== suggestedLevel(inherent, control) && !reason.trim()) return "The final rating differs from the suggested one; record the reason."
+  return null
+}
+export const money = (n: number) => n.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
