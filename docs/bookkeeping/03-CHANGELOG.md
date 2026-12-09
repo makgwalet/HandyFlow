@@ -450,3 +450,23 @@ Clients tab: a **Team** button on each client opens who is assigned and in which
 **Not included:** any other account type that might have been typed by hand elsewhere (only `INCOME` was ever offered); journals are not touched.
 
 **Checked:** V1179 run twice on the scratch database on seeded accounts (INCOME became REVENUE; REVENUE and EXPENSE unchanged); 3 logic tests (the types offered, labels for the new and old value, the old value no longer accepted) and 1 screen test (an income account is added as REVENUE); the bookkeeping front end suite (226 tests) passes; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build, creating an account through the service or the endpoint, the screen in a browser.
+
+## 0512 — client reports: profit and loss, balance sheet, trial balance
+
+**What it does.** A "Reports" section in Client books (read, manage or admin). Choose a date range (1 January to today by default) and see, for the client: a **profit and loss** for the range, a **balance sheet** as at the end date, and a **trial balance** as at the end date. `GET /api/v1/bookkeeping/clients/{clientId}/reports?from=&to=` returns them. They are read from **posted journals only**; nothing is written. No migration.
+
+**How the figures are worked out.**
+- Trial balance and balance sheet add up everything posted up to the end date. Each account lands on the debit or credit side of the trial balance by its net; accounts that net to nil are left out.
+- Profit and loss covers the range and **leaves out year end closing journals**, so a year that has been closed still shows what it earned.
+- The balance sheet groups by account type: assets, liabilities, equity. A line "Profit not yet closed to retained earnings" carries the revenue and expense still open at the date, so the sheet balances before a year end close. After a close that line is nil and the profit sits in retained earnings.
+- Old `INCOME` accounts are read as Revenue (see 0511).
+
+**Things to know.**
+- **Working figures, not statements.** No tax, accruals, depreciation or stock unless journalled, no current and non-current split, no comparatives, no notes, and no claim to follow any reporting standard.
+- Opening balances appear only once the opening balances journal (0492) is posted. The account's own "opening balance" field is not used by these reports.
+- A draft journal is not counted; the screen says how many drafts are dated up to the end date.
+- If a sheet does not balance (for example an account with an unrecognised type) the screen says so.
+- This rests on D1 (client books stay in Bookkeeping tables), as the earlier patches do.
+- No PDF or export yet; the existing per-month trial balance PDF is unchanged and still lists only that month's movement.
+
+**Checked:** 9 rule tests (balancing, profit and loss, the unclosed profit line, after a year end close, a loss, liabilities as positive amounts, nil accounts left out, old INCOME as revenue, an empty client); the query run on the scratch database on seeded journals (a draft excluded; the closing journal counted in the cumulative figures and left out of the period figures; 5,700 / 5,000 / nil / nil as expected); 4 logic tests and 7 screen tests (the three statements, new figures when dates change, the drafts note, an unbalanced warning, a loss, no request for an impossible range, the server's refusal); the bookkeeping front end suite (237 tests) passes; `tsc` shows no errors; Java syntax check. **Not run:** the Maven build, the endpoint, the service, the screen in a browser, the figures against a real client's books.

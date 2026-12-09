@@ -25,6 +25,7 @@ import DebtorsTab from "./DebtorsTab"
 import ProfitabilityTab from "./ProfitabilityTab"
 import OpeningBalancesTab from "./OpeningBalancesTab"
 import YearEndTab from "./YearEndTab"
+import ReportsTab from "./ReportsTab"
 
 const ok = (data: any) => Promise.resolve({ data: { data } })
 const clients = [{ id: "c1", clientCode: "BK-001", tradingName: "Acme Traders", status: "ACTIVE", vatNumber: "4123", contactName: "Jo", contactEmail: "jo@acme.test" },
@@ -866,5 +867,67 @@ describe("Only my clients", () => {
     await screen.findByText("Acme Traders")
     fireEvent.click(screen.getByLabelText("Only my clients"))
     expect(screen.getByText("Old Co")).toBeTruthy()
+  })
+})
+
+describe("ReportsTab", () => {
+  const sec = (lines: any[], total: number) => ({ lines, total })
+  const report = (o: any = {}) => ({ from: "2026-01-01", to: "2026-12-09", draftJournalsInRange: 0, report: {
+    trial: { rows: [{ code: "1000", name: "Bank", debit: 5700, credit: 0 }, { code: "3000", name: "Capital", debit: 0, credit: 5000 }, { code: "4000", name: "Sales", debit: 0, credit: 700 }], totalDebit: 5700, totalCredit: 5700, balanced: true },
+    pnl: { revenue: sec([{ code: "4000", name: "Sales", amount: 1000 }], 1000), expenses: sec([{ code: "6000", name: "Rent", amount: 300 }], 300), netProfit: 700 },
+    sheet: { assets: sec([{ code: "1000", name: "Bank", amount: 5700 }], 5700), liabilities: sec([], 0), equity: sec([{ code: "3000", name: "Capital", amount: 5000 }], 5000), unclosedProfit: 700, totalEquityAndLiabilities: 5700, balanced: true },
+    ...o } })
+  const serve = (r: any) => get.mockImplementation(((orig: any) => (url: string) => url.includes("/reports") ? ok(r) : orig(url))(get.getMockImplementation()))
+
+  it("shows profit and loss, balance sheet and trial balance for the chosen dates", async () => {
+    serve(report())
+    show(<ReportsTab />)
+    await screen.findByText("Net profit")
+    expect(screen.getByText("Total assets")).toBeTruthy()
+    expect(screen.getByText("Total equity and liabilities")).toBeTruthy()
+    expect(screen.getByText(/Profit not yet closed to retained earnings/)).toBeTruthy()
+    expect(get.mock.calls.some(c => String(c[0]).endsWith("/clients/c1/reports") && c[1]?.params?.from && c[1]?.params?.to)).toBe(true)
+  })
+  it("asks for new figures when the dates change", async () => {
+    serve(report())
+    show(<ReportsTab />)
+    await screen.findByText("Net profit")
+    fireEvent.change(screen.getByLabelText("Report from"), { target: { value: "2026-03-01" } })
+    await waitFor(() => expect(get.mock.calls.some(c => c[1]?.params?.from === "2026-03-01")).toBe(true))
+  })
+  it("says how many draft journals are left out", async () => {
+    serve(report({}) && { ...report(), draftJournalsInRange: 2 })
+    show(<ReportsTab />)
+    await screen.findByText(/2 draft journals are not in these figures/)
+  })
+  it("warns when a statement does not balance", async () => {
+    const r = report()
+    r.report.sheet.balanced = false
+    r.report.trial.balanced = false
+    serve(r)
+    show(<ReportsTab />)
+    await screen.findByText(/balance sheet does not balance/)
+    expect(screen.getByText(/trial balance does not balance/)).toBeTruthy()
+  })
+  it("shows a loss as a loss", async () => {
+    const r = report()
+    r.report.pnl.netProfit = -250
+    serve(r)
+    show(<ReportsTab />)
+    await screen.findByText("Net loss")
+  })
+  it("does not ask the server for an impossible range, and shows a server error", async () => {
+    serve(report())
+    show(<ReportsTab />)
+    await screen.findByText("Net profit")
+    get.mockClear()
+    fireEvent.change(screen.getByLabelText("Report to"), { target: { value: "2025-01-01" } })
+    await screen.findByText(/cannot end before it starts/)
+    expect(get.mock.calls.some(c => String(c[0]).includes("/reports") && c[1]?.params?.to === "2025-01-01")).toBe(false)
+  })
+  it("shows the server's message when it refuses", async () => {
+    get.mockImplementation(((orig: any) => (url: string) => url.includes("/reports") ? Promise.reject({ response: { data: { message: "No access to this client." } } }) : orig(url))(get.getMockImplementation()))
+    show(<ReportsTab />)
+    await screen.findByText(/No access to this client/)
   })
 })
