@@ -77,3 +77,18 @@
 
 **Not run**
 - The panel in a browser against the running back end.
+
+## 0533 — Debt Collection: communications timeline and send on a case
+
+**What changed (front end only; no back-end change)**
+- A **Communications** panel in the case detail (above Promises to pay): the unified timeline, newest first (messages, contact log and promise events from `/cases/{id}/timeline`), each with time, channel, direction, summary and status.
+- **+ Send message** (manage permission): SMS or email, a purpose, and either a published template or your own text (email needs a subject). Unavailable channels, such as WhatsApp when not approved, are greyed out with the server's reason. The server returns success even when it blocks a message, so the screen reads the result and says in plain words when a message was not sent (for example outside contact hours) and which other channels could be used.
+
+**Known limits**
+- Not yet: recording a debtor's reply, recording a posted letter and its delivery status, template publishing and the do-not-contact register screens (all have back-end endpoints already), and showing full message text in the timeline.
+
+**Checked**
+- 8 new tests (3 logic, 5 panel) pass; whole Debt Collection folder passes (62 tests); `tsc` reports nothing for these files.
+
+**Not run**
+- The panel in a browser against the running back end, and an actual send (needs a configured sender).

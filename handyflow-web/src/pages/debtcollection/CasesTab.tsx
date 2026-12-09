@@ -18,6 +18,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission, usePermissions } from "../../hooks/usePermission"
+import CommunicationsPanel from "./CommunicationsPanel"
 import PtpPanel from "./PtpPanel"
 import DisputesPanel from "./DisputesPanel"
 import StrategyNote from "./StrategyNote"
@@ -174,6 +175,7 @@ function CaseDetailPanel({ c, canManage, canAdmin: _canAdmin, invalidate }: { c:
       {c.notes && <div style={{ marginBottom: 14, padding: "8px 12px", background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, color: "var(--hf-text-secondary)" }}>{c.notes}</div>}
 
       <StrategyNote caseId={c.id} />
+      <CommunicationsPanel caseId={c.id} canManage={canManage} onChanged={invalidate} />
       <PtpPanel caseId={c.id} canManage={canManage} onChanged={invalidate} />
       <DisputesPanel caseId={c.id} invoiceIds={c.linkedInvoiceIds} canManage={canManage} onChanged={invalidate} />
 
