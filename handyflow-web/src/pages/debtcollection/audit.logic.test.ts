@@ -8,6 +8,13 @@ describe("audit logic", () => {
     expect(eventLabel("PAYMENT_REVERSED")).toBe("Payment reversed")
     expect(eventLabel("SOMETHING_NEW")).toBe("Something new")
   })
+  it("labels notice, handover and promise events by where they came from", () => {
+    expect(eventLabel("RECORDED", "NOTICE")).toBe("Notice recorded")
+    expect(eventLabel("CANCELLED", "HANDOVER")).toBe("Handover cancelled")
+    expect(eventLabel("CANCELLED", "PROMISE")).toBe("Promise cancelled")
+    expect(eventLabel("RECORDED", "PROMISE")).toBe("Recorded")
+    expect(eventLabel("STATUS_CHANGED", "CASE")).toBe("Status changed")
+  })
   it("shows System when nobody is recorded", () => {
     expect(actorLabel(ev({ actorUserName: null }))).toBe("System")
     expect(actorLabel(ev({ actorUserName: "  " }))).toBe("System")

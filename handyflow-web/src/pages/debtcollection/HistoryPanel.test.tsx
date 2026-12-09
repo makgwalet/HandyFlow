@@ -21,10 +21,16 @@ describe("HistoryPanel", () => {
     api.get.mockResolvedValue({ data: { data: [ev({ id: "a" }), ev({ id: "b", eventType: "FEE_CHARGED", detail: "R50", actorUserName: null, createdAt: "2026-12-02T08:00:00Z" })] } })
     mount(); fireEvent.click(screen.getByRole("button", { name: "Show history" }))
     expect(await screen.findByText("Fee charged")).toBeTruthy()
-    expect(api.get).toHaveBeenCalledWith("/api/v1/debtcollection/cases/c1/audit")
+    expect(api.get).toHaveBeenCalledWith("/api/v1/debtcollection/cases/c1/history")
     const names = screen.getAllByText(/Fee charged|Status changed/).map(n => n.textContent)
     expect(names).toEqual(["Fee charged", "Status changed"])
     expect(screen.getByText(/System ·/)).toBeTruthy()
+  })
+  it("labels notice and promise events", async () => {
+    api.get.mockResolvedValue({ data: { data: [ev({ id: "a", source: "NOTICE", eventType: "RECORDED", detail: "S129" }), ev({ id: "b", source: "PROMISE", eventType: "BROKEN", detail: "R0 of R500" })] } })
+    mount(); fireEvent.click(screen.getByRole("button", { name: "Show history" }))
+    expect(await screen.findByText("Notice recorded")).toBeTruthy()
+    expect(screen.getByText("Promise broken")).toBeTruthy()
   })
   it("searches the history", async () => {
     api.get.mockResolvedValue({ data: { data: [ev({ id: "a" }), ev({ id: "b", eventType: "FEE_CHARGED", detail: "R50" })] } })

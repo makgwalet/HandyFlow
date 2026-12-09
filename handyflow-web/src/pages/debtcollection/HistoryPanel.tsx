@@ -11,8 +11,8 @@ export default function HistoryPanel({ caseId }: { caseId: string }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState("")
   const { data, isLoading, isError } = useQuery<AuditEvent[]>({
-    queryKey: ["dc-audit", caseId],
-    queryFn: async () => { const r = await apiClient.get(`/api/v1/debtcollection/cases/${caseId}/audit`); return r.data?.data ?? r.data ?? [] },
+    queryKey: ["dc-history", caseId],
+    queryFn: async () => { const r = await apiClient.get(`/api/v1/debtcollection/cases/${caseId}/history`); return r.data?.data ?? r.data ?? [] },
     enabled: open,
   })
   const rows = filterEvents(newestFirst(data ?? []), text)
@@ -32,7 +32,7 @@ export default function HistoryPanel({ caseId }: { caseId: string }) {
           {rows.map(e => (
             <div key={e.id} style={{ padding: "7px 0", borderTop: "1px solid var(--hf-border-subtle)", fontSize: 12.5 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
-                <strong>{eventLabel(e.eventType)}</strong>
+                <strong>{eventLabel(e.eventType, e.source)}</strong>
                 <span style={{ color: "var(--hf-text-muted)" }}>{actorLabel(e)} · {fmtDT(e.createdAt)}</span>
               </div>
               {e.detail && <div style={{ color: "var(--hf-text-secondary)", marginTop: 2 }}>{e.detail}</div>}

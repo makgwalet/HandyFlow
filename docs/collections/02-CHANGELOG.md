@@ -409,3 +409,22 @@
 
 **Not run**
 - A browser check, and the endpoint against a running server.
+
+## Patch 0549: case history now includes notices, handovers and promises to pay
+
+**What changed**
+- A new read-only endpoint, `GET /api/v1/debtcollection/cases/{caseId}/history` (read access or above), returns the case audit trail together with the events already kept for notices, handovers and promises to pay, newest first, each marked with where it came from. It writes nothing and changes none of the existing services, so no existing behaviour changes and there is no migration.
+- The history section added in 0548 now uses it and shows plain-words labels for those events (for example "Notice recorded", "Handover approved", "Promise broken"). Requires 0548.
+
+**Known limits**
+- Messages sent to the debtor (emails, SMS, letters) are not in this list; they are in the Communications section. Fee rule changes and allocation settings are not case events and are not here.
+- The list is capped at the latest 2000 events for one case.
+- An event type this screen has no wording for is shown as plain words, not hidden.
+
+**Checked**
+- vitest `audit.logic.test.ts` and `HistoryPanel.test.tsx`: 10 pass (labels by source, newest first, search, empty and error states); `tsc` reports nothing for the debt collection files.
+- Syntax check of the new Java files.
+- The union query ran on scratch Postgres with stand-in tables: events of another tenant, of another case and legal events about anything other than notices or handovers were left out, and the rest came back newest first.
+
+**Not run**
+- Maven compile, Spring start, the endpoint, and a browser check. The query was run against stand-in tables with the same columns as the migrations, not through the service.
