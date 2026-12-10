@@ -846,3 +846,14 @@ From the industry scan (gap 2). No migration; nothing is blocked.
 - Front end: a line on the engagement's file assembly section ("Due ... · 20 days left", or "Overdue ..." in bold), the warning text, an "Assembly due" column on the inspection summary, and two CSV columns. The old sentence "none is suggested" now says a note appears under five years and that nothing is blocked.
 - Tests: `FileAssemblyRulesTest` 5 pass (3 new); front end 3 new tests and one changed CSV expectation; `tsc` clean; tenant-scope test passes.
 - Honest limits: the report date is the issued date of the engagement's issued report (the existing queries assume one issued report per engagement). No alert or email is sent when a file goes overdue (that needs a scheduled job, still open). Spring wiring not run here.
+
+## 0639 — Register of reportable irregularities and non-compliance
+
+From the industry scan (gap 1). Off until the firm records something; nothing is sent anywhere.
+
+- Migration `V1249`: `ap_irregularities` and `ap_irregularity_history`. Triggers refuse deletes, changes to the details, and any change or clearing of a recorded date, outcome or conclusion; the history cannot be changed or deleted. Re-runnable (ran twice on scratch Postgres; 9 expected refusals checked: bad category, notice before first report, second report without an outcome, changed and cleared dates, changed description, deletes, history edits).
+- `IrregularityRules` (pure): create, conclude, first report, notice to the board, second report, and a tracker counting 3 and 30 days from the first report (planning labels from section 45 of the Auditing Profession Act, for the firm's technical partner to confirm). `IrregularityService` (firm-scoped, in the tenant-scope test), `IrregularityController`: `GET /api/v1/audit-practice/irregularities` (open matters, overdue first), `GET` and `POST /engagements/{id}/irregularities`, and `POST /irregularities/{rid}/conclude`, `/first-report`, `/board-notice`, `/second-report`. Reads need `AUDITPRACTICE_READ`; writes need `AUDITPRACTICE_MANAGE` and, for every action after creation, a partner or manager on the engagement team.
+- The first report is for the reportable-irregularity category only; a non-compliance matter is closed with a note. The register never says whether a matter is reportable.
+- Front end: a section on the engagement page and a list of open matters on the inspection summary.
+- Tests: `IrregularityRulesTest` 6 pass; `Irregularities.test.tsx` 9; 236 auditpractice and auditor-practice tests pass; `tsc` clean.
+- Honest limits: it does not send reports or emails, and has no alert when a date passes (that needs the scheduled job still to come). The user id in the history has no name beside it yet. A matter is tied to one engagement. Spring wiring not run here.

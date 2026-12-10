@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import FirmTrends from "./FirmTrends"
+import { OpenIrregularities } from "./EngagementIrregularities"
 import { ASSEMBLY_STATUS, inspectionCsv, type InspectionRowLike } from "./auditPractice.logic"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -32,6 +33,7 @@ export default function InspectionTab() {
           <div style={{ fontSize: 13, marginBottom: 16 }}>
             {o.firm.activeRisks} active risks, {o.firm.activeRisksWithoutResponse} without an active response · {o.firm.activeResponses} active responses, {o.firm.activeResponsesNeverChecked} never checked · latest check {o.firm.latestCheck ?? "none recorded"} · {o.firm.deficienciesNotClosed} deficiencies not closed, {o.firm.deficienciesClosed} closed.
           </div>
+          <OpenIrregularities />
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 0 6px" }}>
             <h3 style={{ fontSize: 14, margin: 0 }}>Engagements</h3>
             {o.engagements.length > 0 && <button style={btn} onClick={download}>Download as CSV</button>}

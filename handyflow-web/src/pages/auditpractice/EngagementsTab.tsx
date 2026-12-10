@@ -17,6 +17,7 @@ import { QualityReviewSection } from "./EngagementQualityReview"
 import { ReportSection } from "./EngagementReport"
 import { FileAssemblySection } from "./EngagementFileAssembly"
 import { EngagementProfilePanel } from "./ProfilePanels"
+import { IrregularitySection } from "./EngagementIrregularities"
 import { ComponentSection } from "./EngagementComponents"
 import { JournalSection } from "./EngagementJournals"
 import { FluxSection } from "./EngagementFlux"
@@ -252,6 +253,7 @@ function EngagementView({ id, manage, onBack, onOpen }: { id: string; manage: bo
         <ReleaseSection id={id} status={e.status} manage={manage} />
         <ComponentSection id={id} status={e.status} manage={manage} />
         <FileAssemblySection id={id} status={e.status} manage={manage} />
+        <IrregularitySection id={id} manage={manage} />
         <LettersSection id={id} status={e.status} manage={manage} />
         <TimeSection id={id} status={e.status} manage={manage} />
 
