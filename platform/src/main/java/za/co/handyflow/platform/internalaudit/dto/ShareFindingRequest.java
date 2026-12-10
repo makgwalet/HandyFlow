@@ -6,4 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 // external auditor" gap. reason is required, not optional — matching
 // share()'s own governance intent: a sharing decision should always
 // carry a stated reason, not just a timestamp and who clicked it.
-public record ShareFindingRequest(@NotBlank String reason) {}
+// engagementId is optional: null shows the finding to every auditor of the business; otherwise only to auditors on that external audit engagement.
+public record ShareFindingRequest(@NotBlank String reason, java.util.UUID engagementId) {
+    public ShareFindingRequest(String reason) { this(reason, null); }
+}

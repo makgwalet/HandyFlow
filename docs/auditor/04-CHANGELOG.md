@@ -780,3 +780,13 @@ Found by checking every backend endpoint against the front end. Three endpoints 
 - Front end only; no backend or migration change.
 - Not done: Internal Audit findings still go to every auditor of the business, because a finding has no engagement field; limiting them needs a column and a rule in the portal query. Not done yet because it changes the portal's findings query and is better decided on its own.
 - Tests: one added; two existing request bodies now carry `engagementId`. `tsc` clean; 66 settings tests pass. Not tested in a browser.
+
+## 0632 — Limit a shared Internal Audit finding to one engagement
+
+- `V1247`: `audit_findings.external_engagement_id` (nullable). Empty, which is every existing share, means every auditor of the business, as before.
+- Sharing a closed finding (`POST /api/v1/internal-audit/findings/{id}/share-externally`) may now carry an `engagementId`. The auditor portal's findings list shows a finding only to auditors whose access belongs to that engagement (the same rule the evidence and exception shares use, `AuditShareRules.visibleTo`). Sharing again sets the scope afresh; withdrawing and reopening work as before; the share is recorded in the audit trail with its scope.
+- The portal findings call now requires the auditor's usable grant by the same route as exceptions and evidence (it gave the same refusal before).
+- The finding's response carries `externalEngagementId`. The finding screen has a "Who sees this finding" choice (every auditor, or one active engagement) and says which scope a shared finding has.
+- Not checked on the server: that the engagement id belongs to this business. A wrong id makes the finding visible to nobody (it fails closed), because no grant can match it. The screen only offers the business's own engagements. Internal Audit cannot look up external audit engagements without a module dependency, so I did not add the check.
+- If the person sharing cannot list external audit engagements, the choice shows only "every auditor".
+- Tests: `FindingExternalScopeTest` (3, domain plus visibility rule), one screen test added and two expectations updated. V1247 ran twice on scratch Postgres. Scope test and `tsc` pass. NOT run: `FindingExternalScopeTest` (the shim cannot compile the JPA entity) and the portal query on a live database.

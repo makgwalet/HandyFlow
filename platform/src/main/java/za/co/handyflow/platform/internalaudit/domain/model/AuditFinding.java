@@ -85,6 +85,8 @@ public class AuditFinding {
     @Column(name = "shared_at") private Instant sharedAt;
     @Column(name = "shared_by") private UUID sharedBy;
     @Column(name = "sharing_reason") private String sharingReason;
+    /** Null = every auditor of the business. Otherwise only auditors whose access belongs to this external audit engagement. */
+    @Column(name = "external_engagement_id") private UUID externalEngagementId;
 
     public static AuditFinding create(UUID tenantId, UUID engagementId, UUID sourceExceptionId,
                                       String title, String description, String rootCause, String recommendation,
@@ -168,7 +170,9 @@ public class AuditFinding {
     // InternalAuditService, against EngagementAssignment — this entity
     // has no notion of "who is allowed," only "what state is this in").
 
-    public void share(UUID sharedBy, String reason) {
+    public void share(UUID sharedBy, String reason) { share(sharedBy, reason, null); }
+
+    public void share(UUID sharedBy, String reason, UUID engagementId) {
         if (!"CLOSED".equals(status)) {
             throw new IllegalStateException(
                     "Only a CLOSED finding can be shared externally. Current status: " + status);
@@ -177,6 +181,7 @@ public class AuditFinding {
         this.sharedAt = Instant.now();
         this.sharedBy = sharedBy;
         this.sharingReason = reason;
+        this.externalEngagementId = engagementId;
     }
 
     // Deliberately a distinct state from reverting to INTERNAL_ONLY —

@@ -15,5 +15,6 @@ public record FindingResponse(
         // existing response.
         Instant closedAt, Instant previouslyClosedAt, Instant reopenedAt, String reopenReason,
         String externalVisibility, Instant sharedAt, UUID sharedBy, String sharingReason,
-        String criteria, String condition, String consequence
+        String criteria, String condition, String consequence,
+        UUID externalEngagementId
 ) {}

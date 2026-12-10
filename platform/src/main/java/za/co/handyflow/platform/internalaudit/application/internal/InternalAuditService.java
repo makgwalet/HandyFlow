@@ -842,7 +842,7 @@ public class InternalAuditService {
         f.reopen(req.reason());
         findingRepo.save(f);
         trail(tenantId, "FINDING_REOPENED", "FINDING", findingId, Map.of("status", beforeStatus),
-                Map.of("status", f.getStatus(), "reason", String.valueOf(req.reason())));
+                Map.of("status", f.getStatus(), "reason", String.valueOf(req.reason()), "engagementId", String.valueOf(req.engagementId())));
         return toFindingResponse(f);
     }
 
@@ -858,13 +858,13 @@ public class InternalAuditService {
                 .orElseThrow(() -> new ResourceNotFoundException("AuditFinding", findingId.toString()));
         requireHeadOfInternalAudit(tenantId, f.getEngagementId(), actingUserId);
         try {
-            f.share(actingUserId, req.reason());
+            f.share(actingUserId, req.reason(), req.engagementId());
         } catch (IllegalStateException e) {
             throw new HandyFlowException(e.getMessage(), HttpStatus.CONFLICT, "INVALID_STATUS");
         }
         findingRepo.save(f);
         trail(tenantId, "FINDING_SHARED_EXTERNALLY", "FINDING", findingId, Map.of("externalVisibility", "INTERNAL_ONLY"),
-                Map.of("externalVisibility", String.valueOf(f.getExternalVisibility()), "reason", String.valueOf(req.reason())));
+                Map.of("externalVisibility", String.valueOf(f.getExternalVisibility()), "reason", String.valueOf(req.reason()), "engagementId", String.valueOf(req.engagementId())));
         return toFindingResponse(f);
     }
 
@@ -989,6 +989,6 @@ public class InternalAuditService {
                 f.getCreatedBy(), f.getCreatedAt(), f.getResolvedAt(),
                 f.getClosedAt(), f.getPreviouslyClosedAt(), f.getReopenedAt(), f.getReopenReason(),
                 f.getExternalVisibility(), f.getSharedAt(), f.getSharedBy(), f.getSharingReason(),
-                f.getCriteria(), f.getCondition(), f.getConsequence());
+                f.getCriteria(), f.getCondition(), f.getConsequence(), f.getExternalEngagementId());
     }
 }

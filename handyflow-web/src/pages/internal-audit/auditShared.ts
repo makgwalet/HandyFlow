@@ -58,7 +58,7 @@ export interface FindingResp {
   owner: string | null; ownerName: string | null; dueDate: string | null; status: string
   createdBy: string | null; createdAt: string; resolvedAt: string | null
   criteria?: string | null; condition?: string | null; consequence?: string | null
-  externalVisibility?: string | null; sharedAt?: string | null; sharingReason?: string | null
+  externalVisibility?: string | null; sharedAt?: string | null; sharingReason?: string | null; externalEngagementId?: string | null
 }
 export interface ReportSignOffStatus { status: string; approvalMode: string | null; locked?: boolean }
 export interface AuditTestResp {

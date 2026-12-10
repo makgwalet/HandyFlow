@@ -64,9 +64,10 @@ public class AuditorPortalDataService {
     // owner/createdBy/sourceExceptionId — see that record's own
     // comment for why).
     public List<SharedFindingResponse> getSharedFindings(UUID portalUserId, UUID tenantId) {
-        requireActiveGrant(portalUserId, tenantId);
+        var grant = requireGrant(portalUserId, tenantId);
         trail.recordAs(TenantId.of(tenantId), "AUDITOR", portalUserId, null, "AUDITOR_VIEWED_FINDINGS", "TENANT", tenantId, null, null);
         return findingRepo.findSharedForTenant(tenantId).stream()
+                .filter(f -> AuditShareRules.visibleTo(f.getExternalEngagementId(), grant.getEngagementId()))
                 .map(this::toSharedFindingResponse)
                 .toList();
     }
@@ -102,12 +103,4 @@ public class AuditorPortalDataService {
                         "You don't have access to this business's records (it may have expired)", HttpStatus.FORBIDDEN, "NO_ACCESS"));
     }
 
-    private void requireActiveGrant(UUID portalUserId, UUID tenantId) {
-        boolean hasAccess = grantRepo.findByTenantId(tenantId).stream()
-                .anyMatch(g -> portalUserId.equals(g.getPortalUserId()) && usable(g));
-        if (!hasAccess) {
-            throw new HandyFlowException(
-                    "You don't have access to this business's records (it may have expired)", HttpStatus.FORBIDDEN, "NO_ACCESS");
-        }
-    }
 }

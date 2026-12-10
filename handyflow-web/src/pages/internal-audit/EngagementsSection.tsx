@@ -730,7 +730,7 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
                                     )}
                                   </div>
                                 </div>
-                                <FindingExternalShare findingId={f.id} engagementId={expanded!} status={f.status} visibility={f.externalVisibility} sharingReason={f.sharingReason} canShare={canShareFinding} canWithdraw={canManageAudit} />
+                                <FindingExternalShare findingId={f.id} engagementId={expanded!} status={f.status} visibility={f.externalVisibility} sharingReason={f.sharingReason} externalEngagementId={f.externalEngagementId} canShare={canShareFinding} canWithdraw={canManageAudit} />
                                 <ActionPlansPanel findingId={f.id} findingClosed={f.status === "CLOSED"} users={users} />
                               </div>
                             )
