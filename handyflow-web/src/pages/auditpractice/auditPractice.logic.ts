@@ -485,11 +485,30 @@ export function statementsCsv(d: { position: { label: string; items: { caption: 
 
 export interface AccessLogEntry { id: number; userName: string | null; engagementReference: string | null; entityType: string; action: string; source: string; at: string }
 
-const ACCESS_WHAT: Record<string, string> = { WORKPAPER: "workpaper", INSPECTION_REPORT: "engagement summary", TIME_REPORT: "time and budget report", ENGAGEMENT_FILE: "engagement file (zip)" }
+const ACCESS_WHAT: Record<string, string> = { WORKPAPER: "workpaper", INSPECTION_REPORT: "engagement summary", TIME_REPORT: "time and budget report", ENGAGEMENT_FILE: "engagement file (zip)", EVIDENCE_FILE: "evidence file" }
 
 /** One line for an access log entry, for example "Opened a workpaper" or "Downloaded the time and budget report (reported by the browser)". */
 export function accessLogText(e: Pick<AccessLogEntry, "entityType" | "action" | "source">): string {
   const what = ACCESS_WHAT[e.entityType] ?? e.entityType.toLowerCase()
   if (e.action === "VIEW") return `Opened a ${what}`
   return `Downloaded the ${what}${e.source === "CLIENT" ? " (reported by the browser)" : ""}`
+}
+
+export interface EvidenceFileInfo { id: string; evidenceId: string; version: number; fileName: string; sizeBytes: number; sha256: string; uploadedByName: string | null; uploadedAt: string }
+
+export function fileSizeText(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+/** First 12 characters of the hash, enough to compare by eye; the full value is in the title of the element showing it. */
+export const shortHash = (sha: string): string => sha.slice(0, 12)
+
+/** Why a file cannot be attached, before it is sent; null when it looks fine. The server checks the contents. */
+export function attachProblem(name: string, size: number): string | null {
+  if (!/\.(pdf|png|jpe?g|docx?|xlsx?)$/i.test(name)) return "Attach a PDF, image, Word or Excel file."
+  if (size <= 0) return "That file is empty."
+  if (size > 10 * 1024 * 1024) return "The file is larger than 10 MB."
+  return null
 }

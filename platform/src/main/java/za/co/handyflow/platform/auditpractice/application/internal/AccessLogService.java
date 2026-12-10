@@ -58,6 +58,13 @@ public class AccessLogService {
                 + "WHERE EXISTS (SELECT 1 FROM ap_engagements WHERE id = ? AND tenant_id = ?)", t.getValue(), userId, engagementId, engagementId, t.getValue());
     }
 
+    /** Records that a stored evidence file was downloaded. Not best effort: the file is not released unless this is written. */
+    @Transactional
+    public void recordEvidenceFileOpen(TenantId t, UUID userId, UUID engagementId, UUID fileId) {
+        jdbc.update("INSERT INTO ap_access_log (tenant_id, user_id, engagement_id, entity_type, entity_id, action, source) SELECT ?, ?, ?, 'EVIDENCE_FILE', ?, 'VIEW', 'SERVER' "
+                + "WHERE EXISTS (SELECT 1 FROM ap_engagements WHERE id = ? AND tenant_id = ?)", t.getValue(), userId, engagementId, fileId, engagementId, t.getValue());
+    }
+
     /** Newest first. With an engagement, only its entries; without, every entry of the firm. */
     @Transactional(readOnly = true)
     public List<Entry> list(TenantId t, UUID engagementId, Integer limit) {

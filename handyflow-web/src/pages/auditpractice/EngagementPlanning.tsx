@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { BridgeReview, SendToClient, useBridgeRows } from "./FirmClientRequest"
+import { EvidenceFileList, useEvidenceFiles } from "./EvidenceFiles"
 import { ASSERTIONS, BENCHMARKS, LEVEL_LABEL, STEP_STATUS, assertionLabel, benchmarkLabel, computeMateriality, materialityProblem, money, EVIDENCE_SOURCE, PBC_ACTION, PBC_NEXT, PBC_STATUS, accountProblem, evidenceProblem, importNote, pbcMoveProblem, pbcOpen, progressLabel, riskProblem, stepProblem, suggestedLevel } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice/engagements"
@@ -293,6 +294,8 @@ export function PbcSection({ id, status, manage }: { id: string; status: string;
   const addEv = useMutation({ mutationFn: () => apiClient.post(`${BASE}/${id}/pbc/evidence`, { pbcId: ev!.pbcId, title: ev!.title.trim(), source: ev!.source, fileName: ev!.fileName.trim() || null, fileRef: ev!.fileRef.trim() || null, description: ev!.description.trim() || null, receivedOn: ev!.receivedOn }), onSuccess: done, onError: fail })
   const rmEv = useMutation({ mutationFn: (eid: string) => apiClient.delete(`${BASE}/${id}/pbc/evidence/${eid}`), onSuccess: done, onError: fail })
   const bridge = useBridgeRows(id)
+  const stored = useEvidenceFiles(id)
+  const storedFiles = stored.data ?? []
   const sent = new Map((bridge.data ?? []).map(b => [b.pbcItemId, b]))
   const o = q.data
   const items = o?.items ?? []
@@ -301,9 +304,12 @@ export function PbcSection({ id, status, manage }: { id: string; status: string;
   const moveProblem = move ? pbcMoveProblem(move.to, move.note, moveItem?.evidence.length ?? 0) : null
   const evProblem = ev ? evidenceProblem(ev.title, ev.fileName, ev.fileRef, ev.description, ev.receivedOn) : null
   const evRow = (e: Ev) => (
-    <div key={e.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, color: "var(--hf-text-secondary)" }}>
-      <span>{e.title} · {EVIDENCE_SOURCE[e.source]} · {e.receivedOn}{e.fileName ? ` · ${e.fileName}` : ""}{e.fileRef ? ` · ${e.fileRef}` : ""}{e.description ? ` · ${e.description}` : ""}</span>
-      {manage && open && <button style={btn} onClick={() => rmEv.mutate(e.id)}>Remove evidence {e.title}</button>}
+    <div key={e.id}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, color: "var(--hf-text-secondary)" }}>
+        <span>{e.title} · {EVIDENCE_SOURCE[e.source]} · {e.receivedOn}{e.fileName ? ` · ${e.fileName}` : ""}{e.fileRef ? ` · ${e.fileRef}` : ""}{e.description ? ` · ${e.description}` : ""}</span>
+        {manage && open && !storedFiles.some(f => f.evidenceId === e.id) && <button style={btn} onClick={() => rmEv.mutate(e.id)}>Remove evidence {e.title}</button>}
+      </div>
+      <EvidenceFileList engagementId={id} evidenceId={e.id} files={storedFiles} canAttach={manage && open} />
     </div>
   )
   return (
@@ -360,7 +366,7 @@ export function PbcSection({ id, status, manage }: { id: string; status: string;
           {!ev && <button style={btn} onClick={() => setEv({ pbcId: null, title: "", source: "FIRM", fileName: "", fileRef: "", description: "", receivedOn: "" })}>Record other evidence</button>}
         </div>
       )}
-      <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>The index records what was received and where it is kept; files stay where the firm keeps them. A request is accepted only once evidence is recorded, and every move is kept in its history.</p>
+      <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>The index records what was received. A file can be attached to an evidence item here, and each upload is kept as a new version with a SHA-256 fingerprint; evidence with a stored file cannot be removed. Files kept elsewhere are still recorded by where they are kept. A request is accepted only once evidence is recorded, and every move is kept in its history.</p>
     </section>
   )
 }

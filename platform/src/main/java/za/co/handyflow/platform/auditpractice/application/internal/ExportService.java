@@ -40,6 +40,7 @@ public class ExportService {
     private final FileAssemblyService fileAssembly;
     private final CommunicationService communications;
     private final IrregularityService irregularities;
+    private final EvidenceFileService evidenceFiles;
     private final ObjectMapper mapper;
 
     @Transactional(readOnly = true)
@@ -59,6 +60,7 @@ public class ExportService {
         add(json, parts, items, "file-assembly.json", "File assembly, retention and changes after assembly", fileAssembly.overview(t, engagementId));
         add(json, parts, items, "communications.json", "Management letters and governance communications", communications.list(t, engagementId));
         add(json, parts, items, "irregularities.json", "Reportable irregularity and NOCLAR matters", irregularities.forEngagement(t, engagementId));
+        add(json, parts, items, "evidence-files.json", "Stored evidence files: name, version, size and SHA-256 hash (the files themselves are not in this zip)", evidenceFiles.list(t, engagementId));
         Set<String> used = new HashSet<>();
         for (WorkpaperService.Row r : workpapers.list(t, engagementId)) {
             String base = ExportRules.safeName(r.ref());

@@ -124,6 +124,8 @@ public class PbcService {
                 (rs, i) -> rs.getString(1), t.getValue(), engagementId, evidenceId);
         if (st.isEmpty()) throw new ResourceNotFoundException("Evidence", evidenceId.toString());
         bad(PbcRules.evidenceRemoveProblem(st.get(0)));
+        if (count("SELECT count(*) FROM ap_evidence_files WHERE tenant_id = ? AND evidence_id = ?", t.getValue(), evidenceId) > 0)
+            throw new HandyFlowException("This evidence has stored files, which cannot be deleted", HttpStatus.CONFLICT, "HAS_FILES");
         jdbc.update("DELETE FROM ap_evidence WHERE tenant_id = ? AND engagement_id = ? AND id = ?", t.getValue(), engagementId, evidenceId);
         return overview(t, engagementId);
     }
