@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { apiClient } from "../../api/client"
 import { usePermission, usePermissions } from "../../hooks/usePermission"
+import { FindingExternalShare } from "./FindingExternalShare"
 import { EngagementLifecycle } from "./EngagementLifecycle"
 import { EngagementMethodology } from "./EngagementMethodology"
 import { EngagementTime } from "./EngagementTime"
@@ -228,6 +229,7 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
   })
   const isAuditAdmin = usePermissions(["AUDIT_ADMIN", "AUDIT_HEAD_APPROVE"])
   const canManageAudit = usePermissions(["AUDIT_MANAGE", "AUDIT_FINDING_MANAGE"])
+  const canShareFinding = usePermissions(["AUDIT_ADMIN", "AUDIT_EXTERNAL_SHARE"])
   const updateFileStatus = useMutation({
     mutationFn: ({ fileId, action, reason }: { fileId: string; action: string; reason?: string }) =>
       apiClient.post(`/api/v1/internal-audit/workpaper-files/${fileId}/status`, { action, reason }),
@@ -728,6 +730,7 @@ export function EngagementsSection({ engagements, universe, plans, users, isLoad
                                     )}
                                   </div>
                                 </div>
+                                <FindingExternalShare findingId={f.id} engagementId={expanded!} status={f.status} visibility={f.externalVisibility} sharingReason={f.sharingReason} canShare={canShareFinding} canWithdraw={canManageAudit} />
                                 <ActionPlansPanel findingId={f.id} findingClosed={f.status === "CLOSED"} users={users} />
                               </div>
                             )

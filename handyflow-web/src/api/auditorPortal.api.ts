@@ -40,6 +40,12 @@ export interface ControlExceptionItem {
   resolutionNotes?: string | null
 }
 
+export interface SharedFindingItem {
+  id: string; title: string; description: string | null; rootCause: string | null; recommendation: string | null; managementResponse: string | null
+  severity: string; status: string; dueDate: string | null; closedAt: string | null; previouslyClosedAt: string | null; reopenedAt: string | null
+  reopenReason: string | null; sharedAt: string | null; sharingReason: string | null
+}
+
 export const auditorPortalApi = {
   login: (body: { email: string; password: string }) =>
     portalApiClient.post("/api/v1/auditor/portal/auth/login", body).then(r => r.data as AuditorPortalAuthResponse),
@@ -54,4 +60,6 @@ export const auditorPortalApi = {
     portalApiClient.get(`/api/v1/auditor/portal/tenants/${tenantId}/evidence`).then(r => r.data as EvidenceItem[]),
   getControlExceptions: (tenantId: string) =>
     portalApiClient.get(`/api/v1/auditor/portal/tenants/${tenantId}/control-exceptions`).then(r => r.data as ControlExceptionItem[]),
+  getSharedFindings: (tenantId: string) =>
+    portalApiClient.get(`/api/v1/auditor/portal/tenants/${tenantId}/internal-audit-findings`).then(r => r.data as SharedFindingItem[]),
 }

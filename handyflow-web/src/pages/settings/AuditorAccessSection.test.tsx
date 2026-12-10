@@ -4,6 +4,7 @@ import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/re
 import { AuditorAccessSection, defaultExpiry, seenText } from "./AuditorAccessSection"
 
 const api = vi.hoisted(() => ({ list: vi.fn(), invite: vi.fn(), revoke: vi.fn(), changeExpiry: vi.fn(), resend: vi.fn(), engagements: vi.fn(), createEngagement: vi.fn(), engagementAction: vi.fn(), manifest: vi.fn() }))
+vi.mock("./SharedWithAuditorsPanel", () => ({ SharedWithAuditorsPanel: () => <div>shared with auditors panel</div> }))
 vi.mock("./FirmLinksPanel", () => ({ FirmLinksPanel: () => null }))
 vi.mock("./FromAuditorsPanel", () => ({ FromAuditorsPanel: () => <div>received documents</div> }))
 vi.mock("../../api/auditor.api", () => ({ auditorApi: api }))
@@ -121,5 +122,15 @@ describe("AuditorAccessSection: sending again and last seen", () => {
     render(<AuditorAccessSection view="pack" />)
     expect(await screen.findByText("Financial audit pack")).toBeTruthy()
     expect(screen.queryByLabelText("Auditor's email")).toBeNull()
+  })
+})
+
+describe("AuditorAccessSection sharing view", () => {
+  it("shows the sharing panel on the shared view only", () => {
+    render(<AuditorAccessSection view="shared" />)
+    expect(screen.getByText("shared with auditors panel")).toBeTruthy()
+    cleanup()
+    render(<AuditorAccessSection view="pack" />)
+    expect(screen.queryByText("shared with auditors panel")).toBeNull()
   })
 })

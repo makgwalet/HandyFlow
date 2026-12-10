@@ -13,6 +13,7 @@ import { EvidenceRequests } from "../../components/evidenceRequests/EvidenceRequ
 import { businessEvidenceRequestApi } from "../../api/evidenceRequests.api"
 import { AuditPackPanel } from "./AuditPackPanel"
 import { FirmLinksPanel } from "./FirmLinksPanel"
+import { SharedWithAuditorsPanel } from "./SharedWithAuditorsPanel"
 import { FromAuditorsPanel } from "./FromAuditorsPanel"
 import { ExternalAuditDashboard } from "./ExternalAuditDashboard"
 import { AuditQueries } from "../../components/auditQueries/AuditQueries"
@@ -29,7 +30,7 @@ const FAINT = "var(--hf-text-faint)"
 export const defaultExpiry = (from = new Date()) => { const d = new Date(from); d.setDate(d.getDate() + 90); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
 const dateText = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "No end date")
 
-export type AuditorAccessView = "all" | "overview" | "auditors" | "received" | "requests" | "pack" | "engagements"
+export type AuditorAccessView = "all" | "overview" | "auditors" | "received" | "shared" | "requests" | "pack" | "engagements"
 
 /** "Last seen" for the auditors table: never, or the day and time of the last visit. */
 export function seenText(g: AuditorAccessGrant): string {
@@ -239,6 +240,13 @@ export function AuditorAccessSection({ view = "all" }: { view?: AuditorAccessVie
         <div style={{ fontSize: 13, fontWeight: 800, color: INK, marginBottom: 4 }}>From your auditors</div>
         <p style={{ fontSize: 12, color: MUTED, margin: "0 0 8px" }}>Issued documents your audit firm has sent you through a link, such as the engagement letter, a representation letter to sign and the audit report. Each is a copy fixed when it was sent.</p>
         <FromAuditorsPanel />
+      </div>
+      </>)}
+      {show("shared") && (<>
+      <div style={{ background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 16, marginBottom: 20 }}>
+        <div style={{ fontSize: 13, fontWeight: 800, color: INK, marginBottom: 4 }}>Shared with auditors</div>
+        <p style={{ fontSize: 12, color: MUTED, margin: "0 0 8px" }}>Your auditors see evidence and control exceptions only when you share them here, one at a time, with a reason. Closed Internal Audit findings are shared from the finding itself. You can withdraw an item later; the record of the share stays.</p>
+        <SharedWithAuditorsPanel />
       </div>
       </>)}
       {show("requests") && (<>

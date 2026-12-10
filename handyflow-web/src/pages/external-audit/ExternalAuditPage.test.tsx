@@ -32,7 +32,7 @@ describe("External Audit (the business) and Auditor Practice (the firm) are sepa
 
   it("External Audit has no firm screens, whatever the permissions", () => {
     const groups = visibleGroups(EXTERNAL_AUDIT_SECTIONS, ["AUDITPRACTICE_READ"])
-    expect(groups.flatMap(g => g.sections.map(s => s.id))).toEqual(["overview", "auditors", "received", "requests", "pack", "engagements"])
+    expect(groups.flatMap(g => g.sections.map(s => s.id))).toEqual(["overview", "auditors", "received", "shared", "requests", "pack", "engagements"])
   })
 
   it("Auditor Practice shows its sections only with the firm permission", () => {

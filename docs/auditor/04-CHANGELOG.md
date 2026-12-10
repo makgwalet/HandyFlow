@@ -737,3 +737,13 @@
 - No migration.
 - This content is general-purpose and written for this product, not taken from any firm's or body's methodology. A firm should replace or heavily edit it. I have not had it checked by an auditor.
 - Tests: the bundled content passes the library's own rules, carries the notice, cites no ISA paragraph and claims no conformity (4); the screen (2 added). Not run: the import against a live database.
+
+## 0627 — Front-end gaps: sharing with auditors, shared findings
+
+Found by checking every backend endpoint against the front end. Three endpoints groups had no screen. No backend or migration change.
+
+- **Company: "Shared with auditors"** (External Audit section `shared`, also in Settings > Auditor access). Lists what has been shared with the business's auditors, including withdrawn items with who, when and why. Share a control exception, or a file attached to one, and withdraw a share; both need a written reason. Buttons show only with `EXTERNAL_AUDIT_SHARE`, `AUDIT_EXTERNAL_SHARE` or `AUDIT_ADMIN`; others see the list read-only.
+- **Internal Audit: share a closed finding.** A control on each CLOSED finding to share it with external auditors (reason required) or stop showing it. Findings stay private until shared. Share needs `AUDIT_ADMIN` or `AUDIT_EXTERNAL_SHARE`; stop-showing needs audit manage.
+- **Auditor portal: "Internal Audit findings" tab** on a business, listing the closed findings the business shared (severity, root cause, recommendation, management response, reopen history, reason shared). A failed findings call does not hide exceptions or evidence.
+- Limits: the shares screen shares with every auditor of the business, not one engagement. Files can only be shared through an exception they are attached to, as there is no general evidence list. `/risks/history` still has no screen.
+- Tests: panel (5), finding control (3), portal tab (2), section list and view switch updated. `tsc` clean. Not tested in a browser.

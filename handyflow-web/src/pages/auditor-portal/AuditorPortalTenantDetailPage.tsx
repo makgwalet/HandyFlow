@@ -1,7 +1,7 @@
 // src/pages/auditor-portal/AuditorPortalTenantDetailPage.tsx
 import { useEffect, useMemo, useState } from "react"
 import { useParams, useNavigate } from "react-router-dom"
-import { auditorPortalApi, type EvidenceItem, type ControlExceptionItem } from "../../api/auditorPortal.api"
+import { auditorPortalApi, type EvidenceItem, type ControlExceptionItem, type SharedFindingItem } from "../../api/auditorPortal.api"
 import { EvidenceRequests } from "../../components/evidenceRequests/EvidenceRequests"
 import { auditorEvidenceRequestApi } from "../../api/evidenceRequests.api"
 import { AuditQueries } from "../../components/auditQueries/AuditQueries"
@@ -21,7 +21,7 @@ const FAINT = "var(--hf-text-faint)"
 const fmtD = (d: string) => new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" })
 const fmtSize = (bytes: number) => bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 
-type Tab = "exceptions" | "evidence" | "requests" | "queries"
+type Tab = "exceptions" | "evidence" | "findings" | "requests" | "queries"
 
 export function AuditorPortalTenantDetailPage() {
   const { tenantId } = useParams<{ tenantId: string }>()
@@ -29,6 +29,7 @@ export function AuditorPortalTenantDetailPage() {
   const [tab, setTab] = useState<Tab>("exceptions")
   const [exceptions, setExceptions] = useState<ControlExceptionItem[]>([])
   const [evidence, setEvidence] = useState<EvidenceItem[]>([])
+  const [findings, setFindings] = useState<SharedFindingItem[]>([])
   const [businessName, setBusinessName] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -41,7 +42,9 @@ export function AuditorPortalTenantDetailPage() {
     Promise.all([
       auditorPortalApi.getControlExceptions(tenantId),
       auditorPortalApi.getEvidence(tenantId),
-    ]).then(([exc, ev]) => { setExceptions(exc); setEvidence(ev) })
+      // A business that has shared no findings, or a mock that returns nothing for this call, must not hide the rest.
+      Promise.resolve().then(() => auditorPortalApi.getSharedFindings(tenantId)).catch(() => [] as SharedFindingItem[]),
+    ]).then(([exc, ev, fnd]) => { setExceptions(exc); setEvidence(ev); setFindings(Array.isArray(fnd) ? fnd : []) })
       .catch(e => setError(e?.response?.data?.message ?? "Could not load this business's records. Try again shortly."))
       .finally(() => setLoading(false))
   }, [tenantId])
@@ -59,11 +62,12 @@ export function AuditorPortalTenantDetailPage() {
             <Stat label="Open exceptions" value={openCount} tone={openCount ? "danger" : undefined} />
             <Stat label="Resolved" value={resolvedCount} />
             <Stat label="Evidence files" value={evidence.length} />
+            <Stat label="Findings shared" value={findings.length} />
           </div>
         )}
 
         <div role="tablist" aria-label="Review sections" style={{ display: "flex", gap: 4, borderBottom: `1px solid ${BORDER}`, marginBottom: 20, overflowX: "auto" }}>
-          {([["exceptions", "Control Exceptions"], ["evidence", "Evidence"], ["requests", "Requests"], ["queries", "Queries"]] as [Tab, string][]).map(([id, label]) => (
+          {([["exceptions", "Control Exceptions"], ["evidence", "Evidence"], ["findings", "Internal Audit findings"], ["requests", "Requests"], ["queries", "Queries"]] as [Tab, string][]).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} style={{
               padding: "8px 14px", background: "none", border: "none", whiteSpace: "nowrap",
               borderBottom: tab === id ? `2px solid ${NAVY}` : "2px solid transparent",
@@ -106,6 +110,29 @@ export function AuditorPortalTenantDetailPage() {
                       )}
                     </div>
                   </div>
+                </PortalCard>
+              ))}
+            </div>
+          )
+        ) : tab === "findings" ? (
+          findings.length === 0 ? (
+            <Empty text="No Internal Audit findings have been shared with you." />
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div style={{ fontSize: 12, color: MUTED }}>Only closed findings that the business chose to share appear here.</div>
+              {findings.map(f => (
+                <PortalCard key={f.id}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                    <SeverityBadge severity={f.severity} />
+                    <span style={{ fontSize: 11, color: FAINT }}>Closed {f.closedAt ? fmtD(f.closedAt) : ""}{f.sharedAt ? ` · shared ${fmtD(f.sharedAt)}` : ""}</span>
+                  </div>
+                  <div style={{ fontSize: 13.5, fontWeight: 600, color: INK }}>{f.title}</div>
+                  {f.description && <div style={{ fontSize: 13, color: INK, marginTop: 4 }}>{f.description}</div>}
+                  {f.rootCause && <div style={{ fontSize: 12.5, color: MUTED, marginTop: 4 }}>Root cause: {f.rootCause}</div>}
+                  {f.recommendation && <div style={{ fontSize: 12.5, color: MUTED, marginTop: 2 }}>Recommendation: {f.recommendation}</div>}
+                  {f.managementResponse && <div style={{ fontSize: 12.5, color: MUTED, marginTop: 2 }}>Management response: {f.managementResponse}</div>}
+                  {f.reopenedAt && <div style={{ fontSize: 12, color: MUTED, marginTop: 4 }}>Reopened {fmtD(f.reopenedAt)}{f.reopenReason ? `: ${f.reopenReason}` : ""}</div>}
+                  {f.sharingReason && <div style={{ fontSize: 11, color: FAINT, marginTop: 4 }}>Shared because: {f.sharingReason}</div>}
                 </PortalCard>
               ))}
             </div>

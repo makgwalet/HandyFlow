@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 
-vi.mock("../../api/auditorPortal.api", () => ({ auditorPortalApi: { login: vi.fn(), register: vi.fn(), getMyTenants: vi.fn(), getControlExceptions: vi.fn(), getEvidence: vi.fn() } }))
+vi.mock("../../api/auditorPortal.api", () => ({ auditorPortalApi: { login: vi.fn(), register: vi.fn(), getMyTenants: vi.fn(), getControlExceptions: vi.fn(), getEvidence: vi.fn(), getSharedFindings: vi.fn() } }))
 vi.mock("../../components/evidenceRequests/EvidenceRequests", () => ({ EvidenceRequests: () => <div>requests</div> }))
 vi.mock("../../components/auditQueries/AuditQueries", () => ({ AuditQueries: () => <div>queries</div> }))
 vi.mock("../../api/evidenceRequests.api", () => ({ auditorEvidenceRequestApi: () => ({}) }))
@@ -71,6 +71,24 @@ describe("Auditor portal", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Evidence" }))
     expect(await screen.findByText("No evidence on file.")).toBeTruthy()
     expect(screen.getByRole("tab", { name: "Evidence" }).getAttribute("aria-selected")).toBe("true")
+  })
+})
+
+describe("Auditor portal shows shared findings", () => {
+  const f = { id: "f1", title: "Late bank reconciliations", description: "Three months late", rootCause: "Staffing", recommendation: "Monthly sign-off", managementResponse: null, severity: "HIGH", status: "CLOSED", dueDate: null, closedAt: "2026-11-30T00:00:00Z", previouslyClosedAt: null, reopenedAt: null, reopenReason: null, sharedAt: "2026-12-01T00:00:00Z", sharingReason: "Auditor asked" }
+  it("lists findings the business shared, on their own tab", async () => {
+    m.getControlExceptions.mockResolvedValue([]); m.getEvidence.mockResolvedValue([]); m.getSharedFindings.mockResolvedValue([f])
+    at(<AuditorPortalTenantDetailPage />, "/auditor/portal/tenants/abcdef123456")
+    fireEvent.click(await screen.findByRole("tab", { name: "Internal Audit findings" }))
+    expect(await screen.findByText("Late bank reconciliations")).toBeTruthy()
+    expect(screen.getByText(/Recommendation: Monthly sign-off/)).toBeTruthy()
+    expect(screen.getByText(/Shared because: Auditor asked/)).toBeTruthy()
+  })
+  it("says so when nothing is shared, and a failed findings call does not hide the rest", async () => {
+    m.getControlExceptions.mockResolvedValue([]); m.getEvidence.mockResolvedValue([]); m.getSharedFindings.mockRejectedValue(new Error("x"))
+    at(<AuditorPortalTenantDetailPage />, "/auditor/portal/tenants/abcdef123456")
+    fireEvent.click(await screen.findByRole("tab", { name: "Internal Audit findings" }))
+    expect(await screen.findByText("No Internal Audit findings have been shared with you.")).toBeTruthy()
   })
 })
 
