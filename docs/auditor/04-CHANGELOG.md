@@ -518,3 +518,11 @@
 - `QualityReviewRules`, `QualityReviewService`, `QualityReviewController` under `/engagements/{id}/quality-review`. The reviewer is the engagement's active QUALITY_REVIEWER team member (a person has one team role per engagement, so the reviewer is not also on the team). Only the reviewer raises, clears, sends back and signs; the team answers; sign-off needs every point cleared and a note of what was reviewed.
 - Front end: `EngagementQualityReview.tsx`, wired after the checklists. It tells the user if no reviewer is on the team.
 - Limits: the system does not decide whether a review is required for an engagement; no standards claim; no link to the review of individual workpapers; no tie to report approval yet.
+
+## 0601 — Report approval
+
+- `V1225`: `ap_reports` (versions; DRAFT, APPROVED, ISSUED, SUPERSEDED). A database check requires a report date and an approver other than the drafter once approved, and an issue date once issued. A trigger fixes approved text, report date and approver (withdrawing the approval returns it to draft), fixes issued reports, and blocks deleting anything but a draft. One report in progress at a time.
+- `ReportRules`, `ReportService`, `ReportController` under `/engagements/{id}/reports`: draft, edit, remove (drafts), approve (a PARTNER on the team, not the drafter, with the report date), withdraw (reason), issue (dated, not in the future, not before the report date). Issuing replaces the earlier issued version.
+- The overview also returns plain counts from elsewhere on the file (workpapers not locked, review notes not cleared, misstatements unresolved and uncorrected, checklist items open, quality review state, representation letter state). They inform; nothing is blocked by them.
+- Front end: `EngagementReport.tsx`, wired after the quality review.
+- Limits: the firm writes all wording (none supplied); no standards claim; no opinion wording or report type logic; no tie to the quality review sign-off, representation letter or misstatement totals as a gate.

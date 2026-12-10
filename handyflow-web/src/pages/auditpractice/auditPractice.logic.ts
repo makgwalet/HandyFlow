@@ -353,3 +353,6 @@ export const CHECK_STATUS: Record<string, string> = { OPEN: "Open", DONE: "Done"
 
 // ---- engagement quality review ----
 export const EQR_STATUS: Record<string, string> = { OPEN: "Waiting for the team", ANSWERED: "Answered, waiting for the reviewer", CLEARED: "Cleared" }
+
+// ---- report ----
+export const REPORT_STATUS: Record<string, string> = { DRAFT: "Draft", APPROVED: "Approved by a partner", ISSUED: "Issued", SUPERSEDED: "Replaced by a later version" }
