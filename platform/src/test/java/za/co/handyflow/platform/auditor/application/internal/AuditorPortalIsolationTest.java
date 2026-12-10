@@ -38,13 +38,14 @@ class AuditorPortalIsolationTest {
     AuditShareRepository shares = mock(AuditShareRepository.class);
     za.co.handyflow.platform.auditor.domain.repository.ExternalAuditEngagementRepository engagements = mock(za.co.handyflow.platform.auditor.domain.repository.ExternalAuditEngagementRepository.class);
     za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail = mock(za.co.handyflow.platform.audittrail.application.AuditTrailFacade.class);
+    za.co.handyflow.platform.identity.domain.repository.TenantRepository tenants = mock(za.co.handyflow.platform.identity.domain.repository.TenantRepository.class);
     AuditorPortalDataService service;
 
     UUID auditor = UUID.randomUUID(), tenantA = UUID.randomUUID(), tenantB = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
-        service = new AuditorPortalDataService(grants, evidence, exceptions, findings, shares, engagements, trail);
+        service = new AuditorPortalDataService(grants, evidence, exceptions, findings, shares, engagements, trail, tenants);
     }
 
     private AuditorAccessGrant grantFor(UUID tenant) {

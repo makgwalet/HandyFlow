@@ -11,6 +11,7 @@ export interface AuditorPortalAuthResponse {
 export interface AuditorTenantAccess {
   tenantId: string
   acceptedAt: string
+  businessName?: string | null
 }
 
 export interface EvidenceItem {

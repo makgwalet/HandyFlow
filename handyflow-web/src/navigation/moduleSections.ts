@@ -962,9 +962,15 @@ export const EXTERNAL_AUDIT_SECTIONS: ModuleSections = {
   basePath: '/external-audit',
   title: 'External Audit',
   icon: FileSearch,
-  defaultSection: 'auditors',
+  defaultSection: 'overview',
   groups: [
-    { label: 'Your audit', sections: [{ id: 'auditors', label: 'Auditors & audit pack', icon: ShieldCheck }] },
+    { label: 'Overview', sections: [{ id: 'overview', label: 'Overview', icon: LayoutDashboard }] },
+    { label: 'Your audit', sections: [
+      { id: 'auditors', label: 'Auditors & audit firm', icon: ShieldCheck },
+      { id: 'requests', label: 'Requests & queries', icon: ListChecks },
+      { id: 'pack', label: 'Audit pack', icon: FileCheck },
+      { id: 'engagements', label: 'Engagements', icon: FileSearch },
+    ] },
   ],
 }
 

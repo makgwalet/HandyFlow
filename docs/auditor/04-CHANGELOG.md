@@ -645,3 +645,17 @@
 - Why: V1214 merged the two sides, so a company's admin saw firm screens and a firm saw business screens. Separate modules mean each kind of tenant switches on only what it needs.
 - Not changed: `ADMIN` still receives the `AUDITPRACTICE_*` permissions by default, but they only take effect where the Auditor Practice module is on. Existing firms keep access through the migration; a firm created later must switch the module on.
 - Known unrelated failures: two `SectionedModulePage` breadcrumb tests fail with or without this patch.
+
+## 0618 — External Audit (the business) laid out in sections; invite resend; last seen; business names in the auditor portal
+
+- `V1238`: `auditor_access_grants.last_seen_at`. Re-runnable.
+- Back end (`auditor` module):
+  - `POST /api/v1/auditors/{id}/resend` (permission `EXTERNAL_AUDIT_INVITE`): a pending, not-yet-ended invite gets a new single-use link (7 days), the earlier link stops working, the email goes out again, and the new link is returned so the business can pass it on itself. An accepted, revoked or ended grant is refused. Recorded in the audit trail as `AUDITOR_INVITE_RESENT`.
+  - `last_seen_at` is written when the auditor opens the business in the portal, at most once every ten minutes per grant; the grant list returns `lastSeenAt` and `inviteOpen`.
+  - The portal's business list returns `businessName` (read through the identity module's tenant repository, which `auditor` already depends on).
+- Front end:
+  - `/external-audit` has sections: Overview, Auditors & audit firm, Requests & queries, Audit pack, Engagements. `AuditorAccessSection` takes a `view`; with none it shows everything as before, now with the invite form first.
+  - The auditors table gains "Last seen" and a "Send again" button for pending invites; the new link can be copied.
+  - The auditor portal shows each business by name (a short id if no name is found) instead of "Business Access #…".
+- Not changed: who can see what; the link is a credential held by whoever has `EXTERNAL_AUDIT_INVITE`, as the invite email already was.
+- Tests added: resend and last-seen rules on the grant, the seen-time throttle, the new screens and the portal names. `AuditorPortalIsolationTest` was updated for the new constructor argument; I could not run the Spring/JPA-based tests here, so they are untried.

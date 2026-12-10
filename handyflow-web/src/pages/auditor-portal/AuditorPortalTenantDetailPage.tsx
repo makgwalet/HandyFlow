@@ -29,6 +29,7 @@ export function AuditorPortalTenantDetailPage() {
   const [tab, setTab] = useState<Tab>("exceptions")
   const [exceptions, setExceptions] = useState<ControlExceptionItem[]>([])
   const [evidence, setEvidence] = useState<EvidenceItem[]>([])
+  const [businessName, setBusinessName] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const queryApi = useMemo(() => (tenantId ? auditorAuditQueryApi(tenantId) : null), [tenantId])
@@ -36,6 +37,7 @@ export function AuditorPortalTenantDetailPage() {
 
   useEffect(() => {
     if (!tenantId) return
+    Promise.resolve().then(() => auditorPortalApi.getMyTenants()).then(list => { if (Array.isArray(list)) setBusinessName(list.find(t => t.tenantId === tenantId)?.businessName ?? null) }).catch(() => {})
     Promise.all([
       auditorPortalApi.getControlExceptions(tenantId),
       auditorPortalApi.getEvidence(tenantId),
@@ -49,7 +51,7 @@ export function AuditorPortalTenantDetailPage() {
   return (
     <PortalShell
       left={<button onClick={() => navigate("/auditor/portal")} style={{ background: "none", border: "none", color: MUTED, fontSize: 13, cursor: "pointer", padding: 0 }}>← Back</button>}
-      right={<span style={{ fontSize: 13, color: FAINT }}>Business Access #{tenantId?.slice(0, 8)}</span>}>
+      right={<span style={{ fontSize: 13, color: FAINT }}>{businessName ?? `Business ${tenantId?.slice(0, 8)}`}</span>}>
         <h1 style={{ fontSize: 18, fontWeight: 800, color: INK, margin: "0 0 14px" }}>Review</h1>
 
         {!loading && !error && (

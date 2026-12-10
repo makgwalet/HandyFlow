@@ -28,7 +28,18 @@ const FAINT = "var(--hf-text-faint)"
 export const defaultExpiry = (from = new Date()) => { const d = new Date(from); d.setDate(d.getDate() + 90); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` }
 const dateText = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "No end date")
 
-export function AuditorAccessSection() {
+export type AuditorAccessView = "all" | "overview" | "auditors" | "requests" | "pack" | "engagements"
+
+/** "Last seen" for the auditors table: never, or the day and time of the last visit. */
+export function seenText(g: AuditorAccessGrant): string {
+  if (g.status === "PENDING") return g.inviteOpen ? "Not accepted yet" : "Invite link expired"
+  if (g.status !== "ACTIVE") return "—"
+  if (!g.lastSeenAt) return "Not yet"
+  return new Date(g.lastSeenAt).toLocaleString("en-ZA", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+}
+
+export function AuditorAccessSection({ view = "all" }: { view?: AuditorAccessView } = {}) {
+  const show = (v: AuditorAccessView) => view === "all" || view === v
   const [grants, setGrants] = useState<AuditorAccessGrant[]>([])
   const [loading, setLoading] = useState(true)
   const [email, setEmail] = useState("")
@@ -40,6 +51,9 @@ export function AuditorAccessSection() {
   const [scopeNote, setScopeNote] = useState("")
   const [engagements, setEngagements] = useState<AuditEngagement[]>([])
   const [engagementId, setEngagementId] = useState("")
+  const [resendingId, setResendingId] = useState<string | null>(null)
+  const [resentLink, setResentLink] = useState<{ id: string; link: string } | null>(null)
+  const [copied, setCopied] = useState(false)
   const [redating, setRedating] = useState<string | null>(null)
   const [newDate, setNewDate] = useState(defaultExpiry())
 
@@ -68,6 +82,18 @@ export function AuditorAccessSection() {
     catch (e: any) { setError(e.response?.data?.message ?? "Failed to change the date") }
   }
 
+  const handleResend = async (id: string) => {
+    setError(""); setResendingId(id); setCopied(false)
+    try { const r = await auditorApi.resend(id); setResentLink({ id, link: r.inviteLink }); refetch() }
+    catch (e: any) { setError(e.response?.data?.message ?? "Could not send the invite again") }
+    finally { setResendingId(null) }
+  }
+
+  const copyLink = async () => {
+    if (!resentLink) return
+    try { await navigator.clipboard.writeText(resentLink.link); setCopied(true) } catch { setCopied(false) }
+  }
+
   const handleRevoke = async (id: string) => {
     if (!confirm("Revoke this auditor's access? They'll immediately lose the ability to view your records.")) return
     setRevokingId(id)
@@ -77,39 +103,19 @@ export function AuditorAccessSection() {
 
   return (
     <div>
-      <h2 style={{ fontSize: 16, fontWeight: 800, color: INK, marginBottom: 4 }}>Auditor Access</h2>
+      <h2 style={{ fontSize: 16, fontWeight: 800, color: INK, marginBottom: 4 }}>Your audit</h2>
       <p style={{ fontSize: 12.5, color: MUTED, marginBottom: 20 }}>
-        Give an external auditor or accountant a read-only login to review your evidence and control exceptions directly.
+        Give an external auditor or accountant a read-only login, link your audit firm, answer their requests and queries, and build the audit pack.
       </p>
 
+      {show("overview") && (<>
       <div style={{ background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 16, marginBottom: 20 }}>
         <div style={{ fontSize: 13, fontWeight: 800, color: INK, marginBottom: 8 }}>Audit dashboard</div>
         <ExternalAuditDashboard engagements={engagements} />
       </div>
 
-      <EngagementsPanel engagements={engagements} onChange={refetch} />
-
-      <div style={{ background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 16, marginBottom: 20 }}>
-        <div style={{ fontSize: 13, fontWeight: 800, color: INK, marginBottom: 4 }}>Audit firms linked to your business</div>
-        <p style={{ fontSize: 12, color: MUTED, margin: "0 0 8px" }}>If your audit firm uses HandyFlow, it can give you a one-time code to link your business to its client record. Linking shares nothing by itself.</p>
-        <FirmLinksPanel />
-      </div>
-
-      <div style={{ background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 16, marginBottom: 20 }}>
-        <div style={{ fontSize: 13, fontWeight: 800, color: INK, marginBottom: 8 }}>Evidence requests</div>
-        <EvidenceRequests side="business" api={businessEvidenceRequestApi} engagements={engagements.filter(g => g.status === "PLANNED" || g.status === "ACTIVE")} />
-      </div>
-
-      <div style={{ background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 16, marginBottom: 20 }}>
-        <div style={{ fontSize: 13, fontWeight: 800, color: INK, marginBottom: 8 }}>Financial audit pack</div>
-        <AuditPackPanel engagements={engagements.filter(g => g.status !== "ARCHIVED")} />
-      </div>
-
-      <div style={{ background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 16, marginBottom: 20 }}>
-        <div style={{ fontSize: 13, fontWeight: 800, color: INK, marginBottom: 8 }}>Auditor queries and review notes</div>
-        <AuditQueries side="business" api={businessAuditQueryApi} />
-      </div>
-
+      </>)}
+      {show("auditors") && (<>
       <div style={{ background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 16, marginBottom: 20 }}>
         <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
           <div style={{ flex: 1 }}>
@@ -153,6 +159,16 @@ export function AuditorAccessSection() {
         </button>
       </div>
 
+      {resentLink && (
+        <div role="status" style={{ background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 12, marginBottom: 20, fontSize: 12.5, color: INK }}>
+          The invite was sent again, and the earlier link no longer works. You can also pass this link on yourself; it can be used once, within 7 days.
+          <div style={{ marginTop: 6, display: "flex", gap: 8, alignItems: "center" }}>
+            <input aria-label="Invite link" readOnly value={resentLink.link} style={{ flex: 1, padding: "6px 8px", border: `1.5px solid ${BORDER}`, borderRadius: 6, fontSize: 12 }} />
+            <button onClick={copyLink} style={{ padding: "6px 12px", background: NAVY, color: "var(--hf-text-on-solid)", border: "none", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{copied ? "Copied" : "Copy link"}</button>
+            <button onClick={() => setResentLink(null)} style={{ padding: "6px 12px", background: "none", border: `1px solid ${BORDER}`, borderRadius: 6, fontSize: 12, cursor: "pointer" }}>Hide</button>
+          </div>
+        </div>
+      )}
       {loading ? (
         <div style={{ color: FAINT, fontSize: 13 }}>Loading…</div>
       ) : grants.length === 0 ? (
@@ -163,7 +179,7 @@ export function AuditorAccessSection() {
         <table style={{ width: "100%", borderCollapse: "collapse" as const, background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, overflow: "hidden" }}>
           <thead>
             <tr style={{ background: CANVAS }}>
-              {["Email", "Status", "Access ends", "Audit", ""].map(h => (
+              {["Email", "Status", "Last seen", "Access ends", "Audit", ""].map(h => (
                 <th key={h} style={{ textAlign: "left" as const, padding: "8px 12px", fontSize: 11, fontWeight: 700, color: MUTED, textTransform: "uppercase" as const, letterSpacing: "0.03em" }}>{h}</th>
               ))}
             </tr>
@@ -179,6 +195,7 @@ export function AuditorAccessSection() {
                     padding: "2px 8px", borderRadius: 20, fontSize: 10.5, fontWeight: 700,
                   }}>{g.expired && g.status === "ACTIVE" ? "EXPIRED" : g.status}</span>
                 </td>
+                <td style={{ padding: "8px 12px", fontSize: 12.5, color: MUTED }}>{seenText(g)}</td>
                 <td style={{ padding: "8px 12px", fontSize: 12.5, color: g.expired ? "var(--hf-danger-text)" : INK }}>
                   {g.status === "REVOKED" ? "—" : redating === g.id ? (
                     <span style={{ display: "inline-flex", gap: 6 }}>
@@ -190,6 +207,12 @@ export function AuditorAccessSection() {
                 </td>
                 <td style={{ padding: "8px 12px", fontSize: 12.5, color: MUTED }}>{g.scopeNote ?? "—"}</td>
                 <td style={{ padding: "8px 12px" }}>
+                  {g.status === "PENDING" && !g.expired && (
+                    <button onClick={() => handleResend(g.id)} disabled={resendingId === g.id} aria-label={`Send invite again to ${g.inviteEmail}`}
+                      style={{ padding: "6px 12px", background: "var(--hf-surface)", color: NAVY, border: `1px solid ${BORDER}`, borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer", marginRight: 6 }}>
+                      {resendingId === g.id ? "…" : "Send again"}
+                    </button>
+                  )}
                   {g.status !== "REVOKED" && (
                     <button onClick={() => handleRevoke(g.id)} disabled={revokingId === g.id}
                       style={{ padding: "6px 12px", background: "var(--hf-surface)", color: "var(--hf-danger-text)", border: "1px solid var(--hf-danger)", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
@@ -202,6 +225,36 @@ export function AuditorAccessSection() {
           </tbody>
         </table>
       )}
+
+      <div style={{ background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 16, marginBottom: 20 }}>
+        <div style={{ fontSize: 13, fontWeight: 800, color: INK, marginBottom: 4 }}>Audit firms linked to your business</div>
+        <p style={{ fontSize: 12, color: MUTED, margin: "0 0 8px" }}>If your audit firm uses HandyFlow, it can give you a one-time code to link your business to its client record. Linking shares nothing by itself.</p>
+        <FirmLinksPanel />
+      </div>
+
+      </>)}
+      {show("requests") && (<>
+      <div style={{ background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 16, marginBottom: 20 }}>
+        <div style={{ fontSize: 13, fontWeight: 800, color: INK, marginBottom: 8 }}>Evidence requests</div>
+        <EvidenceRequests side="business" api={businessEvidenceRequestApi} engagements={engagements.filter(g => g.status === "PLANNED" || g.status === "ACTIVE")} />
+      </div>
+
+      <div style={{ background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 16, marginBottom: 20 }}>
+        <div style={{ fontSize: 13, fontWeight: 800, color: INK, marginBottom: 8 }}>Auditor queries and review notes</div>
+        <AuditQueries side="business" api={businessAuditQueryApi} />
+      </div>
+
+      </>)}
+      {show("pack") && (<>
+      <div style={{ background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 16, marginBottom: 20 }}>
+        <div style={{ fontSize: 13, fontWeight: 800, color: INK, marginBottom: 8 }}>Financial audit pack</div>
+        <AuditPackPanel engagements={engagements.filter(g => g.status !== "ARCHIVED")} />
+      </div>
+
+      </>)}
+      {show("engagements") && (<>
+      <EngagementsPanel engagements={engagements} onChange={refetch} />
+      </>)}
     </div>
   )
 }

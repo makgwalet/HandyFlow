@@ -9,7 +9,7 @@ import { AUDITOR_PRACTICE_SECTIONS, EXTERNAL_AUDIT_SECTIONS, visibleGroups } fro
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }))
 vi.mock("../../store/auth.store", () => ({ useAuthStore: (sel: any) => sel({ user: { permissions: auth.permissions } }) }))
 vi.mock("../../store/fuelNav.store", () => ({ useFuelNavStore: (sel: any) => sel({ divisions: null }) }))
-vi.mock("../settings/AuditorAccessSection", () => ({ AuditorAccessSection: () => <div>Your auditors screen</div> }))
+vi.mock("../settings/AuditorAccessSection", () => ({ AuditorAccessSection: ({ view }: any) => <div>Your auditors screen ({view})</div> }))
 vi.mock("../auditpractice/ClientsTab", () => ({ default: () => <div>Firm clients screen</div> }))
 vi.mock("../auditpractice/FirmTab", () => ({ default: () => <div>Firm profile screen</div> }))
 vi.mock("../auditpractice/EngagementsTab", () => ({ default: () => <div>Firm engagements screen</div> }))
@@ -32,7 +32,7 @@ describe("External Audit (the business) and Auditor Practice (the firm) are sepa
 
   it("External Audit has no firm screens, whatever the permissions", () => {
     const groups = visibleGroups(EXTERNAL_AUDIT_SECTIONS, ["AUDITPRACTICE_READ"])
-    expect(groups.flatMap(g => g.sections.map(s => s.id))).toEqual(["auditors"])
+    expect(groups.flatMap(g => g.sections.map(s => s.id))).toEqual(["overview", "auditors", "requests", "pack", "engagements"])
   })
 
   it("Auditor Practice shows its sections only with the firm permission", () => {
@@ -43,7 +43,10 @@ describe("External Audit (the business) and Auditor Practice (the firm) are sepa
 
   it("opens the business screen at /external-audit", () => {
     at("/external-audit")
-    expect(screen.getByText("Your auditors screen")).toBeTruthy()
+    expect(screen.getByText("Your auditors screen (overview)")).toBeTruthy()
+    cleanup()
+    at("/external-audit/requests")
+    expect(screen.getByText("Your auditors screen (requests)")).toBeTruthy()
   })
 
   it("opens a firm section at /auditor-practice", () => {

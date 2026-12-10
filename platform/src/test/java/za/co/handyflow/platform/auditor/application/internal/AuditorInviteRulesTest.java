@@ -22,4 +22,12 @@ class AuditorInviteRulesTest {
         assertNotNull(AuditorInviteRules.acceptProblem(null, "a@x.co", true));
         assertNotNull(AuditorInviteRules.acceptProblem("a@x.co", null, true));
     }
+
+    @Test
+    void lastSeenIsWrittenWhenMissingOrTenMinutesOld() {
+        java.time.Instant now = java.time.Instant.parse("2026-12-10T10:00:00Z");
+        assertTrue(AuditorInviteRules.shouldRecordSeen(null, now));
+        assertFalse(AuditorInviteRules.shouldRecordSeen(now.minusSeconds(599), now));
+        assertTrue(AuditorInviteRules.shouldRecordSeen(now.minusSeconds(600), now));
+    }
 }

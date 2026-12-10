@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react"
-import { AuditorAccessSection, defaultExpiry } from "./AuditorAccessSection"
+import { AuditorAccessSection, defaultExpiry, seenText } from "./AuditorAccessSection"
 
-const api = vi.hoisted(() => ({ list: vi.fn(), invite: vi.fn(), revoke: vi.fn(), changeExpiry: vi.fn(), engagements: vi.fn(), createEngagement: vi.fn(), engagementAction: vi.fn(), manifest: vi.fn() }))
+const api = vi.hoisted(() => ({ list: vi.fn(), invite: vi.fn(), revoke: vi.fn(), changeExpiry: vi.fn(), resend: vi.fn(), engagements: vi.fn(), createEngagement: vi.fn(), engagementAction: vi.fn(), manifest: vi.fn() }))
 vi.mock("./FirmLinksPanel", () => ({ FirmLinksPanel: () => null }))
 vi.mock("../../api/auditor.api", () => ({ auditorApi: api }))
 vi.mock("../../api/auditPack.api", () => ({ auditPackApi: { runs: () => Promise.resolve([]) } }))
@@ -84,5 +84,41 @@ describe("AuditorAccessSection", () => {
     fireEvent.click(screen.getByText("Finish"))
     await waitFor(() => expect(api.engagementAction).toHaveBeenCalledWith("e1", "complete"))
     confirmSpy.mockRestore()
+  })
+})
+
+describe("AuditorAccessSection: sending again and last seen", () => {
+  it("describes last seen for each kind of grant", () => {
+    expect(seenText(grant({ status: "PENDING", inviteOpen: true }))).toBe("Not accepted yet")
+    expect(seenText(grant({ status: "PENDING", inviteOpen: false }))).toBe("Invite link expired")
+    expect(seenText(grant({ status: "ACTIVE", lastSeenAt: null }))).toBe("Not yet")
+    expect(seenText(grant({ status: "REVOKED" }))).toBe("—")
+    expect(seenText(grant({ status: "ACTIVE", lastSeenAt: "2026-12-09T08:30:00Z" }))).toMatch(/2026/)
+  })
+
+  it("sends a pending invite again and offers the new link to copy", async () => {
+    api.list.mockResolvedValue([grant({ status: "PENDING", inviteOpen: true })])
+    api.resend.mockResolvedValue({ grant: grant({ status: "PENDING" }), inviteLink: "https://x.test/accept?token=abc" })
+    render(<AuditorAccessSection />)
+    fireEvent.click(await screen.findByLabelText("Send invite again to a@firm.test"))
+    await waitFor(() => expect(api.resend).toHaveBeenCalledWith("g1"))
+    expect((await screen.findByLabelText("Invite link") as HTMLInputElement).value).toBe("https://x.test/accept?token=abc")
+  })
+
+  it("does not offer to send an accepted grant again", async () => {
+    api.list.mockResolvedValue([grant({ status: "ACTIVE", lastSeenAt: null })])
+    render(<AuditorAccessSection />)
+    expect(await screen.findByText("Not yet")).toBeTruthy()
+    expect(screen.queryByLabelText(/Send invite again/)).toBeNull()
+  })
+
+  it("shows only the invite and auditors in the auditors view, and only the audit pack in the pack view", async () => {
+    render(<AuditorAccessSection view="auditors" />)
+    expect(await screen.findByLabelText("Auditor's email")).toBeTruthy()
+    expect(screen.queryByText("Financial audit pack")).toBeNull()
+    cleanup()
+    render(<AuditorAccessSection view="pack" />)
+    expect(await screen.findByText("Financial audit pack")).toBeTruthy()
+    expect(screen.queryByLabelText("Auditor's email")).toBeNull()
   })
 })

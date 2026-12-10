@@ -33,13 +33,14 @@ public class AuditorPortalDataService {
     private final AuditShareRepository shareRepo;
     private final za.co.handyflow.platform.auditor.domain.repository.ExternalAuditEngagementRepository engagementRepo;
     private final za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail;
+    private final za.co.handyflow.platform.identity.domain.repository.TenantRepository tenantRepo;
 
-    public record AuditorTenantAccess(UUID tenantId, java.time.Instant acceptedAt) {}
+    public record AuditorTenantAccess(UUID tenantId, java.time.Instant acceptedAt, String businessName) {}
 
     public List<AuditorTenantAccess> getMyTenants(UUID portalUserId) {
         return grantRepo.findByPortalUserId(portalUserId).stream()
                 .filter(this::usable)
-                .map(g -> new AuditorTenantAccess(g.getTenantId(), g.getAcceptedAt()))
+                .map(g -> new AuditorTenantAccess(g.getTenantId(), g.getAcceptedAt(), tenantRepo.findById(g.getTenantId()).map(t -> t.getName()).orElse(null)))
                 .toList();
     }
 
@@ -92,9 +93,11 @@ public class AuditorPortalDataService {
 
     /** The auditor's usable grant for this business, or a refusal. Callers that need the engagement read it from the grant. */
     public za.co.handyflow.platform.auditor.domain.model.AuditorAccessGrant requireGrant(UUID portalUserId, UUID tenantId) {
-        return grantRepo.findByTenantId(tenantId).stream()
+        var found = grantRepo.findByTenantId(tenantId).stream()
                 .filter(g -> portalUserId.equals(g.getPortalUserId()) && usable(g))
-                .findFirst()
+                .findFirst();
+        found.ifPresent(g -> { if (g.markSeen(java.time.Instant.now())) grantRepo.save(g); });
+        return found
                 .orElseThrow(() -> new HandyFlowException(
                         "You don't have access to this business's records (it may have expired)", HttpStatus.FORBIDDEN, "NO_ACCESS"));
     }

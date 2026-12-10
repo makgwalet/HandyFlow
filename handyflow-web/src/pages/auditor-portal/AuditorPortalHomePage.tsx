@@ -1,11 +1,6 @@
 // src/pages/auditor-portal/AuditorPortalHomePage.tsx
 //
-// UNVERIFIED/known gap, surfaced honestly rather than hidden: there is
-// no confirmed way yet to resolve a real business name from a raw
-// tenantId across module boundaries (flagged directly in
-// AuditorPortalDataService's own comments). Until that's built, this
-// page shows each business as "Business Access #<short id>" rather
-// than pretending a real name is available.
+// Each business is shown by name; if a name cannot be found it falls back to a short id.
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { auditorPortalApi, type AuditorTenantAccess } from "../../api/auditorPortal.api"
@@ -68,7 +63,7 @@ export function AuditorPortalHomePage() {
           {tenants.map(t => (
             <button key={t.tenantId} onClick={() => navigate(`/auditor/portal/tenants/${t.tenantId}`)}
               style={{ textAlign: "left" as const, padding: "14px 16px", background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 10, cursor: "pointer" }}>
-              <div style={{ fontSize: 14, fontWeight: 700, color: INK }}>Business Access #{t.tenantId.slice(0, 8)}</div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: INK }}>{t.businessName ?? `Business ${t.tenantId.slice(0, 8)}`}</div>
               <div style={{ fontSize: 12, color: FAINT, marginTop: 2 }}>Access granted {fmtD(t.acceptedAt)}</div>
             </button>
           ))}

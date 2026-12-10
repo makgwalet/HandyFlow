@@ -73,3 +73,19 @@ describe("Auditor portal", () => {
     expect(screen.getByRole("tab", { name: "Evidence" }).getAttribute("aria-selected")).toBe("true")
   })
 })
+
+describe("Auditor portal shows business names", () => {
+  it("lists each business by name, falling back to a short id", async () => {
+    m.getMyTenants.mockResolvedValue([{ tenantId: "aaaaaaaa-1", acceptedAt: "2026-09-01T00:00:00Z", businessName: "Zeta Earthmoving" }, { tenantId: "bbbbbbbb-2", acceptedAt: "2026-09-01T00:00:00Z", businessName: null }])
+    at(<AuditorPortalHomePage />)
+    expect(await screen.findByText("Zeta Earthmoving")).toBeTruthy()
+    expect(screen.getByText("Business bbbbbbbb")).toBeTruthy()
+  })
+
+  it("shows the business name on its review page", async () => {
+    m.getControlExceptions.mockResolvedValue([]); m.getEvidence.mockResolvedValue([])
+    m.getMyTenants.mockResolvedValue([{ tenantId: "abcdef123456", acceptedAt: "2026-09-01T00:00:00Z", businessName: "Zeta Earthmoving" }])
+    at(<AuditorPortalTenantDetailPage />, "/auditor/portal/tenants/abcdef123456")
+    expect(await screen.findByText("Zeta Earthmoving")).toBeTruthy()
+  })
+})

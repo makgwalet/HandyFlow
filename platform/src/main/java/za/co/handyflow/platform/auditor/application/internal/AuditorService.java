@@ -29,6 +29,7 @@ public class AuditorService {
     private final AuditorAccessGrantRepository grantRepo;
     private final za.co.handyflow.platform.auditor.domain.repository.ExternalAuditEngagementRepository engagementRepo;
     private final EmailService emailService;
+    private final za.co.handyflow.platform.identity.domain.repository.TenantRepository tenantRepo;
     private final za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail;
 
     @Value("${app.frontend.url:http://localhost:5173}")
@@ -123,6 +124,25 @@ public class AuditorService {
         return toResponse(grant);
     }
 
+    public record Resent(AuditorAccessGrantResponse grant, String inviteLink) {}
+
+    /** Sends a pending invite again with a new link; the earlier link stops working. */
+    @Transactional
+    public Resent resendInvite(TenantId tenantId, UUID grantId) {
+        AuditorAccessGrant grant = grantRepo.findByTenantIdAndId(tenantId.getValue(), grantId)
+                .orElseThrow(() -> new ResourceNotFoundException("AuditorAccessGrant", grantId.toString()));
+        String token;
+        try { token = grant.renewInvite(); }
+        catch (IllegalStateException e) { throw new HandyFlowException(e.getMessage(), HttpStatus.CONFLICT, "INVITE_NOT_RESENDABLE"); }
+        grantRepo.save(grant);
+        String link = frontendUrl + "/auditor/portal/auth/accept-invite?token=" + token;
+        String business = tenantRepo.findById(tenantId.getValue()).map(t -> t.getName()).orElse("A business");
+        emailService.send(grant.getInviteEmail(), business + " has invited you to review their financial records",
+                EmailTemplates.portalInvite(business, "Auditor Access", link));
+        trail.record(tenantId, "AUDITOR_INVITE_RESENT", "AUDITOR_GRANT", grantId, java.util.Map.of(), java.util.Map.of("email", grant.getInviteEmail()));
+        return new Resent(toResponse(grant), link);
+    }
+
     @Transactional(readOnly = true)
     public List<AuditorAccessGrantResponse> listAuditorGrants(TenantId tenantId) {
         return grantRepo.findByTenantId(tenantId.getValue()).stream().map(this::toResponse).toList();
@@ -131,6 +151,7 @@ public class AuditorService {
     private AuditorAccessGrantResponse toResponse(AuditorAccessGrant g) {
         return new AuditorAccessGrantResponse(g.getId(), g.getInviteEmail(), g.getStatus(),
                 g.getInvitedAt(), g.getAcceptedAt(), g.getRevokedAt(), g.getExpiresAt(), g.getScopeNote(),
-                g.getExpiresAt() != null && !Instant.now().isBefore(g.getExpiresAt()), g.getEngagementId());
+                g.getExpiresAt() != null && !Instant.now().isBefore(g.getExpiresAt()), g.getEngagementId(),
+                g.getLastSeenAt(), g.isInviteValid());
     }
 }

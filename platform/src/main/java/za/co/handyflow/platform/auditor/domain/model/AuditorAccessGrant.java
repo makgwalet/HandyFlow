@@ -42,6 +42,9 @@ public class AuditorAccessGrant {
     /** The external audit this access belongs to. Empty for access granted before engagements existed. */
     @Column(name = "engagement_id") private UUID engagementId;
 
+    /** When the auditor last opened this business in the portal; written at most every ten minutes. */
+    @Column(name = "last_seen_at") private Instant lastSeenAt;
+
     public static final int DEFAULT_GRANT_DAYS = 90;
     public static final int MAX_GRANT_DAYS = 366;
 
@@ -64,6 +67,22 @@ public class AuditorAccessGrant {
         g.expiresAt = expiresAt != null ? expiresAt : Instant.now().plus(java.time.Duration.ofDays(DEFAULT_GRANT_DAYS));
         g.scopeNote = scopeNote == null || scopeNote.isBlank() ? null : scopeNote.trim();
         return g;
+    }
+
+    /** A fresh single-use link for an invite that has not been taken up yet. The old link stops working. */
+    public String renewInvite() {
+        if (!"PENDING".equals(status)) throw new IllegalStateException("Only an invite that has not been accepted can be sent again");
+        if (expiresAt != null && !Instant.now().isBefore(expiresAt)) throw new IllegalStateException("This invite is past its end date; change the date first");
+        this.inviteToken = generateToken();
+        this.inviteTokenExpiresAt = Instant.now().plusSeconds(7L * 24 * 60 * 60);
+        return this.inviteToken;
+    }
+
+    /** Records that the auditor was just here. Returns true when the stored time changed. */
+    public boolean markSeen(Instant now) {
+        if (!"ACTIVE".equals(status) || !za.co.handyflow.platform.auditor.application.internal.AuditorInviteRules.shouldRecordSeen(lastSeenAt, now)) return false;
+        this.lastSeenAt = now;
+        return true;
     }
 
     public void attachToEngagement(UUID engagementId) { this.engagementId = engagementId; }

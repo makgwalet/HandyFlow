@@ -12,6 +12,8 @@ export interface AuditorAccessGrant {
   scopeNote?: string | null
   expired?: boolean
   engagementId?: string | null
+  lastSeenAt?: string | null
+  inviteOpen?: boolean
 }
 
 export interface AuditEngagement {
@@ -34,6 +36,8 @@ export const auditorApi = {
     apiClient.post(`/api/v1/auditors/${id}/expiry`, { expiresOn }).then(r => r.data as AuditorAccessGrant),
   list: () =>
     apiClient.get("/api/v1/auditors").then(r => r.data as AuditorAccessGrant[]),
+  resend: (id: string) =>
+    apiClient.post(`/api/v1/auditors/${id}/resend`).then(r => r.data as { grant: AuditorAccessGrant; inviteLink: string }),
   revoke: (id: string) =>
     apiClient.post(`/api/v1/auditors/${id}/revoke`).then(r => r.data as AuditorAccessGrant),
   engagements: () =>

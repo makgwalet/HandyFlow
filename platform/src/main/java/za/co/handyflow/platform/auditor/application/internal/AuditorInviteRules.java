@@ -13,4 +13,9 @@ public final class AuditorInviteRules {
         }
         return null;
     }
+
+    /** The last-seen time is written when there is none, or the stored one is at least ten minutes old. */
+    public static boolean shouldRecordSeen(java.time.Instant last, java.time.Instant now) {
+        return last == null || !now.isBefore(last.plusSeconds(600));
+    }
 }

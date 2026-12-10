@@ -53,6 +53,14 @@ public class AuditorController {
                 auditorService.changeExpiry(TenantContext.getTenantIdAsObject(), id, req.expiresOn())));
     }
 
+    @PostMapping("/{id}/resend")
+    @PreAuthorize("hasAuthority('EXTERNAL_AUDIT_INVITE')")
+    @Operation(summary = "Send a pending invite again with a new link")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.auditor.application.internal.AuditorService.Resent>> resend(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Invite sent again",
+                auditorService.resendInvite(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @PostMapping("/{id}/revoke")
     @PreAuthorize("hasAuthority('EXTERNAL_AUDIT_INVITE')")
     @Operation(summary = "Revoke an auditor's access")

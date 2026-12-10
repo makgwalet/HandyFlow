@@ -69,4 +69,36 @@ class AuditorAccessGrantTest {
         assertFalse(s.isLive());
         assertThrows(IllegalStateException.class, () -> s.withdraw(by, "A", "again"));
     }
+
+    @Test
+    void aPendingInviteCanBeSentAgainWithANewLinkAndTheOldOneStopsWorking() {
+        AuditorAccessGrant g = AuditorAccessGrant.createInvite(UUID.randomUUID(), "a@firm.test", UUID.randomUUID());
+        String first = g.getInviteToken();
+        String second = g.renewInvite();
+        assertNotEquals(first, second);
+        assertEquals(second, g.getInviteToken());
+        assertTrue(g.isInviteValid());
+    }
+
+    @Test
+    void anAcceptedOrRevokedInviteCannotBeSentAgain() {
+        AuditorAccessGrant g = active();
+        assertThrows(IllegalStateException.class, g::renewInvite);
+        AuditorAccessGrant r = AuditorAccessGrant.createInvite(UUID.randomUUID(), "a@firm.test", UUID.randomUUID());
+        r.revoke(UUID.randomUUID());
+        assertThrows(IllegalStateException.class, r::renewInvite);
+    }
+
+    @Test
+    void lastSeenIsOnlyRecordedForAnActiveGrantAndNotMoreOftenThanEveryTenMinutes() {
+        Instant t = Instant.parse("2026-12-10T10:00:00Z");
+        AuditorAccessGrant pending = AuditorAccessGrant.createInvite(UUID.randomUUID(), "a@firm.test", UUID.randomUUID());
+        assertFalse(pending.markSeen(t));
+        assertNull(pending.getLastSeenAt());
+        AuditorAccessGrant g = active();
+        assertTrue(g.markSeen(t));
+        assertFalse(g.markSeen(t.plusSeconds(60)));
+        assertEquals(t, g.getLastSeenAt());
+        assertTrue(g.markSeen(t.plusSeconds(700)));
+    }
 }
