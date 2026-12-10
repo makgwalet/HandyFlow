@@ -384,3 +384,14 @@ export function inspectionCsv(rows: InspectionRowLike[]): string {
     r.checklistItemsOpen, r.qualityReviewSignedOff ? "yes" : "no", r.representationStatus, r.reportIssued, r.fileAssembled, r.retainUntil].map(csvCell).join(","))
   return [head.join(","), ...lines].join("\n")
 }
+
+// ---- group components ----
+export const COMPONENT_SCOPE: Record<string, string> = { FULL_SCOPE: "Full scope", SPECIFIED_PROCEDURES: "Specified procedures", REVIEW: "Review", GROUP_LEVEL_ONLY: "Group level only", OTHER: "Other" }
+
+export function componentProblem(name: string, kind: string, linked: string, auditor: string, materiality: string): string | null {
+  if (!name.trim()) return "Give the component a name."
+  if (kind === "INTERNAL" && !linked) return "Choose the firm's engagement for this component."
+  if (kind === "EXTERNAL" && !auditor.trim()) return "Name the component auditor."
+  if (materiality.trim() && (Number.isNaN(Number(materiality)) || Number(materiality) < 0)) return "Component materiality must be a number, zero or more."
+  return null
+}

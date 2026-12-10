@@ -552,3 +552,10 @@
 - Front end: an "Inspection summary" section in the Audit firm menu, with a CSV download of the engagement lines.
 - Both classes carry explicit bean names (`auditPracticeInspectionService`, `auditPracticeInspectionController`): the fleet module already has classes of those names. I ran the bean-name test before delivery this time.
 - Limits: counts only, nothing scored, no standards claim; no per-engagement drill-down links; no PDF; no external sharing with an inspector outside the firm's own users.
+
+## 0606 — Group audit: components
+
+- `V1228`: `ap_group_components` (a component is one of the firm's own engagements or an outside component auditor; scope labels; optional component materiality; the firm's written instruction and the response) and an append-only `ap_group_component_history`. Database checks: an internal component links to another engagement, never the group itself, and only once while active; an external one names the auditor; a response needs an instruction first, a note, and a date not before the instruction; a withdrawal needs a reason. A trigger fixes the instruction, scope and component once instructed, fixes the response once recorded, and blocks deletes.
+- `GroupComponentRules`, `GroupComponentService`, `GroupComponentController` under `/engagements/{id}/components`: add, edit (until instructed), instruct, record response, withdraw. The overview shows, for an internal component, the linked engagement's status and issued report date, and the group's approved overall materiality.
+- Front end: `EngagementComponents.tsx` on the engagement, before the file assembly section.
+- Limits: the firm writes every instruction (none supplied); no standards claim; component materiality is the firm's own figure compared by figures only; no sharing with the outside auditor (no portal for component auditors); no consolidation or group financial statements; a component's workpapers and misstatements are not pulled into the group file.

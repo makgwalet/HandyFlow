@@ -37,6 +37,7 @@ function wire(d: any) {
     if (u.endsWith("/quality-review")) return ok({ hasReviewer: false, isReviewer: false, points: [], signoff: null })
     if (u.endsWith("/reports")) return ok({ reports: [], readiness: { workpapersNotLocked: 0, reviewNotesNotCleared: 0, misstatementsUnresolved: 0, misstatementsUncorrected: 0, checklistItemsOpen: 0, qualityPointsNotCleared: 0, qualityReviewSignedOff: false, representationStatus: null } })
     if (u.endsWith("/file-assembly")) return ok({ engagementStatus: "FIELDWORK", workpapers: 0, workpapersLocked: 0, latestReportIssued: null, assembly: null, history: [] })
+    if (u.endsWith("/components")) return ok({ components: [], groupOverallMateriality: null })
     if (u.endsWith("/time")) return ok(timeSummary)
     if (u.endsWith("/letters")) return ok(letters)
     return ok([])
