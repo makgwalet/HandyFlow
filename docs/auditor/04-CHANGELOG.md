@@ -575,3 +575,10 @@
 - `SampleService.select` rejects a monetary-unit population with missing, zero or negative amounts, with a message naming the line.
 - Front end: a "Monetary unit" option in the selection form with a plain note on the above.
 - Limits: this selects items; it makes no statistical claim (no confidence level, no projection of errors to the population, no sample-size calculation). Zero and negative items must be tested separately by the firm.
+
+## 0609 — Firm trends (month by month)
+
+- No migration. `GET /api/v1/audit-practice/inspection/trends?months=12` (6 to 36 allowed; 12 if not given) returns, for each of the last months, counts of: engagements opened, reports issued, misstatements recorded, quality checks done, deficiencies raised, and hours logged. Months with nothing recorded show zero. Every query is limited to the firm.
+- `TrendRules` (month list, bounds, zero-filling) and `InspectionService.trends`; read permission, same module guard as the inspection summary.
+- Front end: `FirmTrends.tsx`, at the bottom of the Inspection section, with a 6/12/24-month choice, small bars per month and totals.
+- Limits: counts of what was recorded, in the month it was recorded (engagements by creation date, misstatements by entry date, reports by issue date). No targets, no scores, no comparison with other firms, and nothing says a month is good or bad. The data is only what is in this system.

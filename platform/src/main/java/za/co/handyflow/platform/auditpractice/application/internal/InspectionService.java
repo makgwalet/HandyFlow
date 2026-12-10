@@ -6,8 +6,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** A read-only view of what the firm has recorded, engagement by engagement and for quality management, for an inspector or a partner to read. Nothing is scored or concluded. Every query is limited to the firm. */
@@ -22,7 +25,36 @@ public class InspectionService {
                        int deficienciesNotClosed, int deficienciesClosed) {}
     public record Overview(Firm firm, List<EngagementRow> engagements) {}
 
+    public record Series(String key, String label, List<Integer> values) {}
+    public record Trends(List<String> months, List<Series> series, List<BigDecimal> hours) {}
+
     private final JdbcTemplate jdbc;
+
+    private static final org.springframework.jdbc.core.ResultSetExtractor<Map<String, Integer>> MONTHLY = rs -> {
+        Map<String, Integer> m = new HashMap<>();
+        while (rs.next()) m.put(rs.getString(1), rs.getInt(2));
+        return m;
+    };
+
+    /** Counts per month for the last n months (12 by default). What was recorded in each month, nothing more: no target, no score, no judgement. */
+    @Transactional(readOnly = true)
+    public Trends trends(TenantId t, Integer monthsAsked) {
+        int n = TrendRules.clamp(monthsAsked);
+        LocalDate today = LocalDate.now();
+        List<String> months = TrendRules.months(today, n);
+        java.sql.Date from = java.sql.Date.valueOf(TrendRules.from(today, n));
+        UUID tid = t.getValue();
+        List<Series> series = List.of(
+                new Series("engagements", "Engagements opened", TrendRules.fill(months, jdbc.query("SELECT to_char(e.created_at::date, 'YYYY-MM'), count(*) FROM ap_engagements e WHERE e.tenant_id = ? AND e.created_at::date >= ? GROUP BY 1", MONTHLY, tid, from))),
+                new Series("reports", "Reports issued", TrendRules.fill(months, jdbc.query("SELECT to_char(p.issued_on, 'YYYY-MM'), count(*) FROM ap_reports p WHERE p.tenant_id = ? AND p.status = 'ISSUED' AND p.issued_on >= ? GROUP BY 1", MONTHLY, tid, from))),
+                new Series("misstatements", "Misstatements recorded", TrendRules.fill(months, jdbc.query("SELECT to_char(m.created_at::date, 'YYYY-MM'), count(*) FROM ap_misstatements m WHERE m.tenant_id = ? AND m.created_at::date >= ? GROUP BY 1", MONTHLY, tid, from))),
+                new Series("checks", "Quality checks done", TrendRules.fill(months, jdbc.query("SELECT to_char(c.checked_on, 'YYYY-MM'), count(*) FROM ap_qm_checks c WHERE c.tenant_id = ? AND c.checked_on >= ? GROUP BY 1", MONTHLY, tid, from))),
+                new Series("deficiencies", "Deficiencies raised", TrendRules.fill(months, jdbc.query("SELECT to_char(d.raised_at::date, 'YYYY-MM'), count(*) FROM ap_qm_deficiencies d WHERE d.tenant_id = ? AND d.raised_at::date >= ? GROUP BY 1", MONTHLY, tid, from))));
+        Map<String, BigDecimal> h = new HashMap<>();
+        jdbc.query("SELECT to_char(x.work_date, 'YYYY-MM'), sum(x.hours) FROM ap_time_entries x WHERE x.tenant_id = ? AND x.work_date >= ? GROUP BY 1", rs -> { h.put(rs.getString(1), rs.getBigDecimal(2)); }, tid, from);
+        List<BigDecimal> hours = months.stream().map(m -> h.getOrDefault(m, BigDecimal.ZERO)).toList();
+        return new Trends(months, series, hours);
+    }
 
     @Transactional(readOnly = true)
     public Overview overview(TenantId t) {

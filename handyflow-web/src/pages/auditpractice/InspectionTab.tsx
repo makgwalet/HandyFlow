@@ -1,6 +1,7 @@
 // A read-only summary of what the firm has recorded, engagement by engagement and for quality management. Counts only: nothing is scored or concluded.
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import FirmTrends from "./FirmTrends"
 import { inspectionCsv, type InspectionRowLike } from "./auditPractice.logic"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -53,6 +54,7 @@ export default function InspectionTab() {
           )}
         </>
       )}
+      <FirmTrends />
     </div>
   )
 }

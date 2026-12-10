@@ -26,7 +26,7 @@ describe("InspectionTab", () => {
   afterEach(() => cleanup())
 
   it("shows counts without scoring or concluding", async () => {
-    api.get.mockResolvedValue({ data: { data: { firm, engagements: [row()] } } })
+    api.get.mockImplementation(async (u: string) => String(u).includes("trends") ? { data: { data: {} } } : { data: { data: { firm, engagements: [row()] } } })
     wrap(<InspectionTab />)
     await screen.findByText(/5 active risks, 1 without an active response/)
     expect(screen.getByText(/latest check 2026-12-01/)).toBeTruthy()
@@ -37,10 +37,23 @@ describe("InspectionTab", () => {
   })
 
   it("handles a firm with no engagements and no checks", async () => {
-    api.get.mockResolvedValue({ data: { data: { firm: { ...firm, latestCheck: null }, engagements: [] } } })
+    api.get.mockImplementation(async (u: string) => String(u).includes("trends") ? { data: { data: {} } } : { data: { data: { firm: { ...firm, latestCheck: null }, engagements: [] } } })
     wrap(<InspectionTab />)
     await screen.findByText("No engagements yet.")
     expect(screen.getByText(/latest check none recorded/)).toBeTruthy()
     expect(screen.queryByText("Download as CSV")).toBeNull()
+  })
+
+  it("shows month-by-month counts with totals and no target", async () => {
+    const trends = { months: ["2026-11", "2026-12"], series: [{ key: "reports", label: "Reports issued", values: [2, 3] }, { key: "checks", label: "Quality checks done", values: [0, 1] }], hours: [10.5, 4] }
+    api.get.mockImplementation(async (u: string) => String(u).includes("trends") ? { data: { data: trends } } : { data: { data: { firm, engagements: [] } } })
+    wrap(<InspectionTab />)
+    await screen.findByText("Reports issued")
+    expect(screen.getByText("Quality checks done")).toBeTruthy()
+    expect(screen.getByText("5")).toBeTruthy()
+    expect(screen.getByText("Hours logged")).toBeTruthy()
+    expect(screen.getByText("14.5")).toBeTruthy()
+    expect(screen.getByText(/no target is set here/)).toBeTruthy()
+    expect(api.get).toHaveBeenCalledWith("/api/v1/audit-practice/inspection/trends?months=12")
   })
 })
