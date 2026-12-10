@@ -954,9 +954,8 @@ export const DEBT_COLLECTION_SECTIONS: ModuleSections = {
 }
 
 /**
- * External Audit: one module with two sides. "Your auditors" is the business being audited (invite auditors, evidence
- * requests, queries, audit pack). "Audit firm" is the firm's own workspace (clients, engagements, methodology).
- * Each side is shown only to people with its permissions; the firm side needs AUDITPRACTICE_READ.
+ * External Audit is for the business being audited: invite auditors, link your audit firm, evidence requests, queries,
+ * audit pack. The audit firm's own workspace is Auditor Practice (below); the two used to share one module.
  */
 export const EXTERNAL_AUDIT_SECTIONS: ModuleSections = {
   moduleKey: 'externalaudit',
@@ -965,14 +964,27 @@ export const EXTERNAL_AUDIT_SECTIONS: ModuleSections = {
   icon: FileSearch,
   defaultSection: 'auditors',
   groups: [
-    { label: 'Your auditors', sections: [{ id: 'auditors', label: 'Auditor access & audit pack', icon: ShieldCheck }] },
-    { label: 'Audit firm', sections: [
+    { label: 'Your audit', sections: [{ id: 'auditors', label: 'Auditors & audit pack', icon: ShieldCheck }] },
+  ],
+}
+
+/** Auditor Practice: the audit firm's workspace. Needs the Auditor Practice module and AUDITPRACTICE_READ. */
+export const AUDITOR_PRACTICE_SECTIONS: ModuleSections = {
+  moduleKey: 'auditpractice',
+  basePath: '/auditor-practice',
+  title: 'Auditor Practice',
+  icon: FileSearch,
+  defaultSection: 'engagements',
+  groups: [
+    { label: 'Audit work', sections: [
       { id: 'engagements', label: 'Engagements', icon: FileSearch, permission: 'AUDITPRACTICE_READ' },
       { id: 'clients', label: 'Clients', icon: Building2, permission: 'AUDITPRACTICE_READ' },
+    ] },
+    { label: 'Firm', sections: [
       { id: 'methodology', label: 'Methodology', icon: ListChecks, permission: 'AUDITPRACTICE_READ' },
       { id: 'quality', label: 'Quality', icon: ClipboardCheck, permission: 'AUDITPRACTICE_READ' },
       { id: 'inspection', label: 'Inspection summary', icon: FileCheck, permission: 'AUDITPRACTICE_READ' },
-      { id: 'firm', label: 'Firm', icon: UserCheck, permission: 'AUDITPRACTICE_READ' },
+      { id: 'firm', label: 'Firm profile', icon: UserCheck, permission: 'AUDITPRACTICE_READ' },
     ] },
   ],
 }

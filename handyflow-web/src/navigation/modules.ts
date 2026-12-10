@@ -92,6 +92,7 @@ export const MODULE_REGISTRY: Record<string, Omit<ModuleNavItem, 'key'>> = {
   payrollbureau:      { icon: Banknote,       label: 'Payroll Bureau',               route: '/payroll-bureau'     },
   recruitmentagency:  { icon: UserSearch,     label: 'Recruitment Agency',           route: '/recruitment-agency' },
   externalaudit:      { icon: FileSearch,     label: 'External Audit',               route: '/external-audit'     },
+  auditpractice:      { icon: FileSearch,     label: 'Auditor Practice',             route: '/auditor-practice'   },
 }
 
 /** Always reachable regardless of subscription. */

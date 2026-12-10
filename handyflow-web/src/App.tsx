@@ -37,7 +37,8 @@ import { FuelDetailRedirect } from "./pages/fuel/FuelDetailRedirect"
 import { FacilitiesPage }               from "./pages/facilities/FacilitiesPage"
 import { FmPage }                       from "./pages/facilitiesmanagement/FmPage"
 import InternalAuditPage                from "./pages/internal-audit/InternalAuditPage"
-import ExternalAuditPage, { AuditPracticeRedirect } from "./pages/external-audit/ExternalAuditPage"
+import ExternalAuditPage from "./pages/external-audit/ExternalAuditPage"
+import AuditorPracticePage, { AuditPracticeRedirect } from "./pages/auditor-practice/AuditorPracticePage"
 import { PropertyPage }                 from "./pages/property/PropertyPage"
 import { FleetPage }                    from "./pages/fleet/FleetPage"
 import VehicleProfilePage from "./pages/fleet/VehicleProfilePage"
@@ -483,6 +484,7 @@ export default function App() {
             <Route path="/internal-audit/:section/:engagementId" element={<InternalAuditPage />} />
             <Route path="/internal-audit/:section?" element={<InternalAuditPage />} />
             <Route path="/external-audit/:section?" element={<ExternalAuditPage />} />
+            <Route path="/auditor-practice/:section?" element={<AuditorPracticePage />} />
             <Route path="/earthmoving/:section?" element={<EarthMovingPage />} />
             <Route path="/property/:section?" element={<PropertyPage />} />
             <Route path="/fleet/vehicles/:vehicleId" element={<VehicleProfilePage />} />

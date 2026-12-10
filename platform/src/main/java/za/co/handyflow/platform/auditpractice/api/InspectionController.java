@@ -24,13 +24,13 @@ public class InspectionController {
 
     @GetMapping @PreAuthorize("hasAnyAuthority('AUDITPRACTICE_READ','AUDITPRACTICE_MANAGE','AUDITPRACTICE_ADMIN')")
     public ResponseEntity<ApiResponse<Overview>> overview() {
-        featureGuard.requireModule("externalaudit");
+        featureGuard.requireModule("auditpractice");
         return ResponseEntity.ok(ApiResponse.success(service.overview(TenantContext.getTenantIdAsObject())));
     }
 
     @GetMapping("/trends") @PreAuthorize("hasAnyAuthority('AUDITPRACTICE_READ','AUDITPRACTICE_MANAGE','AUDITPRACTICE_ADMIN')")
     public ResponseEntity<ApiResponse<Trends>> trends(@RequestParam(required = false) Integer months) {
-        featureGuard.requireModule("externalaudit");
+        featureGuard.requireModule("auditpractice");
         return ResponseEntity.ok(ApiResponse.success(service.trends(TenantContext.getTenantIdAsObject(), months)));
     }
 }

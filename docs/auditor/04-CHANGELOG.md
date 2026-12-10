@@ -636,3 +636,12 @@
 - Front end: an optional "Taxonomy element" field on each layout line, shown in the line list.
 - Why: groundwork for a later filing-input sheet. CIPC's published technical guideline asks for Inline XBRL 1.1 against a CIPC taxonomy entry point, and the taxonomy files, mandatory element list and entry-point reference were **not** verified from the source here, so no iXBRL file is produced. Anything produced later would be a tagged draft for a CIPC-recognised tool or provider to validate, not a filing.
 - Behaviour unchanged for lines with no tag.
+
+## 0617 — Auditor Practice is its own module; External Audit is for the business
+
+- `V1237`: the module key `auditpractice` is offered again as **Auditor Practice** (firm only); `externalaudit` keeps **External Audit** (business being audited only). `AUDITPRACTICE_*` permissions move to the `auditpractice` module. Every tenant with a firm profile (`ap_firms`) gets the new module with its existing status and trial date. Catalogue prices untouched (0). Re-runnable.
+- Back end: the 27 firm controllers now require `auditpractice` instead of `externalaudit`. The business-side firm-link endpoints (`/business/firm-links`) still use `EXTERNAL_AUDIT_INVITE` and the External Audit module.
+- Front end: new dashboard tile, sidebar entry and route `/auditor-practice/:section?` (Engagements, Clients, Methodology, Quality, Inspection summary, Firm profile). `/external-audit` now holds only the business screen; old `/external-audit/<firm section>` and `/audit-practice/...` links redirect to `/auditor-practice/...`.
+- Why: V1214 merged the two sides, so a company's admin saw firm screens and a firm saw business screens. Separate modules mean each kind of tenant switches on only what it needs.
+- Not changed: `ADMIN` still receives the `AUDITPRACTICE_*` permissions by default, but they only take effect where the Auditor Practice module is on. Existing firms keep access through the migration; a firm created later must switch the module on.
+- Known unrelated failures: two `SectionedModulePage` breadcrumb tests fail with or without this patch.

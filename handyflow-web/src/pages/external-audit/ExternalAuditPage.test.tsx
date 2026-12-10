@@ -2,8 +2,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, cleanup } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
-import ExternalAuditPage, { AuditPracticeRedirect } from "./ExternalAuditPage"
-import { EXTERNAL_AUDIT_SECTIONS, visibleGroups } from "../../navigation/moduleSections"
+import ExternalAuditPage from "./ExternalAuditPage"
+import AuditorPracticePage, { AuditPracticeRedirect } from "../auditor-practice/AuditorPracticePage"
+import { AUDITOR_PRACTICE_SECTIONS, EXTERNAL_AUDIT_SECTIONS, visibleGroups } from "../../navigation/moduleSections"
 
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }))
 vi.mock("../../store/auth.store", () => ({ useAuthStore: (sel: any) => sel({ user: { permissions: auth.permissions } }) }))
@@ -20,39 +21,41 @@ const at = (path: string) => render(
   <MemoryRouter initialEntries={[path]}>
     <Routes>
       <Route path="/external-audit/:section?" element={<ExternalAuditPage />} />
+      <Route path="/auditor-practice/:section?" element={<AuditorPracticePage />} />
       <Route path="/audit-practice/:section?" element={<AuditPracticeRedirect />} />
     </Routes>
   </MemoryRouter>)
 
-describe("External Audit, one module", () => {
+describe("External Audit (the business) and Auditor Practice (the firm) are separate modules", () => {
   beforeEach(() => { auth.permissions = [] })
   afterEach(() => cleanup())
 
-  it("shows only the business side to someone with no firm permission", () => {
-    const groups = visibleGroups(EXTERNAL_AUDIT_SECTIONS, [])
-    expect(groups.map(g => g.label)).toEqual(["Your auditors"])
-  })
-
-  it("shows both sides to someone who can read the firm workspace", () => {
+  it("External Audit has no firm screens, whatever the permissions", () => {
     const groups = visibleGroups(EXTERNAL_AUDIT_SECTIONS, ["AUDITPRACTICE_READ"])
-    expect(groups.map(g => g.label)).toEqual(["Your auditors", "Audit firm"])
-    expect(groups[1].sections.map(s => s.id)).toEqual(["engagements", "clients", "methodology", "quality", "inspection", "firm"])
+    expect(groups.flatMap(g => g.sections.map(s => s.id))).toEqual(["auditors"])
   })
 
-  it("opens on the business side by default", () => {
+  it("Auditor Practice shows its sections only with the firm permission", () => {
+    expect(visibleGroups(AUDITOR_PRACTICE_SECTIONS, [])).toEqual([])
+    const groups = visibleGroups(AUDITOR_PRACTICE_SECTIONS, ["AUDITPRACTICE_READ"])
+    expect(groups.flatMap(g => g.sections.map(s => s.id))).toEqual(["engagements", "clients", "methodology", "quality", "inspection", "firm"])
+  })
+
+  it("opens the business screen at /external-audit", () => {
     at("/external-audit")
     expect(screen.getByText("Your auditors screen")).toBeTruthy()
   })
 
-  it("opens a firm section for someone with the permission", () => {
+  it("opens a firm section at /auditor-practice", () => {
     auth.permissions = ["AUDITPRACTICE_READ"]
-    at("/external-audit/clients")
+    at("/auditor-practice/clients")
     expect(screen.getByText("Firm clients screen")).toBeTruthy()
   })
 
-  it("sends someone without the permission from a firm section to the default", () => {
+  it("sends old /external-audit/<firm section> links to Auditor Practice", () => {
+    auth.permissions = ["AUDITPRACTICE_READ"]
     at("/external-audit/engagements")
-    expect(screen.getByText("Your auditors screen")).toBeTruthy()
+    expect(screen.getByText("Firm engagements screen")).toBeTruthy()
   })
 
   it("keeps old /audit-practice links working", () => {

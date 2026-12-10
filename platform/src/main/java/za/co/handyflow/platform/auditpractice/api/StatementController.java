@@ -31,7 +31,7 @@ public class StatementController {
     private final FeatureGuard featureGuard;
 
     private TenantId tenant() {
-        featureGuard.requireModule("externalaudit");
+        featureGuard.requireModule("auditpractice");
         return TenantContext.getTenantIdAsObject();
     }
 
