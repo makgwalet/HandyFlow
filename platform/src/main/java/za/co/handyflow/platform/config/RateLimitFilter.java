@@ -197,6 +197,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // A mail provider delivers every customer reply from one address, so this is high; the shared secret is the real gate.
             new PatternLimit("desk:inbound", java.util.regex.Pattern.compile("^/api/v1/desk/portal/inbound-email$"), 3000, 60 * 60 * 1_000L),
             new PatternLimit("desk:track", java.util.regex.Pattern.compile("^/api/v1/desk/portal/tickets/[^/]+$"), 120, 10 * 60 * 1_000L),
+            new PatternLimit("auditpractice:confirmation", java.util.regex.Pattern.compile("^/api/v1/audit-practice/public/confirmations/[^/]+$"), 60, 10 * 60 * 1_000L),
             new PatternLimit("recagency:interviewreply", java.util.regex.Pattern.compile("^/api/v1/recruitment-agency/public/interview-reply/[^/]+$"), 60, 10 * 60 * 1_000L),
             new PatternLimit("recruiter:portal", java.util.regex.Pattern.compile("^/api/v1/recruiter/portal/[^/]+(/.*)?$"), 60, 10 * 60 * 1_000L),
     };

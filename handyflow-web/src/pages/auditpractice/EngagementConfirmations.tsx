@@ -2,6 +2,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { ConfirmationNetwork } from "./ConfirmationNetwork"
 import { CONF_STATUS, CONF_TYPE, money, replyProblem, sendProblem } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice/engagements"
@@ -65,6 +66,7 @@ export function ConfirmationSection({ id, status, manage }: { id: string; status
               {(c.status === "DRAFT" || c.status === "SENT") && <button style={btn} onClick={() => start(c, "cancel")}>Cancel {c.ref}</button>}
             </div>
           )}
+          <ConfirmationNetwork engagementId={id} confId={c.id} reference={c.ref} status={c.status} bookAmount={c.bookAmount} currency={c.currency} open={open} manage={manage} />
           {a?.id === c.id && (
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
               {a.kind === "send" && <>

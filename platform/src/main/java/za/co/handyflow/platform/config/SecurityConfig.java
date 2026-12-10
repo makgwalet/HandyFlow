@@ -156,6 +156,8 @@ public class SecurityConfig {
                                 "/api/v1/recruitment-agency/portal/auth/**",
                                 // A candidate answers an interview from the link in their email or text; the secret in the link is the credential.
                                 "/api/v1/recruitment-agency/public/interview-reply/**",
+                                // A third party answers an audit confirmation from the link the firm gave them; the secret in the link is the credential.
+                                "/api/v1/audit-practice/public/confirmations/**",
                                 // FIX (Property tenant portal): added
                                 // proactively as part of building this
                                 // portal, not discovered broken after
