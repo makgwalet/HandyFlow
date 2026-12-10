@@ -4,6 +4,8 @@ import { apiClient } from "../../api/client"
 import FirmTrends from "./FirmTrends"
 import { OpenIrregularities } from "./EngagementIrregularities"
 import { TimeReportPanel } from "./TimeReportPanel"
+import { AccessLogPanel } from "./AccessLogPanel"
+import { logDownload } from "./accessLogClient"
 import { usePermission } from "../../hooks/usePermission"
 import { ASSEMBLY_STATUS, inspectionCsv, type InspectionRowLike } from "./auditPractice.logic"
 
@@ -24,6 +26,7 @@ export default function InspectionTab() {
     if (!o) return
     const url = URL.createObjectURL(new Blob([inspectionCsv(o.engagements)], { type: "text/csv" }))
     const a = document.createElement("a"); a.href = url; a.download = "engagement-summary.csv"; a.click(); URL.revokeObjectURL(url)
+    logDownload("INSPECTION_REPORT")
   }
   return (
     <div style={{ maxWidth: 1100 }}>
@@ -62,6 +65,7 @@ export default function InspectionTab() {
         </>
       )}
       {canManage && <TimeReportPanel />}
+      {canManage && <AccessLogPanel />}
       <FirmTrends />
     </div>
   )

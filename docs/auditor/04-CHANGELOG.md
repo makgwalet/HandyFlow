@@ -889,3 +889,15 @@ From the industry scan (gap 6). Off until the firm records a change.
 - Front end: a "Added or changed after assembly" list and form on the file assembly section, an "Changed after assembly" column on the inspection summary and a CSV column.
 - Tests: `FileAssemblyRulesTest` 6 pass (1 new); front end 2 new tests and the CSV expectation changed; 248 auditpractice and auditor-practice tests pass; `tsc` clean; tenant-scope test passes.
 - Honest limits: the log is a record. It does not reopen the locked records, so what was added is described in text and kept where the firm keeps it. "Who made the change" is typed text, not a user. Not built: a second approver, and a link from a log entry to a document. Spring wiring not run here.
+
+## 0643 — Access log: who opened workpapers and downloaded reports
+
+From the industry scan (gap 7). Always on, but it only records; nothing is blocked or changed.
+
+- Gap closed: the firm side kept no record of who opened a workpaper or downloaded a report (the scan found no read or access log).
+- Migration `V1252`: `ap_access_log` (who, engagement, what, view or download, source SERVER or CLIENT, time), append-only by trigger. Re-runnable; checked twice on a scratch database, the bad type, action and source values and edit and delete are all refused.
+- `AccessLogService`: `recordView` is called by `WorkpaperController.detail` after the workpaper is read, in its own transaction, and a failure to write is logged and swallowed so reading never breaks. The same person opening the same workpaper within 10 minutes is one entry. The row is only written when the engagement belongs to the firm. `recordExport` and `list` are firm-limited. Added to the tenant-scope test.
+- Endpoints: `GET /api/v1/audit-practice/access-log?engagementId&limit` (manage or admin, newest first, capped at 500); `POST /api/v1/audit-practice/access-log/exports` (read permission; the time report needs manage, checked in the method).
+- Front end: an access log panel on the engagement page (manage only) and a firm-wide one on the inspection tab; the engagement summary and time report CSV downloads report themselves.
+- Tests: `AccessLogRulesTest` 2 pass; 5 new front-end tests; 253 auditpractice and auditor-practice tests pass; `tsc` clean.
+- Honest limits: only workpaper opens are logged. The list views, other record types, and downloads other than these two CSVs are not. Downloads are built in the browser, so they are reported by the browser: someone who blocks the call, or who copies the screen, is not logged, and a log entry shows a download was made, not that the file was kept or shared. It is a firm-side log only; the business-side `auditor` module keeps its own trail. The endpoint-level behaviour (permission check, Spring wiring) was not run here; please run the Maven build and tests.

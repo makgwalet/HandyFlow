@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.auditpractice.application.internal.AccessLogService;
 import za.co.handyflow.platform.auditpractice.application.internal.WorkpaperService;
 import za.co.handyflow.platform.auditpractice.application.internal.WorkpaperService.*;
 import za.co.handyflow.platform.billing.FeatureGuard;
@@ -30,6 +31,7 @@ public class WorkpaperController {
     private static final String MANAGE = "hasAnyAuthority('AUDITPRACTICE_MANAGE','AUDITPRACTICE_ADMIN')";
 
     private final WorkpaperService service;
+    private final AccessLogService accessLog;
     private final FeatureGuard featureGuard;
 
     private TenantId tenant() {
@@ -43,7 +45,11 @@ public class WorkpaperController {
     public ResponseEntity<ApiResponse<List<Row>>> list(@PathVariable UUID id) { return ok(service.list(tenant(), id)); }
 
     @GetMapping("/{wid}") @PreAuthorize(READ)
-    public ResponseEntity<ApiResponse<Detail>> detail(@PathVariable UUID id, @PathVariable UUID wid) { return ok(service.detail(tenant(), id, wid)); }
+    public ResponseEntity<ApiResponse<Detail>> detail(@PathVariable UUID id, @PathVariable UUID wid) {
+        Detail d = service.detail(tenant(), id, wid);
+        accessLog.recordView(tenant(), TenantContext.getCurrentUserId(), id, wid);
+        return ok(d);
+    }
 
     @PostMapping @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<Detail>> create(@PathVariable UUID id, @RequestBody NewBody b) {

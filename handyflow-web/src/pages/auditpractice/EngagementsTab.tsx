@@ -16,6 +16,7 @@ import { ChecklistSection } from "./EngagementChecklists"
 import { QualityReviewSection } from "./EngagementQualityReview"
 import { ReportSection } from "./EngagementReport"
 import { FileAssemblySection } from "./EngagementFileAssembly"
+import { AccessLogPanel } from "./AccessLogPanel"
 import { EngagementProfilePanel } from "./ProfilePanels"
 import { IrregularitySection } from "./EngagementIrregularities"
 import { CommunicationSection } from "./EngagementCommunications"
@@ -254,6 +255,7 @@ function EngagementView({ id, manage, onBack, onOpen }: { id: string; manage: bo
         <ReleaseSection id={id} status={e.status} manage={manage} />
         <ComponentSection id={id} status={e.status} manage={manage} />
         <FileAssemblySection id={id} status={e.status} manage={manage} />
+        {manage && <AccessLogPanel engagementId={id} />}
         <CommunicationSection id={id} manage={manage} />
         <IrregularitySection id={id} manage={manage} />
         <LettersSection id={id} status={e.status} manage={manage} />

@@ -2,6 +2,7 @@
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { logDownload } from "./accessLogClient"
 import { reportPeriodProblem, timeReportCsv, type TimeReportEngagement, type TimeReportPerson } from "./auditPractice.logic"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -29,6 +30,7 @@ export function TimeReportPanel() {
     if (!r) return
     const url = URL.createObjectURL(new Blob([timeReportCsv(r.engagements)], { type: "text/csv" }))
     const a = document.createElement("a"); a.href = url; a.download = "time-and-budget.csv"; a.click(); URL.revokeObjectURL(url)
+    logDownload("TIME_REPORT")
   }
   return (
     <section style={{ margin: "22px 0 0" }}>

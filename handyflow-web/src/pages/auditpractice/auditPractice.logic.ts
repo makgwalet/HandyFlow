@@ -482,3 +482,14 @@ export function statementsCsv(d: { position: { label: string; items: { caption: 
   add("Profit or loss", d.profit)
   return out.join("\n")
 }
+
+export interface AccessLogEntry { id: number; userName: string | null; engagementReference: string | null; entityType: string; action: string; source: string; at: string }
+
+const ACCESS_WHAT: Record<string, string> = { WORKPAPER: "workpaper", INSPECTION_REPORT: "engagement summary", TIME_REPORT: "time and budget report" }
+
+/** One line for an access log entry, for example "Opened a workpaper" or "Downloaded the time and budget report (reported by the browser)". */
+export function accessLogText(e: Pick<AccessLogEntry, "entityType" | "action" | "source">): string {
+  const what = ACCESS_WHAT[e.entityType] ?? e.entityType.toLowerCase()
+  if (e.action === "VIEW") return `Opened a ${what}`
+  return `Downloaded the ${what}${e.source === "CLIENT" ? " (reported by the browser)" : ""}`
+}
