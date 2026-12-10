@@ -559,3 +559,11 @@
 - `GroupComponentRules`, `GroupComponentService`, `GroupComponentController` under `/engagements/{id}/components`: add, edit (until instructed), instruct, record response, withdraw. The overview shows, for an internal component, the linked engagement's status and issued report date, and the group's approved overall materiality.
 - Front end: `EngagementComponents.tsx` on the engagement, before the file assembly section.
 - Limits: the firm writes every instruction (none supplied); no standards claim; component materiality is the firm's own figure compared by figures only; no sharing with the outside auditor (no portal for component auditors); no consolidation or group financial statements; a component's workpapers and misstatements are not pulled into the group file.
+
+## 0607 — Firm transparency report
+
+- `V1229`: `ap_transparency_reports` (firm-level; versions; DRAFT, APPROVED, PUBLISHED, SUPERSEDED). Approved needs the firm's figures captured and an approver other than the drafter; published needs a date. A trigger fixes approved and published text, period and figures (withdrawing approval returns it to a draft and clears the figures), and blocks deleting anything but a draft. One report in progress at a time.
+- `TransparencyRules`, `TransparencyService`, `TransparencyController` under `/api/v1/audit-practice/transparency`. Approval needs a firm role of FIRM_OWNER, MANAGING_PARTNER or QUALITY_MANAGEMENT_PARTNER (a workflow choice, not a legal one). Approving captures, as JSON stored with the report: engagements by status, reports issued, engagements with the quality review signed off, and the quality management counts from the inspection summary.
+- Front end: `TransparencyReport.tsx`, at the bottom of the Quality section.
+- Limits: the firm writes all wording (none supplied) and decides whether it must publish one (the system does not say); no standards or legal claim; the figures are counts from this system only (no fees, staff or client numbers); publishing records a date, it does not put the report on any website.
+- Bean names are explicit (`auditPracticeTransparencyService`, `auditPracticeTransparencyController`) as a precaution; the bean-name test passes.

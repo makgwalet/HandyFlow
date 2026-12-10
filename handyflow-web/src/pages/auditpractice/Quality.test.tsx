@@ -14,6 +14,7 @@ const ok = (data: any) => Promise.resolve({ data: { data } })
 const B = "/api/v1/audit-practice/quality"
 const resp = (o: any = {}) => ({ id: "s1", ref: "QR-01.1", description: "Roster review", ownerName: null, status: "ACTIVE", lastCheck: null, ...o })
 const risk = (o: any = {}) => ({ id: "r1", ref: "QR-01", area: "RESOURCES", description: "Too few reviewers", status: "ACTIVE", responses: [resp()], ...o })
+const wire = (data: any) => api.get.mockImplementation((u: string) => u.endsWith("/transparency") ? ok([]) : ok(data))
 const ov = (o: any = {}) => ({ risks: [risk()], deficiencies: [], recent: [], ...o })
 
 describe("qmCheckProblem", () => {
@@ -29,7 +30,7 @@ describe("QualityTab", () => {
   afterEach(() => cleanup())
 
   it("adds a firm-written risk with an area label", async () => {
-    api.get.mockImplementation(() => ok(ov({ risks: [] })))
+    wire(ov({ risks: [] }))
     api.post.mockResolvedValue({ data: { data: {} } })
     wrap(<QualityTab />)
     await screen.findByText("No quality risks recorded yet.")
@@ -40,7 +41,7 @@ describe("QualityTab", () => {
   })
 
   it("records a check, needing a note when issues are noted", async () => {
-    api.get.mockImplementation(() => ok(ov()))
+    wire(ov())
     api.post.mockResolvedValue({ data: { data: {} } })
     wrap(<QualityTab />)
     fireEvent.click(await screen.findByText("Record check on QR-01.1"))
@@ -53,7 +54,7 @@ describe("QualityTab", () => {
   })
 
   it("takes a deficiency through remediation to closing, each with a note", async () => {
-    api.get.mockImplementation(() => ok(ov({ risks: [], deficiencies: [{ id: "d1", ref: "QD-01", riskRef: null, responseRef: null, description: "Late sign-offs", status: "OPEN", plan: null, closingNote: null, closedOn: null }] })))
+    wire(ov({ risks: [], deficiencies: [{ id: "d1", ref: "QD-01", riskRef: null, responseRef: null, description: "Late sign-offs", status: "OPEN", plan: null, closingNote: null, closedOn: null }] }))
     api.post.mockResolvedValue({ data: { data: {} } })
     wrap(<QualityTab />)
     fireEvent.click(await screen.findByText("Start remediation of QD-01"))
@@ -65,7 +66,7 @@ describe("QualityTab", () => {
 
   it("is read-only without manage rights and says nothing is certified", async () => {
     perm.manage = false
-    api.get.mockImplementation(() => ok(ov()))
+    wire(ov())
     wrap(<QualityTab />)
     await screen.findByText("Too few reviewers")
     expect(screen.queryByText("Add risk")).toBeNull()

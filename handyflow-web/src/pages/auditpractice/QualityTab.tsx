@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { QM_AREAS, QM_DEF_STATUS, qmCheckProblem } from "./auditPractice.logic"
+import { TransparencySection } from "./TransparencyReport"
 
 const BASE = "/api/v1/audit-practice/quality"
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -114,6 +115,7 @@ export default function QualityTab() {
         </div>
       )}
       <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Nothing is deleted: retire a risk or response with a reason, and close a deficiency with a note. A deficiency is closed by someone other than the person who raised it. Every change is kept in a history.</p>
+      <TransparencySection />
       {o && o.recent.length > 0 && (
         <details style={{ marginTop: 8, fontSize: 12, color: "var(--hf-text-secondary)" }}>
           <summary>Recent changes</summary>

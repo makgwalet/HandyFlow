@@ -395,3 +395,6 @@ export function componentProblem(name: string, kind: string, linked: string, aud
   if (materiality.trim() && (Number.isNaN(Number(materiality)) || Number(materiality) < 0)) return "Component materiality must be a number, zero or more."
   return null
 }
+
+// ---- transparency report ----
+export const TRANSPARENCY_STATUS: Record<string, string> = { DRAFT: "Draft", APPROVED: "Approved", PUBLISHED: "Published", SUPERSEDED: "Replaced by a later version" }
