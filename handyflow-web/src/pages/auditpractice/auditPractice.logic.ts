@@ -268,15 +268,20 @@ export function sampleCompleteProblem(items: number, tested: number, conclusion:
   return null
 }
 
-export const SELECT_METHOD: Record<string, string> = { RANDOM: "Random", SYSTEMATIC: "Systematic (every k-th item)", MONETARY_UNIT: "Monetary unit (larger amounts more likely)" }
+export const SELECT_METHOD: Record<string, string> = { RANDOM: "Random", SYSTEMATIC: "Systematic (every k-th item)", MONETARY_UNIT: "Monetary unit (larger amounts more likely)", HIGH_VALUE: "High value items plus random of the rest" }
 
-export function selectProblem(title: string, population: string, size: string, text: string): string | null {
+export function selectProblem(title: string, population: string, size: string, text: string, method = "RANDOM", threshold = ""): string | null {
   if (!title.trim()) return "Give the sample a title."
   if (!population.trim()) return "Describe the population the sample is drawn from."
   if (!text.trim()) return "Paste the population to select from."
   const n = Number(size)
-  if (!Number.isInteger(n) || n < 1) return "Enter the sample size."
   const lines = text.split(/\r?\n/).filter(l => l.trim()).length
+  if (method === "HIGH_VALUE") {
+    if (threshold.trim() === "" || !(Number(threshold) > 0)) return "Enter the threshold: items at or above it are all selected."
+    if (size.trim() === "" || !Number.isInteger(n) || n < 0) return "Enter how many to draw at random from the rest (0 for none)."
+    return null
+  }
+  if (!Number.isInteger(n) || n < 1) return "Enter the sample size."
   if (n > lines) return `The sample size cannot be more than the population (${lines}).`
   return null
 }

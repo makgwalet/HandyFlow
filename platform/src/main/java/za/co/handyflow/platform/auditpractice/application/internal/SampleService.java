@@ -24,7 +24,7 @@ public class SampleService {
                          String status, String conclusion, String selectionMethod, Long seed, String populationHash, List<Item> items, int tested, int exceptions, BigDecimal sampleValue, BigDecimal coveragePercent, BigDecimal exceptionRate) {}
     public record Body(String title, UUID stepId, UUID workpaperId, String populationDesc, Integer populationCount, BigDecimal populationValue, String selectionBasis) {}
     public record ImportResult(int added, int skippedExisting, List<String> problems, Detail detail) {}
-    public record SelectBody(String title, UUID stepId, UUID workpaperId, String populationDesc, String note, String method, Integer size, Long seed, String text) {}
+    public record SelectBody(String title, UUID stepId, UUID workpaperId, String populationDesc, String note, String method, Integer size, Long seed, String text, BigDecimal threshold) {}
     public record ResultBody(String result, String note) {}
 
     private final JdbcTemplate jdbc;
@@ -82,18 +82,22 @@ public class SampleService {
         if (!p.problems().isEmpty()) bad("The population could not be read: " + String.join(" ", p.problems()));
         bad(SampleRules.duplicateProblem(p.lines()));
         int size = b.size() == null ? 0 : b.size();
-        bad(SampleRules.selectProblem(b.method(), size, p.lines().size()));
+        boolean high = "HIGH_VALUE".equals(b.method());
+        if (high) bad(SampleRules.highValueProblem(p.lines(), b.threshold(), size));
+        else bad(SampleRules.selectProblem(b.method(), size, p.lines().size()));
         if ("MONETARY_UNIT".equals(b.method())) bad(SampleRules.monetaryProblem(p.lines()));
         links(t, engagementId, new Body(b.title(), b.stepId(), b.workpaperId(), b.populationDesc(), null, null, "x"));
         List<SampleRules.Line> sorted = SampleRules.sortedPopulation(p.lines());
         long seed = b.seed() != null ? b.seed() : new java.security.SecureRandom().nextLong() & 0xFFFFFFFFL;
-        List<SampleRules.Line> picked = SampleRules.pick(sorted, b.method(), size, seed);
+        List<SampleRules.Line> picked = high ? SampleRules.pickHighValue(sorted, b.threshold(), size, seed) : SampleRules.pick(sorted, b.method(), size, seed);
+        String basis = high ? SampleRules.highValueBasis(b.threshold(), picked.size() - size, size, sorted.size(), seed, b.note())
+                : SampleRules.basisText(b.method(), size, sorted.size(), seed, b.note());
         jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> { }, t.getValue() + ":ap-sample:" + engagementId);
         Integer next = jdbc.queryForObject("SELECT COALESCE(MAX(seq), 0) + 1 FROM ap_samples WHERE tenant_id = ? AND engagement_id = ?", Integer.class, t.getValue(), engagementId);
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO ap_samples (id, tenant_id, engagement_id, seq, title, step_id, workpaper_id, population_desc, population_count, population_value, selection_basis, selection_method, seed, population_hash, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 id, t.getValue(), engagementId, next, b.title().trim(), b.stepId(), b.workpaperId(), b.populationDesc().trim(), sorted.size(), SampleRules.populationValue(sorted),
-                SampleRules.basisText(b.method(), size, sorted.size(), seed, b.note()), b.method(), seed, SampleRules.populationHash(sorted), by);
+                basis, b.method(), seed, SampleRules.populationHash(sorted), by);
         int seq = 0;
         for (SampleRules.Line l : picked)
             jdbc.update("INSERT INTO ap_sample_items (tenant_id, sample_id, seq, item_ref, description, amount) VALUES (?,?,?,?,?,?)", t.getValue(), id, ++seq, l.ref(), l.description(), l.amount());

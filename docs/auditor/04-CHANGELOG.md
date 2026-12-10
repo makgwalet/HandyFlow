@@ -589,3 +589,10 @@
 - `TieOutRules`, `TieOutService` (`auditPracticeTieOutService`), `TieOutController` (`auditPracticeTieOutController`): `GET/POST /api/v1/audit-practice/tick-marks`, `POST /tick-marks/{id}/active`, and `GET/POST/PUT/DELETE /engagements/{id}/tieouts`. A tie-out shows as agreeing when the two figures are equal, as explained when they differ and an explanation is written, and as not explained otherwise. Changes need an open engagement status (planning to reporting) and manage permission.
 - Front end: `EngagementTieOuts.tsx` on the engagement after the samples, with the firm tick-mark legend underneath.
 - Limits: no tick marks are supplied (the firm writes its legend); a tie-out does not decide whether a difference matters or conclude anything; ticks are not placed on individual lines of a workpaper or a sample, only on a tie-out; no history table (tie-outs are working data, protected once the workpaper is locked); tie-outs are not counted in the inspection summary.
+
+## 0611 — High-value selection
+
+- `V1232`: the sample selection method list gains `HIGH_VALUE`. Existing samples are untouched.
+- `SampleRules`: every item at or above a threshold is selected, plus a random draw of the stated size (0 allowed) from the items below it, using the recorded seed (same population, threshold, size and seed give the same items). Needs an amount on every line and a threshold above nil; the draw cannot exceed the items below the threshold; at least one item must result. The basis text records the threshold, the counts and the seed. `SelectBody` gains an optional `threshold`.
+- Front end: a "High value items plus random of the rest" method with a threshold field; for this method the size field means the random draw from the rest.
+- Limits: the firm chooses the threshold and writes the reason; it is a selection, with no statistical claim, and the items above the threshold are not weighted into any projection.

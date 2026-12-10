@@ -145,4 +145,31 @@ class SampleRulesTest {
         assertTrue(SampleRules.monetaryProblem(bad).contains("above nil"));
         assertTrue(SampleRules.basisText("MONETARY_UNIT", 10, 100, 9L, null).contains("Monetary-unit"));
     }
+
+    @Test
+    void highValueTakesEveryLargeItemPlusRandomFromTheRest() {
+        List<SampleRules.Line> a = SampleRules.sortedPopulation(money());
+        assertNull(SampleRules.highValueProblem(a, d("500"), 3));
+        List<SampleRules.Line> x = SampleRules.pickHighValue(a, d("500"), 3, 11L);
+        assertEquals(4, x.size());
+        assertTrue(x.stream().anyMatch(l -> l.ref().equals("A01")));
+        assertEquals(x, SampleRules.pickHighValue(a, d("500"), 3, 11L));
+        assertFalse(x.equals(SampleRules.pickHighValue(a, d("500"), 3, 12L)));
+        assertEquals(1, SampleRules.pickHighValue(a, d("500"), 0, 1L).size());
+        assertEquals(20, SampleRules.pickHighValue(a, d("10"), 0, 1L).size());
+        assertTrue(SampleRules.highValueBasis(d("500.00"), 1, 3, 20, 11L, null).contains("All 1 items at or above 500"));
+    }
+
+    @Test
+    void highValueRefusesBadInput() {
+        List<SampleRules.Line> a = money();
+        assertNotNull(SampleRules.highValueProblem(a, null, 3));
+        assertNotNull(SampleRules.highValueProblem(a, d("0"), 3));
+        assertNotNull(SampleRules.highValueProblem(a, d("500"), 20));
+        assertNotNull(SampleRules.highValueProblem(a, d("500"), -1));
+        assertNotNull(SampleRules.highValueProblem(a, d("5000"), 0));
+        List<SampleRules.Line> bad = new ArrayList<>(a);
+        bad.add(new SampleRules.Line("Z", null, null));
+        assertTrue(SampleRules.highValueProblem(bad, d("500"), 1).contains("amount on every line"));
+    }
 }

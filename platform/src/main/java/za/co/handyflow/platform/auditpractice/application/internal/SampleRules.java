@@ -119,6 +119,45 @@ public final class SampleRules {
         return null;
     }
 
+    /** High-value selection: every item at or above the threshold, plus a random draw of the stated size from the rest. Needs an amount on every line. */
+    public static String highValueProblem(List<Line> lines, BigDecimal threshold, int size) {
+        if (threshold == null || threshold.signum() <= 0) return "Enter the threshold: items at or above it are all selected";
+        int high = 0;
+        for (Line l : lines) {
+            if (l.amount() == null) return "High-value selection needs an amount on every line (" + l.ref() + " has none)";
+            if (l.amount().compareTo(threshold) >= 0) high++;
+        }
+        if (size < 0) return "The random sample size cannot be negative";
+        int rest = lines.size() - high;
+        if (size > rest) return "The random sample cannot be more than the items below the threshold (" + rest + ")";
+        if (high + size < 1) return "Nothing would be selected: lower the threshold or ask for a random sample";
+        if (high + size > MAX_ITEMS) return "Too many items would be selected (" + (high + size) + "; " + MAX_ITEMS + " at most): raise the threshold";
+        return null;
+    }
+
+    /** Every item at or above the threshold, plus {@code size} drawn at random without replacement from the rest; the result is in population order. */
+    public static List<Line> pickHighValue(List<Line> sorted, BigDecimal threshold, int size, long seed) {
+        List<Integer> rest = new ArrayList<>();
+        boolean[] take = new boolean[sorted.size()];
+        for (int i = 0; i < sorted.size(); i++) {
+            if (sorted.get(i).amount().compareTo(threshold) >= 0) take[i] = true; else rest.add(i);
+        }
+        SplittableRandom rnd = new SplittableRandom(seed);
+        for (int i = 0; i < size; i++) {
+            int j = i + rnd.nextInt(rest.size() - i);
+            int t = rest.get(i); rest.set(i, rest.get(j)); rest.set(j, t);
+            take[rest.get(i)] = true;
+        }
+        List<Line> out = new ArrayList<>();
+        for (int i = 0; i < take.length; i++) if (take[i]) out.add(sorted.get(i));
+        return out;
+    }
+
+    public static String highValueBasis(BigDecimal threshold, int high, int size, int population, long seed, String note) {
+        String t = "All " + high + " items at or above " + threshold.stripTrailingZeros().toPlainString() + ", plus a random selection of " + size + " from the " + (population - high) + " below it, from a population of " + population + " (seed " + seed + ")";
+        return note == null || note.isBlank() ? t : t + ". " + note.trim();
+    }
+
     /** Monetary-unit selection needs every line to carry an amount above nil, because each currency unit is a chance of selection. */
     public static String monetaryProblem(List<Line> lines) {
         for (Line l : lines) {

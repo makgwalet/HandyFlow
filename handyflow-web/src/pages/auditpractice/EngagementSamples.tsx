@@ -20,7 +20,7 @@ export function SampleSection({ id, status, manage }: { id: string; status: stri
   const [error, setError] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [f, setF] = useState({ title: "", population: "", count: "", value: "", basis: "" })
-  const [g, setG] = useState({ title: "", population: "", method: "RANDOM", size: "", seed: "", note: "", text: "" })
+  const [g, setG] = useState({ title: "", population: "", method: "RANDOM", size: "", threshold: "", seed: "", note: "", text: "" })
   const [paste, setPaste] = useState("")
   const [test, setTest] = useState<{ item: string; result: string; note: string } | null>(null)
   const [conclusion, setConclusion] = useState("")
@@ -32,8 +32,8 @@ export function SampleSection({ id, status, manage }: { id: string; status: stri
   const num = (s: string) => (s.trim() === "" ? null : Number(s))
   const create = useMutation({ mutationFn: async () => unwrap(await apiClient.post(`${BASE}/${id}/samples`, { title: f.title.trim(), populationDesc: f.population.trim(), populationCount: num(f.count), populationValue: num(f.value), selectionBasis: f.basis.trim() })),
     onSuccess: (d: Detail) => { setF({ title: "", population: "", count: "", value: "", basis: "" }); setOpenId(d?.id ?? null); refresh() }, onError: fail })
-  const pick = useMutation({ mutationFn: async () => unwrap(await apiClient.post(`${BASE}/${id}/samples/select`, { title: g.title.trim(), populationDesc: g.population.trim(), method: g.method, size: Number(g.size), seed: g.seed.trim() === "" ? null : Number(g.seed), note: g.note.trim() || null, text: g.text })),
-    onSuccess: (d: Detail) => { setG({ title: "", population: "", method: "RANDOM", size: "", seed: "", note: "", text: "" }); setOpenId(d?.id ?? null); refresh() }, onError: fail })
+  const pick = useMutation({ mutationFn: async () => unwrap(await apiClient.post(`${BASE}/${id}/samples/select`, { title: g.title.trim(), populationDesc: g.population.trim(), method: g.method, size: Number(g.size), threshold: g.method === "HIGH_VALUE" ? Number(g.threshold) : null, seed: g.seed.trim() === "" ? null : Number(g.seed), note: g.note.trim() || null, text: g.text })),
+    onSuccess: (d: Detail) => { setG({ title: "", population: "", method: "RANDOM", size: "", threshold: "", seed: "", note: "", text: "" }); setOpenId(d?.id ?? null); refresh() }, onError: fail })
   const add = useMutation({ mutationFn: async () => unwrap(await apiClient.post(`${BASE}/${id}/samples/${openId}/items`, { text: paste })),
     onSuccess: (r: any) => { setPaste(""); setNotice(`${r?.added ?? 0} added, ${r?.skippedExisting ?? 0} already in the sample${r?.problems?.length ? `, ${r.problems.length} line(s) could not be read: ${r.problems.join(" ")}` : ""}.`); refresh() }, onError: fail })
   const remove = useMutation({ mutationFn: (itemId: string) => apiClient.delete(`${BASE}/${id}/samples/${openId}/items/${itemId}`), onSuccess: refresh, onError: fail })
@@ -45,7 +45,7 @@ export function SampleSection({ id, status, manage }: { id: string; status: stri
   const open = manage && ["PLANNING", "FIELDWORK", "REVIEW", "REPORTING"].includes(status)
   const editable = open && d?.status === "OPEN"
   const newProblem = sampleProblem(f.title, f.population, f.basis)
-  const pickProblem = selectProblem(g.title, g.population, g.size, g.text)
+  const pickProblem = selectProblem(g.title, g.population, g.size, g.text, g.method, g.threshold)
   const testProblem = test ? sampleResultProblem(test.result, test.note) : null
   const doneProblem = d ? sampleCompleteProblem(d.items.length, d.tested, conclusion) : null
   return (
@@ -120,19 +120,20 @@ export function SampleSection({ id, status, manage }: { id: string; status: stri
       )}
       {open && (
         <details style={{ marginTop: 10 }}>
-          <summary style={{ fontSize: 13, cursor: "pointer" }}>Select from a population (random, systematic or monetary-unit)</summary>
+          <summary style={{ fontSize: 13, cursor: "pointer" }}>Select from a population (random, systematic, monetary-unit or high-value)</summary>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
             <input aria-label="Selection title" style={{ ...inp, minWidth: 200 }} placeholder="Title" value={g.title} onChange={e => setG({ ...g, title: e.target.value })} />
             <input aria-label="Selection population" style={{ ...inp, minWidth: 240 }} placeholder="Population it is drawn from" value={g.population} onChange={e => setG({ ...g, population: e.target.value })} />
             <select aria-label="Selection method" style={inp} value={g.method} onChange={e => setG({ ...g, method: e.target.value })}>{Object.entries(SELECT_METHOD).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-            <input aria-label="Sample size" style={{ ...inp, width: 110 }} inputMode="numeric" placeholder="Sample size" value={g.size} onChange={e => setG({ ...g, size: e.target.value })} />
+            {g.method === "HIGH_VALUE" && <input aria-label="Threshold" style={{ ...inp, width: 130 }} inputMode="decimal" placeholder="Threshold amount" value={g.threshold} onChange={e => setG({ ...g, threshold: e.target.value })} />}
+            <input aria-label="Sample size" style={{ ...inp, width: 110 }} inputMode="numeric" placeholder={g.method === "HIGH_VALUE" ? "Random from the rest" : "Sample size"} value={g.size} onChange={e => setG({ ...g, size: e.target.value })} />
             <input aria-label="Seed" style={{ ...inp, width: 140 }} inputMode="numeric" placeholder="Seed (optional)" value={g.seed} onChange={e => setG({ ...g, seed: e.target.value })} />
             <input aria-label="Selection note" style={{ ...inp, minWidth: 220 }} placeholder="Note (optional)" value={g.note} onChange={e => setG({ ...g, note: e.target.value })} />
             <textarea aria-label="Population list" style={{ ...inp, width: "100%", minHeight: 80 }} placeholder={"The whole population, one per line: reference, description, amount"} value={g.text} onChange={e => setG({ ...g, text: e.target.value })} />
             <button style={btn} disabled={!!pickProblem || pick.isPending} onClick={() => pick.mutate()}>Select sample</button>
             {pickProblem && g.text.trim() && <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{pickProblem}</span>}
           </div>
-          <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Monetary-unit selection needs an amount on every line (all above nil); larger amounts are more likely to be picked, and items at least as large as the interval are always picked, so fewer items than the size can result. The seed is recorded (one is drawn if you leave it empty). The same population, method, size and seed give the same items, so the selection can be repeated and checked. Items are not stored for the whole population, only the sample, with a fingerprint of the population.</p>
+          <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Monetary-unit selection needs an amount on every line (all above nil); larger amounts are more likely to be picked, and items at least as large as the interval are always picked, so fewer items than the size can result. High-value selection takes every item at or above the threshold (so it needs an amount on every line) and draws the stated number at random from the items below it. The seed is recorded (one is drawn if you leave it empty). The same population, method, size and seed give the same items, so the selection can be repeated and checked. Items are not stored for the whole population, only the sample, with a fingerprint of the population.</p>
         </details>
       )}
       <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Where you choose the items yourself, you record why. Whatever the method, the figures show what was selected and tested; they make no claim about the population beyond that. A completed sample cannot be changed.</p>
