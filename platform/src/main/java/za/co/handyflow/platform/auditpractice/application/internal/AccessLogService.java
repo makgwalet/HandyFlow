@@ -51,6 +51,13 @@ public class AccessLogService {
                 t.getValue(), userId, engagementId, entityType);
     }
 
+    /** Records that the server built an engagement file export. Not best effort: the file is not handed over unless this is written. */
+    @Transactional
+    public void recordFileExport(TenantId t, UUID userId, UUID engagementId) {
+        jdbc.update("INSERT INTO ap_access_log (tenant_id, user_id, engagement_id, entity_type, action, source) SELECT ?, ?, ?, 'ENGAGEMENT_FILE', 'EXPORT', 'SERVER' "
+                + "WHERE EXISTS (SELECT 1 FROM ap_engagements WHERE id = ? AND tenant_id = ?)", t.getValue(), userId, engagementId, engagementId, t.getValue());
+    }
+
     /** Newest first. With an engagement, only its entries; without, every entry of the firm. */
     @Transactional(readOnly = true)
     public List<Entry> list(TenantId t, UUID engagementId, Integer limit) {

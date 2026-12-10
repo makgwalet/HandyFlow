@@ -901,3 +901,15 @@ From the industry scan (gap 7). Always on, but it only records; nothing is block
 - Front end: an access log panel on the engagement page (manage only) and a firm-wide one on the inspection tab; the engagement summary and time report CSV downloads report themselves.
 - Tests: `AccessLogRulesTest` 2 pass; 5 new front-end tests; 253 auditpractice and auditor-practice tests pass; `tsc` clean.
 - Honest limits: only workpaper opens are logged. The list views, other record types, and downloads other than these two CSVs are not. Downloads are built in the browser, so they are reported by the browser: someone who blocks the call, or who copies the screen, is not logged, and a log entry shows a download was made, not that the file was kept or shared. It is a firm-side log only; the business-side `auditor` module keeps its own trail. The endpoint-level behaviour (permission check, Spring wiring) was not run here; please run the Maven build and tests.
+
+## 0644 — Engagement file export (zip)
+
+From the industry scan (gap 8). A button the firm presses; nothing changes until then.
+
+- Gap closed: the firm side had no way to take an engagement's records out as one file (only two summary CSVs).
+- `ExportService` calls the services that already own each record type (engagement with team and history, profile, materiality, risks and risk history, misstatements, report, file assembly with changes, communications, irregularity matters, and every workpaper in full) and writes one JSON file per type into a zip with an `index.txt` first. Each part is therefore limited to the firm and the engagement by the service that owns it. If any part cannot be read or written, the whole export fails; a part is never left out silently. `ExportRules.safeName` keeps names safe inside the zip and unique.
+- `GET /api/v1/audit-practice/engagements/{id}/export` (manage or admin only, because it includes irregularity matters). The download is written to the access log (`ENGAGEMENT_FILE`, source SERVER) after the zip is built and before it is returned; if that write fails, the file is not returned.
+- Migration `V1253` widens the access log's allowed types. Re-runnable; checked on a scratch database after V1252.
+- Front end: "Download engagement file (zip)" on the engagement page for managers, and the log words it.
+- Tests: `ExportRulesTest` 2 pass; 3 new front-end tests; 256 auditpractice and auditor-practice tests pass; `tsc` clean; tenant-scope test passes.
+- Honest limits: the zip itself was not built here (Spring and Jackson are not available in this workspace), so please open one from a real engagement and check the contents. JSON only: no PDF or Excel versions, and no checksum or signature over the zip. Evidence references are notes, not stored files (that is 0645). Everything is read in memory, so a very large engagement may be slow. The index states it is not proof of completeness.

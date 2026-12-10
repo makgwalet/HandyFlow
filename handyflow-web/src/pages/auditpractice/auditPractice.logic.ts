@@ -485,7 +485,7 @@ export function statementsCsv(d: { position: { label: string; items: { caption: 
 
 export interface AccessLogEntry { id: number; userName: string | null; engagementReference: string | null; entityType: string; action: string; source: string; at: string }
 
-const ACCESS_WHAT: Record<string, string> = { WORKPAPER: "workpaper", INSPECTION_REPORT: "engagement summary", TIME_REPORT: "time and budget report" }
+const ACCESS_WHAT: Record<string, string> = { WORKPAPER: "workpaper", INSPECTION_REPORT: "engagement summary", TIME_REPORT: "time and budget report", ENGAGEMENT_FILE: "engagement file (zip)" }
 
 /** One line for an access log entry, for example "Opened a workpaper" or "Downloaded the time and budget report (reported by the browser)". */
 export function accessLogText(e: Pick<AccessLogEntry, "entityType" | "action" | "source">): string {
