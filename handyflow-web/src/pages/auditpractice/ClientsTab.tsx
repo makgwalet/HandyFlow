@@ -1,6 +1,7 @@
 // The firm's client register: clients, their legal entities (with group structure) and contacts.
 import { useState } from "react"
 import { ClientLinkSection } from "./ClientLink"
+import { ClientProfilePanel } from "./ProfilePanels"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
@@ -83,7 +84,9 @@ function ClientDetailView({ id, canManage, onBack }: { id: string; canManage: bo
         <h2 style={{ fontSize: 16, fontWeight: 700, margin: "12px 0 2px" }}>{c.name}</h2>
         <p style={{ fontSize: 13, color: "var(--hf-text-muted)", margin: "0 0 14px" }}>{[c.registrationNo, c.industry, c.status === "INACTIVE" ? "Inactive" : null].filter(Boolean).join(" · ") || "No further details yet."}</p>
 
-        <h3 style={{ fontSize: 14, margin: "0 0 6px" }}>Legal entities</h3>
+        <ClientProfilePanel clientId={id} canManage={canManage} />
+
+        <h3 style={{ fontSize: 14, margin: "20px 0 6px" }}>Legal entities</h3>
         {c.entities.length === 0 && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No entities yet.</p>}
         {c.entities.map(e => (
           <div key={e.id} style={{ padding: "8px 0", borderTop: "1px solid var(--hf-border-subtle)", fontSize: 13, display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>

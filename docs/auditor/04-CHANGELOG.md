@@ -826,3 +826,13 @@ Added `docs/auditor/06-INDUSTRY-SCAN-2026-12-10.md`. No code, migration or test 
 - Checks the data we hold against what a firm needs, and lists a production-readiness table.
 - Main gaps found: reportable-irregularity register; assembly due date and retention warning; client and engagement flags (public-interest or listed, framework, year-end, first year, previous auditor); management letter and communications register; engagement file export; post-assembly lock and change log; access log; evidence stored as files with a hash; firm-side use of the platform audit trail.
 - Honest limits: competitor points come from vendor pages and trade press, not trials; no prices checked; South African points are planning labels for counsel to confirm; items marked "not checked" were not read.
+
+## 0637 — Client and engagement profile (public-interest flag, framework, year-end, first year, previous auditor)
+
+From the industry scan (`06-INDUSTRY-SCAN-2026-12-10.md`, gap 3). Behaviour-preserving: two new tables, nothing existing changed, nothing required.
+
+- Migration `V1248`: `ap_client_profile` (public-interest or listed flag, reporting framework IFRS / IFRS_SME / GRAP / OTHER, year-end month and day, first audit year, previous auditor, tax and VAT numbers, address) and `ap_engagement_profile` (public-interest and framework overrides, first-year flag, note). A row exists only after the firm saves. Re-runnable.
+- `ProfileRules` (pure), `ProfileService` (firm-scoped, added to the tenant-scope test), `ProfileController` with `GET/PUT /api/v1/audit-practice/clients/{id}/profile` and `/engagements/{id}/profile`. Read needs `AUDITPRACTICE_READ`, save needs `AUDITPRACTICE_MANAGE`. The engagement view returns the effective values: its own when set, otherwise the client's.
+- Front end: `ProfilePanels.tsx`, shown on the client page and at the top of the engagement page. Read-only without manage permission; a half-filled year-end is refused before saving.
+- Tests: `ProfileRulesTest` (5, pass), `Profile.test.tsx` (6); 224 auditpractice and auditor-practice tests pass; `tsc` clean; V1248 ran twice on scratch Postgres and its 3 bad rows were refused.
+- Honest limits: nothing reads these flags yet (the assembly deadline and irregularity register will). Spring wiring, the controller and the service were not run here (no Maven jars); `AuditPracticeTenantScopeTest` passes with the new file added. A framework list is a label only; the firm decides what applies.

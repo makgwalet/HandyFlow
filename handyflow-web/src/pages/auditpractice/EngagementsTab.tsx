@@ -16,6 +16,7 @@ import { ChecklistSection } from "./EngagementChecklists"
 import { QualityReviewSection } from "./EngagementQualityReview"
 import { ReportSection } from "./EngagementReport"
 import { FileAssemblySection } from "./EngagementFileAssembly"
+import { EngagementProfilePanel } from "./ProfilePanels"
 import { ComponentSection } from "./EngagementComponents"
 import { JournalSection } from "./EngagementJournals"
 import { FluxSection } from "./EngagementFlux"
@@ -157,6 +158,8 @@ function EngagementView({ id, manage, onBack, onOpen }: { id: string; manage: bo
             <button style={btn} onClick={() => onOpen(rolled.id)}>Open the new engagement</button>
           </div>
         )}
+
+        <EngagementProfilePanel id={id} manage={manage} />
 
         <h3 style={h3}>Acceptance</h3>
         {!d.acceptance && e.status === "PROPOSAL" && manage && (
