@@ -44,7 +44,7 @@ export default function InspectionTab() {
           {o.engagements.length === 0 ? <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No engagements yet.</p> : (
             <div style={{ overflowX: "auto" }}>
               <table style={{ borderCollapse: "collapse", width: "100%" }}>
-                <thead><tr>{["Engagement", "Status", "Workpapers locked", "Notes not cleared", "Misstatements not resolved", "Left uncorrected", "Checklist open", "Quality review", "Representation", "Report issued", "File assembled", "Keep until", "Assembly due"].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                <thead><tr>{["Engagement", "Status", "Workpapers locked", "Notes not cleared", "Misstatements not resolved", "Left uncorrected", "Checklist open", "Quality review", "Representation", "Report issued", "File assembled", "Keep until", "Assembly due", "Changed after assembly"].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
                 <tbody>{o.engagements.map(r => (
                   <tr key={r.id}>
                     <td style={td}><strong>{r.reference}</strong> {r.name}</td><td style={td}>{r.status}</td>
@@ -54,6 +54,7 @@ export default function InspectionTab() {
                     <td style={td}>{r.representationStatus ? REP[r.representationStatus] : "none"}</td>
                     <td style={td}>{r.reportIssued ?? "-"}</td><td style={td}>{r.fileAssembled ?? "-"}</td><td style={td}>{r.retainUntil ?? "-"}</td>
                     <td style={{ ...td, fontWeight: r.assemblyStatus === "OVERDUE" ? 700 : 400 }}>{r.assemblyDue ? `${r.assemblyDue} · ${ASSEMBLY_STATUS[r.assemblyStatus ?? ""] ?? ""}` : "-"}</td>
+                    <td style={td}>{r.fileAssembled ? (r.changesAfterAssembly ?? 0) : "-"}</td>
                   </tr>))}</tbody>
               </table>
             </div>

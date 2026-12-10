@@ -22,7 +22,9 @@ public class FileAssemblyService {
     public record Assembly(LocalDate assembledOn, LocalDate retentionUntil, String note, OffsetDateTime recordedAt) {}
     public record Event(String action, LocalDate retentionUntil, String reason, OffsetDateTime at) {}
     public record Overview(String engagementStatus, int workpapers, int workpapersLocked, LocalDate latestReportIssued, Assembly assembly, List<Event> history,
-                           FileAssemblyRules.Deadline deadline, String retentionWarning) {}
+                           FileAssemblyRules.Deadline deadline, String retentionWarning, List<Change> changes) {}
+    public record Change(LocalDate madeOn, String madeBy, String description, String reason, UUID recordedBy, OffsetDateTime recordedAt) {}
+    public record ChangeBody(LocalDate madeOn, String madeBy, String description, String reason) {}
     public record RecordBody(LocalDate assembledOn, LocalDate retentionUntil, String note) {}
     public record ExtendBody(LocalDate retentionUntil, String reason) {}
 
@@ -42,7 +44,7 @@ public class FileAssemblyService {
         Assembly asm = a.isEmpty() ? null : a.get(0);
         return new Overview(status, total == null ? 0 : total, locked == null ? 0 : locked, report, asm, h,
                 FileAssemblyRules.deadline(report, asm == null ? null : asm.assembledOn(), LocalDate.now()),
-                asm == null ? null : FileAssemblyRules.retentionWarning(report, asm.retentionUntil()));
+                asm == null ? null : FileAssemblyRules.retentionWarning(report, asm.retentionUntil()), changes(t, engagementId));
     }
 
     @Transactional
@@ -65,6 +67,21 @@ public class FileAssemblyService {
         jdbc.update("UPDATE ap_file_assembly SET retention_until = ? WHERE tenant_id = ? AND engagement_id = ?", b.retentionUntil(), t.getValue(), engagementId);
         log(t, engagementId, "EXTENDED", b.retentionUntil(), b.reason().trim(), by);
         return overview(t, engagementId);
+    }
+
+    @Transactional
+    public Overview recordChange(TenantId t, UUID engagementId, ChangeBody b, UUID by) {
+        status(t, engagementId);
+        List<LocalDate> asm = jdbc.query("SELECT assembled_on FROM ap_file_assembly WHERE tenant_id = ? AND engagement_id = ?", (rs, i) -> rs.getObject(1, LocalDate.class), t.getValue(), engagementId);
+        bad(FileAssemblyRules.changeProblem(!asm.isEmpty(), teamRole(t, engagementId, by), asm.isEmpty() ? null : asm.get(0), b.madeOn(), b.madeBy(), b.description(), b.reason(), LocalDate.now()));
+        jdbc.update("INSERT INTO ap_post_assembly_changes (tenant_id, engagement_id, made_on, made_by, description, reason, recorded_by) VALUES (?,?,?,?,?,?,?)",
+                t.getValue(), engagementId, b.madeOn(), b.madeBy().trim(), b.description().trim(), b.reason().trim(), by);
+        return overview(t, engagementId);
+    }
+
+    private List<Change> changes(TenantId t, UUID engagementId) {
+        return jdbc.query("SELECT made_on, made_by, description, reason, recorded_by, recorded_at FROM ap_post_assembly_changes WHERE tenant_id = ? AND engagement_id = ? ORDER BY made_on, id",
+                (rs, i) -> new Change(rs.getObject(1, LocalDate.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getObject(5, UUID.class), rs.getObject(6, OffsetDateTime.class)), t.getValue(), engagementId);
     }
 
     private void log(TenantId t, UUID engagementId, String action, LocalDate until, String reason, UUID by) {

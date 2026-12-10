@@ -162,7 +162,9 @@ public class EngagementService {
 
     @Transactional
     public Detail removeTeamMember(TenantId t, UUID id, UUID teamRowId) {
-        find(t, id);
+        Summary s = find(t, id);
+        if (EngagementRules.DECLINED.equals(s.status()) || EngagementRules.ARCHIVED.equals(s.status()) || EngagementRules.COMPLETED.equals(s.status()))
+            throw conflict("The team of a " + s.status().toLowerCase() + " engagement cannot change");
         int n = jdbc.update("UPDATE ap_engagement_team SET active = FALSE WHERE tenant_id = ? AND engagement_id = ? AND id = ?", t.getValue(), id, teamRowId);
         if (n == 0) throw new ResourceNotFoundException("TeamMember", teamRowId.toString());
         return detail(t, id);

@@ -55,4 +55,19 @@ public final class FileAssemblyRules {
         if (reason == null || reason.isBlank()) return "Say why retention is being extended";
         return null;
     }
+
+    /** A change or addition after assembly: who made it, when, what and why, recorded by a partner or manager. The file itself stays locked; this is the record. */
+    public static String changeProblem(boolean assembled, String teamRole, LocalDate assembledOn, LocalDate madeOn, String madeBy, String description, String reason, LocalDate today) {
+        if (!assembled) return "The file has not been recorded as assembled";
+        if (teamRole == null || !ROLES.contains(teamRole)) return "Only a partner or manager on the engagement team can record this";
+        if (madeOn == null) return "Give the date the change was made";
+        if (madeOn.isAfter(today)) return "The date cannot be in the future";
+        if (madeOn.isBefore(assembledOn)) return "The change cannot be dated before the file was assembled";
+        if (madeBy == null || madeBy.isBlank()) return "Say who made the change";
+        if (madeBy.trim().length() > 200) return "The name can be at most 200 characters";
+        if (description == null || description.isBlank()) return "Describe what was added or changed";
+        if (reason == null || reason.isBlank()) return "Say why it was necessary";
+        if (description.length() > 5000 || reason.length() > 5000) return "The text is too long (5 000 characters at most)";
+        return null;
+    }
 }

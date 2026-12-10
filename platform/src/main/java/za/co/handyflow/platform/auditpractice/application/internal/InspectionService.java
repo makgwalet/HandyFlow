@@ -21,7 +21,7 @@ public class InspectionService {
     public record EngagementRow(UUID id, String reference, String name, String status, int workpapers, int workpapersLocked, int reviewNotesNotCleared,
                                 int misstatementsUnresolved, int misstatementsUncorrected, int checklistItemsOpen, boolean qualityReviewSignedOff,
                                 String representationStatus, LocalDate reportIssued, LocalDate fileAssembled, LocalDate retainUntil,
-                                String assemblyStatus, LocalDate assemblyDue) {}
+                                String assemblyStatus, LocalDate assemblyDue, int changesAfterAssembly) {}
     public record Firm(int activeRisks, int activeRisksWithoutResponse, int activeResponses, int activeResponsesNeverChecked, LocalDate latestCheck,
                        int deficienciesNotClosed, int deficienciesClosed) {}
     public record Overview(Firm firm, List<EngagementRow> engagements) {}
@@ -70,13 +70,14 @@ public class InspectionService {
                         + "(SELECT r.status FROM ap_representations r WHERE r.tenant_id = e.tenant_id AND r.engagement_id = e.id AND r.status <> 'SUPERSEDED' ORDER BY r.version DESC LIMIT 1), "
                         + "(SELECT p.issued_on FROM ap_reports p WHERE p.tenant_id = e.tenant_id AND p.engagement_id = e.id AND p.status = 'ISSUED'), "
                         + "(SELECT f.assembled_on FROM ap_file_assembly f WHERE f.tenant_id = e.tenant_id AND f.engagement_id = e.id), "
-                        + "(SELECT f.retention_until FROM ap_file_assembly f WHERE f.tenant_id = e.tenant_id AND f.engagement_id = e.id) "
+                        + "(SELECT f.retention_until FROM ap_file_assembly f WHERE f.tenant_id = e.tenant_id AND f.engagement_id = e.id), "
+                        + "(SELECT count(*) FROM ap_post_assembly_changes pc WHERE pc.tenant_id = e.tenant_id AND pc.engagement_id = e.id) "
                         + "FROM ap_engagements e WHERE e.tenant_id = ? ORDER BY e.reference",
                 (rs, i) -> {
                     LocalDate issued = rs.getObject(13, LocalDate.class), assembled = rs.getObject(14, LocalDate.class);
                     FileAssemblyRules.Deadline d = FileAssemblyRules.deadline(issued, assembled, LocalDate.now());
                     return new EngagementRow(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getInt(6), rs.getInt(7), rs.getInt(8), rs.getInt(9),
-                            rs.getInt(10), rs.getInt(11) > 0, rs.getString(12), issued, assembled, rs.getObject(15, LocalDate.class), d.status(), d.dueDate());
+                            rs.getInt(10), rs.getInt(11) > 0, rs.getString(12), issued, assembled, rs.getObject(15, LocalDate.class), d.status(), d.dueDate(), rs.getInt(16));
                 }, t.getValue());
         Firm firm = jdbc.query("SELECT "
                         + "(SELECT count(*) FROM ap_qm_risks r WHERE r.tenant_id = ? AND r.status = 'ACTIVE'), "

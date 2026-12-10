@@ -45,4 +45,9 @@ public class FileAssemblyController {
 
     @PostMapping("/extend") @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<Overview>> extend(@PathVariable UUID id, @RequestBody ExtendBody b) { return ok(service.extend(tenant(), id, b, TenantContext.getCurrentUserId())); }
+
+    @PostMapping("/changes") @PreAuthorize(MANAGE)
+    public ResponseEntity<ApiResponse<Overview>> change(@PathVariable UUID id, @RequestBody ChangeBody b) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Recorded", service.recordChange(tenant(), id, b, TenantContext.getCurrentUserId())));
+    }
 }

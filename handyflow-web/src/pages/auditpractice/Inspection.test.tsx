@@ -17,7 +17,7 @@ describe("inspectionCsv", () => {
     const lines = inspectionCsv([row()]).split("\n")
     expect(lines.length).toBe(2)
     expect(lines[0].startsWith("Reference,Engagement,Status")).toBe(true)
-    expect(lines[1]).toBe('AUD-001,"Acme, FY26",FIELDWORK,10,7,2,1,3,4,no,RECEIVED,,,,,')
+    expect(lines[1]).toBe('AUD-001,"Acme, FY26",FIELDWORK,10,7,2,1,3,4,no,RECEIVED,,,,,,0')
   })
 })
 

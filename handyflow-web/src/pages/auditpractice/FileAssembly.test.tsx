@@ -76,4 +76,27 @@ describe("FileAssemblySection", () => {
     await screen.findByText(/9 of 10 workpapers locked/)
     expect(screen.queryByText(/File assembly:/)).toBeNull()
   })
+
+  it("logs a change made after assembly, with who, what and why, and offers no edit or delete", async () => {
+    api.get.mockImplementation(() => ok(ov({ assembly: asm, changes: [{ madeOn: "2026-12-15", madeBy: "A. Smith", description: "Late bank confirmation filed", reason: "Received after assembly", recordedAt: "x" }] })))
+    api.post.mockResolvedValue({ data: { data: {} } })
+    wrap(<FileAssemblySection id="e1" status="COMPLETED" manage />)
+    await screen.findByText(/Late bank confirmation filed · Reason: Received after assembly/)
+    fireEvent.click(screen.getByText("Record a change after assembly"))
+    expect((screen.getByText("Save") as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Date of change"), { target: { value: "2026-12-16" } })
+    fireEvent.change(screen.getByLabelText("Who made the change"), { target: { value: "B. Jones" } })
+    fireEvent.change(screen.getByLabelText("What was added or changed"), { target: { value: "Signed letter added" } })
+    fireEvent.change(screen.getByLabelText("Why it was necessary"), { target: { value: "Client returned it late" } })
+    fireEvent.click(screen.getByText("Save"))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${B}/changes`, { madeOn: "2026-12-16", madeBy: "B. Jones", description: "Signed letter added", reason: "Client returned it late" }))
+    expect(screen.queryByText(/Delete/)).toBeNull()
+  })
+
+  it("offers no change log before the file is assembled", async () => {
+    api.get.mockImplementation(() => ok(ov()))
+    wrap(<FileAssemblySection id="e1" status="COMPLETED" manage />)
+    await screen.findByText(/9 of 10 workpapers locked/)
+    expect(screen.queryByText("Record a change after assembly")).toBeNull()
+  })
 })

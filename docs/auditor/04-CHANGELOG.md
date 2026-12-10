@@ -877,3 +877,15 @@ From the industry scan (gap 8). No migration; reads the time entries and budgets
 - Hours only: no rates are held, so it neither values the time nor creates invoices. Whether invoices should go through Accounting is still your open question.
 - Tests: `TimeReportRulesTest` 2 pass; `TimeReport.test.tsx` 5; 246 auditpractice and auditor-practice tests pass; `tsc` clean. The two queries were run on scratch Postgres against stand-in tables and returned the expected figures.
 - Honest limits: the person list shows the name from the users table (blank if none). The CSV has engagement rows only, not people. Not run here: Spring wiring and the endpoint.
+
+## 0642 — Log of changes after file assembly; team locked once completed
+
+From the industry scan (gap 6). Off until the firm records a change.
+
+- What was already true (read in the code): once an engagement is COMPLETED it can only move to ARCHIVED, and the planning, request, evidence, workpaper, sample, misstatement, representation, report and similar services refuse edits outside their working statuses. So the file is effectively locked from completion; recording assembly does not add a second lock.
+- Gap closed: **removing a team member** had no status check, so a completed engagement's team could be changed. It now refuses for declined, completed and archived engagements, like adding a member already did.
+- Migration `V1251`: `ap_post_assembly_changes` (date, who made it, what, why, who recorded it), append-only by trigger, and tied to an assembled file (a change cannot be logged before assembly). Re-runnable; ran twice on scratch Postgres and the 3 expected refusals were checked (no assembled file, empty text, edit and delete).
+- `FileAssemblyRules.changeProblem`; `FileAssemblyService.recordChange`; `POST /api/v1/audit-practice/engagements/{id}/file-assembly/changes`. Only a partner or manager on the engagement team records it; the date cannot be before assembly or in the future. The file assembly view now returns `changes`; the inspection summary rows return `changesAfterAssembly`.
+- Front end: a "Added or changed after assembly" list and form on the file assembly section, an "Changed after assembly" column on the inspection summary and a CSV column.
+- Tests: `FileAssemblyRulesTest` 6 pass (1 new); front end 2 new tests and the CSV expectation changed; 248 auditpractice and auditor-practice tests pass; `tsc` clean; tenant-scope test passes.
+- Honest limits: the log is a record. It does not reopen the locked records, so what was added is described in text and kept where the firm keeps it. "Who made the change" is typed text, not a user. Not built: a second approver, and a link from a log entry to a document. Spring wiring not run here.

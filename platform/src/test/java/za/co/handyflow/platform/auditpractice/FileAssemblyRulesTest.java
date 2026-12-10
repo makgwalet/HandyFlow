@@ -70,4 +70,21 @@ class FileAssemblyRulesTest {
         // the existing recording rule still accepts a short date
         assertNull(FileAssemblyRules.recordProblem("COMPLETED", false, "PARTNER", TODAY, TODAY.plusYears(2), "x", TODAY));
     }
+
+    @Test
+    void aPostAssemblyChangeNeedsAnAssembledFileAPartnerOrManagerAndTheFacts() {
+        LocalDate asm = LocalDate.of(2026, 12, 10), made = LocalDate.of(2026, 12, 20), today = LocalDate.of(2027, 1, 5);
+        assertNull(FileAssemblyRules.changeProblem(true, "PARTNER", asm, made, "A. Smith", "Late confirmation filed", "Received after assembly", today));
+        assertNull(FileAssemblyRules.changeProblem(true, "MANAGER", asm, asm, "A. Smith", "x", "y", today));
+        assertNotNull(FileAssemblyRules.changeProblem(false, "PARTNER", null, made, "A", "x", "y", today));
+        assertNotNull(FileAssemblyRules.changeProblem(true, "SENIOR", asm, made, "A", "x", "y", today));
+        assertNotNull(FileAssemblyRules.changeProblem(true, null, asm, made, "A", "x", "y", today));
+        assertNotNull(FileAssemblyRules.changeProblem(true, "PARTNER", asm, null, "A", "x", "y", today));
+        assertNotNull(FileAssemblyRules.changeProblem(true, "PARTNER", asm, today.plusDays(1), "A", "x", "y", today));
+        assertNotNull(FileAssemblyRules.changeProblem(true, "PARTNER", asm, asm.minusDays(1), "A", "x", "y", today));
+        assertNotNull(FileAssemblyRules.changeProblem(true, "PARTNER", asm, made, " ", "x", "y", today));
+        assertNotNull(FileAssemblyRules.changeProblem(true, "PARTNER", asm, made, "A", " ", "y", today));
+        assertNotNull(FileAssemblyRules.changeProblem(true, "PARTNER", asm, made, "A", "x", " ", today));
+        assertNotNull(FileAssemblyRules.changeProblem(true, "PARTNER", asm, made, "A", "x".repeat(5001), "y", today));
+    }
 }
