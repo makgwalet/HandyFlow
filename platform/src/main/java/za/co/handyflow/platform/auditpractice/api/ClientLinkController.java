@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.auditpractice.application.internal.BusinessLinkService;
 import za.co.handyflow.platform.auditpractice.application.internal.ClientLinkService;
+import za.co.handyflow.platform.auditpractice.application.internal.ClientSharedService;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -32,6 +33,7 @@ public class ClientLinkController {
 
     private final ClientLinkService firm;
     private final BusinessLinkService business;
+    private final ClientSharedService shared;
     private final FeatureGuard featureGuard;
 
     private TenantId firmTenant() {
@@ -56,6 +58,9 @@ public class ClientLinkController {
 
     @PostMapping("/clients/{id}/links/{lid}/end") @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<List<ClientLinkService.Link>>> end(@PathVariable UUID id, @PathVariable UUID lid, @RequestBody ReasonBody b) { return ok(firm.end(firmTenant(), id, lid, b.reason(), TenantContext.getCurrentUserId())); }
+
+    @GetMapping("/clients/{id}/shared") @PreAuthorize(READ)
+    public ResponseEntity<ApiResponse<ClientSharedService.Shared>> shared(@PathVariable UUID id) { return ok(shared.read(firmTenant(), id, TenantContext.getCurrentUserId())); }
 
     // ---- the business's side (the business need not hold the audit-firm permissions, only the permission to manage its auditors) ----
 

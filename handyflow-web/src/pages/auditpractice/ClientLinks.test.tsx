@@ -50,6 +50,36 @@ describe("ClientLinkSection (the firm)", () => {
   })
 })
 
+describe("SharedByClient", () => {
+  beforeEach(() => Object.values(api).forEach(m => m.mockReset()))
+  afterEach(() => cleanup())
+  const active = link({ status: "ACTIVE", consentedAt: "2026-12-01T00:00:00Z", expiresAt: "2027-03-01T00:00:00Z" })
+
+  it("reads nothing until asked, then lists what the client shared", async () => {
+    api.get.mockImplementation((u: string) => u.endsWith("/shared") ? ok({ linked: true, accessUntil: "2027-03-01T00:00:00Z",
+      evidence: [{ id: "e1", fileName: "tb.xlsx", evidenceType: "TB", sizeBytes: 20480, reason: "Audit", sharedAt: "2026-12-02T00:00:00Z" }],
+      exceptions: [{ id: "x1", controlType: "SOD", severity: "HIGH", description: "Same user approved", status: "OPEN", reason: "Audit", sharedAt: "2026-12-02T00:00:00Z" }],
+      findings: [] }) : ok([active]))
+    wrap(<ClientLinkSection clientId="c1" canManage active />)
+    await screen.findByText("Linked")
+    expect(api.get).not.toHaveBeenCalledWith(`${FB.replace("/links", "")}/shared`)
+    fireEvent.click(screen.getByText("See what the client has shared"))
+    await screen.findByText("tb.xlsx")
+    expect(screen.getByText(/Same user approved/)).toBeTruthy()
+    expect(screen.getByText("No findings shared.")).toBeTruthy()
+    expect(screen.getByText(/the client can see that you did/)).toBeTruthy()
+    expect(screen.getByText(/files are not downloaded here/)).toBeTruthy()
+  })
+
+  it("says so when the link is no longer active", async () => {
+    api.get.mockImplementation((u: string) => u.endsWith("/shared") ? ok({ linked: false, accessUntil: null, evidence: [], exceptions: [], findings: [] }) : ok([active]))
+    wrap(<ClientLinkSection clientId="c1" canManage active />)
+    await screen.findByText("Linked")
+    fireEvent.click(screen.getByText("See what the client has shared"))
+    await screen.findByText(/link is not active/)
+  })
+})
+
 describe("FirmLinksPanel (the business)", () => {
   beforeEach(() => Object.values(api).forEach(m => m.mockReset()))
   afterEach(() => cleanup())
@@ -67,6 +97,12 @@ describe("FirmLinksPanel (the business)", () => {
     fireEvent.change(screen.getByLabelText("What the firm is auditing"), { target: { value: "FY2026" } })
     fireEvent.click(screen.getByText("Accept the link"))
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BB}/accept`, { code: "ABCD-EFGH-JKMN", accessDays: 30, scopeNote: "FY2026" }))
+  })
+
+  it("shows the business how often the firm has looked", async () => {
+    api.get.mockImplementation(() => ok([{ id: "l1", firmName: "Smith & Co", clientName: "Acme", status: "ACTIVE", consentedAt: "2026-12-01T00:00:00Z", expiresAt: "2027-03-01T00:00:00Z", scopeNote: null, endedAt: null, endedBySide: null, endedReason: null, views: 3, lastViewedAt: "2026-12-09T10:00:00Z" }]))
+    render(<FirmLinksPanel />)
+    await screen.findByText(/looked at what you share 3 times, most recently 2026-12-09/)
   })
 
   it("shows the refusal without saying which part was wrong, and lists links that can be ended", async () => {

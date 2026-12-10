@@ -10,7 +10,7 @@ const btn: React.CSSProperties = { padding: "6px 12px", border: "1px solid var(-
 const day = (iso?: string | null) => (iso ? iso.slice(0, 10) : "")
 const STATE: Record<string, string> = { ACTIVE: "Active", EXPIRED: "Expired", ENDED: "Ended", PENDING: "Waiting" }
 
-interface Row { id: string; firmName: string; clientName: string; status: string; consentedAt: string | null; expiresAt: string | null; scopeNote: string | null; endedAt: string | null; endedBySide: string | null; endedReason: string | null }
+interface Row { id: string; firmName: string; clientName: string; status: string; consentedAt: string | null; expiresAt: string | null; scopeNote: string | null; endedAt: string | null; endedBySide: string | null; endedReason: string | null; views?: number; lastViewedAt?: string | null }
 
 export function FirmLinksPanel() {
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -42,6 +42,7 @@ export function FirmLinksPanel() {
         <div key={r.id} style={{ padding: "7px 0", borderTop: "1px solid var(--hf-border-subtle)", fontSize: 13 }}>
           <strong>{r.firmName}</strong> · {STATE[r.status] ?? r.status} · for {r.clientName}
           {r.status === "ACTIVE" || r.status === "EXPIRED" ? <> · linked {day(r.consentedAt)} until {day(r.expiresAt)}</> : null}
+          {(r.views ?? 0) > 0 && <div style={{ color: "var(--hf-text-secondary)" }}>The firm has looked at what you share {r.views} {r.views === 1 ? "time" : "times"}, most recently {day(r.lastViewedAt)}.</div>}
           {r.scopeNote && <div style={{ color: "var(--hf-text-secondary)" }}>Scope: {r.scopeNote}</div>}
           {r.status === "ENDED" && <div style={{ color: "var(--hf-text-secondary)" }}>Ended {day(r.endedAt)} by {r.endedBySide === "BUSINESS" ? "you" : "the firm"}: {r.endedReason}</div>}
           {r.status === "ACTIVE" && ending?.id !== r.id && <div style={{ marginTop: 3 }}><button style={btn} onClick={() => setEnding({ id: r.id, reason: "" })}>End link with {r.firmName}</button></div>}

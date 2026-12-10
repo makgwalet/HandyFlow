@@ -12,6 +12,39 @@ const STATE: Record<string, string> = { PENDING: "Waiting for the business", ACT
 
 interface Link { id: string; status: string; codeExpiresAt: string; consentedAt: string | null; expiresAt: string | null; scopeNote: string | null; endedAt: string | null; endedBySide: string | null; endedReason: string | null }
 
+interface Shared { linked: boolean; accessUntil: string | null
+  evidence: { id: string; fileName: string; evidenceType: string; sizeBytes: number; reason: string; sharedAt: string }[]
+  exceptions: { id: string; controlType: string; severity: string; description: string; status: string; reason: string; sharedAt: string }[]
+  findings: { id: string; title: string; severity: string; status: string; recommendation: string | null; managementResponse: string | null; sharedAt: string | null }[] }
+
+/** What the linked client has chosen to share. Reading it is recorded on the link, so it is only fetched when asked for. */
+function SharedByClient({ clientId }: { clientId: string }) {
+  const [on, setOn] = useState(false)
+  const q = useQuery<Shared>({ queryKey: ["ap-shared", clientId], enabled: on, queryFn: async () => unwrap(await apiClient.get(`${BASE}/${clientId}/shared`)) })
+  const d = q.data
+  const kb = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
+  return (
+    <div style={{ marginTop: 10 }}>
+      {!on && <button style={btn} onClick={() => setOn(true)}>See what the client has shared</button>}
+      {on && <p style={{ fontSize: 12, color: "var(--hf-text-muted)", margin: "0 0 6px" }}>You see only what the client has chosen to share with its auditors. Each time you open this, the client can see that you did.</p>}
+      {q.isError && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>Could not load what the client has shared. Please try again.</p>}
+      {d && !d.linked && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>The link is not active, so nothing can be read.</p>}
+      {d && d.linked && (<>
+        <h4 style={{ fontSize: 13, margin: "8px 0 4px" }}>Evidence ({d.evidence.length})</h4>
+        {d.evidence.length === 0 && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No evidence shared.</p>}
+        {d.evidence.map(e => <div key={e.id} style={{ fontSize: 13, padding: "3px 0" }}><strong>{e.fileName}</strong> · {e.evidenceType} · {kb(e.sizeBytes)} · shared {e.sharedAt.slice(0, 10)}: {e.reason}</div>)}
+        <h4 style={{ fontSize: 13, margin: "8px 0 4px" }}>Control exceptions ({d.exceptions.length})</h4>
+        {d.exceptions.length === 0 && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No control exceptions shared.</p>}
+        {d.exceptions.map(x => <div key={x.id} style={{ fontSize: 13, padding: "3px 0" }}><strong>{x.controlType}</strong> · {x.severity} · {x.status}: {x.description} <span style={{ color: "var(--hf-text-muted)" }}>(shared {x.sharedAt.slice(0, 10)}: {x.reason})</span></div>)}
+        <h4 style={{ fontSize: 13, margin: "8px 0 4px" }}>Findings ({d.findings.length})</h4>
+        {d.findings.length === 0 && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No findings shared.</p>}
+        {d.findings.map(f => <div key={f.id} style={{ fontSize: 13, padding: "3px 0" }}><strong>{f.title}</strong> · {f.severity} · {f.status}{f.recommendation ? ` · Recommendation: ${f.recommendation}` : ""}{f.managementResponse ? ` · Management: ${f.managementResponse}` : ""}</div>)}
+        <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Details only: files are not downloaded here. Items the client shared for a particular engagement of its own are not shown.</p>
+      </>)}
+    </div>
+  )
+}
+
 export function ClientLinkSection({ clientId, canManage, active }: { clientId: string; canManage: boolean; active: boolean }) {
   const qc = useQueryClient()
   const [error, setError] = useState<string | null>(null)
@@ -52,6 +85,7 @@ export function ClientLinkSection({ clientId, canManage, active }: { clientId: s
               <button style={btn} onClick={() => setEnding(null)}>Keep the link</button>
             </div>)}
         </div>))}
+      {links.some(l => l.status === "ACTIVE") && <SharedByClient clientId={clientId} />}
       {canManage && active && !open && <div style={{ marginTop: 8 }}><button style={btn} disabled={invite.isPending} onClick={() => invite.mutate()}>Create a code for the client</button></div>}
       {canManage && !active && <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Only an active client can be linked.</p>}
     </section>

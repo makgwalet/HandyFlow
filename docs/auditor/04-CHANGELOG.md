@@ -605,3 +605,12 @@
 - Front end: "Link to the client's HandyFlow business" on the client page in the firm workspace; "Audit firms linked to your business" under Auditor Access on the business side.
 - **A link shares nothing by itself.** No business data reaches the firm in this patch. What the firm may read through an active link (the items the business has shared, evidence requests mapped to the firm's PBC list) comes in following patches and will check the link is active and unexpired on every read.
 - Limits: no limit on wrong code attempts (the code has about 60 bits, so guessing is not realistic, but a limiter is worth adding); an expired access period shows as expired and is not ended in the database; the firm cannot see the business's name until later steps; ending needs the business's `EXTERNAL_AUDIT_INVITE` permission or the firm's manage permission.
+
+## 0613 — What a linked client has shared, read by the firm
+
+- `V1234`: the link history gains a `VIEWED` action.
+- `ClientSharedService` (inside the firm-scope scan): `GET /api/v1/audit-practice/clients/{id}/shared`. Needs read permission and an **active, unexpired** link, checked on every read. It reads, from the business's own tenant only: live shares of evidence and control exceptions (shares not limited to one of the business's own engagements) and findings the business marked as shared. Evidence and exception details are metadata only; files are not downloaded. Each read adds a `VIEWED` event to the link.
+- Business side: the linked-firms panel shows how many times the firm has looked and when last.
+- Front end: "See what the client has shared" on the client page, fetched only when pressed (so nothing is recorded unless someone looks).
+- Limits: read-only, no download of files; no engagement-scoped sharing to a firm yet (shares limited to one business engagement are hidden from the firm); the evidence-request module is not connected to the firm's PBC list yet; there is no per-item "firm opened this" record, only a view count and last view.
+- Reading business tables from the firm module is by SQL, not by Java dependency, because the firm module may depend only on `shared` and `billing`. Each statement is limited to the business tenant read from the active link and the firm-scope scan covers the file.
