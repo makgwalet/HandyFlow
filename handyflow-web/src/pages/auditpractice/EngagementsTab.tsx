@@ -7,6 +7,7 @@ import { LettersSection, TimeSection } from "./EngagementExtras"
 import { AccountMapSection, MaterialitySection, PbcSection, ProgrammeSection, RiskSection } from "./EngagementPlanning"
 import { WorkpaperSection } from "./EngagementWorkpapers"
 import { ConfirmationSection } from "./EngagementConfirmations"
+import { JointAuditSection } from "./EngagementJointAudit"
 import { SampleSection } from "./EngagementSamples"
 import { MisstatementSection } from "./EngagementMisstatements"
 import { TieOutSection } from "./EngagementTieOuts"
@@ -237,6 +238,7 @@ function EngagementView({ id, manage, onBack, onOpen }: { id: string; manage: bo
         <PbcSection id={id} status={e.status} manage={manage} />
         <WorkpaperSection id={id} status={e.status} manage={manage} />
         <ConfirmationSection id={id} status={e.status} manage={manage} />
+        <JointAuditSection id={id} status={e.status} manage={manage} />
         <SampleSection id={id} status={e.status} manage={manage} />
         <TieOutSection id={id} status={e.status} manage={manage} />
         <MisstatementSection id={id} status={e.status} manage={manage} />
