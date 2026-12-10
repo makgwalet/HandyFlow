@@ -321,3 +321,18 @@ export function journalCriteriaBody(c: JournalCriteria) {
   return { weekend: c.weekend, roundMultiple: c.round.trim() ? Number(c.round) : null, minAmount: c.min.trim() ? Number(c.min) : null, onOrAfter: c.after || null, onOrBefore: c.before || null,
     blankDescription: c.blank, postedBy: c.postedBy.trim() || null, accountCode: c.account.trim() || null, unbalanced: c.unbalanced, mode: c.mode }
 }
+
+// ---- misstatements ----
+export const MIS_KIND: Record<string, string> = { FACTUAL: "Factual", JUDGMENTAL: "Judgmental", PROJECTED: "Projected" }
+export const MIS_STATUS: Record<string, string> = { IDENTIFIED: "Not yet resolved", ADJUSTED: "Corrected by management", UNADJUSTED: "Left uncorrected" }
+
+export function misstatementProblem(description: string, profit: string, netAssets: string): string | null {
+  if (!description.trim()) return "Describe the misstatement."
+  if (!profit.trim() && !netAssets.trim()) return "Enter the effect on profit, on net assets, or both."
+  for (const v of [profit, netAssets]) if (v.trim() && Number.isNaN(Number(v))) return "An effect must be a number."
+  return null
+}
+
+export function misResolveProblem(response: string): string | null {
+  return response.trim() ? null : "Record management's response."
+}

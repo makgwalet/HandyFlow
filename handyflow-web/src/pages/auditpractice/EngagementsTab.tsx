@@ -8,6 +8,7 @@ import { AccountMapSection, MaterialitySection, PbcSection, ProgrammeSection, Ri
 import { WorkpaperSection } from "./EngagementWorkpapers"
 import { ConfirmationSection } from "./EngagementConfirmations"
 import { SampleSection } from "./EngagementSamples"
+import { MisstatementSection } from "./EngagementMisstatements"
 import { JournalSection } from "./EngagementJournals"
 import { FluxSection } from "./EngagementFlux"
 import { TrialBalanceSection, LeadScheduleSection } from "./EngagementTrialBalance"
@@ -227,6 +228,7 @@ function EngagementView({ id, manage, onBack, onOpen }: { id: string; manage: bo
         <WorkpaperSection id={id} status={e.status} manage={manage} />
         <ConfirmationSection id={id} status={e.status} manage={manage} />
         <SampleSection id={id} status={e.status} manage={manage} />
+        <MisstatementSection id={id} status={e.status} manage={manage} />
         <LettersSection id={id} status={e.status} manage={manage} />
         <TimeSection id={id} status={e.status} manage={manage} />
 

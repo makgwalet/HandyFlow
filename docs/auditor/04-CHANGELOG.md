@@ -489,3 +489,11 @@
 
 **Not run**
 - The Audit Practice endpoints and screens against the running app.
+
+## 0597 — Misstatement register
+
+- `V1221`: `ap_misstatements` (kind FACTUAL/JUDGMENTAL/PROJECTED, signed effects on profit and net assets, optional sample link, status IDENTIFIED/ADJUSTED/UNADJUSTED) and an append-only `ap_misstatement_history`. A resolved item must carry management's response. Misstatements cannot be deleted.
+- `MisstatementRules`, `MisstatementService`, `MisstatementController` under `/engagements/{id}/misstatements` (list, history, create, edit while unresolved, resolve, reopen with reason). Every change writes a history row.
+- Summary sums only items left uncorrected: net and gross per measure, the larger gross total as the aggregate, set beside the latest approved materiality (overall, performance, clearly trivial). Figures only; no conclusion text.
+- Front end: `EngagementMisstatements.tsx`, wired after samples. Open only on PLANNING, FIELDWORK, REVIEW and REPORTING engagements for users who can manage.
+- Limits: no standards claim; no automatic link to the trial balance or lead schedule; no link to individual sample items; resolved items change only by reopening (history kept).
