@@ -1,5 +1,7 @@
 # External Auditor — current state (read-only audit, 2026-12-09)
 
+> **Historical document.** Written on 2026-12-09 before the firm side and most business-side fixes. Its "What does not exist" list and findings F1 to F7 are out of date (F1 to F4 were fixed by 0573 to 0576). For the present state read 10-README-DOCUMENT-INDEX.md and 22-KNOWN-LIMITS-AND-RISKS.md.
+
 Scope: `platform/.../auditor`, its migrations, tests and front end. Nothing was changed. "Not checked" means I did not read it, not that it is fine.
 
 ## What exists

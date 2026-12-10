@@ -997,3 +997,13 @@ From the industry scan (the ratio analysis gap). Read-only; shows only when the 
 - Shown under the statements as "Ratios from the draft", with a line saying they are prompts for questions, not conclusions, and a warning when the draft does not balance. Hovering a name shows how it is worked out.
 - Tests: `Ratios.test.tsx` (4) and 1 new `Statements.test.tsx` test; 278 auditpractice and auditor-practice tests pass; `tsc` clean.
 - Honest limits: no current ratio, quick ratio or working-capital figures, because those need the firm to say which statement lines are current and the layout is the firm's own; adding a "current" flag on a line would be a small follow-up if you want them. Ratios are only as good as the layout and the trial balance behind them. There are no benchmarks or "good or bad" flags and no trend over several years. Nothing is saved or exported (the CSV is unchanged).
+
+## 0653 — Documentation set for External Audit and Auditor Practice (documents only)
+
+No code, migration or behaviour change.
+
+- Added `10` index, `11` architecture, `12` data model (generated), `13` API reference (generated, 309 routes: 254 firm side, 55 business side and portal), `14` security and access, `15` workflows and states, `16` firm user guide, `17` business and auditor guide, `18` administration and operations, `19` testing and acceptance (with 17 manual scripts), `20` compliance position, `21` glossary, `22` known limits and risks (44 items), `23` developer guide.
+- `docs/auditor/tools/` holds the generators for 12 and 13 (`mkdata.py`, `mkapi.py`, `endpoints.py`); re-running them reproduces the files exactly.
+- `01-CURRENT-STATE.md` now carries a banner saying it is historical.
+- Facts were taken from the code: routes and authorities from the controllers, statuses from the database checks, counts from the test folders, defaults from the rules classes. The statements that could not be checked (MFA, portal login limits, backups, the portal password reset) are listed as not verified, not as fine.
+- Honest limits: the guides describe behaviour from the code and changelog, not from a click-through of the running screens; the manual scripts in 19 have not been run. Section names and button labels in 16 and 17 may differ slightly from the screen text. Legal and standards positions in 20 are planning labels and have not been reviewed by counsel.
