@@ -12,6 +12,7 @@ import { EngagementsPanel } from "./EngagementsPanel"
 import { EvidenceRequests } from "../../components/evidenceRequests/EvidenceRequests"
 import { businessEvidenceRequestApi } from "../../api/evidenceRequests.api"
 import { AuditPackPanel } from "./AuditPackPanel"
+import { FirmLinksPanel } from "./FirmLinksPanel"
 import { ExternalAuditDashboard } from "./ExternalAuditDashboard"
 import { AuditQueries } from "../../components/auditQueries/AuditQueries"
 import { businessAuditQueryApi } from "../../api/auditQueries.api"
@@ -87,6 +88,12 @@ export function AuditorAccessSection() {
       </div>
 
       <EngagementsPanel engagements={engagements} onChange={refetch} />
+
+      <div style={{ background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 16, marginBottom: 20 }}>
+        <div style={{ fontSize: 13, fontWeight: 800, color: INK, marginBottom: 4 }}>Audit firms linked to your business</div>
+        <p style={{ fontSize: 12, color: MUTED, margin: "0 0 8px" }}>If your audit firm uses HandyFlow, it can give you a one-time code to link your business to its client record. Linking shares nothing by itself.</p>
+        <FirmLinksPanel />
+      </div>
 
       <div style={{ background: "var(--hf-surface)", border: `1px solid ${BORDER}`, borderRadius: 8, padding: 16, marginBottom: 20 }}>
         <div style={{ fontSize: 13, fontWeight: 800, color: INK, marginBottom: 8 }}>Evidence requests</div>

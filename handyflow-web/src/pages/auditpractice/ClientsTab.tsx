@@ -1,5 +1,6 @@
 // The firm's client register: clients, their legal entities (with group structure) and contacts.
 import { useState } from "react"
+import { ClientLinkSection } from "./ClientLink"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
@@ -116,6 +117,8 @@ function ClientDetailView({ id, canManage, onBack }: { id: string; canManage: bo
             <button style={btn} disabled={!!nameProblem("contact", ct.name) || !!emailProblem(ct.email) || addContact.isPending} onClick={() => addContact.mutate()}>Add contact</button>
           </div>
         )}
+
+        <ClientLinkSection clientId={id} canManage={canManage} active={c.status === "ACTIVE"} />
       </>)}
     </div>
   )

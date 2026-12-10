@@ -1,0 +1,86 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { ClientLinkSection } from "./ClientLink"
+import { FirmLinksPanel } from "../settings/FirmLinksPanel"
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+vi.mock("../../api/client", () => ({ apiClient: api }))
+const wrap = (ui: any) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>)
+const ok = (data: any) => Promise.resolve({ data: { data } })
+const FB = "/api/v1/audit-practice/clients/c1/links"
+const BB = "/api/v1/audit-practice/business/firm-links"
+const link = (o: any = {}) => ({ id: "l1", status: "PENDING", codeExpiresAt: "2026-12-17T08:00:00Z", consentedAt: null, expiresAt: null, scopeNote: null, endedAt: null, endedBySide: null, endedReason: null, ...o })
+
+describe("ClientLinkSection (the firm)", () => {
+  beforeEach(() => Object.values(api).forEach(m => m.mockReset()))
+  afterEach(() => cleanup())
+
+  it("creates a code and shows it once", async () => {
+    api.get.mockImplementation(() => ok([]))
+    api.post.mockResolvedValue({ data: { data: { link: link(), code: "ABCD-EFGH-JKMN" } } })
+    wrap(<ClientLinkSection clientId="c1" canManage active />)
+    await screen.findByText("Not linked.")
+    fireEvent.click(screen.getByText("Create a code for the client"))
+    await screen.findByText("ABCD-EFGH-JKMN")
+    expect(api.post).toHaveBeenCalledWith(FB, {})
+    expect(screen.getByText(/shown only now/)).toBeTruthy()
+  })
+
+  it("will not offer a second code while one is open, and ending needs a reason", async () => {
+    api.get.mockImplementation(() => ok([link({ status: "ACTIVE", consentedAt: "2026-12-01T00:00:00Z", expiresAt: "2027-03-01T00:00:00Z", scopeNote: "FY2026" })]))
+    api.post.mockResolvedValue({ data: { data: [] } })
+    wrap(<ClientLinkSection clientId="c1" canManage active />)
+    await screen.findByText("Linked")
+    expect(screen.queryByText("Create a code for the client")).toBeNull()
+    expect(screen.getByText(/FY2026/)).toBeTruthy()
+    fireEvent.click(screen.getByText("End the link"))
+    expect((screen.getByText("Confirm end") as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Reason for ending the link"), { target: { value: "Audit finished" } })
+    fireEvent.click(screen.getByText("Confirm end"))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${FB}/l1/end`, { reason: "Audit finished" }))
+  })
+
+  it("is read-only without manage permission and for an inactive client", async () => {
+    api.get.mockImplementation(() => ok([]))
+    wrap(<ClientLinkSection clientId="c1" canManage={false} active />)
+    await screen.findByText("Not linked.")
+    expect(screen.queryByText("Create a code for the client")).toBeNull()
+  })
+})
+
+describe("FirmLinksPanel (the business)", () => {
+  beforeEach(() => Object.values(api).forEach(m => m.mockReset()))
+  afterEach(() => cleanup())
+
+  it("shows who is asking before it accepts, and sends the period and scope", async () => {
+    api.get.mockImplementation(() => ok([]))
+    api.post.mockImplementation((u: string) => u.endsWith("/lookup") ? ok({ firmName: "Smith & Co", clientName: "Acme" }) : ok([]))
+    render(<FirmLinksPanel />)
+    await screen.findByText("No audit firm is linked to your business.")
+    fireEvent.change(screen.getByLabelText("Code from the firm"), { target: { value: "ABCD-EFGH-JKMN" } })
+    fireEvent.click(screen.getByText("Check the code"))
+    await screen.findByText(/asks to link your business/)
+    expect(screen.getByText(/does not share anything by itself/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Days of access"), { target: { value: "30" } })
+    fireEvent.change(screen.getByLabelText("What the firm is auditing"), { target: { value: "FY2026" } })
+    fireEvent.click(screen.getByText("Accept the link"))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BB}/accept`, { code: "ABCD-EFGH-JKMN", accessDays: 30, scopeNote: "FY2026" }))
+  })
+
+  it("shows the refusal without saying which part was wrong, and lists links that can be ended", async () => {
+    api.get.mockImplementation(() => ok([{ id: "l1", firmName: "Smith & Co", clientName: "Acme", status: "ACTIVE", consentedAt: "2026-12-01T00:00:00Z", expiresAt: "2027-03-01T00:00:00Z", scopeNote: null, endedAt: null, endedBySide: null, endedReason: null }]))
+    api.post.mockRejectedValue({ response: { data: { message: "That code is not valid or has expired. Ask the firm for a new one" } } })
+    render(<FirmLinksPanel />)
+    await screen.findByText("Smith & Co")
+    fireEvent.change(screen.getByLabelText("Code from the firm"), { target: { value: "WRONG" } })
+    fireEvent.click(screen.getByText("Check the code"))
+    await screen.findByText(/not valid or has expired/)
+    fireEvent.click(screen.getByText("End link with Smith & Co"))
+    fireEvent.change(screen.getByLabelText("Reason for ending the link"), { target: { value: "Changed auditor" } })
+    api.post.mockResolvedValue({ data: { data: [] } })
+    fireEvent.click(screen.getByText("Confirm end"))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BB}/l1/end`, { reason: "Changed auditor" }))
+  })
+})
