@@ -14,6 +14,7 @@ vi.mock("../auditpractice/FirmTab", () => ({ default: () => <div>Firm profile sc
 vi.mock("../auditpractice/EngagementsTab", () => ({ default: () => <div>Firm engagements screen</div> }))
 vi.mock("../auditpractice/MethodologyTab", () => ({ default: () => <div>Firm methodology screen</div> }))
 vi.mock("../auditpractice/QualityTab", () => ({ default: () => <div>Firm quality screen</div> }))
+vi.mock("../auditpractice/InspectionTab", () => ({ default: () => <div>Firm inspection screen</div> }))
 
 const at = (path: string) => render(
   <MemoryRouter initialEntries={[path]}>
@@ -35,7 +36,7 @@ describe("External Audit, one module", () => {
   it("shows both sides to someone who can read the firm workspace", () => {
     const groups = visibleGroups(EXTERNAL_AUDIT_SECTIONS, ["AUDITPRACTICE_READ"])
     expect(groups.map(g => g.label)).toEqual(["Your auditors", "Audit firm"])
-    expect(groups[1].sections.map(s => s.id)).toEqual(["engagements", "clients", "methodology", "quality", "firm"])
+    expect(groups[1].sections.map(s => s.id)).toEqual(["engagements", "clients", "methodology", "quality", "inspection", "firm"])
   })
 
   it("opens on the business side by default", () => {

@@ -971,6 +971,7 @@ export const EXTERNAL_AUDIT_SECTIONS: ModuleSections = {
       { id: 'clients', label: 'Clients', icon: Building2, permission: 'AUDITPRACTICE_READ' },
       { id: 'methodology', label: 'Methodology', icon: ListChecks, permission: 'AUDITPRACTICE_READ' },
       { id: 'quality', label: 'Quality', icon: ClipboardCheck, permission: 'AUDITPRACTICE_READ' },
+      { id: 'inspection', label: 'Inspection summary', icon: FileCheck, permission: 'AUDITPRACTICE_READ' },
       { id: 'firm', label: 'Firm', icon: UserCheck, permission: 'AUDITPRACTICE_READ' },
     ] },
   ],

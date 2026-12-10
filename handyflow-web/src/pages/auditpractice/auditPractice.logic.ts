@@ -369,3 +369,18 @@ export function qmCheckProblem(result: string, note: string, on: string): string
   if (result === "ISSUES_NOTED" && !note.trim()) return "Describe the issues noted."
   return null
 }
+
+// ---- inspection summary ----
+export interface InspectionRowLike { reference: string; name: string; status: string; workpapers: number; workpapersLocked: number; reviewNotesNotCleared: number; misstatementsUnresolved: number; misstatementsUncorrected: number
+  checklistItemsOpen: number; qualityReviewSignedOff: boolean; representationStatus: string | null; reportIssued: string | null; fileAssembled: string | null; retainUntil: string | null }
+
+const csvCell = (v: string | number | boolean | null) => { const s = v === null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
+
+/** One line per engagement, for opening in a spreadsheet. Counts only; nothing is scored. */
+export function inspectionCsv(rows: InspectionRowLike[]): string {
+  const head = ["Reference", "Engagement", "Status", "Workpapers", "Workpapers locked", "Review notes not cleared", "Misstatements not resolved", "Misstatements left uncorrected",
+    "Checklist items open", "Quality review signed off", "Representation letter", "Report issued", "File assembled", "Keep until"]
+  const lines = rows.map(r => [r.reference, r.name, r.status, r.workpapers, r.workpapersLocked, r.reviewNotesNotCleared, r.misstatementsUnresolved, r.misstatementsUncorrected,
+    r.checklistItemsOpen, r.qualityReviewSignedOff ? "yes" : "no", r.representationStatus, r.reportIssued, r.fileAssembled, r.retainUntil].map(csvCell).join(","))
+  return [head.join(","), ...lines].join("\n")
+}

@@ -545,3 +545,10 @@
 - `QualityManagementRules`, `QualityManagementService`, `QualityManagementController` under `/api/v1/audit-practice/quality`.
 - Front end: a new "Quality" section in the Audit firm menu (`QualityTab.tsx`), with the last 50 changes listed.
 - Limits: the firm writes everything; area names are labels, no claim of conformity with any standard; no scheduling or reminders for checks; deficiencies can link to a risk or response in the API but the screen does not offer the link yet; not tied to engagements or to the quality review.
+
+## 0605 — Inspection summary
+
+- Read-only; no migration. `InspectionService` and `InspectionController` at `GET /api/v1/audit-practice/inspection` (any firm read permission, so a read-only inspector role can use it) gather, per engagement: workpapers locked of total, review notes not cleared, misstatements not resolved and left uncorrected, open checklist items, quality review signed off, latest representation letter state, report issue date, file assembly date and retention date. For the firm: active risks and responses, how many have no response or no check, the latest check date, deficiencies open and closed.
+- Front end: an "Inspection summary" section in the Audit firm menu, with a CSV download of the engagement lines.
+- Both classes carry explicit bean names (`auditPracticeInspectionService`, `auditPracticeInspectionController`): the fleet module already has classes of those names. I ran the bean-name test before delivery this time.
+- Limits: counts only, nothing scored, no standards claim; no per-engagement drill-down links; no PDF; no external sharing with an inspector outside the firm's own users.
