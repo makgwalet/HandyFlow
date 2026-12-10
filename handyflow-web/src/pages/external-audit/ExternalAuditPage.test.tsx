@@ -70,3 +70,15 @@ describe("External Audit (the business) and Auditor Practice (the firm) are sepa
     expect(screen.getByText("Firm engagements screen")).toBeTruthy()
   })
 })
+
+import { sectionsForPath, AUDITOR_PRACTICE_SECTIONS } from "../../navigation/moduleSections"
+describe("sidebar menus for the two audit modules", () => {
+  it("finds the Auditor Practice menu for every one of its pages, so the sidebar shows its sections", () => {
+    for (const g of AUDITOR_PRACTICE_SECTIONS.groups) for (const s of g.sections) expect(sectionsForPath(`/auditor-practice/${s.id}`)).toBe(AUDITOR_PRACTICE_SECTIONS)
+    expect(sectionsForPath("/auditor-practice")).toBe(AUDITOR_PRACTICE_SECTIONS)
+  })
+  it("keeps External Audit and Auditor Practice menus apart", () => {
+    expect(sectionsForPath("/external-audit/overview")?.moduleKey).toBe("externalaudit")
+    expect(sectionsForPath("/auditor-practice/clients")?.moduleKey).toBe("auditpractice")
+  })
+})

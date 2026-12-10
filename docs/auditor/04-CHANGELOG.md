@@ -800,3 +800,12 @@ The first real `mvn` build of 0595 to 0632 failed with six errors. I cannot run 
 - `InternalAuditService`, reopen finding: my `sed` in 0632 changed two audit trail lines; the reopen one referred to `req.engagementId()`, which a reopen request does not have. Put back as it was.
 - Checked that no other nested record in these modules is named like a Spring annotation (`RequestBody`, `ResponseBody`, `PathVariable`, `RequestParam`, `Valid`) except `WorkpaperController`, which declares its own.
 - No behaviour change.
+
+## 0634 — Auditor Practice menu missing from the sidebar
+
+Found by running the app. `/auditor-practice/engagements` opened the Engagements page but the sidebar still showed the list of all modules, with no Auditor Practice sections (Engagements, Clients, Methodology, Quality, Inspection summary, Firm profile), so the other pages could not be reached from the menu.
+
+- Cause: `AUDITOR_PRACTICE_SECTIONS` (added in 0617) was never added to the registry in `moduleSections.ts` that the sidebar uses to choose a module's menu from the URL. External Audit was in it; Auditor Practice was not.
+- Fix: added it to the registry. No other change.
+- Tests: two added (every Auditor Practice page path finds the Auditor Practice menu; the External Audit and Auditor Practice menus stay apart). `tsc` clean. The 2 known breadcrumb tests in `SectionedModulePage` still fail as before.
+- Why my earlier checks missed it: my tests rendered the pages, not the sidebar, and I had not run the app. Please tell me what else looks wrong on screen.
