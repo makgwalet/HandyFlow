@@ -172,4 +172,68 @@ class SampleRulesTest {
         bad.add(new SampleRules.Line("Z", null, null));
         assertTrue(SampleRules.highValueProblem(bad, d("500"), 1).contains("amount on every line"));
     }
+
+    private static List<SampleRules.Line> pop() {
+        List<SampleRules.Line> l = new ArrayList<>();
+        for (int i = 1; i <= 20; i++) l.add(new SampleRules.Line("S" + String.format("%02d", i), null, d(String.valueOf(i * 100))));   // 100 .. 2000
+        return SampleRules.sortedPopulation(l);
+    }
+
+    @Test
+    void bandLimitsMustBeNumbersAboveNilAndGoUp() {
+        assertNull(SampleRules.bandsProblem("500, 1500"));
+        assertNotNull(SampleRules.bandsProblem(""));
+        assertNotNull(SampleRules.bandsProblem("abc"));
+        assertNotNull(SampleRules.bandsProblem("0, 100"));
+        assertNotNull(SampleRules.bandsProblem("500, 500"));
+        assertNotNull(SampleRules.bandsProblem("900, 500"));
+        assertNotNull(SampleRules.bandsProblem("1,2,3,4,5,6,7,8,9,10"));
+    }
+
+    @Test
+    void strataAreBelowTheFirstLimitBetweenAndAtOrAboveTheLast() {
+        var bands = SampleRules.parseBands("500, 1500");
+        assertEquals(0, SampleRules.stratum(d("499.99"), bands));
+        assertEquals(1, SampleRules.stratum(d("500"), bands));
+        assertEquals(1, SampleRules.stratum(d("1499"), bands));
+        assertEquals(2, SampleRules.stratum(d("1500"), bands));
+        int[] c = SampleRules.stratumCounts(pop(), bands);
+        assertEquals(4, c[0]);   // 100..400
+        assertEquals(10, c[1]);  // 500..1400
+        assertEquals(6, c[2]);   // 1500..2000
+    }
+
+    @Test
+    void stratifiedNeedsOneNumberPerStratumNotMoreThanItHoldsAndAnAmountEverywhere() {
+        List<SampleRules.Line> p = pop();
+        assertNull(SampleRules.stratifiedProblem(p, "500, 1500", "4, 3, 2"));
+        assertTrue(SampleRules.stratifiedProblem(p, "500, 1500", "4, 3").contains("3 numbers"));
+        assertTrue(SampleRules.stratifiedProblem(p, "500, 1500", "5, 3, 2").contains("holds 4"));
+        assertNotNull(SampleRules.stratifiedProblem(p, "500, 1500", "0, 0, 0"));
+        assertNotNull(SampleRules.stratifiedProblem(p, "500, 1500", "-1, 3, 2"));
+        List<SampleRules.Line> noAmt = new ArrayList<>(p);
+        noAmt.add(new SampleRules.Line("Z", null, null));
+        assertTrue(SampleRules.stratifiedProblem(noAmt, "500, 1500", "1,1,1").contains("amount on every line"));
+    }
+
+    @Test
+    void stratifiedDrawsTheStatedNumberFromEachStratumRepeatablyAndTakesAllWhenAsked() {
+        List<SampleRules.Line> p = pop();
+        var bands = SampleRules.parseBands("500, 1500");
+        var sizes = SampleRules.parseSizes("4, 3, 2");
+        var a = SampleRules.pickStratified(p, bands, sizes, 42L);
+        var b = SampleRules.pickStratified(p, bands, sizes, 42L);
+        assertEquals(a, b);
+        assertEquals(9, a.size());
+        int[] per = new int[3];
+        for (var l : a) per[SampleRules.stratum(l.amount(), bands)]++;
+        assertEquals(4, per[0]);
+        assertEquals(3, per[1]);
+        assertEquals(2, per[2]);
+        String basis = SampleRules.stratifiedBasis(bands, sizes, SampleRules.stratumCounts(p, bands), p.size(), 42L, null);
+        assertTrue(basis.contains("below 500: 4 of 4 (all)"));
+        assertTrue(basis.contains("500 to below 1500: 3 of 10"));
+        assertTrue(basis.contains("1500 and above: 2 of 6"));
+        assertTrue(basis.contains("seed 42"));
+    }
 }

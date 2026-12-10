@@ -24,7 +24,7 @@ public class SampleService {
                          String status, String conclusion, String selectionMethod, Long seed, String populationHash, List<Item> items, int tested, int exceptions, BigDecimal sampleValue, BigDecimal coveragePercent, BigDecimal exceptionRate) {}
     public record Body(String title, UUID stepId, UUID workpaperId, String populationDesc, Integer populationCount, BigDecimal populationValue, String selectionBasis) {}
     public record ImportResult(int added, int skippedExisting, List<String> problems, Detail detail) {}
-    public record SelectBody(String title, UUID stepId, UUID workpaperId, String populationDesc, String note, String method, Integer size, Long seed, String text, BigDecimal threshold) {}
+    public record SelectBody(String title, UUID stepId, UUID workpaperId, String populationDesc, String note, String method, Integer size, Long seed, String text, BigDecimal threshold, String bands, String sizes) {}
     public record ResultBody(String result, String note) {}
 
     private final JdbcTemplate jdbc;
@@ -83,15 +83,26 @@ public class SampleService {
         bad(SampleRules.duplicateProblem(p.lines()));
         int size = b.size() == null ? 0 : b.size();
         boolean high = "HIGH_VALUE".equals(b.method());
-        if (high) bad(SampleRules.highValueProblem(p.lines(), b.threshold(), size));
+        boolean strat = "STRATIFIED".equals(b.method());
+        if (strat) bad(SampleRules.stratifiedProblem(p.lines(), b.bands(), b.sizes()));
+        else if (high) bad(SampleRules.highValueProblem(p.lines(), b.threshold(), size));
         else bad(SampleRules.selectProblem(b.method(), size, p.lines().size()));
         if ("MONETARY_UNIT".equals(b.method())) bad(SampleRules.monetaryProblem(p.lines()));
         links(t, engagementId, new Body(b.title(), b.stepId(), b.workpaperId(), b.populationDesc(), null, null, "x"));
         List<SampleRules.Line> sorted = SampleRules.sortedPopulation(p.lines());
         long seed = b.seed() != null ? b.seed() : new java.security.SecureRandom().nextLong() & 0xFFFFFFFFL;
-        List<SampleRules.Line> picked = high ? SampleRules.pickHighValue(sorted, b.threshold(), size, seed) : SampleRules.pick(sorted, b.method(), size, seed);
-        String basis = high ? SampleRules.highValueBasis(b.threshold(), picked.size() - size, size, sorted.size(), seed, b.note())
-                : SampleRules.basisText(b.method(), size, sorted.size(), seed, b.note());
+        List<SampleRules.Line> picked;
+        String basis;
+        if (strat) {
+            var bands = SampleRules.parseBands(b.bands());
+            var sizes = SampleRules.parseSizes(b.sizes());
+            picked = SampleRules.pickStratified(sorted, bands, sizes, seed);
+            basis = SampleRules.stratifiedBasis(bands, sizes, SampleRules.stratumCounts(sorted, bands), sorted.size(), seed, b.note());
+        } else {
+            picked = high ? SampleRules.pickHighValue(sorted, b.threshold(), size, seed) : SampleRules.pick(sorted, b.method(), size, seed);
+            basis = high ? SampleRules.highValueBasis(b.threshold(), picked.size() - size, size, sorted.size(), seed, b.note())
+                    : SampleRules.basisText(b.method(), size, sorted.size(), seed, b.note());
+        }
         jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> { }, t.getValue() + ":ap-sample:" + engagementId);
         Integer next = jdbc.queryForObject("SELECT COALESCE(MAX(seq), 0) + 1 FROM ap_samples WHERE tenant_id = ? AND engagement_id = ?", Integer.class, t.getValue(), engagementId);
         UUID id = UUID.randomUUID();

@@ -268,14 +268,22 @@ export function sampleCompleteProblem(items: number, tested: number, conclusion:
   return null
 }
 
-export const SELECT_METHOD: Record<string, string> = { RANDOM: "Random", SYSTEMATIC: "Systematic (every k-th item)", MONETARY_UNIT: "Monetary unit (larger amounts more likely)", HIGH_VALUE: "High value items plus random of the rest" }
+export const SELECT_METHOD: Record<string, string> = { RANDOM: "Random", SYSTEMATIC: "Systematic (every k-th item)", MONETARY_UNIT: "Monetary unit (larger amounts more likely)", HIGH_VALUE: "High value items plus random of the rest", STRATIFIED: "Stratified by amount bands" }
 
-export function selectProblem(title: string, population: string, size: string, text: string, method = "RANDOM", threshold = ""): string | null {
+export function selectProblem(title: string, population: string, size: string, text: string, method = "RANDOM", threshold = "", bands = "", sizes = ""): string | null {
   if (!title.trim()) return "Give the sample a title."
   if (!population.trim()) return "Describe the population the sample is drawn from."
   if (!text.trim()) return "Paste the population to select from."
   const n = Number(size)
   const lines = text.split(/\r?\n/).filter(l => l.trim()).length
+  if (method === "STRATIFIED") {
+    const b = bands.split(/[,;\s]+/).filter(Boolean).map(Number)
+    if (b.length === 0 || b.some(x => !Number.isFinite(x) || x <= 0) || b.some((x, i) => i > 0 && x <= b[i - 1])) return "Enter the band limits, going up, such as 10000, 100000."
+    const z = sizes.split(/[,;\s]+/).filter(Boolean).map(Number)
+    if (z.length !== b.length + 1 || z.some(x => !Number.isInteger(x) || x < 0)) return `Enter ${b.length + 1} whole numbers to draw, one for each stratum.`
+    if (z.reduce((a, c) => a + c, 0) < 1) return "Ask for at least one item."
+    return null
+  }
   if (method === "HIGH_VALUE") {
     if (threshold.trim() === "" || !(Number(threshold) > 0)) return "Enter the threshold: items at or above it are all selected."
     if (size.trim() === "" || !Number.isInteger(n) || n < 0) return "Enter how many to draw at random from the rest (0 for none)."

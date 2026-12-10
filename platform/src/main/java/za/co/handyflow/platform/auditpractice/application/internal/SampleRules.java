@@ -248,6 +248,110 @@ public final class SampleRules {
         return note == null || note.isBlank() ? m : m + ". " + note.trim();
     }
 
+    // ---- stratified selection ----
+
+    public static final int MAX_BANDS = 9;
+
+    /** Reads band boundaries such as "10000, 100000": ascending, above nil, no repeats. Returns null in the list slot when there is a problem; use {@link #bandsProblem}. */
+    public static List<BigDecimal> parseBands(String text) {
+        List<BigDecimal> out = new ArrayList<>();
+        if (text == null || text.isBlank()) return out;
+        for (String p : text.split("[,;\\s]+")) {
+            if (p.isBlank()) continue;
+            try { out.add(new BigDecimal(p.trim())); } catch (NumberFormatException e) { return null; }
+        }
+        return out;
+    }
+
+    public static String bandsProblem(String text) {
+        List<BigDecimal> b = parseBands(text);
+        if (b == null) return "The band limits must be numbers, separated by commas";
+        if (b.isEmpty()) return "Enter at least one band limit, for example 10000, 100000";
+        if (b.size() > MAX_BANDS) return "Too many band limits (" + MAX_BANDS + " at most)";
+        for (int i = 0; i < b.size(); i++) {
+            if (b.get(i).signum() <= 0) return "Band limits must be more than zero";
+            if (i > 0 && b.get(i).compareTo(b.get(i - 1)) <= 0) return "Band limits must go up, each more than the one before";
+        }
+        return null;
+    }
+
+    public static List<Integer> parseSizes(String text) {
+        List<Integer> out = new ArrayList<>();
+        if (text == null || text.isBlank()) return out;
+        for (String p : text.split("[,;\\s]+")) {
+            if (p.isBlank()) continue;
+            try { out.add(Integer.parseInt(p.trim())); } catch (NumberFormatException e) { return null; }
+        }
+        return out;
+    }
+
+    /** Index of the stratum: 0 is below the first limit, the last is at or above the final limit. */
+    public static int stratum(BigDecimal amount, List<BigDecimal> bands) {
+        int i = 0;
+        while (i < bands.size() && amount.compareTo(bands.get(i)) >= 0) i++;
+        return i;
+    }
+
+    public static int[] stratumCounts(List<Line> lines, List<BigDecimal> bands) {
+        int[] c = new int[bands.size() + 1];
+        for (Line l : lines) c[stratum(l.amount(), bands)]++;
+        return c;
+    }
+
+    /** One number to draw per stratum (the strata are the bands plus the top one). Needs an amount on every line; a stratum cannot give more than it holds. */
+    public static String stratifiedProblem(List<Line> lines, String bandsText, String sizesText) {
+        String bp = bandsProblem(bandsText);
+        if (bp != null) return bp;
+        List<BigDecimal> bands = parseBands(bandsText);
+        List<Integer> sizes = parseSizes(sizesText);
+        if (sizes == null) return "The numbers to draw must be whole numbers, separated by commas";
+        if (sizes.size() != bands.size() + 1) return "Give " + (bands.size() + 1) + " numbers to draw, one for each stratum (" + bands.size() + " limit" + (bands.size() == 1 ? "" : "s") + " make " + (bands.size() + 1) + " strata)";
+        for (Line l : lines) if (l.amount() == null) return "Stratified selection needs an amount on every line (" + l.ref() + " has none)";
+        int[] counts = stratumCounts(lines, bands);
+        int total = 0;
+        for (int i = 0; i < sizes.size(); i++) {
+            if (sizes.get(i) < 0) return "The number to draw cannot be negative";
+            if (sizes.get(i) > counts[i]) return "Stratum " + (i + 1) + " holds " + counts[i] + " item" + (counts[i] == 1 ? "" : "s") + "; you asked for " + sizes.get(i);
+            total += sizes.get(i);
+        }
+        if (total < 1) return "Nothing would be selected: ask for at least one item";
+        if (total > MAX_ITEMS) return "Too many items would be selected (" + total + "; " + MAX_ITEMS + " at most)";
+        return null;
+    }
+
+    /** From each stratum, the stated number drawn at random without replacement; the result is in population order. */
+    public static List<Line> pickStratified(List<Line> sorted, List<BigDecimal> bands, List<Integer> sizes, long seed) {
+        List<List<Integer>> by = new ArrayList<>();
+        for (int i = 0; i <= bands.size(); i++) by.add(new ArrayList<>());
+        for (int i = 0; i < sorted.size(); i++) by.get(stratum(sorted.get(i).amount(), bands)).add(i);
+        SplittableRandom rnd = new SplittableRandom(seed);
+        boolean[] take = new boolean[sorted.size()];
+        for (int s = 0; s < by.size(); s++) {
+            List<Integer> idx = by.get(s);
+            int k = sizes.get(s);
+            for (int i = 0; i < k; i++) {
+                int j = i + rnd.nextInt(idx.size() - i);
+                int t = idx.get(i); idx.set(i, idx.get(j)); idx.set(j, t);
+                take[idx.get(i)] = true;
+            }
+        }
+        List<Line> out = new ArrayList<>();
+        for (int i = 0; i < take.length; i++) if (take[i]) out.add(sorted.get(i));
+        return out;
+    }
+
+    public static String stratifiedBasis(List<BigDecimal> bands, List<Integer> sizes, int[] counts, int population, long seed, String note) {
+        StringBuilder b = new StringBuilder("Stratified by amount from a population of " + population + " (seed " + seed + "): ");
+        for (int i = 0; i <= bands.size(); i++) {
+            if (i > 0) b.append("; ");
+            String range = i == 0 ? "below " + plain(bands.get(0)) : i == bands.size() ? plain(bands.get(i - 1)) + " and above" : plain(bands.get(i - 1)) + " to below " + plain(bands.get(i));
+            b.append(range).append(": ").append(sizes.get(i)).append(" of ").append(counts[i]).append(sizes.get(i) == counts[i] && counts[i] > 0 ? " (all)" : "");
+        }
+        return note == null || note.isBlank() ? b.toString() : b + ". " + note.trim();
+    }
+
+    private static String plain(BigDecimal v) { return v.stripTrailingZeros().toPlainString(); }
+
     /** Value of the population: the sum of the amounts, or null when any line has none. */
     public static BigDecimal populationValue(List<Line> lines) {
         BigDecimal v = BigDecimal.ZERO;

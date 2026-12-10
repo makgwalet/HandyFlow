@@ -757,3 +757,12 @@ Found by checking every backend endpoint against the front end. Three endpoints 
 - The screen runs it only when asked, and every result carries the note that these are things to look at: the listing may be a subset of the ledger, and a missing number or a like entry can have an ordinary cause.
 - Not built: stratified sampling, anomaly scoring, analysis across several listings, drilling from a digit to its entries.
 - Tests: `JournalAnalysisTest` (5); two screen tests. Scope test passed. Not run: the endpoint in a running app.
+
+## 0629 — Stratified sample selection
+
+- New selection method `STRATIFIED` beside random, systematic, monetary-unit and high-value. `V1246` only widens the allowed list on `ap_samples.selection_method`; existing samples are untouched.
+- The firm gives band limits (for example `10000, 100000`: three strata, below the first, between, at or above the last; up to 9 limits) and how many to draw at random from each stratum (`SelectBody` gained `bands` and `sizes`, as text). Asking for as many as a stratum holds takes all of it. Rules: limits above nil and rising; one number per stratum; no stratum asked for more than it holds; an amount on every line; at least one and at most 2,000 items.
+- Same seed, population and settings give the same items. The basis text records the bands, how many were drawn from how many in each, and the seed, and the existing population fingerprint is kept. Tested like any other sample.
+- Front end: "Stratified by amount bands" in the selection method list, with fields for the limits and the numbers to draw; the sample-size box is hidden for it.
+- No statistical claim is made (no sizing, no projection of results). The firm chooses the bands and sizes.
+- Tests: 4 added to `SampleRulesTest` (16 pass), one screen test, two existing request-body expectations updated. V1246 ran twice on scratch Postgres and the constraint accepted STRATIFIED and refused an unknown value. Scope test passed. Not run: the select call in a running app.
