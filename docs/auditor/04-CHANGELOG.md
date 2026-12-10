@@ -773,3 +773,10 @@ Found by checking every backend endpoint against the front end. Three endpoints 
 - Not shown: who made the change (the history stores a user id, and the endpoint returns no name).
 - Front end only; no backend or migration change.
 - Tests: 2 added (loads on demand and lists added/changed/removed; empty and failed states). `tsc` clean; 217 auditpractice tests pass. Not tested in a browser.
+
+## 0631 — Share with one engagement only
+
+- The backend already let a share name an engagement (a share for an engagement is shown only to auditors whose access belongs to it). The Shared with auditors screen from 0627 did not offer it. It now has a "Who sees it" choice when sharing: every auditor of the business (the default), or only auditors on one of the business's external audit engagements (archived ones are not offered). The list says which engagement a share is limited to.
+- Front end only; no backend or migration change.
+- Not done: Internal Audit findings still go to every auditor of the business, because a finding has no engagement field; limiting them needs a column and a rule in the portal query. Not done yet because it changes the portal's findings query and is better decided on its own.
+- Tests: one added; two existing request bodies now carry `engagementId`. `tsc` clean; 66 settings tests pass. Not tested in a browser.
