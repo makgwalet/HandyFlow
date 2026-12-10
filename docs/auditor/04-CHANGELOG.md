@@ -857,3 +857,13 @@ From the industry scan (gap 1). Off until the firm records something; nothing is
 - Front end: a section on the engagement page and a list of open matters on the inspection summary.
 - Tests: `IrregularityRulesTest` 6 pass; `Irregularities.test.tsx` 9; 236 auditpractice and auditor-practice tests pass; `tsc` clean.
 - Honest limits: it does not send reports or emails, and has no alert when a date passes (that needs the scheduled job still to come). The user id in the history has no name beside it yet. A matter is tied to one engagement. Spring wiring not run here.
+
+## 0640 — Management letters and communications with those charged with governance
+
+From the industry scan (gap 4). Off until the firm records something; nothing is sent.
+
+- Migration `V1250`: `ap_communications` (kind MANAGEMENT_LETTER or GOVERNANCE_COMMUNICATION, title, addressee, summary, DRAFT or ISSUED), `ap_communication_points` (kind, firm-chosen severity HIGH/MEDIUM/LOW, text, recommendation, status OPEN/RESPONDED/RESOLVED) and `ap_communication_point_events` (dated responses, resolutions and reopenings, append-only). Triggers: an issued communication cannot be changed or deleted; its points cannot be changed or deleted (only their status moves); events cannot be changed or deleted. Re-runnable; ran twice on scratch Postgres and the 9 expected refusals were checked.
+- `CommunicationRules` (pure), `CommunicationService` (firm-scoped, in the tenant-scope test), `CommunicationController` under `/api/v1/audit-practice/engagements/{id}/communications`: list, create, edit and delete a draft, add, edit and remove points in a draft, issue, and record a response, resolution or reopening. Read needs `AUDITPRACTICE_READ`; writes need `AUDITPRACTICE_MANAGE`; issuing also needs a partner or manager on the engagement team.
+- Front end: a section on the engagement page with draft, issue and per-point response controls; an issued communication offers only dated responses.
+- Tests: `CommunicationRulesTest` 5 pass; `Communications.test.tsx` 5; 241 auditpractice and auditor-practice tests pass; `tsc` clean.
+- Honest limits: severity and kinds are the firm's labels; nothing classifies a deficiency under any standard and no letter text is supplied. The screen starts a draft and adds points, but editing a draft's title or summary has an endpoint and no screen yet (delete and restart). Open points are not yet carried to next year's engagement (roll-forward does not copy them). The history shows a user id with no name. A scheduled-job check for stale open points is not built. Spring wiring not run here. A lesson recorded: `AuditPracticeTenantScopeTest` reads any `.count(` call as a statement, so a stream `.count()` in a scanned service fails it; use a loop.
