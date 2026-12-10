@@ -504,3 +504,10 @@
 - `RepresentationRules`, `RepresentationService`, `RepresentationController` under `/engagements/{id}/representations`: draft, edit, remove (drafts), mark sent (dated), record signed, record declined. A later version supersedes an earlier answered one when it is sent.
 - Front end: `EngagementRepresentations.tsx`, wired after misstatements; changes only on open engagements for users who can manage.
 - Limits: the firm writes all wording (no template or standard text is supplied); no standards claim; no check of the signing date against any report date; no file upload of the signed copy (the reference field points to where it is kept).
+
+## 0599 — Going-concern and subsequent-events checklists
+
+- `V1223`: `ap_check_items` (two lists, numbered GC-nn and SE-nn, optional date, status OPEN/DONE/NOT_NEEDED) and an append-only `ap_check_history`. Answering an item needs a note; items cannot be deleted.
+- `ChecklistRules`, `ChecklistService`, `ChecklistController` under `/engagements/{id}/checklists` (list, history, add, edit while open, resolve, reopen with reason).
+- Front end: `EngagementChecklists.tsx`, wired after representation letters, with a count of items still open per list.
+- Limits: the firm writes every item (none supplied); no standards claim; nothing concludes on going concern or subsequent events; no link to misstatements, journals or the trial balance.
