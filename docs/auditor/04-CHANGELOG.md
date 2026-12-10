@@ -766,3 +766,10 @@ Found by checking every backend endpoint against the front end. Three endpoints 
 - Front end: "Stratified by amount bands" in the selection method list, with fields for the limits and the numbers to draw; the sample-size box is hidden for it.
 - No statistical claim is made (no sizing, no projection of results). The firm chooses the bands and sizes.
 - Tests: 4 added to `SampleRulesTest` (16 pass), one screen test, two existing request-body expectations updated. V1246 ran twice on scratch Postgres and the constraint accepted STRATIFIED and refused an unknown value. Scope test passed. Not run: the select call in a running app.
+
+## 0630 — Risk history on the engagement
+
+- The endpoint `GET /api/v1/audit-practice/engagements/{id}/risks/history` already existed and kept every add, change and removal; nothing in the front end showed it. The Risk assessment section now has "Show risk history", loaded only when asked. Each line gives the action, when, the area, the final rating, and the suggested rating with the recorded reason where they differ, plus the significant and fraud flags. Removed risks stay listed with their last state.
+- Not shown: who made the change (the history stores a user id, and the endpoint returns no name).
+- Front end only; no backend or migration change.
+- Tests: 2 added (loads on demand and lists added/changed/removed; empty and failed states). `tsc` clean; 217 auditpractice tests pass. Not tested in a browser.

@@ -63,6 +63,30 @@ export function MaterialitySection({ id, status, manage }: { id: string; status:
 
 const blankRisk = { area: "", assertion: "", inherent: "MEDIUM", control: "MEDIUM", finalLevel: "", reason: "", significant: false, fraud: false, response: "" }
 
+interface RiskEvent { riskId: string; action: string; area: string; suggestedLevel: string; finalLevel: string; overrideReason: string | null; significant: boolean; fraudRisk: boolean; at: string }
+const RISK_ACTION: Record<string, string> = { ADDED: "Added", CHANGED: "Changed", REMOVED: "Removed" }
+
+/** Every add, change and removal of a risk, newest first. Removed risks stay here with their last state. */
+function RiskHistory({ id }: { id: string }) {
+  const [on, setOn] = useState(false)
+  const q = useQuery<RiskEvent[]>({ queryKey: ["ap-risk-history", id], enabled: on, queryFn: async () => unwrap(await apiClient.get(`${BASE}/${id}/risks/history`)) })
+  const rows = Array.isArray(q.data) ? q.data : []
+  return (
+    <div style={{ marginTop: 8 }}>
+      <button style={btn} aria-expanded={on} onClick={() => setOn(!on)}>{on ? "Hide risk history" : "Show risk history"}</button>
+      {on && q.isError && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>Could not load the history. Please try again.</p>}
+      {on && q.data && rows.length === 0 && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No changes recorded yet.</p>}
+      {on && rows.map((e, i) => (
+        <div key={i} style={{ padding: "4px 0", borderTop: "1px solid var(--hf-border-subtle)", fontSize: 12.5 }}>
+          <strong>{RISK_ACTION[e.action] ?? e.action}</strong> {new Date(e.at).toLocaleString("en-ZA")} · {e.area} · Final {LEVEL_LABEL[e.finalLevel] ?? e.finalLevel}
+          {e.finalLevel !== e.suggestedLevel && ` (suggested ${LEVEL_LABEL[e.suggestedLevel] ?? e.suggestedLevel}${e.overrideReason ? `; ${e.overrideReason}` : ""})`}
+          {e.significant ? " · Significant risk" : ""}{e.fraudRisk ? " · Fraud risk" : ""}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function RiskSection({ id, status, manage }: { id: string; status: string; manage: boolean }) {
   const qc = useQueryClient()
   const [error, setError] = useState<string | null>(null)
@@ -112,6 +136,7 @@ export function RiskSection({ id, status, manage }: { id: string; status: string
           {editing && <button style={btn} onClick={() => { setEditing(null); setF(blankRisk) }}>Cancel</button>}
         </div>
       )}
+      <RiskHistory id={id} />
       <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>The suggested rating is the higher of inherent and control risk. A different final rating needs a recorded reason, and every change is kept in the history.</p>
     </section>
   )
