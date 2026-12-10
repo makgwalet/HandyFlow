@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { MIS_KIND, MIS_STATUS, misResolveProblem, misstatementProblem, money } from "./auditPractice.logic"
+import { byText, MIS_KIND, MIS_STATUS, misResolveProblem, misstatementProblem, money } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice/engagements"
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -24,7 +24,7 @@ export function MisstatementSection({ id, status, manage }: { id: string; status
   const [a, setA] = useState<Act | null>(null)
   const [hist, setHist] = useState<string | null>(null)
   const q = useQuery<Overview>({ queryKey: ["ap-mis", id], queryFn: async () => unwrap(await apiClient.get(`${BASE}/${id}/misstatements`)) })
-  const h = useQuery<{ action: string; note: string | null; at: string }[]>({ queryKey: ["ap-mis-hist", id, hist], enabled: !!hist, queryFn: async () => unwrap(await apiClient.get(`${BASE}/${id}/misstatements/${hist}/history`)) })
+  const h = useQuery<{ action: string; note: string | null; at: string; byName?: string | null }[]>({ queryKey: ["ap-mis-hist", id, hist], enabled: !!hist, queryFn: async () => unwrap(await apiClient.get(`${BASE}/${id}/misstatements/${hist}/history`)) })
   const done = () => { setError(null); setA(null); setEditing(null); setF(empty); qc.invalidateQueries({ queryKey: ["ap-mis", id] }); qc.invalidateQueries({ queryKey: ["ap-mis-hist", id] }) }
   const fail = (e: any) => setError(e?.response?.data?.message ?? "Could not save. Please try again.")
   const num = (s: string) => (s.trim() === "" ? null : Number(s))
@@ -71,7 +71,7 @@ export function MisstatementSection({ id, status, manage }: { id: string; status
               <button style={btn} onClick={() => setA(null)}>Cancel entry</button>
             </div>
           )}
-          {hist === r.id && h.data && h.data.map((e, i) => <div key={i} style={{ fontSize: 12, color: "var(--hf-text-secondary)" }}>{e.at.slice(0, 10)} · {e.action}{e.note ? ` · ${e.note}` : ""}</div>)}
+          {hist === r.id && h.data && h.data.map((e, i) => <div key={i} style={{ fontSize: 12, color: "var(--hf-text-secondary)" }}>{e.at.slice(0, 10)} · {e.action}{byText(e.byName)}{e.note ? ` · ${e.note}` : ""}</div>)}
         </div>
       ))}
       {open && (

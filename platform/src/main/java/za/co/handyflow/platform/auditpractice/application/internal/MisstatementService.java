@@ -26,7 +26,7 @@ public class MisstatementService {
     public record Overview(List<Row> items, Summary summary, Mat materiality) {}
     public record Body(String description, String kind, String caption, String accountCode, BigDecimal profitEffect, BigDecimal netAssetsEffect, UUID sampleId) {}
     public record ResolveBody(String status, String response) {}
-    public record Event(String action, String note, BigDecimal profitEffect, BigDecimal netAssetsEffect, UUID byUser, OffsetDateTime at) {}
+    public record Event(String action, String note, BigDecimal profitEffect, BigDecimal netAssetsEffect, UUID byUser, OffsetDateTime at, String byName) {}
 
     private final JdbcTemplate jdbc;
 
@@ -55,8 +55,8 @@ public class MisstatementService {
     public List<Event> history(TenantId t, UUID engagementId, UUID id) {
         status(t, engagementId);
         current(t, engagementId, id);
-        return jdbc.query("SELECT action, note, profit_effect, net_assets_effect, by_user, at FROM ap_misstatement_history WHERE tenant_id = ? AND misstatement_id = ? ORDER BY at, id",
-                (rs, i) -> new Event(rs.getString(1), rs.getString(2), rs.getBigDecimal(3), rs.getBigDecimal(4), rs.getObject(5, UUID.class), rs.getObject(6, OffsetDateTime.class)), t.getValue(), id);
+        return jdbc.query("SELECT action, note, profit_effect, net_assets_effect, by_user, at, (SELECT trim(coalesce(u.first_name,'') || ' ' || coalesce(u.last_name,'')) FROM users u WHERE u.id = by_user) FROM ap_misstatement_history WHERE tenant_id = ? AND misstatement_id = ? ORDER BY at, id",
+                (rs, i) -> new Event(rs.getString(1), rs.getString(2), rs.getBigDecimal(3), rs.getBigDecimal(4), rs.getObject(5, UUID.class), rs.getObject(6, OffsetDateTime.class), rs.getString(7)), t.getValue(), id);
     }
 
     @Transactional

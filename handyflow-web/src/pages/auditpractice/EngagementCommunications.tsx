@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { byText } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice/engagements"
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -15,7 +16,7 @@ export const POINT_CATEGORY: Record<string, string> = { CONTROL_DEFICIENCY: "Con
 export const SEVERITY: Record<string, string> = { HIGH: "High", MEDIUM: "Medium", LOW: "Low" }
 export const POINT_STATUS: Record<string, string> = { OPEN: "Open", RESPONDED: "Responded", RESOLVED: "Resolved" }
 
-interface Ev { action: string; onDate: string; note: string; at: string }
+interface Ev { action: string; onDate: string; note: string; at: string; byName?: string | null }
 interface Pt { id: string; seq: number; category: string; severity: string; matter: string; recommendation: string | null; status: string; events: Ev[] }
 interface Comm { id: string; reference: string; kind: string; title: string; addressee: string; summary: string | null; status: string; issuedOn: string | null; pointsOpen: number; points: Pt[] }
 
@@ -57,7 +58,7 @@ export function CommunicationSection({ id, manage }: { id: string; manage: boole
             <div key={p.id} style={{ margin: "6px 0 0 14px" }}>
               <div>{p.seq}. [{SEVERITY[p.severity] ?? p.severity}] {POINT_CATEGORY[p.category] ?? p.category}: {p.matter} · <strong>{POINT_STATUS[p.status] ?? p.status}</strong></div>
               {p.recommendation && <div style={{ fontSize: 12, color: "var(--hf-text-secondary)" }}>Recommendation: {p.recommendation}</div>}
-              {p.events.map((e, i) => <div key={i} style={{ fontSize: 12, color: "var(--hf-text-secondary)" }}>{e.onDate} · {e.action === "RESPONSE" ? "Response" : e.action === "RESOLVED" ? "Resolved" : "Reopened"}: {e.note}</div>)}
+              {p.events.map((e, i) => <div key={i} style={{ fontSize: 12, color: "var(--hf-text-secondary)" }}>{e.onDate} · {e.action === "RESPONSE" ? "Response" : e.action === "RESOLVED" ? "Resolved" : "Reopened"}{byText(e.byName)}: {e.note}</div>)}
               {manage && c.status === "DRAFT" && <button style={{ ...btn, marginTop: 3 }} onClick={() => removePoint.mutate({ cid: c.id, pid: p.id })}>Remove point</button>}
               {manage && c.status === "ISSUED" && (
                 <div style={{ display: "flex", gap: 6, marginTop: 3, flexWrap: "wrap" }}>

@@ -29,7 +29,7 @@ public class EngagementService {
                              String status, UUID requestedBy, UUID decidedBy, String decisionNote) {}
     public record TeamRow(UUID id, UUID memberId, UUID userId, String userName, String firmRole, String teamRole, boolean active,
                           String independence, String threat, String resolution) {}
-    public record HistoryRow(String fromStatus, String toStatus, UUID changedBy, String note, OffsetDateTime changedAt) {}
+    public record HistoryRow(String fromStatus, String toStatus, UUID changedBy, String note, OffsetDateTime changedAt, String changedByName) {}
     public record Detail(Summary engagement, Acceptance acceptance, List<TeamRow> team, List<HistoryRow> history, List<String> startBlockers) {}
     public record Create(UUID clientId, UUID entityId, String name, String type, LocalDate periodStart, LocalDate periodEnd) {}
     public record AcceptanceRequest(Boolean integrityOk, Boolean competenceOk, Boolean resourcesOk, Boolean conflictsOk, String riskRating, String notes) {}
@@ -59,8 +59,8 @@ public class EngagementService {
                 (rs, i) -> new Acceptance(rs.getBoolean(1), rs.getBoolean(2), rs.getBoolean(3), rs.getBoolean(4), rs.getString(5), rs.getString(6), rs.getString(7),
                         rs.getObject(8, UUID.class), rs.getObject(9, UUID.class), rs.getString(10)), t.getValue(), id);
         List<TeamRow> team = team(t, id);
-        List<HistoryRow> history = jdbc.query("SELECT from_status, to_status, changed_by, note, changed_at FROM ap_engagement_history WHERE tenant_id = ? AND engagement_id = ? ORDER BY changed_at, id",
-                (rs, i) -> new HistoryRow(rs.getString(1), rs.getString(2), rs.getObject(3, UUID.class), rs.getString(4), rs.getObject(5, OffsetDateTime.class)), t.getValue(), id);
+        List<HistoryRow> history = jdbc.query("SELECT from_status, to_status, changed_by, note, changed_at, (SELECT trim(coalesce(u.first_name,'') || ' ' || coalesce(u.last_name,'')) FROM users u WHERE u.id = changed_by) FROM ap_engagement_history WHERE tenant_id = ? AND engagement_id = ? ORDER BY changed_at, id",
+                (rs, i) -> new HistoryRow(rs.getString(1), rs.getString(2), rs.getObject(3, UUID.class), rs.getString(4), rs.getObject(5, OffsetDateTime.class), rs.getString(6)), t.getValue(), id);
         return new Detail(s, acc.isEmpty() ? null : acc.get(0), team, history, startBlockers(team));
     }
 

@@ -512,3 +512,6 @@ export function attachProblem(name: string, size: number): string | null {
   if (size > 10 * 1024 * 1024) return "The file is larger than 10 MB."
   return null
 }
+
+/** " · by Thandi Nkosi" for a history line; "unknown user" when the name is missing, so a gap is visible rather than silent. */
+export const byText = (name?: string | null): string => ` · by ${name && name.trim() ? name.trim() : "unknown user"}`

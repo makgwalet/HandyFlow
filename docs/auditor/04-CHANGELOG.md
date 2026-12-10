@@ -947,3 +947,12 @@ From the industry scan (follow-up). Small and behaviour-preserving for correct u
 - Changed an existing service I did not create: `InternalAuditService` gained a `JdbcTemplate` field (other internal-audit services already use one); no other change to it.
 - Tests: `ExternalShareRulesTest` 4 pass. No front-end change.
 - Honest limits: findings already shared with a bad id are not repaired or reported; this only checks new shares. The check is by table name from the internal-audit module (no Java dependency on the auditor module, so the module rules are unchanged). The service itself was not run here, so please run the Maven build; a unit test that constructs `InternalAuditService` by hand would need the extra argument (I found none).
+
+## 0648 — Names beside "who did it" in the history views
+
+From the industry scan (follow-up). Display only.
+
+- What was true: engagement status history, misstatement history and management-letter point entries stored who did each step (a user id) but showed no name, so a reviewer could not see who acted.
+- The three history queries now also return the person's name (a lookup on `users`, inside the same firm-limited statement): `EngagementService.HistoryRow.changedByName`, `MisstatementService.Event.byName`, `CommunicationService.Event.byName` (a new last field on each record; the only places that build them were updated). The screens show "· by Name". A missing name shows "by unknown user" so a gap is visible rather than silent.
+- Tests: new `WhoDidIt.test.tsx` (2); the management-letter test updated to the new wording; 265 auditpractice and auditor-practice tests pass; `tsc` clean; tenant-scope test passes; the name lookup checked on a scratch database (a missing user gives an empty name).
+- Honest limits: only these three views. The PBC and irregularity histories, workpaper notes and risk history still do not show names (the irregularity and PBC histories are not shown as lists on screen at all). Names are read as they are now, not as at the time of the action, and a user whose record is removed shows as unknown. No migration.

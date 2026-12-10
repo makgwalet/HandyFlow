@@ -60,10 +60,10 @@ describe("CommunicationSection", () => {
   })
 
   it("lets a resolved point be reopened, and shows the dated entries", async () => {
-    api.get.mockImplementation(() => ok([cm({ status: "ISSUED", issuedOn: "2026-12-09", pointsOpen: 0, points: [pt({ status: "RESOLVED", events: [{ action: "RESPONSE", onDate: "2026-12-10", note: "Agreed", at: "x" }, { action: "RESOLVED", onDate: "2026-12-11", note: "Done", at: "y" }] })] })]))
+    api.get.mockImplementation(() => ok([cm({ status: "ISSUED", issuedOn: "2026-12-09", pointsOpen: 0, points: [pt({ status: "RESOLVED", events: [{ action: "RESPONSE", onDate: "2026-12-10", note: "Agreed", at: "x", byName: "Thandi Nkosi" }, { action: "RESOLVED", onDate: "2026-12-11", note: "Done", at: "y" }] })] })]))
     wrap(<CommunicationSection id="e1" manage />)
-    await screen.findByText(/Resolved: Done/)
-    expect(screen.getByText(/Response: Agreed/)).toBeTruthy()
+    await screen.findByText(/Resolved · by unknown user: Done/)
+    expect(screen.getByText(/Response · by Thandi Nkosi: Agreed/)).toBeTruthy()
     expect(screen.getByText("Reopen")).toBeTruthy()
     expect(screen.queryByText("Mark resolved")).toBeNull()
   })

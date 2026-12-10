@@ -19,7 +19,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CommunicationService {
 
-    public record Event(String action, LocalDate onDate, String note, UUID by, OffsetDateTime at) {}
+    public record Event(String action, LocalDate onDate, String note, UUID by, OffsetDateTime at, String byName) {}
     public record Point(UUID id, int seq, String category, String severity, String matter, String recommendation, String status, List<Event> events) {}
     public record Communication(UUID id, String reference, String kind, String title, String addressee, String summary, String status, LocalDate issuedOn,
                                 int pointsOpen, List<Point> points) {}
@@ -136,8 +136,8 @@ public class CommunicationService {
     }
 
     private List<Event> events(TenantId t, UUID pointId) {
-        return jdbc.query("SELECT action, on_date, note, by_user, at FROM ap_communication_point_events WHERE tenant_id = ? AND point_id = ? ORDER BY at, id",
-                (rs, i) -> new Event(rs.getString(1), rs.getObject(2, LocalDate.class), rs.getString(3), rs.getObject(4, UUID.class), rs.getObject(5, OffsetDateTime.class)), t.getValue(), pointId);
+        return jdbc.query("SELECT action, on_date, note, by_user, at, (SELECT trim(coalesce(u.first_name,'') || ' ' || coalesce(u.last_name,'')) FROM users u WHERE u.id = by_user) FROM ap_communication_point_events WHERE tenant_id = ? AND point_id = ? ORDER BY at, id",
+                (rs, i) -> new Event(rs.getString(1), rs.getObject(2, LocalDate.class), rs.getString(3), rs.getObject(4, UUID.class), rs.getObject(5, OffsetDateTime.class), rs.getString(6)), t.getValue(), pointId);
     }
 
     private String teamRole(TenantId t, UUID engagementId, UUID user) {

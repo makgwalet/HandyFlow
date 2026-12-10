@@ -27,7 +27,7 @@ import { FluxSection } from "./EngagementFlux"
 import { TrialBalanceSection, LeadScheduleSection } from "./EngagementTrialBalance"
 import { StatementsSection } from "./EngagementStatements"
 import { ReleaseSection } from "./EngagementReleases"
-import { canRollForward, dayAfterIso, nextName, nextYearIso, ENGAGEMENT_TYPES, TEAM_ROLES, independenceState, nameProblem, nextStatuses, periodProblem, roleLabel, statusLabel, teamRoleLabel, teamRolesFor } from "./auditPractice.logic"
+import { byText, canRollForward, dayAfterIso, nextName, nextYearIso, ENGAGEMENT_TYPES, TEAM_ROLES, independenceState, nameProblem, nextStatuses, periodProblem, roleLabel, statusLabel, teamRoleLabel, teamRolesFor } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice"
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -38,7 +38,7 @@ const h3: React.CSSProperties = { fontSize: 14, margin: "20px 0 6px" }
 interface Summary { id: string; reference: string; name: string; clientId: string; clientName: string; type: string; periodStart: string; periodEnd: string; status: string }
 interface Acceptance { integrityOk: boolean; competenceOk: boolean; resourcesOk: boolean; conflictsOk: boolean; riskRating: string; notes: string | null; status: string; decisionNote: string | null }
 interface TeamRow { id: string; memberId: string; userName: string; firmRole: string; teamRole: string; active: boolean; independence: string | null; threat: string | null; resolution: string | null }
-interface HistoryRow { fromStatus: string | null; toStatus: string; note: string | null; changedAt: string }
+interface HistoryRow { fromStatus: string | null; toStatus: string; note: string | null; changedAt: string; changedByName?: string | null }
 interface Detail { engagement: Summary; acceptance: Acceptance | null; team: TeamRow[]; history: HistoryRow[]; startBlockers: string[] }
 interface ClientRow { id: string; name: string }
 interface Member { id: string; userName: string; role: string; active: boolean }
@@ -264,7 +264,7 @@ function EngagementView({ id, manage, onBack, onOpen }: { id: string; manage: bo
         <TimeSection id={id} status={e.status} manage={manage} />
 
         <h3 style={h3}>History</h3>
-        {d.history.map((h, i) => <div key={i} style={{ fontSize: 12, color: "var(--hf-text-muted)", padding: "2px 0" }}>{h.changedAt?.slice(0, 16).replace("T", " ")} · {h.fromStatus ? `${statusLabel(h.fromStatus)} to ` : "Created as "}{statusLabel(h.toStatus)}{h.note ? ` · ${h.note}` : ""}</div>)}
+        {d.history.map((h, i) => <div key={i} style={{ fontSize: 12, color: "var(--hf-text-muted)", padding: "2px 0" }}>{h.changedAt?.slice(0, 16).replace("T", " ")} · {h.fromStatus ? `${statusLabel(h.fromStatus)} to ` : "Created as "}{statusLabel(h.toStatus)}{byText(h.changedByName)}{h.note ? ` · ${h.note}` : ""}</div>)}
       </>)}
     </div>
   )
