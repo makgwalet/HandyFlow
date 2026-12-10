@@ -356,3 +356,16 @@ export const EQR_STATUS: Record<string, string> = { OPEN: "Waiting for the team"
 
 // ---- report ----
 export const REPORT_STATUS: Record<string, string> = { DRAFT: "Draft", APPROVED: "Approved by a partner", ISSUED: "Issued", SUPERSEDED: "Replaced by a later version" }
+
+// ---- firm quality management ----
+export const QM_AREAS: Record<string, string> = {
+  GOVERNANCE_AND_LEADERSHIP: "Governance and leadership", ETHICAL_REQUIREMENTS: "Ethical requirements", ACCEPTANCE_AND_CONTINUANCE: "Acceptance and continuance",
+  ENGAGEMENT_PERFORMANCE: "Engagement performance", RESOURCES: "Resources", INFORMATION_AND_COMMUNICATION: "Information and communication",
+  MONITORING_AND_REMEDIATION: "Monitoring and remediation", OTHER: "Other" }
+export const QM_DEF_STATUS: Record<string, string> = { OPEN: "Open", REMEDIATING: "Being remedied", CLOSED: "Closed" }
+
+export function qmCheckProblem(result: string, note: string, on: string): string | null {
+  if (!on) return "Give the date of the check."
+  if (result === "ISSUES_NOTED" && !note.trim()) return "Describe the issues noted."
+  return null
+}

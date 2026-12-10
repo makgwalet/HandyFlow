@@ -538,3 +538,10 @@
 
 - Patch 0601 added `ReportService` and `ReportController` in the audit practice package. The HR module already has classes with those names, so Spring would have refused to start with "conflicting bean definition", as happened with `engagementService` before 0595. My bean-name test (added in 0595) caught it when I ran it for the next patch; I should have run it for 0601.
 - Both now carry explicit bean names (`auditPracticeReportService`, `auditPracticeReportController`). No behaviour change.
+
+## 0604 — Firm quality management register
+
+- `V1227`: firm-level `ap_qm_risks` (area labels only), `ap_qm_responses`, `ap_qm_checks` (monitoring checks, append-only), `ap_qm_deficiencies` and an append-only `ap_qm_history`. Nothing is deleted: risks and responses are retired with a reason; a deficiency moves OPEN, REMEDIATING (plan needed), CLOSED (closing note needed, closed by someone other than who raised it) and is then fixed. A check with issues noted needs a note.
+- `QualityManagementRules`, `QualityManagementService`, `QualityManagementController` under `/api/v1/audit-practice/quality`.
+- Front end: a new "Quality" section in the Audit firm menu (`QualityTab.tsx`), with the last 50 changes listed.
+- Limits: the firm writes everything; area names are labels, no claim of conformity with any standard; no scheduling or reminders for checks; deficiencies can link to a risk or response in the API but the screen does not offer the link yet; not tied to engagements or to the quality review.

@@ -7,6 +7,7 @@ import ClientsTab from "../auditpractice/ClientsTab"
 import FirmTab from "../auditpractice/FirmTab"
 import EngagementsTab from "../auditpractice/EngagementsTab"
 import MethodologyTab from "../auditpractice/MethodologyTab"
+import QualityTab from "../auditpractice/QualityTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { EXTERNAL_AUDIT_SECTIONS } from "../../navigation/moduleSections"
 
@@ -19,6 +20,7 @@ export default function ExternalAuditPage() {
           case "engagements": return <EngagementsTab />
           case "clients": return <ClientsTab />
           case "methodology": return <MethodologyTab />
+          case "quality": return <QualityTab />
           case "firm": return <FirmTab />
           default: return <AuditorAccessSection />
         }
