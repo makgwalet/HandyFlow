@@ -836,3 +836,13 @@ From the industry scan (`06-INDUSTRY-SCAN-2026-12-10.md`, gap 3). Behaviour-pres
 - Front end: `ProfilePanels.tsx`, shown on the client page and at the top of the engagement page. Read-only without manage permission; a half-filled year-end is refused before saving.
 - Tests: `ProfileRulesTest` (5, pass), `Profile.test.tsx` (6); 224 auditpractice and auditor-practice tests pass; `tsc` clean; V1248 ran twice on scratch Postgres and its 3 bad rows were refused.
 - Honest limits: nothing reads these flags yet (the assembly deadline and irregularity register will). Spring wiring, the controller and the service were not run here (no Maven jars); `AuditPracticeTenantScopeTest` passes with the new file added. A framework list is a label only; the firm decides what applies.
+
+## 0638 — File assembly due date and retention warning
+
+From the industry scan (gap 2). No migration; nothing is blocked.
+
+- `FileAssemblyRules`: `dueDate` (report date + 60 days), `deadline` (NO_REPORT, DUE, OVERDUE, ON_TIME, LATE with days left) and `retentionWarning` (a note when the keep-until date is before report date + five years). The 60 days and five years are planning labels from the IRBA rule on assembly and retention (Gazette 49757, notice 512), for the firm's technical partner to confirm.
+- The file assembly view (`FileAssemblyService.Overview`) now returns `deadline` and `retentionWarning`; the inspection summary rows return `assemblyStatus` and `assemblyDue`. The recording rule is unchanged: a shorter date is still accepted, with the warning.
+- Front end: a line on the engagement's file assembly section ("Due ... · 20 days left", or "Overdue ..." in bold), the warning text, an "Assembly due" column on the inspection summary, and two CSV columns. The old sentence "none is suggested" now says a note appears under five years and that nothing is blocked.
+- Tests: `FileAssemblyRulesTest` 5 pass (3 new); front end 3 new tests and one changed CSV expectation; `tsc` clean; tenant-scope test passes.
+- Honest limits: the report date is the issued date of the engagement's issued report (the existing queries assume one issued report per engagement). No alert or email is sent when a file goes overdue (that needs a scheduled job, still open). Spring wiring not run here.

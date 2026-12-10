@@ -21,7 +21,8 @@ public class FileAssemblyService {
 
     public record Assembly(LocalDate assembledOn, LocalDate retentionUntil, String note, OffsetDateTime recordedAt) {}
     public record Event(String action, LocalDate retentionUntil, String reason, OffsetDateTime at) {}
-    public record Overview(String engagementStatus, int workpapers, int workpapersLocked, LocalDate latestReportIssued, Assembly assembly, List<Event> history) {}
+    public record Overview(String engagementStatus, int workpapers, int workpapersLocked, LocalDate latestReportIssued, Assembly assembly, List<Event> history,
+                           FileAssemblyRules.Deadline deadline, String retentionWarning) {}
     public record RecordBody(LocalDate assembledOn, LocalDate retentionUntil, String note) {}
     public record ExtendBody(LocalDate retentionUntil, String reason) {}
 
@@ -37,7 +38,11 @@ public class FileAssemblyService {
                 (rs, i) -> new Assembly(rs.getObject(1, LocalDate.class), rs.getObject(2, LocalDate.class), rs.getString(3), rs.getObject(4, OffsetDateTime.class)), t.getValue(), engagementId);
         List<Event> h = jdbc.query("SELECT action, retention_until, reason, at FROM ap_file_assembly_history WHERE tenant_id = ? AND engagement_id = ? ORDER BY at, id",
                 (rs, i) -> new Event(rs.getString(1), rs.getObject(2, LocalDate.class), rs.getString(3), rs.getObject(4, OffsetDateTime.class)), t.getValue(), engagementId);
-        return new Overview(status, total == null ? 0 : total, locked == null ? 0 : locked, issued.isEmpty() ? null : issued.get(0), a.isEmpty() ? null : a.get(0), h);
+        LocalDate report = issued.isEmpty() ? null : issued.get(0);
+        Assembly asm = a.isEmpty() ? null : a.get(0);
+        return new Overview(status, total == null ? 0 : total, locked == null ? 0 : locked, report, asm, h,
+                FileAssemblyRules.deadline(report, asm == null ? null : asm.assembledOn(), LocalDate.now()),
+                asm == null ? null : FileAssemblyRules.retentionWarning(report, asm.retentionUntil()));
     }
 
     @Transactional

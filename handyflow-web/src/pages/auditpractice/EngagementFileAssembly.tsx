@@ -2,6 +2,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { assemblyDeadlineText } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice/engagements"
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -10,7 +11,7 @@ const btn: React.CSSProperties = { padding: "6px 12px", border: "1px solid var(-
 const h3: React.CSSProperties = { fontSize: 14, margin: "20px 0 6px" }
 const today = () => new Date().toISOString().slice(0, 10)
 
-interface Overview { engagementStatus: string; workpapers: number; workpapersLocked: number; latestReportIssued: string | null
+interface Overview { deadline?: { status: string; dueDate: string | null; daysLeft: number | null } | null; retentionWarning?: string | null; engagementStatus: string; workpapers: number; workpapersLocked: number; latestReportIssued: string | null
   assembly: { assembledOn: string; retentionUntil: string; note: string; recordedAt: string } | null; history: { action: string; retentionUntil: string; reason: string | null; at: string }[] }
 
 export function FileAssemblySection({ id, status, manage }: { id: string; status: string; manage: boolean }) {
@@ -32,6 +33,12 @@ export function FileAssemblySection({ id, status, manage }: { id: string; status
       {error && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>{error}</p>}
       {q.isError && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>Could not load the file assembly record. Please try again.</p>}
       {o && <p style={{ fontSize: 13, color: "var(--hf-text-secondary)" }}>{o.workpapersLocked} of {o.workpapers} workpapers locked{o.latestReportIssued ? ` · report issued ${o.latestReportIssued}` : " · no report issued"}.</p>}
+      {o && assemblyDeadlineText(o.deadline) && (
+        <p role="status" style={{ fontSize: 13, margin: "4px 0", fontWeight: o.deadline?.status === "OVERDUE" ? 700 : 400, color: o.deadline?.status === "OVERDUE" ? "var(--hf-danger-text)" : "var(--hf-text-secondary)" }}>
+          File assembly: {assemblyDeadlineText(o.deadline)}
+        </p>
+      )}
+      {o?.retentionWarning && <p role="alert" style={{ fontSize: 12, color: "var(--hf-warning-text, var(--hf-text-secondary))", margin: "4px 0" }}>{o.retentionWarning}</p>}
       {a && (
         <div style={{ fontSize: 13 }}>
           <div>Assembled {a.assembledOn}. Kept until {a.retentionUntil}.</div>
@@ -57,7 +64,7 @@ export function FileAssemblySection({ id, status, manage }: { id: string; status
           <button style={btn} disabled={!f.on || !f.keep || !f.note.trim() || record.isPending} onClick={() => record.mutate()}>Record file as assembled</button>
         </div>
       )}
-      <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>The retention date is the firm's own choice; none is suggested. A partner or manager on the engagement team records it once the engagement is completed. The record cannot be changed or deleted, and the date can only be moved later, with a reason. This is a record only: it does not archive, move or delete anything.</p>
+      <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>The retention date is the firm's own choice. A note appears if it is earlier than five years after the report date, and the assembly period runs 60 days from the report date: both are planning labels from the IRBA rule, to be confirmed against your own policy, and neither blocks anything. A partner or manager on the engagement team records it once the engagement is completed. The record cannot be changed or deleted, and the date can only be moved later, with a reason. This is a record only: it does not archive, move or delete anything.</p>
     </section>
   )
 }

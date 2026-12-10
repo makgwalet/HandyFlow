@@ -10,6 +10,32 @@ public final class FileAssemblyRules {
     private static final Set<String> RECORDING_STATUSES = Set.of("COMPLETED", "ARCHIVED");
     private static final Set<String> ROLES = Set.of("PARTNER", "MANAGER");
 
+    /** Planning labels from the IRBA rule on assembly and retention (confirm with the firm's technical partner): 60 calendar days, and at least five years from the report date. */
+    public static final int ASSEMBLY_DAYS = 60;
+    public static final int MINIMUM_RETENTION_YEARS = 5;
+
+    /** NO_REPORT: no issued report yet. DUE: report issued, file not yet assembled, still inside the period. OVERDUE: not assembled and past it. ON_TIME and LATE: assembled within or after it. */
+    public record Deadline(String status, LocalDate dueDate, Long daysLeft) {}
+
+    public static LocalDate dueDate(LocalDate reportIssued) {
+        return reportIssued == null ? null : reportIssued.plusDays(ASSEMBLY_DAYS);
+    }
+
+    public static Deadline deadline(LocalDate reportIssued, LocalDate assembledOn, LocalDate today) {
+        if (reportIssued == null) return new Deadline("NO_REPORT", null, null);
+        LocalDate due = dueDate(reportIssued);
+        if (assembledOn != null) return new Deadline(assembledOn.isAfter(due) ? "LATE" : "ON_TIME", due, null);
+        long left = java.time.temporal.ChronoUnit.DAYS.between(today, due);
+        return new Deadline(left < 0 ? "OVERDUE" : "DUE", due, left);
+    }
+
+    /** A warning, never a block: other laws or the firm's own policy may require longer, and the firm decides. Null when fine or when there is no report date. */
+    public static String retentionWarning(LocalDate reportIssued, LocalDate retentionUntil) {
+        if (reportIssued == null || retentionUntil == null) return null;
+        LocalDate minimum = reportIssued.plusYears(MINIMUM_RETENTION_YEARS);
+        return retentionUntil.isBefore(minimum) ? "This date is earlier than " + minimum + ", five years after the report date. Check it against the IRBA rule and your own policy." : null;
+    }
+
     public static String recordProblem(String engagementStatus, boolean alreadyRecorded, String teamRole, LocalDate assembledOn, LocalDate retentionUntil, String note, LocalDate today) {
         if (!RECORDING_STATUSES.contains(engagementStatus)) return "The file can be recorded as assembled only once the engagement is completed";
         if (alreadyRecorded) return "The file has already been recorded as assembled";

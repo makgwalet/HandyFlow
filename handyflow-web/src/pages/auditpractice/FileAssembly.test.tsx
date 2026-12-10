@@ -57,4 +57,23 @@ describe("FileAssemblySection", () => {
     await screen.findByText(/Kept until 2033-12-10/)
     expect(screen.queryByText("Extend retention")).toBeNull()
   })
+
+  it("shows how many days are left, and a warning when the keep-until date is under five years", async () => {
+    api.get.mockImplementation(() => ok(ov({ assembly: { ...asm, retentionUntil: "2029-12-10" }, deadline: { status: "DUE", dueDate: "2027-02-08", daysLeft: 20 },
+      retentionWarning: "This date is earlier than 2031-12-10, five years after the report date. Check it against the IRBA rule and your own policy." })))
+    wrap(<FileAssemblySection id="e1" status="COMPLETED" manage />)
+    await screen.findByText(/File assembly: Due 2027-02-08 · 20 days left/)
+    expect(screen.getByRole("alert").textContent).toMatch(/earlier than 2031-12-10/)
+  })
+
+  it("marks an overdue file and says nothing before a report exists", async () => {
+    api.get.mockImplementation(() => ok(ov({ deadline: { status: "OVERDUE", dueDate: "2027-02-08", daysLeft: -3 } })))
+    const { unmount } = wrap(<FileAssemblySection id="e1" status="COMPLETED" manage />)
+    await screen.findByText(/Overdue: was due 2027-02-08 · 3 days ago/)
+    unmount(); cleanup()
+    api.get.mockImplementation(() => ok(ov({ deadline: { status: "NO_REPORT", dueDate: null, daysLeft: null } })))
+    wrap(<FileAssemblySection id="e1" status="COMPLETED" manage />)
+    await screen.findByText(/9 of 10 workpapers locked/)
+    expect(screen.queryByText(/File assembly:/)).toBeNull()
+  })
 })

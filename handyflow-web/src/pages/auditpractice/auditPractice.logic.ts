@@ -385,17 +385,28 @@ export function qmCheckProblem(result: string, note: string, on: string): string
 
 // ---- inspection summary ----
 export interface InspectionRowLike { reference: string; name: string; status: string; workpapers: number; workpapersLocked: number; reviewNotesNotCleared: number; misstatementsUnresolved: number; misstatementsUncorrected: number
-  checklistItemsOpen: number; qualityReviewSignedOff: boolean; representationStatus: string | null; reportIssued: string | null; fileAssembled: string | null; retainUntil: string | null }
+  checklistItemsOpen: number; qualityReviewSignedOff: boolean; representationStatus: string | null; reportIssued: string | null; fileAssembled: string | null; retainUntil: string | null
+  assemblyStatus?: string | null; assemblyDue?: string | null }
 
 const csvCell = (v: string | number | boolean | null) => { const s = v === null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
 
 /** One line per engagement, for opening in a spreadsheet. Counts only; nothing is scored. */
 export function inspectionCsv(rows: InspectionRowLike[]): string {
   const head = ["Reference", "Engagement", "Status", "Workpapers", "Workpapers locked", "Review notes not cleared", "Misstatements not resolved", "Misstatements left uncorrected",
-    "Checklist items open", "Quality review signed off", "Representation letter", "Report issued", "File assembled", "Keep until"]
+    "Checklist items open", "Quality review signed off", "Representation letter", "Report issued", "File assembled", "Keep until", "Assembly due", "Assembly status"]
   const lines = rows.map(r => [r.reference, r.name, r.status, r.workpapers, r.workpapersLocked, r.reviewNotesNotCleared, r.misstatementsUnresolved, r.misstatementsUncorrected,
-    r.checklistItemsOpen, r.qualityReviewSignedOff ? "yes" : "no", r.representationStatus, r.reportIssued, r.fileAssembled, r.retainUntil].map(csvCell).join(","))
+    r.checklistItemsOpen, r.qualityReviewSignedOff ? "yes" : "no", r.representationStatus, r.reportIssued, r.fileAssembled, r.retainUntil, r.assemblyDue ?? null, r.assemblyStatus ?? null].map(csvCell).join(","))
   return [head.join(","), ...lines].join("\n")
+}
+
+export const ASSEMBLY_STATUS: Record<string, string> = { NO_REPORT: "No report yet", DUE: "Due", OVERDUE: "Overdue", ON_TIME: "Assembled in time", LATE: "Assembled late" }
+
+/** One line saying where the file stands against the assembly period; empty when there is no report yet. */
+export function assemblyDeadlineText(d: { status: string; dueDate: string | null; daysLeft: number | null } | null | undefined): string {
+  if (!d || d.status === "NO_REPORT" || !d.dueDate) return ""
+  if (d.status === "DUE") return d.daysLeft === 0 ? `Due today (${d.dueDate})` : `Due ${d.dueDate} · ${d.daysLeft} day${d.daysLeft === 1 ? "" : "s"} left`
+  if (d.status === "OVERDUE") { const n = Math.abs(d.daysLeft ?? 0); return `Overdue: was due ${d.dueDate} · ${n} day${n === 1 ? "" : "s"} ago` }
+  return d.status === "LATE" ? `Assembled after the due date (${d.dueDate})` : `Assembled by the due date (${d.dueDate})`
 }
 
 // ---- group components ----

@@ -17,7 +17,7 @@ describe("inspectionCsv", () => {
     const lines = inspectionCsv([row()]).split("\n")
     expect(lines.length).toBe(2)
     expect(lines[0].startsWith("Reference,Engagement,Status")).toBe(true)
-    expect(lines[1]).toBe('AUD-001,"Acme, FY26",FIELDWORK,10,7,2,1,3,4,no,RECEIVED,,,')
+    expect(lines[1]).toBe('AUD-001,"Acme, FY26",FIELDWORK,10,7,2,1,3,4,no,RECEIVED,,,,,')
   })
 })
 
@@ -55,5 +55,12 @@ describe("InspectionTab", () => {
     expect(screen.getByText("14.5")).toBeTruthy()
     expect(screen.getByText(/no target is set here/)).toBeTruthy()
     expect(api.get).toHaveBeenCalledWith("/api/v1/audit-practice/inspection/trends?months=12")
+  })
+
+  it("shows the assembly due date and status in the table", async () => {
+    api.get.mockImplementation(async (u: string) => String(u).includes("trends") ? { data: { data: {} } }
+      : { data: { data: { firm, engagements: [row({ reportIssued: "2026-12-10", assemblyDue: "2027-02-08", assemblyStatus: "OVERDUE" })] } } })
+    wrap(<InspectionTab />)
+    await screen.findByText("2027-02-08 · Overdue")
   })
 })

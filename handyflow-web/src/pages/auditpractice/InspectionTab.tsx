@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import FirmTrends from "./FirmTrends"
-import { inspectionCsv, type InspectionRowLike } from "./auditPractice.logic"
+import { ASSEMBLY_STATUS, inspectionCsv, type InspectionRowLike } from "./auditPractice.logic"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
 const btn: React.CSSProperties = { padding: "6px 12px", border: "1px solid var(--hf-border)", borderRadius: 7, background: "var(--hf-surface)", fontSize: 12, fontWeight: 600, cursor: "pointer" }
@@ -39,7 +39,7 @@ export default function InspectionTab() {
           {o.engagements.length === 0 ? <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No engagements yet.</p> : (
             <div style={{ overflowX: "auto" }}>
               <table style={{ borderCollapse: "collapse", width: "100%" }}>
-                <thead><tr>{["Engagement", "Status", "Workpapers locked", "Notes not cleared", "Misstatements not resolved", "Left uncorrected", "Checklist open", "Quality review", "Representation", "Report issued", "File assembled", "Keep until"].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                <thead><tr>{["Engagement", "Status", "Workpapers locked", "Notes not cleared", "Misstatements not resolved", "Left uncorrected", "Checklist open", "Quality review", "Representation", "Report issued", "File assembled", "Keep until", "Assembly due"].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
                 <tbody>{o.engagements.map(r => (
                   <tr key={r.id}>
                     <td style={td}><strong>{r.reference}</strong> {r.name}</td><td style={td}>{r.status}</td>
@@ -48,6 +48,7 @@ export default function InspectionTab() {
                     <td style={td}>{r.qualityReviewSignedOff ? "signed off" : "not signed off"}</td>
                     <td style={td}>{r.representationStatus ? REP[r.representationStatus] : "none"}</td>
                     <td style={td}>{r.reportIssued ?? "-"}</td><td style={td}>{r.fileAssembled ?? "-"}</td><td style={td}>{r.retainUntil ?? "-"}</td>
+                    <td style={{ ...td, fontWeight: r.assemblyStatus === "OVERDUE" ? 700 : 400 }}>{r.assemblyDue ? `${r.assemblyDue} · ${ASSEMBLY_STATUS[r.assemblyStatus ?? ""] ?? ""}` : "-"}</td>
                   </tr>))}</tbody>
               </table>
             </div>
