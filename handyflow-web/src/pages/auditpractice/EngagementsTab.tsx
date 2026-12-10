@@ -19,6 +19,7 @@ import { ComponentSection } from "./EngagementComponents"
 import { JournalSection } from "./EngagementJournals"
 import { FluxSection } from "./EngagementFlux"
 import { TrialBalanceSection, LeadScheduleSection } from "./EngagementTrialBalance"
+import { StatementsSection } from "./EngagementStatements"
 import { canRollForward, dayAfterIso, nextName, nextYearIso, ENGAGEMENT_TYPES, TEAM_ROLES, independenceState, nameProblem, nextStatuses, periodProblem, roleLabel, statusLabel, teamRoleLabel, teamRolesFor } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice"
@@ -228,6 +229,7 @@ function EngagementView({ id, manage, onBack, onOpen }: { id: string; manage: bo
         <AccountMapSection id={id} status={e.status} manage={manage} />
         <TrialBalanceSection id={id} status={e.status} manage={manage} />
         <LeadScheduleSection id={id} />
+        <StatementsSection id={id} status={e.status} manage={manage} />
         <FluxSection id={id} status={e.status} manage={manage} />
         <JournalSection id={id} status={e.status} manage={manage} />
         <ProgrammeSection id={id} status={e.status} manage={manage} />

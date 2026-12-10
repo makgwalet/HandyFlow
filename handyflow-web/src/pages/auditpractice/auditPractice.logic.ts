@@ -420,3 +420,26 @@ export function tickProblem(symbol: string, meaning: string): string | null {
   if (!meaning.trim()) return "Say what the tick mark means."
   return null
 }
+
+// ---- draft financial statements ----
+export const FS_CLASS: Record<string, string> = { ASSET: "Asset", LIABILITY: "Liability", EQUITY: "Equity", INCOME: "Income", EXPENSE: "Expense" }
+
+export function fsLineProblem(caption: string, section: string, order: string): string | null {
+  if (!caption.trim()) return "Give the statement line (the caption used in the account map)."
+  if (!section.trim()) return "Give the heading it sits under, for example Current assets."
+  if (order.trim() !== "" && (!Number.isInteger(Number(order)) || Number(order) < 0 || Number(order) > 9999)) return "The order is a whole number from 0 to 9999."
+  return null
+}
+
+/** The draft as CSV: heading rows, then one row per line with current and prior amounts. */
+export function statementsCsv(d: { position: { label: string; items: { caption: string; current: number | null; prior: number | null }[]; total: { current: number | null; prior: number | null } }[]; profit: { label: string; items: { caption: string; current: number | null; prior: number | null }[]; total: { current: number | null; prior: number | null } }[] }): string {
+  const cell = (v: string | number | null) => { const s = v === null || v === undefined ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
+  const out = [["Statement", "Heading", "Line", "Current year", "Prior year"].map(cell).join(",")]
+  const add = (name: string, secs: typeof d.position) => secs.forEach(s => {
+    s.items.forEach(i => out.push([name, s.label, i.caption, i.current, i.prior].map(cell).join(",")))
+    out.push([name, s.label, "Total " + s.label.toLowerCase(), s.total.current, s.total.prior].map(cell).join(","))
+  })
+  add("Financial position", d.position)
+  add("Profit or loss", d.profit)
+  return out.join("\n")
+}
