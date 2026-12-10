@@ -74,4 +74,33 @@ public final class ConfirmationLinkRules {
         if ("dismiss".equals(action) && (note == null || note.isBlank())) return "Say why the answer is set aside";
         return null;
     }
+
+    // ---- email ----
+
+    public static String emailProblem(String email) {
+        if (email == null || email.isBlank()) return null;
+        String e = email.trim();
+        if (e.length() > 254) return "The email address is too long";
+        if (!e.matches("[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")) return "That does not look like an email address";
+        return null;
+    }
+
+    public static String emailSubject(String firmName) {
+        String f = firmName == null || firmName.isBlank() ? "an audit firm" : firmName.replaceAll("[\\r\\n]+", " ").trim();
+        return "Audit confirmation request from " + f;
+    }
+
+    /** The message carries who is asking, about whom, and the link; nothing from the working papers. Names are escaped. */
+    public static String emailHtml(String firmName, String clientName, String partyName, String accountRef, String url, java.time.LocalDate until) {
+        String firm = esc(firmName == null || firmName.isBlank() ? "An audit firm" : firmName);
+        return "<p>" + firm + " is auditing " + esc(clientName) + " and asks " + esc(partyName) + " to confirm a balance"
+                + (accountRef == null || accountRef.isBlank() ? "" : " for account " + esc(accountRef)) + ".</p>"
+                + "<p><a href=\"" + esc(url) + "\">Open the confirmation request</a></p>"
+                + "<p>The link works once and stays open until " + until + ". Please only answer if you can speak for " + esc(partyName) + ". If you were not expecting this, you can ignore the message.</p>";
+    }
+
+    private static String esc(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
 }

@@ -63,4 +63,23 @@ class ConfirmationLinkRulesTest {
         assertNotNull(ConfirmationLinkRules.reviewProblem("PENDING", "dismiss", " "));
         assertNull(ConfirmationLinkRules.reviewProblem("PENDING", "dismiss", "Not from the bank"));
     }
+
+    @Test void emailAddressIsCheckedAndOptional() {
+        assertNull(ConfirmationLinkRules.emailProblem(null));
+        assertNull(ConfirmationLinkRules.emailProblem("  "));
+        assertNull(ConfirmationLinkRules.emailProblem("thandi@bank.co.za"));
+        assertNotNull(ConfirmationLinkRules.emailProblem("thandi"));
+        assertNotNull(ConfirmationLinkRules.emailProblem("a@b.co\r\nBcc: x@y.com"));
+        assertNotNull(ConfirmationLinkRules.emailProblem("x".repeat(250) + "@b.co"));
+    }
+
+    @Test void theEmailEscapesNamesAndHasNoHeaderBreaks() {
+        String html = ConfirmationLinkRules.emailHtml("Smit <b>& Co", "Zeta \"Ltd\"", "First <script>", "12'3", "https://app/confirm/abc", java.time.LocalDate.of(2027, 1, 9));
+        assertFalse(html.contains("<script>"));
+        assertFalse(html.contains("<b>"));
+        assertTrue(html.contains("&lt;script&gt;"));
+        assertTrue(html.contains("https://app/confirm/abc"));
+        assertTrue(html.contains("2027-01-09"));
+        assertFalse(ConfirmationLinkRules.emailSubject("A\r\nBcc: x").contains("\n"));
+    }
 }

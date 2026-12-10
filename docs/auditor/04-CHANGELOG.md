@@ -719,3 +719,12 @@
 - The guide does not address fronting risk, so nothing here claims to.
 - Front end: "Joint audit" section on the engagement (arrangement, firms, division of work, cross-reviews, differences of opinion). It is hidden on a normal engagement unless the user can manage it.
 - Tests: rules (7), screen (5). V1244 ran twice on scratch Postgres; 7 expected errors. Not run: Spring context, Modulith tests.
+
+## 0625 — Email the confirmation link
+
+- `V1245`: `ap_confirmation_links.emailed_to` and `emailed_at`.
+- When making a link the firm may give an email address. The address is checked (format, length, no line breaks), and an email is queued through the platform's `EmailService` with the firm's name, the audited entity, who is asked, the account reference, the link and its last day. Names are HTML-escaped; the subject cannot carry a line break. Nothing from the working papers is in the message, and the books amount is not in the email (it appears on the page only if the firm chose to show it).
+- The link is still shown to the firm once, because `EmailService` sends in the background and only logs a failure. The screen says the email was queued, not that it arrived. The live link shows who it was emailed to and when.
+- A reminder is a new link: the earlier link is cancelled and a new one made and emailed, because only a hash of the token is stored and the original cannot be resent.
+- Not built: reminders on a schedule, delivery tracking, replies by email.
+- Tests: address checks, escaping and subject (2 added to the link rules tests), the email option on the screen. V1245 ran twice on scratch Postgres. Not run: a real send.

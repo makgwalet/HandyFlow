@@ -27,7 +27,19 @@ describe("ConfirmationNetwork (firm)", () => {
     fireEvent.click(screen.getByLabelText(/Show the books amount/))
     fireEvent.change(screen.getByLabelText("Days the link stays open"), { target: { value: "14" } })
     fireEvent.click(screen.getByRole("button", { name: "Make link" }))
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${L}/c1`, { days: 14, showAmount: true }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${L}/c1`, { days: 14, showAmount: true, email: null }))
+    expect(((await screen.findByLabelText("Link for CONF-001")) as HTMLInputElement).value).toBe("https://app/confirm/abc")
+  })
+
+  it("can email the link and says so, while still showing it", async () => {
+    api.get.mockImplementation(() => ok(net([], [])))
+    api.post.mockResolvedValue({ data: { data: { link: { id: "l1" }, url: "https://app/confirm/abc", emailQueued: true } } })
+    wrap(ui())
+    fireEvent.click(await screen.findByRole("button", { name: "Make a link for CONF-001" }))
+    fireEvent.change(screen.getByLabelText("Email the link to"), { target: { value: " thandi@bank.co.za " } })
+    fireEvent.click(screen.getByRole("button", { name: "Make link" }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${L}/c1`, { days: null, showAmount: false, email: "thandi@bank.co.za" }))
+    await screen.findByText(/email with the link has been queued/)
     expect(((await screen.findByLabelText("Link for CONF-001")) as HTMLInputElement).value).toBe("https://app/confirm/abc")
   })
 
