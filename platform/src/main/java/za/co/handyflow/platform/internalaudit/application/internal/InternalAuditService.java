@@ -842,7 +842,7 @@ public class InternalAuditService {
         f.reopen(req.reason());
         findingRepo.save(f);
         trail(tenantId, "FINDING_REOPENED", "FINDING", findingId, Map.of("status", beforeStatus),
-                Map.of("status", f.getStatus(), "reason", String.valueOf(req.reason()), "engagementId", String.valueOf(req.engagementId())));
+                Map.of("status", f.getStatus(), "reason", String.valueOf(req.reason())));
         return toFindingResponse(f);
     }
 

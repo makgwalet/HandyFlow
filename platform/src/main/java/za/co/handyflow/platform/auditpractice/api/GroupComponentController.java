@@ -51,7 +51,7 @@ public class GroupComponentController {
     public ResponseEntity<ApiResponse<Overview>> instruct(@PathVariable UUID id, @PathVariable UUID cid, @RequestBody InstructBody b) { return ok(service.instruct(tenant(), id, cid, b, me())); }
 
     @PostMapping("/{cid}/response") @PreAuthorize(MANAGE)
-    public ResponseEntity<ApiResponse<Overview>> respond(@PathVariable UUID id, @PathVariable UUID cid, @RequestBody ResponseBody b) { return ok(service.respond(tenant(), id, cid, b, me())); }
+    public ResponseEntity<ApiResponse<Overview>> respond(@PathVariable UUID id, @PathVariable UUID cid, @RequestBody GroupComponentService.ResponseBody b) { return ok(service.respond(tenant(), id, cid, b, me())); }
 
     @PostMapping("/{cid}/withdraw") @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<Overview>> withdraw(@PathVariable UUID id, @PathVariable UUID cid, @RequestBody ReasonBody b) { return ok(service.withdraw(tenant(), id, cid, b.reason(), me())); }

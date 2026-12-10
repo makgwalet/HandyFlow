@@ -50,10 +50,10 @@ public class QualityManagementController {
     public ResponseEntity<ApiResponse<Overview>> retireRisk(@PathVariable UUID id, @RequestBody ReasonBody b) { return ok(service.retireRisk(tenant(), id, b.reason(), me())); }
 
     @PostMapping("/risks/{id}/responses") @PreAuthorize(MANAGE)
-    public ResponseEntity<ApiResponse<Overview>> addResponse(@PathVariable UUID id, @RequestBody ResponseBody b) { return created("Response added", service.addResponse(tenant(), id, b, me())); }
+    public ResponseEntity<ApiResponse<Overview>> addResponse(@PathVariable UUID id, @RequestBody QualityManagementService.ResponseBody b) { return created("Response added", service.addResponse(tenant(), id, b, me())); }
 
     @PutMapping("/responses/{id}") @PreAuthorize(MANAGE)
-    public ResponseEntity<ApiResponse<Overview>> editResponse(@PathVariable UUID id, @RequestBody ResponseBody b) { return ok(service.editResponse(tenant(), id, b, me())); }
+    public ResponseEntity<ApiResponse<Overview>> editResponse(@PathVariable UUID id, @RequestBody QualityManagementService.ResponseBody b) { return ok(service.editResponse(tenant(), id, b, me())); }
 
     @PostMapping("/responses/{id}/retire") @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<Overview>> retireResponse(@PathVariable UUID id, @RequestBody ReasonBody b) { return ok(service.retireResponse(tenant(), id, b.reason(), me())); }

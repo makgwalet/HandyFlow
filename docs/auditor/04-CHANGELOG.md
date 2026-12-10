@@ -790,3 +790,13 @@ Found by checking every backend endpoint against the front end. Three endpoints 
 - Not checked on the server: that the engagement id belongs to this business. A wrong id makes the finding visible to nobody (it fails closed), because no grant can match it. The screen only offers the business's own engagements. Internal Audit cannot look up external audit engagements without a module dependency, so I did not add the check.
 - If the person sharing cannot list external audit engagements, the choice shows only "every auditor".
 - Tests: `FindingExternalScopeTest` (3, domain plus visibility rule), one screen test added and two expectations updated. V1247 ran twice on scratch Postgres. Scope test and `tsc` pass. NOT run: `FindingExternalScopeTest` (the shim cannot compile the JPA entity) and the portal query on a live database.
+
+## 0633 — Fix six compile errors found by the first full build
+
+The first real `mvn` build of 0595 to 0632 failed with six errors. I cannot run Maven or load Spring here, so these were missed.
+
+- `GroupComponentController` and `QualityManagementController` (two places): `ResponseBody` meant Spring's annotation, because the service's nested `ResponseBody` record came in by wildcard import. Now written as `GroupComponentService.ResponseBody` and `QualityManagementService.ResponseBody`. These were in earlier patches, not 0632.
+- `ReportService` (two places): `one(...)[0]` is an `Object`; it is now cast to `String` for `ReportRules.editProblem`.
+- `InternalAuditService`, reopen finding: my `sed` in 0632 changed two audit trail lines; the reopen one referred to `req.engagementId()`, which a reopen request does not have. Put back as it was.
+- Checked that no other nested record in these modules is named like a Spring annotation (`RequestBody`, `ResponseBody`, `PathVariable`, `RequestParam`, `Valid`) except `WorkpaperController`, which declares its own.
+- No behaviour change.

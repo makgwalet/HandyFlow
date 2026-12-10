@@ -65,7 +65,7 @@ public class ReportService {
     @Transactional
     public Overview edit(TenantId t, UUID engagementId, UUID id, String body) {
         bad(WorkpaperRules.openProblem(status(t, engagementId)));
-        bad(ReportRules.editProblem(one(t, engagementId, id)[0]));
+        bad(ReportRules.editProblem((String) one(t, engagementId, id)[0]));
         bad(ReportRules.bodyProblem(body));
         jdbc.update("UPDATE ap_reports SET body = ? WHERE tenant_id = ? AND id = ?", body.trim(), t.getValue(), id);
         return overview(t, engagementId);
@@ -74,7 +74,7 @@ public class ReportService {
     @Transactional
     public Overview remove(TenantId t, UUID engagementId, UUID id) {
         bad(WorkpaperRules.openProblem(status(t, engagementId)));
-        bad(ReportRules.editProblem(one(t, engagementId, id)[0]));
+        bad(ReportRules.editProblem((String) one(t, engagementId, id)[0]));
         jdbc.update("DELETE FROM ap_reports WHERE tenant_id = ? AND id = ? AND status = 'DRAFT'", t.getValue(), id);
         return overview(t, engagementId);
     }
