@@ -2,6 +2,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { ImportAssistant } from "./ImportAssistant"
 import { TB_KIND, signedMoney, tbImportProblem } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice/engagements"
@@ -64,6 +65,7 @@ export function TrialBalanceSection({ id, status, manage }: { id: string; status
           <select aria-label="Trial balance year" style={inp} value={f.kind} onChange={e => setF({ ...f, kind: e.target.value })}>{Object.entries(TB_KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           <input aria-label="Period end" type="date" style={inp} value={f.periodEnd} onChange={e => setF({ ...f, periodEnd: e.target.value })} />
           <input aria-label="Source" style={{ ...inp, minWidth: 220 }} placeholder="Where it came from (optional)" value={f.sourceNote} onChange={e => setF({ ...f, sourceNote: e.target.value })} />
+          <ImportAssistant target="TB" onUse={t => setF({ ...f, text: t })} />
           <textarea aria-label="Trial balance lines" style={{ ...inp, width: "100%", minHeight: 80 }} placeholder={"One account per line: code, name, debit, credit\n1000, Bank, 15000.00,\n2000, Creditors, , 15000.00"} value={f.text} onChange={e => setF({ ...f, text: e.target.value })} />
           <button style={btn} disabled={!!problem || save.isPending} onClick={() => save.mutate()}>Import trial balance</button>
           {problem && f.text.trim() && <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{problem}</span>}

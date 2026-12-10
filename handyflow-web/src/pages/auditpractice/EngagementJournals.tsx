@@ -1,4 +1,5 @@
 // Journal entry testing: import the client's journal listing, pick entries by the firm's own criteria, make a sample of them.
+import { ImportAssistant } from "./ImportAssistant"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
@@ -88,6 +89,7 @@ export function JournalSection({ id, status, manage }: { id: string; status: str
         <div style={{ marginTop: 10, display: "flex", gap: 6, flexWrap: "wrap" }}>
           <input aria-label="Journal listing label" style={{ ...inp, minWidth: 220 }} placeholder="Label, e.g. Full year journals" value={f.label} onChange={e => setF({ ...f, label: e.target.value })} />
           <input aria-label="Journal source" style={{ ...inp, minWidth: 220 }} placeholder="Where it came from (optional)" value={f.sourceNote} onChange={e => setF({ ...f, sourceNote: e.target.value })} />
+          <ImportAssistant target="JOURNAL" onUse={t => setF({ ...f, text: t })} />
           <textarea aria-label="Journal lines" style={{ ...inp, width: "100%", minHeight: 80 }} placeholder={"One line each: entry no, date (2026-02-28), account, description, debit, credit, posted by"} value={f.text} onChange={e => setF({ ...f, text: e.target.value })} />
           <button style={btn} disabled={!f.label.trim() || !f.text.trim() || save.isPending} onClick={() => save.mutate()}>Import journal listing</button>
         </div>
