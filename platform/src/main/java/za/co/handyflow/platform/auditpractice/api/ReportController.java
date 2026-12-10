@@ -16,7 +16,7 @@ import za.co.handyflow.platform.shared.TenantId;
 import java.util.UUID;
 
 /** The firm's report on an engagement. */
-@RestController
+@RestController("auditPracticeReportController")
 @RequestMapping("/api/v1/audit-practice/engagements/{id}/reports")
 @RequiredArgsConstructor
 @Tag(name = "Audit Practice - Report")

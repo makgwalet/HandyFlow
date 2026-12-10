@@ -533,3 +533,8 @@
 - `FileAssemblyRules`, `FileAssemblyService`, `FileAssemblyController` under `/engagements/{id}/file-assembly` (overview, record, extend with a reason). Recording needs a COMPLETED or ARCHIVED engagement and a PARTNER or MANAGER on the team.
 - Front end: `EngagementFileAssembly.tsx`, wired after the report, with plain counts of locked workpapers and the issued report date.
 - Limits: a record only. It does not archive, move, delete or block anything, and engagement status changes are unchanged. No retention period is suggested; the firm chooses it. No standards claim. Enforcing retention (blocking removal of files before the date) is not built.
+
+## 0603 — Fix: bean names of the report classes
+
+- Patch 0601 added `ReportService` and `ReportController` in the audit practice package. The HR module already has classes with those names, so Spring would have refused to start with "conflicting bean definition", as happened with `engagementService` before 0595. My bean-name test (added in 0595) caught it when I ran it for the next patch; I should have run it for 0601.
+- Both now carry explicit bean names (`auditPracticeReportService`, `auditPracticeReportController`). No behaviour change.

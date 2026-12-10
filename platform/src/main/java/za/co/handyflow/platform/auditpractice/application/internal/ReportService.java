@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 /** The firm's report on an engagement: versions, partner approval and issue, with a plain count of what is still open elsewhere on the file. Every query is limited to the firm. */
-@Service
+@Service("auditPracticeReportService")
 @RequiredArgsConstructor
 public class ReportService {
 
