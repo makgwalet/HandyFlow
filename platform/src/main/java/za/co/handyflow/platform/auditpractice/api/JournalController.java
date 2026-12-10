@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.auditpractice.application.internal.JournalRules.Criteria;
+import za.co.handyflow.platform.auditpractice.application.internal.JournalAnalysis;
 import za.co.handyflow.platform.auditpractice.application.internal.JournalService;
 import za.co.handyflow.platform.auditpractice.application.internal.JournalService.*;
 import za.co.handyflow.platform.auditpractice.application.internal.SampleService;
@@ -49,6 +50,12 @@ public class JournalController {
     /** Runs the criteria over a listing. It changes nothing, so reading is enough. */
     @PostMapping("/{jid}/run") @PreAuthorize(READ)
     public ResponseEntity<ApiResponse<RunResult>> run(@PathVariable UUID id, @PathVariable UUID jid, @RequestBody Criteria c) { return ok(service.run(tenant(), id, jid, c)); }
+
+    /** Whole-listing analysis. Changes nothing. */
+    @GetMapping("/{jid}/analysis") @PreAuthorize(READ)
+    public ResponseEntity<ApiResponse<JournalAnalysis.Result>> analysis(@PathVariable UUID id, @PathVariable UUID jid, @RequestParam(required = false) Integer windowDays) {
+        return ok(service.analyse(tenant(), id, jid, windowDays));
+    }
 
     @PostMapping("/{jid}/to-sample") @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<SampleService.Detail>> toSample(@PathVariable UUID id, @PathVariable UUID jid, @RequestBody SampleBody b) {

@@ -747,3 +747,13 @@ Found by checking every backend endpoint against the front end. Three endpoints 
 - **Auditor portal: "Internal Audit findings" tab** on a business, listing the closed findings the business shared (severity, root cause, recommendation, management response, reopen history, reason shared). A failed findings call does not hide exceptions or evidence.
 - Limits: the shares screen shares with every auditor of the business, not one engagement. Files can only be shared through an exception they are attached to, as there is no general evidence list. `/risks/history` still has no screen.
 - Tests: panel (5), finding control (3), portal tab (2), section list and view switch updated. `tsc` clean. Not tested in a browser.
+
+## 0628 — Whole-listing analysis of journals
+
+- `JournalAnalysis` (pure) and `GET /api/v1/audit-practice/engagements/{id}/journals/{jid}/analysis?windowDays=` (READ; changes nothing). No migration.
+- **First digits:** count of each leading digit 1 to 9 across the non-zero line amounts, with the share seen, the share a first-digit (Benford) pattern would give, the difference in percentage points, and the average difference. With fewer than 300 amounts the screen warns that chance moves the pattern a lot. That 300 is this product's caution, not a standard. No pass or fail is given.
+- **Possible duplicates:** lines on the same account, same side (debit or credit) and same amount in different entries, on the same day or within a window of 0 to 31 days that the user sets. The same entry repeated is not counted. Up to 100 groups, 10 entries each.
+- **Gaps in entry numbers:** for numbers that are a prefix followed by digits (J001, S12), the numbers missing between the lowest and highest, per prefix, as ranges. Prefixes with one entry are skipped.
+- The screen runs it only when asked, and every result carries the note that these are things to look at: the listing may be a subset of the ledger, and a missing number or a like entry can have an ordinary cause.
+- Not built: stratified sampling, anomaly scoring, analysis across several listings, drilling from a digit to its entries.
+- Tests: `JournalAnalysisTest` (5); two screen tests. Scope test passed. Not run: the endpoint in a running app.

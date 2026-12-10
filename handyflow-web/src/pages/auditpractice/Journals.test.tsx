@@ -77,3 +77,33 @@ describe("JournalSection", () => {
     expect(screen.queryByText("Import journal listing")).toBeNull()
   })
 })
+
+describe("journal whole-listing analysis", () => {
+  const analysis = {
+    benford: { amounts: 120, digits: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => ({ digit: d, count: d === 1 ? 50 : 8, observedPct: d === 1 ? 41.67 : 6.67, expectedPct: 30.1, diffPoints: d === 1 ? 11.57 : -23.43 })), meanAbsDeviationPoints: 4.2, fewAmounts: true },
+    duplicates: { windowDays: 3, groups: 1, truncated: false, shown: [{ accountCode: "6000", side: "Debit", amount: 500, from: "2026-03-01", to: "2026-03-04", lines: 3, entries: ["J1", "J2", "J3"], moreEntries: false }] },
+    gaps: [{ prefix: "J", from: 1, to: 9, present: 4, missing: 5, missingRanges: ["J3 to J4", "J6 to J8"], moreRanges: false }],
+    note: "These pick out things to look at.",
+  }
+  it("runs only on request, passes the window and shows all three results with the caution", async () => {
+    api.get.mockImplementation((u: string) => ok(u.endsWith("/analysis") ? analysis : [sum()]))
+    wrap(<JournalSection id="e1" status="FIELDWORK" manage />)
+    fireEvent.click(await screen.findByText("Test JE-001"))
+    expect(api.get).not.toHaveBeenCalledWith(`${B}/j1/analysis`, expect.anything())
+    fireEvent.change(screen.getByLabelText("Duplicate window in days"), { target: { value: "3" } })
+    fireEvent.click(screen.getByText("Analyse the whole listing"))
+    await screen.findByText(/First digits/)
+    expect(api.get).toHaveBeenCalledWith(`${B}/j1/analysis`, { params: { windowDays: 3 } })
+    expect(screen.getByText(/With so few amounts/)).toBeTruthy()
+    expect(screen.getByText(/entries J1, J2, J3/)).toBeTruthy()
+    expect(screen.getByText(/5 missing of 9/)).toBeTruthy()
+    expect(screen.getByText(/These pick out things to look at/)).toBeTruthy()
+  })
+  it("shows the server's reason when the analysis is refused", async () => {
+    api.get.mockImplementation((u: string) => u.endsWith("/analysis") ? Promise.reject({ response: { data: { message: "The window for duplicates is 0 to 31 days" } } }) : ok([sum()]))
+    wrap(<JournalSection id="e1" status="FIELDWORK" manage />)
+    fireEvent.click(await screen.findByText("Test JE-001"))
+    fireEvent.click(screen.getByText("Analyse the whole listing"))
+    expect((await screen.findByRole("alert")).textContent).toMatch(/window for duplicates/)
+  })
+})

@@ -81,6 +81,14 @@ public class JournalService {
         return new RunResult(JournalRules.describe(c), s.entries(), hits.size(), new ArrayList<>(shown), hits.size() > SHOWN);
     }
 
+    /** Whole-listing analysis: first-digit pattern, possible duplicates, gaps in entry numbers. Changes nothing. */
+    @Transactional(readOnly = true)
+    public JournalAnalysis.Result analyse(TenantId t, UUID engagementId, UUID id, Integer windowDays) {
+        summary(t, engagementId, id);
+        bad(JournalAnalysis.windowProblem(windowDays));
+        return JournalAnalysis.analyse(lines(t, id), windowDays == null ? 0 : windowDays);
+    }
+
     /** Makes a judgmental sample of the entries that meet the criteria, so each can be tested and concluded on like any other sample. */
     @Transactional
     public SampleService.Detail toSample(TenantId t, UUID engagementId, UUID id, SampleBody b, UUID by) {

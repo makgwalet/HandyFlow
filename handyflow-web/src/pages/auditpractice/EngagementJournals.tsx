@@ -15,6 +15,46 @@ interface Summary { id: string; ref: string; label: string; sourceNote: string |
 interface Hit { entryNo: string; postedOn: string; lines: number; matchedLines: number; debit: number; credit: number; description: string | null; reasons: string[] }
 interface Result { criteria: string; entries: number; matched: number; shown: Hit[]; truncated: boolean }
 
+interface Analysis {
+  benford: { amounts: number; digits: { digit: number; count: number; observedPct: number; expectedPct: number; diffPoints: number }[]; meanAbsDeviationPoints: number; fewAmounts: boolean }
+  duplicates: { windowDays: number; groups: number; shown: { accountCode: string; side: string; amount: number; from: string; to: string; lines: number; entries: string[]; moreEntries: boolean }[]; truncated: boolean }
+  gaps: { prefix: string; from: number; to: number; present: number; missing: number; missingRanges: string[]; moreRanges: boolean }[]
+  note: string
+}
+
+/** Whole-listing analysis. Pointers to look at, never conclusions. */
+export function JournalAnalysisPanel({ id, jid }: { id: string; jid: string }) {
+  const [win, setWin] = useState("0")
+  const [on, setOn] = useState(false)
+  const q = useQuery<Analysis>({ queryKey: ["ap-journal-analysis", id, jid, win], enabled: on, queryFn: async () => unwrap(await apiClient.get(`${BASE}/${id}/journals/${jid}/analysis`, { params: { windowDays: Number(win) || 0 } })) })
+  const a = q.data
+  return (
+    <div style={{ marginBottom: 10, paddingBottom: 8, borderBottom: "1px solid var(--hf-border-subtle)" }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <strong>Whole listing</strong>
+        <label style={{ fontSize: 12 }}>Treat like entries as duplicates if within <input aria-label="Duplicate window in days" style={{ ...inp, width: 56 }} inputMode="numeric" value={win} onChange={e => setWin(e.target.value.replace(/\D/g, "").slice(0, 2))} /> days</label>
+        <button style={btn} onClick={() => setOn(true)} disabled={q.isFetching}>{on ? "Refresh analysis" : "Analyse the whole listing"}</button>
+      </div>
+      {q.isError && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>{(q.error as any)?.response?.data?.message ?? "Could not analyse the listing. Please try again."}</p>}
+      {a && (
+        <div style={{ marginTop: 6 }}>
+          <p style={{ fontSize: 12, color: "var(--hf-text-muted)", margin: "0 0 6px" }}>{a.note}</p>
+          <div><strong>First digits</strong> of {a.benford.amounts} amounts. Average difference {a.benford.meanAbsDeviationPoints} percentage points.</div>
+          {a.benford.fewAmounts && <div style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>With so few amounts the pattern moves a lot by chance; read it with care.</div>}
+          <table style={{ fontSize: 12, borderCollapse: "collapse", margin: "4px 0" }}>
+            <thead><tr><th style={{ textAlign: "left", paddingRight: 12 }}>Digit</th><th style={{ textAlign: "right", paddingRight: 12 }}>Count</th><th style={{ textAlign: "right", paddingRight: 12 }}>Seen %</th><th style={{ textAlign: "right", paddingRight: 12 }}>Expected %</th><th style={{ textAlign: "right" }}>Difference</th></tr></thead>
+            <tbody>{a.benford.digits.map(d => <tr key={d.digit}><td>{d.digit}</td><td style={{ textAlign: "right", paddingRight: 12 }}>{d.count}</td><td style={{ textAlign: "right", paddingRight: 12 }}>{d.observedPct}</td><td style={{ textAlign: "right", paddingRight: 12 }}>{d.expectedPct}</td><td style={{ textAlign: "right" }}>{d.diffPoints > 0 ? "+" : ""}{d.diffPoints}</td></tr>)}</tbody>
+          </table>
+          <div style={{ marginTop: 6 }}><strong>Possible duplicates</strong>: {a.duplicates.groups === 0 ? "none found" : `${a.duplicates.groups} group${a.duplicates.groups === 1 ? "" : "s"} of lines on the same account, side and amount in different entries${a.duplicates.windowDays ? ` within ${a.duplicates.windowDays} days` : " on the same day"}${a.duplicates.truncated ? `; showing the first ${a.duplicates.shown.length}` : ""}`}</div>
+          {a.duplicates.shown.map((d, i) => <div key={i} style={{ fontSize: 12, padding: "2px 0" }}>{d.accountCode} · {d.side} {money(d.amount)} · {d.from}{d.to !== d.from ? ` to ${d.to}` : ""} · entries {d.entries.join(", ")}{d.moreEntries ? " and more" : ""}</div>)}
+          <div style={{ marginTop: 6 }}><strong>Gaps in entry numbers</strong>: {a.gaps.length === 0 ? "none found" : ""}</div>
+          {a.gaps.map(g => <div key={g.prefix} style={{ fontSize: 12, padding: "2px 0" }}>{g.prefix || "(no prefix)"} {g.from} to {g.to}: {g.missing} missing of {g.to - g.from + 1} · {g.missingRanges.join(", ")}{g.moreRanges ? " and more" : ""}</div>)}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function JournalSection({ id, status, manage }: { id: string; status: string; manage: boolean }) {
   const qc = useQueryClient()
   const [error, setError] = useState<string | null>(null)
@@ -51,6 +91,7 @@ export function JournalSection({ id, status, manage }: { id: string; status: str
       ))}
       {cur && (
         <div style={{ margin: "8px 0", padding: 10, border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13 }}>
+          <JournalAnalysisPanel id={id} jid={cur.id} />
           <div style={{ marginBottom: 6 }}>Choose the criteria that matter for this client. You decide which to use; none is assumed.</div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
             <label><input type="checkbox" checked={c.weekend} onChange={e => set({ weekend: e.target.checked })} /> Posted on a weekend</label>
