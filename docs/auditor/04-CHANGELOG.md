@@ -956,3 +956,12 @@ From the industry scan (follow-up). Display only.
 - The three history queries now also return the person's name (a lookup on `users`, inside the same firm-limited statement): `EngagementService.HistoryRow.changedByName`, `MisstatementService.Event.byName`, `CommunicationService.Event.byName` (a new last field on each record; the only places that build them were updated). The screens show "· by Name". A missing name shows "by unknown user" so a gap is visible rather than silent.
 - Tests: new `WhoDidIt.test.tsx` (2); the management-letter test updated to the new wording; 265 auditpractice and auditor-practice tests pass; `tsc` clean; tenant-scope test passes; the name lookup checked on a scratch database (a missing user gives an empty name).
 - Honest limits: only these three views. The PBC and irregularity histories, workpaper notes and risk history still do not show names (the irregularity and PBC histories are not shown as lists on screen at all). Names are read as they are now, not as at the time of the action, and a user whose record is removed shows as unknown. No migration.
+
+## 0649 — Edit a draft management letter's title, addressee and summary
+
+From the industry scan (follow-up). Front end only; the endpoint already existed.
+
+- What was true: `PUT /engagements/{id}/communications/{cid}` could change a draft's title, addressee and summary, but no screen used it, so a typo meant deleting the draft and starting again.
+- "Edit draft" on each draft opens the three fields filled with the current values, with Save changes and Cancel. Save is disabled when the title or addressee is empty or over 200 characters (the server's own limits). The server still refuses an issued letter, so nothing issued can be edited, and the button only appears for drafts and for people who can manage.
+- Tests: 2 new in `Communications.test.tsx`; 267 auditpractice and auditor-practice tests pass; `tsc` clean.
+- Honest limits: the kind (management letter or governance communication) cannot be changed; start a new draft for that. There is no history of draft edits, only the issue date and later point events are recorded. No back-end change, so nothing new was run on the server.

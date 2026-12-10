@@ -30,13 +30,15 @@ export function CommunicationSection({ id, manage }: { id: string; manage: boole
   const [pointFor, setPointFor] = useState<string | null>(null)
   const [issueFor, setIssueFor] = useState<{ cid: string; on: string } | null>(null)
   const [act, setAct] = useState<Act>(null)
+  const [editing, setEditing] = useState<{ cid: string; title: string; addressee: string; summary: string } | null>(null)
   const [ev, setEv] = useState({ on: today(), note: "" })
   const q = useQuery<Comm[]>({ queryKey: ["ap-communications", id], queryFn: async () => { const d = unwrap(await apiClient.get(`${BASE}/${id}/communications`)); return Array.isArray(d) ? d : [] } })
-  const done = () => { setError(null); setAct(null); setPointFor(null); setIssueFor(null); setEv({ on: today(), note: "" }); qc.invalidateQueries({ queryKey: ["ap-communications", id] }) }
+  const done = () => { setError(null); setAct(null); setPointFor(null); setIssueFor(null); setEditing(null); setEv({ on: today(), note: "" }); qc.invalidateQueries({ queryKey: ["ap-communications", id] }) }
   const fail = (e: any) => setError(e?.response?.data?.message ?? "Could not save. Please try again.")
   const create = useMutation({ mutationFn: () => apiClient.post(`${BASE}/${id}/communications`, { kind: nw.kind, title: nw.title.trim(), addressee: nw.addressee.trim(), summary: nw.summary.trim() || null }),
     onSuccess: () => { setNw({ ...nw, title: "", summary: "" }); done() }, onError: fail })
   const del = useMutation({ mutationFn: (cid: string) => apiClient.delete(`${BASE}/${id}/communications/${cid}`), onSuccess: done, onError: fail })
+  const save = useMutation({ mutationFn: () => apiClient.put(`${BASE}/${id}/communications/${editing!.cid}`, { title: editing!.title.trim(), addressee: editing!.addressee.trim(), summary: editing!.summary.trim() || null }), onSuccess: done, onError: fail })
   const addPoint = useMutation({ mutationFn: (cid: string) => apiClient.post(`${BASE}/${id}/communications/${cid}/points`, { category: pt.category, severity: pt.severity, matter: pt.matter.trim(), recommendation: pt.recommendation.trim() || null }),
     onSuccess: () => { setPt({ ...pt, matter: "", recommendation: "" }); done() }, onError: fail })
   const removePoint = useMutation({ mutationFn: (v: { cid: string; pid: string }) => apiClient.delete(`${BASE}/${id}/communications/${v.cid}/points/${v.pid}`), onSuccess: done, onError: fail })
@@ -83,8 +85,18 @@ export function CommunicationSection({ id, manage }: { id: string; manage: boole
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 <button style={btn} onClick={() => setPointFor(pointFor === c.id ? null : c.id)}>Add point</button>
                 <button style={btn} onClick={() => setIssueFor({ cid: c.id, on: today() })}>Issue</button>
+                <button style={btn} onClick={() => setEditing(editing?.cid === c.id ? null : { cid: c.id, title: c.title, addressee: c.addressee, summary: c.summary ?? "" })}>Edit draft</button>
                 <button style={btn} onClick={() => del.mutate(c.id)}>Delete draft</button>
               </div>
+              {editing?.cid === c.id && (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+                  <input aria-label="Draft title" style={{ ...inp, minWidth: 260 }} value={editing.title} onChange={e => setEditing({ ...editing, title: e.target.value })} />
+                  <input aria-label="Draft addressee" style={{ ...inp, minWidth: 200 }} value={editing.addressee} onChange={e => setEditing({ ...editing, addressee: e.target.value })} />
+                  <input aria-label="Draft summary" style={{ ...inp, minWidth: 320 }} value={editing.summary} onChange={e => setEditing({ ...editing, summary: e.target.value })} />
+                  <button style={btn} disabled={!editing.title.trim() || !editing.addressee.trim() || editing.title.trim().length > 200 || editing.addressee.trim().length > 200 || save.isPending} onClick={() => save.mutate()}>Save changes</button>
+                  <button style={btn} onClick={() => setEditing(null)}>Cancel</button>
+                </div>
+              )}
               {pointFor === c.id && (
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                   <select aria-label="Kind of point" style={inp} value={pt.category} onChange={e => setPt({ ...pt, category: e.target.value })}>{Object.entries(POINT_CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
