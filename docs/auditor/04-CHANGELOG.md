@@ -497,3 +497,10 @@
 - Summary sums only items left uncorrected: net and gross per measure, the larger gross total as the aggregate, set beside the latest approved materiality (overall, performance, clearly trivial). Figures only; no conclusion text.
 - Front end: `EngagementMisstatements.tsx`, wired after samples. Open only on PLANNING, FIELDWORK, REVIEW and REPORTING engagements for users who can manage.
 - Limits: no standards claim; no automatic link to the trial balance or lead schedule; no link to individual sample items; resolved items change only by reopening (history kept).
+
+## 0598 — Management representation letters
+
+- `V1222`: `ap_representations` (versions; DRAFT, REQUESTED, RECEIVED, DECLINED, SUPERSEDED). One letter in progress per engagement. A trigger fixes the text once it is marked as sent, fixes management's answer once recorded, and blocks deletion of anything but a draft. A signature needs a signer and a date; a refusal needs what management said.
+- `RepresentationRules`, `RepresentationService`, `RepresentationController` under `/engagements/{id}/representations`: draft, edit, remove (drafts), mark sent (dated), record signed, record declined. A later version supersedes an earlier answered one when it is sent.
+- Front end: `EngagementRepresentations.tsx`, wired after misstatements; changes only on open engagements for users who can manage.
+- Limits: the firm writes all wording (no template or standard text is supplied); no standards claim; no check of the signing date against any report date; no file upload of the signed copy (the reference field points to where it is kept).

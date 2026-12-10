@@ -32,6 +32,7 @@ function wire(d: any) {
     if (u.endsWith("/lead-schedule")) return ok({ current: null, prior: null, rows: [], unmapped: [] })
     if (u.endsWith("/flux")) return ok({ settings: { percentThreshold: null, amountThreshold: null }, rows: [], flaggedCount: 0, unexplained: 0 })
     if (u.endsWith("/misstatements")) return ok({ items: [], materiality: null, summary: { identified: 0, adjusted: 0, unadjusted: 0, belowTrivial: 0, unadjustedProfitNet: 0, unadjustedProfitGross: 0, unadjustedNetAssetsNet: 0, unadjustedNetAssetsGross: 0, unadjustedAggregate: 0, against: [] } })
+    if (u.endsWith("/representations")) return ok([])
     if (u.endsWith("/time")) return ok(timeSummary)
     if (u.endsWith("/letters")) return ok(letters)
     return ok([])

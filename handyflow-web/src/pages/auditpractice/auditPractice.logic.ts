@@ -336,3 +336,13 @@ export function misstatementProblem(description: string, profit: string, netAsse
 export function misResolveProblem(response: string): string | null {
   return response.trim() ? null : "Record management's response."
 }
+
+// ---- representation letters ----
+export const REP_STATUS: Record<string, string> = { DRAFT: "Draft", REQUESTED: "Sent to management", RECEIVED: "Signed by management", DECLINED: "Declined by management", SUPERSEDED: "Replaced by a later version" }
+
+export function repReceivedProblem(signedOn: string, name: string, sentOn: string | null): string | null {
+  if (!name.trim()) return "Say who signed for management."
+  if (!signedOn) return "Give the date it was signed."
+  if (sentOn && signedOn < sentOn) return "It cannot be signed before it was sent."
+  return null
+}
