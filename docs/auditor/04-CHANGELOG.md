@@ -526,3 +526,10 @@
 - The overview also returns plain counts from elsewhere on the file (workpapers not locked, review notes not cleared, misstatements unresolved and uncorrected, checklist items open, quality review state, representation letter state). They inform; nothing is blocked by them.
 - Front end: `EngagementReport.tsx`, wired after the quality review.
 - Limits: the firm writes all wording (none supplied); no standards claim; no opinion wording or report type logic; no tie to the quality review sign-off, representation letter or misstatement totals as a gate.
+
+## 0602 — File assembly record and retention date
+
+- `V1226`: `ap_file_assembly` (one fixed record per engagement: assembly date, the retention date the firm chooses, a note on what was assembled and where it is kept) and an append-only `ap_file_assembly_history`. A trigger blocks deleting or rewriting the record; the retention date can only move later.
+- `FileAssemblyRules`, `FileAssemblyService`, `FileAssemblyController` under `/engagements/{id}/file-assembly` (overview, record, extend with a reason). Recording needs a COMPLETED or ARCHIVED engagement and a PARTNER or MANAGER on the team.
+- Front end: `EngagementFileAssembly.tsx`, wired after the report, with plain counts of locked workpapers and the issued report date.
+- Limits: a record only. It does not archive, move, delete or block anything, and engagement status changes are unchanged. No retention period is suggested; the firm chooses it. No standards claim. Enforcing retention (blocking removal of files before the date) is not built.
