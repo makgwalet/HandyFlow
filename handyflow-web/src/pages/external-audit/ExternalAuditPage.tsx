@@ -12,7 +12,7 @@ export default function ExternalAuditPage() {
     <ExternalAuditFirmSectionRedirect section={section}>
       <SectionedModulePage config={EXTERNAL_AUDIT_SECTIONS}
         subtitle="Your auditors and audit firm"
-        render={(id) => <AuditorAccessSection view={id === "auditors" || id === "requests" || id === "pack" || id === "engagements" ? id : "overview"} />} />
+        render={(id) => <AuditorAccessSection view={id === "auditors" || id === "received" || id === "requests" || id === "pack" || id === "engagements" ? id : "overview"} />} />
     </ExternalAuditFirmSectionRedirect>
   )
 }

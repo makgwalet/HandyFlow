@@ -668,3 +668,15 @@
   - Firm: `POST /clients/{id}/links/redeem/lookup` (shows the business name, days and scope, nothing else) and `POST /clients/{id}/links/redeem` (`AUDITPRACTICE_MANAGE`). Redeeming makes an ACTIVE link on that client with the consent the business gave, starts the access period on that day, writes an `ACCEPTED` history event, and marks the code used. It refuses a used, expired or unknown code with the same message, an inactive client, a client that already has an open link, and a business already linked to the firm.
 - Front end: "Start a link to your audit firm" in the company's linked-firms panel (code shown once, cancel while unused); "Code from the client" with a check step on the client's link section. The firm-started code flow is unchanged.
 - Limits: no limit yet on wrong-code attempts (the code is 12 characters from a 31-letter set); the firm must check the business name before linking, since a code is not tied to a particular client.
+
+## 0620 — Release to client: a firm sends issued documents to a linked business
+
+- `V1240`: `ap_client_releases` and `ap_client_links.releases_allowed` (default true, switchable by the business at any time; not part of the consent fixed once a link is active). A release is a snapshot (title, text, source version) of an issued document; it never changes, is never deleted, can be sent once per document (a new version is a new release), and is never sent to the firm's own business. The business can acknowledge receipt, once. Re-runnable.
+- What can be released, and only at these stages: an **engagement letter** (issued or signed), a **representation letter** (requested, for the client to sign), an **audit report** (issued). **Workpapers, the firm's file, misstatement schedules and draft statements are not releasable.**
+- Who receives: only the business with an **active, unexpired link that allows documents**. After a link ends or expires the business keeps what it was sent; the firm cannot send more.
+- `ReleaseRules` (pure), `ReleaseService` (firm; in the tenant-scope scan), `BusinessReleaseService` (business; outside the scan like `BusinessLinkService`), `ReleaseController`.
+  - Firm: `GET/POST /engagements/{id}/releases`.
+  - Business: `GET /business/firm-releases`, `GET /business/firm-releases/{id}`, `POST /business/firm-releases/{id}/acknowledge`, `POST /business/firm-links/{id}/releases` (allow or stop).
+- Front end: "Send to the client" on each engagement; a "From your auditors" section in External Audit; a per-link "Stop documents from …" button.
+- Acknowledging receipt is not a signature and the screen says so. Signing a representation letter is still recorded by the firm when it receives it; electronic signing is a separate item.
+- Existing active links get `releases_allowed = true`, so a firm can send documents as soon as this is applied; the business can stop it per link.

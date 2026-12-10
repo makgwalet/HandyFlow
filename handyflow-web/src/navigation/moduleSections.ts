@@ -967,6 +967,7 @@ export const EXTERNAL_AUDIT_SECTIONS: ModuleSections = {
     { label: 'Overview', sections: [{ id: 'overview', label: 'Overview', icon: LayoutDashboard }] },
     { label: 'Your audit', sections: [
       { id: 'auditors', label: 'Auditors & audit firm', icon: ShieldCheck },
+      { id: 'received', label: 'From your auditors', icon: FileText },
       { id: 'requests', label: 'Requests & queries', icon: ListChecks },
       { id: 'pack', label: 'Audit pack', icon: FileCheck },
       { id: 'engagements', label: 'Engagements', icon: FileSearch },

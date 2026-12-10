@@ -25,7 +25,7 @@ import java.util.UUID;
 public class BusinessLinkService {
 
     public record Pending(String firmName, String clientName) {}
-    public record Row(UUID id, String firmName, String clientName, String status, OffsetDateTime consentedAt, OffsetDateTime expiresAt, String scopeNote, OffsetDateTime endedAt, String endedBySide, String endedReason, int views, OffsetDateTime lastViewedAt) {}
+    public record Row(UUID id, String firmName, String clientName, String status, OffsetDateTime consentedAt, OffsetDateTime expiresAt, String scopeNote, OffsetDateTime endedAt, String endedBySide, String endedReason, int views, OffsetDateTime lastViewedAt, boolean releasesAllowed) {}
     public record AcceptBody(String code, Integer accessDays, String scopeNote) {}
 
     private final JdbcTemplate jdbc;
@@ -63,13 +63,13 @@ public class BusinessLinkService {
         Instant now = Instant.now();
         return jdbc.query("SELECT l.id, f.name, c.name, l.status, l.consented_at, l.expires_at, l.scope_note, l.ended_at, l.ended_by_side, l.ended_reason, "
                         + "(SELECT count(*) FROM ap_client_link_events v WHERE v.tenant_id = l.tenant_id AND v.link_id = l.id AND v.action = 'VIEWED'), "
-                        + "(SELECT max(v.at) FROM ap_client_link_events v WHERE v.tenant_id = l.tenant_id AND v.link_id = l.id AND v.action = 'VIEWED') "
+                        + "(SELECT max(v.at) FROM ap_client_link_events v WHERE v.tenant_id = l.tenant_id AND v.link_id = l.id AND v.action = 'VIEWED'), l.releases_allowed "
                         + "FROM ap_client_links l JOIN ap_firms f ON f.tenant_id = l.tenant_id JOIN ap_clients c ON c.id = l.client_id AND c.tenant_id = l.tenant_id "
                         + "WHERE l.business_tenant_id = ? ORDER BY l.consented_at DESC",
                 (rs, i) -> {
                     OffsetDateTime exp = rs.getObject(6, OffsetDateTime.class);
                     return new Row(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), ClientLinkRules.effective(rs.getString(4), exp == null ? null : exp.toInstant(), now),
-                            rs.getObject(5, OffsetDateTime.class), exp, rs.getString(7), rs.getObject(8, OffsetDateTime.class), rs.getString(9), rs.getString(10), rs.getInt(11), rs.getObject(12, OffsetDateTime.class));
+                            rs.getObject(5, OffsetDateTime.class), exp, rs.getString(7), rs.getObject(8, OffsetDateTime.class), rs.getString(9), rs.getString(10), rs.getInt(11), rs.getObject(12, OffsetDateTime.class), rs.getBoolean(13));
                 }, business.getValue());
     }
 

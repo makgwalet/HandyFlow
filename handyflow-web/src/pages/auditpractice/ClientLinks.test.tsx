@@ -167,3 +167,53 @@ describe("A business starts the link", () => {
     expect(screen.queryByLabelText("Code from the client")).toBeNull()
   })
 })
+
+import { ReleaseSection } from "./EngagementReleases"
+import { FromAuditorsPanel } from "../settings/FromAuditorsPanel"
+
+const RB = "/api/v1/audit-practice/engagements/e1/releases"
+const FR = "/api/v1/audit-practice/business/firm-releases"
+
+describe("Release to client", () => {
+  beforeEach(() => Object.values(api).forEach(m => m.mockReset()))
+  afterEach(() => cleanup())
+
+  it("the firm sees what is ready, sends one document, and sees what was sent", async () => {
+    api.get.mockImplementation(() => ok({ released: [{ id: "r1", kind: "AUDIT_REPORT", title: "Audit report (version 1) - FY2026", sourceVersion: 1, releasedAt: "2026-12-10T08:00:00Z", acknowledgedAt: null, acknowledgedNote: null }],
+      available: [{ kind: "ENGAGEMENT_LETTER", label: "Engagement letter", sourceId: "s1", version: 2, status: "SIGNED" }], notReleasableBecause: null }))
+    api.post.mockResolvedValue({ data: { data: {} } })
+    wrap(<ReleaseSection id="e1" manage />)
+    expect(await screen.findByText(/Audit report \(version 1\) - FY2026/)).toBeTruthy()
+    expect(screen.getByText(/not yet acknowledged/)).toBeTruthy()
+    fireEvent.click(screen.getByText("Send engagement letter v2"))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(RB, { kind: "ENGAGEMENT_LETTER", sourceId: "s1" }))
+  })
+
+  it("says why nothing can be sent when the client is not linked, and offers no button", async () => {
+    api.get.mockImplementation(() => ok({ released: [], available: [], notReleasableBecause: "This client's business is not linked to you at the moment, so nothing can be sent" }))
+    wrap(<ReleaseSection id="e1" manage />)
+    expect(await screen.findByText(/not linked to you at the moment/)).toBeTruthy()
+    expect(screen.queryByText(/^Send (engagement|representation|audit)/i)).toBeNull()
+  })
+
+  it("the business reads a document and acknowledges receipt once", async () => {
+    api.get.mockImplementation((u: string) => u === FR ? ok([{ id: "r1", firmName: "Smit & Co", clientName: "Zeta", kind: "AUDIT_REPORT", title: "Audit report (version 1) - FY2026", version: 1, releasedAt: "2026-12-10T08:00:00Z", acknowledgedAt: null, acknowledgedNote: null }])
+      : ok({ item: { id: "r1", title: "Audit report (version 1) - FY2026", acknowledgedAt: null }, body: "To the members of Zeta" }))
+    api.post.mockResolvedValue({ data: { data: [] } })
+    wrap(<FromAuditorsPanel />)
+    fireEvent.click(await screen.findByText("Read Audit report (version 1) - FY2026"))
+    expect(await screen.findByText("To the members of Zeta")).toBeTruthy()
+    expect(screen.getByText(/not a signature/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Note with your acknowledgement"), { target: { value: "Received" } })
+    fireEvent.click(screen.getByText("Acknowledge receipt"))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${FR}/r1/acknowledge`, { note: "Received" }))
+  })
+
+  it("the business can stop documents from a linked firm", async () => {
+    api.get.mockImplementation((u: string) => ok(u.includes("firm-links") ? [{ id: "l1", firmName: "Smit & Co", clientName: "Zeta", status: "ACTIVE", consentedAt: "2026-12-01T00:00:00Z", expiresAt: "2027-03-01T00:00:00Z", scopeNote: null, endedAt: null, endedBySide: null, endedReason: null, releasesAllowed: true }] : []))
+    api.post.mockResolvedValue({ data: { data: null } })
+    wrap(<FirmLinksPanel />)
+    fireEvent.click(await screen.findByText("Stop documents from Smit & Co"))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/audit-practice/business/firm-links/l1/releases", { allowed: false }))
+  })
+})

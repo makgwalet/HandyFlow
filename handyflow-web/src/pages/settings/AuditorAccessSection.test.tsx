@@ -5,6 +5,7 @@ import { AuditorAccessSection, defaultExpiry, seenText } from "./AuditorAccessSe
 
 const api = vi.hoisted(() => ({ list: vi.fn(), invite: vi.fn(), revoke: vi.fn(), changeExpiry: vi.fn(), resend: vi.fn(), engagements: vi.fn(), createEngagement: vi.fn(), engagementAction: vi.fn(), manifest: vi.fn() }))
 vi.mock("./FirmLinksPanel", () => ({ FirmLinksPanel: () => null }))
+vi.mock("./FromAuditorsPanel", () => ({ FromAuditorsPanel: () => <div>received documents</div> }))
 vi.mock("../../api/auditor.api", () => ({ auditorApi: api }))
 vi.mock("../../api/auditPack.api", () => ({ auditPackApi: { runs: () => Promise.resolve([]) } }))
 vi.mock("../../api/auditQueries.api", () => ({ businessAuditQueryApi: { list: () => Promise.resolve([]) } }))

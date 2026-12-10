@@ -11,7 +11,7 @@ const day = (iso?: string | null) => (iso ? iso.slice(0, 10) : "")
 const INVITES = "/api/v1/audit-practice/business/firm-invites"
 const STATE: Record<string, string> = { ACTIVE: "Active", EXPIRED: "Expired", ENDED: "Ended", PENDING: "Waiting" }
 
-interface Row { id: string; firmName: string; clientName: string; status: string; consentedAt: string | null; expiresAt: string | null; scopeNote: string | null; endedAt: string | null; endedBySide: string | null; endedReason: string | null; views?: number; lastViewedAt?: string | null }
+interface Row { id: string; firmName: string; clientName: string; status: string; consentedAt: string | null; expiresAt: string | null; scopeNote: string | null; endedAt: string | null; endedBySide: string | null; endedReason: string | null; views?: number; lastViewedAt?: string | null; releasesAllowed?: boolean }
 
 interface StartedInvite { id: string; status: string; codeExpiresAt: string; accessDays: number; scopeNote: string | null }
 
@@ -50,6 +50,9 @@ export function FirmLinksPanel() {
   const accept = async () => {
     try { setRows(unwrap(await apiClient.post(`${BASE}/accept`, { code: code.trim(), accessDays: Number(days), scopeNote: note.trim() || null }))); setFound(null); setCode(""); setNote(""); setError(null) } catch (e) { setError(msg(e)) }
   }
+  const allowDocs = async (id: string, allowed: boolean) => {
+    try { await apiClient.post(`/api/v1/audit-practice/business/firm-links/${id}/releases`, { allowed }); await load(); setError(null) } catch (e) { setError(msg(e)) }
+  }
   const end = async () => {
     if (!ending) return
     try { setRows(unwrap(await apiClient.post(`${BASE}/${ending.id}/end`, { reason: ending.reason.trim() }))); setEnding(null); setError(null) } catch (e) { setError(msg(e)) }
@@ -66,6 +69,11 @@ export function FirmLinksPanel() {
           {(r.views ?? 0) > 0 && <div style={{ color: "var(--hf-text-secondary)" }}>The firm has looked at what you share {r.views} {r.views === 1 ? "time" : "times"}, most recently {day(r.lastViewedAt)}.</div>}
           {r.scopeNote && <div style={{ color: "var(--hf-text-secondary)" }}>Scope: {r.scopeNote}</div>}
           {r.status === "ENDED" && <div style={{ color: "var(--hf-text-secondary)" }}>Ended {day(r.endedAt)} by {r.endedBySide === "BUSINESS" ? "you" : "the firm"}: {r.endedReason}</div>}
+          {r.status === "ACTIVE" && (
+            <div style={{ color: "var(--hf-text-secondary)" }}>
+              {r.releasesAllowed === false ? "You are not receiving documents from this firm." : "This firm can send you issued documents (they appear under From your auditors)."}{" "}
+              <button style={btn} onClick={() => allowDocs(r.id, r.releasesAllowed === false)}>{r.releasesAllowed === false ? `Allow documents from ${r.firmName}` : `Stop documents from ${r.firmName}`}</button>
+            </div>)}
           {r.status === "ACTIVE" && ending?.id !== r.id && <div style={{ marginTop: 3 }}><button style={btn} onClick={() => setEnding({ id: r.id, reason: "" })}>End link with {r.firmName}</button></div>}
           {ending?.id === r.id && (
             <div style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
