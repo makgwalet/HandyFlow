@@ -29,21 +29,24 @@ public class BusinessLinkService {
     public record AcceptBody(String code, Integer accessDays, String scopeNote) {}
 
     private final JdbcTemplate jdbc;
+    private final CodeAttemptGuard attempts;
 
     /** Shows which firm and client a code is for, so the business can see who is asking before it accepts. Says nothing about why a code is refused. */
     @Transactional(readOnly = true)
     public Pending lookup(TenantId business, String code) {
+        attempts.check(business, CodeAttemptGuard.BUSINESS_ACCEPT);
         Found f = find(code);
-        bad(ClientLinkRules.acceptProblem(f == null ? null : f.status, f == null ? null : f.codeExpiresAt, Instant.now(), f == null ? null : f.firmTenant, business.getValue()));
+        refuse(business, ClientLinkRules.acceptProblem(f == null ? null : f.status, f == null ? null : f.codeExpiresAt, Instant.now(), f == null ? null : f.firmTenant, business.getValue()));
         return new Pending(f.firmName, f.clientName);
     }
 
     @Transactional
     public List<Row> accept(TenantId business, AcceptBody b, UUID by) {
-        if (b == null || !ClientLinkRules.looksLikeCode(b.code())) bad("That code is not valid or has expired. Ask the firm for a new one");
+        attempts.check(business, CodeAttemptGuard.BUSINESS_ACCEPT);
+        if (b == null || !ClientLinkRules.looksLikeCode(b.code())) refuse(business, "That code is not valid or has expired. Ask the firm for a new one");
         bad(ClientLinkRules.daysProblem(b.accessDays()));
         Found f = find(b.code());
-        bad(ClientLinkRules.acceptProblem(f == null ? null : f.status, f == null ? null : f.codeExpiresAt, Instant.now(), f == null ? null : f.firmTenant, business.getValue()));
+        refuse(business, ClientLinkRules.acceptProblem(f == null ? null : f.status, f == null ? null : f.codeExpiresAt, Instant.now(), f == null ? null : f.firmTenant, business.getValue()));
         String note = b.scopeNote() == null || b.scopeNote().isBlank() ? null : b.scopeNote().trim();
         if (note != null && note.length() > 2000) bad("The scope note is too long (2 000 characters at most)");
         int n;
@@ -90,6 +93,11 @@ public class BusinessLinkService {
         List<Found> r = jdbc.query("SELECT l.id, l.tenant_id, f.name, c.name, l.status, l.code_expires_at FROM ap_client_links l JOIN ap_firms f ON f.tenant_id = l.tenant_id JOIN ap_clients c ON c.id = l.client_id AND c.tenant_id = l.tenant_id WHERE l.code_hash = ?",
                 (rs, i) -> new Found(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4), rs.getString(5), rs.getObject(6, OffsetDateTime.class).toInstant()), ClientLinkRules.hash(code));
         return r.isEmpty() ? null : r.get(0);
+    }
+
+    private void refuse(TenantId business, String problem) {
+        if (problem != null) attempts.failed(business, CodeAttemptGuard.BUSINESS_ACCEPT);
+        bad(problem);
     }
 
     private static void bad(String problem) {

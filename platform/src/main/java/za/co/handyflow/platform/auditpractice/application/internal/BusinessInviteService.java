@@ -31,6 +31,7 @@ public class BusinessInviteService {
     public record Offer(String businessName, int accessDays, String scopeNote) {}
 
     private final JdbcTemplate jdbc;
+    private final CodeAttemptGuard attempts;
 
     // ---- the business's side ----
 
@@ -75,18 +76,20 @@ public class BusinessInviteService {
     /** Shows the firm which business a code is from and what it allows, before it links a client. Says nothing about why a code is refused. */
     @Transactional(readOnly = true)
     public Offer lookup(TenantId firm, UUID clientId, String code) {
+        attempts.check(firm, CodeAttemptGuard.FIRM_REDEEM);
         String clientStatus = clientStatus(firm, clientId);
         Found f = find(code);
-        bad(ClientLinkRules.redeemProblem(f == null ? null : f.status, f == null ? null : f.codeExpiresAt, Instant.now(), firm.getValue(), f == null ? null : f.business, clientStatus, openLink(firm, clientId)));
+        refuse(firm, ClientLinkRules.redeemProblem(f == null ? null : f.status, f == null ? null : f.codeExpiresAt, Instant.now(), firm.getValue(), f == null ? null : f.business, clientStatus, openLink(firm, clientId)));
         return new Offer(f.businessName, f.days, f.note);
     }
 
     /** Makes an active link for the client, with the consent the business gave when it created the code. */
     @Transactional
     public void redeem(TenantId firm, UUID clientId, String code, UUID by) {
+        attempts.check(firm, CodeAttemptGuard.FIRM_REDEEM);
         String clientStatus = clientStatus(firm, clientId);
         Found f = find(code);
-        bad(ClientLinkRules.redeemProblem(f == null ? null : f.status, f == null ? null : f.codeExpiresAt, Instant.now(), firm.getValue(), f == null ? null : f.business, clientStatus, openLink(firm, clientId)));
+        refuse(firm, ClientLinkRules.redeemProblem(f == null ? null : f.status, f == null ? null : f.codeExpiresAt, Instant.now(), firm.getValue(), f == null ? null : f.business, clientStatus, openLink(firm, clientId)));
         List<UUID> locked = jdbc.query("SELECT id FROM ap_business_link_invites WHERE id = ? AND status = 'PENDING' AND code_expires_at > now() FOR UPDATE", (rs, i) -> rs.getObject(1, UUID.class), f.id);
         if (locked.isEmpty()) bad("That code is not valid or has expired. Ask the business for a new one");
         UUID linkId = UUID.randomUUID();
@@ -125,6 +128,12 @@ public class BusinessInviteService {
 
     private static String shown(String status, OffsetDateTime codeExpiresAt) {
         return "PENDING".equals(status) && codeExpiresAt != null && !codeExpiresAt.toInstant().isAfter(Instant.now()) ? "EXPIRED" : status;
+    }
+
+    /** A refused code counts as a failed attempt; the count is kept even though this request is rolled back. */
+    private void refuse(TenantId firm, String problem) {
+        if (problem != null) attempts.failed(firm, CodeAttemptGuard.FIRM_REDEEM);
+        bad(problem);
     }
 
     private static void bad(String problem) {

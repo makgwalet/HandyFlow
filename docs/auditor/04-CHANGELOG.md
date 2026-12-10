@@ -701,3 +701,10 @@
 - Front end: "Make a link for CONF-…", the answer review under each confirmation, and a public page at `/confirm/:token`.
 - Limits: no email is sent from here; the firm sends the link itself. The link proves only that the sender has it, not who they are, so the firm still judges whether the answer is credible. This does not claim to meet any standard for external confirmations. No reminders yet, and no attachments from the other party.
 - Tests: link rules (6), the firm and public screens (7). Not run: Spring context, Modulith and architecture tests, an endpoint-level cross-tenant test, and the security and rate-limit configuration in a running app.
+
+## 0623 — A limit on wrong link codes
+
+- `V1243`: `ap_code_attempts` (tenant, kind, time). `CodeAttemptGuard` (`auditPracticeCodeAttemptGuard`) records each refused code in its own transaction, so the count survives the request being rolled back, and refuses further attempts (HTTP 429) once a tenant has 10 refused codes in the last 60 minutes. This holds even for a correct code until the window passes.
+- Applies to both ways a code is entered: the firm redeeming a company's code (`BusinessInviteService` lookup and redeem) and the company accepting a firm's code (`BusinessLinkService` lookup and accept). Counted per tenant and per direction. A code that is expired, already used, or from the tenant's own side counts as a refused code, since the user is told nothing about which it was.
+- Limits: it is per tenant, not per user or address, so one user in a firm who mistypes repeatedly can pause the others for up to an hour. Rows older than a day are deleted when a new failure is recorded.
+- Tests: `CodeAttemptRulesTest`; the SQL on scratch Postgres (counts, window, per-tenant and per-kind separation, kind check). Not run: the guard inside a live transaction (REQUIRES_NEW), the Spring context.
