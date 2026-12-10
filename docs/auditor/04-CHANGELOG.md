@@ -817,3 +817,12 @@ Found by running the app.
 - **Bug:** External Audit's own Engagements section (the business's audit engagements) was caught by the redirect for old firm links, so it opened the firm's Engagements in Auditor Practice. The redirect now leaves `engagements` alone, since External Audit has that section; the firm sections that exist only in Auditor Practice (clients, methodology, quality, inspection, firm) still redirect. An old bookmark of `/external-audit/engagements` that meant the firm's page now opens the business's page, which is the cost of both modules using one name.
 - **Add client:** the form took only a name. The server already accepted a registration number and industry; the form now has both as optional fields, and says that legal entities (with their own registration number, type, country and currency) and contacts are added after opening the client. Only the name is required.
 - Tests: the redirect (firm section redirects, Engagements stays), the client form (2). `tsc` clean; 227 tests pass in auditpractice, external-audit, auditor-practice.
+
+## 0636 — Industry scan of Auditor Practice (document only)
+
+Added `docs/auditor/06-INDUSTRY-SCAN-2026-12-10.md`. No code, migration or test changed.
+
+- Compares what we built against what Caseware, CCH Axcess and Draftworx say they offer now, and against IRBA Rule 4, the reportable-irregularity duty (s45), POPIA incident rules and the SARS audit-file guide.
+- Checks the data we hold against what a firm needs, and lists a production-readiness table.
+- Main gaps found: reportable-irregularity register; assembly due date and retention warning; client and engagement flags (public-interest or listed, framework, year-end, first year, previous auditor); management letter and communications register; engagement file export; post-assembly lock and change log; access log; evidence stored as files with a hash; firm-side use of the platform audit trail.
+- Honest limits: competitor points come from vendor pages and trade press, not trials; no prices checked; South African points are planning labels for counsel to confirm; items marked "not checked" were not read.
