@@ -975,3 +975,15 @@ From the industry scan (follow-up). Happens only when an engagement is rolled fo
 - Pure rules in `RollForwardRules` (`carriesForward`, `carriedMatter` kept within the 5 000 character limit, `carriedTitle` within 200).
 - Tests: `RollForwardRulesTest` 5 pass (2 new). No front-end change, no migration.
 - Honest limits: the new draft is a draft for the firm to review, edit (see 0649) and issue; it is not issued automatically, and management's earlier responses are not copied. Only issued letters are read, so points sitting in a draft that was never issued do not carry. A second roll-forward carries from the issued letters of its own source only. `RollForwardService` now depends on `CommunicationService`. The service was not run here (Spring is not available), so please roll one engagement forward that has an issued letter with an open point and check the new draft.
+
+## 0651 — Security incident register
+
+From the industry scan (follow-up; the POPIA gap). Empty until the firm records an incident.
+
+- What was true: the firm side had nowhere to record a lost device, unauthorised access, malware or similar, or whether and when anyone was told.
+- Migration `V1256`: `ap_security_incidents` (kind, description, date discovered, date it happened, whether personal information was involved, status, the dates the Information Regulator and the people affected were told, closing note) and `ap_security_incident_events`. Triggers: details and recorded dates cannot be changed or cleared, personal information can be assessed once (unknown to yes or no), status only moves forward, closing needs a note, nothing is deleted, the history is append-only. Re-runnable; run twice on a scratch database with every refusal and allowed step confirmed.
+- `SecurityIncidentRules` (pure), `SecurityIncidentService`, `SecurityIncidentController` at `/api/v1/audit-practice/security-incidents` (list, record, assess, notified, status). Reading and writing both need manage or admin, because incidents are sensitive. References are SI-0001 and up. Added to the tenant-scope test.
+- Deliberately no deadline and no legal conclusion: the register shows a plain prompt ("Personal information was involved and no notification is recorded. Decide with your adviser whether and when to notify.") and records the dates the firm chooses. The scan found no fixed reporting threshold, so none is invented.
+- Front end: a "Security incidents" section on the Firm tab for managers, with the record form, the history with names, and the actions.
+- Tests: `SecurityIncidentRulesTest` 5 pass; 6 new front-end tests; 273 auditpractice and auditor-practice tests pass; `tsc` clean; tenant-scope test passes.
+- Honest limits: this is a record, not a notification tool: nothing is sent to the Information Regulator or anyone else. It does not link an incident to the platform's own security events or to a specific client's data, and a client is not told through it. Whether something must be reported, and the wording of any report, is for the firm and its adviser. Endpoint behaviour and the Spring wiring were not run here; please run the Maven build.

@@ -3,6 +3,7 @@ import { useState, useEffect } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
+import { SecurityIncidents } from "./SecurityIncidents"
 import { FIRM_ROLES, emailProblem, nameProblem, roleLabel } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice"
@@ -74,6 +75,7 @@ export default function FirmTab() {
         <select aria-label="Firm role" style={inp} value={mem.role} onChange={e => setMem({ ...mem, role: e.target.value })}>{FIRM_ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}</select>
         <button style={btn} disabled={!mem.userId || addMember.isPending} onClick={() => addMember.mutate()}>Give role</button>
       </div>}
+      {manage && <SecurityIncidents />}
       <p style={{ fontSize: 12, color: "var(--hf-text-faint)", marginTop: 10 }}>Firm roles describe who does what in the firm. They do not yet change what a person can open; that is still set by their access role.</p>
     </div>
   )
