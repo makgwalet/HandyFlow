@@ -398,3 +398,20 @@ export function componentProblem(name: string, kind: string, linked: string, aud
 
 // ---- transparency report ----
 export const TRANSPARENCY_STATUS: Record<string, string> = { DRAFT: "Draft", APPROVED: "Approved", PUBLISHED: "Published", SUPERSEDED: "Replaced by a later version" }
+
+// ---- tick marks and tie-outs ----
+export const TIE_STATE: Record<string, string> = { AGREES: "Agrees", EXPLAINED: "Difference explained", UNEXPLAINED: "Difference not explained" }
+
+export function tieOutProblem(description: string, labelA: string, amountA: string, labelB: string, amountB: string): string | null {
+  if (!description.trim()) return "Say what is being tied out."
+  if (!labelA.trim() || !labelB.trim()) return "Name both sources."
+  if (amountA.trim() === "" || Number.isNaN(Number(amountA)) || amountB.trim() === "" || Number.isNaN(Number(amountB))) return "Enter both amounts as numbers."
+  return null
+}
+
+export function tickProblem(symbol: string, meaning: string): string | null {
+  if (!symbol.trim()) return "Give the tick mark a symbol."
+  if (symbol.trim().length > 4 || /\s/.test(symbol.trim())) return "A symbol is up to 4 characters with no spaces."
+  if (!meaning.trim()) return "Say what the tick mark means."
+  return null
+}

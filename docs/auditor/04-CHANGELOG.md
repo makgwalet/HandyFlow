@@ -582,3 +582,10 @@
 - `TrendRules` (month list, bounds, zero-filling) and `InspectionService.trends`; read permission, same module guard as the inspection summary.
 - Front end: `FirmTrends.tsx`, at the bottom of the Inspection section, with a 6/12/24-month choice, small bars per month and totals.
 - Limits: counts of what was recorded, in the month it was recorded (engagements by creation date, misstatements by entry date, reports by issue date). No targets, no scores, no comparison with other firms, and nothing says a month is good or bad. The data is only what is in this system.
+
+## 0610 — Tick marks and tie-outs
+
+- `V1231`: `ap_tick_marks` (the firm's own legend: a symbol of up to four characters and what the firm means by it; unique by symbol per firm). A trigger fixes the symbol and meaning once added and blocks deletes, so a tick mark can only be switched off. `ap_tieouts` (per engagement; two named sources with an amount each; the difference is computed by the database; an explanation; an optional workpaper and tick mark). A trigger blocks adding, changing or removing a tie-out tied to a locked workpaper.
+- `TieOutRules`, `TieOutService` (`auditPracticeTieOutService`), `TieOutController` (`auditPracticeTieOutController`): `GET/POST /api/v1/audit-practice/tick-marks`, `POST /tick-marks/{id}/active`, and `GET/POST/PUT/DELETE /engagements/{id}/tieouts`. A tie-out shows as agreeing when the two figures are equal, as explained when they differ and an explanation is written, and as not explained otherwise. Changes need an open engagement status (planning to reporting) and manage permission.
+- Front end: `EngagementTieOuts.tsx` on the engagement after the samples, with the firm tick-mark legend underneath.
+- Limits: no tick marks are supplied (the firm writes its legend); a tie-out does not decide whether a difference matters or conclude anything; ticks are not placed on individual lines of a workpaper or a sample, only on a tie-out; no history table (tie-outs are working data, protected once the workpaper is locked); tie-outs are not counted in the inspection summary.

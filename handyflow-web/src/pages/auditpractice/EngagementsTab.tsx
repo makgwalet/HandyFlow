@@ -9,6 +9,7 @@ import { WorkpaperSection } from "./EngagementWorkpapers"
 import { ConfirmationSection } from "./EngagementConfirmations"
 import { SampleSection } from "./EngagementSamples"
 import { MisstatementSection } from "./EngagementMisstatements"
+import { TieOutSection } from "./EngagementTieOuts"
 import { RepresentationSection } from "./EngagementRepresentations"
 import { ChecklistSection } from "./EngagementChecklists"
 import { QualityReviewSection } from "./EngagementQualityReview"
@@ -234,6 +235,7 @@ function EngagementView({ id, manage, onBack, onOpen }: { id: string; manage: bo
         <WorkpaperSection id={id} status={e.status} manage={manage} />
         <ConfirmationSection id={id} status={e.status} manage={manage} />
         <SampleSection id={id} status={e.status} manage={manage} />
+        <TieOutSection id={id} status={e.status} manage={manage} />
         <MisstatementSection id={id} status={e.status} manage={manage} />
         <RepresentationSection id={id} status={e.status} manage={manage} />
         <ChecklistSection id={id} status={e.status} manage={manage} />
