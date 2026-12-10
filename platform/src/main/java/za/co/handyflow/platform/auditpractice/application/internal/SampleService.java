@@ -83,6 +83,7 @@ public class SampleService {
         bad(SampleRules.duplicateProblem(p.lines()));
         int size = b.size() == null ? 0 : b.size();
         bad(SampleRules.selectProblem(b.method(), size, p.lines().size()));
+        if ("MONETARY_UNIT".equals(b.method())) bad(SampleRules.monetaryProblem(p.lines()));
         links(t, engagementId, new Body(b.title(), b.stepId(), b.workpaperId(), b.populationDesc(), null, null, "x"));
         List<SampleRules.Line> sorted = SampleRules.sortedPopulation(p.lines());
         long seed = b.seed() != null ? b.seed() : new java.security.SecureRandom().nextLong() & 0xFFFFFFFFL;

@@ -110,4 +110,39 @@ class SampleRulesTest {
         assertEquals(0, d("3").compareTo(SampleRules.populationValue(SampleRules.parse("a,x,1\nb,y,2").lines())));
         assertTrue(SampleRules.basisText("RANDOM", 5, 50, 9L, "Debtors").contains("seed 9"));
     }
+
+    private static List<SampleRules.Line> money() {
+        List<SampleRules.Line> l = new ArrayList<>();
+        l.add(new SampleRules.Line("A01", null, d("1000")));
+        for (int i = 2; i <= 20; i++) l.add(new SampleRules.Line("A" + String.format("%02d", i), null, d("10")));
+        return l;
+    }
+
+    @Test
+    void monetaryUnitAlwaysTakesItemsAtLeastTheInterval() {
+        List<SampleRules.Line> a = SampleRules.sortedPopulation(money());
+        assertEquals(0, d("238.000000").compareTo(SampleRules.monetaryInterval(a, 5)));
+        for (long seed = 1; seed <= 50; seed++) {
+            List<SampleRules.Line> x = SampleRules.pick(a, "MONETARY_UNIT", 5, seed);
+            assertTrue(x.stream().anyMatch(l -> l.ref().equals("A01")));
+            assertTrue(x.size() >= 1 && x.size() <= 5);
+            assertEquals(x, SampleRules.pick(a, "MONETARY_UNIT", 5, seed));
+        }
+    }
+
+    @Test
+    void monetaryUnitSpreadsAcrossEqualItemsAndNeedsAmounts() {
+        List<SampleRules.Line> eq = new ArrayList<>();
+        for (int i = 1; i <= 100; i++) eq.add(new SampleRules.Line("R" + String.format("%03d", i), null, d("10")));
+        List<SampleRules.Line> x = SampleRules.pick(SampleRules.sortedPopulation(eq), "MONETARY_UNIT", 10, 9L);
+        assertEquals(10, x.size());
+        assertNull(SampleRules.monetaryProblem(eq));
+        assertNull(SampleRules.selectProblem("MONETARY_UNIT", 10, 100));
+        List<SampleRules.Line> bad = new ArrayList<>(eq);
+        bad.add(new SampleRules.Line("Z", null, null));
+        assertTrue(SampleRules.monetaryProblem(bad).contains("amount on every line"));
+        bad.set(bad.size() - 1, new SampleRules.Line("Z", null, d("0")));
+        assertTrue(SampleRules.monetaryProblem(bad).contains("above nil"));
+        assertTrue(SampleRules.basisText("MONETARY_UNIT", 10, 100, 9L, null).contains("Monetary-unit"));
+    }
 }

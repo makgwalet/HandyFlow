@@ -111,7 +111,7 @@ public final class SampleRules {
     }
 
     public static String selectProblem(String method, int size, int population) {
-        if (!"RANDOM".equals(method) && !"SYSTEMATIC".equals(method)) return "Choose random or systematic selection";
+        if (!"RANDOM".equals(method) && !"SYSTEMATIC".equals(method) && !"MONETARY_UNIT".equals(method)) return "Choose random, systematic or monetary-unit selection";
         if (population == 0) return "Paste the population to select from";
         if (size < 1) return "The sample size must be at least 1";
         if (size > MAX_ITEMS) return "The sample size is too large (" + MAX_ITEMS + " at most)";
@@ -119,10 +119,27 @@ public final class SampleRules {
         return null;
     }
 
+    /** Monetary-unit selection needs every line to carry an amount above nil, because each currency unit is a chance of selection. */
+    public static String monetaryProblem(List<Line> lines) {
+        for (Line l : lines) {
+            if (l.amount() == null) return "Monetary-unit selection needs an amount on every line (" + l.ref() + " has none)";
+            if (l.amount().signum() <= 0) return "Monetary-unit selection needs every amount above nil (" + l.ref() + "); remove or test zero and negative items separately";
+        }
+        return null;
+    }
+
+    /** The selection interval for monetary-unit selection: population value divided by the sample size. */
+    public static BigDecimal monetaryInterval(List<Line> lines, int size) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (Line l : lines) total = total.add(l.amount());
+        return total.divide(BigDecimal.valueOf(size), 6, RoundingMode.HALF_UP);
+    }
+
     /** Picks the items; the result is in population order. RANDOM draws without replacement; SYSTEMATIC takes every k-th item from a random start. */
     public static List<Line> pick(List<Line> sorted, String method, int size, long seed) {
         int n = sorted.size();
         SplittableRandom rnd = new SplittableRandom(seed);
+        if ("MONETARY_UNIT".equals(method)) return pickMonetary(sorted, size, rnd);
         int[] idx = new int[size];
         if ("SYSTEMATIC".equals(method)) {
             int interval = n / size;
@@ -143,6 +160,32 @@ public final class SampleRules {
         return out;
     }
 
+    /**
+     * Every interval-th currency unit, from a random start inside the first interval, is a hit; the item holding the unit is selected.
+     * An item at least as large as the interval is therefore always selected. An item hit more than once is listed once, so fewer items than the size can result.
+     */
+    private static List<Line> pickMonetary(List<Line> sorted, int size, SplittableRandom rnd) {
+        BigDecimal interval = monetaryInterval(sorted, size);
+        if (interval.signum() <= 0) interval = new BigDecimal("0.000001");
+        BigDecimal start = interval.multiply(BigDecimal.valueOf(rnd.nextLong(1_000_000_000L))).divide(BigDecimal.valueOf(1_000_000_000L), 6, RoundingMode.DOWN);
+        List<Line> out = new ArrayList<>();
+        BigDecimal cumulative = BigDecimal.ZERO;
+        int k = 0;
+        BigDecimal hit = start.add(BigDecimal.ONE.movePointLeft(6));
+        for (Line l : sorted) {
+            BigDecimal end = cumulative.add(l.amount());
+            boolean selected = false;
+            while (k < size && hit.compareTo(end) <= 0) {
+                selected = true;
+                k++;
+                hit = start.add(interval.multiply(BigDecimal.valueOf(k))).add(BigDecimal.ONE.movePointLeft(6));
+            }
+            if (selected) out.add(l);
+            cumulative = end;
+        }
+        return out;
+    }
+
     /** A fingerprint of the population (its references in fixed order), kept with the sample so the population can be shown to be the same later. */
     public static String populationHash(List<Line> sorted) {
         try {
@@ -157,6 +200,10 @@ public final class SampleRules {
     }
 
     public static String basisText(String method, int size, int population, long seed, String note) {
+        if ("MONETARY_UNIT".equals(method)) {
+            String t = "Monetary-unit selection of up to " + size + " items from " + population + ": every currency unit at the selection interval from a random start (seed " + seed + "); items at least as large as the interval are always selected";
+            return note == null || note.isBlank() ? t : t + ". " + note.trim();
+        }
         String m = "RANDOM".equals(method) ? "Random selection of " + size + " from " + population + " (seed " + seed + ")"
                 : "Systematic selection of " + size + " from " + population + ", every " + (population / size) + "th item from a random start (seed " + seed + ")";
         return note == null || note.isBlank() ? m : m + ". " + note.trim();

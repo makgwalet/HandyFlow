@@ -268,7 +268,7 @@ export function sampleCompleteProblem(items: number, tested: number, conclusion:
   return null
 }
 
-export const SELECT_METHOD: Record<string, string> = { RANDOM: "Random", SYSTEMATIC: "Systematic (every k-th item)" }
+export const SELECT_METHOD: Record<string, string> = { RANDOM: "Random", SYSTEMATIC: "Systematic (every k-th item)", MONETARY_UNIT: "Monetary unit (larger amounts more likely)" }
 
 export function selectProblem(title: string, population: string, size: string, text: string): string | null {
   if (!title.trim()) return "Give the sample a title."

@@ -120,7 +120,7 @@ export function SampleSection({ id, status, manage }: { id: string; status: stri
       )}
       {open && (
         <details style={{ marginTop: 10 }}>
-          <summary style={{ fontSize: 13, cursor: "pointer" }}>Select at random or systematically from a population</summary>
+          <summary style={{ fontSize: 13, cursor: "pointer" }}>Select from a population (random, systematic or monetary-unit)</summary>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
             <input aria-label="Selection title" style={{ ...inp, minWidth: 200 }} placeholder="Title" value={g.title} onChange={e => setG({ ...g, title: e.target.value })} />
             <input aria-label="Selection population" style={{ ...inp, minWidth: 240 }} placeholder="Population it is drawn from" value={g.population} onChange={e => setG({ ...g, population: e.target.value })} />
@@ -132,7 +132,7 @@ export function SampleSection({ id, status, manage }: { id: string; status: stri
             <button style={btn} disabled={!!pickProblem || pick.isPending} onClick={() => pick.mutate()}>Select sample</button>
             {pickProblem && g.text.trim() && <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{pickProblem}</span>}
           </div>
-          <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>The seed is recorded (one is drawn if you leave it empty). The same population, method, size and seed give the same items, so the selection can be repeated and checked. Items are not stored for the whole population, only the sample, with a fingerprint of the population.</p>
+          <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Monetary-unit selection needs an amount on every line (all above nil); larger amounts are more likely to be picked, and items at least as large as the interval are always picked, so fewer items than the size can result. The seed is recorded (one is drawn if you leave it empty). The same population, method, size and seed give the same items, so the selection can be repeated and checked. Items are not stored for the whole population, only the sample, with a fingerprint of the population.</p>
         </details>
       )}
       <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Where you choose the items yourself, you record why. Whatever the method, the figures show what was selected and tested; they make no claim about the population beyond that. A completed sample cannot be changed.</p>

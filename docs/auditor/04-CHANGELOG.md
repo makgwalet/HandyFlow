@@ -567,3 +567,11 @@
 - Front end: `TransparencyReport.tsx`, at the bottom of the Quality section.
 - Limits: the firm writes all wording (none supplied) and decides whether it must publish one (the system does not say); no standards or legal claim; the figures are counts from this system only (no fees, staff or client numbers); publishing records a date, it does not put the report on any website.
 - Bean names are explicit (`auditPracticeTransparencyService`, `auditPracticeTransparencyController`) as a precaution; the bean-name test passes.
+
+## 0608 — Monetary-unit sample selection
+
+- `V1230`: the sample selection method list gains `MONETARY_UNIT` (the column is widened to fit the name). Existing samples are untouched.
+- `SampleRules`: monetary-unit selection takes every interval-th currency unit (population value divided by the sample size) from a random start drawn from the seed, and selects the item holding each unit. Items at least as large as the interval are always selected; an item hit twice is listed once, so fewer items than the size can result. Needs an amount above nil on every line. Same population, size and seed give the same items. The basis text records the method and the seed.
+- `SampleService.select` rejects a monetary-unit population with missing, zero or negative amounts, with a message naming the line.
+- Front end: a "Monetary unit" option in the selection form with a plain note on the above.
+- Limits: this selects items; it makes no statistical claim (no confidence level, no projection of errors to the population, no sample-size calculation). Zero and negative items must be tested separately by the firm.
