@@ -659,3 +659,12 @@
   - The auditor portal shows each business by name (a short id if no name is found) instead of "Business Access #…".
 - Not changed: who can see what; the link is a credential held by whoever has `EXTERNAL_AUDIT_INVITE`, as the invite email already was.
 - Tests added: resend and last-seen rules on the grant, the seen-time throttle, the new screens and the portal names. `AuditorPortalIsolationTest` was updated for the new constructor argument; I could not run the Spring/JPA-based tests here, so they are untried.
+
+## 0619 — A business can start the link to its audit firm
+
+- `V1239`: `ap_business_link_invites`. The business creates a one-time code (shown once; only its fingerprint is kept) with 1 to 366 days of access and an optional scope note; that is its consent. One unused code per business at a time; a code works once, for 7 days; the code, period, note and creator never change; it is never deleted; it moves only from pending to used or cancelled. Re-runnable.
+- `BusinessInviteService` (`auditPracticeBusinessInviteService`, deliberately outside the firm-scope scan like `BusinessLinkService`: the code lookup crosses tenants by design).
+  - Business: `GET/POST /business/firm-invites`, `POST /business/firm-invites/{id}/cancel` (permission `EXTERNAL_AUDIT_INVITE`).
+  - Firm: `POST /clients/{id}/links/redeem/lookup` (shows the business name, days and scope, nothing else) and `POST /clients/{id}/links/redeem` (`AUDITPRACTICE_MANAGE`). Redeeming makes an ACTIVE link on that client with the consent the business gave, starts the access period on that day, writes an `ACCEPTED` history event, and marks the code used. It refuses a used, expired or unknown code with the same message, an inactive client, a client that already has an open link, and a business already linked to the firm.
+- Front end: "Start a link to your audit firm" in the company's linked-firms panel (code shown once, cancel while unused); "Code from the client" with a check step on the client's link section. The firm-started code flow is unchanged.
+- Limits: no limit yet on wrong-code attempts (the code is 12 characters from a 31-letter set); the firm must check the business name before linking, since a code is not tied to a particular client.

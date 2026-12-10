@@ -50,12 +50,16 @@ export function ClientLinkSection({ clientId, canManage, active }: { clientId: s
   const [error, setError] = useState<string | null>(null)
   const [code, setCode] = useState<string | null>(null)
   const [ending, setEnding] = useState<{ id: string; reason: string } | null>(null)
+  const [theirCode, setTheirCode] = useState("")
+  const [offer, setOffer] = useState<{ businessName: string; accessDays: number; scopeNote: string | null } | null>(null)
   const q = useQuery<Link[]>({ queryKey: ["ap-links", clientId], queryFn: async () => unwrap(await apiClient.get(`${BASE}/${clientId}/links`)) ?? [] })
   const fail = (e: any) => setError(e?.response?.data?.message ?? "Could not save. Please try again.")
   const refresh = () => { setError(null); qc.invalidateQueries({ queryKey: ["ap-links", clientId] }) }
   const invite = useMutation({ mutationFn: async () => unwrap(await apiClient.post(`${BASE}/${clientId}/links`, {})), onSuccess: (d: any) => { setCode(d?.code ?? null); refresh() }, onError: fail })
   const cancel = useMutation({ mutationFn: (id: string) => apiClient.post(`${BASE}/${clientId}/links/${id}/cancel`, {}), onSuccess: () => { setCode(null); refresh() }, onError: fail })
   const end = useMutation({ mutationFn: () => apiClient.post(`${BASE}/${clientId}/links/${ending!.id}/end`, { reason: ending!.reason.trim() }), onSuccess: () => { setEnding(null); refresh() }, onError: fail })
+  const check = useMutation({ mutationFn: async () => unwrap(await apiClient.post(`${BASE}/${clientId}/links/redeem/lookup`, { code: theirCode.trim() })), onSuccess: (d: any) => { setError(null); setOffer(d) }, onError: (e: any) => { setOffer(null); fail(e) } })
+  const redeem = useMutation({ mutationFn: async () => unwrap(await apiClient.post(`${BASE}/${clientId}/links/redeem`, { code: theirCode.trim() })), onSuccess: () => { setOffer(null); setTheirCode(""); refresh() }, onError: fail })
   const links = Array.isArray(q.data) ? q.data : []
   const open = links.some(l => l.status === "PENDING" || l.status === "ACTIVE")
   return (
@@ -87,6 +91,19 @@ export function ClientLinkSection({ clientId, canManage, active }: { clientId: s
         </div>))}
       {links.some(l => l.status === "ACTIVE") && <SharedByClient clientId={clientId} />}
       {canManage && active && !open && <div style={{ marginTop: 8 }}><button style={btn} disabled={invite.isPending} onClick={() => invite.mutate()}>Create a code for the client</button></div>}
+      {canManage && active && !open && (
+        <div style={{ marginTop: 10 }}>
+          <p style={{ fontSize: 12, color: "var(--hf-text-muted)", margin: "0 0 4px" }}>Or, if the client has already made a code in its own HandyFlow, enter it here.</p>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <input aria-label="Code from the client" style={{ ...inp, width: 200 }} placeholder="Code from the client" value={theirCode} onChange={e => { setTheirCode(e.target.value); setOffer(null) }} />
+            <button style={btn} disabled={!theirCode.trim() || check.isPending} onClick={() => check.mutate()}>Check the code</button>
+          </div>
+          {offer && (
+            <p style={{ fontSize: 13 }}>
+              <strong>{offer.businessName}</strong> offers to link its business to this client for {offer.accessDays} days{offer.scopeNote ? <>, scope: {offer.scopeNote}</> : null}. Check that this is the right client before you link.{" "}
+              <button style={btn} disabled={redeem.isPending} onClick={() => redeem.mutate()}>Link this client to {offer.businessName}</button>
+            </p>)}
+        </div>)}
       {canManage && !active && <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>Only an active client can be linked.</p>}
     </section>
   )

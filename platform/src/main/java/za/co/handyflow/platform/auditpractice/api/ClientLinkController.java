@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.auditpractice.application.internal.BusinessInviteService;
 import za.co.handyflow.platform.auditpractice.application.internal.BusinessLinkService;
 import za.co.handyflow.platform.auditpractice.application.internal.ClientLinkService;
 import za.co.handyflow.platform.auditpractice.application.internal.ClientSharedService;
@@ -34,6 +35,7 @@ public class ClientLinkController {
     private final ClientLinkService firm;
     private final BusinessLinkService business;
     private final ClientSharedService shared;
+    private final BusinessInviteService invites;
     private final FeatureGuard featureGuard;
 
     private TenantId firmTenant() {
@@ -53,6 +55,16 @@ public class ClientLinkController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Code created", firm.invite(firmTenant(), id, TenantContext.getCurrentUserId())));
     }
 
+    @PostMapping("/clients/{id}/links/redeem/lookup") @PreAuthorize(MANAGE)
+    public ResponseEntity<ApiResponse<BusinessInviteService.Offer>> redeemLookup(@PathVariable UUID id, @RequestBody CodeBody b) { return ok(invites.lookup(firmTenant(), id, b.code())); }
+
+    @PostMapping("/clients/{id}/links/redeem") @PreAuthorize(MANAGE)
+    public ResponseEntity<ApiResponse<List<ClientLinkService.Link>>> redeem(@PathVariable UUID id, @RequestBody CodeBody b) {
+        TenantId t = firmTenant();
+        invites.redeem(t, id, b.code(), TenantContext.getCurrentUserId());
+        return ok(firm.links(t, id));
+    }
+
     @PostMapping("/clients/{id}/links/{lid}/cancel") @PreAuthorize(MANAGE)
     public ResponseEntity<ApiResponse<List<ClientLinkService.Link>>> cancel(@PathVariable UUID id, @PathVariable UUID lid) { return ok(firm.cancel(firmTenant(), id, lid, TenantContext.getCurrentUserId())); }
 
@@ -66,6 +78,17 @@ public class ClientLinkController {
 
     @GetMapping("/business/firm-links") @PreAuthorize(BUSINESS)
     public ResponseEntity<ApiResponse<List<BusinessLinkService.Row>>> mine() { return ok(business.list(TenantContext.getTenantIdAsObject())); }
+
+    @GetMapping("/business/firm-invites") @PreAuthorize(BUSINESS)
+    public ResponseEntity<ApiResponse<List<BusinessInviteService.Invite>>> myInvites() { return ok(invites.list(TenantContext.getTenantIdAsObject())); }
+
+    @PostMapping("/business/firm-invites") @PreAuthorize(BUSINESS)
+    public ResponseEntity<ApiResponse<BusinessInviteService.Created>> startLink(@RequestBody BusinessInviteService.CreateBody b) {
+        return ok(invites.create(TenantContext.getTenantIdAsObject(), b, TenantContext.getCurrentUserId()));
+    }
+
+    @PostMapping("/business/firm-invites/{iid}/cancel") @PreAuthorize(BUSINESS)
+    public ResponseEntity<ApiResponse<List<BusinessInviteService.Invite>>> cancelInvite(@PathVariable UUID iid) { return ok(invites.cancel(TenantContext.getTenantIdAsObject(), iid)); }
 
     @PostMapping("/business/firm-links/lookup") @PreAuthorize(BUSINESS)
     public ResponseEntity<ApiResponse<BusinessLinkService.Pending>> lookup(@RequestBody CodeBody b) { return ok(business.lookup(TenantContext.getTenantIdAsObject(), b.code())); }

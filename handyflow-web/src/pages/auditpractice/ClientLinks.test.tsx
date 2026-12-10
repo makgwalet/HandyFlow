@@ -120,3 +120,50 @@ describe("FirmLinksPanel (the business)", () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BB}/l1/end`, { reason: "Changed auditor" }))
   })
 })
+
+const IB = "/api/v1/audit-practice/business/firm-invites"
+
+describe("A business starts the link", () => {
+  beforeEach(() => Object.values(api).forEach(m => m.mockReset()))
+  afterEach(() => cleanup())
+
+  it("the business makes a code with its days and scope, sees it once, and can cancel it while unused", async () => {
+    api.get.mockImplementation((u: string) => ok(u === IB ? [] : []))
+    api.post.mockImplementation((u: string) => u === IB ? ok({ invite: { id: "i1" }, code: "WXYZ-2345-6789" }) : ok([]))
+    wrap(<FirmLinksPanel />)
+    await screen.findByText(/No audit firm is linked/)
+    fireEvent.change(screen.getByLabelText("Days of access to give"), { target: { value: "120" } })
+    fireEvent.change(screen.getByLabelText("What the firm will audit"), { target: { value: "FY2026 audit" } })
+    fireEvent.click(screen.getByText("Make a code for my audit firm"))
+    await screen.findByText("WXYZ-2345-6789")
+    expect(api.post).toHaveBeenCalledWith(IB, { accessDays: 120, scopeNote: "FY2026 audit" })
+  })
+
+  it("shows an unused code as waiting, with no second code offered", async () => {
+    api.get.mockImplementation((u: string) => ok(u === IB ? [{ id: "i1", status: "PENDING", codeExpiresAt: "2026-12-17T08:00:00Z", accessDays: 90, scopeNote: null }] : []))
+    wrap(<FirmLinksPanel />)
+    expect(await screen.findByText(/A code is waiting to be used by a firm/)).toBeTruthy()
+    expect(screen.queryByText("Make a code for my audit firm")).toBeNull()
+    expect(screen.getByText("Cancel the code")).toBeTruthy()
+  })
+
+  it("the firm checks the business's code, sees who and for how long, then links the client", async () => {
+    api.get.mockImplementation(() => ok([]))
+    api.post.mockImplementation((u: string) => u.endsWith("/redeem/lookup") ? ok({ businessName: "Zeta Earthmoving", accessDays: 90, scopeNote: "FY2026" }) : ok([]))
+    wrap(<ClientLinkSection clientId="c1" canManage active />)
+    await screen.findByText("Not linked.")
+    fireEvent.change(screen.getByLabelText("Code from the client"), { target: { value: "WXYZ-2345-6789" } })
+    fireEvent.click(screen.getAllByText("Check the code")[0])
+    await screen.findByText("Zeta Earthmoving")
+    expect(api.post).toHaveBeenCalledWith(`${FB}/redeem/lookup`, { code: "WXYZ-2345-6789" })
+    fireEvent.click(screen.getByText("Link this client to Zeta Earthmoving"))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${FB}/redeem`, { code: "WXYZ-2345-6789" }))
+  })
+
+  it("does not offer to enter a code once the client has an open link", async () => {
+    api.get.mockImplementation(() => ok([link({ status: "ACTIVE", consentedAt: "2026-12-01T00:00:00Z", expiresAt: "2027-03-01T00:00:00Z" })]))
+    wrap(<ClientLinkSection clientId="c1" canManage active />)
+    await screen.findByText("Linked")
+    expect(screen.queryByLabelText("Code from the client")).toBeNull()
+  })
+})

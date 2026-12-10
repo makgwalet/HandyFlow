@@ -64,4 +64,27 @@ class ClientLinkRulesTest {
         assertEquals("ACTIVE", ClientLinkRules.effective("ACTIVE", NOW.plus(1, ChronoUnit.DAYS), NOW));
         assertEquals("ENDED", ClientLinkRules.effective("ENDED", NOW.minus(1, ChronoUnit.DAYS), NOW));
     }
+
+    @Test
+    void aBusinessStartsALinkWithAValidPeriodAndOnlyOneUnusedCode() {
+        assertNull(ClientLinkRules.businessInviteProblem(90, "FY2026", false));
+        assertNull(ClientLinkRules.businessInviteProblem(null, null, false));
+        assertNotNull(ClientLinkRules.businessInviteProblem(0, null, false));
+        assertNotNull(ClientLinkRules.businessInviteProblem(367, null, false));
+        assertNotNull(ClientLinkRules.businessInviteProblem(30, "x".repeat(2001), false));
+        assertNotNull(ClientLinkRules.businessInviteProblem(30, null, true));
+    }
+
+    @Test
+    void aFirmCanUseABusinessCodeOnlyOnAnActiveClientWithNoOpenLink() {
+        java.time.Instant now = java.time.Instant.parse("2026-12-10T10:00:00Z");
+        java.util.UUID firm = java.util.UUID.randomUUID(), biz = java.util.UUID.randomUUID();
+        assertNull(ClientLinkRules.redeemProblem("PENDING", now.plusSeconds(60), now, firm, biz, "ACTIVE", false));
+        assertNotNull(ClientLinkRules.redeemProblem("USED", now.plusSeconds(60), now, firm, biz, "ACTIVE", false));
+        assertNotNull(ClientLinkRules.redeemProblem("PENDING", now.minusSeconds(1), now, firm, biz, "ACTIVE", false));
+        assertNotNull(ClientLinkRules.redeemProblem("PENDING", now.plusSeconds(60), now, firm, firm, "ACTIVE", false));
+        assertNotNull(ClientLinkRules.redeemProblem("PENDING", now.plusSeconds(60), now, firm, biz, "INACTIVE", false));
+        assertNotNull(ClientLinkRules.redeemProblem("PENDING", now.plusSeconds(60), now, firm, biz, "ACTIVE", true));
+        assertEquals(ClientLinkRules.redeemProblem(null, null, now, firm, biz, "ACTIVE", false), ClientLinkRules.redeemProblem("USED", now.plusSeconds(60), now, firm, biz, "ACTIVE", false));
+    }
 }

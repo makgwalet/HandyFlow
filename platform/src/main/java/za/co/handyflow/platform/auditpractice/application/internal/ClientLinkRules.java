@@ -94,4 +94,20 @@ public final class ClientLinkRules {
         if ("ACTIVE".equals(status) && expiresAt != null && !expiresAt.isAfter(now)) return "EXPIRED";
         return status;
     }
+
+    /** Why a business cannot start a link: the period, the note, and one unused code at a time. */
+    public static String businessInviteProblem(Integer days, String scopeNote, boolean unusedCodeExists) {
+        String d = daysProblem(days);
+        if (d != null) return d;
+        if (scopeNote != null && scopeNote.length() > 2000) return "The scope note is too long (2 000 characters at most)";
+        if (unusedCodeExists) return "You already have a code that has not been used. Cancel it before making another";
+        return null;
+    }
+
+    /** Why a firm cannot use a business's code on this client. The code problems say nothing about which part was wrong. */
+    public static String redeemProblem(String inviteStatus, Instant codeExpiresAt, Instant now, UUID firmTenant, UUID businessTenant, String clientStatus, boolean openLinkExists) {
+        String code = acceptProblem(inviteStatus, codeExpiresAt, now, firmTenant, businessTenant);
+        if (code != null) return code;
+        return inviteProblem(clientStatus, openLinkExists);
+    }
 }
