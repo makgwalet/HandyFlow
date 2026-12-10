@@ -72,4 +72,14 @@ describe("StatementsSection", () => {
     expect(screen.queryByText("Add line")).toBeNull()
     expect(screen.queryByText("Remove Bank")).toBeNull()
   })
+
+  it("shows the ratios from the draft, saying it is not a conclusion and why there is no current ratio", async () => {
+    wire([], draft())
+    wrap(<StatementsSection id="e1" status="FIELDWORK" manage />)
+    await screen.findByText("Ratios from the draft")
+    expect(screen.getByText("Profit margin")).toBeTruthy()
+    expect(screen.getAllByText("100.0%").length).toBeGreaterThan(0)
+    expect(screen.getByText(/not conclusions/)).toBeTruthy()
+    expect(screen.getByText(/no current ratio/)).toBeTruthy()
+  })
 })

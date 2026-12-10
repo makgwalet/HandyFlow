@@ -3,7 +3,7 @@
 import { Fragment, useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
-import { FS_CLASS, fsLineProblem, money, statementsCsv } from "./auditPractice.logic"
+import { FS_CLASS, fsLineProblem, money, ratioText, statementRatios, statementsCsv } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice/engagements"
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -74,6 +74,24 @@ export function StatementsSection({ id, status, manage }: { id: string; status: 
           <Block title="Statement of profit or loss" sections={d.profit} extra={[{ label: "Profit or loss for the year", value: d.totals.result }]} />
           {(d.totals.difference.current ?? 0) !== 0 && <p role="status" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>The current-year statement of financial position does not balance by {amt(d.totals.difference.current)}. Check for unclassified lines or a trial balance that does not balance.</p>}
           <button style={btn} onClick={download}>Download as CSV</button>
+          {d.hasCurrent && (
+            <div style={{ marginTop: 14 }}>
+              <h4 style={{ fontSize: 13, margin: "0 0 4px" }}>Ratios from the draft</h4>
+              <p style={{ fontSize: 12, color: "var(--hf-text-muted)", margin: "0 0 6px" }}>
+                Worked out from the totals above, to help decide where to ask questions; they are not conclusions. They use only the five statement classes, so there is no current ratio, which would need you to say which lines are current. A dash means it cannot be worked out.
+              </p>
+              <table style={{ borderCollapse: "collapse" }}>
+                <thead><tr><th style={{ textAlign: "left", fontSize: 12, padding: "4px 8px" }}>Ratio</th><th style={{ textAlign: "right", fontSize: 12, padding: "4px 8px" }}>This year</th><th style={{ textAlign: "right", fontSize: 12, padding: "4px 8px" }}>Last year</th></tr></thead>
+                <tbody>{statementRatios(d.totals).map(r => (
+                  <tr key={r.key}>
+                    <td style={{ fontSize: 13, padding: "4px 8px" }} title={r.how}>{r.label}</td>
+                    <td style={{ fontSize: 13, padding: "4px 8px", textAlign: "right" }}>{ratioText(r.current, r.kind)}</td>
+                    <td style={{ fontSize: 13, padding: "4px 8px", textAlign: "right" }}>{d.hasPrior && !r.key.endsWith("Change") ? ratioText(r.prior, r.kind) : "–"}</td>
+                  </tr>))}</tbody>
+              </table>
+              {(d.totals.difference.current ?? 0) !== 0 && <p style={{ fontSize: 12, color: "var(--hf-danger-text)" }}>These ratios use a draft that does not balance, so treat them with care.</p>}
+            </div>
+          )}
         </>)}
       {d && d.unclassified.length > 0 && <p style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>Not in the draft because they are not laid out below: {d.unclassified.join(", ")}.</p>}
 

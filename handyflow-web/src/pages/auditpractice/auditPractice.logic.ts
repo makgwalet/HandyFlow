@@ -515,3 +515,45 @@ export function attachProblem(name: string, size: number): string | null {
 
 /** " · by Thandi Nkosi" for a history line; "unknown user" when the name is missing, so a gap is visible rather than silent. */
 export const byText = (name?: string | null): string => ` · by ${name && name.trim() ? name.trim() : "unknown user"}`
+
+// ---- ratios from the draft statements ----
+export interface RatioPair { current: number | null; prior: number | null }
+export interface RatioTotals { assets: RatioPair; liabilities: RatioPair; equity: RatioPair; result: RatioPair; income: RatioPair; expenses: RatioPair }
+export interface RatioRow { key: string; label: string; how: string; kind: "times" | "percent"; current: number | null; prior: number | null }
+
+const div = (a: number | null | undefined, b: number | null | undefined): number | null => (a == null || b == null || b === 0 ? null : a / b)
+const change = (cur: number | null | undefined, pri: number | null | undefined): number | null => (cur == null || pri == null || pri === 0 ? null : (cur - pri) / Math.abs(pri))
+const eq = (t: RatioTotals, k: "current" | "prior"): number | null => (t.equity[k] == null || t.result[k] == null ? null : (t.equity[k] as number) + (t.result[k] as number))
+
+/**
+ * Ratios worked out from the class totals of the draft statements only (assets, liabilities, equity, income, expenses). They need no judgement about
+ * which lines are current, so there is no current ratio. A ratio is empty when it cannot be worked out (nothing to divide by, or no prior year).
+ * They are prompts to ask questions, not conclusions.
+ */
+export function statementRatios(t: RatioTotals): RatioRow[] {
+  const both = (f: (k: "current" | "prior") => number | null) => ({ current: f("current"), prior: f("prior") })
+  const rows: Omit<RatioRow, "current" | "prior">[] = [
+    { key: "margin", label: "Profit margin", how: "profit or loss ÷ income", kind: "percent" },
+    { key: "expenses", label: "Expenses as a share of income", how: "expenses ÷ income", kind: "percent" },
+    { key: "roa", label: "Return on assets", how: "profit or loss ÷ total assets", kind: "percent" },
+    { key: "equityRatio", label: "Equity share of assets", how: "(equity + profit or loss) ÷ total assets", kind: "percent" },
+    { key: "gearing", label: "Liabilities to equity", how: "liabilities ÷ (equity + profit or loss)", kind: "times" },
+  ]
+  const calc: Record<string, { current: number | null; prior: number | null }> = {
+    margin: both(k => div(t.result[k], t.income[k])),
+    expenses: both(k => div(t.expenses[k], t.income[k])),
+    roa: both(k => div(t.result[k], t.assets[k])),
+    equityRatio: both(k => div(eq(t, k), t.assets[k])),
+    gearing: both(k => div(t.liabilities[k], eq(t, k))),
+  }
+  const out: RatioRow[] = rows.map(r => ({ ...r, ...calc[r.key] }))
+  out.push({ key: "incomeChange", label: "Change in income on prior year", how: "(this year − last year) ÷ last year", kind: "percent", current: change(t.income.current, t.income.prior), prior: null })
+  out.push({ key: "expenseChange", label: "Change in expenses on prior year", how: "(this year − last year) ÷ last year", kind: "percent", current: change(t.expenses.current, t.expenses.prior), prior: null })
+  out.push({ key: "resultChange", label: "Change in profit or loss on prior year", how: "(this year − last year) ÷ size of last year", kind: "percent", current: change(t.result.current, t.result.prior), prior: null })
+  return out
+}
+
+export function ratioText(v: number | null, kind: "times" | "percent"): string {
+  if (v == null || !Number.isFinite(v)) return "–"
+  return kind === "percent" ? `${(v * 100).toFixed(1)}%` : `${v.toFixed(2)} times`
+}

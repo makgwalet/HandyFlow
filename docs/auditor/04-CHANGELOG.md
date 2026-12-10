@@ -987,3 +987,13 @@ From the industry scan (follow-up; the POPIA gap). Empty until the firm records 
 - Front end: a "Security incidents" section on the Firm tab for managers, with the record form, the history with names, and the actions.
 - Tests: `SecurityIncidentRulesTest` 5 pass; 6 new front-end tests; 273 auditpractice and auditor-practice tests pass; `tsc` clean; tenant-scope test passes.
 - Honest limits: this is a record, not a notification tool: nothing is sent to the Information Regulator or anyone else. It does not link an incident to the platform's own security events or to a specific client's data, and a client is not told through it. Whether something must be reported, and the wording of any report, is for the firm and its adviser. Endpoint behaviour and the Spring wiring were not run here; please run the Maven build.
+
+## 0652 — Ratios from the draft financial statements
+
+From the industry scan (the ratio analysis gap). Read-only; shows only when the draft statements have a current year.
+
+- What was true: the draft statements showed amounts but no ratios, so the usual first look at the numbers was done outside the product.
+- `statementRatios` (front end, pure) works from the class totals the draft already returns, with no new data and no back-end change: profit margin, expenses as a share of income, return on assets, equity share of assets, liabilities to equity, and the change in income, expenses and profit or loss on the prior year (the change in a result is measured against the size of last year's, so a swing from a loss to a profit reads sensibly). A ratio is empty rather than a wrong number when there is nothing to divide by or no prior year.
+- Shown under the statements as "Ratios from the draft", with a line saying they are prompts for questions, not conclusions, and a warning when the draft does not balance. Hovering a name shows how it is worked out.
+- Tests: `Ratios.test.tsx` (4) and 1 new `Statements.test.tsx` test; 278 auditpractice and auditor-practice tests pass; `tsc` clean.
+- Honest limits: no current ratio, quick ratio or working-capital figures, because those need the firm to say which statement lines are current and the layout is the firm's own; adding a "current" flag on a line would be a small follow-up if you want them. Ratios are only as good as the layout and the trial balance behind them. There are no benchmarks or "good or bad" flags and no trend over several years. Nothing is saved or exported (the CSV is unchanged).
