@@ -14,9 +14,9 @@ class StatementRulesTest {
     private static BigDecimal d(String s) { return new BigDecimal(s); }
     private static LeadRow row(String caption, String cur, String pri) { return new LeadRow(caption, 1, 1, cur == null ? null : d(cur), pri == null ? null : d(pri), null, null, 0); }
     private static final List<Def> DEFS = List.of(
-            new Def("Bank", "ASSET", "Current assets", 10), new Def("Property", "ASSET", "Non-current assets", 5),
-            new Def("Share capital", "EQUITY", "Equity", 1), new Def("Creditors", "LIABILITY", "Current liabilities", 20),
-            new Def("Revenue", "INCOME", "Income", 1), new Def("Wages", "EXPENSE", "Expenses", 2));
+            new Def("Bank", "ASSET", "Current assets", 10, null), new Def("Property", "ASSET", "Non-current assets", 5, null),
+            new Def("Share capital", "EQUITY", "Equity", 1, null), new Def("Creditors", "LIABILITY", "Current liabilities", 20, null),
+            new Def("Revenue", "INCOME", "Income", 1, null), new Def("Wages", "EXPENSE", "Expenses", 2, null));
 
     @Test
     void balancedTrialBalanceGivesStatementsThatBalance() {
@@ -70,6 +70,20 @@ class StatementRulesTest {
         assertNotNull(StatementRules.defProblem("Bank", "OTHER", "x", 0));
         assertNotNull(StatementRules.defProblem("Bank", "ASSET", " ", 0));
         assertNotNull(StatementRules.defProblem("Bank", "ASSET", "x", 10000));
+    }
+
+    @Test
+    void tagElementsTravelWithTheItemsAndAreChecked() {
+        List<Def> defs = List.of(new Def("Bank", "ASSET", "Current assets", 1, "ifrs-full:CashAndCashEquivalents"));
+        Draft x = StatementRules.build(List.of(row("Bank", "10", "5")), defs, true, true, java.time.LocalDate.of(2026, 2, 28), java.time.LocalDate.of(2025, 2, 28));
+        assertEquals("ifrs-full:CashAndCashEquivalents", x.position().get(0).items().get(0).tagElement());
+        assertEquals(java.time.LocalDate.of(2026, 2, 28), x.currentPeriodEnd());
+        assertEquals(java.time.LocalDate.of(2025, 2, 28), x.priorPeriodEnd());
+        assertNull(StatementRules.defProblem("Bank", "ASSET", "x", 0, "ifrs-full:Cash"));
+        assertNull(StatementRules.defProblem("Bank", "ASSET", "x", 0, ""));
+        assertNull(StatementRules.defProblem("Bank", "ASSET", "x", 0, null));
+        assertNotNull(StatementRules.defProblem("Bank", "ASSET", "x", 0, "Cash"));
+        assertNotNull(StatementRules.defProblem("Bank", "ASSET", "x", 0, "a b:Cash"));
     }
 
     @Test

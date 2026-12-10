@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.auditpractice.application.internal;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -19,20 +20,24 @@ public final class StatementRules {
 
     public static final Set<String> CLASSES = Set.of("ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE");
 
-    public record Def(String caption, String cls, String section, int sortOrder) {}
+    public record Def(String caption, String cls, String section, int sortOrder, String tagElement) {}
     public record Pair(BigDecimal current, BigDecimal prior) {}
-    public record Item(String caption, BigDecimal current, BigDecimal prior) {}
+    public record Item(String caption, BigDecimal current, BigDecimal prior, String tagElement) {}
     public record Section(String label, String cls, List<Item> items, Pair total) {}
     public record Totals(Pair assets, Pair liabilities, Pair equity, Pair result, Pair equityAndLiabilities, Pair difference, Pair income, Pair expenses) {}
-    public record Draft(boolean hasCurrent, boolean hasPrior, List<Section> position, List<Section> profit, Totals totals, List<String> unclassified) {}
+    public record Draft(boolean hasCurrent, boolean hasPrior, LocalDate currentPeriodEnd, LocalDate priorPeriodEnd, List<Section> position, List<Section> profit, Totals totals, List<String> unclassified) {}
 
-    public static String defProblem(String caption, String cls, String section, Integer sortOrder) {
+    public static String defProblem(String caption, String cls, String section, Integer sortOrder) { return defProblem(caption, cls, section, sortOrder, null); }
+
+    /** The tag element is the taxonomy element name the firm copies from the filing taxonomy, for example ifrs-full:Cash; it is kept as the firm typed it. */
+    public static String defProblem(String caption, String cls, String section, Integer sortOrder, String tagElement) {
         if (caption == null || caption.isBlank()) return "Give the statement line (the same caption used in the account map)";
         if (caption.trim().length() > 200) return "The caption is too long (200 characters at most)";
         if (cls == null || !CLASSES.contains(cls)) return "Choose whether the line is an asset, liability, equity, income or expense";
         if (section == null || section.isBlank()) return "Give the heading it sits under, for example Current assets";
         if (section.trim().length() > 120) return "The heading is too long (120 characters at most)";
         if (sortOrder != null && (sortOrder < 0 || sortOrder > 9999)) return "The order must be between 0 and 9999";
+        if (tagElement != null && !tagElement.isBlank() && !tagElement.trim().matches("[A-Za-z][A-Za-z0-9_.-]*:[A-Za-z_][A-Za-z0-9_.-]*")) return "A taxonomy element looks like prefix:ElementName, as it appears in the taxonomy";
         return null;
     }
 
@@ -43,7 +48,9 @@ public final class StatementRules {
     private static BigDecimal add(BigDecimal a, BigDecimal b) { return a.add(b == null ? BigDecimal.ZERO : b); }
 
     /** Builds the draft. A year with no trial balance shows no figures (nulls), not zeros. */
-    public static Draft build(List<TrialBalanceRules.LeadRow> lead, List<Def> defs, boolean hasCurrent, boolean hasPrior) {
+    public static Draft build(List<TrialBalanceRules.LeadRow> lead, List<Def> defs, boolean hasCurrent, boolean hasPrior) { return build(lead, defs, hasCurrent, hasPrior, null, null); }
+
+    public static Draft build(List<TrialBalanceRules.LeadRow> lead, List<Def> defs, boolean hasCurrent, boolean hasPrior, LocalDate currentEnd, LocalDate priorEnd) {
         Map<String, Def> byCaption = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (Def d : defs) byCaption.put(d.caption().trim(), d);
         List<String> unclassified = new ArrayList<>();
@@ -64,7 +71,7 @@ public final class StatementRules {
             BigDecimal cur = hasCurrent && r.current() != null ? r.current().multiply(BigDecimal.valueOf(s)) : (hasCurrent ? BigDecimal.ZERO : null);
             BigDecimal pri = hasPrior && r.prior() != null ? r.prior().multiply(BigDecimal.valueOf(s)) : (hasPrior ? BigDecimal.ZERO : null);
             String key = d.cls() + "|" + d.section().trim().toLowerCase();
-            items.computeIfAbsent(key, k -> new ArrayList<>()).add(new Item(r.caption(), cur, pri));
+            items.computeIfAbsent(key, k -> new ArrayList<>()).add(new Item(r.caption(), cur, pri, d.tagElement()));
             sectionDef.putIfAbsent(key, d);
             BigDecimal[] t = byClass.get(d.cls());
             t[0] = add(t[0], cur);
@@ -85,7 +92,7 @@ public final class StatementRules {
         Pair result = new Pair(sub(income.current(), expenses.current()), sub(income.prior(), expenses.prior()));
         Pair el = new Pair(sum(liabilities.current(), equity.current(), result.current()), sum(liabilities.prior(), equity.prior(), result.prior()));
         Pair diff = new Pair(sub(assets.current(), el.current()), sub(assets.prior(), el.prior()));
-        return new Draft(hasCurrent, hasPrior, position, profit, new Totals(assets, liabilities, equity, result, el, diff, income, expenses), unclassified);
+        return new Draft(hasCurrent, hasPrior, currentEnd, priorEnd, position, profit, new Totals(assets, liabilities, equity, result, el, diff, income, expenses), unclassified);
     }
 
     private static Pair pair(BigDecimal[] t, boolean hc, boolean hp) { return new Pair(hc ? t[0] : null, hp ? t[1] : null); }

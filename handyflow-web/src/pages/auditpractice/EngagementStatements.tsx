@@ -12,12 +12,12 @@ const btn: React.CSSProperties = { padding: "6px 12px", border: "1px solid var(-
 const h3: React.CSSProperties = { fontSize: 14, margin: "20px 0 6px" }
 const num: React.CSSProperties = { textAlign: "right", fontVariantNumeric: "tabular-nums", padding: "3px 8px", fontSize: 13 }
 
-interface Line { id: string; caption: string; cls: string; section: string; sortOrder: number }
+interface Line { id: string; caption: string; cls: string; section: string; sortOrder: number; tagElement?: string | null }
 interface Pair { current: number | null; prior: number | null }
 interface Section { label: string; cls: string; items: { caption: string; current: number | null; prior: number | null }[]; total: Pair }
 interface Draft { hasCurrent: boolean; hasPrior: boolean; position: Section[]; profit: Section[]; unclassified: string[]
   totals: { assets: Pair; liabilities: Pair; equity: Pair; result: Pair; equityAndLiabilities: Pair; difference: Pair; income: Pair; expenses: Pair } }
-const empty = { caption: "", cls: "ASSET", section: "", order: "" }
+const empty = { caption: "", cls: "ASSET", section: "", order: "", tag: "" }
 const amt = (n: number | null) => (n === null || n === undefined ? "–" : money(n))
 
 function Block({ title, sections, extra }: { title: string; sections: Section[]; extra?: { label: string; value: Pair }[] }) {
@@ -49,13 +49,13 @@ export function StatementsSection({ id, status, manage }: { id: string; status: 
   const draft = useQuery<Draft>({ queryKey: ["ap-fs-draft", id], queryFn: async () => unwrap(await apiClient.get(`${BASE}/${id}/statements`)) })
   const done = () => { setError(null); setEditing(null); setF(empty); qc.invalidateQueries({ queryKey: ["ap-fs-lines", id] }); qc.invalidateQueries({ queryKey: ["ap-fs-draft", id] }) }
   const fail = (e: any) => setError(e?.response?.data?.message ?? "Could not save. Please try again.")
-  const body = () => ({ caption: f.caption.trim(), cls: f.cls, section: f.section.trim(), sortOrder: f.order.trim() === "" ? null : Number(f.order) })
+  const body = () => ({ caption: f.caption.trim(), cls: f.cls, section: f.section.trim(), sortOrder: f.order.trim() === "" ? null : Number(f.order), tagElement: f.tag.trim() === "" ? null : f.tag.trim() })
   const save = useMutation({ mutationFn: () => editing ? apiClient.put(`${BASE}/${id}/statement-lines/${editing}`, body()) : apiClient.post(`${BASE}/${id}/statement-lines`, body()), onSuccess: done, onError: fail })
   const remove = useMutation({ mutationFn: (lid: string) => apiClient.delete(`${BASE}/${id}/statement-lines/${lid}`), onSuccess: done, onError: fail })
   const open = manage && ["PLANNING", "FIELDWORK", "REVIEW", "REPORTING"].includes(status)
   const rows = Array.isArray(lines.data) ? lines.data : []
   const d = draft.data && Array.isArray(draft.data.position) ? draft.data : null
-  const problem = fsLineProblem(f.caption, f.section, f.order)
+  const problem = fsLineProblem(f.caption, f.section, f.order, f.tag)
   const download = () => {
     if (!d) return
     const url = URL.createObjectURL(new Blob([statementsCsv(d)], { type: "text/csv" }))
@@ -81,20 +81,21 @@ export function StatementsSection({ id, status, manage }: { id: string; status: 
       {rows.length === 0 && <p style={{ fontSize: 13, color: "var(--hf-text-muted)" }}>No lines laid out yet.</p>}
       {rows.map(l => (
         <div key={l.id} style={{ fontSize: 13, padding: "4px 0", borderTop: "1px solid var(--hf-border-subtle)" }}>
-          <strong>{l.caption}</strong> · {FS_CLASS[l.cls]} · under {l.section} · order {l.sortOrder}
-          {open && <> <button style={btn} onClick={() => { setEditing(l.id); setF({ caption: l.caption, cls: l.cls, section: l.section, order: String(l.sortOrder) }) }}>Edit {l.caption}</button> <button style={btn} onClick={() => remove.mutate(l.id)}>Remove {l.caption}</button></>}
+          <strong>{l.caption}</strong> · {FS_CLASS[l.cls]} · under {l.section} · order {l.sortOrder}{l.tagElement ? <> · tagged {l.tagElement}</> : null}
+          {open && <> <button style={btn} onClick={() => { setEditing(l.id); setF({ caption: l.caption, cls: l.cls, section: l.section, order: String(l.sortOrder), tag: l.tagElement ?? "" }) }}>Edit {l.caption}</button> <button style={btn} onClick={() => remove.mutate(l.id)}>Remove {l.caption}</button></>}
         </div>))}
       {open && (
         <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
           <input aria-label="Statement line" style={inp} placeholder="Caption from the account map" value={f.caption} onChange={e => setF({ ...f, caption: e.target.value })} />
           <select aria-label="Line class" style={inp} value={f.cls} onChange={e => setF({ ...f, cls: e.target.value })}>{Object.entries(FS_CLASS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           <input aria-label="Heading" style={inp} placeholder="Heading, e.g. Current assets" value={f.section} onChange={e => setF({ ...f, section: e.target.value })} />
+          <input aria-label="Taxonomy element" style={{ ...inp, width: 220 }} placeholder="Taxonomy element (optional)" value={f.tag} onChange={e => setF({ ...f, tag: e.target.value })} />
           <input aria-label="Order" style={{ ...inp, width: 80 }} inputMode="numeric" placeholder="Order" value={f.order} onChange={e => setF({ ...f, order: e.target.value })} />
           <button style={btn} disabled={!!problem || save.isPending} onClick={() => save.mutate()}>{editing ? "Save changes" : "Add line"}</button>
           {editing && <button style={btn} onClick={() => { setEditing(null); setF(empty) }}>Cancel entry</button>}
           {problem && f.caption.trim() && <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{problem}</span>}
         </div>)}
-      <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>The statements are worked out from the latest current and prior trial balances each time you open this; nothing is stored, so they follow the trial balance and the layout. Assets and expenses show as they are, liabilities, equity and income with the sign turned. The headings and their order are yours. This is a draft for the firm and client to complete: it has no notes, accounting policies, directors' report or disclosures, and no tagging for filing.</p>
+      <p style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>The statements are worked out from the latest current and prior trial balances each time you open this; nothing is stored, so they follow the trial balance and the layout. Assets and expenses show as they are, liabilities, equity and income with the sign turned. The headings and their order are yours. This is a draft for the firm and client to complete: it has no notes, accounting policies, directors' report or disclosures, and no filing file. The taxonomy element is only a note of what you will report the line under; copy it from the filing taxonomy, it is not checked against it.</p>
     </section>
   )
 }

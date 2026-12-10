@@ -21,6 +21,9 @@ describe("statement helpers", () => {
   it("checks a layout line and writes CSV", () => {
     expect(fsLineProblem("", "x", "")).toMatch(/statement line/)
     expect(fsLineProblem("Bank", "", "")).toMatch(/heading/)
+    expect(fsLineProblem("Bank", "Current assets", "", "ifrs-full:Cash")).toBeNull()
+    expect(fsLineProblem("Bank", "Current assets", "", "")).toBeNull()
+    expect(fsLineProblem("Bank", "Current assets", "", "Cash")).toMatch(/prefix:ElementName/)
     expect(fsLineProblem("Bank", "x", "abc")).toMatch(/whole number/)
     expect(fsLineProblem("Bank", "x", "5")).toBeNull()
     const csv = statementsCsv(draft()).split("\n")
@@ -59,7 +62,7 @@ describe("StatementsSection", () => {
     fireEvent.change(screen.getByLabelText("Statement line"), { target: { value: "Bank" } })
     fireEvent.change(screen.getByLabelText("Heading"), { target: { value: "Current assets" } })
     fireEvent.click(screen.getByText("Add line"))
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${B}/statement-lines`, { caption: "Bank", cls: "ASSET", section: "Current assets", sortOrder: null }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${B}/statement-lines`, { caption: "Bank", cls: "ASSET", section: "Current assets", sortOrder: null, tagElement: null }))
   })
 
   it("cannot change the layout once the engagement is completed", async () => {

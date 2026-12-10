@@ -424,10 +424,11 @@ export function tickProblem(symbol: string, meaning: string): string | null {
 // ---- draft financial statements ----
 export const FS_CLASS: Record<string, string> = { ASSET: "Asset", LIABILITY: "Liability", EQUITY: "Equity", INCOME: "Income", EXPENSE: "Expense" }
 
-export function fsLineProblem(caption: string, section: string, order: string): string | null {
+export function fsLineProblem(caption: string, section: string, order: string, tag = ""): string | null {
   if (!caption.trim()) return "Give the statement line (the caption used in the account map)."
   if (!section.trim()) return "Give the heading it sits under, for example Current assets."
   if (order.trim() !== "" && (!Number.isInteger(Number(order)) || Number(order) < 0 || Number(order) > 9999)) return "The order is a whole number from 0 to 9999."
+  if (tag.trim() !== "" && !/^[A-Za-z][A-Za-z0-9_.-]*:[A-Za-z_][A-Za-z0-9_.-]*$/.test(tag.trim())) return "A taxonomy element looks like prefix:ElementName, as it appears in the taxonomy."
   return null
 }
 
