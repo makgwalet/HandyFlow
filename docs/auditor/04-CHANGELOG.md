@@ -680,3 +680,14 @@
 - Front end: "Send to the client" on each engagement; a "From your auditors" section in External Audit; a per-link "Stop documents from …" button.
 - Acknowledging receipt is not a signature and the screen says so. Signing a representation letter is still recorded by the firm when it receives it; electronic signing is a separate item.
 - Existing active links get `releases_allowed = true`, so a firm can send documents as soon as this is applied; the business can stop it per link.
+
+## 0621 — Request bridge: the firm's request list reaches the company's requests inbox
+
+- `V1241`: `audit_firm_requests` (business tenant, firm tenant, engagement, PBC item, link, and the company's evidence request; one per firm PBC item; not updatable or deletable) and `ap_client_links.requests_allowed` (default true, switchable by the business per link).
+- A firm user sends a PBC item whose status is Requested; it becomes an evidence request in the company's own inbox (raised by the firm's name). Only over an active, unexpired link that allows requests.
+- `FirmRequestBridgeRules` (pure), `FirmRequestBridgeService` (`auditorFirmRequestBridgeService`) and `FirmRequestBridgeController` under `/api/v1/audit-practice/engagements/{id}/client-requests`: list, send, detail, approve, send back (reason required), comment, and download a submitted file. READ for GET, MANAGE for POST.
+- The firm sees only requests it sent. Every query is scoped to the firm's tenant; a different firm sees nothing. File downloads are recorded in the audit trail (`FIRM_DOWNLOADED_REQUEST_FILE`).
+- Business side: `POST /business/firm-links/{id}/requests` ("Stop requests from …" / "Allow requests from …" in the linked-firms panel).
+- Front end: "Send PBC-001 to the client" on each unsent request; once sent, a status line, "Review" with rounds, files, comments, approve, send back and comment.
+- Limits: the `auditor` module cannot use `FeatureGuard` (it does not depend on billing), so access is checked by the `AUDITPRACTICE_*` authority and the link. The firm's own PBC status is not changed automatically by the company's reply; the firm marks it received or accepted as before. Existing active links get `requests_allowed = true`.
+- Tests: bridge rules; send/review/approve/send-back screens; the business switch. Not run: Spring context, Modulith and architecture tests, and an endpoint-level cross-tenant test.

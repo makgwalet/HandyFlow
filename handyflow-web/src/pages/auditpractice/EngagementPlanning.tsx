@@ -2,6 +2,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { BridgeReview, SendToClient, useBridgeRows } from "./FirmClientRequest"
 import { ASSERTIONS, BENCHMARKS, LEVEL_LABEL, STEP_STATUS, assertionLabel, benchmarkLabel, computeMateriality, materialityProblem, money, EVIDENCE_SOURCE, PBC_ACTION, PBC_NEXT, PBC_STATUS, accountProblem, evidenceProblem, importNote, pbcMoveProblem, pbcOpen, progressLabel, riskProblem, stepProblem, suggestedLevel } from "./auditPractice.logic"
 
 const BASE = "/api/v1/audit-practice/engagements"
@@ -266,6 +267,8 @@ export function PbcSection({ id, status, manage }: { id: string; status: string;
   const go = useMutation({ mutationFn: () => apiClient.post(`${BASE}/${id}/pbc/items/${move!.itemId}/status`, { status: move!.to, note: move!.note.trim() || null }), onSuccess: done, onError: fail })
   const addEv = useMutation({ mutationFn: () => apiClient.post(`${BASE}/${id}/pbc/evidence`, { pbcId: ev!.pbcId, title: ev!.title.trim(), source: ev!.source, fileName: ev!.fileName.trim() || null, fileRef: ev!.fileRef.trim() || null, description: ev!.description.trim() || null, receivedOn: ev!.receivedOn }), onSuccess: done, onError: fail })
   const rmEv = useMutation({ mutationFn: (eid: string) => apiClient.delete(`${BASE}/${id}/pbc/evidence/${eid}`), onSuccess: done, onError: fail })
+  const bridge = useBridgeRows(id)
+  const sent = new Map((bridge.data ?? []).map(b => [b.pbcItemId, b]))
   const o = q.data
   const items = o?.items ?? []
   const open = pbcOpen(status)
@@ -293,9 +296,11 @@ export function PbcSection({ id, status, manage }: { id: string; status: string;
           {manage && open && (
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
               {(PBC_NEXT[i.status] ?? []).map(to => <button key={to} style={btn} onClick={() => setMove({ itemId: i.id, to, note: "" })}>{PBC_ACTION[to]} {i.ref}</button>)}
+              {i.status === "REQUESTED" && !sent.has(i.id) && <SendToClient engagementId={id} itemId={i.id} reference={i.ref} />}
               <button style={btn} onClick={() => setEv({ pbcId: i.id, title: "", source: "CLIENT", fileName: "", fileRef: "", description: "", receivedOn: "" })}>Record evidence for {i.ref}</button>
             </div>
           )}
+          {sent.get(i.id) && <BridgeReview engagementId={id} row={sent.get(i.id)!} manage={manage} />}
           {move?.itemId === i.id && (
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4, alignItems: "center" }}>
               <input aria-label="Note" style={{ ...inp, minWidth: 260 }} placeholder="Note (needed to return or mark not available)" value={move.note} onChange={e => setMove({ ...move, note: e.target.value })} />

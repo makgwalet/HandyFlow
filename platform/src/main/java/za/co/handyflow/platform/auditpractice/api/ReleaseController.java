@@ -61,6 +61,12 @@ public class ReleaseController {
         return ok(business.acknowledge(TenantContext.getTenantIdAsObject(), rid, b == null ? null : b.note(), TenantContext.getCurrentUserId()));
     }
 
+    @PostMapping("/business/firm-links/{lid}/requests") @PreAuthorize(BUSINESS)
+    public ResponseEntity<ApiResponse<Void>> allowRequests(@PathVariable UUID lid, @RequestBody LinkAllowBody b) {
+        business.allowRequests(TenantContext.getTenantIdAsObject(), lid, b.allowed());
+        return ok(null);
+    }
+
     @PostMapping("/business/firm-links/{lid}/releases") @PreAuthorize(BUSINESS)
     public ResponseEntity<ApiResponse<Void>> allow(@PathVariable UUID lid, @RequestBody LinkAllowBody b) {
         business.allow(TenantContext.getTenantIdAsObject(), lid, b.allowed());

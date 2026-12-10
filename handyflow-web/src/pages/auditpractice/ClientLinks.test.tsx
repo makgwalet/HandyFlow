@@ -216,4 +216,12 @@ describe("Release to client", () => {
     fireEvent.click(await screen.findByText("Stop documents from Smit & Co"))
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/audit-practice/business/firm-links/l1/releases", { allowed: false }))
   })
+
+  it("the business can stop requests from a linked firm", async () => {
+    api.get.mockImplementation((u: string) => ok(u.includes("firm-links") ? [{ id: "l1", firmName: "Smit & Co", clientName: "Zeta", status: "ACTIVE", consentedAt: "2026-12-01T00:00:00Z", expiresAt: "2027-03-01T00:00:00Z", scopeNote: null, endedAt: null, endedBySide: null, endedReason: null, releasesAllowed: true, requestsAllowed: true }] : []))
+    api.post.mockResolvedValue({ data: { data: null } })
+    wrap(<FirmLinksPanel />)
+    fireEvent.click(await screen.findByText("Stop requests from Smit & Co"))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/audit-practice/business/firm-links/l1/requests", { allowed: false }))
+  })
 })

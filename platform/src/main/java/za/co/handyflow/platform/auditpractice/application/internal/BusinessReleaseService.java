@@ -61,4 +61,11 @@ public class BusinessReleaseService {
         int n = jdbc.update("UPDATE ap_client_links SET releases_allowed = ? WHERE business_tenant_id = ? AND id = ? AND status = 'ACTIVE'", allowed, business.getValue(), linkId);
         if (n == 0) throw new ResourceNotFoundException("Link", linkId.toString());
     }
+
+    /** Lets the business stop (or resume) receiving evidence requests from a linked firm. Only an active link can be changed. */
+    @Transactional
+    public void allowRequests(TenantId business, UUID linkId, boolean allowed) {
+        int n = jdbc.update("UPDATE ap_client_links SET requests_allowed = ? WHERE business_tenant_id = ? AND id = ? AND status = 'ACTIVE'", allowed, business.getValue(), linkId);
+        if (n == 0) throw new ResourceNotFoundException("Link", linkId.toString());
+    }
 }

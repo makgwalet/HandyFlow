@@ -11,7 +11,7 @@ const day = (iso?: string | null) => (iso ? iso.slice(0, 10) : "")
 const INVITES = "/api/v1/audit-practice/business/firm-invites"
 const STATE: Record<string, string> = { ACTIVE: "Active", EXPIRED: "Expired", ENDED: "Ended", PENDING: "Waiting" }
 
-interface Row { id: string; firmName: string; clientName: string; status: string; consentedAt: string | null; expiresAt: string | null; scopeNote: string | null; endedAt: string | null; endedBySide: string | null; endedReason: string | null; views?: number; lastViewedAt?: string | null; releasesAllowed?: boolean }
+interface Row { id: string; firmName: string; clientName: string; status: string; consentedAt: string | null; expiresAt: string | null; scopeNote: string | null; endedAt: string | null; endedBySide: string | null; endedReason: string | null; views?: number; lastViewedAt?: string | null; releasesAllowed?: boolean; requestsAllowed?: boolean }
 
 interface StartedInvite { id: string; status: string; codeExpiresAt: string; accessDays: number; scopeNote: string | null }
 
@@ -53,6 +53,9 @@ export function FirmLinksPanel() {
   const allowDocs = async (id: string, allowed: boolean) => {
     try { await apiClient.post(`/api/v1/audit-practice/business/firm-links/${id}/releases`, { allowed }); await load(); setError(null) } catch (e) { setError(msg(e)) }
   }
+  const allowReqs = async (id: string, allowed: boolean) => {
+    try { await apiClient.post(`/api/v1/audit-practice/business/firm-links/${id}/requests`, { allowed }); await load(); setError(null) } catch (e) { setError(msg(e)) }
+  }
   const end = async () => {
     if (!ending) return
     try { setRows(unwrap(await apiClient.post(`${BASE}/${ending.id}/end`, { reason: ending.reason.trim() }))); setEnding(null); setError(null) } catch (e) { setError(msg(e)) }
@@ -73,6 +76,11 @@ export function FirmLinksPanel() {
             <div style={{ color: "var(--hf-text-secondary)" }}>
               {r.releasesAllowed === false ? "You are not receiving documents from this firm." : "This firm can send you issued documents (they appear under From your auditors)."}{" "}
               <button style={btn} onClick={() => allowDocs(r.id, r.releasesAllowed === false)}>{r.releasesAllowed === false ? `Allow documents from ${r.firmName}` : `Stop documents from ${r.firmName}`}</button>
+            </div>)}
+          {r.status === "ACTIVE" && (
+            <div style={{ marginTop: 3, color: "var(--hf-text-secondary)" }}>
+              {r.requestsAllowed === false ? "You are not receiving requests from this firm." : "This firm can send you requests for information (they appear in your audit requests)."}{" "}
+              <button style={btn} onClick={() => allowReqs(r.id, r.requestsAllowed === false)}>{r.requestsAllowed === false ? `Allow requests from ${r.firmName}` : `Stop requests from ${r.firmName}`}</button>
             </div>)}
           {r.status === "ACTIVE" && ending?.id !== r.id && <div style={{ marginTop: 3 }}><button style={btn} onClick={() => setEnding({ id: r.id, reason: "" })}>End link with {r.firmName}</button></div>}
           {ending?.id === r.id && (
