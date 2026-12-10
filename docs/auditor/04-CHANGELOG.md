@@ -937,3 +937,13 @@ From the industry scan (follow-up to gaps 2 and 6). **Off by default**: nothing 
 - Not added to the tenant-scope test on purpose: the sweep is cross-firm by design, like the business-link services.
 - Tests: `AlertRulesTest` 9 pass. No front-end change.
 - Honest limits: email only, to firm-level roles; engagement partners and managers are not emailed unless they hold one of those roles. The reminder is sent once per week per item, not on a calendar the firm sets. Retention reminders only cover files already recorded as assembled. As elsewhere, the existing queries assume one issued report per engagement; this sweep uses the latest issued report. `EmailService.send` is the platform's own and its delivery was not run here. Irregularity deadlines are not part of this sweep yet. Please turn it on in a test environment first and check one digest.
+
+## 0647 — Check that a shared finding points at one of the business's own external audit engagements
+
+From the industry scan (follow-up). Small and behaviour-preserving for correct use.
+
+- What was true: when Internal Audit shared a closed finding with the external auditors, the optional external engagement id was stored as given. Nothing checked that it was a real engagement of that business (a wrong or another business's id was accepted and stored).
+- `InternalAuditService.shareFindingExternally` now looks the engagement up in `external_audit_engagements` for the business (tenant-limited) and refuses one that does not exist for it, or whose status is COMPLETED or ARCHIVED, with a 400 and a plain message. Leaving the engagement empty still works as before (shared with the business's auditors generally). The rule is in `ExternalShareRules` (pure).
+- Changed an existing service I did not create: `InternalAuditService` gained a `JdbcTemplate` field (other internal-audit services already use one); no other change to it.
+- Tests: `ExternalShareRulesTest` 4 pass. No front-end change.
+- Honest limits: findings already shared with a bad id are not repaired or reported; this only checks new shares. The check is by table name from the internal-audit module (no Java dependency on the auditor module, so the module rules are unchanged). The service itself was not run here, so please run the Maven build; a unit test that constructs `InternalAuditService` by hand would need the extra argument (I found none).

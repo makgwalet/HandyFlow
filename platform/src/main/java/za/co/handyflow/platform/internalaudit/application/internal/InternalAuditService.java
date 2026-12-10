@@ -73,6 +73,7 @@ public class InternalAuditService {
     private final AuditEngagementRepository engagementRepo;
     private final EngagementAssignmentRepository assignmentRepo;
     private final UserRepository userRepo;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final AuditSettingsService settingsService;
     private final SpecificMaterialityRepository specificMaterialityRepo;
     private final AuditWorkpaperFolderRepository workpaperFolderRepo;
@@ -857,6 +858,11 @@ public class InternalAuditService {
         AuditFinding f = findingRepo.findByTenantAndId(tenantId.getValue(), findingId)
                 .orElseThrow(() -> new ResourceNotFoundException("AuditFinding", findingId.toString()));
         requireHeadOfInternalAudit(tenantId, f.getEngagementId(), actingUserId);
+        if (req.engagementId() != null) {
+            List<String> st = jdbc.query("SELECT status FROM external_audit_engagements WHERE tenant_id = ? AND id = ?", (rs, i) -> rs.getString(1), tenantId.getValue(), req.engagementId());
+            String problem = ExternalShareRules.engagementProblem(true, st.isEmpty() ? null : st.get(0));
+            if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "INVALID_EXTERNAL_ENGAGEMENT");
+        }
         try {
             f.share(actingUserId, req.reason(), req.engagementId());
         } catch (IllegalStateException e) {
