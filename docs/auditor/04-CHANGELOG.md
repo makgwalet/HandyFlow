@@ -809,3 +809,11 @@ Found by running the app. `/auditor-practice/engagements` opened the Engagements
 - Fix: added it to the registry. No other change.
 - Tests: two added (every Auditor Practice page path finds the Auditor Practice menu; the External Audit and Auditor Practice menus stay apart). `tsc` clean. The 2 known breadcrumb tests in `SectionedModulePage` still fail as before.
 - Why my earlier checks missed it: my tests rendered the pages, not the sidebar, and I had not run the app. Please tell me what else looks wrong on screen.
+
+## 0635 — External Audit "Engagements" no longer jumps to Auditor Practice; more on the add-client form
+
+Found by running the app.
+
+- **Bug:** External Audit's own Engagements section (the business's audit engagements) was caught by the redirect for old firm links, so it opened the firm's Engagements in Auditor Practice. The redirect now leaves `engagements` alone, since External Audit has that section; the firm sections that exist only in Auditor Practice (clients, methodology, quality, inspection, firm) still redirect. An old bookmark of `/external-audit/engagements` that meant the firm's page now opens the business's page, which is the cost of both modules using one name.
+- **Add client:** the form took only a name. The server already accepted a registration number and industry; the form now has both as optional fields, and says that legal entities (with their own registration number, type, country and currency) and contacts are added after opening the client. Only the name is required.
+- Tests: the redirect (firm section redirects, Engagements stays), the client form (2). `tsc` clean; 227 tests pass in auditpractice, external-audit, auditor-practice.

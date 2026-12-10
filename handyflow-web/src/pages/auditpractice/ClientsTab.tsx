@@ -21,11 +21,13 @@ export default function ClientsTab() {
   const canManage = usePermission("AUDITPRACTICE_MANAGE") || usePermission("AUDITPRACTICE_ADMIN")
   const [open, setOpen] = useState<string | null>(null)
   const [name, setName] = useState("")
+  const [regNo, setRegNo] = useState("")
+  const [industry, setIndustry] = useState("")
   const [error, setError] = useState<string | null>(null)
   const list = useQuery<Row[]>({ queryKey: ["ap-clients"], queryFn: async () => unwrap(await apiClient.get(`${BASE}/clients`)) ?? [] })
   const fail = (e: any) => setError(e?.response?.data?.message ?? "Could not save. Please try again.")
-  const create = useMutation({ mutationFn: () => apiClient.post(`${BASE}/clients`, { name: name.trim() }),
-    onSuccess: () => { setName(""); setError(null); qc.invalidateQueries({ queryKey: ["ap-clients"] }) }, onError: fail })
+  const create = useMutation({ mutationFn: () => apiClient.post(`${BASE}/clients`, { name: name.trim(), registrationNo: regNo.trim() || null, industry: industry.trim() || null }),
+    onSuccess: () => { setName(""); setRegNo(""); setIndustry(""); setError(null); qc.invalidateQueries({ queryKey: ["ap-clients"] }) }, onError: fail })
   const problem = nameProblem("client", name)
 
   if (open) return <ClientDetailView id={open} canManage={canManage} onBack={() => { setOpen(null); qc.invalidateQueries({ queryKey: ["ap-clients"] }) }} />
@@ -47,7 +49,10 @@ export default function ClientsTab() {
       {canManage && (
         <div style={{ marginTop: 14, display: "flex", gap: 6, flexWrap: "wrap" }}>
           <input aria-label="New client name" style={{ ...inp, minWidth: 260 }} placeholder="Client name" value={name} onChange={e => setName(e.target.value)} />
+          <input aria-label="New client registration number" style={{ ...inp, width: 190 }} placeholder="Registration no. (optional)" value={regNo} onChange={e => setRegNo(e.target.value)} />
+          <input aria-label="New client industry" style={{ ...inp, width: 190 }} placeholder="Industry (optional)" value={industry} onChange={e => setIndustry(e.target.value)} />
           <button style={btn} disabled={!!problem || create.isPending} onClick={() => create.mutate()}>Add client</button>
+          <div style={{ width: "100%", fontSize: 12, color: "var(--hf-text-muted)" }}>Only the name is needed. Open the client afterwards to add its legal entities (each with its own registration number, type, country and currency) and contacts.</div>
         </div>
       )}
     </div>

@@ -57,8 +57,14 @@ describe("External Audit (the business) and Auditor Practice (the firm) are sepa
 
   it("sends old /external-audit/<firm section> links to Auditor Practice", () => {
     auth.permissions = ["AUDITPRACTICE_READ"]
+    at("/external-audit/methodology")
+    expect(screen.getByText("Firm methodology screen")).toBeTruthy()
+  })
+
+  it("keeps the business's own Engagements section in External Audit", () => {
+    auth.permissions = ["AUDITPRACTICE_READ"]
     at("/external-audit/engagements")
-    expect(screen.getByText("Firm engagements screen")).toBeTruthy()
+    expect(screen.queryByText("Firm engagements screen")).toBeNull()
   })
 
   it("keeps old /audit-practice links working", () => {

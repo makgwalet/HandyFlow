@@ -37,7 +37,18 @@ describe("ClientsTab", () => {
     expect(await screen.findByText("No clients yet.")).toBeTruthy()
     fireEvent.change(screen.getByLabelText("New client name"), { target: { value: "Acme" } })
     fireEvent.click(screen.getByText("Add client"))
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/audit-practice/clients", { name: "Acme" }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/audit-practice/clients", { name: "Acme", registrationNo: null, industry: null }))
+  })
+  it("can also record a registration number and industry when adding a client", async () => {
+    api.get.mockImplementation(() => ok([]))
+    api.post.mockResolvedValue({ data: { data: {} } })
+    wrap(<ClientsTab />)
+    await screen.findByText("No clients yet.")
+    fireEvent.change(screen.getByLabelText("New client name"), { target: { value: "Acme" } })
+    fireEvent.change(screen.getByLabelText("New client registration number"), { target: { value: "2020/123456/07" } })
+    fireEvent.change(screen.getByLabelText("New client industry"), { target: { value: "Mining" } })
+    fireEvent.click(screen.getByText("Add client"))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/audit-practice/clients", { name: "Acme", registrationNo: "2020/123456/07", industry: "Mining" }))
   })
   it("does not offer adding when the person can only read", async () => {
     perm.manage = false
