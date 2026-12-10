@@ -867,3 +867,13 @@ From the industry scan (gap 4). Off until the firm records something; nothing is
 - Front end: a section on the engagement page with draft, issue and per-point response controls; an issued communication offers only dated responses.
 - Tests: `CommunicationRulesTest` 5 pass; `Communications.test.tsx` 5; 241 auditpractice and auditor-practice tests pass; `tsc` clean.
 - Honest limits: severity and kinds are the firm's labels; nothing classifies a deficiency under any standard and no letter text is supplied. The screen starts a draft and adds points, but editing a draft's title or summary has an endpoint and no screen yet (delete and restart). Open points are not yet carried to next year's engagement (roll-forward does not copy them). The history shows a user id with no name. A scheduled-job check for stale open points is not built. Spring wiring not run here. A lesson recorded: `AuditPracticeTenantScopeTest` reads any `.count(` call as a statement, so a stream `.count()` in a scanned service fails it; use a loop.
+
+## 0641 — Time and budget report with CSV
+
+From the industry scan (gap 8). No migration; reads the time entries and budgets from 0580.
+
+- `TimeReportRules` (pure: period check, over-budget test), `TimeReportService` (firm-scoped, in the tenant-scope test) and `GET /api/v1/audit-practice/time-report?from=&to=` (needs `AUDITPRACTICE_MANAGE`, because hours by person are personal). It returns one row per engagement (budget hours, fee budget, hours and billable hours in the period, hours to date, percent used, over budget, last entry) and one row per person (hours, billable hours, engagements).
+- Front end: a "Time and budget" panel on the inspection summary for people with the manage permission, with a period picker and a CSV download of the engagement rows.
+- Hours only: no rates are held, so it neither values the time nor creates invoices. Whether invoices should go through Accounting is still your open question.
+- Tests: `TimeReportRulesTest` 2 pass; `TimeReport.test.tsx` 5; 246 auditpractice and auditor-practice tests pass; `tsc` clean. The two queries were run on scratch Postgres against stand-in tables and returned the expected figures.
+- Honest limits: the person list shows the name from the users table (blank if none). The CSV has engagement rows only, not people. Not run here: Spring wiring and the endpoint.

@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import FirmTrends from "./FirmTrends"
 import { OpenIrregularities } from "./EngagementIrregularities"
+import { TimeReportPanel } from "./TimeReportPanel"
+import { usePermission } from "../../hooks/usePermission"
 import { ASSEMBLY_STATUS, inspectionCsv, type InspectionRowLike } from "./auditPractice.logic"
 
 const unwrap = (r: any) => r.data?.data ?? r.data
@@ -15,6 +17,7 @@ interface Row extends InspectionRowLike { id: string }
 interface Overview { firm: { activeRisks: number; activeRisksWithoutResponse: number; activeResponses: number; activeResponsesNeverChecked: number; latestCheck: string | null; deficienciesNotClosed: number; deficienciesClosed: number }; engagements: Row[] }
 
 export default function InspectionTab() {
+  const canManage = usePermission("AUDITPRACTICE_MANAGE") || usePermission("AUDITPRACTICE_ADMIN")
   const q = useQuery<Overview>({ queryKey: ["ap-inspection"], queryFn: async () => unwrap(await apiClient.get("/api/v1/audit-practice/inspection")) })
   const o = q.data
   const download = () => {
@@ -57,6 +60,7 @@ export default function InspectionTab() {
           )}
         </>
       )}
+      {canManage && <TimeReportPanel />}
       <FirmTrends />
     </div>
   )

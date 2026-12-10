@@ -399,6 +399,25 @@ export function inspectionCsv(rows: InspectionRowLike[]): string {
   return [head.join(","), ...lines].join("\n")
 }
 
+export interface TimeReportEngagement { reference: string; name: string; clientName: string; status: string; budgetHours: number | null; budgetFee: number | null
+  hoursInPeriod: number; billableInPeriod: number; hoursToDate: number; usedPercent: number | null; overBudget: boolean; lastEntry: string | null }
+export interface TimeReportPerson { name: string; hoursInPeriod: number; billableInPeriod: number; engagements: number }
+
+/** The period check the server also makes: both dates or neither, in order. */
+export function reportPeriodProblem(from: string, to: string): string | null {
+  if (!from && !to) return null
+  if (!from || !to) return "Give both the start and the end of the period, or neither"
+  return from > to ? "The start of the period must not be after its end" : null
+}
+
+/** Hours against budget, one line per engagement, for opening in a spreadsheet. Hours only: no rates are held, so no value of time is shown. */
+export function timeReportCsv(rows: TimeReportEngagement[]): string {
+  const head = ["Reference", "Engagement", "Client", "Status", "Budget hours", "Fee budget", "Hours in period", "Billable in period", "Hours to date", "Used of budget (%)", "Over budget", "Last entry"]
+  const lines = rows.map(r => [r.reference, r.name, r.clientName, r.status, r.budgetHours, r.budgetFee, r.hoursInPeriod, r.billableInPeriod, r.hoursToDate, r.usedPercent, r.overBudget ? "yes" : "no", r.lastEntry]
+    .map(v => csvCell(v as string | number | null)).join(","))
+  return [head.join(","), ...lines].join("\n")
+}
+
 export const ASSEMBLY_STATUS: Record<string, string> = { NO_REPORT: "No report yet", DUE: "Due", OVERDUE: "Overdue", ON_TIME: "Assembled in time", LATE: "Assembled late" }
 
 /** One line saying where the file stands against the assembly period; empty when there is no report yet. */
