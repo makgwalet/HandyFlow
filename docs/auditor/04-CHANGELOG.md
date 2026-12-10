@@ -965,3 +965,13 @@ From the industry scan (follow-up). Front end only; the endpoint already existed
 - "Edit draft" on each draft opens the three fields filled with the current values, with Save changes and Cancel. Save is disabled when the title or addressee is empty or over 200 characters (the server's own limits). The server still refuses an issued letter, so nothing issued can be edited, and the button only appears for drafts and for people who can manage.
 - Tests: 2 new in `Communications.test.tsx`; 267 auditpractice and auditor-practice tests pass; `tsc` clean.
 - Honest limits: the kind (management letter or governance communication) cannot be changed; start a new draft for that. There is no history of draft edits, only the issue date and later point events are recorded. No back-end change, so nothing new was run on the server.
+
+## 0650 — Unresolved management letter points carry into the rolled-forward engagement
+
+From the industry scan (follow-up). Happens only when an engagement is rolled forward and it had unresolved issued points.
+
+- What was true: rolling an engagement forward copied the team, budget and engagement letter wording but dropped management letter points, so an open point from last year was easy to lose.
+- `RollForwardService.roll` now reads the source engagement's communications through `CommunicationService`. For each ISSUED letter that still has points that are OPEN or RESPONDED, it creates one new DRAFT communication on the new engagement (same kind and addressee, titled "Open points carried forward from COM-0003 (title)") and adds each unresolved point to it, with the text starting "Carried forward from COM-0003 point 2: ". Resolved points are not carried. The issued originals are not touched. The roll-forward result lists "Open management letter points (N …)" under what was carried over, and the existing roll-forward screen already shows that list.
+- Pure rules in `RollForwardRules` (`carriesForward`, `carriedMatter` kept within the 5 000 character limit, `carriedTitle` within 200).
+- Tests: `RollForwardRulesTest` 5 pass (2 new). No front-end change, no migration.
+- Honest limits: the new draft is a draft for the firm to review, edit (see 0649) and issue; it is not issued automatically, and management's earlier responses are not copied. Only issued letters are read, so points sitting in a draft that was never issued do not carry. A second roll-forward carries from the issued letters of its own source only. `RollForwardService` now depends on `CommunicationService`. The service was not run here (Spring is not available), so please roll one engagement forward that has an issued letter with an open point and check the new draft.

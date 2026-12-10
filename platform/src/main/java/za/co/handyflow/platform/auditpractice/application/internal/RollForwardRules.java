@@ -29,4 +29,23 @@ public final class RollForwardRules {
         if (p != null) return p;
         return newStart.isAfter(oldEnd) ? null : "The new period must start after the previous one ended";
     }
+
+    /** A point carries into next period's draft while management has not resolved it. */
+    public static boolean carriesForward(String pointStatus) {
+        return "OPEN".equals(pointStatus) || "RESPONDED".equals(pointStatus);
+    }
+
+    /** The carried point's text, naming where it came from, kept within the 5 000 character limit. */
+    public static String carriedMatter(String sourceReference, int seq, String matter) {
+        String prefix = "Carried forward from " + sourceReference + " point " + seq + ": ";
+        String m = matter == null ? "" : matter;
+        int room = 5000 - prefix.length();
+        return prefix + (m.length() > room ? m.substring(0, Math.max(0, room)) : m);
+    }
+
+    /** Title for the new draft, within the 200 character limit. */
+    public static String carriedTitle(String sourceReference, String sourceTitle) {
+        String t = "Open points carried forward from " + sourceReference + (sourceTitle == null || sourceTitle.isBlank() ? "" : " (" + sourceTitle.trim() + ")");
+        return t.length() > 200 ? t.substring(0, 200) : t;
+    }
 }

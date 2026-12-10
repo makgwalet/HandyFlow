@@ -32,4 +32,19 @@ class RollForwardRulesTest {
         assertNotNull(RollForwardRules.newPeriodProblem(oldEnd, LocalDate.of(2026, 2, 28), LocalDate.of(2027, 2, 28)));
         assertNotNull(RollForwardRules.newPeriodProblem(oldEnd, LocalDate.of(2027, 3, 1), LocalDate.of(2026, 3, 1)));
     }
+
+    @Test void onlyUnresolvedPointsCarryForward() {
+        assertTrue(RollForwardRules.carriesForward("OPEN"));
+        assertTrue(RollForwardRules.carriesForward("RESPONDED"));
+        assertFalse(RollForwardRules.carriesForward("RESOLVED"));
+        assertFalse(RollForwardRules.carriesForward(null));
+    }
+
+    @Test void carriedTextNamesItsSourceAndStaysWithinTheLimits() {
+        assertEquals("Carried forward from COM-0003 point 2: Bank rec late", RollForwardRules.carriedMatter("COM-0003", 2, "Bank rec late"));
+        assertEquals(5000, RollForwardRules.carriedMatter("COM-0003", 2, "x".repeat(5000)).length());
+        assertEquals("Open points carried forward from COM-0003 (FY26 letter)", RollForwardRules.carriedTitle("COM-0003", " FY26 letter "));
+        assertEquals("Open points carried forward from COM-0003", RollForwardRules.carriedTitle("COM-0003", " "));
+        assertEquals(200, RollForwardRules.carriedTitle("COM-0003", "t".repeat(500)).length());
+    }
 }

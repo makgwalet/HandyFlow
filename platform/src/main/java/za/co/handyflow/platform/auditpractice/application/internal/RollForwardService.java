@@ -18,7 +18,7 @@ import java.util.UUID;
 
 /**
  * Starts next period's engagement from a finished one. Copies what carries over (client, entity, type, team, budget, the letter's wording as a
- * new draft) and nothing that must be decided again (acceptance, independence, time, signed letters, history).
+ * new draft, and unresolved management letter points as new draft points) and nothing that must be decided again (acceptance, independence, time, signed letters, history).
  */
 @Service
 @RequiredArgsConstructor
@@ -29,6 +29,7 @@ public class RollForwardService {
 
     private final JdbcTemplate jdbc;
     private final EngagementService engagements;
+    private final CommunicationService communications;
 
     @Transactional
     public Result roll(TenantId t, UUID fromId, Request r, UUID by) {
@@ -66,6 +67,21 @@ public class RollForwardService {
         int letter = jdbc.update("INSERT INTO ap_engagement_letters (tenant_id, engagement_id, version, body, created_by) "
                 + "SELECT tenant_id, ?, 1, body, ? FROM ap_engagement_letters WHERE tenant_id = ? AND engagement_id = ? ORDER BY version DESC LIMIT 1", newId, by, t.getValue(), fromId);
         if (letter > 0) copied.add("Engagement letter wording, as a new draft to be reviewed");
+        // Management letter points not yet resolved come across as new draft points to review; the issued originals are untouched.
+        int carried = 0;
+        for (CommunicationService.Communication c : communications.list(t, fromId)) {
+            if (!"ISSUED".equals(c.status())) continue;
+            List<CommunicationService.Point> open = new ArrayList<>();
+            for (CommunicationService.Point pt : c.points()) if (RollForwardRules.carriesForward(pt.status())) open.add(pt);
+            if (open.isEmpty()) continue;
+            CommunicationService.Communication draft = communications.create(t, newId,
+                    new CommunicationService.CreateBody(c.kind(), RollForwardRules.carriedTitle(c.reference(), c.title()), c.addressee(), null), by);
+            for (CommunicationService.Point pt : open) {
+                communications.addPoint(t, newId, draft.id(), new CommunicationService.PointBody(pt.category(), pt.severity(), RollForwardRules.carriedMatter(c.reference(), pt.seq(), pt.matter()), pt.recommendation()));
+                carried++;
+            }
+        }
+        if (carried > 0) copied.add("Open management letter points (" + carried + ", as new draft points to review; the issued letters are unchanged)");
         fresh.add("Acceptance (a second person decides again)");
         fresh.add("Independence declarations (each person declares again)");
         fresh.add("Time, signed letters and history");
