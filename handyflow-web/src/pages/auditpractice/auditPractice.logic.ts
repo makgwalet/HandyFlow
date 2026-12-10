@@ -350,3 +350,6 @@ export function repReceivedProblem(signedOn: string, name: string, sentOn: strin
 // ---- going concern and subsequent events checklists ----
 export const CHECK_LISTS: Record<string, string> = { GOING_CONCERN: "Going concern", SUBSEQUENT_EVENTS: "Subsequent events" }
 export const CHECK_STATUS: Record<string, string> = { OPEN: "Open", DONE: "Done", NOT_NEEDED: "Not needed" }
+
+// ---- engagement quality review ----
+export const EQR_STATUS: Record<string, string> = { OPEN: "Waiting for the team", ANSWERED: "Answered, waiting for the reviewer", CLEARED: "Cleared" }

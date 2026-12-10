@@ -34,6 +34,7 @@ function wire(d: any) {
     if (u.endsWith("/misstatements")) return ok({ items: [], materiality: null, summary: { identified: 0, adjusted: 0, unadjusted: 0, belowTrivial: 0, unadjustedProfitNet: 0, unadjustedProfitGross: 0, unadjustedNetAssetsNet: 0, unadjustedNetAssetsGross: 0, unadjustedAggregate: 0, against: [] } })
     if (u.endsWith("/representations")) return ok([])
     if (u.endsWith("/checklists")) return ok([])
+    if (u.endsWith("/quality-review")) return ok({ hasReviewer: false, isReviewer: false, points: [], signoff: null })
     if (u.endsWith("/time")) return ok(timeSummary)
     if (u.endsWith("/letters")) return ok(letters)
     return ok([])

@@ -511,3 +511,10 @@
 - `ChecklistRules`, `ChecklistService`, `ChecklistController` under `/engagements/{id}/checklists` (list, history, add, edit while open, resolve, reopen with reason).
 - Front end: `EngagementChecklists.tsx`, wired after representation letters, with a count of items still open per list.
 - Limits: the firm writes every item (none supplied); no standards claim; nothing concludes on going concern or subsequent events; no link to misstatements, journals or the trial balance.
+
+## 0600 — Engagement quality review
+
+- `V1224`: `ap_eqr_points` (raised, answered, cleared; text never rewritten or deleted) and `ap_eqr_signoffs` (one fixed record per engagement). After sign-off no point can be raised or changed.
+- `QualityReviewRules`, `QualityReviewService`, `QualityReviewController` under `/engagements/{id}/quality-review`. The reviewer is the engagement's active QUALITY_REVIEWER team member (a person has one team role per engagement, so the reviewer is not also on the team). Only the reviewer raises, clears, sends back and signs; the team answers; sign-off needs every point cleared and a note of what was reviewed.
+- Front end: `EngagementQualityReview.tsx`, wired after the checklists. It tells the user if no reviewer is on the team.
+- Limits: the system does not decide whether a review is required for an engagement; no standards claim; no link to the review of individual workpapers; no tie to report approval yet.

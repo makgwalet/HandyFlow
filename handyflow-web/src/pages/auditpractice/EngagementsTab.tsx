@@ -11,6 +11,7 @@ import { SampleSection } from "./EngagementSamples"
 import { MisstatementSection } from "./EngagementMisstatements"
 import { RepresentationSection } from "./EngagementRepresentations"
 import { ChecklistSection } from "./EngagementChecklists"
+import { QualityReviewSection } from "./EngagementQualityReview"
 import { JournalSection } from "./EngagementJournals"
 import { FluxSection } from "./EngagementFlux"
 import { TrialBalanceSection, LeadScheduleSection } from "./EngagementTrialBalance"
@@ -233,6 +234,7 @@ function EngagementView({ id, manage, onBack, onOpen }: { id: string; manage: bo
         <MisstatementSection id={id} status={e.status} manage={manage} />
         <RepresentationSection id={id} status={e.status} manage={manage} />
         <ChecklistSection id={id} status={e.status} manage={manage} />
+        <QualityReviewSection id={id} status={e.status} manage={manage} />
         <LettersSection id={id} status={e.status} manage={manage} />
         <TimeSection id={id} status={e.status} manage={manage} />
 
