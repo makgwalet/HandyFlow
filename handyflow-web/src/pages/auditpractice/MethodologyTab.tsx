@@ -20,17 +20,28 @@ export default function MethodologyTab() {
   const manage = usePermission("AUDITPRACTICE_MANAGE") || usePermission("AUDITPRACTICE_ADMIN")
   const [open, setOpen] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
   const [f, setF] = useState({ kind: "PROGRAMME", name: "" })
   const list = useQuery<Row[]>({ queryKey: ["ap-methods"], queryFn: async () => unwrap(await apiClient.get(BASE)) ?? [] })
   const create = useMutation({ mutationFn: () => apiClient.post(BASE, { ...f, name: f.name.trim() }),
     onSuccess: (r: any) => { setF({ ...f, name: "" }); setError(null); qc.invalidateQueries({ queryKey: ["ap-methods"] }); setOpen(unwrap(r)?.template?.id ?? null) },
     onError: (e: any) => setError(e?.response?.data?.message ?? "Could not save. Please try again.") })
+  const starters = useMutation({ mutationFn: () => apiClient.post(`${BASE}/starters`, {}),
+    onSuccess: (r: any) => { const d = unwrap(r); setNote(`Added ${d?.added ?? 0} starter draft(s)${d?.skipped ? `, skipped ${d.skipped} you already have` : ""}. Each needs your review before it is published.`); setError(null); qc.invalidateQueries({ queryKey: ["ap-methods"] }) },
+    onError: (e: any) => setError(e?.response?.data?.message ?? "Could not add the starter drafts. Please try again.") })
   if (open) return <TemplateView id={open} manage={manage} onBack={() => { setOpen(null); qc.invalidateQueries({ queryKey: ["ap-methods"] }) }} />
   const rows = list.data ?? []
   return (
     <div style={{ maxWidth: 900 }}>
       <h2 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 4px" }}>Methodology</h2>
-      <p style={{ fontSize: 13, color: "var(--hf-text-muted)", margin: "0 0 14px" }}>Your firm's own audit programmes and workpaper templates. Nothing is supplied: you write them. A second person publishes each version, and a published version cannot be changed.</p>
+      <p style={{ fontSize: 13, color: "var(--hf-text-muted)", margin: "0 0 14px" }}>Your firm's own audit programmes and workpaper templates. You write them. Optional starter drafts are available below; they arrive unpublished and unreviewed. A second person publishes each version, and a published version cannot be changed.</p>
+      {manage && (
+        <div style={{ fontSize: 13, margin: "0 0 12px" }}>
+          <button style={btn} disabled={starters.isPending} onClick={() => starters.mutate()}>Add starter drafts</button>{" "}
+          <span style={{ color: "var(--hf-text-muted)" }}>Generic programmes (cash, receivables, inventory, payables, revenue, payroll, fixed assets) and workpaper outlines. Nobody qualified has reviewed them for your firm and they do not show conformity with any standard. Edit them, then have a second person publish.</span>
+          {note && <div role="status" style={{ marginTop: 4 }}>{note}</div>}
+        </div>
+      )}
       {list.isLoading && <p style={{ fontSize: 13 }}>Loading...</p>}
       {list.isError && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>Could not load the library. Please try again.</p>}
       {error && <p role="alert" style={{ fontSize: 13, color: "var(--hf-danger-text)" }}>{error}</p>}

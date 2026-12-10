@@ -36,6 +36,24 @@ public class MethodologyService {
                 (rs, i) -> new Row(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), (Integer) rs.getObject(5), rs.getBoolean(6)), t.getValue());
     }
 
+    public record Imported(int added, int skipped) {}
+
+    /** Adds the bundled starters as unpublished drafts, leaving any template the firm already has under the same name untouched. */
+    @Transactional
+    public Imported importStarters(TenantId t, UUID by) {
+        int added = 0, skipped = 0;
+        for (MethodologyStarters.Starter st : MethodologyStarters.ALL) {
+            Integer exists = jdbc.queryForObject("SELECT count(*) FROM ap_method_templates WHERE tenant_id = ? AND kind = ? AND lower(name) = lower(?)", Integer.class, t.getValue(), st.kind(), st.name());
+            if (exists != null && exists > 0) { skipped++; continue; }
+            Detail d = create(t, st.kind(), st.name(), st.description(), by);
+            UUID templateId = d.template().id(), versionId = d.versions().get(0).id();
+            if (st.body() != null) setBody(t, templateId, versionId, st.body());
+            for (MethodologyStarters.Proc x : st.procedures()) addProcedure(t, templateId, versionId, new NewProcedure(x.title(), x.objective(), x.assertion(), x.testType()));
+            added++;
+        }
+        return new Imported(added, skipped);
+    }
+
     @Transactional
     public Detail create(TenantId t, String kind, String name, String description, UUID by) {
         bad(MethodologyRules.kindProblem(kind));

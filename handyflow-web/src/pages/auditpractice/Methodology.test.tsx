@@ -97,4 +97,24 @@ describe("MethodologyTab", () => {
     expect(screen.queryByText("Publish (a second person)")).toBeNull()
     expect(screen.queryByText("Start a new version from the latest")).toBeNull()
   })
+
+  it("adds the starter drafts and says they are unreviewed", async () => {
+    perm.manage = true
+    wire(detail())
+    api.post.mockResolvedValue({ data: { data: { added: 11, skipped: 0 } } })
+    wrap(<MethodologyTab />)
+    expect((await screen.findAllByText(/Nobody qualified has reviewed/)).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole("button", { name: "Add starter drafts" }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/audit-practice/methodology/starters", {}))
+    await screen.findByText(/Added 11 starter draft/)
+  })
+
+  it("hides the starter button from someone who cannot manage", async () => {
+    perm.manage = false
+    wire(detail())
+    wrap(<MethodologyTab />)
+    await screen.findByText("Methodology")
+    expect(screen.queryByRole("button", { name: "Add starter drafts" })).toBeNull()
+    perm.manage = true
+  })
 })

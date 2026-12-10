@@ -728,3 +728,12 @@
 - A reminder is a new link: the earlier link is cancelled and a new one made and emailed, because only a hash of the token is stored and the original cannot be resent.
 - Not built: reminders on a schedule, delivery tracking, replies by email.
 - Tests: address checks, escaping and subject (2 added to the link rules tests), the email option on the screen. V1245 ran twice on scratch Postgres. Not run: a real send.
+
+## 0626 — Methodology starter drafts
+
+- `MethodologyStarters`: seven generic programmes (cash and bank, trade receivables, inventory, trade payables and accruals, revenue, payroll, property plant and equipment; each with 5 or 6 procedures with an objective, assertion and test type) and four workpaper outlines (planning memorandum, walkthrough record, control test record, completion memorandum). Plain wording; no standard paragraph numbers and no claim of conformity. Every one carries the notice that nobody qualified has reviewed it for the firm.
+- `POST /api/v1/audit-practice/methodology/starters` (MANAGE) adds them through the library's own create, procedure and text methods, so they arrive as version 1 in DRAFT. Nothing is published: the library's rule that a second person with an approving firm role publishes still applies. A template the firm already has under the same name and kind is left alone; the answer says how many were added and skipped. Running it twice adds nothing the second time.
+- Front end: "Add starter drafts" on the Methodology tab for users who can manage, with the notice beside it. The page text now says starters are optional and unreviewed.
+- No migration.
+- This content is general-purpose and written for this product, not taken from any firm's or body's methodology. A firm should replace or heavily edit it. I have not had it checked by an auditor.
+- Tests: the bundled content passes the library's own rules, carries the notice, cites no ISA paragraph and claims no conformity (4); the screen (2 added). Not run: the import against a live database.

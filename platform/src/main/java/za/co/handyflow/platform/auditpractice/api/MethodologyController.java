@@ -47,6 +47,11 @@ public class MethodologyController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Template added", service.create(tenant(), b.kind(), b.name(), b.description(), TenantContext.getCurrentUserId())));
     }
 
+    @PostMapping("/starters") @PreAuthorize(MANAGE)
+    public ResponseEntity<ApiResponse<MethodologyService.Imported>> starters() {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Starter drafts added", service.importStarters(tenant(), TenantContext.getCurrentUserId())));
+    }
+
     @GetMapping("/{id}") @PreAuthorize(READ)
     public ResponseEntity<ApiResponse<Detail>> detail(@PathVariable UUID id) { return ok(service.detail(tenant(), id)); }
 
