@@ -69,6 +69,10 @@ export function nextRequiredAction(c: WorkspaceInput): NextAction {
     return c.canManage
       ? { title: 'Signing was withdrawn', detail: 'Make a new draft from it to revise and send again. The withdrawn version stays on record.', action: 'new-revision', actionLabel: 'Make a new draft', tone: 'todo' }
       : { title: 'Signing was withdrawn', detail: 'Someone who can manage contracts can make a new draft from it.', tone: 'done' }
+  if (c.status === 'DECLINED')
+    return c.canManage
+      ? { title: 'A signer declined this contract', detail: 'Nobody else can sign it. Check the parties tab for the reason, then make a new draft from it to revise and send again.', action: 'new-revision', actionLabel: 'Make a new draft', tone: 'todo' }
+      : { title: 'A signer declined this contract', detail: 'Someone who can manage contracts can make a new draft from it.', tone: 'done' }
   if (c.status === 'TERMINATED') return { title: 'This contract was terminated', tone: 'done' }
   if (c.status === 'EXPIRED') return { title: 'This contract has expired', tone: 'done' }
   return { title: 'No action needed', tone: 'done' }

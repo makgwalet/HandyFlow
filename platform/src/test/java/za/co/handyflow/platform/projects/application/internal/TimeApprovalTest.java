@@ -25,12 +25,13 @@ class TimeApprovalTest {
     ProjectTaskRepository tasks = mock(ProjectTaskRepository.class);
     ProjectTimeEntryRepository time = mock(ProjectTimeEntryRepository.class);
     ProjectAccessGuard guard = mock(ProjectAccessGuard.class);
+    TimeCostPoster poster = mock(TimeCostPoster.class);
     za.co.handyflow.platform.projects.application.internal.notify.ProjectNotifier notifier =
             mock(za.co.handyflow.platform.projects.application.internal.notify.ProjectNotifier.class);
 
     ProjectService service() {
         return new ProjectService(mock(ProjectRepository.class), tasks, mock(ProjectRiskRepository.class), time,
-                null, null, guard, null, null, mock(ProjectBudgetLineRepository.class), notifier, null);
+                null, null, guard, null, null, mock(ProjectBudgetLineRepository.class), notifier, null, poster);
     }
 
     TimeEntry entry() {
@@ -47,6 +48,7 @@ class TimeApprovalTest {
         assertEquals("APPROVED", out.getStatus());
         assertEquals(approver, out.getApprovedBy());
         verify(guard).requireView(tenant.getValue(), project);
+        verify(poster).postApproved(tenant, t, approver);
         HandyFlowException again = assertThrows(HandyFlowException.class, () -> service().decideTime(tenant, t.getId(), approver, false, "Wrong task"));
         assertEquals("TIME_ALREADY_DECIDED", again.getErrorCode());
     }
@@ -72,6 +74,7 @@ class TimeApprovalTest {
         assertEquals("Wrong task", t.getRejectionReason());
         assertNotNull(t.getRejectedAt());
         verify(task).setActualHours(new BigDecimal("1.0"));
+        verify(poster, never()).postApproved(any(), any(), any());
         verify(tasks).save(task);
         var sent = org.mockito.ArgumentCaptor.forClass(za.co.handyflow.platform.projects.application.internal.notify.ProjectEvent.class);
         verify(notifier).publish(sent.capture());

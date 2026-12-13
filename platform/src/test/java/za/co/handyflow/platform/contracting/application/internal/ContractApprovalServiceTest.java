@@ -230,6 +230,30 @@ class ContractApprovalServiceTest {
     // ── separation of duties ──
 
     @Test
+    void aSoleUserExceptionIsRefusedWhileSomeoneElseCouldApprove() {
+        var recipients = mock(za.co.handyflow.platform.notifications.application.TenantAdminRecipients.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "recipients", recipients);
+        lenient().when(recipients.resolveByPermission(eq(tenant), anyString(), anyInt()))
+                .thenReturn(List.of(za.co.handyflow.platform.notifications.application.Recipient.user(checker, "Checker", "c@acme.co.za", null)));
+        ContractApproval a = requested();
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> service.approve(tenant, a.getId(), maker, MANAGER, null, true, "I am the only user in this company"));
+        assertTrue(e.getMessage().contains("Someone else can approve"));
+        assertFalse(a.isApproved());
+    }
+
+    @Test
+    void aSoleUserExceptionStillWorksWhenTheRequesterIsTheOnlyApprover() {
+        var recipients = mock(za.co.handyflow.platform.notifications.application.TenantAdminRecipients.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "recipients", recipients);
+        lenient().when(recipients.resolveByPermission(eq(tenant), anyString(), anyInt()))
+                .thenReturn(List.of(za.co.handyflow.platform.notifications.application.Recipient.user(maker, "Maker", "m@acme.co.za", null)));
+        ContractApproval a = requested();
+        service.approve(tenant, a.getId(), maker, MANAGER, null, true, "I am the only user in this company");
+        assertTrue(a.isSoleUserException());
+    }
+
+    @Test
     void theRequesterCannotApproveButASoleUserExceptionIsAuditedWithItsReason() {
         ContractApproval a = requested();
         assertThrows(IllegalStateException.class, () -> service.approve(tenant, a.getId(), maker, MANAGER, null, false, null));

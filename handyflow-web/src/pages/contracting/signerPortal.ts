@@ -34,6 +34,8 @@ export function linkProblem(message: string): LinkProblem {
   const m = message.toLowerCase()
   if (m.includes('withdrawn'))
     return { title: 'This signing request was withdrawn', advice: 'The sender cancelled it, so nothing more is needed from you. If a revised version is sent you will get a new link.', tone: 'info' }
+  if (m.includes('declined this contract') || m.includes('signer declined'))
+    return { title: 'This contract was declined', advice: 'A signer declined it, so it is closed. If it is revised you will get a new link.', tone: 'info' }
   if (m.includes('already been used') || m.includes('already used'))
     return { title: 'This link has already been used', advice: 'If you have signed, you are done. If not, ask the sender for a new link.', tone: 'warn' }
   if (m.includes('revoked'))
@@ -41,4 +43,14 @@ export function linkProblem(message: string): LinkProblem {
   if (m.includes('no longer open'))
     return { title: 'This contract is no longer open for signing', advice: 'Contact the person who sent it if you were expecting to sign.', tone: 'warn' }
   return { title: 'This link is not valid', advice: 'It may have expired or been mistyped. Contact the person who sent the contract to ask for a new link.', tone: 'bad' }
+}
+
+/** Where the signing code goes, in words, from what the page knows about the signer. */
+export function codeDestination(phoneMasked: string | null, email: string | null): { channel: 'SMS' | 'EMAIL' | 'NONE'; text: string } {
+  if (phoneMasked) return { channel: 'SMS', text: `your registered phone number ending in ${phoneMasked.slice(-4)}` }
+  if (email && email.includes('@')) {
+    const at = email.indexOf('@')
+    return { channel: 'EMAIL', text: `your email address ${email.slice(0, 1)}***${email.slice(at)}` }
+  }
+  return { channel: 'NONE', text: '' }
 }

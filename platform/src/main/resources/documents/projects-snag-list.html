@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<!--  Snag list. Filled from ProjectDocModels.SnagDoc ("doc") and DocumentBranding ("brand"). -->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.head().kind()} + ' ' + ${doc.head().number()}">Document</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{projects-fragments :: pm-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+<div th:replace="~{projects-fragments :: footer(${doc.head()})}"></div>
+<div th:replace="~{projects-fragments :: letterhead(${doc.head()})}"></div>
+<div class="sec" style="margin-top:10pt" th:text="${doc.summary()}">12 items, 5 still open.</div>
+<table class="dt">
+  <thead>
+    <tr><th style="width:9%">No.</th><th>Snag</th><th style="width:10%">Severity</th><th style="width:11%">Status</th>
+        <th style="width:16%">Location</th><th style="width:15%">Assigned to</th><th style="width:12%">Due</th></tr>
+  </thead>
+  <tbody>
+    <tr th:each="r : ${doc.rows()}">
+      <td th:text="${r.number()}">SN0001</td>
+      <td><b th:text="${r.title()}">Crack</b></td>
+      <td><span th:class="'chip tone-' + ${r.tone()}" th:text="${r.severity()}">HIGH</span></td>
+      <td th:text="${r.status()}">OPEN</td>
+      <td th:text="${r.location()}">Hall</td>
+      <td th:text="${r.assignedTo()}">Sipho</td>
+      <td th:text="${r.due()}">20 Dec 2026</td>
+    </tr>
+  </tbody>
+</table>
+</body>
+</html>

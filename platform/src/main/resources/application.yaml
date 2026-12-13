@@ -137,6 +137,7 @@ app:
     vat-rate-pct: ${VAT_RATE_PCT:15.00}
 
   projects:
+    restrict-to-members: true      # default for tenants with no saved choice (new tenants); existing tenants were set by migration
     require-approval-gate: false   # true = must be PROPOSED → APPROVED before ACTIVE
     allow-self-approval: true      # false = creator can't approve their own project
     portal:
@@ -213,18 +214,6 @@ contracting:
     secret: ${CONTRACTING_SIGNING_SECRET}
     base-url: ${FRONTEND_URL:http://localhost:5173}
     token-validity-hours: 72
-
-  owner:
-    # TODO: replace with dynamic lookup from tenant/user profile
-    name: ${CONTRACTING_OWNER_NAME:HandyFlow Admin}
-    # FIX: was ${CONTRACTING_OWNER_EMAIL:makgwale10111@gmail.com} — a specific
-    # developer's personal Gmail address baked in as the silent fallback for
-    # every tenant that forgets to configure this. Notifications about
-    # contract declines/completions would go to that person's personal inbox
-    # by default, for every tenant, forever — required now instead, so a
-    # missing value fails startup loudly rather than leaking business
-    # notifications to an unrelated personal account.
-    email: ${CONTRACTING_OWNER_EMAIL}
 
 
 # ── SMS provider ──────────────────────────────────────────────────────────────

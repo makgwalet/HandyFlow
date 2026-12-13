@@ -8,6 +8,7 @@ import { sectionsForPath, visibleGroups, type ModuleSections } from '../../navig
 import { useSectionBadges } from '../../navigation/sectionBadges'
 import { useAuthStore } from '../../store/auth.store'
 import { useFuelNavStore } from '../../store/fuelNav.store'
+import { useContractFeatureNavStore } from '../../store/contractFeatures.store'
 
 interface SidebarProps {
   modules: ModuleNavItem[]
@@ -127,6 +128,8 @@ function ContextNav({ config, onNavigate, onShowAll }: {
   const badges = useSectionBadges(config)
   const fuelDivisions = useFuelNavStore(s => s.divisions)
   const activeDivisions = config.moduleKey === 'fuel' ? fuelDivisions : null
+  const contractOff = useContractFeatureNavStore(s => s.off)
+  const off = config.moduleKey === 'contracting' ? contractOff : undefined
   const Icon = config.icon
   return (
     <>
@@ -138,7 +141,7 @@ function ContextNav({ config, onNavigate, onShowAll }: {
         <span className="hf-nav-context-icon"><Icon size={16} aria-hidden="true" /></span>
         <span className="hf-nav-label">{config.title}</span>
       </div>
-      {visibleGroups(config, permissions, activeDivisions).map(group => (
+      {visibleGroups(config, permissions, activeDivisions, off).map(group => (
         <NavSection key={group.label} label={group.label} onNavigate={onNavigate}
           items={group.sections.map(sec => ({
             key: sec.id, icon: sec.icon, label: sec.label,

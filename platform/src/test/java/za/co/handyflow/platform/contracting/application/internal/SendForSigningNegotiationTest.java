@@ -42,6 +42,7 @@ class SendForSigningNegotiationTest {
     @Mock ContractNegotiationService negotiationService;
     @Mock EmailService emailService;
     @Mock ContractApprovalService approvals;
+    @Mock ContractAuthorityService authority;
     @InjectMocks ContractingService service;
 
     TenantId tenant = TenantId.generate();

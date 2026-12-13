@@ -97,6 +97,17 @@ class CostEngineTest {
     }
 
     @Test
+    void aFlaggedLineIsAVariation_whateverItsDescriptionSays() {
+        Line contingency = line("CONTINGENCY", "500", "500", "50", "100", null);
+        Line flagged = new Line(UUID.randomUUID(), "CONTINGENCY", "Extra piling (CO-001)",
+                n("300"), null, n("0"), n("0"), null, true);
+        Summary s = CostEngine.summarize(List.of(contingency, flagged), 0, null, null);
+
+        eq("500", s.contingencyBudget());
+        eq("300", s.categories().get(CostEngine.VARIATIONS).budgeted());
+    }
+
+    @Test
     void contingency_isTrackedSeparately_fromChangeOrderVariations() {
         Line contingency = line("CONTINGENCY", "500", "500", "50", "100", null);
         Line variation = new Line(UUID.randomUUID(), "CONTINGENCY", "Change Order: CO-001 — extra piling",

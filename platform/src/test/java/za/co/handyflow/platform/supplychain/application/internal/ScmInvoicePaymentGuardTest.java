@@ -73,7 +73,7 @@ class ScmInvoicePaymentGuardTest {
         ApBill bill = mock(ApBill.class);
         UUID billId = UUID.randomUUID();
         when(bill.getId()).thenReturn(billId);
-        when(apFacade.createBillFromSupplyChainInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(bill);
+        when(apFacade.createBillFromSupplyChainInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(bill);
     }
 
     private void openCritical(long n) {
@@ -107,7 +107,7 @@ class ScmInvoicePaymentGuardTest {
         openCritical(0);
         service.approveSupplierInvoice(tid, invoice.getId(), approver, "Approver");
         assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.APPROVED);
-        verify(apFacade).createBillFromSupplyChainInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(apFacade).createBillFromSupplyChainInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -142,7 +142,7 @@ class ScmInvoicePaymentGuardTest {
         assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.APPROVED);
         assertThat(invoice.getMatchStatus()).isEqualTo(MatchStatus.OVERRIDDEN);
         verify(matchingService).resolveOpenExceptions(tid, invoice.getId());
-        verify(apFacade, times(1)).createBillFromSupplyChainInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(apFacade, times(1)).createBillFromSupplyChainInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test

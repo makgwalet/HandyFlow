@@ -259,13 +259,12 @@ export default function ContractsDashboard({ onNavigate }: { onNavigate: (t: str
             ))}
           </div>
 
-          {/* ECT Act compliance note */}
+          {/* Audit trail note */}
           <div style={{ padding: '13px 15px', background: 'var(--hf-info-soft)', border: '1px solid var(--hf-info-border)', borderRadius: 10 }}>
-            <div style={{ fontWeight: 700, fontSize: 11, color: 'var(--hf-info-text)', marginBottom: 6 }}>ECT Act Compliance</div>
+            <div style={{ fontWeight: 700, fontSize: 11, color: 'var(--hf-info-text)', marginBottom: 6 }}>Signing record</div>
             <div style={{ fontSize: 11, color: 'var(--hf-info-text-strong)', lineHeight: 1.6 }}>
-              Electronic signatures are legally binding under the Electronic Communications
-              and Transactions Act 25 of 2002, s 13. OTP signing with IP, timestamp, and
-              phone audit trail is admissible as evidence.
+              Each signature is confirmed with a one-time code and recorded with the IP address,
+              device, time and phone ending. Ask your attorney what that record is worth for each contract type.
             </div>
           </div>
         </div>

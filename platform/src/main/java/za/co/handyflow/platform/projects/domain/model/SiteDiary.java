@@ -31,6 +31,11 @@ public class SiteDiary {
     String incidents;
     @Column(name = "toolbox_topic")    String toolboxTopic;
     @Column(name = "equipment_notes")  String equipmentNotes;
+    @Column(name = "lost_hours", precision = 4, scale = 1) BigDecimal lostHours;
+    @Column(name = "delay_cause", length = 20)  String delayCause;
+    @Column(name = "labour_by_trade")  String labourByTrade;
+    @Column(name = "deliveries")        String deliveries;
+    @Column(name = "instructions")     String instructions;
     @Column(name = "submitted_by")      UUID   submittedBy;
     @Column(name = "submitted_by_name") String submittedByName;
     @Column(name = "created_at", nullable = false) Instant createdAt;
@@ -76,6 +81,23 @@ public class SiteDiary {
     public void setToolboxTopic(String v)     { this.toolboxTopic     = v; touch(); }
     public void setEquipmentNotes(String v)   { this.equipmentNotes   = v; touch(); }
     public void setWorkersPresent(int v)      { this.workersPresent   = v; touch(); }
+
+    /**
+     * The richer record. A null argument leaves that field as it is (so an older client that does not send it cannot wipe it);
+     * an empty string clears a text field; zero hours clears the delay cause too.
+     */
+    public void setRich(BigDecimal lostHours, String delayCause, String labourByTrade, String deliveries, String instructions) {
+        if (lostHours != null) {
+            this.lostHours = lostHours.signum() == 0 ? null : lostHours;
+            if (lostHours.signum() == 0) this.delayCause = null;
+        }
+        if (delayCause != null && (lostHours == null || lostHours.signum() > 0))
+            this.delayCause = delayCause.isBlank() ? null : delayCause.trim().toUpperCase();
+        if (labourByTrade != null) this.labourByTrade = labourByTrade.isBlank() ? null : labourByTrade;
+        if (deliveries != null)    this.deliveries    = deliveries.isBlank() ? null : deliveries;
+        if (instructions != null)  this.instructions  = instructions.isBlank() ? null : instructions;
+        touch();
+    }
 
     private void touch() { this.updatedAt = Instant.now(); }
 }

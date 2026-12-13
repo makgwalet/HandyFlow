@@ -1,13 +1,14 @@
 // Five-step contract creation wizard: Basics, Parties, Terms, Review, Finish.
 // Saving creates a normal DRAFT contract through the existing create and add-party endpoints; nothing is sent or signed here.
-import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Plus, Trash2, X } from 'lucide-react'
 import { apiClient } from '../../api/client'
-import { apiError, unwrapOne, fmtMoney, type ContractTemplateRow } from './contractingApi'
+import { apiError, unwrap, unwrapOne, fmtMoney, type ContractRow, type ContractTemplateRow } from './contractingApi'
+import { DRAFT_KEY, draftFromContract, isWorthSaving, parseDraft, serializeDraft } from './wizardDraftStore'
 import { templateUnusableReason } from './templateHealth'
 import {
-  WIZARD_STEPS, WIZARD_CONTRACT_TYPES, emptyDraft, emptyParty, termsFor, validateStep, firstInvalidStep, buildContractPayload,
+  WIZARD_STEPS, WIZARD_CONTRACT_TYPES, CONTRACT_CURRENCIES, emptyDraft, emptyParty, termsFor, validateStep, firstInvalidStep, buildContractPayload,
   buildPartyPayload, readinessNotes, unfilledVariables, type WizardDraft, type WizardParty, type WizardStep, type Errors,
 } from './wizardRules'
 
@@ -47,6 +48,32 @@ export function ContractWizard({ templates, onClose, onCreated }: Props) {
   const [shown, setShown] = useState<Errors>({})
   const [created, setCreated] = useState<Created | null>(null)
   const [error, setError] = useState('')
+  const [restorable, setRestorable] = useState<ReturnType<typeof parseDraft>>(null)
+  const [copying, setCopying] = useState(false)
+  const [copyFilter, setCopyFilter] = useState('')
+
+  // A half-finished wizard from an earlier visit (browser storage, this browser only). Offered, never applied silently.
+  useEffect(() => {
+    try { setRestorable(parseDraft(window.localStorage.getItem(DRAFT_KEY), Date.now())) } catch { /* storage unavailable */ }
+  }, [])
+  // Keep what is typed, once the person has typed something and until the contract is created.
+  useEffect(() => {
+    if (created || restorable || !isWorthSaving(d)) { return }
+    const t = window.setTimeout(() => { try { window.localStorage.setItem(DRAFT_KEY, serializeDraft(d, Date.now())) } catch { /* full or blocked */ } }, 800)
+    return () => window.clearTimeout(t)
+  }, [d, created, restorable])
+  const forgetSaved = () => { try { window.localStorage.removeItem(DRAFT_KEY) } catch { /* ignore */ } }
+
+  const { data: copyList = [] } = useQuery<ContractRow[]>({
+    queryKey: ['contracts', 'copy-options'],
+    enabled: copying,
+    queryFn: async () => unwrap<ContractRow>(await apiClient.get('/api/v1/contracts?size=200')),
+  })
+  const copyFrom = useMutation({
+    mutationFn: async (id: string) => unwrapOne<ContractRow>(await apiClient.get(`/api/v1/contracts/${id}`)),
+    onSuccess: c => { setD(draftFromContract(c)); setCopying(false); setShown({}); setError('') },
+    onError: (e: unknown) => setError(apiError(e, 'Could not copy that contract')),
+  })
 
   const set = <K extends keyof WizardDraft>(k: K, v: WizardDraft[K]) => setD(p => ({ ...p, [k]: v }))
   const template = templates.find(t => t.id === d.templateId) ?? null
@@ -75,6 +102,7 @@ export function ContractWizard({ templates, onClose, onCreated }: Props) {
     onSuccess: r => {
       qc.invalidateQueries({ queryKey: ['contracts'] })
       qc.invalidateQueries({ queryKey: ['contract-detail'] })
+      forgetSaved()
       setCreated(r); setStep('finish'); setError('')
       onCreated?.(r.id)
     },
@@ -127,9 +155,30 @@ export function ContractWizard({ templates, onClose, onCreated }: Props) {
                         style={{ ...btn(d.source === v) }}>{l}</button>
                     ))}
                     <button disabled title="Not available yet" style={{ ...btn(), opacity: 0.5, cursor: 'not-allowed' }}>Upload document</button>
-                    <button disabled title="Not available yet" style={{ ...btn(), opacity: 0.5, cursor: 'not-allowed' }}>Copy existing</button>
+                    <button onClick={() => setCopying(c => !c)} style={{ ...btn(copying) }}>Copy existing</button>
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', marginTop: 4 }}>Uploading a document and copying an existing contract are not available yet.</div>
+                  <div style={{ fontSize: 11, color: 'var(--hf-text-faint)', marginTop: 4 }}>Uploading a document is not available yet.</div>
+                  {restorable && (
+                    <div role="status" style={{ marginTop: 10, padding: '10px 12px', border: '1px solid var(--hf-info-border)', background: 'var(--hf-info-soft)', borderRadius: 8, fontSize: 12 }}>
+                      You have an unfinished contract{restorable.draft.title ? ` (“${restorable.draft.title}”)` : ''} from {new Date(restorable.savedAt).toLocaleString()}.{' '}
+                      <button style={{ ...btn(true), padding: '3px 10px', fontSize: 12 }} onClick={() => { setD(restorable.draft); setRestorable(null) }}>Continue it</button>{' '}
+                      <button style={{ ...btn(), padding: '3px 10px', fontSize: 12 }} onClick={() => { forgetSaved(); setRestorable(null) }}>Discard it</button>
+                    </div>
+                  )}
+                  {copying && (
+                    <div style={{ marginTop: 10, padding: '10px 12px', border: '1px solid var(--hf-border)', borderRadius: 8 }}>
+                      <div style={{ fontSize: 12, color: 'var(--hf-text-muted)', marginBottom: 6 }}>Starts a new draft with the same wording, parties and terms. Dates are left empty. Nothing about signing comes across.</div>
+                      <input style={{ ...inp, marginBottom: 6 }} placeholder="Type a number or title to narrow the list" value={copyFilter} onChange={e => setCopyFilter(e.target.value)} />
+                      <div style={{ maxHeight: 180, overflowY: 'auto' }}>
+                        {copyList.filter(c => !copyFilter.trim() || `${c.contractNumber} ${c.title}`.toLowerCase().includes(copyFilter.trim().toLowerCase())).slice(0, 50).map(c => (
+                          <button key={c.id} disabled={copyFrom.isPending} onClick={() => copyFrom.mutate(c.id)}
+                            style={{ display: 'block', width: '100%', textAlign: 'left', padding: '6px 8px', border: 'none', background: 'none', cursor: 'pointer', fontSize: 13 }}>
+                            {c.contractNumber} · {c.title} <span style={{ color: 'var(--hf-text-faint)' }}>({c.status})</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
                 {d.source === 'TEMPLATE' && (
                   <Field label="Template *" error={shown.templateId} wide>
@@ -190,7 +239,14 @@ export function ContractWizard({ templates, onClose, onCreated }: Props) {
 
             {step === 'terms' && (
               <div style={grid}>
-                {terms.value && <Field label="Value (R)" error={shown.valueAmount}><input aria-label="Value" type="number" value={d.valueAmount} onChange={e => set('valueAmount', e.target.value)} placeholder="0.00" style={inp} /></Field>}
+                {terms.value && <Field label={`Value (${d.currency})`} error={shown.valueAmount}>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <select aria-label="Currency" value={d.currency} onChange={e => set('currency', e.target.value)} style={{ ...inp, width: 84, background: 'var(--hf-surface)' }}>
+                      {CONTRACT_CURRENCIES.map(cur => <option key={cur} value={cur}>{cur}</option>)}
+                    </select>
+                    <input aria-label="Value" type="number" value={d.valueAmount} onChange={e => set('valueAmount', e.target.value)} placeholder="0.00" style={inp} />
+                  </div>
+                </Field>}
                 <Field label="Start date"><input aria-label="Start date" type="date" value={d.startDate} onChange={e => set('startDate', e.target.value)} style={inp} /></Field>
                 <Field label="End date" error={shown.endDate}><input aria-label="End date" type="date" value={d.endDate} min={d.startDate} onChange={e => set('endDate', e.target.value)} style={inp} /></Field>
                 {terms.renewal && (
@@ -234,7 +290,7 @@ export function ContractWizard({ templates, onClose, onCreated }: Props) {
                   <strong>{d.title || '(untitled)'}</strong> · {typeLabel(d.contractType)}<br />
                   {template && <>Template: {template.name}<br /></>}
                   Parties: {d.parties.length ? d.parties.map(p => p.fullName).join(', ') : 'none yet'}<br />
-                  {terms.value && <>Value: {d.valueAmount ? fmtMoney(Number(d.valueAmount), 'ZAR') : '—'}<br /></>}
+                  {terms.value && <>Value: {d.valueAmount ? fmtMoney(Number(d.valueAmount), d.currency || 'ZAR') : '—'}<br /></>}
                   Dates: {d.startDate || '—'} to {d.endDate || '—'}
                 </div>
                 {notes.length > 0 && (
@@ -266,7 +322,7 @@ export function ContractWizard({ templates, onClose, onCreated }: Props) {
             <div>{typeLabel(d.contractType)}</div>
             <div>{d.source === 'TEMPLATE' ? (template ? `Template: ${template.name}` : 'Template: not chosen') : 'From scratch'}</div>
             <div>{d.parties.length} part{d.parties.length === 1 ? 'y' : 'ies'}</div>
-            {terms.value && d.valueAmount && <div>{fmtMoney(Number(d.valueAmount), 'ZAR')}</div>}
+            {terms.value && d.valueAmount && <div>{fmtMoney(Number(d.valueAmount), d.currency || 'ZAR')}</div>}
             {varKeys.length > 0 && <div>{unfilledVariables(varKeys, d.variables).length} of {varKeys.length} placeholders blank</div>}
           </aside>
         </div>

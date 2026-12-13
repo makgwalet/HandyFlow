@@ -32,7 +32,7 @@ export function withdrawStep(required: boolean, state: ApprovalProgress, reason:
   return { step: 'WITHDRAW', label: 'Withdraw signing request', disabled: busy || short, why: short ? `Give a reason of at least ${MIN_WITHDRAW_REASON} characters.` : undefined }
 }
 
-/** The new draft is offered once, on a withdrawn contract. */
+/** The new draft is offered on a withdrawn or declined contract. */
 export function canReviseWithdrawn(status: string, canManage: boolean): boolean {
-  return status === 'WITHDRAWN' && canManage
+  return (status === 'WITHDRAWN' || status === 'DECLINED') && canManage
 }

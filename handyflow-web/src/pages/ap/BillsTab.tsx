@@ -17,6 +17,7 @@ interface Bill {
   daysUntilDue: number; hasAttachment: boolean; hasPop: boolean
   paymentRef: string | null; batchId: string | null
   notes: string | null; paidAt: string | null; createdAt: string
+  projectId?: string | null; projectBudgetLineId?: string | null
   firstApprovedBy: string | null; firstApprovedAt: string | null
   possibleDuplicateWarning?: string | null
   // FIX (P1 backlog): was already returned by the API (added in a prior
@@ -107,7 +108,7 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
   const initForm = () => ({
     supplierName: "", billNumber: "", billDate: today,
     dueDate: "", category: "OTHER", description: "",
-    amount: "", vatAmount: "0", notes: "",
+    amount: "", vatAmount: "0", notes: "", projectId: "", projectBudgetLineId: "",
   })
   const [form, setForm] = useState(initForm())
   const f = (k: string, v: string) => setForm(p => ({ ...p, [k]: v }))
@@ -127,6 +128,14 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
     },
   })
 
+  interface CostTarget { projectId: string; projectNumber: string; projectName: string; lines: { id: string; label: string }[] }
+  const { data: costTargets = [] } = useQuery<CostTarget[]>({
+    queryKey: ["ap-project-targets"],
+    enabled: showCreate || showEdit,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => { const r = await apiClient.get("/api/v1/projects/cost-targets"); return r.data?.data ?? r.data ?? [] },
+  })
   const { data: bankAccounts = [] } = useQuery<any[]>({
     queryKey: ["bank-accounts"],
     queryFn: fetchBankAccounts,  // shared list, works without Accounting (seam step 3)
@@ -155,7 +164,14 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
   })
 
   const updateBill = useMutation({
-    mutationFn: (body: any) => apiClient.put(`/api/v1/ap/bills/${selected?.id}`, body),
+    mutationFn: async (body: any) => {
+      const r = await apiClient.put(`/api/v1/ap/bills/${selected?.id}`, body)
+      const was = { p: selected?.projectId ?? "", l: selected?.projectBudgetLineId ?? "" }
+      if (was.p !== form.projectId || was.l !== form.projectBudgetLineId) {
+        return apiClient.put(`/api/v1/ap/bills/${selected?.id}/project`, { projectId: form.projectId || null, projectBudgetLineId: form.projectBudgetLineId || null })
+      }
+      return r
+    },
     onSuccess: (r: any) => { invalidate(); setShowEdit(false); setSelected(r.data?.data ?? r.data); setError("") },
     onError: (e: any) => setError(e.response?.data?.message || "Update failed"),
   })
@@ -419,6 +435,7 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
                 ["Bill date",    fmtDate(selected.billDate)],
                 ["Due date",     fmtDate(selected.dueDate)],
                 ["Category",     CAT_LABELS[selected.category] ?? selected.category],
+                ...(selected.projectId ? [["Charged to project", costTargets.find(t => t.projectId === selected.projectId)?.projectNumber ?? "Yes"]] : []),
                 ["Description",  selected.description],
                 ["Payment ref",  selected.paymentRef ?? "—"],
                 ["Paid",         selected.paidAt ? fmtDT(selected.paidAt) : "—"],
@@ -483,7 +500,7 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
             {/* Actions */}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               {selected.status === "DRAFT" && <>
-                <button onClick={() => { setShowEdit(true); setForm({ supplierName: selected.supplierName, billNumber: selected.billNumber, billDate: selected.billDate, dueDate: selected.dueDate, category: selected.category, description: selected.description, amount: String(selected.amount), vatAmount: String(selected.vatAmount), notes: selected.notes ?? "" }); setError("") }}
+                <button onClick={() => { setShowEdit(true); setForm({ supplierName: selected.supplierName, billNumber: selected.billNumber, billDate: selected.billDate, dueDate: selected.dueDate, category: selected.category, description: selected.description, amount: String(selected.amount), vatAmount: String(selected.vatAmount), notes: selected.notes ?? "", projectId: selected.projectId ?? "", projectBudgetLineId: selected.projectBudgetLineId ?? "" }); setError("") }}
                   style={{ ...btnS, fontSize: 12, padding: "8px 12px" }}><Edit3 size={12} /> Edit</button>
                 {canApprove && <button onClick={() => setShowApprove(true)}
                   style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "10px", background: "var(--hf-success-soft-strong)", color: "var(--hf-success-text-strong)", border: "1px solid var(--hf-success-border)", borderRadius: 9, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
@@ -567,6 +584,25 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
                   <strong>Total incl. VAT: {fmtR(vatTotal(form.amount))}</strong>
                 </div>
               )}
+              {costTargets.length > 0 && (
+                <>
+                  <div>
+                    <label style={lbl}>Charge to project</label>
+                    <select value={form.projectId} onChange={e => setForm(p => ({ ...p, projectId: e.target.value, projectBudgetLineId: "" }))} style={{ ...inp, background: "var(--hf-surface)" }}>
+                      <option value="">Not a project cost</option>
+                      {costTargets.map(t => <option key={t.projectId} value={t.projectId}>{t.projectNumber} — {t.projectName}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={lbl}>Budget line {form.projectId ? "*" : ""}</label>
+                    <select value={form.projectBudgetLineId} disabled={!form.projectId} onChange={e => f("projectBudgetLineId", e.target.value)} style={{ ...inp, background: "var(--hf-surface)" }}>
+                      <option value="">{form.projectId ? "Choose a line" : "—"}</option>
+                      {(costTargets.find(t => t.projectId === form.projectId)?.lines ?? []).map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+                    </select>
+                  </div>
+                  <div style={{ gridColumn: "1/-1", fontSize: 12, color: "var(--hf-text-muted)", marginTop: -4 }}>The cost, excluding VAT, reaches the project when the bill is approved.</div>
+                </>
+              )}
               <div style={{ gridColumn: "1/-1" }}>
                 <label style={lbl}>Notes</label>
                 <textarea value={form.notes} onChange={e => f("notes", e.target.value)} rows={2} placeholder="Purchase order number, contract reference..." style={{ ...inp, resize: "vertical" as const, fontFamily: "inherit" }} />
@@ -579,7 +615,8 @@ export function BillsTab({ onRefreshSummary }: { onRefreshSummary: () => void })
                 disabled={!form.supplierName || !form.billNumber || !form.dueDate || !form.amount || createBill.isPending || updateBill.isPending}
                 onClick={() => {
                   const body = { supplierName: form.supplierName, billNumber: form.billNumber, billDate: form.billDate, dueDate: form.dueDate, category: form.category, description: form.description, amount: parseFloat(form.amount), vatAmount: parseFloat(form.vatAmount) || 0, notes: form.notes || null }
-                  showEdit ? updateBill.mutate(body) : createBill.mutate(body)
+                  if (form.projectId && !form.projectBudgetLineId) { setError("Choose the project's budget line"); return }
+                  showEdit ? updateBill.mutate(body) : createBill.mutate({ ...body, projectId: form.projectId || null, projectBudgetLineId: form.projectBudgetLineId || null })
                 }}
                 style={{ ...btnP, opacity: (!form.supplierName || !form.billNumber || !form.amount) ? 0.5 : 1 }}>
                 {(createBill.isPending || updateBill.isPending) ? "Saving..." : showEdit ? "Save changes" : <><FileText size={13} /> Add bill</>}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { progressSteps, waitingOn, turnMessage, linkProblem } from './signerPortal'
+import { progressSteps, waitingOn, turnMessage, linkProblem, codeDestination } from './signerPortal'
 
 const states = (step: string) => progressSteps(step).map(s => s.state)
 
@@ -45,5 +45,16 @@ describe('linkProblem', () => {
   it('falls back to a general message', () => {
     expect(linkProblem('').title).toBe('This link is not valid')
     expect(linkProblem('Signing link not found or already used').tone).not.toBe('info')
+  })
+})
+
+describe('codeDestination', () => {
+  it('uses the phone when there is one, else the email, else nothing', () => {
+    expect(codeDestination('+27 ***4567', 'a@b.co.za')).toEqual({ channel: 'SMS', text: 'your registered phone number ending in 4567' })
+    expect(codeDestination(null, 'thandi@acme.co.za')).toEqual({ channel: 'EMAIL', text: 'your email address t***@acme.co.za' })
+    expect(codeDestination(null, null).channel).toBe('NONE')
+  })
+  it('explains a declined contract', () => {
+    expect(linkProblem('A signer declined this contract, so it is closed. Nothing more is needed from you.').title).toContain('declined')
   })
 })

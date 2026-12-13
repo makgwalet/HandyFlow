@@ -47,6 +47,13 @@ describe('nextRequiredAction', () => {
       expect(next({ ...ready, sendApproval: { required: false, state: 'NONE' } }).action).toBe('send-for-signing')
     })
   })
+  describe('declined', () => {
+    it('offers a new draft to someone who can manage, and nothing to anyone else', () => {
+      expect(next({ status: 'DECLINED', canManage: true, parties: [] })).toMatchObject({ title: 'A signer declined this contract', action: 'new-revision' })
+      expect(next({ status: 'DECLINED', canManage: false, parties: [] }).action).toBeUndefined()
+    })
+  })
+
   describe('withdrawn', () => {
     it('offers a new draft to someone who can manage, and only describes it to anyone else', () => {
       expect(next({ status: 'WITHDRAWN', canManage: true, parties: [] })).toMatchObject({ title: 'Signing was withdrawn', action: 'new-revision', actionLabel: 'Make a new draft' })

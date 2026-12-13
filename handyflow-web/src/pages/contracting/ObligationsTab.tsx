@@ -1,6 +1,8 @@
 // src/pages/contracting/ObligationsTab.tsx
 // What contracts require someone to do, and by when. Entered by staff; nothing is read out of the contract text.
 import { useState, type CSSProperties } from 'react'
+import { pickable, wantsNextPage } from './contractPicker'
+import { OBLIGATION_TYPES, fillForType, typeLabel } from './obligationTypes'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import { Plus, X } from 'lucide-react'
@@ -14,7 +16,7 @@ export interface Obligation {
 }
 interface ContractOption { id: string; contractNumber: string; title: string; status: string }
 
-const TYPES = ['PAYMENT', 'DELIVERY', 'REPORTING', 'COMPLIANCE', 'NOTICE', 'OTHER']
+const TYPES = OBLIGATION_TYPES
 const RECURRENCE = [['NONE', 'Does not repeat'], ['MONTHLY', 'Monthly'], ['QUARTERLY', 'Quarterly'], ['ANNUALLY', 'Annually']]
 const FILTERS = [['all', 'All open'], ['overdue', 'Overdue'], ['7', 'Due in 7 days'], ['30', 'Due in 30 days']] as const
 
@@ -52,8 +54,19 @@ export default function ObligationsTab() {
   const { data: contracts = [] } = useQuery<ContractOption[]>({
     queryKey: ['contracts', 'options'],
     enabled: showForm && !editing,
-    queryFn: async () => unwrap(await apiClient.get('/api/v1/contracts?size=200')) as ContractOption[],
+    queryFn: async () => {
+      // All pages, not just the first 200 (a long-standing customer has more).
+      const out: ContractOption[] = []
+      for (let page = 0, more = true; more; page++) {
+        const r = await apiClient.get(`/api/v1/contracts?size=200&page=${page}`)
+        out.push(...(unwrap(r) as ContractOption[]))
+        const meta = (r as { data?: { data?: { last?: boolean } } }).data?.data
+        more = wantsNextPage(meta, page + 1)
+      }
+      return out
+    },
   })
+  const [typed, setTyped] = useState('')
 
   const refresh = () => { qc.invalidateQueries({ queryKey: ['contract-obligations'] }); qc.invalidateQueries({ queryKey: ['contract-obligations-summary'] }) }
 
@@ -122,7 +135,7 @@ export default function ObligationsTab() {
                 <div>
                   <div style={{ fontWeight: 700, color: 'var(--hf-text)' }}>{o.title}</div>
                   <div style={{ fontSize: 12, color: 'var(--hf-text-muted)' }}>
-                    {o.contractNumber} · {o.contractTitle} · {o.obligationType.toLowerCase()} · {o.responsibleSide === 'OURS' ? 'our side' : 'counterparty'}
+                    {o.contractNumber} · {o.contractTitle} · {typeLabel(o.obligationType).toLowerCase()} · {o.responsibleSide === 'OURS' ? 'our side' : 'counterparty'}
                     {o.recurrence !== 'NONE' ? ` · repeats ${o.recurrence.toLowerCase()}` : ''}{o.status === 'IN_PROGRESS' ? ' · in progress' : ''}
                   </div>
                   {o.description && <div style={{ fontSize: 12, color: 'var(--hf-text-secondary)', marginTop: 2 }}>{o.description}</div>}
@@ -157,15 +170,16 @@ export default function ObligationsTab() {
               {!editing && (
                 <div style={{ gridColumn: '1/-1' }}>
                   <label style={lbl}>Contract *</label>
+                  <input style={{ ...inp, marginBottom: 6 }} placeholder="Type a number or title to narrow the list" value={typed} onChange={e => setTyped(e.target.value)} />
                   <select style={inp} value={form.contractId} onChange={set('contractId')}>
                     <option value="">Choose a contract…</option>
-                    {contracts.filter(c => !['TERMINATED', 'EXPIRED', 'DECLINED', 'CANCELLED'].includes(c.status)).map(c => <option key={c.id} value={c.id}>{c.contractNumber} · {c.title}</option>)}
+                    {pickable(contracts, typed).map(c => <option key={c.id} value={c.id}>{c.contractNumber} · {c.title}</option>)}
                   </select>
                 </div>
               )}
               <div style={{ gridColumn: '1/-1' }}><label style={lbl}>What has to be done *</label><input style={inp} value={form.title} onChange={set('title')} placeholder="e.g. Pay monthly retainer" /></div>
               <div style={{ gridColumn: '1/-1' }}><label style={lbl}>Details</label><textarea rows={2} style={inp} value={form.description} onChange={set('description')} /></div>
-              <div><label style={lbl}>Type</label><select style={inp} value={form.obligationType} onChange={set('obligationType')}>{TYPES.map(t => <option key={t} value={t}>{t.charAt(0) + t.slice(1).toLowerCase()}</option>)}</select></div>
+              <div><label style={lbl}>Type</label><select style={inp} value={form.obligationType} onChange={e => setForm(f => ({ ...f, obligationType: e.target.value, ...fillForType(e.target.value, f) }))}>{TYPES.map(t => <option key={t} value={t}>{typeLabel(t)}</option>)}</select></div>
               <div><label style={lbl}>Responsible</label><select style={inp} value={form.responsibleSide} onChange={set('responsibleSide')}><option value="OURS">Our side</option><option value="COUNTERPARTY">Counterparty</option></select></div>
               <div><label style={lbl}>Due date *</label><input type="date" style={inp} value={form.dueDate} onChange={set('dueDate')} /></div>
               <div><label style={lbl}>Repeats</label><select style={inp} value={form.recurrence} onChange={set('recurrence')}>{RECURRENCE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>

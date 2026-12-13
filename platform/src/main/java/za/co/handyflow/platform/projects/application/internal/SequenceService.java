@@ -95,6 +95,11 @@ public class SequenceService {
         return "SN" + String.format("%04d", next(tenantId, "SNAG:" + projectId));
     }
 
+    /** Formats "RK0004" — scoped per project */
+    public String nextRiskNumber(UUID tenantId, UUID projectId) {
+        return "RK" + String.format("%04d", next(tenantId, "RISK:" + projectId));
+    }
+
     /** Formats "ISS-004" — scoped per project */
     public String nextIssueNumber(UUID tenantId, UUID projectId) {
         return "ISS-" + String.format("%03d", next(tenantId, "ISSUE:" + projectId));

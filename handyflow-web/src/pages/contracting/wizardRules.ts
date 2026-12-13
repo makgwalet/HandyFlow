@@ -1,6 +1,8 @@
 // Pure helpers for the five-step contract creation wizard (Basics, Parties, Terms, Review, Finish).
 // Kept free of React so the rules can be unit-tested directly.
 
+import { eSigningProblem } from './esigningRules'
+
 export type WizardStep = 'basics' | 'parties' | 'terms' | 'review' | 'finish'
 export const WIZARD_STEPS: { id: WizardStep; label: string }[] = [
   { id: 'basics', label: 'Basics' },
@@ -23,11 +25,14 @@ export interface WizardDraft {
   variables: Record<string, string>
   parties: WizardParty[]
   valueAmount: string
+  currency: string
   startDate: string
   endDate: string
   autoRenew: boolean
   renewalNoticeDays: string
   notes: string
+  /** Wording copied from an existing contract; used instead of a template. */
+  body?: string
 }
 
 export const emptyParty = (order = 1): WizardParty => ({
@@ -37,10 +42,12 @@ export const emptyParty = (order = 1): WizardParty => ({
 
 export const emptyDraft = (): WizardDraft => ({
   source: 'SCRATCH', templateId: '', title: '', contractType: 'SERVICE_AGREEMENT', variables: {},
-  parties: [], valueAmount: '', startDate: '', endDate: '', autoRenew: false, renewalNoticeDays: '30', notes: '',
+  parties: [], valueAmount: '', currency: 'ZAR', startDate: '', endDate: '', autoRenew: false, renewalNoticeDays: '30', notes: '',
 })
 
 /** Which term fields make sense for a contract type. Hidden fields are never sent. */
+export const CONTRACT_CURRENCIES = ['ZAR', 'USD', 'EUR', 'GBP', 'BWP', 'NAD', 'LSL', 'SZL', 'MZN', 'ZMW', 'KES', 'AUD'] as const
+
 export function termsFor(contractType: string): { value: boolean; renewal: boolean } {
   return {
     value: contractType !== 'NDA',
@@ -96,9 +103,10 @@ export function buildContractPayload(d: WizardDraft): Record<string, unknown> {
     title: d.title.trim(),
     contractType: d.contractType,
     templateId: d.source === 'TEMPLATE' ? d.templateId || null : null,
+    body: d.source === 'SCRATCH' && d.body ? d.body : null,
     variables: Object.keys(vars).length ? vars : null,
     valueAmount: t.value && d.valueAmount.trim() ? Number(d.valueAmount) : null,
-    currency: 'ZAR',
+    currency: d.currency || 'ZAR',
     startDate: d.startDate || null,
     endDate: d.endDate || null,
     autoRenew: t.renewal && d.autoRenew,
@@ -130,6 +138,8 @@ export function readinessNotes(d: WizardDraft, variableKeys: string[]): string[]
   const open = unfilledVariables(variableKeys, d.variables)
   if (d.source === 'TEMPLATE' && open.length) notes.push(`${open.length} placeholder${open.length === 1 ? '' : 's'} still blank: ${open.map(k => k.replace(/_/g, ' ')).join(', ')}.`)
   if (!d.startDate || !d.endDate) notes.push('Start and end dates are not both set.')
+  const noEsign = eSigningProblem(d.contractType, d.title, d.startDate, d.endDate)
+  if (noEsign) notes.push(noEsign)
   return notes
 }
 

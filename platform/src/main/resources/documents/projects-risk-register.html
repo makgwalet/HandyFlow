@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<!--  Risk register, landscape. Filled from ProjectDocModels.RiskDoc ("doc") and DocumentBranding ("brand"). -->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.head().kind()} + ' ' + ${doc.head().number()}">Document</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{projects-fragments :: pm-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+<style>
+  @page { size: A4 landscape; margin: 14mm 12mm 20mm 12mm; }
+</style>
+</head>
+<body>
+<div th:replace="~{projects-fragments :: footer(${doc.head()})}"></div>
+<div th:replace="~{projects-fragments :: letterhead(${doc.head()})}"></div>
+<div class="sec" style="margin-top:10pt" th:text="${doc.summary()}">1 red, 2 amber and 0 green risks are open.</div>
+<table class="dt">
+  <thead>
+    <tr>
+      <th style="width:6%">No.</th><th style="width:20%">Risk</th><th style="width:9%">Category</th>
+      <th class="c" style="width:5%">Prob.</th><th class="c" style="width:5%">Impact</th><th class="c" style="width:5%">Score</th>
+      <th style="width:7%">Rating</th><th>Mitigation</th><th style="width:12%">Owner</th><th class="c" style="width:5%">OHSA</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr th:each="r : ${doc.rows()}">
+      <td th:text="${r.number()}">RK0001</td>
+      <td><b th:text="${r.title()}">Flooding</b></td>
+      <td th:text="${r.category()}">Site</td>
+      <td class="c" th:text="${r.probability()}">4</td>
+      <td class="c" th:text="${r.impact()}">5</td>
+      <td class="c"><b th:text="${r.score()}">20</b></td>
+      <td><span th:class="'chip tone-' + ${r.tone()}" th:text="${r.rating()}">RED</span></td>
+      <td th:text="${r.mitigation()}">Pump</td>
+      <td th:text="${r.owner()}">Thabo</td>
+      <td class="c" th:text="${r.ohsa()}">Yes</td>
+    </tr>
+  </tbody>
+</table>
+</body>
+</html>

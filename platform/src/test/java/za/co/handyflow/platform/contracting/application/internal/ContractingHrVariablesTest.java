@@ -29,8 +29,8 @@ class ContractingHrVariablesTest {
         assertEquals("Thandi Nkosi", v.get("employee_name"));
         assertEquals("8001015009087", v.get("employee_id_number"));
         assertEquals("Site Foreman", v.get("job_title"));
-        assertEquals("2026-12-01", v.get("start_date"));
-        assertEquals("32000.00", v.get("basic_salary"));
+        assertEquals("1 December 2026", v.get("start_date"));
+        assertEquals("32,000.00", v.get("basic_salary"));
         assertEquals("Acme Civils (Pty) Ltd", v.get("employer_name"));
         assertEquals("1 Main Rd, Durban, 4001", v.get("employer_address"));
         assertEquals("Durban", v.get("city_name"));

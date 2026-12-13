@@ -27,6 +27,12 @@ class ProjectRouteTest {
     @Test void costRoutesAreFlagged() {
         assertTrue(ProjectRoute.parse(BASE + "/" + ID + "/budget/evm").costDomain());
         assertTrue(ProjectRoute.parse(BASE + "/" + ID + "/change-orders").costDomain());
+        assertTrue(ProjectRoute.parse(BASE + "/" + ID + "/claims").costDomain());
+        assertTrue(ProjectRoute.parse(BASE + "/" + ID + "/claims/" + ID2 + "/submit").costDomain());
+        assertTrue(ProjectRoute.parse(BASE + "/" + ID + "/contract-lines/add-variations").costDomain());
+        assertEquals(ProjectRoute.Kind.SPECIAL, ProjectRoute.parse(BASE + "/capacity").kind());
+        assertEquals(ProjectRoute.Kind.SPECIAL, ProjectRoute.parse(BASE + "/change-order-approvals").kind());
+        assertTrue(ProjectRoute.parse(BASE + "/" + ID + "/subcontracts/claims/" + ID + "/certify").costDomain());
         assertTrue(ProjectRoute.parse(BASE + "/" + ID + "/change-orders/" + ID2 + "/export").costDomain());
         ProjectRoute entity = ProjectRoute.parse(BASE + "/budget/" + ID);
         assertEquals(ProjectRoute.Kind.ENTITY_SCOPED, entity.kind());

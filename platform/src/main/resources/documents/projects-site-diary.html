@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<!--  Daily site diary. Filled from ProjectDocModels.DiaryDoc ("doc") and DocumentBranding ("brand"). -->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.head().kind()} + ' ' + ${doc.head().number()}">Document</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{projects-fragments :: pm-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+<div th:replace="~{projects-fragments :: footer(${doc.head()})}"></div>
+<div th:replace="~{projects-fragments :: letterhead(${doc.head()})}"></div>
+<div th:replace="~{projects-fragments :: sections(${doc.sections()})}"></div>
+<div th:replace="~{projects-fragments :: signatures(${doc.signers()})}"></div>
+</body>
+</html>

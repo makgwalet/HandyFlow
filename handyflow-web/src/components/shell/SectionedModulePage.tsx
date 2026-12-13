@@ -8,6 +8,7 @@
 //     starts fresh, as it did when it was a conditionally rendered tab
 //
 // `render` receives `goTo(sectionId)` so dashboards can link to sections.
+import { useContractFeatureNavStore } from '../../store/contractFeatures.store'
 import type { ReactNode } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { PageHeader } from '../ui/PageHeader'
@@ -46,7 +47,9 @@ export function SectionedModulePage({ config, render, action, subtitle, detail, 
   const activeDivisions = config.moduleKey === 'fuel' ? fuelDivisions : null
   const base = config.basePath
 
-  const found = findSection(config, rawSection, permissions, activeDivisions)
+  const contractOff = useContractFeatureNavStore(s => s.off)
+  const off = config.moduleKey === 'contracting' ? contractOff : undefined
+  const found = findSection(config, rawSection, permissions, activeDivisions, off)
   // Keep the query string and hash, so a link such as /tasks?board=1&task=2 (a notification deep link)
   // still reaches its board after being redirected to the default section.
   if (!found) return <Navigate replace to={{ pathname: `${base}/${config.defaultSection}`, search: location.search, hash: location.hash }} />

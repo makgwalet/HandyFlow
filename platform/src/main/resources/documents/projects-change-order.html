@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<!--  Change order. Filled from ProjectDocModels.ChangeDoc ("doc") and DocumentBranding ("brand"). -->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.head().kind()} + ' ' + ${doc.head().number()}">Document</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:replace="~{projects-fragments :: pm-styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+<div th:replace="~{projects-fragments :: footer(${doc.head()})}"></div>
+<div th:replace="~{projects-fragments :: letterhead(${doc.head()})}"></div>
+<div th:replace="~{projects-fragments :: sections(${doc.sections()})}"></div>
+<table class="fig" style="margin-top:14pt; border-collapse:separate; width:auto">
+  <tr>
+    <td><div class="k">Cost impact</div><div th:class="'v ink-' + ${doc.costTone()}" th:text="${doc.costImpact()}">R 1 500.00</div></td>
+    <td><div class="k">Schedule impact</div><div th:class="'v ink-' + ${doc.scheduleTone()}" th:text="${doc.scheduleImpact()}">3 working days</div></td>
+  </tr>
+</table>
+<div class="sec" th:if="${doc.approvedBy() != null}">
+  <div class="sec-h">Approved by</div><div class="sec-t" th:text="${doc.approvedBy()}">Name</div>
+</div>
+<div th:replace="~{projects-fragments :: signatures(${doc.signers()})}"></div>
+</body>
+</html>

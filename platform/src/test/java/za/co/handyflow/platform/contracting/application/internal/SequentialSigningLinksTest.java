@@ -45,6 +45,7 @@ class SequentialSigningLinksTest {
     @Mock PublicSigningRateLimiter publicRateLimiter;
     @Mock ContractApprovalService approvals;
     @Mock SigningTokenService signingTokenService;
+    @Mock ContractAuthorityService authority;
     @InjectMocks ContractingService service;
 
     TenantId tenant = TenantId.generate();

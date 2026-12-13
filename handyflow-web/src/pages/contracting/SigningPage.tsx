@@ -16,7 +16,8 @@
 //   • View comments thread       (GET  /api/v1/sign/{token}/comments)
 
 import { sanitizeHtml } from './sanitizeHtml'
-import { progressSteps, waitingOn, turnMessage, linkProblem } from './signerPortal'
+import { progressSteps, waitingOn, turnMessage, linkProblem, codeDestination } from './signerPortal'
+import { safeAccent, isDataImage } from './signingBranding'
 import { useState, useRef, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -64,6 +65,9 @@ interface PublicContractView {
   signedAt: string | null
   tokenExpiresAt: string
   bodyHash: string | null
+  senderName?: string | null
+  senderAccent?: string | null
+  senderLogo?: string | null
   comments: Comment[]
 }
 
@@ -149,7 +153,7 @@ function SignatureCanvas({ onCapture }: { onCapture: (data: string | null) => vo
   return (
     <div>
       <div style={{ fontSize: 12, color: 'var(--hf-text-muted)', marginBottom: 5 }}>
-        Draw your signature below (optional — the OTP is the legally binding element)
+        Draw your signature below (optional — the one-time code is what confirms who is signing)
       </div>
       <div style={{ border: '1.5px solid var(--hf-border-strong)', borderRadius: 10, background: 'var(--hf-surface-muted)', position: 'relative', touchAction: 'none' }}>
         <canvas
@@ -191,6 +195,7 @@ export default function SigningPage() {
   const [otpCode,       setOtpCode]      = useState('')
   const [signatureData, setSignatureData] = useState<string | null>(null)
   const [devOtp,        setDevOtp]       = useState(false)
+  const [consent,       setConsent]      = useState(false)
   const [showBody,      setShowBody]     = useState(false)
   const [showComments,  setShowComments] = useState(false)
   const [declineReason, setDeclineReason]= useState('')
@@ -259,11 +264,20 @@ export default function SigningPage() {
         if (otp && typeof otp === 'string' && /^\d{6}$/.test(otp)) { setOtpCode(otp); setDevOtp(true) }
       } catch { /* production: endpoint not available */ }
     },
-    onError: (e: unknown) => setErrMsg(apiMessage(e, 'Failed to send OTP. Check your phone number is registered.')),
+    onError: (e: unknown) => setErrMsg(apiMessage(e, 'Could not send the code. The sender may need to add your phone number or email address.')),
   })
 
+  const downloadCopy = async () => {
+    try {
+      const r = await apiClient.get(`/api/v1/sign/${token}/pdf`, { responseType: 'blob' })
+      const url = URL.createObjectURL(r.data as Blob)
+      const a = document.createElement('a'); a.href = url; a.download = `${contract?.contractNumber ?? 'contract'}.pdf`; a.click()
+      URL.revokeObjectURL(url)
+    } catch (e) { setErrMsg(apiMessage(e, 'Could not download the PDF.')) }
+  }
+
   const submitMut = useMutation({
-    mutationFn: () => apiClient.post(`/api/v1/sign/${token}/submit`, { otpCode, signatureData }),
+    mutationFn: () => apiClient.post(`/api/v1/sign/${token}/submit`, { otpCode, signatureData, consent }),
     onSuccess: (r) => { setResult(r.data?.data ?? r.data); setStep('done') },
     onError: (e: unknown) => setErrMsg(apiMessage(e, 'Incorrect OTP — please try again or request a new one.')),
   })
@@ -389,7 +403,7 @@ export default function SigningPage() {
             </div>
 
             <p style={{ fontSize: 12, color: 'var(--hf-text-faint)', marginTop: 20 }}>
-              This signature is legally binding under the Electronic Communications and Transactions Act 25 of 2002, s 13.
+              Your signature, the time, your IP address and your device are recorded in the contract's audit trail.
             </p>
           </div>
         </div>
@@ -400,17 +414,20 @@ export default function SigningPage() {
   if (!contract) return null
 
   const turnNote = turnMessage(waitingOn(contract.myDetails, contract.otherParties))
+  const dest = codeDestination(contract.myDetails.phoneMasked, contract.myDetails.email)
 
   // ─── Main signing flow ────────────────────────────────────────────────────────
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--hf-surface-muted)' }}>
-      {/* Top bar */}
-      <div style={{ background: 'var(--hf-primary)', padding: '14px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+      {/* Top bar: the company that sent the contract, so the signer knows who is asking */}
+      <div style={{ background: safeAccent(contract.senderAccent) ?? 'var(--hf-primary)', padding: '14px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <FileText size={20} style={{ color: 'var(--hf-text-on-solid)' }} />
-          <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--hf-text-on-solid)' }}>HandyFlow</span>
-          <span style={{ fontSize: 12, color: 'var(--hf-on-brand-muted)', marginLeft: 8 }}>Secure signing</span>
+          {isDataImage(contract.senderLogo)
+            ? <img src={contract.senderLogo!} alt={contract.senderName ?? 'Company logo'} style={{ height: 32, maxWidth: 160, objectFit: 'contain' }} />
+            : <FileText size={20} style={{ color: 'var(--hf-text-on-solid)' }} />}
+          <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--hf-text-on-solid)' }}>{contract.senderName ?? 'HandyFlow'}</span>
+          <span style={{ fontSize: 12, color: 'var(--hf-on-brand-muted)', marginLeft: 8 }}>{contract.senderName ? 'Secure signing with HandyFlow' : 'Secure signing'}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--hf-on-brand-muted)' }}>
           <Clock size={13} />
@@ -501,7 +518,7 @@ export default function SigningPage() {
                 <div style={{ fontSize: 12, color: 'var(--hf-text-muted)' }}>
                   {contract.myDetails.partyRole}
                   {contract.myDetails.companyName && ` · ${contract.myDetails.companyName}`}
-                  {contract.myDetails.phoneMasked && ` · OTP to ${contract.myDetails.phoneMasked}`}
+                  {dest.channel !== 'NONE' && ` · code to ${dest.channel === 'SMS' ? contract.myDetails.phoneMasked : 'your email'}`}
                 </div>
               </div>
               <div style={{ fontSize: 12, fontWeight: 700, color: contract.myDetails.signingStatus === 'SIGNED' ? 'var(--hf-success-text-strong)' : 'var(--hf-warning-text)' }}>
@@ -618,7 +635,8 @@ export default function SigningPage() {
               <>
                 <div style={{ fontWeight: 700, fontSize: 16, color: 'var(--hf-text)', marginBottom: 6 }}>Ready to sign?</div>
                 <p style={{ fontSize: 13, color: 'var(--hf-text-muted)', marginBottom: 16, lineHeight: 1.7 }}>
-                  Review the contract above, then click <strong>Sign with OTP</strong>. A 6-digit code will be sent to your registered phone number ending in <strong>{contract.myDetails.phoneMasked?.slice(-4)}</strong>.
+                  Review the contract above, then click <strong>Sign with a code</strong>. A 6-digit code will be sent to <strong>{dest.text || 'you'}</strong>.
+                  {' '}<button type="button" onClick={downloadCopy} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--hf-primary-text)', textDecoration: 'underline', fontSize: 13 }}>Download a PDF copy</button>
                 </p>
                 {turnNote && (
                   <div role="note" style={{ marginBottom: 16, padding: '10px 14px', background: 'var(--hf-warning-soft)', border: '1px solid var(--hf-warning-border)', borderRadius: 8, fontSize: 13, color: 'var(--hf-warning-text-deep)' }}>
@@ -627,9 +645,9 @@ export default function SigningPage() {
                 )}
                 {errMsg && <div style={{ marginBottom: 14, padding: '10px 12px', background: 'var(--hf-danger-soft)', border: '1px solid var(--hf-danger-border)', borderRadius: 8, fontSize: 13, color: 'var(--hf-danger-text)' }}>{errMsg}</div>}
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  <button onClick={() => requestOtpMut.mutate()} disabled={requestOtpMut.isPending || !!turnNote}
+                  <button onClick={() => requestOtpMut.mutate()} disabled={requestOtpMut.isPending || !!turnNote || dest.channel === 'NONE'}
                     style={{ flex: '1 1 200px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: 'var(--hf-primary)', color: 'var(--hf-text-on-solid)', border: 'none', borderRadius: 10, padding: '14px', fontSize: 15, fontWeight: 700, cursor: turnNote ? 'not-allowed' : 'pointer', opacity: turnNote ? 0.55 : 1 }}>
-                    <Shield size={18} />{requestOtpMut.isPending ? 'Sending OTP…' : 'Sign with OTP'}
+                    <Shield size={18} />{requestOtpMut.isPending ? 'Sending code…' : 'Sign with a code'}
                   </button>
                   <button onClick={() => setShowDecline(true)}
                     style={{ padding: '14px 20px', background: 'var(--hf-surface)', color: 'var(--hf-danger-text)', border: '1px solid var(--hf-danger-border)', borderRadius: 10, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
@@ -643,7 +661,7 @@ export default function SigningPage() {
               <>
                 <div style={{ fontWeight: 700, fontSize: 16, color: 'var(--hf-text)', marginBottom: 6 }}>Enter your OTP</div>
                 <p style={{ fontSize: 13, color: 'var(--hf-text-muted)', marginBottom: 18, lineHeight: 1.7 }}>
-                  A 6-digit code was sent to <strong>{contract.myDetails.phoneMasked}</strong>. Enter it below to sign. The code expires in 10 minutes.
+                  A 6-digit code was sent to <strong>{dest.text}</strong>. Enter it below to sign. The code expires in 10 minutes.
                 </p>
 
                 <div style={{ marginBottom: 20 }}>
@@ -664,9 +682,10 @@ export default function SigningPage() {
                   <SignatureCanvas onCapture={setSignatureData} />
                 </div>
 
-                <div style={{ padding: '12px 16px', background: 'var(--hf-success-soft)', border: '1px solid var(--hf-success-border-subtle)', borderRadius: 8, fontSize: 12, color: 'var(--hf-success-text-strong)', marginBottom: 18, lineHeight: 1.7 }}>
-                  <strong>Legal notice:</strong> By entering the OTP you confirm you have read and agree to be legally bound by this contract under the Electronic Communications and Transactions Act 25 of 2002, s 13.
-                </div>
+                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '12px 16px', background: 'var(--hf-surface-muted)', border: '1px solid var(--hf-border)', borderRadius: 8, fontSize: 13, color: 'var(--hf-text)', marginBottom: 18, lineHeight: 1.6, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} aria-label="I agree to sign electronically" style={{ marginTop: 3 }} />
+                  <span>I have read this contract and I agree to sign it electronically with this code and my signature.</span>
+                </label>
 
                 {errMsg && <div style={{ marginBottom: 14, padding: '10px 12px', background: 'var(--hf-danger-soft)', border: '1px solid var(--hf-danger-border)', borderRadius: 8, fontSize: 13, color: 'var(--hf-danger-text)' }}>{errMsg}</div>}
 
@@ -674,15 +693,15 @@ export default function SigningPage() {
                   <button onClick={() => { setStep('review'); setErrMsg('') }} style={{ padding: '13px 20px', background: 'var(--hf-surface)', color: 'var(--hf-text-secondary)', border: '1px solid var(--hf-border)', borderRadius: 10, fontSize: 14, cursor: 'pointer' }}>
                     Back
                   </button>
-                  <button disabled={otpCode.length < 6 || submitMut.isPending} onClick={() => submitMut.mutate()}
-                    style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: otpCode.length >= 6 ? 'var(--hf-success-solid-strong)' : 'var(--hf-text-faint)', color: 'var(--hf-text-on-solid)', border: 'none', borderRadius: 10, padding: '13px', fontSize: 15, fontWeight: 700, cursor: otpCode.length >= 6 ? 'pointer' : 'not-allowed' }}>
+                  <button disabled={otpCode.length < 6 || !consent || submitMut.isPending} onClick={() => submitMut.mutate()}
+                    style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: otpCode.length >= 6 && consent ? 'var(--hf-success-solid-strong)' : 'var(--hf-text-faint)', color: 'var(--hf-text-on-solid)', border: 'none', borderRadius: 10, padding: '13px', fontSize: 15, fontWeight: 700, cursor: otpCode.length >= 6 && consent ? 'pointer' : 'not-allowed' }}>
                     <CheckCircle size={18} />{submitMut.isPending ? 'Signing…' : 'Confirm & Sign'}
                   </button>
                 </div>
                 <div style={{ textAlign: 'center', marginTop: 12 }}>
                   <button onClick={() => requestOtpMut.mutate()} disabled={requestOtpMut.isPending}
                     style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: 'var(--hf-text-muted)', textDecoration: 'underline' }}>
-                    Resend OTP
+                    Resend code
                   </button>
                 </div>
               </>
@@ -690,10 +709,10 @@ export default function SigningPage() {
           </div>
         )}
 
-        {/* ECT Act footer */}
+        {/* Footer */}
         <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--hf-text-faint)', lineHeight: 1.6 }}>
           <Shield size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-          Secured by HandyFlow · Electronic signatures are legally binding under ECT Act 25 of 2002
+          Secured by HandyFlow · Every signature is recorded in the contract's audit trail
         </div>
       </div>
 

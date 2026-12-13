@@ -809,22 +809,25 @@ export const CONTRACTING_SECTIONS: ModuleSections = {
   // Contracting has always opened on the contract list, not the dashboard.
   defaultSection: 'contracts',
   groups: [
-    { label: 'Overview', sections: [{ id: 'dashboard', label: 'Dashboard', icon: BarChart2 }] },
+    { label: 'Overview', sections: [{ id: 'dashboard', label: 'Dashboard', icon: BarChart2, anyPermission: ['CONTRACTS_READ', 'CONTRACTS_MANAGE', 'CONTRACTS_ADMIN'] }] },
     {
       label: 'Contracts',
       sections: [
-        { id: 'contracts', label: 'Contracts', icon: FileText },
-        { id: 'templates', label: 'Templates', icon: LayoutTemplate },
-        { id: 'clauses', label: 'Clause library', icon: BookOpen },
-        { id: 'risk-rules', label: 'Risk rules', icon: ShieldAlert },
+        { id: 'contracts', label: 'Contracts', icon: FileText, anyPermission: ['CONTRACTS_READ', 'CONTRACTS_MANAGE', 'CONTRACTS_ADMIN'] },
+        { id: 'templates', label: 'Templates', icon: LayoutTemplate, anyPermission: ['CONTRACTS_READ', 'CONTRACTS_TEMPLATES', 'CONTRACTS_MANAGE', 'CONTRACTS_ADMIN'] },
+        { id: 'approvals', label: 'Approvals', icon: ShieldCheck, anyPermission: ['CONTRACTS_READ', 'CONTRACTS_TEMPLATES', 'CONTRACTS_MANAGE', 'CONTRACTS_ADMIN'] },
+        { id: 'authority', label: 'Signing authority', icon: KeyRound, feature: 'AUTHORITY', anyPermission: ['CONTRACTS_READ', 'CONTRACTS_TEMPLATES', 'CONTRACTS_MANAGE', 'CONTRACTS_ADMIN'] },
+        { id: 'clauses', label: 'Clause library', icon: BookOpen, feature: 'CLAUSES', anyPermission: ['CONTRACTS_READ', 'CONTRACTS_TEMPLATES', 'CONTRACTS_MANAGE', 'CONTRACTS_ADMIN'] },
+        { id: 'risk-rules', label: 'Risk rules', icon: ShieldAlert, feature: 'RISK', anyPermission: ['CONTRACTS_READ', 'CONTRACTS_TEMPLATES', 'CONTRACTS_MANAGE', 'CONTRACTS_ADMIN'] },
       ],
     },
     {
       label: 'Lifecycle',
       sections: [
-        { id: 'obligations', label: 'Obligations', icon: ListChecks },
-        { id: 'renewals', label: 'Renewals', icon: CalendarClock },
-        { id: 'reports', label: 'Reports', icon: BarChart2 },
+        { id: 'obligations', label: 'Obligations', icon: ListChecks, anyPermission: ['CONTRACTS_READ', 'CONTRACTS_MANAGE', 'CONTRACTS_ADMIN'] },
+        { id: 'renewals', label: 'Renewals', icon: CalendarClock, anyPermission: ['CONTRACTS_READ', 'CONTRACTS_MANAGE', 'CONTRACTS_ADMIN'] },
+        { id: 'reports', label: 'Reports', icon: BarChart2, anyPermission: ['CONTRACTS_READ', 'CONTRACTS_MANAGE', 'CONTRACTS_ADMIN'] },
+        { id: 'usage', label: 'Usage', icon: BarChart2, anyPermission: ['CONTRACTS_ADMIN'] },
       ],
     },
   ],
@@ -1324,6 +1327,8 @@ export const PROJECTS_SECTIONS: ModuleSections = {
       sections: [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'projects', label: 'Projects', icon: FolderOpen },
+        { id: 'my-work', label: 'My work', icon: ListChecks, permission: 'PM_READ' },
+        { id: 'capacity', label: 'Capacity', icon: Users, permission: 'PM_READ' },
         { id: 'reports', label: 'Reports', icon: FileBarChart, permission: 'PM_READ' },
         { id: 'notifications', label: 'My notifications', icon: Bell, permission: 'PM_READ' },
       ],
@@ -1333,6 +1338,12 @@ export const PROJECTS_SECTIONS: ModuleSections = {
       sections: [
         { id: 'collaborators', label: 'Collaborators', icon: UserCheck, permission: 'PM_READ' },
         { id: 'client-access', label: 'Client logins', icon: KeyRound, permission: 'PM_WRITE' },
+      ],
+    },
+    {
+      label: 'Setup',
+      sections: [
+        { id: 'settings', label: 'Settings', icon: Settings, permission: 'PM_READ' },
       ],
     },
   ],
@@ -1620,10 +1631,11 @@ const REGISTRY: ModuleSections[] = [
  * `activeDivisions`: null/undefined means "not known" (not loaded yet, or a module without divisions), so nothing is
  * hidden for division reasons. An array hides division-tagged sections none of whose divisions are in it.
  */
-export function visibleGroups(config: ModuleSections, permissions: readonly string[], activeDivisions?: readonly string[] | null): ModuleSectionGroup[] {
+export function visibleGroups(config: ModuleSections, permissions: readonly string[], activeDivisions?: readonly string[] | null, offFeatures?: readonly string[]): ModuleSectionGroup[] {
   return config.groups
     .map(g => ({ ...g, sections: g.sections.filter(s => (!s.permission || permissions.includes(s.permission)) && (!s.anyPermission || s.anyPermission.some(p => permissions.includes(p)))
-      && (!s.divisions || !activeDivisions || s.divisions.some(d => activeDivisions.includes(d)))) }))
+      && (!s.divisions || !activeDivisions || s.divisions.some(d => activeDivisions.includes(d)))
+      && !(s.feature && offFeatures && offFeatures.includes(s.feature))) }))
     .filter(g => g.sections.length > 0)
 }
 
@@ -1636,10 +1648,10 @@ export function sectionsForPath(pathname: string): ModuleSections | undefined {
  * Section by id. When `permissions` is given, sections the user may not see
  * are treated as not found, so pages redirect away from them.
  */
-export function findSection(config: ModuleSections, id: string | undefined, permissions?: readonly string[], activeDivisions?: readonly string[] | null):
+export function findSection(config: ModuleSections, id: string | undefined, permissions?: readonly string[], activeDivisions?: readonly string[] | null, offFeatures?: readonly string[]):
   { section: ModuleSection; group: ModuleSectionGroup } | undefined {
   if (!id) return undefined
-  const groups = permissions ? visibleGroups(config, permissions, activeDivisions) : config.groups
+  const groups = permissions ? visibleGroups(config, permissions, activeDivisions, offFeatures) : config.groups
   for (const group of groups) {
     const section = group.sections.find(s => s.id === id)
     if (section) return { section, group }

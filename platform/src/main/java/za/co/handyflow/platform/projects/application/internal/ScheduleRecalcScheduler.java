@@ -8,7 +8,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.projects.domain.enums.ProjectStatus;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
+
+import java.time.Duration;
 
 import java.util.List;
 import java.util.UUID;
@@ -17,9 +20,7 @@ import java.util.UUID;
  * Nightly refresh of critical-path flags for every ACTIVE project, so "critical" stays
  * correct as the calendar moves even when nobody touches the schedule.
  *
- * Safe to run on several instances at once: recalculation is idempotent (it writes the same
- * values), so overlapping runs waste work but cannot corrupt anything. A distributed lock
- * (e.g. ShedLock) would remove the duplication; not added here to avoid a new dependency.
+ * Takes a {@link SchedulerLease}, so with several server instances only one of them recalculates.
  *
  * Disable with app.projects.schedule.nightly-recalc=false.
  */
@@ -29,6 +30,7 @@ import java.util.UUID;
 public class ScheduleRecalcScheduler {
 
     private final ScheduleService scheduleService;
+    private final SchedulerLease lease;
 
     @PersistenceContext
     private EntityManager em;
@@ -39,7 +41,10 @@ public class ScheduleRecalcScheduler {
     @Scheduled(cron = "0 30 2 * * *", zone = "Africa/Johannesburg")
     public void recalculateActiveProjects() {
         if (!enabled) return;
+        lease.runExclusively("pm-schedule-recalc", Duration.ofMinutes(30), this::recalculate);
+    }
 
+    void recalculate() {
         List<Object[]> projects = em.createQuery(
                         "SELECT p.id, p.tenantId FROM Project p WHERE p.status = :s", Object[].class)
                 .setParameter("s", ProjectStatus.ACTIVE)

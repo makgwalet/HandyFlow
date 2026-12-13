@@ -38,6 +38,9 @@ describe('canReviseWithdrawn', () => {
   it('is offered on a withdrawn contract to someone who can manage', () => {
     expect(canReviseWithdrawn('WITHDRAWN', true)).toBe(true)
     expect(canReviseWithdrawn('WITHDRAWN', false)).toBe(false)
+    expect(canReviseWithdrawn('DECLINED', true)).toBe(true)
+    expect(canReviseWithdrawn('DECLINED', false)).toBe(false)
+    expect(canReviseWithdrawn('SIGNED', true)).toBe(false)
     expect(canReviseWithdrawn('SENT', true)).toBe(false)
   })
 })

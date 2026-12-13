@@ -5,6 +5,7 @@
 import { serviceStatus, toneColour } from "./shared/serviceStatus"
 import { useState } from "react"
 import { ArrowLeft } from "lucide-react"
+import CostRateCard from "./CostRateCard"
 import type { Asset } from "./shared/types"
 import { STATUS_CFG, OWN_TYPE_CFG, EMOJI, INSPECTION_TYPE_LABEL } from "./shared/constants"
 import { fmtCurrency, fmtCurrency2dp, fmtDate, fmtDateTime, meterUnitOf } from "./shared/format"
@@ -59,6 +60,7 @@ export default function AssetDetail({ asset, actions }: { asset: Asset; actions:
             <div style={{ height: "100%", width: `${pct}%`, background: toneColour(svc.tone), borderRadius: 99 }} />
           </div>
         </div>
+        <CostRateCard assetId={asset.id} ownershipType={asset.ownershipType} />
         {mine.length > 0 && (
           <div style={card} aria-label="Service plans needing attention">
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: "var(--hf-text)" }}>Service plans needing attention</div>

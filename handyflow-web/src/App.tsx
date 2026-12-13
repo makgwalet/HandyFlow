@@ -72,6 +72,7 @@ import SigningPage                      from './pages/contracting/SigningPage'
 import InterviewReplyPage              from './pages/recruitment-agency-portal/InterviewReplyPage'
 import ConfirmationAnswerPage          from './pages/confirmation-public/ConfirmationAnswerPage'
 import NegotiationPage                 from './pages/contracting/NegotiationPage'
+import VerifyContractPage              from './pages/contracting/VerifyContractPage'
 import { ExpensesPage }                 from './pages/expenses/ExpensesPage'
 import { AcceptInvitePage }             from './pages/auth/AcceptInvitePage'
 import { CreativePage }                 from './pages/creative/CreativePage'
@@ -330,6 +331,7 @@ export default function App() {
           <Route path="/reset-password"            element={<ResetPasswordPage />} />
           <Route path="/verify-email"              element={<VerifyEmailPage />} />
           <Route path="/verify-document"           element={<VerifyDocumentPage />} />
+          <Route path="/verify-contract"           element={<VerifyContractPage />} />
           <Route path="/account-locked"            element={<AccountLockedPage />} />
 
           <Route path="/projects/client-portal/login" element={<ClientPortalLoginPage />} />
@@ -490,7 +492,7 @@ export default function App() {
             <Route path="/earthmoving/:section?" element={<EarthMovingPage />} />
             <Route path="/property/:section?" element={<PropertyPage />} />
             <Route path="/fleet/vehicles/:vehicleId" element={<VehicleProfilePage />} />
-            <Route path="/fleet/:section?" element={<FleetPage />} />
+ <Route path="/fleet/:section?" element={<FleetPage />} />
             <Route path="/bookings/:section?" element={<BookingsPage />} />
             <Route path="/accounting/:section?" element={<AccountingPage />} />
             <Route path="/bookkeeping/:section?" element={<BookkeepingPage />} />

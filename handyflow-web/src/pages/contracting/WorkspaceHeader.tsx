@@ -11,6 +11,8 @@ interface Props {
   onTab: (t: WorkspaceTab) => void
   busy: boolean
   onAction: (a: 'submit-for-review' | 'send-for-signing' | 'new-revision') => void
+  /** Tabs of switched-off features. */
+  hiddenTabs?: string[]
   sendApproval?: { required: boolean; state: 'NONE' | 'PENDING' | 'APPROVED' }
 }
 
@@ -20,7 +22,7 @@ const TONE = {
   done: { bg: 'var(--hf-success-soft)', border: 'var(--hf-success-border-subtle)', color: 'var(--hf-success-text-strong)', Icon: CheckCircle2 },
 }
 
-export function WorkspaceHeader({ contract, parties, unresolvedAmendments, canManage, tab, onTab, busy, onAction, sendApproval }: Props) {
+export function WorkspaceHeader({ contract, parties, unresolvedAmendments, canManage, tab, onTab, busy, onAction, sendApproval, hiddenTabs }: Props) {
   const next = nextRequiredAction({ status: contract.status, parties, unresolvedAmendments, canManage, sendApproval })
   const t = TONE[next.tone]
   return (
@@ -43,7 +45,7 @@ export function WorkspaceHeader({ contract, parties, unresolvedAmendments, canMa
         )}
       </div>
       <div role="tablist" aria-label="Contract workspace" style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--hf-border)', flexWrap: 'wrap' }}>
-        {WORKSPACE_TABS.map(w => (
+        {WORKSPACE_TABS.filter(w => !(hiddenTabs ?? []).includes(w.id)).map(w => (
           <button key={w.id} role="tab" aria-selected={tab === w.id} onClick={() => onTab(w.id)}
             style={{ padding: '8px 14px', fontSize: 13, fontWeight: tab === w.id ? 700 : 500, cursor: 'pointer', background: 'none', border: 'none',
               borderBottom: tab === w.id ? '2px solid var(--hf-primary)' : '2px solid transparent', color: tab === w.id ? 'var(--hf-text)' : 'var(--hf-text-muted)' }}>

@@ -17,7 +17,7 @@
 //  • Contract body rendered as HTML in detail view (not raw tags)
 
 import { sanitizeHtml } from './sanitizeHtml'
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
@@ -35,6 +35,9 @@ import { withdrawAvailability, canReviseWithdrawn } from './contractWithdraw'
 import { approvalState, listOf, type Approval, type PolicyRow } from './approvalsShared'
 import type { WorkspaceTab } from './contractWorkspace'
 import { ContractSharingSection } from './ContractSharingSection'
+import { ContractConfidentialitySection } from './ContractConfidentialitySection'
+import { ContractEmailsSection } from './ContractEmailsSection'
+import { hiddenWorkspaceTabs, useOffFeatures } from './contractFeatures'
 import { ContractRedlineSection } from './ContractRedlineSection'
 import { ContractRiskSection } from './ContractRiskSection'
 import { ContractNegotiationSection } from './ContractNegotiationSection'
@@ -56,6 +59,7 @@ const STATUS_CFG: Record<string, { color: string; bg: string; border: string; la
   SENT:         { color: 'var(--hf-info-text)', bg: 'var(--hf-info-soft)', border: 'var(--hf-info-border)', label: 'Pending Sign'  },
   SIGNED:       { color: 'var(--hf-success-text-strong)', bg: 'var(--hf-success-soft-strong)', border: 'var(--hf-success-border)', label: 'Signed'        },
   WITHDRAWN:    { color: 'var(--hf-warning-text)', bg: 'var(--hf-warning-soft)', border: 'var(--hf-warning-border)', label: 'Withdrawn'     },
+  DECLINED:     { color: 'var(--hf-danger-text)', bg: 'var(--hf-danger-soft)', border: 'var(--hf-danger-border)', label: 'Declined'      },
   TERMINATED:   { color: 'var(--hf-danger-text)', bg: 'var(--hf-danger-soft)', border: 'var(--hf-danger-border)', label: 'Terminated'    },
   EXPIRED:      { color: 'var(--hf-text-faint)', bg: 'var(--hf-surface-sunken)', border: 'var(--hf-border)', label: 'Expired'       },
 }
@@ -193,7 +197,7 @@ function SignatureCanvas({ onCapture }: { onCapture: (data: string | null) => vo
   return (
     <div>
       <div style={{ fontSize: 12, color: 'var(--hf-text-muted)', marginBottom: 5 }}>
-        Draw your signature below (optional — OTP is the legally binding element)
+        Draw your signature below (optional — the one-time code is what confirms who is signing)
       </div>
       <div style={{ border: '1.5px solid var(--hf-border)', borderRadius: 8, background: 'var(--hf-surface-muted)', position: 'relative' }}>
         <canvas ref={canvasRef} width={440} height={100}
@@ -231,6 +235,7 @@ export default function ContractsTab() {
   const qc = useQueryClient()
   // Mirrors the server's @PreAuthorize so buttons that would be refused are not shown (the server still enforces).
   const canManage    = usePermissions(['CONTRACTS_MANAGE'], 'any')
+  const offFeatures  = useOffFeatures(true)
   const canTerminate = usePermissions(['CONTRACTS_ADMIN'], 'any')
   const canSign       = usePermissions(['CONTRACTS_SIGN', 'CONTRACTS_MANAGE'], 'any')
 
@@ -249,6 +254,7 @@ export default function ContractsTab() {
   const [showBodyId,   setShowBodyId]   = useState<string | null>(null)
   const [showCreate,   setShowCreate]   = useState(false)
   const [showParty,    setShowParty]    = useState<string | null>(null)
+  const [editPartyId,  setEditPartyId]  = useState<string | null>(null)
   const [showTerminate,setShowTerminate]= useState<string | null>(null)
   // NEW: drives the edit modal for filling in remaining {{variables}} and
   // other peripheral fields on a DRAFT/UNDER_REVIEW contract.
@@ -280,9 +286,16 @@ export default function ContractsTab() {
 
   // ── Queries ──────────────────────────────────────────────────────────────────
 
+  // What is typed also goes to the server (after a short pause), so a search finds contracts older than the 100 most recent.
+  const [typedSearch, setTypedSearch] = useState('')
+  useEffect(() => {
+    const t = window.setTimeout(() => setTypedSearch(search.trim().length >= 2 ? search.trim() : ''), 350)
+    return () => window.clearTimeout(t)
+  }, [search])
   const { data: contracts = [], isLoading } = useQuery<ContractRow[]>({
-    queryKey: ['contracts', 'register'],
-    queryFn: async () => unwrap<ContractRow>(await apiClient.get('/api/v1/contracts?size=100')),
+    queryKey: ['contracts', 'register', typedSearch],
+    placeholderData: prev => prev,
+    queryFn: async () => unwrap<ContractRow>(await apiClient.get(`/api/v1/contracts?size=100${typedSearch ? `&search=${encodeURIComponent(typedSearch)}` : ''}`)),
   })
 
   const { data: contractDetail } = useQuery<ContractRow>({
@@ -371,10 +384,28 @@ export default function ContractsTab() {
     onSuccess: () => {
       invalidate()
       qc.invalidateQueries({ queryKey: ['contract-detail'] })
-      setShowParty(null); setError('')
+      setShowParty(null); setEditPartyId(null); setError('')
       setPartyForm({ partyType: 'INDIVIDUAL', partyRole: 'COUNTERPARTY', fullName: '', email: '', phone: '', companyName: '', idNumber: '', signingOrder: '1' })
     },
     onError: (e: unknown) => setError(apiError(e, 'Failed to add party')),
+  })
+
+  const saveParty = useMutation({
+    mutationFn: ({ id, partyId, body }: { id: string; partyId: string; body: Record<string, unknown> }) =>
+      apiClient.put(`/api/v1/contracts/${id}/parties/${partyId}`, body),
+    onSuccess: () => {
+      invalidate()
+      qc.invalidateQueries({ queryKey: ['contract-detail'] })
+      setShowParty(null); setEditPartyId(null); setError('')
+    },
+    onError: (e: unknown) => setError(apiError(e, 'Failed to update party')),
+  })
+
+  const removeParty = useMutation({
+    mutationFn: ({ id, partyId }: { id: string; partyId: string }) =>
+      apiClient.delete(`/api/v1/contracts/${id}/parties/${partyId}`),
+    onSuccess: () => { invalidate(); qc.invalidateQueries({ queryKey: ['contract-detail'] }); setError('') },
+    onError: (e: unknown) => setError(apiError(e, 'Failed to remove party')),
   })
 
   const requestOtp = useMutation({
@@ -554,7 +585,7 @@ export default function ContractsTab() {
               </table>
             </div>
           )}
-          {contracts.length >= 100 && <div style={{ fontSize: 11, color: 'var(--hf-text-muted)' }}>Showing the 100 most recent contracts. Filters and search apply to those.</div>}
+          {contracts.length >= 100 && <div style={{ fontSize: 11, color: 'var(--hf-text-muted)' }}>{typedSearch ? 'Showing the first 100 matches. Type more to narrow the search.' : 'Showing the 100 most recent contracts. Type in the search box to look further back.'}</div>}
           {detailRows.map(c => {
             const cfg    = STATUS_CFG[c.status] ?? STATUS_CFG.DRAFT
             const isOpen = expanded === c.id
@@ -603,7 +634,10 @@ export default function ContractsTab() {
                 {isOpen && (
                   <div style={{ borderTop: `1px solid ${cfg.border}`, padding: '16px 18px', background: 'var(--hf-surface-muted)' }}>
                     {tab === 'overview' && (<>
+                    {!offFeatures.includes('CONFIDENTIALITY') && <ContractConfidentialitySection contractId={c.id} />}
+                    <ContractEmailsSection contractId={c.id} canManage={canManage} />
                     <WorkspaceHeader
+                      hiddenTabs={hiddenWorkspaceTabs(offFeatures)}
                       contract={c}
                       parties={(contractDetail?.id === c.id ? contractDetail?.parties : c.parties) ?? []}
                       unresolvedAmendments={unresolvedAmendments}
@@ -659,11 +693,11 @@ export default function ContractsTab() {
                     <ContractNegotiationSection contractId={c.id} status={c.status} parties={(c.parties ?? []).map(p => ({ id: p.id, fullName: p.fullName }))} />
                     </>)}
                     {tab === 'overview' && (<>
-                    <ContractRiskSection contractId={c.id} />
+                    {!offFeatures.includes('RISK') && <ContractRiskSection contractId={c.id} />}
                     </>)}
                     {tab === 'overview' && (<>
                     {/* Secure sharing of the signed contract (executed copy) */}
-                    {['SIGNED', 'EXPIRED', 'TERMINATED', 'ARCHIVED'].includes(c.status) && <ContractSharingSection contractId={c.id} />}
+                    {!offFeatures.includes('SHARING') && ['SIGNED', 'EXPIRED', 'TERMINATED', 'ARCHIVED'].includes(c.status) && <ContractSharingSection contractId={c.id} />}
                     </>)}
                     {tab === 'parties' && (<>
                     {/* Parties */}
@@ -673,7 +707,7 @@ export default function ContractsTab() {
                           Parties & Signing
                         </div>
                         {canManage && (c.status === 'DRAFT' || c.status === 'UNDER_REVIEW') && (
-                          <button onClick={() => { setShowParty(c.id); setError(''); setPartyForm(p => ({ ...p, signingOrder: String(nextSigningOrder((contractDetail?.id === c.id ? contractDetail?.parties : c.parties) ?? [])) })) }}
+                          <button onClick={() => { setEditPartyId(null); setShowParty(c.id); setError(''); setPartyForm(p => ({ ...p, signingOrder: String(nextSigningOrder((contractDetail?.id === c.id ? contractDetail?.parties : c.parties) ?? [])) })) }}
                             style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', background: 'var(--hf-surface-muted)', border: '1px solid var(--hf-border)', borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: 'pointer', color: 'var(--hf-text-secondary)' }}>
                             <Plus size={11} /> Add Party
                           </button>
@@ -768,6 +802,28 @@ export default function ContractsTab() {
                                       style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', background: otpExpired ? 'var(--hf-danger-soft)' : 'var(--hf-warning-soft)', color: otpExpired ? 'var(--hf-danger-text)' : 'var(--hf-warning-text)', border: `1px solid ${otpExpired ? 'var(--hf-danger-border)' : 'var(--hf-warning-border)'}`, borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
                                       <RefreshCw size={11} />
                                       {otpExpired ? 'Resend OTP' : 'Resend OTP'}
+                                    </button>
+                                  )}
+
+                                  {/* Change or remove a party: anything in a draft; only email/phone of an unsigned signer once sent */}
+                                  {canManage && (c.status === 'DRAFT' || c.status === 'UNDER_REVIEW' || (c.status === 'SENT' && (party.signingStatus === 'PENDING' || party.signingStatus === 'SENT'))) && (
+                                    <button
+                                      onClick={() => {
+                                        setEditPartyId(party.id); setShowParty(c.id); setError('')
+                                        setPartyForm({ partyType: party.partyType, partyRole: party.partyRole, fullName: party.fullName, email: party.email ?? '', phone: party.phone ?? '', companyName: party.companyName ?? '', idNumber: '', signingOrder: String(party.signingOrder) })
+                                      }}
+                                      title={c.status === 'SENT' ? 'Correct email or phone' : 'Edit party'}
+                                      style={{ ...btnS, padding: '5px 9px', fontSize: 11 }}>
+                                      Edit
+                                    </button>
+                                  )}
+                                  {canManage && (c.status === 'DRAFT' || c.status === 'UNDER_REVIEW') && (
+                                    <button
+                                      onClick={() => { if (window.confirm(`Remove ${party.fullName} from this contract?`)) removeParty.mutate({ id: c.id, partyId: party.id }) }}
+                                      disabled={removeParty.isPending}
+                                      title="Remove party"
+                                      style={{ ...btnS, padding: '5px 9px', fontSize: 11, color: 'var(--hf-danger-text)' }}>
+                                      Remove
                                     </button>
                                   )}
 
@@ -957,7 +1013,7 @@ export default function ContractsTab() {
         <div style={MODAL}>
           <div style={mBox(520)}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 22 }}>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--hf-text)' }}>Add Party</h3>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--hf-text)' }}>{editPartyId ? 'Edit Party' : 'Add Party'}</h3>
               <button onClick={() => setShowParty(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex' }}><X size={20} style={{ color: 'var(--hf-text-faint)' }} /></button>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
@@ -1013,23 +1069,25 @@ export default function ContractsTab() {
             </div>
             <ErrBox msg={humanizeActionError(error)} />
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 20 }}>
-              <button onClick={() => setShowParty(null)} style={btnC}>Cancel</button>
+              <button onClick={() => { setShowParty(null); setEditPartyId(null) }} style={btnC}>Cancel</button>
               <button
-                disabled={!partyForm.fullName || addParty.isPending}
+                disabled={!partyForm.fullName || addParty.isPending || saveParty.isPending}
                 onClick={() => {
                   const order = parseInt(partyForm.signingOrder) || 1
                   const blocker = partyBlocker(partyForm)
                   if (blocker) { setError(blocker); return }
-                  addParty.mutate({ id: showParty, body: {
+                  const body = {
                     ...partyForm,
                     email: partyForm.email.trim() || null,
                     signingOrder: order,
                     idNumber:    partyForm.idNumber    || null,
                     companyName: partyForm.companyName || null,
-                  }})
+                  }
+                  if (editPartyId) saveParty.mutate({ id: showParty, partyId: editPartyId, body })
+                  else addParty.mutate({ id: showParty, body })
                 }}
                 style={btnP()}>
-                {addParty.isPending ? 'Adding…' : 'Add Party'}
+                {editPartyId ? (saveParty.isPending ? 'Saving…' : 'Save changes') : addParty.isPending ? 'Adding…' : 'Add Party'}
               </button>
             </div>
           </div>
@@ -1055,8 +1113,7 @@ export default function ContractsTab() {
             </div>
 
             <div style={{ padding: '10px 14px', background: 'var(--hf-warning-soft)', border: '1px solid var(--hf-warning-border)', borderRadius: 8, fontSize: 12, color: 'var(--hf-warning-text-deep)', marginBottom: 18 }}>
-              ECT Act 25 of 2002 §13: OTP-based electronic signatures are legally binding.
-              IP address, user-agent, phone last-4 and timestamp are captured in the audit trail.
+              Signatures are confirmed with a one-time code. IP address, user-agent, phone last-4 and timestamp are captured in the audit trail.
             </div>
 
             <ErrBox msg={humanizeActionError(error)} />
