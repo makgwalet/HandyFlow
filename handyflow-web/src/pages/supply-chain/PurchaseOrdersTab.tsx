@@ -14,6 +14,7 @@ interface PO {
   id: string; orderNumber: string; supplierName: string; supplierId: string; status: string
   totalAmount: number; subtotal: number; vatAmount: number; orderDate: string
   requiredByDate: string | null; projectRef: string | null; notes: string | null
+  projectId?: string | null; projectBudgetLineId?: string | null; projectCommitted?: number
   createdByName: string | null; approvedByName: string | null; rejectionReason: string | null
 }
 
@@ -47,7 +48,7 @@ export function PurchaseOrdersTab() {
   const [rejectReason, setRejectReason] = useState("")
   const [err, setErr]         = useState("")
 
-  const initPO = () => ({ supplierId: "", deliverToLocation: "", requiredByDate: "", projectRef: "", notes: "", internalNotes: "" })
+  const initPO = () => ({ supplierId: "", deliverToLocation: "", requiredByDate: "", projectRef: "", notes: "", internalNotes: "", projectId: "", projectBudgetLineId: "" })
   const initLine = () => ({ itemName: "", supplierSku: "", qtyOrdered: "", unitCost: "", vatRate: "15" })
   const [poForm, setPoForm]   = useState(initPO())
   const [lineForm, setLineForm] = useState(initLine())
@@ -79,6 +80,20 @@ export function PurchaseOrdersTab() {
     staleTime: 30_000,
   })
 
+  interface CostTarget { projectId: string; projectNumber: string; projectName: string; lines: { id: string; label: string }[] }
+  const { data: costTargets = [] } = useQuery<CostTarget[]>({
+    queryKey: ["po-project-targets"],
+    enabled: showCreate || !!detail,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => { const r = await apiClient.get("/api/v1/projects/cost-targets"); return r.data?.data ?? r.data ?? [] },
+  })
+  const [chg, setChg] = useState<{ projectId: string; lineId: string } | null>(null)
+  const projectMut = useMutation({
+    mutationFn: (b: { projectId: string | null; projectBudgetLineId: string | null }) => apiClient.put(`/api/v1/supply-chain/purchase-orders/${detail!.id}/project`, b),
+    onSuccess: (r) => { invalidate(); const po = r.data?.data ?? r.data; if (po?.id) setDetail(po); setChg(null); setErr("") },
+    onError: (e: any) => setErr(e.response?.data?.message || "Could not change the project"),
+  })
   const { data: suppliers = [] } = useQuery<Supplier[]>({
     queryKey: ["scm-suppliers-list"],
     queryFn: async () => { const r = await apiClient.get("/api/v1/supply-chain/suppliers?size=200"); const d = r.data?.data ?? r.data; return Array.isArray(d) ? d : d?.content ?? [] },
@@ -166,7 +181,31 @@ export function PurchaseOrdersTab() {
               Order date: {fmtD(detail.orderDate)}
               {detail.requiredByDate && ` · Required by: ${fmtD(detail.requiredByDate)}`}
               {detail.projectRef && ` · Ref: ${detail.projectRef}`}
+              {detail.projectId && ` · Project: ${costTargets.find(t => t.projectId === detail.projectId)?.projectNumber ?? "charged"}`}
             </div>
+            {detail.projectId && Number(detail.projectCommitted ?? 0) > 0 && (
+              <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginTop: 4 }}>Committed on the project: R {Number(detail.projectCommitted).toLocaleString("en-ZA", { minimumFractionDigits: 2 })} (ex VAT)</div>
+            )}
+            {detail.status === "DRAFT" && costTargets.length > 0 && (
+              <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <select aria-label="Charge to project" value={(chg ?? { projectId: detail.projectId ?? "" }).projectId}
+                  onChange={e => setChg({ projectId: e.target.value, lineId: "" })} style={{ ...inp, width: "auto" }}>
+                  <option value="">Not a project cost</option>
+                  {costTargets.map(t => <option key={t.projectId} value={t.projectId}>{t.projectNumber} — {t.projectName}</option>)}
+                </select>
+                {chg && chg.projectId && (
+                  <select aria-label="Budget line" value={chg.lineId} onChange={e => setChg({ ...chg, lineId: e.target.value })} style={{ ...inp, width: "auto" }}>
+                    <option value="">Choose a line</option>
+                    {(costTargets.find(t => t.projectId === chg.projectId)?.lines ?? []).map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+                  </select>
+                )}
+                {chg && (
+                  <button disabled={projectMut.isPending || (!!chg.projectId && !chg.lineId)}
+                    onClick={() => projectMut.mutate({ projectId: chg.projectId || null, projectBudgetLineId: chg.projectId ? chg.lineId : null })}
+                    style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", cursor: "pointer", fontSize: 12 }}>Save project</button>
+                )}
+              </div>
+            )}
             {detail.rejectionReason && (
               <div style={{ marginTop: 8, padding: "8px 12px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, fontSize: 12, color: "var(--hf-danger-text)" }}>
                 ✕ Returned: {detail.rejectionReason}
@@ -387,6 +426,22 @@ export function PurchaseOrdersTab() {
             </Field>
             <Field label="Required By Date"><input type="date" value={poForm.requiredByDate} onChange={e => spf("requiredByDate", e.target.value)} style={inp} /></Field>
             <Field label="Project Reference"><input value={poForm.projectRef} onChange={e => spf("projectRef", e.target.value)} placeholder="PRJ-001" style={inp} /></Field>
+            {costTargets.length > 0 && (
+              <>
+                <Field label="Charge to project">
+                  <select aria-label="Charge to project" value={poForm.projectId} onChange={e => setPoForm(p => ({ ...p, projectId: e.target.value, projectBudgetLineId: "" }))} style={inp}>
+                    <option value="">Not a project cost</option>
+                    {costTargets.map(t => <option key={t.projectId} value={t.projectId}>{t.projectNumber} — {t.projectName}</option>)}
+                  </select>
+                </Field>
+                <Field label={`Budget line${poForm.projectId ? " *" : ""}`}>
+                  <select aria-label="Budget line" value={poForm.projectBudgetLineId} disabled={!poForm.projectId} onChange={e => spf("projectBudgetLineId", e.target.value)} style={inp}>
+                    <option value="">{poForm.projectId ? "Choose a line" : "—"}</option>
+                    {(costTargets.find(t => t.projectId === poForm.projectId)?.lines ?? []).map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+                  </select>
+                </Field>
+              </>
+            )}
             <Field label="Notes"><input value={poForm.notes} onChange={e => spf("notes", e.target.value)} style={inp} /></Field>
             <Field label="Internal Notes" span={2}><textarea value={poForm.internalNotes} onChange={e => spf("internalNotes", e.target.value)} style={{ ...inp, minHeight: 48, resize: "vertical" }} /></Field>
           </div>
@@ -396,7 +451,8 @@ export function PurchaseOrdersTab() {
           {err && <ErrBox msg={err} />}
           <ModalFooter onCancel={() => { setShowCreate(false); setErr("") }} onConfirm={() => {
             if (!poForm.supplierId) { setErr("Please select a supplier"); return }
-            createMut.mutate({ supplierId: poForm.supplierId, deliverToLocation: poForm.deliverToLocation || null, requiredByDate: poForm.requiredByDate || null, projectRef: poForm.projectRef || null, notes: poForm.notes || null, internalNotes: poForm.internalNotes || null })
+            if (poForm.projectId && !poForm.projectBudgetLineId) { setErr("Choose the project's budget line"); return }
+            createMut.mutate({ supplierId: poForm.supplierId, deliverToLocation: poForm.deliverToLocation || null, requiredByDate: poForm.requiredByDate || null, projectRef: poForm.projectRef || null, notes: poForm.notes || null, internalNotes: poForm.internalNotes || null, projectId: poForm.projectId || null, projectBudgetLineId: poForm.projectBudgetLineId || null })
           }} label={createMut.isPending ? "Creating…" : "Create PO"} loading={createMut.isPending} accent={ACCENT} />
         </Modal>
       )}

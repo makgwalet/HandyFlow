@@ -45,18 +45,18 @@ public class ContractClauseService {
 
     @Transactional(readOnly = true)
     public List<ClauseResponse> list(TenantId tenantId, String category, String status) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = za.co.handyflow.platform.contracting.domain.model.ContractClock.today();
         return clauseRepo.search(tenantId.getValue(), blankToNull(category), blankToNull(status)).stream().map(c -> toResponse(c, today)).toList();
     }
 
     @Transactional(readOnly = true)
-    public ClauseResponse get(TenantId tenantId, UUID id) { return toResponse(clause(tenantId, id), LocalDate.now()); }
+    public ClauseResponse get(TenantId tenantId, UUID id) { return toResponse(clause(tenantId, id), za.co.handyflow.platform.contracting.domain.model.ContractClock.today()); }
 
     @Transactional
     public ClauseResponse create(TenantId tenantId, ClauseRequest req, UUID by) {
         ContractClause c = ContractClause.create(tenantId.getValue(), req.title(), req.category(), req.body(), req.legalArea(), req.jurisdiction(), by);
         c.classify(req.clauseKind(), req.sourceReference());
-        return toResponse(clauseRepo.save(c), LocalDate.now());
+        return toResponse(clauseRepo.save(c), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     @Transactional
@@ -65,14 +65,14 @@ public class ContractClauseService {
         c.edit(req.title(), req.category(), req.body(), req.legalArea(), req.jurisdiction());
         // an edit that does not mention the kind keeps it; one that does replaces it
         c.classify(req.clauseKind() != null ? req.clauseKind() : c.getClauseKind(), req.clauseKind() != null || req.sourceReference() != null ? req.sourceReference() : c.getSourceReference());
-        return toResponse(clauseRepo.save(c), LocalDate.now());
+        return toResponse(clauseRepo.save(c), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     @Transactional
     public ClauseResponse approve(TenantId tenantId, UUID id, ApproveClauseRequest req) {
         ContractClause c = clause(tenantId, id);
-        c.approve(req.reviewerName(), req.reviewerProfessionalDetails(), req.reviewDate(), req.nextReviewDate(), req.notes(), LocalDate.now());
-        return toResponse(clauseRepo.save(c), LocalDate.now());
+        c.approve(req.reviewerName(), req.reviewerProfessionalDetails(), req.reviewDate(), req.nextReviewDate(), req.notes(), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
+        return toResponse(clauseRepo.save(c), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     /**
@@ -92,7 +92,7 @@ public class ContractClauseService {
                     "Reviewed by " + c.getReviewerName() + " on " + c.getReviewDate(), null, file, by);
             c.attachEvidence(d.id());
         }
-        return toResponse(clauseRepo.save(c), LocalDate.now());
+        return toResponse(clauseRepo.save(c), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     @Transactional(readOnly = true)
@@ -106,14 +106,14 @@ public class ContractClauseService {
     public ClauseResponse returnToDraft(TenantId tenantId, UUID id) {
         ContractClause c = clause(tenantId, id);
         c.returnToDraft();
-        return toResponse(clauseRepo.save(c), LocalDate.now());
+        return toResponse(clauseRepo.save(c), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     /** Publishes an approved clause. The previously published version of the same clause, if any, is superseded. */
     @Transactional
     public ClauseResponse publish(TenantId tenantId, UUID id) {
         ContractClause c = clause(tenantId, id);
-        LocalDate today = LocalDate.now();
+        LocalDate today = za.co.handyflow.platform.contracting.domain.model.ContractClock.today();
         // every check first, before the previous version is touched
         c.assertPublishable(today, c.getEvidenceDocumentId() != null && documents.find(tenantId, c.getEvidenceDocumentId()).isPresent());
         approvals.assertApproved(tenantId, ApprovalAction.PUBLISH_CLAUSE, id);
@@ -131,14 +131,14 @@ public class ContractClauseService {
     public ClauseResponse newVersion(TenantId tenantId, UUID id, UUID by) {
         ContractClause c = clause(tenantId, id);
         int next = clauseRepo.latestVersionNo(tenantId.getValue(), c.getFamilyId()) + 1;
-        return toResponse(clauseRepo.save(c.newVersion(next, by)), LocalDate.now());
+        return toResponse(clauseRepo.save(c.newVersion(next, by)), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     @Transactional
     public ClauseResponse withdraw(TenantId tenantId, UUID id, String reason) {
         ContractClause c = clause(tenantId, id);
         c.withdraw(reason);
-        return toResponse(clauseRepo.save(c), LocalDate.now());
+        return toResponse(clauseRepo.save(c), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     // ── Into a contract ──────────────────────────────────────────────────────
@@ -147,8 +147,8 @@ public class ContractClauseService {
     @Transactional
     public ProposalView insert(TenantId tenantId, UUID contractId, InsertClauseRequest req, UUID by) {
         ContractClause c = clause(tenantId, req.clauseId());
-        if (!c.usable(LocalDate.now()))
-            throw new IllegalStateException(c.reviewExpired(LocalDate.now())
+        if (!c.usable(za.co.handyflow.platform.contracting.domain.model.ContractClock.today()))
+            throw new IllegalStateException(c.reviewExpired(za.co.handyflow.platform.contracting.domain.model.ContractClock.today())
                     ? "The legal review of this clause has expired. It needs a new review before it can be used."
                     : "Only a published clause can be put into a contract (this one is " + c.getStatus() + ")");
         Contract contract = contractRepo.findActiveById(tenantId, contractId).orElseThrow(() -> new ResourceNotFoundException("Contract", contractId.toString()));
@@ -160,7 +160,7 @@ public class ContractClauseService {
     @Transactional(readOnly = true)
     public List<ClauseUsageResponse> usage(TenantId tenantId, UUID contractId) {
         contractRepo.findActiveById(tenantId, contractId).orElseThrow(() -> new ResourceNotFoundException("Contract", contractId.toString()));
-        LocalDate today = LocalDate.now();
+        LocalDate today = za.co.handyflow.platform.contracting.domain.model.ContractClock.today();
         List<ClauseUsageResponse> out = new ArrayList<>();
         usageRepo.findByTenantIdAndContractIdOrderByInsertedAtDesc(tenantId.getValue(), contractId).forEach(u ->
                 clauseRepo.findByTenantIdAndId(tenantId.getValue(), u.getClauseId()).ifPresent(c ->

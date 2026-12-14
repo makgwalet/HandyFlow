@@ -14,6 +14,10 @@ public interface BookAgencyResourceRepository extends JpaRepository<BookAgencyRe
     @Query("SELECT r FROM BookAgencyResource r WHERE r.tenantId = :tenantId AND r.id = :id")
     Optional<BookAgencyResource> findByTenantAndId(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM BookAgencyResource r WHERE r.tenantId = :tenantId AND r.id = :id")
+    Optional<BookAgencyResource> findByTenantAndIdForUpdate(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
+
     @Query("SELECT r FROM BookAgencyResource r WHERE r.clientId = :clientId AND r.active = true ORDER BY r.name ASC")
     List<BookAgencyResource> findActiveByClient(@Param("clientId") UUID clientId);
 }

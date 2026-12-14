@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!--
+  Booking confirmation for a business's customer. Filled from BookingDocumentModel.Confirmation ("doc") and DocumentBranding ("brand").
+  Speaks for the business that took the booking, never for HandyFlow.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.heading()} + ' ' + ${doc.number()}">Booking confirmation</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+
+<div id="footer" th:text="${doc.footerLine()}">Business · address · phone</div>
+
+<div class="bar accent-bg"></div>
+
+<table>
+  <tr>
+    <td style="width:60%">
+      <img th:if="${brand.hasLogo()}" class="logo" th:src="${brand.logoDataUri()}" alt=""/>
+      <div th:unless="${brand.hasLogo()}" class="company-big accent-text" th:text="${doc.business().name()}">Business</div>
+      <div th:if="${brand.hasLogo()}" class="company" th:text="${doc.business().name()}">Business</div>
+      <div class="muted" th:each="l : ${doc.business().lines()}" th:text="${l}">Address</div>
+    </td>
+    <td class="right">
+      <div class="doc-title accent-text" th:text="${doc.heading()}">Booking confirmation</div>
+      <div class="doc-no" th:text="${doc.number()}">BK-2026-00001</div>
+    </td>
+  </tr>
+</table>
+
+<table class="due-box accent-bg" style="margin-top:16pt">
+  <tr><td th:text="${doc.statusLine()}">Your appointment is confirmed</td></tr>
+</table>
+
+<table class="kv" style="margin-top:16pt; font-size:11pt">
+  <tr th:each="r : ${doc.rows()}">
+    <td class="k" style="padding:5pt 8pt 5pt 0; width:28%" th:text="${r.label()}">Label</td>
+    <td class="v" style="padding:5pt 0" th:text="${r.value()}">Value</td>
+  </tr>
+</table>
+
+<p class="muted" style="margin-top:18pt; font-size:9.5pt" th:if="${doc.hasInstructions()}" th:text="${doc.instructions()}">Instructions</p>
+<p class="muted" style="margin-top:12pt; font-size:8pt" th:text="${doc.issuedText()}">Issued</p>
+
+</body>
+</html>

@@ -1,23 +1,28 @@
 package za.co.handyflow.platform.bookings.application.internal;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.bookings.domain.model.Booking;
 import za.co.handyflow.platform.bookings.domain.model.BookingAvailability;
 import za.co.handyflow.platform.bookings.domain.model.BookingBlock;
-import za.co.handyflow.platform.bookings.domain.repository.*;
-import za.co.handyflow.platform.bookings.dto.AvailableSlot;
+import za.co.handyflow.platform.bookings.domain.model.SchedulingRules;
+import za.co.handyflow.platform.bookings.domain.model.SchedulingRules.Span;
+import za.co.handyflow.platform.bookings.domain.repository.BookingAvailabilityRepository;
+import za.co.handyflow.platform.bookings.domain.repository.BookingBlockRepository;
+import za.co.handyflow.platform.bookings.domain.repository.BookingRepository;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-@Slf4j
+/**
+ * Loads one person's day (working hours, blocks, other bookings) and hands it to {@link SchedulingRules}. The same rules answer
+ * "which times are free" and "can this booking go here", so the list and the save can never disagree.
+ * A {@code null} resource is the business as a whole (a business with no staff records).
+ */
 @Component
 @RequiredArgsConstructor
 public class SlotEngine {
@@ -26,85 +31,59 @@ public class SlotEngine {
     private final BookingBlockRepository        blockRepo;
     private final BookingRepository             bookingRepo;
 
-    private static final int SLOT_INTERVAL_MINUTES = 30;
-    private static final DateTimeFormatter TIME_FMT =
-            DateTimeFormatter.ofPattern("HH:mm");
+    /** The grid free times are offered on. */
+    public static final int STEP_MINUTES = 30;
 
-    public List<AvailableSlot> getAvailableSlots(TenantId tenantId, UUID staffId,
-                                                 LocalDate date, int durationMinutes,
-                                                 int bufferBeforeMinutes,
-                                                 int bufferAfterMinutes,
-                                                 int minLeadTimeMinutes) {
-        // WHY get day of week as int matching our schema?
-        // Java DayOfWeek: MONDAY=1 … SUNDAY=7
-        // Our schema: 0=Sun, 1=Mon … 6=Sat
-        int javaDow = date.getDayOfWeek().getValue(); // 1=Mon … 7=Sun
-        int schemaDow = javaDow % 7;                  // 1=Mon … 6=Sat, 0=Sun
+    /** What the engine needs to know about a service. */
+    public record Svc(int duration, int bufferBefore, int bufferAfter, int leadMinutes, int maxAdvanceDays) {}
 
-        // 1. Get working hours for this staff + day
-        List<BookingAvailability> availability = staffId != null
-                ? availabilityRepo.findForStaff(tenantId, staffId)
-                : availabilityRepo.findTenantWide(tenantId);
+    /** One person's day. */
+    public record Day(List<Span> shifts, List<Span> blocks, List<Span> busy) {}
 
-        BookingAvailability workingHours = availability.stream()
-                .filter(a -> a.getDayOfWeek() == schemaDow)
-                .findFirst()
-                .orElse(null);
+    public Day dayFor(TenantId tenantId, UUID resourceId, LocalDate date, UUID ignoreBookingId) {
+        int dow = SchedulingRules.dayOfWeek(date);
+        List<Span> own = resourceId == null ? List.of() : spans(availabilityRepo.findStaffOnly(tenantId, resourceId), dow);
+        List<Span> business = spans(availabilityRepo.findTenantWide(tenantId), dow);
+        List<Span> shifts = SchedulingRules.shiftsFor(own, business);
 
-        if (workingHours == null) {
-            log.debug("No working hours for staffId={} on dow={}", staffId, schemaDow);
-            return List.of(); // not a working day
+        List<Span> blocks = new ArrayList<>();
+        for (BookingBlock b : blockRepo.findForStaffOnDate(tenantId, resourceId, date)) {
+            if (b.isFullDay()) blocks.add(SchedulingRules.FULL_DAY);
+            else if (b.getEndTime() == null) blocks.add(new Span(SchedulingRules.minutes(b.getStartTime()), SchedulingRules.DAY));
+            else blocks.add(new Span(SchedulingRules.minutes(b.getStartTime()), SchedulingRules.endMinutes(b.getStartTime(), b.getEndTime())));
         }
 
-        // 2. Get blocks for this day
-        List<BookingBlock> blocks = blockRepo.findForStaffOnDate(tenantId, staffId, date);
-
-        // 3. Check full day block
-        boolean fullDayBlocked = blocks.stream().anyMatch(BookingBlock::isFullDay);
-        if (fullDayBlocked) return List.of();
-
-        // 4. Get existing bookings for conflict check
-        // We'll check per-slot below using the repository
-
-        // 5. Generate candidate slots
-        List<AvailableSlot> slots = new ArrayList<>();
-        LocalTime cursor = workingHours.getStartTime();
-        LocalTime workEnd = workingHours.getEndTime();
-
-        while (!cursor.plusMinutes(durationMinutes).isAfter(workEnd)) {
-            LocalTime slotStart = cursor;                              // effectively final capture
-            LocalTime slotEnd   = slotStart.plusMinutes(durationMinutes);
-
-            // Check block overlap
-            boolean blocked = blocks.stream()
-                    .anyMatch(b -> b.overlaps(slotStart, slotEnd));
-
-            // Check booking conflict — extend slotEnd by bufferAfterMinutes so
-            // the cleanup window is also protected from new bookings
-            LocalTime effectiveEnd = slotEnd.plusMinutes(bufferAfterMinutes);
-            List<Booking> conflicts = staffId != null
-                    ? bookingRepo.findConflicts(staffId, date, slotStart, effectiveEnd)
-                    : List.of();
-
-            // Lead time check — suppress slots that start too soon
-            boolean tooSoon = false;
-            if (minLeadTimeMinutes > 0 && date.equals(LocalDate.now())) {
-                LocalTime cutoff = LocalTime.now().plusMinutes(minLeadTimeMinutes);
-                tooSoon = slotStart.isBefore(cutoff);
-            }
-
-            if (!blocked && conflicts.isEmpty() && !tooSoon) {
-                String label = slotStart.format(TIME_FMT) + " – " + slotEnd.format(TIME_FMT);
-                slots.add(new AvailableSlot(slotStart, slotEnd, label));
-            }
-
-            // Step by max(SLOT_INTERVAL, bufferBefore) so back-to-back slots
-            // respect prep time between appointments
-            int step = Math.max(SLOT_INTERVAL_MINUTES, bufferBeforeMinutes > 0 ? bufferBeforeMinutes : SLOT_INTERVAL_MINUTES);
-            cursor = cursor.plusMinutes(step);
+        List<Booking> bookings = resourceId == null ? bookingRepo.findActiveOnDateNoStaff(tenantId, date) : bookingRepo.findActiveOnDate(resourceId, date);
+        List<Span> busy = new ArrayList<>();
+        for (Booking b : bookings) {
+            if (ignoreBookingId != null && ignoreBookingId.equals(b.getId())) continue;
+            busy.add(SchedulingRules.occupied(SchedulingRules.minutes(b.getStartTime()), b.getDurationMinutes(), b.getBufferBeforeMinutes(), b.getBufferAfterMinutes()));
         }
+        return new Day(shifts, blocks, busy);
+    }
 
-        log.debug("Found {} slots for staffId={} date={}", slots.size(), staffId, date);
-        return slots;
+    /** Start times (minutes since midnight) that can be booked for this service on this day. */
+    public List<Integer> freeStarts(TenantId tenantId, UUID resourceId, LocalDate date, Svc svc, LocalDateTime now) {
+        Day d = dayFor(tenantId, resourceId, date, null);
+        return SchedulingRules.freeStarts(date, svc.duration(), svc.bufferBefore(), svc.bufferAfter(), d.shifts(), d.blocks(), d.busy(),
+                now, svc.leadMinutes(), svc.maxAdvanceDays(), STEP_MINUTES);
+    }
+
+    /** Why this exact start cannot be booked, or null. {@code ignoreBookingId} is the booking being moved, if any. */
+    public String problem(TenantId tenantId, UUID resourceId, LocalDate date, int startMinutes, Svc svc, LocalDateTime now, UUID ignoreBookingId) {
+        Day d = dayFor(tenantId, resourceId, date, ignoreBookingId);
+        return SchedulingRules.problem(date, startMinutes, svc.duration(), svc.bufferBefore(), svc.bufferAfter(), d.shifts(), d.blocks(), d.busy(),
+                now, svc.leadMinutes(), svc.maxAdvanceDays());
+    }
+
+    private static List<Span> spans(List<BookingAvailability> rows, int dow) {
+        List<Span> out = new ArrayList<>();
+        for (BookingAvailability a : rows) {
+            if (a.getDayOfWeek() != dow || a.getStartTime() == null || a.getEndTime() == null) continue;
+            int s = SchedulingRules.minutes(a.getStartTime());
+            int e = SchedulingRules.endMinutes(a.getStartTime(), a.getEndTime());
+            if (e > s) out.add(new Span(s, e));
+        }
+        return out;
     }
 }

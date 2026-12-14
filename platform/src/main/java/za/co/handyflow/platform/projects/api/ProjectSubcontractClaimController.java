@@ -1,4 +1,4 @@
-package za.co.handyflow.platform.supplychain.api;
+package za.co.handyflow.platform.projects.api;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

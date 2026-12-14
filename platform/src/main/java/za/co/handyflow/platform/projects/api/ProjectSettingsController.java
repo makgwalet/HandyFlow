@@ -23,6 +23,38 @@ public class ProjectSettingsController {
     public record RestrictionResponse(boolean restrictToMembers) {}
 
     private final ProjectRestrictionLookup restriction;
+    private final za.co.handyflow.platform.projects.application.internal.ProjectTenantSettings rules;
+
+    public record RulesBody(boolean requireApprovalGate, boolean allowSelfApprovalProjects, boolean allowSelfApprovalChanges,
+                            boolean allowSelfApprovalDocuments, String workingDays,
+                            java.math.BigDecimal defaultMarkupPct) {}
+
+    @GetMapping("/rules")
+    @PreAuthorize("hasAuthority('PM_READ')")
+    @Operation(summary = "This company's project rules: approval gate, who may approve their own work, working days")
+    public ResponseEntity<ApiResponse<RulesBody>> getRules() {
+        return ResponseEntity.ok(ApiResponse.success("Success", toBody(rules.forTenant(tenant()))));
+    }
+
+    @PutMapping("/rules")
+    @PreAuthorize("hasAuthority('PM_ADMIN')")
+    @Operation(summary = "Change this company's project rules (working days apply to new schedule calculations)")
+    public ResponseEntity<ApiResponse<RulesBody>> setRules(@RequestBody RulesBody b) {
+        try {
+            var saved = rules.save(tenant(), new za.co.handyflow.platform.projects.application.internal.ProjectRuleSettingsRules.Values(
+                    b.requireApprovalGate(), b.allowSelfApprovalProjects(), b.allowSelfApprovalChanges(),
+                    b.allowSelfApprovalDocuments(), b.workingDays(), b.defaultMarkupPct()));
+            return ResponseEntity.ok(ApiResponse.success("Saved", toBody(saved)));
+        } catch (IllegalArgumentException e) {
+            throw new za.co.handyflow.platform.shared.HandyFlowException(e.getMessage(),
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "RULES_INVALID");
+        }
+    }
+
+    private static RulesBody toBody(za.co.handyflow.platform.projects.application.internal.ProjectRuleSettingsRules.Values v) {
+        return new RulesBody(v.requireApprovalGate(), v.allowSelfApprovalProjects(), v.allowSelfApprovalChanges(),
+                v.allowSelfApprovalDocuments(), v.workingDays(), v.defaultMarkupPct());
+    }
 
     @GetMapping("/restriction")
     @PreAuthorize("hasAuthority('PM_READ')")

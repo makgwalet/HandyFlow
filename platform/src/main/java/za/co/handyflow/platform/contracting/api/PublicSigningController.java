@@ -71,8 +71,21 @@ public class PublicSigningController {
     public ResponseEntity<ApiResponse<Void>> requestOtp(@PathVariable String token) {
         SigningClaims claims = tokenService.validateToken(token);
         TenantId tenantId = TenantId.of(claims.tenantId());
-        contractingService.requestOtpByToken(tenantId, claims.contractId(), claims.partyId());
-        return ResponseEntity.ok(ApiResponse.success("OTP sent to your registered phone number", null));
+        String channel = contractingService.requestOtpByToken(tenantId, claims.contractId(), claims.partyId());
+        return ResponseEntity.ok(ApiResponse.success(
+                "EMAIL".equals(channel) ? "Code sent to your email address" : "Code sent to your registered phone number", null));
+    }
+
+    @GetMapping("/{token}/pdf")
+    @Operation(summary = "Download a PDF of the contract text the signer is being asked to sign")
+    public ResponseEntity<byte[]> downloadPdf(@PathVariable String token, HttpServletRequest http) {
+        rateLimiter.checkView(clientIps.address(http), token);
+        SigningClaims claims = tokenService.validateToken(token);
+        byte[] pdf = contractingService.generatePdfForSigner(TenantId.of(claims.tenantId()), claims.contractId(), claims.partyId());
+        return ResponseEntity.ok()
+                .header("Content-Type", "application/pdf")
+                .header("Content-Disposition", "attachment; filename=\"contract.pdf\"")
+                .body(pdf);
     }
 
     @PostMapping("/{token}/submit")

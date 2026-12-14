@@ -41,7 +41,17 @@ public final class PmDocModels {
     public record Diary(LocalDate date, String weather, BigDecimal tempCelsius, int workersPresent, Integer workersPlanned,
                         String workDescription, String progressNotes, String issues, String incidents,
                         String toolboxTopic, String equipmentNotes, String visitorNames, String recordedBy,
-                        Instant createdAt, Instant updatedAt) {}
+                        Instant createdAt, Instant updatedAt,
+                        BigDecimal lostHours, String delayCause, String labourByTrade, String deliveries, String instructions) {
+        /** The diary as it was before the richer record: nothing lost, no trades, deliveries or instructions. */
+        public Diary(LocalDate date, String weather, BigDecimal tempCelsius, int workersPresent, Integer workersPlanned,
+                     String workDescription, String progressNotes, String issues, String incidents,
+                     String toolboxTopic, String equipmentNotes, String visitorNames, String recordedBy,
+                     Instant createdAt, Instant updatedAt) {
+            this(date, weather, tempCelsius, workersPresent, workersPlanned, workDescription, progressNotes, issues, incidents,
+                    toolboxTopic, equipmentNotes, visitorNames, recordedBy, createdAt, updatedAt, null, null, null, null, null);
+        }
+    }
 
     // ── snag list ─────────────────────────────────────────────────────────────
 

@@ -109,6 +109,9 @@ public class DocumentService {
     @Value("${app.projects.documents.allow-self-approval:true}")
     private boolean allowSelfApproval;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProjectTenantSettings tenantSettings;
+
     @Value("${app.projects.documents.restrict-controls:true}")
     private boolean restrictControls;
 
@@ -338,7 +341,7 @@ public class DocumentService {
             }
             case "APPROVE" -> {
                 requireAuthority("PM_APPROVE");
-                if (!allowSelfApproval && userId != null && userId.equals(doc.getUploadedBy())) {
+                if (!(tenantSettings != null ? tenantSettings.forTenant(tenantId.getValue()).allowSelfApprovalDocuments() : allowSelfApproval) && userId != null && userId.equals(doc.getUploadedBy())) {
                     throw new HandyFlowException("You cannot approve a document you uploaded",
                             HttpStatus.FORBIDDEN, "SELF_APPROVAL_NOT_ALLOWED");
                 }
@@ -397,6 +400,22 @@ public class DocumentService {
         doc.changeVisibility(target);
         ProjectDocument saved = docRepo.save(doc);
         record(saved, "VISIBILITY", before + " → " + target, userId, userName);
+        return saved;
+    }
+
+    /** Sets the spec section, needed-by date and who the document is waiting on. Allowed on any live revision; recorded in its history. */
+    @Transactional
+    public ProjectDocument setTracking(TenantId tenantId, UUID docId, String specSection, LocalDate dueDate, String ballInCourt,
+                                       UUID userId, String userName) {
+        ProjectDocument doc = findForUpdate(tenantId, docId);
+        requireNotClosed(verifyProject(tenantId, doc.getProjectId()));
+        String why = SubmittalRules.ballProblem(ballInCourt);
+        if (why != null) throw new IllegalArgumentException(why);
+        String spec = specSection == null || specSection.isBlank() ? null : specSection.trim();
+        String ball = SubmittalRules.clean(ballInCourt);
+        doc.setTracking(spec, dueDate, ball);
+        ProjectDocument saved = docRepo.save(doc);
+        record(saved, "TRACKING", "spec " + (spec == null ? "-" : spec) + ", due " + (dueDate == null ? "-" : dueDate) + ", waiting on " + (ball == null ? "-" : ball), userId, userName);
         return saved;
     }
 

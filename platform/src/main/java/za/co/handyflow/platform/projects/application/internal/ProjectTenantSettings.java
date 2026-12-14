@@ -28,9 +28,10 @@ public class ProjectTenantSettings {
             @Value("${app.projects.allow-self-approval:true}") boolean selfProjects,
             @Value("${app.projects.change-orders.allow-self-approval:true}") boolean selfChanges,
             @Value("${app.projects.documents.allow-self-approval:true}") boolean selfDocs,
-            @Value("${app.projects.schedule.working-days:MON,TUE,WED,THU,FRI}") String workingDays) {
+            @Value("${app.projects.schedule.working-days:MON,TUE,WED,THU,FRI}") String workingDays,
+            @Value("${app.projects.change-orders.default-markup-pct:0}") java.math.BigDecimal markupPct) {
         this.jdbc = jdbc;
-        this.defaults = new Values(gate, selfProjects, selfChanges, selfDocs, workingDays);
+        this.defaults = new Values(gate, selfProjects, selfChanges, selfDocs, workingDays, markupPct);
     }
 
     public Values defaults() { return defaults; }
@@ -41,9 +42,9 @@ public class ProjectTenantSettings {
         if (c != null && now - c.at < KEEP.toNanos()) return c.values;
         List<Overrides> rows = jdbc.query("""
                 SELECT require_approval_gate, allow_self_approval_projects, allow_self_approval_changes,
-                       allow_self_approval_documents, working_days FROM project_settings WHERE tenant_id = ?""",
+                       allow_self_approval_documents, working_days, default_markup_pct FROM project_settings WHERE tenant_id = ?""",
                 (rs, i) -> new Overrides((Boolean) rs.getObject(1), (Boolean) rs.getObject(2), (Boolean) rs.getObject(3),
-                        (Boolean) rs.getObject(4), rs.getString(5)), tenantId);
+                        (Boolean) rs.getObject(4), rs.getString(5), rs.getBigDecimal(6)), tenantId);
         Values v = ProjectRuleSettingsRules.resolve(rows.isEmpty() ? null : rows.get(0), defaults);
         cache.put(tenantId, new Cached(v, now));
         return v;
@@ -52,19 +53,20 @@ public class ProjectTenantSettings {
     /** The company's own choices, saved in full. working_days is checked and tidied first. */
     public Values save(UUID tenantId, Values v) {
         String days = ProjectRuleSettingsRules.normaliseWorkingDays(v.workingDays());
+        java.math.BigDecimal markup = ProjectRuleSettingsRules.checkMarkup(v.defaultMarkupPct());
         jdbc.update("""
                 INSERT INTO project_settings (tenant_id, require_approval_gate, allow_self_approval_projects, allow_self_approval_changes,
-                                              allow_self_approval_documents, working_days, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, now())
+                                              allow_self_approval_documents, working_days, default_markup_pct, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, now())
                 ON CONFLICT (tenant_id) DO UPDATE SET require_approval_gate = EXCLUDED.require_approval_gate,
                     allow_self_approval_projects = EXCLUDED.allow_self_approval_projects,
                     allow_self_approval_changes = EXCLUDED.allow_self_approval_changes,
                     allow_self_approval_documents = EXCLUDED.allow_self_approval_documents,
-                    working_days = EXCLUDED.working_days, updated_at = now()
+                    working_days = EXCLUDED.working_days, default_markup_pct = EXCLUDED.default_markup_pct, updated_at = now()
                 """, tenantId, v.requireApprovalGate(), v.allowSelfApprovalProjects(), v.allowSelfApprovalChanges(),
-                v.allowSelfApprovalDocuments(), days);
+                v.allowSelfApprovalDocuments(), days, markup);
         Values saved = new Values(v.requireApprovalGate(), v.allowSelfApprovalProjects(), v.allowSelfApprovalChanges(),
-                v.allowSelfApprovalDocuments(), days);
+                v.allowSelfApprovalDocuments(), days, markup);
         cache.put(tenantId, new Cached(saved, System.nanoTime()));
         return saved;
     }

@@ -295,6 +295,8 @@ public class ProjectCostService {
             String desc = trim("Change Order: " + changeNumber + (blankToNull(description) != null ? " — " + description.trim() : ""), 300);
             ProjectBudgetLine line = lineRepo.save(ProjectBudgetLine.create(
                     tenantId.getValue(), project.getId(), null, cat, desc, amt, false, false, order));
+            line.markVariation();
+            line = lineRepo.save(line);
             revisionRepo.save(ProjectBudgetRevision.recordForChangeOrder(tenantId.getValue(), project.getId(),
                     line.getId(), BudgetRevisionType.ADDITION, BigDecimal.ZERO, amt, reason, changeOrderId, by, byName));
             return new AppliedAllocation(line.getId(), BigDecimal.ZERO, amt, true);
@@ -365,7 +367,7 @@ public class ProjectCostService {
         List<CostEngine.Line> lines = lineRepo.findByProject(projectId).stream()
                 .map(l -> new CostEngine.Line(l.getId(), l.getCategory(), l.getDescription(),
                         l.getBudgetedAmount(), l.getOriginalAmount(),
-                        l.getCommittedAmount(), l.getActualAmount(), l.getForecastToComplete()))
+                        l.getCommittedAmount(), l.getActualAmount(), l.getForecastToComplete(), l.isVariation()))
                 .toList();
 
         Object[] pending = em.createQuery(

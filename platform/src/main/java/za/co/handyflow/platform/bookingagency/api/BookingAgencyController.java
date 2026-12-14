@@ -32,7 +32,9 @@ import java.util.UUID;
 public class BookingAgencyController {
 
     private final BookingAgencyService agencyService;
+    private final za.co.handyflow.platform.bookingagency.application.internal.BookingAgencyScheduleService scheduleService;
     private final FeatureGuard featureGuard;
+    private final za.co.handyflow.platform.bookingagency.application.internal.AgencyDocumentService documentService;
 
     // ── Agency profile ───────────────────────────────────────────────────────
 
@@ -76,7 +78,7 @@ public class BookingAgencyController {
     }
 
     @PostMapping("/clients")
-    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
     @Operation(summary = "Onboard a new agency client")
     public ResponseEntity<ApiResponse<BookAgencyClientResponse>> createClient(
             @Valid @RequestBody CreateBookAgencyClientRequest req) {
@@ -86,7 +88,7 @@ public class BookingAgencyController {
     }
 
     @PutMapping("/clients/{id}")
-    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<BookAgencyClientResponse>> updateClient(
             @PathVariable UUID id, @Valid @RequestBody CreateBookAgencyClientRequest req) {
         featureGuard.requireModule("bookingagency");
@@ -95,7 +97,7 @@ public class BookingAgencyController {
     }
 
     @PostMapping("/clients/{id}/deactivate")
-    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<BookAgencyClientResponse>> deactivateClient(@PathVariable UUID id) {
         featureGuard.requireModule("bookingagency");
         return ResponseEntity.ok(ApiResponse.success("Client deactivated",
@@ -103,7 +105,7 @@ public class BookingAgencyController {
     }
 
     @PostMapping("/clients/{id}/reactivate")
-    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<BookAgencyClientResponse>> reactivateClient(@PathVariable UUID id) {
         featureGuard.requireModule("bookingagency");
         return ResponseEntity.ok(ApiResponse.success("Client reactivated",
@@ -150,7 +152,7 @@ public class BookingAgencyController {
     }
 
     @PostMapping("/resources")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<ResourceResponse>> createResource(
             @Valid @RequestBody CreateResourceRequest req) {
         featureGuard.requireModule("bookingagency");
@@ -159,7 +161,7 @@ public class BookingAgencyController {
     }
 
     @GetMapping("/clients/{clientId}/resources")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<List<ResourceResponse>>> getResourcesForClient(@PathVariable UUID clientId) {
         featureGuard.requireModule("bookingagency");
         return ResponseEntity.ok(ApiResponse.success(
@@ -167,7 +169,7 @@ public class BookingAgencyController {
     }
 
     @PutMapping("/resources/{id}")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<ResourceResponse>> updateResource(
             @PathVariable UUID id, @Valid @RequestBody CreateResourceRequest req) {
         featureGuard.requireModule("bookingagency");
@@ -176,7 +178,7 @@ public class BookingAgencyController {
     }
 
     @PostMapping("/resources/{id}/deactivate")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<ResourceResponse>> deactivateResource(@PathVariable UUID id) {
         featureGuard.requireModule("bookingagency");
         return ResponseEntity.ok(ApiResponse.success("Resource deactivated",
@@ -184,7 +186,7 @@ public class BookingAgencyController {
     }
 
     @PostMapping("/resources/{id}/reactivate")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<ResourceResponse>> reactivateResource(@PathVariable UUID id) {
         featureGuard.requireModule("bookingagency");
         return ResponseEntity.ok(ApiResponse.success("Resource reactivated",
@@ -194,7 +196,7 @@ public class BookingAgencyController {
     // ── Offerings ─────────────────────────────────────────────────────────
 
     @PostMapping("/offerings")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<OfferingResponse>> createOffering(
             @Valid @RequestBody CreateOfferingRequest req) {
         featureGuard.requireModule("bookingagency");
@@ -203,7 +205,7 @@ public class BookingAgencyController {
     }
 
     @GetMapping("/clients/{clientId}/offerings")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<List<OfferingResponse>>> getOfferingsForClient(@PathVariable UUID clientId) {
         featureGuard.requireModule("bookingagency");
         return ResponseEntity.ok(ApiResponse.success(
@@ -211,7 +213,7 @@ public class BookingAgencyController {
     }
 
     @PutMapping("/offerings/{id}")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<OfferingResponse>> updateOffering(
             @PathVariable UUID id, @Valid @RequestBody CreateOfferingRequest req) {
         featureGuard.requireModule("bookingagency");
@@ -220,7 +222,7 @@ public class BookingAgencyController {
     }
 
     @PostMapping("/offerings/{id}/deactivate")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<OfferingResponse>> deactivateOffering(@PathVariable UUID id) {
         featureGuard.requireModule("bookingagency");
         return ResponseEntity.ok(ApiResponse.success("Offering deactivated",
@@ -230,17 +232,17 @@ public class BookingAgencyController {
     // ── Bookings ──────────────────────────────────────────────────────────
 
     @PostMapping("/clients/{clientId}/bookings")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BOOK','BOOKINGAGENCY_ADMIN')")
     @Operation(summary = "Create a booking — checks for overlap on the resource before confirming")
     public ResponseEntity<ApiResponse<BookingResponse>> createBooking(
             @PathVariable UUID clientId, @Valid @RequestBody CreateBookingRequest req) {
         featureGuard.requireModule("bookingagency");
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Booking created",
-                agencyService.createBooking(TenantContext.getTenantIdAsObject(), clientId, req)));
+                agencyService.createBooking(TenantContext.getTenantIdAsObject(), clientId, req, TenantContext.getCurrentUserId())));
     }
 
     @GetMapping("/clients/{clientId}/bookings")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<Page<BookingResponse>>> getBookingsForClient(
             @PathVariable UUID clientId, @PageableDefault(size = 50) Pageable pageable) {
         featureGuard.requireModule("bookingagency");
@@ -248,16 +250,122 @@ public class BookingAgencyController {
                 agencyService.getBookingsForClient(TenantContext.getTenantIdAsObject(), clientId, pageable)));
     }
 
+    @GetMapping("/clients/{clientId}/diary")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "A client's bookings for a run of days (at most 31), earliest first")
+    public ResponseEntity<ApiResponse<java.util.List<BookingResponse>>> diary(
+            @PathVariable UUID clientId,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success(agencyService.getDiary(TenantContext.getTenantIdAsObject(), clientId, from, to)));
+    }
+
+    @GetMapping("/day")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "One day's bookings across all clients (default: today), earliest first")
+    public ResponseEntity<ApiResponse<java.util.List<TodayBookingResponse>>> day(
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date) {
+        featureGuard.requireModule("bookingagency");
+        java.time.LocalDate d = date != null ? date : java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg"));
+        return ResponseEntity.ok(ApiResponse.success(agencyService.getDay(TenantContext.getTenantIdAsObject(), d)));
+    }
+
     @PostMapping("/bookings/{id}/cancel")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
-    public ResponseEntity<ApiResponse<BookingResponse>> cancelBooking(@PathVariable UUID id) {
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BOOK','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<BookingResponse>> cancelBooking(
+            @PathVariable UUID id, @Valid @RequestBody(required = false) ScheduleDtos.CancelBookingRequest req) {
         featureGuard.requireModule("bookingagency");
         return ResponseEntity.ok(ApiResponse.success("Booking cancelled",
-                agencyService.cancelBooking(TenantContext.getTenantIdAsObject(), id)));
+                agencyService.cancelBooking(TenantContext.getTenantIdAsObject(), id, req == null ? null : req.reason(), TenantContext.getCurrentUserId())));
+    }
+
+    @PostMapping("/bookings/{id}/confirm")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BOOK','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "Confirm a waiting booking on the client's behalf")
+    public ResponseEntity<ApiResponse<BookingResponse>> confirmBooking(@PathVariable UUID id) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Booking confirmed",
+                agencyService.confirmBookingForClient(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserName())));
+    }
+
+    @PostMapping("/bookings/{id}/dismiss-request")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BOOK','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "Leave the booking as it is and clear the client's request to change it")
+    public ResponseEntity<ApiResponse<BookingResponse>> dismissChangeRequest(@PathVariable UUID id) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Request cleared", agencyService.dismissChangeRequest(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/bookings/{id}/reschedule")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BOOK','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "Move a confirmed booking to another time (and optionally another resource of the same client)")
+    public ResponseEntity<ApiResponse<BookingResponse>> rescheduleBooking(
+            @PathVariable UUID id, @Valid @RequestBody ScheduleDtos.RescheduleBookingRequest req) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Booking rescheduled",
+                agencyService.rescheduleBooking(TenantContext.getTenantIdAsObject(), id, req.startDatetime(), req.resourceId(), TenantContext.getCurrentUserId())));
+    }
+
+    // ── Diary: weekly hours, closures, availability ───────────────────────
+
+    @GetMapping("/resources/{id}/hours")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "Weekly opening hours of a resource")
+    public ResponseEntity<ApiResponse<ScheduleDtos.WeeklyHoursResponse>> weeklyHours(@PathVariable UUID id) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success(scheduleService.getWeeklyHours(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PutMapping("/resources/{id}/hours")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "Set the weekly opening hours (and breaks) of a resource; an empty list goes back to the single start/end time")
+    public ResponseEntity<ApiResponse<ScheduleDtos.WeeklyHoursResponse>> setWeeklyHours(
+            @PathVariable UUID id, @Valid @RequestBody ScheduleDtos.SetWeeklyHoursRequest req) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Hours saved", scheduleService.setWeeklyHours(TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
+    @GetMapping("/clients/{clientId}/closures")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<java.util.List<ScheduleDtos.ClosureResponse>>> closures(
+            @PathVariable UUID clientId, @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success(scheduleService.closures(TenantContext.getTenantIdAsObject(), clientId, from)));
+    }
+
+    @PostMapping("/clients/{clientId}/closures")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "Close the whole client, or one resource, for a date range (holiday, leave)")
+    public ResponseEntity<ApiResponse<ScheduleDtos.ClosureResponse>> addClosure(
+            @PathVariable UUID clientId, @Valid @RequestBody ScheduleDtos.CreateClosureRequest req) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Closure added",
+                scheduleService.addClosure(TenantContext.getTenantIdAsObject(), clientId, req, TenantContext.getCurrentUserId())));
+    }
+
+    @DeleteMapping("/clients/{clientId}/closures/{closureId}")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> deleteClosure(@PathVariable UUID clientId, @PathVariable UUID closureId) {
+        featureGuard.requireModule("bookingagency");
+        scheduleService.deleteClosure(TenantContext.getTenantIdAsObject(), clientId, closureId);
+        return ResponseEntity.ok(ApiResponse.success("Closure removed", null));
+    }
+
+    @GetMapping("/clients/{clientId}/availability")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "Free start times on a date for a service, for every active resource of the client (or one)")
+    public ResponseEntity<ApiResponse<ScheduleDtos.AvailabilityResponse>> availability(
+            @PathVariable UUID clientId, @RequestParam UUID offeringId,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date,
+            @RequestParam(required = false) UUID resourceId,
+            @RequestParam(required = false) UUID ignoreBookingId) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success(scheduleService.availability(TenantContext.getTenantIdAsObject(), clientId, offeringId, date, resourceId, ignoreBookingId)));
     }
 
     @PostMapping("/bookings/{id}/complete")
-    @PreAuthorize("hasAuthority('USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BOOK','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<BookingResponse>> completeBooking(@PathVariable UUID id) {
         featureGuard.requireModule("bookingagency");
         return ResponseEntity.ok(ApiResponse.success("Booking marked complete",
@@ -265,7 +373,7 @@ public class BookingAgencyController {
     }
 
     @PostMapping("/bookings/{id}/no-show")
-    @PreAuthorize("hasAuthority('USER_UPDATE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BOOK','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<BookingResponse>> markNoShow(@PathVariable UUID id) {
         featureGuard.requireModule("bookingagency");
         return ResponseEntity.ok(ApiResponse.success("Booking marked no-show",
@@ -273,7 +381,7 @@ public class BookingAgencyController {
     }
 
     @PostMapping("/clients/{clientId}/invoices")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
     @Operation(summary = "Generate a retainer invoice for one billing period")
     public ResponseEntity<ApiResponse<BookAgencyInvoiceResponse>> generateInvoice(
             @PathVariable UUID clientId, @Valid @RequestBody GenerateRetainerInvoiceRequest req) {
@@ -282,8 +390,29 @@ public class BookingAgencyController {
                 agencyService.generateInvoice(TenantContext.getTenantIdAsObject(), clientId, req)));
     }
 
+    @GetMapping("/clients/{clientId}/invoice-preview")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "Preview the lines of an invoice for a period, without making it")
+    public ResponseEntity<ApiResponse<InvoicePreviewResponse>> previewInvoice(
+            @PathVariable UUID clientId,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate periodStart,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate periodEnd) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Invoice preview",
+                agencyService.previewInvoice(TenantContext.getTenantIdAsObject(), clientId, periodStart, periodEnd)));
+    }
+
+    @GetMapping("/invoices/{id}/lines")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "The lines of an invoice")
+    public ResponseEntity<ApiResponse<java.util.List<InvoiceLineResponse>>> invoiceLines(@PathVariable UUID id) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Invoice lines",
+                agencyService.getInvoiceLines(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @GetMapping("/clients/{clientId}/invoices")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<Page<BookAgencyInvoiceResponse>>> getInvoices(
             @PathVariable UUID clientId, @PageableDefault(size = 24) Pageable pageable) {
         featureGuard.requireModule("bookingagency");
@@ -292,15 +421,106 @@ public class BookingAgencyController {
     }
 
     @PostMapping("/invoices/{id}/send")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<BookAgencyInvoiceResponse>> sendInvoice(@PathVariable UUID id) {
         featureGuard.requireModule("bookingagency");
         return ResponseEntity.ok(ApiResponse.success("Invoice sent",
                 agencyService.sendInvoice(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    @PostMapping("/invoices/{id}/void")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "Void an invoice that has received no money")
+    public ResponseEntity<ApiResponse<BookAgencyInvoiceResponse>> voidInvoice(
+            @PathVariable UUID id, @Valid @RequestBody(required = false) VoidInvoiceRequest req) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Invoice voided",
+                agencyService.voidInvoice(TenantContext.getTenantIdAsObject(), id, req == null ? null : req.reason())));
+    }
+
+    @PostMapping("/invoices/{id}/credit-notes")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "Credit part or all of what an invoice still owes")
+    public ResponseEntity<ApiResponse<CreditNoteResponse>> createCreditNote(@PathVariable UUID id, @Valid @RequestBody CreateCreditNoteRequest req) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Credit note created",
+                agencyService.createCreditNote(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @GetMapping("/invoices/{id}/credit-notes")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "The credit notes on an invoice")
+    public ResponseEntity<ApiResponse<java.util.List<CreditNoteResponse>>> creditNotes(@PathVariable UUID id) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Credit notes", agencyService.getCreditNotes(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @GetMapping(value = "/credit-notes/{id}/pdf", produces = "application/pdf")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "A credit note as a PDF")
+    public ResponseEntity<byte[]> creditNotePdf(@PathVariable UUID id) {
+        featureGuard.requireModule("bookingagency");
+        return pdfResponse(documentService.creditNotePdf(TenantContext.getTenantIdAsObject(), id), "Credit note.pdf");
+    }
+
+    @GetMapping("/clients/{clientId}/statement")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "What this client owes, with ageing")
+    public ResponseEntity<ApiResponse<ClientStatementResponse>> getStatement(
+            @PathVariable UUID clientId,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate asOf) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success(
+                agencyService.getStatement(TenantContext.getTenantIdAsObject(), clientId, asOf)));
+    }
+
+    @GetMapping(value = "/invoices/{id}/pdf", produces = "application/pdf")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "The invoice as a PDF")
+    public ResponseEntity<byte[]> invoicePdf(@PathVariable UUID id) {
+        featureGuard.requireModule("bookingagency");
+        byte[] pdf = documentService.invoicePdf(TenantContext.getTenantIdAsObject(), id);
+        return pdfResponse(pdf, "Invoice.pdf");
+    }
+
+    @PostMapping("/credit-notes/{id}/email")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "Email a credit note to the client's contact")
+    public ResponseEntity<ApiResponse<String>> emailCreditNote(@PathVariable UUID id) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Credit note sent", agencyService.emailCreditNote(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/clients/{clientId}/statement/email")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "Email the client's statement to the client's contact")
+    public ResponseEntity<ApiResponse<String>> emailStatement(@PathVariable UUID clientId) {
+        featureGuard.requireModule("bookingagency");
+        String to = agencyService.emailStatement(TenantContext.getTenantIdAsObject(), clientId);
+        return ResponseEntity.ok(ApiResponse.success("Statement sent", to));
+    }
+
+    @GetMapping(value = "/clients/{clientId}/statement/pdf", produces = "application/pdf")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "The client's statement as a PDF")
+    public ResponseEntity<byte[]> statementPdf(
+            @PathVariable UUID clientId,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate asOf) {
+        featureGuard.requireModule("bookingagency");
+        byte[] pdf = documentService.statementPdf(TenantContext.getTenantIdAsObject(), clientId, asOf);
+        return pdfResponse(pdf, "Statement.pdf");
+    }
+
+    private static ResponseEntity<byte[]> pdfResponse(byte[] pdf, String fileName) {
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"" + fileName + "\"")
+                .header("Content-Type", "application/pdf")
+                .header("Cache-Control", "no-store")
+                .body(pdf);
+    }
+
     @PostMapping("/invoices/{id}/payments")
-    @PreAuthorize("hasAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<BookAgencyInvoiceResponse>> recordPayment(
             @PathVariable UUID id, @Valid @RequestBody RecordBookAgencyPaymentRequest req) {
         featureGuard.requireModule("bookingagency");

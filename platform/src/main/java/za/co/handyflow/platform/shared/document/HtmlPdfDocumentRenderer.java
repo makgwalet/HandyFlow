@@ -25,8 +25,24 @@ import java.util.Objects;
 @Component
 public class HtmlPdfDocumentRenderer implements DocumentRenderer {
 
-    private static final String REGULAR = "/fonts/LiberationSans-Regular.ttf";
-    private static final String BOLD    = "/fonts/LiberationSans-Bold.ttf";
+    /**
+     * Fonts embedded in every PDF: family, weight, style, classpath file. All Liberation fonts (SIL Open Font Licence 1.1,
+     * metric-compatible with Arial, Times New Roman and Courier New). Sans is the default; serif and mono are there for
+     * documents that ask for them (contract terms, fingerprints). Italic files exist so emphasis is never faked.
+     */
+    private record FontFile(String family, int weight, BaseRendererBuilder.FontStyle style, String path) {}
+
+    private static final java.util.List<FontFile> FONTS = java.util.List.of(
+            new FontFile("Liberation Sans", 400, BaseRendererBuilder.FontStyle.NORMAL, "/fonts/LiberationSans-Regular.ttf"),
+            new FontFile("Liberation Sans", 700, BaseRendererBuilder.FontStyle.NORMAL, "/fonts/LiberationSans-Bold.ttf"),
+            new FontFile("Liberation Sans", 400, BaseRendererBuilder.FontStyle.ITALIC, "/fonts/LiberationSans-Italic.ttf"),
+            new FontFile("Liberation Sans", 700, BaseRendererBuilder.FontStyle.ITALIC, "/fonts/LiberationSans-BoldItalic.ttf"),
+            new FontFile("Liberation Serif", 400, BaseRendererBuilder.FontStyle.NORMAL, "/fonts/LiberationSerif-Regular.ttf"),
+            new FontFile("Liberation Serif", 700, BaseRendererBuilder.FontStyle.NORMAL, "/fonts/LiberationSerif-Bold.ttf"),
+            new FontFile("Liberation Serif", 400, BaseRendererBuilder.FontStyle.ITALIC, "/fonts/LiberationSerif-Italic.ttf"),
+            new FontFile("Liberation Serif", 700, BaseRendererBuilder.FontStyle.ITALIC, "/fonts/LiberationSerif-BoldItalic.ttf"),
+            new FontFile("Liberation Mono", 400, BaseRendererBuilder.FontStyle.NORMAL, "/fonts/LiberationMono-Regular.ttf"),
+            new FontFile("Liberation Mono", 700, BaseRendererBuilder.FontStyle.NORMAL, "/fonts/LiberationMono-Bold.ttf"));
 
     private final TemplateEngine engine;
 
@@ -52,15 +68,26 @@ public class HtmlPdfDocumentRenderer implements DocumentRenderer {
 
     @Override
     public byte[] pdf(String template, Map<String, Object> model) {
-        String html = html(template, model);
+        try {
+            return print(html(template, model));
+        } catch (DocumentRenderException e) {
+            throw new DocumentRenderException("Could not print template " + template + " to PDF", e);
+        }
+    }
+
+    /**
+     * Prints finished HTML that a module built itself (every value already escaped, any rich text already sanitised).
+     * Same engine, fonts and no-network rule as {@link #pdf}. Used where a document is assembled in code rather than from a
+     * Thymeleaf template, such as contracts.
+     */
+    public byte[] print(String html) {
         try {
             org.jsoup.nodes.Document parsed = Jsoup.parse(html);
             org.w3c.dom.Document dom = new W3CDom().fromJsoup(parsed);
 
             PdfRendererBuilder builder = new PdfRendererBuilder();
             builder.useFastMode();
-            builder.useFont(() -> font(REGULAR), "Liberation Sans", 400, BaseRendererBuilder.FontStyle.NORMAL, true);
-            builder.useFont(() -> font(BOLD),    "Liberation Sans", 700, BaseRendererBuilder.FontStyle.NORMAL, true);
+            for (FontFile f : FONTS) builder.useFont(() -> font(f.path()), f.family(), f.weight(), f.style(), true);
             builder.withW3cDocument(dom, "classpath:/documents/");
 
             ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -68,7 +95,7 @@ public class HtmlPdfDocumentRenderer implements DocumentRenderer {
             builder.run();
             return out.toByteArray();
         } catch (Exception e) {
-            throw new DocumentRenderException("Could not print template " + template + " to PDF", e);
+            throw new DocumentRenderException("Could not print the document to PDF", e);
         }
     }
 

@@ -19,7 +19,13 @@ public final class SubcontractClaimDtos {
 
     public record LineRequest(@NotNull UUID orderLineId, @NotNull BigDecimal claimedCumulative, @NotNull BigDecimal certifiedCumulative) {}
 
-    public record UpdateRequest(@NotNull LocalDate periodEnd, @Size(max = 2000) String notes, @NotNull @Valid List<LineRequest> lines) {}
+    public record ContraRequest(@NotNull @Size(max = 300) String description, @NotNull BigDecimal amount) {}
+
+    /** {@code contraCharges} null leaves the existing ones; an empty list clears them. */
+    public record UpdateRequest(@NotNull LocalDate periodEnd, @Size(max = 2000) String notes, @NotNull @Valid List<LineRequest> lines,
+                                @Valid List<ContraRequest> contraCharges) {}
+
+    public record ContraView(UUID id, String description, BigDecimal amount) {}
 
     public record CertifyRequest(@Size(max = 1000) String overrideReason) {}
 
@@ -27,11 +33,12 @@ public final class SubcontractClaimDtos {
 
     public record ClaimResponse(UUID id, UUID orderId, String orderLabel, String supplierName, int claimNumber, String label, LocalDate periodEnd,
                                 String status, BigDecimal claimedGross, BigDecimal gross, BigDecimal retention, BigDecimal net, BigDecimal due,
-                                BigDecimal previousNet, BigDecimal vatAmount, UUID billId, String billNumber, String notes,
+                                BigDecimal previousNet, BigDecimal contra, BigDecimal payable, BigDecimal vatAmount, UUID billId, String billNumber, String notes,
                                 String complianceOverrideReason, String certifiedByName, Instant certifiedAt, Instant createdAt) {
         public static ClaimResponse of(SubcontractClaim c, String orderLabel, String supplierName) {
             return new ClaimResponse(c.getId(), c.getOrderId(), orderLabel, supplierName, c.getClaimNumber(), orderLabel + "-C" + c.getClaimNumber(),
                     c.getPeriodEnd(), c.getStatus(), c.getClaimedGross(), c.getGross(), c.getRetention(), c.getNet(), c.getDue(), c.getPreviousNet(),
+                    c.getContra(), za.co.handyflow.platform.projects.application.internal.SubcontractClaimRules.payable(c.getDue(), c.getContra()),
                     c.getVatAmount(), c.getBillId(), c.getBillNumber(), c.getNotes(), c.getComplianceOverrideReason(), c.getCertifiedByName(),
                     c.getCertifiedAt(), c.getCreatedAt());
         }
@@ -40,5 +47,5 @@ public final class SubcontractClaimDtos {
     public record LineView(UUID orderLineId, int lineNumber, String description, BigDecimal orderAmount, BigDecimal previousCertified,
                            BigDecimal claimedCumulative, BigDecimal certifiedCumulative) {}
 
-    public record ClaimDetail(ClaimResponse claim, List<LineView> lines, SubcontractDtos.ComplianceView compliance) {}
+    public record ClaimDetail(ClaimResponse claim, List<LineView> lines, List<ContraView> contraCharges, SubcontractDtos.ComplianceView compliance) {}
 }

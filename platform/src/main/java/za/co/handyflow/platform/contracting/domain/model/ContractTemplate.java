@@ -35,6 +35,11 @@ public class ContractTemplate {
     @Column(name = "deleted_at") Instant deletedAt;
     @Version long version;
 
+    /** Who last wrote the wording (set on create, edit and new version). */
+    @Column(name = "last_edited_by") UUID lastEditedBy;
+
+    public void noteEditor(UUID user) { if (user != null) this.lastEditedBy = user; }
+
     /** Business version of the wording: starts at 1 and goes up each time an admin edits the template. */
     @Column(name = "template_version") int templateVersion = 1;
 
@@ -137,6 +142,7 @@ public class ContractTemplate {
         n.jurisdiction = this.jurisdiction;
         n.requiredSigningMethod = this.requiredSigningMethod;
         n.templateVersion = this.templateVersion + 1;
+        n.lastEditedBy = this.lastEditedBy;
         n.status = TemplateStatus.DRAFT.name();
         n.createdAt = Instant.now();
         n.updatedAt = n.createdAt;

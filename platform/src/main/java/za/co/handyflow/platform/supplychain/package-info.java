@@ -7,6 +7,8 @@
                 "notifications",
                 // Supply Chain -> AP hand-off (ApFacade.createBillFromSupplyChainInvoice)
                 "ap",
+                // PO commitments on a project (ProjectCosting)
+                "projects",
                 // ControlExceptionFacade
                 "controls",
                 // NEW (chunk 5): supplier compliance documents are stored through EvidenceFacade

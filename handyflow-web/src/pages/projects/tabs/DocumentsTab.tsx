@@ -3,6 +3,7 @@ import React, { useState, useRef, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, FileText, ExternalLink, Upload, X, Link2, Download, Lock, Eye, EyeOff } from 'lucide-react'
 import { apiClient } from '../../../api/client'
+import { SubmittalRegister } from './SubmittalRegister'
 import { downloadStoredDocument, errorText, uploadStoredDocument } from '../../../api/projectDocs'
 
 interface Doc {
@@ -12,6 +13,7 @@ interface Doc {
   visibility:string; storedFile:boolean; legalHold:boolean; retentionUntil:string|null; fileSha256:string|null
   /** Set when the file was disposed of under the retention policy; the register entry stays. */
   disposedAt?:string|null
+  specSection?:string|null; dueDate?:string|null; ballInCourt?:string|null
 }
 
 function unwrap<T>(r:any):T[]{const d=r?.data?.data??r?.data??[];return Array.isArray(d)?d as T[]:d?.content??[]}
@@ -96,6 +98,7 @@ function DropZone({ file, onFile, onClear }:{ file:File|null; onFile:(f:File)=>v
 export function DocumentsTab({projectId}:{projectId:string}) {
   const qc = useQueryClient()
   const [typeFilter,setTypeFilter] = useState('')
+  const [view,setView] = useState<'list'|'register'>('list')
   const [showUpload,setShowUpload] = useState(false)
   const [err,setErr] = useState('')
   const [uploading,setUploading] = useState(false)
@@ -191,14 +194,21 @@ export function DocumentsTab({projectId}:{projectId:string}) {
             </button>
           ))}
         </div>
+        <div style={{display:'flex',gap:8}}>
+        <button onClick={()=>setView(view==='list'?'register':'list')}
+          style={{padding:'8px 14px',background:'var(--hf-surface)',color:'var(--hf-text-secondary)',border:'1px solid var(--hf-border)',borderRadius:9,fontSize:13,fontWeight:600,cursor:'pointer'}}>
+          {view==='list'?'Drawings & submittals register':'Back to documents'}
+        </button>
         <button onClick={()=>{setShowUpload(true);setErr('')}}
           style={{display:'flex',alignItems:'center',gap:5,padding:'8px 14px',background:'var(--hf-primary)',color:'var(--hf-text-on-solid)',border:'none',borderRadius:9,fontSize:13,fontWeight:600,cursor:'pointer'}}>
           <Plus size={14}/> Upload Document
         </button>
+        </div>
       </div>
 
       {actionErr && <div role="alert" style={{marginBottom:12,padding:'8px 12px',background:'var(--hf-danger-soft)',border:'1px solid var(--hf-danger-border)',borderRadius:8,color:'var(--hf-danger-text)',fontSize:13}}>{actionErr}</div>}
-      {isLoading ? <div style={{padding:40,textAlign:'center' as const,color:'var(--hf-text-faint)'}}>Loading…</div>
+      {view==='register' ? <SubmittalRegister projectId={projectId} docs={allDocs}/>
+      : isLoading ? <div style={{padding:40,textAlign:'center' as const,color:'var(--hf-text-faint)'}}>Loading…</div>
         : docs.length===0
           ? <div style={{textAlign:'center' as const,padding:'50px 20px',color:'var(--hf-text-faint)'}}>
               <FileText size={36} style={{marginBottom:10,opacity:.3}}/>

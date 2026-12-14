@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import za.co.handyflow.platform.projects.application.internal.SnagPhotoService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -50,6 +51,7 @@ import java.util.UUID;
 public class FieldController {
 
     private final FieldService fieldService;
+    private final SnagPhotoService snagPhotos;
 
     // ── Site Diaries ──────────────────────────────────────────────────────────
 
@@ -166,5 +168,36 @@ public class FieldController {
         return ResponseEntity.ok(ApiResponse.success("Photo added",
                 SnagResponse.of(fieldService.addSnagPhoto(
                         TenantContext.getTenantIdAsObject(), snagId, req.url()))));
+    }
+
+    // ── Photo files ───────────────────────────────────────────────────────────
+
+    @PostMapping(value = "/snags/{snagId}/photo-files", consumes = "multipart/form-data")
+    @PreAuthorize("hasAuthority('PM_WRITE')")
+    @Operation(summary = "Upload a photo file to a snag item (JPG, PNG, WebP or HEIC, up to 10 MB)")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.evidence.dto.EvidenceResponse>> uploadPhoto(
+            @PathVariable UUID snagId, @org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.success("Photo uploaded",
+                snagPhotos.upload(TenantContext.getTenantIdAsObject(), snagId, file, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @GetMapping("/snags/{snagId}/photo-files")
+    @PreAuthorize("hasAuthority('PM_READ')")
+    @Operation(summary = "Photo files uploaded to a snag item")
+    public ResponseEntity<ApiResponse<java.util.List<za.co.handyflow.platform.evidence.dto.EvidenceResponse>>> photoFiles(@PathVariable UUID snagId) {
+        return ResponseEntity.ok(ApiResponse.success("Success", snagPhotos.list(TenantContext.getTenantIdAsObject(), snagId)));
+    }
+
+    @GetMapping("/snags/{snagId}/photo-files/{evidenceId}/download")
+    @PreAuthorize("hasAuthority('PM_READ')")
+    @Operation(summary = "Download one photo file of a snag item")
+    public ResponseEntity<byte[]> downloadPhoto(@PathVariable UUID snagId, @PathVariable UUID evidenceId) {
+        za.co.handyflow.platform.evidence.application.EvidenceFacade.DownloadedEvidence f =
+                snagPhotos.download(TenantContext.getTenantIdAsObject(), snagId, evidenceId);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, org.springframework.http.ContentDisposition.attachment()
+                        .filename(f.fileName(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
+                .contentType(org.springframework.http.MediaType.parseMediaType(f.contentType() == null ? "application/octet-stream" : f.contentType()))
+                .body(f.content());
     }
 }

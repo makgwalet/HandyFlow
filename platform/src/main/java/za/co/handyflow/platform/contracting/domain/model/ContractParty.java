@@ -49,6 +49,16 @@ public class ContractParty {
     @Column(name = "email_sent_at")
     private Instant emailSentAt;
 
+    @Column(name = "reminders_sent", nullable = false)
+    private int remindersSent;
+
+    @Column(name = "last_reminded_at")
+    private Instant lastRemindedAt;
+
+    /** When the signer ticked that they agree to sign electronically (public signing only). */
+    @Column(name = "consent_at")
+    private Instant consentAt;
+
     @Column(name = "declined_at")
     private Instant declinedAt;
 
@@ -101,6 +111,27 @@ public class ContractParty {
         this.signingStatus = "DECLINED";
         this.updatedAt     = Instant.now();
     }
+
+    /** Changes who this party is and where they sign. Only while the contract is still a draft. */
+    public void editDetails(String partyType, String partyRole, String fullName, String email, String phone, String companyName, int signingOrder) {
+        this.partyType = partyType;
+        this.partyRole = partyRole;
+        this.fullName = fullName;
+        this.email = email;
+        this.phone = phone;
+        this.companyName = companyName;
+        this.signingOrder = signingOrder;
+    }
+
+    /** Corrects where a signer is reached (a typo in the email or phone). Anything that was sent to the old address is cancelled by the caller. */
+    public void changeContact(String email, String phone) {
+        this.email = email;
+        this.phone = phone;
+    }
+
+    public void markReminded(Instant at) { this.remindersSent++; this.lastRemindedAt = at; }
+
+    public void recordConsent(Instant at) { this.consentAt = at; }
 
     public void setSigningStatus(String status) { this.signingStatus = status; }
     public void setDeclinedAt(Instant t)        { this.declinedAt = t; }

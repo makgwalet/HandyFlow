@@ -78,6 +78,8 @@ public class Contract {
     @Column(name = "updated_at")      Instant   updatedAt;
     @Column(name = "deleted_at")      Instant   deletedAt;
     @Column(name = "body_hash")       String    bodyHash;
+    /** Printed on the certificate of completion; set once, when the text is locked for signing (see ContractVerification). */
+    @Column(name = "verify_code")     String    verifyCode;
     @Column(name = "body_locked_at")  Instant   bodyLockedAt;
 
     /** The business record this contract is for (for example a hire deployment) and the contract it amends. All optional. */
@@ -217,10 +219,23 @@ public class Contract {
 
     public boolean isWithdrawn() { return "WITHDRAWN".equals(status); }
 
+    /** A signer said no. Ends the signing attempt for good: nobody else can sign this contract. */
+    public void decline() {
+        if (!"SENT".equals(status))
+            throw new IllegalStateException("Only a contract that is out for signing can be declined (this one is " + status + ")");
+        this.status = "DECLINED";
+        this.updatedAt = Instant.now();
+    }
+
+    public boolean isDeclined() { return "DECLINED".equals(status); }
+
+    /** A new draft may be made from a contract whose signing attempt was withdrawn or declined. */
+    public boolean isRevisable() { return isWithdrawn() || isDeclined(); }
+
     /** A new draft that carries a withdrawn contract's text and parties forward. Fresh number, fresh approvals, fresh signing. */
     public static Contract reviseFrom(Contract withdrawn, String newNumber, UUID createdBy) {
-        if (!withdrawn.isWithdrawn())
-            throw new IllegalStateException("Only a withdrawn contract can be revised into a new draft");
+        if (!withdrawn.isRevisable())
+            throw new IllegalStateException("Only a withdrawn or declined contract can be revised into a new draft");
         Contract c = create(TenantId.of(withdrawn.tenantId), newNumber, withdrawn.title, withdrawn.contractType,
                 withdrawn.body, withdrawn.templateId, createdBy);
         c.valueAmount = withdrawn.valueAmount;
@@ -237,12 +252,16 @@ public class Contract {
     }
 
     public void markSigned() {
+        if (List.of("SIGNED", "WITHDRAWN", "DECLINED", "EXPIRED", "TERMINATED", "ARCHIVED").contains(status))
+            throw new IllegalStateException("A contract that is " + status + " cannot be marked as signed");
         this.status    = "SIGNED";
         this.signedAt  = Instant.now();
         this.updatedAt = Instant.now();
     }
 
     public void expire() {
+        if (!"SIGNED".equals(status))
+            throw new IllegalStateException("Only a signed contract can expire (this one is " + status + ")");
         this.status    = "EXPIRED";
         this.updatedAt = Instant.now();
     }
@@ -257,6 +276,8 @@ public class Contract {
     }
 
     public void archive() {
+        if (List.of("DRAFT", "UNDER_REVIEW", "SENT").contains(status))
+            throw new IllegalStateException("A contract that is still being prepared or signed cannot be archived (this one is " + status + ")");
         this.status    = "ARCHIVED";
         this.updatedAt = Instant.now();
     }
@@ -271,6 +292,7 @@ public class Contract {
     public void lockBody(String sha256Hash) {
         this.bodyHash     = sha256Hash;
         this.bodyLockedAt = Instant.now();
+        if (this.verifyCode == null && this.id != null) this.verifyCode = ContractVerification.codeFor(this.id, sha256Hash);
     }
 
     /**
@@ -363,6 +385,12 @@ public class Contract {
         assertEditable();
         this.startDate = startDate;
         this.endDate   = endDate;
+        this.updatedAt = Instant.now();
+    }
+
+    public void setCurrency(String currency) {
+        assertEditable();
+        this.currency = ContractCurrencyRules.check(currency);
         this.updatedAt = Instant.now();
     }
 

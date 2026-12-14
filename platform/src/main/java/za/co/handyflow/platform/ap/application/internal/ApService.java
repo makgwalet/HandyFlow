@@ -160,6 +160,10 @@ public class ApService {
                 req.amount(), req.vatAmount(),
                 req.attachmentBase64(), req.attachmentName(),
                 req.notes(), createdBy);
+        if (req.projectId() != null || req.projectBudgetLineId() != null) {
+            requireProjects().requireCostAllowed(tenantId, req.projectId(), req.projectBudgetLineId());
+            bill.assignProject(req.projectId(), req.projectBudgetLineId());
+        }
 
         billRepo.save(bill);
         log.info("Created AP bill={} supplier={} amount={}", bill.getId(),
@@ -346,6 +350,7 @@ public class ApService {
         UUID journalId = postApprovalJournal(tenantId, bill, expenseAccount);
         bill.approve(journalId);
         billRepo.save(bill);
+        postToProject(tenantId, bill, bill.getAmount(), "approved");
         log.info("Approved bill={} journal={}", billId, journalId);
     }
 
@@ -455,8 +460,10 @@ public class ApService {
             throw new HandyFlowException("A bill that has been part paid or credited cannot be cancelled",
                     HttpStatus.BAD_REQUEST, "BILL_PART_SETTLED");
         }
+        boolean wasApproved = bill.getJournalEntryId() != null;
         bill.cancel();
         billRepo.save(bill);
+        if (wasApproved) postToProject(tenantId, bill, bill.getAmount().negate(), "cancelled");
         return toBillResponse(bill);
     }
 
@@ -960,6 +967,39 @@ public class ApService {
         return toBillResponse(b, null);
     }
 
+    // ── Job costing: charge a bill to a project ───────────────────────────────
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.projects.ProjectCosting projectCosting;
+
+    private za.co.handyflow.platform.projects.ProjectCosting requireProjects() {
+        if (projectCosting == null) throw new HandyFlowException("Projects is not available", HttpStatus.CONFLICT, "PROJECTS_UNAVAILABLE");
+        return projectCosting;
+    }
+
+    /** Add (or, negative, take off) the bill's cost, ex VAT, on its project. The key makes a repeat do nothing. */
+    private void postToProject(TenantId tenantId, ApBill bill, BigDecimal amountExVat, String event) {
+        if (bill.getProjectId() == null || bill.getProjectBudgetLineId() == null || projectCosting == null) return;
+        projectCosting.postActual(tenantId, bill.getProjectId(), bill.getProjectBudgetLineId(), amountExVat,
+                "AP_BILL", bill.getBillNumber(), bill.getSupplierName() + " — " + bill.getDescription(),
+                "cancelled".equals(event) ? java.time.LocalDate.now() : bill.getBillDate(),
+                "AP-BILL:" + bill.getId() + ":" + event, null, "Accounts payable");
+    }
+
+    /** Change which project a bill is charged to. Only while the bill can still be edited. Both null removes the link. */
+    @Transactional
+    public BillResponse setBillProject(TenantId tenantId, UUID id, UUID projectId, UUID budgetLineId) {
+        ApBill bill = findBill(tenantId, id);
+        if (!"DRAFT".equals(bill.getStatus()) && !"REJECTED".equals(bill.getStatus())) {
+            throw new HandyFlowException("The project can only be changed while the bill is a draft or rejected",
+                    HttpStatus.CONFLICT, "BILL_NOT_EDITABLE");
+        }
+        if (projectId != null || budgetLineId != null) requireProjects().requireCostAllowed(tenantId, projectId, budgetLineId);
+        bill.assignProject(projectId, budgetLineId);
+        billRepo.save(bill);
+        return toBillResponse(bill);
+    }
+
     private BillResponse toBillResponse(ApBill b, String possibleDuplicateWarning) {
         return new BillResponse(
                 b.getId(), b.getSupplierId(), b.getSupplierName(),
@@ -973,7 +1013,8 @@ public class ApService {
                 b.getFirstApprovedBy(), b.getFirstApprovedAt(),
                 b.getPaidAt(), b.getCreatedAt(), possibleDuplicateWarning,
                 b.getRejectionReason(),
-                b.getPaidAmount(), b.getCreditedAmount(), b.getBalance());
+                b.getPaidAmount(), b.getCreditedAmount(), b.getBalance(),
+                b.getProjectId(), b.getProjectBudgetLineId());
     }
 
     private BatchResponse toBatchResponse(ApEftBatch b, List<BillResponse> bills) {

@@ -124,6 +124,16 @@ public class ApController {
                         TenantContext.getCurrentUserId())));
     }
 
+    public record BillProjectRequest(UUID projectId, UUID projectBudgetLineId) {}
+
+    @PutMapping("/bills/{id}/project")
+    @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
+    @Operation(summary = "Charge a draft or rejected bill to a project and budget line (both empty removes it)")
+    public ResponseEntity<ApiResponse<BillResponse>> setBillProject(@PathVariable UUID id, @RequestBody BillProjectRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Saved",
+                apService.setBillProject(TenantContext.getTenantIdAsObject(), id, req.projectId(), req.projectBudgetLineId())));
+    }
+
     @PostMapping("/bills/{id}/cancel")
     @PreAuthorize("hasAnyAuthority('AP_MANAGE','BILLING_MANAGE')")
     @Operation(summary = "Cancel a bill")

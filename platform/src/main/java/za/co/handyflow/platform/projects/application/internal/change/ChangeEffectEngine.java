@@ -109,5 +109,19 @@ public final class ChangeEffectEngine {
         return new ScheduleShift(newEnd, newBaseline);
     }
 
+    /**
+     * As {@link #shiftEnd} but counting working days on the project's calendar, the way the scheduler does, so an approved
+     * delay of 5 days is 5 working days, not 5 calendar days. The baseline end moves by the same working days.
+     */
+    public static ScheduleShift shiftEndWorking(LocalDate end, LocalDate baselineEnd, LocalDate start, int days,
+                                                za.co.handyflow.platform.projects.application.internal.schedule.SimpleWorkingCalendar cal) {
+        LocalDate newEnd = end == null ? null : cal.shiftWorkingDays(end, days);
+        LocalDate newBaseline = baselineEnd == null ? null : cal.shiftWorkingDays(baselineEnd, days);
+        if (start != null && newEnd != null && newEnd.isBefore(start)) {
+            throw new IllegalArgumentException("The schedule impact would put the end date before the start date");
+        }
+        return new ScheduleShift(newEnd, newBaseline);
+    }
+
     private static BigDecimal nz(BigDecimal v) { return v == null ? BigDecimal.ZERO : v; }
 }

@@ -31,7 +31,10 @@ public record DocumentResponse(
         String  contentType,
         LocalDate retentionUntil,
         boolean legalHold,
-        Instant disposedAt
+        Instant disposedAt,
+        String  specSection,
+        LocalDate dueDate,
+        String  ballInCourt
 ) {
     public static DocumentResponse of(ProjectDocument d) {
         return new DocumentResponse(
@@ -41,6 +44,7 @@ public record DocumentResponse(
                 d.getSupersededBy(), d.getApprovedByName(), d.getApprovedAt(),
                 d.getVoidedAt(), d.getVoidReason(), d.getCreatedAt(),
                 d.hasStoredFile(), d.getFileSha256(), d.getContentType(),
-                d.getRetentionUntil(), d.isLegalHold(), d.getDisposedAt());
+                d.getRetentionUntil(), d.isLegalHold(), d.getDisposedAt(),
+                d.getSpecSection(), d.getDueDate(), d.getBallInCourt());
     }
 }

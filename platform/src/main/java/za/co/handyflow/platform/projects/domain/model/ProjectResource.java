@@ -16,6 +16,7 @@ import java.util.UUID;
 public class ProjectResource {
 
     @Id UUID id;
+    @jakarta.persistence.Version @Column(nullable = false) long version;
     @Column(name = "tenant_id",   nullable = false) UUID       tenantId;
     @Column(name = "project_id",  nullable = false) UUID       projectId;
     @Column(name = "task_id")                        UUID       taskId;

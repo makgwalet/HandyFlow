@@ -10,6 +10,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.projects.application.internal.ProjectCostService;
+import za.co.handyflow.platform.projects.application.internal.TimeCostPoster;
 import za.co.handyflow.platform.projects.application.internal.ProjectCostService.CostPosting;
 import za.co.handyflow.platform.projects.application.internal.ProjectCostService.PostedEntry;
 import za.co.handyflow.platform.projects.application.internal.ProjectCostService.TransferResult;
@@ -37,6 +38,7 @@ import java.util.UUID;
 public class CostControlController {
 
     private final ProjectCostService costService;
+    private final TimeCostPoster timeCostPoster;
 
     @GetMapping("/cost-summary")
     @PreAuthorize("hasAuthority('PM_READ')")
@@ -59,6 +61,15 @@ public class CostControlController {
         return ResponseEntity.ok(ApiResponse.success("Success",
                 costService.ledger(tenant(), projectId, lineId, limit).stream()
                         .map(e -> CostEntryResponse.of(e, false, false)).toList()));
+    }
+
+    @PostMapping("/labour-from-time")
+    @PreAuthorize("hasAuthority('PM_ADMIN')")
+    @Operation(summary = "Put approved time on the cost ledger as labour cost (rate from the person's resource assignment). Safe to repeat.")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Integer>>> labourFromTime(@PathVariable UUID projectId) {
+        java.util.Map<String, Integer> out = new java.util.LinkedHashMap<>();
+        timeCostPoster.backfill(tenant(), projectId, TenantContext.getCurrentUserId()).forEach((k, v) -> out.put(k.name(), v));
+        return ResponseEntity.ok(ApiResponse.success("Done", out));
     }
 
     @PostMapping("/ledger")

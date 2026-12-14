@@ -35,6 +35,9 @@ public class BookAgencyPayment {
     private String method;
     private String reference;
 
+    @Column(name = "bank_account_id")
+    private UUID bankAccountId;
+
     @Column(name = "recorded_by_user_id")
     private UUID recordedByUserId;
 
@@ -45,7 +48,7 @@ public class BookAgencyPayment {
     private Instant createdAt;
 
     public static BookAgencyPayment create(UUID tenantId, UUID invoiceId, BigDecimal amount, LocalDate paidDate,
-                                           String method, String reference, UUID userId, String userName) {
+                                           String method, String reference, UUID bankAccountId, UUID userId, String userName) {
         BookAgencyPayment p = new BookAgencyPayment();
         p.tenantId = tenantId;
         p.invoiceId = invoiceId;
@@ -53,6 +56,7 @@ public class BookAgencyPayment {
         p.paidDate = paidDate;
         p.method = method;
         p.reference = reference;
+        p.bankAccountId = bankAccountId;
         p.recordedByUserId = userId;
         p.recordedByUserName = userName;
         p.createdAt = Instant.now();

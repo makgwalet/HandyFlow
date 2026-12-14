@@ -21,6 +21,13 @@ class TenantFacadeImpl implements TenantFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<TenantId> findTenantIdBySlug(String slug) {
+        if (slug == null || slug.isBlank()) return Optional.empty();
+        return tenantRepository.findBySlug(slug.trim().toLowerCase(java.util.Locale.ROOT)).filter(t -> t.isActive()).map(t -> TenantId.of(t.getId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<TenantDetails> findTenantDetails(TenantId tenantId) {
         return tenantRepository.findById(tenantId.getValue())
                 .map(t -> new TenantDetails(

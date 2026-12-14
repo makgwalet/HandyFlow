@@ -130,6 +130,15 @@ public class FuelDispatch {
 
     public void setDestinationDepot(UUID depotId) { this.destinationDepotId = depotId; }
 
+    /** Job costing: the project and budget line this fuel is charged to (vehicle dispatches; both or neither). */
+    @Column(name = "project_id")
+    private UUID projectId;
+
+    @Column(name = "project_budget_line_id")
+    private UUID projectBudgetLineId;
+
+    public void chargeToProject(UUID projectId, UUID budgetLineId) { this.projectId = projectId; this.projectBudgetLineId = budgetLineId; }
+
     /** The stock transfer that moved this supply run into a forecourt tank. Null when the fuel is received separately (a receipt) or the dispatch is not a supply run. */
     @Column(name = "transfer_id", updatable = false)
     private UUID transferId;

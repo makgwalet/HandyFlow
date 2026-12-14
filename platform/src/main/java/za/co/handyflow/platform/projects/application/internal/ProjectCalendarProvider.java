@@ -33,6 +33,16 @@ public class ProjectCalendarProvider {
     @Value("${app.projects.schedule.working-days:MON,TUE,WED,THU,FRI}")
     private String workingDaysCsv;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProjectTenantSettings tenantSettings;
+
+    /** The signed-in company's own working days when there is one; the server setting for background jobs without a company. */
+    private String daysFor() {
+        if (tenantSettings == null || !za.co.handyflow.platform.shared.TenantContext.hasTenant()) return workingDaysCsv;
+        try { return tenantSettings.forTenant(java.util.UUID.fromString(za.co.handyflow.platform.shared.TenantContext.getTenantId())).workingDays(); }
+        catch (RuntimeException e) { return workingDaysCsv; }
+    }
+
     public SimpleWorkingCalendar forRange(LocalDate from, LocalDate to) {
         List<LocalDate> holidays = em.createQuery(
                         "SELECT h.holidayDate FROM PublicHoliday h WHERE h.holidayDate BETWEEN :f AND :t",
@@ -40,7 +50,7 @@ public class ProjectCalendarProvider {
                 .setParameter("f", from.minusDays(7))
                 .setParameter("t", to.plusYears(2))
                 .getResultList();
-        return new SimpleWorkingCalendar(parseWorkingDays(workingDaysCsv), new HashSet<>(holidays));
+        return new SimpleWorkingCalendar(parseWorkingDays(daysFor()), new HashSet<>(holidays));
     }
 
     /** Accepts MON / MONDAY / mon …; anything unusable falls back to Monday–Friday. */

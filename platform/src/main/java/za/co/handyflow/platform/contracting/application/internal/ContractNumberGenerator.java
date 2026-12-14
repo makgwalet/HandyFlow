@@ -25,7 +25,7 @@ public class ContractNumberGenerator {
     private final JdbcTemplate jdbc;
 
     public String next(TenantId tenantId) {
-        int year = LocalDate.now().getYear();
+        int year = za.co.handyflow.platform.contracting.domain.model.ContractClock.today().getYear();
 
         // Upsert the sequence row for this tenant+year, then increment atomically.
         // ON CONFLICT ensures one row per tenant/year; the RETURNING gives us the

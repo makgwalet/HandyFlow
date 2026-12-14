@@ -14,6 +14,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { downloadPdf } from "./securityPdf"
 import {
   DoorOpen, Plus, Edit2, Ban, RotateCcw, Users, History,
   FileBarChart, Download, X, Paperclip, Truck, User, Building2,
@@ -195,9 +196,7 @@ export default function GateAccessTab() {
     enabled: !!siteId && !!reportMonth && subTab === "report",
   })
   const downloadReportPdf = async () => {
-    const res = await apiClient.get(`/api/v1/security/reports/site-access/pdf?siteId=${siteId}&month=${reportMonth}`, { responseType: "blob" })
-    const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }))
-    const a = document.createElement("a"); a.href = url; a.download = `site-access-${reportMonth}.pdf`; a.click()
+    await downloadPdf(`/api/v1/security/reports/site-access/pdf?siteId=${siteId}&month=${reportMonth}`, `site-access-${reportMonth}.pdf`)
   }
 
   // ── Render ───────────────────────────────────────────────────────────────────

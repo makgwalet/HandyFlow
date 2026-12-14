@@ -8,6 +8,7 @@ import { Link, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AlertTriangle, ArrowLeft, FileText } from "lucide-react"
 import { apiClient } from "../../api/client"
+import { downloadPdf } from "./securityPdf"
 import { usePermissions } from "../../hooks/usePermission"
 import Chip from "../../components/ui/Chip"
 import { PageHeader } from "../../components/ui/PageHeader"
@@ -85,8 +86,7 @@ export default function IncidentDetailPage() {
   })
   async function report() {
     try {
-      const r = await apiClient.get(`/api/v1/security/incidents/${id}/pdf`, { responseType: "blob" })
-      window.open(URL.createObjectURL(new Blob([r.data], { type: "application/pdf" })), "_blank")
+      await downloadPdf(`/api/v1/security/incidents/${id}/pdf`, `incident-${String(id).slice(0, 8)}.pdf`)
     } catch (e) { setMsg(errText(e)) }
   }
   const header = (title: string) => <PageHeader title={title} icon={AlertTriangle} breadcrumbs={[{ label: "Security", to: "/security/dashboard" }, { label: "Incidents", to: "/security/incidents" }, { label: title }]} />

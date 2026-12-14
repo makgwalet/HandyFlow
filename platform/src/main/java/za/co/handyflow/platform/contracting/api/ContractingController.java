@@ -142,7 +142,7 @@ public class ContractingController {
     }
 
     @GetMapping("/templates")
-    @PreAuthorize("hasAnyAuthority('CONTRACTS_READ','CONTRACTS_MANAGE','CONTRACTS_ADMIN')")
+    @PreAuthorize("hasAnyAuthority('CONTRACTS_READ','CONTRACTS_TEMPLATES','CONTRACTS_MANAGE','CONTRACTS_ADMIN')")
     @Operation(summary = "List contract templates — seeds the SA system templates on first call")
     public ResponseEntity<ApiResponse<List<TemplateResponse>>> getTemplates() {
         return ResponseEntity.ok(ApiResponse.success("Success",
@@ -166,10 +166,11 @@ public class ContractingController {
     public ResponseEntity<ApiResponse<Page<ContractSummaryResponse>>> getContracts(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String type,
+            @RequestParam(required = false) String search,
             Pageable pageable) {
         return ResponseEntity.ok(ApiResponse.success("Success",
                 contractingService.getContracts(TenantContext.getTenantIdAsObject(),
-                        status, type, pageable)));
+                        status, type, search, pageable)));
     }
 
     @GetMapping("/{id}")
@@ -277,6 +278,24 @@ public class ContractingController {
                 contractingService.addParty(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
+    @PutMapping("/{id}/parties/{partyId}")
+    @PreAuthorize("hasAnyAuthority('CONTRACTS_MANAGE')")
+    @Operation(summary = "Change a signing party (anything while in draft; only email or phone once sent)")
+    public ResponseEntity<ApiResponse<PartyResponse>> updateParty(
+            @PathVariable UUID id, @PathVariable UUID partyId,
+            @Valid @RequestBody AddPartyRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Party updated",
+                contractingService.updateParty(TenantContext.getTenantIdAsObject(), id, partyId, req)));
+    }
+
+    @DeleteMapping("/{id}/parties/{partyId}")
+    @PreAuthorize("hasAnyAuthority('CONTRACTS_MANAGE')")
+    @Operation(summary = "Remove a signing party from a contract that is still a draft")
+    public ResponseEntity<ApiResponse<Void>> removeParty(@PathVariable UUID id, @PathVariable UUID partyId) {
+        contractingService.removeParty(TenantContext.getTenantIdAsObject(), id, partyId);
+        return ResponseEntity.ok(ApiResponse.success("Party removed", null));
+    }
+
     @PostMapping("/{id}/parties/{partyId}/request-otp")
     @PreAuthorize("hasAnyAuthority('CONTRACTS_SIGN','CONTRACTS_MANAGE')")
     @Operation(summary = "Send OTP to party's phone — enforces signing order, rate-limited 3/10min")
@@ -346,9 +365,11 @@ public class ContractingController {
     @Operation(summary = "Download signed or terminated contract as PDF with audit trail")
     public ResponseEntity<byte[]> downloadPdf(@PathVariable UUID id) {
         byte[] pdf = contractingService.generatePdf(TenantContext.getTenantIdAsObject(), id);
+        String name = contractingService.pdfFileName(TenantContext.getTenantIdAsObject(), id);
         return ResponseEntity.ok()
                 .header("Content-Type", "application/pdf")
-                .header("Content-Disposition", "attachment; filename=\"" + id + ".pdf\"")
+                .header("Content-Disposition", org.springframework.http.ContentDisposition.attachment()
+                        .filename(name, java.nio.charset.StandardCharsets.UTF_8).build().toString())
                 .body(pdf);
     }
 }

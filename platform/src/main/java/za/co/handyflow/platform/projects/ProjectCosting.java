@@ -27,6 +27,10 @@ public interface ProjectCosting {
     void postActual(TenantId tenantId, UUID projectId, UUID budgetLineId, BigDecimal amountExVat, String sourceType, String sourceRef,
                     String description, LocalDate date, String idempotencyKey, UUID actorId, String actorName);
 
+    /** Adds a commitment (money promised, not yet spent) to a budget line. A negative amount releases one. Same key rule as postActual. */
+    void commit(TenantId tenantId, UUID projectId, UUID budgetLineId, BigDecimal amountExVat, String sourceType, String sourceRef,
+                String description, LocalDate date, String idempotencyKey, UUID actorId, String actorName);
+
     /** Live projects the signed-in person may see, each with its budget lines, for a "charge to project" picker. */
     List<Target> targets(TenantId tenantId);
 }

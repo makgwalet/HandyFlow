@@ -30,7 +30,6 @@ class TimeZoneRatchetTest {
     /** Uses still to convert, per file (path under the security package). */
     static final Map<String, Integer> BASELINE = Map.ofEntries(
             Map.entry("application/internal/ArmouryComplianceScheduler.java", 1),
-            Map.entry("application/internal/ArmouryPdfService.java", 1),
             Map.entry("application/internal/CompetencyReadinessService.java", 1),
             Map.entry("application/internal/CoverageService.java", 3),
             Map.entry("application/internal/GateDashboardService.java", 1),
@@ -45,14 +44,12 @@ class TimeZoneRatchetTest {
             Map.entry("application/internal/GuardReviewService.java", 1),
             Map.entry("application/internal/GuardScreeningComplianceScheduler.java", 1),
             Map.entry("application/internal/GuardScreeningService.java", 1),
-            Map.entry("application/internal/IncidentPdfService.java", 1),
             Map.entry("application/internal/MonthlyPackService.java", 3),
             Map.entry("application/internal/NoShowAlertScheduler.java", 1),
             Map.entry("application/internal/OfflineTimestamp.java", 1),
             Map.entry("application/internal/PsiraComplianceScheduler.java", 1),
             Map.entry("application/internal/RotationService.java", 1),
             Map.entry("application/internal/SecurityDashboardService.java", 9),
-            Map.entry("application/internal/SecurityPdfBrandingHelper.java", 1),
             Map.entry("application/internal/ShiftSwapService.java", 1),
             Map.entry("application/internal/WeeklyHoursService.java", 3));
 
@@ -79,7 +76,10 @@ class TimeZoneRatchetTest {
     @Test
     void theReportsAndPayStatementsAreDoneAndMustStayThatWay() throws Exception {
         for (String f : new String[]{"application/internal/ReportingService.java", "application/internal/PdfReportService.java",
-                "application/internal/SecurityGuardPayStatementPdfService.java"}) {
+                "application/internal/SecurityGuardPayStatementPdfService.java", "application/internal/IncidentPdfService.java",
+                "application/internal/ArmouryPdfService.java", "application/internal/SiteAccessPdfService.java",
+                "application/internal/SecurityDocumentPrinter.java", "application/internal/documents/SecurityDocuments.java",
+                "application/internal/documents/SecDocFormat.java", "application/internal/documents/SecDocKit.java"}) {
             assertFalse(BASELINE.containsKey(f), f);
             assertEquals(0, count(Files.readString(ROOT.resolve(f))), f);
         }

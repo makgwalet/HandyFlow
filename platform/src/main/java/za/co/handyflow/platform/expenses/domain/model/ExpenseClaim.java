@@ -47,6 +47,8 @@ public class ExpenseClaim {
     @Column(name = "reimbursement_journal_id")      UUID reimbursementJournalId;
     // Finance patch F18: what the policy and duplicate checks raised at the last submission, one per line.
     @Column(name = "policy_flags")                  String policyFlags;
+    @Column(name = "project_id")                    UUID projectId;
+    @Column(name = "project_budget_line_id")        UUID projectBudgetLineId;
 
     public static ExpenseClaim create(TenantId tenantId, String claimNumber,
                                       UUID employeeId, UUID submittedBy,
@@ -146,6 +148,14 @@ public class ExpenseClaim {
     }
 
     /** Keeps what the policy checks raised, for the approver to see (finance patch F18). */
+    /** The project and budget line this claim is charged to; both or neither. Only while the claim can be edited. */
+    public void assignProject(UUID projectId, UUID budgetLineId) {
+        require(za.co.handyflow.platform.expenses.application.internal.ExpenseLifecycle.Action.EDIT);
+        this.projectId = projectId;
+        this.projectBudgetLineId = budgetLineId;
+        this.updatedAt = Instant.now();
+    }
+
     public void recordPolicyFlags(String flags) {
         this.policyFlags = flags == null || flags.isBlank() ? null : flags;
     }

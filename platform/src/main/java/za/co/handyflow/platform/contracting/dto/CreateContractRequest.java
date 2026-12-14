@@ -17,5 +17,12 @@ public record CreateContractRequest(
         LocalDate endDate,
         boolean autoRenew,
         Integer renewalNoticeDays,
-        String notes
-) {}
+        String notes,
+        String currency       // blank = ZAR
+) {
+    public CreateContractRequest(String title, String contractType, UUID templateId, String body, Map<String, String> variables,
+                                 BigDecimal valueAmount, LocalDate startDate, LocalDate endDate, boolean autoRenew,
+                                 Integer renewalNoticeDays, String notes) {
+        this(title, contractType, templateId, body, variables, valueAmount, startDate, endDate, autoRenew, renewalNoticeDays, notes, null);
+    }
+}

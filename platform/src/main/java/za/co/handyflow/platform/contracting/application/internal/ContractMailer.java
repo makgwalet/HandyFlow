@@ -33,7 +33,16 @@ public class ContractMailer {
     private final TenantEmailBrandingFacade signatures;
     private final EmailService emailService;
 
+    /** Optional so a unit test can build the mailer without a database; without it mail is sent straight away, once, as before. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ContractEmailOutbox outbox;
+
     public void send(TenantId tenantId, String to, String subject, Content content, boolean withSignature, String filename, byte[] pdf) {
+        send(tenantId, null, to, subject, content, withSignature, filename, pdf);
+    }
+
+    /** Queues the email (with retries) against this contract, so its delivery shows on the contract. */
+    public void send(TenantId tenantId, java.util.UUID contractId, String to, String subject, Content content, boolean withSignature, String filename, byte[] pdf) {
         if (to == null || to.isBlank()) return;
         try {
             var out = tenantFacade.findTenantDetails(tenantId).map(t -> {
@@ -51,17 +60,34 @@ public class ContractMailer {
                 return new EmailService.Outgoing(to.trim(), SenderIdentity.subject(subject), CustomerEmail.html(brand, content),
                         CustomerEmail.text(brand, content), SenderIdentity.displayName(name, "HandyFlow"), reply, files, inline);
             });
-            if (out.isPresent()) { emailService.sendMessage(out.get()); return; }
+            if (out.isPresent()) { deliver(tenantId, contractId, out.get()); return; }
             log.warn("Contract email to={}: tenant {} not found, sending with the plain layout", to, tenantId);
         } catch (RuntimeException e) {
             log.error("Contract email to={} could not be branded ({}), sending with the plain layout", to, e.getMessage());
         }
-        plain(to, subject, content, filename, pdf);
+        plain(tenantId, contractId, to, subject, content, filename, pdf);
     }
 
-    private void plain(String to, String subject, Content content, String filename, byte[] pdf) {
+    private void plain(TenantId tenantId, java.util.UUID contractId, String to, String subject, Content content, String filename, byte[] pdf) {
         String html = CustomerEmail.html(new Brand(null, null, null, "", null, ""), content);
-        if (pdf != null) emailService.sendWithAttachment(to, SenderIdentity.subject(subject), html, filename, pdf);
-        else emailService.send(to, SenderIdentity.subject(subject), html);
+        List<EmailService.Attachment> files = pdf == null ? List.of()
+                : List.of(new EmailService.Attachment(filename == null ? "contract.pdf" : filename, pdf, "application/pdf"));
+        deliver(tenantId, contractId, new EmailService.Outgoing(to.trim(), SenderIdentity.subject(subject), html, null, null, null, files, List.of()));
+    }
+
+    /**
+     * Queued when the outbox is there, so a mail server that is down only delays the email. An address that cannot be used is dropped. If
+     * the queue itself cannot be written, the email is sent once straight away, as it was before the outbox, rather than lost.
+     */
+    private void deliver(TenantId tenantId, java.util.UUID contractId, EmailService.Outgoing out) {
+        if (outbox != null) {
+            try {
+                outbox.enqueue(tenantId, contractId, out);
+                return;
+            } catch (RuntimeException e) {
+                log.error("Contract email to={} could not be queued ({}), sending it once now", out.to(), e.getMessage());
+            }
+        }
+        emailService.sendMessage(out);
     }
 }

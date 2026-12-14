@@ -13,6 +13,8 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { ChevronLeft, ChevronRight } from "lucide-react"
+import { localDate } from "./hours.logic"
+import DayView from "./DayView"
 
 const STATUS_COLOR: Record<string, string> = {
   PENDING:     "var(--hf-warning-text)",
@@ -52,10 +54,11 @@ function durationToH(mins: number): number {
 
 export default function CalendarTab() {
   const [baseDate, setBaseDate] = useState(new Date())
+  const [mode, setMode] = useState<"week" | "day">("week")
   const weekDays = getWeekDays(baseDate)
-  const from     = weekDays[0].toISOString().split("T")[0]
-  const to       = weekDays[6].toISOString().split("T")[0]
-  const today    = new Date().toISOString().split("T")[0]
+  const from     = localDate(weekDays[0])
+  const to       = localDate(weekDays[6])
+  const today    = localDate()
 
   // WHY fetch with date range instead of size=200 + client-filter?
   // size=200 loads all bookings every time — if a tenant has 500 bookings,
@@ -89,11 +92,12 @@ export default function CalendarTab() {
     staleTime: 30_000,
   })
 
-  const prevWeek = () => { const d = new Date(baseDate); d.setDate(d.getDate() - 7); setBaseDate(d) }
-  const nextWeek = () => { const d = new Date(baseDate); d.setDate(d.getDate() + 7); setBaseDate(d) }
+  const step = mode === "day" ? 1 : 7
+  const prevWeek = () => { const d = new Date(baseDate); d.setDate(d.getDate() - step); setBaseDate(d) }
+  const nextWeek = () => { const d = new Date(baseDate); d.setDate(d.getDate() + step); setBaseDate(d) }
 
   const bookingsOnDay = (date: Date) => {
-    const ds = date.toISOString().split("T")[0]
+    const ds = localDate(date)
     return bookings.filter((b: any) => b.bookingDate === ds)
   }
 
@@ -106,21 +110,35 @@ export default function CalendarTab() {
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <button onClick={prevWeek} style={navBtn}><ChevronLeft size={18} /></button>
           <span style={{ fontSize: 15, fontWeight: 700, color: "var(--hf-text)" }}>
-            {weekDays[0].toLocaleDateString("en-ZA", { day: "numeric", month: "long" })} –{" "}
-            {weekDays[6].toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric" })}
+            {mode === "day"
+              ? baseDate.toLocaleDateString("en-ZA", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+              : <>{weekDays[0].toLocaleDateString("en-ZA", { day: "numeric", month: "long" })} –{" "}
+                {weekDays[6].toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric" })}</>}
           </span>
           <button onClick={nextWeek} style={navBtn}><ChevronRight size={18} /></button>
+        </div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <div role="group" aria-label="View" style={{ display: "flex", border: "1px solid var(--hf-border)", borderRadius: 8, overflow: "hidden" }}>
+          {(["week", "day"] as const).map(m => (
+            <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
+              style={{ padding: "6px 14px", border: "none", fontSize: 13, fontWeight: 600, cursor: "pointer", background: mode === m ? "var(--hf-primary)" : "var(--hf-surface)", color: mode === m ? "var(--hf-text-on-solid)" : "var(--hf-text-secondary)" }}>
+              {m === "week" ? "Week" : "Day"}
+            </button>
+          ))}
         </div>
         <button
           onClick={() => setBaseDate(new Date())}
           style={{ padding: "6px 14px", background: "var(--hf-surface-sunken)", border: "none", borderRadius: 7, fontSize: 13, cursor: "pointer", color: "var(--hf-text-secondary)", fontWeight: 600 }}>
           Today
         </button>
+        </div>
       </div>
+
+      {mode === "day" && <DayView date={localDate(baseDate)} />}
 
       {/* ── Calendar grid ────────────────────────────────────────────────── */}
       <div style={{
-        display: "grid",
+        display: mode === "day" ? "none" : "grid",
         gridTemplateColumns: "48px repeat(7, 1fr)",
         border: "1px solid var(--hf-border)",
         borderRadius: 12, overflow: "hidden",
@@ -128,7 +146,7 @@ export default function CalendarTab() {
         {/* Header row */}
         <div style={{ background: "var(--hf-surface-muted)", borderBottom: "1px solid var(--hf-border)", height: 52 }} />
         {weekDays.map((day, i) => {
-          const ds      = day.toISOString().split("T")[0]
+          const ds      = localDate(day)
           const isToday = ds === today
           const count   = bookingsOnDay(day).length
           return (
@@ -171,7 +189,7 @@ export default function CalendarTab() {
 
           {/* Day columns */}
           {weekDays.map((day, di) => {
-            const ds      = day.toISOString().split("T")[0]
+            const ds      = localDate(day)
             const isToday = ds === today
             const dayBkgs = bookingsOnDay(day)
 

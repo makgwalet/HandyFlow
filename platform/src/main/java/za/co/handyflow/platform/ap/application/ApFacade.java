@@ -65,6 +65,16 @@ public class ApFacade {
     public ApBill createBillFromSupplyChainInvoice(TenantId tenantId, UUID supplierId, String supplierName,
                                                     String sourceReference, LocalDate billDate, LocalDate dueDate,
                                                     BigDecimal amount, BigDecimal vatAmount, UUID createdBy) {
+        return createBillFromSupplyChainInvoice(tenantId, supplierId, supplierName, sourceReference, billDate, dueDate,
+                amount, vatAmount, createdBy, null, null);
+    }
+
+    /** As above, and when the order was charged to a project the new bill is charged to the same project and budget line. */
+    @Transactional
+    public ApBill createBillFromSupplyChainInvoice(TenantId tenantId, UUID supplierId, String supplierName,
+                                                    String sourceReference, LocalDate billDate, LocalDate dueDate,
+                                                    BigDecimal amount, BigDecimal vatAmount, UUID createdBy,
+                                                    UUID projectId, UUID projectBudgetLineId) {
         return billRepository.findBySource(tenantId, "SUPPLY_CHAIN", sourceReference)
                 .orElseGet(() -> {
                     // FIX: ap_bills has a genuine UNIQUE(tenant_id, bill_number)
@@ -74,9 +84,10 @@ public class ApFacade {
                     // to use the same string. "SC-" prefix makes it visually
                     // distinct in AP's own bill list too, not just collision-safe.
                     String billNumber = "SC-" + sourceReference;
-                    return billRepository.save(
-                            ApBill.createFromSupplyChain(tenantId, supplierId, supplierName,
-                                    billNumber, billDate, dueDate, amount, vatAmount, sourceReference, createdBy));
+                    ApBill created = ApBill.createFromSupplyChain(tenantId, supplierId, supplierName,
+                            billNumber, billDate, dueDate, amount, vatAmount, sourceReference, createdBy);
+                    if (projectId != null && projectBudgetLineId != null) created.assignProject(projectId, projectBudgetLineId);
+                    return billRepository.save(created);
                 });
     }
 

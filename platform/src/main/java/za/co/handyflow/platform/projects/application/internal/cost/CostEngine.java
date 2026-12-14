@@ -35,7 +35,13 @@ public final class CostEngine {
 
     public record Line(UUID id, String category, String description,
                        BigDecimal budgeted, BigDecimal original,
-                       BigDecimal committed, BigDecimal actual, BigDecimal etc) {}
+                       BigDecimal committed, BigDecimal actual, BigDecimal etc, boolean variation) {
+        /** A line that is not flagged as a variation (the flag is the rule; the old "Change Order:" text is only a fallback). */
+        public Line(UUID id, String category, String description, BigDecimal budgeted, BigDecimal original,
+                    BigDecimal committed, BigDecimal actual, BigDecimal etc) {
+            this(id, category, description, budgeted, original, committed, actual, etc, false);
+        }
+    }
 
     public record LineResult(UUID id, String category, BigDecimal budgeted, BigDecimal original,
                              BigDecimal committed, BigDecimal actual, BigDecimal remaining,
@@ -132,7 +138,7 @@ public final class CostEngine {
     }
 
     static String categoryOf(Line l) {
-        if (l.description() != null && l.description().startsWith(CO_PREFIX)) return VARIATIONS;
+        if (l.variation() || (l.description() != null && l.description().startsWith(CO_PREFIX))) return VARIATIONS;
         return (l.category() == null || l.category().isBlank()) ? "UNCATEGORISED" : l.category();
     }
 

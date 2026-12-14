@@ -33,12 +33,23 @@ public class ContractObligationService {
     private final ContractNumberGenerator numberGen;
     private final ContractAuthorityService authority;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ContractConfidentiality confidentiality;
+
+    /** Contracts this person may not open (confidential ones), as a set. Empty when none or when the check is not wired. */
+    private Set<UUID> hiddenContracts(TenantId tenantId) {
+        if (confidentiality == null) return Set.of();
+        Set<UUID> h = new HashSet<>(confidentiality.hiddenForQuery(tenantId));
+        h.remove(new UUID(0, 0));
+        return h;
+    }
+
     // ── Obligations ──────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
     public List<ObligationResponse> forContract(TenantId tenantId, UUID contractId) {
         Contract c = contract(tenantId, contractId);
-        LocalDate today = LocalDate.now();
+        LocalDate today = za.co.handyflow.platform.contracting.domain.model.ContractClock.today();
         return obligationRepo.findByTenantIdAndContractIdOrderByDueDateAsc(tenantId.getValue(), contractId).stream()
                 .map(o -> toResponse(o, c, today)).toList();
     }
@@ -46,21 +57,29 @@ public class ContractObligationService {
     /** Open obligations across the tenant; {@code dueWithinDays} null means all open ones, a value includes anything overdue. */
     @Transactional(readOnly = true)
     public List<ObligationResponse> open(TenantId tenantId, Integer dueWithinDays, boolean overdueOnly) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = za.co.handyflow.platform.contracting.domain.model.ContractClock.today();
         LocalDate until = overdueOnly ? today.minusDays(1) : dueWithinDays == null ? null : today.plusDays(dueWithinDays);
         List<ContractObligation> list = obligationRepo.findOpen(tenantId.getValue(), until);
         Map<UUID, Contract> contracts = contractRepo.findAllById(list.stream().map(ContractObligation::getContractId).collect(Collectors.toSet()))
                 .stream().collect(Collectors.toMap(Contract::getId, Function.identity()));
-        return list.stream().filter(o -> contracts.containsKey(o.getContractId()))
+        Set<UUID> hidden = hiddenContracts(tenantId);
+        return list.stream().filter(o -> contracts.containsKey(o.getContractId()) && !hidden.contains(o.getContractId()))
                 .map(o -> toResponse(o, contracts.get(o.getContractId()), today)).toList();
     }
 
     @Transactional(readOnly = true)
     public ObligationSummary summary(TenantId tenantId) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = za.co.handyflow.platform.contracting.domain.model.ContractClock.today();
         UUID t = tenantId.getValue();
-        return new ObligationSummary(obligationRepo.countOpen(t), obligationRepo.countOverdue(t, today),
-                obligationRepo.countDueBetween(t, today, today.plusDays(7)));
+        Set<UUID> hidden = hiddenContracts(tenantId);
+        if (hidden.isEmpty())
+            return new ObligationSummary(obligationRepo.countOpen(t), obligationRepo.countOverdue(t, today),
+                    obligationRepo.countDueBetween(t, today, today.plusDays(7)));
+        // With confidential contracts in play, count only the obligations this person may see.
+        List<ContractObligation> visible = obligationRepo.findOpen(t, null).stream().filter(o -> !hidden.contains(o.getContractId())).toList();
+        long overdue = visible.stream().filter(o -> o.getDueDate() != null && o.getDueDate().isBefore(today)).count();
+        long soon = visible.stream().filter(o -> o.getDueDate() != null && !o.getDueDate().isBefore(today) && !o.getDueDate().isAfter(today.plusDays(7))).count();
+        return new ObligationSummary(visible.size(), overdue, soon);
     }
 
     @Transactional
@@ -71,7 +90,7 @@ public class ContractObligationService {
         ContractObligation o = ContractObligation.create(tenantId.getValue(), contractId, req.title(), req.description(),
                 req.obligationType(), req.responsibleSide(), req.ownerEmail(), req.dueDate(), req.recurrence(), by);
         obligationRepo.save(o);
-        return toResponse(o, c, LocalDate.now());
+        return toResponse(o, c, za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     @Transactional
@@ -79,7 +98,7 @@ public class ContractObligationService {
         ContractObligation o = obligation(tenantId, obligationId);
         o.edit(req.title(), req.description(), req.obligationType(), req.responsibleSide(), req.ownerEmail(), req.dueDate(), req.recurrence());
         obligationRepo.save(o);
-        return toResponse(o, contract(tenantId, o.getContractId()), LocalDate.now());
+        return toResponse(o, contract(tenantId, o.getContractId()), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     @Transactional
@@ -87,7 +106,7 @@ public class ContractObligationService {
         ContractObligation o = obligation(tenantId, obligationId);
         o.start();
         obligationRepo.save(o);
-        return toResponse(o, contract(tenantId, o.getContractId()), LocalDate.now());
+        return toResponse(o, contract(tenantId, o.getContractId()), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     @Transactional
@@ -96,7 +115,7 @@ public class ContractObligationService {
         Optional<ContractObligation> next = o.complete(note, by);
         obligationRepo.save(o);
         next.ifPresent(obligationRepo::save);
-        return toResponse(o, contract(tenantId, o.getContractId()), LocalDate.now());
+        return toResponse(o, contract(tenantId, o.getContractId()), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     @Transactional
@@ -104,7 +123,7 @@ public class ContractObligationService {
         ContractObligation o = obligation(tenantId, obligationId);
         o.waive(reason);
         obligationRepo.save(o);
-        return toResponse(o, contract(tenantId, o.getContractId()), LocalDate.now());
+        return toResponse(o, contract(tenantId, o.getContractId()), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     // ── Renewals ─────────────────────────────────────────────────────────────
@@ -112,11 +131,13 @@ public class ContractObligationService {
     /** Signed contracts ending within the window, with the date by which notice has to be given and whether a decision was made. */
     @Transactional(readOnly = true)
     public List<RenewalItem> renewals(TenantId tenantId, int withinDays) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = za.co.handyflow.platform.contracting.domain.model.ContractClock.today();
         List<Contract> ending = new ArrayList<>(contractRepo.findSignedExpiringWithin(tenantId, today.minusDays(1), today.plusDays(withinDays)));
         // Auto-renewing contracts past their end date stay here until someone decides; they are not expired or extended automatically.
         Set<UUID> seen = ending.stream().map(Contract::getId).collect(Collectors.toSet());
         for (Contract c : contractRepo.findSignedAutoRenewPastEnd(tenantId, today)) if (seen.add(c.getId())) ending.add(c);
+        Set<UUID> hiddenIds = hiddenContracts(tenantId);
+        if (!hiddenIds.isEmpty()) ending.removeIf(c -> hiddenIds.contains(c.getId()));
         if (ending.isEmpty()) return List.of();
         Map<UUID, ContractRenewalDecision> latest = new HashMap<>();
         for (ContractRenewalDecision d : decisionRepo.findByContracts(tenantId.getValue(), ending.stream().map(Contract::getId).toList()))
@@ -148,7 +169,7 @@ public class ContractObligationService {
                     .anyMatch(d -> d.getSuccessorContractId() != null);
             if (already) throw new IllegalStateException("A renewal draft was already created for this contract");
             if (req.newEndDate() == null) throw new IllegalArgumentException("A renewal needs the new end date");
-            LocalDate start = req.newStartDate() != null ? req.newStartDate() : c.getEndDate() == null ? LocalDate.now() : c.getEndDate().plusDays(1);
+            LocalDate start = req.newStartDate() != null ? req.newStartDate() : c.getEndDate() == null ? za.co.handyflow.platform.contracting.domain.model.ContractClock.today() : c.getEndDate().plusDays(1);
             if (!req.newEndDate().isAfter(start)) throw new IllegalArgumentException("The new end date must be after the new start date");
             successorId = createSuccessor(tenantId, c, start, req.newEndDate(), by);
         }

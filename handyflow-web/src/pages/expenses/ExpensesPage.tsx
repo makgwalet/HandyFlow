@@ -35,6 +35,7 @@ interface Claim {
   reimbursementReference?: string | null; reimbursementJournalId?: string | null
   // Finance patch F18
   policyFlags?: string[]
+  projectId?: string | null; projectBudgetLineId?: string | null
 }
 interface BankAccount { id: string; bankName: string; accountName: string; accountNumber?: string | null; active?: boolean; accountId?: string | null }
 interface Employee { id: string; fullName: string }
@@ -137,6 +138,7 @@ export function ExpensesPage() {
     employeeName: "", employeeId: "",
     claimDate: today, category: "TRAVEL",
     description: "", amount: "", receiptUrl: "", notes: "",
+    projectId: "", projectBudgetLineId: "",
   })
   const [form, setForm] = useState(initForm())
   const f = (k: string, v: string) => setForm(p => ({ ...p, [k]: v }))
@@ -161,6 +163,14 @@ export function ExpensesPage() {
     },
   })
 
+  interface CostTarget { projectId: string; projectNumber: string; projectName: string; lines: { id: string; label: string }[] }
+  const { data: costTargets = [] } = useQuery<CostTarget[]>({
+    queryKey: ["expenses-project-targets"],
+    enabled: showCreate || !!selected?.projectId,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => { const r = await apiClient.get("/api/v1/projects/cost-targets"); return r.data?.data ?? r.data ?? [] },
+  })
   const { data: employees = [] } = useQuery<Employee[]>({
     queryKey: ["hr-employees-list"],
     queryFn: async () => {
@@ -185,6 +195,9 @@ export function ExpensesPage() {
     amount: parseFloat(form.amount),
     receiptUrl: form.receiptUrl || null,
     notes: form.notes || null,
+    // When the person cannot see projects the picker is hidden; keep what the claim already has rather than clearing it.
+    projectId: costTargets.length > 0 ? (form.projectId || null) : (editing?.projectId ?? null),
+    projectBudgetLineId: costTargets.length > 0 ? (form.projectBudgetLineId || null) : (editing?.projectBudgetLineId ?? null),
   })
   const closeForm = () => { setShowCreate(false); setEditing(null); setForm(initForm()) }
 
@@ -217,7 +230,8 @@ export function ExpensesPage() {
   const startEdit = (c: Claim) => {
     setEditing(c)
     setForm({ employeeName: c.employeeName, employeeId: c.employeeId ?? "", claimDate: c.claimDate, category: c.category,
-      description: c.description, amount: String(c.amount), receiptUrl: c.receiptUrl ?? "", notes: c.notes ?? "" })
+      description: c.description, amount: String(c.amount), receiptUrl: c.receiptUrl ?? "", notes: c.notes ?? "",
+      projectId: c.projectId ?? "", projectBudgetLineId: c.projectBudgetLineId ?? "" })
     setError(""); setShowCreate(true)
   }
 
@@ -564,6 +578,12 @@ export function ExpensesPage() {
               ))}
             </div>
 
+            {selected.projectId && (
+              <div style={{ marginBottom: 16, fontSize: 13, color: "var(--hf-text-secondary)" }}>
+                Charged to project: <strong>{costTargets.find(t => t.projectId === selected.projectId)?.projectNumber ?? "yes"}</strong>
+              </div>
+            )}
+
             {selected.notes && (
               <div style={{ marginBottom: 16, padding: "12px 14px", background: "var(--hf-warning-soft)", borderRadius: 9, border: "1px solid var(--hf-warning-border)" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: "var(--hf-warning-text)", marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.06em" }}>Notes</div>
@@ -744,6 +764,25 @@ export function ExpensesPage() {
                 <div style={{ fontSize: 11, color: "var(--hf-text-faint)", marginTop: 4 }}>Paste a link to the uploaded receipt image</div>
               </div>
 
+              {costTargets.length > 0 && (
+                <>
+                  <div>
+                    <label style={lbl}>Charge to project</label>
+                    <select aria-label="Charge to project" value={form.projectId} onChange={e => setForm(p => ({ ...p, projectId: e.target.value, projectBudgetLineId: "" }))} style={{ ...inp, background: "var(--hf-surface)" }}>
+                      <option value="">Not a project cost</option>
+                      {costTargets.map(t => <option key={t.projectId} value={t.projectId}>{t.projectNumber} — {t.projectName}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={lbl}>Budget line {form.projectId ? "*" : ""}</label>
+                    <select aria-label="Budget line" value={form.projectBudgetLineId} disabled={!form.projectId} onChange={e => f("projectBudgetLineId", e.target.value)} style={{ ...inp, background: "var(--hf-surface)" }}>
+                      <option value="">{form.projectId ? "Choose a line" : "—"}</option>
+                      {(costTargets.find(t => t.projectId === form.projectId)?.lines ?? []).map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+                    </select>
+                  </div>
+                  <div style={{ gridColumn: "1/-1", fontSize: 12, color: "var(--hf-text-muted)", marginTop: -4 }}>The claim amount reaches the project when the claim is approved.</div>
+                </>
+              )}
               <div style={{ gridColumn: "1/-1" }}>
                 <label style={lbl}>Notes (optional)</label>
                 <textarea value={form.notes} onChange={e => f("notes", e.target.value)} rows={2}

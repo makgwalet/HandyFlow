@@ -241,7 +241,7 @@ public class ClientPortalService {
     }
 
     static ClientChangeOrder clientView(ChangeOrder c) {
-        return new ClientChangeOrder(c.getId(), c.getChangeNumber(), c.getTitle(), c.getDescription(), c.getReason(), c.getCostImpact(),
+        return new ClientChangeOrder(c.getId(), c.getChangeNumber(), c.getTitle(), c.getDescription(), c.getReason(), c.effectivePrice(),
                 c.getScheduleImpact(), c.getApprovedAt(), clientState(c), c.getClientApprovedAt(), c.getClientDisputedAt(),
                 c.getClientDisputeReason(), c.getClientDisputeResolvedAt(), c.getClientDisputeResolution());
     }

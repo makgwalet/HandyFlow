@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
  * kind of data".
  *
  *   /api/v1/projects                              COLLECTION   (list / create)
- *   /api/v1/projects/summary | /time-approvals    SPECIAL      (filtered inside the service)
+ *   /api/v1/projects/summary | /time-approvals | /my-work    SPECIAL      (filtered inside the service)
  *   /api/v1/projects/{projectId}/...              PROJECT_SCOPED
  *   /api/v1/projects/{keyword}/{entityId}/...     ENTITY_SCOPED (tasks, risks, snags, ...)
  *   anything else                                 UNKNOWN      (denied in restricted mode)
@@ -26,7 +26,7 @@ record ProjectRoute(Kind kind, UUID projectId, String entityKeyword, UUID entity
 
     static final String PREFIX = "/api/v1/projects";
 
-    static final Set<String> SPECIAL = Set.of("summary", "time-approvals", "portfolio", "notification-settings", "reports", "risk-heatmap");
+    static final Set<String> SPECIAL = Set.of("summary", "time-approvals", "portfolio", "notification-settings", "reports", "risk-heatmap", "my-work", "capacity", "entitlements", "role-templates", "cost-targets", "change-order-approvals");
 
     /** Keep in sync with ProjectScopeResolver's map. */
     static final Set<String> ENTITY_KEYWORDS = Set.of(
@@ -34,7 +34,7 @@ record ProjectRoute(Kind kind, UUID projectId, String entityKeyword, UUID entity
             "resources", "change-orders", "rfis", "phases", "time-entries", "issues", "action-items");
 
     /** Any URL segment in this set marks the route as cost-sensitive. */
-    private static final Set<String> COST_SEGMENTS = Set.of("budget", "change-orders", "contracts");
+    private static final Set<String> COST_SEGMENTS = Set.of("budget", "change-orders", "contracts", "claims", "contract-lines", "subcontracts");
 
     private static final Pattern UUID_FORMAT = Pattern.compile(
             "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");

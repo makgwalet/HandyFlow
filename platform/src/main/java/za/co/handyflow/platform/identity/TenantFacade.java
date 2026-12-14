@@ -8,6 +8,11 @@ import java.util.Optional;
 public interface TenantFacade {
     Optional<TenantDetails> findTenantDetails(TenantId tenantId);
 
+    /** The business behind a public page address (its slug), or empty when there is none. */
+    default Optional<TenantId> findTenantIdBySlug(String slug) {
+        return Optional.empty();
+    }
+
     /** The tenant's curated brand colour name (NAVY, OCEAN, TEAL, VIOLET, EMERALD, CHARCOAL), used on documents. */
     default Optional<String> findBrandColor(TenantId tenantId) {
         return Optional.empty();

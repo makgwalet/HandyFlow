@@ -32,6 +32,10 @@ public record CreateChangeOrderRequest(
         @DecimalMax(value =  "99999999.99", message = "Cost impact is out of range")
         BigDecimal costImpact,
 
+        @DecimalMin(value = "-99999999.99", message = "Price is out of range")
+        @DecimalMax(value =  "99999999.99", message = "Price is out of range")
+        BigDecimal priceImpact,
+
         @Min(value = -999, message = "Schedule impact in days is out of range")
         @Max(value =  999, message = "Schedule impact in days is out of range")
         int scheduleImpact,

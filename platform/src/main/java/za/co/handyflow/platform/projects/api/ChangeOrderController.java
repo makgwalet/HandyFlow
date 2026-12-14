@@ -43,6 +43,7 @@ public class ChangeOrderController {
 
     private final ChangeOrderService       changeOrderService;
     private final ChangeApplicationService applicationService;
+    private final za.co.handyflow.platform.projects.application.internal.ChangeOrderInvoicingService invoicingService;
 
     // ── Read ──────────────────────────────────────────────────────────────────
 
@@ -115,6 +116,14 @@ public class ChangeOrderController {
         return ResponseEntity.ok(ApiResponse.success("Change order approved",
                 ChangeOrderResponse.of(changeOrderService.approveChangeOrder(tenant(), id,
                         TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()))));
+    }
+
+    @PostMapping("/change-orders/{id}/invoice")
+    @PreAuthorize("hasAuthority('PM_APPROVE') and hasAuthority('PM_COST_READ')")
+    @Operation(summary = "Raise a DRAFT invoice for an approved change order at its price; it is issued in Invoicing, not here")
+    public ResponseEntity<ApiResponse<ChangeOrderResponse>> invoice(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Draft invoice created",
+                ChangeOrderResponse.of(invoicingService.invoice(tenant(), id))));
     }
 
     @PostMapping("/change-orders/{id}/reject")

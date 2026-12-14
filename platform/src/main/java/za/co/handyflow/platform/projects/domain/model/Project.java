@@ -122,7 +122,7 @@ public class Project {
 
     // ── Portal ────────────────────────────────────────────────────────────────
     @Column(name = "client_portal_token") String clientPortalToken;
-    @Column(name = "portal_enabled", nullable = false) boolean portalEnabled = true;
+    @Column(name = "portal_enabled", nullable = false) boolean portalEnabled = false;   // off until the project manager shares it on purpose
     @Column(name = "portal_token_expires_at") Instant portalTokenExpiresAt;   // null = no expiry (legacy)
 
     /** 0 = baseline not locked yet; 1 = as first locked; +1 for each approved change order applied. */

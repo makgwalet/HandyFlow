@@ -32,5 +32,7 @@ public record ExpenseClaimResponse(
         String reimbursementReference,
         UUID reimbursementJournalId,
         // Finance patch F18: what the policy and duplicate checks raised, for the approver
-        java.util.List<String> policyFlags
+        java.util.List<String> policyFlags,
+        UUID projectId,
+        UUID projectBudgetLineId
 ) {}

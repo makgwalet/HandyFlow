@@ -13,6 +13,9 @@ import { CollaboratorsPage } from "./CollaboratorsPage"
 import { ProjectReportsPage } from "./ProjectReportsPage"
 import { NotificationSettingsPage } from "./NotificationSettingsPage"
 import { ClientAccessPage } from "./ClientAccessPage"
+import { MyWorkPage } from "./MyWorkPage"
+import { CapacityPage } from "./CapacityPage"
+import { ProjectSettingsPage } from "./ProjectSettingsPage"
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -41,10 +44,13 @@ export function ProjectsPage() {
           case "projects":  return projectId
             ? <ProjectDetailTab projectId={projectId} onBack={closeProject} />
             : <ProjectListTab onOpen={openProject} />
+          case "my-work":       return <MyWorkPage onOpen={openProject} />
+          case "capacity":      return <CapacityPage />
           case "collaborators": return <CollaboratorsPage />
           case "reports":       return <ProjectReportsPage onOpen={openProject} />
           case "notifications": return <NotificationSettingsPage />
           case "client-access": return <ClientAccessPage />
+          case "settings":      return <ProjectSettingsPage />
           default:          return null
         }
       }} />

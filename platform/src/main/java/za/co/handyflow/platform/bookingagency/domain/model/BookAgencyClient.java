@@ -77,6 +77,22 @@ public class BookAgencyClient {
     // will reject with a clear error if this is null when someone tries
     // to invoice, rather than silently charging zero.
 
+    @Column(name = "included_bookings")
+    private Integer includedBookings;
+    // Bookings the retainer already covers each month. Only used when there is a fee per extra booking.
+
+    @Column(name = "extra_booking_fee", precision = 15, scale = 2)
+    private java.math.BigDecimal extraBookingFee;
+    // Fee for each booking above includedBookings. Null or zero = no per-booking charge.
+
+    @Column(name = "customer_reminders", nullable = false)
+    private boolean customerReminders = true;
+    // False: this client's customers are not sent booking reminders (confirmations still go).
+
+    @Column(name = "requires_approval", nullable = false)
+    private boolean requiresApproval = false;
+    // True: bookings made for this client wait (PENDING) until the client approves them in the portal.
+
     @Version
     private Long version;
 
@@ -101,14 +117,18 @@ public class BookAgencyClient {
     public void update(String tradingName, String businessType, String timezone,
                        String contactName, String contactEmail, String contactPhone, String notes) {
         this.tradingName = tradingName.trim();
-        this.businessType = businessType;
-        this.timezone = timezone;
-        this.contactName = contactName;
-        this.contactEmail = contactEmail;
-        this.contactPhone = contactPhone;
-        this.notes = notes;
+        // A field that is not sent (null) keeps its value, so an edit form that leaves out time zone, phone or notes cannot blank them.
+        // To clear an optional field, send it empty.
+        if (timezone != null && !timezone.isBlank()) this.timezone = timezone;
+        if (businessType != null) this.businessType = emptyToNull(businessType);
+        if (contactName != null) this.contactName = emptyToNull(contactName);
+        if (contactEmail != null) this.contactEmail = emptyToNull(contactEmail);
+        if (contactPhone != null) this.contactPhone = emptyToNull(contactPhone);
+        if (notes != null) this.notes = emptyToNull(notes);
         this.updatedAt = Instant.now();
     }
+
+    private static String emptyToNull(String s) { return s.isBlank() ? null : s.trim(); }
 
     public void deactivate() {
         this.status = "INACTIVE";
@@ -132,5 +152,30 @@ public class BookAgencyClient {
     public void setMonthlyRetainerAmount(java.math.BigDecimal v) {
         this.monthlyRetainerAmount = v;
         this.updatedAt = Instant.now();
+    }
+
+    /** Null leaves a value as it is; zero for the fee switches the per-booking charge off. */
+    public void setBillingTerms(Integer includedBookings, java.math.BigDecimal extraBookingFee) {
+        if (includedBookings != null) this.includedBookings = includedBookings;
+        if (extraBookingFee != null) this.extraBookingFee = extraBookingFee;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Blank billing fields on an edit mean "none": removes whichever of the retainer, included bookings and extra fee were not given. */
+    public void clearBillingTermsNotGiven(java.math.BigDecimal retainer, Integer includedBookings, java.math.BigDecimal extraBookingFee) {
+        if (retainer == null) this.monthlyRetainerAmount = null;
+        if (includedBookings == null) this.includedBookings = null;
+        if (extraBookingFee == null) this.extraBookingFee = null;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Null leaves the setting as it is. */
+    public void setCustomerReminders(Boolean on) {
+        if (on != null) this.customerReminders = on;
+    }
+
+    /** Null leaves the setting as it is. */
+    public void setRequiresApproval(Boolean on) {
+        if (on != null) this.requiresApproval = on;
     }
 }

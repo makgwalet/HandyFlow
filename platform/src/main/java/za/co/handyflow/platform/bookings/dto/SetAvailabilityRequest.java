@@ -6,7 +6,7 @@ import java.util.UUID;
 
 public record SetAvailabilityRequest(
         UUID staffId,          // null = whole business
-        @NotNull int dayOfWeek,
+        @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(6) int dayOfWeek,
         @NotNull LocalTime startTime,
         @NotNull LocalTime endTime
 ) {}

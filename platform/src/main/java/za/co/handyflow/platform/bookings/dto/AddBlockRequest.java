@@ -10,5 +10,5 @@ public record AddBlockRequest(
         @NotNull LocalDate blockDate,
         LocalTime startTime,   // null = full day
         LocalTime endTime,
-        String reason
+        @jakarta.validation.constraints.Size(max = 500) String reason
 ) {}

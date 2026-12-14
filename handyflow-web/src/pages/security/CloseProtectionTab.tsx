@@ -2,6 +2,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { downloadPdf } from "./securityPdf"
 import { getAllGuards } from "./fetchAllPages"
 import { Lock, Plus, Shield, Users2, Edit2, Ban, History, Eye, FileDown, Paperclip, Download, Trash2, Car, Crosshair, MapPinned, CheckCircle2, Wrench, UserCheck, UserMinus } from "lucide-react"
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -255,9 +256,7 @@ export default function CloseProtectionTab() {
   })
 
   const downloadVettingPdf = async (principalId: string) => {
-    const res = await apiClient.get(`/api/v1/security/cp/principals/${principalId}/vetting/pdf`, { responseType: "blob" })
-    const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }))
-    const a = document.createElement("a"); a.href = url; a.download = `vetting-compliance-${principalId.slice(0, 8)}.pdf`; a.click()
+    await downloadPdf(`/api/v1/security/cp/principals/${principalId}/vetting/pdf`, `vetting-record-${principalId.slice(0, 8)}.pdf`)
   }
   const downloadEvidence = async (ev: Evidence) => {
     const res = await apiClient.get(`/api/v1/evidence/${ev.id}/download`, { responseType: "blob" })

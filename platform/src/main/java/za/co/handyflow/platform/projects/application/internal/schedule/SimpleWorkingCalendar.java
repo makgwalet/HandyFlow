@@ -74,4 +74,15 @@ public final class SimpleWorkingCalendar {
         for (int i = 0; i < n; i++) x = next(x);
         return x;
     }
+
+    /**
+     * Moves an end date by n working days: forwards for a positive n, back for a negative one. A date that is not itself a
+     * working day is first taken back to the last working day on or before it, so a Saturday end plus 1 is the next Monday.
+     */
+    public LocalDate shiftWorkingDays(LocalDate d, int n) {
+        LocalDate x = rollBack(d);
+        if (n >= 0) return plusWorkingDays(x, n);
+        for (int i = 0; i < -n; i++) x = rollBack(x.minusDays(1));
+        return x;
+    }
 }

@@ -79,6 +79,20 @@ public class ContractConfidentiality {
         return state(tenantId, contractId).orElseThrow();
     }
 
+    /** {@link #hiddenFrom} for the signed-in person, never empty (the queries need at least one value to compare with). */
+    @Transactional(readOnly = true)
+    public List<UUID> hiddenForQuery(TenantId tenantId) {
+        List<UUID> hidden = hiddenFrom(tenantId, za.co.handyflow.platform.shared.TenantContext.getCurrentUserId(), holdsOverride());
+        return hidden.isEmpty() ? List.of(new UUID(0, 0)) : hidden;
+    }
+
+    /** The contract an obligation belongs to, or empty. */
+    @Transactional(readOnly = true)
+    public Optional<UUID> contractOfObligation(TenantId tenantId, UUID obligationId) {
+        return jdbc.query("SELECT contract_id FROM contract_obligations WHERE id = ? AND tenant_id = ?", (rs, i) -> rs.getObject(1, UUID.class),
+                obligationId, tenantId.getValue()).stream().findFirst();
+    }
+
     /** Ids of the confidential contracts this user may not open: used to keep them out of lists. */
     @Transactional(readOnly = true)
     public List<UUID> hiddenFrom(TenantId tenantId, UUID userId, boolean holdsOverride) {

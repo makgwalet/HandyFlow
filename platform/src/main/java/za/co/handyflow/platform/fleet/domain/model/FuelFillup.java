@@ -66,6 +66,18 @@ public class FuelFillup {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    // Job costing: the project and budget line this fill-up was charged to (both or neither).
+    @Column(name = "project_id")
+    private UUID projectId;
+
+    @Column(name = "project_budget_line_id")
+    private UUID projectBudgetLineId;
+
+    public void chargeToProject(UUID projectId, UUID budgetLineId) {
+        this.projectId = projectId;
+        this.projectBudgetLineId = budgetLineId;
+    }
+
     public static FuelFillup create(TenantId tenantId, UUID vehicleId,
                                     LocalDate filledAt, BigDecimal litres,
                                     BigDecimal pricePerLitre, BigDecimal totalCost,

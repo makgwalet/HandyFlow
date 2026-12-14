@@ -3,6 +3,7 @@ package za.co.handyflow.platform.projects.application.internal.document;
 import za.co.handyflow.platform.projects.application.internal.document.PmDocKit.Chip;
 import za.co.handyflow.platform.projects.application.internal.document.PmDocKit.Tone;
 import za.co.handyflow.platform.projects.application.internal.document.PmDocModels.*;
+import za.co.handyflow.platform.projects.application.internal.DiaryRules;
 import za.co.handyflow.platform.projects.dto.ReportResponse;
 import za.co.handyflow.platform.shared.document.DocumentBranding;
 import za.co.handyflow.platform.shared.document.DocumentFormat;
@@ -248,9 +249,21 @@ public final class PmDocuments {
                     .append(d.workersPlanned()).append(" planned workers on site</div></td></tr></table>");
         }
 
+        List<DiaryRules.Trade> trades = DiaryRules.trades(d.labourByTrade());
+        if (trades != null && !trades.isEmpty()) {
+            b.append("<table class=\"grid keep\" style=\"margin-top:8pt;width:60%\"><thead><tr><th>Labour by trade</th><th class=\"n\" style=\"width:20%\">On site</th></tr></thead><tbody>");
+            for (DiaryRules.Trade t : trades) b.append("<tr><td>").append(esc(t.name())).append("</td><td class=\"n\">").append(t.count()).append("</td></tr>");
+            b.append("<tr class=\"total\"><td>Total</td><td class=\"n\">").append(DiaryRules.tradeTotal(d.labourByTrade())).append("</td></tr></tbody></table>");
+        }
         b.append(section("01", "Work carried out", null)).append(proseOr(d.workDescription(), "No work recorded for this day."));
         b.append(section("02", "Progress", null)).append(proseOr(d.progressNotes(), "No progress notes recorded."));
-        b.append(section("03", "Delays, issues and non-conformances", null)).append(proseOr(d.issues(), "None recorded."));
+        b.append(section("03", "Delays, issues and non-conformances", null));
+        if (d.lostHours() != null && d.lostHours().signum() > 0) {
+            b.append("<div class=\"panel\" style=\"border-left-color:#B54708;margin-bottom:4pt\"><span class=\"b\">")
+                    .append(esc(DocumentFormat.qty(d.lostHours()))).append(" working hours lost</span> · cause: ")
+                    .append(esc(blank(d.delayCause()) ? "not stated" : titleCase(d.delayCause()))).append("</div>");
+        }
+        b.append(proseOr(d.issues(), "None recorded."));
         b.append(section("04", "Health and safety", null));
         b.append("<table class=\"keep\"><tr><td style=\"width:50%;padding-right:12pt\"><div class=\"lbl\">Incidents and near misses</div>");
         b.append(incident ? "<div class=\"panel\" style=\"border-left-color:#D92D20;background:#FEF6F5\">" + prose(d.incidents()) + "</div>"
@@ -259,6 +272,8 @@ public final class PmDocuments {
                 .append("</td></tr></table>");
         b.append(section("05", "Plant and equipment", null)).append(proseOr(d.equipmentNotes(), "None recorded."));
         b.append(section("06", "Visitors to site", null)).append(proseOr(d.visitorNames(), "No visitors recorded."));
+        if (!blank(d.deliveries())) b.append(section("07", "Deliveries received", null)).append(prose(d.deliveries()));
+        if (!blank(d.instructions())) b.append(section(blank(d.deliveries()) ? "07" : "08", "Instructions received", "From the client or principal agent")).append(prose(d.instructions()));
 
         b.append("<div class=\"foot-note\">First recorded ").append(esc(stamp(d.createdAt())))
                 .append(blank(d.recordedBy()) ? "" : " by " + esc(d.recordedBy()));
@@ -271,7 +286,8 @@ public final class PmDocuments {
                         new Signatory("Client's representative", null, null, null))));
 
         String fp = fingerprint("DIARY", p.number(), d.date(), d.workersPresent(), d.workDescription(), d.progressNotes(),
-                d.issues(), d.incidents(), d.toolboxTopic(), d.equipmentNotes(), d.visitorNames(), d.updatedAt());
+                d.issues(), d.incidents(), d.toolboxTopic(), d.equipmentNotes(), d.visitorNames(), d.updatedAt(),
+                d.lostHours(), d.delayCause(), d.labourByTrade(), d.deliveries(), d.instructions());
         String ref = p.number() + " Site diary " + d.date();
         return page("Site diary " + d.date(), brand, false, ref + " · " + p.name(),
                 footer(co.footerLine(), ref, issued(now), fp), null, b.toString());
@@ -442,7 +458,7 @@ public final class PmDocuments {
         b.append(titleBlock("Contract change", "Variation Order", c.number() + " · Revision " + c.revision(), chips));
         b.append(facts(List.of(new Fact("Project", p.number()), new Fact("Contract", p.contractRef()),
                 new Fact("Raised", c.createdAt() == null ? null : DocumentFormat.shortDate(c.createdAt().atZone(SAST).toLocalDate())),
-                new Fact("Cost impact (excl. VAT)", signedMoney(impact)),
+                new Fact("Price (excl. VAT)", signedMoney(impact)),
                 new Fact("Time impact", daysText(c.scheduleImpactDays())))));
 
         b.append("<table style=\"margin-top:10pt\"><tr><td style=\"width:49%\" class=\"panel\"><div class=\"lbl\">Contractor</div>")
@@ -459,8 +475,8 @@ public final class PmDocuments {
         b.append(proseOr(c.description(), "No further description given."));
         b.append(section("02", "Reason", null)).append(proseOr(c.reason(), "No reason recorded."));
 
-        b.append(section("03", "Cost impact", "Amounts exclude VAT"));
-        b.append("<table class=\"grid\"><thead><tr><th style=\"width:62%\">Item</th><th style=\"width:18%\">Cost category</th>"
+        b.append(section("03", "Price", "Amounts exclude VAT"));
+        b.append("<table class=\"grid\"><thead><tr><th style=\"width:62%\">Item</th><th style=\"width:18%\">Category</th>"
                 + "<th class=\"n\" style=\"width:20%\">Amount</th></tr></thead><tbody>");
         if (c.costLines().isEmpty()) {
             b.append("<tr><td class=\"d\">").append(esc(c.title())).append("</td><td>—</td><td class=\"n\">")
@@ -472,7 +488,7 @@ public final class PmDocuments {
                         .append(esc(DocumentFormat.money(l.amount()))).append("</td></tr>");
             }
         }
-        b.append("<tr class=\"total\"><td colspan=\"2\">").append(impact.signum() < 0 ? "Net saving" : "Net cost impact")
+        b.append("<tr class=\"total\"><td colspan=\"2\">").append(impact.signum() < 0 ? "Net credit to the client" : "Net price of this change")
                 .append("</td><td class=\"n\">").append(esc(signedMoney(impact))).append("</td></tr></tbody></table>");
 
         b.append(section("04", "Time impact", null));

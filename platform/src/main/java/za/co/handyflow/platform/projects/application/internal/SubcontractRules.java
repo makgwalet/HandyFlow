@@ -29,6 +29,21 @@ public final class SubcontractRules {
         return money(money(amount).subtract(money(billedNet)).max(BigDecimal.ZERO));
     }
 
+    /**
+     * As above, but a COMPLETE order has no more work to claim, so only the retention not yet released stays committed.
+     */
+    public static BigDecimal desiredCommitment(String status, BigDecimal amount, BigDecimal billedNet, BigDecimal retentionAvailable) {
+        if ("COMPLETE".equals(status)) return money(money(retentionAvailable).max(BigDecimal.ZERO));
+        return desiredCommitment(status, amount, billedNet);
+    }
+
+    /** Null when the order can be marked complete: it is issued and has no claim still open. */
+    public static String completeProblem(String status, boolean hasOpenClaim) {
+        if (!"ISSUED".equals(status)) return "Only an issued order can be marked complete";
+        if (hasOpenClaim) return "A claim on this order is not billed yet: bill or cancel it first";
+        return null;
+    }
+
     public static BigDecimal delta(BigDecimal committed, BigDecimal desired) {
         return money(desired).subtract(money(committed));
     }

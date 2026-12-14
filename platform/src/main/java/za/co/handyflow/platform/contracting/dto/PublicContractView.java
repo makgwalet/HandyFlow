@@ -31,6 +31,10 @@ public record PublicContractView(
         // Whether the body was locked (prevents tamper after sending)
         String bodyHash,
         // Comments thread on the contract
-        List<CommentView> comments
+        List<CommentView> comments,
+        // Who is asking: the company's own name, colour and logo, so the signer sees who sent this (null when unknown)
+        String senderName,
+        String senderAccent,
+        String senderLogo        // an inline data: image, never a link
 ) {}
 

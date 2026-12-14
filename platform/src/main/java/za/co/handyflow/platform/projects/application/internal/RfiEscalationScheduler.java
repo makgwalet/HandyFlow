@@ -8,6 +8,9 @@ import org.springframework.stereotype.Component;
 import za.co.handyflow.platform.projects.application.internal.rfi.RfiRules;
 import za.co.handyflow.platform.projects.domain.model.ProjectRfi;
 import za.co.handyflow.platform.projects.domain.repository.ProjectRfiRepository;
+import za.co.handyflow.platform.shared.SchedulerLease;
+
+import java.time.Duration;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -29,6 +32,7 @@ public class RfiEscalationScheduler {
 
     private final ProjectRfiRepository rfiRepo;
     private final RfiEscalationWorker  worker;
+    private final SchedulerLease       lease;
 
     @Value("${app.projects.rfi.overdue-escalation:true}")
     private boolean enabled;
@@ -36,6 +40,10 @@ public class RfiEscalationScheduler {
     @Scheduled(cron = "0 30 7 * * *", zone = "Africa/Johannesburg")
     public void escalateOverdueRfis() {
         if (!enabled) return;
+        lease.runExclusively("pm-rfi-escalation", Duration.ofMinutes(10), this::sweep);
+    }
+
+    void sweep() {
         LocalDate today = LocalDate.now(SAST);
 
         List<ProjectRfi> candidates = rfiRepo.findOverdueForEscalation(today);

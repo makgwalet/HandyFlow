@@ -232,6 +232,7 @@ public class ApRecurringBillService {
                 b.getJournalEntryId(), b.getPaymentJournalId(),
                 b.getFirstApprovedBy(), b.getFirstApprovedAt(),
                 b.getPaidAt(), b.getCreatedAt(), null, b.getRejectionReason(),
-                b.getPaidAmount(), b.getCreditedAmount(), b.getBalance());
+                b.getPaidAmount(), b.getCreditedAmount(), b.getBalance(),
+                b.getProjectId(), b.getProjectBudgetLineId());
     }
 }

@@ -98,6 +98,8 @@ import { PortalForgotPasswordPage, PortalResetPasswordPage } from "./pages/accou
 import { PortalHomePage }               from "./pages/accountant-portal/PortalHomePage"
 import { PortalClientDetailPage }       from "./pages/accountant-portal/PortalClientDetailPage"
 import { CreativeApprovePage }          from "./pages/creative/CreativeApprovePage"
+import { PublicBookingPage }           from "./pages/bookings-public/PublicBookingPage"
+import { PublicBookingManagePage }     from "./pages/bookings-public/PublicBookingManagePage"
 import { CreativeDeliveryPage }         from "./pages/creative/CreativeDeliveryPage"
 import { CreativePortalPage }           from "./pages/creative/CreativePortalPage"
 import { AccountsPayablePage }          from "./pages/ap/AccountsPayablePage"
@@ -434,6 +436,8 @@ export default function App() {
           <Route path="/auditor/portal/tenants/:tenantId" element={<AuditorPortalProtectedRoute><AuditorPortalTenantDetailPage /></AuditorPortalProtectedRoute>} />
 
           <Route path="/q/:token"                      element={<PublicQuotePage />} />
+          <Route path="/book/:slug"                    element={<PublicBookingPage />} />
+          <Route path="/booking/:token"                element={<PublicBookingManagePage />} />
           <Route path="/sign/:token"                   element={<SigningPage />} />
           <Route path="/interview-reply/:token"        element={<InterviewReplyPage />} />
           <Route path="/confirm/:token"                element={<ConfirmationAnswerPage />} />

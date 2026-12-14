@@ -137,12 +137,14 @@ class BusinessCalendarTest {
         assertEquals(4, r.split("calendar\\.monthRange\\(tenantId, month\\)", -1).length - 1);
         assertFalse(r.contains("ZoneOffset"));
         assertFalse(r.contains("atStartOfDay"));
-        String p = src("security/application/internal/PdfReportService.java");
+        String p = src("security/application/internal/SecurityDocumentPrinter.java");
         assertFalse(p.contains("'UTC'"));
-        assertTrue(p.contains("calendar.format(tenantId"));
+        assertTrue(p.contains("calendar.zone(tenantId)"), "every Security document is stamped in the company zone");
+        String f = src("security/application/internal/documents/SecDocFormat.java");
+        assertFalse(f.contains("'UTC'") || f.contains("ZoneOffset") || f.contains("systemDefault"));
         String s = src("security/application/internal/SecurityGuardPayStatementPdfService.java");
         assertFalse(s.contains("ZoneOffset"));
-        assertTrue(s.contains("DATE_FMT.withZone(zone)"));
+        assertTrue(s.contains("getShiftStartAt().atZone(zone).toLocalDate()"));
         assertTrue(s.contains("calendar.zone(tenantId)"));
     }
 }

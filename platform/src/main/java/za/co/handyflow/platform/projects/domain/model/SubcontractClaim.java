@@ -30,6 +30,7 @@ public class SubcontractClaim {
     @Column(nullable = false) BigDecimal net = BigDecimal.ZERO;
     @Column(nullable = false) BigDecimal due = BigDecimal.ZERO;
     @Column(name = "previous_net", nullable = false) BigDecimal previousNet = BigDecimal.ZERO;
+    @Column(nullable = false) BigDecimal contra = BigDecimal.ZERO;
     @Column(name = "vat_amount") BigDecimal vatAmount;
     @Column(name = "bill_id") UUID billId;
     @Column(name = "bill_number") String billNumber;
@@ -56,6 +57,8 @@ public class SubcontractClaim {
         this.periodEnd = periodEnd; this.notes = notes; this.claimedGross = claimedGross; this.gross = gross; this.retention = retention;
         this.net = net; this.due = due; this.previousNet = previousNet; this.updatedAt = Instant.now();
     }
+
+    public void setContra(BigDecimal contra) { requireStatus("DRAFT"); this.contra = contra; this.updatedAt = Instant.now(); }
 
     public void certify(String overrideReason, UUID by, String byName) {
         requireStatus("DRAFT");

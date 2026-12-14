@@ -65,13 +65,28 @@ public class BookAgencyInvoice {
     private BigDecimal amountPaid = BigDecimal.ZERO;
 
     @Column(name = "status", nullable = false)
-    private String status = "DRAFT"; // DRAFT | SENT | PARTIAL | PAID | OVERDUE
+    private String status = "DRAFT"; // DRAFT | SENT | PARTIAL | PAID | OVERDUE | VOID (see InvoiceRules)
+
+    @Column(name = "void_reason")
+    private String voidReason;
+
+    @Column(name = "voided_at")
+    private Instant voidedAt;
 
     @Column(name = "sent_at")
     private Instant sentAt;
 
     @Column(name = "paid_at")
     private Instant paidAt;
+
+    @Column(name = "credited_amount", nullable = false, precision = 15, scale = 2)
+    private BigDecimal creditedAmount = BigDecimal.ZERO;
+
+    @Column(name = "last_reminder_at")
+    private Instant lastReminderAt;
+
+    @Column(name = "reminder_count", nullable = false)
+    private int reminderCount;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -102,17 +117,29 @@ public class BookAgencyInvoice {
         this.sentAt = Instant.now();
     }
 
-    public void recordPayment(BigDecimal amount) {
+    /** Adds a payment. The caller has already checked it with InvoiceRules.paymentProblem. */
+    public void recordPayment(BigDecimal amount, LocalDate today) {
         this.amountPaid = this.amountPaid.add(amount);
-        if (this.amountPaid.compareTo(this.total) >= 0) {
-            this.status = "PAID";
-            this.paidAt = Instant.now();
-        } else if (this.amountPaid.compareTo(BigDecimal.ZERO) > 0) {
-            this.status = "PARTIAL";
-        }
+        this.status = InvoiceRules.statusAfterPayment(total.subtract(creditedAmount), amountPaid, dueDate, today);
+        if (InvoiceRules.PAID.equals(status)) this.paidAt = Instant.now();
     }
 
+    /** Takes the invoice out of what is owed. The caller has already checked it with InvoiceRules.voidProblem. */
+    public void voidInvoice(String reason) {
+        this.status = InvoiceRules.VOID;
+        this.voidReason = reason;
+        this.voidedAt = Instant.now();
+    }
+
+    /** Adds a credit note's amount. The caller has already checked it with CreditRules.problem. */
+    public void applyCredit(BigDecimal amount, LocalDate today) {
+        this.creditedAmount = this.creditedAmount.add(amount);
+        this.status = CreditRules.statusAfterCredit(status, total, amountPaid, creditedAmount, dueDate, today);
+        if (InvoiceRules.PAID.equals(status) && paidAt == null) this.paidAt = Instant.now();
+    }
+
+    /** What is still owed: the total less money received and less credit notes. */
     public BigDecimal balance() {
-        return total.subtract(amountPaid);
+        return total.subtract(amountPaid).subtract(creditedAmount);
     }
 }

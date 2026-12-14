@@ -52,7 +52,7 @@ public class ContractingFacadeImpl implements ContractingFacade {
     @Override
     @Transactional(readOnly = true)
     public List<ContractSummary> listExpiringWithin(TenantId tenantId, int days) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = za.co.handyflow.platform.contracting.domain.model.ContractClock.today();
         LocalDate cutoff = today.plusDays(days);
         return contractRepo.findSignedExpiringWithin(tenantId, today, cutoff).stream()
                 .map(ContractingFacadeImpl::toSummary)

@@ -92,7 +92,7 @@ public class ClientPortalInboxService {
                         throw new HandyFlowException("Turning a request into a change order needs cost access on this project",
                                 HttpStatus.FORBIDDEN, "COST_ACCESS_REQUIRED");
                     ChangeOrder co = changeOrderService.createChangeOrder(t, r.getProjectId(), new CreateChangeOrderRequest(cut(r.getTitle(), 200),
-                            cut(r.getDescription(), 2000), cut(origin, 1000), null, 0, null, null, null, null, null), by);
+                            cut(r.getDescription(), 2000), cut(origin, 1000), null, null, 0, null, null, null, null, null), by);
                     linkedType = "CHANGE_ORDER"; linkedId = co.getId();
                 }
                 default -> {

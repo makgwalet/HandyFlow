@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.projects.application.internal.PmPdfService;
+import za.co.handyflow.platform.projects.application.internal.PmSafetyPdfService;
 
 import java.util.UUID;
 
@@ -20,6 +21,7 @@ import java.util.UUID;
 public class PdfExportController {
 
     private final PmPdfService pdfService;
+    private final PmSafetyPdfService safetyPdf;
 
     // ── Risk Register ─────────────────────────────────────────────────────────
 
@@ -57,6 +59,14 @@ public class PdfExportController {
                                               @PathVariable UUID coId) {
         byte[] pdf = pdfService.generateChangeOrder(projectId, coId);
         return pdf(pdf, "change-order-" + coId + ".pdf");
+    }
+
+    // ── Health and safety register ────────────────────────────────────────────
+
+    @GetMapping("/{projectId}/safety/export")
+    @PreAuthorize("hasAuthority('PM_READ')")
+    public ResponseEntity<byte[]> safetyRegister(@PathVariable UUID projectId) {
+        return pdf(safetyPdf.generate(projectId), "safety-register-" + projectId + ".pdf");
     }
 
     // ── Helper ────────────────────────────────────────────────────────────────

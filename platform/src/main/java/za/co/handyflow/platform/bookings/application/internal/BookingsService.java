@@ -13,13 +13,14 @@ import za.co.handyflow.platform.bookings.domain.model.*;
 import za.co.handyflow.platform.bookings.domain.repository.*;
 import za.co.handyflow.platform.bookings.dto.*;
 import za.co.handyflow.platform.crm.CrmFacade;
+import org.springframework.http.HttpStatus;
 import za.co.handyflow.platform.shared.ConflictException;
-import za.co.handyflow.platform.shared.EmailService;
-import za.co.handyflow.platform.shared.EmailTemplates;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.*;
 
@@ -69,11 +70,12 @@ public class BookingsService {
     private final BookingBlockRepository        blockRepo;
     private final BookingNumberGenerator        numberGen;
     private final SlotEngine                    slotEngine;
-    private final EmailService                  emailService;
     private final BookingConfirmationPdfService  confirmationPdfService;
     private final BookingServiceStaffRepository  serviceStaffRepo;
     private final JdbcTemplate                  jdbc;
     private final CrmFacade                     crmFacade;
+    private final BookingClock                  clock;
+    private final BookingMailer                 mailer;
 
     // ── Services ──────────────────────────────────────────────────────────────
 
@@ -127,13 +129,15 @@ public class BookingsService {
 
     @Transactional
     public void setAvailability(TenantId tenantId, SetAvailabilityRequest req) {
-        // Delete + insert in same @Transactional — atomic at the transaction boundary.
-        // WHY not UPSERT here? The JPA entity has a surrogate UUID PK, so we can't
-        // do ON CONFLICT (tenant_id, staff_id, day_of_week) easily without native SQL.
-        // The delete+insert pattern is correct as long as it's inside one transaction.
-        availabilityRepo.findForStaff(tenantId, req.staffId()).stream()
-                .filter(a -> a.getDayOfWeek() == req.dayOfWeek())
-                .forEach(availabilityRepo::delete);
+        String problem = SchedulingRules.hoursProblem(req.dayOfWeek(), req.startTime(), req.endTime());
+        if (problem != null) throw bad(problem);
+        if (req.staffId() != null) requireStaff(tenantId, req.staffId());
+        // Replace only this person's (or only the business's) rows for that weekday. The business's hours are never touched
+        // when one person's hours are saved.
+        List<BookingAvailability> existing = req.staffId() == null
+                ? availabilityRepo.findTenantWide(tenantId) : availabilityRepo.findStaffOnly(tenantId, req.staffId());
+        existing.stream().filter(a -> a.getDayOfWeek() == req.dayOfWeek()).forEach(availabilityRepo::delete);
+        availabilityRepo.flush();
 
         BookingAvailability a = BookingAvailability.create(tenantId,
                 req.staffId(), req.dayOfWeek(), req.startTime(), req.endTime());
@@ -143,11 +147,47 @@ public class BookingsService {
                 req.staffId(), tenantId);
     }
 
+    /** The hours that are set: for one person, or (staffId null) for the business. */
+    @Transactional(readOnly = true)
+    public List<AvailabilityResponse> getAvailability(TenantId tenantId, UUID staffId) {
+        if (staffId != null) requireStaff(tenantId, staffId);
+        List<BookingAvailability> rows = staffId == null ? availabilityRepo.findTenantWide(tenantId) : availabilityRepo.findStaffOnly(tenantId, staffId);
+        return rows.stream().map(a -> new AvailabilityResponse(a.getId(), a.getStaffId(), a.getDayOfWeek(), a.getStartTime(), a.getEndTime())).toList();
+    }
+
+    @Transactional
+    public void deleteAvailability(TenantId tenantId, UUID id) {
+        BookingAvailability a = availabilityRepo.findById(id)
+                .filter(x -> tenantId.getValue().equals(x.getTenantId()))
+                .orElseThrow(() -> new ResourceNotFoundException("BookingAvailability", id.toString()));
+        availabilityRepo.delete(a);
+    }
+
     @Transactional
     public void addBlock(TenantId tenantId, AddBlockRequest req) {
+        String problem = SchedulingRules.blockProblem(req.startTime(), req.endTime());
+        if (problem != null) throw bad(problem);
+        if (req.staffId() != null) requireStaff(tenantId, req.staffId());
         BookingBlock b = BookingBlock.create(tenantId, req.staffId(),
                 req.blockDate(), req.startTime(), req.endTime(), req.reason());
         blockRepo.save(b);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BlockResponse> getBlocks(TenantId tenantId, LocalDate from, LocalDate to) {
+        LocalDate f = from != null ? from : clock.now().toLocalDate();
+        LocalDate t = to != null ? to : f.plusDays(90);
+        if (t.isBefore(f) || f.plusDays(366).isBefore(t)) throw new HandyFlowException("Ask for at most a year at a time", HttpStatus.BAD_REQUEST, "BAD_DATE_RANGE");
+        return blockRepo.findInRange(tenantId, f, t).stream()
+                .map(b -> new BlockResponse(b.getId(), b.getStaffId(), b.getBlockDate(), b.getStartTime(), b.getEndTime(), b.getReason())).toList();
+    }
+
+    @Transactional
+    public void deleteBlock(TenantId tenantId, UUID id) {
+        BookingBlock b = blockRepo.findById(id)
+                .filter(x -> tenantId.getValue().equals(x.getTenantId()))
+                .orElseThrow(() -> new ResourceNotFoundException("BookingBlock", id.toString()));
+        blockRepo.delete(b);
     }
 
     // ── Available slots ───────────────────────────────────────────────────────
@@ -158,38 +198,29 @@ public class BookingsService {
         BookingService service = serviceRepo.findActiveById(tenantId, serviceId)
                 .orElseThrow(() -> new ResourceNotFoundException("BookingService",
                         serviceId.toString()));
+        LocalDateTime now = clock.now();
+        if (date.isBefore(now.toLocalDate())) return List.of();  // past dates are never bookable
 
-        // Lead time check — don't offer slots that are too soon
-        // Even for the availability view, we suppress slots the service
-        // can't accept.  The client sees only genuinely bookable slots.
-        LocalDate today = LocalDate.now();
-        if (date.isBefore(today)) return List.of();  // past dates never bookable
-
-        // Skill check — if this service has staff assignments, only show slots
-        // for staff members who are assigned to it.  If no assignments exist,
-        // all staff are eligible (backwards-compatible default).
-        if (staffId != null && serviceStaffRepo.hasAnyAssignments(serviceId)) {
-            if (!serviceStaffRepo.existsAssignment(serviceId, staffId)) {
-                log.debug("Staff {} not assigned to service {} — returning no slots", staffId, serviceId);
-                return List.of();
-            }
+        List<UUID> resources;
+        if (staffId != null) {
+            requireStaff(tenantId, staffId);
+            if (!doesService(serviceId, staffId)) return List.of();
+            resources = List.of(staffId);
+        } else {
+            resources = resourcesFor(tenantId, serviceId);
         }
 
-        // Max advance days check — suppress the entire date if it's beyond the service window.
-        // WHY here AND in createBooking?
-        // createBooking guards against direct API calls bypassing the slot UI.
-        // This guard stops the slot engine from returning slots for a date that
-        // the service doesn't allow — the UI date picker would show "no slots"
-        // rather than silently letting the user pick a disallowed date.
-        if (date.isAfter(LocalDate.now().plusDays(service.getMaxAdvanceDays()))) {
-            return List.of();
-        }
+        SlotEngine.Svc svc = svc(service);
+        java.util.TreeSet<Integer> starts = new java.util.TreeSet<>();
+        for (UUID r : resources) starts.addAll(slotEngine.freeStarts(tenantId, r, date, svc, now));
 
-        return slotEngine.getAvailableSlots(tenantId, staffId, date,
-                service.getDurationMinutes(),
-                service.getBufferBeforeMinutes(),
-                service.getBufferAfterMinutes(),
-                service.getMinLeadTimeMinutes());
+        List<AvailableSlot> out = new ArrayList<>();
+        for (int st : starts) {
+            LocalTime from = SchedulingRules.timeOf(st);
+            LocalTime to = SchedulingRules.timeOf(st + svc.duration());
+            out.add(new AvailableSlot(from, to, from + " – " + to));
+        }
+        return out;
     }
 
     // ── Bookings ──────────────────────────────────────────────────────────────
@@ -218,8 +249,8 @@ public class BookingsService {
                        bs.name  AS service_name,
                        bst.name AS staff_name
                 FROM bookings b
-                LEFT JOIN booking_services bs  ON bs.id  = b.service_id
-                LEFT JOIN booking_staff    bst ON bst.id = b.staff_id
+                LEFT JOIN booking_services bs  ON bs.id  = b.service_id AND bs.tenant_id = b.tenant_id
+                LEFT JOIN booking_staff    bst ON bst.id = b.staff_id   AND bst.tenant_id = b.tenant_id
                 WHERE b.tenant_id = ?
                 """;
 
@@ -287,8 +318,8 @@ public class BookingsService {
                        bs.name  AS service_name,
                        bst.name AS staff_name
                 FROM bookings b
-                LEFT JOIN booking_services bs  ON bs.id  = b.service_id
-                LEFT JOIN booking_staff    bst ON bst.id = b.staff_id
+                LEFT JOIN booking_services bs  ON bs.id  = b.service_id AND bs.tenant_id = b.tenant_id
+                LEFT JOIN booking_staff    bst ON bst.id = b.staff_id   AND bst.tenant_id = b.tenant_id
                 WHERE b.tenant_id = ? AND b.id = ?
                 """,
                 (rs, n) -> mapBookingResponse(rs),
@@ -305,50 +336,13 @@ public class BookingsService {
                 .orElseThrow(() -> new ResourceNotFoundException("BookingService",
                         req.serviceId().toString()));
 
-        LocalDate today     = LocalDate.now();
-        LocalTime slotEnd   = req.startTime().plusMinutes(service.getDurationMinutes());
+        LocalDateTime now = clock.now();
+        SlotEngine.Svc svc = svc(service);
+        int startMinutes = SchedulingRules.minutes(req.startTime());
 
-        // ── Lead time validation ──────────────────────────────────────────────
-        // WHY check this in the service and not just the slot engine?
-        // The slot engine filters available slots for the booking UI.
-        // But createBooking can be called directly (API, imports, integrations)
-        // without going through getAvailableSlots.  We validate here so the
-        // rule is enforced regardless of how the endpoint is reached.
-        if (service.getMinLeadTimeMinutes() > 0 && req.bookingDate().equals(today)) {
-            LocalTime cutoff = LocalTime.now().plusMinutes(service.getMinLeadTimeMinutes());
-            if (req.startTime().isBefore(cutoff)) {
-                throw new ConflictException(
-                        "Bookings for '" + service.getName() + "' must be made at least "
-                                + service.getMinLeadTimeMinutes() + " minutes in advance. "
-                                + "Earliest bookable time today: " + cutoff.withSecond(0).withNano(0)
-                );
-            }
-        }
-
-        // ── Max advance validation ────────────────────────────────────────────
-        if (req.bookingDate().isAfter(today.plusDays(service.getMaxAdvanceDays()))) {
-            throw new ConflictException(
-                    "Bookings for '" + service.getName() + "' can only be made up to "
-                            + service.getMaxAdvanceDays() + " days in advance."
-            );
-        }
-
-        // ── Conflict check (service layer — friendly error) ───────────────────
-        // WHY check both the service layer AND rely on the DB constraint?
-        // The service layer check gives a user-friendly error message.
-        // The DB constraint (V97 unique index) is the hard guarantee against races.
-        // Defence in depth: friendly message for the 99% case, hard constraint
-        // for the rare concurrent-request race.
-        if (req.staffId() != null) {
-            // Buffer: extend slotEnd by bufferAfterMinutes for conflict detection
-            LocalTime effectiveEnd = slotEnd.plusMinutes(service.getBufferAfterMinutes());
-            var conflicts = bookingRepo.findConflicts(
-                    req.staffId(), req.bookingDate(), req.startTime(), effectiveEnd);
-            if (!conflicts.isEmpty()) {
-                throw new ConflictException(
-                        "This time slot is no longer available. Please choose another slot.");
-            }
-        }
+        // One set of rules (hours, blocks, other bookings with their buffers, lead time, advance limit, midnight) decides here,
+        // the same ones that build the free-times list. The person's row is locked first so two requests are checked one after the other.
+        UUID chosen = chooseResource(tenantId, req.serviceId(), req.staffId(), req.bookingDate(), startMinutes, svc, now, null);
 
         // A blocked customer cannot book (staff or online).
         za.co.handyflow.platform.crm.CustomerGate.requireNotBlocked(crmFacade, tenantId, req.customerId());
@@ -356,12 +350,13 @@ public class BookingsService {
         // ── Create the booking ────────────────────────────────────────────────
         String number = numberGen.next(tenantId);
         Booking booking = Booking.create(tenantId, number, req.serviceId(),
-                req.staffId(), req.customerId(), req.clientName(), req.clientEmail(),
+                chosen, req.customerId(), req.clientName(), req.clientEmail(),
                 req.clientPhone(), req.bookingDate(), req.startTime(),
-                service.getDurationMinutes(), service.getPrice(), req.notes());
+                service.getDurationMinutes(), service.getBufferBeforeMinutes(), service.getBufferAfterMinutes(),
+                service.getPrice(), req.notes());
 
         try {
-            bookingRepo.save(booking);
+            bookingRepo.saveAndFlush(booking);
         } catch (DataIntegrityViolationException ex) {
             // DB unique index fired — concurrent booking beat us to this slot
             // Convert the constraint violation to a friendly 409
@@ -381,20 +376,48 @@ public class BookingsService {
             }
         }
 
-        // Send confirmation email to client (async — failure does not roll back booking)
-        if (req.clientEmail() != null && !req.clientEmail().isBlank()) {
-            emailService.send(
-                    req.clientEmail(),
-                    "Booking received — " + service.getName(),
-                    EmailTemplates.bookingCreated(
-                            req.clientName(), number, service.getName(),
-                            req.bookingDate().toString(), req.startTime().toString(),
-                            booking.getEndTime().toString(), service.getPrice() != null
-                                    ? "R " + service.getPrice().toPlainString() : "")
-            );
-        }
+        // Tell the customer, in the business's name. Failure to send never undoes the booking.
+        mailer.send(tenantId, booking, BookingEmailText.Kind.RECEIVED, service.getName(), staffNameOf(tenantId, booking.getStaffId()), null, null, null);
 
         return getBooking(tenantId, booking.getId());
+    }
+
+    /**
+     * A booking made by a customer on the public page. Same rules as a front-desk booking (hours, blocks, buffers, lead time, row lock,
+     * database constraint). It is stamped ONLINE with the customer's private manage key and the time they agreed to the privacy wording.
+     * With {@code autoConfirm} it is confirmed at once and the customer gets one email (confirmed, with the PDF); otherwise one "received" email.
+     */
+    @Transactional
+    public Booking createOnline(TenantId tenantId, CreateBookingRequest req, boolean autoConfirm, String manageToken) {
+        BookingService service = serviceRepo.findActiveById(tenantId, req.serviceId())
+                .orElseThrow(() -> new ResourceNotFoundException("BookingService", req.serviceId().toString()));
+        LocalDateTime now = clock.now();
+        SlotEngine.Svc svc = svc(service);
+        UUID chosen = chooseResource(tenantId, req.serviceId(), req.staffId(), req.bookingDate(), SchedulingRules.minutes(req.startTime()), svc, now, null);
+
+        String number = numberGen.next(tenantId);
+        Booking booking = Booking.create(tenantId, number, req.serviceId(), chosen, null, req.clientName(), req.clientEmail(), req.clientPhone(),
+                req.bookingDate(), req.startTime(), service.getDurationMinutes(), service.getBufferBeforeMinutes(), service.getBufferAfterMinutes(),
+                service.getPrice(), req.notes());
+        booking.markOnline(manageToken, java.time.Instant.now());
+        if (autoConfirm) booking.confirm();
+        try {
+            bookingRepo.saveAndFlush(booking);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException("This time was just taken. Please choose another time.");
+        }
+        log.info("Created ONLINE booking={} date={} service={} confirmed={}", number, req.bookingDate(), service.getName(), autoConfirm);
+
+        String staffName = staffNameOf(tenantId, booking.getStaffId());
+        if (autoConfirm) {
+            byte[] pdf = null;
+            try { pdf = confirmationPdfService.generate(tenantId, booking); }
+            catch (Exception ex) { log.warn("[Bookings] PDF generation failed for booking={}: {}", number, ex.getMessage()); }
+            mailer.send(tenantId, booking, BookingEmailText.Kind.CONFIRMED, service.getName(), staffName, null, null, pdf);
+        } else {
+            mailer.send(tenantId, booking, BookingEmailText.Kind.RECEIVED, service.getName(), staffName, null, null, null);
+        }
+        return booking;
     }
 
     /**
@@ -420,29 +443,27 @@ public class BookingsService {
                             + "Current status: " + booking.getStatus());
         }
 
-        BookingService service = serviceRepo.findActiveById(tenantId, booking.getServiceId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "BookingService", booking.getServiceId().toString()));
+        // The service may have been removed since; the booking keeps its length and buffers.
+        BookingService service = serviceRepo.findById(booking.getServiceId())
+                .filter(x -> tenantId.getValue().equals(x.getTenantId()))
+                .orElseThrow(() -> new ResourceNotFoundException("BookingService", booking.getServiceId().toString()));
 
-        LocalTime newEnd = req.newStartTime().plusMinutes(service.getDurationMinutes());
+        LocalTime newEnd = req.newStartTime().plusMinutes(booking.getDurationMinutes());
+        SlotEngine.Svc svc = new SlotEngine.Svc(booking.getDurationMinutes(), booking.getBufferBeforeMinutes(), booking.getBufferAfterMinutes(),
+                service.getMinLeadTimeMinutes(), service.getMaxAdvanceDays());
+        // Same rules as a new booking; this booking's own old slot does not count against the new one.
+        chooseResource(tenantId, booking.getServiceId(), booking.getStaffId() == null ? NO_STAFF_FIXED : booking.getStaffId(), req.newDate(),
+                SchedulingRules.minutes(req.newStartTime()), svc, clock.now(), id);
 
-        // Conflict check for the new slot — exclude this booking itself
-        if (booking.getStaffId() != null) {
-            LocalTime effectiveEnd = newEnd.plusMinutes(service.getBufferAfterMinutes());
-            List<Booking> conflicts = bookingRepo.findConflicts(
-                    booking.getStaffId(), req.newDate(), req.newStartTime(), effectiveEnd);
-            // Exclude the booking being rescheduled from conflict results
-            conflicts = conflicts.stream()
-                    .filter(c -> !c.getId().equals(id))
-                    .toList();
-            if (!conflicts.isEmpty()) {
-                throw new ConflictException("The new time slot is not available.");
-            }
+        String movedFrom = BookingMailer.was(booking.getBookingDate(), booking.getStartTime(), booking.getEndTime());
+        booking.reschedule(req.newDate(), req.newStartTime(), newEnd, req.reason());
+        try {
+            bookingRepo.saveAndFlush(booking);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException("The new time slot was just taken. Please choose another.");
         }
 
-        booking.reschedule(req.newDate(), req.newStartTime(), newEnd);
-        bookingRepo.save(booking);
-
+        mailer.send(tenantId, booking, BookingEmailText.Kind.RESCHEDULED, service.getName(), staffNameOf(tenantId, booking.getStaffId()), null, movedFrom, null);
         log.info("Rescheduled booking={} from {}/{} to {}/{}",
                 booking.getBookingNumber(),
                 booking.getOriginalBookingDate(), booking.getOriginalStartTime(),
@@ -458,30 +479,13 @@ public class BookingsService {
         bookingRepo.save(b);
         log.info("Confirmed booking={}", b.getBookingNumber());
 
-        // Email client — their appointment is locked in; attach a PDF confirmation
+        // Email the customer: their appointment is locked in. The PDF is a bonus; if it cannot be made the email still goes.
         if (b.getClientEmail() != null && !b.getClientEmail().isBlank()) {
-            String serviceName = serviceRepo.findActiveById(tenantId, b.getServiceId())
-                    .map(BookingService::getName).orElse("appointment");
-            String htmlBody = EmailTemplates.bookingConfirmed(
-                    b.getClientName(), b.getBookingNumber(), serviceName,
-                    b.getBookingDate().toString(), b.getStartTime().toString(),
-                    b.getEndTime().toString());
-            try {
-                byte[] pdf = confirmationPdfService.generate(tenantId, b);
-                emailService.sendWithAttachment(
-                        b.getClientEmail(),
-                        "Booking confirmed — " + serviceName,
-                        htmlBody,
-                        "booking-confirmation-" + b.getBookingNumber() + ".pdf",
-                        pdf);
-            } catch (Exception ex) {
-                // PDF generation failure must not roll back the confirmation.
-                // Fall back to sending email without attachment.
-                log.warn("[Bookings] PDF generation failed for booking={} — sending without attachment: {}",
-                        b.getBookingNumber(), ex.getMessage());
-                emailService.send(b.getClientEmail(),
-                        "Booking confirmed — " + serviceName, htmlBody);
-            }
+            String serviceName = serviceNameOf(b.getServiceId());
+            byte[] pdf = null;
+            try { pdf = confirmationPdfService.generate(tenantId, b); }
+            catch (Exception ex) { log.warn("[Bookings] PDF generation failed for booking={} — sending without attachment: {}", b.getBookingNumber(), ex.getMessage()); }
+            mailer.send(tenantId, b, BookingEmailText.Kind.CONFIRMED, serviceName, staffNameOf(tenantId, b.getStaffId()), null, null, pdf);
         }
         return getBooking(tenantId, id);
     }
@@ -510,18 +514,8 @@ public class BookingsService {
         bookingRepo.save(b);
         log.info("Cancelled booking={} reason={}", b.getBookingNumber(), reason);
 
-        // Email client — inform them of the cancellation
-        if (b.getClientEmail() != null && !b.getClientEmail().isBlank()) {
-            String serviceName = serviceRepo.findActiveById(tenantId, b.getServiceId())
-                    .map(BookingService::getName).orElse("appointment");
-            emailService.send(
-                    b.getClientEmail(),
-                    "Booking cancelled — " + serviceName,
-                    EmailTemplates.bookingCancelled(
-                            b.getClientName(), b.getBookingNumber(), serviceName,
-                            b.getBookingDate().toString(), reason)
-            );
-        }
+        // Email the customer, with a calendar file that removes the entry.
+        mailer.send(tenantId, b, BookingEmailText.Kind.CANCELLED, serviceNameOf(b.getServiceId()), staffNameOf(tenantId, b.getStaffId()), reason, null, null);
         return getBooking(tenantId, id);
     }
 
@@ -538,9 +532,13 @@ public class BookingsService {
         // Guard: service must belong to this tenant
         serviceRepo.findActiveById(tenantId, serviceId)
                 .orElseThrow(() -> new ResourceNotFoundException("BookingService", serviceId.toString()));
+        if (staffIds == null) staffIds = java.util.List.of();
+        if (staffIds.size() > 200) throw new HandyFlowException("Too many staff in one list", HttpStatus.BAD_REQUEST, "TOO_MANY");
+        java.util.List<UUID> distinct = staffIds.stream().distinct().toList();
+        distinct.forEach(sid -> requireStaff(tenantId, sid));   // every id must be a staff member of this business
         // Replace all existing assignments
         serviceStaffRepo.deleteByServiceId(serviceId);
-        staffIds.forEach(staffId ->
+        distinct.forEach(staffId ->
                 serviceStaffRepo.save(BookingServiceStaff.of(serviceId, staffId)));
         log.info("[Bookings] Set service={} staff assignments={} tenant={}", serviceId, staffIds.size(), tenantId);
     }
@@ -596,6 +594,97 @@ public class BookingsService {
         b.markNoShow();
         bookingRepo.save(b);
         return getBooking(tenantId, id);
+    }
+
+    // ── Email helpers ─────────────────────────────────────────────────────────
+
+    /** The service's name even if it was removed since (the booking keeps pointing at it). */
+    private String serviceNameOf(UUID serviceId) {
+        return serviceRepo.findById(serviceId).map(BookingService::getName).orElse("Appointment");
+    }
+
+    private String staffNameOf(TenantId tenantId, UUID staffId) {
+        if (staffId == null) return null;
+        return staffRepo.findByTenantAndId(tenantId, staffId).map(BookingStaff::getName).orElse(null);
+    }
+
+    // ── Scheduling helpers ────────────────────────────────────────────────────
+
+    /** Marks "this booking has no staff person": distinct from "choose any". */
+    private static final UUID NO_STAFF_FIXED = new UUID(0L, 0L);
+
+    private static SlotEngine.Svc svc(BookingService s) {
+        return new SlotEngine.Svc(s.getDurationMinutes(), s.getBufferBeforeMinutes(), s.getBufferAfterMinutes(), s.getMinLeadTimeMinutes(), s.getMaxAdvanceDays());
+    }
+
+    private static HandyFlowException bad(String code) {
+        return new HandyFlowException(SchedulingRules.message(code), HttpStatus.BAD_REQUEST, code);
+    }
+
+    /** The staff member must belong to this business. */
+    private BookingStaff requireStaff(TenantId tenantId, UUID staffId) {
+        return staffRepo.findByTenantAndId(tenantId, staffId)
+                .orElseThrow(() -> new ResourceNotFoundException("BookingStaff", staffId.toString()));
+    }
+
+    /** Does this person do this service? A service with no assignments is open to everyone. */
+    private boolean doesService(UUID serviceId, UUID staffId) {
+        return !serviceStaffRepo.hasAnyAssignments(serviceId) || serviceStaffRepo.existsAssignment(serviceId, staffId);
+    }
+
+    /**
+     * The people who can take this service: active staff who do it. A business with no staff records at all is treated as one
+     * person (the list holds a single null). A business with staff but nobody who does this service gets an empty list.
+     */
+    private List<UUID> resourcesFor(TenantId tenantId, UUID serviceId) {
+        List<BookingStaff> active = staffRepo.findAllActive(tenantId);
+        if (active.isEmpty()) return java.util.Collections.singletonList(null);
+        return active.stream().map(BookingStaff::getId).filter(sid -> doesService(serviceId, sid)).toList();
+    }
+
+    /**
+     * Checks that the booking fits and returns who it is for. A given staff member is checked as they are. With no staff member given
+     * ("any available") the least busy person who is free is picked inside the lock. Throws 409 with the reason when nothing fits.
+     * {@code staffId == NO_STAFF_FIXED} means the booking has no staff person (a business without staff records).
+     */
+    private UUID chooseResource(TenantId tenantId, UUID serviceId, UUID staffId, LocalDate date, int startMinutes,
+                                SlotEngine.Svc svc, LocalDateTime now, UUID ignoreBookingId) {
+        List<UUID> candidates;
+        if (staffId == null) {
+            candidates = resourcesFor(tenantId, serviceId);
+            if (candidates.isEmpty()) throw new ConflictException("Nobody is set up to do this service.");
+        } else if (NO_STAFF_FIXED.equals(staffId)) {
+            candidates = java.util.Collections.singletonList(null);
+        } else {
+            BookingStaff st = requireStaff(tenantId, staffId);
+            if (!st.isActive()) throw new ConflictException("This staff member is not active.");
+            if (!doesService(serviceId, staffId)) throw new ConflictException("This staff member does not do this service.");
+            candidates = List.of(staffId);
+        }
+
+        // Lock in a fixed order so two requests can never wait on each other.
+        List<UUID> locked = new ArrayList<>(candidates);
+        locked.sort(java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()));
+        for (UUID r : locked) lock(tenantId, r);
+
+        UUID best = null; boolean found = false; int bestBusy = Integer.MAX_VALUE;
+        java.util.Set<String> problems = new java.util.LinkedHashSet<>();
+        for (UUID r : candidates) {
+            String problem = slotEngine.problem(tenantId, r, date, startMinutes, svc, now, ignoreBookingId);
+            if (problem != null) { problems.add(problem); continue; }
+            int busy = slotEngine.dayFor(tenantId, r, date, ignoreBookingId).busy().size();
+            if (!found || busy < bestBusy) { best = r; bestBusy = busy; found = true; }
+        }
+        if (!found) {
+            String code = problems.size() == 1 ? problems.iterator().next() : "TAKEN";
+            throw new ConflictException(SchedulingRules.message(code));
+        }
+        return best;
+    }
+
+    private void lock(TenantId tenantId, UUID resourceId) {
+        if (resourceId != null) staffRepo.findForUpdate(tenantId, resourceId);
+        else jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtext(?))", "bookings:" + tenantId.getValue());
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

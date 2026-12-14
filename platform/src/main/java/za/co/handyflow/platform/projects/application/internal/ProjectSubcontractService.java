@@ -28,11 +28,14 @@ import java.util.*;
 public class ProjectSubcontractService {
 
     private final ProjectRepository projects;
+    private final ProjectActivityService activity;
     private final ProjectBudgetLineRepository budgetLines;
     private final SubcontractPackageRepository packages;
     private final SubcontractOrderRepository orders;
     private final SubcontractOrderLineRepository orderLines;
     private final ProjectCosting costing;
+    private final SubcontractClaimRepository claims;
+    private final SubcontractRetentionReleaseRepository releases;
 
     @Autowired(required = false)
     private SubcontractorDirectory directory;
@@ -145,6 +148,7 @@ public class ProjectSubcontractService {
         packages.save(pkg);
         orders.save(o);
         syncCommitment(tenant, o, pkg.getName(), by, byName);
+        activity.note(tenant.getValue(), projectId, "SUBCONTRACT_ISSUED", OrderResponse.label(o.getOrderNumber()) + " issued to " + o.getSupplierName());
         return detailOf(tenant, o);
     }
 
@@ -153,11 +157,13 @@ public class ProjectSubcontractService {
         requireProject(tenant, projectId);
         ownOrder(tenant, projectId, orderId);
         SubcontractOrder o = orders.findByTenantAndIdForUpdate(tenant.getValue(), orderId).orElseThrow();
+        if (claims.sumBilledDue(orderId).signum() > 0) throw conflict("Claims have been billed on this order, so it cannot be cancelled", "CLAIMS_BILLED");
         String why = SubcontractRules.cancelProblem(o.getStatus());
         if (why != null) throw conflict(why, "CANNOT_CANCEL");
         o.cancel();
         orders.save(o);
         syncCommitment(tenant, o, packageNames(tenant, projectId).get(o.getPackageId()), by, byName);
+        activity.note(tenant.getValue(), projectId, "SUBCONTRACT_CANCELLED", OrderResponse.label(o.getOrderNumber()) + " cancelled");
         return detailOf(tenant, o);
     }
 
@@ -170,10 +176,10 @@ public class ProjectSubcontractService {
 
     // ── Internals ─────────────────────────────────────────────────────────────
 
-    /** Posts only the difference between what the order has committed on the project and what it should. */
-    private void syncCommitment(TenantId tenant, SubcontractOrder o, String packageName, UUID by, String byName) {
+    /** Posts only the difference (the amount, less what claims billed so far, which AP cost now carries) between what the order has committed on the project and what it should. */
+    void syncCommitment(TenantId tenant, SubcontractOrder o, String packageName, UUID by, String byName) {
         if (o.getBudgetLineId() == null) return;
-        BigDecimal desired = SubcontractRules.desiredCommitment(o.getStatus(), o.getAmount(), BigDecimal.ZERO);
+        BigDecimal desired = SubcontractRules.desiredCommitment(o.getStatus(), o.getAmount(), claims.sumBilledDue(o.getId()).add(releases.sumByOrder(o.getId())), retentionAvailable(o));
         BigDecimal delta = SubcontractRules.delta(o.getCommitted(), desired);
         if (delta.signum() == 0) return;
         int seq = o.recordCommitment(desired);
@@ -181,6 +187,28 @@ public class ProjectSubcontractService {
         costing.commit(tenant, o.getProjectId(), o.getBudgetLineId(), delta, "SUBCONTRACT", OrderResponse.label(o.getOrderNumber()),
                 o.getSupplierName() + (packageName == null ? "" : " — " + packageName), LocalDate.now(),
                 "SUBCONTRACT:" + o.getId() + ":commit:" + seq, by, byName);
+    }
+
+    /** Retention held on the last certified or billed claim, less what has been released. */
+    private BigDecimal retentionAvailable(SubcontractOrder o) {
+        BigDecimal held = BigDecimal.ZERO;
+        for (SubcontractClaim c : claims.findByOrder(o.getId())) if ("CERTIFIED".equals(c.getStatus()) || "BILLED".equals(c.getStatus())) held = c.getRetention();
+        return held.subtract(releases.sumByOrder(o.getId())).max(BigDecimal.ZERO);
+    }
+
+    @Transactional
+    public OrderDetail complete(TenantId tenant, UUID projectId, UUID orderId, UUID by, String byName) {
+        requireProject(tenant, projectId);
+        ownOrder(tenant, projectId, orderId);
+        SubcontractOrder o = orders.findByTenantAndIdForUpdate(tenant.getValue(), orderId).orElseThrow();
+        boolean open = claims.findByOrder(orderId).stream().anyMatch(c -> "DRAFT".equals(c.getStatus()) || "CERTIFIED".equals(c.getStatus()));
+        String why = SubcontractRules.completeProblem(o.getStatus(), open);
+        if (why != null) throw conflict(why, "CANNOT_COMPLETE");
+        o.complete();
+        orders.save(o);
+        syncCommitment(tenant, o, packageNames(tenant, projectId).get(o.getPackageId()), by, byName);
+        activity.note(tenant.getValue(), projectId, "SUBCONTRACT_COMPLETED", OrderResponse.label(o.getOrderNumber()) + " marked complete");
+        return detailOf(tenant, o);
     }
 
     /** Replaces the order's lines and returns their total. */

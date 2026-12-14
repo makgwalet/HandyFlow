@@ -15,6 +15,7 @@ import java.util.UUID;
 public class ProjectPhase {
 
     @Id UUID id;
+    @jakarta.persistence.Version @Column(nullable = false) long version;
     @Column(name = "tenant_id",  nullable = false) UUID      tenantId;
     @Column(name = "project_id", nullable = false) UUID      projectId;
     @Column(nullable = false, length = 100)        String    name;

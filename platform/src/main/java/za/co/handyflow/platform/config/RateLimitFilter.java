@@ -84,8 +84,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // Accountant client portal — login. Same limit as main-app login;
             // same brute-force risk, just a different set of credentials.
             new Limit("portal:login", "/api/v1/accountant/portal/auth/login", 10, 10 * 60 * 1_000L),
-            new Limit("portal:forgot", "/api/v1/accountant/portal/auth/forgot-password", 5, 60 * 60 * 1_000L),
-            new Limit("portal:reset", "/api/v1/accountant/portal/auth/reset-password", 10, 60 * 60 * 1_000L),
             new Limit("payrollportal:register", "/api/v1/payroll-bureau/portal/auth/register", 5, 60 * 60 * 1_000L),
             new Limit("payrollportal:login", "/api/v1/payroll-bureau/portal/auth/login", 10, 10 * 60 * 1_000L),
 
@@ -125,7 +123,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
             new Limit("hrportal:register", "/api/v1/hr/portal/auth/register", 5, 60 * 60 * 1_000L),
             new Limit("hrportal:login", "/api/v1/hr/portal/auth/login", 10, 10 * 60 * 1_000L),
             new Limit("auditorportal:register", "/api/v1/auditor/portal/auth/register", 5, 60 * 60 * 1_000L),
-            new Limit("auditorportal:accept", "/api/v1/auditor/portal/auth/accept-invite", 10, 60 * 60 * 1_000L),
             new Limit("auditorportal:login", "/api/v1/auditor/portal/auth/login", 10, 10 * 60 * 1_000L),
             new Limit("collagencyportal:register", "/api/v1/collections-agency/portal/auth/register", 5, 60 * 60 * 1_000L),
             new Limit("collagencyportal:login", "/api/v1/collections-agency/portal/auth/login", 10, 10 * 60 * 1_000L),
@@ -156,6 +153,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // Clinic document verification (patch 0193): public, and the code is the only secret, so guessing is slowed hard.
             // The code has about 80 bits, so this is a second layer, not the main defence.
             new Limit("clinic:document-verification", "/api/v1/public/clinic/document-verification", 30, 10 * 60 * 1_000L),
+
+            // Contract verification (CON-07): public, the 64-bit code is the only secret. A second layer over PublicSigningRateLimiter.checkVerify.
+            new Limit("contracting:verify", "/api/v1/public/contracts/verify", 30, 10 * 60 * 1_000L),
 
             // Fleet telematics ingest (public, key authenticated). A provider may send often and in batches of up to 1,000 items, so this is
             // generous; it is there to slow key guessing and runaway senders, not to meter normal traffic.
@@ -197,8 +197,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // A mail provider delivers every customer reply from one address, so this is high; the shared secret is the real gate.
             new PatternLimit("desk:inbound", java.util.regex.Pattern.compile("^/api/v1/desk/portal/inbound-email$"), 3000, 60 * 60 * 1_000L),
             new PatternLimit("desk:track", java.util.regex.Pattern.compile("^/api/v1/desk/portal/tickets/[^/]+$"), 120, 10 * 60 * 1_000L),
-            new PatternLimit("auditpractice:confirmation", java.util.regex.Pattern.compile("^/api/v1/audit-practice/public/confirmations/[^/]+$"), 60, 10 * 60 * 1_000L),
             new PatternLimit("recagency:interviewreply", java.util.regex.Pattern.compile("^/api/v1/recruitment-agency/public/interview-reply/[^/]+$"), 60, 10 * 60 * 1_000L),
+            // Online booking (public). Reading the page and free times is cheap but scrapeable; booking and cancelling are tight.
+            new PatternLimit("bookings:online:page", java.util.regex.Pattern.compile("^/api/v1/public/online-booking/[^/]+$"), 120, 10 * 60 * 1_000L),
+            new PatternLimit("bookings:online:slots", java.util.regex.Pattern.compile("^/api/v1/public/online-booking/[^/]+/slots$"), 240, 10 * 60 * 1_000L),
+            new PatternLimit("bookings:online:book", java.util.regex.Pattern.compile("^/api/v1/public/online-booking/[^/]+/book$"), 10, 60 * 60 * 1_000L),
+            new PatternLimit("bookings:online:manage", java.util.regex.Pattern.compile("^/api/v1/public/booking-manage/[^/]+$"), 60, 10 * 60 * 1_000L),
+            new PatternLimit("bookings:online:cancel", java.util.regex.Pattern.compile("^/api/v1/public/booking-manage/[^/]+/cancel$"), 10, 60 * 60 * 1_000L),
             new PatternLimit("recruiter:portal", java.util.regex.Pattern.compile("^/api/v1/recruiter/portal/[^/]+(/.*)?$"), 60, 10 * 60 * 1_000L),
     };
 

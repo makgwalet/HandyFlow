@@ -44,6 +44,7 @@ public class ProjectBudgetLine {
     @Column(name = "forecast_to_complete") BigDecimal forecastToComplete;
     @Column(name = "is_provisional",   nullable = false) boolean   isProvisional   = false;
     @Column(name = "is_prime_cost",    nullable = false) boolean   isPrimeCost     = false;
+    @Column(name = "is_variation",     nullable = false) boolean   variation       = false;
     @Column(name = "sort_order",       nullable = false) int       sortOrder       = 0;
     @Column(name = "created_at",       nullable = false) Instant   createdAt;
 
@@ -85,6 +86,8 @@ public class ProjectBudgetLine {
 
     public void setBudgetedAmount(BigDecimal v)        { this.budgetedAmount = v; }
     public void setDescription(String v)               { this.description = v; }
+    /** Marks a line that came from an approved change order, so cost reports group it under variations. */
+    public void markVariation()                        { this.variation = true; }
     public void setSortOrder(int v)                    { this.sortOrder = v; }
     public void setForecastToComplete(BigDecimal v)    { this.forecastToComplete = v; }
 }

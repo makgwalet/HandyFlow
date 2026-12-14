@@ -20,5 +20,5 @@ import java.time.LocalTime;
 public record RescheduleBookingRequest(
         @NotNull LocalDate newDate,
         @NotNull LocalTime newStartTime,
-        String             reason
+        @jakarta.validation.constraints.Size(max = 500) String reason
 ) {}

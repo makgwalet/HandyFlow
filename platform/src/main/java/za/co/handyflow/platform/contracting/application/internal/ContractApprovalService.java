@@ -39,6 +39,38 @@ public class ContractApprovalService {
     private final ContractNegotiationProposalRepository proposalRepo;
     private final ContractAuthorityService authority;
 
+    /** Used to find out who else could approve. Optional: when absent, nobody is assumed to exist and the exception is allowed as before. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.notifications.application.TenantAdminRecipients recipients;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ContractConfidentiality confidentiality;
+
+    /** The contract an approval is about, when it is about one (a contract, a proposed change, or a signer). */
+    public Optional<UUID> contractIdOf(TenantId tenantId, ContractApproval a) {
+        return switch (a.getAction().subjectType()) {
+            case "CONTRACT" -> Optional.of(a.getSubjectId());
+            case "PROPOSAL" -> proposalRepo.findByTenantIdAndId(tenantId.getValue(), a.getSubjectId()).map(p -> p.getContractId());
+            case "PARTY" -> partyRepo.findByTenantAndId(tenantId, a.getSubjectId()).map(p -> p.getContractId());
+            default -> Optional.empty();
+        };
+    }
+
+    /** The contract behind an approval id, for the confidential-contract check in front of the routes. Empty when it has none or does not exist. */
+    @Transactional(readOnly = true)
+    public Optional<UUID> contractIdForApproval(TenantId tenantId, UUID approvalId) {
+        return approvalRepo.findOne(tenantId.getValue(), approvalId).flatMap(a -> contractIdOf(tenantId, a));
+    }
+
+    /** Leaves out approvals about confidential contracts this person may not open. */
+    private List<ContractApproval> visible(TenantId tenantId, List<ContractApproval> all) {
+        if (confidentiality == null || all.isEmpty()) return all;
+        java.util.Set<UUID> hidden = new java.util.HashSet<>(confidentiality.hiddenForQuery(tenantId));
+        hidden.remove(new UUID(0, 0));
+        if (hidden.isEmpty()) return all;
+        return all.stream().filter(a -> contractIdOf(tenantId, a).map(id -> !hidden.contains(id)).orElse(true)).toList();
+    }
+
     public record EffectivePolicy(ApprovalAction action, boolean required, boolean allowSoleUserException, boolean isDefault) {}
 
     // ── policy ───────────────────────────────────────────────────────────────
@@ -101,10 +133,24 @@ public class ContractApprovalService {
             throw new IllegalStateException("It has changed since it was requested; ask for approval again");
         }
         requireAuthority(tenantId, a, by, authorities);
+        if (soleUserException) {
+            long others = othersWhoCouldApprove(tenantId, a.getAction(), by);
+            if (others > 0) throw new IllegalStateException(SoleUserRules.refusal(others));
+        }
         a.approve(by, note, soleUserException, exceptionReason, policy(tenantId, a.getAction()).allowSoleUserException());
         event(a, a.isSoleUserException() ? "APPROVED_SOLE_USER_EXCEPTION" : "APPROVED", by,
                 a.isSoleUserException() ? "Reason: " + a.getExceptionReason() : note);
         return approvalRepo.save(a);
+    }
+
+    /** Active people in this tenant, other than the requester, whose role can decide this kind of approval. */
+    private long othersWhoCouldApprove(TenantId tenantId, ApprovalAction action, UUID requester) {
+        if (recipients == null) return 0;
+        java.util.Set<UUID> ids = new java.util.HashSet<>();
+        for (String permission : action.approverAuthorities()) {
+            for (var r : recipients.resolveByPermission(tenantId, permission, 50)) if (r.userId() != null) ids.add(r.userId());
+        }
+        return SoleUserRules.otherApprovers(requester, ids);
     }
 
     @Transactional
@@ -161,7 +207,7 @@ public class ContractApprovalService {
     public List<ContractApproval> list(TenantId tenantId, String status) {
         List<ContractApproval> all = approvalRepo.findByStatus(tenantId.getValue(), status == null || status.isBlank() ? null : status.toUpperCase());
         for (ContractApproval a : all) if (staleAndInvalidated(tenantId, a)) approvalRepo.save(a);
-        return status == null || status.isBlank() ? all : all.stream().filter(a -> a.getStatus().equalsIgnoreCase(status)).toList();
+        return visible(tenantId, status == null || status.isBlank() ? all : all.stream().filter(a -> a.getStatus().equalsIgnoreCase(status)).toList());
     }
 
     @Transactional
@@ -175,7 +221,7 @@ public class ContractApprovalService {
     public List<ContractApproval> forSubject(TenantId tenantId, ApprovalAction action, UUID subjectId) {
         List<ContractApproval> all = approvalRepo.findBySubject(tenantId.getValue(), action, subjectId);
         for (ContractApproval a : all) if (staleAndInvalidated(tenantId, a)) approvalRepo.save(a);
-        return all;
+        return visible(tenantId, all);
     }
 
     @Transactional(readOnly = true)

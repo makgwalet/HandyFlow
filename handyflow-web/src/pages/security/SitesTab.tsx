@@ -18,6 +18,7 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { downloadPdf } from "./securityPdf"
 import { Plus, MapPin, QrCode, X, AlertCircle, ChevronDown, ChevronRight, Trash2, Radio, AlertTriangle, Printer, RefreshCw } from "lucide-react"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -55,14 +56,8 @@ const EMPTY_SITE_FORM = {
 const EMPTY_CP_FORM = { name: "", description: "" }
 
 // ── PDF download helper ─────────────────────────────────────────────────────────
-// Opens the returned PDF blob in a new tab (print/save from there) rather
-// than forcing a direct download -- lets the admin preview before printing.
-
-async function openPdfInNewTab(url: string) {
-  const res = await apiClient.get(url, { responseType: "blob" })
-  const blobUrl = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }))
-  window.open(blobUrl, "_blank")
-}
+// Saves the label PDF (window.open after an await is stopped by popup blockers).
+const savePdf = (url: string, name: string) => downloadPdf(url, name)
 
 // ── Checkpoint QR thumbnail ──────────────────────────────────────────────────
 // Fetches the actual QR image (authenticated blob, same pattern as the PDF
@@ -219,19 +214,19 @@ export default function SitesTab() {
   const printCheckpointQr = useMutation({
     mutationFn: async ({ siteId, checkpointId }: { siteId: string; checkpointId: string }) => {
       setPrintingCpId(checkpointId)
-      await openPdfInNewTab(`/api/v1/security/sites/${siteId}/checkpoints/${checkpointId}/qr-pdf`)
+      await savePdf(`/api/v1/security/sites/${siteId}/checkpoints/${checkpointId}/qr-pdf`, "checkpoint-label.pdf")
     },
     onSettled: () => setPrintingCpId(null),
-    onError: () => setApiError("Failed to generate QR PDF"),
+    onError: (e: any) => setApiError(e?.response?.data?.message ?? "Failed to generate QR PDF"),
   })
 
   const printSiteQrSheet = useMutation({
     mutationFn: async (siteId: string) => {
       setPrintingSiteId(siteId)
-      await openPdfInNewTab(`/api/v1/security/sites/${siteId}/checkpoints/qr-sheet`)
+      await savePdf(`/api/v1/security/sites/${siteId}/checkpoints/qr-sheet`, "checkpoint-labels.pdf")
     },
     onSettled: () => setPrintingSiteId(null),
-    onError: () => setApiError("Failed to generate QR sheet PDF"),
+    onError: (e: any) => setApiError(e?.response?.data?.message ?? "Failed to generate QR sheet PDF"),
   })
 
   const regenerateQr = useMutation({
@@ -244,7 +239,8 @@ export default function SitesTab() {
       qc.invalidateQueries({ queryKey: ["checkpoint-qr-image", checkpointId] })
       // Immediately open the freshly-regenerated QR for reprinting -- the
       // old physical sticker is already invalid the moment this succeeds.
-      openPdfInNewTab(`/api/v1/security/sites/${siteId}/checkpoints/${checkpointId}/qr-pdf`)
+      savePdf(`/api/v1/security/sites/${siteId}/checkpoints/${checkpointId}/qr-pdf`, "checkpoint-label.pdf")
+        .catch((e: any) => setApiError(e?.response?.data?.message ?? "The new label could not be downloaded. Print it from the checkpoint list."))
     },
     onSettled: () => setRegeneratingCpId(null),
     onError: () => setApiError("Failed to regenerate QR code"),

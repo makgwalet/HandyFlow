@@ -6,10 +6,11 @@
 //   • Client-side search + API-side status filter
 //   • Create project button inline
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { Plus, Search, FolderOpen, AlertTriangle } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { CreateProjectModal } from './CreateProjectModal'
+import { PAGE_SIZE, nextPage, readPage, type PageInfo } from './projectPaging'
 
 interface Project {
   id: string; projectNumber: string; name: string; status: string; health: string
@@ -18,8 +19,6 @@ interface Project {
   taskCount: number; completedTaskCount: number; openRiskCount: number
   createdAt: string
 }
-
-function unwrap<T>(r:any):T[] { const d=r?.data?.data??r?.data??[]; return Array.isArray(d)?d as T[]:d?.content??[] }
 
 const fmtR   = (n:number) => `R ${Number(n??0).toLocaleString('en-ZA',{minimumFractionDigits:0,maximumFractionDigits:0})}`
 const fmtDate = (d:string|null) => d ? new Date(d).toLocaleDateString('en-ZA') : '—'
@@ -46,16 +45,19 @@ export function ProjectListTab({ onOpen }: { onOpen:(id:string)=>void }) {
 
   // API-side status filter. No filter = all non-cancelled (backend findActive).
   // Selecting CANCELLED makes a separate call with status=CANCELLED.
-  const queryParam = statusFilter ? `?status=${statusFilter}&size=200` : '?size=200'
-
-  const { data:projects=[], isLoading, isError } = useQuery<Project[]>({
+  // Pages of 100, newest first; "Show more" fetches the next page instead of silently stopping at a fixed cap.
+  const { data, isLoading, isError, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery<PageInfo<Project>, Error, { pages: PageInfo<Project>[] }, (string|undefined)[], number>({
     queryKey: ['pm-projects-list', statusFilter],
-    queryFn: async () => {
-      const r = await apiClient.get(`/api/v1/projects${queryParam}`)
-      return unwrap<Project>(r)
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const r = await apiClient.get('/api/v1/projects', { params: { page: pageParam, size: PAGE_SIZE, ...(statusFilter ? { status: statusFilter } : {}) } })
+      return readPage<Project>(r)
     },
+    getNextPageParam: nextPage,
     staleTime: 30_000,
   })
+  const projects = data?.pages.flatMap(p => p.items) ?? []
+  const total = data?.pages[0]?.total ?? 0
 
   // Client-side search over the already-fetched page
   const filtered = search.trim()
@@ -236,6 +238,17 @@ export function ProjectListTab({ onOpen }: { onOpen:(id:string)=>void }) {
             {filtered.length} project{filtered.length!==1?'s':''}
             {search && ` matching "${search}"`}
           </div>
+        </div>
+      )}
+      {hasNextPage && (
+        <div style={{textAlign:'center',marginTop:14}}>
+          <div style={{fontSize:12,color:'var(--hf-text-faint)',marginBottom:6}}>
+            Showing {projects.length} of {total} projects{search ? '. The search covers the projects shown.' : ''}
+          </div>
+          <button onClick={()=>fetchNextPage()} disabled={isFetchingNextPage}
+            style={{padding:'8px 16px',border:'1px solid var(--hf-border)',borderRadius:9,background:'var(--hf-surface)',cursor:'pointer',fontSize:13,fontWeight:600}}>
+            {isFetchingNextPage ? 'Loading…' : 'Show more'}
+          </button>
         </div>
       )}
 

@@ -63,11 +63,18 @@ public class Booking {
     String notes;
     @Column(name = "internal_notes")   String internalNotes;
     @Column(name = "cancellation_reason") String cancellationReason;
+    @Column(name = "buffer_before_minutes") int bufferBeforeMinutes;
+    @Column(name = "buffer_after_minutes")  int bufferAfterMinutes;
     @Column(name = "reminder_sent")    boolean reminderSent;
     @Column(name = "reminder_sent_at") Instant reminderSentAt;
     @Column(name = "confirmed_at")     Instant confirmedAt;
     @Column(name = "completed_at")     Instant completedAt;
     @Column(name = "cancelled_at")     Instant cancelledAt;
+    /** STAFF (made at the front desk) or ONLINE (made on the public page). */
+    String source = "STAFF";
+    @Column(name = "consent_at")       Instant consentAt;
+    /** The private key in the customer's manage link. Only online bookings have one. */
+    @Column(name = "manage_token")     String manageToken;
 
     // ── Reschedule audit columns (added by V97) ───────────────────────────────
     //
@@ -95,7 +102,21 @@ public class Booking {
                                  String clientPhone, LocalDate bookingDate,
                                  LocalTime startTime, int durationMinutes,
                                  BigDecimal price, String notes) {
+        return create(tenantId, bookingNumber, serviceId, staffId, customerId, clientName, clientEmail, clientPhone, bookingDate, startTime,
+                durationMinutes, 0, 0, price, notes);
+    }
+
+    /** The buffers are kept on the booking so later checks (and the database rule) know how much time it keeps clear. */
+    public static Booking create(TenantId tenantId, String bookingNumber,
+                                 UUID serviceId, UUID staffId, UUID customerId,
+                                 String clientName, String clientEmail,
+                                 String clientPhone, LocalDate bookingDate,
+                                 LocalTime startTime, int durationMinutes,
+                                 int bufferBeforeMinutes, int bufferAfterMinutes,
+                                 BigDecimal price, String notes) {
         Booking b = new Booking();
+        b.bufferBeforeMinutes = Math.max(0, bufferBeforeMinutes);
+        b.bufferAfterMinutes  = Math.max(0, bufferAfterMinutes);
         b.id              = UUID.randomUUID();
         b.tenantId        = tenantId.getValue();
         b.bookingNumber   = bookingNumber;
@@ -121,6 +142,13 @@ public class Booking {
 
     // ── Domain methods ────────────────────────────────────────────────────────
 
+    /** Marks this as made on the public page: keeps the manage-link key and when the customer agreed to the privacy wording. */
+    public void markOnline(String manageToken, Instant consentAt) {
+        this.source = "ONLINE";
+        this.manageToken = manageToken;
+        this.consentAt = consentAt;
+    }
+
     public void confirm() {
         if (!"PENDING".equals(status))
             throw new IllegalStateException("Only PENDING bookings can be confirmed");
@@ -130,20 +158,22 @@ public class Booking {
     }
 
     public void start() {
-        if (!java.util.List.of("PENDING", "CONFIRMED").contains(status))
-            throw new IllegalStateException("Booking must be PENDING or CONFIRMED to start");
+        if (!BookingTransitions.canStart(status))
+            throw new IllegalStateException("Only a CONFIRMED booking can be started");
         this.status    = "IN_PROGRESS";
         this.updatedAt = Instant.now();
     }
 
     public void complete() {
+        if (!BookingTransitions.canComplete(status))
+            throw new IllegalStateException("A " + status + " booking cannot be completed");
         this.status      = "COMPLETED";
         this.completedAt = Instant.now();
         this.updatedAt   = Instant.now();
     }
 
     public void cancel(String reason) {
-        if (java.util.List.of("COMPLETED", "CANCELLED", "NO_SHOW").contains(status))
+        if (!BookingTransitions.canCancel(status))
             throw new IllegalStateException("Cannot cancel a " + status + " booking");
         this.status             = "CANCELLED";
         this.cancellationReason = reason;
@@ -152,6 +182,8 @@ public class Booking {
     }
 
     public void markNoShow() {
+        if (!BookingTransitions.canNoShow(status))
+            throw new IllegalStateException("A " + status + " booking cannot be marked no-show");
         this.status      = "NO_SHOW";
         this.cancelledAt = Instant.now();
         this.updatedAt   = Instant.now();
@@ -171,6 +203,12 @@ public class Booking {
      * @param newEndTime    Pre-calculated end time (startTime + durationMinutes)
      */
     public void reschedule(LocalDate newDate, LocalTime newStartTime, LocalTime newEndTime) {
+        reschedule(newDate, newStartTime, newEndTime, null);
+    }
+
+    public void reschedule(LocalDate newDate, LocalTime newStartTime, LocalTime newEndTime, String reason) {
+        if (!BookingTransitions.canReschedule(status))
+            throw new IllegalStateException("A " + status + " booking cannot be rescheduled");
         // Only capture original on the FIRST reschedule
         if (this.originalBookingDate == null) {
             this.originalBookingDate = this.bookingDate;
@@ -181,6 +219,12 @@ public class Booking {
         this.startTime     = newStartTime;
         this.endTime       = newEndTime;
         this.rescheduledAt = Instant.now();
+        this.reminderSent  = false;   // the new time needs its own reminder
+        this.reminderSentAt = null;
+        if (reason != null && !reason.isBlank()) {
+            String line = "Moved: " + reason.trim();
+            this.internalNotes = internalNotes == null || internalNotes.isBlank() ? line : internalNotes + "\n" + line;
+        }
         this.updatedAt     = Instant.now();
     }
 

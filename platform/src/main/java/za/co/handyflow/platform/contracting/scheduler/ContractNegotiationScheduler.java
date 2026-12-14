@@ -53,15 +53,28 @@ public class ContractNegotiationScheduler {
     private final EmailService emailService;
     private final TenantAdminRecipients recipients;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.transaction.support.TransactionTemplate tx;
+
     /** A session stays valid for an hour; one that expired more than a day ago has no further use, even as evidence of a sign-in. */
     @Scheduled(cron = "0 30 3 * * *", zone = "Africa/Johannesburg")
+    public void scheduledSessionClean() {
+        SchedulerRuns.run(lease, tx, "contracting-negotiation-sessions", java.time.Duration.ofMinutes(10), this::deleteExpiredSessions);
+    }
+
     public void deleteExpiredSessions() {
         int removed = sessionRepo.deleteExpired(Instant.now().minusSeconds(24 * 3600));
         if (removed > 0) log.info("[SCHEDULER] Expired negotiation sessions removed: {}", removed);
     }
 
     @Scheduled(cron = "0 15 8 * * *", zone = "Africa/Johannesburg")
-    @Transactional
+    public void scheduledReminders() {
+        SchedulerRuns.run(lease, tx, "contracting-negotiation-reminders", java.time.Duration.ofMinutes(30), this::sendReminders);
+    }
+
     public void sendReminders() {
         LocalDate today = LocalDate.now(ZONE);
         List<ContractNegotiation> active = negotiationRepo.findByStatusIn(Set.of(ContractNegotiation.OPEN, ContractNegotiation.STAFF_REVIEW, ContractNegotiation.CHANGES_REQUIRED));

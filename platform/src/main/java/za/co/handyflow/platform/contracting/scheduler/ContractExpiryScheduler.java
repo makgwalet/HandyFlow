@@ -5,7 +5,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.contracting.application.internal.ContractEmails;
 import za.co.handyflow.platform.contracting.domain.model.Contract;
+import za.co.handyflow.platform.contracting.domain.model.ContractClock;
+import za.co.handyflow.platform.contracting.domain.model.ContractNoticeRules;
+import za.co.handyflow.platform.contracting.domain.model.RenewalReminderRules;
 import za.co.handyflow.platform.contracting.domain.model.ContractParty;
 import za.co.handyflow.platform.contracting.domain.repository.ContractPartyRepository;
 import za.co.handyflow.platform.contracting.domain.model.ContractRenewalDecision;
@@ -71,19 +75,36 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ContractExpiryScheduler {
 
-    private static final int[] REMINDER_THRESHOLDS = {30, 14, 7, 1};
-
     private final ContractRepository contractRepo;
     private final ContractPartyRepository partyRepo;
     private final ContractRenewalDecisionRepository decisionRepo;
     private final EmailService emailService;
+    private final za.co.handyflow.platform.notifications.application.TenantAdminRecipients recipients;
+
+    @org.springframework.beans.factory.annotation.Value("${contracting.signing.base-url:http://localhost:5173}")
+    private String baseUrl;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.contracting.application.internal.ContractMailer mailer;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.transaction.support.TransactionTemplate tx;
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("d MMMM yyyy");
 
     @Scheduled(cron = "0 0 1 * * *", zone = "Africa/Johannesburg")
-    @Transactional
+    public void scheduledExpiry() {
+        SchedulerRuns.run(lease, tx, "contracting-expiry", java.time.Duration.ofMinutes(30), this::expireContracts);
+    }
+
     public void expireContracts() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = ContractClock.today();
         log.info("[SCHEDULER] Checking for expired contracts on {}", today);
 
         List<UUID> tenantIds = contractRepo.findDistinctActiveTenantIds();
@@ -104,6 +125,9 @@ public class ContractExpiryScheduler {
                 try {
                     c.expire();
                     contractRepo.save(c);
+                    if (events != null) events.publishEvent(za.co.handyflow.platform.contracting.events.ContractLifecycleEvent.of(
+                            c.getTenantId(), c.getId(), c.getContractNumber(),
+                            za.co.handyflow.platform.contracting.events.ContractLifecycleEvent.Type.EXPIRED, null));
                     log.info("[SCHEDULER] Expired contract={} tenant={}", c.getContractNumber(), rawId);
                     count++;
                 } catch (Exception e) {
@@ -130,10 +154,13 @@ public class ContractExpiryScheduler {
      * of the previous exact-date match.
      */
     @Scheduled(cron = "0 0 9 * * *", zone = "Africa/Johannesburg")
-    @Transactional
+    public void scheduledRenewalReminders() {
+        SchedulerRuns.run(lease, tx, "contracting-renewal-reminders", java.time.Duration.ofMinutes(30), this::sendRenewalReminders);
+    }
+
     public void sendRenewalReminders() {
-        LocalDate today = LocalDate.now();
-        LocalDate cutoff = today.plusDays(REMINDER_THRESHOLDS[0]);
+        LocalDate today = ContractClock.today();
+        LocalDate cutoff = today.plusDays(RenewalReminderRules.MAX_NOTICE_DAYS);
         log.info("[SCHEDULER] Checking renewal reminders for {}", today);
 
         List<UUID> tenantIds = contractRepo.findDistinctActiveTenantIds();
@@ -145,52 +172,42 @@ public class ContractExpiryScheduler {
 
             for (Contract c : candidates) {
                 long daysUntil = ChronoUnit.DAYS.between(today, c.getEndDate());
-                for (int threshold : REMINDER_THRESHOLDS) {
-                    if (daysUntil <= threshold && !c.isReminderSent(threshold)) {
-                        if (sendRenewalReminderEmail(c, (int) daysUntil)) {
-                            sent++;
-                        }
-                        c.markReminderSent(threshold);
-                        contractRepo.save(c);
-                        break;
-                    }
-                }
+                int notice = c.getRenewalNoticeDays();
+                if (!RenewalReminderRules.due(daysUntil, notice, c::isReminderSent)) continue;
+                if (sendRenewalReminderEmail(c, (int) daysUntil)) sent++;
+                for (int marker : RenewalReminderRules.markersToSet(daysUntil, notice)) c.markReminderSent(marker);
+                contractRepo.save(c);
             }
         }
         log.info("[SCHEDULER] Renewal reminder run complete — {} emails sent", sent);
     }
 
     /**
-     * FIX #1: parties are now actually loaded before being used — previously
-     * this always iterated an empty transient list. Returns true if at least
-     * one email was actually sent, so the caller can report a real count
-     * instead of assuming success.
+     * The reminder goes to the organisation's own people (the contract's creator, else the tenant's administrators), never to the
+     * counterparties: they are not the ones who have to renew or end it. Returns true if at least one email was sent.
      */
     private boolean sendRenewalReminderEmail(Contract c, int daysLeft) {
-        List<ContractParty> parties = partyRepo.findByContract(c.getId());
-        c.setParties(parties);
+        TenantId tenant = TenantId.of(c.getTenantId());
+        var creator = c.getCreatedBy() == null ? java.util.List.<za.co.handyflow.platform.notifications.application.Recipient>of()
+                : recipients.resolveUsers(tenant, java.util.List.of(c.getCreatedBy()));
+        var to = ContractNoticeRules.pick(creator, () -> recipients.resolveTenantAdmins(tenant));
 
         String endDate = c.getEndDate() != null ? c.getEndDate().format(DATE_FMT) : "unknown";
-        String subject = "Contract expiring in " + daysLeft + " day" + (daysLeft == 1 ? "" : "s")
+        String subject = "Contract " + (c.isAutoRenew() ? "renews or ends" : "expires") + " in " + daysLeft + " day" + (daysLeft == 1 ? "" : "s")
                 + ": " + c.getTitle();
-        String body = za.co.handyflow.platform.shared.EmailTemplates.contractRenewalReminder(
-                c.getTitle(), c.getContractNumber(), daysLeft, endDate);
+        var content = ContractEmails.renewalReminder(c.getTitle(), c.getContractNumber(), daysLeft, endDate, c.isAutoRenew(), baseUrl);
 
-        boolean anySent = false;
-        for (ContractParty p : parties) {
-            if (p.getEmail() != null && !p.getEmail().isBlank()) {
-                emailService.send(p.getEmail(), subject, body);
-                anySent = true;
-            }
+        for (var r : to) {
+            if (mailer != null) mailer.send(tenant, c.getId(), r.email(), subject, content, false, null, null);
+            else emailService.send(r.email(), subject, za.co.handyflow.platform.shared.email.CustomerEmail.html(
+                    new za.co.handyflow.platform.shared.email.CustomerEmail.Brand(null, null, null, "", null, ""), content));
         }
-
-        if (anySent) {
-            log.info("[SCHEDULER] Renewal reminder sent for contract={} expiresIn={}d recipients={}",
-                    c.getContractNumber(), daysLeft, parties.size());
+        if (to.isEmpty()) {
+            log.warn("[SCHEDULER] Renewal reminder due for contract={} tenant={} in {}d but nobody in the organisation could be reached",
+                    c.getContractNumber(), c.getTenantId(), daysLeft);
         } else {
-            log.warn("[SCHEDULER] Renewal reminder due for contract={} expiresIn={}d but no party had a usable "
-                    + "email address — nobody was actually notified", c.getContractNumber(), daysLeft);
+            log.info("[SCHEDULER] Renewal reminder sent for contract={} expiresIn={}d recipients={}", c.getContractNumber(), daysLeft, to.size());
         }
-        return anySent;
+        return !to.isEmpty();
     }
 }

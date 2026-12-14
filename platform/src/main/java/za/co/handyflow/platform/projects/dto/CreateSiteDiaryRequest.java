@@ -42,6 +42,22 @@ public record CreateSiteDiaryRequest(
         String toolboxTopic,
 
         @Size(max = 1000, message = "Equipment notes must not exceed 1 000 characters")
-        String equipmentNotes
+        String equipmentNotes,
+
+        @DecimalMin(value = "0", message = "Hours lost cannot be negative")
+        @DecimalMax(value = "24", message = "Hours lost cannot be more than 24")
+        BigDecimal lostHours,       // hours of the working day lost, with delayCause
+
+        @Size(max = 20, message = "Delay cause is too long")
+        String delayCause,          // WEATHER|CLIENT|DESIGN|MATERIALS|PLANT|ACCESS|LABOUR|OTHER
+
+        @Size(max = 1500, message = "Labour by trade must not exceed 1 500 characters")
+        String labourByTrade,       // one per line: "Bricklayers: 6"
+
+        @Size(max = 2000, message = "Deliveries must not exceed 2 000 characters")
+        String deliveries,
+
+        @Size(max = 2000, message = "Instructions must not exceed 2 000 characters")
+        String instructions
 
 ) {}

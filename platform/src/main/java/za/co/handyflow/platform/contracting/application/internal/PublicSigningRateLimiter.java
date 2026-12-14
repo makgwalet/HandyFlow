@@ -37,6 +37,7 @@ public class PublicSigningRateLimiter {
     @Value("${contracting.rate-limit.negotiate-ip-per-minute:60}")        private int negotiateIpPerMinute;
     @Value("${contracting.rate-limit.negotiate-act-per-minute:20}")       private int negotiateActPerMinute;
     @Value("${contracting.rate-limit.negotiate-otp-request-per-10-min:3}") private int negotiateOtpRequestPer10Min;
+    @Value("${contracting.rate-limit.verify-per-10-min:20}")              private int verifyPer10Min;
 
     public void checkView(String ip, String token)    { check("view", ip, token, viewPerMinute, MINUTE); }
     public void checkComment(String ip, String token) { check("comment", ip, token, commentPerMinute, MINUTE); }
@@ -53,6 +54,9 @@ public class PublicSigningRateLimiter {
 
     /** Code requests, per link whatever the IP, because each one sends an SMS or an email. */
     public void checkNegotiateOtpRequest(UUID linkId) { consume("contracting:negotiate:otp-request:" + linkId, negotiateOtpRequestPer10Min, 10 * MINUTE); }
+
+    /** Document verification by code, per caller IP, so codes cannot be tried in bulk. */
+    public void checkVerify(String ip) { consume("contracting:verify:ip:" + ip, verifyPer10Min, 10 * MINUTE); }
 
     /** Per signer, whatever the IP, so guesses cannot be spread across addresses. */
     public void checkOtpVerify(UUID partyId) {

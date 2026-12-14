@@ -19,4 +19,8 @@ public interface SiteDiaryRepository extends JpaRepository<SiteDiary, UUID> {
 
     @Query("SELECT d FROM SiteDiary d WHERE d.tenantId = :tenantId AND d.id = :id")
     Optional<SiteDiary> findByTenantAndId(UUID tenantId, UUID id);
+
+    /** The diary must belong to the project named in the URL, not just the tenant. */
+    @Query("SELECT d FROM SiteDiary d WHERE d.tenantId = :tenantId AND d.projectId = :projectId AND d.id = :id")
+    Optional<SiteDiary> findByTenantProjectAndId(UUID tenantId, UUID projectId, UUID id);
 }

@@ -12,6 +12,7 @@ import za.co.handyflow.platform.projects.domain.enums.ProjectHealth;
 import za.co.handyflow.platform.projects.domain.enums.ProjectStatus;
 import za.co.handyflow.platform.projects.domain.repository.projections.ProjectStatsSummary;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,6 +23,20 @@ import java.util.UUID;
  * and the caller isn't a PM_ADMIN. The tenant-wide originals are unchanged.
  */
 public interface ProjectRepository extends JpaRepository<Project, UUID> {
+
+    /**
+     * Client links that run out between {@code from} and {@code to} on live projects with the portal switched on.
+     * Columns: tenant id, project name, the moment the link expires.
+     */
+    @Query(value = """
+            SELECT p.tenant_id, p.name, p.portal_token_expires_at
+            FROM projects p
+            WHERE p.portal_enabled = TRUE
+              AND p.portal_token_expires_at BETWEEN :from AND :to
+              AND p.status IN ('PLANNING', 'ACTIVE', 'ON_HOLD')
+            ORDER BY p.tenant_id, p.portal_token_expires_at
+            """, nativeQuery = true)
+    List<Object[]> findPortalLinksRunningOut(@Param("from") Instant from, @Param("to") Instant to);
 
     // ── Paginated queries (tenant-wide) ──────────────────────────────────────
 

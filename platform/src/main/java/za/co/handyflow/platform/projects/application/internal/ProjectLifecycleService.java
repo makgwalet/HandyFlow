@@ -19,7 +19,6 @@ import za.co.handyflow.platform.projects.dto.ProjectTransitionRequest;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -63,6 +62,17 @@ public class ProjectLifecycleService {
     @Value("${app.projects.allow-self-approval:true}")
     private boolean allowSelfApproval;
 
+    // Per-company rules: optional; without it the server settings above apply.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProjectTenantSettings tenantSettings;
+
+    private boolean gate(java.util.UUID tenantId) { return tenantSettings != null ? tenantSettings.forTenant(tenantId).requireApprovalGate() : requireApprovalGate; }
+    private boolean selfOk(java.util.UUID tenantId) { return tenantSettings != null ? tenantSettings.forTenant(tenantId).allowSelfApprovalProjects() : allowSelfApproval; }
+
+    // Tier limits: optional and not final, so the constructor is unchanged. Refuses only when enforcement is ENFORCE.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProjectsEntitlementService entitlements;
+
     // ── Transition ────────────────────────────────────────────────────────────
 
     @Transactional
@@ -79,7 +89,7 @@ public class ProjectLifecycleService {
             case PROPOSE -> p.propose();
 
             case APPROVE -> {
-                if (!allowSelfApproval && userId != null && userId.equals(p.getCreatedBy())) {
+                if (!selfOk(p.getTenantId()) && userId != null && userId.equals(p.getCreatedBy())) {
                     throw new HandyFlowException(
                             "You cannot approve a project you created",
                             HttpStatus.FORBIDDEN, "SELF_APPROVAL_NOT_ALLOWED");
@@ -93,11 +103,12 @@ public class ProjectLifecycleService {
             }
 
             case ACTIVATE -> {
-                if (from == ProjectStatus.PLANNING && requireApprovalGate) {
+                if (from == ProjectStatus.PLANNING && gate(p.getTenantId())) {
                     throw new HandyFlowException(
                             "This project must be proposed and approved before it can be activated",
                             HttpStatus.CONFLICT, "APPROVAL_REQUIRED");
                 }
+                if (entitlements != null) entitlements.requireRoomFor(tenantId, ProjectsEntitlementRules.ACTIVE_PROJECTS, 1);
                 p.activate();
             }
 
@@ -110,6 +121,7 @@ public class ProjectLifecycleService {
 
             case REOPEN -> {
                 require(reason, "A reason is required to reopen a project");
+                if (entitlements != null) entitlements.requireRoomFor(tenantId, ProjectsEntitlementRules.ACTIVE_PROJECTS, 1);
                 p.reopen();
             }
 
@@ -175,7 +187,7 @@ public class ProjectLifecycleService {
     /** Lifecycle actions valid for this project right now — used to render UI buttons. */
     public List<String> availableActions(Project p) {
         List<ProjectAction> actions = switch (p.getStatus()) {
-            case PLANNING  -> requireApprovalGate
+            case PLANNING  -> gate(p.getTenantId())
                     ? List.of(ProjectAction.PROPOSE, ProjectAction.CANCEL)
                     : List.of(ProjectAction.PROPOSE, ProjectAction.ACTIVATE, ProjectAction.CANCEL);
             case PROPOSED  -> List.of(ProjectAction.APPROVE, ProjectAction.RETURN, ProjectAction.CANCEL);

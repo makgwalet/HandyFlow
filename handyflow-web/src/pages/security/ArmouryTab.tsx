@@ -8,6 +8,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { downloadPdf } from "./securityPdf"
 import { getAllGuards } from "./fetchAllPages"
 import { useSecurityAccess } from "./useSecurityAccess"
 import { Crosshair, Plus, ArrowRight, ArrowLeft, AlertTriangle, FileText, ShieldAlert } from "lucide-react"
@@ -48,11 +49,7 @@ const STATUS_CONFIG = {
 
 const fmtDate = (d: string | null) => d ? new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—"
 
-async function openPdfInNewTab(url: string) {
-  const res = await apiClient.get(url, { responseType: "blob" })
-  const blobUrl = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }))
-  window.open(blobUrl, "_blank")
-}
+
 
 // ── Component ──────────────────────────────────────────────────────────────────
 
@@ -120,10 +117,10 @@ export default function ArmouryTab() {
   const downloadHistory = useMutation({
     mutationFn: async (id: string) => {
       setLoadingHistoryId(id)
-      await openPdfInNewTab(`/api/v1/security/armoury/${id}/history/pdf`)
+      await downloadPdf(`/api/v1/security/armoury/${id}/history/pdf`, `firearm-register-${id.slice(0, 8)}.pdf`)
     },
     onSettled: () => setLoadingHistoryId(null),
-    onError: () => setApiError("Failed to generate chain-of-custody PDF"),
+    onError: (e: any) => setApiError(e?.response?.data?.message ?? "Failed to generate chain-of-custody PDF"),
   })
 
   const expiring = firearms.filter(f => {

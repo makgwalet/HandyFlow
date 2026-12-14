@@ -12,8 +12,8 @@ import za.co.handyflow.platform.projects.domain.model.ProjectPortalGrant;
 import za.co.handyflow.platform.projects.domain.repository.ProjectPortalGrantRepository;
 import za.co.handyflow.platform.projects.domain.repository.ProjectRepository;
 import za.co.handyflow.platform.projects.dto.ClientPortalDtos.*;
-import za.co.handyflow.platform.shared.EmailService;
-import za.co.handyflow.platform.shared.EmailTemplates;
+import za.co.handyflow.platform.projects.application.internal.ProjectEmails;
+import za.co.handyflow.platform.projects.application.internal.ProjectsMailer;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -31,7 +31,8 @@ public class ClientPortalAdminService {
     private final ProjectPortalGrantRepository grants;
     private final ProjectRepository projects;
     private final ClientPortalAccess access;
-    private final EmailService emailService;
+    private final ProjectsMailer mailer;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Value("${app.frontend.url}")
     private String frontendUrl;
@@ -128,11 +129,18 @@ public class ClientPortalAdminService {
     private void send(ProjectPortalGrant g, String token) {
         String url = frontendUrl + "/projects/client-portal/accept-invite?token=" + token;
         try {
-            emailService.send(g.getInviteEmail(), "Follow your projects online: " + g.getClientName(),
-                    EmailTemplates.portalInvite(g.getClientName(), "Projects", url));
+            String firm = firmName(g.getTenantId());
+            mailer.send(TenantId.of(g.getTenantId()), g.getInviteEmail(), firm + " invites you to follow your projects online",
+                    ProjectEmails.portalInvite(g.getClientName(), firm, url), true);
         } catch (Exception e) {
             log.warn("Could not send the Projects portal invite grant={}: {}", g.getId(), e.getMessage());
         }
+    }
+
+    /** The company's own name, so the invite comes from them and not from "Projects". */
+    private String firmName(UUID tenantId) {
+        List<String> names = jdbc.queryForList("SELECT name FROM tenants WHERE id = ?", String.class, tenantId);
+        return names.isEmpty() || names.get(0) == null || names.get(0).isBlank() ? "Your contractor" : names.get(0);
     }
 
     private ProjectPortalGrant find(TenantId tenant, UUID id) {

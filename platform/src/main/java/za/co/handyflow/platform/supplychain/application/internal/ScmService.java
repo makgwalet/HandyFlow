@@ -64,6 +64,7 @@ public class ScmService {
     private final ScSupplierInvoiceAttachmentRepository attachmentRepo;
     private final ScPoLineRepository          poLineRepo;
     private final ApFacade apFacade;
+    private final PoProjectCommitmentService poCommitments;
     private final ScSupplierItemRepository    supplierItemRepo;
     private final ScmNotificationService      notificationService;
     private final JdbcTemplate                jdbc;
@@ -323,6 +324,18 @@ public class ScmService {
                 req.orderDate() != null ? req.orderDate() : LocalDate.now(),
                 req.requiredByDate(), req.currency(), req.projectRef(),
                 req.notes(), req.internalNotes(), userId, userName);
+        poCommitments.assign(tenantId, po, req.projectId(), req.projectBudgetLineId());
+        return poRepo.save(po);
+    }
+
+    /** Changes the project a draft order is charged to; both null removes it. */
+    @Transactional
+    public ScPurchaseOrder setPurchaseOrderProject(TenantId tenantId, UUID id, UUID projectId, UUID budgetLineId) {
+        ScPurchaseOrder po = getPurchaseOrder(tenantId, id);
+        if (po.getStatus() != PoStatus.DRAFT)
+            throw new HandyFlowException("The project can only be changed while the order is a draft",
+                    HttpStatus.CONFLICT, "INVALID_STATUS");
+        poCommitments.assign(tenantId, po, projectId, budgetLineId);
         return poRepo.save(po);
     }
 
@@ -375,12 +388,15 @@ public class ScmService {
                     HttpStatus.BAD_REQUEST, "APPROVAL_NOT_COMPLETE");
         }
 
+        // Job costing: refuse if the project has closed since the order was raised; the whole approval rolls back.
+        poCommitments.requireStillAllowed(tenantId, po);
         po.approve(approverId, approverName);
         // NEW (chunk 7): budget check (409 BUDGET_EXCEEDED on an un-overridden hard stop) and commitment.
         // Throwing here rolls the whole approval back.
         budgetService.commitForPo(tenantId, po, approverId, approverName);
         log.info("[SCM] PO {} approved by {}", po.getOrderNumber(), approverName);
         ScPurchaseOrder saved = poRepo.save(po);
+        poCommitments.sync(tenantId, saved);   // job costing: the order is now a commitment on its project
         // NEW (chunk 3): immutable revision snapshot of exactly what was approved.
         poVersionService.recordApproval(saved, approverId, approverName);
         warnIfAboveContractPrice(tenantId, saved);
@@ -903,10 +919,16 @@ public class ScmService {
         }
         String supplierName = supplierRepo.findByTenantIdAndId(tenantId.getValue(), inv.getSupplierId())
                 .map(ScSupplier::getName).orElse("Unknown Supplier");
+        // Job costing: the bill carries the order's project, so its cost posts when AP approves it.
+        ScPurchaseOrder po = inv.getPurchaseOrderId() == null ? null
+                : poRepo.findByTenantIdAndId(tenantId.getValue(), inv.getPurchaseOrderId()).orElse(null);
         ApBill bill = apFacade.createBillFromSupplyChainInvoice(tenantId, inv.getSupplierId(), supplierName,
                 inv.getInvoiceNumber(), inv.getInvoiceDate(), inv.getDueDate(),
-                inv.getSubtotal(), inv.getVatAmount(), approverId);
+                inv.getSubtotal(), inv.getVatAmount(), approverId,
+                po == null ? null : po.getProjectId(), po == null ? null : po.getProjectBudgetLineId());
         inv.recordApBillHandOff(bill.getId());
+        // The invoiced part stops being a commitment (the bill takes over), so release it.
+        if (po != null) poCommitments.sync(tenantId, po);
     }
 
     /** A PO priced above an active contract is flagged for review; the order itself is not blocked. */

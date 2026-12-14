@@ -1,5 +1,7 @@
 package za.co.handyflow.platform.fleet.application.internal;
 
+import org.springframework.http.HttpStatus;
+import za.co.handyflow.platform.shared.HandyFlowException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -381,6 +383,9 @@ public class FleetService {
                 .map(this::toFuelResponse);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.projects.ProjectCosting projectCosting;
+
     @Transactional
     public FuelFillupResponse logFuel(TenantId tenantId, UUID vehicleId,
                                       LogFuelRequest req) {
@@ -396,7 +401,21 @@ public class FleetService {
                 req.filledAt(), req.litres(), req.pricePerLitre(), cost,
                 req.odometerAtFillup(), req.station(), req.receiptRef(), req.fullTank()
         );
+        boolean toProject = req.projectId() != null || req.projectBudgetLineId() != null;
+        if (toProject) {
+            if (projectCosting == null) throw new HandyFlowException("Projects is not available", HttpStatus.CONFLICT, "PROJECTS_UNAVAILABLE");
+            if (cost == null || cost.signum() <= 0)
+                throw new HandyFlowException("Enter the cost (or litres and price per litre) to charge this fill-up to a project",
+                        HttpStatus.BAD_REQUEST, "COST_REQUIRED");
+            projectCosting.requireCostAllowed(tenantId, req.projectId(), req.projectBudgetLineId());
+            fillup.chargeToProject(req.projectId(), req.projectBudgetLineId());
+        }
         fuelFillupRepository.save(fillup);
+        if (toProject) {
+            projectCosting.postActual(tenantId, req.projectId(), req.projectBudgetLineId(), cost, "FLEET_FUEL",
+                    vehicle.getRegistration(), vehicle.getRegistration() + " fuel" + (req.station() != null ? " — " + req.station() : ""),
+                    req.filledAt(), "FLEET-FUEL:" + fillup.getId(), null, "Fleet");
+        }
 
         boolean wasDue = vehicle.isDueForService();
         if (req.odometerAtFillup() != null
@@ -598,7 +617,8 @@ public class FleetService {
                 f.getId(), f.getVehicleId(),
                 f.getFilledAt(), f.getLitres(), f.getPricePerLitre(), f.getTotalCost(),
                 f.getOdometerAtFillup(), f.getStation(), f.getReceiptRef(),
-                f.isFullTank(), f.getCreatedAt()
+                f.isFullTank(), f.getCreatedAt(),
+                f.getProjectId(), f.getProjectBudgetLineId()
         );
     }
 }

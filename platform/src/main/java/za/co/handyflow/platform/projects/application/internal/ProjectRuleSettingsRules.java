@@ -10,12 +10,14 @@ public final class ProjectRuleSettingsRules {
     private ProjectRuleSettingsRules() {}
 
     public record Values(boolean requireApprovalGate, boolean allowSelfApprovalProjects, boolean allowSelfApprovalChanges,
-                         boolean allowSelfApprovalDocuments, String workingDays) {}
+                         boolean allowSelfApprovalDocuments, String workingDays,
+                         java.math.BigDecimal defaultMarkupPct) {}
 
     /** Null means "not chosen". */
     public record Overrides(Boolean requireApprovalGate, Boolean allowSelfApprovalProjects, Boolean allowSelfApprovalChanges,
-                            Boolean allowSelfApprovalDocuments, String workingDays) {
-        public static final Overrides NONE = new Overrides(null, null, null, null, null);
+                            Boolean allowSelfApprovalDocuments, String workingDays,
+                            java.math.BigDecimal defaultMarkupPct) {
+        public static final Overrides NONE = new Overrides(null, null, null, null, null, null);
     }
 
     public static Values resolve(Overrides o, Values defaults) {
@@ -25,7 +27,16 @@ public final class ProjectRuleSettingsRules {
                 o.allowSelfApprovalProjects() != null ? o.allowSelfApprovalProjects() : defaults.allowSelfApprovalProjects(),
                 o.allowSelfApprovalChanges() != null ? o.allowSelfApprovalChanges() : defaults.allowSelfApprovalChanges(),
                 o.allowSelfApprovalDocuments() != null ? o.allowSelfApprovalDocuments() : defaults.allowSelfApprovalDocuments(),
-                o.workingDays() != null && !o.workingDays().isBlank() ? o.workingDays() : defaults.workingDays());
+                o.workingDays() != null && !o.workingDays().isBlank() ? o.workingDays() : defaults.workingDays(),
+                o.defaultMarkupPct() != null ? o.defaultMarkupPct() : defaults.defaultMarkupPct());
+    }
+
+    /** 0 to 500 per cent, two decimals; empty means 0. */
+    public static java.math.BigDecimal checkMarkup(java.math.BigDecimal pct) {
+        if (pct == null) return java.math.BigDecimal.ZERO.setScale(2);
+        if (pct.signum() < 0 || pct.compareTo(java.math.BigDecimal.valueOf(500)) > 0)
+            throw new IllegalArgumentException("Markup must be between 0 and 500 per cent");
+        return pct.setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     /**

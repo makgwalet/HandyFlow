@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.bookingagency.dto;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -15,5 +16,10 @@ public record BookAgencyClientResponse(
         LocalDate onboardedAt,
         String status,
         String notes,
-        Instant createdAt
+        Instant createdAt,
+        BigDecimal monthlyRetainerAmount,
+        Integer includedBookings,
+        BigDecimal extraBookingFee,
+        boolean customerReminders,
+        boolean requiresApproval
 ) {}

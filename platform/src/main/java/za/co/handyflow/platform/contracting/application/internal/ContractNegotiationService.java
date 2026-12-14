@@ -187,6 +187,11 @@ public class ContractNegotiationService {
 
     // ── Two-way: staff propose, either side answers ─────────────────────────
 
+    /** After the transaction commits, the counterparty is emailed (see StaffProposalNotifier). */
+    private void tellParty(TenantId tenantId, UUID contractId, UUID partyId, UUID by) {
+        if (publisher != null) publisher.publishEvent(new StaffProposalMade(tenantId.getValue(), contractId, partyId, by));
+    }
+
     /** Staff propose a change to one counterparty party. The counterparty answers it from their link; the contract does not change. */
     @Transactional
     public ProposalView staffPropose(TenantId tenantId, UUID contractId, StaffProposalRequest in, UUID by) {
@@ -209,6 +214,7 @@ public class ContractNegotiationService {
         proposalRepo.save(p);
         reconcile(n, c);
         event(n, "STAFF", by, in.partyId(), "STAFF_PROPOSAL_SUBMITTED", describe(p), null);
+        tellParty(tenantId, contractId, in.partyId(), by);
         return proposalView(p, c.getBody(), party.getFullName());
     }
 
@@ -229,6 +235,7 @@ public class ContractNegotiationService {
         proposalRepo.save(counter);
         reconcile(n, c);
         event(n, "STAFF", by, parent.getPartyId(), "PROPOSAL_COUNTERED", "Round " + counter.getRoundNo() + ": " + describe(counter), null);
+        tellParty(tenantId, contractId, parent.getPartyId(), by);
         return proposalView(counter, c.getBody(), nameOf(contractId).get(counter.getPartyId()));
     }
 

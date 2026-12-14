@@ -13,7 +13,8 @@ import { Btn, Dialog, Empty, ErrorLine, Field, Pill, ReasonDialog, SectionTitle,
 export interface ChangeOrder {
   id: string; projectId: string; changeNumber: string; title: string; description: string | null; reason: string | null
   status: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN'; revision: number
-  costImpact: number; scheduleImpact: number; scopeImpact: string | null; riskImpact: string | null; procurementImpact: string | null
+  invoiceId?: string | null; invoiceNumber?: string | null
+  costImpact: number; priceImpact: number | null; scheduleImpact: number; scopeImpact: string | null; riskImpact: string | null; procurementImpact: string | null
   approvedByName: string | null; approvedAt: string | null; rejectionReason: string | null; rejectedAt: string | null
   withdrawnReason: string | null; withdrawnAt: string | null
   clientApprovedAt: string | null; clientDisputeOpen: boolean; clientDisputedAt: string | null; clientDisputeReason: string | null
@@ -76,9 +77,9 @@ export function ChangeOrdersTab({ projectId }: { projectId: string }) {
     const approved = orders.filter(o => o.status === 'APPROVED')
     const pending = orders.filter(o => o.status === 'SUBMITTED' || o.status === 'DRAFT')
     return {
-      approvedValue: approved.reduce((s, o) => s + Number(o.costImpact ?? 0), 0),
+      approvedValue: approved.reduce((s, o) => s + Number(o.priceImpact ?? o.costImpact ?? 0), 0),
       approvedDays: approved.reduce((s, o) => s + (o.scheduleImpact ?? 0), 0),
-      pendingValue: pending.reduce((s, o) => s + Number(o.costImpact ?? 0), 0),
+      pendingValue: pending.reduce((s, o) => s + Number(o.priceImpact ?? o.costImpact ?? 0), 0),
       pendingCount: pending.length,
       awaitingClient: approved.filter(o => !o.clientApprovedAt).length,
     }
@@ -150,6 +151,7 @@ function ChangeOrderDetail({ id, projectId, onClose, onChanged, onEdit }:
   { id: string; projectId: string; onClose: () => void; onChanged: () => void; onEdit: (d: Detail) => void }) {
   const canWrite = usePermission('PM_WRITE')
   const canApprove = usePermission('PM_APPROVE')
+  const canSeeCost = usePermission('PM_COST_READ')
   const [ask, setAsk] = useState<null | 'reject' | 'withdraw' | 'dispute' | 'resolve' | 'approve'>(null)
   const [busy, setBusy] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -206,13 +208,17 @@ function ChangeOrderDetail({ id, projectId, onClose, onChanged, onEdit }:
           <Btn kind="danger" onClick={() => setAsk('dispute')}>Client disputes</Btn>
           <Btn kind="primary" disabled={busy} onClick={() => safely(() => act('client-approve', undefined, 'Client approval recorded'), 'Could not record client approval')}>Client approved</Btn>
         </>}
+        {c.status === 'APPROVED' && c.invoiceNumber && <Pill tone="info">Draft invoice {c.invoiceNumber}</Pill>}
+        {c.status === 'APPROVED' && canApprove && canSeeCost && !c.invoiceNumber && !c.clientDisputeOpen && (c.priceImpact ?? c.costImpact) > 0 &&
+          <Btn disabled={busy} onClick={() => safely(() => act('invoice', undefined, 'Draft invoice created. Review and issue it in Invoicing.'), 'Could not create the invoice')}>Create draft invoice</Btn>}
         {c.status === 'APPROVED' && canApprove && c.clientDisputeOpen && <Btn kind="primary" onClick={() => setAsk('resolve')}>Resolve dispute</Btn>}
       </>}>
       {isLoading || !c || !d ? <Empty>Loading…</Empty> : (
         <div style={{ display: 'grid', gap: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 14 }}>
-            <Stat label="Cost impact" value={signedMoney(c.costImpact)} tone={c.costImpact > 0 ? 'warn' : c.costImpact < 0 ? 'good' : undefined} />
-            <Stat label="Time impact" value={`${c.scheduleImpact > 0 ? '+' : ''}${c.scheduleImpact} calendar days`} />
+            <Stat label="Cost to us" value={signedMoney(c.costImpact)} tone={c.costImpact > 0 ? 'warn' : c.costImpact < 0 ? 'good' : undefined} />
+            <Stat label="Price to client" value={signedMoney(c.priceImpact ?? c.costImpact)} />
+            <Stat label="Time impact" value={`${c.scheduleImpact > 0 ? '+' : ''}${c.scheduleImpact} working days`} />
             <Stat label="Revision" value={c.revision} />
             <Stat label="Client" value={clientState(c) ?? '—'} />
           </div>
@@ -358,7 +364,7 @@ function ApproveDialog({ c, impact, onApprove, onClose }: { c: ChangeOrder; impa
         onClick={async () => { setBusy(true); setErr(''); try { await onApprove(); onClose() } catch (e) { setErr(await errorText(e, 'Could not approve')) } finally { setBusy(false) } }}>
         {busy ? 'Approving…' : 'Approve and apply'}</Btn></>}>
       <p style={{ fontSize: 13, marginTop: 0, lineHeight: 1.5 }}>
-        Approving changes the budget by <b>{signedMoney(c.costImpact)}</b>{c.scheduleImpact ? <> and moves the project end date by <b>{c.scheduleImpact} days</b></> : null},
+        Approving changes the budget by <b>{signedMoney(c.costImpact)}</b> and the contract value by <b>{signedMoney(c.priceImpact ?? c.costImpact)}</b>{c.scheduleImpact ? <> and moves the project end date by <b>{c.scheduleImpact} days</b></> : null},
         and records a new baseline revision. This cannot be undone — a correction needs another change order.
       </p>
       {impact && <ImpactPanel impact={impact} loading={false} />}
@@ -382,6 +388,7 @@ function ChangeOrderEditor({ projectId, detail, onClose, onSaved }: { projectId:
     title: c?.title ?? '', description: c?.description ?? '', reason: c?.reason ?? '',
     scheduleImpact: String(c?.scheduleImpact ?? 0), costImpact: detail && !detail.costLines.length ? String(c?.costImpact ?? '') : '',
     scopeImpact: c?.scopeImpact ?? '', riskImpact: c?.riskImpact ?? '', procurementImpact: c?.procurementImpact ?? '',
+    priceImpact: c?.priceImpact != null && c.priceImpact !== c.costImpact ? String(c.priceImpact) : '',
   })
   const [costs, setCosts] = useState<CostRow[]>(() => (detail?.costLines ?? []).map(l => ({ key: rowKey++, budgetLineId: l.budgetLineId ?? NEW_LINE, category: l.category ?? 'MATERIALS', description: l.description ?? '', amount: String(l.amount) })))
   const [tasks, setTasks] = useState<TaskRow[]>(() => (detail?.affectedTasks ?? []).map(t => ({ key: rowKey++, taskId: t.taskId, delayDays: String(t.delayDays) })))
@@ -399,6 +406,7 @@ function ChangeOrderEditor({ projectId, detail, onClose, onSaved }: { projectId:
       title: f.title.trim(), description: f.description.trim() || null, reason: f.reason.trim() || null,
       scheduleImpact: Number(f.scheduleImpact) || 0,
       costImpact: costs.length ? (f.costImpact.trim() ? Number(f.costImpact) : null) : (Number(f.costImpact) || 0),
+      priceImpact: f.priceImpact.trim() ? Number(f.priceImpact) : null,
       scopeImpact: f.scopeImpact.trim() || null, riskImpact: f.riskImpact.trim() || null, procurementImpact: f.procurementImpact.trim() || null,
       costLines: costs.map(r => ({ budgetLineId: r.budgetLineId === NEW_LINE ? null : r.budgetLineId, category: r.budgetLineId === NEW_LINE ? r.category : null,
         description: r.description.trim() || null, amount: Number(r.amount) })),
@@ -445,9 +453,12 @@ function ChangeOrderEditor({ projectId, detail, onClose, onSaved }: { projectId:
           <div style={{ ...muted, textAlign: 'right' }}>Total of lines: <b>{signedMoney(lineTotal)}</b> — this is the cost impact.</div>
         </div>
       )}
+      <Field label="Price to the client (R)" hint="What the client is charged. Leave empty to use the cost plus your company's usual markup (Projects > Settings).">
+        <input type="number" step="0.01" value={f.priceImpact} onChange={e => set('priceImpact', e.target.value)} style={{ ...inp, maxWidth: 220 }} />
+      </Field>
 
       <SectionTitle right={<Btn small onClick={() => setTasks(p => [...p, { key: rowKey++, taskId: '', delayDays: '1' }])}><Plus size={12} /> Task</Btn>}>Time</SectionTitle>
-      <Field label="Project end date moves by (calendar days)" hint="Positive is a delay. Moves the project end date and the baseline end on approval.">
+      <Field label="Project end date moves by (working days)" hint="Positive is a delay. Moves the project end date and the baseline end on approval.">
         <input type="number" min={-999} max={999} value={f.scheduleImpact} onChange={e => set('scheduleImpact', e.target.value)} style={{ ...inp, maxWidth: 160 }} />
       </Field>
       {tasks.map(t => (

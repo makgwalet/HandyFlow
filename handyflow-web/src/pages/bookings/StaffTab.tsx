@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { useBookingsAccess } from "./access"
 import { Plus, X, Users, Mail, Phone, AlertCircle, Pencil, Trash2, Check } from "lucide-react"
 
 interface Staff { id: string; name: string; email: string; phone: string; employeeId: string | null; active: boolean }
@@ -11,6 +12,7 @@ interface Service { id: string; name: string; color: string }
 const EMPTY_FORM = { name: "", email: "", phone: "" }
 
 export default function StaffTab() {
+  const { canManage } = useBookingsAccess()
   const qc = useQueryClient()
   const [showCreate, setShowCreate] = useState(false)
   const [editing, setEditing]       = useState<Staff | null>(null)
@@ -136,8 +138,8 @@ export default function StaffTab() {
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}>
-        <button onClick={() => { setShowCreate(true); setForm(EMPTY_FORM); setErrors({}); setApiError("") }}
-          style={btnPrimary}><Plus size={15} /> Add Staff</button>
+        {canManage && <button onClick={() => { setShowCreate(true); setForm(EMPTY_FORM); setErrors({}); setApiError("") }}
+          style={btnPrimary}><Plus size={15} /> Add Staff</button>}
       </div>
 
       {staff.length === 0 ? (
@@ -157,7 +159,7 @@ export default function StaffTab() {
                   <div style={{ fontWeight: 700, fontSize: 15, color: "var(--hf-text)" }}>{s.name}</div>
                   {!s.active && <span style={{ fontSize: 10, color: "var(--hf-text-faint)", background: "var(--hf-surface-muted)", padding: "1px 6px", borderRadius: 4, fontWeight: 600 }}>INACTIVE</span>}
                 </div>
-                {s.active && (
+                {s.active && canManage && (
                   <div style={{ display: "flex", gap: 4 }}>
                     <button onClick={() => openEdit(s)}
                       title="Edit"

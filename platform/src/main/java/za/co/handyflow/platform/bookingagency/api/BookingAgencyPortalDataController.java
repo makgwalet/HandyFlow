@@ -16,7 +16,6 @@ import za.co.handyflow.platform.bookingagency.dto.*;
 import java.util.List;
 import java.util.UUID;
 
-import za.co.handyflow.platform.bookingagency.dto.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 
 @RestController
@@ -46,11 +45,95 @@ public class BookingAgencyPortalDataController {
                 portalDataService.getMyOfferings(getPortalUserId(), clientId)));
     }
 
+    @GetMapping("/clients/{clientId}/invoices")
+    @Operation(summary = "Invoices sent to this client (drafts are not shown)")
+    public ResponseEntity<ApiResponse<List<BookAgencyInvoiceResponse>>> getMyInvoices(@PathVariable UUID clientId) {
+        return ResponseEntity.ok(ApiResponse.success(portalDataService.getMyInvoices(getPortalUserId(), clientId)));
+    }
+
     @GetMapping("/clients/{clientId}/bookings")
     public ResponseEntity<ApiResponse<Page<BookingResponse>>> getMyBookings(
             @PathVariable UUID clientId, @PageableDefault(size = 24) Pageable pageable) {
         return ResponseEntity.ok(ApiResponse.success(
                 portalDataService.getMyBookings(getPortalUserId(), clientId, pageable)));
+    }
+
+    @GetMapping("/clients/{clientId}/diary")
+    @Operation(summary = "The client's diary for up to 31 days")
+    public ResponseEntity<ApiResponse<List<BookingResponse>>> getMyDiary(
+            @PathVariable UUID clientId,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        return ResponseEntity.ok(ApiResponse.success(portalDataService.getMyDiary(getPortalUserId(), clientId, from, to)));
+    }
+
+    @GetMapping("/clients/{clientId}/waiting")
+    @Operation(summary = "Bookings waiting for the client to approve or decline")
+    public ResponseEntity<ApiResponse<List<BookingResponse>>> getWaiting(@PathVariable UUID clientId) {
+        return ResponseEntity.ok(ApiResponse.success(portalDataService.getMyWaiting(getPortalUserId(), clientId)));
+    }
+
+    @PostMapping("/clients/{clientId}/bookings/{bookingId}/approve")
+    @Operation(summary = "Approve a booking that is waiting for the client")
+    public ResponseEntity<ApiResponse<BookingResponse>> approve(@PathVariable UUID clientId, @PathVariable UUID bookingId) {
+        return ResponseEntity.ok(ApiResponse.success("Booking approved", portalDataService.approveBooking(getPortalUserId(), clientId, bookingId)));
+    }
+
+    @PostMapping("/clients/{clientId}/bookings/{bookingId}/request-change")
+    @Operation(summary = "Ask the agency to cancel or move a confirmed booking")
+    public ResponseEntity<ApiResponse<BookingResponse>> requestChange(@PathVariable UUID clientId, @PathVariable UUID bookingId,
+                                                                      @RequestBody java.util.Map<String, String> body) {
+        return ResponseEntity.ok(ApiResponse.success("Your request was sent to your agency",
+                portalDataService.requestChange(getPortalUserId(), clientId, bookingId, body.get("type"), body.get("note"))));
+    }
+
+    @PostMapping("/clients/{clientId}/bookings/{bookingId}/decline")
+    @Operation(summary = "Decline a booking that is waiting for the client")
+    public ResponseEntity<ApiResponse<BookingResponse>> decline(@PathVariable UUID clientId, @PathVariable UUID bookingId,
+                                                                @RequestBody(required = false) java.util.Map<String, String> body) {
+        String reason = body == null ? null : body.get("reason");
+        return ResponseEntity.ok(ApiResponse.success("Booking declined", portalDataService.declineBooking(getPortalUserId(), clientId, bookingId, reason)));
+    }
+
+    @GetMapping("/clients/{clientId}/activity")
+    @Operation(summary = "What was booked for the client in a month (yyyy-MM)")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.bookingagency.domain.model.ActivityRules.Summary>> getMyActivity(
+            @PathVariable UUID clientId, @RequestParam String month) {
+        java.time.YearMonth ym;
+        try { ym = java.time.YearMonth.parse(month); }
+        catch (java.time.format.DateTimeParseException e) {
+            throw new za.co.handyflow.platform.shared.HandyFlowException("Month must look like 2026-12", org.springframework.http.HttpStatus.BAD_REQUEST, "BAD_MONTH");
+        }
+        return ResponseEntity.ok(ApiResponse.success(portalDataService.getMyActivity(getPortalUserId(), clientId, ym)));
+    }
+
+    @GetMapping(value = "/invoices/{invoiceId}/pdf", produces = "application/pdf")
+    @Operation(summary = "An invoice sent to this client, as a PDF")
+    public ResponseEntity<byte[]> invoicePdf(@PathVariable UUID invoiceId) {
+        return pdf(portalDataService.getMyInvoicePdf(getPortalUserId(), invoiceId), "Invoice.pdf");
+    }
+
+    @GetMapping("/clients/{clientId}/credit-notes")
+    @Operation(summary = "Credit notes issued to this client")
+    public ResponseEntity<ApiResponse<List<PortalCreditNoteResponse>>> getMyCreditNotes(@PathVariable UUID clientId) {
+        return ResponseEntity.ok(ApiResponse.success(portalDataService.getMyCreditNotes(getPortalUserId(), clientId)));
+    }
+
+    @GetMapping(value = "/credit-notes/{creditNoteId}/pdf", produces = "application/pdf")
+    @Operation(summary = "A credit note issued to this client, as a PDF")
+    public ResponseEntity<byte[]> creditNotePdf(@PathVariable UUID creditNoteId) {
+        return pdf(portalDataService.getMyCreditNotePdf(getPortalUserId(), creditNoteId), "Credit note.pdf");
+    }
+
+    @GetMapping(value = "/clients/{clientId}/statement/pdf", produces = "application/pdf")
+    @Operation(summary = "What the client owes today, as a PDF")
+    public ResponseEntity<byte[]> statementPdf(@PathVariable UUID clientId) {
+        return pdf(portalDataService.getMyStatementPdf(getPortalUserId(), clientId), "Statement.pdf");
+    }
+
+    private static ResponseEntity<byte[]> pdf(byte[] bytes, String name) {
+        return ResponseEntity.ok().header("Content-Disposition", "attachment; filename=\"" + name + "\"")
+                .header("Content-Type", "application/pdf").header("Cache-Control", "no-store").body(bytes);
     }
 
     private UUID getPortalUserId() {

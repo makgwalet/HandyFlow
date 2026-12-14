@@ -73,7 +73,7 @@ public class ContractRiskService {
     // ── evaluation ───────────────────────────────────────────────────────────
 
     Outcome run(TenantId tenantId, Contract c) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = za.co.handyflow.platform.contracting.domain.model.ContractClock.today();
         List<ClauseSnapshot> clauses = clausesIn(tenantId, c.getId());
         Set<String> currentCategories = clauses.stream().filter(s -> "CURRENT".equals(s.state())).map(ClauseSnapshot::category).collect(Collectors.toSet());
         RiskRuleEvaluator.Facts facts = new RiskRuleEvaluator.Facts(c.getContractType(), c.getBody(), c.getValueAmount(), c.getStartDate(), c.getEndDate(),
@@ -100,7 +100,7 @@ public class ContractRiskService {
     record ClauseSnapshot(UUID clauseId, String title, String category, int versionNo, String state) {}
 
     private List<ClauseSnapshot> clausesIn(TenantId tenantId, UUID contractId) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = za.co.handyflow.platform.contracting.domain.model.ContractClock.today();
         List<ClauseSnapshot> out = new ArrayList<>();
         for (ContractClauseUsage u : usageRepo.findByTenantIdAndContractIdOrderByInsertedAtDesc(tenantId.getValue(), contractId))
             clauseRepo.findByTenantIdAndId(tenantId.getValue(), u.getClauseId()).ifPresent(cl ->

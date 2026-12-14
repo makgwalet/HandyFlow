@@ -29,5 +29,11 @@ public record UpdateContractRequest(
         LocalDate endDate,
         String notes,
         Boolean autoRenew,
-        Integer renewalNoticeDays
-) {}
+        Integer renewalNoticeDays,
+        String currency
+) {
+    public UpdateContractRequest(Map<String, String> variables, BigDecimal valueAmount, LocalDate startDate, LocalDate endDate,
+                                 String notes, Boolean autoRenew, Integer renewalNoticeDays) {
+        this(variables, valueAmount, startDate, endDate, notes, autoRenew, renewalNoticeDays, null);
+    }
+}

@@ -9,5 +9,7 @@ public record BookingResponse(
         UUID resourceId, String resourceName, UUID offeringId, String offeringName,
         String customerName, String customerPhone, String customerEmail,
         LocalDateTime startDatetime, LocalDateTime endDatetime,
-        String status, String notes, Instant createdAt
+        String status, String notes, Instant createdAt,
+        int bufferMinutes, String cancelReason, UUID createdBy, int rescheduledCount,
+        String changeRequestType, String changeRequestNote, Instant changeRequestedAt
 ) {}

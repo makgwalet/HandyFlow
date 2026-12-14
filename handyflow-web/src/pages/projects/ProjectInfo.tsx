@@ -7,6 +7,7 @@ import { apiClient } from '../../api/client'
 import { usePermission, usePermissions } from '../../hooks/usePermission'
 import { toast } from '../../store/toast.store'
 import { errorText } from '../../api/projectDocs'
+import { useConfirm } from './useConfirm'
 import { Btn, Dialog, Empty, ErrorLine, Field, Pill, SectionTitle, card, day, fail, inp, list, money, muted, one, when, useMembers } from './tabs/pmKit'
 import type { Project } from './ProjectDetailTab'
 
@@ -164,6 +165,7 @@ const CONTRACT_TONE: Record<string, 'neutral' | 'info' | 'success' | 'warning' |
 const DRAFT_TYPES = ['SUBCONTRACTOR', 'SUPPLY', 'CONSULTING', 'EQUIPMENT_HIRE', 'SERVICE_LEVEL', 'JOINT_VENTURE', 'NDA']
 
 export function ProjectContracts({ project }: { project: Project }) {
+  const { ask, dialog: confirmDialog } = useConfirm()
   const qc = useQueryClient()
   const canWrite = usePermission('PM_WRITE')
   const canPick = usePermissions(['USER_READ', 'USER_UPDATE', 'CONTRACTS_MANAGE', 'CONTRACTS_ADMIN'], 'any')
@@ -174,11 +176,12 @@ export function ProjectContracts({ project }: { project: Project }) {
   const refresh = () => { qc.invalidateQueries({ queryKey: ['pm-contracts', project.id] }); qc.invalidateQueries({ queryKey: ['pm-activity', project.id] }) }
   if (isError && (error as any)?.response?.status === 403) return null   // no cost access on this project: contracts carry values
   const unlink = async (c: Contract) => {
-    if (!window.confirm(`Unlink ${c.contractNumber} from this project? The contract itself is not changed.`)) return
+    if (!(await ask({ title: 'Unlink this contract?', message: `${c.contractNumber} is removed from this project. The contract itself is not changed.`, confirmLabel: 'Unlink' }))) return
     try { await apiClient.delete(`/api/v1/projects/${project.id}/contracts/${c.id}`); toast.success('Contract unlinked'); refresh() } catch (e) { await fail(e, 'Could not unlink the contract') }
   }
   return (
     <div style={card}>
+      {confirmDialog}
       <SectionTitle right={canWrite && editable && <>
         {canPick && <Btn small onClick={() => setDialog('link')}><Link2 size={12} /> Link existing</Btn>}
         {canDraft && <Btn small onClick={() => setDialog('draft')}><Plus size={12} /> New contract</Btn>}</>}>

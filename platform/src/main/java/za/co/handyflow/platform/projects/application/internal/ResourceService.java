@@ -37,7 +37,7 @@ public class ResourceService {
     @Transactional
     public AssignResourceResult assignResource(TenantId tenantId, UUID projectId,
                                                CreateResourceRequest req) {
-        verifyProject(tenantId, projectId);
+        requirePlanningOpen(tenantId, projectId);
         referenceValidator.requireTaskInProject(tenantId, projectId, req.taskId());
 
         List<String> warnings = List.of();
@@ -81,6 +81,7 @@ public class ResourceService {
     public void removeResource(TenantId tenantId, UUID resourceId) {
         ProjectResource r = resourceRepo.findByTenantAndId(tenantId.getValue(), resourceId)
                 .orElseThrow(() -> notFound("Resource assignment"));
+        requirePlanningOpen(tenantId, r.getProjectId());
         resourceRepo.delete(r);
     }
 
@@ -88,6 +89,11 @@ public class ResourceService {
     public List<ProjectResource> detectConflicts(TenantId tenantId, UUID resourceId,
                                                  LocalDate from, LocalDate to) {
         return resourceRepo.findByResourceAndDateRange(tenantId.getValue(), resourceId, from, to);
+    }
+
+    private void requirePlanningOpen(TenantId tenantId, UUID projectId) {
+        ProjectEditRules.requirePlanningOpen(projectRepo.findByTenantAndId(tenantId.getValue(), projectId)
+                .orElseThrow(() -> notFound("Project")).getStatus());
     }
 
     private void verifyProject(TenantId tenantId, UUID projectId) {

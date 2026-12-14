@@ -45,7 +45,7 @@ public class ContractVariableResolver {
 
             String value;
             if ("date".equals(key) && (variables == null || !variables.containsKey("date"))) {
-                value = LocalDate.now().format(DATE_FMT);
+                value = za.co.handyflow.platform.contracting.domain.model.ContractClock.today().format(DATE_FMT);
             } else if (variables != null && variables.containsKey(key)) {
                 String raw = variables.get(key);
                 raw = raw != null ? raw : "";

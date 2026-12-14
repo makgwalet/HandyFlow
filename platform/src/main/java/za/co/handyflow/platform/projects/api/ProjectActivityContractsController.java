@@ -33,6 +33,7 @@ public class ProjectActivityContractsController {
 
     private final ProjectActivityService activity;
     private final ProjectContractService contracts;
+    private final za.co.handyflow.platform.projects.application.internal.ProjectAccessGuard accessGuard;
 
     public record LinkContractRequest(@NotNull(message = "Choose a contract") UUID contractId) {}
     public record DraftContractRequest(@Size(max = 300) String title, @NotBlank(message = "Choose a contract type") String contractType,
@@ -45,7 +46,9 @@ public class ProjectActivityContractsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant before,
             @RequestParam(defaultValue = "50") int limit) {
         return ResponseEntity.ok(ApiResponse.success("Success",
-                activity.feed(TenantContext.getTenantIdAsObject().getValue(), projectId, before, limit)));
+                za.co.handyflow.platform.projects.application.internal.ActivityCostRules.forViewer(
+                        activity.feed(TenantContext.getTenantIdAsObject().getValue(), projectId, before, limit),
+                        accessGuard.accessFor(TenantContext.getTenantIdAsObject().getValue(), projectId).cost())));
     }
 
     @GetMapping("/contracts")

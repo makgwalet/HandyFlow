@@ -16,6 +16,7 @@ public record ChangeOrderResponse(
         String      status,
         int         revision,
         BigDecimal  costImpact,
+        BigDecimal  priceImpact,
         int         scheduleImpact,
         String      scopeImpact,
         String      riskImpact,
@@ -34,13 +35,15 @@ public record ChangeOrderResponse(
         String      clientDisputeResolution,
         Instant     appliedAt,
         Integer     baselineVersion,
-        Instant     createdAt
+        Instant     createdAt,
+        UUID        invoiceId,
+        String      invoiceNumber
 ) {
     public static ChangeOrderResponse of(ChangeOrder c) {
         return new ChangeOrderResponse(
                 c.getId(), c.getProjectId(), c.getChangeNumber(), c.getTitle(),
                 c.getDescription(), c.getReason(), c.getStatus(), c.getRevision(),
-                c.getCostImpact(), c.getScheduleImpact(),
+                c.getCostImpact(), c.effectivePrice(), c.getScheduleImpact(),
                 c.getScopeImpact(), c.getRiskImpact(), c.getProcurementImpact(),
                 c.getApprovedByName(), c.getApprovedAt(),
                 c.getRejectionReason(), c.getRejectedAt(),
@@ -48,6 +51,7 @@ public record ChangeOrderResponse(
                 c.getClientApprovedAt(), c.hasOpenClientDispute(),
                 c.getClientDisputedAt(), c.getClientDisputeReason(),
                 c.getClientDisputeResolvedAt(), c.getClientDisputeResolution(),
-                c.getAppliedAt(), c.getBaselineVersion(), c.getCreatedAt());
+                c.getAppliedAt(), c.getBaselineVersion(), c.getCreatedAt(),
+                c.getInvoiceId(), c.getInvoiceNumber());
     }
 }

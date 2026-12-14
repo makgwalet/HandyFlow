@@ -18,7 +18,7 @@ const fmtDate    = (iso: string) => new Date(iso).toLocaleDateString("en-ZA", { 
 const fmtTime    = (iso: string) => new Date(iso).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })
 const fmtRTotal  = (n: any)     => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-const EMPTY_FORM = { recipientKind: "OTHER" as RecipientKind, recipientId: "", tankId: "", litresDispensed: "", pricePerLitre: "", recipientName: "", authorisedBy: "", odometerReading: "", hoursReading: "", notes: "", destinationDepotId: "", destinationTankId: "" }
+const EMPTY_FORM = { recipientKind: "OTHER" as RecipientKind, recipientId: "", tankId: "", litresDispensed: "", pricePerLitre: "", recipientName: "", authorisedBy: "", odometerReading: "", hoursReading: "", notes: "", destinationDepotId: "", destinationTankId: "", projectId: "", projectBudgetLineId: "" }
 
 export default function DispatchesTab() {
   // Writes need the operations permission on the server; hide the buttons from read-only users instead of letting them hit a 403.
@@ -83,6 +83,12 @@ export default function DispatchesTab() {
     queryFn: async () => { const d = (await apiClient.get("/api/v1/fuel/depots")).data; const l = d?.data ?? d; return Array.isArray(l) ? l : [] },
   })
   // The tanks by depot, so a supply run can go straight into a forecourt tank as one stock transfer.
+  interface CostTarget { projectId: string; projectNumber: string; projectName: string; lines: { id: string; label: string }[] }
+  const { data: costTargets = [] } = useQuery<CostTarget[]>({
+    queryKey: ["pm-cost-targets"],
+    retry: false,
+    queryFn: async () => { const r = await apiClient.get("/api/v1/projects/cost-targets"); return r.data?.data ?? r.data ?? [] },
+  })
   const { data: stockTanks = [] } = useQuery<any[]>({
     queryKey: ["fuel-availability-tanks"], retry: false, enabled: depotList.length > 1,
     queryFn: async () => { const d = (await apiClient.get("/api/v1/fuel/availability")).data; const l = (d?.data ?? d)?.tanks; return Array.isArray(l) ? l : [] },
@@ -405,6 +411,25 @@ export default function DispatchesTab() {
                 </div>
               </div>
 
+              {form.recipientKind === "VEHICLE" && costTargets.length > 0 && (
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  <div>
+                    <label style={lbl}>Charge to project</label>
+                    <select aria-label="Charge to project" value={form.projectId} onChange={e => setForm(f => ({ ...f, projectId: e.target.value, projectBudgetLineId: "" }))} style={inp}>
+                      <option value="">Not charged to a project</option>
+                      {costTargets.map(t => <option key={t.projectId} value={t.projectId}>{t.projectNumber} — {t.projectName}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={lbl}>Budget line {form.projectId ? "*" : ""}</label>
+                    <select aria-label="Budget line" value={form.projectBudgetLineId} disabled={!form.projectId} onChange={e => setForm(f => ({ ...f, projectBudgetLineId: e.target.value }))} style={inp}>
+                      <option value="">{form.projectId ? "Choose a line" : "—"}</option>
+                      {(costTargets.find(t => t.projectId === form.projectId)?.lines ?? []).map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+                    </select>
+                  </div>
+                </div>
+              )}
+
               {selectedTank && form.litresDispensed && (
                 <div style={{ padding: "10px 14px", background: Number(form.litresDispensed) > Number(selectedTank.currentLitres) ? "var(--hf-danger-soft)" : "var(--hf-success-soft)", border: `1px solid ${Number(form.litresDispensed) > Number(selectedTank.currentLitres) ? "var(--hf-danger-border)" : "var(--hf-success-border-subtle)"}`, borderRadius: 8, fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center", gap: 8, color: Number(form.litresDispensed) > Number(selectedTank.currentLitres) ? "var(--hf-danger-text)" : "var(--hf-success-text-strong)" }}>
                   {Number(form.litresDispensed) > Number(selectedTank.currentLitres)
@@ -419,8 +444,8 @@ export default function DispatchesTab() {
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 20 }}>
               <button onClick={() => { setShowDispatch(false); setError("") }} style={{ padding: "9px 18px", border: "1px solid var(--hf-border)", borderRadius: 9, background: "var(--hf-surface)", fontSize: 14, cursor: "pointer", color: "var(--hf-text-secondary)" }}>Cancel</button>
               <button
-                onClick={() => dispatchFuel.mutate({ tankId: form.tankId, body: { litresDispensed: Number(form.litresDispensed), pricePerLitre: form.pricePerLitre ? Number(form.pricePerLitre) : null, dispatchedAt: new Date().toISOString(), ...recipientFields(recipientState, recipient.choices), authorisedBy: form.authorisedBy || null, odometerReading: form.odometerReading ? Number(form.odometerReading) : null, hoursReading: form.hoursReading ? Number(form.hoursReading) : null, notes: form.notes || null, ...(form.destinationDepotId ? { destinationDepotId: form.destinationDepotId } : {}), ...(form.destinationDepotId && form.destinationTankId ? { destinationTankId: form.destinationTankId } : {}) } })}
-                disabled={!form.tankId || !form.litresDispensed || !recipientReady(recipientState, recipient.choices) || Number(form.litresDispensed) > Number(selectedTank?.currentLitres ?? 0) || dispatchFuel.isPending}
+                onClick={() => dispatchFuel.mutate({ tankId: form.tankId, body: { litresDispensed: Number(form.litresDispensed), pricePerLitre: form.pricePerLitre ? Number(form.pricePerLitre) : null, dispatchedAt: new Date().toISOString(), ...recipientFields(recipientState, recipient.choices), authorisedBy: form.authorisedBy || null, odometerReading: form.odometerReading ? Number(form.odometerReading) : null, hoursReading: form.hoursReading ? Number(form.hoursReading) : null, notes: form.notes || null, ...(form.destinationDepotId ? { destinationDepotId: form.destinationDepotId } : {}), ...(form.destinationDepotId && form.destinationTankId ? { destinationTankId: form.destinationTankId } : {}), ...(form.recipientKind === "VEHICLE" && form.projectId && form.projectBudgetLineId ? { projectId: form.projectId, projectBudgetLineId: form.projectBudgetLineId } : {}) } })}
+                disabled={!form.tankId || !form.litresDispensed || !recipientReady(recipientState, recipient.choices) || Number(form.litresDispensed) > Number(selectedTank?.currentLitres ?? 0) || (form.recipientKind === "VEHICLE" && !!form.projectId && !form.projectBudgetLineId) || dispatchFuel.isPending}
                 style={{ padding: "9px 22px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 9, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
                 {dispatchFuel.isPending ? "Dispatching..." : "Dispatch Fuel"}
               </button>

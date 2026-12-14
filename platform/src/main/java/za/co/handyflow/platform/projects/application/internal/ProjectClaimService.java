@@ -14,7 +14,6 @@ import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDate;
 import java.util.*;
 
 /**
@@ -27,6 +26,7 @@ import java.util.*;
 public class ProjectClaimService {
 
     private final ProjectRepository projects;
+    private final ProjectActivityService activity;
     private final ProjectContractLineRepository lines;
     private final ProjectClaimRepository claims;
     private final ProjectClaimLineRepository claimLines;
@@ -39,6 +39,24 @@ public class ProjectClaimService {
         requireProject(tenant, projectId);
         return lines.findByProject(tenant.getValue(), projectId).stream()
                 .map(l -> ContractLineResponse.of(l, claimLines.highestClaimed(l.getId()))).toList();
+    }
+
+    /**
+     * Reads a bill of quantities (see {@link BoqRules}) and, when {@code commit} is set and it read cleanly, adds each row as a contract line
+     * after the existing ones. Nothing is added if any row has a problem, so a half-read file never lands.
+     */
+    @Transactional
+    public BoqImportResult importBoq(TenantId tenant, UUID projectId, BoqImportRequest req) {
+        requireProject(tenant, projectId);
+        BoqRules.Result r = BoqRules.parse(req.text());
+        BigDecimal total = ClaimRules.money(r.rows().stream().map(BoqRules.Row::amount).reduce(BigDecimal.ZERO, BigDecimal::add));
+        List<BoqRowView> view = r.rows().stream().map(x -> new BoqRowView(x.sourceLine(), x.description(), x.amount())).toList();
+        boolean ok = r.problems().isEmpty() && !r.rows().isEmpty();
+        if (req.commit() && ok) {
+            int next = lines.maxLineNumber(projectId);
+            for (BoqRules.Row row : r.rows()) lines.save(ProjectContractLine.create(tenant.getValue(), projectId, ++next, row.description(), row.amount(), null));
+        }
+        return new BoqImportResult(view, r.problems(), r.skippedHeadings(), total, req.commit() && ok);
     }
 
     @Transactional
@@ -129,6 +147,7 @@ public class ProjectClaimService {
         for (ProjectContractLine l : cl)
             claimLines.save(ProjectClaimLine.create(tenant.getValue(), c.getId(), l.getId(), previous.getOrDefault(l.getId(), BigDecimal.ZERO)));
         recompute(tenant, c);
+        activity.note(tenant.getValue(), projectId, "CLAIM_STARTED", "Progress claim " + c.getClaimNumber() + " started");
         return detailOf(tenant, c);
     }
 
@@ -170,6 +189,7 @@ public class ProjectClaimService {
         if (why != null) throw bad(why, "CANNOT_SUBMIT");
         c.submit();
         claims.save(c);
+        activity.note(tenant.getValue(), projectId, "CLAIM_SUBMITTED", "Progress claim " + c.getClaimNumber() + " submitted to the client");
         return detailOf(tenant, c);
     }
 
@@ -183,6 +203,7 @@ public class ProjectClaimService {
             throw bad("Only the latest claim can be cancelled", "NOT_LATEST_CLAIM");
         c.cancel();
         claims.save(c);
+        activity.note(tenant.getValue(), projectId, "CLAIM_CANCELLED", "Progress claim " + c.getClaimNumber() + " cancelled");
         return detailOf(tenant, c);
     }
 

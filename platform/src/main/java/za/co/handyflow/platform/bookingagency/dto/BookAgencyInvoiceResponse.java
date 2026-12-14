@@ -8,6 +8,6 @@ import java.util.UUID;
 public record BookAgencyInvoiceResponse(
         UUID id, String invoiceNumber, String description, LocalDate periodStart, LocalDate periodEnd,
         LocalDate invoiceDate, LocalDate dueDate, BigDecimal subtotal, BigDecimal vatAmount,
-        BigDecimal total, BigDecimal amountPaid, BigDecimal balance, String status,
-        Instant sentAt, Instant paidAt
+        BigDecimal total, BigDecimal amountPaid, BigDecimal amountCredited, BigDecimal balance, String status,
+        Instant sentAt, Instant paidAt, String voidReason
 ) {}

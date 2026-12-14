@@ -1187,6 +1187,20 @@ public class EmailTemplates {
                 org.springframework.web.util.HtmlUtils.htmlEscape(agencyName), acceptUrl));
     }
 
+    /** Invitation to follow a client's projects online. Not the accountant portal's wording: this one is about projects. */
+    public static String projectsPortalInvite(String clientName, String firmName, String acceptUrl) {
+        return wrap("""
+            <p>Dear <strong>%s</strong>,</p>
+            <p><strong>%s</strong> has invited you to follow your projects online: progress, milestones,
+               shared documents and change orders.</p>
+            <p style="text-align:center;margin:24px 0;">
+              <a href="%s" class="btn">Accept Invite &amp; Set Up Your Account</a>
+            </p>
+            <p style="color:#94A3B8;font-size:13px;">If you weren't expecting this invitation, you can safely ignore this email.</p>
+            """.formatted(org.springframework.web.util.HtmlUtils.htmlEscape(clientName),
+                org.springframework.web.util.HtmlUtils.htmlEscape(firmName), acceptUrl));
+    }
+
     public static String portalInvite(String clientName, String firmName, String acceptUrl) {
         return wrap("""
             <p>Dear <strong>%s</strong>,</p>

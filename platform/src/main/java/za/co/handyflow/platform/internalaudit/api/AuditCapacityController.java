@@ -37,7 +37,7 @@ public class AuditCapacityController {
     @GetMapping("/{year}/staffing")
     @PreAuthorize("hasAuthority('AUDIT_READ')")
     @Operation(summary = "For each engagement raised from the year's plan: who was allocated days but is not assigned, and who is assigned but was not allocated. Read only.")
-    public ResponseEntity<ApiResponse<StaffingView>> staffing(@PathVariable int year) {
+    public ResponseEntity<ApiResponse<AuditCapacityService.StaffingView>> staffing(@PathVariable int year) {
         featureGuard.requireModule("internal-audit");
         return ResponseEntity.ok(ApiResponse.success(service.staffing(TenantContext.getTenantIdAsObject(), year)));
     }

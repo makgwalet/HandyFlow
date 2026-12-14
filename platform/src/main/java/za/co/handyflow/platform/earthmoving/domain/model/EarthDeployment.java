@@ -78,6 +78,16 @@ public class EarthDeployment {
     @Column(name = "project_id")
     private UUID projectId;
 
+    /** Where this deployment's machine cost goes in the project (optional), and what was charged when it ended. */
+    @Column(name = "project_budget_line_id")
+    private UUID projectBudgetLineId;
+
+    @Column(name = "project_cost_days")
+    private Integer projectCostDays;
+
+    @Column(name = "project_cost_amount", precision = 14, scale = 2)
+    private java.math.BigDecimal projectCostAmount;
+
     @Column(name = "returned_at")
     private Instant returnedAt;
 
@@ -123,6 +133,10 @@ public class EarthDeployment {
         this.projectId = projectId;
         return this;
     }
+
+    public void chargeTo(UUID budgetLineId) { this.projectBudgetLineId = budgetLineId; }
+
+    public void costed(int days, java.math.BigDecimal amount) { this.projectCostDays = days; this.projectCostAmount = amount; }
 
     /** Fills an empty link; never replaces one that is already set. Returns true if it changed. The text fields are never touched. */
     public boolean linkSiteIfEmpty(UUID id) { if (siteId != null || id == null) return false; siteId = id; return true; }

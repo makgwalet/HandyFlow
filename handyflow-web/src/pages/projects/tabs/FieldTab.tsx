@@ -1,10 +1,12 @@
 // src/pages/projects/tabs/FieldTab.tsx
 import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, BookOpen, AlertTriangle } from 'lucide-react'
+import { Plus, BookOpen, AlertTriangle, FileText } from 'lucide-react'
 import { apiClient } from '../../../api/client'
+import { SnagPhotos } from './SnagPhotos'
+import { downloadFile } from './pmKit'
 
-interface SiteDiary { id:string; diaryDate:string; weather:string|null; tempCelsius:number|null; workersPresent:number; workersPlanned:number|null; workDescription:string|null; progressNotes:string|null; issues:string|null; toolboxTopic:string|null; incidents:string|null; submittedByName:string|null }
+interface SiteDiary { id:string; diaryDate:string; weather:string|null; tempCelsius:number|null; workersPresent:number; workersPlanned:number|null; workDescription:string|null; progressNotes:string|null; issues:string|null; toolboxTopic:string|null; incidents:string|null; submittedByName:string|null; lostHours?:number|null; delayCause?:string|null; labourByTrade?:string|null; deliveries?:string|null; instructions?:string|null; headcountWarning?:string|null }
 interface Snag { id:string; snagNumber:string; title:string; description:string|null; location:string|null; severity:string; status:string; assignedToName:string|null; dueDate:string|null; photoUrls:string[]|null; createdAt:string }
 
 function unwrap<T>(r:any):T[]{const d=r?.data?.data??r?.data??[];return Array.isArray(d)?d as T[]:d?.content??[]}
@@ -34,7 +36,7 @@ function DiariesPanel({projectId}:{projectId:string}) {
   const [showAdd,setShowAdd]=useState(false)
   const [err,setErr]=useState('')
   const today=new Date().toISOString().split('T')[0]
-  const initF=()=>({diaryDate:today,weather:'CLEAR',tempCelsius:'',workersPresent:'0',workersPlanned:'',workDescription:'',progressNotes:'',issues:'',toolboxTopic:'',incidents:'',equipmentNotes:''})
+  const initF=()=>({diaryDate:today,weather:'CLEAR',tempCelsius:'',workersPresent:'0',workersPlanned:'',workDescription:'',progressNotes:'',issues:'',toolboxTopic:'',incidents:'',equipmentNotes:'',lostHours:'',delayCause:'',labourByTrade:'',deliveries:'',instructions:''})
   const [form,setForm]=useState(initF())
   const sf=(k:string,v:string)=>setForm(p=>({...p,[k]:v}))
 
@@ -79,8 +81,39 @@ function DiariesPanel({projectId}:{projectId:string}) {
                 {d.issues&&<DiaryField label="Issues" value={d.issues} warn/>}
                 {d.toolboxTopic&&<DiaryField label="Toolbox Topic" value={d.toolboxTopic}/>}
                 {d.incidents&&<DiaryField label="⚠ Incidents" value={d.incidents} warn/>}
+                {!!d.lostHours&&d.lostHours>0&&<DiaryField label="Hours lost" value={`${d.lostHours} h${d.delayCause?` · ${d.delayCause.charAt(0)+d.delayCause.slice(1).toLowerCase()}`:''}`} warn/>}
+                {d.labourByTrade&&<DiaryField label="Labour by trade" value={d.labourByTrade}/>}
+                {d.headcountWarning&&<DiaryField label="Check" value={d.headcountWarning} warn/>}
+                {d.deliveries&&<DiaryField label="Deliveries" value={d.deliveries}/>}
+                {d.instructions&&<DiaryField label="Instructions received" value={d.instructions}/>}
               </div>
-              {d.submittedByName&&<div style={{fontSize:11,color:'var(--hf-text-faint)',marginTop:8}}>Submitted by {d.submittedByName}</div>}
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8}}>
+                <div style={{fontSize:14,fontWeight:700,color:'var(--hf-text)'}}>{new Date(d.diaryDate).toLocaleDateString('en-ZA',{weekday:'long',day:'numeric',month:'long'})}</div>
+                <div style={{display:'flex',gap:10,fontSize:12,color:'var(--hf-text-muted)'}}>
+                  {d.weather&&<span>🌤 {d.weather}</span>}
+                  {d.tempCelsius!=null&&<span>{d.tempCelsius}°C</span>}
+                  <span>👷 {d.workersPresent}{d.workersPlanned?`/${d.workersPlanned}`:''}</span>
+                </div>
+              </div>
+              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+                {d.workDescription&&<DiaryField label="Work Done" value={d.workDescription}/>}
+                {d.progressNotes&&<DiaryField label="Progress" value={d.progressNotes}/>}
+                {d.issues&&<DiaryField label="Issues" value={d.issues} warn/>}
+                {d.toolboxTopic&&<DiaryField label="Toolbox Topic" value={d.toolboxTopic}/>}
+                {d.incidents&&<DiaryField label="⚠ Incidents" value={d.incidents} warn/>}
+                {!!d.lostHours&&d.lostHours>0&&<DiaryField label="Hours lost" value={`${d.lostHours} h${d.delayCause?` · ${d.delayCause.charAt(0)+d.delayCause.slice(1).toLowerCase()}`:''}`} warn/>}
+                {d.labourByTrade&&<DiaryField label="Labour by trade" value={d.labourByTrade}/>}
+                {d.headcountWarning&&<DiaryField label="Check" value={d.headcountWarning} warn/>}
+                {d.deliveries&&<DiaryField label="Deliveries" value={d.deliveries}/>}
+                {d.instructions&&<DiaryField label="Instructions received" value={d.instructions}/>}
+              </div>
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:8}}>
+                <div style={{fontSize:11,color:'var(--hf-text-faint)'}}>{d.submittedByName?`Submitted by ${d.submittedByName}`:''}</div>
+                <button type="button" onClick={()=>downloadFile(`/api/v1/projects/${projectId}/site-diaries/${d.id}/export`, `site-diary-${d.diaryDate}.pdf`)}
+                  style={{display:'inline-flex',alignItems:'center',gap:5,padding:'5px 10px',border:'1px solid var(--hf-border)',borderRadius:7,background:'var(--hf-surface)',color:'var(--hf-text-secondary)',fontSize:12,fontWeight:600,cursor:'pointer'}}>
+                  <FileText size={12}/> PDF
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -108,11 +141,19 @@ function DiariesPanel({projectId}:{projectId:string}) {
               <div style={{gridColumn:'span 3'}}><label style={{display:'block',fontSize:12,fontWeight:600,color:'var(--hf-text-secondary)',marginBottom:5}}>Issues / Delays</label><textarea value={form.issues} onChange={e=>sf('issues',e.target.value)} style={{...inp,minHeight:50,resize:'vertical' as const}} placeholder="Any issues, delays or constraints…"/></div>
               <div style={{gridColumn:'span 3'}}><label style={{display:'block',fontSize:12,fontWeight:600,color:'var(--hf-text-secondary)',marginBottom:5}}>Toolbox Talk Topic</label><input value={form.toolboxTopic} onChange={e=>sf('toolboxTopic',e.target.value)} placeholder="OHSA safety topic discussed" style={inp}/></div>
               <div style={{gridColumn:'span 3'}}><label style={{display:'block',fontSize:12,fontWeight:600,color:'var(--hf-text-secondary)',marginBottom:5}}>Incidents (if any)</label><textarea value={form.incidents} onChange={e=>sf('incidents',e.target.value)} style={{...inp,minHeight:50,resize:'vertical' as const}} placeholder="Near misses, injuries, property damage…"/></div>
+              <div><label style={{display:'block',fontSize:12,fontWeight:600,color:'var(--hf-text-secondary)',marginBottom:5}}>Hours lost today</label><input type="number" min="0" max="24" step="0.5" aria-label="Hours lost" value={form.lostHours} onChange={e=>sf('lostHours',e.target.value)} placeholder="0" style={inp}/></div>
+              <div style={{gridColumn:'span 2'}}><label style={{display:'block',fontSize:12,fontWeight:600,color:'var(--hf-text-secondary)',marginBottom:5}}>Cause of the delay {Number(form.lostHours)>0?'*':''}</label>
+                <select aria-label="Delay cause" value={form.delayCause} onChange={e=>sf('delayCause',e.target.value)} style={inp}>
+                  <option value="">—</option><option value="WEATHER">Weather</option><option value="CLIENT">Client / instructions</option><option value="DESIGN">Design information</option><option value="MATERIALS">Materials not delivered</option><option value="PLANT">Plant breakdown</option><option value="ACCESS">Site access</option><option value="LABOUR">Labour</option><option value="OTHER">Other</option>
+                </select></div>
+              <div style={{gridColumn:'span 3'}}><label style={{display:'block',fontSize:12,fontWeight:600,color:'var(--hf-text-secondary)',marginBottom:5}}>Labour by trade (one per line, like Bricklayers: 6)</label><textarea value={form.labourByTrade} onChange={e=>sf('labourByTrade',e.target.value)} rows={3} style={{...inp,resize:'vertical'}}/></div>
+              <div style={{gridColumn:'span 3'}}><label style={{display:'block',fontSize:12,fontWeight:600,color:'var(--hf-text-secondary)',marginBottom:5}}>Deliveries received</label><textarea value={form.deliveries} onChange={e=>sf('deliveries',e.target.value)} rows={2} style={{...inp,resize:'vertical'}}/></div>
+              <div style={{gridColumn:'span 3'}}><label style={{display:'block',fontSize:12,fontWeight:600,color:'var(--hf-text-secondary)',marginBottom:5}}>Instructions received (client or principal agent)</label><textarea value={form.instructions} onChange={e=>sf('instructions',e.target.value)} rows={2} style={{...inp,resize:'vertical'}}/></div>
             </div>
             {err&&<div style={{marginTop:10,padding:'8px 12px',background:'var(--hf-danger-soft)',border:'1px solid var(--hf-danger-border)',borderRadius:8,color:'var(--hf-danger-text)',fontSize:13}}>{err}</div>}
             <div style={{display:'flex',justifyContent:'flex-end',gap:10,marginTop:20}}>
               <button onClick={()=>setShowAdd(false)} style={{padding:'9px 16px',border:'1px solid var(--hf-border)',borderRadius:9,background:'var(--hf-surface)',fontSize:13,cursor:'pointer'}}>Cancel</button>
-              <button onClick={()=>{addMut.mutate({diaryDate:form.diaryDate,weather:form.weather,tempCelsius:form.tempCelsius?parseFloat(form.tempCelsius):null,workersPresent:parseInt(form.workersPresent)||0,workersPlanned:form.workersPlanned?parseInt(form.workersPlanned):null,workDescription:form.workDescription||null,progressNotes:form.progressNotes||null,issues:form.issues||null,toolboxTopic:form.toolboxTopic||null,incidents:form.incidents||null,equipmentNotes:null,visitorNames:null})}} disabled={addMut.isPending} style={{padding:'9px 16px',background:'var(--hf-primary)',color:'var(--hf-text-on-solid)',border:'none',borderRadius:9,fontSize:13,fontWeight:600,cursor:'pointer',opacity:addMut.isPending?.6:1}}>{addMut.isPending?'Submitting…':'Submit Diary'}</button>
+              <button onClick={()=>{addMut.mutate({diaryDate:form.diaryDate,weather:form.weather,tempCelsius:form.tempCelsius?parseFloat(form.tempCelsius):null,workersPresent:parseInt(form.workersPresent)||0,workersPlanned:form.workersPlanned?parseInt(form.workersPlanned):null,workDescription:form.workDescription||null,progressNotes:form.progressNotes||null,issues:form.issues||null,toolboxTopic:form.toolboxTopic||null,incidents:form.incidents||null,equipmentNotes:null,visitorNames:null,lostHours:form.lostHours?parseFloat(form.lostHours):null,delayCause:Number(form.lostHours)>0?(form.delayCause||null):null,labourByTrade:form.labourByTrade||null,deliveries:form.deliveries||null,instructions:form.instructions||null})}} disabled={addMut.isPending||(Number(form.lostHours)>0&&!form.delayCause)} style={{padding:'9px 16px',background:'var(--hf-primary)',color:'var(--hf-text-on-solid)',border:'none',borderRadius:9,fontSize:13,fontWeight:600,cursor:'pointer',opacity:addMut.isPending?.6:1}}>{addMut.isPending?'Submitting…':'Submit Diary'}</button>
             </div>
           </div>
         </div>
@@ -183,6 +224,7 @@ function SnagsPanel({projectId}:{projectId:string}) {
                     {s.status==='OPEN'&&<TinyBtn onClick={()=>actionMut.mutate({snagId:s.id,action:'REJECT'})} color="var(--hf-danger-text)" bg="var(--hf-danger-soft)">Reject</TinyBtn>}
                   </div>
                 </div>
+                <SnagPhotos snagId={s.id}/>
                 {s.photoUrls&&s.photoUrls.length>0&&(
                   <div style={{display:'flex',gap:6,marginTop:8}}>
                     {s.photoUrls.slice(0,4).map((url,i)=>(

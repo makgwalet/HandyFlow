@@ -38,7 +38,9 @@ public class ContractRedlineService {
     @Transactional
     public int snapshot(TenantId tenantId, Contract c, String source, String note, UUID by) {
         int next = versionRepo.latestVersionNo(tenantId.getValue(), c.getId()) + 1;
-        versionRepo.save(ContractVersion.of(tenantId.getValue(), c.getId(), next, c.getBody(), source, note, by));
+        String prev = versionRepo.findFirstByTenantIdAndContractIdOrderByVersionNoDesc(tenantId.getValue(), c.getId())
+                .map(ContractVersion::getContentHash).orElse(null);
+        versionRepo.save(ContractVersion.of(tenantId.getValue(), c.getId(), next, c.getBody(), source, note, by, prev));
         return next;
     }
 
@@ -54,6 +56,16 @@ public class ContractRedlineService {
         ensureBaseline(tenantId, c);
         return versionRepo.findByTenantIdAndContractIdOrderByVersionNoDesc(tenantId.getValue(), contractId).stream()
                 .map(v -> new VersionInfo(v.getVersionNo(), v.getSource(), v.getNote(), v.getCreatedBy(), v.getCreatedAt())).toList();
+    }
+
+    /** Checks that no saved version has been changed or removed since it was written. */
+    @Transactional(readOnly = true)
+    public VersionChain.Result integrity(TenantId tenantId, UUID contractId) {
+        contract(tenantId, contractId);
+        List<VersionChain.Link> links = versionRepo.findByTenantIdAndContractIdOrderByVersionNoDesc(tenantId.getValue(), contractId).stream()
+                .sorted(java.util.Comparator.comparingInt(ContractVersion::getVersionNo))
+                .map(v -> new VersionChain.Link(v.getVersionNo(), v.getContractId(), v.getBody(), v.getSource(), v.getPrevHash(), v.getContentHash())).toList();
+        return VersionChain.verify(links);
     }
 
     @Transactional(readOnly = true)

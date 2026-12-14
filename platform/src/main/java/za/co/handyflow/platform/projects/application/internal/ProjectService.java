@@ -83,6 +83,7 @@ public class ProjectService {
     private final ProjectBudgetLineRepository budgetRepo;
     private final ProjectNotifier            notifier;
     private final ProjectActivityService     activity;
+    private final TimeCostPoster             timeCostPoster;
 
     /** Lifetime of a new project's client-portal token in days. 0 = never expires. */
     @Value("${app.projects.portal.token-ttl-days:365}")
@@ -426,10 +427,34 @@ public class ProjectService {
         ProjectRisk r = ProjectRisk.create(tenantId.getValue(), projectId,
                 req.title(), req.probability(), req.impact(),
                 req.category(), req.mitigation(), req.ownerId(), req.ownerName());
+        r.setDescription(req.description());
+        r.assignNumber(sequenceService.nextRiskNumber(tenantId.getValue(), projectId));
         r.setIsOhsa(req.isOhsa());
         if (req.reviewDate() != null) r.setReviewDate(req.reviewDate());
         riskRepo.save(r);
         return r;
+    }
+
+    /** Edits a risk's details. Status changes go through {@link #updateRiskStatus}. A closed risk is final. */
+    @Transactional
+    public ProjectRisk updateRisk(TenantId tenantId, UUID riskId, CreateRiskRequest req) {
+        ProjectRisk r = riskRepo.findByTenantAndId(tenantId.getValue(), riskId)
+                .orElseThrow(() -> notFound("Risk"));
+        requireEditable(getProject(tenantId, r.getProjectId()));
+        if (!RiskRules.canEdit(r.getStatus())) {
+            throw new HandyFlowException("A closed risk cannot be changed. Log a new risk instead.", HttpStatus.CONFLICT, "RISK_CLOSED");
+        }
+        r.setTitle(req.title());
+        r.setDescription(req.description());
+        r.setCategory(req.category());
+        r.setProbability(req.probability());
+        r.setImpact(req.impact());
+        r.setMitigation(req.mitigation());
+        r.setOwnerId(req.ownerId());
+        r.setOwnerName(req.ownerName());
+        r.setReviewDate(req.reviewDate());
+        r.setIsOhsa(req.isOhsa());
+        return riskRepo.save(r);
     }
 
     @Transactional
@@ -437,6 +462,9 @@ public class ProjectService {
                                         String action, String notes) {
         ProjectRisk r = riskRepo.findByTenantAndId(tenantId.getValue(), riskId)
                 .orElseThrow(() -> notFound("Risk"));
+        requireEditable(getProject(tenantId, r.getProjectId()));
+        String problem = RiskRules.problem(r.getStatus(), action);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.CONFLICT, "RISK_STATUS_NOT_ALLOWED");
         switch (action.toUpperCase()) {
             case "MITIGATE" -> r.mitigate(notes);
             case "CLOSE"    -> r.close();
@@ -508,6 +536,9 @@ public class ProjectService {
         if (approve) t.approve(approverId);
         else         t.reject(reason);
         TimeEntry saved = timeRepo.save(t);
+        if (approve) {
+            timeCostPoster.postApproved(tenantId, t, approverId);
+        }
         if (!approve) {
             notifier.publish(ProjectEvent.to(tenantId.getValue(), t.getProjectId(), PmEvent.TIME_REJECTED,
                     "Your time for " + t.getEntryDate() + " was rejected",

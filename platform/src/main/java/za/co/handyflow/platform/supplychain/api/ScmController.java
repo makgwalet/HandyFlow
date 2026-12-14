@@ -217,6 +217,17 @@ public class ScmController {
                         req)));
     }
 
+    public record PoProjectRequest(UUID projectId, UUID projectBudgetLineId) {}
+
+    @PutMapping("/purchase-orders/{id}/project")
+    @PreAuthorize("hasAuthority('SCM_ORDER')")
+    @Operation(summary = "Charge a draft purchase order to a project and budget line (both null removes it)")
+    public ResponseEntity<ApiResponse<ScPurchaseOrder>> setPurchaseOrderProject(
+            @PathVariable UUID id, @RequestBody PoProjectRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Project updated",
+                scmService.setPurchaseOrderProject(TenantContext.getTenantIdAsObject(), id, req.projectId(), req.projectBudgetLineId())));
+    }
+
     @PostMapping("/purchase-orders/{id}/submit")
     @PreAuthorize("hasAuthority('SCM_ORDER')")
     @Operation(summary = "Submit for approval (DRAFT → PENDING_APPROVAL)")

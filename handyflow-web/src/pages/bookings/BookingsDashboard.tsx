@@ -11,6 +11,8 @@ import { apiClient } from "../../api/client"
 import {
   Calendar, Clock, CheckCircle, AlertCircle, ArrowRight, User,
 } from "lucide-react"
+import { localDate } from "./hours.logic"
+import SetupChecklist from "./SetupChecklist"
 
 const STATUS_STYLE: Record<string, { color: string; bg: string; label: string }> = {
   PENDING:     { color: "var(--hf-warning-text)", bg: "var(--hf-warning-soft)", label: "Pending" },
@@ -23,7 +25,7 @@ const STATUS_STYLE: Record<string, { color: string; bg: string; label: string }>
 
 const fmtTime = (t: string) => t?.substring(0, 5) ?? "—"
 const fmtR    = (n: number) => `R ${(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
-const today   = new Date().toISOString().split("T")[0]
+const today   = localDate()
 
 function Skeleton({ w = "100%", h = 18, mb = 0 }: { w?: string | number; h?: number; mb?: number }) {
   return (
@@ -83,7 +85,7 @@ export default function BookingsDashboard({ onNavigate }: { onNavigate: (section
   const todayPending   = todayBookings.filter((b: any) => b.status === "PENDING").length
   const todayRevenue   = todayBookings
     .filter((b: any) => b.status === "COMPLETED")
-    .reduce((s: number, b: any) => s + (parseFloat(b.price) ?? 0), 0)
+    .reduce((s: number, b: any) => s + (parseFloat(b.price) || 0), 0)
 
   const noShowRate = totalBookings
     ? (((noShowTotal ?? 0) / totalBookings) * 100).toFixed(0)
@@ -95,6 +97,7 @@ export default function BookingsDashboard({ onNavigate }: { onNavigate: (section
 
   return (
     <div>
+      <SetupChecklist onNavigate={onNavigate} />
       {/* ── KPI row ─────────────────────────────────────────────────────── */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 24 }}>
         {[

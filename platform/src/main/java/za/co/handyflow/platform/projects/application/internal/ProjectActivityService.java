@@ -30,6 +30,13 @@ public class ProjectActivityService {
                 UUID.randomUUID(), tenantId, projectId, kind, summary.length() > 500 ? summary.substring(0, 497) + "…" : summary, detail, actorId, actorName);
     }
 
+    /** Records an event done by the signed-in person. Used by the features that keep no history of their own. */
+    @Transactional
+    public void note(UUID tenantId, UUID projectId, String kind, String summary) {
+        record(tenantId, projectId, kind, summary, null, za.co.handyflow.platform.shared.TenantContext.getCurrentUserId(),
+                za.co.handyflow.platform.shared.TenantContext.getCurrentUserName());
+    }
+
     static final String FEED = """
             SELECT * FROM (
               SELECT 'STATUS' AS kind, 'Status ' || COALESCE(h.from_status || ' → ', '') || h.to_status AS summary, h.reason AS detail,
@@ -65,7 +72,7 @@ public class ProjectActivityService {
               SELECT 'ISSUE', i.issue_number || ' resolved', LEFT(i.resolution, 300), i.resolved_by_name, i.resolved_at, i.id
                 FROM project_issues i WHERE i.tenant_id = ? AND i.project_id = ? AND i.resolved_at IS NOT NULL
               UNION ALL
-              SELECT CASE WHEN a.kind = 'DETAILS_EDITED' THEN 'DETAILS' WHEN a.kind LIKE 'CLIENT%' THEN 'CLIENT' ELSE 'CONTRACT' END, a.summary, a.detail, a.actor_name, a.occurred_at, a.id
+              SELECT CASE WHEN a.kind = 'DETAILS_EDITED' THEN 'DETAILS' WHEN a.kind LIKE 'CLIENT%' THEN 'CLIENT' WHEN a.kind LIKE 'CLAIM%' THEN 'CLAIM' WHEN a.kind LIKE 'SUBCONTRACT%' THEN 'SUBCONTRACT' WHEN a.kind LIKE 'SAFETY%' THEN 'SAFETY' ELSE 'CONTRACT' END, a.summary, a.detail, a.actor_name, a.occurred_at, a.id
                 FROM project_activity a WHERE a.tenant_id = ? AND a.project_id = ?
             ) x
             WHERE x.at IS NOT NULL AND (?::timestamptz IS NULL OR x.at < ?::timestamptz)

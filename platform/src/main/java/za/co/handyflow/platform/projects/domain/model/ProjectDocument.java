@@ -44,6 +44,9 @@ public class ProjectDocument {
     @Column(nullable = false, length = 20) String status = "CURRENT";
     String description;
     @Column(name = "visibility", nullable = false, length = 10) String visibility = "INTERNAL";
+    @Column(name = "spec_section", length = 60) String specSection;
+    @Column(name = "due_date") LocalDate dueDate;
+    @Column(name = "ball_in_court", length = 12) String ballInCourt;
     @Column(name = "uploaded_by")      UUID   uploadedBy;
     @Column(name = "uploaded_by_name") String uploadedByName;
 
@@ -118,6 +121,11 @@ public class ProjectDocument {
         this.voidedAt   = Instant.now();
         this.voidedBy   = by;
         this.voidReason = reason;
+    }
+
+    /** Submittal tracking: spec section, the date it is needed by, and who it is waiting on. Does not change the review status. */
+    public void setTracking(String specSection, LocalDate dueDate, String ballInCourt) {
+        this.specSection = specSection; this.dueDate = dueDate; this.ballInCourt = ballInCourt;
     }
 
     public void changeVisibility(String visibility) {

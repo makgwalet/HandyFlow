@@ -90,6 +90,9 @@ public class ApBill {
     @Column(name = "first_approved_by") private UUID    firstApprovedBy;
     @Column(name = "first_approved_at") private Instant firstApprovedAt;
 
+    @Column(name = "project_id")             private UUID projectId;
+    @Column(name = "project_budget_line_id") private UUID projectBudgetLineId;
+
     @Column(name = "created_by") private UUID    createdBy;
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
@@ -288,6 +291,13 @@ public class ApBill {
             this.status    = "OVERDUE";
             this.updatedAt = Instant.now();
         }
+    }
+
+    /** Charge to a project and one of its budget lines, or (both null) to none. */
+    public void assignProject(UUID projectId, UUID budgetLineId) {
+        this.projectId = projectId;
+        this.projectBudgetLineId = budgetLineId;
+        this.updatedAt = Instant.now();
     }
 
     public void cancel() {

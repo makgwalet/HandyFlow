@@ -18,7 +18,7 @@ import java.util.UUID;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ContractObligation {
 
-    public static final Set<String> TYPES = Set.of("PAYMENT", "DELIVERY", "REPORTING", "COMPLIANCE", "NOTICE", "OTHER");
+    public static final Set<String> TYPES = Set.of("PAYMENT", "DELIVERY", "REPORTING", "COMPLIANCE", "NOTICE", "PRICE_REVIEW", "OTHER");
     public static final Set<String> SIDES = Set.of("OURS", "COUNTERPARTY");
     public static final Set<String> RECURRENCES = Set.of("NONE", "MONTHLY", "QUARTERLY", "ANNUALLY");
 

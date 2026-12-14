@@ -8,6 +8,7 @@
 // 5. cancellationReason shown in detail modal
 // 6. Rescheduled badge shown when booking has rescheduled history
 import { useState, useEffect } from "react"
+import { useSearchParams } from "react-router-dom"
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import {
@@ -15,6 +16,16 @@ import {
   ChevronRight, ChevronLeft, Briefcase, AlertCircle,
   RotateCcw,
 } from "lucide-react"
+import { localDate } from "./hours.logic"
+import { readNewBooking } from "./dayview.logic"
+import { useBookingsAccess } from "./access"
+
+/** Actions that cannot be undone and so ask first. */
+const CONFIRM_TEXT: Record<string, string> = {
+  start: "Start this appointment now?",
+  complete: "Mark this appointment as completed?",
+  "no-show": "Mark the customer as a no-show?",
+}
 
 interface Booking {
   id: string; bookingNumber: string; serviceId: string; serviceName: string
@@ -39,7 +50,7 @@ const STATUS_STYLE: Record<string, { color: string; bg: string; label: string }>
 }
 
 const STATUS_ORDER = ["PENDING", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "CANCELLED", "NO_SHOW"]
-const EMPTY_FORM   = { serviceId: "", staffId: "", clientName: "", clientEmail: "", clientPhone: "", bookingDate: "", startTime: "", notes: "" }
+const EMPTY_FORM   = { serviceId: "", staffId: "", customerId: "", clientName: "", clientEmail: "", clientPhone: "", bookingDate: "", startTime: "", notes: "" }
 
 function Skeleton({ w = "100%", h = 16, mb = 0 }: { w?: string | number; h?: number; mb?: number }) {
   return <div style={{ width: w, height: h, background: "var(--hf-surface-sunken)", borderRadius: 6, marginBottom: mb }} />
@@ -47,6 +58,9 @@ function Skeleton({ w = "100%", h = 16, mb = 0 }: { w?: string | number; h?: num
 
 export default function BookingsTab() {
   const qc = useQueryClient()
+  const { canManage } = useBookingsAccess()
+  const [params, setParams] = useSearchParams()
+  const [confirming, setConfirming] = useState<string | null>(null)
 
   const [statusFilter, setStatusFilter] = useState("")
   const [dateFilter, setDateFilter]     = useState("")
@@ -68,6 +82,20 @@ export default function BookingsTab() {
 
   // Reset page when filters change
   useEffect(() => { setPage(0) }, [statusFilter, dateFilter, search])
+
+  // Arriving from the calendar: ?date= shows that day's list; ?newDate=&newStaff=&newTime= opens the new-booking form filled in.
+  useEffect(() => {
+    const asked = params.get("date")
+    const fresh = readNewBooking(params)
+    if (!asked && !fresh) return
+    if (asked && /^\d{4}-\d{2}-\d{2}$/.test(asked)) setDateFilter(asked)
+    if (fresh && canManage) {
+      setForm({ ...EMPTY_FORM, bookingDate: fresh.date, staffId: fresh.staffId, startTime: fresh.time })
+      setFormErrors({}); setCreateError(""); setClientSearch(""); setShowCreate(true)
+    }
+    setParams({}, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // ── Validation ─────────────────────────────────────────────────────────────
   const validate = () => {
@@ -265,10 +293,12 @@ export default function BookingsTab() {
             </button>
           )}
         </div>
-        <button onClick={() => { setShowCreate(true); setForm(EMPTY_FORM); setFormErrors({}); setCreateError(""); setClientSearch("") }}
-          style={btnPrimary}>
-          <Plus size={15} /> New Booking
-        </button>
+        {canManage && (
+          <button onClick={() => { setShowCreate(true); setForm(EMPTY_FORM); setFormErrors({}); setCreateError(""); setClientSearch("") }}
+            style={btnPrimary}>
+            <Plus size={15} /> New Booking
+          </button>
+        )}
       </div>
 
       {/* ── Status summary chips ──────────────────────────────────────────── */}
@@ -324,7 +354,7 @@ export default function BookingsTab() {
               return (
                 <div
                   key={b.id}
-                  onClick={() => { setSelected(b); setActionError("") }}
+                  onClick={() => { setSelected(b); setActionError(""); setConfirming(null) }}
                   style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px", border: "1px solid var(--hf-border)", borderRadius: 10, cursor: "pointer", background: "var(--hf-surface)" }}
                   onMouseEnter={e => (e.currentTarget.style.borderColor = "var(--hf-accent)")}
                   onMouseLeave={e => (e.currentTarget.style.borderColor = "var(--hf-border)")}>
@@ -473,18 +503,28 @@ export default function BookingsTab() {
                       a.download = `booking-${selected.bookingNumber}.pdf`
                       document.body.appendChild(a); a.click()
                       document.body.removeChild(a); URL.revokeObjectURL(url)
-                    } catch { /* silent */ }
+                    } catch { setActionError("Could not download the confirmation PDF. Please try again.") }
                   }}
                   title="Download confirmation PDF"
                   style={{ padding: "7px 12px", borderRadius: 8, fontSize: 12, cursor: "pointer", border: "1px solid var(--hf-border)", background: "var(--hf-surface-muted)", color: "var(--hf-text-secondary)" }}>
                   ↓ PDF
                 </button>
-                {nextActions(selected.status).map(({ label, action, color, bg }) => (
+                {canManage && confirming && (
+                  <>
+                    <span style={{ fontSize: 13, color: "var(--hf-text-secondary)" }}>{CONFIRM_TEXT[confirming]}</span>
+                    <button onClick={() => { statusAction.mutate({ id: selected.id, action: confirming }); setConfirming(null) }} disabled={statusAction.isPending}
+                      style={{ padding: "8px 16px", borderRadius: 8, fontSize: 13, cursor: "pointer", border: "none", fontWeight: 600, background: "var(--hf-primary)", color: "var(--hf-text-on-solid)" }}>Yes</button>
+                    <button onClick={() => setConfirming(null)}
+                      style={{ padding: "8px 16px", borderRadius: 8, fontSize: 13, cursor: "pointer", border: "1px solid var(--hf-border)", fontWeight: 600, background: "var(--hf-surface)", color: "var(--hf-text-secondary)" }}>No</button>
+                  </>
+                )}
+                {canManage && !confirming && nextActions(selected.status).map(({ label, action, color, bg }) => (
                   <button
                     key={action}
                     onClick={() => {
                       if (action === "cancel")     { setShowCancel(true); setActionError("") }
                       else if (action === "reschedule") { setShowReschedule(true); setRescheduleForm({ newDate: "", newStartTime: "" }); setActionError("") }
+                      else if (action in CONFIRM_TEXT) { setConfirming(action); setActionError("") }
                       else statusAction.mutate({ id: selected.id, action })
                     }}
                     disabled={statusAction.isPending}
@@ -525,7 +565,7 @@ export default function BookingsTab() {
                 <input
                   type="date"
                   value={rescheduleForm.newDate}
-                  min={new Date().toISOString().split("T")[0]}
+                  min={localDate()}
                   onChange={e => setRescheduleForm(f => ({ ...f, newDate: e.target.value, newStartTime: "" }))}
                   style={inputStyle}
                 />
@@ -668,8 +708,8 @@ export default function BookingsTab() {
                   maxDate.setDate(maxDate.getDate() + maxDays)
                   return (
                     <input type="date" value={form.bookingDate}
-                      min={new Date().toISOString().split("T")[0]}
-                      max={maxDate.toISOString().split("T")[0]}
+                      min={localDate()}
+                      max={localDate(maxDate)}
                       onChange={e => { setForm(f => ({ ...f, bookingDate: e.target.value, startTime: "" })); setFormErrors(f => { const n = { ...f }; delete n.bookingDate; return n }) }}
                       style={inpStyle("bookingDate")} />
                   )
@@ -713,7 +753,7 @@ export default function BookingsTab() {
                   <input
                     value={form.clientName}
                     onChange={e => {
-                      setForm(f => ({ ...f, clientName: e.target.value }))
+                      setForm(f => ({ ...f, clientName: e.target.value, customerId: "" }))   // typing a different name unlinks the CRM customer
                       setClientSearch(e.target.value)
                       setShowClientSuggestions(true)
                       setFormErrors(f => { const n = { ...f }; delete n.clientName; return n })
@@ -736,6 +776,7 @@ export default function BookingsTab() {
                             // onMouseDown fires before onBlur, so we can autofill before the dropdown closes
                             setForm(f => ({
                               ...f,
+                              customerId:  c.id ?? "",   // links the booking to the CRM customer (history, blocked-customer check)
                               clientName:  c.name ?? f.clientName,
                               clientEmail: c.email ?? f.clientEmail,
                               clientPhone: c.phone ?? f.clientPhone,
@@ -792,7 +833,7 @@ export default function BookingsTab() {
                 Cancel
               </button>
               <button
-                onClick={() => { if (validate()) createBooking.mutate({ ...form, staffId: form.staffId || null }) }}
+                onClick={() => { if (validate()) createBooking.mutate({ ...form, staffId: form.staffId || null, customerId: form.customerId || null }) }}
                 disabled={createBooking.isPending}
                 style={{ padding: "9px 22px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 9, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
                 {createBooking.isPending ? "Creating…" : "Create booking"}

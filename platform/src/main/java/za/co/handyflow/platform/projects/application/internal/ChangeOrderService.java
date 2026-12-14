@@ -32,7 +32,6 @@ import za.co.handyflow.platform.projects.domain.model.*;
 import za.co.handyflow.platform.projects.domain.repository.*;
 import za.co.handyflow.platform.projects.dto.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
-import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
@@ -85,7 +84,6 @@ public class ChangeOrderService {
     private final ProjectTaskRepository         taskRepo;
     private final TaskDependencyRepository      depRepo;
     private final SequenceService               sequenceService;
-    private final PmNotificationService         notificationService;
     private final ApprovalFacade                approvalFacade;
     private final ChangeOrderCostLineRepository costLineRepo;
     private final ChangeOrderTaskRepository     coTaskRepo;
@@ -103,6 +101,9 @@ public class ChangeOrderService {
 
     @Value("${app.projects.change-orders.allow-self-approval:true}")
     private boolean allowSelfApproval;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProjectTenantSettings tenantSettings;
 
     @Value("${app.projects.attachments.max-bytes:20971520}")
     private long maxAttachmentBytes;
@@ -157,6 +158,7 @@ public class ChangeOrderService {
                 req.title(), req.description(), req.reason(), impact, req.scheduleImpact(), createdBy);
         co.updateDetails(req.title(), req.description(), req.reason(), impact, req.scheduleImpact(),
                 req.scopeImpact(), req.riskImpact(), req.procurementImpact());
+        co.setPriceImpact(ChangePriceRules.choose(req.priceImpact(), impact, markupPct(tenantId)));
         ChangeOrder saved = changeOrderRepo.save(co);
         replaceImpact(tenantId, saved, req);
         log.info("Created change order={} number='{}' project={}", saved.getId(), number, projectId);
@@ -173,6 +175,7 @@ public class ChangeOrderService {
 
         co.updateDetails(req.title(), req.description(), req.reason(), impact, req.scheduleImpact(),
                 req.scopeImpact(), req.riskImpact(), req.procurementImpact());   // throws unless DRAFT
+        co.setPriceImpact(ChangePriceRules.choose(req.priceImpact(), impact, markupPct(tenantId)));
         ChangeOrder saved = changeOrderRepo.save(co);
         replaceImpact(tenantId, saved, req);
         return saved;
@@ -214,7 +217,7 @@ public class ChangeOrderService {
                     + co.getStatus() + ")", HttpStatus.CONFLICT, "INVALID_STATE");
         }
 
-        if (!allowSelfApproval && approverId != null && approverId.equals(co.getSubmittedBy())) {
+        if (!(tenantSettings != null ? tenantSettings.forTenant(tenantId.getValue()).allowSelfApprovalChanges() : allowSelfApproval) && approverId != null && approverId.equals(co.getSubmittedBy())) {
             throw new HandyFlowException("You cannot approve a change order you raised",
                     HttpStatus.FORBIDDEN, "SELF_APPROVAL_NOT_ALLOWED");
         }
@@ -255,8 +258,6 @@ public class ChangeOrderService {
         notifier.publish(ProjectEvent.to(tenantId.getValue(), co.getProjectId(), PmEvent.CHANGE_ORDER_DECIDED,
                 co.getChangeNumber() + " was approved — " + project.getName(),
                 co.getTitle() + ". Approved by " + approverName + "; the budget and schedule are updated.", co.getId(), co.getSubmittedBy(), approverId));
-        notificationService.notifyChangeOrderApproved(
-                co.getTenantId(), project.getName(), co.getChangeNumber(), approverName);
         return saved;
     }
 
@@ -446,6 +447,10 @@ public class ChangeOrderService {
         if (problems.isEmpty()) return;
         String message = problems.stream().map(Problem::message).collect(Collectors.joining("; "));
         throw new HandyFlowException(message, status, code);
+    }
+
+    private java.math.BigDecimal markupPct(TenantId tenantId) {
+        return tenantSettings == null ? null : tenantSettings.forTenant(tenantId.getValue()).defaultMarkupPct();
     }
 
     private BigDecimal effectiveCostImpact(CreateChangeOrderRequest req) {

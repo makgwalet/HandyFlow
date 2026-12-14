@@ -97,6 +97,37 @@ public class ContractNegotiationAccessService {
         return new IssuedLinkView(link.getId(), partyId, url, expires, link.getDeliveryStatus());
     }
 
+    /**
+     * Staff proposed a change to this party. Tells them by email: a fresh link when they have no working one, otherwise a note that
+     * a proposal is waiting for them on the link they hold. Runs in its own transaction because it is called after the proposal committed.
+     * Never throws at the caller's request: the caller logs.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void tellPartyOfStaffProposal(TenantId tenantId, UUID contractId, UUID partyId, UUID by) {
+        Contract c = contractRepo.findActiveById(tenantId, contractId).orElse(null);
+        if (c == null) return;
+        ContractParty party = partyRepo.findByContract(contractId).stream().filter(p -> p.getId().equals(partyId)).findFirst().orElse(null);
+        if (party == null) return;
+        ContractNegotiation n = negotiationRepo.findByTenantIdAndContractId(tenantId.getValue(), contractId).orElse(null);
+        Instant now = Instant.now();
+        boolean working = linkRepo.findByTenantIdAndContractIdAndPartyIdAndRevokedAtIsNull(tenantId.getValue(), contractId, partyId)
+                .stream().anyMatch(l -> l.isActive(now));
+        boolean negotiable = "DRAFT".equals(c.getStatus()) || "UNDER_REVIEW".equals(c.getStatus());
+        var action = StaffProposalNoticeRules.decide(party.getEmail() != null && !party.getEmail().isBlank(), n != null && n.isActive(), negotiable, working);
+        switch (action) {
+            case ISSUE_LINK -> issueLink(tenantId, contractId, partyId, by);   // sends the invitation email with the new link
+            case NOTICE_ONLY -> emailService.send(party.getEmail().trim(), "A proposal is waiting for you: " + c.getTitle(), proposalNotice(party.getFullName(), c.getTitle()));
+            case NONE -> { }
+        }
+    }
+
+    private static String proposalNotice(String name, String title) {
+        return "<p>Hello " + HtmlUtils.htmlEscape(name == null ? "" : name) + ",</p>"
+                + "<p>The sender has proposed a change to <strong>" + HtmlUtils.htmlEscape(title) + "</strong> and is waiting for your answer.</p>"
+                + "<p>Open the link we sent you earlier, confirm the one-time code, and accept, reject or answer the proposal. "
+                + "If that link no longer opens, ask the sender for a new one.</p>";
+    }
+
     @Transactional
     public void revokeLink(TenantId tenantId, UUID contractId, UUID linkId, UUID by) {
         ContractNegotiationLink l = linkRepo.findByTenantIdAndId(tenantId.getValue(), linkId).filter(x -> x.getContractId().equals(contractId))

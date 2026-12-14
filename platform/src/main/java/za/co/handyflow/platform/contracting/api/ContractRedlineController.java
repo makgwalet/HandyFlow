@@ -27,6 +27,13 @@ public class ContractRedlineController {
 
     private final ContractRedlineService service;
 
+    @GetMapping("/{contractId}/versions/integrity")
+    @PreAuthorize(READ)
+    @Operation(summary = "Checks that no saved version of the contract body has been changed since it was written")
+    public ResponseEntity<ApiResponse<za.co.handyflow.platform.contracting.domain.model.VersionChain.Result>> integrity(@PathVariable UUID contractId) {
+        return ResponseEntity.ok(ApiResponse.success("Version integrity", service.integrity(TenantContext.getTenantIdAsObject(), contractId)));
+    }
+
     @GetMapping("/{contractId}/versions")
     @PreAuthorize(READ)
     @Operation(summary = "Body versions of a contract, newest first")

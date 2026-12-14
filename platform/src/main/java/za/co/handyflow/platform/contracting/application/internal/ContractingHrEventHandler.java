@@ -121,8 +121,8 @@ class ContractingHrEventHandler {
         if (!fullName.isBlank()) variables.put("employee_name", fullName);
         if (event.idNumber() != null) variables.put("employee_id_number", event.idNumber());
         if (event.jobTitle() != null) variables.put("job_title", event.jobTitle());
-        if (event.startDate() != null) variables.put("start_date", event.startDate().toString());
-        if (event.grossSalary() != null) variables.put("basic_salary", event.grossSalary().toPlainString());
+        if (event.startDate() != null) variables.put("start_date", event.startDate().format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)));
+        if (event.grossSalary() != null) variables.put("basic_salary", new java.text.DecimalFormat("#,##0.00", java.text.DecimalFormatSymbols.getInstance(java.util.Locale.ENGLISH)).format(event.grossSalary()));
         String home = addressLine(event.address());
         if (home != null) variables.put("employee_address", home);
         if (tenant != null) {

@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
@@ -22,7 +21,6 @@ import za.co.handyflow.platform.hr.EmployeeSummary;
 import za.co.handyflow.platform.notifications.application.NotificationRequest;
 import za.co.handyflow.platform.notifications.application.Recipient;
 import za.co.handyflow.platform.notifications.application.TenantAdminRecipients;
-import za.co.handyflow.platform.notifications.application.UserRecipientResolver;
 import za.co.handyflow.platform.notifications.application.internal.NotificationService;
 import za.co.handyflow.platform.notifications.domain.model.NotificationType;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
@@ -119,6 +117,7 @@ public class ExpensesService {
                 req.employeeId(), submittedBy, req.employeeName(),
                 req.claimDate(), req.category(), req.description(),
                 req.amount(), req.receiptUrl(), req.notes());
+        applyProject(tenantId, claim, req);
         claimRepo.save(claim);
         if (asDraft) {
             log.info("Expense claim {} saved as draft by={}", number, submittedBy);
@@ -134,6 +133,7 @@ public class ExpensesService {
         requireClaimant(claim, user);
         claim.edit(req.employeeId(), req.employeeName(), req.claimDate(), req.category(), req.description(),
                 req.amount(), req.receiptUrl(), req.notes());
+        applyProject(tenantId, claim, req);
         claimRepo.save(claim);
         return toResponse(claim);
     }
@@ -237,6 +237,7 @@ public class ExpensesService {
         claim.approve(approvedBy != null ? approvedBy : lastApprover(tenantId, id));
         claimRepo.save(claim);
         postToAccounting(tenantId, claim);
+        postToProject(tenantId, claim);
         log.info("Expense claim {} approved amount={}", claim.getClaimNumber(), claim.getAmount());
         notifyEmployee(tenantId, claim, NotificationType.EXPENSE_CLAIM_APPROVED,
                 "Expense claim approved: " + claim.getClaimNumber(),
@@ -413,6 +414,30 @@ public class ExpensesService {
                                 );
             }
 
+    // ── Job costing: a claim charged to a project ────────────────────────────
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.projects.ProjectCosting projectCosting;
+
+    /** Checks and stores the project choice; both or neither. No change when the request names no project and the claim has none. */
+    private void applyProject(TenantId tenantId, ExpenseClaim claim, CreateExpenseClaimRequest req) {
+        UUID p = req.projectId(), l = req.projectBudgetLineId();
+        if (p == null && l == null && claim.getProjectId() == null && claim.getProjectBudgetLineId() == null) return;
+        if (p != null || l != null) {
+            if (projectCosting == null) throw new HandyFlowException("Projects is not available", HttpStatus.CONFLICT, "PROJECTS_UNAVAILABLE");
+            projectCosting.requireCostAllowed(tenantId, p, l);
+        }
+        claim.assignProject(p, l);
+    }
+
+    /** Adds the approved claim's amount to its project budget line. The key makes a repeat do nothing. */
+    private void postToProject(TenantId tenantId, ExpenseClaim claim) {
+        if (claim.getProjectId() == null || claim.getProjectBudgetLineId() == null || projectCosting == null) return;
+        projectCosting.postActual(tenantId, claim.getProjectId(), claim.getProjectBudgetLineId(), claim.getAmount(),
+                "EXPENSE_CLAIM", claim.getClaimNumber(), claim.getEmployeeName() + " — " + claim.getDescription(),
+                claim.getClaimDate(), "EXPENSE-CLAIM:" + claim.getId() + ":approved", null, "Expenses");
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private ExpenseClaim findByTenant(TenantId tenantId, UUID id) {
@@ -429,7 +454,8 @@ public class ExpensesService {
                 c.getReimbursedAt(), c.getCreatedAt(),
                 c.getSubmittedBy(), c.getSubmittedAt(), c.getSubmissionCount(), c.getCancelledAt(),
                 c.getReimbursedBy(), c.getReimbursementReference(), c.getReimbursementJournalId(),
-                c.getPolicyFlags() == null ? List.of() : List.of(c.getPolicyFlags().split("\n")));
+                c.getPolicyFlags() == null ? List.of() : List.of(c.getPolicyFlags().split("\n")),
+                c.getProjectId(), c.getProjectBudgetLineId());
     }
 
     // NEW (Tier 1 gap analysis): no explicit approver field exists on

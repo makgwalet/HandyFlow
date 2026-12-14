@@ -17,6 +17,7 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Link } from "react-router-dom"
 import { apiClient } from "../../api/client"
+import { downloadPdf } from "./securityPdf"
 import { getAllGuards } from "./fetchAllPages"
 import { Plus, X, AlertTriangle, AlertCircle, FileText } from "lucide-react"
 
@@ -46,11 +47,7 @@ const INCIDENT_TYPES = [
   { value: "OTHER",       label: "Other" },
 ]
 
-async function openPdfInNewTab(url: string) {
-  const res = await apiClient.get(url, { responseType: "blob" })
-  const blobUrl = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }))
-  window.open(blobUrl, "_blank")
-}
+
 
 export default function IncidentsTab() {
   const qc = useQueryClient()
@@ -102,10 +99,10 @@ export default function IncidentsTab() {
   const downloadPdf = useMutation({
     mutationFn: async (id: string) => {
       setDownloadingId(id)
-      await openPdfInNewTab(`/api/v1/security/incidents/${id}/pdf`)
+      await downloadPdf(`/api/v1/security/incidents/${id}/pdf`, `incident-${id.slice(0, 8)}.pdf`)
     },
     onSettled: () => setDownloadingId(null),
-    onError: () => console.error("Failed to generate incident PDF"),
+    onError: (e: any) => window.alert(e?.response?.data?.message ?? "The incident report could not be created. Please try again."),
   })
 
   const fmtDt = (iso: string) => new Date(iso).toLocaleString("en-ZA", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })

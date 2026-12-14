@@ -8,6 +8,7 @@ import { Link } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AlertTriangle, Pencil, Power, Printer, QrCode, RefreshCw, Route as RouteIcon } from "lucide-react"
 import { apiClient } from "../../api/client"
+import { downloadPdf } from "./securityPdf"
 import { usePermission } from "../../hooks/usePermission"
 import Chip from "../../components/ui/Chip"
 import StatTile from "../../components/ui/StatTile"
@@ -23,10 +24,7 @@ const unwrap = (r: any) => { const p = r.data?.data ?? r.data; return Array.isAr
 const errText = (e: any) => e?.response?.data?.message ?? "That did not work. Please try again."
 const base = (c: CheckpointRow) => `/api/v1/security/sites/${c.siteId}/checkpoints/${c.id}`
 
-async function openPdf(url: string) {
-  const res = await apiClient.get(url, { responseType: "blob" })
-  window.open(URL.createObjectURL(new Blob([res.data], { type: "application/pdf" })), "_blank")
-}
+const openPdf = (url: string) => downloadPdf(url, url.endsWith("qr-sheet") ? "checkpoint-labels.pdf" : "checkpoint-label.pdf")
 
 // The QR image comes from our own backend as an authenticated blob; the signed payload never goes to a third party.
 function QrPreview({ c }: { c: CheckpointRow }) {

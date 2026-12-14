@@ -48,7 +48,8 @@ export function BookingAgencyPortalHomePage() {
               <button key={c.clientId} onClick={() => navigate(`/booking-agency/portal/clients/${c.clientId}`)}
                 style={{ textAlign: "left" as const, width: "100%", padding: `${space(5)} ${space(6)}`, background: color.surface, border: `1px solid ${color.border}`, borderRadius: radius.md, cursor: "pointer", boxShadow: shadow.card }}>
                 <span style={{ fontSize: 15.5, fontWeight: 700, color: color.ink }}>{c.tradingName}</span>
-                <div style={{ fontSize: 12.5, color: color.faint, fontWeight: 500, marginTop: space(3) }}>View invoices →</div>
+                {!!c.pendingApprovals && <span style={{ marginLeft: space(3), background: color.navy, color: "#fff", padding: "2px 9px", borderRadius: radius.pill, fontSize: 11, fontWeight: 700 }}>{c.pendingApprovals} waiting for you</span>}
+                <div style={{ fontSize: 12.5, color: color.faint, fontWeight: 500, marginTop: space(3) }}>Open diary, invoices and report →</div>
               </button>
             ))}
           </div>

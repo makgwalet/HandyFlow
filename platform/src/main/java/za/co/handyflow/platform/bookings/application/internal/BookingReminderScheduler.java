@@ -2,44 +2,31 @@ package za.co.handyflow.platform.bookings.application.internal;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import za.co.handyflow.platform.billing.FeatureGuard;
+import za.co.handyflow.platform.bookings.domain.model.Booking;
 import za.co.handyflow.platform.bookings.domain.repository.BookingRepository;
-import za.co.handyflow.platform.shared.EmailService;
-import za.co.handyflow.platform.shared.EmailTemplates;
+import za.co.handyflow.platform.shared.SchedulerLease;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * BookingReminderScheduler — sends appointment reminder emails 24h before.
+ * Sends the customer reminders: every hour, a reminder to each customer whose appointment (waiting or confirmed) starts within the next
+ * 24 hours and who has not been reminded. Only for businesses that still have the Bookings module. Only one server runs a sweep at a time
+ * (the lease), and each reminder is claimed by one UPDATE, so nothing is sent twice even if two sweeps overlap. One bad row never stops the rest.
+ * Switch off with {@code bookings.reminders.enabled=false}.
  *
- * WHY 24h and not 1h?
- * 24h is the SA industry standard for service businesses (Fresha, Acuity,
- * Booksy all default to 24h).  1h is too short to reschedule or prepare.
- * Add a second @Scheduled method for 1h reminders if the business needs it —
- * just use a different flag (e.g. reminder_1h_sent) to prevent double-sending.
- *
- * WHY @Scheduled at 20:00 the day before (not midnight)?
- * Sending at midnight means emails land at 00:00 — clients see them when they
- * wake up, which is fine.  But 20:00 the evening before means the client still
- * has 12h to cancel if something came up, which is more respectful of their time
- * and the business's slot.  Pick whichever your client prefers.
- *
- * WHY iterate per-tenant using findDistinctActiveTenantIds?
- * Each tenant's work runs in its own @Transactional boundary.  If tenant B's
- * email sending fails (e.g. their from-address is invalid), tenant A's reminders
- * still go out.  One failure must not roll back all tenants' work.
- *
- * PRODUCTION NOTE:
- * For multi-instance deployments, replace @Scheduled with Quartz JDBC JobStore
- * so only one instance sends reminders.  Two instances sending simultaneously
- * would double-send because reminder_sent=false check + UPDATE are not atomic
- * across instances (they're only atomic within one transaction on one instance).
- * Quartz with a JDBC lock prevents this.
+ * (Earlier this ran once at 20:00 for "tomorrow" and only for confirmed bookings: a booking made after 20:00 was never reminded, and a
+ * waiting booking never was.)
  */
 @Slf4j
 @Component
@@ -47,85 +34,37 @@ import java.util.UUID;
 public class BookingReminderScheduler {
 
     private final BookingRepository bookingRepo;
-    private final EmailService      emailService;
+    private final BookingClock clock;
+    private final BookingReminderService reminders;
+    private final FeatureGuard featureGuard;
+    private final SchedulerLease lease;
 
-    /**
-     * Runs at 20:00 every evening.
-     * Finds all CONFIRMED bookings for TOMORROW that haven't had a reminder sent.
-     * Sends an email and marks reminder_sent = true.
-     *
-     * cron = "0 0 20 * * *" = second=0, minute=0, hour=20, every day.
-     */
-    @Scheduled(cron = "0 0 20 * * *")
-    public void sendReminders() {
-        LocalDate tomorrow = LocalDate.now().plusDays(1);
-        log.info("[Bookings] Reminder job starting for date={}", tomorrow);
+    @Value("${bookings.reminders.enabled:true}")
+    private boolean enabled = true;
 
-        // WHY findDistinctActiveTenantIds on BookingRepository?
-        // Same pattern as CRM schedulers — avoids cross-module TenantRepository
-        // dependency.  Any tenant with at least one booking is included.
-        List<UUID> tenantIds = bookingRepo.findDistinctActiveTenantIds();
-        int totalSent = 0;
-
-        for (UUID tenantId : tenantIds) {
-            try {
-                int sent = sendRemindersForTenant(TenantId.of(tenantId), tomorrow);
-                totalSent += sent;
-            } catch (Exception ex) {
-                log.error("[Bookings] Reminder job failed for tenant={}: {}",
-                        tenantId, ex.getMessage(), ex);
-            }
-        }
-
-        log.info("[Bookings] Reminder job complete — {} reminders sent for date={}",
-                totalSent, tomorrow);
+    @Scheduled(cron = "0 10 * * * *")
+    public void sweep() {
+        if (!enabled) return;
+        lease.runExclusively("bookings-reminders", Duration.ofMinutes(20), () -> {
+            int n = sendReminders(Instant.now());
+            if (n > 0) log.info("[Bookings] {} reminder(s) sent", n);
+        });
     }
 
-    /**
-     * Per-tenant processing — own @Transactional so one tenant's failure
-     * doesn't roll back others.
-     *
-     * WHY mark reminderSent before sending the email?
-     * If we mark AFTER and the email send throws, we retry on the next run
-     * and the client gets two emails.  If we mark BEFORE and the send fails,
-     * the client gets no reminder — which is the lesser evil (and can be
-     * requeued manually if needed).  Industry standard is mark-before-send
-     * with an outbox pattern for guaranteed delivery; this is the pragmatic
-     * version appropriate for HandyFlow's current scale.
-     */
-    @Transactional
-    public int sendRemindersForTenant(TenantId tenantId, LocalDate date) {
-        var bookings = bookingRepo.findUnremindedForDate(tenantId, date);
-        int count = 0;
-
-        for (var booking : bookings) {
-            // Mark first to prevent double-send on retry
-            booking.markReminderSent();
-            bookingRepo.save(booking);
-
-            // Send only if we have an email address
-            if (booking.getClientEmail() != null && !booking.getClientEmail().isBlank()) {
-                emailService.send(
-                        booking.getClientEmail(),
-                        "Reminder: your appointment is tomorrow",
-                        EmailTemplates.bookingReminder(
-                                booking.getClientName(),
-                                // service name not on Booking entity — use booking number
-                                // as subject context (full name would require a JOIN here)
-                                "your appointment (" + booking.getBookingNumber() + ")",
-                                date.toString(),
-                                booking.getStartTime().toString(),
-                                booking.getEndTime().toString()
-                        )
-                );
-                log.info("[Bookings] Reminder sent booking={} client={} date={}",
-                        booking.getBookingNumber(), booking.getClientName(), date);
-            } else {
-                log.debug("[Bookings] Skipped reminder for booking={} — no email on file",
-                        booking.getBookingNumber());
+    /** Public so a test or an admin tool can run it for a chosen moment. Returns how many reminders went out. */
+    public int sendReminders(Instant now) {
+        LocalDate today = java.time.LocalDateTime.ofInstant(now, clock.zone()).toLocalDate();
+        AtomicInteger sent = new AtomicInteger();
+        Map<UUID, Boolean> moduleOn = new HashMap<>();
+        // Today and tomorrow cover the next 24 hours; the day before is kept so an appointment just after midnight is never missed.
+        for (Booking b : bookingRepo.findReminderCandidates(today.minusDays(1), today.plusDays(2))) {
+            try {
+                if (!moduleOn.computeIfAbsent(b.getTenantId(), t -> featureGuard.hasModuleFor(TenantId.of(t), "bookings"))) continue;
+                if (reminders.remind(b.getId(), now)) sent.incrementAndGet();
+            } catch (RuntimeException e) {
+                log.error("[Bookings] Reminder failed for booking {}: {}", b.getBookingNumber(), e.getMessage(), e);
             }
-            count++;
         }
-        return count;
+        return sent.get();
     }
 }

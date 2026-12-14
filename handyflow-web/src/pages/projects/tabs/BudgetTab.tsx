@@ -4,6 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, TrendingUp } from 'lucide-react'
 import { apiClient } from '../../../api/client'
 import { toast } from '../../../store/toast.store'
+import { usePermission } from '../../../hooks/usePermission'
+import { useConfirm } from '../useConfirm'
 import type { Project } from '../ProjectDetailTab'
 import { CostPosition, CostLedger, BudgetRevisions } from './CostControl'
 
@@ -25,6 +27,8 @@ const VIEWS:{key:BudgetView;label:string}[]=[{key:'lines',label:'Budget lines'},
 
 export function BudgetTab({projectId,project}:{projectId:string;project:Project}) {
   const [view,setView]=useState<BudgetView>('lines')
+  const canCost=usePermission('PM_COST_READ')
+  if(!canCost) return <div style={{padding:'40px 20px',textAlign:'center',color:'var(--hf-text-faint)',fontSize:13}}>The budget shows project costs, so it is only for people who may see project costs.</div>
   return (
     <div>
       <div role="tablist" style={{display:'inline-flex',gap:2,padding:3,background:'var(--hf-surface-sunken)',borderRadius:10,marginBottom:16,flexWrap:'wrap'}}>
@@ -44,6 +48,8 @@ export function BudgetTab({projectId,project}:{projectId:string;project:Project}
 }
 
 function BudgetLines({projectId,project}:{projectId:string;project:Project}) {
+  const { ask, dialog } = useConfirm()
+  const canAdmin=usePermission('PM_ADMIN')   // the server lets only project administrators add, change or remove budget lines
   const qc=useQueryClient()
   const [showAdd,setShowAdd]=useState(false)
   const [err,setErr]=useState('')
@@ -84,6 +90,7 @@ function BudgetLines({projectId,project}:{projectId:string;project:Project}) {
 
   return (
     <div>
+      {dialog}
       {/* EVM summary */}
       {evm && (
         <div style={{display:'grid',gridTemplateColumns:'repeat(6,1fr)',gap:10,marginBottom:20,padding:'16px 20px',background:'var(--hf-surface-muted)',borderRadius:12,border:'1px solid var(--hf-border)'}}>
@@ -98,9 +105,9 @@ function BudgetLines({projectId,project}:{projectId:string;project:Project}) {
 
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12}}>
         <div style={{fontSize:13,color:'var(--hf-text-muted)'}}>{lines.length} budget line{lines.length!==1?'s':''}</div>
-        <button onClick={()=>{setShowAdd(true);setErr('')}} style={{display:'flex',alignItems:'center',gap:5,padding:'8px 14px',background:'var(--hf-primary)',color:'var(--hf-text-on-solid)',border:'none',borderRadius:9,fontSize:13,fontWeight:600,cursor:'pointer'}}>
+        {canAdmin&&<button onClick={()=>{setShowAdd(true);setErr('')}} style={{display:'flex',alignItems:'center',gap:5,padding:'8px 14px',background:'var(--hf-primary)',color:'var(--hf-text-on-solid)',border:'none',borderRadius:9,fontSize:13,fontWeight:600,cursor:'pointer'}}>
           <Plus size={14}/> Add Budget Line
-        </button>
+        </button>}
       </div>
 
       {isLoading?<div style={{padding:40,textAlign:'center',color:'var(--hf-text-faint)'}}>Loading…</div>
@@ -129,7 +136,7 @@ function BudgetLines({projectId,project}:{projectId:string;project:Project}) {
                       {l.isProvisional&&<span style={{background:'var(--hf-warning-soft-strong)',color:'var(--hf-warning-text-deep)',padding:'1px 6px',borderRadius:20,fontSize:10,fontWeight:700,marginRight:4}}>PS</span>}
                       {l.isPrimeCost&&<span style={{background:'var(--hf-violet-soft-strong)',color:'var(--hf-violet-text)',padding:'1px 6px',borderRadius:20,fontSize:10,fontWeight:700}}>PC</span>}
                     </td>
-                    <td style={{padding:'10px 14px'}}><button onClick={()=>{if(window.confirm(`Remove the budget line “${l.description}”?`))delMut.mutate(l.id)}} style={{fontSize:11,color:'var(--hf-danger-text)',background:'none',border:'none',cursor:'pointer'}}>×</button></td>
+                    <td style={{padding:'10px 14px'}}>{canAdmin&&<button onClick={async()=>{if(await ask({title:'Remove this budget line?',message:`“${l.description}” is removed from the budget.`,confirmLabel:'Remove',danger:true}))delMut.mutate(l.id)}} style={{fontSize:11,color:'var(--hf-danger-text)',background:'none',border:'none',cursor:'pointer'}}>×</button>}</td>
                   </tr>
                 )
               })}

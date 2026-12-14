@@ -9,5 +9,11 @@ public record BookAgencyProfileResponse(
         String email,
         String phone,
         String physicalAddress,
-        String logoUrl
+        String logoUrl,
+        String vatNumber,
+        String bankName,
+        String bankAccountHolder,
+        String bankAccountNumber,
+        String bankBranchCode,
+        String invoiceTerms
 ) {}

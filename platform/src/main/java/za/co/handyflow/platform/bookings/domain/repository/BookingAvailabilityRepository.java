@@ -10,9 +10,10 @@ import java.util.UUID;
 
 public interface BookingAvailabilityRepository extends JpaRepository<BookingAvailability, UUID> {
 
-    @Query("SELECT a FROM BookingAvailability a WHERE a.tenantId = :#{#tenantId.value} AND a.active = true AND (a.staffId = :staffId OR a.staffId IS NULL) ORDER BY a.dayOfWeek")
-    List<BookingAvailability> findForStaff(TenantId tenantId, UUID staffId);
+    /** Only this person's own rows. (The old query also returned the business rows, so saving one person's hours deleted the business's.) */
+    @Query("SELECT a FROM BookingAvailability a WHERE a.tenantId = :#{#tenantId.value} AND a.active = true AND a.staffId = :staffId ORDER BY a.dayOfWeek, a.startTime")
+    List<BookingAvailability> findStaffOnly(TenantId tenantId, UUID staffId);
 
-    @Query("SELECT a FROM BookingAvailability a WHERE a.tenantId = :#{#tenantId.value} AND a.active = true AND a.staffId IS NULL ORDER BY a.dayOfWeek")
+    @Query("SELECT a FROM BookingAvailability a WHERE a.tenantId = :#{#tenantId.value} AND a.active = true AND a.staffId IS NULL ORDER BY a.dayOfWeek, a.startTime")
     List<BookingAvailability> findTenantWide(TenantId tenantId);
 }

@@ -8,6 +8,7 @@
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
+import { useBookingsAccess } from "./access"
 import { Plus, X, Clock, Tag, AlertCircle, Info, Trash2 } from "lucide-react"
 
 interface Service {
@@ -43,6 +44,7 @@ function Tip({ text }: { text: string }) {
 }
 
 export default function ServicesTab() {
+  const { canManage } = useBookingsAccess()
   const qc = useQueryClient()
   const [showCreate, setShowCreate]   = useState(false)
   const [editing, setEditing]         = useState<Service | null>(null)
@@ -142,8 +144,8 @@ export default function ServicesTab() {
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}>
-        <button onClick={() => { setShowCreate(true); setForm(EMPTY_FORM); setErrors({}); setApiError("") }}
-          style={btnPrimary}><Plus size={15} /> New Service</button>
+        {canManage && <button onClick={() => { setShowCreate(true); setForm(EMPTY_FORM); setErrors({}); setApiError("") }}
+          style={btnPrimary}><Plus size={15} /> New Service</button>}
       </div>
 
       {services.length === 0 ? (
@@ -154,8 +156,8 @@ export default function ServicesTab() {
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 14 }}>
           {services.map(s => (
-            <div key={s.id} onClick={() => openEdit(s)}
-              style={{ border: "1px solid var(--hf-border)", borderRadius: 12, overflow: "hidden", cursor: "pointer" }}
+            <div key={s.id} onClick={() => { if (canManage) openEdit(s) }}
+              style={{ border: "1px solid var(--hf-border)", borderRadius: 12, overflow: "hidden", cursor: canManage ? "pointer" : "default" }}
               onMouseEnter={e => (e.currentTarget.style.boxShadow = "0 4px 16px rgba(0,0,0,0.08)")}
               onMouseLeave={e => (e.currentTarget.style.boxShadow = "none")}>
               <div style={{ height: 5, background: s.color ?? "var(--hf-accent)" }} />
@@ -167,12 +169,12 @@ export default function ServicesTab() {
                   </div>
                   <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
                   {!s.active && <span style={{ fontSize: 10, color: "var(--hf-text-faint)", background: "var(--hf-surface-muted)", padding: "2px 7px", borderRadius: 20, fontWeight: 600 }}>INACTIVE</span>}
-                  <button
+                  {canManage && <button
                     onClick={e => { e.stopPropagation(); setConfirmDelete(s) }}
                     title="Delete service"
                     style={{ background: "none", border: "none", cursor: "pointer", color: "var(--hf-danger-text)", padding: 4, display: "flex", marginLeft: "auto" }}>
                     <Trash2 size={13} />
-                  </button>
+                  </button>}
                 </div>
                 </div>
                 <div style={{ display: "flex", gap: 14, marginBottom: 10 }}>

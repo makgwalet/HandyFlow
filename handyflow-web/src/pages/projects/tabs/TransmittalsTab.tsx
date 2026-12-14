@@ -6,6 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Send, ChevronDown, ChevronRight, RefreshCw, Ban, ScrollText, X, UserPlus, Mail } from 'lucide-react'
 import { apiClient } from '../../../api/client'
 import { errorText } from '../../../api/projectDocs'
+import { useConfirm } from '../useConfirm'
 
 interface Recipient {
   id: string; name: string; organisation: string | null; email: string; canDownload: boolean; canAcknowledge: boolean
@@ -159,6 +160,7 @@ function IssueModal({ projectId, onClose, onDone }: { projectId: string; onClose
 
 // ── One transmittal, expanded ────────────────────────────────────────────────
 function Detail({ projectId, t, onChanged }: { projectId: string; t: Transmittal; onChanged: () => void }) {
+  const { ask, dialog } = useConfirm()
   const base = `/api/v1/projects/${projectId}/transmittals/${t.id}`
   const [showLog, setShowLog] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -184,6 +186,7 @@ function Detail({ projectId, t, onChanged }: { projectId: string; t: Transmittal
 
   return (
     <div style={{ padding: '4px 16px 16px', background: 'var(--hf-surface-muted)', borderTop: '1px solid var(--hf-border-subtle)' }}>
+      {dialog}
       <div style={{ fontSize: 12, fontWeight: 700, margin: '12px 0 6px' }}>Documents issued ({t.items.length})</div>
       {t.items.map(i => <div key={i.documentId} style={{ fontSize: 13 }}>{i.documentNumber} · Rev {i.revision} — {i.title} <span style={{ color: 'var(--hf-text-faint)' }}>({i.statusAtSend})</span></div>)}
 
@@ -216,7 +219,7 @@ function Detail({ projectId, t, onChanged }: { projectId: string; t: Transmittal
                     <td style={{ padding: '6px 8px' }}>{dt(r.acknowledgedAt)}</td>
                     <td style={{ padding: '6px 8px' }}>{r.documentIds.length ? `${r.documentIds.length} of ${t.items.length}` : 'All'}</td>
                     <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>
-                      {r.status !== 'REVOKED' && <button style={{ ...btn, marginRight: 4 }} title="Send a fresh link; the old one stops working" onClick={() => { if (confirm(`Send ${r.name} a new link? Their current link stops working.`)) run(() => apiClient.post(`${base}/recipients/${r.id}/reissue`, {}), 'New link sent.') }}><RefreshCw size={12} /> Reissue</button>}
+                      {r.status !== 'REVOKED' && <button style={{ ...btn, marginRight: 4 }} title="Send a fresh link; the old one stops working" onClick={async () => { if (await ask({ title: 'Send a new link?', message: `${r.name} gets a new link. Their current link stops working.`, confirmLabel: 'Send new link' })) run(() => apiClient.post(`${base}/recipients/${r.id}/reissue`, {}), 'New link sent.') }}><RefreshCw size={12} /> Reissue</button>}
                       {r.status === 'REVOKED' && <button style={{ ...btn, marginRight: 4 }} onClick={() => run(() => apiClient.post(`${base}/recipients/${r.id}/reissue`, {}), 'New link sent.')}><RefreshCw size={12} /> Reissue</button>}
                       {r.status === 'ACTIVE' && <button style={{ ...btn, color: 'var(--hf-danger-text)' }} onClick={() => { setRevoking(r); setReason(''); setErr('') }}><Ban size={12} /> Revoke</button>}
                     </td>

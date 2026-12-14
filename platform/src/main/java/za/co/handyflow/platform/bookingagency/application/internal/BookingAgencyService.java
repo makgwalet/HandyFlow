@@ -22,7 +22,9 @@ import za.co.handyflow.platform.shared.VatRateProvider;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -46,6 +48,9 @@ import java.util.UUID;
 public class BookingAgencyService {
 
     private final BookAgencyProfileRepository profileRepo;
+    private final AgencyMailer agencyMailer;
+    private final AccessLogService accessLog;
+    private final AgencyDocumentService documents;
     private final BookAgencyClientRepository clientRepo;
     private final BookPortalAccessGrantRepository portalGrantRepo;
     private final za.co.handyflow.platform.shared.EmailService emailService;
@@ -53,8 +58,11 @@ public class BookingAgencyService {
     private final BookAgencyOfferingRepository offeringRepo;
     private final BookAgencyBookingRepository bookingRepo;
     private final za.co.handyflow.platform.shared.TenantSequenceService sequenceService;
+    private final BookingAgencyScheduleService schedule;
     private final BookAgencyInvoiceRepository invoiceRepo;
     private final BookAgencyPaymentRepository paymentRepo;
+    private final BookAgencyInvoiceLineRepository lineRepo;
+    private final BookAgencyCreditNoteRepository creditRepo;
     // FIX: backlog 1.6 — the shared AccountingFacade. Direct call, no
     // event indirection — confirmed no circular dependency.
     private final AccountingFacade accountingFacade;
@@ -89,6 +97,8 @@ public class BookingAgencyService {
                 .orElseGet(() -> BookAgencyProfile.create(tenantId.getValue(), req.agencyName()));
         profile.update(req.agencyName(), req.registrationNumber(), req.email(), req.phone(),
                 req.physicalAddress(), req.logoUrl());
+        profile.updateBilling(req.vatNumber(), req.bankName(), req.bankAccountHolder(), req.bankAccountNumber(),
+                req.bankBranchCode(), req.invoiceTerms());
         profileRepo.save(profile);
         log.info("Booking agency profile upserted tenant={} agencyName={}", tenantId.getValue(), req.agencyName());
         return toProfileResponse(profile);
@@ -110,16 +120,35 @@ public class BookingAgencyService {
     public BookAgencyClientResponse createClient(TenantId tenantId, CreateBookAgencyClientRequest req) {
         BookAgencyClient client = BookAgencyClient.create(tenantId.getValue(), req.tradingName(),
                 req.businessType(), req.timezone(), req.contactName(), req.contactEmail(), req.contactPhone());
+        if (req.monthlyRetainerAmount() != null) client.setMonthlyRetainerAmount(req.monthlyRetainerAmount());
+        client.setBillingTerms(req.includedBookings(), req.extraBookingFee());
+        client.setCustomerReminders(req.customerReminders());
+        client.setRequiresApproval(req.requiresApproval());
+        requireApprovalEmail(client);
+        if (req.notes() != null && !req.notes().isBlank()) client.update(client.getTradingName(), null, null, null, null, null, req.notes());
         clientRepo.save(client);
         log.info("Booking agency client created tenant={} client={}", tenantId.getValue(), req.tradingName());
         return toClientResponse(client);
+    }
+
+    /** Approval requests are emailed to the client's contact, so a client that needs approval must have an address. */
+    private static void requireApprovalEmail(BookAgencyClient client) {
+        if (client.isRequiresApproval() && (client.getContactEmail() == null || client.getContactEmail().isBlank())) {
+            throw new HandyFlowException("Add the client's contact email first: approval requests are sent there.", HttpStatus.UNPROCESSABLE_ENTITY, "APPROVAL_NEEDS_EMAIL");
+        }
     }
 
     @Transactional
     public BookAgencyClientResponse updateClient(TenantId tenantId, UUID id, CreateBookAgencyClientRequest req) {
         BookAgencyClient client = findActiveClient(tenantId, id);
         client.update(req.tradingName(), req.businessType(), req.timezone(),
-                req.contactName(), req.contactEmail(), req.contactPhone(), null);
+                req.contactName(), req.contactEmail(), req.contactPhone(), req.notes());
+        if (req.monthlyRetainerAmount() != null) client.setMonthlyRetainerAmount(req.monthlyRetainerAmount());
+        client.setBillingTerms(req.includedBookings(), req.extraBookingFee());
+        if (Boolean.TRUE.equals(req.clearBlankBilling())) client.clearBillingTermsNotGiven(req.monthlyRetainerAmount(), req.includedBookings(), req.extraBookingFee());
+        client.setCustomerReminders(req.customerReminders());
+        client.setRequiresApproval(req.requiresApproval());
+        requireApprovalEmail(client);
         clientRepo.save(client);
         return toClientResponse(client);
     }
@@ -266,49 +295,65 @@ public class BookingAgencyService {
 
 
     /**
-     * SCOPE NOTE: checks for overlapping CONFIRMED bookings on the same
-     * resource. Deliberately does NOT validate against the resource's
-     * working hours (e.g. rejecting a booking outside 9am-5pm) — that
-     * needs day-of-week-aware logic this layer doesn't have yet. Real,
-     * flagged gap, not silently assumed handled.
+     * Makes a booking. Times are the client's own wall-clock time. The booking must fall on a day the resource works, inside its hours and
+     * outside its break, not on a closure, not in the past (see {@link SchedulingRules}), and must not clash with another booking
+     * (a booking blocks its length plus the buffer after it). The resource row is locked while this runs, so two agents booking the same
+     * slot at once are handled one after the other.
      */
     @Transactional
-    public BookingResponse createBooking(TenantId tenantId, UUID clientId, CreateBookingRequest req) {
-        findActiveClient(tenantId, clientId);
-        BookAgencyResource resource = findResource(tenantId, req.resourceId());
+    public BookingResponse createBooking(TenantId tenantId, UUID clientId, CreateBookingRequest req, UUID madeBy) {
+        BookAgencyClient client = findActiveClient(tenantId, clientId);
+        // Locks the resource row until this booking is saved, so two agents booking the same slot at once are handled one after the other.
+        BookAgencyResource resource = resourceRepo.findByTenantAndIdForUpdate(tenantId.getValue(), req.resourceId())
+                .orElseThrow(() -> new ResourceNotFoundException("Resource", req.resourceId().toString()));
+        if (!clientId.equals(resource.getClientId())) {
+            throw new HandyFlowException("This resource belongs to a different client", HttpStatus.BAD_REQUEST, "RESOURCE_WRONG_CLIENT");
+        }
         if (!resource.isActive()) {
             throw new HandyFlowException("This resource is not active", HttpStatus.BAD_REQUEST, "RESOURCE_INACTIVE");
         }
         BookAgencyOffering offering = findOffering(tenantId, req.offeringId());
+        if (!clientId.equals(offering.getClientId())) {
+            throw new HandyFlowException("This offering belongs to a different client", HttpStatus.BAD_REQUEST, "OFFERING_WRONG_CLIENT");
+        }
         if (!offering.isActive()) {
             throw new HandyFlowException("This offering is not active", HttpStatus.BAD_REQUEST, "OFFERING_INACTIVE");
         }
 
+        // The booking is the real length of the service; the buffer is kept apart and blocks the diary after it.
         LocalDateTime start = req.startDatetime();
-        LocalDateTime end = start.plusMinutes(offering.getDurationMinutes() + offering.getBufferMinutes());
+        LocalDateTime end = start.plusMinutes(offering.getDurationMinutes());
+        LocalDateTime blockedUntil = SchedulingRules.blockedUntil(end, offering.getBufferMinutes());
 
-        boolean hasConflict = bookingRepo.findConfirmedCandidatesForOverlapCheck(req.resourceId(), end).stream()
-                .anyMatch(existing -> existing.overlaps(start, end));
-        if (hasConflict) {
+        schedule.requireBookable(client, resource, start, end);
+        if (schedule.clashes(req.resourceId(), start, blockedUntil, null)) {
             throw new HandyFlowException("This resource is already booked during that time",
                     HttpStatus.CONFLICT, "SLOT_CONFLICT");
         }
 
-        String bookingNumber = "BK" + String.format("%05d",
-                sequenceService.nextValue(tenantId, "BOOKINGAGENCY_BOOKING:" + clientId));
+        // One running number for the whole agency (not per client), so two clients never share a booking number.
+        String bookingNumber = "BK" + String.format("%05d", sequenceService.nextValue(tenantId, "BOOKINGAGENCY_BOOKING"));
 
         BookAgencyBooking booking = BookAgencyBooking.create(tenantId.getValue(), clientId,
                 req.resourceId(), req.offeringId(), bookingNumber, req.customerName(),
                 req.customerPhone(), req.customerEmail(), start, end, req.notes());
+        booking.recordMadeBy(madeBy, offering.getBufferMinutes());
+        // A client that wants to approve its bookings gets them as PENDING: the slot is held, the customer is told nothing yet, the client is asked.
+        boolean waiting = client.isRequiresApproval();
+        if (waiting) booking.markPending();
         bookingRepo.save(booking);
-        log.info("Booking created tenant={} client={} customer={} resource={} start={}",
-                tenantId.getValue(), clientId, req.customerName(), resource.getName(), start);
+        log.info("Booking created tenant={} client={} customer={} resource={} start={} waiting={}",
+                tenantId.getValue(), clientId, req.customerName(), resource.getName(), start, waiting);
+        if (waiting) agencyMailer.approvalRequest(client, booking, offering.getName(), documents.identity(tenantId));
+        else agencyMailer.booking(AgencyEmailText.Kind.CONFIRMED, client, booking, resource.getName(), offering.getName());
+        accessLog.did(tenantId, clientId, booking.getId(), AccessLogService.BOOKING_CREATED, booking.getBookingNumber());
         return toBookingResponse(booking, resource.getName(), offering.getName());
     }
 
     @Transactional(readOnly = true)
     public Page<BookingResponse> getBookingsForClient(TenantId tenantId, UUID clientId, Pageable pageable) {
         findActiveClient(tenantId, clientId);
+        accessLog.viewed(tenantId, clientId, AccessLogService.LIST_VIEW, "Bookings list");
         return bookingRepo.findByClient(clientId, pageable).map(b -> {
             String resourceName = resourceRepo.findById(b.getResourceId()).map(BookAgencyResource::getName).orElse("Unknown");
             String offeringName = offeringRepo.findById(b.getOfferingId()).map(BookAgencyOffering::getName).orElse("Unknown");
@@ -316,14 +361,117 @@ public class BookingAgencyService {
         });
     }
 
+    /** The diary of one client for a run of days (at most 31): every booking that starts in it, earliest first. */
+    @Transactional(readOnly = true)
+    public List<BookingResponse> getDiary(TenantId tenantId, UUID clientId, java.time.LocalDate from, java.time.LocalDate to) {
+        findActiveClient(tenantId, clientId);
+        if (to.isBefore(from) || from.plusDays(31).isBefore(to)) {
+            throw new HandyFlowException("Ask for between 1 and 31 days", HttpStatus.BAD_REQUEST, "BAD_DATE_RANGE");
+        }
+        accessLog.viewed(tenantId, clientId, AccessLogService.DIARY_VIEW, "Diary " + from + " to " + to);
+        java.util.Map<UUID, String> resources = new java.util.HashMap<>();
+        java.util.Map<UUID, String> offerings = new java.util.HashMap<>();
+        return bookingRepo.findDiary(clientId, from.atStartOfDay(), to.plusDays(1).atStartOfDay()).stream().map(b -> {
+            String rn = resources.computeIfAbsent(b.getResourceId(), k -> resourceRepo.findById(k).map(BookAgencyResource::getName).orElse("Unknown"));
+            String on = offerings.computeIfAbsent(b.getOfferingId(), k -> offeringRepo.findById(k).map(BookAgencyOffering::getName).orElse("Unknown"));
+            return toBookingResponse(b, rn, on);
+        }).toList();
+    }
+
+    /**
+     * One day across every client, earliest first (at most 300). Times are each client's own wall-clock times. The view is written to each
+     * client's access log, because it shows their customers' details.
+     */
     @Transactional
-    public BookingResponse cancelBooking(TenantId tenantId, UUID id) {
+    public List<TodayBookingResponse> getDay(TenantId tenantId, java.time.LocalDate date) {
+        java.util.Map<UUID, BookAgencyClient> clients = new java.util.HashMap<>();
+        java.util.Map<UUID, String> resources = new java.util.HashMap<>();
+        java.util.Map<UUID, String> offerings = new java.util.HashMap<>();
+        java.util.Set<UUID> logged = new java.util.HashSet<>();
+        List<TodayBookingResponse> out = new java.util.ArrayList<>();
+        for (BookAgencyBooking b : bookingRepo.findAcrossClients(tenantId.getValue(), date.atStartOfDay(), date.plusDays(1).atStartOfDay(), org.springframework.data.domain.PageRequest.of(0, 300))) {
+            BookAgencyClient c = clients.computeIfAbsent(b.getClientId(), k -> clientRepo.findActiveById(tenantId.getValue(), k).orElse(null));
+            if (c == null) continue;   // a removed client's bookings are not shown
+            if (logged.add(c.getId())) accessLog.viewed(tenantId, c.getId(), AccessLogService.DIARY_VIEW, "Day view " + date);
+            String rn = resources.computeIfAbsent(b.getResourceId(), k -> resourceRepo.findById(k).map(BookAgencyResource::getName).orElse("Unknown"));
+            String on = offerings.computeIfAbsent(b.getOfferingId(), k -> offeringRepo.findById(k).map(BookAgencyOffering::getName).orElse("Unknown"));
+            out.add(new TodayBookingResponse(c.getId(), c.getTradingName(), c.getTimezone(), toBookingResponse(b, rn, on)));
+        }
+        return out;
+    }
+
+    /** The agency confirms a waiting booking for the client, for example after the client said yes on the phone. */
+    @Transactional
+    public BookingResponse confirmBookingForClient(TenantId tenantId, UUID id, String userName) {
         BookAgencyBooking booking = findBooking(tenantId, id);
-        booking.cancel();
+        BookAgencyClient client = findActiveClient(tenantId, booking.getClientId());
+        String problem = ApprovalRules.problem(booking.getStatus(), booking.getStartDatetime(),
+                java.time.LocalDateTime.now(ReminderRules.zone(client.getTimezone())), true);
+        if (problem != null) throw new HandyFlowException(ApprovalRules.message(problem), HttpStatus.CONFLICT, problem);
+        booking.approve((userName == null || userName.isBlank() ? "The agency" : userName) + " (for the client)");
         bookingRepo.save(booking);
         String resourceName = resourceRepo.findById(booking.getResourceId()).map(BookAgencyResource::getName).orElse("Unknown");
         String offeringName = offeringRepo.findById(booking.getOfferingId()).map(BookAgencyOffering::getName).orElse("Unknown");
+        agencyMailer.booking(AgencyEmailText.Kind.CONFIRMED, client, booking, resourceName, offeringName);
+        accessLog.did(tenantId, booking.getClientId(), booking.getId(), AccessLogService.BOOKING_CONFIRMED_FOR_CLIENT, booking.getBookingNumber());
         return toBookingResponse(booking, resourceName, offeringName);
+    }
+
+    /** The agency leaves the booking as it is and clears the client's request. */
+    @Transactional
+    public BookingResponse dismissChangeRequest(TenantId tenantId, UUID id) {
+        BookAgencyBooking booking = findBooking(tenantId, id);
+        booking.clearChangeRequest();
+        bookingRepo.save(booking);
+        String resourceName = resourceRepo.findById(booking.getResourceId()).map(BookAgencyResource::getName).orElse("Unknown");
+        String offeringName = offeringRepo.findById(booking.getOfferingId()).map(BookAgencyOffering::getName).orElse("Unknown");
+        accessLog.did(tenantId, booking.getClientId(), booking.getId(), AccessLogService.CHANGE_REQUEST_DISMISSED, booking.getBookingNumber());
+        return toBookingResponse(booking, resourceName, offeringName);
+    }
+
+    @Transactional
+    public BookingResponse cancelBooking(TenantId tenantId, UUID id, String reason, UUID by) {
+        BookAgencyBooking booking = findBooking(tenantId, id);
+        boolean customerWasTold = !"PENDING".equals(booking.getStatus()); // a waiting booking was never confirmed to the customer
+        booking.cancel(reason, by);
+        bookingRepo.save(booking);
+        String resourceName = resourceRepo.findById(booking.getResourceId()).map(BookAgencyResource::getName).orElse("Unknown");
+        String offeringName = offeringRepo.findById(booking.getOfferingId()).map(BookAgencyOffering::getName).orElse("Unknown");
+        if (customerWasTold) clientRepo.findActiveById(tenantId.getValue(), booking.getClientId())
+                .ifPresent(c -> agencyMailer.booking(AgencyEmailText.Kind.CANCELLED, c, booking, resourceName, offeringName));
+        accessLog.did(tenantId, booking.getClientId(), booking.getId(), AccessLogService.BOOKING_CANCELLED, booking.getBookingNumber());
+        return toBookingResponse(booking, resourceName, offeringName);
+    }
+
+    /** Moves a confirmed booking to another time (and optionally another resource of the same client). Same checks as a new booking. */
+    @Transactional
+    public BookingResponse rescheduleBooking(TenantId tenantId, UUID id, java.time.LocalDateTime newStart, UUID newResourceId, UUID by) {
+        BookAgencyBooking booking = findBooking(tenantId, id);
+        BookAgencyClient client = findActiveClient(tenantId, booking.getClientId());
+        UUID resourceId = newResourceId != null ? newResourceId : booking.getResourceId();
+        BookAgencyResource resource = resourceRepo.findByTenantAndIdForUpdate(tenantId.getValue(), resourceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Resource", resourceId.toString()));
+        if (!booking.getClientId().equals(resource.getClientId())) {
+            throw new HandyFlowException("This resource belongs to a different client", HttpStatus.BAD_REQUEST, "RESOURCE_WRONG_CLIENT");
+        }
+        if (!resource.isActive()) {
+            throw new HandyFlowException("This resource is not active", HttpStatus.BAD_REQUEST, "RESOURCE_INACTIVE");
+        }
+        BookAgencyOffering offering = findOffering(tenantId, booking.getOfferingId());
+        LocalDateTime end = newStart.plusMinutes(offering.getDurationMinutes());
+        LocalDateTime blockedUntil = SchedulingRules.blockedUntil(end, offering.getBufferMinutes());
+        schedule.requireBookable(client, resource, newStart, end);
+        if (schedule.clashes(resourceId, newStart, blockedUntil, booking.getId())) {
+            throw new HandyFlowException("This resource is already booked during that time", HttpStatus.CONFLICT, "SLOT_CONFLICT");
+        }
+        boolean waiting = "PENDING".equals(booking.getStatus());
+        booking.reschedule(resourceId, newStart, end, offering.getBufferMinutes(), by);
+        bookingRepo.save(booking);
+        // A waiting booking was never confirmed to the customer: ask the client to approve the new time instead.
+        if (waiting) agencyMailer.approvalRequest(client, booking, offering.getName(), documents.identity(tenantId));
+        else agencyMailer.booking(AgencyEmailText.Kind.RESCHEDULED, client, booking, resource.getName(), offering.getName());
+        accessLog.did(tenantId, booking.getClientId(), booking.getId(), AccessLogService.BOOKING_MOVED, booking.getBookingNumber());
+        return toBookingResponse(booking, resource.getName(), offering.getName());
     }
 
     @Transactional
@@ -331,6 +479,7 @@ public class BookingAgencyService {
         BookAgencyBooking booking = findBooking(tenantId, id);
         booking.complete();
         bookingRepo.save(booking);
+        accessLog.did(tenantId, booking.getClientId(), booking.getId(), AccessLogService.BOOKING_COMPLETED, booking.getBookingNumber());
         String resourceName = resourceRepo.findById(booking.getResourceId()).map(BookAgencyResource::getName).orElse("Unknown");
         String offeringName = offeringRepo.findById(booking.getOfferingId()).map(BookAgencyOffering::getName).orElse("Unknown");
         return toBookingResponse(booking, resourceName, offeringName);
@@ -341,59 +490,104 @@ public class BookingAgencyService {
         BookAgencyBooking booking = findBooking(tenantId, id);
         booking.markNoShow();
         bookingRepo.save(booking);
+        accessLog.did(tenantId, booking.getClientId(), booking.getId(), AccessLogService.BOOKING_NO_SHOW, booking.getBookingNumber());
         String resourceName = resourceRepo.findById(booking.getResourceId()).map(BookAgencyResource::getName).orElse("Unknown");
         String offeringName = offeringRepo.findById(booking.getOfferingId()).map(BookAgencyOffering::getName).orElse("Unknown");
         return toBookingResponse(booking, resourceName, offeringName);
     }
 
     /**
-     * Generates a retainer invoice for one billing period. Requires
-     * the client to have a monthlyRetainerAmount set — rejects with a
-     * clear error rather than silently invoicing zero, since that
-     * would be a real billing mistake, not a graceful default.
-     * Uniqueness enforced both here (clean 409) and at the database
-     * level (uq_booka_invoice_client_period) — same defense-in-depth
-     * pattern used for Recruitment Agency's one-invoice-per-placement
-     * rule.
+     * Generates an invoice for one billing period from the client's billing terms (decision D1, hybrid): the monthly retainer, a fee for
+     * each booking above the included number, and any one-off lines in the request. Refuses to invoice nothing or a total of zero.
+     * One invoice per client and period, enforced here (clean 409) and by uq_booka_invoice_client_period.
      */
     @Transactional
     public BookAgencyInvoiceResponse generateInvoice(TenantId tenantId, UUID clientId, GenerateRetainerInvoiceRequest req) {
         BookAgencyClient client = findActiveClient(tenantId, clientId);
-
-        if (client.getMonthlyRetainerAmount() == null) {
-            throw new HandyFlowException(
-                    "This client has no monthly retainer amount set — add one before generating an invoice",
-                    HttpStatus.BAD_REQUEST, "NO_RETAINER_SET");
+        if (req.periodEnd().isBefore(req.periodStart())) {
+            throw new HandyFlowException("The period end cannot be before the period start", HttpStatus.BAD_REQUEST, "BAD_PERIOD");
         }
         if (invoiceRepo.existsByClientIdAndPeriodStart(clientId, req.periodStart())) {
             throw new HandyFlowException("This client has already been invoiced for this period",
                     HttpStatus.CONFLICT, "ALREADY_INVOICED");
         }
 
-        BigDecimal subtotal = client.getMonthlyRetainerAmount();
+        String monthLabel = monthLabel(req.periodStart());
+        List<BillingRules.Line> lines = invoiceLines(client, req.periodStart(), req.periodEnd(), toExtras(req.extraLines()), monthLabel);
+        String problem = BillingRules.problem(lines);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "NOTHING_TO_INVOICE");
+
+        BigDecimal subtotal = BillingRules.subtotal(lines);
         BigDecimal vatAmount = req.includeVat()
                 ? subtotal.multiply(vatRateProvider.rateFraction()).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
 
-        String invoiceNumber = "BAI" + String.format("%05d",
-                sequenceService.nextValue(tenantId, "BOOKINGAGENCY_INVOICE:" + clientId));
-
-        String monthLabel = req.periodStart().getMonth().getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
-                + " " + req.periodStart().getYear();
-        String description = "Booking management retainer — " + monthLabel;
+        // One running number for the whole agency: a VAT tax invoice needs a serial number that is never used twice.
+        String invoiceNumber = "BAI" + String.format("%05d", sequenceService.nextValue(tenantId, "BOOKINGAGENCY_INVOICE"));
+        String description = BillingRules.description(BillingRules.hasRetainer(client.getMonthlyRetainerAmount()), monthLabel);
 
         BookAgencyInvoice invoice = BookAgencyInvoice.create(tenantId.getValue(), clientId, invoiceNumber,
                 description, req.periodStart(), req.periodEnd(), req.invoiceDate(), req.dueDate(), subtotal, vatAmount);
         invoiceRepo.save(invoice);
+        int n = 1;
+        for (BillingRules.Line l : lines) lineRepo.save(BookAgencyInvoiceLine.of(tenantId.getValue(), invoice.getId(), n++, l));
 
         // FIX: backlog 1.6 — was previously nothing here; a whole
         // retainer invoice's worth of revenue never reached the general
         // ledger.
         postInvoiceRevenueJournal(tenantId, invoice, subtotal, vatAmount);
 
-        log.info("Generated booking agency retainer invoice={} client={} period={} amount={}",
-                invoiceNumber, clientId, monthLabel, invoice.getTotal());
+        log.info("Generated booking agency invoice={} client={} period={} lines={} amount={}",
+                invoiceNumber, clientId, monthLabel, lines.size(), invoice.getTotal());
         return toInvoiceResponse(invoice);
+    }
+
+    /** What an invoice for this period would contain, without making it. Billing permission only. */
+    @Transactional(readOnly = true)
+    public InvoicePreviewResponse previewInvoice(TenantId tenantId, UUID clientId, LocalDate periodStart, LocalDate periodEnd) {
+        BookAgencyClient client = findActiveClient(tenantId, clientId);
+        if (periodEnd.isBefore(periodStart)) {
+            throw new HandyFlowException("The period end cannot be before the period start", HttpStatus.BAD_REQUEST, "BAD_PERIOD");
+        }
+        long billable = billableBookings(clientId, periodStart, periodEnd);
+        List<BillingRules.Line> lines = invoiceLines(client, periodStart, periodEnd, List.of(), monthLabel(periodStart));
+        String problem = BillingRules.problem(lines);
+        if (invoiceRepo.existsByClientIdAndPeriodStart(clientId, periodStart)) problem = "This client has already been invoiced for this period.";
+        return new InvoicePreviewResponse(billable, BillingRules.included(client.getIncludedBookings()),
+                BillingRules.extraBookings(client.getIncludedBookings(), client.getExtraBookingFee(), billable),
+                lines.stream().map(this::toLineResponse).toList(), BillingRules.subtotal(lines), problem);
+    }
+
+    @Transactional(readOnly = true)
+    public List<InvoiceLineResponse> getInvoiceLines(TenantId tenantId, UUID invoiceId) {
+        invoiceRepo.findByTenantAndId(tenantId.getValue(), invoiceId)
+                .orElseThrow(() -> new ResourceNotFoundException("BookAgencyInvoice", invoiceId.toString()));
+        return lineRepo.findByInvoice(invoiceId).stream()
+                .map(l -> new InvoiceLineResponse(l.getDescription(), l.getUnit(), l.getQuantity(), l.getUnitPrice(), l.getAmount())).toList();
+    }
+
+    private long billableBookings(UUID clientId, LocalDate from, LocalDate to) {
+        return bookingRepo.countBillable(clientId, from.atStartOfDay(), to.plusDays(1).atStartOfDay());
+    }
+
+    private List<BillingRules.Line> invoiceLines(BookAgencyClient client, LocalDate from, LocalDate to, List<BillingRules.ExtraLine> extras, String monthLabel) {
+        String bad = BillingRules.extrasProblem(extras);
+        if (bad != null) throw new HandyFlowException(bad, HttpStatus.BAD_REQUEST, "BAD_EXTRA_LINE");
+        long billable = BillingRules.chargesPerBooking(client.getExtraBookingFee()) ? billableBookings(client.getId(), from, to) : 0;
+        return BillingRules.lines(monthLabel, client.getMonthlyRetainerAmount(), client.getIncludedBookings(), client.getExtraBookingFee(), billable, extras);
+    }
+
+    private static List<BillingRules.ExtraLine> toExtras(List<GenerateRetainerInvoiceRequest.ExtraLineRequest> in) {
+        if (in == null) return List.of();
+        return in.stream().map(e -> new BillingRules.ExtraLine(e.description(), e.quantity(), e.unitPrice())).toList();
+    }
+
+    private InvoiceLineResponse toLineResponse(BillingRules.Line l) {
+        return new InvoiceLineResponse(l.description(), l.unit(), l.quantity(), l.unitPrice(), l.amount());
+    }
+
+    private static String monthLabel(LocalDate d) {
+        return d.getMonth().getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) + " " + d.getYear();
     }
 
     /**
@@ -408,6 +602,9 @@ public class BookingAgencyService {
             if (arAccountId == null || revenueAccountId == null) {
                 log.warn("Chart of Accounts missing account {} or {} for tenant={} — invoice={} revenue not posted",
                         AR_ACCOUNT_CODE, REVENUE_ACCOUNT_CODE, tenantId, invoice.getId());
+                accountingFacade.recordPostingFailure(tenantId, PostingKeys.of("bookingagency", "invoice-issued", invoice.getId()),
+                        "Booking agency invoice " + invoice.getInvoiceNumber(),
+                        "The chart of accounts has no account " + AR_ACCOUNT_CODE + " (debtors) or " + REVENUE_ACCOUNT_CODE + " (revenue).");
                 return;
             }
 
@@ -418,6 +615,9 @@ public class BookingAgencyService {
                 if (vatAccountId == null) {
                     log.warn("Chart of Accounts missing VAT Output ({}) for tenant={} — invoice={} revenue not posted",
                             VAT_ACCOUNT_CODE, tenantId, invoice.getId());
+                    accountingFacade.recordPostingFailure(tenantId, PostingKeys.of("bookingagency", "invoice-issued", invoice.getId()),
+                            "Booking agency invoice " + invoice.getInvoiceNumber(),
+                            "The chart of accounts has no VAT output account " + VAT_ACCOUNT_CODE + ".");
                     return;
                 }
             }
@@ -435,7 +635,7 @@ public class BookingAgencyService {
             }
 
             CreateJournalEntryRequest req = new CreateJournalEntryRequest(
-                    java.time.LocalDate.now(), "Booking agency invoice: " + invoice.getInvoiceNumber(),
+                    invoice.getInvoiceDate(), "Booking agency invoice: " + invoice.getInvoiceNumber(),
                     invoice.getInvoiceNumber(), "MANUAL", lines);
 
             // Finance patch F3/F4: posted once per business event, in its own transaction; a failure is queued in Accounting.
@@ -448,45 +648,55 @@ public class BookingAgencyService {
         }
     }
 
+    private static final ZoneId SA = ZoneId.of("Africa/Johannesburg");
+
+    private BookAgencyInvoice lockInvoice(TenantId tenantId, UUID invoiceId) {
+        return invoiceRepo.findByTenantAndIdForUpdate(tenantId.getValue(), invoiceId)
+                .orElseThrow(() -> new ResourceNotFoundException("BookAgencyInvoice", invoiceId.toString()));
+    }
+
     @Transactional
     public BookAgencyInvoiceResponse sendInvoice(TenantId tenantId, UUID invoiceId) {
-        BookAgencyInvoice invoice = invoiceRepo.findByTenantAndId(tenantId.getValue(), invoiceId)
-                .orElseThrow(() -> new ResourceNotFoundException("BookAgencyInvoice", invoiceId.toString()));
+        BookAgencyInvoice invoice = lockInvoice(tenantId, invoiceId);
         BookAgencyClient client = clientRepo.findActiveById(tenantId.getValue(), invoice.getClientId())
                 .orElseThrow(() -> new ResourceNotFoundException("BookAgencyClient", invoice.getClientId().toString()));
+        if (!InvoiceRules.DRAFT.equals(invoice.getStatus())) {
+            throw new HandyFlowException("Only a draft invoice can be sent. This one is " + invoice.getStatus().toLowerCase() + ".",
+                    HttpStatus.UNPROCESSABLE_ENTITY, "INVOICE_NOT_DRAFT");
+        }
 
         invoice.markSent();
         invoiceRepo.save(invoice);
 
-        if (client.getContactEmail() != null) {
-            // Same reused feeNote()-shaped template as the sibling
-            // Payroll Bureau and Recruitment Agency billing layers —
-            // one template, three modules, no reason for a fourth
-            // near-identical version.
-            emailService.send(client.getContactEmail(),
-                    "Invoice " + invoice.getInvoiceNumber(),
-                    za.co.handyflow.platform.shared.EmailTemplates.feeNote(
-                            client.getTradingName(), invoice.getInvoiceNumber(),
-                            invoice.getTotal().toPlainString(), invoice.getDueDate().toString()));
-        }
+        // The PDF is made after the invoice is marked sent, so it shows the sent invoice. If it cannot be made, the email still goes, without it.
+        byte[] pdf = null;
+        try { pdf = documents.invoicePdf(tenantId, invoice.getId()); }
+        catch (RuntimeException e) { log.error("Could not make the PDF for invoice {}: {}", invoice.getInvoiceNumber(), e.getMessage(), e); }
+        agencyMailer.invoice(client, invoice, documents.identity(tenantId), pdf);
         return toInvoiceResponse(invoice);
     }
 
     @Transactional
     public BookAgencyInvoiceResponse recordPayment(TenantId tenantId, UUID invoiceId,
                                                    RecordBookAgencyPaymentRequest req, UUID userId, String userName) {
-        BookAgencyInvoice invoice = invoiceRepo.findByTenantAndId(tenantId.getValue(), invoiceId)
-                .orElseThrow(() -> new ResourceNotFoundException("BookAgencyInvoice", invoiceId.toString()));
+        // The invoice row is locked, so two clicks at once cannot both pass the balance check.
+        BookAgencyInvoice invoice = lockInvoice(tenantId, invoiceId);
+        LocalDate today = LocalDate.now(SA);
+
+        String problem = InvoiceRules.paymentProblem(invoice.getStatus(), invoice.getTotal().subtract(invoice.getCreditedAmount()), invoice.getAmountPaid(),
+                req.amount(), req.paidDate(), today);
+        if (problem != null) {
+            throw new HandyFlowException(InvoiceRules.message(problem, invoice.balance()), HttpStatus.UNPROCESSABLE_ENTITY, problem);
+        }
 
         BookAgencyPayment payment = BookAgencyPayment.create(tenantId.getValue(), invoiceId, req.amount(),
-                req.paidDate(), req.method(), req.reference(), userId, userName);
+                req.paidDate(), req.method(), req.reference(), req.bankAccountId(), userId, userName);
         paymentRepo.save(payment);
 
-        invoice.recordPayment(req.amount());
+        invoice.recordPayment(req.amount(), today);
         invoiceRepo.save(invoice);
 
-        // FIX: backlog 1.6 — was previously nothing here.
-        postPaymentJournal(tenantId, invoice, req.amount(), req.bankAccountId());
+        postPaymentJournal(tenantId, invoice, payment);
 
         log.info("Recorded payment={} against booking agency invoice={} newStatus={}",
                 req.amount(), invoice.getInvoiceNumber(), invoice.getStatus());
@@ -494,51 +704,205 @@ public class BookingAgencyService {
     }
 
     /**
-     * FIX: backlog 1.6. Same "bankAccountId absent → log and skip,
-     * never guess" treatment already applied everywhere else this
-     * session.
+     * Posts the money received to the ledger on the date it was received. The posting key is the saved payment's id, so the
+     * same payment can never be posted twice, whatever happens to the request. A payment that cannot be posted (no bank
+     * account chosen, no debtors account) is queued in Accounting's posting-problems list instead of being lost in a log.
      */
-    private void postPaymentJournal(TenantId tenantId, BookAgencyInvoice invoice,
-                                    BigDecimal amount, UUID bankAccountId) {
+    private void postPaymentJournal(TenantId tenantId, BookAgencyInvoice invoice, BookAgencyPayment payment) {
         if (seams != null && seams.skip(tenantId, "accounting", "bookingagency:payment")) return;
+        String key = PostingKeys.of("bookingagency", "payment-received", payment.getId());
+        String summary = "Payment on booking agency invoice " + invoice.getInvoiceNumber();
         try {
-            if (bankAccountId == null) {
-                log.warn("Payment recorded for invoice={} tenant={} with no bankAccountId — " +
-                                "cannot post a directed payment journal without knowing which account received the funds.",
-                        invoice.getInvoiceNumber(), tenantId);
+            if (payment.getBankAccountId() == null) {
+                accountingFacade.recordPostingFailure(tenantId, key, summary,
+                        "No bank account was chosen, so the ledger does not know where the money went.");
                 return;
             }
-            Optional<UUID> bankGl = accountingFacade.resolveBankAccountGL(tenantId, bankAccountId);
+            Optional<UUID> bankGl = accountingFacade.resolveBankAccountGL(tenantId, payment.getBankAccountId());
             if (bankGl.isEmpty()) {
-                log.warn("Bank account={} for tenant={} not found or not linked — payment for invoice={} not posted",
-                        bankAccountId, tenantId, invoice.getInvoiceNumber());
+                accountingFacade.recordPostingFailure(tenantId, key, summary, "The chosen bank account is not linked to a ledger account.");
                 return;
             }
             UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
             if (arAccountId == null) {
-                log.warn("Chart of Accounts missing AR ({}) for tenant={} — payment not posted", AR_ACCOUNT_CODE, tenantId);
+                accountingFacade.recordPostingFailure(tenantId, key, summary, "The chart of accounts has no account " + AR_ACCOUNT_CODE + " (debtors).");
                 return;
             }
-
             List<CreateJournalEntryRequest.JournalLineRequest> lines = List.of(
-                    new CreateJournalEntryRequest.JournalLineRequest(
-                            bankGl.get(), "Payment received — " + invoice.getInvoiceNumber(), amount, null),
-                    new CreateJournalEntryRequest.JournalLineRequest(
-                            arAccountId, "Payment received — " + invoice.getInvoiceNumber(), null, amount));
-
-            CreateJournalEntryRequest req = new CreateJournalEntryRequest(
-                    java.time.LocalDate.now(), "Payment received: " + invoice.getInvoiceNumber(),
-                    invoice.getInvoiceNumber(), "PAYMENT", lines);
-
-            // Finance patch F4: own transaction, failures queued in Accounting. No payment record id exists yet, so the key
-            // is a fresh id per payment: it makes a retry from the queue safe, but not a second click (see finance backlog).
-            JournalEntryResponse created = accountingFacade.postOnceOrRecord(tenantId,
-                    PostingKeys.of("bookingagency", "payment-received", java.util.UUID.randomUUID()), req);
-            log.info("Posted payment journal for invoice={} tenant={}", invoice.getInvoiceNumber(), tenantId);
+                    new CreateJournalEntryRequest.JournalLineRequest(bankGl.get(), "Payment received — " + invoice.getInvoiceNumber(), payment.getAmount(), null),
+                    new CreateJournalEntryRequest.JournalLineRequest(arAccountId, "Payment received — " + invoice.getInvoiceNumber(), null, payment.getAmount()));
+            CreateJournalEntryRequest req = new CreateJournalEntryRequest(payment.getPaidDate(),
+                    "Payment received: " + invoice.getInvoiceNumber(), invoice.getInvoiceNumber(), "PAYMENT", lines);
+            accountingFacade.postOnceOrRecord(tenantId, key, req);
         } catch (Exception e) {
-            log.error("Failed to post payment journal for invoice={} tenant={}: {}",
-                    invoice.getId(), tenantId, e.getMessage(), e);
+            log.error("Failed to post payment journal for invoice={} tenant={}: {}", invoice.getId(), tenantId, e.getMessage(), e);
         }
+    }
+
+    /**
+     * Voids an invoice that has received no money: it stays on record (numbers are never reused) but no longer counts as owed,
+     * and the revenue it posted is reversed in the ledger. An invoice that has been paid cannot be voided.
+     */
+    @Transactional
+    public BookAgencyInvoiceResponse voidInvoice(TenantId tenantId, UUID invoiceId, String reason) {
+        BookAgencyInvoice invoice = lockInvoice(tenantId, invoiceId);
+        String problem = InvoiceRules.voidProblem(invoice.getStatus(), invoice.getAmountPaid(), invoice.getCreditedAmount());
+        if (problem != null) {
+            throw new HandyFlowException(InvoiceRules.message(problem, invoice.balance()), HttpStatus.UNPROCESSABLE_ENTITY, problem);
+        }
+        invoice.voidInvoice(reason == null || reason.isBlank() ? null : reason.trim());
+        invoiceRepo.save(invoice);
+        postVoidJournal(tenantId, invoice);
+        log.info("Voided booking agency invoice={} tenant={}", invoice.getInvoiceNumber(), tenantId);
+        return toInvoiceResponse(invoice);
+    }
+
+    /** The opposite of the revenue journal, dated today (the day it was voided). */
+    private void postVoidJournal(TenantId tenantId, BookAgencyInvoice invoice) {
+        if (seams != null && seams.skip(tenantId, "accounting", "bookingagency:invoice")) return;
+        String key = PostingKeys.of("bookingagency", "invoice-voided", invoice.getId());
+        String summary = "Void of booking agency invoice " + invoice.getInvoiceNumber();
+        try {
+            UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
+            UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);
+            boolean hasVat = invoice.getVatAmount() != null && invoice.getVatAmount().signum() > 0;
+            UUID vatAccountId = hasVat ? findAccountByCode(tenantId, VAT_ACCOUNT_CODE) : null;
+            if (arAccountId == null || revenueAccountId == null || (hasVat && vatAccountId == null)) {
+                accountingFacade.recordPostingFailure(tenantId, key, summary, "The chart of accounts is missing the debtors, revenue or VAT output account.");
+                return;
+            }
+            List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(revenueAccountId, "Void — " + invoice.getInvoiceNumber(), invoice.getSubtotal(), null));
+            if (hasVat) lines.add(new CreateJournalEntryRequest.JournalLineRequest(vatAccountId, "Void VAT — " + invoice.getInvoiceNumber(), invoice.getVatAmount(), null));
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(arAccountId, "Void — " + invoice.getInvoiceNumber(), null, invoice.getTotal()));
+            CreateJournalEntryRequest req = new CreateJournalEntryRequest(LocalDate.now(SA),
+                    "Void booking agency invoice: " + invoice.getInvoiceNumber(), invoice.getInvoiceNumber(), "MANUAL", lines);
+            accountingFacade.postOnceOrRecord(tenantId, key, req);
+        } catch (Exception e) {
+            log.error("Failed to post void journal for invoice={} tenant={}: {}", invoice.getId(), tenantId, e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Credits part or all of what an invoice still owes. The invoice row is locked, so two credits at once cannot both pass the check.
+     * The credit note gets its own number (BAC), the ledger gets the opposite of the revenue that was posted (dated today, once per credit note),
+     * and the invoice's balance and status move. Amounts are VAT included; the VAT is split in the invoice's proportion.
+     */
+    @Transactional
+    public CreditNoteResponse createCreditNote(TenantId tenantId, UUID invoiceId, CreateCreditNoteRequest req, UUID userId, String userName) {
+        BookAgencyInvoice invoice = lockInvoice(tenantId, invoiceId);
+        String problem = CreditRules.problem(invoice.getStatus(), invoice.balance(), req.amount(), req.reason());
+        if (problem != null) {
+            throw new HandyFlowException(CreditRules.message(problem, invoice.balance()), HttpStatus.UNPROCESSABLE_ENTITY, problem);
+        }
+        List<BookAgencyCreditNote> before = creditRepo.findByInvoice(invoiceId);
+        BigDecimal vatBefore = before.stream().map(BookAgencyCreditNote::getVatAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        CreditRules.Split split = CreditRules.split(invoice.getTotal(), invoice.getVatAmount(), invoice.getCreditedAmount(), vatBefore, req.amount());
+        LocalDate today = LocalDate.now(SA);
+        String number = "BAC" + String.format("%05d", sequenceService.nextValue(tenantId, "BOOKINGAGENCY_CREDIT"));
+
+        BookAgencyCreditNote note = BookAgencyCreditNote.create(tenantId.getValue(), invoice, number, today, req.reason(), split, req.amount(), userId, userName);
+        creditRepo.save(note);
+        invoice.applyCredit(req.amount(), today);
+        invoiceRepo.save(invoice);
+        postCreditJournal(tenantId, invoice, note);
+        log.info("Credit note {} of {} on booking agency invoice={} newStatus={}", number, req.amount(), invoice.getInvoiceNumber(), invoice.getStatus());
+        return toCreditResponse(note);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CreditNoteResponse> getCreditNotes(TenantId tenantId, UUID invoiceId) {
+        invoiceRepo.findByTenantAndId(tenantId.getValue(), invoiceId)
+                .orElseThrow(() -> new ResourceNotFoundException("BookAgencyInvoice", invoiceId.toString()));
+        return creditRepo.findByInvoice(invoiceId).stream().map(this::toCreditResponse).toList();
+    }
+
+    /** Emails one credit note, as a PDF, to the client's contact. Returns the address it went to. */
+    @Transactional(readOnly = true)
+    public String emailCreditNote(TenantId tenantId, UUID creditNoteId) {
+        BookAgencyCreditNote note = creditRepo.findByTenantAndId(tenantId.getValue(), creditNoteId)
+                .orElseThrow(() -> new ResourceNotFoundException("BookAgencyCreditNote", creditNoteId.toString()));
+        BookAgencyClient client = findActiveClient(tenantId, note.getClientId());
+        if (client.getContactEmail() == null || client.getContactEmail().isBlank()) {
+            throw new HandyFlowException("This client has no contact email. Add one to the client first.", HttpStatus.BAD_REQUEST, "NO_CONTACT_EMAIL");
+        }
+        BookAgencyInvoice invoice = invoiceRepo.findByTenantAndId(tenantId.getValue(), note.getInvoiceId())
+                .orElseThrow(() -> new ResourceNotFoundException("BookAgencyInvoice", note.getInvoiceId().toString()));
+        agencyMailer.creditNote(client, note, invoice.getInvoiceNumber(), documents.identity(tenantId), documents.creditNotePdf(tenantId, creditNoteId));
+        accessLog.did(tenantId, note.getClientId(), null, AccessLogService.CREDIT_NOTE_EMAILED, note.getCreditNumber());
+        return client.getContactEmail();
+    }
+
+    private CreditNoteResponse toCreditResponse(BookAgencyCreditNote c) {
+        return new CreditNoteResponse(c.getId(), c.getInvoiceId(), c.getCreditNumber(), c.getIssueDate(), c.getReason(),
+                c.getSubtotal(), c.getVatAmount(), c.getTotal(), c.getCreatedByName(), c.getCreatedAt());
+    }
+
+    /** Reverses the revenue for the credited part. Posted once per credit note; a failure is queued in Accounting, never lost in a log. */
+    private void postCreditJournal(TenantId tenantId, BookAgencyInvoice invoice, BookAgencyCreditNote note) {
+        if (seams != null && seams.skip(tenantId, "accounting", "bookingagency:invoice")) return;
+        String key = PostingKeys.of("bookingagency", "credit-note", note.getId());
+        String summary = "Credit note " + note.getCreditNumber() + " on booking agency invoice " + invoice.getInvoiceNumber();
+        try {
+            UUID arAccountId = findAccountByCode(tenantId, AR_ACCOUNT_CODE);
+            UUID revenueAccountId = findAccountByCode(tenantId, REVENUE_ACCOUNT_CODE);
+            boolean hasVat = note.getVatAmount().signum() > 0;
+            UUID vatAccountId = hasVat ? findAccountByCode(tenantId, VAT_ACCOUNT_CODE) : null;
+            if (arAccountId == null || revenueAccountId == null || (hasVat && vatAccountId == null)) {
+                accountingFacade.recordPostingFailure(tenantId, key, summary, "The chart of accounts is missing the debtors, revenue or VAT output account.");
+                return;
+            }
+            List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
+            if (note.getSubtotal().signum() > 0) lines.add(new CreateJournalEntryRequest.JournalLineRequest(revenueAccountId, "Credit — " + note.getCreditNumber(), note.getSubtotal(), null));
+            if (hasVat) lines.add(new CreateJournalEntryRequest.JournalLineRequest(vatAccountId, "Credit VAT — " + note.getCreditNumber(), note.getVatAmount(), null));
+            lines.add(new CreateJournalEntryRequest.JournalLineRequest(arAccountId, "Credit — " + note.getCreditNumber(), null, note.getTotal()));
+            CreateJournalEntryRequest req = new CreateJournalEntryRequest(note.getIssueDate(),
+                    "Credit note " + note.getCreditNumber() + " on invoice " + invoice.getInvoiceNumber(), note.getCreditNumber(), "MANUAL", lines);
+            accountingFacade.postOnceOrRecord(tenantId, key, req);
+        } catch (Exception e) {
+            log.error("Failed to post credit journal for credit note={} tenant={}: {}", note.getId(), tenantId, e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Emails the client's statement (as a PDF) to the client's contact, in the agency's name. Refuses when there is no contact email or
+     * nothing is owed. Returns the address it was sent to.
+     */
+    @Transactional(readOnly = true)
+    public String emailStatement(TenantId tenantId, UUID clientId) {
+        BookAgencyClient client = findActiveClient(tenantId, clientId);
+        if (client.getContactEmail() == null || client.getContactEmail().isBlank()) {
+            throw new HandyFlowException("This client has no contact email. Add one to the client first.", HttpStatus.BAD_REQUEST, "NO_CONTACT_EMAIL");
+        }
+        ClientStatementResponse st = getStatement(tenantId, clientId, null);
+        if (st.lines().isEmpty()) {
+            throw new HandyFlowException("Nothing is owed, so there is no statement to send.", HttpStatus.BAD_REQUEST, "NOTHING_OWED");
+        }
+        long overdue = st.lines().stream().filter(l -> l.daysOverdue() > 0).count();
+        byte[] pdf = documents.statementPdf(tenantId, clientId, null);
+        agencyMailer.statement(client, documents.identity(tenantId), st.totalOutstanding(), st.asOf(), overdue, pdf);
+        return client.getContactEmail();
+    }
+
+    /** What a client owes today: every sent invoice with a balance, with how late it is, and totals by age. */
+    @Transactional(readOnly = true)
+    public ClientStatementResponse getStatement(TenantId tenantId, UUID clientId, LocalDate asOf) {
+        BookAgencyClient client = clientRepo.findActiveById(tenantId.getValue(), clientId)
+                .orElseThrow(() -> new ResourceNotFoundException("BookAgencyClient", clientId.toString()));
+        LocalDate today = asOf != null ? asOf : LocalDate.now(SA);
+        List<ClientStatementResponse.Line> lines = new ArrayList<>();
+        java.util.Map<String, BigDecimal> buckets = new java.util.LinkedHashMap<>();
+        for (String b : List.of("CURRENT", "D1_30", "D31_60", "D61_90", "D90_PLUS")) buckets.put(b, BigDecimal.ZERO);
+        BigDecimal total = BigDecimal.ZERO;
+        for (BookAgencyInvoice inv : invoiceRepo.findOpenByClient(clientId)) {
+            BigDecimal balance = inv.balance();
+            String bucket = InvoiceRules.bucket(inv.getDueDate(), today);
+            lines.add(new ClientStatementResponse.Line(inv.getId(), inv.getInvoiceNumber(), inv.getInvoiceDate(), inv.getDueDate(),
+                    inv.getTotal(), inv.getAmountPaid().add(inv.getCreditedAmount()), balance, Math.max(0, InvoiceRules.daysOverdue(inv.getDueDate(), today)), bucket));
+            buckets.merge(bucket, balance, BigDecimal::add);
+            total = total.add(balance);
+        }
+        return new ClientStatementResponse(client.getId(), client.getTradingName(), today, lines, buckets, total);
     }
 
     @Transactional(readOnly = true)
@@ -581,13 +945,14 @@ public class BookingAgencyService {
 
     private BookAgencyProfileResponse toProfileResponse(BookAgencyProfile p) {
         return new BookAgencyProfileResponse(p.getId(), p.getAgencyName(), p.getRegistrationNumber(),
-                p.getEmail(), p.getPhone(), p.getPhysicalAddress(), p.getLogoUrl());
+                p.getEmail(), p.getPhone(), p.getPhysicalAddress(), p.getLogoUrl(),
+                p.getVatNumber(), p.getBankName(), p.getBankAccountHolder(), p.getBankAccountNumber(), p.getBankBranchCode(), p.getInvoiceTerms());
     }
 
     private BookAgencyClientResponse toClientResponse(BookAgencyClient c) {
         return new BookAgencyClientResponse(c.getId(), c.getTradingName(), c.getBusinessType(),
                 c.getTimezone(), c.getContactName(), c.getContactEmail(), c.getContactPhone(),
-                c.getOnboardedAt(), c.getStatus(), c.getNotes(), c.getCreatedAt());
+                c.getOnboardedAt(), c.getStatus(), c.getNotes(), c.getCreatedAt(), c.getMonthlyRetainerAmount(), c.getIncludedBookings(), c.getExtraBookingFee(), c.isCustomerReminders(), c.isRequiresApproval());
     }
 
     private PortalAccessGrantResponse toGrantResponse(BookPortalAccessGrant g) {
@@ -609,13 +974,15 @@ public class BookingAgencyService {
         return new BookingResponse(b.getId(), b.getBookingNumber(), b.getClientId(),
                 b.getResourceId(), resourceName, b.getOfferingId(), offeringName,
                 b.getCustomerName(), b.getCustomerPhone(), b.getCustomerEmail(),
-                b.getStartDatetime(), b.getEndDatetime(), b.getStatus(), b.getNotes(), b.getCreatedAt());
+                b.getStartDatetime(), b.getEndDatetime(), b.getStatus(), b.getNotes(), b.getCreatedAt(),
+                b.getBufferMinutes(), b.getCancelReason(), b.getCreatedBy(), b.getRescheduledCount(),
+                b.getChangeRequestType(), b.getChangeRequestNote(), b.getChangeRequestedAt());
     }
 
     private BookAgencyInvoiceResponse toInvoiceResponse(BookAgencyInvoice inv) {
         return new BookAgencyInvoiceResponse(inv.getId(), inv.getInvoiceNumber(), inv.getDescription(),
                 inv.getPeriodStart(), inv.getPeriodEnd(), inv.getInvoiceDate(), inv.getDueDate(),
-                inv.getSubtotal(), inv.getVatAmount(), inv.getTotal(), inv.getAmountPaid(), inv.balance(),
-                inv.getStatus(), inv.getSentAt(), inv.getPaidAt());
+                inv.getSubtotal(), inv.getVatAmount(), inv.getTotal(), inv.getAmountPaid(), inv.getCreditedAmount(), inv.balance(),
+                inv.getStatus(), inv.getSentAt(), inv.getPaidAt(), inv.getVoidReason());
     }
 }

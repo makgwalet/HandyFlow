@@ -1,32 +1,45 @@
 // src/api/bookingAgencyPortal.api.ts
-//
-// UNVERIFIED against a real BookingAgencyPortalController — no such
-// controller has been confirmed to exist yet. Endpoint paths inferred
-// from BookingAgencyController already being mounted at
-// /api/v1/booking-agency, plus the /portal/auth/... convention confirmed
-// in AccountantPortalAuthController. If these 404, the backend
-// controller needs to exist first — this file alone can't fix that.
-//
-// Same envelope caveat as every other *.api.ts this session: apiClient's
-// response interceptor already unwraps {success, message, data} down to
-// just `data` — every method below reads r.data directly, NOT r.data.data
-// (the bug found and fixed in payrollBureau.api.ts earlier).
-import { bookingAgencyPortalApiClient as  apiClient} from "./bookingAgencyPortal.client"
-import type { PortalClientSummary, PortalInvoice } from "../types/bookingAgencyPortal.types"
+// The client portal's calls. apiClient already unwraps {success, message, data} to just data.
+import { bookingAgencyPortalApiClient as apiClient } from "./bookingAgencyPortal.client"
+import { saveBlob } from "./recipientAccess.client"
+import type { PortalActivity, PortalBooking, PortalClientSummary, PortalCreditNote, PortalInvoice } from "../types/bookingAgencyPortal.types"
 
-interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
+const base = "/api/v1/booking-agency/portal"
 
 export const bookingAgencyPortalApi = {
   login: (body: { email: string; password: string }) =>
-    apiClient.post("/api/v1/booking-agency/portal/auth/login", body).then(r => r.data as {
+    apiClient.post(`${base}/auth/login`, body).then(r => r.data as {
       token: string; portalUserId: string; email: string; fullName: string
     }),
   register: (body: { inviteToken: string; password: string; fullName: string }) =>
-    apiClient.post("/api/v1/booking-agency/portal/auth/register", body).then(r => r.data as {
+    apiClient.post(`${base}/auth/register`, body).then(r => r.data as {
       token: string; portalUserId: string; email: string; fullName: string
     }),
-  getMyClients: () =>
-    apiClient.get("/api/v1/booking-agency/portal/clients").then(r => r.data as PortalClientSummary[]),
-  getMyInvoices: (clientId: string) =>
-    apiClient.get(`/api/v1/booking-agency/portal/clients/${clientId}/invoices`).then(r => r.data as PageResponse<PortalInvoice>),
+  getMyClients: () => apiClient.get(`${base}/clients`).then(r => r.data as PortalClientSummary[]),
+  /** The server sends a plain list (it used to be read as a page, which showed nothing). */
+  getMyInvoices: (clientId: string) => apiClient.get(`${base}/clients/${clientId}/invoices`).then(r => r.data as PortalInvoice[]),
+  getMyDiary: (clientId: string, from: string, to: string) =>
+    apiClient.get(`${base}/clients/${clientId}/diary?from=${from}&to=${to}`).then(r => r.data as PortalBooking[]),
+  getMyWaiting: (clientId: string) => apiClient.get(`${base}/clients/${clientId}/waiting`).then(r => r.data as PortalBooking[]),
+  requestChange: (clientId: string, bookingId: string, type: "CANCEL" | "RESCHEDULE", note?: string) =>
+    apiClient.post(`${base}/clients/${clientId}/bookings/${bookingId}/request-change`, { type, note: note?.trim() || null }).then(r => r.data as PortalBooking),
+  approveBooking: (clientId: string, bookingId: string) =>
+    apiClient.post(`${base}/clients/${clientId}/bookings/${bookingId}/approve`).then(r => r.data as PortalBooking),
+  declineBooking: (clientId: string, bookingId: string, reason?: string) =>
+    apiClient.post(`${base}/clients/${clientId}/bookings/${bookingId}/decline`, { reason: reason?.trim() || null }).then(r => r.data as PortalBooking),
+  getMyActivity: (clientId: string, month: string) =>
+    apiClient.get(`${base}/clients/${clientId}/activity?month=${month}`).then(r => r.data as PortalActivity),
+  downloadInvoice: async (invoiceId: string, number: string) => {
+    const r = await apiClient.get(`${base}/invoices/${invoiceId}/pdf`, { responseType: "blob" })
+    saveBlob(r.data as Blob, `Invoice ${number}.pdf`)
+  },
+  getMyCreditNotes: (clientId: string) => apiClient.get(`${base}/clients/${clientId}/credit-notes`).then(r => r.data as PortalCreditNote[]),
+  downloadCreditNote: async (id: string, number: string) => {
+    const r = await apiClient.get(`${base}/credit-notes/${id}/pdf`, { responseType: "blob" })
+    saveBlob(r.data as Blob, `Credit note ${number}.pdf`)
+  },
+  downloadStatement: async (clientId: string) => {
+    const r = await apiClient.get(`${base}/clients/${clientId}/statement/pdf`, { responseType: "blob" })
+    saveBlob(r.data as Blob, "Statement.pdf")
+  },
 }

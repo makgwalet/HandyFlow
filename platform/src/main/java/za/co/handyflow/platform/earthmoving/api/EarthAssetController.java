@@ -124,6 +124,26 @@ public class EarthAssetController {
                 earthAssetService.getStatusHistory(TenantContext.getTenantIdAsObject(), id, pageable)));
     }
 
+    public record CostRateRequest(java.math.BigDecimal costRateDay) {}
+
+    @GetMapping("/{id}/cost-rate")
+    @PreAuthorize("hasAuthority('EARTHMOVING_WRITE')")
+    @Operation(summary = "A machine's own cost per day (used to charge projects)")
+    public ResponseEntity<ApiResponse<CostRateRequest>> costRate(@PathVariable UUID id) {
+        featureGuard.requireModule("earthmoving");
+        return ResponseEntity.ok(ApiResponse.success("Cost rate",
+                new CostRateRequest(earthAssetService.getCostRate(TenantContext.getTenantIdAsObject(), id))));
+    }
+
+    @PutMapping("/{id}/cost-rate")
+    @PreAuthorize("hasAuthority('EARTHMOVING_WRITE')")
+    @Operation(summary = "Set a machine's own cost per day; empty clears it")
+    public ResponseEntity<ApiResponse<CostRateRequest>> setCostRate(@PathVariable UUID id, @RequestBody CostRateRequest request) {
+        featureGuard.requireModule("earthmoving");
+        return ResponseEntity.ok(ApiResponse.success("Cost rate saved",
+                new CostRateRequest(earthAssetService.setCostRate(TenantContext.getTenantIdAsObject(), id, request.costRateDay()))));
+    }
+
     @PutMapping("/{id}/deploy")
     @PreAuthorize("hasAuthority('EARTHMOVING_DEPLOY')")
     @Operation(summary = "Deploy asset to a site and client")

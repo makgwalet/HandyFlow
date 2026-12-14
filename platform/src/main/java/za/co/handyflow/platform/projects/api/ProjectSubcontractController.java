@@ -8,7 +8,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.projects.application.internal.ProjectSubcontractRetentionService;
 import za.co.handyflow.platform.projects.application.internal.ProjectSubcontractService;
+import za.co.handyflow.platform.projects.dto.SubcontractRetentionDtos;
 import za.co.handyflow.platform.projects.dto.SubcontractDtos.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -33,6 +35,7 @@ public class ProjectSubcontractController {
     private static final String APPROVE = "hasAuthority('PM_APPROVE') and hasAuthority('PM_COST_READ')";
 
     private final ProjectSubcontractService service;
+    private final ProjectSubcontractRetentionService retention;
 
     @GetMapping("/packages")
     @PreAuthorize(READ)
@@ -100,10 +103,32 @@ public class ProjectSubcontractController {
                 TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()));
     }
 
+    @PostMapping("/orders/{orderId}/complete")
+    @PreAuthorize(APPROVE)
+    @Operation(summary = "Mark the order complete: unclaimed work is released from the commitment, retention not yet released stays")
+    public ResponseEntity<ApiResponse<OrderDetail>> complete(@PathVariable UUID projectId, @PathVariable UUID orderId) {
+        return ok(service.complete(tenant(), projectId, orderId, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()));
+    }
+
     @PostMapping("/orders/{orderId}/cancel")
     @PreAuthorize(APPROVE)
     public ResponseEntity<ApiResponse<OrderDetail>> cancel(@PathVariable UUID projectId, @PathVariable UUID orderId) {
         return ok(service.cancel(tenant(), projectId, orderId, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()));
+    }
+
+    @GetMapping("/orders/{orderId}/retention")
+    @PreAuthorize(READ)
+    @Operation(summary = "Retention held on an order, released so far, and still available")
+    public ResponseEntity<ApiResponse<SubcontractRetentionDtos.RetentionView>> retention(@PathVariable UUID projectId, @PathVariable UUID orderId) {
+        return ok(retention.view(tenant(), projectId, orderId));
+    }
+
+    @PostMapping("/orders/{orderId}/retention/release")
+    @PreAuthorize(APPROVE)
+    @Operation(summary = "Release part of the retention: makes a draft AP bill and takes the amount off the commitment")
+    public ResponseEntity<ApiResponse<SubcontractRetentionDtos.RetentionView>> release(@PathVariable UUID projectId, @PathVariable UUID orderId,
+                                                                                       @Valid @RequestBody SubcontractRetentionDtos.ReleaseRequest req) {
+        return ok(retention.release(tenant(), projectId, orderId, req, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()));
     }
 
     private static <T> ResponseEntity<ApiResponse<T>> ok(T body) { return ResponseEntity.ok(ApiResponse.success("Success", body)); }

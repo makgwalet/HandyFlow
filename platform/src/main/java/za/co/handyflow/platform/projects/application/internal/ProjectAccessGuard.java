@@ -1,6 +1,5 @@
 package za.co.handyflow.platform.projects.application.internal;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -18,7 +17,7 @@ import java.util.UUID;
 /**
  * Decides what the current user can do on a project.
  *
- * MODES (app.projects.restrict-to-members, default false):
+ * MODES (per tenant, table project_settings; a tenant with no row yet is restricted):
  *  - false: everyone with the right tenant-wide authority has FULL access, exactly
  *    as before this chunk. Membership rows are still recorded.
  *  - true:  access needs a membership row (role → capabilities), except that users
@@ -30,17 +29,37 @@ import java.util.UUID;
 public class ProjectAccessGuard {
 
     public static final String ADMIN_AUTHORITY = "PM_ADMIN";
+    public static final String COST_AUTHORITY  = "PM_COST_READ";
 
     private final ProjectMemberRepository memberRepo;
-    private final boolean restricted;
+    /** Fixed answer for every tenant (tests only). Null in the running app, where each tenant's own setting is used. */
+    private final Boolean fixed;
+    private final ProjectRestrictionLookup lookup;
 
-    public ProjectAccessGuard(ProjectMemberRepository memberRepo,
-                              @Value("${app.projects.restrict-to-members:false}") boolean restricted) {
+    @org.springframework.beans.factory.annotation.Autowired
+    public ProjectAccessGuard(ProjectMemberRepository memberRepo, ProjectRestrictionLookup lookup) {
         this.memberRepo = memberRepo;
-        this.restricted = restricted;
+        this.lookup = lookup;
+        this.fixed = null;
     }
 
-    public boolean isRestricted() { return restricted; }
+    /** One answer for all tenants: for tests. */
+    public ProjectAccessGuard(ProjectMemberRepository memberRepo, boolean restricted) {
+        this.memberRepo = memberRepo;
+        this.lookup = null;
+        this.fixed = restricted;
+    }
+
+    /** Whether the current tenant's projects are limited to their members. No tenant in context means restricted. */
+    public boolean isRestricted() {
+        String t = TenantContext.getTenantId();
+        if (t == null) return fixed != null ? fixed : true;
+        try { return restricted(UUID.fromString(t)); } catch (IllegalArgumentException e) { return true; }
+    }
+
+    private boolean restricted(UUID tenantId) {
+        return fixed != null ? fixed : lookup.restricted(tenantId);
+    }
 
     /** True when the current authenticated user holds PM_ADMIN. */
     public boolean isAdmin() {
@@ -49,11 +68,22 @@ public class ProjectAccessGuard {
                 .anyMatch(a -> ADMIN_AUTHORITY.equals(a.getAuthority()));
     }
 
+    /**
+     * May the current user see money (budgets, costs, rates, margins) at all? Needs PM_COST_READ or PM_ADMIN. With no signed-in
+     * user at all (a scheduler or an internal call) there is nobody to hide it from, so it is allowed, as before.
+     */
+    public boolean mayViewCost() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) return true;
+        return auth.getAuthorities().stream()
+                .anyMatch(a -> COST_AUTHORITY.equals(a.getAuthority()) || ADMIN_AUTHORITY.equals(a.getAuthority()));
+    }
+
     // ── Single project ────────────────────────────────────────────────────────
 
     /** Access for the CURRENT user (from TenantContext / SecurityContext). */
     public ProjectAccess accessFor(UUID tenantId, UUID projectId) {
-        if (!restricted) return ProjectAccess.FULL;
+        if (!restricted(tenantId)) return ProjectAccess.FULL.costOnlyIf(mayViewCost());
         UUID userId = currentUserIdOrNull();
         if (userId == null) return ProjectAccess.NONE;
         return accessFor(tenantId, userId, projectId, isAdmin());
@@ -61,9 +91,10 @@ public class ProjectAccessGuard {
 
     /** Explicit-user variant (used by the interceptor and by tests). */
     public ProjectAccess accessFor(UUID tenantId, UUID userId, UUID projectId, boolean admin) {
-        if (!restricted || admin) return ProjectAccess.FULL;
+        if (admin) return ProjectAccess.FULL;
+        if (!restricted(tenantId)) return ProjectAccess.FULL.costOnlyIf(mayViewCost());
         return memberRepo.findByProjectAndUser(tenantId, projectId, userId)
-                .map(m -> ProjectAccess.of(m.getRole()))
+                .map(m -> ProjectAccess.of(m.getRole()).costOnlyIf(mayViewCost()))
                 .orElse(ProjectAccess.NONE);
     }
 
@@ -72,15 +103,16 @@ public class ProjectAccessGuard {
     public Map<UUID, ProjectAccess> accessFor(UUID tenantId, Collection<UUID> projectIds) {
         Map<UUID, ProjectAccess> result = new HashMap<>();
         UUID userId = currentUserIdOrNull();
-        boolean full = !restricted || isAdmin();
+        boolean full = !restricted(tenantId) || isAdmin();
         if (full || projectIds.isEmpty()) {
-            projectIds.forEach(id -> result.put(id, full ? ProjectAccess.FULL : ProjectAccess.NONE));
+            ProjectAccess all = isAdmin() ? ProjectAccess.FULL : ProjectAccess.FULL.costOnlyIf(mayViewCost());
+            projectIds.forEach(id -> result.put(id, full ? all : ProjectAccess.NONE));
             return result;
         }
         projectIds.forEach(id -> result.put(id, ProjectAccess.NONE));
         if (userId != null) {
             for (ProjectMember m : memberRepo.findByUserAndProjects(tenantId, userId, projectIds)) {
-                result.put(m.getProjectId(), ProjectAccess.of(m.getRole()));
+                result.put(m.getProjectId(), ProjectAccess.of(m.getRole()).costOnlyIf(mayViewCost()));
             }
         }
         return result;
@@ -106,7 +138,7 @@ public class ProjectAccessGuard {
      * no resolvable user this throws rather than silently returning everything.
      */
     public UUID memberScopeUserId() {
-        if (!restricted || isAdmin()) return null;
+        if (!isRestricted() || isAdmin()) return null;
         UUID userId = currentUserIdOrNull();
         if (userId == null) throw forbidden("Access denied");
         return userId;

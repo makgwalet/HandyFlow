@@ -71,6 +71,11 @@ public class SubcontractOrder {
         }
     }
 
+    public void complete() {
+        requireStatus("ISSUED", "Only an issued order can be marked complete");
+        this.status = "COMPLETE"; this.updatedAt = Instant.now();
+    }
+
     public void cancel() {
         if ("CANCELLED".equals(status) || "COMPLETE".equals(status)) throw new IllegalStateException("This order cannot be cancelled");
         this.status = "CANCELLED"; this.cancelledAt = Instant.now(); this.updatedAt = this.cancelledAt;

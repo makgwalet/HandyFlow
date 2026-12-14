@@ -30,6 +30,7 @@ import java.util.UUID;
 public class ChangeOrder {
 
     @Id UUID id;
+    @jakarta.persistence.Version @Column(nullable = false) long version;
     @Column(name = "tenant_id",  nullable = false) UUID       tenantId;
     @Column(name = "project_id", nullable = false) UUID       projectId;
     @Column(name = "change_number", nullable = false, length = 20) String changeNumber;
@@ -40,6 +41,10 @@ public class ChangeOrder {
     @Column(name = "revision", nullable = false) int revision = 1;
 
     @Column(name = "cost_impact",     nullable = false) BigDecimal costImpact     = BigDecimal.ZERO;
+    @Column(name = "invoice_id")        UUID       invoiceId;
+    @Column(name = "invoice_number")    String     invoiceNumber;
+    @Column(name = "invoiced_at")       Instant    invoicedAt;
+    @Column(name = "price_impact")     BigDecimal priceImpact;      // what the client is charged; null = same as cost
     @Column(name = "schedule_impact", nullable = false) int        scheduleImpact = 0;  // calendar days
     @Column(name = "scope_impact")       String scopeImpact;
     @Column(name = "risk_impact")        String riskImpact;
@@ -144,6 +149,27 @@ public class ChangeOrder {
         this.riskImpact         = riskImpact;
         this.procurementImpact  = procurementImpact;
         touch();
+    }
+
+    public void markInvoiced(UUID invoiceId, String invoiceNumber) {
+        this.invoiceId = invoiceId;
+        this.invoiceNumber = invoiceNumber;
+        this.invoicedAt = Instant.now();
+        touch();
+    }
+
+    /** What the client is charged. Only while DRAFT. */
+    public void setPriceImpact(BigDecimal price) {
+        if (!ChangeOrderStatus.valueOf(status).isEditable()) {
+            throw new IllegalStateException("Only a DRAFT change order can be edited (current: " + status + ")");
+        }
+        this.priceImpact = price;
+        touch();
+    }
+
+    /** The price to the client: the stored price, or the cost for a change order made before prices existed. */
+    public BigDecimal effectivePrice() {
+        return za.co.handyflow.platform.projects.application.internal.ChangePriceRules.effective(priceImpact, costImpact);
     }
 
     public void markApplied(int baselineVersion) {

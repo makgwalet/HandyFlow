@@ -55,6 +55,29 @@ public class ScPurchaseOrder {
     // NEW (chunk 3): increments each time an approval or an applied amendment changes the PO.
     @Column(name = "revision_number", nullable = false) int revisionNumber = 1;
 
+    // Job costing: the project and budget line this order is charged to, and what it has committed there so far.
+    @Column(name = "project_id")                              UUID       projectId;
+    @Column(name = "project_budget_line_id")                  UUID       projectBudgetLineId;
+    @Column(name = "project_committed", nullable = false)     BigDecimal projectCommitted = BigDecimal.ZERO;
+    @Column(name = "project_commit_seq", nullable = false)    int        projectCommitSeq;
+
+    /** Sets the project and budget line (both or neither). Only while the order is a draft. */
+    public void assignProject(UUID projectId, UUID budgetLineId) {
+        if (status != PoStatus.DRAFT)
+            throw new IllegalStateException("The project can only be changed while the order is a draft");
+        this.projectId = projectId;
+        this.projectBudgetLineId = budgetLineId;
+        touch();
+    }
+
+    /** Records that the commitment on the project is now {@code committed}; returns the key number for this adjustment. */
+    public int recordProjectCommitment(BigDecimal committed) {
+        this.projectCommitted = committed;
+        this.projectCommitSeq = this.projectCommitSeq + 1;
+        touch();
+        return this.projectCommitSeq;
+    }
+
     // ── Factory ───────────────────────────────────────────────────────────────
 
     public static ScPurchaseOrder create(UUID tenantId, String orderNumber,

@@ -93,4 +93,14 @@ public interface ScSupplierInvoiceRepository extends JpaRepository<ScSupplierInv
                                 @Param("poId") UUID poId,
                                 @Param("excludeInvoiceId") UUID excludeInvoiceId,
                                 @Param("excludedStatus") InvoiceStatus excludedStatus);
+
+    /** Subtotal of the invoices on a PO already handed to AP (zero when none): that part is now an AP bill, not a commitment. */
+    @Query("""
+            SELECT COALESCE(SUM(i.subtotal), 0) FROM ScSupplierInvoice i
+            WHERE i.tenantId = :tenantId AND i.purchaseOrderId = :poId
+              AND i.apBillId IS NOT NULL AND i.status <> :excludedStatus
+            """)
+    BigDecimal sumHandedOffSubtotalForPo(@Param("tenantId") UUID tenantId,
+                                         @Param("poId") UUID poId,
+                                         @Param("excludedStatus") InvoiceStatus excludedStatus);
 }

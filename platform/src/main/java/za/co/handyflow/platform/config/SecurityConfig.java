@@ -156,8 +156,6 @@ public class SecurityConfig {
                                 "/api/v1/recruitment-agency/portal/auth/**",
                                 // A candidate answers an interview from the link in their email or text; the secret in the link is the credential.
                                 "/api/v1/recruitment-agency/public/interview-reply/**",
-                                // A third party answers an audit confirmation from the link the firm gave them; the secret in the link is the credential.
-                                "/api/v1/audit-practice/public/confirmations/**",
                                 // FIX (Property tenant portal): added
                                 // proactively as part of building this
                                 // portal, not discovered broken after
@@ -235,7 +233,15 @@ public class SecurityConfig {
                                 // Contract negotiation links (PublicNegotiationController): opened by a counterparty with no login. The link token is
                                 // checked against its stored hash and every data request also needs the session from confirming a one-time code;
                                 // rate limited per IP and per link in PublicSigningRateLimiter.
-                                "/api/v1/negotiate/**"
+                                "/api/v1/negotiate/**",
+                                // Contract verification (PublicContractVerificationController): anyone holding a contract PDF enters the code
+                                // printed on its certificate. POST only, exact path, rate limited per IP; answers with status and fingerprint only.
+                                "/api/v1/public/contracts/verify",
+                                // Online booking (PublicBookingsController): a business's public booking page and a customer's private manage link.
+                                // The page address names the business, the link key names the booking; both are rate limited per IP in
+                                // RateLimitFilter, per email and per business in BookingOnlineService.
+                                "/api/v1/public/online-booking/**",
+                                "/api/v1/public/booking-manage/**"
                         ).permitAll()
                         // Everything else requires authentication
                         .anyRequest().authenticated()

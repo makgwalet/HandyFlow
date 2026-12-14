@@ -32,11 +32,13 @@ import java.util.*;
 public class ProjectSubcontractClaimService {
 
     private final ProjectRepository projects;
+    private final ProjectActivityService activity;
     private final SubcontractOrderRepository orders;
     private final SubcontractOrderLineRepository orderLines;
     private final SubcontractPackageRepository packages;
     private final SubcontractClaimRepository claims;
     private final SubcontractClaimLineRepository claimLines;
+    private final SubcontractContraChargeRepository contras;
     private final ProjectSubcontractService orderService;
     private final ProjectCosting costing;
 
@@ -110,6 +112,22 @@ public class ProjectSubcontractClaimService {
         for (LineRequest r : req.lines()) mine.get(r.orderLineId()).set(ClaimRules.money(r.claimedCumulative()), ClaimRules.money(r.certifiedCumulative()));
         claimLines.saveAll(mine.values());
         recompute(c, o, req.periodEnd(), req.notes());
+        if (req.contraCharges() != null) {
+            String contraWhy = SubcontractClaimRules.contraProblem(req.contraCharges().stream().map(ContraRequest::description).toList(),
+                    req.contraCharges().stream().map(ContraRequest::amount).toList(), c.getDue());
+            if (contraWhy != null) throw bad(contraWhy, "CONTRA_INVALID");
+            contras.deleteByClaim(c.getId());
+            contras.flush();
+            BigDecimal total = BigDecimal.ZERO;
+            for (ContraRequest r : req.contraCharges()) {
+                BigDecimal a = ClaimRules.money(r.amount());
+                contras.save(SubcontractContraCharge.create(tenant.getValue(), c.getId(), r.description().trim(), a));
+                total = total.add(a);
+            }
+            c.setContra(ClaimRules.money(total));
+        } else if (c.getContra().compareTo(c.getDue()) > 0) {
+            throw bad("The contra-charges are more than the amount now due: change them too", "CONTRA_INVALID");
+        }
         claims.save(c);
         return detailOf(tenant, c);
     }
@@ -127,6 +145,7 @@ public class ProjectSubcontractClaimService {
         if (!"ISSUED".equals(o.getStatus()) && !"COMPLETE".equals(o.getStatus())) throw conflict("The order is not issued", "ORDER_NOT_ISSUED");
         c.certify(comp.blocked() ? overrideReason : null, by, byName);
         claims.save(c);
+        activity.note(tenant.getValue(), projectId, "SUBCONTRACT_CLAIM_CERTIFIED", "Claim " + OrderResponse.label(o.getOrderNumber()) + "-C" + c.getClaimNumber() + " certified" + (comp.blocked() ? " with a compliance override" : ""));
         return detailOf(tenant, c);
     }
 
@@ -137,7 +156,8 @@ public class ProjectSubcontractClaimService {
         SubcontractClaim c = claims.findByTenantAndIdForUpdate(tenant.getValue(), claimId).orElseThrow();
         SubcontractOrder o = orders.findByTenantAndIdForUpdate(tenant.getValue(), c.getOrderId()).orElseThrow();
         BigDecimal vat = req == null || req.vatAmount() == null ? null : ClaimRules.money(req.vatAmount());
-        String why = SubcontractClaimRules.billProblem(c.getStatus(), c.getDue(), vat);
+        BigDecimal payable = SubcontractClaimRules.payable(c.getDue(), c.getContra());
+        String why = SubcontractClaimRules.billProblem(c.getStatus(), payable, vat);
         if (why != null) throw conflict(why, "CANNOT_BILL");
         if (billing == null) throw conflict("Accounts payable is not available", "AP_UNAVAILABLE");
         if (o.getBudgetLineId() == null) throw conflict("The order has no budget line", "NO_BUDGET_LINE");
@@ -146,12 +166,13 @@ public class ProjectSubcontractClaimService {
         LocalDate dueDate = req == null || req.dueDate() == null ? billDate.plusDays(30) : req.dueDate();
         String label = OrderResponse.label(o.getOrderNumber()) + "-C" + c.getClaimNumber();
         SubcontractBilling.BillRef bill = billing.createDraftBill(tenant, o.getSupplierName(), c.getId().toString(), "SUB-" + label,
-                "Subcontract claim " + label + " (retention " + c.getRetention().toPlainString() + " held back)", billDate, dueDate,
-                c.getDue(), vat, projectId, o.getBudgetLineId(), by);
+                "Subcontract claim " + label + " (retention " + c.getRetention().toPlainString() + " held back" + (c.getContra().signum() > 0 ? ", contra-charges " + c.getContra().toPlainString() : "") + ")", billDate, dueDate,
+                payable, vat, projectId, o.getBudgetLineId(), by);
         c.markBilled(bill.id(), bill.number(), vat);
         claims.save(c);
         claims.flush();
         orderService.syncCommitment(tenant, o, packageName(o), by, byName);
+        activity.note(tenant.getValue(), projectId, "SUBCONTRACT_CLAIM_BILLED", "Claim " + label + " billed as draft bill " + bill.number());
         return detailOf(tenant, c);
     }
 
@@ -215,7 +236,8 @@ public class ProjectSubcontractClaimService {
                     cl.getClaimedCumulative(), cl.getCertifiedCumulative()));
         }
         Compliance comp = complianceOf(tenant, o);
-        return new ClaimDetail(view(c, o), lines, new ComplianceView(comp.overall(), comp.problems(), comp.blocked()));
+        List<ContraView> cv = contras.findByClaim(c.getId()).stream().map(x -> new ContraView(x.getId(), x.getDescription(), x.getAmount())).toList();
+        return new ClaimDetail(view(c, o), lines, cv, new ComplianceView(comp.overall(), comp.problems(), comp.blocked()));
     }
 
     /** As shown: what was certified on the claim before this one. */

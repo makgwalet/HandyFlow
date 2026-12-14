@@ -23,8 +23,15 @@ public class ContractVersion {
     private String note;
     @Column(name = "created_by") private UUID createdBy;
     @Column(name = "created_at") private Instant createdAt;
+    @Column(name = "prev_hash") private String prevHash;
+    @Column(name = "content_hash") private String contentHash;
 
     public static ContractVersion of(UUID tenantId, UUID contractId, int versionNo, String body, String source, String note, UUID by) {
+        return of(tenantId, contractId, versionNo, body, source, note, by, null);
+    }
+
+    /** Also fingerprints the version, chained to {@code prevHash} (the fingerprint of the version before it, or null for the first). */
+    public static ContractVersion of(UUID tenantId, UUID contractId, int versionNo, String body, String source, String note, UUID by, String prevHash) {
         ContractVersion v = new ContractVersion();
         v.id = UUID.randomUUID();
         v.tenantId = tenantId;
@@ -35,6 +42,8 @@ public class ContractVersion {
         v.note = note;
         v.createdBy = by;
         v.createdAt = Instant.now();
+        v.prevHash = prevHash;
+        v.contentHash = VersionChain.hash(prevHash, contractId, versionNo, v.body, source);
         return v;
     }
 }

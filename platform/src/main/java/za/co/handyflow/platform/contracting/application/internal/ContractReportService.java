@@ -32,6 +32,14 @@ public class ContractReportService {
     private final ContractRenewalDecisionRepository decisionRepo;
     private final ContractingService contracting;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ContractConfidentiality confidentiality;
+
+    /** Confidential contracts this person may not open stay out of every figure. Never empty (the queries need a value). */
+    private List<UUID> hidden(TenantId tenantId) {
+        return confidentiality == null ? List.of(new UUID(0, 0)) : confidentiality.hiddenForQuery(tenantId);
+    }
+
     @Transactional(readOnly = true)
     public PortfolioReport portfolio(TenantId tenantId, LocalDate from, LocalDate to) {
         LocalDate today = LocalDate.now(ZONE);
@@ -42,10 +50,10 @@ public class ContractReportService {
         Instant fromI = start.atStartOfDay(ZONE).toInstant(), toI = end.plusDays(1).atStartOfDay(ZONE).toInstant();
 
         return new PortfolioReport(start, end,
-                turnaround(contractRepo.signingTimes(tenantId, fromI, toI)),
-                signedByType(contractRepo.signedPortfolio(tenantId)),
-                expiryProfile(contractRepo.signedPortfolio(tenantId), today),
-                obligationStats(obligationRepo.findDueBetween(tenantId.getValue(), start, end), today),
+                turnaround(contractRepo.signingTimes(tenantId, fromI, toI, hidden(tenantId))),
+                signedByType(contractRepo.signedPortfolio(tenantId, hidden(tenantId))),
+                expiryProfile(contractRepo.signedPortfolio(tenantId, hidden(tenantId)), today),
+                obligationStats(visibleObligations(tenantId, obligationRepo.findDueBetween(tenantId.getValue(), start, end)), today),
                 renewalStats(tenantId, fromI, toI, today),
                 new TemplateCurrency(contracting.publishedTemplateLegalStatusCounts(tenantId)));
     }
@@ -110,6 +118,12 @@ public class ContractReportService {
         return n.keySet().stream().map(m -> new ExpiryMonth(m.toString(), n.get(m)[0], v.get(m))).toList();
     }
 
+    private List<ContractObligation> visibleObligations(TenantId tenantId, List<ContractObligation> all) {
+        if (confidentiality == null) return all;
+        Set<UUID> hidden = new HashSet<>(confidentiality.hiddenForQuery(tenantId));
+        return all.stream().filter(o -> !hidden.contains(o.getContractId())).toList();
+    }
+
     static ObligationStats obligationStats(List<ContractObligation> due, LocalDate today) {
         long onTime = 0, late = 0, waived = 0, overdue = 0, notYet = 0;
         for (ContractObligation o : due) {
@@ -129,7 +143,7 @@ public class ContractReportService {
     private RenewalStats renewalStats(TenantId tenantId, Instant from, Instant to, LocalDate today) {
         Map<String, Long> byType = decisionRepo.findDecidedBetween(tenantId.getValue(), from, to).stream()
                 .collect(Collectors.groupingBy(ContractRenewalDecision::getDecision, TreeMap::new, Collectors.counting()));
-        List<Contract> ending = contractRepo.findSignedEndingBetween(tenantId, today, today.plusDays(365));
+        List<Contract> ending = contractRepo.findSignedEndingBetween(tenantId, today, today.plusDays(365), hidden(tenantId));
         Set<UUID> decided = ending.isEmpty() ? Set.of() : decisionRepo.findByContracts(tenantId.getValue(), ending.stream().map(Contract::getId).toList())
                 .stream().map(ContractRenewalDecision::getContractId).collect(Collectors.toSet());
         long passed = ending.stream().filter(c -> !decided.contains(c.getId()) && c.getEndDate().minusDays(c.getRenewalNoticeDays()).isBefore(today)).count();
@@ -141,7 +155,7 @@ public class ContractReportService {
     @Transactional(readOnly = true)
     public String registerCsv(TenantId tenantId) {
         StringBuilder sb = new StringBuilder("Contract number,Title,Type,Status,Value,Currency,Start date,End date,Auto-renew,Notice days,Sent at,Signed at\n");
-        for (Object[] r : contractRepo.register(tenantId, PageRequest.of(0, EXPORT_LIMIT))) {
+        for (Object[] r : contractRepo.register(tenantId, hidden(tenantId), PageRequest.of(0, EXPORT_LIMIT))) {
             for (int i = 0; i < r.length; i++) {
                 if (i > 0) sb.append(',');
                 sb.append(csv(r[i]));

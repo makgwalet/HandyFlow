@@ -1,24 +1,67 @@
 // src/types/bookingAgencyPortal.types.ts
-//
-// UNVERIFIED against a real backend response — mirrors PayrollBureau's
-// portal type shape (PortalFeeNote) plus the periodStart/periodEnd
-// fields already confirmed in BookingAgencyPage.tsx's own BookAgencyInvoice
-// usage. Adjust field names here first if the portal endpoints 400/return
-// unexpected shapes — this is the single place that would need fixing.
+// Mirrors the portal DTOs: PortalClientSummaryResponse, BookAgencyInvoiceResponse, BookingResponse and ActivityRules.Summary.
 
 export interface PortalClientSummary {
   clientId: string
   tradingName: string
+  /** Bookings waiting for this client to approve or decline. */
+  pendingApprovals?: number
+}
+
+export interface PortalCreditNote {
+  id: string
+  invoiceId: string
+  invoiceNumber: string
+  creditNumber: string
+  issueDate: string
+  reason: string
+  total: number
 }
 
 export interface PortalInvoice {
   id: string
   invoiceNumber: string
+  description: string | null
   periodStart: string
   periodEnd: string
+  invoiceDate: string
+  dueDate: string
+  subtotal: number
+  vatAmount: number
   total: number
+  amountPaid: number
   balance: number
   status: string
-  dueDate: string
-  daysOverdue: number
+  voidReason?: string | null
+}
+
+export interface PortalBooking {
+  id: string
+  bookingNumber: string
+  resourceName: string
+  offeringName: string
+  customerName: string
+  customerPhone: string | null
+  customerEmail: string | null
+  startDatetime: string
+  endDatetime: string
+  status: string
+  notes: string | null
+  cancelReason: string | null
+  /** CANCEL or RESCHEDULE while the client's request is waiting for the agency. */
+  changeRequestType?: "CANCEL" | "RESCHEDULE" | null
+}
+
+export interface PortalActivity {
+  total: number
+  confirmed: number
+  completed: number
+  cancelled: number
+  noShow: number
+  noShowRatePercent: number
+  byService: { name: string; count: number }[]
+  byStaff: { name: string; count: number }[]
+  /** Monday first. */
+  byWeekday: number[]
+  busiestHour: number | null
 }

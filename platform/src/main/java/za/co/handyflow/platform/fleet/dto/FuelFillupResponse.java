@@ -12,5 +12,7 @@ public record FuelFillupResponse(
         String station,
         String receiptRef,
         boolean fullTank,
-        Instant createdAt
+        Instant createdAt,
+        UUID projectId,
+        UUID projectBudgetLineId
 ) {}

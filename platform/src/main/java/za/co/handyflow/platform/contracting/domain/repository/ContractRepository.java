@@ -24,8 +24,41 @@ public interface ContractRepository extends JpaRepository<Contract, UUID> {
     Page<Contract> findAllActive(TenantId tenantId, String status,
                                  String type, Pageable pageable);
 
+    /** As {@link #findAllActive}, leaving out the contracts in {@code hidden} (confidential ones this user may not open). Never pass an empty list. */
+    @Query("""
+        SELECT c FROM Contract c WHERE c.tenantId = :#{#tenantId.value}
+        AND c.deletedAt IS NULL
+        AND (:status IS NULL OR c.status = :status)
+        AND (:type IS NULL OR c.contractType = :type)
+        AND c.id NOT IN :hidden
+        ORDER BY c.createdAt DESC
+        """)
+    Page<Contract> findAllVisible(TenantId tenantId, String status, String type,
+                                  @org.springframework.data.repository.query.Param("hidden") java.util.Collection<UUID> hidden, Pageable pageable);
+
+    /** As {@link #findAllVisible}, narrowed to contracts whose number, title or a party's name contains the text ({@code pattern} from ContractSearchRules). */
+    @Query("""
+        SELECT c FROM Contract c WHERE c.tenantId = :#{#tenantId.value}
+        AND c.deletedAt IS NULL
+        AND (:status IS NULL OR c.status = :status)
+        AND (:type IS NULL OR c.contractType = :type)
+        AND c.id NOT IN :hidden
+        AND (LOWER(c.title) LIKE :pattern ESCAPE '\\'
+             OR LOWER(c.contractNumber) LIKE :pattern ESCAPE '\\'
+             OR EXISTS (SELECT 1 FROM ContractParty p WHERE p.contractId = c.id
+                        AND (LOWER(p.fullName) LIKE :pattern ESCAPE '\\' OR LOWER(p.companyName) LIKE :pattern ESCAPE '\\')))
+        ORDER BY c.createdAt DESC
+        """)
+    Page<Contract> searchVisible(TenantId tenantId, String status, String type,
+                                 @org.springframework.data.repository.query.Param("hidden") java.util.Collection<UUID> hidden,
+                                 @org.springframework.data.repository.query.Param("pattern") String pattern, Pageable pageable);
+
     @Query("SELECT c FROM Contract c WHERE c.tenantId = :#{#tenantId.value} AND c.id = :id AND c.deletedAt IS NULL")
     Optional<Contract> findActiveById(TenantId tenantId, UUID id);
+
+    /** Public verification: across tenants on purpose (the code is unique and unguessable); deleted drafts never match. */
+    @Query("SELECT c FROM Contract c WHERE c.verifyCode = :code AND c.deletedAt IS NULL")
+    Optional<Contract> findByVerifyCode(@org.springframework.data.repository.query.Param("code") String code);
 
     @Query("SELECT c FROM Contract c WHERE c.tenantId = :#{#tenantId.value} AND c.status = 'SIGNED' AND c.endDate <= :today AND c.deletedAt IS NULL")
     List<Contract> findExpired(TenantId tenantId, LocalDate today);
@@ -77,6 +110,19 @@ public interface ContractRepository extends JpaRepository<Contract, UUID> {
     Optional<Contract> findForUpdate(@org.springframework.data.repository.query.Param("tenantId") UUID tenantId,
                                      @org.springframework.data.repository.query.Param("id") UUID id);
 
+    /**
+     * Takes the row lock before anything else is read, so two people signing at the same moment run one after the other and the
+     * second sees the first's signature. Returns the row (already loaded under the lock); callers read it again through findActive.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Contract c WHERE c.tenantId = :tenantId AND c.id = :id AND c.deletedAt IS NULL")
+    java.util.List<Contract> lockRow(@org.springframework.data.repository.query.Param("tenantId") UUID tenantId,
+                                     @org.springframework.data.repository.query.Param("id") UUID id);
+
+    /** Contracts out for signing since before the cutoff (all tenants), for the signer-reminder job. */
+    @Query("SELECT c FROM Contract c WHERE c.status = 'SENT' AND c.deletedAt IS NULL AND c.sentAt <= :cutoff")
+    java.util.List<Contract> findOutForSigningSince(@org.springframework.data.repository.query.Param("cutoff") java.time.Instant cutoff);
+
     /** Contracts no longer in force whose retention clock has not been started yet (all tenants, for the nightly sync). */
     @Query("""
             SELECT c FROM Contract c
@@ -96,36 +142,36 @@ public interface ContractRepository extends JpaRepository<Contract, UUID> {
 
     // ── Dashboard aggregates ──────────────────────────────────────────────────
 
-    @Query("SELECT c.status, COUNT(c) FROM Contract c WHERE c.tenantId = :#{#tenantId.value} AND c.deletedAt IS NULL GROUP BY c.status")
-    List<Object[]> countByStatus(TenantId tenantId);
+    @Query("SELECT c.status, COUNT(c) FROM Contract c WHERE c.tenantId = :#{#tenantId.value} AND c.deletedAt IS NULL AND c.id NOT IN :hidden GROUP BY c.status")
+    List<Object[]> countByStatus(TenantId tenantId, @org.springframework.data.repository.query.Param("hidden") java.util.Collection<UUID> hidden);
 
-    @Query("SELECT c.contractType, COUNT(c) FROM Contract c WHERE c.tenantId = :#{#tenantId.value} AND c.deletedAt IS NULL GROUP BY c.contractType")
-    List<Object[]> countByType(TenantId tenantId);
+    @Query("SELECT c.contractType, COUNT(c) FROM Contract c WHERE c.tenantId = :#{#tenantId.value} AND c.deletedAt IS NULL AND c.id NOT IN :hidden GROUP BY c.contractType")
+    List<Object[]> countByType(TenantId tenantId, @org.springframework.data.repository.query.Param("hidden") java.util.Collection<UUID> hidden);
 
-    @Query("SELECT COALESCE(SUM(c.valueAmount), 0) FROM Contract c WHERE c.tenantId = :#{#tenantId.value} AND c.status = :status AND c.deletedAt IS NULL")
-    java.math.BigDecimal sumValueByStatus(TenantId tenantId, String status);
+    @Query("SELECT COALESCE(SUM(c.valueAmount), 0) FROM Contract c WHERE c.tenantId = :#{#tenantId.value} AND c.status = :status AND c.deletedAt IS NULL AND c.id NOT IN :hidden")
+    java.math.BigDecimal sumValueByStatus(TenantId tenantId, String status, @org.springframework.data.repository.query.Param("hidden") java.util.Collection<UUID> hidden);
 
     /** Signed contracts ending from today up to and including the cutoff, soonest first. */
     @Query("SELECT c FROM Contract c WHERE c.tenantId = :#{#tenantId.value} AND c.status = 'SIGNED' AND c.endDate IS NOT NULL "
-            + "AND c.endDate >= :today AND c.endDate <= :cutoff AND c.deletedAt IS NULL ORDER BY c.endDate")
-    List<Contract> findSignedEndingBetween(TenantId tenantId, LocalDate today, LocalDate cutoff);
+            + "AND c.endDate >= :today AND c.endDate <= :cutoff AND c.deletedAt IS NULL AND c.id NOT IN :hidden ORDER BY c.endDate")
+    List<Contract> findSignedEndingBetween(TenantId tenantId, LocalDate today, LocalDate cutoff, @org.springframework.data.repository.query.Param("hidden") java.util.Collection<UUID> hidden);
 
     // ── Reporting (projections, so contract bodies are never loaded) ───────────
 
     /** Contract number, title, sent and signed times for contracts signed in the window. */
     @Query("SELECT c.contractNumber, c.title, c.sentAt, c.signedAt FROM Contract c WHERE c.tenantId = :#{#tenantId.value} "
-            + "AND c.status = 'SIGNED' AND c.sentAt IS NOT NULL AND c.signedAt >= :from AND c.signedAt < :to AND c.deletedAt IS NULL")
-    List<Object[]> signingTimes(TenantId tenantId, java.time.Instant from, java.time.Instant to);
+            + "AND c.status = 'SIGNED' AND c.sentAt IS NOT NULL AND c.signedAt >= :from AND c.signedAt < :to AND c.deletedAt IS NULL AND c.id NOT IN :hidden")
+    List<Object[]> signingTimes(TenantId tenantId, java.time.Instant from, java.time.Instant to, @org.springframework.data.repository.query.Param("hidden") java.util.Collection<UUID> hidden);
 
     /** Type, value, end date and currency of every signed contract. */
     @Query("SELECT c.contractType, c.valueAmount, c.endDate, c.currency FROM Contract c WHERE c.tenantId = :#{#tenantId.value} "
-            + "AND c.status = 'SIGNED' AND c.deletedAt IS NULL")
-    List<Object[]> signedPortfolio(TenantId tenantId);
+            + "AND c.status = 'SIGNED' AND c.deletedAt IS NULL AND c.id NOT IN :hidden")
+    List<Object[]> signedPortfolio(TenantId tenantId, @org.springframework.data.repository.query.Param("hidden") java.util.Collection<UUID> hidden);
 
     /** The contract register, for export. */
     @Query("SELECT c.contractNumber, c.title, c.contractType, c.status, c.valueAmount, c.currency, c.startDate, c.endDate, c.autoRenew, "
-            + "c.renewalNoticeDays, c.sentAt, c.signedAt FROM Contract c WHERE c.tenantId = :#{#tenantId.value} AND c.deletedAt IS NULL ORDER BY c.createdAt DESC")
-    List<Object[]> register(TenantId tenantId, org.springframework.data.domain.Pageable page);
+            + "c.renewalNoticeDays, c.sentAt, c.signedAt FROM Contract c WHERE c.tenantId = :#{#tenantId.value} AND c.deletedAt IS NULL AND c.id NOT IN :hidden ORDER BY c.createdAt DESC")
+    List<Object[]> register(TenantId tenantId, @org.springframework.data.repository.query.Param("hidden") java.util.Collection<UUID> hidden, org.springframework.data.domain.Pageable page);
 
     /** The new draft made from a withdrawn contract, if one exists. */
     @Query("SELECT c FROM Contract c WHERE c.tenantId = :#{#tenantId.value} AND c.revisionOfContractId = :id AND c.deletedAt IS NULL")

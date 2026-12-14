@@ -17,6 +17,13 @@ import java.util.UUID;
 public final class ClaimDtos {
     private ClaimDtos() {}
 
+    /** A bill of quantities as text. {@code commit} false only reads it back so the person can check it first. */
+    public record BoqImportRequest(@NotBlank @Size(max = 400000) String text, boolean commit) {}
+
+    public record BoqRowView(int sourceLine, String description, BigDecimal amount) {}
+
+    public record BoqImportResult(List<BoqRowView> rows, List<String> problems, int skippedHeadings, BigDecimal total, boolean imported) {}
+
     public record ContractLineRequest(@NotBlank @Size(max = 300) String description, @NotNull BigDecimal amount) {}
 
     public record ContractLineResponse(UUID id, int lineNumber, String description, BigDecimal amount, UUID changeOrderId, BigDecimal claimedToDate) {

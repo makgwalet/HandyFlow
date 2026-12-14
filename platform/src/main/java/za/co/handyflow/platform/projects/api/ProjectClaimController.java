@@ -60,6 +60,13 @@ public class ProjectClaimController {
         return ResponseEntity.ok(ApiResponse.success("Removed", null));
     }
 
+    @PostMapping("/contract-lines/import")
+    @PreAuthorize(WRITE)
+    @Operation(summary = "Read a bill of quantities (CSV or pasted from Excel); with commit=true add its lines as contract lines")
+    public ResponseEntity<ApiResponse<BoqImportResult>> importBoq(@PathVariable UUID projectId, @Valid @RequestBody BoqImportRequest req) {
+        return ok(service.importBoq(tenant(), projectId, req));
+    }
+
     @PostMapping("/contract-lines/quick-start")
     @PreAuthorize(WRITE)
     @Operation(summary = "One line, 'Contract works', for the project's contract value")

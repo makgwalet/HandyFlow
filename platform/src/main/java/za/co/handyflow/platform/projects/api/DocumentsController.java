@@ -111,6 +111,18 @@ public class DocumentsController {
                         TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()))));
     }
 
+    public record TrackingRequest(@jakarta.validation.constraints.Size(max = 60) String specSection, java.time.LocalDate dueDate,
+                                  @jakarta.validation.constraints.Size(max = 12) String ballInCourt) {}
+
+    @PutMapping("/documents/{docId}/tracking")
+    @PreAuthorize("hasAuthority('PM_WRITE')")
+    @Operation(summary = "Submittal tracking: spec section, date needed by, and who the document is waiting on")
+    public ResponseEntity<ApiResponse<DocumentResponse>> tracking(@PathVariable UUID docId, @Valid @RequestBody TrackingRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Tracking updated",
+                DocumentResponse.of(documentService.setTracking(TenantContext.getTenantIdAsObject(), docId, req.specSection(), req.dueDate(),
+                        req.ballInCourt(), TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName()))));
+    }
+
     @PostMapping(value = "/{projectId}/documents/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAuthority('PM_WRITE')")
     @Operation(summary = "Upload a FILE as a document or a new revision. Multipart: part \"meta\" (JSON, content-type application/json) and part \"file\".")

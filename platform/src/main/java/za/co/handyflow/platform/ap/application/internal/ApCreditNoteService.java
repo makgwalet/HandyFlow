@@ -219,6 +219,20 @@ public class ApCreditNoteService {
 
     // ── Internals ─────────────────────────────────────────────────────────────
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.projects.ProjectCosting projectCosting;
+
+    /**
+     * A credit note against a bill that is charged to a project takes its amount, ex VAT, off that project's cost. A credit note can only be raised
+     * against an approved bill, and a bill's project cannot change after approval, so the cost it posted is what comes off.
+     */
+    private void creditProject(TenantId tenantId, ApCreditNote cn, ApBill bill) {
+        if (bill == null || bill.getProjectId() == null || bill.getProjectBudgetLineId() == null || projectCosting == null) return;
+        projectCosting.postActual(tenantId, bill.getProjectId(), bill.getProjectBudgetLineId(), cn.getAmount().negate(),
+                "AP_CREDIT_NOTE", cn.getCreditNoteNumber(), cn.getSupplierName() + " credit — " + cn.getReason(),
+                cn.getCreditDate(), "AP-CREDIT:" + cn.getId() + ":issued", null, "Accounts payable");
+    }
+
     /** Posts the credit note once, marks it issued, and applies it to the bill it names (up to what that bill owes). */
     private void issueNow(TenantId tenantId, ApCreditNote cn, UUID by) {
         UUID journalId = postCreditJournal(tenantId, cn);
@@ -227,6 +241,7 @@ public class ApCreditNoteService {
 
         if (cn.getBillId() != null) {
             ApBill bill = billRepo.findByIdAndTenantId(cn.getBillId(), tenantId).orElse(null);
+            creditProject(tenantId, cn, bill);
             if (bill != null && ApPaymentRules.payable(bill.getStatus())) {
                 BigDecimal[] split = ApPaymentRules.splitCredit(cn.getTotalAmount(), bill.getBalance());
                 if (split[0].signum() > 0) applyToBill(tenantId, cn, bill, split[0], by);

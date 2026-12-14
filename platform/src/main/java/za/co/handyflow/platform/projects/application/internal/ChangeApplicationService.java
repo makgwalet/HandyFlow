@@ -117,12 +117,26 @@ public class ChangeApplicationService {
             detail.put("budgetLines", costChanges);
         }
 
+        // ── Contract value: what the client is charged moves with the change ──
+        if (project.getContractValue() != null) {
+            BigDecimal price = co.effectivePrice();
+            BigDecimal newValue = ChangePriceRules.newContractValue(project.getContractValue(), price);
+            if (price.signum() != 0) {
+                detail.put("contractValue", Map.of("old", project.getContractValue(), "new", newValue, "price", price));
+                project.setContractValue(newValue);
+            }
+        }
+
         // ── Project dates ──
         if (co.getScheduleImpact() != 0) {
             LocalDate oldEnd = project.getEndDate(), oldBaselineEnd = project.getBaselineEnd();
             ScheduleShift shift;
             try {
-                shift = ChangeEffectEngine.shiftEnd(oldEnd, oldBaselineEnd, project.getStartDate(), co.getScheduleImpact());
+                LocalDate anchor = oldEnd != null ? oldEnd : (oldBaselineEnd != null ? oldBaselineEnd : LocalDate.now());
+                LocalDate lo = anchor.minusDays(Math.abs(co.getScheduleImpact()) * 2L + 30);
+                LocalDate hi = anchor.plusDays(Math.abs(co.getScheduleImpact()) * 2L + 30);
+                shift = ChangeEffectEngine.shiftEndWorking(oldEnd, oldBaselineEnd, project.getStartDate(), co.getScheduleImpact(),
+                        calendars.forRange(lo, hi));
             } catch (IllegalArgumentException e) {
                 throw new HandyFlowException(e.getMessage(), HttpStatus.CONFLICT, "INVALID_SCHEDULE_IMPACT");
             }

@@ -8,6 +8,7 @@ import { apiClient } from '../../../api/client'
 import { usePermission } from '../../../hooks/usePermission'
 import { toast } from '../../../store/toast.store'
 import { errorText } from '../../../api/projectDocs'
+import { useConfirm } from '../useConfirm'
 import { Btn, Dialog, Empty, ErrorLine, Field, Pill, SectionTitle, Stat, card, day, fail, inp, list, muted, one, td, th } from './pmKit'
 
 interface TaskView { id: string; taskNumber: string; title: string; status: string; plannedStart: string | null; plannedEnd: string | null
@@ -25,6 +26,7 @@ const TYPE_LABEL: Record<string, string> = { FS: 'Finish → start', SS: 'Start 
 const vary = (n: number | null) => n == null ? '—' : n === 0 ? 'on time' : n > 0 ? `${n} d late` : `${-n} d early`
 
 export function ScheduleSection({ projectId }: { projectId: string }) {
+  const { ask, dialog } = useConfirm()
   const qc = useQueryClient()
   const canWrite = usePermission('PM_WRITE')
   const [busy, setBusy] = useState(false)
@@ -48,7 +50,7 @@ export function ScheduleSection({ projectId }: { projectId: string }) {
     catch (e) { await fail(e, 'Could not recalculate') } finally { setBusy(false) }
   }
   const unlink = async (d: Dependency) => {
-    if (!window.confirm(`Remove the link ${d.predecessorNumber} → ${d.successorNumber}?`)) return
+    if (!(await ask({ title: 'Remove this link?', message: `${d.predecessorNumber} → ${d.successorNumber}`, confirmLabel: 'Remove link', danger: true }))) return
     try { await apiClient.delete(`/api/v1/projects/${projectId}/dependencies/${d.id}`); toast.success('Link removed'); refresh() }
     catch (e) { await fail(e, 'Could not remove the link') }
   }
@@ -59,6 +61,7 @@ export function ScheduleSection({ projectId }: { projectId: string }) {
 
   return (
     <div style={{ display: 'grid', gap: 14, marginBottom: 18 }}>
+      {dialog}
       <div style={{ ...card, display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 14, alignItems: 'center' }}>
         <Stat label="Forecast finish" value={r.cycleDetected ? 'Unavailable' : day(r.forecastFinish)} tone={late ? 'bad' : 'good'} sub={`as at ${day(r.dataDate)}`} />
         <Stat label="Baseline finish" value={day(r.baselineFinish)} sub={r.baselineFinish ? undefined : 'set when the project is approved'} />

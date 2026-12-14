@@ -22,7 +22,7 @@ public class ContractRiskRuleService {
 
     @Transactional(readOnly = true)
     public List<RuleResponse> list(TenantId tenantId, String status) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = za.co.handyflow.platform.contracting.domain.model.ContractClock.today();
         String s = status == null || status.isBlank() ? null : status.trim().toUpperCase();
         return ruleRepo.search(tenantId.getValue(), s).stream().map(r -> toResponse(r, today)).toList();
     }
@@ -30,7 +30,7 @@ public class ContractRiskRuleService {
     @Transactional
     public RuleResponse create(TenantId tenantId, RuleRequest q, UUID by) {
         return toResponse(ruleRepo.save(ContractRiskRule.create(tenantId.getValue(), q.name(), q.description(), q.ruleType(), q.paramText(), q.paramNumber(),
-                q.appliesToTypes(), q.severity(), q.blocksSending(), q.message(), q.remediation(), q.legalArea(), q.jurisdiction(), by)), LocalDate.now());
+                q.appliesToTypes(), q.severity(), q.blocksSending(), q.message(), q.remediation(), q.legalArea(), q.jurisdiction(), by)), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     @Transactional
@@ -38,14 +38,14 @@ public class ContractRiskRuleService {
         ContractRiskRule r = rule(tenantId, id);
         r.edit(q.name(), q.description(), q.ruleType(), q.paramText(), q.paramNumber(), q.appliesToTypes(), q.severity(), q.blocksSending(),
                 q.message(), q.remediation(), q.legalArea(), q.jurisdiction());
-        return toResponse(ruleRepo.save(r), LocalDate.now());
+        return toResponse(ruleRepo.save(r), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     @Transactional
     public RuleResponse approve(TenantId tenantId, UUID id, ApproveRuleRequest q) {
         ContractRiskRule r = rule(tenantId, id);
-        r.approve(q.reviewerName(), q.reviewerProfessionalDetails(), q.reviewDate(), q.nextReviewDate(), q.notes(), LocalDate.now());
-        return toResponse(ruleRepo.save(r), LocalDate.now());
+        r.approve(q.reviewerName(), q.reviewerProfessionalDetails(), q.reviewDate(), q.nextReviewDate(), q.notes(), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
+        return toResponse(ruleRepo.save(r), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     /** Publishes an approved rule; the previously published version of the same rule is superseded first. */
@@ -56,22 +56,22 @@ public class ContractRiskRuleService {
             prev.supersede();
             ruleRepo.saveAndFlush(prev);
         });
-        r.publish(LocalDate.now());
-        return toResponse(ruleRepo.save(r), LocalDate.now());
+        r.publish(za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
+        return toResponse(ruleRepo.save(r), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     @Transactional
     public RuleResponse newVersion(TenantId tenantId, UUID id, UUID by) {
         ContractRiskRule r = rule(tenantId, id);
         int next = ruleRepo.latestVersionNo(tenantId.getValue(), r.getFamilyId()) + 1;
-        return toResponse(ruleRepo.save(r.newVersion(next, by)), LocalDate.now());
+        return toResponse(ruleRepo.save(r.newVersion(next, by)), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     @Transactional
     public RuleResponse withdraw(TenantId tenantId, UUID id, String reason) {
         ContractRiskRule r = rule(tenantId, id);
         r.withdraw(reason);
-        return toResponse(ruleRepo.save(r), LocalDate.now());
+        return toResponse(ruleRepo.save(r), za.co.handyflow.platform.contracting.domain.model.ContractClock.today());
     }
 
     static String legalStatus(ContractRiskRule r, LocalDate today) {

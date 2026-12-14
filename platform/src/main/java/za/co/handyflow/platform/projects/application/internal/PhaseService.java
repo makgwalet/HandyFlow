@@ -52,7 +52,7 @@ public class PhaseService {
 
     @Transactional
     public ProjectPhase createPhase(TenantId tenantId, UUID projectId, CreatePhaseRequest req) {
-        verifyProject(tenantId, projectId);
+        requirePlanningOpen(tenantId, projectId);
 
         /*
          * FIX: was phaseRepo.findMaxSortOrder(projectId) + 1 — race condition.
@@ -81,6 +81,7 @@ public class PhaseService {
     @Transactional
     public ProjectPhase updatePhase(TenantId tenantId, UUID phaseId, CreatePhaseRequest req) {
         ProjectPhase phase = find(tenantId, phaseId);
+        requirePlanningOpen(tenantId, phase.getProjectId());
         if (req.name()        != null) phase.setName(req.name());
         if (req.description() != null) phase.setDescription(req.description());
         if (req.startDate()   != null) phase.setStartDate(req.startDate());
@@ -92,6 +93,7 @@ public class PhaseService {
     @Transactional
     public ProjectPhase updatePhaseStatus(TenantId tenantId, UUID phaseId, String action) {
         ProjectPhase phase = find(tenantId, phaseId);
+        requirePlanningOpen(tenantId, phase.getProjectId());
         switch (action.toUpperCase()) {
             case "START"    -> phase.start();
             case "COMPLETE" -> phase.complete();
@@ -105,6 +107,7 @@ public class PhaseService {
     @Transactional
     public void deletePhase(TenantId tenantId, UUID phaseId) {
         ProjectPhase phase = find(tenantId, phaseId);
+        requirePlanningOpen(tenantId, phase.getProjectId());
         phaseRepo.delete(phase);
     }
 
@@ -113,6 +116,11 @@ public class PhaseService {
     private ProjectPhase find(TenantId tenantId, UUID id) {
         return phaseRepo.findByTenantAndId(tenantId.getValue(), id)
                 .orElseThrow(() -> notFound("Phase"));
+    }
+
+    private void requirePlanningOpen(TenantId tenantId, UUID projectId) {
+        ProjectEditRules.requirePlanningOpen(projectRepo.findByTenantAndId(tenantId.getValue(), projectId)
+                .orElseThrow(() -> notFound("Project")).getStatus());
     }
 
     private void verifyProject(TenantId tenantId, UUID projectId) {

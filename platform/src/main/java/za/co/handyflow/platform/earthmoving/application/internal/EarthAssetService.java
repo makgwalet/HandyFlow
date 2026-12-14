@@ -15,6 +15,7 @@ import za.co.handyflow.platform.earthmoving.domain.model.ReleaseRules;
 import za.co.handyflow.platform.earthmoving.domain.model.AlertRules;
 import za.co.handyflow.platform.earthmoving.domain.repository.EarthWorkOrderRepository;
 import za.co.handyflow.platform.earthmoving.domain.model.EarthmovingRules;
+import za.co.handyflow.platform.earthmoving.domain.model.EquipmentCostRules;
 import za.co.handyflow.platform.earthmoving.domain.model.EarthAsset;
 import za.co.handyflow.platform.earthmoving.domain.model.MeterRules;
 import za.co.handyflow.platform.earthmoving.domain.model.EarthDeployment;
@@ -66,6 +67,9 @@ public class EarthAssetService {
     private final EarthMeterService meters;
     private final org.springframework.context.ApplicationEventPublisher publisher;
     private final EarthDeployCheckService deployChecks;
+    /** Job costing. Optional so Earthmoving still runs where Projects is not installed. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.projects.ProjectCosting projectCosting;
     private final za.co.handyflow.platform.earthmoving.domain.repository.EarthHireChargeRepository hireCharges;
 
     // ── Assets ────────────────────────────────────────────────────────────
@@ -309,6 +313,12 @@ public class EarthAssetService {
                 req.contactName(), req.contactPhone(),
                 req.startDate(), req.expectedEndDate(), req.notes()
         ).withLinks(target.siteId(), target.customerId(), target.projectId());
+        if (req.projectBudgetLineId() != null) {
+            if (target.projectId() == null) throw new IllegalArgumentException("Choose the project too, to charge the machine's cost to a budget line.");
+            if (projectCosting == null) throw new IllegalArgumentException("Projects is not available, so a machine cannot be charged to a project.");
+            projectCosting.requireCostAllowed(tenantId, target.projectId(), req.projectBudgetLineId());
+            deployment.chargeTo(req.projectBudgetLineId());
+        }
         deployment.linkContract(req.contractId());
         java.time.Instant now = java.time.Instant.now();
         deployment.startedAt(HireTimeRules.effective(req.onHireDate(), true, today, now, EarthHireService.ZONE));
@@ -379,7 +389,56 @@ public class EarthAssetService {
                 .ifPresent(d -> {
                     d.close(endReason, HireTimeRules.effective(effectiveDate, false, EarthHireService.today(), java.time.Instant.now(), EarthHireService.ZONE));
                     log.info("Deployment closed asset={} reason={}", assetId, endReason);
+                    chargeMachineToProject(tenantId, assetId, d);
                 });
+    }
+
+    /**
+     * An own machine's cost per day, for the days it was on the project, goes to the deployment's budget line once, when the deployment
+     * ends. A failure is logged and never stops the machine coming back. The key makes a retry harmless.
+     */
+    private void chargeMachineToProject(TenantId tenantId, UUID assetId, EarthDeployment d) {
+        if (projectCosting == null || d.getProjectId() == null || d.getProjectBudgetLineId() == null) return;
+        try {
+            EarthAsset asset = findActive(tenantId, assetId);
+            if (!EquipmentCostRules.chargeable(asset.getOwnershipType())) return;
+            int days = EquipmentCostRules.days(d.getDeployedAt(), d.getReturnedAt(), EarthHireService.ZONE);
+            java.math.BigDecimal amount = EquipmentCostRules.amount(asset.getCostRateDay(), days);
+            if (amount == null) {
+                log.warn("Deployment {} has a project budget line but the machine has no cost per day; nothing charged", d.getId());
+                return;
+            }
+            projectCosting.postActual(tenantId, d.getProjectId(), d.getProjectBudgetLineId(), amount, "EQUIPMENT",
+                    asset.getFleetNumber() != null ? asset.getFleetNumber() : asset.getName(),
+                    asset.getName() + " on site, " + days + (days == 1 ? " day" : " days"),
+                    d.getReturnedAt().atZone(EarthHireService.ZONE).toLocalDate(),
+                    "EQUIP:" + d.getId(), null, "Equipment");
+            d.costed(days, amount);
+        } catch (Exception e) {
+            log.warn("Deployment {} could not be charged to its project: {}", d.getId(), e.getMessage());
+        }
+    }
+
+    // ── Own cost per day (for charging projects) ──────────────────────────
+
+    @Transactional(readOnly = true)
+    public java.math.BigDecimal getCostRate(TenantId tenantId, UUID id) {
+        access.require(EarthmovingRules.WRITE, "see a machine's cost per day");
+        return findActive(tenantId, id).getCostRateDay();
+    }
+
+    @Transactional
+    public java.math.BigDecimal setCostRate(TenantId tenantId, UUID id, java.math.BigDecimal rate) {
+        access.require(EarthmovingRules.WRITE, "set a machine's cost per day");
+        EarthAsset asset = findActive(tenantId, id);
+        if (!EquipmentCostRules.chargeable(asset.getOwnershipType()))
+            throw new IllegalArgumentException("Only machines you own have a cost per day. A hired-in machine is charged through its supplier's bill.");
+        java.math.BigDecimal before = asset.getCostRateDay();
+        asset.setCostRateDay(EquipmentCostRules.checkRate(rate));
+        assetRepository.save(asset);
+        trail.record(tenantId, "EARTHMOVING_ASSET_COST_RATE", "EARTHMOVING_ASSET", id,
+                Map.of("costRateDay", String.valueOf(before)), Map.of("costRateDay", String.valueOf(asset.getCostRateDay())));
+        return asset.getCostRateDay();
     }
 
     // ── Maintenance ───────────────────────────────────────────────────────

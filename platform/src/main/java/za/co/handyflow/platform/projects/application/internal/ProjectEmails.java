@@ -38,6 +38,22 @@ public final class ProjectEmails {
                 new Callout(tone, "Rated " + rating), open(url, "/projects", "Open the risk register"), null);
     }
 
+    /** The weekly safety reminder for one project: each line is one induction or permit that needs attention. */
+    public static Content safetyReminder(String project, List<String> lines, String url) {
+        return new Content("Safety items need attention on " + project, "Safety reminder", null,
+                List.of("These inductions and permits on " + project + " need attention. Renew the inductions and close or cancel the permits."),
+                lines.stream().map(l -> new Fact("Item", l)).toList(),
+                new Callout(Tone.WARN, lines.size() + " to look at"), open(url, "/projects", "Open the Safety tab"), null);
+    }
+
+    /** One email per company listing the client links that run out soon or just ran out. */
+    public static Content portalLinksRunningOut(List<String> lines, String url) {
+        return new Content("Client links need renewing", "Client portal links", null,
+                List.of("These client portal links run out soon or have just run out. A client cannot open an expired link. Open the project, go to Portal access and issue a new link."),
+                lines.stream().map(l -> new Fact("Link", l)).toList(),
+                new Callout(Tone.WARN, lines.size() + " to renew"), open(url, "/projects", "Open Projects"), null);
+    }
+
     public static Content rfiSubmitted(String project, String number, String title, String url) {
         return new Content(number + " submitted on " + project, "RFI submitted", null,
                 List.of("A new request for information has been submitted on " + project + "."),

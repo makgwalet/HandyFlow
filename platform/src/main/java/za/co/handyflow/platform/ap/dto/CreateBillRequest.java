@@ -19,5 +19,7 @@ public record CreateBillRequest(
                    BigDecimal vatAmount,
                    String     attachmentBase64,
                    String     attachmentName,
-                   String     notes
+                   String     notes,
+                   UUID       projectId,
+                   UUID       projectBudgetLineId
 ) {}

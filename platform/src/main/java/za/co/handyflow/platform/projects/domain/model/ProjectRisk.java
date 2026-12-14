@@ -3,7 +3,6 @@ package za.co.handyflow.platform.projects.domain.model;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -16,6 +15,7 @@ import java.util.UUID;
 public class ProjectRisk {
 
     @Id UUID id;
+    @jakarta.persistence.Version @Column(nullable = false) long version;
     @Column(name = "tenant_id",  nullable = false) UUID   tenantId;
     @Column(name = "project_id", nullable = false) UUID   projectId;
     @Column(name = "risk_number")                  String riskNumber;
@@ -74,6 +74,10 @@ public class ProjectRisk {
     public void setReviewDate(LocalDate v)  { this.reviewDate  = v; }
     public void setMitigation(String v)     { this.mitigation  = v; }
     public void setIsOhsa(boolean v)        { this.isOhsa      = v; }
+    public void setTitle(String v)          { this.title       = v; touch(); }
+    public void setDescription(String v)    { this.description = v; touch(); }
+    public void setCategory(String v)       { this.category    = v; touch(); }
+    public void assignNumber(String number) { if (this.riskNumber == null) this.riskNumber = number; }
 
     private void touch() { this.updatedAt = Instant.now(); }
 }

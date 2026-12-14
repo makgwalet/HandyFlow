@@ -24,16 +24,19 @@ import java.math.BigDecimal;
  * in advance that are forgotten.
  */
 public record CreateServiceRequest(
-        @NotBlank
+        @NotBlank @jakarta.validation.constraints.Size(max = 200)
         String name,
 
+        @jakarta.validation.constraints.Size(max = 2000)
         String description,
 
-        @Min(5)
+        @Min(5) @Max(720)
         int durationMinutes,
 
+        @jakarta.validation.constraints.DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("9999999.99")
         BigDecimal price,
 
+        @jakarta.validation.constraints.Pattern(regexp = "^#[0-9A-Fa-f]{6}$", message = "Colour must look like #1A2B3C")
         String color,
 
         /**
@@ -57,7 +60,7 @@ public record CreateServiceRequest(
          * e.g. 120 = client must book at least 2 hours before their slot.
          * Default: 0 (book any time).
          */
-        @Min(0)
+        @Min(0) @Max(525600)
         int minLeadTimeMinutes,
 
         /**

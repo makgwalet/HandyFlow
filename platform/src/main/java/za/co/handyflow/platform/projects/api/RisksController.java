@@ -66,6 +66,16 @@ public class RisksController {
                                 TenantContext.getTenantIdAsObject(), projectId, req))));
     }
 
+    @PutMapping("/risks/{riskId}")
+    @PreAuthorize("hasAuthority('PM_WRITE')")
+    @Operation(summary = "Edit a risk's details (a closed risk cannot be edited)")
+    public ResponseEntity<ApiResponse<RiskResponse>> updateRisk(
+            @PathVariable UUID riskId,
+            @Valid @RequestBody CreateRiskRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Risk updated",
+                RiskResponse.of(projectService.updateRisk(TenantContext.getTenantIdAsObject(), riskId, req))));
+    }
+
     /**
      * Risk status actions: MITIGATE | CLOSE | ACCEPT.
      *

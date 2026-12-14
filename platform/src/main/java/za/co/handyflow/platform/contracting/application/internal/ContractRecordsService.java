@@ -72,16 +72,31 @@ public class ContractRecordsService {
 
     /** The last party signed. After the signing commits: track the contract for retention and store its executed copy. */
     public void contractSigned(TenantId tenantId, UUID contractId) {
+        contractSigned(tenantId, contractId, null);
+    }
+
+    /**
+     * Same, then hands the stored executed copy (read back and hash-checked) to {@code thenWithCopy}, outside any transaction.
+     * The fully-executed email uses this, so the PDF every party receives is byte for byte the stored record. If the copy could
+     * not be stored, {@code thenWithCopy} still runs, with null, so the notice goes out without an attachment.
+     */
+    public void contractSigned(TenantId tenantId, UUID contractId, java.util.function.Consumer<byte[]> thenWithCopy) {
         Runnable work = () -> {
+            byte[] copy = null;
             try {
-                newTx.executeWithoutResult(s -> {
+                copy = newTx.execute(s -> {
                     Contract c = contracts.findForUpdate(tenantId.getValue(), contractId).orElse(null);
-                    if (c == null) return;
+                    if (c == null) return null;
                     track(tenantId, c);
                     if (!c.hasExecutedCopy()) storeExecutedCopy(tenantId, c);
+                    return thenWithCopy == null ? null : executedCopy(tenantId, c);
                 });
             } catch (RuntimeException e) {
                 log.error("Contract {}: the executed copy could not be stored now ({}); the nightly sync will retry", contractId, e.getMessage());
+            }
+            if (thenWithCopy != null) {
+                try { thenWithCopy.accept(copy); }
+                catch (RuntimeException e) { log.error("Contract {}: fully-executed notices failed: {}", contractId, e.getMessage(), e); }
             }
         };
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -112,6 +127,27 @@ public class ContractRecordsService {
         if (!c.isExecuted()) throw new HandyFlowException("Only a signed contract can be shared", HttpStatus.CONFLICT, "NOT_SIGNED");
         if (!c.hasExecutedCopy()) storeExecutedCopy(tenantId, c);
         return c;
+    }
+
+    /**
+     * The signed copy to put in an email: the stored executed copy (made now if it is not there yet), so what people are emailed is
+     * byte for byte what is on record. Null when it cannot be had; the email then says the copy is not attached.
+     */
+    public byte[] executedBytesOrNull(TenantId tenantId, UUID contractId) {
+        try {
+            return newTx.execute(s -> {
+                Contract c = contracts.findForUpdate(tenantId.getValue(), contractId).orElse(null);
+                if (c == null || c.isDisposed()) return null;
+                if (!c.hasExecutedCopy()) {
+                    if (!c.isExecuted()) return null;
+                    storeExecutedCopy(tenantId, c);
+                }
+                return executedCopy(tenantId, c);
+            });
+        } catch (RuntimeException e) {
+            log.error("Contract {}: the signed copy could not be fetched for an email ({})", contractId, e.getMessage());
+            return null;
+        }
     }
 
     /** The stored executed copy, hash-checked by the document store and against the hash recorded on the contract. */

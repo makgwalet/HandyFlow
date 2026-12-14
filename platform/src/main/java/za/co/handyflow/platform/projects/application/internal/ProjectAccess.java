@@ -8,6 +8,11 @@ public record ProjectAccess(boolean view, boolean write, boolean cost, boolean m
     public static final ProjectAccess FULL = new ProjectAccess(true, true, true, true);
     public static final ProjectAccess NONE = new ProjectAccess(false, false, false, false);
 
+    /** The same access, but cost is hidden unless {@code allowed} (the person's tenant-wide PM_COST_READ). */
+    public ProjectAccess costOnlyIf(boolean allowed) {
+        return cost && !allowed ? new ProjectAccess(view, write, false, manageMembers) : this;
+    }
+
     public static ProjectAccess of(ProjectMemberRole role) {
         return new ProjectAccess(true, role.canWrite(), role.canViewCost(), role.canManageMembers());
     }

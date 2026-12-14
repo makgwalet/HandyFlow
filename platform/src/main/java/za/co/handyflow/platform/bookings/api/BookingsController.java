@@ -28,6 +28,7 @@ public class BookingsController {
 
     private final BookingsService               bookingsService;
     private final BookingConfirmationPdfService confirmationPdfService;
+    private final BookingDaySheetService daySheetService;
 
     // ── Services ──────────────────────────────────────────────────────────────
 
@@ -88,6 +89,38 @@ public class BookingsController {
         return ResponseEntity.ok(ApiResponse.success("Availability set", null));
     }
 
+    @GetMapping("/availability")
+    @PreAuthorize("hasAuthority('BOOKINGS_READ')")
+    @Operation(summary = "The working hours that are set, for one staff member or (no staffId) the business")
+    public ResponseEntity<ApiResponse<List<AvailabilityResponse>>> getAvailability(@RequestParam(required = false) UUID staffId) {
+        return ResponseEntity.ok(ApiResponse.success("Success", bookingsService.getAvailability(TenantContext.getTenantIdAsObject(), staffId)));
+    }
+
+    @DeleteMapping("/availability/{id}")
+    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @Operation(summary = "Remove one row of working hours (a day off)")
+    public ResponseEntity<ApiResponse<Void>> deleteAvailability(@PathVariable UUID id) {
+        bookingsService.deleteAvailability(TenantContext.getTenantIdAsObject(), id);
+        return ResponseEntity.ok(ApiResponse.success("Working hours removed", null));
+    }
+
+    @GetMapping("/blocks")
+    @PreAuthorize("hasAuthority('BOOKINGS_READ')")
+    @Operation(summary = "Blocked days and times between two dates (default: the next 90 days)")
+    public ResponseEntity<ApiResponse<List<BlockResponse>>> getBlocks(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ResponseEntity.ok(ApiResponse.success("Success", bookingsService.getBlocks(TenantContext.getTenantIdAsObject(), from, to)));
+    }
+
+    @DeleteMapping("/blocks/{id}")
+    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @Operation(summary = "Remove a block")
+    public ResponseEntity<ApiResponse<Void>> deleteBlock(@PathVariable UUID id) {
+        bookingsService.deleteBlock(TenantContext.getTenantIdAsObject(), id);
+        return ResponseEntity.ok(ApiResponse.success("Block removed", null));
+    }
+
     @PostMapping("/blocks")
     @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
     @Operation(summary = "Block time — lunch, holiday, leave")
@@ -100,6 +133,7 @@ public class BookingsController {
     // ── Available slots ───────────────────────────────────────────────────────
 
     @GetMapping("/available-slots")
+    @PreAuthorize("hasAuthority('BOOKINGS_READ')")
     @Operation(summary = "Get available time slots for a service on a date")
     public ResponseEntity<ApiResponse<List<AvailableSlot>>> getAvailableSlots(
             @RequestParam UUID serviceId,
@@ -178,7 +212,7 @@ public class BookingsController {
     @Operation(summary = "Cancel a booking")
     public ResponseEntity<ApiResponse<BookingResponse>> cancel(
             @PathVariable UUID id,
-            @RequestBody CancelBookingRequest req) {
+            @Valid @RequestBody CancelBookingRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Booking cancelled",
                 bookingsService.cancelBooking(TenantContext.getTenantIdAsObject(),
                         id, req.reason())));
@@ -210,6 +244,20 @@ public class BookingsController {
         return ResponseEntity.ok(ApiResponse.success("Booking rescheduled",
                 bookingsService.rescheduleBooking(
                         TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
+    @GetMapping(value = "/day-sheet.pdf", produces = "application/pdf")
+    @PreAuthorize("hasAuthority('BOOKINGS_READ')")
+    @Operation(summary = "Printable day sheet: every live booking on one day, for everyone or one staff member")
+    public void downloadDaySheet(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) UUID staffId,
+            jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
+        byte[] pdf = daySheetService.pdf(TenantContext.getTenantIdAsObject(), date, staffId);
+        response.setContentType("application/pdf");
+        response.setHeader("Content-Disposition", "attachment; filename=\"day-sheet-" + date + ".pdf\"");
+        response.setHeader("Cache-Control", "no-cache");
+        response.getOutputStream().write(pdf);
     }
 
     @GetMapping(value = "/{id}/confirmation.pdf", produces = "application/pdf")
@@ -268,7 +316,7 @@ public class BookingsController {
     @Operation(summary = "Set which staff members can perform this service")
     public ResponseEntity<ApiResponse<Void>> setServiceStaff(
             @PathVariable UUID id,
-            @RequestBody List<UUID> staffIds) {
+            @RequestBody @jakarta.validation.constraints.Size(max = 200) List<UUID> staffIds) {
         bookingsService.setServiceStaff(TenantContext.getTenantIdAsObject(), id, staffIds);
         return ResponseEntity.ok(ApiResponse.success("Staff assignments updated", null));
     }

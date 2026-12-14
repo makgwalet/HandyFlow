@@ -64,6 +64,13 @@ public class ProjectCostingImpl implements ProjectCosting {
     }
 
     @Override
+    public void commit(TenantId tenantId, UUID projectId, UUID budgetLineId, BigDecimal amountExVat, String sourceType, String sourceRef,
+                       String description, LocalDate date, String idempotencyKey, UUID actorId, String actorName) {
+        facade.commit(tenantId, projectId, budgetLineId, amountExVat, sourceType, sourceRef, description, date,
+                idempotencyKey, actorId, actorName);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<Target> targets(TenantId tenantId) {
         List<Project> live = em.createQuery("SELECT p FROM Project p WHERE p.tenantId = :t AND p.status IN :s ORDER BY p.projectNumber", Project.class)

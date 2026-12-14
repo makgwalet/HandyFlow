@@ -15,5 +15,7 @@ public record CreateExpenseClaimRequest(
         @NotBlank String description,
         @NotNull @Positive BigDecimal amount,
         String receiptUrl,
-        String notes
+        String notes,
+        UUID projectId,
+        UUID projectBudgetLineId
 ) {}

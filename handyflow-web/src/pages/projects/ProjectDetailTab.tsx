@@ -1,26 +1,32 @@
 // src/pages/projects/ProjectDetailTab.tsx
 // Project detail: overview, schedule, tasks, resources, budget & cost control, change orders, time, risks, documents, transmittals, field, RFI, client portal, lifecycle.
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import { ChevronLeft, Download } from 'lucide-react'
 import { OverviewTab }      from './tabs/OverviewTab'
-import { GanttTab }         from './tabs/GanttTab'
-import { TasksTab }         from './tabs/TasksTab'
-import { ResourcesTab }     from './tabs/ResourcesTab'
-import { BudgetTab }        from './tabs/BudgetTab'
-import { RisksTab }         from './tabs/RisksTab'
-import { DocumentsTab }     from './tabs/DocumentsTab'
-import { FieldTab }         from './tabs/FieldTab'
-import { RfiTab }           from './tabs/RfiTab'
-import { ChangeOrdersTab }  from './tabs/ChangeOrdersTab'
-import { TimeTab }          from './tabs/TimeTab'
-import { PortalAccessTab }  from './tabs/PortalAccessTab'
-import { ClientInbox }      from './tabs/ClientInbox'
-import { TransmittalsTab }  from './tabs/TransmittalsTab'
 import { LifecycleActions, LifecycleTab } from './tabs/Lifecycle'
 import { EditProjectButton, OverviewExtras } from './ProjectInfo'
 import { TabErrorBoundary } from './TabErrorBoundary'
+import { TAB_GROUPS, groupOf, tabFor, type TabKey } from './tabGroups'
+
+// Only the Overview opens with the project. The other tabs load when they are opened, so a project opens without pulling the schedule, budget and every register.
+const GanttTab = lazy(() => import('./tabs/GanttTab').then(m => ({ default: m.GanttTab })))
+const TasksTab = lazy(() => import('./tabs/TasksTab').then(m => ({ default: m.TasksTab })))
+const ResourcesTab = lazy(() => import('./tabs/ResourcesTab').then(m => ({ default: m.ResourcesTab })))
+const BudgetTab = lazy(() => import('./tabs/BudgetTab').then(m => ({ default: m.BudgetTab })))
+const RisksTab = lazy(() => import('./tabs/RisksTab').then(m => ({ default: m.RisksTab })))
+const DocumentsTab = lazy(() => import('./tabs/DocumentsTab').then(m => ({ default: m.DocumentsTab })))
+const FieldTab = lazy(() => import('./tabs/FieldTab').then(m => ({ default: m.FieldTab })))
+const RfiTab = lazy(() => import('./tabs/RfiTab').then(m => ({ default: m.RfiTab })))
+const SafetyTab = lazy(() => import('./tabs/SafetyTab').then(m => ({ default: m.SafetyTab })))
+const ChangeOrdersTab = lazy(() => import('./tabs/ChangeOrdersTab').then(m => ({ default: m.ChangeOrdersTab })))
+const ClaimsTab = lazy(() => import('./tabs/ClaimsTab').then(m => ({ default: m.ClaimsTab })))
+const SubcontractsTab = lazy(() => import('./tabs/SubcontractsTab').then(m => ({ default: m.SubcontractsTab })))
+const TimeTab = lazy(() => import('./tabs/TimeTab').then(m => ({ default: m.TimeTab })))
+const PortalAccessTab = lazy(() => import('./tabs/PortalAccessTab').then(m => ({ default: m.PortalAccessTab })))
+const ClientInbox = lazy(() => import('./tabs/ClientInbox').then(m => ({ default: m.ClientInbox })))
+const TransmittalsTab = lazy(() => import('./tabs/TransmittalsTab').then(m => ({ default: m.TransmittalsTab })))
 
 export interface Project {
   id: string; projectNumber: string; name: string; description: string | null
@@ -39,7 +45,6 @@ export interface Project {
   availableActions?: string[]
 }
 
-type TabKey = 'overview'|'gantt'|'tasks'|'resources'|'budget'|'changes'|'time'|'risks'|'documents'|'transmittals'|'field'|'rfi'|'portal'|'lifecycle'
 
 const ACCENT = "var(--hf-primary)"
 const ACCENT_TEXT = "var(--hf-primary-text)";
@@ -51,22 +56,6 @@ const STATUS_BADGE: Record<string,{bg:string;color:string}> = {
   CANCELLED:{bg:'var(--hf-danger-soft-strong)',color:'var(--hf-danger-text)'},
 }
 
-const TABS: { key:TabKey; label:string }[] = [
-  {key:'overview',  label:'Overview'},
-  {key:'gantt',     label:'Schedule'},
-  {key:'tasks',     label:'Tasks'},
-  {key:'resources', label:'Resources'},
-  {key:'budget',    label:'Budget & cost'},
-  {key:'changes',   label:'Change orders'},
-  {key:'time',      label:'Time'},
-  {key:'risks',     label:'Risks'},
-  {key:'documents', label:'Documents'},
-  {key:'transmittals', label:'Transmittals'},
-  {key:'field',     label:'Field'},
-  {key:'rfi',       label:'RFI'},
-  {key:'portal',    label:'Client portal'},
-  {key:'lifecycle', label:'Lifecycle'},
-]
 
 // Download a PDF export from the given endpoint
 const downloadPdf = async (url: string, filename: string) => {
@@ -89,6 +78,7 @@ export function ProjectDetailTab({ projectId, onBack }: { projectId:string; onBa
   if (isLoading) return <div style={{padding:'40px 0',textAlign:'center',color:'var(--hf-text-faint)',fontSize:13}}>Loading project…</div>
   if (!project)  return <div style={{padding:'40px 0',textAlign:'center',color:'var(--hf-danger-text)', fontSize:13}}>Project not found</div>
 
+  const group = groupOf(tab)
   const st   = STATUS_BADGE[project.status] ?? STATUS_BADGE.PLANNING
   const hDot = HEALTH_DOT[project.health]   ?? 'var(--hf-success)'
 
@@ -124,27 +114,50 @@ export function ProjectDetailTab({ projectId, onBack }: { projectId:string; onBa
         </div>
       </div>
 
-      {/* Tab bar */}
-      <div style={{display:'flex',flexWrap:'wrap',gap:2,borderBottom:'1px solid var(--hf-border)',marginBottom:16}}>
-        {TABS.map(t=>(
-          <button key={t.key} onClick={()=>setTab(t.key)}
-            style={{
-              padding:'8px 14px',background:'none',border:'none',cursor:'pointer',
-              fontSize:13,whiteSpace:'nowrap',
-              fontWeight:   tab===t.key ? 600 : 400,
-              color:        tab===t.key ? ACCENT_TEXT : 'var(--hf-text-muted)',
-              borderBottom: tab===t.key ? `2px solid ${ACCENT}` : '2px solid transparent',
-              marginBottom:-1,
-            }}>
-            {t.label}
-            {t.key==='risks' && project.openRiskCount > 0 && (
-              <span style={{marginLeft:5,background:'var(--hf-danger-soft)',color:'var(--hf-danger-text)',fontSize:10,fontWeight:700,padding:'1px 5px',borderRadius:10}}>
-                {project.openRiskCount}
-              </span>
-            )}
-          </button>
-        ))}
+      {/* Tab bar: groups on top, the tabs of the open group beneath */}
+      <div role="tablist" style={{display:'flex',flexWrap:'wrap',gap:2,borderBottom:'1px solid var(--hf-border)',marginBottom:group.tabs.length>1?0:16}}>
+        {TAB_GROUPS.map(g=>{
+          const on = g.key===group.key
+          return (
+            <button key={g.key} role="tab" aria-selected={on} onClick={()=>setTab(tabFor(g,tab))}
+              style={{
+                padding:'8px 14px',background:'none',border:'none',cursor:'pointer',
+                fontSize:13,whiteSpace:'nowrap',
+                fontWeight:   on ? 600 : 400,
+                color:        on ? ACCENT_TEXT : 'var(--hf-text-muted)',
+                borderBottom: on ? `2px solid ${ACCENT}` : '2px solid transparent',
+                marginBottom:-1,
+              }}>
+              {g.label}
+              {g.key==='site' && project.openRiskCount > 0 && (
+                <span style={{marginLeft:5,background:'var(--hf-danger-soft)',color:'var(--hf-danger-text)',fontSize:10,fontWeight:700,padding:'1px 5px',borderRadius:10}}>
+                  {project.openRiskCount}
+                </span>
+              )}
+            </button>
+          )
+        })}
       </div>
+      {group.tabs.length>1 && (
+        <div role="tablist" style={{display:'flex',flexWrap:'wrap',gap:6,padding:'10px 0 14px'}}>
+          {group.tabs.map(t=>{
+            const on = t.key===tab
+            return (
+              <button key={t.key} role="tab" aria-selected={on} onClick={()=>setTab(t.key)}
+                style={{padding:'5px 12px',borderRadius:16,fontSize:12,cursor:'pointer',whiteSpace:'nowrap',
+                  fontWeight:on?600:500,
+                  background:on?'var(--hf-primary-soft, var(--hf-surface-sunken))':'transparent',
+                  color:on?ACCENT_TEXT:'var(--hf-text-muted)',
+                  border:`1px solid ${on?ACCENT:'var(--hf-border)'}`}}>
+                {t.label}
+                {t.key==='risks' && project.openRiskCount > 0 && (
+                  <span style={{marginLeft:5,background:'var(--hf-danger-soft)',color:'var(--hf-danger-text)',fontSize:10,fontWeight:700,padding:'0 5px',borderRadius:10}}>{project.openRiskCount}</span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       {/* Per-tab export buttons */}
       {(tab==='risks' || tab==='field' || tab==='budget') && (
@@ -166,6 +179,7 @@ export function ProjectDetailTab({ projectId, onBack }: { projectId:string; onBa
 
       {/* Tab panels — each isolated in an error boundary */}
       <TabErrorBoundary tab={tab}>
+        <Suspense fallback={<div style={{padding:24,fontSize:13,color:'var(--hf-text-tertiary)'}}>Loading…</div>}>
         {tab==='overview'   && <><OverviewTab project={project}/><OverviewExtras project={project}/></>}
         {tab==='gantt'      && <GanttTab      projectId={project.id}/>}
         {tab==='tasks'      && <TasksTab      projectId={project.id}/>}
@@ -175,11 +189,15 @@ export function ProjectDetailTab({ projectId, onBack }: { projectId:string; onBa
         {tab==='documents'  && <DocumentsTab  projectId={project.id}/>}
         {tab==='field'      && <FieldTab      projectId={project.id}/>}
         {tab==='rfi'        && <RfiTab        projectId={project.id}/>}
+        {tab==='safety'     && <SafetyTab     projectId={project.id}/>}
         {tab==='changes'    && <ChangeOrdersTab projectId={project.id}/>}
+        {tab==='claims'     && <ClaimsTab projectId={project.id}/>}
+        {tab==='subcontracts' && <SubcontractsTab projectId={project.id}/>}
         {tab==='time'       && <TimeTab       projectId={project.id} editable={!['CLOSED','CANCELLED','COMPLETED'].includes(project.status)}/>}
         {tab==='transmittals' && <TransmittalsTab projectId={project.id}/>}
         {tab==='portal'     && <><ClientInbox projectId={project.id}/><PortalAccessTab projectId={project.id} clientName={project.clientName} currentToken={project.clientPortalToken}/></>}
         {tab==='lifecycle'  && <LifecycleTab  projectId={project.id} status={project.status}/>}
+        </Suspense>
       </TabErrorBoundary>
     </div>
   )

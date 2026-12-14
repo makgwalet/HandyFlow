@@ -46,6 +46,37 @@ public class ContractingService {
     private final ContractVariableResolver       variableResolver;
     private final SigningTokenService            signingTokenService;
     private final EmailService                   emailService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ContractMailer mailer;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.identity.TenantFacade tenantFacade;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ContractConfidentiality confidentiality;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ContractUsage usage;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    /** Tells other modules what happened. A listener's failure never undoes the contract work. */
+    private void emit(Contract c, za.co.handyflow.platform.contracting.events.ContractLifecycleEvent.Type type, UUID partyId) {
+        if (events == null) return;
+        try {
+            events.publishEvent(za.co.handyflow.platform.contracting.events.ContractLifecycleEvent.of(
+                    c.getTenantId(), c.getId(), c.getContractNumber(), type, partyId));
+        } catch (RuntimeException e) {
+            log.warn("Contract event {} for {} could not be published: {}", type, c.getContractNumber(), e.getMessage());
+        }
+    }
+
+    private void meter(Contract c, String metric, long n) {
+        if (usage != null) usage.record(TenantId.of(c.getTenantId()), metric, n);
+    }
+    private final za.co.handyflow.platform.notifications.application.TenantAdminRecipients staffRecipients;
     private final SmsService                     smsService;    // FIX: SMS now wired
     private final OtpRateLimitRepository          otpRateLimitRepo;
     private final PublicSigningRateLimiter        publicRateLimiter;
@@ -63,11 +94,9 @@ public class ContractingService {
     @Value("${contracting.signing.base-url:http://localhost:5173}")
     private String baseUrl;
 
-    @Value("${contracting.owner.name:HandyFlow Admin}")
-    private String ownerDisplayName;
-
-    @Value("${contracting.owner.email:makgwale10111@gmail.com}")
-    private String ownerEmail;
+    // Staff notices (declines, amendment requests, executed and terminated copies) go to the people of the tenant that owns the
+    // contract: the person who created it, or the tenant's administrators when that person cannot be reached. Never to one
+    // platform-wide inbox (audit B1, a POPIA problem).
 
     // FIX: every smsService.send(...) call in this class used to run
     // synchronously, directly inside a @Transactional business method. That's
@@ -80,6 +109,46 @@ public class ContractingService {
     // returns false, so a flaky SMS gateway can never take down a legally
     // significant contract action with it. Every call site below now goes
     // through this instead of calling smsService.send(...) directly.
+    /**
+     * One contracting email, as the company (name, colour, logo; the company's signature when it goes to the other side). It leaves only
+     * after the change it reports has committed, and not at all if that rolled back.
+     */
+    private void tell(Contract c, String to, String subject, za.co.handyflow.platform.shared.email.CustomerEmail.Content content,
+                      boolean external, String filename, byte[] pdf) {
+        tellCopy(c, to, subject, attached -> content, external, filename, new LazyBytes(() -> pdf));
+    }
+
+    /** Remembers what it fetched, so one notification round reads the stored signed copy once, not once per recipient. */
+    private static final class LazyBytes {
+        private final java.util.function.Supplier<byte[]> source;
+        private boolean done;
+        private byte[] value;
+        LazyBytes(java.util.function.Supplier<byte[]> source) { this.source = source; }
+        synchronized byte[] get() { if (!done) { value = source.get(); done = true; } return value; }
+    }
+
+    /** Like {@link #tell}, but the signed copy is fetched after the commit and the wording is told whether it is attached. */
+    private void tellCopy(Contract c, String to, String subject,
+                          java.util.function.Function<Boolean, za.co.handyflow.platform.shared.email.CustomerEmail.Content> contentFor,
+                          boolean external, String filename, LazyBytes copy) {
+        if (to == null || to.isBlank()) return;
+        TenantId tenant = TenantId.of(c.getTenantId());
+        java.util.UUID contractId = c.getId();
+        AfterCommit.run(() -> {
+            byte[] pdf = copy.get();
+            var content = contentFor.apply(pdf != null);
+            if (mailer != null) { mailer.send(tenant, contractId, to, subject, content, external, filename, pdf); return; }
+            String html = za.co.handyflow.platform.shared.email.CustomerEmail.html(
+                    new za.co.handyflow.platform.shared.email.CustomerEmail.Brand(null, null, null, "", null, ""), content);
+            if (pdf != null) emailService.sendWithAttachment(to, subject, html, filename, pdf);
+            else emailService.send(to, subject, html);
+        });
+    }
+
+    private void tell(Contract c, String to, String subject, za.co.handyflow.platform.shared.email.CustomerEmail.Content content, boolean external) {
+        tell(c, to, subject, content, external, null, null);
+    }
+
     private boolean safeSms(String phone, String message) {
         if (phone == null || phone.isBlank()) {
             log.warn("Skipping SMS — no phone number available. message={}", truncate(message, 60));
@@ -178,6 +247,7 @@ public class ContractingService {
                 req.variables(), false);
         t.edit(req.name(), req.contractType(), req.description(), req.bodyTemplate(), req.variables(),
                 req.legalArea(), normaliseSigningMethod(req.requiredSigningMethod()));
+        t.noteEditor(currentUserOrNull());
         templateRepo.save(t);
         return toTemplateResponse(t);
     }
@@ -188,6 +258,7 @@ public class ContractingService {
         ContractTemplate t = template(tenantId, id);
         t.edit(req.name(), req.contractType(), req.description(), req.bodyTemplate(), req.variables(),
                 req.legalArea(), normaliseSigningMethod(req.requiredSigningMethod()));
+        t.noteEditor(currentUserOrNull());
         templateRepo.save(t);
         return toTemplateResponse(t);
     }
@@ -224,6 +295,12 @@ public class ContractingService {
             throw new IllegalStateException("A legal review can only be recorded while the template is in LEGAL_REVIEW (it is " + t.getStatus() + ")");
         if (req.evidenceDocumentId() != null && documents.find(tenantId, req.evidenceDocumentId()).isEmpty())
             throw new IllegalArgumentException("The evidence document was not found");
+        UUID recorder = currentUserOrNull();
+        if (t.getLastEditedBy() != null && t.getLastEditedBy().equals(recorder)) {
+            long others = othersWhoCouldRecordReview(tenantId, recorder);
+            if (!TemplateReviewRules.mayRecord(t.getLastEditedBy(), recorder, others))
+                throw new IllegalStateException(TemplateReviewRules.refusal(others));
+        }
         ContractTemplateLegalReview r = ContractTemplateLegalReview.record(tenantId.getValue(), t.getId(), t.getTemplateVersion(),
                 req.reviewerName(), req.reviewerProfessionalDetails(), req.reviewerOrganisation(), req.reviewDate(),
                 req.legalArea(), req.jurisdiction(), req.scopeAssumptions(), req.outstandingIssues(), req.outcome(),
@@ -233,6 +310,15 @@ public class ContractingService {
         templateRepo.save(t);
         log.info("Legal review recorded for template={} v{} outcome={} reviewer={}", t.getId(), t.getTemplateVersion(), r.getOutcome(), r.getReviewerName());
         return toLegalReviewResponse(r);
+    }
+
+    /** People other than {@code recorder} who hold a permission that lets them record a template's legal review. */
+    private long othersWhoCouldRecordReview(TenantId tenantId, UUID recorder) {
+        if (staffRecipients == null) return 0;
+        Set<UUID> ids = new HashSet<>();
+        for (String permission : List.of("CONTRACTS_TEMPLATES", "CONTRACTS_MANAGE"))
+            for (var r : staffRecipients.resolveByPermission(tenantId, permission, 50)) if (r.userId() != null) ids.add(r.userId());
+        return SoleUserRules.otherApprovers(recorder, ids);
     }
 
     /** Withdraws a recorded review (for example the reviewer changed their view). A published template then stops being offered for new contracts. */
@@ -323,7 +409,9 @@ public class ContractingService {
         boolean openDraft = templateRepo.findByFamily(tenantId, family).stream().anyMatch(o ->
                 o.statusEnum() != TemplateStatus.PUBLISHED && o.statusEnum() != TemplateStatus.SUPERSEDED);
         if (openDraft) throw new IllegalStateException("This template already has a version in progress");
-        return toTemplateResponse(templateRepo.save(t.newVersion()));
+        ContractTemplate next = t.newVersion();
+        next.noteEditor(currentUserOrNull());
+        return toTemplateResponse(templateRepo.save(next));
     }
 
     private ContractTemplate template(TenantId tenantId, UUID id) {
@@ -358,7 +446,7 @@ public class ContractingService {
                 .map(r -> {
                     if (r.isWithdrawn()) return "WITHDRAWN";
                     if (ContractTemplateLegalReview.REJECTED.equals(r.getOutcome())) return "REJECTED";
-                    if (r.isExpired(LocalDate.now())) return "EXPIRED";
+                    if (r.isExpired(za.co.handyflow.platform.contracting.domain.model.ContractClock.today())) return "EXPIRED";
                     return r.getOutcome();
                 }).orElse("NOT_REVIEWED");
     }
@@ -373,7 +461,7 @@ public class ContractingService {
         return new LegalReviewResponse(r.getId(), r.getTemplateId(), r.getTemplateVersion(), r.getReviewerName(),
                 r.getReviewerProfessionalDetails(), r.getReviewerOrganisation(), r.getReviewDate(), r.getLegalArea(),
                 r.getJurisdiction(), r.getScopeAssumptions(), r.getOutstandingIssues(), r.getOutcome(), r.getNextReviewDate(),
-                r.getEvidenceDocumentId(), evidenceFileName(r), r.isExpired(LocalDate.now()), r.getWithdrawnAt(), r.getWithdrawnReason(), r.getCreatedAt());
+                r.getEvidenceDocumentId(), evidenceFileName(r), r.isExpired(za.co.handyflow.platform.contracting.domain.model.ContractClock.today()), r.getWithdrawnAt(), r.getWithdrawnReason(), r.getCreatedAt());
     }
 
     // ═════════════════════════════════════════════════════
@@ -383,10 +471,25 @@ public class ContractingService {
     @Transactional(readOnly = true)
     public Page<ContractSummaryResponse> getContracts(TenantId tenantId, String status,
                                                       String type, Pageable pageable) {
-        Page<Contract> page = contractRepo.findAllActive(tenantId, status, type, pageable);
+        return getContracts(tenantId, status, type, null, pageable);
+    }
+
+    /** {@code search}: part of the contract number, title or a party's name (blank means no search). */
+    @Transactional(readOnly = true)
+    public Page<ContractSummaryResponse> getContracts(TenantId tenantId, String status,
+                                                      String type, String search, Pageable pageable) {
+        String pattern = za.co.handyflow.platform.contracting.domain.model.ContractSearchRules.pattern(search);
+        Page<Contract> page = pattern == null
+                ? contractRepo.findAllVisible(tenantId, status, type, hiddenFromMe(tenantId), pageable)
+                : contractRepo.searchVisible(tenantId, status, type, hiddenFromMe(tenantId), pattern, pageable);
         Map<UUID, ContractSummaryResponse> byId = new HashMap<>();
         toSummaries(page.getContent()).forEach(s -> byId.put(s.id(), s));
         return page.map(c -> byId.get(c.getId()));
+    }
+
+    /** Confidential contracts this person may not open, to keep out of lists. Never empty (the query needs at least one value). */
+    private List<UUID> hiddenFromMe(TenantId tenantId) {
+        return confidentiality == null ? List.of(new UUID(0, 0)) : confidentiality.hiddenForQuery(tenantId);
     }
 
     /** Summaries for a set of contracts with two queries in total (parties and unresolved amendments), not two per contract. */
@@ -408,18 +511,18 @@ public class ContractingService {
     @Transactional(readOnly = true)
     public ContractDashboardResponse getDashboard(TenantId tenantId) {
         Map<String, Long> statusCounts = new LinkedHashMap<>();
-        contractRepo.countByStatus(tenantId).forEach(r -> statusCounts.put((String) r[0], ((Number) r[1]).longValue()));
+        contractRepo.countByStatus(tenantId, hiddenFromMe(tenantId)).forEach(r -> statusCounts.put((String) r[0], ((Number) r[1]).longValue()));
         Map<String, Long> typeCounts = new LinkedHashMap<>();
-        contractRepo.countByType(tenantId).forEach(r -> typeCounts.put((String) r[0], ((Number) r[1]).longValue()));
+        contractRepo.countByType(tenantId, hiddenFromMe(tenantId)).forEach(r -> typeCounts.put((String) r[0], ((Number) r[1]).longValue()));
         long total = statusCounts.values().stream().mapToLong(Long::longValue).sum();
 
-        LocalDate today = LocalDate.now();
-        List<Contract> expiring = contractRepo.findSignedEndingBetween(tenantId, today, today.plusDays(30))
+        LocalDate today = za.co.handyflow.platform.contracting.domain.model.ContractClock.today();
+        List<Contract> expiring = contractRepo.findSignedEndingBetween(tenantId, today, today.plusDays(30), hiddenFromMe(tenantId))
                 .stream().limit(20).toList();
-        List<Contract> awaiting = contractRepo.findAllActive(tenantId, "SENT", null, org.springframework.data.domain.PageRequest.of(0, 10)).getContent();
+        List<Contract> awaiting = contractRepo.findAllVisible(tenantId, "SENT", null, hiddenFromMe(tenantId), org.springframework.data.domain.PageRequest.of(0, 10)).getContent();
 
         return new ContractDashboardResponse(statusCounts, typeCounts, total,
-                contractRepo.sumValueByStatus(tenantId, "SIGNED"), contractRepo.sumValueByStatus(tenantId, "SENT"),
+                contractRepo.sumValueByStatus(tenantId, "SIGNED", hiddenFromMe(tenantId)), contractRepo.sumValueByStatus(tenantId, "SENT", hiddenFromMe(tenantId)),
                 toSummaries(expiring), toSummaries(awaiting));
     }
 
@@ -444,7 +547,9 @@ public class ContractingService {
 
         String body = req.body();
         String requiredSigningMethod = null;
-        if (body == null && req.templateId() != null) {
+        // A template named on the request is always checked (published, legally reviewed, not withdrawn), whether its text is used or
+        // the caller sent their own body: the contract still claims to come from that template and carries its signing method.
+        if (req.templateId() != null) {
             ContractTemplate tmpl = templateRepo.findActiveById(tenantId, req.templateId())
                     .orElseThrow(() -> new ResourceNotFoundException("Template",
                             req.templateId().toString()));
@@ -453,7 +558,7 @@ public class ContractingService {
             String legal = legalStatus(tmpl);
             if ("EXPIRED".equals(legal) || "WITHDRAWN".equals(legal) || "REJECTED".equals(legal))
                 throw new IllegalStateException("This template's legal approval is " + legal.toLowerCase() + ". It needs a new legal review before it can be used.");
-            body = tmpl.getBodyTemplate();
+            if (body == null) body = tmpl.getBodyTemplate();
             requiredSigningMethod = tmpl.getRequiredSigningMethod();
         }
         if (body == null) body = "<p>Contract body — edit to add content.</p>";
@@ -478,10 +583,13 @@ public class ContractingService {
         if (req.renewalNoticeDays() != null)
             contract.setAutoRenew(req.autoRenew(), req.renewalNoticeDays());
 
+        if (req.currency() != null && !req.currency().isBlank()) contract.setCurrency(req.currency());
         if (requiredSigningMethod != null) contract.setRequiredSigningMethod(requiredSigningMethod);
         contractRepo.save(contract);
         redline.snapshot(tenantId, contract, "CREATED", null, createdByUserId);
         log.info("Created contract={} tenant={}", number, tenantId);
+        emit(contract, za.co.handyflow.platform.contracting.events.ContractLifecycleEvent.Type.CREATED, null);
+        meter(contract, za.co.handyflow.platform.contracting.domain.model.ContractUsageRules.CONTRACTS_CREATED, 1);
         return toContractResponse(contract);
     }
 
@@ -531,6 +639,7 @@ public class ContractingService {
             c.setDates(newStart, newEnd);
         }
         if (req.valueAmount() != null) c.setValueAmount(req.valueAmount());
+        if (req.currency() != null && !req.currency().isBlank()) c.setCurrency(req.currency());
         if (req.notes()       != null) c.setNotes(req.notes());
         if (req.autoRenew() != null || req.renewalNoticeDays() != null) {
             boolean newAutoRenew   = req.autoRenew() != null ? req.autoRenew() : c.isAutoRenew();
@@ -561,6 +670,9 @@ public class ContractingService {
         Contract c = contractRepo.findForUpdate(tenantId.getValue(), id)
                 .orElseThrow(() -> new ResourceNotFoundException("Contract", id.toString()));
         signingPolicy.assertCanSign(c);
+        String notAllowed = za.co.handyflow.platform.contracting.domain.model.ESigningRules.problem(c.getContractType(), c.getTitle(), c.getStartDate(), c.getEndDate());
+        if (notAllowed != null) throw new za.co.handyflow.platform.shared.HandyFlowException(notAllowed, org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY, "NOT_E_SIGNABLE");
+        authority.assertCurrentUser(tenantId, AuthorityAction.APPROVE, c);   // sending commits the organisation; delegated authority, when enforced
         List<ContractParty> parties = partyRepo.findByContract(id);
         c.setParties(parties);
 
@@ -588,6 +700,7 @@ public class ContractingService {
         c.send();
         contractRepo.save(c);
         approvals.consume(tenantId, ApprovalAction.SEND_FOR_SIGNING, c.getId(), TenantContext.getCurrentUserId());
+        emit(c, za.co.handyflow.platform.contracting.events.ContractLifecycleEvent.Type.SENT, null);
         negotiationService.freezeOnSend(tenantId, c, TenantContext.getCurrentUserId());
 
         // Links go out in signing order: only the first group (lowest order number; parties sharing a number sign together)
@@ -633,6 +746,7 @@ public class ContractingService {
             throw new IllegalArgumentException("Say why the contract is being withdrawn (at least 10 characters)");
         Contract c = contractRepo.findForUpdate(tenantId.getValue(), id)
                 .orElseThrow(() -> new ResourceNotFoundException("Contract", id.toString()));
+        authority.assertCurrentUser(tenantId, AuthorityAction.APPROVE, c);
         approvals.assertApproved(tenantId, ApprovalAction.WITHDRAW, id);
         List<ContractParty> parties = partyRepo.findByContract(id);
         c.setParties(parties);
@@ -650,12 +764,13 @@ public class ContractingService {
         withdrawalRepo.save(ContractWithdrawal.of(tenantId.getValue(), id, actor, why, c.getBodyHash(), links, codes, signed, parties.size()));
         approvals.consume(tenantId, ApprovalAction.WITHDRAW, id, actor);
         log.info("Contract {} withdrawn: {} links revoked, {} codes discarded", c.getContractNumber(), links, codes);
+        emit(c, za.co.handyflow.platform.contracting.events.ContractLifecycleEvent.Type.WITHDRAWN, null);
 
         String when = SAST_FMT.format(Instant.now());
         for (ContractParty p : parties) {
             if (p.getEmail() != null && !p.getEmail().isBlank())
-                emailService.send(p.getEmail(), "Signing request withdrawn: " + c.getTitle(),
-                        EmailTemplates.contractWithdrawn(p.getFullName(), c.getTitle(), c.getContractNumber(), why, when));
+                tell(c, p.getEmail(), "Signing request withdrawn: " + c.getTitle(),
+                        ContractEmails.withdrawn(p.getFullName(), c.getTitle(), c.getContractNumber(), why, when), true);
         }
         return toContractResponse(c);
     }
@@ -668,8 +783,8 @@ public class ContractingService {
     public ContractResponse reviseWithdrawn(TenantId tenantId, UUID id) {
         Contract withdrawn = contractRepo.findForUpdate(tenantId.getValue(), id)
                 .orElseThrow(() -> new ResourceNotFoundException("Contract", id.toString()));
-        if (!withdrawn.isWithdrawn())
-            throw new IllegalStateException("Only a withdrawn contract can be revised into a new draft");
+        if (!withdrawn.isRevisable())
+            throw new IllegalStateException("Only a withdrawn or declined contract can be revised into a new draft");
         if (contractRepo.findRevisionOf(tenantId, id).isPresent())
             throw new IllegalStateException("A new draft has already been made from this withdrawn contract");
         UUID actor = currentUserOrNull();
@@ -683,7 +798,7 @@ public class ContractingService {
             copied.add(n);
         }
         draft.setParties(copied);
-        redline.snapshot(tenantId, draft, "REVISED_FROM_WITHDRAWN", "Made from " + withdrawn.getContractNumber(), actor);
+        redline.snapshot(tenantId, draft, "REVISED_FROM_WITHDRAWN", (withdrawn.isDeclined() ? "Made from declined " : "Made from ") + withdrawn.getContractNumber(), actor);
         log.info("Contract {} revised from withdrawn {}", draft.getContractNumber(), withdrawn.getContractNumber());
         return toContractResponse(draft);
     }
@@ -735,15 +850,9 @@ public class ContractingService {
 
         // Resend email
         if (party.getEmail() != null && !party.getEmail().isBlank()) {
-            emailService.send(
-                    party.getEmail(),
-                    "Reminder: Please sign " + c.getTitle(),
-                    EmailTemplates.contractSigningInvitation(
-                            party.getFullName(),
-                            c.getTitle(),
-                            c.getContractNumber(),
-                            c.getContractType().replace("_", " "),
-                            signUrl));
+            tell(c, party.getEmail(), "Reminder: Please sign " + c.getTitle(),
+                    ContractEmails.signingInvitation(party.getFullName(), c.getTitle(), c.getContractNumber(),
+                            c.getContractType().replace("_", " "), signUrl, true), true);
             party.setEmailSentAt(Instant.now());
             partyRepo.save(party);
         }
@@ -767,21 +876,74 @@ public class ContractingService {
     // Parties
     // ═══════════════════════════════════════════════════════════════════════════
 
-    @Transactional
-    public PartyResponse addParty(TenantId tenantId, UUID contractId, AddPartyRequest req) {
-        findActive(tenantId, contractId);
-        String email = req.email() == null ? "" : req.email().trim();
+    /** Parties are added while the contract is still being prepared. Once it is out for signing the list is fixed (withdraw it and revise). */
+    private Contract requirePartiesEditable(TenantId tenantId, UUID contractId, String what) {
+        Contract c = findActive(tenantId, contractId);
+        if (!List.of("DRAFT", "UNDER_REVIEW").contains(c.getStatus()))
+            throw new IllegalStateException("You cannot " + what + " once a contract has been sent for signing (this one is " + c.getStatus()
+                    + "). Withdraw it and make a new draft instead.");
+        return c;
+    }
+
+    private String checkedEmail(String raw) {
+        String email = raw == null ? "" : raw.trim();
         if (!email.isEmpty() && !EMAIL.matcher(email).matches())
             throw new IllegalArgumentException("\"" + email + "\" is not a valid email address");
+        return email.isEmpty() ? null : email;
+    }
+
+    @Transactional
+    public PartyResponse addParty(TenantId tenantId, UUID contractId, AddPartyRequest req) {
+        requirePartiesEditable(tenantId, contractId, "add a party");
+        String email = checkedEmail(req.email());
         // Left blank, the party signs after everyone already added. The same number as another party means they sign together.
         int order = req.signingOrder() != null ? req.signingOrder()
                 : partyRepo.findByContract(contractId).stream().mapToInt(ContractParty::getSigningOrder).max().orElse(0) + 1;
         if (order < 1) throw new IllegalArgumentException("Signing order must be 1 or more");
         ContractParty party = ContractParty.create(tenantId, contractId,
                 req.partyType(), req.partyRole(), req.fullName(),
-                email.isEmpty() ? null : email, req.phone(), req.companyName(), order);
+                email, req.phone(), req.companyName(), order);
         partyRepo.save(party);
         return toPartyResponse(party);
+    }
+
+    /**
+     * Draft or under review: anything about the party may change. Out for signing: only where an unsigned signer is reached (a typo in the
+     * email or phone), and whatever was already sent to the old address is cancelled so only the corrected one works.
+     */
+    @Transactional
+    public PartyResponse updateParty(TenantId tenantId, UUID contractId, UUID partyId, AddPartyRequest req) {
+        Contract c = findActive(tenantId, contractId);
+        ContractParty party = partyRepo.findByTenantAndId(tenantId, partyId)
+                .filter(p -> p.getContractId().equals(contractId))
+                .orElseThrow(() -> new ResourceNotFoundException("Party", partyId.toString()));
+        String email = checkedEmail(req.email());
+        if (List.of("DRAFT", "UNDER_REVIEW").contains(c.getStatus())) {
+            int order = req.signingOrder() != null ? req.signingOrder() : party.getSigningOrder();
+            if (order < 1) throw new IllegalArgumentException("Signing order must be 1 or more");
+            party.editDetails(req.partyType(), req.partyRole(), req.fullName(), email, req.phone(), req.companyName(), order);
+        } else if ("SENT".equals(c.getStatus())) {
+            if ("SIGNED".equals(party.getSigningStatus()) || "DECLINED".equals(party.getSigningStatus()))
+                throw new IllegalStateException("This party has already " + party.getSigningStatus().toLowerCase() + ", so their details are on record and cannot change.");
+            if (!java.util.Objects.equals(party.getFullName(), req.fullName()) || !java.util.Objects.equals(party.getPartyRole(), req.partyRole()))
+                throw new IllegalStateException("Once a contract is sent only an email or phone can be corrected. To change who signs, withdraw it and make a new draft.");
+            party.changeContact(email, req.phone());
+            revokeActiveTokens(party.getId());
+            otpService.invalidate(party.getId().toString());
+        } else {
+            throw new IllegalStateException("The parties of a " + c.getStatus() + " contract cannot be changed.");
+        }
+        partyRepo.save(party);
+        return toPartyResponse(party);
+    }
+
+    @Transactional
+    public void removeParty(TenantId tenantId, UUID contractId, UUID partyId) {
+        requirePartiesEditable(tenantId, contractId, "remove a party");
+        ContractParty party = partyRepo.findByTenantAndId(tenantId, partyId)
+                .filter(p -> p.getContractId().equals(contractId))
+                .orElseThrow(() -> new ResourceNotFoundException("Party", partyId.toString()));
+        partyRepo.delete(party);
     }
 
     private static final java.util.regex.Pattern EMAIL =
@@ -798,8 +960,8 @@ public class ContractingService {
 
         ContractParty party = partyRepo.findByTenantAndId(tenantId, partyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Party", partyId.toString()));
-        if (party.getPhone() == null)
-            throw new IllegalStateException("Party has no phone number — cannot send OTP");
+        if (OtpChannelRules.first(party.getPhone(), party.getEmail()) == OtpChannelRules.Channel.NONE)
+            throw new IllegalStateException("This party has no phone number or email address, so a code cannot be sent. Add one first.");
 
         checkOtpRateLimit(partyId.toString());
         enforceSigningOrder(c, party);
@@ -807,13 +969,7 @@ public class ContractingService {
         String otp = otpService.generateAndStore(partyId.toString());
         party.markOtpSent();
         partyRepo.save(party);
-
-        // FIX: SMS now actually sent
-        boolean sent = safeSms(party.getPhone(),
-                EmailTemplates.otpSmsText(otp, c.getTitle()));
-        if (!sent) {
-            log.warn("SMS delivery failed for partyId={} — OTP still stored for retry", partyId);
-        }
+        deliverOtp(c, party, otp);
 
         log.info("OTP generated for partyId={} contractId={}", partyId, contractId);
         return toPartyResponse(party);
@@ -824,9 +980,11 @@ public class ContractingService {
                                          UUID partyId, SignContractRequest req,
                                          String ipAddress, String userAgent,
                                          UUID witnessedByUserId) {
+        contractRepo.lockRow(tenantId.getValue(), contractId);   // one signature at a time, so the last one is never missed
         Contract c = findActive(tenantId, contractId);
-        if (c.isWithdrawn())
-            throw new IllegalStateException("This signing request was withdrawn. Nothing can be signed on it.");
+        requireOpenForSigning(c);
+        if (!Boolean.TRUE.equals(req.consent()))
+            throw new IllegalArgumentException("Tick the box to confirm you have read the contract and agree to sign it electronically.");
         signingPolicy.assertCanSign(c);
         List<ContractParty> parties = partyRepo.findByContract(contractId);
         c.setParties(parties);
@@ -856,6 +1014,8 @@ public class ContractingService {
         // change needed here was threading witnessedByUserId through to the
         // audit trail — see ContractSignature.witnessedByUserId's Javadoc.
         recordSignature(tenantId, contractId, partyId, party, req, ipAddress, userAgent, witnessedByUserId);
+        emit(c, za.co.handyflow.platform.contracting.events.ContractLifecycleEvent.Type.PARTY_SIGNED, partyId);
+        meter(c, za.co.handyflow.platform.contracting.domain.model.ContractUsageRules.SIGNATURES, 1);
         if (witnessedByUserId != null) approvals.consume(tenantId, ApprovalAction.SIGN_ON_BEHALF, partyId, witnessedByUserId);
 
         // Reload parties after signature
@@ -866,8 +1026,8 @@ public class ContractingService {
             c.markSigned();
             contractRepo.save(c);
             log.info("Contract {} fully signed", c.getContractNumber());
-            sendFullyExecutedNotifications(c);
-            records.contractSigned(tenantId, c.getId());
+            // Notices go after the commit, with the stored executed copy attached, so every party holds the same file.
+            records.contractSigned(tenantId, c.getId(), pdf -> AfterCommit.nowCommitted(() -> sendFullyExecutedNotifications(c, pdf)));
         } else {
             // Notify next party it's their turn (enforced signing order)
             notifyNextParty(c, parties);
@@ -914,17 +1074,38 @@ public class ContractingService {
                 me.getCompanyName(), me.getEmail(), maskPhone(me.getPhone()),
                 me.getSigningOrder(), me.getSigningStatus());
 
+        Sender sender = senderOf(tenantId);
         return new PublicContractView(
                 c.getId(), c.getContractNumber(), c.getTitle(), c.getContractType(),
                 c.getStatus(), HtmlSanitizer.clean(c.getBody()), c.getStartDate(), c.getEndDate(),
                 c.getValueAmount(), c.getCurrency(), c.getNotes(),
                 myView, others,
                 "SIGNED".equals(me.getSigningStatus()), me.getSignedAt(),
-                st.getExpiresAt(), c.getBodyHash(), comments);
+                st.getExpiresAt(), c.getBodyHash(), comments,
+                sender.name(), sender.accent(), sender.logo());
+    }
+
+    private record Sender(String name, String accent, String logo) {}
+
+    /** The company that sent the contract, as the signing page shows it. All null when the company cannot be found. */
+    private Sender senderOf(TenantId tenantId) {
+        try {
+            if (tenantFacade != null) {
+                var d = tenantFacade.findTenantDetails(tenantId);
+                if (d.isPresent()) {
+                    var b = za.co.handyflow.platform.shared.document.DocumentBranding.of(d.get().companyName(),
+                            tenantFacade.findBrandColor(tenantId).orElse(null), d.get().logoUrl(), null, true);
+                    return new Sender(b.companyName(), b.accent(), b.logoDataUri());
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("Sender branding unavailable for tenant {}: {}", tenantId, e.getMessage());
+        }
+        return new Sender(null, null, null);
     }
 
     @Transactional
-    public void requestOtpByToken(TenantId tenantId, UUID contractId, UUID partyId) {
+    public String requestOtpByToken(TenantId tenantId, UUID contractId, UUID partyId) {
         Contract c = findActive(tenantId, contractId);
         List<ContractParty> parties = partyRepo.findByContract(contractId);
         c.setParties(parties);
@@ -941,8 +1122,8 @@ public class ContractingService {
             throw new IllegalStateException("You have already signed this contract");
         if ("DECLINED".equals(party.getSigningStatus()))
             throw new IllegalStateException("You have declined this contract. Contact the sender to restart.");
-        if (party.getPhone() == null)
-            throw new IllegalStateException("No phone number registered for you — contact the sender");
+        if (OtpChannelRules.first(party.getPhone(), party.getEmail()) == OtpChannelRules.Channel.NONE)
+            throw new IllegalStateException("No phone number or email address is registered for you — contact the sender");
 
         checkOtpRateLimit(partyId.toString());
         enforceSigningOrder(c, party);
@@ -950,22 +1131,37 @@ public class ContractingService {
         String otp = otpService.generateAndStore(partyId.toString());
         party.markOtpSent();
         partyRepo.save(party);
+        OtpChannelRules.Channel used = deliverOtp(c, party, otp);
 
-        // FIX: SMS now sent
-        boolean sent = safeSms(party.getPhone(),
-                EmailTemplates.otpSmsText(otp, c.getTitle()));
-        if (!sent) {
-            log.warn("SMS delivery failed for partyId={} — check SMS provider config", partyId);
+        log.info("OTP issued via token flow for partyId={} contractId={} channel={}", partyId, contractId, used);
+        return used.name();
+    }
+
+    /** Sends the code by text when there is a phone, and by email when there is not or the text failed. Returns what was used. */
+    private OtpChannelRules.Channel deliverOtp(Contract c, ContractParty party, String otp) {
+        OtpChannelRules.Channel first = OtpChannelRules.first(party.getPhone(), party.getEmail());
+        boolean smsSent = false;
+        if (first == OtpChannelRules.Channel.SMS) {
+            smsSent = safeSms(party.getPhone(), EmailTemplates.otpSmsText(otp, c.getTitle()));
+            meter(c, za.co.handyflow.platform.contracting.domain.model.ContractUsageRules.OTP_SMS, 1);
+            if (!smsSent) log.warn("SMS delivery failed for party={} — trying email", party.getId());
         }
-
-        log.info("OTP issued via token flow for partyId={} contractId={}", partyId, contractId);
+        if (first == OtpChannelRules.Channel.EMAIL || OtpChannelRules.emailFallback(smsSent, party.getEmail())) {
+            meter(c, za.co.handyflow.platform.contracting.domain.model.ContractUsageRules.OTP_EMAIL, 1);
+            tell(c, party.getEmail(), "Your signing code for " + c.getTitle(),
+                    ContractEmails.otp(party.getFullName(), otp, c.getTitle()), true);
+            return OtpChannelRules.Channel.EMAIL;
+        }
+        return smsSent ? OtpChannelRules.Channel.SMS : OtpChannelRules.Channel.NONE;
     }
 
     @Transactional
     public SigningResultView signByToken(TenantId tenantId, UUID contractId,
                                          UUID partyId, SignContractRequest req,
                                          String ipAddress, String userAgent, String token) {
+        contractRepo.lockRow(tenantId.getValue(), contractId);   // one signature at a time, so the last one is never missed
         Contract c = findActive(tenantId, contractId);
+        requireOpenForSigning(c);
         signingPolicy.assertCanSign(c);
         List<ContractParty> parties = partyRepo.findByContract(contractId);
         c.setParties(parties);
@@ -987,6 +1183,8 @@ public class ContractingService {
         clearOtpFailures(partyId.toString());
 
         recordSignature(tenantId, contractId, partyId, party, req, ipAddress, userAgent, null);
+        emit(c, za.co.handyflow.platform.contracting.events.ContractLifecycleEvent.Type.PARTY_SIGNED, partyId);
+        meter(c, za.co.handyflow.platform.contracting.domain.model.ContractUsageRules.SIGNATURES, 1);
 
         // Mark token consumed — single-use
         st.setUsedAt(Instant.now());
@@ -1002,8 +1200,7 @@ public class ContractingService {
             contractRepo.save(c);
             fullyExecuted = true;
             log.info("Contract {} fully executed via public signing", c.getContractNumber());
-            sendFullyExecutedNotifications(c);
-            records.contractSigned(TenantId.of(c.getTenantId()), c.getId());
+            records.contractSigned(TenantId.of(c.getTenantId()), c.getId(), pdf -> AfterCommit.nowCommitted(() -> sendFullyExecutedNotifications(c, pdf)));
         } else {
             notifyNextParty(c, parties);
         }
@@ -1016,9 +1213,15 @@ public class ContractingService {
                         : "Your signature has been recorded. Awaiting the remaining parties.");
     }
 
+    /**
+     * A signer says no. The contract ends as DECLINED: nobody else can sign it, every signing link and waiting code is cancelled, the
+     * record and the signatures already made stay, and the other parties and the tenant's staff are told. A new draft can be made from
+     * it, as from a withdrawn contract.
+     */
     @Transactional
     public void declineByToken(TenantId tenantId, UUID contractId, UUID partyId, String reason) {
-        Contract c = findActive(tenantId, contractId);
+        Contract c = contractRepo.findForUpdate(tenantId.getValue(), contractId)
+                .orElseThrow(() -> new ResourceNotFoundException("Contract", contractId.toString()));
         if (!"SENT".equals(c.getStatus()))
             throw new IllegalStateException("This contract is no longer open for signing");
         List<ContractParty> parties = partyRepo.findByContract(contractId);
@@ -1036,32 +1239,30 @@ public class ContractingService {
         party.setDeclineReason(reason);
         partyRepo.save(party);
 
-        revokeActiveTokens(partyId);
+        c.decline();
+        contractRepo.save(c);
+        emit(c, za.co.handyflow.platform.contracting.events.ContractLifecycleEvent.Type.DECLINED, partyId);
+        for (ContractParty p : parties) {
+            revokeActiveTokens(p.getId());
+            otpService.invalidate(p.getId().toString());
+        }
 
         log.info("Party {} declined contract {} — reason: {}",
                 party.getFullName(), c.getContractNumber(),
                 reason != null ? reason : "(none)");
 
-        // Notify owner by email
-        emailService.send(
-                ownerEmail,
-                "Contract declined: " + c.getTitle(),
-                EmailTemplates.contractDeclined(
-                        ownerDisplayName, party.getFullName(),
-                        c.getTitle(), c.getContractNumber(), reason, baseUrl));
-
-        // FIX: this used to call smsService.send(ownerEmail, ...) — passing an
-        // EMAIL ADDRESS as the phone number parameter, guaranteed to fail (or
-        // worse, roll back this whole decline via the transaction-poisoning
-        // bug fixed above) the moment a real SMS provider is active. There is
-        // no owner phone number configured anywhere in this codebase
-        // (application.yaml only has contracting.owner.name/email) — rather
-        // than invent one, this is skipped with a clear log line. Add
-        // contracting.owner.phone to application.yaml and inject it here via
-        // @Value if owner SMS notifications are actually wanted; the email
-        // notification above already covers this event correctly today.
-        log.info("Owner SMS notification skipped for decline on contract={} — no owner phone number configured",
-                c.getContractNumber());
+        for (var r : staffToTell(c)) {
+            tell(c, r.email(), "Contract declined: " + c.getTitle(),
+                    ContractEmails.declined(r.displayName(), party.getFullName(), c.getTitle(), c.getContractNumber(), reason, baseUrl), false);
+        }
+        // The others are told it is closed, not why: the reason was given to the people who sent the contract.
+        String when = SAST_FMT.format(Instant.now());
+        for (ContractParty p : parties) {
+            if (p.getId().equals(partyId) || p.getEmail() == null || p.getEmail().isBlank()) continue;
+            tell(c, p.getEmail(), "Signing request closed: " + c.getTitle(),
+                    ContractEmails.withdrawn(p.getFullName(), c.getTitle(), c.getContractNumber(),
+                            "A signer declined, so this contract will not be signed in its current form.", when), true);
+        }
     }
 
     @Transactional
@@ -1086,14 +1287,12 @@ public class ContractingService {
             log.info("Amendment requested on contractId={} by={} clause={}",
                     contractId, party.getFullName(), req.clauseRef());
 
-            contractRepo.findActiveById(tenantId, contractId).ifPresent(c ->
-                    emailService.send(
-                            ownerEmail,
-                            "Amendment requested: " + c.getTitle(),
-                            EmailTemplates.contractAmendmentRequested(
-                                    ownerDisplayName, party.getFullName(),
-                                    c.getTitle(), c.getContractNumber(),
-                                    req.clauseRef(), req.comment(), baseUrl)));
+            contractRepo.findActiveById(tenantId, contractId).ifPresent(c -> {
+                for (var r : staffToTell(c))
+                    tell(c, r.email(), "Amendment requested: " + c.getTitle(),
+                            ContractEmails.amendmentRequested(r.displayName(), party.getFullName(), c.getTitle(), c.getContractNumber(),
+                                    req.clauseRef(), req.comment(), baseUrl), false);
+            });
         }
 
         return toCommentViewWithParties(comment, parties);
@@ -1119,14 +1318,12 @@ public class ContractingService {
             log.info("Amendment requested (internal) on contractId={} by staff userId={} clause={}",
                     contractId, postedByUserId, req.clauseRef());
 
-            contractRepo.findActiveById(tenantId, contractId).ifPresent(c ->
-                    emailService.send(
-                            ownerEmail,
-                            "Amendment requested: " + c.getTitle(),
-                            EmailTemplates.contractAmendmentRequested(
-                                    ownerDisplayName, "Internal Team",
-                                    c.getTitle(), c.getContractNumber(),
-                                    req.clauseRef(), req.comment(), baseUrl)));
+            contractRepo.findActiveById(tenantId, contractId).ifPresent(c -> {
+                for (var r : staffToTell(c))
+                    tell(c, r.email(), "Amendment requested: " + c.getTitle(),
+                            ContractEmails.amendmentRequested(r.displayName(), "Internal Team", c.getTitle(), c.getContractNumber(),
+                                    req.clauseRef(), req.comment(), baseUrl), false);
+            });
         }
 
         return toCommentViewWithParties(comment, parties);
@@ -1142,11 +1339,62 @@ public class ContractingService {
                 .map(c -> toCommentViewWithParties(c, parties)).toList();
     }
 
+    // ── Signer reminders (called by ContractSignerReminderScheduler) ──────────
+
+    /** Reminds each signer whose turn it is and who is due one (see SignerReminderRules). Returns how many were reminded. */
+    @Transactional
+    public int remindSigners(UUID tenantRaw, UUID contractId) {
+        TenantId tenantId = TenantId.of(tenantRaw);
+        Contract c = contractRepo.findForUpdate(tenantRaw, contractId).orElse(null);
+        if (c == null || !"SENT".equals(c.getStatus())) return 0;
+        List<ContractParty> parties = partyRepo.findByContract(contractId);
+        int turn = parties.stream().filter(p -> "PENDING".equals(p.getSigningStatus()) || "SENT".equals(p.getSigningStatus()))
+                .mapToInt(ContractParty::getSigningOrder).min().orElse(-1);
+        if (turn < 0) return 0;
+        Instant now = Instant.now();
+        int n = 0;
+        for (ContractParty p : parties) {
+            boolean waiting = "PENDING".equals(p.getSigningStatus()) || "SENT".equals(p.getSigningStatus());
+            if (!waiting || p.getSigningOrder() != turn) continue;
+            if (!SignerReminderRules.due(p.getEmailSentAt(), p.getLastRemindedAt(), p.getRemindersSent(), now)) continue;
+            boolean hasEmail = p.getEmail() != null && !p.getEmail().isBlank();
+            boolean hasPhone = p.getPhone() != null && !p.getPhone().isBlank();
+            if (!hasEmail && !hasPhone) continue;
+            IssuedLink issued = issueSigningToken(tenantId, c.getId(), p.getId());
+            issued.token().recordDelivery("QUEUED");
+            signingTokenRepo.save(issued.token());
+            if (hasEmail) {
+                tell(c, p.getEmail(), "Reminder: Please sign " + c.getTitle(),
+                        ContractEmails.signingInvitation(p.getFullName(), c.getTitle(), c.getContractNumber(),
+                                c.getContractType().replace("_", " "), issued.url(), true), true);
+            }
+            if (hasPhone) {
+                safeSms(p.getPhone(), "Reminder: please sign \"" + truncate(c.getTitle(), 40) + "\": " + issued.url());
+            }
+            p.markReminded(now);
+            partyRepo.save(p);
+            n++;
+        }
+        return n;
+    }
+
+    // ── Public PDF copy for a signer ──────────────────────────────────────────
+
+    /** A signer may download the text they are being asked to sign. Only while it is open for signing, and only for their own link. */
+    @Transactional(readOnly = true)
+    public byte[] generatePdfForSigner(TenantId tenantId, UUID contractId, UUID partyId) {
+        Contract c = findActive(tenantId, contractId);
+        if (!"SENT".equals(c.getStatus())) throw new IllegalStateException("This contract is no longer open for signing");
+        boolean belongs = partyRepo.findByContract(contractId).stream().anyMatch(p -> p.getId().equals(partyId));
+        if (!belongs) throw new ResourceNotFoundException("Party", partyId.toString());
+        return generatePdf(tenantId, contractId);
+    }
+
     // ── Expiry scheduler (called by ContractExpiryScheduler) ─────────────────
 
     @Transactional
     public void expireContracts(TenantId tenantId) {
-        contractRepo.findExpired(tenantId, java.time.LocalDate.now()).forEach(c -> {
+        contractRepo.findExpired(tenantId, za.co.handyflow.platform.contracting.domain.model.ContractClock.today()).forEach(c -> {
             c.expire();
             contractRepo.save(c);
             log.info("Contract {} expired automatically", c.getContractNumber());
@@ -1171,6 +1419,32 @@ public class ContractingService {
         return pdfGenerator.generate(contract, signatures, tenantId);
     }
 
+    /** "CTR-2026-00012 Facilities SLA.pdf" for the download. */
+    @Transactional(readOnly = true)
+    public String pdfFileName(TenantId tenantId, UUID contractId) {
+        return ContractPdfGenerator.fileName(findActive(tenantId, contractId));
+    }
+
+    /**
+     * What anyone holding a printed or emailed copy may learn by entering its verification code: enough to see it is genuine and
+     * whether it still stands, nothing more. No terms, no contact details, no identity numbers; party names are the ones printed on
+     * the copy they already hold. Codes are 64-bit random-looking values; the endpoint is rate limited per address.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ContractVerificationView> verify(String typedCode) {
+        String code = ContractVerification.normalise(typedCode);
+        if (code == null) return Optional.empty();
+        return contractRepo.findByVerifyCode(code).map(c -> {
+            List<String> names = partyRepo.findByContract(c.getId()).stream()
+                    .sorted(java.util.Comparator.comparingInt(ContractParty::getSigningOrder))
+                    .map(p -> p.getCompanyName() != null && !p.getCompanyName().isBlank() ? p.getCompanyName() : p.getFullName())
+                    .distinct().toList();
+            return new ContractVerificationView(c.getContractNumber(), c.getTitle(), c.getStatus(), c.isDisposed(),
+                    c.getSentAt(), c.getSignedAt(), c.getTerminatedAt(), c.getEndDate(), names,
+                    c.getBodyHash(), c.getExecutedSha256(), ContractVerification.display(code));
+        });
+    }
+
     // ═══════════════════════════════════════════════════════════════════════════
     // Private helpers
     // ═══════════════════════════════════════════════════════════════════════════
@@ -1178,6 +1452,16 @@ public class ContractingService {
     private Contract findActive(TenantId tenantId, UUID id) {
         return contractRepo.findActiveById(tenantId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("Contract", id.toString()));
+    }
+
+    /** Only a contract that is out for signing can be signed: not a withdrawn or declined one, not a draft, not one already signed. */
+    private static void requireOpenForSigning(Contract c) {
+        if (c.isWithdrawn())
+            throw new IllegalStateException("This signing request was withdrawn. Nothing can be signed on it.");
+        if (c.isDeclined())
+            throw new IllegalStateException("A signer declined this contract, so it can no longer be signed.");
+        if (!"SENT".equals(c.getStatus()))
+            throw new IllegalStateException("This contract is not open for signing.");
     }
 
     private ContractSigningToken findValidToken(String token) {
@@ -1190,9 +1474,11 @@ public class ContractingService {
         ContractSigningToken st = signingTokenRepo.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new IllegalArgumentException("Signing link not found or already used"));
         if (st.getRevokedAt() != null) {
-            boolean withdrawn = contractRepo.findById(st.getContractId()).map(Contract::isWithdrawn).orElse(false);
-            throw new IllegalArgumentException(withdrawn
+            Contract gone = contractRepo.findById(st.getContractId()).orElse(null);
+            throw new IllegalArgumentException(gone != null && gone.isWithdrawn()
                     ? "The sender has withdrawn this signing request. Nothing more is needed from you."
+                    : gone != null && gone.isDeclined()
+                    ? "A signer declined this contract, so it is closed. Nothing more is needed from you."
                     : "This signing link has been revoked. Ask the sender to resend.");
         }
         if (st.getUsedAt() != null)
@@ -1235,6 +1521,7 @@ public class ContractingService {
         signatureRepo.save(sig);
 
         party.markSigned(ipAddress, userAgent);
+        if (witnessedByUserId == null && Boolean.TRUE.equals(req.consent())) party.recordConsent(Instant.now());
         party.recordSignIpSource(ipSource);
         partyRepo.save(party);
     }
@@ -1302,17 +1589,16 @@ public class ContractingService {
         boolean hasEmail = party.getEmail() != null && !party.getEmail().isBlank();
         issued.token().recordDelivery(hasEmail ? "QUEUED" : "NO_CHANNEL");
         signingTokenRepo.save(issued.token());
+        meter(c, za.co.handyflow.platform.contracting.domain.model.ContractUsageRules.SIGNING_REQUESTS, 1);
 
         if (hasEmail) {
-            emailService.send(
-                    party.getEmail(),
+            tell(c, party.getEmail(),
                     theirTurn ? "It's your turn to sign: " + c.getTitle() : "Action required: Please sign " + c.getTitle(),
                     theirTurn
-                            ? EmailTemplates.contractSigningTurnNotification(
-                                    party.getFullName(), c.getTitle(), c.getContractNumber(), signUrl)
-                            : EmailTemplates.contractSigningInvitation(
-                                    party.getFullName(), c.getTitle(), c.getContractNumber(),
-                                    c.getContractType().replace("_", " "), signUrl));
+                            ? ContractEmails.turnToSign(party.getFullName(), c.getTitle(), c.getContractNumber(), signUrl)
+                            : ContractEmails.signingInvitation(party.getFullName(), c.getTitle(), c.getContractNumber(),
+                                    c.getContractType().replace("_", " "), signUrl, false),
+                    true);
             party.setEmailSentAt(Instant.now());
             partyRepo.save(party);
         }
@@ -1346,7 +1632,9 @@ public class ContractingService {
         }
     }
 
-    private void sendFullyExecutedNotifications(Contract c) {
+    /** {@code pdf} is the stored executed copy, or null when it could not be stored (the notice then goes without it). */
+    private void sendFullyExecutedNotifications(Contract c, byte[] storedCopy) {
+        emit(c, za.co.handyflow.platform.contracting.events.ContractLifecycleEvent.Type.EXECUTED, null);
         String signedAt = SAST_FMT.format(c.getSignedAt() != null ? c.getSignedAt() : Instant.now());
 
         // FIX: previously only linked back into the app ("View Signed
@@ -1355,20 +1643,17 @@ public class ContractingService {
         // platform users at all, just a named party who received one signing
         // link. The PDF is now attached directly so everyone gets a durable
         // copy regardless of whether they can ever log in.
-        String filename = c.getContractNumber() + ".pdf";
-        byte[] pdf = tryGenerateContractPdf(c);
+        String filename = ContractPdfGenerator.fileName(c);
+        // The stored executed copy, handed over after the commit by ContractRecordsService: everyone gets exactly what is on record.
+        LazyBytes pdf = new LazyBytes(() -> storedCopy);
 
         for (ContractParty party : c.getParties()) {
             // Email all parties
             if (party.getEmail() != null && !party.getEmail().isBlank()) {
                 String subject = "Contract fully executed: " + c.getTitle();
-                String body = EmailTemplates.contractFullyExecuted(
-                        party.getFullName(), c.getTitle(), c.getContractNumber(), signedAt, baseUrl);
-                if (pdf != null) {
-                    emailService.sendWithAttachment(party.getEmail(), subject, body, filename, pdf);
-                } else {
-                    emailService.send(party.getEmail(), subject, body);
-                }
+                tellCopy(c, party.getEmail(), subject,
+                        attached -> ContractEmails.executed(party.getFullName(), c.getTitle(), c.getContractNumber(), signedAt, attached, baseUrl, false),
+                        true, filename, pdf);
             }
             // SMS confirmation
             if (party.getPhone() != null && !party.getPhone().isBlank()) {
@@ -1379,12 +1664,10 @@ public class ContractingService {
         }
         // Also notify owner
         String ownerSubject = "Contract executed: " + c.getTitle();
-        String ownerBody = EmailTemplates.contractFullyExecuted(ownerDisplayName, c.getTitle(),
-                c.getContractNumber(), signedAt, baseUrl);
-        if (pdf != null) {
-            emailService.sendWithAttachment(ownerEmail, ownerSubject, ownerBody, filename, pdf);
-        } else {
-            emailService.send(ownerEmail, ownerSubject, ownerBody);
+        for (var r : staffToTell(c)) {
+            tellCopy(c, r.email(), ownerSubject,
+                    attached -> ContractEmails.executed(r.displayName(), c.getTitle(), c.getContractNumber(), signedAt, attached, baseUrl, true),
+                    false, filename, pdf);
         }
     }
 
@@ -1394,32 +1677,37 @@ public class ContractingService {
     // sendFullyExecutedNotifications()'s structure and the same defensive
     // PDF-generation handling.
     private void sendTerminationNotifications(Contract c, String reason) {
+        emit(c, za.co.handyflow.platform.contracting.events.ContractLifecycleEvent.Type.TERMINATED, null);
         String terminatedAt = SAST_FMT.format(c.getTerminatedAt() != null ? c.getTerminatedAt() : Instant.now());
-        String filename = c.getContractNumber() + ".pdf";
-        byte[] pdf = tryGenerateContractPdf(c);
+        String filename = ContractPdfGenerator.fileName(c);
+        // A fresh copy: it shows the termination banner, which the stored executed copy does not.
+        LazyBytes pdf = new LazyBytes(() -> tryGenerateContractPdf(c));
 
         for (ContractParty party : c.getParties()) {
             if (party.getEmail() != null && !party.getEmail().isBlank()) {
                 String subject = "Contract terminated: " + c.getTitle();
-                String body = EmailTemplates.contractTerminated(
-                        party.getFullName(), c.getTitle(), c.getContractNumber(),
-                        reason, terminatedAt, baseUrl);
-                if (pdf != null) {
-                    emailService.sendWithAttachment(party.getEmail(), subject, body, filename, pdf);
-                } else {
-                    emailService.send(party.getEmail(), subject, body);
-                }
+                tellCopy(c, party.getEmail(), subject,
+                        attached -> ContractEmails.terminated(party.getFullName(), c.getTitle(), c.getContractNumber(), reason, terminatedAt, attached, baseUrl, false),
+                        true, filename, pdf);
             }
         }
 
         String ownerSubject = "Contract terminated: " + c.getTitle();
-        String ownerBody = EmailTemplates.contractTerminated(ownerDisplayName, c.getTitle(),
-                c.getContractNumber(), reason, terminatedAt, baseUrl);
-        if (pdf != null) {
-            emailService.sendWithAttachment(ownerEmail, ownerSubject, ownerBody, filename, pdf);
-        } else {
-            emailService.send(ownerEmail, ownerSubject, ownerBody);
+        for (var r : staffToTell(c)) {
+            tellCopy(c, r.email(), ownerSubject,
+                    attached -> ContractEmails.terminated(r.displayName(), c.getTitle(), c.getContractNumber(), reason, terminatedAt, attached, baseUrl, true),
+                    false, filename, pdf);
         }
+    }
+
+    /** The tenant's own people to tell about this contract: its creator, else the tenant's administrators. */
+    private List<za.co.handyflow.platform.notifications.application.Recipient> staffToTell(Contract c) {
+        TenantId t = TenantId.of(c.getTenantId());
+        List<za.co.handyflow.platform.notifications.application.Recipient> creator =
+                c.getCreatedBy() == null ? List.of() : staffRecipients.resolveUsers(t, List.of(c.getCreatedBy()));
+        List<za.co.handyflow.platform.notifications.application.Recipient> picked = ContractNoticeRules.pick(creator, () -> staffRecipients.resolveTenantAdmins(t));
+        if (picked.isEmpty()) log.warn("No one in tenant {} could be told about contract {}", c.getTenantId(), c.getContractNumber());
+        return picked;
     }
 
     private String maskPhone(String phone) {

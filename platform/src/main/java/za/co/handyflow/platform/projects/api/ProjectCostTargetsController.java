@@ -24,7 +24,7 @@ public class ProjectCostTargetsController {
     private final ProjectCosting costing;
 
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('PM_READ','AP_MANAGE','BILLING_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('PM_READ','AP_MANAGE','BILLING_MANAGE','EXPENSES_MANAGE','USER_CREATE','SCM_ORDER','FLEET_MANAGE','FLEET_FUEL_RECORD')")
     @Operation(summary = "Projects and budget lines a cost can be charged to")
     public ResponseEntity<ApiResponse<List<ProjectCosting.Target>>> targets() {
         return ResponseEntity.ok(ApiResponse.success("Success", costing.targets(TenantContext.getTenantIdAsObject())));

@@ -57,6 +57,7 @@ public class PoAmendmentService {
             PoStatus.APPROVED, PoStatus.SENT, PoStatus.ACKNOWLEDGED, PoStatus.PARTIALLY_RECEIVED);
 
     private final ScmSeparationOfDuties sod;
+    private final PoProjectCommitmentService poCommitments;
     private final ApprovalLimitService approvalLimits;
     private final ScPurchaseOrderRepository poRepo;
     private final ScPoLineRepository poLineRepo;
@@ -324,6 +325,7 @@ public class PoAmendmentService {
         }
         po.nextRevision();
         poRepo.save(po);
+        poCommitments.sync(tenantId, po);   // job costing: the commitment follows the new total
         versionService.record(po, after, a.getId(), a.getReason(), byId, byName);
 
         a.markApplied(byId, byName, note);

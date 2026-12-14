@@ -28,5 +28,6 @@ public record BillResponse(
         Instant paidAt, Instant createdAt, String possibleDuplicateWarning,
         String rejectionReason,
         // Finance patch F10: balance = totalAmount - paidAmount - creditedAmount
-        BigDecimal paidAmount, BigDecimal creditedAmount, BigDecimal balance
+        BigDecimal paidAmount, BigDecimal creditedAmount, BigDecimal balance,
+        UUID projectId, UUID projectBudgetLineId
 ) {}

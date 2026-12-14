@@ -1,5 +1,7 @@
 // src/pages/earthmoving/DeploymentsTab.tsx
 import { useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { apiClient } from "../../api/client"
 import { Plus, MapPin, Clock } from "lucide-react"
 import { EMOJI } from "./shared/constants"
 import { apiMessage, meterUnitOf } from "./shared/format"
@@ -11,7 +13,7 @@ import { useDeployWarnings, useAssets, useDeployAsset, useReturnToYard, useSites
 
 const EMPTY_FORM = {
   assetId: "", siteId: "", customerId: "", siteName: "", clientName: "", startDate: "", expectedEndDate: "",
-  contactName: "", contactPhone: "", notes: "",
+  contactName: "", contactPhone: "", notes: "", projectId: "", projectBudgetLineId: "",
 }
 
 export default function DeploymentsTab() {
@@ -27,6 +29,13 @@ export default function DeploymentsTab() {
   const { data: sites = [] } = useSites(false)
   const { data: customers = [] } = useCustomerOptions(showDeploy)
   const chosenSite = sites.find(s => s.id === form.siteId)
+  // Projects the person may charge a machine's day cost to (empty when Projects is not in use).
+  interface CostTarget { projectId: string; projectNumber: string; projectName: string; lines: { id: string; label: string }[] }
+  const { data: costTargets = [] } = useQuery<CostTarget[]>({
+    queryKey: ["pm-cost-targets"], enabled: showDeploy, retry: false,
+    queryFn: async () => { const r = await apiClient.get("/api/v1/projects/cost-targets"); const d = r.data?.data ?? r.data ?? []; return Array.isArray(d) ? d : [] },
+  })
+  const chosenProject = costTargets.find(t => t.projectId === form.projectId)
   const deploy = useDeployAsset(() => { setShowDeploy(false); setForm(EMPTY_FORM); setApiError("") })
   const returnToYard = useReturnToYard()
   const [contractFor, setContractFor] = useState<Asset | null>(null)
@@ -169,6 +178,24 @@ export default function DeploymentsTab() {
                 <label style={lbl}>Contact Phone</label>
                 <input value={form.contactPhone} onChange={e => setForm(f => ({ ...f, contactPhone: e.target.value }))} placeholder="+27 82 111 2233" style={inputStyle()} />
               </div>
+              {costTargets.length > 0 && (
+                <div style={{ gridColumn: "1 / -1", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <div>
+                    <label htmlFor="dep-project" style={lbl}>Charge machine cost to project (optional)</label>
+                    <select id="dep-project" value={form.projectId} onChange={e => setForm(f => ({ ...f, projectId: e.target.value, projectBudgetLineId: "" }))} style={{ ...inputStyle(), background: "var(--hf-surface)" }}>
+                      <option value="">Not charged</option>
+                      {costTargets.map(t => <option key={t.projectId} value={t.projectId}>{t.projectNumber} · {t.projectName}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="dep-line" style={lbl}>Budget line</label>
+                    <select id="dep-line" value={form.projectBudgetLineId} disabled={!chosenProject} onChange={e => setForm(f => ({ ...f, projectBudgetLineId: e.target.value }))} style={{ ...inputStyle(), background: "var(--hf-surface)" }}>
+                      <option value="">Choose a line…</option>
+                      {(chosenProject?.lines ?? []).map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+                    </select>
+                  </div>
+                </div>
+              )}
               <div style={{ gridColumn: "1 / -1" }}>
                 <label style={lbl}>Notes</label>
                 <input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Any deployment notes..." style={inputStyle()} />
@@ -186,12 +213,13 @@ export default function DeploymentsTab() {
               startDate: form.startDate || null, expectedEndDate: form.expectedEndDate || null,
               contactName: form.contactName || null, contactPhone: form.contactPhone || null,
               notes: form.notes || null,
+              projectId: form.projectId || null, projectBudgetLineId: form.projectBudgetLineId || null,
             }, {
               onError: (e: unknown) => setApiError(apiMessage(e, "Failed to deploy asset")),
             })}
             loading={deploy.isPending}
             label="Deploy Equipment"
-            disabled={!form.assetId || (!form.siteId && !form.siteName.trim())}
+            disabled={!form.assetId || (!form.siteId && !form.siteName.trim()) || (!!form.projectId && !form.projectBudgetLineId)}
           />
         </Overlay>
       )}

@@ -56,6 +56,10 @@ public class EarthAsset {
     @Column(name = "daily_rate", precision = 15, scale = 2)
     private BigDecimal dailyRate;
 
+    /** What a day of this machine costs the business (internal; not the hire-out rate). Used to charge projects. */
+    @Column(name = "cost_rate_day", precision = 12, scale = 2)
+    private BigDecimal costRateDay;
+
     @Column(name = "purchase_date")
     private LocalDate purchaseDate;
 
@@ -234,6 +238,8 @@ public class EarthAsset {
         this.notes = notes;
         this.updatedAt = Instant.now();
     }
+
+    public void setCostRateDay(BigDecimal rate) { this.costRateDay = rate; }
 
     public void updateHours(BigDecimal newHours) {
         if (newHours != null && currentHours != null && newHours.compareTo(currentHours) < 0) {

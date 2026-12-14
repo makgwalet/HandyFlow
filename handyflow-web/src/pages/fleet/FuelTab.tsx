@@ -14,12 +14,12 @@ import { useListView } from "./listKit"
 import { useFleetCan } from "./useFleetCan"
 
 interface VehicleOption { id: string; registration: string; make: string; model: string; currentOdometer: number | null }
-interface FuelLog { id: string; filledAt: string; litres: number; pricePerLitre: number | null; totalCost: number | null; odometerAtFillup: number | null; station: string | null; receiptRef: string | null; fullTank: boolean }
-interface FuelBody { filledAt: string; litres: number; pricePerLitre: number | null; totalCost: number | null; odometerAtFillup: number | null; station: string | null; receiptRef: string | null; fullTank: boolean }
+interface FuelLog { id: string; filledAt: string; litres: number; pricePerLitre: number | null; totalCost: number | null; odometerAtFillup: number | null; station: string | null; receiptRef: string | null; fullTank: boolean; projectId?: string | null }
+interface FuelBody { filledAt: string; litres: number; pricePerLitre: number | null; totalCost: number | null; odometerAtFillup: number | null; station: string | null; receiptRef: string | null; fullTank: boolean; projectId?: string | null; projectBudgetLineId?: string | null }
 const fmtDate = (d: string) => new Date(d).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" })
 const fmtR    = (n: number | null | undefined) => n != null ? `R ${Number(n).toFixed(2)}` : "—"
 
-const EMPTY_FORM = { filledAt: new Date().toISOString().split("T")[0], litres: "", pricePerLitre: "", totalCost: "", odometerAtFillup: "", station: "", receiptRef: "", fullTank: true }
+const EMPTY_FORM = { filledAt: new Date().toISOString().split("T")[0], litres: "", pricePerLitre: "", totalCost: "", odometerAtFillup: "", station: "", receiptRef: "", fullTank: true, projectId: "", projectBudgetLineId: "" }
 
 export default function FuelTab() {
   const qc = useQueryClient()
@@ -44,6 +44,14 @@ export default function FuelTab() {
   const targetId = selectedVehicle || modalVehicle
 
   const fuelKey = useIdempotencyKey()
+  interface CostTarget { projectId: string; projectNumber: string; projectName: string; lines: { id: string; label: string }[] }
+  const { data: costTargets = [] } = useQuery<CostTarget[]>({
+    queryKey: ["fleet-fuel-project-targets"],
+    enabled: showAdd,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => { const r = await apiClient.get("/api/v1/projects/cost-targets"); return r.data?.data ?? r.data ?? [] },
+  })
   const logFuel = useMutation({
     mutationFn: (body: FuelBody) => apiClient.post(`/api/v1/fleet/vehicles/${targetId}/fuel`, body, fuelKey.config()),
     // FIX: previously only invalidated fleet-fuel. Confirmed via
@@ -212,6 +220,24 @@ export default function FuelTab() {
                 <input type="checkbox" id="fullTank" checked={form.fullTank} onChange={e => setForm(f => ({ ...f, fullTank: e.target.checked }))} style={{ width: 16, height: 16, cursor: "pointer" }} />
                 <label htmlFor="fullTank" style={{ fontSize: 13, fontWeight: 600, color: "var(--hf-text-secondary)", cursor: "pointer" }}>Full tank</label>
               </div>
+              {costTargets.length > 0 && (
+                <>
+                  <div>
+                    <label style={lbl}>Charge to project</label>
+                    <select aria-label="Charge to project" value={form.projectId} onChange={e => setForm(f => ({ ...f, projectId: e.target.value, projectBudgetLineId: "" }))} style={inp}>
+                      <option value="">Not a project cost</option>
+                      {costTargets.map(t => <option key={t.projectId} value={t.projectId}>{t.projectNumber} — {t.projectName}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={lbl}>Budget line {form.projectId ? "*" : ""}</label>
+                    <select aria-label="Budget line" value={form.projectBudgetLineId} disabled={!form.projectId} onChange={e => setForm(f => ({ ...f, projectBudgetLineId: e.target.value }))} style={inp}>
+                      <option value="">{form.projectId ? "Choose a line" : "—"}</option>
+                      {(costTargets.find(t => t.projectId === form.projectId)?.lines ?? []).map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+                    </select>
+                  </div>
+                </>
+              )}
             </div>
 
             {apiError && <div style={{ marginTop: 14, padding: "10px 12px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, fontSize: 13, color: "var(--hf-danger-text)", display: "flex", alignItems: "center", gap: 8 }}><AlertCircle size={14} />{apiError}</div>}
@@ -219,8 +245,8 @@ export default function FuelTab() {
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 20 }}>
               <button onClick={() => setShowAdd(false)} style={{ padding: "9px 18px", border: "1px solid var(--hf-border)", borderRadius: 9, background: "var(--hf-surface)", fontSize: 14, cursor: "pointer", color: "var(--hf-text-secondary)" }}>Cancel</button>
               <button
-                onClick={() => logFuel.mutate({ filledAt: form.filledAt, litres: Number(form.litres), pricePerLitre: form.pricePerLitre ? Number(form.pricePerLitre) : null, totalCost: form.totalCost ? Number(form.totalCost) : (form.litres && form.pricePerLitre ? Number(form.litres) * Number(form.pricePerLitre) : null), odometerAtFillup: form.odometerAtFillup ? Number(form.odometerAtFillup) : null, station: form.station || null, receiptRef: form.receiptRef || null, fullTank: form.fullTank })}
-                disabled={!targetId || !form.litres || !form.filledAt || logFuel.isPending}
+                onClick={() => logFuel.mutate({ filledAt: form.filledAt, litres: Number(form.litres), pricePerLitre: form.pricePerLitre ? Number(form.pricePerLitre) : null, totalCost: form.totalCost ? Number(form.totalCost) : (form.litres && form.pricePerLitre ? Number(form.litres) * Number(form.pricePerLitre) : null), odometerAtFillup: form.odometerAtFillup ? Number(form.odometerAtFillup) : null, station: form.station || null, receiptRef: form.receiptRef || null, fullTank: form.fullTank, projectId: form.projectId || null, projectBudgetLineId: form.projectId ? (form.projectBudgetLineId || null) : null })}
+                disabled={!targetId || !form.litres || !form.filledAt || logFuel.isPending || (!!form.projectId && !form.projectBudgetLineId)}
                 style={{ padding: "9px 22px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 9, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
                 {logFuel.isPending ? "Saving..." : "Log Fill-Up"}
               </button>

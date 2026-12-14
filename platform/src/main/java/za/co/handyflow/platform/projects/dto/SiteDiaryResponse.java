@@ -23,13 +23,21 @@ public record SiteDiaryResponse(
         String      toolboxTopic,
         String      equipmentNotes,
         String      submittedByName,
-        Instant     createdAt
+        Instant     createdAt,
+        BigDecimal  lostHours,
+        String      delayCause,
+        String      labourByTrade,
+        String      deliveries,
+        String      instructions,
+        String      headcountWarning
 ) {
     public static SiteDiaryResponse of(SiteDiary d) {
         return new SiteDiaryResponse(
                 d.getId(), d.getProjectId(), d.getDiaryDate(), d.getWeather(), d.getTempCelsius(),
                 d.getWorkersPresent(), d.getWorkersPlanned(), d.getWorkDescription(),
                 d.getProgressNotes(), d.getIssues(), d.getVisitorNames(), d.getIncidents(),
-                d.getToolboxTopic(), d.getEquipmentNotes(), d.getSubmittedByName(), d.getCreatedAt());
+                d.getToolboxTopic(), d.getEquipmentNotes(), d.getSubmittedByName(), d.getCreatedAt(),
+                d.getLostHours(), d.getDelayCause(), d.getLabourByTrade(), d.getDeliveries(), d.getInstructions(),
+                za.co.handyflow.platform.projects.application.internal.DiaryRules.headcountWarning(d.getWorkersPresent(), d.getLabourByTrade()));
     }
 }

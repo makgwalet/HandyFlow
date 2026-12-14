@@ -27,8 +27,8 @@ import java.util.UUID;
  * To release a commitment when its invoice arrives, call commit() with a NEGATIVE amount and a
  * distinct key, then postActual() for the invoice. To undo a posting, call reverse().
  *
- * These methods are not wired to Procurement / Accounting yet — that integration lives in those
- * modules and is the next piece of work once they call this facade.
+ * Approved project time is already costed (TimeCostPoster). Procurement, AP, Expenses, Fuel, Fleet and Payroll
+ * do not call this facade yet: they hold no project id on their documents, so that is work in those modules.
  */
 @Service
 @RequiredArgsConstructor

@@ -42,6 +42,7 @@ function RiskRegister({projectId}:{projectId:string}) {
   const qc=useQueryClient()
   const [showAdd,setShowAdd]=useState(false)
   const [selected,setSelected]=useState<Risk|null>(null)
+  const [editId,setEditId]=useState<string|null>(null)
   const [err,setErr]=useState('')
   const [action,setAction]=useState('')
   const [actionNotes,setActionNotes]=useState('')
@@ -56,10 +57,19 @@ function RiskRegister({projectId}:{projectId:string}) {
   })
 
   const addMut=useMutation({
-    mutationFn:(body:any)=>apiClient.post(`/api/v1/projects/${projectId}/risks`,body),
-    onSuccess:()=>{qc.invalidateQueries({queryKey:['pm-risks',projectId]});qc.invalidateQueries({queryKey:['pm-heatmap']});setShowAdd(false);setForm(initF());setErr('')},
-    onError:(e:any)=>setErr(e.response?.data?.message||'Failed to log risk'),
+    mutationFn:(body:any)=>editId
+      ?apiClient.put(`/api/v1/projects/risks/${editId}`,body)
+      :apiClient.post(`/api/v1/projects/${projectId}/risks`,body),
+    onSuccess:()=>{qc.invalidateQueries({queryKey:['pm-risks',projectId]});qc.invalidateQueries({queryKey:['pm-heatmap']});setShowAdd(false);setEditId(null);setForm(initF());setErr('')},
+    onError:(e:any)=>setErr(e.response?.status===409
+      ?'Someone else changed this risk. Close this window, open the risk again and redo your change.'
+      :e.response?.data?.message||(editId?'Failed to save risk':'Failed to log risk')),
   })
+  const startEdit=(r:Risk)=>{
+    setForm({title:r.title,description:r.description??'',category:r.category??'SAFETY',probability:r.probability,impact:r.impact,
+      mitigation:r.mitigation??'',ownerName:r.ownerName??'',isOhsa:r.isOhsa})
+    setEditId(r.id);setSelected(null);setErr('');setShowAdd(true)
+  }
   const actionMut=useMutation({
     mutationFn:({riskId,action,notes}:{riskId:string;action:string;notes:string})=>
       apiClient.post(`/api/v1/projects/risks/${riskId}/action`,{action,notes}),
@@ -82,7 +92,7 @@ function RiskRegister({projectId}:{projectId:string}) {
           <div key={s.label} style={{background:s.bg,color:s.color,fontSize:12,fontWeight:700,padding:'5px 12px',borderRadius:20}}>{s.label}</div>
         ))}
         <div style={{flex:1}}/>
-        <button onClick={()=>{setShowAdd(true);setErr('')}} style={{display:'flex',alignItems:'center',gap:5,padding:'8px 14px',background:'var(--hf-primary)',color:'var(--hf-text-on-solid)',border:'none',borderRadius:9,fontSize:13,fontWeight:600,cursor:'pointer'}}>
+        <button onClick={()=>{setEditId(null);setForm(initF());setShowAdd(true);setErr('')}} style={{display:'flex',alignItems:'center',gap:5,padding:'8px 14px',background:'var(--hf-primary)',color:'var(--hf-text-on-solid)',border:'none',borderRadius:9,fontSize:13,fontWeight:600,cursor:'pointer'}}>
           <Plus size={14}/> Log Risk
         </button>
       </div>
@@ -131,6 +141,9 @@ function RiskRegister({projectId}:{projectId:string}) {
             </div>
             {selected.description&&<p style={{fontSize:13,color:'var(--hf-text-muted)',marginBottom:12}}>{selected.description}</p>}
             {selected.mitigation&&<div style={{background:'var(--hf-success-soft)',border:'1px solid var(--hf-success-border-subtle)',borderRadius:8,padding:'10px 12px',marginBottom:12,fontSize:13,color:'var(--hf-success-text-strong)'}}>Mitigation: {selected.mitigation}</div>}
+            {selected.status!=='CLOSED'&&(
+              <button onClick={()=>startEdit(selected)} style={{marginBottom:12,padding:'6px 12px',border:'1px solid var(--hf-border)',borderRadius:8,background:'var(--hf-surface)',fontSize:12,fontWeight:600,cursor:'pointer'}}>Edit details</button>
+            )}
             {selected.status==='OPEN'&&(
               <div style={{borderTop:'1px solid var(--hf-border)',paddingTop:14}}>
                 <div style={{fontSize:13,fontWeight:600,marginBottom:8}}>Update Risk</div>
@@ -152,8 +165,8 @@ function RiskRegister({projectId}:{projectId:string}) {
         <div style={{position:'fixed',inset:0,background:'rgba(15,23,42,0.5)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:1000}}>
           <div style={{background:'var(--hf-surface)',borderRadius:14,padding:28,width:540,maxHeight:'90vh',overflowY:'auto',boxShadow:'0 20px 60px rgba(0,0,0,0.2)'}}>
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:20}}>
-              <h3 style={{margin:0,fontSize:16,fontWeight:700}}>Log Risk</h3>
-              <button onClick={()=>setShowAdd(false)} style={{background:'none',border:'none',cursor:'pointer',color:'var(--hf-text-faint)',fontSize:20}}>×</button>
+              <h3 style={{margin:0,fontSize:16,fontWeight:700}}>{editId?'Edit risk':'Log Risk'}</h3>
+              <button onClick={()=>{setShowAdd(false);setEditId(null)}} style={{background:'none',border:'none',cursor:'pointer',color:'var(--hf-text-faint)',fontSize:20}}>×</button>
             </div>
             <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}}>
               <div style={{gridColumn:'span 2'}}><label style={{display:'block',fontSize:12,fontWeight:600,color:'var(--hf-text-secondary)',marginBottom:5}}>Title *</label><input value={form.title} onChange={(e:any)=>sf('title',e.target.value)} style={inp} placeholder="Risk description" autoFocus/></div>
@@ -177,8 +190,8 @@ function RiskRegister({projectId}:{projectId:string}) {
             </div>
             {err&&<div style={{marginTop:10,padding:'8px 12px',background:'var(--hf-danger-soft)',border:'1px solid var(--hf-danger-border)',borderRadius:8,color:'var(--hf-danger-text)',fontSize:13}}>{err}</div>}
             <div style={{display:'flex',justifyContent:'flex-end',gap:10,marginTop:20}}>
-              <button onClick={()=>setShowAdd(false)} style={{padding:'9px 16px',border:'1px solid var(--hf-border)',borderRadius:9,background:'var(--hf-surface)',fontSize:13,cursor:'pointer'}}>Cancel</button>
-              <button onClick={()=>{if(!form.title.trim()){setErr('Title required');return}addMut.mutate({title:form.title.trim(),description:form.description||null,category:form.category,probability:form.probability,impact:form.impact,mitigation:form.mitigation||null,ownerName:form.ownerName||null,isOhsa:form.isOhsa})}} disabled={addMut.isPending} style={{padding:'9px 16px',background:'var(--hf-primary)',color:'var(--hf-text-on-solid)',border:'none',borderRadius:9,fontSize:13,fontWeight:600,cursor:'pointer',opacity:addMut.isPending?.6:1}}>{addMut.isPending?'Saving…':'Log Risk'}</button>
+              <button onClick={()=>{setShowAdd(false);setEditId(null)}} style={{padding:'9px 16px',border:'1px solid var(--hf-border)',borderRadius:9,background:'var(--hf-surface)',fontSize:13,cursor:'pointer'}}>Cancel</button>
+              <button onClick={()=>{if(!form.title.trim()){setErr('Title required');return}addMut.mutate({title:form.title.trim(),description:form.description||null,category:form.category,probability:form.probability,impact:form.impact,mitigation:form.mitigation||null,ownerName:form.ownerName||null,isOhsa:form.isOhsa})}} disabled={addMut.isPending} style={{padding:'9px 16px',background:'var(--hf-primary)',color:'var(--hf-text-on-solid)',border:'none',borderRadius:9,fontSize:13,fontWeight:600,cursor:'pointer',opacity:addMut.isPending?.6:1}}>{addMut.isPending?'Saving…':editId?'Save changes':'Log Risk'}</button>
             </div>
           </div>
         </div>

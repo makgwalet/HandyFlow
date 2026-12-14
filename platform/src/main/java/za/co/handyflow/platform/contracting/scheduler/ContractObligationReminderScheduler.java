@@ -40,10 +40,19 @@ public class ContractObligationReminderScheduler {
     private final EmailService emailService;
     private final TenantAdminRecipients recipients;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.shared.SchedulerLease lease;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.transaction.support.TransactionTemplate tx;
+
     @Scheduled(cron = "0 0 8 * * *", zone = "Africa/Johannesburg")
-    @Transactional
+    public void scheduledReminders() {
+        SchedulerRuns.run(lease, tx, "contracting-obligation-reminders", java.time.Duration.ofMinutes(30), this::sendReminders);
+    }
+
     public void sendReminders() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = za.co.handyflow.platform.contracting.domain.model.ContractClock.today();
         List<ContractObligation> candidates = obligationRepo.findForReminders(today.plusDays(7)).stream()
                 .filter(o -> o.reminderDue(today)).toList();
         if (candidates.isEmpty()) return;

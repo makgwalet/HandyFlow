@@ -41,6 +41,7 @@ bookingAgencyPortalApiClient.interceptors.response.use(
     // out here, this exact string is the first thing to check against
     // the real BookingAgencyPortalDataService.requireAccess().
     const isPermissionDenial = message === "You don't have access to this client"
+      || message === "This portal is not available right now"
 
     if ((status === 401 || status === 403) && !isPermissionDenial && !isAuthEndpoint) {
       usePortalAuthStore.getState().logout()

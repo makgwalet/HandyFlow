@@ -9,12 +9,14 @@ import { usePermission } from '../../../hooks/usePermission'
 import { toast } from '../../../store/toast.store'
 import { errorText } from '../../../api/projectDocs'
 import { Btn, Dialog, Empty, ErrorLine, Field, Pill, SectionTitle, card, inp, muted, one, when } from './pmKit'
+import { useConfirm } from '../useConfirm'
 
 interface PortalStatus { enabled: boolean; accessible: boolean; expiresAt: string | null; token: string | null }
 
 const linkFor = (token: string) => `${window.location.origin}/projects/portal/${token}`
 
 export function PortalAccessTab({ projectId, clientName, currentToken }: { projectId: string; clientName: string | null; currentToken: string | null }) {
+  const { ask, dialog } = useConfirm()
   const qc = useQueryClient()
   const canAdmin = usePermission('PM_ADMIN')
   const [rotating, setRotating] = useState(false)
@@ -27,7 +29,7 @@ export function PortalAccessTab({ projectId, clientName, currentToken }: { proje
   const refresh = () => { qc.invalidateQueries({ queryKey: ['pm-portal-status', projectId] }); qc.invalidateQueries({ queryKey: ['pm-project', projectId] }) }
 
   const toggle = async (on: boolean) => {
-    if (!on && !window.confirm('Switch the client portal off? The client’s link stops working until you switch it back on.')) return
+    if (!on && !(await ask({ title: 'Switch the client portal off?', message: 'The client’s link stops working until you switch it back on.', confirmLabel: 'Switch off', danger: true }))) return
     setBusy(true)
     try { await apiClient.post(`/api/v1/projects/${projectId}/portal/${on ? 'enable' : 'revoke'}`); toast.success(on ? 'Portal access switched on' : 'Portal access switched off'); refresh() }
     catch (e) { toast.error(await errorText(e, 'Could not change portal access')) } finally { setBusy(false) }
@@ -40,6 +42,7 @@ export function PortalAccessTab({ projectId, clientName, currentToken }: { proje
 
   return (
     <div style={{ display: 'grid', gap: 14, maxWidth: 820 }}>
+      {dialog}
       <div style={card}>
         <SectionTitle right={s.accessible ? <Pill tone="success">Link works</Pill> : expired ? <Pill tone="danger">Link expired</Pill> : <Pill tone="neutral">Switched off</Pill>}>
           Read-only link{clientName ? ` for ${clientName}` : ''}</SectionTitle>

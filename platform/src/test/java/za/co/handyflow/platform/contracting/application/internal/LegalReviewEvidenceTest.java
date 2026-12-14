@@ -34,6 +34,7 @@ class LegalReviewEvidenceTest {
     @Mock ContractTemplateLegalReviewRepository reviewRepo;
     @Mock DocumentsFacade documents;
     @Mock ContractApprovalService approvals;
+    @Mock ContractAuthorityService authority;
     @InjectMocks ContractingService service;
 
     TenantId tenant = TenantId.generate();

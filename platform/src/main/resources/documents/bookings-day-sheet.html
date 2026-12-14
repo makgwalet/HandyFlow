@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!--
+  The front desk's printable diary for one day (all staff or one person). Filled from BookingDocumentModel.DaySheet ("doc") and DocumentBranding ("brand").
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+<meta charset="UTF-8"/>
+<title th:text="${doc.heading()} + ' ' + ${doc.dateText()}">Day sheet</title>
+<style th:replace="~{fragments :: styles}"></style>
+<style>@page { size: A4 landscape; }</style>
+<style th:utext="${brand.css()}"></style>
+</head>
+<body>
+
+<div id="footer" th:text="${doc.footerLine()}">Business · address · phone</div>
+
+<div class="bar accent-bg"></div>
+
+<table>
+  <tr>
+    <td style="width:55%">
+      <div class="company-big accent-text" style="font-size:16pt" th:text="${doc.business().name()}">Business</div>
+      <div class="muted" th:text="${doc.issuedText()}">Printed</div>
+    </td>
+    <td class="right">
+      <div class="doc-title accent-text" style="font-size:15pt" th:text="${doc.heading()}">Day sheet</div>
+      <div class="doc-no" th:text="${doc.dateText()}">Tuesday 15 December 2026</div>
+      <div class="muted"><span th:text="${doc.scope()}">All staff</span> · <span th:text="${doc.summary()}">0 bookings</span></div>
+    </td>
+  </tr>
+</table>
+
+<table class="lines" th:unless="${doc.isEmpty()}">
+  <thead>
+    <tr>
+      <th style="width:12%">Time</th>
+      <th style="width:20%">Customer</th>
+      <th style="width:13%">Phone</th>
+      <th style="width:18%">Service</th>
+      <th style="width:14%">With</th>
+      <th style="width:9%">Status</th>
+      <th>Notes</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr th:each="r : ${doc.rows()}">
+      <td><b th:text="${r.time()}">09:00 to 10:00</b></td>
+      <td><div class="desc" th:text="${r.customer()}">Customer</div></td>
+      <td th:text="${r.phone()}">Phone</td>
+      <td th:text="${r.service()}">Service</td>
+      <td th:text="${r.staff()}">Staff</td>
+      <td th:text="${r.status()}">Status</td>
+      <td class="muted" th:text="${r.notes()}">Notes</td>
+    </tr>
+  </tbody>
+</table>
+
+<p class="muted" style="margin-top:24pt; font-size:11pt" th:if="${doc.isEmpty()}">Nothing is booked for this day.</p>
+
+</body>
+</html>
