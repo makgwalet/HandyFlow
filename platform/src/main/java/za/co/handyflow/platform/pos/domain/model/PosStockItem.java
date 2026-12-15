@@ -28,6 +28,13 @@ public class PosStockItem {
     @Column(name = "reorder_qty",  nullable = false, precision = 12, scale = 3) private BigDecimal reorderQty  = BigDecimal.ZERO;
     @Column(name = "cost_price",   nullable = false, precision = 15, scale = 2) private BigDecimal costPrice   = BigDecimal.ZERO;
     private String  location;
+    /**
+     * Optimistic lock (POS audit F-03). Two tills selling the last unit used to both pass the
+     * availability check and both deduct. With a version, the second commit fails with an
+     * optimistic-locking error, which the global handler returns as 409 "reload and try again".
+     */
+    @Version
+    private Long version;
     @Column(name = "track_stock", nullable = false) private boolean trackStock = true;
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;

@@ -24,6 +24,14 @@ Goal: nothing that exists can lose or misstate money. Every item is behaviour-pr
 
 Exit: all critical scenarios in the test strategy pass; no change to stock ownership yet.
 
+### Phase 1A status
+
+| # | Status |
+|---|---|
+| 1A-1 characterisation tests | Started in 0655 (sessions and sale); refund, void and close still to do |
+| 1A-4 locking, one open session | Done in 0655, pending your Maven run |
+| 1A-2, 1A-3, 1A-5 to 1A-11 | Not started |
+
 ## Decision gate: stock ownership (OD-01)
 
 Phase 1B cannot start until it is decided.

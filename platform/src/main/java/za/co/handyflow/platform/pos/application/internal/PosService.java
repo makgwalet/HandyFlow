@@ -140,7 +140,13 @@ public class PosService {
 
         PosCashSession session = PosCashSession.open(tenantId, num, userId, userName,
                 req.openingFloat(), req.notes());
-        cashSessionRepo.save(session);
+        try {
+            // Flush now so the unique "one open session per tenant" index (V1317) is checked here,
+            // where it can be reported clearly, rather than at commit (POS audit F-10).
+            cashSessionRepo.saveAndFlush(session);
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            throw new BusinessException("A cash session is already open. Close it before opening a new one.");
+        }
         log.info("[POS] Cash session {} opened by {} with float {}", num, userName, req.openingFloat());
         return mapSession(session);
     }
