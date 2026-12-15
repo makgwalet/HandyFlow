@@ -30,6 +30,11 @@ public class PosTransactionItem {
     @Column(name = "discount_amount",nullable = false, precision = 15, scale = 2) private BigDecimal discountAmount = BigDecimal.ZERO;
     @Column(name = "line_total",    nullable = false, precision = 15, scale = 2) private BigDecimal lineTotal;
 
+    /** Refund lines only (phase 1A-6): the original sale line this line returns. Null on sale lines and on refunds made before V1321. */
+    @Column(name = "original_item_id") private UUID originalItemId;
+
+    public void linkToOriginal(UUID originalItemId) { this.originalItemId = originalItemId; }
+
     public static PosTransactionItem create(UUID transactionId, UUID tenantId,
                                              UUID catalogueItemId, String itemName, String sku,
                                              BigDecimal qty, BigDecimal unitPrice,

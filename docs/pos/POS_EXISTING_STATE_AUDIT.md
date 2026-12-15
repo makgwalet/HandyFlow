@@ -73,3 +73,7 @@ Severity: **S1** can lose or misstate money or stock now; **S2** wrong for real 
 ## 5. Evidence still needed from you (cannot be read from code)
 
 How real tenants use POS today (VAT-inclusive prices? card machines? number of cashiers?); whether any tenant has live stock in both `pos_stock_items` and `sc_inventory`; whether `Seams` skip settings are used for POS in production.
+
+## Addendum (0659): finding found while fixing F-07
+
+**F-23 (S2) — custom items could be refunded without limit.** `getAlreadyRefundedQty` matched refund lines to sale lines by catalogue item only. A refund line has its own id, and a custom (open) item has no catalogue item, so a custom line was never counted as refunded and could be refunded again and again. Two sale lines with the same catalogue item were also mixed together. Fixed in 0659 by recording the sale line on each refund line (`original_item_id`, V1321); older refund lines keep the old matching.

@@ -343,6 +343,16 @@ public class PosService {
                 .map(PosTransactionItem::getLineTotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .subtract(txnDiscountAmt);
+        if (txnDiscountAmt.signum() > 0) {
+            // Phase 1A-6 (F-07): the sale discount used to come off the total but not off VAT, so VAT was charged
+            // on money never charged. Share it across the lines by value and take VAT on what is left.
+            List<BigDecimal> nets = savedItems.stream()
+                    .map(i -> i.getUnitPrice().multiply(i.getQty()).subtract(i.getDiscountAmount())).toList();
+            List<BigDecimal> rates = savedItems.stream().map(PosTransactionItem::getVatRate).toList();
+            PosRefundRules.Priced p = PosRefundRules.priceWithSaleDiscount(nets, rates, txnDiscountAmt);
+            totalVat    = p.vat();
+            totalAmount = p.total();
+        }
 
         txn.setTotals(subtotal, totalVat, totalDiscount, totalAmount);
         transactionRepo.save(txn);
@@ -496,6 +506,7 @@ public class PosService {
                     orig.getCatalogueItemId(), orig.getItemName(), orig.getSku(),
                     line.qtyReturned(), orig.getUnitPrice(),
                     orig.getVatRate(), orig.getDiscountPct());
+            refundItem.linkToOriginal(orig.getId());
             transactionItemRepo.save(refundItem);
             refundItems.add(refundItem);
 
@@ -524,6 +535,30 @@ public class PosService {
         BigDecimal totalAmount = refundItems.stream()
                 .map(PosTransactionItem::getLineTotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        // Phase 1A-6 (F-07): refund what was actually paid. A sale discount is not on the lines, so lines priced
+        // from the sale would refund more than the customer paid. Scale by paid / sum of lines; a refund that
+        // completes the return takes exactly what is left, so the pieces add up to the amount paid.
+        BigDecimal linesSum = originalItems.stream().map(PosTransactionItem::getLineTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (linesSum.signum() > 0 && original.getTotalAmount().compareTo(linesSum) != 0) {
+            // this refund's lines are already saved, so the cumulative figure includes it
+            boolean completes = originalItems.stream().allMatch(oi ->
+                    getAlreadyRefundedQty(tenantId, original.getId(), oi.getId()).compareTo(oi.getQty()) >= 0);
+            List<PosTransaction> earlier = transactionRepo
+                    .findByOriginalTransactionIdAndTenantId(originalTxnId, tenantId).stream()
+                    .filter(r -> !r.getId().equals(refund.getId()) && r.isCompleted()).toList();
+            BigDecimal earlierTotal = earlier.stream().map(PosTransaction::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal earlierVat   = earlier.stream().map(PosTransaction::getVatAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal scaledTotal = completes
+                    ? original.getTotalAmount().subtract(earlierTotal).max(BigDecimal.ZERO)
+                    : PosRefundRules.scale(totalAmount, original.getTotalAmount(), linesSum);
+            BigDecimal scaledVat = completes
+                    ? original.getVatAmount().subtract(earlierVat).max(BigDecimal.ZERO)
+                    : PosRefundRules.scale(totalVat, original.getTotalAmount(), linesSum);
+            totalAmount = scaledTotal;
+            totalVat    = scaledVat;
+        }
 
         refund.setTotals(subtotal, totalVat, BigDecimal.ZERO, totalAmount);
         transactionRepo.save(refund);
@@ -582,19 +617,27 @@ public class PosService {
         if (txn.isVoided()) {
             throw new BusinessException("Transaction " + txn.getTransactionNumber() + " is already voided");
         }
+        // Phase 1A-7 (F-08): a refund cannot be voided (that would put its stock back a second time) and a
+        // fully refunded sale has nothing left to void.
+        PosRefundRules.voidRefusal(txn.getOriginalTransactionId() != null, txn.isRefunded())
+                .ifPresent(msg -> { throw new BusinessException(msg); });
 
         // Reverse stock movements
         List<PosTransactionItem> items = transactionItemRepo.findByTransactionId(id);
         for (PosTransactionItem item : items) {
             if (item.getCatalogueItemId() == null) continue;
+            // Phase 1A-7: only what has not already come back through a refund
+            BigDecimal restore = PosRefundRules.qtyToRestore(item.getQty(),
+                    getAlreadyRefundedQty(tenantId, id, item.getId()));
+            if (restore.signum() == 0) continue;
             stockItemRepo.findByTenantIdAndCatalogueItemId(tenantId, item.getCatalogueItemId())
                     .ifPresent(stockItem -> {
                         BigDecimal qtyBefore = stockItem.getQtyOnHand();
-                        stockItem.adjustQty(item.getQty()); // restore
+                        stockItem.adjustQty(restore);
                         stockItemRepo.save(stockItem);
                         PosStockMovement movement = PosStockMovement.create(
                                 tenantId.getValue(), stockItem.getId(),
-                                "RETURN", item.getQty(),
+                                "RETURN", restore,
                                 qtyBefore, stockItem.getQtyOnHand(),
                                 "VOID", id,
                                 "Void of " + txn.getTransactionNumber() + ": " + req.reason(),
@@ -1219,16 +1262,19 @@ public class PosService {
         return resolveItemName(tenantId, catalogueItemId, "item " + catalogueItemId);
     }
 
-    private BigDecimal getAlreadyRefundedQty(TenantId tenantId, UUID originalTxnId,
-                                             UUID itemId) {
+    /**
+     * Quantity of one original sale line already returned. Refund lines made since V1321 point at the sale line
+     * they return (originalItemId). Older refund lines have no link and are matched the old way, by catalogue item.
+     * Phase 1A-6: custom (open) items are now counted too; before, a custom line could be refunded again and again.
+     */
+    private BigDecimal getAlreadyRefundedQty(TenantId tenantId, UUID originalTxnId, UUID itemId) {
+        UUID origCatalogueId = transactionItemRepo.findByTransactionId(originalTxnId).stream()
+                .filter(oi -> oi.getId().equals(itemId)).map(PosTransactionItem::getCatalogueItemId)
+                .filter(java.util.Objects::nonNull).findFirst().orElse(null);
         return transactionRepo.findByOriginalTransactionIdAndTenantId(originalTxnId, tenantId)
                 .stream()
                 .flatMap(refTxn -> transactionItemRepo.findByTransactionId(refTxn.getId()).stream())
-                .filter(i -> i.getId().equals(itemId)
-                        || (i.getCatalogueItemId() != null &&
-                        transactionItemRepo.findByTransactionId(originalTxnId).stream()
-                                .filter(oi -> oi.getId().equals(itemId))
-                                .anyMatch(oi -> oi.getCatalogueItemId().equals(i.getCatalogueItemId()))))
+                .filter(i -> PosRefundRules.refundLineMatches(i.getOriginalItemId(), i.getCatalogueItemId(), itemId, origCatalogueId))
                 .map(PosTransactionItem::getQty)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }

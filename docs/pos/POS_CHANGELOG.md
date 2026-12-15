@@ -53,3 +53,16 @@ New tenant setting **Accurate cash-up** (Settings; migration `V1320`; **off by d
 Limits kept on purpose: a refund of a SPLIT sale with method SPLIT does not count as cash out (choose CASH if cash was paid back); a refund made when no session is open is attached to no session; sales made before turning the setting on stay as they were.
 
 Tests: `PosCashUpRulesTest` (3, pure); 6 new service tests (setting off keeps old behaviour; on joins card/EFT, never blocks, never attaches ACCOUNT; close uses the old or new expected cash). Not run here (no Maven). Migration run twice on scratch PostgreSQL.
+
+## 0659 — Phase 1A-6 and 1A-7: sale discount, refunds and voids (audit F-07, F-08, F-23)
+
+Always on; each fix corrects arithmetic or refuses an action that could only be a mistake. Sales and refunds without a sale discount are unchanged.
+
+- **Sale discount and VAT (F-07).** `transactionDiscountPct` (API only; the till screen does not send it) came off the total but not off VAT, so VAT was charged on money never charged. The discount is now shared across lines by value and VAT is taken on what is left. Example: 2 x R100 with 10% off was R210.00, now R207.00 (VAT R27.00).
+- **Refunds return what was paid (F-07).** Refund lines are priced from the sale lines, which do not carry the sale discount, so a full refund returned R230 on a R207 sale. A refund is now scaled by paid / sum of lines, and the refund that completes the return takes exactly what is left, so the pieces add up to the amount paid. Older sales with a sale discount refund correctly too.
+- **Refund lines point at their sale line (F-23).** `pos_transaction_items.original_item_id` (migration `V1321`). Custom items can no longer be refunded past the quantity sold. Refund lines made before this stay unlinked and match as before.
+- **Void (F-08).** Puts back only what has not already been refunded, so a partly refunded sale no longer overstates stock. A refund cannot be voided (it put the stock back a second time), and a fully refunded sale cannot be voided. Message text: "A refund cannot be voided", "A fully refunded sale cannot be voided".
+
+Not changed: void after the session closed is still not reversed in the ledger, and a void does not net cash (1A-7 follow-up with 1A-10). Reason codes and `POS_REFUND` come with 1A-8.
+
+Tests: `PosRefundRulesTest` (7, pure) and `PosRefundVoidServiceTest` (8, service with in-memory repositories). Not run here (no Maven). Migration run twice on scratch PostgreSQL.

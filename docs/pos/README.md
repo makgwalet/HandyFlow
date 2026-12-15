@@ -4,7 +4,7 @@ Written 2026-12-15 from the code at `4a44ef01`. No POS code has been changed. St
 
 | Document | Purpose |
 |---|---|
-| POS_EXISTING_STATE_AUDIT.md | What exists, what is unsafe, with file and line evidence (22 findings) |
+| POS_EXISTING_STATE_AUDIT.md | What exists, what is unsafe, with file and line evidence (23 findings) |
 | POS_FUNCTIONAL_GAP_MATRIX.md | The 25 domains from the brief, classified |
 | POS_ENGINE_ARCHITECTURE.md | Engines, ownership, stock decision, sale lifecycle, events |
 | POS_DATA_MODEL.md | Existing tables, gaps, proposed model and migration rules |
