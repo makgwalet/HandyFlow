@@ -1,0 +1,79 @@
+# POS — implementation roadmap
+
+This replaces the brief's eight phases with the order the audit supports. It is a proposal; sizes are relative (S, M, L, XL), not time.
+
+## Phase 0 — audit (this set of documents). Done
+
+## Phase 1A — Make today's POS safe (no new screens)
+
+Goal: nothing that exists can lose or misstate money. Every item is behaviour-preserving for honest use and reversible by a tenant setting where it refuses something.
+
+| # | Change | Fixes | Size |
+|---|---|---|---|
+| 1A-1 | Characterisation tests for sale, refund, void, close | F-21 | M |
+| 1A-2 | Server price from Catalogue; override and discount limit by permission and tenant setting; input validation (qty > 0, price ≥ 0, discount 0 to 100, method list) | F-01 | M |
+| 1A-3 | Client key (`clientKey` or `Idempotency-Key`), unique per tenant; counter-based numbering; screen sends the key | F-02 | M |
+| 1A-4 | `@Version` on stock; unique partial index on open session | F-03, F-10 | S |
+| 1A-5 | Attach every sale and refund to the open session; include non-cash in totals; cash refunds and split cash parts in expected cash | F-05, F-09 | M |
+| 1A-6 | Transaction discount allocated to lines (VAT and refunds correct) | F-07 | M |
+| 1A-7 | Void and refund rules: refund cap by amount paid, void restores only unrefunded quantity, void refused after close unless reversed | F-08 | M |
+| 1A-8 | Refund needs `POS_REFUND` (alias `POS_MANAGE`); reason codes | F-12 | S |
+| 1A-9 | Audit log table and writes for sale, price override, discount, void, refund, session open/close | F-13 | M |
+| 1A-10 | Ledger posting: record failure instead of silent return; include non-cash tenders and refunds; account codes from a per-tenant map with the current codes as default | F-05, F-06 | L |
+| 1A-11 | Cross-tenant and permission tests on every endpoint | isolation | M |
+
+Exit: all critical scenarios in the test strategy pass; no change to stock ownership yet.
+
+## Decision gate: stock ownership (OD-01)
+
+Phase 1B cannot start until it is decided.
+
+## Phase 1B — Foundation
+
+| Item | Size |
+|---|---|
+| Stock through the Supply Chain facade, migration, retire POS stock (if OD-01 = Supply Chain) | XL |
+| Locations, tills, devices; per-till sessions | L |
+| Payment records with lifecycle (cash, external card terminal recorded, EFT), refunds to method | L |
+| Receipt as stored document, reprint log | M |
+| Granular permissions, policy table, approval workflow for refund and discount | L |
+| Pricing: price lists, quantity breaks (no promotions yet) | L |
+| Outbox for stock and ledger events with a failed-events screen | L |
+
+## Phase 2 — Retail operations
+
+Shift and cash management (drops, paid-outs, blind count, handover, variance approval), returns and exchanges with disposition, reconciliation view, sales by till and cashier, margin report.
+
+## Phase 3 — SME growth
+
+Promotions, CRM link and history, loyalty and gift cards, mobile POS on the same service, offline cash (R1 to R8), purchase suggestions from Supply Chain.
+
+## Phase 4 — Profiles
+
+Hospitality, wholesale, service counter, forecourt shop. Each is an extension that adds screens and rules, not a ledger.
+
+## Phase 5 — Multi-branch and enterprise
+
+Location hierarchy, central pricing and policy, regional reporting, API and integration administration.
+
+## Phase 6 — Resilience
+
+Hardened sync, device management, monitoring, event recovery, scale testing.
+
+## Phase 7 — Intelligence
+
+Forecasting and anomaly detection, after the data is trustworthy. AI is paused by owner decision and stays out until you lift it.
+
+## Rules for every phase
+
+Document intent and affected files; re-runnable migration tested twice on a scratch schema; additive API; backend and screen together; tests first for the rules; update README and CHANGELOG; report remaining gaps. A passing build is not declared production readiness.
+
+## Not in the first release
+
+Forecasting, AI recommendations, custom payment processing, every hardware integration, e-commerce, a second stock system, a second ledger, franchise royalties.
+
+## Suggested first three patches
+
+1. 1A-1 characterisation tests plus 1A-4 (locking and unique open session): smallest, safest.
+2. 1A-2 and 1A-3: server price and idempotency, with screen changes.
+3. 1A-5 to 1A-7: session, discount, refund and void correctness.

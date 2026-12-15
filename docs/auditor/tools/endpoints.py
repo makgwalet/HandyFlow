@@ -15,16 +15,19 @@ def scan(mod):
         if pm: cls_auth=pm[-1]
         consts=dict(re.findall(r'private static final String (\w+)\s*=\s*"((?:[^"\\]|\\.)*)"',s))
         body=s[s.find('public class'):]
-        for mm in re.finditer(r'((?:\s*@\w+(?:\([^\n]*\))?\s*\n?)+?)\s*public [^\n{]*?\b(\w+)\(',body):
-            ann=mm.group(1)
-            hm=re.search(r'@(Get|Post|Put|Delete|Patch)Mapping(?:\(([^)]*)\))?',ann)
+        sigs=list(re.finditer(r'\n[ \t]*public [^\n]*?\b(\w+)\(',body))
+        prev=0
+        for sg in sigs:
+            chunk=body[prev:sg.start()]
+            prev=body.find('\n',sg.start()+1)
+            if prev<0: prev=len(body)
+            hm=re.search(r'@(Get|Post|Put|Delete|Patch)Mapping(?:\(([^)]*)\))?',chunk)
             if not hm: continue
             p=''
             if hm.group(2):
                 q=re.search(r'"([^"]*)"',hm.group(2)); p=q.group(1) if q else ''
-            a=re.search(r'@PreAuthorize\((.*?)\)\s*(?:@|\n|$)',ann.replace('\n',' \n'))
             auth=None
-            pa=re.search(r'@PreAuthorize\(([^\n]*)\)',ann)
+            pa=re.search(r'@(?:[\w.]*\.)?PreAuthorize\(([^\n]*)\)',chunk)
             if pa: auth=pa.group(1)
             if auth is None: auth=cls_auth
             if auth and auth in consts: auth=consts[auth]
@@ -32,7 +35,7 @@ def scan(mod):
                 auth=re.sub(r'^"|"$','',auth)
                 auth=re.findall(r"'([A-Z_]+)'",auth)
                 auth=','.join(a.replace('AUDITPRACTICE_','AP_') for a in auth) or 'custom'
-            rows.append((cname,hm.group(1).upper(),(base+p).replace('/api/v1',''),auth or 'PUBLIC',mm.group(2)))
+            rows.append((cname,hm.group(1).upper(),(base+p).replace('/api/v1',''),auth or 'PUBLIC',sg.group(1)))
     return rows
 mod=sys.argv[1]
 for r in scan(mod): print('|'.join(r))

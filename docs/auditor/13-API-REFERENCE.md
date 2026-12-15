@@ -456,7 +456,7 @@ The router in the front end is `/auditor-practice/:section?` (firm) and `/extern
 
 ## Part B — External Audit (the audited business) and the auditor portal
 
-55 routes.
+57 routes.
 
 ### AuditQuery
 
@@ -503,6 +503,7 @@ The router in the front end is `/auditor-practice/:section?` (firm) and `/extern
 | Method | Path | Authority | Handler |
 |---|---|---|---|
 | POST | `/auditor/portal/auth/register` | PUBLIC | register |
+| POST | `/auditor/portal/auth/accept-invite` | PORTAL_USER | acceptInvite |
 | POST | `/auditor/portal/auth/login` | PUBLIC | login |
 
 ### AuditorPortalData
@@ -512,6 +513,7 @@ The router in the front end is `/auditor-practice/:section?` (firm) and `/extern
 | GET | `/auditor/portal/tenants` | PORTAL_USER | getMyTenants |
 | GET | `/auditor/portal/tenants/{tenantId}/evidence` | PORTAL_USER | getEvidence |
 | GET | `/auditor/portal/tenants/{tenantId}/control-exceptions` | PORTAL_USER | getControlExceptions |
+| GET | `/auditor/portal/tenants/{tenantId}/internal-audit-findings` | PORTAL_USER | getSharedFindings |
 
 ### AuditorQuery
 

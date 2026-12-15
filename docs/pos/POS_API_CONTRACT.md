@@ -1,0 +1,80 @@
+# POS — API contract
+
+## 1. Existing endpoints (generated from `PosController`, 2026-12-15)
+
+Base `/api/v1`. Authority is the `@PreAuthorize` text. Response wrapper: `ApiResponse<T>`.
+
+| Method | Path | Authority | Handler |
+|---|---|---|---|
+| GET | `/pos/summary` | POS_READ | getSummary |
+| GET | `/pos/cash-sessions/current` | POS_SELL | getCurrentSession |
+| GET | `/pos/cash-sessions` | POS_READ | getSessions |
+| POST | `/pos/cash-sessions/open` | POS_SELL | openSession |
+| POST | `/pos/cash-sessions/{id}/close` | POS_SELL | closeSession |
+| GET | `/pos/cash-sessions/{id}/z-report` | POS_READ | getZReport |
+| POST | `/pos/sell` | POS_SELL | processSale |
+| GET | `/pos/transactions` | POS_READ | getTransactions |
+| GET | `/pos/transactions/{id}` | POS_READ | getTransaction |
+| GET | `/pos/transactions/{id}/receipt` | POS_READ | getReceipt |
+| POST | `/pos/transactions/{id}/void` | POS_ADMIN | voidTransaction |
+| POST | `/pos/transactions/{id}/refund` | POS_MANAGE | refundTransaction |
+| GET | `/pos/barcode/{barcode}` | POS_SELL | lookupBarcode |
+| GET | `/pos/stock` | POS_READ | getStockItems |
+| GET | `/pos/stock/low` | POS_READ | getLowStock |
+| POST | `/pos/stock` | POS_MANAGE | createStockItem |
+| PUT | `/pos/stock/{id}` | POS_MANAGE | updateStockItem |
+| GET | `/pos/stock/{id}/movements` | POS_READ | getMovements |
+| GET | `/pos/adjustments` | POS_READ | getAdjustments |
+| POST | `/pos/adjustments` | POS_MANAGE | createAdjustment |
+| POST | `/pos/adjustments/{id}/apply` | POS_MANAGE | applyAdjustment |
+| GET | `/pos/purchase-orders` | POS_READ | getPurchaseOrders |
+| POST | `/pos/purchase-orders` | POS_MANAGE | createPurchaseOrder |
+| POST | `/pos/purchase-orders/{id}/receive` | POS_MANAGE | receiveStock |
+| GET | `/pos/settings` | POS_READ | getSettings |
+| PUT | `/pos/settings` | POS_MANAGE | updateSettings |
+
+### Behaviour notes (see audit for evidence)
+
+- `POST /pos/sell` takes price and discounts from the body (F-01) and returns 201 with no replay protection (F-02).
+- `GET /pos/cash-sessions/current` returns the tenant's one open session, not the caller's.
+- `POST /pos/transactions/{id}/refund` needs `POS_MANAGE`, not `POS_REFUND`.
+- No endpoint writes an audit record.
+- Lists use Spring `Pageable`; stock list is requested with `size=200` by the screen.
+
+## 2. Compatibility rule for changes
+
+Existing clients (the current screen) must keep working. New behaviour is **additive**: new optional fields, new headers, new endpoints. A change that refuses what used to be accepted (for example a price outside policy) is switched on per tenant by a setting that defaults to the old behaviour for existing tenants and to the safe behaviour for new ones, then flipped after the screen is updated.
+
+## 3. Proposed changes, phase 1A (hardening, no new screens)
+
+| Change | Contract |
+|---|---|
+| Price from server | `SaleLineItem.unitPrice` becomes optional; when absent or equal to catalogue price, the catalogue price is used. A different price needs `POS_SALE_PRICE_OVERRIDE` (or `POS_MANAGE` until the permission exists) and is recorded with `price_source = OVERRIDE` and the user |
+| Discount limits | `discountPct` above the tenant limit needs approval permission; response 403 `DISCOUNT_APPROVAL_REQUIRED` with the limit |
+| Idempotency | `Idempotency-Key` header or body `clientKey` accepted on `/sell` and `/refund`; same key returns the original result (200 with `replayed: true`) |
+| Session on every sale | Every sale made while a session is open is attached to it, cash or not (fix F-05) |
+| Refund | Checks `POS_REFUND`; reason code enum plus text; refund amount ≤ amount paid minus earlier refunds; cash refunds reduce expected cash |
+| Void | Refused on a sale with refunds, or restores only the unrefunded quantity; reason code; refused after the session closed unless a reversal journal is created |
+| Errors | One shape: `{code, message, field?}`; codes listed in §5 |
+
+## 4. Proposed endpoints, later phases
+
+| Area | Endpoints (sketch) |
+|---|---|
+| Cart | `POST /pos/carts`, `PUT /pos/carts/{id}/lines`, `POST /pos/carts/{id}/hold`, `POST /pos/carts/{id}/checkout` |
+| Payments | `POST /pos/sales/{id}/payments`, `POST /pos/payments/{id}/confirm`, `POST /pos/provider/callback/{provider}` (signature verified) |
+| Locations and tills | `GET/POST /pos/locations`, `/pos/tills`, `/pos/devices` |
+| Shifts | `POST /pos/shifts/open`, `/shifts/{id}/cash-movements`, `/shifts/{id}/count`, `/shifts/{id}/close`, `/shifts/{id}/approve-variance` |
+| Returns | `POST /pos/returns`, `/returns/{id}/approve` |
+| Pricing | `/pos/price-lists`, `/pos/promotions` |
+| Sync | `POST /pos/sync/batches` (idempotent per device batch id) |
+| Reconciliation | `GET /pos/reconciliation`, `POST /pos/reconciliation/{id}/resolve` |
+| Health | `GET /pos/health` (failed events, pending payments, open shifts) |
+
+## 5. Error codes (proposed)
+
+`VALIDATION`, `NO_OPEN_SESSION`, `INSUFFICIENT_STOCK`, `PRICE_NOT_PERMITTED`, `DISCOUNT_APPROVAL_REQUIRED`, `REFUND_EXCEEDS_PAID`, `ALREADY_REFUNDED`, `SESSION_CLOSED`, `DUPLICATE_REQUEST`, `PAYMENT_NOT_CONFIRMED`, `APPROVAL_REQUIRED`, `FORBIDDEN_SCOPE`.
+
+## 6. Pagination and performance targets (to validate, not measured)
+
+Product search p95 under 300 ms on an indexed catalogue; checkout API p95 under 1 s excluding provider time. No endpoint returns an unbounded list.

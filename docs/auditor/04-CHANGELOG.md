@@ -1002,8 +1002,13 @@ From the industry scan (the ratio analysis gap). Read-only; shows only when the 
 
 No code, migration or behaviour change.
 
-- Added `10` index, `11` architecture, `12` data model (generated), `13` API reference (generated, 309 routes: 254 firm side, 55 business side and portal), `14` security and access, `15` workflows and states, `16` firm user guide, `17` business and auditor guide, `18` administration and operations, `19` testing and acceptance (with 17 manual scripts), `20` compliance position, `21` glossary, `22` known limits and risks (44 items), `23` developer guide.
+- Added `10` index, `11` architecture, `12` data model (generated), `13` API reference (generated, 311 routes: 254 firm side, 57 business side and portal (corrected in 0654; the first generator missed two)), `14` security and access, `15` workflows and states, `16` firm user guide, `17` business and auditor guide, `18` administration and operations, `19` testing and acceptance (with 17 manual scripts), `20` compliance position, `21` glossary, `22` known limits and risks (44 items), `23` developer guide.
 - `docs/auditor/tools/` holds the generators for 12 and 13 (`mkdata.py`, `mkapi.py`, `endpoints.py`); re-running them reproduces the files exactly.
 - `01-CURRENT-STATE.md` now carries a banner saying it is historical.
 - Facts were taken from the code: routes and authorities from the controllers, statuses from the database checks, counts from the test folders, defaults from the rules classes. The statements that could not be checked (MFA, portal login limits, backups, the portal password reset) are listed as not verified, not as fine.
 - Honest limits: the guides describe behaviour from the code and changelog, not from a click-through of the running screens; the manual scripts in 19 have not been run. Section names and button labels in 16 and 17 may differ slightly from the screen text. Legal and standards positions in 20 are planning labels and have not been reviewed by counsel.
+
+## 0654 — POS audit documents; correction to the generated API reference
+
+- Added `docs/pos/` (12 audit documents and a README) from a read-only audit of the POS module. No POS code or migration changed.
+- **Correction:** the route generator in `docs/auditor/tools/endpoints.py` skipped methods whose annotations were written across lines or with a fully qualified `@PreAuthorize`. It missed two auditor-portal routes. Fixed; `13-API-REFERENCE.md` regenerated: 311 routes (254 firm, 57 business and portal). Counts now match a plain count of mapping annotations for `auditpractice`, `auditor` and `pos`.
