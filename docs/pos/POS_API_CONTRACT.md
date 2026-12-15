@@ -78,3 +78,8 @@ Existing clients (the current screen) must keep working. New behaviour is **addi
 ## 6. Pagination and performance targets (to validate, not measured)
 
 Product search p95 under 300 ms on an indexed catalogue; checkout API p95 under 1 s excluding provider time. No endpoint returns an unbounded list.
+
+## Changes in 0656
+
+- `POST /pos/sell` now answers 422 for an unknown payment method, a quantity of zero or less, a negative price, or a discount outside 0 to 100. With tenant price control on and a seller without `POS_MANAGE`/`POS_ADMIN`, it also answers 422 for a changed price, a custom item or a discount above the limit.
+- `GET`/`PUT /pos/settings` gain `enforcePriceControl` (boolean) and `maxDiscountPctWithoutOverride` (0 to 100). Both optional on `PUT`.

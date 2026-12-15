@@ -1,0 +1,80 @@
+package za.co.handyflow.platform.pos.application.internal;
+
+import za.co.handyflow.platform.pos.dto.ProcessSaleRequest;
+import za.co.handyflow.platform.shared.BusinessException;
+
+import java.math.BigDecimal;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Pure sale rules (no Spring, no database), POS audit F-01. Two groups:
+ * <ul>
+ *   <li>{@link #validate}: always on. Rejects only values that cannot be a real sale.</li>
+ *   <li>price control: used only when a tenant turns it on, and never for supervisors.</li>
+ * </ul>
+ */
+final class PosSaleRules {
+
+    static final Set<String> PAYMENT_METHODS = Set.of("CASH", "CARD", "EFT", "ACCOUNT", "SPLIT", "VOUCHER");
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+
+    private PosSaleRules() {}
+
+    static void validate(ProcessSaleRequest req) {
+        if (req.paymentMethod() == null || !PAYMENT_METHODS.contains(req.paymentMethod())) {
+            throw new BusinessException("Payment method must be one of CASH, CARD, EFT, ACCOUNT, SPLIT, VOUCHER");
+        }
+        for (ProcessSaleRequest.SaleLineItem line : req.items()) {
+            String label = line.itemName() != null ? "'" + line.itemName() + "'" : "an item";
+            if (line.qty() == null || line.qty().signum() <= 0) {
+                throw new BusinessException("Quantity for " + label + " must be greater than zero");
+            }
+            if (line.unitPrice() == null || line.unitPrice().signum() < 0) {
+                throw new BusinessException("Price for " + label + " must be zero or more");
+            }
+            if (!isPercent(line.discountPct())) {
+                throw new BusinessException("Discount for " + label + " must be between 0 and 100 percent");
+            }
+        }
+        if (!isPercent(req.transactionDiscountPct())) {
+            throw new BusinessException("Transaction discount must be between 0 and 100 percent");
+        }
+    }
+
+    /** Null means "no discount". */
+    static boolean isPercent(BigDecimal pct) {
+        return pct == null || (pct.signum() >= 0 && pct.compareTo(HUNDRED) <= 0);
+    }
+
+    /**
+     * @param catalogueLine  true when the line points at a catalogue item
+     * @param cataloguePrice the catalogue default price, or null when none is known
+     * @return a message when this line needs a supervisor, empty when it is fine
+     */
+    static Optional<String> priceControlViolation(String itemName, boolean catalogueLine,
+                                                  BigDecimal cataloguePrice, BigDecimal unitPrice,
+                                                  BigDecimal discountPct, BigDecimal maxDiscountPct) {
+        String label = itemName != null ? "'" + itemName + "'" : "this item";
+        if (!catalogueLine) {
+            return Optional.of("A supervisor must approve a custom item (" + label + ") because price control is on");
+        }
+        if (cataloguePrice != null && unitPrice.compareTo(cataloguePrice) != 0) {
+            return Optional.of("Price for " + label + " must be " + cataloguePrice.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString()
+                    + ". A supervisor must approve a different price");
+        }
+        if (discountPct != null && discountPct.compareTo(maxDiscountPct) > 0) {
+            return Optional.of("Discount for " + label + " is above " + maxDiscountPct.stripTrailingZeros().toPlainString()
+                    + "%. A supervisor must approve it");
+        }
+        return Optional.empty();
+    }
+
+    static Optional<String> transactionDiscountViolation(BigDecimal transactionDiscountPct, BigDecimal maxDiscountPct) {
+        if (transactionDiscountPct != null && transactionDiscountPct.compareTo(maxDiscountPct) > 0) {
+            return Optional.of("Sale discount is above " + maxDiscountPct.stripTrailingZeros().toPlainString()
+                    + "%. A supervisor must approve it");
+        }
+        return Optional.empty();
+    }
+}

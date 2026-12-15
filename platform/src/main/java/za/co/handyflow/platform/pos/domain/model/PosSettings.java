@@ -33,6 +33,14 @@ public class PosSettings {
     @Column(name = "cash_variance_critical_pct", nullable = false, precision = 5, scale = 4)
     private BigDecimal cashVarianceCriticalPct;
 
+    /** Phase 1A-2. When true, only POS_MANAGE / POS_ADMIN may sell off the catalogue price or discount beyond the limit. Off by default. */
+    @Column(name = "enforce_price_control", nullable = false)
+    private boolean enforcePriceControl = false;
+
+    /** Largest line or transaction discount (percent) a seller without override rights may give, when enforcement is on. */
+    @Column(name = "max_discount_pct_without_override", nullable = false, precision = 5, scale = 2)
+    private BigDecimal maxDiscountPctWithoutOverride = BigDecimal.ZERO;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -51,6 +59,12 @@ public class PosSettings {
         s.createdAt = Instant.now();
         s.updatedAt = Instant.now();
         return s;
+    }
+
+    public void updatePriceControl(Boolean enforce, BigDecimal maxDiscountPct) {
+        if (enforce != null)        this.enforcePriceControl = enforce;
+        if (maxDiscountPct != null) this.maxDiscountPctWithoutOverride = maxDiscountPct;
+        this.updatedAt = Instant.now();
     }
 
     public void update(BigDecimal toleranceAmount, BigDecimal tolerancePct,

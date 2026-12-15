@@ -4,5 +4,7 @@ public record PosSettingsResponse(
         BigDecimal cashVarianceToleranceAmount,
         BigDecimal cashVarianceTolerancePct,
         BigDecimal cashVarianceCriticalAmount,
-        BigDecimal cashVarianceCriticalPct
+        BigDecimal cashVarianceCriticalPct,
+        boolean enforcePriceControl,
+        BigDecimal maxDiscountPctWithoutOverride
 ) {}

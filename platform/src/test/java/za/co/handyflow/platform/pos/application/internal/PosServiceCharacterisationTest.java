@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.dao.DataIntegrityViolationException;
 import za.co.handyflow.platform.catalogue.CatalogueFacade;
+import za.co.handyflow.platform.catalogue.CatalogueItemSummary;
 import za.co.handyflow.platform.pos.domain.model.PosCashSession;
 import za.co.handyflow.platform.pos.domain.model.PosStockItem;
 import za.co.handyflow.platform.pos.domain.model.PosStockMovement;
@@ -52,6 +53,7 @@ class PosServiceCharacterisationTest {
     @Mock PosCashSessionRepository cashSessionRepo;
     @Mock CatalogueFacade catalogueFacade;
     @Mock VatRateProvider vatRateProvider;
+    @Mock PosSettingsService posSettingsService;
 
     @InjectMocks PosService service;
 
@@ -179,6 +181,74 @@ class PosServiceCharacterisationTest {
 
         assertThat(r.cashSessionId()).isNull();
         verify(cashSessionRepo, never()).findOpenSession(any());
+    }
+
+    // ── Price control (phase 1A-2) ───────────────────────────────────────────
+
+    private static CatalogueItemSummary catalogueItem(UUID id, String price) {
+        return new CatalogueItemSummary(id, "Widget", null, null, new BigDecimal(price), new BigDecimal("15.00"),
+                null, null, null, null, null, false);
+    }
+
+    @Test
+    void priceControl_off_cashierMaySellAtAnyPrice() {
+        when(vatRateProvider.ratePercent()).thenReturn(new BigDecimal("15.00"));
+        when(posSettingsService.priceControl(tenant)).thenReturn(PosSettingsService.PriceControl.OFF);
+
+        TransactionResponse r = service.processSale(tenant, user, "Ann",
+                sale("CARD", null, null, BigDecimal.ONE, new BigDecimal("1.00")), false);
+
+        assertThat(r.totalAmount()).isEqualByComparingTo("1.15");
+    }
+
+    @Test
+    void priceControl_on_cashierCannotChangeTheCataloguePrice() {
+        UUID itemId = UUID.randomUUID();
+        when(posSettingsService.priceControl(tenant)).thenReturn(new PosSettingsService.PriceControl(true, BigDecimal.ZERO));
+        when(catalogueFacade.findItemById(tenant, itemId)).thenReturn(Optional.of(catalogueItem(itemId, "100.00")));
+
+        assertThatThrownBy(() -> service.processSale(tenant, user, "Ann",
+                sale("CARD", null, itemId, BigDecimal.ONE, new BigDecimal("1.00")), false))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("must be 100.00");
+        verify(transactionRepo, never()).save(any());
+    }
+
+    @Test
+    void priceControl_on_supervisorMaySellAtAnotherPrice() {
+        when(vatRateProvider.ratePercent()).thenReturn(new BigDecimal("15.00"));
+        when(posSettingsService.priceControl(tenant)).thenReturn(new PosSettingsService.PriceControl(true, BigDecimal.ZERO));
+
+        TransactionResponse r = service.processSale(tenant, user, "Sam",
+                sale("CARD", null, null, BigDecimal.ONE, new BigDecimal("1.00")), true);
+
+        assertThat(r.totalAmount()).isEqualByComparingTo("1.15");
+    }
+
+    @Test
+    void priceControl_on_cashierMaySellAtCataloguePriceWithinTheDiscountLimit() {
+        UUID itemId = UUID.randomUUID();
+        when(vatRateProvider.ratePercent()).thenReturn(new BigDecimal("15.00"));
+        when(posSettingsService.priceControl(tenant)).thenReturn(new PosSettingsService.PriceControl(true, new BigDecimal("5.00")));
+        when(catalogueFacade.findItemById(tenant, itemId)).thenReturn(Optional.of(catalogueItem(itemId, "100.00")));
+        ProcessSaleRequest req = new ProcessSaleRequest(null, null,
+                List.of(new ProcessSaleRequest.SaleLineItem(itemId, "Widget", BigDecimal.ONE, new BigDecimal("100.00"), new BigDecimal("5.00"))),
+                "CARD", null, null, null, null, null, null);
+
+        TransactionResponse r = service.processSale(tenant, user, "Ann", req, false);
+
+        assertThat(r.totalAmount()).isEqualByComparingTo("109.25"); // 100 - 5% = 95, plus 15% VAT
+    }
+
+    @Test
+    void existingEntryPoint_behavesAsBefore_evenWhenPriceControlIsOn() {
+        when(vatRateProvider.ratePercent()).thenReturn(new BigDecimal("15.00"));
+        when(posSettingsService.priceControl(tenant)).thenReturn(new PosSettingsService.PriceControl(true, BigDecimal.ZERO));
+
+        TransactionResponse r = service.processSale(tenant, user, "Ann",
+                sale("CARD", null, null, BigDecimal.ONE, new BigDecimal("1.00")));
+
+        assertThat(r.totalAmount()).isEqualByComparingTo("1.15");
     }
 
     // ── Structure ────────────────────────────────────────────────────────────

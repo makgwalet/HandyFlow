@@ -96,9 +96,13 @@ public class PosController {
     public ResponseEntity<ApiResponse<TransactionResponse>> processSale(
             @Valid @RequestBody ProcessSaleRequest req) {
         String staffName = TenantContext.getCurrentUserName();
+        // Supervisors (POS_MANAGE / POS_ADMIN) may override price and discount limits when a tenant turns price control on.
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        boolean canOverride = auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "POS_MANAGE".equals(a.getAuthority()) || "POS_ADMIN".equals(a.getAuthority()));
         return ResponseEntity.status(201).body(ApiResponse.success("Sale completed",
                 posService.processSale(TenantContext.getTenantIdAsObject(),
-                        TenantContext.getCurrentUserId(), staffName, req)));
+                        TenantContext.getCurrentUserId(), staffName, req, canOverride)));
     }
 
     @GetMapping("/transactions")

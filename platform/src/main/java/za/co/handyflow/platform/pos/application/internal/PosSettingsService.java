@@ -36,12 +36,26 @@ public class PosSettingsService {
         PosSettings s = getOrCreate(tenantId);
         s.update(req.cashVarianceToleranceAmount(), req.cashVarianceTolerancePct(),
                 req.cashVarianceCriticalAmount(), req.cashVarianceCriticalPct());
+        s.updatePriceControl(req.enforcePriceControl(), req.maxDiscountPctWithoutOverride());
         settingsRepo.save(s);
         return toResponse(s);
     }
 
     private PosSettingsResponse toResponse(PosSettings s) {
         return new PosSettingsResponse(s.getCashVarianceToleranceAmount(), s.getCashVarianceTolerancePct(),
-                s.getCashVarianceCriticalAmount(), s.getCashVarianceCriticalPct());
+                s.getCashVarianceCriticalAmount(), s.getCashVarianceCriticalPct(),
+                s.isEnforcePriceControl(), s.getMaxDiscountPctWithoutOverride());
+    }
+
+    /** Read-only: a tenant with no settings row yet has price control off. Never creates the row. */
+    @Transactional(readOnly = true)
+    public PriceControl priceControl(TenantId tenantId) {
+        return settingsRepo.findByTenantId(tenantId)
+                .map(s -> new PriceControl(s.isEnforcePriceControl(), s.getMaxDiscountPctWithoutOverride()))
+                .orElse(PriceControl.OFF);
+    }
+
+    public record PriceControl(boolean enforced, java.math.BigDecimal maxDiscountPct) {
+        public static final PriceControl OFF = new PriceControl(false, java.math.BigDecimal.ZERO);
     }
 }

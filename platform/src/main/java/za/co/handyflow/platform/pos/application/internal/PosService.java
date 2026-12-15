@@ -220,9 +220,28 @@ public class PosService {
     // POS Terminal — Process Sale
     // ═══════════════════════════════════════════════════════════════════════════
 
+    /** Existing entry point: the caller may override price control (behaviour before phase 1A-2). */
     @Transactional
     public TransactionResponse processSale(TenantId tenantId, UUID userId,
                                            String staffName, ProcessSaleRequest req) {
+        return processSale(tenantId, userId, staffName, req, true);
+    }
+
+    @Transactional
+    public TransactionResponse processSale(TenantId tenantId, UUID userId,
+                                           String staffName, ProcessSaleRequest req,
+                                           boolean canOverridePrice) {
+        // ── Input checks (always on; reject only values that cannot be a real sale) ──
+        PosSaleRules.validate(req);
+
+        // ── Price control (off unless the tenant turned it on; supervisors are exempt) ──
+        if (!canOverridePrice) {
+            PosSettingsService.PriceControl pc = posSettingsService.priceControl(tenantId);
+            if (pc != null && pc.enforced()) {
+                enforcePriceControl(tenantId, req, pc.maxDiscountPct());
+            }
+        }
+
         // ── Resolve cash session ───────────────────────────────────────────────
         UUID sessionId = null;
         boolean isCashInvolved = "CASH".equals(req.paymentMethod())
@@ -364,6 +383,25 @@ public class PosService {
 
         log.info("[POS] Sale {} completed. Total: {} {}", txnNum, totalAmount, req.paymentMethod());
         return mapTransaction(txn, savedItems);
+    }
+
+    private void enforcePriceControl(TenantId tenantId, ProcessSaleRequest req, BigDecimal maxDiscountPct) {
+        for (ProcessSaleRequest.SaleLineItem line : req.items()) {
+            BigDecimal cataloguePrice = null;
+            String name = line.itemName();
+            if (line.catalogueItemId() != null) {
+                var item = catalogueFacade.findItemById(tenantId, line.catalogueItemId()).orElse(null);
+                if (item != null) {
+                    cataloguePrice = item.defaultPrice();
+                    name = item.name();
+                }
+            }
+            PosSaleRules.priceControlViolation(name, line.catalogueItemId() != null, cataloguePrice,
+                            line.unitPrice(), line.discountPct(), maxDiscountPct)
+                    .ifPresent(msg -> { throw new BusinessException(msg); });
+        }
+        PosSaleRules.transactionDiscountViolation(req.transactionDiscountPct(), maxDiscountPct)
+                .ifPresent(msg -> { throw new BusinessException(msg); });
     }
 
     // ═══════════════════════════════════════════════════════════════════════════

@@ -11,6 +11,8 @@ interface PosSettings {
   cashVarianceTolerancePct: string;
   cashVarianceCriticalAmount: string;
   cashVarianceCriticalPct: string;
+  enforcePriceControl: boolean;
+  maxDiscountPctWithoutOverride: string;
 }
 
 export default function PosSettingsPanel() {
@@ -31,7 +33,7 @@ export default function PosSettingsPanel() {
       .catch(() => setError("Could not load POS settings."));
   }, []);
 
-  function updateField(field: keyof PosSettings, value: string) {
+  function updateField<K extends keyof PosSettings>(field: K, value: PosSettings[K]) {
     if (!settings) return;
     setSettings({ ...settings, [field]: value });
   }
@@ -53,6 +55,8 @@ export default function PosSettingsPanel() {
           cashVarianceTolerancePct: settings.cashVarianceTolerancePct,
           cashVarianceCriticalAmount: settings.cashVarianceCriticalAmount,
           cashVarianceCriticalPct: settings.cashVarianceCriticalPct,
+          enforcePriceControl: settings.enforcePriceControl,
+          maxDiscountPctWithoutOverride: settings.maxDiscountPctWithoutOverride,
         }),
       });
       if (!res.ok) throw new Error("Save failed");
@@ -159,6 +163,41 @@ export default function PosSettingsPanel() {
             />
           </label>
         </div>
+      </fieldset>
+
+      <fieldset className="space-y-4">
+        <legend className="text-sm font-medium text-gray-700">
+          Price and discount control
+        </legend>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={settings.enforcePriceControl}
+            onChange={(e) => updateField("enforcePriceControl", e.target.checked)}
+          />
+          <span>
+            Only supervisors may change a price or give a large discount
+            <span className="block text-xs text-gray-400">
+              When on, a seller without manager rights must sell at the
+              catalogue price, and custom items need a supervisor. Off by
+              default, so nothing changes until you turn it on.
+            </span>
+          </span>
+        </label>
+        <label className="block text-sm">
+          Largest discount a seller may give (%)
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            max="100"
+            disabled={!settings.enforcePriceControl}
+            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm disabled:opacity-50"
+            value={settings.maxDiscountPctWithoutOverride}
+            onChange={(e) => updateField("maxDiscountPctWithoutOverride", e.target.value)}
+          />
+        </label>
       </fieldset>
 
       {error && <p className="text-sm text-red-600">{error}</p>}
