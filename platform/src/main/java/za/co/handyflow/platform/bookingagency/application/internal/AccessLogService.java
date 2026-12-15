@@ -59,6 +59,9 @@ public class AccessLogService {
     public static final String REMINDERS_VIEW = "REMINDERS_VIEW";
     public static final String CUSTOMER_CANCELLED = "CUSTOMER_CANCELLED";
     public static final String CUSTOMER_MOVED = "CUSTOMER_MOVED";
+    public static final String PORTAL_INVITED = "PORTAL_INVITED";
+    public static final String PORTAL_INVITE_RESENT = "PORTAL_INVITE_RESENT";
+    public static final String PORTAL_REMOVED = "PORTAL_REMOVED";
     public static final String EXPORT = "EXPORT";
     public static final String REMOVED = "CUSTOMER_DATA_REMOVED";
 

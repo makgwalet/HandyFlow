@@ -88,4 +88,16 @@ class BookingEmailTextTest {
         assertTrue(plain.html().contains(BookingEmailText.DEFAULT_ACCENT));
         assertFalse(plain.html().contains("evil"));
     }
+
+    @Test void noShowNoticeIsKindAndHasNoCalendarLinkOrPrice() {
+        var biz = new BookingEmailText.Business("Glow Salon", "011 555 0100", null, null);
+        var f = new BookingEmailText.Facts("Thandi Dlamini", "Haircut", "Nomsa", java.time.LocalDateTime.of(2026, 12, 15, 9, 0), java.time.LocalDateTime.of(2026, 12, 15, 10, 0), "BK-1", new BigDecimal("350.00"));
+        var mail = BookingEmailText.build(BookingEmailText.Kind.NO_SHOW, biz, f, null, false, null, "https://x.test/booking/abc", null);
+        assertTrue(mail.subject().startsWith("We missed you at Glow Salon"));
+        assertTrue(mail.text().contains("Was: Tuesday 15 December 2026, 09:00 to 10:00"));
+        assertTrue(mail.text().contains("To book again"));
+        assertFalse(mail.text().contains("Price"));
+        assertFalse(mail.text().contains("x.test/booking"));
+        assertFalse(mail.text().toLowerCase().contains("fee"));
+    }
 }

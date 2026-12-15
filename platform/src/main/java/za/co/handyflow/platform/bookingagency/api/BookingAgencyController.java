@@ -35,6 +35,7 @@ public class BookingAgencyController {
     private final za.co.handyflow.platform.bookingagency.application.internal.BookingAgencyScheduleService scheduleService;
     private final FeatureGuard featureGuard;
     private final za.co.handyflow.platform.bookingagency.application.internal.BookingAgencyMessageService messageService;
+    private final za.co.handyflow.platform.bookingagency.application.internal.BookingAgencyRulebookService rulebookService;
     private final za.co.handyflow.platform.bookingagency.application.internal.BookingAgencyInteractionService interactionService;
     private final za.co.handyflow.platform.bookingagency.application.internal.AgencyDocumentService documentService;
 
@@ -69,6 +70,14 @@ public class BookingAgencyController {
         featureGuard.requireModule("bookingagency");
         return ResponseEntity.ok(ApiResponse.success(
                 agencyService.getClients(TenantContext.getTenantIdAsObject(), pageable)));
+    }
+
+    @GetMapping("/clients/lookup")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @Operation(summary = "Find the client a call is for, by the number dialled or a name")
+    public ResponseEntity<ApiResponse<java.util.List<ClientLookupResponse>>> lookupClients(@RequestParam String q) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Success", agencyService.lookupClients(TenantContext.getTenantIdAsObject(), q)));
     }
 
     @GetMapping("/clients/{id}")
@@ -140,6 +149,16 @@ public class BookingAgencyController {
         featureGuard.requireModule("bookingagency");
         return ResponseEntity.ok(ApiResponse.success(
                 agencyService.getPortalAccessGrants(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/clients/{clientId}/portal-invites/{grantId}/resend")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    @io.swagger.v3.oas.annotations.tags.Tag(name = "Booking Agency Client Portal")
+    public ResponseEntity<ApiResponse<PortalAccessGrantResponse>> resendPortalInvite(
+            @PathVariable UUID clientId, @PathVariable UUID grantId) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Invite sent again",
+                agencyService.resendPortalInvite(TenantContext.getTenantIdAsObject(), clientId, grantId)));
     }
 
     @PostMapping("/clients/{clientId}/portal-invites/{grantId}/revoke")
@@ -546,6 +565,43 @@ public class BookingAgencyController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Payment recorded",
                 agencyService.recordPayment(TenantContext.getTenantIdAsObject(), id, req,
                         TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    // ---- Client rulebook ----
+
+    @GetMapping("/clients/{id}/rulebook")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<RulebookOverviewResponse>> rulebook(@PathVariable UUID id) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Success", rulebookService.overview(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PutMapping("/clients/{id}/rulebook")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<RulebookResponse>> saveRulebook(@PathVariable UUID id, @RequestBody SaveRulebookRequest req) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Draft saved", rulebookService.save(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserName())));
+    }
+
+    @PostMapping("/clients/{id}/rulebook/send")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<RulebookResponse>> sendRulebook(@PathVariable UUID id) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Sent to the client", rulebookService.send(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserName())));
+    }
+
+    @PostMapping("/clients/{id}/rulebook/withdraw")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_SETUP','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<RulebookResponse>> withdrawRulebook(@PathVariable UUID id) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Taken back", rulebookService.withdraw(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/clients/{id}/rulebook/agree")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<RulebookResponse>> agreeRulebook(@PathVariable UUID id, @RequestBody RulebookNoteRequest req) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Recorded as agreed", rulebookService.agree(TenantContext.getTenantIdAsObject(), id, req.note(), TenantContext.getCurrentUserName())));
     }
 
     // ---- Messages taken for a client ----

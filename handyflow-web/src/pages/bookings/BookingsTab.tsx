@@ -32,7 +32,7 @@ const CONFIRM_TEXT: Record<string, string> = {
 
 interface Booking {
   id: string; bookingNumber: string; serviceId: string; serviceName: string
-  staffId: string; staffName: string; clientName: string; clientEmail: string
+  staffId: string; staffName: string; roomName?: string | null; clientName: string; clientEmail: string
   clientPhone: string; bookingDate: string; startTime: string; endTime: string
   durationMinutes: number; status: string; price: number; notes: string
   invoiceId: string | null; customerId?: string | null; cancellationReason: string | null
@@ -383,6 +383,7 @@ export default function BookingsTab() {
                         <span style={{ display: "flex", alignItems: "center", gap: 4 }}><Briefcase size={11} />{b.serviceName}</span>
                         <span style={{ display: "flex", alignItems: "center", gap: 4 }}><Clock size={11} />{fmtTime(b.startTime)} – {fmtTime(b.endTime)}</span>
                         {b.staffName && <span style={{ display: "flex", alignItems: "center", gap: 4 }}><User size={11} />{b.staffName}</span>}
+                        {b.roomName && <span style={{ display: "flex", alignItems: "center", gap: 4 }}><Briefcase size={11} />{b.roomName}</span>}
                       </div>
                     </div>
                   </div>
@@ -444,6 +445,7 @@ export default function BookingsTab() {
                 { icon: <Clock size={14} />,    label: "Time",    value: `${fmtTime(selected.startTime)} – ${fmtTime(selected.endTime)} (${selected.durationMinutes} min)` },
                 { icon: <Briefcase size={14} />, label: "Service", value: selected.serviceName },
                 { icon: <User size={14} />,     label: "Staff",   value: selected.staffName ?? "—" },
+                ...(selected.roomName ? [{ icon: <Briefcase size={14} />, label: "Room", value: selected.roomName }] : []),
                 ...(selected.clientEmail ? [{ icon: <Mail size={14} />,  label: "Email", value: selected.clientEmail }] : []),
                 ...(selected.clientPhone ? [{ icon: <Phone size={14} />, label: "Phone", value: selected.clientPhone }] : []),
               ].map(({ icon, label, value }) => (

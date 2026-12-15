@@ -2,7 +2,7 @@
 // The client portal's calls. apiClient already unwraps {success, message, data} to just data.
 import { bookingAgencyPortalApiClient as apiClient } from "./bookingAgencyPortal.client"
 import { saveBlob } from "./recipientAccess.client"
-import type { InteractionSummary } from "../types/bookingAgency.types"
+import type { InteractionSummary, Rulebook, RulebookOverview } from "../types/bookingAgency.types"
 import type { PortalActivity, PortalBooking, PortalClientSummary, PortalCreditNote, PortalInvoice, PortalMessage } from "../types/bookingAgencyPortal.types"
 
 const base = "/api/v1/booking-agency/portal"
@@ -23,6 +23,11 @@ export const bookingAgencyPortalApi = {
     apiClient.get(`${base}/clients/${clientId}/diary?from=${from}&to=${to}`).then(r => r.data as PortalBooking[]),
   getMyInteractionSummary: (clientId: string, month: string) =>
     apiClient.get(`${base}/clients/${clientId}/interactions/summary?month=${month}`).then(r => r.data as InteractionSummary),
+  getMyRulebook: (clientId: string) => apiClient.get(`${base}/clients/${clientId}/rulebook`).then(r => r.data as RulebookOverview),
+  approveRulebook: (clientId: string, versionId: string) =>
+    apiClient.post(`${base}/clients/${clientId}/rulebook/${versionId}/approve`).then(r => r.data as Rulebook),
+  askRulebookChanges: (clientId: string, versionId: string, note: string) =>
+    apiClient.post(`${base}/clients/${clientId}/rulebook/${versionId}/changes`, { note }).then(r => r.data as Rulebook),
   getMyMessages: (clientId: string) => apiClient.get(`${base}/clients/${clientId}/messages`).then(r => r.data as PortalMessage[]),
   getMyUnreadMessages: (clientId: string) => apiClient.get(`${base}/clients/${clientId}/messages/unread-count`).then(r => r.data as number),
   markMessageRead: (clientId: string, messageId: string) =>

@@ -8,6 +8,7 @@ import { ClientSwitcher } from "./ClientSwitcher"
 import { DiaryTab } from "./DiaryTab"
 import { InvoicesTab } from "./InvoicesTab"
 import { MessagesTab } from "./MessagesTab"
+import { RulebookTab } from "./RulebookTab"
 import { InteractionsTab } from "./InteractionsTab"
 import { NewBookingDrawer, type NewBookingPrefill } from "./NewBookingDrawer"
 import { PortalTab } from "./PortalTab"
@@ -20,8 +21,8 @@ import { useClientData } from "./useClientData"
 import type { BookAgencyBooking, BookAgencyClient, BookAgencyResource } from "../../types/bookingAgency.types"
 import { useAgencyAccess } from "./access"
 
-export type Tab = "diary" | "bookings" | "messages" | "interactions" | "services" | "staff" | "invoices" | "portal" | "privacy"
-const TABS: [Tab, string][] = [["diary", "Diary"], ["bookings", "Bookings"], ["messages", "Messages"], ["interactions", "Interaction log"], ["services", "Services"], ["staff", "Staff and resources"], ["invoices", "Invoices"], ["portal", "Portal access"], ["privacy", "Privacy"]]
+export type Tab = "diary" | "bookings" | "messages" | "rulebook" | "interactions" | "services" | "staff" | "invoices" | "portal" | "privacy"
+const TABS: [Tab, string][] = [["diary", "Diary"], ["bookings", "Bookings"], ["messages", "Messages"], ["rulebook", "Rulebook"], ["interactions", "Interaction log"], ["services", "Services"], ["staff", "Staff and resources"], ["invoices", "Invoices"], ["portal", "Portal access"], ["privacy", "Privacy"]]
 
 interface Props {
   client: BookAgencyClient
@@ -49,7 +50,7 @@ export function ClientWorkspace({ client, clients, tab, onTab, onBack, onSwitch,
   const menuRef = useDismiss(menuOpen, () => setMenuOpen(false))
   const inactive = client.status === "INACTIVE"
   // Tabs the person may not use are left out; a link to one lands on the diary.
-  const allowed: Record<Tab, boolean> = { diary: true, bookings: true, messages: true, interactions: true, services: true, staff: true, invoices: canBilling, portal: canManage, privacy: canAdmin }
+  const allowed: Record<Tab, boolean> = { diary: true, bookings: true, messages: true, rulebook: true, interactions: true, services: true, staff: true, invoices: canBilling, portal: canManage, privacy: canAdmin }
   const visibleTabs = TABS.filter(([id]) => allowed[id])
   const activeTab: Tab = allowed[tab] ? tab : "diary"
   const today = localDate(new Date())
@@ -152,6 +153,7 @@ export function ClientWorkspace({ client, clients, tab, onTab, onBack, onSwitch,
         {activeTab === "bookings" && <BookingsTab client={client} version={version} onOpen={setOpen} onNew={canBook ? () => setDraft({ date }) : undefined} />}
         {activeTab === "interactions" && <InteractionsTab client={client} onNotice={say} />}
         {activeTab === "messages" && <MessagesTab client={client} onNotice={say} />}
+        {activeTab === "rulebook" && <RulebookTab client={client} onNotice={say} />}
         {activeTab === "services" && <ServicesTab client={client} data={data} onChanged={changed} />}
         {activeTab === "staff" && <StaffTab client={client} data={data} onChanged={changed} hoursFor={hoursFor} onHoursClose={() => setHoursFor(null)} />}
         {activeTab === "invoices" && <InvoicesTab client={client} onEditClient={onEdit} onNotice={say} />}

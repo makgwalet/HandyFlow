@@ -12,6 +12,8 @@ import StaffTab           from "./StaffTab"
 import AvailabilityTab    from "./AvailabilityTab"
 import OnlineBookingTab   from "./OnlineBookingTab"
 import PrivacyTab         from "./PrivacyTab"
+import RoomsTab           from "./RoomsTab"
+import ReportTab          from "./ReportTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { BOOKINGS_SECTIONS } from "../../navigation/moduleSections"
 
@@ -29,6 +31,8 @@ export function BookingsPage() {
           case "availability": return <AvailabilityTab />
           case "online":       return <OnlineBookingTab />
           case "privacy":      return <PrivacyTab />
+          case "rooms":        return <RoomsTab />
+          case "report":       return <ReportTab />
           default:             return null
         }
       }} />

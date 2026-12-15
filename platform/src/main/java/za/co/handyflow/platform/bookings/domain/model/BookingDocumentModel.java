@@ -73,14 +73,21 @@ public final class BookingDocumentModel {
 
     // ── Day sheet ─────────────────────────────────────────────────────────────
 
-    public record SheetFacts(LocalTime start, LocalTime end, String customer, String phone, String service, String staff, String status, String notes) {}
+    public record SheetFacts(LocalTime start, LocalTime end, String customer, String phone, String service, String staff, String status, String notes, String room) {
+        /** A booking with no room. */
+        public SheetFacts(LocalTime start, LocalTime end, String customer, String phone, String service, String staff, String status, String notes) {
+            this(start, end, customer, phone, service, staff, status, notes, null);
+        }
+    }
 
-    public record SheetRow(String time, String customer, String phone, String service, String staff, String status, String notes) {
+    public record SheetRow(String time, String customer, String phone, String service, String staff, String status, String notes, String room) {
         public boolean hasNotes() { return has(notes); }
     }
 
     public record DaySheet(Business business, String heading, String dateText, String scope, List<SheetRow> rows, String summary, String issuedText, String footerLine) {
         public boolean isEmpty() { return rows.isEmpty(); }
+        /** The Room column is printed only when at least one booking that day is in a room, so a business without rooms sees the same sheet as before. */
+        public boolean showRooms() { return rows.stream().anyMatch(r -> has(r.room())); }
     }
 
     /** {@code facts} are expected in the order they should print (the service orders them). {@code scope} is "All staff" or one person's name. */
@@ -88,7 +95,7 @@ public final class BookingDocumentModel {
         List<SheetRow> rows = new ArrayList<>();
         for (SheetFacts f : facts) {
             rows.add(new SheetRow(timeRange(f.start(), f.end()), nz(f.customer(), "Walk-in"), nz(f.phone(), ""), nz(f.service(), ""), nz(f.staff(), "Not assigned"),
-                    statusText(f.status()), nz(f.notes(), "")));
+                    statusText(f.status()), nz(f.notes(), ""), nz(f.room(), "")));
         }
         int n = rows.size();
         String summary = n == 0 ? "Nothing booked." : n + (n == 1 ? " booking" : " bookings");

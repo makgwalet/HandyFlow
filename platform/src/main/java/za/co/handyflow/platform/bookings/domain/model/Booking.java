@@ -48,6 +48,7 @@ public class Booking {
     @Column(name = "booking_number")   String bookingNumber;
     @Column(name = "service_id")       UUID serviceId;
     @Column(name = "staff_id")         UUID staffId;
+    @Column(name = "room_id")          UUID roomId;
     @Column(name = "customer_id")      UUID customerId;
     @Column(name = "client_name")      String clientName;
     @Column(name = "client_email")     String clientEmail;
@@ -240,6 +241,12 @@ public class Booking {
             this.internalNotes = internalNotes == null || internalNotes.isBlank() ? line : internalNotes + "\n" + line;
         }
         this.updatedAt     = Instant.now();
+    }
+
+    /** The room this booking holds (null = no room needed). */
+    public void assignRoom(UUID roomId) {
+        this.roomId    = roomId;
+        this.updatedAt = Instant.now();
     }
 
     public void markReminderSent() {

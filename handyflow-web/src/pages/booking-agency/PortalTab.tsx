@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react"
 import { KeyRound } from "lucide-react"
 import { bookingAgencyApi } from "../../api/bookingAgency.api"
-import { Alert, Button, EmptyState, Skeleton, StatusBadge, errorText, fmtDT } from "./agencyUi"
+import { Alert, Badge, Button, EmptyState, Skeleton, errorText, fmtDT } from "./agencyUi"
+import { portalNote, portalView, removeQuestion } from "./portal.logic"
 import type { BookAgencyClient, PortalAccessGrant } from "../../types/bookingAgency.types"
 
 /** Lets the business owner sign in to the client portal to see their own bookings and invoices. */
@@ -27,8 +28,14 @@ export function PortalTab({ client, onNotice }: { client: BookAgencyClient; onNo
     catch (e) { setError(errorText(e, "Could not send the invite")) } finally { setInviting(false) }
   }
 
+  const resend = async (g: PortalAccessGrant) => {
+    setBusyId(g.id); setError("")
+    try { await bookingAgencyApi.resendPortalInvite(client.id, g.id); onNotice(`New invite sent to ${g.inviteEmail}`); load() }
+    catch (e) { setError(errorText(e, "Could not send the invite again")) } finally { setBusyId(null) }
+  }
+
   const revoke = async (g: PortalAccessGrant) => {
-    if (!window.confirm(`Remove portal access for ${g.inviteEmail}?`)) return
+    if (!window.confirm(removeQuestion(g))) return
     setBusyId(g.id); setError("")
     try { await bookingAgencyApi.revokePortalAccess(client.id, g.id); onNotice("Access removed"); load() }
     catch (e) { setError(errorText(e, "Could not remove access")) } finally { setBusyId(null) }
@@ -47,13 +54,19 @@ export function PortalTab({ client, onNotice }: { client: BookAgencyClient; onNo
         <div className="ba-card"><EmptyState icon={<KeyRound size={32} />} title="No one has been invited" text="Once you invite someone, they get an email to set up their sign-in." /></div>
       ) : (
         <div className="ba-list">
-          {grants.map(g => (
-            <div key={g.id} className="ba-li" style={{ gridTemplateColumns: "minmax(0, 1fr) auto auto" }}>
-              <div><div className="ba-li-title">{g.inviteEmail}</div><div className="ba-li-sub">Invited {fmtDT(g.invitedAt)}{g.acceptedAt ? `, joined ${fmtDT(g.acceptedAt)}` : ""}</div></div>
-              <StatusBadge status={g.status} />
-              {g.status !== "REVOKED" ? <Button size="sm" variant="danger" busy={busyId === g.id} onClick={() => revoke(g)}>Remove access</Button> : <span />}
-            </div>
-          ))}
+          {grants.map(g => {
+            const v = portalView(g)
+            return (
+              <div key={g.id} className="ba-li" style={{ gridTemplateColumns: "minmax(0, 1fr) auto auto" }}>
+                <div><div className="ba-li-title">{g.inviteEmail}</div><div className="ba-li-sub">{portalNote(g, fmtDT)}</div></div>
+                <Badge tone={v.tone}>{v.label}</Badge>
+                <div className="ba-row-flex">
+                  {v.canResend && <Button size="sm" busy={busyId === g.id} onClick={() => resend(g)}>Send again</Button>}
+                  {v.canRemove && <Button size="sm" variant="danger" busy={busyId === g.id} onClick={() => revoke(g)}>{v.state === "ACTIVE" ? "Remove access" : "Cancel invite"}</Button>}
+                </div>
+              </div>
+            )
+          })}
         </div>
       )}
     </div>

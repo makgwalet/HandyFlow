@@ -84,4 +84,15 @@ class BookingDocumentModelTest {
         assertEquals("Nothing booked.", sheet.summary());
         assertEquals("1 booking", BookingDocumentModel.daySheet(BIZ, DAY, "x", List.of(new BookingDocumentModel.SheetFacts(LocalTime.of(9, 0), null, "A", null, null, null, "DONE", null)), NOW).summary());
     }
+    @Test void theRoomColumnShowsOnlyWhenSomeBookingIsInARoom() {
+        var none = BookingDocumentModel.daySheet(BIZ, DAY, "All staff", List.of(
+                new BookingDocumentModel.SheetFacts(LocalTime.of(9, 0), LocalTime.of(10, 0), "A", null, "Cut", "Nomsa", "CONFIRMED", null)), NOW);
+        assertFalse(none.showRooms());
+        var some = BookingDocumentModel.daySheet(BIZ, DAY, "All staff", List.of(
+                new BookingDocumentModel.SheetFacts(LocalTime.of(9, 0), LocalTime.of(10, 0), "A", null, "Cut", "Nomsa", "CONFIRMED", null, "Chair 1"),
+                new BookingDocumentModel.SheetFacts(LocalTime.of(10, 0), LocalTime.of(11, 0), "B", null, "Cut", "Nomsa", "CONFIRMED", null)), NOW);
+        assertTrue(some.showRooms());
+        assertEquals("Chair 1", some.rows().get(0).room());
+        assertEquals("", some.rows().get(1).room());
+    }
 }

@@ -82,7 +82,9 @@ export const bookingAgencyApi = {
     apiClient.get(`/api/v1/booking-agency/clients/${clientId}/portal-invites`).then(r => r.data as PortalAccessGrant[]),
   invitePortalUser: (clientId: string, email: string) =>
     apiClient.post(`/api/v1/booking-agency/clients/${clientId}/portal-invites`, { email }).then(r => r.data as PortalAccessGrant),
-   revokePortalAccess: (clientId: string, grantId: string) =>
+  resendPortalInvite: (clientId: string, grantId: string) =>
+    apiClient.post(`/api/v1/booking-agency/clients/${clientId}/portal-invites/${grantId}/resend`).then(r => r.data as PortalAccessGrant),
+  revokePortalAccess: (clientId: string, grantId: string) =>
     apiClient.post(`/api/v1/booking-agency/clients/${clientId}/portal-invites/${grantId}/revoke`).then(r => r.data as PortalAccessGrant),
 
 

@@ -147,6 +147,24 @@ class BookingsAuthorityTest {
     }
 
     @Test
+    void theReportShowsRevenueSoItIsForManagersAndOwnersOnly() throws IOException {
+        var report = endpoints().stream().filter(e -> e.file().equals("BookingReportController")).toList();
+        assertEquals(1, report.size());
+        assertEquals(java.util.List.of("BOOKINGS_MANAGE", "BOOKINGS_ADMIN"), report.get(0).names());
+        assertFalse(report.get(0).writes());
+    }
+
+    @Test
+    void roomsAreSetUpByStaffWithSetupAndAnyoneWhoCanReadMayLookButNotChange() throws IOException {
+        var rooms = endpoints().stream().filter(e -> e.file().equals("BookingRoomsController")).toList();
+        assertEquals(5, rooms.size());
+        for (Endpoint e : rooms) {
+            if (e.writes()) assertTrue(List.of("BOOKINGS_SETUP", "BOOKINGS_MANAGE", "BOOKINGS_ADMIN").equals(e.names()), e.label());
+            else assertTrue(List.of("BOOKINGS_READ").equals(e.names()), e.label());
+        }
+    }
+
+    @Test
     void thePublicControllerIsOpenOnlyUnderThePublicPath() throws IOException {
         String src = Files.readString(API.resolve("PublicBookingsController.java"));
         assertFalse(src.contains("@PreAuthorize"));

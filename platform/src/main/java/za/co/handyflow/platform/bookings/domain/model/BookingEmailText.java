@@ -23,7 +23,7 @@ public final class BookingEmailText {
     /** What was booked. {@code price} may be null or zero (then it is not shown). */
     public record Facts(String customerName, String service, String withWhom, LocalDateTime start, LocalDateTime end, String number, BigDecimal price) {}
 
-    public enum Kind { RECEIVED, CONFIRMED, RESCHEDULED, CANCELLED, REMINDER }
+    public enum Kind { RECEIVED, CONFIRMED, RESCHEDULED, CANCELLED, REMINDER, NO_SHOW }
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter SHORT = DateTimeFormatter.ofPattern("EEE d MMM 'at' HH:mm", Locale.ENGLISH);
@@ -61,6 +61,7 @@ public final class BookingEmailText {
         switch (kind) {
             case RECEIVED -> { subject = "We have your booking request, " + biz.name(); line = "We have received your booking. We will confirm it shortly."; }
             case RESCHEDULED -> { subject = "Your booking at " + name + " has moved"; line = "Your booking has been moved to a new time."; }
+            case NO_SHOW -> { subject = "We missed you at " + name; line = "We did not see you for your booking. If something came up, we would be glad to find you another time."; }
             case CANCELLED -> { subject = "Your booking at " + name + " is cancelled"; line = "Your booking has been cancelled."; }
             case REMINDER -> { subject = "Reminder: your booking at " + name + ", " + f.start().format(SHORT); line = "This is a reminder of your booking."; }
             default -> { subject = "Your booking at " + name + " is confirmed"; line = "Your booking is confirmed."; }
@@ -72,19 +73,21 @@ public final class BookingEmailText {
         h.append("<p>").append(esc(hi)).append("</p><p>").append(esc(line)).append("</p><table style=\"border-collapse:collapse;margin:12px 0\">");
         fact(t, h, "What", f.service());
         if (has(f.withWhom())) fact(t, h, "With", f.withWhom());
-        fact(t, h, kind == Kind.CANCELLED ? "Was" : "When", when(f.start(), f.end()));
+        fact(t, h, kind == Kind.CANCELLED || kind == Kind.NO_SHOW ? "Was" : "When", when(f.start(), f.end()));
         if (kind == Kind.RESCHEDULED && has(movedFrom)) fact(t, h, "Was", movedFrom);
-        if (f.price() != null && f.price().signum() > 0 && kind != Kind.CANCELLED) fact(t, h, "Price", DocumentFormat.money(f.price()));
+        if (f.price() != null && f.price().signum() > 0 && kind != Kind.CANCELLED && kind != Kind.NO_SHOW) fact(t, h, "Price", DocumentFormat.money(f.price()));
         fact(t, h, "Reference", f.number());
         if (kind == Kind.CANCELLED && has(reason)) fact(t, h, "Reason", reason);
         h.append("</table>");
 
         String contact = contactLine(biz);
-        String closing = kind == Kind.CANCELLED ? "We hope to see you another time." : "To change or cancel, please contact us as early as you can.";
+        String closing = kind == Kind.CANCELLED ? "We hope to see you another time."
+                : kind == Kind.NO_SHOW ? "To book again, please contact us."
+                : "To change or cancel, please contact us as early as you can.";
         if (calendarAttached) closing += kind == Kind.CANCELLED ? " The attached calendar file removes it from your calendar." : " The attached calendar file adds it to your calendar.";
         t.append('\n').append(closing).append('\n');
         h.append("<p>").append(esc(closing)).append("</p>");
-        if (has(manageUrl) && kind != Kind.CANCELLED) {
+        if (has(manageUrl) && kind != Kind.CANCELLED && kind != Kind.NO_SHOW) {
             t.append("\nSee your booking or cancel it here: ").append(manageUrl).append('\n');
             h.append("<p><a href=\"").append(esc(manageUrl)).append("\" style=\"color:" + color + "\">See your booking or cancel it</a></p>");
         }

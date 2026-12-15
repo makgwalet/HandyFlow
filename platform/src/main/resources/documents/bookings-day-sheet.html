@@ -38,6 +38,7 @@
       <th style="width:13%">Phone</th>
       <th style="width:18%">Service</th>
       <th style="width:14%">With</th>
+      <th style="width:10%" th:if="${doc.showRooms()}">Room</th>
       <th style="width:9%">Status</th>
       <th>Notes</th>
     </tr>
@@ -49,6 +50,7 @@
       <td th:text="${r.phone()}">Phone</td>
       <td th:text="${r.service()}">Service</td>
       <td th:text="${r.staff()}">Staff</td>
+      <td th:if="${doc.showRooms()}" th:text="${r.room()}">Room</td>
       <td th:text="${r.status()}">Status</td>
       <td class="muted" th:text="${r.notes()}">Notes</td>
     </tr>

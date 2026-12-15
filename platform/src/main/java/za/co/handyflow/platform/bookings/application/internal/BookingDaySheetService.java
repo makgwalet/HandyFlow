@@ -40,16 +40,17 @@ public class BookingDaySheetService {
                     .orElseThrow(() -> new ResourceNotFoundException("BookingStaff", staffId.toString()));
         }
         String sql = """
-                SELECT b.start_time, b.end_time, b.client_name, b.client_phone, s.name AS service, st.name AS staff, b.status, b.notes
+                SELECT b.start_time, b.end_time, b.client_name, b.client_phone, s.name AS service, st.name AS staff, b.status, b.notes, br.name AS room
                 FROM bookings b
                 LEFT JOIN booking_services s  ON s.id  = b.service_id AND s.tenant_id  = b.tenant_id
                 LEFT JOIN booking_staff    st ON st.id = b.staff_id   AND st.tenant_id = b.tenant_id
+                LEFT JOIN booking_rooms    br ON br.id = b.room_id    AND br.tenant_id = b.tenant_id
                 WHERE b.tenant_id = ? AND b.booking_date = ? AND b.status NOT IN ('CANCELLED')
                 """ + (staffId != null ? " AND b.staff_id = ?" : "") + " ORDER BY b.start_time, st.name NULLS LAST, b.client_name LIMIT 500";
         Object[] args = staffId != null ? new Object[]{tenantId.getValue(), date, staffId} : new Object[]{tenantId.getValue(), date};
         List<BookingDocumentModel.SheetFacts> facts = jdbc.query(sql, (rs, i) -> new BookingDocumentModel.SheetFacts(
                 rs.getObject("start_time", LocalTime.class), rs.getObject("end_time", LocalTime.class), rs.getString("client_name"), rs.getString("client_phone"),
-                rs.getString("service"), rs.getString("staff"), rs.getString("status"), rs.getString("notes")), args);
+                rs.getString("service"), rs.getString("staff"), rs.getString("status"), rs.getString("notes"), rs.getString("room")), args);
 
         TenantDetails t = tenantFacade.findTenantDetails(tenantId).orElse(null);
         var doc = BookingDocumentModel.daySheet(BookingConfirmationPdfService.business(t), date, scope, facts, LocalDateTime.now(clock.zone()));

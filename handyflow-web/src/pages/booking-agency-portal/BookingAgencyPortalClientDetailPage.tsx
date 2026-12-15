@@ -6,11 +6,11 @@ import type { PortalActivity, PortalBooking, PortalClientSummary, PortalCreditNo
 import { PortalShell } from "../accountant-portal/PortalShell"
 import { color, radius, space, statusTone } from "../accountant-portal/portal-theme"
 import { summaryLine } from "../booking-agency/interactions.logic"
-import type { InteractionSummary } from "../../types/bookingAgency.types"
+import type { InteractionSummary, Rulebook } from "../../types/bookingAgency.types"
 import { busiestDay, dayBookings, dayLabel, daysLate, hourLabel, monthLabel, owing, shiftDay, shiftMonth, timeRange, ym, ymd } from "./portal.logic"
 
-type Tab = "diary" | "messages" | "invoices" | "report"
-const TABS: [Tab, string][] = [["diary", "Diary"], ["messages", "Messages"], ["invoices", "Invoices"], ["report", "Monthly report"]]
+type Tab = "diary" | "messages" | "rulebook" | "invoices" | "report"
+const TABS: [Tab, string][] = [["diary", "Diary"], ["messages", "Messages"], ["rulebook", "How we answer"], ["invoices", "Invoices"], ["report", "Monthly report"]]
 
 const fmtR = (n: number) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const fmtD = (d: string | null | undefined) => (d ? new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "-")
@@ -24,6 +24,7 @@ export function BookingAgencyPortalClientDetailPage() {
   const [clientName, setClientName] = useState("")
   const [tab, setTab] = useState<Tab>("diary")
   const [unread, setUnread] = useState(0)
+  const [rbWaiting, setRbWaiting] = useState(false)
   const [diaryKey, setDiaryKey] = useState(0) // changes when a booking is decided, so the diary reloads
 
   useEffect(() => {
@@ -31,6 +32,8 @@ export function BookingAgencyPortalClientDetailPage() {
   }, [clientId])
   const refreshUnread = useCallback(() => { bookingAgencyPortalApi.getMyUnreadMessages(clientId).then(n => setUnread(Number(n) || 0)).catch(() => undefined) }, [clientId])
   useEffect(() => { refreshUnread() }, [refreshUnread])
+  const refreshRulebook = useCallback(() => { bookingAgencyPortalApi.getMyRulebook(clientId).then(d => setRbWaiting(d.open !== null)).catch(() => undefined) }, [clientId])
+  useEffect(() => { refreshRulebook() }, [refreshRulebook])
 
   return (
     <PortalShell backTo="/booking-agency/portal">
@@ -40,13 +43,14 @@ export function BookingAgencyPortalClientDetailPage() {
           {TABS.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
               style={{ background: "none", border: "none", borderBottom: `2px solid ${tab === id ? color.navy : "transparent"}`, padding: `${space(2.5)} ${space(4)}`, fontSize: 14, fontWeight: tab === id ? 700 : 500, color: tab === id ? color.ink : color.muted, cursor: "pointer" }}>
-              {label}{id === "messages" && unread > 0 ? ` (${unread})` : ""}
+              {label}{id === "messages" && unread > 0 ? ` (${unread})` : ""}{id === "rulebook" && rbWaiting ? " (1)" : ""}
             </button>
           ))}
         </div>
         <WaitingPanel clientId={clientId} onDecided={() => setDiaryKey(k => k + 1)} />
         {tab === "diary" && <DiaryPanel key={diaryKey} clientId={clientId} />}
         {tab === "messages" && <MessagesPanel clientId={clientId} onChanged={refreshUnread} />}
+        {tab === "rulebook" && <RulebookPanel clientId={clientId} onChanged={refreshRulebook} />}
         {tab === "invoices" && <InvoicesPanel clientId={clientId} />}
         {tab === "report" && <ReportPanel clientId={clientId} />}
       </div>
@@ -259,6 +263,97 @@ function MessagesPanel({ clientId, onChanged }: { clientId: string; onChanged: (
                 : <span style={{ fontSize: 12.5, color: color.muted }}>Read</span>}
             </div>
           ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** How the agency answers for this business. A version waiting here needs a yes, or a note saying what to change. */
+function RulebookPanel({ clientId, onChanged }: { clientId: string; onChanged: () => void }) {
+  const [data, setData] = useState<{ approved: Rulebook | null; open: Rulebook | null } | null>(null)
+  const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [note, setNote] = useState("")
+  const load = useCallback(() => { bookingAgencyPortalApi.getMyRulebook(clientId).then(setData).catch(e => setError(errText(e, "Could not load this"))) }, [clientId])
+  useEffect(() => { setData(null); load() }, [load])
+
+  const decide = async (what: "approve" | "changes", v: Rulebook) => {
+    setBusy(true); setError("")
+    try {
+      if (what === "approve") await bookingAgencyPortalApi.approveRulebook(clientId, v.id)
+      else await bookingAgencyPortalApi.askRulebookChanges(clientId, v.id, note.trim())
+      setAsking(false); setNote(""); load(); onChanged()
+    } catch (e) { setError(errText(e, "That did not work. Please try again.")); load() } finally { setBusy(false) }
+  }
+
+  if (!data) return error ? <Notice>{error}</Notice> : <div style={{ ...card, height: 90, opacity: 0.5 }} />
+  const { approved, open } = data
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: space(4) }}>
+      {error && <Notice>{error}</Notice>}
+      {open && (
+        <div style={{ ...card, padding: `${space(4)} ${space(5)}`, borderLeft: `4px solid ${color.navy}` }}>
+          <div style={{ fontWeight: 700, fontSize: 15, color: color.ink, marginBottom: space(1) }}>Please check how we will answer for you</div>
+          <div style={{ fontSize: 13, color: color.muted, marginBottom: space(3) }}>
+            Our team follows this only after you approve it{approved ? `. It replaces version ${approved.version}.` : "."}
+          </div>
+          <RulebookContent r={open} />
+          {!asking ? (
+            <div style={{ display: "flex", gap: space(2), marginTop: space(4) }}>
+              <button style={{ ...btn, background: color.navy, color: "#fff", borderColor: color.navy }} disabled={busy} onClick={() => decide("approve", open)}>Approve</button>
+              <button style={btn} disabled={busy} onClick={() => setAsking(true)}>Ask for changes</button>
+            </div>
+          ) : (
+            <div style={{ marginTop: space(4) }}>
+              <label style={{ fontSize: 13, fontWeight: 600, color: color.ink, display: "block", marginBottom: space(1) }} htmlFor="rb-note">What would you like changed?</label>
+              <textarea id="rb-note" rows={4} value={note} maxLength={1000} onChange={e => setNote(e.target.value)} style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${color.border}`, borderRadius: radius.md, padding: space(2), fontSize: 14 }} />
+              <div style={{ display: "flex", gap: space(2), marginTop: space(2) }}>
+                <button style={btn} disabled={busy || note.trim().length < 3} onClick={() => decide("changes", open)}>Send to the agency</button>
+                <button style={btn} disabled={busy} onClick={() => { setAsking(false); setNote("") }}>Cancel</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {approved ? (
+        <div style={{ ...card, padding: `${space(4)} ${space(5)}` }}>
+          <div style={{ fontWeight: 700, fontSize: 15, color: color.ink }}>What our team follows now (version {approved.version})</div>
+          <div style={{ fontSize: 12.5, color: color.faint, marginBottom: space(3) }}>
+            Approved{approved.decidedBy ? ` by ${approved.decidedBy}` : ""}{approved.decidedAt ? `, ${new Date(approved.decidedAt).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" })}` : ""}
+          </div>
+          <RulebookContent r={approved} />
+        </div>
+      ) : !open ? (
+        <Empty title="Nothing to show yet" body="Your booking agency will send you a short guide to approve, describing how they answer and handle bookings for you." />
+      ) : null}
+    </div>
+  )
+}
+
+function RulebookContent({ r }: { r: Rulebook }) {
+  const part = (title: string, text: string) => text ? (
+    <div style={{ marginBottom: space(3) }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: color.muted, textTransform: "uppercase", letterSpacing: 0.4 }}>{title}</div>
+      <div style={{ whiteSpace: "pre-wrap", fontSize: 14, color: color.ink }}>{text}</div>
+    </div>
+  ) : null
+  return (
+    <div>
+      {part("Greeting", r.greeting)}
+      {part("Closing", r.closing)}
+      {part("Booking rules", r.bookingRules)}
+      {r.faqs.length > 0 && (
+        <div style={{ marginBottom: space(3) }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: color.muted, textTransform: "uppercase", letterSpacing: 0.4 }}>Questions callers ask</div>
+          {r.faqs.map((f, i) => <div key={i} style={{ marginTop: space(2) }}><div style={{ fontWeight: 600, fontSize: 14, color: color.ink }}>{f.question}</div><div style={{ whiteSpace: "pre-wrap", fontSize: 14, color: color.ink }}>{f.answer}</div></div>)}
+        </div>
+      )}
+      {r.contacts.length > 0 && (
+        <div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: color.muted, textTransform: "uppercase", letterSpacing: 0.4 }}>Who we call, and when</div>
+          {r.contacts.map((c, i) => <div key={i} style={{ marginTop: space(2), fontSize: 14, color: color.ink }}><b>{c.name}</b>{c.role ? `, ${c.role}` : ""}<div style={{ fontSize: 12.5, color: color.faint }}>{[c.phone, c.email, c.when].filter(Boolean).join(" · ")}</div></div>)}
         </div>
       )}
     </div>

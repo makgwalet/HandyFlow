@@ -73,6 +73,24 @@ public class BookingAgencyPortalDataController {
         return ResponseEntity.ok(ApiResponse.success(portalDataService.getMyInteractionSummary(getPortalUserId(), clientId, month)));
     }
 
+    @GetMapping("/clients/{clientId}/rulebook")
+    @Operation(summary = "How the agency answers for this client: the approved rulebook and any version waiting for approval")
+    public ResponseEntity<ApiResponse<RulebookOverviewResponse>> getRulebook(@PathVariable UUID clientId) {
+        return ResponseEntity.ok(ApiResponse.success(portalDataService.getMyRulebook(getPortalUserId(), clientId)));
+    }
+
+    @PostMapping("/clients/{clientId}/rulebook/{versionId}/approve")
+    @Operation(summary = "Approve the rulebook version that was sent")
+    public ResponseEntity<ApiResponse<RulebookResponse>> approveRulebook(@PathVariable UUID clientId, @PathVariable UUID versionId) {
+        return ResponseEntity.ok(ApiResponse.success("Approved", portalDataService.approveMyRulebook(getPortalUserId(), clientId, versionId)));
+    }
+
+    @PostMapping("/clients/{clientId}/rulebook/{versionId}/changes")
+    @Operation(summary = "Send the rulebook version back and say what to change")
+    public ResponseEntity<ApiResponse<RulebookResponse>> askRulebookChanges(@PathVariable UUID clientId, @PathVariable UUID versionId, @RequestBody RulebookNoteRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Sent back", portalDataService.askMyRulebookChanges(getPortalUserId(), clientId, versionId, req.note())));
+    }
+
     @GetMapping("/clients/{clientId}/messages")
     @Operation(summary = "Messages the agency took for this client")
     public ResponseEntity<ApiResponse<List<AgencyMessageResponse>>> getMessages(@PathVariable UUID clientId) {

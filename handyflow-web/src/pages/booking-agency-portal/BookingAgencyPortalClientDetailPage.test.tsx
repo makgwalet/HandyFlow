@@ -5,7 +5,7 @@ import { BookingAgencyPortalClientDetailPage } from "./BookingAgencyPortalClient
 import { bookingAgencyPortalApi } from "../../api/bookingAgencyPortal.api"
 
 vi.mock("../../api/bookingAgencyPortal.api", () => ({
-  bookingAgencyPortalApi: { getMyClients: vi.fn(), getMyDiary: vi.fn(), getMyInvoices: vi.fn(), getMyActivity: vi.fn(), getMyWaiting: vi.fn(), getMyInteractionSummary: vi.fn(), getMyMessages: vi.fn(), getMyUnreadMessages: vi.fn(), markMessageRead: vi.fn(), getMyCreditNotes: vi.fn(), downloadCreditNote: vi.fn(), approveBooking: vi.fn(), declineBooking: vi.fn(), requestChange: vi.fn(), downloadInvoice: vi.fn(), downloadStatement: vi.fn() },
+  bookingAgencyPortalApi: { getMyClients: vi.fn(), getMyDiary: vi.fn(), getMyInvoices: vi.fn(), getMyActivity: vi.fn(), getMyWaiting: vi.fn(), getMyInteractionSummary: vi.fn(), getMyMessages: vi.fn(), getMyRulebook: vi.fn(), approveRulebook: vi.fn(), askRulebookChanges: vi.fn(), getMyUnreadMessages: vi.fn(), markMessageRead: vi.fn(), getMyCreditNotes: vi.fn(), downloadCreditNote: vi.fn(), approveBooking: vi.fn(), declineBooking: vi.fn(), requestChange: vi.fn(), downloadInvoice: vi.fn(), downloadStatement: vi.fn() },
 }))
 const api = bookingAgencyPortalApi as unknown as Record<string, ReturnType<typeof vi.fn>>
 
@@ -26,6 +26,7 @@ describe("booking agency client portal", () => {
     api.getMyInvoices.mockResolvedValue([invoice])
     api.getMyWaiting.mockResolvedValue([])
     api.getMyMessages.mockResolvedValue([])
+    api.getMyRulebook.mockResolvedValue({ approved: null, open: null, history: [] })
     api.getMyInteractionSummary.mockResolvedValue({ month: "2026-12", total: 0, totalMinutes: 0, byOutcome: {}, byChannel: {} })
     api.getMyUnreadMessages.mockResolvedValue(0)
     api.getMyCreditNotes.mockResolvedValue([])
@@ -82,6 +83,43 @@ describe("booking agency client portal", () => {
     await waitFor(() => expect(api.markMessageRead).toHaveBeenCalledWith("c1", "m1"))
     await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull())
     expect(await screen.findByText("Messages")).toBeTruthy()
+  })
+
+  const rb = { id: "r2", clientId: "c1", version: 2, status: "SENT", greeting: "Good day, Glow Salon.", closing: "Thank you for calling.", bookingRules: "Colour needs 2 hours.",
+    faqs: [{ question: "Do you take walk-ins?", answer: "Yes, if there is space." }], contacts: [{ name: "Thandi", role: "Owner", phone: "0825551234", email: "", when: "Urgent only" }],
+    decidedAt: null, decidedBy: null, decidedVia: null, decisionNote: null }
+
+  it("shows a rulebook waiting for approval and approves it", async () => {
+    api.getMyRulebook.mockResolvedValue({ approved: null, open: rb, history: [] })
+    api.approveRulebook.mockResolvedValue({ ...rb, status: "APPROVED" })
+    show()
+    fireEvent.click(await screen.findByText("How we answer (1)"))
+    expect(await screen.findByText("Good day, Glow Salon.")).toBeTruthy()
+    expect(screen.getByText("Do you take walk-ins?")).toBeTruthy()
+    api.getMyRulebook.mockResolvedValue({ approved: { ...rb, status: "APPROVED", decidedBy: "thandi@glow.co.za", decidedAt: "2026-12-14T09:00:00Z" }, open: null, history: [] })
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }))
+    await waitFor(() => expect(api.approveRulebook).toHaveBeenCalledWith("c1", "r2"))
+    expect(await screen.findByText(/What our team follows now \(version 2\)/)).toBeTruthy()
+  })
+
+  it("will not send a request for changes without saying what to change", async () => {
+    api.getMyRulebook.mockResolvedValue({ approved: null, open: rb, history: [] })
+    api.askRulebookChanges.mockResolvedValue({ ...rb, status: "CHANGES_ASKED" })
+    show()
+    fireEvent.click(await screen.findByText("How we answer (1)"))
+    fireEvent.click(await screen.findByRole("button", { name: "Ask for changes" }))
+    const send = screen.getByRole("button", { name: "Send to the agency" }) as HTMLButtonElement
+    expect(send.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("What would you like changed?"), { target: { value: "Add our Saturday hours." } })
+    expect(send.disabled).toBe(false)
+    fireEvent.click(send)
+    await waitFor(() => expect(api.askRulebookChanges).toHaveBeenCalledWith("c1", "r2", "Add our Saturday hours."))
+  })
+
+  it("says so when no rulebook has been sent yet", async () => {
+    show()
+    fireEvent.click(await screen.findByText("How we answer"))
+    expect(await screen.findByText("Nothing to show yet")).toBeTruthy()
   })
 
   it("says so when there are no messages", async () => {

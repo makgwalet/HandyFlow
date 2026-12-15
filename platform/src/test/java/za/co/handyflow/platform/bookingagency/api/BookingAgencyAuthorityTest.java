@@ -57,6 +57,17 @@ class BookingAgencyAuthorityTest {
     }
 
     @Test
+    void who_may_sign_in_to_a_clients_portal_is_management_only_to_change_and_read_to_look() {
+        for (String m : new String[]{"invitePortalUser", "resendPortalInvite", "revokePortalAccess"}) {
+            String g = guard(BookingAgencyController.class, m);
+            assertTrue(g.contains("BOOKINGAGENCY_MANAGE") && g.contains("BOOKINGAGENCY_ADMIN") && !g.contains("BOOKINGAGENCY_READ")
+                    && !g.contains("BOOKINGAGENCY_BOOK") && !g.contains("SETUP") && !g.contains("BILLING"), m + ": " + g);
+        }
+        String look = guard(BookingAgencyController.class, "getPortalAccessGrants");
+        assertTrue(look.contains("BOOKINGAGENCY_READ") && look.contains("BOOKINGAGENCY_MANAGE"), look);
+    }
+
+    @Test
     void the_rulebook_is_setup_work_agreeing_for_the_client_is_management_and_reading_needs_only_read() {
         for (String m : new String[]{"saveRulebook", "sendRulebook", "withdrawRulebook"}) {
             String g = guard(BookingAgencyController.class, m);

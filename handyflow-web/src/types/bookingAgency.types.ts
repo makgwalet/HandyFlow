@@ -82,6 +82,10 @@ export interface PortalAccessGrant {
   invitedAt: string
   acceptedAt: string | null
   revokedAt: string | null
+  /** Worked out by the server: WAITING, EXPIRED, ACTIVE or REMOVED. Older servers leave these out. */
+  state?: "WAITING" | "EXPIRED" | "ACTIVE" | "REMOVED"
+  inviteExpiresAt?: string | null
+  canResend?: boolean
 }
 
 export interface BookAgencyInvoice {

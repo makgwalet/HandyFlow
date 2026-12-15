@@ -56,7 +56,7 @@ public class BookingMailer {
             var facts = new BookingEmailText.Facts(b.getClientName(), serviceName, staffName, start, end, b.getBookingNumber(), b.getPrice());
 
             // The received mail ("we will confirm") is not a calendar entry yet; every other kind is.
-            boolean calendar = kind != Kind.RECEIVED && kind != Kind.REMINDER;
+            boolean calendar = kind != Kind.RECEIVED && kind != Kind.REMINDER && kind != Kind.NO_SHOW;
             String manageUrl = b.getManageToken() == null ? null : frontendUrl.replaceAll("/+$", "") + "/booking/" + b.getManageToken();
             var mail = BookingEmailText.build(kind, biz, facts, reason, calendar, movedFrom, manageUrl, accent(tenantId));
 

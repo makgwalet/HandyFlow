@@ -13,7 +13,7 @@ vi.mock("../../api/bookingAgency.api", () => {
       getClients: fn(), getResources: fn(), getOfferings: fn(), getWeeklyHours: fn(), getDiary: fn(), getDay: fn(), getClosures: fn(), getAvailability: fn(),
       getBookings: fn(), createBooking: fn(), completeBooking: fn(), cancelBooking: fn(), markNoShow: fn(), rescheduleBooking: fn(), confirmBooking: fn(), dismissChangeRequest: fn(),
       getPrivacy: fn(), getAccessLog: fn(), saveAgreement: fn(), downloadCustomerData: fn(), removeCustomerData: fn(),
-      getInteractions: fn(), getInteractionSummary: fn(), logInteraction: fn(), getMessages: fn(), takeMessage: fn(), closeMessage: fn(), resendMessage: fn(),
+      getInteractions: fn(), getInteractionSummary: fn(), logInteraction: fn(), getMessages: fn(), getRulebook: fn(), saveRulebook: fn(), sendRulebook: fn(), withdrawRulebook: fn(), agreeRulebook: fn(), takeMessage: fn(), closeMessage: fn(), resendMessage: fn(),
       getInvoices: fn(), recordPayment: fn(), voidInvoice: fn(), getStatement: fn(), sendInvoice: fn(), generateInvoice: fn(), previewInvoice: fn(), getCreditNotes: fn(), getInvoiceLines: fn(), createCreditNote: fn(), downloadCreditNotePdf: fn(), downloadInvoicePdf: fn(), downloadStatementPdf: fn(), emailStatement: fn(), emailCreditNote: fn(), creditOnAccount: fn(), applyCredit: fn(),
     },
   }
@@ -41,8 +41,9 @@ function signInAs(...permissions: string[]) {
   useAuthStore.setState({ user: { permissions } as never, isAuthenticated: true })
 }
 
-function setup(opts: { offerings?: unknown[]; diary?: unknown[]; tab?: string; creditOnAccount?: number; messages?: unknown[]; interactions?: unknown[]; summary?: unknown } = {}) {
+function setup(opts: { offerings?: unknown[]; diary?: unknown[]; tab?: string; creditOnAccount?: number; messages?: unknown[]; rulebook?: unknown; interactions?: unknown[]; summary?: unknown } = {}) {
   api.getMessages.mockResolvedValue(opts.messages ?? [])
+  api.getRulebook.mockResolvedValue(opts.rulebook ?? { approved: null, open: null, history: [] })
   api.getInteractions.mockResolvedValue(opts.interactions ?? [])
   api.getInteractionSummary.mockResolvedValue(opts.summary ?? { month: "2026-12", total: 0, totalMinutes: 0, byOutcome: {}, byChannel: {} })
   api.creditOnAccount.mockResolvedValue({ clientId: "c1", available: opts.creditOnAccount ?? 0 })
@@ -356,6 +357,68 @@ describe("booking agency screens", () => {
     expect(screen.getByText(/, not read yet/)).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Close" }))
     await waitFor(() => expect(api.closeMessage).toHaveBeenCalledWith("c1", "m1"))
+  })
+
+  const rulebook = { id: "r1", clientId: "c1", version: 1, status: "DRAFT", greeting: "Good day, Glow Salon.", closing: "", bookingRules: "", faqs: [], contacts: [],
+    createdByName: "Sam", createdAt: "2026-12-14T07:00:00Z", updatedByName: "Sam", updatedAt: "2026-12-14T07:00:00Z", sentAt: null, sentByName: null,
+    decidedAt: null, decidedBy: null, decidedVia: null, decisionNote: null }
+
+  function openRulebook(r: unknown) {
+    setup({ rulebook: r })
+    return render(<MemoryRouter initialEntries={["/booking-agency?client=c1&tab=rulebook"]}><BookingAgencyPage /></MemoryRouter>)
+  }
+
+  it("writes a rulebook and sends it to the client for approval", async () => {
+    api.saveRulebook.mockResolvedValue({ ...rulebook })
+    api.sendRulebook.mockResolvedValue({ ...rulebook, status: "SENT", emailed: true })
+    openRulebook({ approved: null, open: null, history: [] })
+    expect(await screen.findByText(/No approved rulebook yet/)).toBeTruthy()
+    const send = () => screen.getByRole("button", { name: /send to the client/i }) as HTMLButtonElement
+    expect(send().disabled).toBe(true)
+    fireEvent.change(screen.getByRole("textbox", { name: /^Greeting/ }), { target: { value: "Good day, Glow Salon." } })
+    fireEvent.click(screen.getByRole("button", { name: /Add a question/ }))
+    fireEvent.change(screen.getByLabelText("Question 1"), { target: { value: "Walk-ins?" } })
+    expect(screen.getByText("Question 1 needs both a question and an answer.")).toBeTruthy()
+    expect(send().disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Answer 1"), { target: { value: "Yes, if there is space." } })
+    expect(send().disabled).toBe(false)
+    fireEvent.click(send())
+    await waitFor(() => expect(api.sendRulebook).toHaveBeenCalledWith("c1"))
+    expect(api.saveRulebook).toHaveBeenCalledWith("c1", { greeting: "Good day, Glow Salon.", closing: "", bookingRules: "", faqs: [{ question: "Walk-ins?", answer: "Yes, if there is space." }], contacts: [] })
+  })
+
+  it("cannot change a version while the client is deciding, but can take it back", async () => {
+    api.withdrawRulebook.mockResolvedValue({ ...rulebook })
+    openRulebook({ approved: null, open: { ...rulebook, status: "SENT", sentAt: "2026-12-14T08:00:00Z", sentByName: "Sam" }, history: [] })
+    expect(await screen.findByText("Waiting for the client")).toBeTruthy()
+    expect(screen.queryByRole("textbox", { name: /^Greeting/ })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Take it back to change it" }))
+    await waitFor(() => expect(api.withdrawRulebook).toHaveBeenCalledWith("c1"))
+  })
+
+  it("shows what the client asked to change", async () => {
+    openRulebook({ approved: null, open: { ...rulebook, status: "CHANGES_ASKED", decidedAt: "2026-12-14T09:00:00Z", decidedBy: "lerato@glow.co.za", decidedVia: "PORTAL", decisionNote: "Add our Saturday hours." }, history: [] })
+    expect(await screen.findByText("Client asked for changes")).toBeTruthy()
+    expect(screen.getByText("Add our Saturday hours.")).toBeTruthy()
+    expect(screen.getByRole("textbox", { name: /^Greeting/ })).toBeTruthy()
+  })
+
+  it("records that the client agreed outside the portal, with a note", async () => {
+    api.agreeRulebook.mockResolvedValue({ ...rulebook, status: "APPROVED" })
+    openRulebook({ approved: null, open: { ...rulebook, status: "SENT", sentAt: "2026-12-14T08:00:00Z" }, history: [] })
+    fireEvent.click(await screen.findByRole("button", { name: "The client agreed outside the portal" }))
+    const rec = screen.getByRole("button", { name: "Record as agreed" }) as HTMLButtonElement
+    expect(rec.disabled).toBe(true)
+    fireEvent.change(screen.getByRole("textbox", { name: /How did they agree/ }), { target: { value: "By phone with Lerato" } })
+    expect(rec.disabled).toBe(false)
+    fireEvent.click(rec)
+    await waitFor(() => expect(api.agreeRulebook).toHaveBeenCalledWith("c1", "By phone with Lerato"))
+  })
+
+  it("shows the approved version read-only with who approved it", async () => {
+    openRulebook({ approved: { ...rulebook, status: "APPROVED", decidedAt: "2026-12-14T09:00:00Z", decidedBy: "lerato@glow.co.za", decidedVia: "PORTAL" }, open: null, history: [] })
+    expect(await screen.findByText("Version 1 is what agents follow")).toBeTruthy()
+    expect(screen.getByText(/Approved by lerato@glow.co.za in the portal/)).toBeTruthy()
   })
 
   const interaction = { id: "x1", clientId: "c1", channel: "CALL", direction: "IN", outcome: "BOOKED", callerName: "Thandi", callerPhone: "082 555 1234", startedAt: "2026-12-14T07:00:00Z",

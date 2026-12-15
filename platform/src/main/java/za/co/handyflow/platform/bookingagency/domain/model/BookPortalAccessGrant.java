@@ -54,7 +54,7 @@ public class BookPortalAccessGrant {
         g.invitedAt = Instant.now();
         g.status = "PENDING";
         g.inviteToken = generateToken();
-        g.inviteTokenExpiresAt = Instant.now().plusSeconds(7 * 24 * 60 * 60);
+        g.inviteTokenExpiresAt = Instant.now().plusSeconds((long) PortalInviteRules.INVITE_DAYS * 24 * 60 * 60);
         return g;
     }
 
@@ -80,9 +80,19 @@ public class BookPortalAccessGrant {
         this.inviteToken = null;
     }
 
+    /** Gives a person who has not joined yet a fresh link and a fresh 7 days. The old link stops working. */
+    public void renewInvite() {
+        if (!"PENDING".equals(status)) {
+            throw new IllegalStateException("Only an invite that has not been accepted can be sent again");
+        }
+        this.inviteToken = generateToken();
+        this.inviteTokenExpiresAt = Instant.now().plusSeconds((long) PortalInviteRules.INVITE_DAYS * 24 * 60 * 60);
+    }
+
     public void revoke(UUID revokedBy) {
         this.status = "REVOKED";
         this.revokedBy = revokedBy;
         this.revokedAt = Instant.now();
+        this.inviteToken = null;
     }
 }

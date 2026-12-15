@@ -9,12 +9,12 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.bookings.domain.model.Booking;
 import za.co.handyflow.platform.bookings.domain.model.BookingOnlineSettings;
-import za.co.handyflow.platform.bookings.domain.model.CustomerMatch;
 import za.co.handyflow.platform.bookings.domain.model.OnlineBookingRules;
 import za.co.handyflow.platform.bookings.domain.repository.BookingOnlineSettingsRepository;
 import za.co.handyflow.platform.bookings.domain.repository.BookingRepository;
 import za.co.handyflow.platform.bookings.dto.CreateBookingRequest;
 import za.co.handyflow.platform.bookings.dto.OnlineBookingDtos.*;
+import za.co.handyflow.platform.bookings.dto.RescheduleBookingRequest;
 import za.co.handyflow.platform.bookings.dto.StaffResponse;
 import za.co.handyflow.platform.identity.TenantDetails;
 import za.co.handyflow.platform.identity.TenantFacade;
@@ -175,6 +175,45 @@ public class BookingOnlineService {
         return describe(byToken(token));
     }
 
+    /** Free times for the customer's own booking: the same service and the same person, on the day they pick. */
+    @Transactional(readOnly = true)
+    public List<PublicSlot> manageSlots(String token, LocalDate date) {
+        Booking b = byToken(token);
+        if (!rateLimiter.tryConsume("bookings:online:manage-slots:" + token, 120, 60 * 60 * 1_000L)) throw tooMany();
+        requireChangeable(b);
+        return bookingsService.getAvailableSlots(TenantId.of(b.getTenantId()), b.getServiceId(), date, b.getStaffId()).stream()
+                .map(s -> new PublicSlot(s.startTime(), s.endTime(), s.displayLabel())).toList();
+    }
+
+    /** The customer moves their own booking. Same rules as any booking (hours, blocks, other bookings, rooms, lead time) and the same cut-off as cancelling. */
+    public ManageResponse move(String token, LocalDate date, java.time.LocalTime startTime) {
+        Booking b = byToken(token);
+        if (!rateLimiter.tryConsume("bookings:online:manage-move:" + token, 5, 60 * 60 * 1_000L)) throw tooMany();
+        requireChangeable(b);
+        if (date.equals(b.getBookingDate()) && startTime.equals(b.getStartTime()))
+            throw new HandyFlowException("That is the time you already have.", HttpStatus.CONFLICT, "SAME_TIME");
+        TenantId tenantId = TenantId.of(b.getTenantId());
+        String previous = TenantContext.getTenantId();
+        try {
+            TenantContext.setTenantId(tenantId.getValue().toString());
+            bookingsService.rescheduleBooking(tenantId, b.getId(), new RescheduleBookingRequest(date, startTime, "Moved by the customer"));
+        } finally {
+            if (previous == null) TenantContext.clear(); else TenantContext.setTenantId(previous);
+        }
+        return describe(byToken(token));
+    }
+
+    private void requireChangeable(Booking b) {
+        BookingOnlineSettings s = settingsFor(TenantId.of(b.getTenantId()));
+        if (!OnlineBookingRules.canCancel(b.getStatus(), LocalDateTime.of(b.getBookingDate(), b.getStartTime()), clock.now(), s.getCancelCutoffHours())) {
+            throw new HandyFlowException("This booking can no longer be changed online. " + OnlineBookingRules.cutoffText(s.getCancelCutoffHours()), HttpStatus.CONFLICT, "CANNOT_CHANGE");
+        }
+    }
+
+    private static HandyFlowException tooMany() {
+        return new HandyFlowException("Too many attempts. Please try again later or contact the business.", HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_REQUESTS");
+    }
+
     private ManageResponse describe(Booking b) {
         TenantId tenantId = TenantId.of(b.getTenantId());
         BookingOnlineSettings s = settingsFor(tenantId);
@@ -183,7 +222,7 @@ public class BookingOnlineService {
         boolean can = OnlineBookingRules.canCancel(b.getStatus(), LocalDateTime.of(b.getBookingDate(), b.getStartTime()), clock.now(), s.getCancelCutoffHours());
         return new ManageResponse(t == null ? null : t.companyName(), b.getBookingNumber(), b.getStatus(), detail.serviceName(), detail.staffName(),
                 b.getBookingDate(), b.getStartTime(), b.getEndTime(), b.getPrice(), can, OnlineBookingRules.cutoffText(s.getCancelCutoffHours()),
-                s.getPolicyText(), t == null ? null : t.phone(), t == null ? null : t.email());
+                s.getPolicyText(), t == null ? null : t.phone(), t == null ? null : t.email(), can);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

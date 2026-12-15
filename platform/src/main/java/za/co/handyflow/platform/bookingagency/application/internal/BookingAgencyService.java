@@ -207,26 +207,57 @@ public class BookingAgencyService {
     }
 
     @Transactional
-    public PortalAccessGrantResponse invitePortalUser(TenantId tenantId, UUID clientId, String email, UUID invitedBy) {
+    public PortalAccessGrantResponse invitePortalUser(TenantId tenantId, UUID clientId, String rawEmail, UUID invitedBy) {
         BookAgencyClient client = findActiveClient(tenantId, clientId);
+        String email = PortalInviteRules.cleanEmail(rawEmail);
 
         boolean alreadyGranted = portalGrantRepo.findByTenantAndClient(tenantId.getValue(), clientId).stream()
                 .anyMatch(g -> g.getInviteEmail().equalsIgnoreCase(email) && !"REVOKED".equals(g.getStatus()));
         if (alreadyGranted) {
-            throw new HandyFlowException("This email already has a pending or active invite for this client",
+            throw new HandyFlowException("This email already has a pending or active invite for this client. Use \"Send again\" if they have not joined yet.",
                     HttpStatus.CONFLICT, "ALREADY_INVITED");
         }
 
         BookPortalAccessGrant grant = BookPortalAccessGrant.createInvite(tenantId.getValue(), clientId, email, invitedBy);
         portalGrantRepo.save(grant);
+        sendPortalInvite(client, grant);
+        accessLog.did(tenantId, clientId, null, AccessLogService.PORTAL_INVITED, email);
 
-        emailService.send(email, client.getTradingName() + " has invited you to their booking portal",
+        log.info("Booking agency portal invite sent for client={}", clientId);
+        return toGrantResponse(grant);
+    }
+
+    /** Sends the person a new link (the old one stops working) and gives them 7 more days. Not for someone who has joined. */
+    @Transactional
+    public PortalAccessGrantResponse resendPortalInvite(TenantId tenantId, UUID clientId, UUID grantId) {
+        BookAgencyClient client = findActiveClient(tenantId, clientId);
+        BookPortalAccessGrant grant = findGrantOfClient(tenantId, clientId, grantId);
+        String state = PortalInviteRules.state(grant.getStatus(), grant.getInviteTokenExpiresAt(), java.time.Instant.now());
+        if (!PortalInviteRules.canResend(state)) {
+            throw new HandyFlowException("This person has already joined or was removed, so there is nothing to send again.",
+                    HttpStatus.CONFLICT, "INVITE_NOT_RESENDABLE");
+        }
+        grant.renewInvite();
+        portalGrantRepo.save(grant);
+        sendPortalInvite(client, grant);
+        accessLog.did(tenantId, clientId, null, AccessLogService.PORTAL_INVITE_RESENT, grant.getInviteEmail());
+        return toGrantResponse(grant);
+    }
+
+    private void sendPortalInvite(BookAgencyClient client, BookPortalAccessGrant grant) {
+        emailService.send(grant.getInviteEmail(), client.getTradingName() + " has invited you to their booking portal",
                 za.co.handyflow.platform.shared.EmailTemplates.portalInvite(
                         client.getTradingName(), "Booking Agency",
                         frontendUrl + "/booking-agency/portal/auth/accept-invite?token=" + grant.getInviteToken()));
+    }
 
-        log.info("Booking agency portal invite sent: {} -> client={}", email, clientId);
-        return toGrantResponse(grant);
+    private BookPortalAccessGrant findGrantOfClient(TenantId tenantId, UUID clientId, UUID grantId) {
+        BookPortalAccessGrant grant = portalGrantRepo.findByTenantIdAndId(tenantId.getValue(), grantId)
+                .orElseThrow(() -> new ResourceNotFoundException("PortalAccessGrant", grantId.toString()));
+        if (!grant.getClientId().equals(clientId)) {
+            throw new ResourceNotFoundException("PortalAccessGrant", grantId.toString());
+        }
+        return grant;
     }
 
     @Transactional(readOnly = true)
@@ -238,13 +269,14 @@ public class BookingAgencyService {
 
     @Transactional
     public PortalAccessGrantResponse revokePortalAccess(TenantId tenantId, UUID clientId, UUID grantId, UUID revokedBy) {
-        BookPortalAccessGrant grant = portalGrantRepo.findByTenantIdAndId(tenantId.getValue(), grantId)
-                .orElseThrow(() -> new ResourceNotFoundException("PortalAccessGrant", grantId.toString()));
-        if (!grant.getClientId().equals(clientId)) {
-            throw new ResourceNotFoundException("PortalAccessGrant", grantId.toString());
+        findActiveClient(tenantId, clientId);
+        BookPortalAccessGrant grant = findGrantOfClient(tenantId, clientId, grantId);
+        if ("REVOKED".equals(grant.getStatus())) {
+            throw new HandyFlowException("This person's access was already removed.", HttpStatus.CONFLICT, "ALREADY_REMOVED");
         }
         grant.revoke(revokedBy);
         portalGrantRepo.save(grant);
+        accessLog.did(tenantId, clientId, null, AccessLogService.PORTAL_REMOVED, grant.getInviteEmail());
         return toGrantResponse(grant);
     }
 
@@ -1067,8 +1099,10 @@ public class BookingAgencyService {
     }
 
     private PortalAccessGrantResponse toGrantResponse(BookPortalAccessGrant g) {
+        String state = PortalInviteRules.state(g.getStatus(), g.getInviteTokenExpiresAt(), java.time.Instant.now());
         return new PortalAccessGrantResponse(g.getId(), g.getInviteEmail(), g.getStatus(),
-                g.getInvitedAt(), g.getAcceptedAt(), g.getRevokedAt());
+                g.getInvitedAt(), g.getAcceptedAt(), g.getRevokedAt(),
+                state, "PENDING".equals(g.getStatus()) ? g.getInviteTokenExpiresAt() : null, PortalInviteRules.canResend(state));
     }
 
     private ResourceResponse toResourceResponse(BookAgencyResource r) {

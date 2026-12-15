@@ -145,6 +145,14 @@ export default function ServicesTab() {
     mutationFn: async (v: { id: string; value: boolean }) => apiClient.put(`/api/v1/bookings/services/${v.id}/online`, { bookableOnline: v.value }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["booking-services"] }),
   })
+  const emailSetting = useQuery<{ notifyNoShow: boolean }>({
+    queryKey: ["bookings-email-settings"],
+    queryFn: async () => { const r = await apiClient.get("/api/v1/bookings/email-settings"); return r.data?.data ?? r.data },
+  })
+  const emailSave = useMutation({
+    mutationFn: async (v: boolean) => apiClient.put("/api/v1/bookings/email-settings", { notifyNoShow: v }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["bookings-email-settings"] }),
+  })
   const vatSave = useMutation({
     mutationFn: async (v: boolean) => apiClient.put("/api/v1/bookings/money-settings", { pricesIncludeVat: v }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["bookings-money-settings"] }),
@@ -159,6 +167,10 @@ export default function ServicesTab() {
         <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, color: "var(--hf-text-secondary)" }} title="Used when a booking is turned into an invoice">
           <input type="checkbox" checked={vatSetting.data?.pricesIncludeVat ?? true} disabled={!canManage || vatSave.isPending} onChange={e => vatSave.mutate(e.target.checked)} />
           Service prices include VAT
+        </label>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, color: "var(--hf-text-secondary)" }} title="Off by default. A mistaken click on No-show would otherwise email a customer who did come.">
+          <input type="checkbox" checked={emailSetting.data?.notifyNoShow ?? false} disabled={!canManage || emailSave.isPending} onChange={e => emailSave.mutate(e.target.checked)} />
+          Email the customer when marked as a no-show
         </label>
         {canManage && <button onClick={() => { setShowCreate(true); setForm(EMPTY_FORM); setErrors({}); setApiError("") }}
           style={btnPrimary}><Plus size={15} /> New Service</button>}

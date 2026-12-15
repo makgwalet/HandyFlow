@@ -44,6 +44,7 @@ public class BookingAgencyPortalDataService {
     private final AgencyMailer agencyMailer;
     private final BookingAgencyMessageService messageService;
     private final BookingAgencyInteractionService interactionService;
+    private final BookingAgencyRulebookService rulebookService;
 
     @Transactional(readOnly = true)
     public List<PortalClientSummaryResponse> getMyClients(UUID portalUserId) {
@@ -137,6 +138,30 @@ public class BookingAgencyPortalDataService {
         AgencyMessageResponse m = messageService.markRead(grant.getTenantId(), clientId, messageId, grant.getInviteEmail());
         accessLog.didAs(TenantId.of(grant.getTenantId()), clientId, portalUserId, who(grant), AccessLogService.PORTAL_MESSAGE_READ, "Message from " + m.callerName());
         return m;
+    }
+
+    /** The approved rulebook, and the version waiting for the client's decision (never a draft). */
+    @Transactional(readOnly = true)
+    public RulebookOverviewResponse getMyRulebook(UUID portalUserId, UUID clientId) {
+        BookPortalAccessGrant grant = requireAccess(portalUserId, clientId);
+        accessLog.viewedBy(TenantId.of(grant.getTenantId()), clientId, portalUserId, who(grant), AccessLogService.PORTAL_RULEBOOK_VIEW, "Rulebook");
+        return rulebookService.portalView(grant.getTenantId(), clientId);
+    }
+
+    @Transactional
+    public RulebookResponse approveMyRulebook(UUID portalUserId, UUID clientId, UUID versionId) {
+        BookPortalAccessGrant grant = requireAccess(portalUserId, clientId);
+        RulebookResponse r = rulebookService.approveByClient(grant.getTenantId(), clientId, versionId, grant.getInviteEmail());
+        accessLog.didAs(TenantId.of(grant.getTenantId()), clientId, portalUserId, who(grant), AccessLogService.PORTAL_RULEBOOK_APPROVED, "Rulebook version " + r.version() + " approved");
+        return r;
+    }
+
+    @Transactional
+    public RulebookResponse askMyRulebookChanges(UUID portalUserId, UUID clientId, UUID versionId, String comment) {
+        BookPortalAccessGrant grant = requireAccess(portalUserId, clientId);
+        RulebookResponse r = rulebookService.askChangesByClient(grant.getTenantId(), clientId, versionId, grant.getInviteEmail(), comment);
+        accessLog.didAs(TenantId.of(grant.getTenantId()), clientId, portalUserId, who(grant), AccessLogService.PORTAL_RULEBOOK_CHANGES, "Rulebook version " + r.version() + ": changes asked");
+        return r;
     }
 
     /** The client's diary for a run of days (at most 31), earliest first. */

@@ -76,6 +76,7 @@ public class BookingsService {
     private final CrmFacade                     crmFacade;
     private final BookingClock                  clock;
     private final BookingMailer                 mailer;
+    private final BookingRoomService            roomService;
 
     // ── Services ──────────────────────────────────────────────────────────────
 
@@ -225,6 +226,14 @@ public class BookingsService {
         java.util.TreeSet<Integer> starts = new java.util.TreeSet<>();
         for (UUID r : resources) starts.addAll(slotEngine.freeStarts(tenantId, r, date, svc, now));
 
+        // A service that needs a room is only offered at times when one of its rooms is free.
+        if (roomService.needsRoom(serviceId)) {
+            List<UUID> rooms = roomService.eligibleRooms(tenantId, serviceId);
+            Map<UUID, List<SchedulingRules.Span>> busyRooms = roomService.busyByRoom(tenantId, rooms, date, null);
+            starts.removeIf(st -> !RoomRules.anyFree(busyRooms,
+                    SchedulingRules.occupied(st, svc.duration(), svc.bufferBefore(), svc.bufferAfter())));
+        }
+
         List<AvailableSlot> out = new ArrayList<>();
         for (int st : starts) {
             LocalTime from = SchedulingRules.timeOf(st);
@@ -258,10 +267,12 @@ public class BookingsService {
         String baseSelect = """
                 SELECT b.*,
                        bs.name  AS service_name,
-                       bst.name AS staff_name
+                       bst.name AS staff_name,
+                       br.name  AS room_name
                 FROM bookings b
                 LEFT JOIN booking_services bs  ON bs.id  = b.service_id AND bs.tenant_id = b.tenant_id
                 LEFT JOIN booking_staff    bst ON bst.id = b.staff_id   AND bst.tenant_id = b.tenant_id
+                LEFT JOIN booking_rooms    br  ON br.id  = b.room_id    AND br.tenant_id  = b.tenant_id
                 WHERE b.tenant_id = ?
                 """;
 
@@ -327,10 +338,12 @@ public class BookingsService {
         List<BookingResponse> rows = jdbc.query("""
                 SELECT b.*,
                        bs.name  AS service_name,
-                       bst.name AS staff_name
+                       bst.name AS staff_name,
+                       br.name  AS room_name
                 FROM bookings b
                 LEFT JOIN booking_services bs  ON bs.id  = b.service_id AND bs.tenant_id = b.tenant_id
                 LEFT JOIN booking_staff    bst ON bst.id = b.staff_id   AND bst.tenant_id = b.tenant_id
+                LEFT JOIN booking_rooms    br  ON br.id  = b.room_id    AND br.tenant_id  = b.tenant_id
                 WHERE b.tenant_id = ? AND b.id = ?
                 """,
                 (rs, n) -> mapBookingResponse(rs),
@@ -354,6 +367,7 @@ public class BookingsService {
         // One set of rules (hours, blocks, other bookings with their buffers, lead time, advance limit, midnight) decides here,
         // the same ones that build the free-times list. The person's row is locked first so two requests are checked one after the other.
         UUID chosen = chooseResource(tenantId, req.serviceId(), req.staffId(), req.bookingDate(), startMinutes, svc, now, null);
+        UUID room = chooseRoom(tenantId, req.serviceId(), req.bookingDate(), startMinutes, svc, null, null);
 
         // A blocked customer cannot book (staff or online).
         za.co.handyflow.platform.crm.CustomerGate.requireNotBlocked(crmFacade, tenantId, req.customerId());
@@ -365,6 +379,7 @@ public class BookingsService {
                 req.clientPhone(), req.bookingDate(), req.startTime(),
                 service.getDurationMinutes(), service.getBufferBeforeMinutes(), service.getBufferAfterMinutes(),
                 service.getPrice(), req.notes());
+        booking.assignRoom(room);
 
         try {
             bookingRepo.saveAndFlush(booking);
@@ -405,11 +420,13 @@ public class BookingsService {
         LocalDateTime now = clock.now();
         SlotEngine.Svc svc = svc(service);
         UUID chosen = chooseResource(tenantId, req.serviceId(), req.staffId(), req.bookingDate(), SchedulingRules.minutes(req.startTime()), svc, now, null);
+        UUID room = chooseRoom(tenantId, req.serviceId(), req.bookingDate(), SchedulingRules.minutes(req.startTime()), svc, null, null);
 
         String number = numberGen.next(tenantId);
         Booking booking = Booking.create(tenantId, number, req.serviceId(), chosen, customerId, req.clientName(), req.clientEmail(), req.clientPhone(),
                 req.bookingDate(), req.startTime(), service.getDurationMinutes(), service.getBufferBeforeMinutes(), service.getBufferAfterMinutes(),
                 service.getPrice(), req.notes());
+        booking.assignRoom(room);
         booking.markOnline(manageToken, java.time.Instant.now());
         if (autoConfirm) booking.confirm();
         try {
@@ -443,8 +460,8 @@ public class BookingsService {
      * The reschedule endpoint keeps the same booking record, stores the
      * original date/time for audit, and updates to the new slot.
      */
-    @Transactional
     /** Corrects the client's details and notes while the booking is still in play. */
+    @Transactional
     public BookingResponse updateDetails(TenantId tenantId, UUID id, UpdateBookingDetailsRequest req) {
         Booking booking = findByTenant(tenantId, id);
         var refusal = BookingDetailsRules.check(booking.getStatus(), req.clientName(), req.clientEmail());
@@ -454,6 +471,7 @@ public class BookingsService {
         return getBooking(tenantId, id);
     }
 
+    @Transactional
     public BookingResponse rescheduleBooking(TenantId tenantId, UUID id,
                                              RescheduleBookingRequest req) {
         Booking booking = findByTenant(tenantId, id);
@@ -475,9 +493,12 @@ public class BookingsService {
         // Same rules as a new booking; this booking's own old slot does not count against the new one.
         chooseResource(tenantId, booking.getServiceId(), booking.getStaffId() == null ? NO_STAFF_FIXED : booking.getStaffId(), req.newDate(),
                 SchedulingRules.minutes(req.newStartTime()), svc, clock.now(), id);
+        // Keeps its room when that room is free at the new time, otherwise takes another free one.
+        UUID newRoom = chooseRoom(tenantId, booking.getServiceId(), req.newDate(), SchedulingRules.minutes(req.newStartTime()), svc, id, booking.getRoomId());
 
         String movedFrom = BookingMailer.was(booking.getBookingDate(), booking.getStartTime(), booking.getEndTime());
         booking.reschedule(req.newDate(), req.newStartTime(), newEnd, req.reason());
+        booking.assignRoom(newRoom);
         try {
             bookingRepo.saveAndFlush(booking);
         } catch (DataIntegrityViolationException ex) {
@@ -616,8 +637,32 @@ public class BookingsService {
         Booking b = findByTenant(tenantId, id);
         b.markNoShow();
         bookingRepo.save(b);
+        // Only when the owner has switched the notice on (default off).
+        if (noShowNoticeOn(tenantId)) {
+            mailer.send(tenantId, b, BookingEmailText.Kind.NO_SHOW, serviceNameOf(b.getServiceId()), staffNameOf(tenantId, b.getStaffId()), null, null, null);
+        }
         return getBooking(tenantId, id);
     }
+
+    private boolean noShowNoticeOn(TenantId tenantId) {
+        List<Boolean> r = jdbc.query("SELECT notify_no_show FROM booking_email_settings WHERE tenant_id = ?", (rs, i) -> rs.getBoolean(1), tenantId.getValue());
+        return !r.isEmpty() && Boolean.TRUE.equals(r.get(0));
+    }
+
+    public EmailSettings emailSettings(TenantId tenantId) {
+        return new EmailSettings(noShowNoticeOn(tenantId));
+    }
+
+    @Transactional
+    public EmailSettings saveEmailSettings(TenantId tenantId, EmailSettings in) {
+        jdbc.update("""
+                INSERT INTO booking_email_settings (tenant_id, notify_no_show, updated_at) VALUES (?, ?, now())
+                ON CONFLICT (tenant_id) DO UPDATE SET notify_no_show = EXCLUDED.notify_no_show, updated_at = now()
+                """, tenantId.getValue(), in.notifyNoShow());
+        return new EmailSettings(in.notifyNoShow());
+    }
+
+    public record EmailSettings(boolean notifyNoShow) {}
 
     // ── Email helpers ─────────────────────────────────────────────────────────
 
@@ -705,6 +750,21 @@ public class BookingsService {
         return best;
     }
 
+    /**
+     * The room for this booking, or null when the service needs none. The rooms are locked (after the person, always in that order) and the
+     * same overlap rule as for people is checked, so two requests cannot take the last free room together. Throws 409 when no room is free.
+     */
+    private UUID chooseRoom(TenantId tenantId, UUID serviceId, LocalDate date, int startMinutes, SlotEngine.Svc svc, UUID ignoreBookingId, UUID preferred) {
+        if (!roomService.needsRoom(serviceId)) return null;
+        List<UUID> order = roomService.eligibleRooms(tenantId, serviceId);
+        if (order.isEmpty()) throw new ConflictException(RoomRules.noRoomSetUpMessage());
+        roomService.lock(tenantId, order);
+        Map<UUID, List<SchedulingRules.Span>> busy = roomService.busyByRoom(tenantId, order, date, ignoreBookingId);
+        UUID room = RoomRules.pick(order, busy, SchedulingRules.occupied(startMinutes, svc.duration(), svc.bufferBefore(), svc.bufferAfter()), preferred);
+        if (room == null) throw new ConflictException(RoomRules.noRoomMessage());
+        return room;
+    }
+
     private void lock(TenantId tenantId, UUID resourceId) {
         if (resourceId != null) staffRepo.findForUpdate(tenantId, resourceId);
         else jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtext(?))", "bookings:" + tenantId.getValue());
@@ -760,7 +820,9 @@ public class BookingsService {
                 rs.getString("cancellation_reason"),
                 rs.getObject("original_booking_date", LocalDate.class),
                 rescheduledTs != null ? rescheduledTs.toInstant() : null,
-                rs.getString("customer_id") != null ? UUID.fromString(rs.getString("customer_id")) : null
+                rs.getString("customer_id") != null ? UUID.fromString(rs.getString("customer_id")) : null,
+                rs.getString("room_id") != null ? UUID.fromString(rs.getString("room_id")) : null,
+                rs.getString("room_name")
         );
     }
 
