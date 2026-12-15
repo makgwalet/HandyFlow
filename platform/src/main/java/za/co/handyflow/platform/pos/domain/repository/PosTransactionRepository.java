@@ -83,6 +83,36 @@ public interface PosTransactionRepository extends JpaRepository<PosTransaction, 
         """)
     BigDecimal sumCashSalesBySession(UUID sessionId);
 
+    /** Phase 1A-5: cash taken on CASH sales, including sales since refunded (the refund is deducted separately). */
+    @Query("""
+        SELECT COALESCE(SUM(t.totalAmount), 0) FROM PosTransaction t
+        WHERE t.cashSessionId = :sessionId
+        AND t.status IN ('COMPLETED', 'REFUNDED')
+        AND t.paymentMethod = 'CASH'
+        AND t.originalTransactionId IS NULL
+        """)
+    BigDecimal sumCashSalesInclRefundedBySession(UUID sessionId);
+
+    /** Phase 1A-5: SPLIT sales in a session; the service reads the cash leg from each. */
+    @Query("""
+        SELECT t FROM PosTransaction t
+        WHERE t.cashSessionId = :sessionId
+        AND t.status IN ('COMPLETED', 'REFUNDED')
+        AND t.paymentMethod = 'SPLIT'
+        AND t.originalTransactionId IS NULL
+        """)
+    List<PosTransaction> findSplitSalesBySession(UUID sessionId);
+
+    /** Phase 1A-5: cash paid out of the drawer in refunds attached to the session. */
+    @Query("""
+        SELECT COALESCE(SUM(t.totalAmount), 0) FROM PosTransaction t
+        WHERE t.cashSessionId = :sessionId
+        AND t.status = 'COMPLETED'
+        AND t.paymentMethod = 'CASH'
+        AND t.originalTransactionId IS NOT NULL
+        """)
+    BigDecimal sumCashRefundsBySession(UUID sessionId);
+
     @Query("""
         SELECT COALESCE(SUM(t.totalAmount), 0) FROM PosTransaction t
         WHERE t.cashSessionId = :sessionId

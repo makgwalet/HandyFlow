@@ -17,6 +17,9 @@ import za.co.handyflow.platform.pos.domain.model.PosStockItem;
 import za.co.handyflow.platform.pos.domain.model.PosStockMovement;
 import za.co.handyflow.platform.pos.domain.repository.*;
 import za.co.handyflow.platform.pos.dto.CashSessionResponse;
+import za.co.handyflow.platform.pos.dto.CloseCashSessionRequest;
+import za.co.handyflow.platform.pos.dto.SplitPaymentLine;
+import za.co.handyflow.platform.pos.domain.model.PosTransaction;
 import za.co.handyflow.platform.pos.dto.OpenCashSessionRequest;
 import za.co.handyflow.platform.pos.dto.ProcessSaleRequest;
 import za.co.handyflow.platform.pos.dto.TransactionResponse;
@@ -263,6 +266,99 @@ class PosServiceCharacterisationTest {
 
         assertThat(r.transactionNumber()).isEqualTo("POS-000042");
     }
+
+    // ── Accurate cash-up (phase 1A-5) ────────────────────────────────────────
+
+    private PosCashSession openSession() {
+        PosCashSession open = PosCashSession.open(tenant, "SES00001", user, "Ann", new BigDecimal("500.00"), null);
+        when(cashSessionRepo.findOpenSession(tenant)).thenReturn(Optional.of(open));
+        return open;
+    }
+
+    @Test
+    void accurateCashUp_off_cardSaleStaysOutOfTheSession() {
+        when(vatRateProvider.ratePercent()).thenReturn(new BigDecimal("15.00"));
+        openSession();
+
+        TransactionResponse r = service.processSale(tenant, user, "Ann",
+                sale("CARD", null, null, BigDecimal.ONE, new BigDecimal("100.00")));
+
+        assertThat(r.cashSessionId()).isNull();
+    }
+
+    @Test
+    void accurateCashUp_on_cardAndEftSalesJoinTheOpenSession() {
+        when(vatRateProvider.ratePercent()).thenReturn(new BigDecimal("15.00"));
+        when(posSettingsService.accurateCashUp(tenant)).thenReturn(true);
+        PosCashSession open = openSession();
+
+        assertThat(service.processSale(tenant, user, "Ann", sale("CARD", null, null, BigDecimal.ONE, TEN)).cashSessionId())
+                .isEqualTo(open.getId());
+        assertThat(service.processSale(tenant, user, "Ann", sale("EFT", null, null, BigDecimal.ONE, TEN)).cashSessionId())
+                .isEqualTo(open.getId());
+    }
+
+    @Test
+    void accurateCashUp_on_cardSaleIsNotBlockedWhenNoSessionIsOpen() {
+        when(vatRateProvider.ratePercent()).thenReturn(new BigDecimal("15.00"));
+        when(posSettingsService.accurateCashUp(tenant)).thenReturn(true);
+        when(cashSessionRepo.findOpenSession(tenant)).thenReturn(Optional.empty());
+
+        TransactionResponse r = service.processSale(tenant, user, "Ann", sale("CARD", null, null, BigDecimal.ONE, TEN));
+
+        assertThat(r.cashSessionId()).isNull();
+    }
+
+    @Test
+    void accurateCashUp_on_accountSaleNeverJoinsASession() {
+        when(vatRateProvider.ratePercent()).thenReturn(new BigDecimal("15.00"));
+        when(posSettingsService.accurateCashUp(tenant)).thenReturn(true);
+        openSession();
+
+        TransactionResponse r = service.processSale(tenant, user, "Ann", sale("ACCOUNT", null, null, BigDecimal.ONE, TEN));
+
+        assertThat(r.cashSessionId()).isNull();
+    }
+
+    private PosCashSession closeSetup(boolean accurate) {
+        PosCashSession open = PosCashSession.open(tenant, "SES00001", user, "Ann", new BigDecimal("500.00"), null);
+        when(cashSessionRepo.findByIdAndTenantId(open.getId(), tenant)).thenReturn(Optional.of(open));
+        when(posSettingsService.accurateCashUp(tenant)).thenReturn(accurate);
+        when(transactionRepo.sumTotalSalesBySession(open.getId())).thenReturn(BigDecimal.ZERO);
+        return open;
+    }
+
+    @Test
+    void closeSession_off_usesTheOldExpectedCash() {
+        PosCashSession open = closeSetup(false);
+        when(transactionRepo.sumCashSalesBySession(open.getId())).thenReturn(new BigDecimal("300.00"));
+
+        CashSessionResponse r = service.closeCashSession(tenant, open.getId(), user, "Ann",
+                new CloseCashSessionRequest(new BigDecimal("800.00"), null));
+
+        assertThat(r.expectedCash()).isEqualByComparingTo("300.00");
+        verify(transactionRepo, never()).sumCashRefundsBySession(any());
+    }
+
+    @Test
+    void closeSession_on_countsSplitCashAndDeductsCashRefunds() {
+        PosCashSession open = closeSetup(true);
+        UUID id = open.getId();
+        PosTransaction split = org.mockito.Mockito.mock(PosTransaction.class);
+        when(split.getSplitPaymentsJson()).thenReturn("[]");
+        when(transactionRepo.sumCashSalesInclRefundedBySession(id)).thenReturn(new BigDecimal("300.00"));
+        when(transactionRepo.findSplitSalesBySession(id)).thenReturn(List.of(split));
+        when(transactionRepo.sumCashRefundsBySession(id)).thenReturn(new BigDecimal("115.00"));
+
+        CashSessionResponse r = service.closeCashSession(tenant, id, user, "Ann",
+                new CloseCashSessionRequest(new BigDecimal("685.00"), null));
+
+        // the mock object mapper reads "[]" as no legs; the cash-leg arithmetic itself is covered in PosCashUpRulesTest
+        assertThat(r.expectedCash()).isEqualByComparingTo("185.00"); // 300 + 0 - 115
+        assertThat(r.cashVariance()).isEqualByComparingTo("0");       // 685 - (500 + 185)
+    }
+
+    private static final BigDecimal TEN = BigDecimal.TEN;
 
     // ── Structure ────────────────────────────────────────────────────────────
 

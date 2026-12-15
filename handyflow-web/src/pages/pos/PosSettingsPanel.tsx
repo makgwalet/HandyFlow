@@ -12,6 +12,7 @@ interface PosSettings {
   cashVarianceCriticalAmount: string;
   cashVarianceCriticalPct: string;
   enforcePriceControl: boolean;
+  accurateCashUp: boolean;
   maxDiscountPctWithoutOverride: string;
 }
 
@@ -56,6 +57,7 @@ export default function PosSettingsPanel() {
           cashVarianceCriticalAmount: settings.cashVarianceCriticalAmount,
           cashVarianceCriticalPct: settings.cashVarianceCriticalPct,
           enforcePriceControl: settings.enforcePriceControl,
+          accurateCashUp: settings.accurateCashUp,
           maxDiscountPctWithoutOverride: settings.maxDiscountPctWithoutOverride,
         }),
       });
@@ -163,6 +165,28 @@ export default function PosSettingsPanel() {
             />
           </label>
         </div>
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium text-gray-700">Cash-up</legend>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={settings.accurateCashUp}
+            onChange={(e) => updateField("accurateCashUp", e.target.checked)}
+          />
+          <span>
+            Accurate cash-up
+            <span className="block text-xs text-gray-400">
+              Card and EFT sales join the open cash session, and expected cash
+              counts the cash part of split sales and deducts cash refunds. This
+              changes cash-up variances and what is posted to the ledger when a
+              session closes, so ask your accountant before turning it on. Off
+              by default.
+            </span>
+          </span>
+        </label>
       </fieldset>
 
       <fieldset className="space-y-4">

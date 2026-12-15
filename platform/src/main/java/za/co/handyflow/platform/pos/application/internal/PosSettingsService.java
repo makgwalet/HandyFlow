@@ -36,6 +36,7 @@ public class PosSettingsService {
         PosSettings s = getOrCreate(tenantId);
         s.update(req.cashVarianceToleranceAmount(), req.cashVarianceTolerancePct(),
                 req.cashVarianceCriticalAmount(), req.cashVarianceCriticalPct());
+        s.updateAccurateCashUp(req.accurateCashUp());
         s.updatePriceControl(req.enforcePriceControl(), req.maxDiscountPctWithoutOverride());
         settingsRepo.save(s);
         return toResponse(s);
@@ -44,7 +45,7 @@ public class PosSettingsService {
     private PosSettingsResponse toResponse(PosSettings s) {
         return new PosSettingsResponse(s.getCashVarianceToleranceAmount(), s.getCashVarianceTolerancePct(),
                 s.getCashVarianceCriticalAmount(), s.getCashVarianceCriticalPct(),
-                s.isEnforcePriceControl(), s.getMaxDiscountPctWithoutOverride());
+                s.isEnforcePriceControl(), s.isAccurateCashUp(), s.getMaxDiscountPctWithoutOverride());
     }
 
     /** Read-only: a tenant with no settings row yet has price control off. Never creates the row. */
@@ -53,6 +54,12 @@ public class PosSettingsService {
         return settingsRepo.findByTenantId(tenantId)
                 .map(s -> new PriceControl(s.isEnforcePriceControl(), s.getMaxDiscountPctWithoutOverride()))
                 .orElse(PriceControl.OFF);
+    }
+
+    /** Read-only: false (the old behaviour) for a tenant with no settings row. */
+    @Transactional(readOnly = true)
+    public boolean accurateCashUp(TenantId tenantId) {
+        return settingsRepo.findByTenantId(tenantId).map(PosSettings::isAccurateCashUp).orElse(false);
     }
 
     public record PriceControl(boolean enforced, java.math.BigDecimal maxDiscountPct) {

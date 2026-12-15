@@ -7,5 +7,6 @@ public record UpdatePosSettingsRequest(
         @DecimalMin("0.00") BigDecimal cashVarianceCriticalAmount,
         @DecimalMin("0.00") BigDecimal cashVarianceCriticalPct,
         Boolean enforcePriceControl,
+        Boolean accurateCashUp,
         @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") BigDecimal maxDiscountPctWithoutOverride
 ) {}

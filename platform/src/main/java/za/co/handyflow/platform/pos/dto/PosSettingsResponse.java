@@ -6,5 +6,6 @@ public record PosSettingsResponse(
         BigDecimal cashVarianceCriticalAmount,
         BigDecimal cashVarianceCriticalPct,
         boolean enforcePriceControl,
+        boolean accurateCashUp,
         BigDecimal maxDiscountPctWithoutOverride
 ) {}

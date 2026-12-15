@@ -32,7 +32,8 @@ Exit: all critical scenarios in the test strategy pass; no change to stock owner
 | 1A-4 locking, one open session | Done in 0655, pending your Maven run |
 | 1A-2 price and discount control, input checks | Done in 0656 (price control off by default) |
 | 1A-3 safe retry, numbering | Done in 0657 |
-| 1A-5 to 1A-11 | Not started |
+| 1A-5 accurate cash-up | Done in 0658 (setting, off by default) |
+| 1A-6 to 1A-11 | Not started |
 
 ## Decision gate: stock ownership (OD-01)
 

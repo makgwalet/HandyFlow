@@ -163,7 +163,7 @@ public class PosService {
             throw new BusinessException("Session " + session.getSessionNumber() + " is already closed");
         }
 
-        BigDecimal expectedCash    = transactionRepo.sumCashSalesBySession(sessionId);
+        BigDecimal expectedCash    = expectedCashFor(tenantId, sessionId);
         BigDecimal totalSales      = transactionRepo.sumTotalSalesBySession(sessionId);
         int        txCount         = transactionRepo.countBySession(sessionId);
 
@@ -254,6 +254,11 @@ public class PosService {
                     .orElseThrow(() -> new BusinessException(
                             "No open cash session. Open a cash session before processing CASH sales."));
             sessionId = session.getId();
+        } else if (PosCashUpRules.joinsSession(req.paymentMethod())
+                && posSettingsService.accurateCashUp(tenantId)) {
+            // Accurate cash-up (phase 1A-5): card / EFT sales join the open session when there is one.
+            // They never block a sale: with no open session they stay unattached, as before.
+            sessionId = cashSessionRepo.findOpenSession(tenantId).map(PosCashSession::getId).orElse(null);
         }
 
         // ── Validate and deduct stock ──────────────────────────────────────────
@@ -384,6 +389,23 @@ public class PosService {
 
         log.info("[POS] Sale {} completed. Total: {} {}", txnNum, totalAmount, req.paymentMethod());
         return mapTransaction(txn, savedItems);
+    }
+
+    /**
+     * Expected cash in the drawer from sales and refunds. Old rule (accurate cash-up off): CASH sales still COMPLETED.
+     * New rule (on): cash on CASH sales and on the cash leg of SPLIT sales, whether or not since refunded,
+     * minus cash refunds paid from this session.
+     */
+    private BigDecimal expectedCashFor(TenantId tenantId, UUID sessionId) {
+        if (!posSettingsService.accurateCashUp(tenantId)) {
+            return transactionRepo.sumCashSalesBySession(sessionId);
+        }
+        BigDecimal splitCash = BigDecimal.ZERO;
+        for (PosTransaction t : transactionRepo.findSplitSalesBySession(sessionId)) {
+            splitCash = splitCash.add(PosCashUpRules.cashPortion(deserialiseSplitPayments(t.getSplitPaymentsJson())));
+        }
+        return PosCashUpRules.expectedCash(transactionRepo.sumCashSalesInclRefundedBySession(sessionId),
+                splitCash, transactionRepo.sumCashRefundsBySession(sessionId));
     }
 
     private void enforcePriceControl(TenantId tenantId, ProcessSaleRequest req, BigDecimal maxDiscountPct) {
@@ -705,7 +727,7 @@ public class PosService {
 
         BigDecimal expectedCash = session.isClosed()
                 ? session.getExpectedCash()
-                : transactionRepo.sumCashSalesBySession(sessionId);
+                : expectedCashFor(tenantId, sessionId);
 
         return new ZReportResponse(
                 session.getId(), session.getSessionNumber(),

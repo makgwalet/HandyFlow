@@ -83,3 +83,7 @@ Product search p95 under 300 ms on an indexed catalogue; checkout API p95 under 
 
 - `POST /pos/sell` now answers 422 for an unknown payment method, a quantity of zero or less, a negative price, or a discount outside 0 to 100. With tenant price control on and a seller without `POS_MANAGE`/`POS_ADMIN`, it also answers 422 for a changed price, a custom item or a discount above the limit.
 - `GET`/`PUT /pos/settings` gain `enforcePriceControl` (boolean) and `maxDiscountPctWithoutOverride` (0 to 100). Both optional on `PUT`.
+
+## Changes in 0658
+
+- `GET`/`PUT /pos/settings` gain `accurateCashUp` (boolean, optional on `PUT`, default off).

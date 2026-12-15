@@ -40,3 +40,16 @@ Known limit: the check compares to the catalogue default price. A price list or 
 Checked: front-end tests 9 pass (4 new); type check clean for the POS folder; counter SQL run on scratch PostgreSQL (first use after existing 41 gives 42; second 43; a drifted-ahead maximum is respected; a second session waits for the first and gets the next number). Not run here: Java compile and the new Java test (`saleNumber_comesFromTheAtomicAllocator`).
 
 Limits: the key protects only the client that sends it. Requests without the header behave as before. A replayed answer is whatever the first request returned, including a refusal, which is why the key is renewed after a refusal.
+
+## 0658 — Phase 1A-5: accurate cash-up, behind a setting (audit F-05, F-09)
+
+New tenant setting **Accurate cash-up** (Settings; migration `V1320`; **off by default**, so nothing changes until you turn it on). When on:
+- **Card, EFT and non-cash split sales join the open cash session** when one is open. They never block a sale: with no open session they stay unattached as before. ACCOUNT and VOUCHER sales never join a session, because the session-close journal debits cash and an account sale brings no cash.
+- **Expected cash** = cash on CASH sales (including sales since refunded) + the CASH legs of split sales − cash refunds attached to the session. Before: only CASH sales still COMPLETED, so a split sale's cash counted as 0, a partial cash refund was never deducted (false shortage), and a cash sale refunded by card vanished from expected cash.
+- The Z-report's expected cash for an open session uses the same rule.
+
+**What this changes for the ledger (read before turning on):** the session-close journal debits account 1010 for the session's sales total. With the setting on that total now includes card and EFT sales, so they start reaching the ledger at close (revenue and VAT output, balanced against 1010 as the clearing account the original code describes). Refund netting and cost of sales are still not posted (1A-10). Have the accountant confirm 1010 clearing and bank-reconciliation matching before enabling.
+
+Limits kept on purpose: a refund of a SPLIT sale with method SPLIT does not count as cash out (choose CASH if cash was paid back); a refund made when no session is open is attached to no session; sales made before turning the setting on stay as they were.
+
+Tests: `PosCashUpRulesTest` (3, pure); 6 new service tests (setting off keeps old behaviour; on joins card/EFT, never blocks, never attaches ACCOUNT; close uses the old or new expected cash). Not run here (no Maven). Migration run twice on scratch PostgreSQL.

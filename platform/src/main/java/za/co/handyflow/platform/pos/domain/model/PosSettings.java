@@ -41,6 +41,14 @@ public class PosSettings {
     @Column(name = "max_discount_pct_without_override", nullable = false, precision = 5, scale = 2)
     private BigDecimal maxDiscountPctWithoutOverride = BigDecimal.ZERO;
 
+    /**
+     * Phase 1A-5. When true: card, EFT and non-cash split sales join the open cash session, and expected cash counts
+     * the cash part of split sales, cash taken on sales later refunded, and cash refunds paid from the drawer.
+     * Off by default because it changes cash-up variances and what the session-close journal posts.
+     */
+    @Column(name = "accurate_cash_up", nullable = false)
+    private boolean accurateCashUp = false;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -59,6 +67,10 @@ public class PosSettings {
         s.createdAt = Instant.now();
         s.updatedAt = Instant.now();
         return s;
+    }
+
+    public void updateAccurateCashUp(Boolean on) {
+        if (on != null) { this.accurateCashUp = on; this.updatedAt = Instant.now(); }
     }
 
     public void updatePriceControl(Boolean enforce, BigDecimal maxDiscountPct) {
