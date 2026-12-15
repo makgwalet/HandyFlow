@@ -68,6 +68,7 @@ public class PosService {
     private final NotificationService notificationService;
     private final TenantAdminRecipients tenantAdminRecipients;
     private final PosSettingsService posSettingsService;
+    private final PosNumberAllocator numberAllocator;
     // FIX: backlog 1.6/10.1 — posts a single batched sales journal at
     // cash-session close, instead of nothing reaching the ledger at all.
     // Direct AccountingFacade call (not an event, unlike Invoicing) —
@@ -275,7 +276,7 @@ public class PosService {
         }
 
         // ── Build transaction ──────────────────────────────────────────────────
-        int    seq    = transactionRepo.findMaxTransactionSequence(tenantId) + 1;
+        int    seq    = numberAllocator.next(tenantId, transactionRepo.findMaxTransactionSequence(tenantId));
         String txnNum = "POS-" + String.format("%06d", seq);
 
         String splitJson = serialiseSplitPayments(req.splitPayments());
@@ -451,7 +452,7 @@ public class PosService {
                     .map(s -> s.getId()).orElse(null);
         }
 
-        int    seq    = transactionRepo.findMaxTransactionSequence(tenantId) + 1;
+        int    seq    = numberAllocator.next(tenantId, transactionRepo.findMaxTransactionSequence(tenantId));
         String refNum = "REF-" + String.format("%06d", seq);
 
         PosTransaction refund = PosTransaction.createRefund(

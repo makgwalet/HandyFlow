@@ -2,6 +2,8 @@
 import React, { useState, useCallback, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
+import { useIdempotencyKey } from '../fleet/idempotency'
+import { afterPosWriteError } from './posIdempotency'
 import {
   ShoppingCart, Package, AlertTriangle, X, Minus, Plus,
   Search, RefreshCw, Printer, ChevronDown, Truck, Receipt,
@@ -542,14 +544,20 @@ export function PosPage() {
 
   // ── Mutations ────────────────────────────────────────────────────────────────
 
+  // One Idempotency-Key per sale: a double-click or a retry after a dropped connection is answered with the
+  // first result instead of making a second sale (POS audit F-02). A server answer, good or bad, renews the key.
+  const saleKey = useIdempotencyKey()
+  const refundKey = useIdempotencyKey()
+
   const saleMut = useMutation({
-    mutationFn: (body: any) => apiClient.post('/api/v1/pos/sell', body),
+    mutationFn: (body: any) => apiClient.post('/api/v1/pos/sell', body, saleKey.config()),
     onSuccess: (r) => {
+      saleKey.renew()
       invalidateAll()
       setCart([]); setTendered(''); setCustomer(''); setPaymentRef(''); setSaleErr('')
       setShowReceipt(r.data?.data ?? r.data)
     },
-    onError: (e: any) => setSaleErr(extractError(e)),
+    onError: (e: any) => { afterPosWriteError(saleKey, e); setSaleErr(extractError(e)) },
   })
 
   const openSeshMut = useMutation({
@@ -626,12 +634,13 @@ export function PosPage() {
 
   const refundMut = useMutation({
     mutationFn: ({ id, body }: any) =>
-      apiClient.post(`/api/v1/pos/transactions/${id}/refund`, body),
+      apiClient.post(`/api/v1/pos/transactions/${id}/refund`, body, refundKey.config()),
     onSuccess: () => {
+      refundKey.renew()
       invalidateAll()
       setShowRefund(null); setRefundLines({}); setRefundReason(''); setErrMsg('')
     },
-    onError: (e: any) => setErrMsg(extractError(e)),
+    onError: (e: any) => { afterPosWriteError(refundKey, e); setErrMsg(extractError(e)) },
   })
 
   const settingsMut = useMutation({

@@ -30,3 +30,13 @@ Not changed: refund pricing, VAT arithmetic, the price-inclusive question (OD-02
 Tests: `PosSaleRulesTest` (pure, 10 tests) and 5 new service tests in `PosServiceCharacterisationTest`. Not run here (no Spring or Maven in the build workspace); migration run twice on scratch PostgreSQL.
 
 Known limit: the check compares to the catalogue default price. A price list or promotion engine will replace that later (Phase 1B).
+
+## 0657 — Phase 1A-3: safe retry and collision-free numbering (audit F-02)
+
+- **Screen:** the sale and refund calls now send an `Idempotency-Key`. The platform's existing filter (already wired, opt-in per request) runs the sale once and replays the first answer for a double-click or a retry after a dropped connection. The key is kept when the connection drops with no answer, and when the server says the first request is still running (409 "already being processed"); it is renewed after any real answer, so a corrected sale is a new sale. Reuses `pages/fleet/idempotency.ts`; POS adds `posIdempotency.ts`.
+- **Numbering:** sale and refund numbers come from a per-tenant counter (`pos_number_counters`, migration `V1319`, created on first use) advanced by one atomic statement inside the sale's transaction. Two simultaneous sales get consecutive numbers instead of one failing on the unique index. A rolled-back sale leaves no gap. The counter starts after the highest number already used, so existing numbers are not reused. Sale and refund numbers still share one sequence and the same `POS-000001` / `REF-000001` format.
+- Effect to know: sales of one tenant now queue briefly on the counter row until the earlier sale commits (they already effectively did, through the unique index).
+
+Checked: front-end tests 9 pass (4 new); type check clean for the POS folder; counter SQL run on scratch PostgreSQL (first use after existing 41 gives 42; second 43; a drifted-ahead maximum is respected; a second session waits for the first and gets the next number). Not run here: Java compile and the new Java test (`saleNumber_comesFromTheAtomicAllocator`).
+
+Limits: the key protects only the client that sends it. Requests without the header behave as before. A replayed answer is whatever the first request returned, including a refusal, which is why the key is renewed after a refusal.

@@ -54,6 +54,7 @@ class PosServiceCharacterisationTest {
     @Mock CatalogueFacade catalogueFacade;
     @Mock VatRateProvider vatRateProvider;
     @Mock PosSettingsService posSettingsService;
+    @Mock PosNumberAllocator numberAllocator;
 
     @InjectMocks PosService service;
 
@@ -249,6 +250,18 @@ class PosServiceCharacterisationTest {
                 sale("CARD", null, null, BigDecimal.ONE, new BigDecimal("1.00")));
 
         assertThat(r.totalAmount()).isEqualByComparingTo("1.15");
+    }
+
+    @Test
+    void saleNumber_comesFromTheAtomicAllocator() {
+        when(vatRateProvider.ratePercent()).thenReturn(new BigDecimal("15.00"));
+        when(transactionRepo.findMaxTransactionSequence(tenant)).thenReturn(41);
+        when(numberAllocator.next(tenant, 41)).thenReturn(42);
+
+        TransactionResponse r = service.processSale(tenant, user, "Ann",
+                sale("CARD", null, null, BigDecimal.ONE, new BigDecimal("10.00")));
+
+        assertThat(r.transactionNumber()).isEqualTo("POS-000042");
     }
 
     // ── Structure ────────────────────────────────────────────────────────────
