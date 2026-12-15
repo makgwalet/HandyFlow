@@ -38,9 +38,27 @@ public class AccessLogService {
     public static final String BOOKING_CONFIRMED_FOR_CLIENT = "BOOKING_CONFIRMED_FOR_CLIENT";
     public static final String PORTAL_REPORT_VIEW = "PORTAL_REPORT_VIEW";
     public static final String CREDIT_NOTE_EMAILED = "CREDIT_NOTE_EMAILED";
+    public static final String CREDIT_APPLIED = "CREDIT_APPLIED";
     public static final String PORTAL_CREDIT_NOTE_PDF = "PORTAL_CREDIT_NOTE_PDF";
     public static final String PORTAL_CHANGE_REQUESTED = "PORTAL_CHANGE_REQUESTED";
     public static final String CHANGE_REQUEST_DISMISSED = "CHANGE_REQUEST_DISMISSED";
+    public static final String INTERACTION_LOGGED = "INTERACTION_LOGGED";
+    public static final String INTERACTIONS_VIEW = "INTERACTIONS_VIEW";
+    public static final String PORTAL_INTERACTIONS_VIEW = "PORTAL_INTERACTIONS_VIEW";
+    public static final String MESSAGE_TAKEN = "MESSAGE_TAKEN";
+    public static final String MESSAGE_CLOSED = "MESSAGE_CLOSED";
+    public static final String MESSAGES_VIEW = "MESSAGES_VIEW";
+    public static final String RULEBOOK_VIEW = "RULEBOOK_VIEW";
+    public static final String RULEBOOK_SENT = "RULEBOOK_SENT";
+    public static final String RULEBOOK_AGREED = "RULEBOOK_AGREED";
+    public static final String PORTAL_RULEBOOK_VIEW = "PORTAL_RULEBOOK_VIEW";
+    public static final String PORTAL_RULEBOOK_APPROVED = "PORTAL_RULEBOOK_APPROVED";
+    public static final String PORTAL_RULEBOOK_CHANGES = "PORTAL_RULEBOOK_CHANGES";
+    public static final String PORTAL_MESSAGE_READ = "PORTAL_MESSAGE_READ";
+    public static final String PORTAL_MESSAGES_VIEW = "PORTAL_MESSAGES_VIEW";
+    public static final String REMINDERS_VIEW = "REMINDERS_VIEW";
+    public static final String CUSTOMER_CANCELLED = "CUSTOMER_CANCELLED";
+    public static final String CUSTOMER_MOVED = "CUSTOMER_MOVED";
     public static final String EXPORT = "EXPORT";
     public static final String REMOVED = "CUSTOMER_DATA_REMOVED";
 
@@ -77,6 +95,17 @@ public class AccessLogService {
         try {
             jdbc.update("INSERT INTO booka_access_log (tenant_id, client_id, booking_id, user_id, user_name, action, detail) VALUES (?,?,?,?,?,?,?)",
                     tenantId.getValue(), clientId, bookingId, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName(), action, detail);
+        } catch (RuntimeException e) {
+            log.warn("Could not write the access log for client {}: {}", clientId, e.getMessage());
+        }
+    }
+
+    /** Same as {@link #did} for someone who is not a staff user (a client's portal user). Always written. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void didAs(TenantId tenantId, UUID clientId, UUID userId, String userName, String action, String detail) {
+        try {
+            jdbc.update("INSERT INTO booka_access_log (tenant_id, client_id, user_id, user_name, action, detail) VALUES (?,?,?,?,?,?)",
+                    tenantId.getValue(), clientId, userId, userName, action, detail);
         } catch (RuntimeException e) {
             log.warn("Could not write the access log for client {}: {}", clientId, e.getMessage());
         }

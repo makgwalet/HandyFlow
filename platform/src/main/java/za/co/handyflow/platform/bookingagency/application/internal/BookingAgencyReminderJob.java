@@ -36,6 +36,7 @@ public class BookingAgencyReminderJob {
     private final BookAgencyBookingRepository bookingRepo;
     private final BookAgencyInvoiceRepository invoiceRepo;
     private final BookingAgencyReminderService reminders;
+    private final BookingAgencyMessageService messages;
     private final FeatureGuard featureGuard;
 
     @Value("${bookingagency.reminders.enabled:true}")
@@ -53,6 +54,13 @@ public class BookingAgencyReminderJob {
         if (!enabled) return;
         int n = sendApprovalNudges(Instant.now());
         if (n > 0) log.info("Booking agency: {} approval nudge(s) sent", n);
+    }
+
+    @Scheduled(cron = "0 20 * * * *", zone = "Africa/Johannesburg")
+    public void messageSweep() {
+        if (!enabled) return;
+        int n = sendMessageNudges(Instant.now());
+        if (n > 0) log.info("Booking agency: {} unread-message nudge(s) sent", n);
     }
 
     @Scheduled(cron = "0 30 8 * * MON-FRI", zone = "Africa/Johannesburg")
@@ -90,6 +98,19 @@ public class BookingAgencyReminderJob {
                 if (reminders.nudgeApproval(b.getId(), now)) sent++;
             } catch (RuntimeException e) {
                 log.error("Approval nudge failed for booking {}: {}", b.getBookingNumber(), e.getMessage(), e);
+            }
+        }
+        return sent;
+    }
+
+    /** Nudges the client's contact about messages still unread. Only for agencies that still have the module. */
+    public int sendMessageNudges(Instant now) {
+        int sent = 0;
+        for (UUID id : messages.nudgeCandidates()) {
+            try {
+                if (messages.nudge(id, now)) sent++;
+            } catch (RuntimeException e) {
+                log.error("Message nudge failed for message {}: {}", id, e.getMessage(), e);
             }
         }
         return sent;

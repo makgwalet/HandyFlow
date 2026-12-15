@@ -23,4 +23,8 @@ public interface BookingStaffRepository extends JpaRepository<BookingStaff, UUID
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM BookingStaff s WHERE s.tenantId = :#{#tenantId.value} AND s.id = :id")
     Optional<BookingStaff> findForUpdate(TenantId tenantId, UUID id);
+
+    /** The staff member(s) linked to a login in this company (at most one, by a unique index). */
+    @Query("SELECT s FROM BookingStaff s WHERE s.tenantId = :#{#tenantId.value} AND s.userId = :userId")
+    java.util.List<BookingStaff> findByLogin(TenantId tenantId, UUID userId);
 }

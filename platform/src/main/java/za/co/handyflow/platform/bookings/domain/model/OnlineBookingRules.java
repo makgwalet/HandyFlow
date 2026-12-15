@@ -75,4 +75,9 @@ public final class OnlineBookingRules {
     public static Duration until(LocalDateTime start, LocalDateTime now) {
         return Duration.between(now, start);
     }
+
+    /** A service is on the public page only when it is in use and the owner has not hidden it. */
+    public static boolean offeredOnline(boolean active, boolean bookableOnline) {
+        return active && bookableOnline;
+    }
 }

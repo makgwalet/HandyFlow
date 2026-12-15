@@ -33,6 +33,9 @@ public interface CrmFacade {
      */
     List<CustomerSummary> findCustomersByExactName(TenantId tenantId, String name);
 
+    /** Active customers (including blocked ones) whose email equals the given address, ignoring case and spaces. More than one means ambiguous. */
+    List<CustomerSummary> findCustomersByEmail(TenantId tenantId, String email);
+
     /** Quick existence check without loading the full entity. */
     boolean customerExists(TenantId tenantId, UUID customerId);
 

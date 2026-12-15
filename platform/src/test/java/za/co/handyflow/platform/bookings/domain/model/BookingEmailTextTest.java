@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -68,5 +69,23 @@ class BookingEmailTextTest {
     }
     @Test void midnightEndShowsAs24() {
         assertTrue(BookingEmailText.when(LocalDateTime.of(2026, 12, 15, 22, 0), LocalDateTime.of(2026, 12, 16, 0, 0)).endsWith("22:00 to 24:00"));
+    }
+
+    @Test void brandColourIsUsedOnlyWhenItIsPlainHex() {
+        assertEquals("#0D9488", BookingEmailText.safeAccent("#0D9488"));
+        assertEquals(BookingEmailText.DEFAULT_ACCENT, BookingEmailText.safeAccent(null));
+        assertEquals(BookingEmailText.DEFAULT_ACCENT, BookingEmailText.safeAccent("red; background:url(x)"));
+        assertEquals(BookingEmailText.DEFAULT_ACCENT, BookingEmailText.safeAccent("#12345"));
+    }
+    @Test void emailCarriesTheBrandColour() {
+        var biz = new BookingEmailText.Business("Glow Salon", null, null, null);
+        var f = new BookingEmailText.Facts("Thandi Dlamini", "Haircut", null, java.time.LocalDateTime.of(2026, 12, 15, 9, 0), java.time.LocalDateTime.of(2026, 12, 15, 10, 0), "BK-1", null);
+        var mail = BookingEmailText.build(BookingEmailText.Kind.CONFIRMED, biz, f, null, false, null, "https://x.test/booking/abc", "#0D9488");
+        assertTrue(mail.html().contains("background:#0D9488"));
+        assertTrue(mail.html().contains("color:#0D9488"));
+        assertFalse(mail.text().contains("#0D9488"));
+        var plain = BookingEmailText.build(BookingEmailText.Kind.CONFIRMED, biz, f, null, false, null, null, "evil");
+        assertTrue(plain.html().contains(BookingEmailText.DEFAULT_ACCENT));
+        assertFalse(plain.html().contains("evil"));
     }
 }

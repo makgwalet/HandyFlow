@@ -5,9 +5,9 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 
 /**
- * The rules for credit notes, with no database. A credit note reduces what an invoice still owes. It can never be more than what is
- * still owed (money already received is not refunded here), and an invoice that has not been sent or is void cannot be credited.
- * Amounts are what the customer sees, VAT included.
+ * The rules for credit notes, with no database. A credit note can be for any part of the invoice that has not been credited yet, even
+ * when the client has already paid it: the part that was paid becomes credit on the client's account (see {@link CreditMoveRules}); no money
+ * is paid back. An invoice that has not been sent or is void cannot be credited. Amounts are what the customer sees, VAT included.
  */
 public final class CreditRules {
 
@@ -17,25 +17,25 @@ public final class CreditRules {
 
     public record Split(BigDecimal subtotal, BigDecimal vat) {}
 
-    /** Why a credit cannot be made, or null. {@code stillOwed} is total minus paid minus already credited. */
-    public static String problem(String status, BigDecimal stillOwed, BigDecimal amount, String reason) {
+    /** Why a credit cannot be made, or null. {@code creditable} is the invoice total less credit notes already made (what has been paid does not matter). */
+    public static String problem(String status, BigDecimal creditable, BigDecimal amount, String reason) {
         if (InvoiceRules.VOID.equals(status)) return "INVOICE_VOID";
         if (InvoiceRules.DRAFT.equals(status)) return "INVOICE_NOT_SENT";
-        if (CREDITED.equals(status) || InvoiceRules.PAID.equals(status) || stillOwed == null || stillOwed.signum() <= 0) return "NOTHING_OWED";
+        if (CREDITED.equals(status) || creditable == null || creditable.signum() <= 0) return "NOTHING_OWED";
         if (amount == null || amount.signum() <= 0 || amount.scale() > 2) return "AMOUNT_INVALID";
-        if (amount.compareTo(stillOwed) > 0) return "OVER_CREDIT";
+        if (amount.compareTo(creditable) > 0) return "OVER_CREDIT";
         if (reason == null || reason.trim().length() < 3) return "REASON_REQUIRED";
         if (reason.trim().length() > 500) return "REASON_TOO_LONG";
         return null;
     }
 
-    public static String message(String code, BigDecimal stillOwed) {
+    public static String message(String code, BigDecimal creditable) {
         return switch (code) {
             case "INVOICE_VOID" -> "This invoice has been voided, so it cannot be credited.";
             case "INVOICE_NOT_SENT" -> "This invoice has not been sent. Void it instead of crediting it.";
-            case "NOTHING_OWED" -> "Nothing is owed on this invoice, so there is nothing to credit.";
+            case "NOTHING_OWED" -> "This invoice has already been credited in full.";
             case "AMOUNT_INVALID" -> "Enter an amount greater than zero, with at most two decimals.";
-            case "OVER_CREDIT" -> "A credit cannot be more than what is still owed, R " + (stillOwed == null ? "" : stillOwed.toPlainString()) + ".";
+            case "OVER_CREDIT" -> "A credit cannot be more than what has not been credited yet, R " + (creditable == null ? "" : creditable.toPlainString()) + ".";
             case "REASON_REQUIRED" -> "Say why you are crediting this invoice.";
             case "REASON_TOO_LONG" -> "The reason can be at most 500 characters.";
             default -> "That credit cannot be made.";

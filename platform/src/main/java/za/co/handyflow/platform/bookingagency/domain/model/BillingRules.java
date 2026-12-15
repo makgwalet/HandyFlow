@@ -17,6 +17,10 @@ public final class BillingRules {
     public static final int MAX_DESCRIPTION = 200;
 
     public record ExtraLine(String description, BigDecimal quantity, BigDecimal unitPrice) {}
+    /** What the client pays for contacts handled: some included, a fee for each one above that, and a fee per minute. Any of them may be null. */
+    public record InteractionTerms(Integer included, BigDecimal extraFee, BigDecimal minuteFee) {}
+    /** What was handled in the period (spam is not counted by the caller). */
+    public record InteractionUsage(long contacts, long seconds) {}
     public record Line(String description, String unit, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount) {}
 
     /** The fee per extra booking is switched on only by a fee above zero. */
@@ -36,7 +40,28 @@ public final class BillingRules {
         return quantity.multiply(unitPrice).setScale(2, RoundingMode.HALF_UP);
     }
 
+    public static boolean chargesPerContact(InteractionTerms t) { return t != null && t.extraFee() != null && t.extraFee().signum() > 0; }
+
+    public static boolean chargesPerMinute(InteractionTerms t) { return t != null && t.minuteFee() != null && t.minuteFee().signum() > 0; }
+
+    /** True when the contact log has to be read to price this client. */
+    public static boolean needsInteractions(InteractionTerms t) { return chargesPerContact(t) || chargesPerMinute(t); }
+
+    /** Contacts above the included number, when there is a fee for them. */
+    public static long extraContacts(InteractionTerms t, long contacts) {
+        if (!chargesPerContact(t)) return 0;
+        return Math.max(0, contacts - included(t.included()));
+    }
+
+    /** Handled time in whole minutes, rounded up: 61 seconds is 2 minutes. */
+    public static long minutes(long seconds) { return seconds <= 0 ? 0 : (seconds + 59) / 60; }
+
     public static List<Line> lines(String monthLabel, BigDecimal retainer, Integer included, BigDecimal extraFee, long billableBookings, List<ExtraLine> extras) {
+        return lines(monthLabel, retainer, included, extraFee, billableBookings, null, null, extras);
+    }
+
+    public static List<Line> lines(String monthLabel, BigDecimal retainer, Integer included, BigDecimal extraFee, long billableBookings,
+                                   InteractionTerms terms, InteractionUsage usage, List<ExtraLine> extras) {
         List<Line> out = new ArrayList<>();
         boolean perBooking = chargesPerBooking(extraFee);
         if (hasRetainer(retainer)) {
@@ -51,6 +76,21 @@ public final class BillingRules {
             BigDecimal q = BigDecimal.valueOf(extra);
             String d = "Extra bookings, " + monthLabel + " (" + billableBookings + " booked" + (included(included) > 0 ? ", " + included(included) + " included" : "") + ")";
             out.add(new Line(d, "booking", q, fee, amount(q, fee)));
+        }
+        if (usage != null) {
+            long extraC = extraContacts(terms, usage.contacts());
+            if (extraC > 0) {
+                BigDecimal fee = terms.extraFee().setScale(2, RoundingMode.HALF_UP);
+                BigDecimal q = BigDecimal.valueOf(extraC);
+                int inc = included(terms.included());
+                out.add(new Line("Extra contacts handled, " + monthLabel + " (" + usage.contacts() + " handled" + (inc > 0 ? ", " + inc + " included" : "") + ")", "contact", q, fee, amount(q, fee)));
+            }
+            long mins = minutes(usage.seconds());
+            if (chargesPerMinute(terms) && mins > 0) {
+                BigDecimal fee = terms.minuteFee().setScale(2, RoundingMode.HALF_UP);
+                BigDecimal q = BigDecimal.valueOf(mins);
+                out.add(new Line("Handling time, " + monthLabel + " (" + mins + " minute" + (mins == 1 ? "" : "s") + ")", "minute", q, fee, amount(q, fee)));
+            }
         }
         if (extras != null) {
             for (ExtraLine e : extras) {
@@ -84,7 +124,7 @@ public final class BillingRules {
 
     /** A reason the invoice cannot be made, or null. */
     public static String problem(List<Line> lines) {
-        if (lines.isEmpty()) return "There is nothing to invoice. Set a retainer or a fee per extra booking on this client, or add a line.";
+        if (lines.isEmpty()) return "There is nothing to invoice. Set a retainer or a fee per extra booking or contact on this client, or add a line.";
         if (subtotal(lines).signum() <= 0) return "The invoice total must be more than zero.";
         return null;
     }

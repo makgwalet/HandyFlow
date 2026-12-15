@@ -7,8 +7,7 @@ import { apiClient } from "./client"
 import { saveBlob } from "./recipientAccess.client"
 import type {
   BookAgencyClient, BookAgencyResource, BookAgencyOffering, BookAgencyBooking, PortalAccessGrant,
-  WeeklyHours, DayHours, Closure, Availability, ClientStatement, AgencyPrivacy, AccessLogEntry,
-} from "../types/bookingAgency.types"
+  WeeklyHours, DayHours, Closure, Availability, ClientStatement, AgencyPrivacy, AccessLogEntry, AgencyMessage, AgencyInteraction, InteractionSummary, Rulebook, RulebookOverview, RulebookSave, ClientLookup, ReminderLog } from "../types/bookingAgency.types"
 import type { BookAgencyInvoice, CreditNote, ExtraInvoiceLine, InvoiceLine, InvoicePreview } from "../types/bookingAgency.types";
 
 interface PageResponse<T> { content: T[]; totalElements: number; totalPages: number; number: number }
@@ -106,6 +105,39 @@ export const bookingAgencyApi = {
     const r = await apiClient.get(`/api/v1/booking-agency/invoices/${id}/pdf`, { responseType: "blob" })
     saveBlob(r.data as Blob, `Invoice ${number}.pdf`)
   },
+  getInteractions: (clientId: string, month?: string) =>
+    apiClient.get(`/api/v1/booking-agency/clients/${clientId}/interactions${month ? `?month=${month}` : ""}`).then(r => r.data as AgencyInteraction[]),
+  getInteractionSummary: (clientId: string, month?: string) =>
+    apiClient.get(`/api/v1/booking-agency/clients/${clientId}/interactions/summary${month ? `?month=${month}` : ""}`).then(r => r.data as InteractionSummary),
+  logInteraction: (clientId: string, body: {
+    channel: string; direction: string; outcome: string; callerName: string | null; callerPhone: string | null; startedAt: string; durationMinutes: number | null; notes: string | null }) =>
+    apiClient.post(`/api/v1/booking-agency/clients/${clientId}/interactions`, body).then(r => r.data as AgencyInteraction),
+  getReminderLog: (days = 14) =>
+    apiClient.get(`/api/v1/booking-agency/reminders?days=${days}`).then(r => r.data as ReminderLog),
+  lookupClients: (q: string) =>
+    apiClient.get(`/api/v1/booking-agency/clients/lookup?q=${encodeURIComponent(q)}`).then(r => r.data as ClientLookup[]),
+  getRulebook: (clientId: string) =>
+    apiClient.get(`/api/v1/booking-agency/clients/${clientId}/rulebook`).then(r => r.data as RulebookOverview),
+  saveRulebook: (clientId: string, body: RulebookSave) =>
+    apiClient.put(`/api/v1/booking-agency/clients/${clientId}/rulebook`, body).then(r => r.data as Rulebook),
+  sendRulebook: (clientId: string) =>
+    apiClient.post(`/api/v1/booking-agency/clients/${clientId}/rulebook/send`).then(r => r.data as Rulebook),
+  withdrawRulebook: (clientId: string) =>
+    apiClient.post(`/api/v1/booking-agency/clients/${clientId}/rulebook/withdraw`).then(r => r.data as Rulebook),
+  agreeRulebook: (clientId: string, note: string) =>
+    apiClient.post(`/api/v1/booking-agency/clients/${clientId}/rulebook/agree`, { note }).then(r => r.data as Rulebook),
+  getMessages: (clientId: string, openOnly = false) =>
+    apiClient.get(`/api/v1/booking-agency/clients/${clientId}/messages?openOnly=${openOnly}`).then(r => r.data as AgencyMessage[]),
+  takeMessage: (clientId: string, body: { callerName: string; callerPhone: string | null; callerEmail: string | null; body: string; urgency: "NORMAL" | "URGENT" }) =>
+    apiClient.post(`/api/v1/booking-agency/clients/${clientId}/messages`, body).then(r => r.data as AgencyMessage),
+  closeMessage: (clientId: string, messageId: string) =>
+    apiClient.post(`/api/v1/booking-agency/clients/${clientId}/messages/${messageId}/close`).then(r => r.data as AgencyMessage),
+  resendMessage: (clientId: string, messageId: string) =>
+    apiClient.post(`/api/v1/booking-agency/clients/${clientId}/messages/${messageId}/resend`).then(r => r.data as AgencyMessage),
+  creditOnAccount: (clientId: string) =>
+    apiClient.get(`/api/v1/booking-agency/clients/${clientId}/credit`).then(r => (r.data?.data ?? r.data) as { clientId: string; available: number }),
+  applyCredit: (invoiceId: string, body: { amount: number }) =>
+    apiClient.post(`/api/v1/booking-agency/invoices/${invoiceId}/apply-credit`, body).then(r => r.data as BookAgencyInvoice),
   getCreditNotes: (invoiceId: string) =>
     apiClient.get(`/api/v1/booking-agency/invoices/${invoiceId}/credit-notes`).then(r => r.data as CreditNote[]),
   createCreditNote: (invoiceId: string, body: { amount: number; reason: string }) =>

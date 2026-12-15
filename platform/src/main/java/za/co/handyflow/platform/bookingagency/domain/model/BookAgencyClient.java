@@ -85,9 +85,29 @@ public class BookAgencyClient {
     private java.math.BigDecimal extraBookingFee;
     // Fee for each booking above includedBookings. Null or zero = no per-booking charge.
 
+    @Column(name = "included_interactions")
+    private Integer includedInteractions;
+    // Contacts handled (from the interaction log) that the retainer already covers each month.
+
+    @Column(name = "interaction_fee", precision = 15, scale = 2)
+    private java.math.BigDecimal interactionFee;
+    // Fee for each contact above includedInteractions. Null or zero = no per-contact charge. Spam is never charged.
+
+    @Column(name = "minute_fee", precision = 15, scale = 2)
+    private java.math.BigDecimal minuteFee;
+    // Fee for each minute handled, added on top. Null or zero = no per-minute charge.
+
+    @Column(name = "answering_number", length = 50)
+    private String answeringNumber;
+    // The line customers dial; the agency answers it for this client.
+
     @Column(name = "customer_reminders", nullable = false)
     private boolean customerReminders = true;
     // False: this client's customers are not sent booking reminders (confirmations still go).
+
+    @Column(name = "customer_self_service", nullable = false)
+    private boolean customerSelfService = true;
+    // False: no move/cancel link in this client's customer emails, and a link already sent stops working.
 
     @Column(name = "requires_approval", nullable = false)
     private boolean requiresApproval = false;
@@ -161,6 +181,29 @@ public class BookAgencyClient {
         this.updatedAt = Instant.now();
     }
 
+    /** Null leaves it as it is; blank clears it. */
+    public void setAnsweringNumber(String number) {
+        if (number == null) return;
+        this.answeringNumber = number.isBlank() ? null : number.trim();
+        this.updatedAt = Instant.now();
+    }
+
+    /** Null leaves a value as it is; zero for a fee switches that charge off. */
+    public void setInteractionTerms(Integer includedInteractions, java.math.BigDecimal interactionFee, java.math.BigDecimal minuteFee) {
+        if (includedInteractions != null) this.includedInteractions = includedInteractions;
+        if (interactionFee != null) this.interactionFee = interactionFee;
+        if (minuteFee != null) this.minuteFee = minuteFee;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Blank contact-billing fields on an edit mean "none". */
+    public void clearInteractionTermsNotGiven(Integer includedInteractions, java.math.BigDecimal interactionFee, java.math.BigDecimal minuteFee) {
+        if (includedInteractions == null) this.includedInteractions = null;
+        if (interactionFee == null) this.interactionFee = null;
+        if (minuteFee == null) this.minuteFee = null;
+        this.updatedAt = Instant.now();
+    }
+
     /** Blank billing fields on an edit mean "none": removes whichever of the retainer, included bookings and extra fee were not given. */
     public void clearBillingTermsNotGiven(java.math.BigDecimal retainer, Integer includedBookings, java.math.BigDecimal extraBookingFee) {
         if (retainer == null) this.monthlyRetainerAmount = null;
@@ -172,6 +215,11 @@ public class BookAgencyClient {
     /** Null leaves the setting as it is. */
     public void setCustomerReminders(Boolean on) {
         if (on != null) this.customerReminders = on;
+    }
+
+    /** Null leaves the setting as it is. */
+    public void setCustomerSelfService(Boolean on) {
+        if (on != null) this.customerSelfService = on;
     }
 
     /** Null leaves the setting as it is. */

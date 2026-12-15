@@ -42,6 +42,8 @@ public class BookingAgencyPortalDataService {
     private final AccessLogService accessLog;
     private final AgencyDocumentService documents;
     private final AgencyMailer agencyMailer;
+    private final BookingAgencyMessageService messageService;
+    private final BookingAgencyInteractionService interactionService;
 
     @Transactional(readOnly = true)
     public List<PortalClientSummaryResponse> getMyClients(UUID portalUserId) {
@@ -88,8 +90,8 @@ public class BookingAgencyPortalDataService {
         return invoiceRepo.findIssuedByClient(clientId).stream()
                 .map(inv -> new BookAgencyInvoiceResponse(inv.getId(), inv.getInvoiceNumber(), inv.getDescription(),
                         inv.getPeriodStart(), inv.getPeriodEnd(), inv.getInvoiceDate(), inv.getDueDate(),
-                        inv.getSubtotal(), inv.getVatAmount(), inv.getTotal(), inv.getAmountPaid(), inv.getCreditedAmount(), inv.balance(),
-                        inv.getStatus(), inv.getSentAt(), inv.getPaidAt(), null))
+                        inv.getSubtotal(), inv.getVatAmount(), inv.getTotal(), inv.getAmountPaid(), inv.netCredit(), inv.balance(),
+                        inv.getStatus(), inv.getSentAt(), inv.getPaidAt(), null, null))
                 .toList();
     }
 
@@ -104,6 +106,38 @@ public class BookingAgencyPortalDataService {
     }
 
     private static String who(BookPortalAccessGrant grant) { return "Portal: " + grant.getInviteEmail(); }
+
+    /** What the agency handled for this client in a month: counts by outcome and channel, and minutes. No caller details. */
+    @Transactional(readOnly = true)
+    public InteractionSummaryResponse getMyInteractionSummary(UUID portalUserId, UUID clientId, String month) {
+        BookPortalAccessGrant grant = requireAccess(portalUserId, clientId);
+        accessLog.viewedBy(TenantId.of(grant.getTenantId()), clientId, portalUserId, who(grant), AccessLogService.PORTAL_INTERACTIONS_VIEW, "What the agency handled");
+        return interactionService.summary(grant.getTenantId(), clientId, month);
+    }
+
+    /** Messages the agency took for this client, newest first. Each opening of the list is logged. */
+    @Transactional(readOnly = true)
+    public List<AgencyMessageResponse> getMyMessages(UUID portalUserId, UUID clientId) {
+        BookPortalAccessGrant grant = requireAccess(portalUserId, clientId);
+        accessLog.viewedBy(TenantId.of(grant.getTenantId()), clientId, portalUserId, who(grant), AccessLogService.PORTAL_MESSAGES_VIEW, "Messages");
+        return messageService.listFor(grant.getTenantId(), clientId, false);
+    }
+
+    /** How many messages are still unread, for the badge on the portal tab. */
+    @Transactional(readOnly = true)
+    public int getMyUnreadMessages(UUID portalUserId, UUID clientId) {
+        BookPortalAccessGrant grant = requireAccess(portalUserId, clientId);
+        return messageService.unreadCount(grant.getTenantId(), clientId);
+    }
+
+    /** The client reads a message: it moves from new to read, and the reader is recorded. */
+    @Transactional
+    public AgencyMessageResponse markMessageRead(UUID portalUserId, UUID clientId, UUID messageId) {
+        BookPortalAccessGrant grant = requireAccess(portalUserId, clientId);
+        AgencyMessageResponse m = messageService.markRead(grant.getTenantId(), clientId, messageId, grant.getInviteEmail());
+        accessLog.didAs(TenantId.of(grant.getTenantId()), clientId, portalUserId, who(grant), AccessLogService.PORTAL_MESSAGE_READ, "Message from " + m.callerName());
+        return m;
+    }
 
     /** The client's diary for a run of days (at most 31), earliest first. */
     @Transactional(readOnly = true)

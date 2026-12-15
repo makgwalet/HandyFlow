@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { CalendarOff, ChevronLeft, ChevronRight, LayoutList, Rows3 } from "lucide-react"
+import { CalendarOff, CalendarRange, ChevronLeft, ChevronRight, LayoutList, Rows3 } from "lucide-react"
 import { bookingAgencyApi } from "../../api/bookingAgency.api"
 import { Alert, Button, Chip, Skeleton, errorText } from "./agencyUi"
 import { DiaryAgenda, DiaryGrid } from "./DiaryGrid"
+import { WeekGrid } from "./WeekGrid"
 import { ClosuresDrawer } from "./ClosuresDrawer"
 import { bookingsOn, countsByDate, dayOfMonth, daySummary, friendlyDate, shortDay, weekOf } from "./grid.logic"
 import { longDate, shiftDate, timeOf } from "./diary.logic"
@@ -35,9 +36,10 @@ export function DiaryTab({ client, data, version, date, onDate, onOpen, onNew, o
   const [closures, setClosures] = useState<Closure[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
-  const [view, setView] = useState<"grid" | "list">(() => (window.matchMedia("(max-width: 860px)").matches ? "list" : "grid"))
+  const [view, setView] = useState<"grid" | "week" | "list">(() => (window.matchMedia("(max-width: 860px)").matches ? "list" : "grid"))
   const [showCancelled, setShowCancelled] = useState(false)
   const [closuresOpen, setClosuresOpen] = useState(false)
+  const [person, setPerson] = useState<string>("")
   const [reloadKey, setReloadKey] = useState(0)
 
   const load = useCallback(() => {
@@ -58,20 +60,27 @@ export function DiaryTab({ client, data, version, date, onDate, onOpen, onNew, o
   const counts = countsByDate(bookings)
   const isToday = date === today
   const summary = daySummary(dayAll, isToday, new Date().toTimeString().slice(0, 5))
-  const cancelledCount = dayAll.length - dayAll.filter(b => b.status !== "CANCELLED").length
+  const cancelledCount = (view === "week" ? bookings : dayAll).filter(b => b.status === "CANCELLED").length
 
   return (
     <div>
       <div className="ba-bar">
-        <Button icon aria-label="Previous day" onClick={() => onDate(shiftDate(date, -1))}><ChevronLeft size={16} /></Button>
-        <Button icon aria-label="Next day" onClick={() => onDate(shiftDate(date, 1))}><ChevronRight size={16} /></Button>
-        <Button onClick={() => onDate(today)} disabled={isToday}>Today</Button>
+        <Button icon aria-label={view === "week" ? "Previous week" : "Previous day"} onClick={() => onDate(shiftDate(date, view === "week" ? -7 : -1))}><ChevronLeft size={16} /></Button>
+        <Button icon aria-label={view === "week" ? "Next week" : "Next day"} onClick={() => onDate(shiftDate(date, view === "week" ? 7 : 1))}><ChevronRight size={16} /></Button>
+        <Button onClick={() => onDate(today)} disabled={view === "week" ? week.includes(today) : isToday}>{view === "week" ? "This week" : "Today"}</Button>
         <input className="ba-input" type="date" style={{ width: 150 }} aria-label="Go to a date" value={date} onChange={e => e.target.value && onDate(e.target.value)} />
         <div className="ba-spacer" />
         <div className="ba-row-flex" role="group" aria-label="View">
-          <Chip pressed={view === "grid"} onClick={() => setView("grid")}><Rows3 size={14} />Grid</Chip>
+          <Chip pressed={view === "grid"} onClick={() => setView("grid")}><Rows3 size={14} />Day</Chip>
+          <Chip pressed={view === "week"} onClick={() => setView("week")}><CalendarRange size={14} />Week</Chip>
           <Chip pressed={view === "list"} onClick={() => setView("list")}><LayoutList size={14} />List</Chip>
         </div>
+        {view === "week" && activeResources.length > 1 && (
+          <select className="ba-input" style={{ width: 170 }} aria-label="Whose week" value={person} onChange={e => setPerson(e.target.value)}>
+            <option value="">Everyone</option>
+            {activeResources.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
+        )}
         {canSetup && <Button onClick={() => setClosuresOpen(true)}><CalendarOff size={15} />Days off</Button>}
       </div>
 
@@ -84,10 +93,10 @@ export function DiaryTab({ client, data, version, date, onDate, onOpen, onNew, o
       </div>
 
       <div className="ba-row-flex" style={{ marginBottom: 8 }}>
-        <span className="ba-date-title">{isToday ? "Today, " : ""}{longDate(date)}</span>
+        <span className="ba-date-title">{view === "week" ? `${longDate(weekStart)} to ${longDate(weekEnd)}` : `${isToday ? "Today, " : ""}${longDate(date)}`}</span>
         {cancelledCount > 0 && <Chip pressed={showCancelled} onClick={() => setShowCancelled(v => !v)}>Show {cancelledCount} cancelled</Chip>}
       </div>
-      <div className="ba-summary">
+      {view !== "week" && <div className="ba-summary">
         {summary.total === 0 ? <span>Nothing booked {friendlyDate(date, today).toLowerCase()}.</span> : (
           <>
             <span><b>{summary.total}</b> {summary.total === 1 ? "booking" : "bookings"}</span>
@@ -99,10 +108,14 @@ export function DiaryTab({ client, data, version, date, onDate, onOpen, onNew, o
             {summary.next && <span>Next: <b>{timeOf(summary.next.startDatetime)} {summary.next.customerName}</b></span>}
           </>
         )}
-      </div>
+      </div>}
 
       {error && <Alert>{error} <Button size="sm" onClick={() => setReloadKey(k => k + 1)}>Try again</Button></Alert>}
-      {loading || data.loading ? <Skeleton rows={5} height={44} /> : view === "grid" ? (
+      {loading || data.loading ? <Skeleton rows={5} height={44} /> : view === "week" ? (
+        <WeekGrid week={week} today={today} resources={activeResources} hours={data.hours} bookings={showCancelled ? bookings : bookings.filter(b => b.status !== "CANCELLED")} closures={closures}
+          personId={person && activeResources.some(r => r.id === person) ? person : null} onOpen={onOpen} onNotice={onNotice}
+          onSlot={(resourceId, d, time) => onNew({ date: d, resourceId, time })} onDay={d => { onDate(d); setView("grid") }} />
+      ) : view === "grid" ? (
         <DiaryGrid date={date} isToday={isToday} resources={activeResources} hours={data.hours} bookings={dayShown} closures={closures}
           onOpen={onOpen} onSlot={(resourceId, time) => onNew({ date, resourceId, time })} onNotice={onNotice} />
       ) : (

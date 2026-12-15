@@ -58,7 +58,7 @@ public class BookingMailer {
             // The received mail ("we will confirm") is not a calendar entry yet; every other kind is.
             boolean calendar = kind != Kind.RECEIVED && kind != Kind.REMINDER;
             String manageUrl = b.getManageToken() == null ? null : frontendUrl.replaceAll("/+$", "") + "/booking/" + b.getManageToken();
-            var mail = BookingEmailText.build(kind, biz, facts, reason, calendar, movedFrom, manageUrl);
+            var mail = BookingEmailText.build(kind, biz, facts, reason, calendar, movedFrom, manageUrl, accent(tenantId));
 
             List<EmailService.Attachment> files = new ArrayList<>();
             if (calendar) {
@@ -75,6 +75,15 @@ public class BookingMailer {
         } catch (RuntimeException e) {
             // An email problem must never fail the booking.
             log.warn("[Bookings] Could not prepare the {} email for booking={}: {}", kind, b.getBookingNumber(), e.getMessage());
+        }
+    }
+
+    /** The business's brand colour from Settings (one of the curated colours), as #RRGGBB. */
+    private String accent(TenantId tenantId) {
+        try {
+            return za.co.handyflow.platform.shared.document.DocumentBranding.of(null, tenantFacade.findBrandColor(tenantId).orElse(null), null, null, false).accent();
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 

@@ -22,7 +22,7 @@ function errMsg(e: any, fallback: string): string {
 
 export default function AvailabilityTab() {
   const qc = useQueryClient()
-  const { canManage } = useBookingsAccess()
+  const { canSetup: canManage } = useBookingsAccess()
   const today = localDate()
 
   const [who, setWho] = useState<string>(BUSINESS)

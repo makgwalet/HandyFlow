@@ -80,18 +80,30 @@ public class BookingAgencyPrivacyService {
                 FROM booka_bookings b JOIN booka_offerings o ON o.id = b.offering_id JOIN booka_resources r ON r.id = b.resource_id
                 WHERE b.tenant_id = ? AND b.client_id = ? ORDER BY b.start_datetime
                 """, tenantId.getValue(), clientId);
+        List<Map<String, Object>> messages = jdbc.queryForList("""
+                SELECT caller_name AS "callerName", caller_phone AS "callerPhone", caller_email AS "callerEmail", body AS "message", urgency, status,
+                       taken_by_name AS "takenBy", taken_at AS "takenAt", read_at AS "readAt", read_by AS "readBy"
+                FROM booka_messages WHERE tenant_id = ? AND client_id = ? ORDER BY taken_at
+                """, tenantId.getValue(), clientId);
+        List<Map<String, Object>> interactions = jdbc.queryForList("""
+                SELECT channel, direction, outcome, caller_name AS "callerName", caller_phone AS "callerPhone", started_at AS "startedAt",
+                       duration_seconds AS "durationSeconds", notes, agent_name AS "agent"
+                FROM booka_interactions WHERE tenant_id = ? AND client_id = ? ORDER BY started_at
+                """, tenantId.getValue(), clientId);
         List<AccessLogService.Entry> log = accessLog.recent(tenantId, clientId, 200, 0);
         jdbc.update("""
                 INSERT INTO booka_client_privacy (client_id, tenant_id, last_export_at) VALUES (?,?, now())
                 ON CONFLICT (client_id) DO UPDATE SET last_export_at = now(), updated_at = now()
                 """, clientId, tenantId.getValue());
-        accessLog.did(tenantId, clientId, null, AccessLogService.EXPORT, bookings.size() + " bookings exported");
+        accessLog.did(tenantId, clientId, null, AccessLogService.EXPORT, bookings.size() + " bookings, " + messages.size() + " messages and " + interactions.size() + " interactions exported");
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("client", c.getTradingName());
         out.put("exportedAt", Instant.now().toString());
         out.put("exportedBy", TenantContext.getCurrentUserName());
         out.put("bookings", bookings);
+        out.put("messages", messages);
+        out.put("interactions", interactions);
         out.put("whoLookedAtThisData", log);
         return out;
     }
@@ -103,14 +115,22 @@ public class BookingAgencyPrivacyService {
         String problem = PrivacyRules.removeProblem(c.getStatus(), typedName, c.getTradingName());
         if (problem != null) throw new HandyFlowException(PrivacyRules.message(problem), HttpStatus.UNPROCESSABLE_ENTITY, problem);
         int n = jdbc.update("""
-                UPDATE booka_bookings SET customer_name = ?, customer_phone = NULL, customer_email = NULL, notes = NULL, cancel_reason = NULL, updated_at = now()
+                UPDATE booka_bookings SET customer_name = ?, customer_phone = NULL, customer_email = NULL, notes = NULL, cancel_reason = NULL, manage_token = NULL, updated_at = now()
+                WHERE tenant_id = ? AND client_id = ?
+                """, PrivacyRules.REMOVED_NAME, tenantId.getValue(), clientId);
+        int msgs = jdbc.update("""
+                UPDATE booka_messages SET caller_name = ?, caller_phone = NULL, caller_email = NULL, body = '[removed]', anonymised_at = now()
+                WHERE tenant_id = ? AND client_id = ?
+                """, PrivacyRules.REMOVED_NAME, tenantId.getValue(), clientId);
+        int logged = jdbc.update("""
+                UPDATE booka_interactions SET caller_name = ?, caller_phone = NULL, notes = NULL, anonymised_at = now()
                 WHERE tenant_id = ? AND client_id = ?
                 """, PrivacyRules.REMOVED_NAME, tenantId.getValue(), clientId);
         jdbc.update("""
                 INSERT INTO booka_client_privacy (client_id, tenant_id, customer_data_removed_at) VALUES (?,?, now())
                 ON CONFLICT (client_id) DO UPDATE SET customer_data_removed_at = now(), updated_at = now()
                 """, clientId, tenantId.getValue());
-        accessLog.did(tenantId, clientId, null, AccessLogService.REMOVED, n + " bookings cleared of customer details");
+        accessLog.did(tenantId, clientId, null, AccessLogService.REMOVED, n + " bookings, " + msgs + " messages and " + logged + " logged contacts cleared of customer details");
         return n;
     }
 }

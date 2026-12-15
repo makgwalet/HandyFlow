@@ -5,7 +5,7 @@ import { BookingAgencyPortalClientDetailPage } from "./BookingAgencyPortalClient
 import { bookingAgencyPortalApi } from "../../api/bookingAgencyPortal.api"
 
 vi.mock("../../api/bookingAgencyPortal.api", () => ({
-  bookingAgencyPortalApi: { getMyClients: vi.fn(), getMyDiary: vi.fn(), getMyInvoices: vi.fn(), getMyActivity: vi.fn(), getMyWaiting: vi.fn(), getMyCreditNotes: vi.fn(), downloadCreditNote: vi.fn(), approveBooking: vi.fn(), declineBooking: vi.fn(), requestChange: vi.fn(), downloadInvoice: vi.fn(), downloadStatement: vi.fn() },
+  bookingAgencyPortalApi: { getMyClients: vi.fn(), getMyDiary: vi.fn(), getMyInvoices: vi.fn(), getMyActivity: vi.fn(), getMyWaiting: vi.fn(), getMyInteractionSummary: vi.fn(), getMyMessages: vi.fn(), getMyUnreadMessages: vi.fn(), markMessageRead: vi.fn(), getMyCreditNotes: vi.fn(), downloadCreditNote: vi.fn(), approveBooking: vi.fn(), declineBooking: vi.fn(), requestChange: vi.fn(), downloadInvoice: vi.fn(), downloadStatement: vi.fn() },
 }))
 const api = bookingAgencyPortalApi as unknown as Record<string, ReturnType<typeof vi.fn>>
 
@@ -25,6 +25,9 @@ describe("booking agency client portal", () => {
     api.getMyDiary.mockResolvedValue([booking])
     api.getMyInvoices.mockResolvedValue([invoice])
     api.getMyWaiting.mockResolvedValue([])
+    api.getMyMessages.mockResolvedValue([])
+    api.getMyInteractionSummary.mockResolvedValue({ month: "2026-12", total: 0, totalMinutes: 0, byOutcome: {}, byChannel: {} })
+    api.getMyUnreadMessages.mockResolvedValue(0)
     api.getMyCreditNotes.mockResolvedValue([])
     api.getMyActivity.mockResolvedValue({ total: 10, confirmed: 1, completed: 6, cancelled: 2, noShow: 1, noShowRatePercent: 14, byService: [{ name: "Haircut", count: 7 }], byStaff: [{ name: "Nomsa", count: 5 }], byWeekday: [4, 3, 0, 0, 0, 0, 0], busiestHour: 10 })
   })
@@ -62,6 +65,38 @@ describe("booking agency client portal", () => {
     expect(screen.getByText("against INV-1", { exact: false })).toBeTruthy()
     fireEvent.click(screen.getByLabelText("Download PDF for BAC00001"))
     await waitFor(() => expect(api.downloadCreditNote).toHaveBeenCalledWith("cn1", "BAC00001"))
+  })
+
+  it("shows unread messages on the tab and marks one as read", async () => {
+    const m = { id: "m1", callerName: "Thandi", callerPhone: "082 555 1234", callerEmail: null, body: "Please call me back.", urgency: "URGENT", status: "NEW", takenAt: "2026-12-14T07:00:00Z", readAt: null }
+    api.getMyMessages.mockResolvedValue([m])
+    api.getMyUnreadMessages.mockResolvedValue(1)
+    api.markMessageRead.mockResolvedValue({ ...m, status: "READ" })
+    show()
+    fireEvent.click(await screen.findByText("Messages (1)"))
+    expect(await screen.findByText("Please call me back.")).toBeTruthy()
+    expect(screen.getByText("Urgent")).toBeTruthy()
+    api.getMyMessages.mockResolvedValue([{ ...m, status: "READ" }])
+    api.getMyUnreadMessages.mockResolvedValue(0)
+    fireEvent.click(screen.getByRole("button", { name: "Mark as read" }))
+    await waitFor(() => expect(api.markMessageRead).toHaveBeenCalledWith("c1", "m1"))
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as read" })).toBeNull())
+    expect(await screen.findByText("Messages")).toBeTruthy()
+  })
+
+  it("says so when there are no messages", async () => {
+    show()
+    fireEvent.click(await screen.findByText("Messages"))
+    expect(await screen.findByText("No messages")).toBeTruthy()
+  })
+
+  it("shows what the agency handled in the monthly report, when anything was", async () => {
+    api.getMyInteractionSummary.mockResolvedValue({ month: "2026-12", total: 5, totalMinutes: 18, byOutcome: { BOOKED: 3, MESSAGE_TAKEN: 2 }, byChannel: { CALL: 5 } })
+    show()
+    fireEvent.click(await screen.findByText("Monthly report"))
+    expect(await screen.findByText("Calls and messages handled for you")).toBeTruthy()
+    expect(screen.getByText("5 contacts handled, 18 minutes in all: 3 booked, 2 message taken.")).toBeTruthy()
+    expect(api.getMyInteractionSummary).toHaveBeenCalledWith("c1", "2026-12")
   })
 
   it("shows the monthly report", async () => {

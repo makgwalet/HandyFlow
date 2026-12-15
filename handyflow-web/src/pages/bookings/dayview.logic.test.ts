@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { box, columns, columnOf, lanes, live, newBookingLink, range, readNewBooking, timeAtY, NO_PERSON, type DayBooking } from "./dayview.logic"
+import { box, columns, columnOf, lanes, live, newBookingLink, range, readNewBooking, canDrag, dropStart, moveQuestion, sheetFileName, sheetUrl, timeAtY, NO_PERSON, type DayBooking } from "./dayview.logic"
 
 const b = (id: string, staffId: string | null, s: string, e: string, status = "CONFIRMED", dur = 30): DayBooking => ({ id, staffId, startTime: s, endTime: e, durationMinutes: dur, status })
 const people = [{ id: "a", name: "Nomsa" }, { id: "b", name: "Sipho" }]
@@ -74,4 +74,40 @@ describe("click on an empty slot", () => {
     expect(readNewBooking(new URLSearchParams("newDate=tomorrow"))).toBeNull()
     expect(readNewBooking(new URLSearchParams("newDate=2026-12-15&newStaff=<script>&newTime=x"))).toEqual({ date: "2026-12-15", staffId: "", time: "" })
   })
+})
+
+describe("day sheet", () => {
+  it("asks for everyone or one person", () => {
+    expect(sheetUrl("2026-12-15", null)).toBe("/api/v1/bookings/day-sheet.pdf?date=2026-12-15")
+    expect(sheetUrl("2026-12-15", "abc-1")).toBe("/api/v1/bookings/day-sheet.pdf?date=2026-12-15&staffId=abc-1")
+  })
+  it("names the file for the person", () => {
+    expect(sheetFileName("2026-12-15", null)).toBe("Day sheet 2026-12-15.pdf")
+    expect(sheetFileName("2026-12-15", "Nomsa Khumalo")).toBe("Day sheet 2026-12-15 Nomsa Khumalo.pdf")
+    expect(sheetFileName("2026-12-15", "Zoë/O'Neil: <1>")).toBe("Day sheet 2026-12-15 ZoëONeil 1.pdf")
+  })
+})
+
+describe("dragging", () => {
+  it("drags only waiting or confirmed bookings in a real person's column", () => {
+    expect(canDrag("PENDING", "staff-1")).toBe(true)
+    expect(canDrag("CONFIRMED", "staff-1")).toBe(true)
+    for (const s of ["IN_PROGRESS", "COMPLETED", "CANCELLED", "NO_SHOW"]) expect(canDrag(s, "staff-1")).toBe(false)
+    expect(canDrag("PENDING", NO_PERSON)).toBe(false)
+  })
+  it("drops to the nearest half hour, keeping the grab point", () => {
+    // grid 07:00 to 19:00, one pixel a minute: pointer at 150px, grabbed 20px down the block -> 130px -> 07:00 + 130 min ~ 09:00 (rounds to 120 or 150)
+    expect(dropStart(150, 20, 60, 420, 1140)).toBe("09:00")
+    expect(dropStart(170, 20, 60, 420, 1140)).toBe("09:30")
+  })
+  it("never starts before the grid or lets the booking run past its end", () => {
+    expect(dropStart(-50, 0, 60, 420, 1140)).toBe("07:00")
+    expect(dropStart(5000, 0, 60, 420, 1140)).toBe("18:00")
+    expect(dropStart(5000, 0, 45, 420, 1140)).toBe("18:00")
+  })
+  it("refuses a booking longer than the grid", () => {
+    expect(dropStart(100, 0, 900, 420, 1140)).toBeNull()
+    expect(dropStart(100, 0, 0, 420, 1140)).toBeNull()
+  })
+  it("asks plainly", () => { expect(moveQuestion("Thandi", "09:00:00", "10:30")).toBe("Move Thandi from 09:00 to 10:30?") })
 })

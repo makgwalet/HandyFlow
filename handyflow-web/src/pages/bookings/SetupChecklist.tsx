@@ -5,7 +5,7 @@ import { apiClient } from "../../api/client"
 import { useBookingsAccess } from "./access"
 
 export default function SetupChecklist({ onNavigate }: { onNavigate: (section: string) => void }) {
-  const { canManage } = useBookingsAccess()
+  const { canSetup: canManage } = useBookingsAccess()
   const services = useQuery<any[]>({ queryKey: ["bookings-setup-services"], enabled: canManage, staleTime: 60_000,
     queryFn: async () => (await apiClient.get("/api/v1/bookings/services")).data ?? [] })
   const staff = useQuery<any[]>({ queryKey: ["booking-staff"], enabled: canManage, staleTime: 60_000,

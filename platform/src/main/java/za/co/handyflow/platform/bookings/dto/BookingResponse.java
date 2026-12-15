@@ -48,5 +48,6 @@ public record BookingResponse(
         // ── Added fields ───────────────────────────────────────────────────────
         String    cancellationReason,   // null unless status = CANCELLED
         LocalDate originalBookingDate,  // null unless rescheduled at least once
-        Instant   rescheduledAt         // null unless rescheduled at least once
+        Instant   rescheduledAt,        // null unless rescheduled at least once
+        UUID      customerId            // the linked customer record, or null
 ) {}

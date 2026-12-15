@@ -109,6 +109,16 @@ public class BookingsService {
         return toServiceResponse(s);
     }
 
+    /** Shows or hides a service on the public booking page. Staff can still book it. */
+    @Transactional
+    public ServiceResponse setServiceOnline(TenantId tenantId, UUID id, boolean bookableOnline) {
+        BookingService s = serviceRepo.findActiveById(tenantId, id)
+                .orElseThrow(() -> new ResourceNotFoundException("BookingService", id.toString()));
+        s.setBookableOnline(bookableOnline);
+        serviceRepo.save(s);
+        return toServiceResponse(s);
+    }
+
     // ── Staff ─────────────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
@@ -121,7 +131,8 @@ public class BookingsService {
     public StaffResponse createStaff(TenantId tenantId, CreateStaffRequest req) {
         BookingStaff s = BookingStaff.create(tenantId, req.name(),
                 req.email(), req.phone(), req.employeeId());
-        staffRepo.save(s);
+        if (req.userId() != null) { checkLogin(tenantId, req.userId(), null); s.linkUser(req.userId()); }
+        saveStaff(s);
         return toStaffResponse(s);
     }
 
@@ -388,7 +399,7 @@ public class BookingsService {
      * With {@code autoConfirm} it is confirmed at once and the customer gets one email (confirmed, with the PDF); otherwise one "received" email.
      */
     @Transactional
-    public Booking createOnline(TenantId tenantId, CreateBookingRequest req, boolean autoConfirm, String manageToken) {
+    public Booking createOnline(TenantId tenantId, CreateBookingRequest req, boolean autoConfirm, String manageToken, UUID customerId) {
         BookingService service = serviceRepo.findActiveById(tenantId, req.serviceId())
                 .orElseThrow(() -> new ResourceNotFoundException("BookingService", req.serviceId().toString()));
         LocalDateTime now = clock.now();
@@ -396,7 +407,7 @@ public class BookingsService {
         UUID chosen = chooseResource(tenantId, req.serviceId(), req.staffId(), req.bookingDate(), SchedulingRules.minutes(req.startTime()), svc, now, null);
 
         String number = numberGen.next(tenantId);
-        Booking booking = Booking.create(tenantId, number, req.serviceId(), chosen, null, req.clientName(), req.clientEmail(), req.clientPhone(),
+        Booking booking = Booking.create(tenantId, number, req.serviceId(), chosen, customerId, req.clientName(), req.clientEmail(), req.clientPhone(),
                 req.bookingDate(), req.startTime(), service.getDurationMinutes(), service.getBufferBeforeMinutes(), service.getBufferAfterMinutes(),
                 service.getPrice(), req.notes());
         booking.markOnline(manageToken, java.time.Instant.now());
@@ -433,6 +444,16 @@ public class BookingsService {
      * original date/time for audit, and updates to the new slot.
      */
     @Transactional
+    /** Corrects the client's details and notes while the booking is still in play. */
+    public BookingResponse updateDetails(TenantId tenantId, UUID id, UpdateBookingDetailsRequest req) {
+        Booking booking = findByTenant(tenantId, id);
+        var refusal = BookingDetailsRules.check(booking.getStatus(), req.clientName(), req.clientEmail());
+        if (refusal.isPresent()) throw new ConflictException(refusal.get().message());
+        booking.editDetails(BookingDetailsRules.clean(req.clientName(), req.clientEmail(), req.clientPhone(), req.notes()));
+        bookingRepo.saveAndFlush(booking);
+        return getBooking(tenantId, id);
+    }
+
     public BookingResponse rescheduleBooking(TenantId tenantId, UUID id,
                                              RescheduleBookingRequest req) {
         Booking booking = findByTenant(tenantId, id);
@@ -557,7 +578,9 @@ public class BookingsService {
         BookingStaff s = staffRepo.findByTenantAndId(tenantId, id)
                 .orElseThrow(() -> new ResourceNotFoundException("BookingStaff", id.toString()));
         s.update(req.name(), req.email(), req.phone());
-        staffRepo.save(s);
+        if (req.unlinkUser()) s.linkUser(null);
+        else if (req.userId() != null) { checkLogin(tenantId, req.userId(), s.getId()); s.linkUser(req.userId()); }
+        saveStaff(s);
         log.info("Updated staff={} tenant={}", id, tenantId);
         return toStaffResponse(s);
     }
@@ -736,7 +759,8 @@ public class BookingsService {
                 createdTs     != null ? createdTs.toInstant()     : null,
                 rs.getString("cancellation_reason"),
                 rs.getObject("original_booking_date", LocalDate.class),
-                rescheduledTs != null ? rescheduledTs.toInstant() : null
+                rescheduledTs != null ? rescheduledTs.toInstant() : null,
+                rs.getString("customer_id") != null ? UUID.fromString(rs.getString("customer_id")) : null
         );
     }
 
@@ -749,11 +773,46 @@ public class BookingsService {
                 s.getColor(), s.isActive(),
                 s.getBufferBeforeMinutes(), s.getBufferAfterMinutes(),
                 s.getMinLeadTimeMinutes(), s.getMaxAdvanceDays(),
-                s.getCreatedAt());
+                s.getCreatedAt(), s.isBookableOnline());
     }
 
     private StaffResponse toStaffResponse(BookingStaff s) {
         return new StaffResponse(s.getId(), s.getName(), s.getEmail(),
-                s.getPhone(), s.getEmployeeId(), s.isActive());
+                s.getPhone(), s.getEmployeeId(), s.isActive(), s.getUserId());
+    }
+
+    // ── Staff logins and own-diary access ─────────────────────────────────────
+
+    /** The login must be an active person of this company, and not already linked to another staff member. */
+    private void checkLogin(TenantId tenantId, UUID userId, UUID staffId) {
+        Integer n = jdbc.queryForObject("SELECT count(*) FROM users WHERE id = ? AND tenant_id = ? AND status = 'ACTIVE'", Integer.class, userId, tenantId.getValue());
+        if (n == null || n == 0) throw new ResourceNotFoundException("User", userId.toString());
+        boolean taken = staffRepo.findByLogin(tenantId, userId).stream().anyMatch(o -> !o.getId().equals(staffId));
+        if (taken) throw new ConflictException("That login is already linked to another staff member.");
+    }
+
+    private void saveStaff(BookingStaff s) {
+        try { staffRepo.saveAndFlush(s); }
+        catch (DataIntegrityViolationException ex) { throw new ConflictException("That login is already linked to another staff member."); }
+    }
+
+    /** The staff member this login is linked to, for someone limited to their own diary. */
+    @Transactional(readOnly = true)
+    public UUID staffIdForUser(TenantId tenantId, UUID userId) {
+        if (userId == null) throw new za.co.handyflow.platform.shared.HandyFlowException("Not signed in.", org.springframework.http.HttpStatus.FORBIDDEN, "NOT_LINKED_TO_STAFF");
+        return staffRepo.findByLogin(tenantId, userId).stream()
+                .filter(BookingStaff::isActive)
+                .map(BookingStaff::getId).findFirst()
+                .orElseThrow(() -> new za.co.handyflow.platform.shared.HandyFlowException(
+                        "Your login is not linked to a staff member yet. Ask an administrator to link it in Bookings > Staff.",
+                        org.springframework.http.HttpStatus.FORBIDDEN, "NOT_LINKED_TO_STAFF"));
+    }
+
+    /** For someone limited to their own diary: this booking must be theirs, otherwise it does not exist as far as they can tell. */
+    @Transactional(readOnly = true)
+    public void requireVisible(TenantId tenantId, UUID bookingId, UUID ownStaffId) {
+        if (ownStaffId == null) return;
+        Booking b = findByTenant(tenantId, bookingId);
+        if (!AccessScope.canSee(ownStaffId, b.getStaffId())) throw new ResourceNotFoundException("Booking", bookingId.toString());
     }
 }

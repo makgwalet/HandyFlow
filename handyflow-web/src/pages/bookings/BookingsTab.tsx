@@ -19,6 +19,9 @@ import {
 import { localDate } from "./hours.logic"
 import { readNewBooking } from "./dayview.logic"
 import { useBookingsAccess } from "./access"
+import BookingMoney from "./BookingMoney"
+import BookingHistory from "./BookingHistory"
+import BookingDetailsEdit from "./BookingDetailsEdit"
 
 /** Actions that cannot be undone and so ask first. */
 const CONFIRM_TEXT: Record<string, string> = {
@@ -32,7 +35,7 @@ interface Booking {
   staffId: string; staffName: string; clientName: string; clientEmail: string
   clientPhone: string; bookingDate: string; startTime: string; endTime: string
   durationMinutes: number; status: string; price: number; notes: string
-  invoiceId: string | null; cancellationReason: string | null
+  invoiceId: string | null; customerId?: string | null; cancellationReason: string | null
   originalBookingDate: string | null; rescheduledAt: string | null
   reminderSent: boolean
 }
@@ -58,7 +61,7 @@ function Skeleton({ w = "100%", h = 16, mb = 0 }: { w?: string | number; h?: num
 
 export default function BookingsTab() {
   const qc = useQueryClient()
-  const { canManage } = useBookingsAccess()
+  const { canBook, canWork, ownOnly } = useBookingsAccess()
   const [params, setParams] = useSearchParams()
   const [confirming, setConfirming] = useState<string | null>(null)
 
@@ -89,7 +92,7 @@ export default function BookingsTab() {
     const fresh = readNewBooking(params)
     if (!asked && !fresh) return
     if (asked && /^\d{4}-\d{2}-\d{2}$/.test(asked)) setDateFilter(asked)
-    if (fresh && canManage) {
+    if (fresh && canBook) {
       setForm({ ...EMPTY_FORM, bookingDate: fresh.date, staffId: fresh.staffId, startTime: fresh.time })
       setFormErrors({}); setCreateError(""); setClientSearch(""); setShowCreate(true)
     }
@@ -293,7 +296,7 @@ export default function BookingsTab() {
             </button>
           )}
         </div>
-        {canManage && (
+        {canBook && (
           <button onClick={() => { setShowCreate(true); setForm(EMPTY_FORM); setFormErrors({}); setCreateError(""); setClientSearch("") }}
             style={btnPrimary}>
             <Plus size={15} /> New Booking
@@ -491,7 +494,11 @@ export default function BookingsTab() {
               </div>
             )}
 
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <BookingDetailsEdit key={selected.id + selected.clientName + (selected.notes ?? "")} booking={selected} onSaved={() => { qc.invalidateQueries({ queryKey: ["bookings"] }); setSelected(null) }} />
+            <BookingHistory booking={selected} />
+            <BookingMoney booking={selected} onChanged={() => { qc.invalidateQueries({ queryKey: ["bookings"] }); setSelected(null) }} />
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 14 }}>
               <div style={{ fontSize: 20, fontWeight: 800, color: "var(--hf-text)" }}>{fmtR(selected.price)}</div>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <button
@@ -509,7 +516,7 @@ export default function BookingsTab() {
                   style={{ padding: "7px 12px", borderRadius: 8, fontSize: 12, cursor: "pointer", border: "1px solid var(--hf-border)", background: "var(--hf-surface-muted)", color: "var(--hf-text-secondary)" }}>
                   ↓ PDF
                 </button>
-                {canManage && confirming && (
+                {canWork && confirming && (
                   <>
                     <span style={{ fontSize: 13, color: "var(--hf-text-secondary)" }}>{CONFIRM_TEXT[confirming]}</span>
                     <button onClick={() => { statusAction.mutate({ id: selected.id, action: confirming }); setConfirming(null) }} disabled={statusAction.isPending}
@@ -518,7 +525,7 @@ export default function BookingsTab() {
                       style={{ padding: "8px 16px", borderRadius: 8, fontSize: 13, cursor: "pointer", border: "1px solid var(--hf-border)", fontWeight: 600, background: "var(--hf-surface)", color: "var(--hf-text-secondary)" }}>No</button>
                   </>
                 )}
-                {canManage && !confirming && nextActions(selected.status).map(({ label, action, color, bg }) => (
+                {canWork && !confirming && nextActions(selected.status).filter(a => !ownOnly || ["start", "complete", "no-show"].includes(a.action)).map(({ label, action, color, bg }) => (
                   <button
                     key={action}
                     onClick={() => {

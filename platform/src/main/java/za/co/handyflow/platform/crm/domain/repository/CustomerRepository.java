@@ -79,6 +79,16 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID>, org.s
             """)
     List<Customer> findActiveByExactName(@Param("tenantId") TenantId tenantId, @Param("name") String name);
 
+    @Query("""
+            SELECT c FROM Customer c
+            WHERE c.tenantId = :tenantId
+              AND c.deletedAt IS NULL
+              AND c.email IS NOT NULL
+              AND LOWER(TRIM(c.email)) = LOWER(TRIM(:email))
+            ORDER BY c.createdAt ASC
+            """)
+    List<Customer> findAllActiveByEmail(@Param("tenantId") TenantId tenantId, @Param("email") String email);
+
     /**
      * FIX: backlog 4.3 — backs the funnel/conversion-rate report.
      * CrmReportingService needs every active lead's id and createdAt

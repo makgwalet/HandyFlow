@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
-import { Building2, Plus, Search, Settings } from "lucide-react"
+import { Bell, Building2, PhoneCall, Plus, Search, Settings } from "lucide-react"
+import { useNavigate } from "react-router-dom"
 import { bookingAgencyApi } from "../../api/bookingAgency.api"
 import { Button, Chip, EmptyState } from "./agencyUi"
 import { localDate } from "./bookingAgency.logic"
@@ -10,10 +11,11 @@ import { useAgencyAccess } from "./access"
 type Show = "active" | "inactive" | "all"
 
 /** Landing screen: every client with how busy today is, so the day starts with the right question answered. */
-export function ClientOverview({ clients, loading, error, onOpen, onNew, onProfile }: {
-  clients: BookAgencyClient[]; loading: boolean; error: string; onOpen: (c: BookAgencyClient) => void; onNew: () => void; onProfile: () => void
+export function ClientOverview({ clients, loading, error, onOpen, onNew, onProfile, onReminders }: {
+  clients: BookAgencyClient[]; loading: boolean; error: string; onOpen: (c: BookAgencyClient) => void; onNew: () => void; onProfile: () => void; onReminders?: () => void
 }) {
   const { canSetup, canManage, canBilling } = useAgencyAccess()
+  const navigate = useNavigate()
   const [query, setQuery] = useState("")
   const [show, setShow] = useState<Show>("active")
   const [today, setToday] = useState<Record<string, number | null>>({})
@@ -52,6 +54,8 @@ export function ClientOverview({ clients, loading, error, onOpen, onNew, onProfi
       <div className="ba-head">
         <div><h1 className="ba-h1">Booking agency</h1><p className="ba-sub">The businesses whose diaries you run.</p></div>
         <div className="ba-spacer" />
+        {onReminders && <Button onClick={onReminders}><Bell size={15} />Reminders</Button>}
+        <Button onClick={() => navigate("/booking-agency/console")}><PhoneCall size={15} />Agent console</Button>
         {canManage && <Button onClick={onProfile}><Settings size={15} />Agency profile</Button>}
         {canSetup && <Button variant="primary" onClick={onNew}><Plus size={15} />New client</Button>}
       </div>

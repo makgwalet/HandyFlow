@@ -143,6 +143,20 @@ public class Booking {
     // ── Domain methods ────────────────────────────────────────────────────────
 
     /** Marks this as made on the public page: keeps the manage-link key and when the customer agreed to the privacy wording. */
+    /** Links this booking to a customer record (needed before it can be invoiced). */
+    public void linkCustomer(UUID customerId) {
+        this.customerId = customerId;
+        this.updatedAt  = Instant.now();
+    }
+
+    public void editDetails(BookingDetailsRules.Clean c) {
+        this.clientName = c.name();
+        this.clientEmail = c.email();
+        this.clientPhone = c.phone();
+        this.notes = c.notes();
+        this.updatedAt = Instant.now();
+    }
+
     public void markOnline(String manageToken, Instant consentAt) {
         this.source = "ONLINE";
         this.manageToken = manageToken;

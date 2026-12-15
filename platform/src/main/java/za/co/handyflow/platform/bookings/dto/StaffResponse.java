@@ -8,5 +8,6 @@ public record StaffResponse(
         String email,
         String phone,
         UUID employeeId,
-        boolean active
+        boolean active,
+        UUID userId
 ) {}

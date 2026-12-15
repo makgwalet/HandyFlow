@@ -65,3 +65,16 @@ export interface PortalActivity {
   byWeekday: number[]
   busiestHour: number | null
 }
+
+/** A message the agency took for this client (same shape the staff see). */
+export interface PortalMessage {
+  id: string
+  callerName: string
+  callerPhone: string | null
+  callerEmail: string | null
+  body: string
+  urgency: "NORMAL" | "URGENT"
+  status: "NEW" | "READ" | "CLOSED"
+  takenAt: string
+  readAt: string | null
+}

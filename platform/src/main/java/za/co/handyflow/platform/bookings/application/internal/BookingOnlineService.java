@@ -9,12 +9,12 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.billing.FeatureGuard;
 import za.co.handyflow.platform.bookings.domain.model.Booking;
 import za.co.handyflow.platform.bookings.domain.model.BookingOnlineSettings;
+import za.co.handyflow.platform.bookings.domain.model.CustomerMatch;
 import za.co.handyflow.platform.bookings.domain.model.OnlineBookingRules;
 import za.co.handyflow.platform.bookings.domain.repository.BookingOnlineSettingsRepository;
 import za.co.handyflow.platform.bookings.domain.repository.BookingRepository;
 import za.co.handyflow.platform.bookings.dto.CreateBookingRequest;
 import za.co.handyflow.platform.bookings.dto.OnlineBookingDtos.*;
-import za.co.handyflow.platform.bookings.dto.ServiceResponse;
 import za.co.handyflow.platform.bookings.dto.StaffResponse;
 import za.co.handyflow.platform.identity.TenantDetails;
 import za.co.handyflow.platform.identity.TenantFacade;
@@ -50,6 +50,7 @@ public class BookingOnlineService {
     private final FeatureGuard featureGuard;
     private final RateLimiter rateLimiter;
     private final BookingClock clock;
+    private final za.co.handyflow.platform.crm.CrmFacade crmFacade;
 
     @Value("${handyflow.frontend-url:https://app.handyflow.co.za}")
     private String frontendUrl = "https://app.handyflow.co.za";
@@ -86,7 +87,7 @@ public class BookingOnlineService {
         TenantDetails t = tenantFacade.findTenantDetails(p.tenantId).orElseThrow(() -> notFound());
         List<StaffResponse> staff = bookingsService.getStaff(p.tenantId).stream().filter(StaffResponse::active).toList();
         List<UUID> everyone = staff.stream().map(StaffResponse::id).toList();
-        List<PublicService> services = bookingsService.getServices(p.tenantId).stream().filter(ServiceResponse::active).map(s -> {
+        List<PublicService> services = bookingsService.getServices(p.tenantId).stream().filter(s -> OnlineBookingRules.offeredOnline(s.active(), s.bookableOnline())).map(s -> {
             List<UUID> assigned = bookingsService.getServiceStaff(p.tenantId, s.id()).stream().filter(everyone::contains).toList();
             return new PublicService(s.id(), s.name(), s.description(), s.durationMinutes(), s.price(), assigned.isEmpty() ? everyone : assigned);
         }).toList();
@@ -98,8 +99,16 @@ public class BookingOnlineService {
     @Transactional(readOnly = true)
     public List<PublicSlot> slots(String slug, UUID serviceId, LocalDate date, UUID staffId) {
         Page p = open(slug);
+        requireOnlineService(p, serviceId);
         return bookingsService.getAvailableSlots(p.tenantId, serviceId, date, staffId).stream()
                 .map(s -> new PublicSlot(s.startTime(), s.endTime(), s.displayLabel())).toList();
+    }
+
+    /** A service the owner hid from the public page cannot be reached by guessing its id either. */
+    private void requireOnlineService(Page p, UUID serviceId) {
+        boolean ok = bookingsService.getServices(p.tenantId).stream()
+                .anyMatch(s -> s.id().equals(serviceId) && OnlineBookingRules.offeredOnline(s.active(), s.bookableOnline()));
+        if (!ok) throw new HandyFlowException("That service is not available for online booking. Please contact the business.", UNPROCESSABLE, "NOT_ONLINE");
     }
 
     /** Takes a booking from the public page. Never returns detail about why a slot failed beyond what the customer can act on. */
@@ -109,6 +118,7 @@ public class BookingOnlineService {
             // Pretend it worked so a script learns nothing, but create nothing.
             return new PublicBookResponse("PENDING", "PENDING", null, "Thank you. We have your request.");
         }
+        requireOnlineService(p, req.serviceId());
         String email = OnlineBookingRules.cleanEmail(req.email());
         String problem = OnlineBookingRules.problem(req.name(), email, req.phone(), req.consent());
         if (problem != null) throw new HandyFlowException(problem, UNPROCESSABLE, "INVALID_DETAILS");
@@ -118,6 +128,11 @@ public class BookingOnlineService {
             throw new HandyFlowException("Too many bookings were made just now. Please try again later or contact the business.", HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_BOOKINGS");
         }
 
+        // Link to the customer record when exactly one has this email; refuse a blocked customer without saying why.
+        var match = CustomerMatch.decide(crmFacade.findCustomersByEmail(p.tenantId, email).stream()
+                .map(c -> new CustomerMatch.Candidate(c.id(), c.isBlocked())).toList());
+        if (match.kind() == CustomerMatch.Kind.BLOCKED) throw new HandyFlowException(CustomerMatch.REFUSAL, UNPROCESSABLE, "NOT_ONLINE");
+
         String token = OnlineBookingRules.newToken();
         boolean autoConfirm = !p.settings.isRequireApproval();
         CreateBookingRequest create = new CreateBookingRequest(req.serviceId(), req.staffId(), null, OnlineBookingRules.cleanText(req.name(), 200), email,
@@ -126,7 +141,7 @@ public class BookingOnlineService {
         String previous = TenantContext.getTenantId();
         try {
             TenantContext.setTenantId(p.tenantId.getValue().toString());
-            b = bookingsService.createOnline(p.tenantId, create, autoConfirm, token);
+            b = bookingsService.createOnline(p.tenantId, create, autoConfirm, token, match.customerId());
         } finally {
             if (previous == null) TenantContext.clear(); else TenantContext.setTenantId(previous);
         }

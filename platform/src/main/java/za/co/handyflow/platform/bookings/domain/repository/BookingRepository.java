@@ -95,4 +95,9 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     /** The booking behind a customer's private manage link. */
     java.util.Optional<za.co.handyflow.platform.bookings.domain.model.Booking> findByManageToken(String manageToken);
+
+    /** One booking, locked until the transaction ends, so two people cannot invoice it at the same time. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT b FROM Booking b WHERE b.tenantId = :#{#tenantId.value} AND b.id = :id")
+    Optional<Booking> findByTenantAndIdForUpdate(TenantId tenantId, UUID id);
 }

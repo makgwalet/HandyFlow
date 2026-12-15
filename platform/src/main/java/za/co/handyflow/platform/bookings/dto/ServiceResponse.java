@@ -17,5 +17,6 @@ public record ServiceResponse(
         int        bufferAfterMinutes,
         int        minLeadTimeMinutes,
         int        maxAdvanceDays,
-        Instant    createdAt
+        Instant    createdAt,
+        boolean    bookableOnline
 ) {}

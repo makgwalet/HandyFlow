@@ -67,6 +67,30 @@ public class BookingAgencyPortalDataController {
         return ResponseEntity.ok(ApiResponse.success(portalDataService.getMyDiary(getPortalUserId(), clientId, from, to)));
     }
 
+    @GetMapping("/clients/{clientId}/interactions/summary")
+    @Operation(summary = "What the agency handled for this client in a month")
+    public ResponseEntity<ApiResponse<InteractionSummaryResponse>> getInteractionSummary(@PathVariable UUID clientId, @RequestParam(required = false) String month) {
+        return ResponseEntity.ok(ApiResponse.success(portalDataService.getMyInteractionSummary(getPortalUserId(), clientId, month)));
+    }
+
+    @GetMapping("/clients/{clientId}/messages")
+    @Operation(summary = "Messages the agency took for this client")
+    public ResponseEntity<ApiResponse<List<AgencyMessageResponse>>> getMessages(@PathVariable UUID clientId) {
+        return ResponseEntity.ok(ApiResponse.success(portalDataService.getMyMessages(getPortalUserId(), clientId)));
+    }
+
+    @GetMapping("/clients/{clientId}/messages/unread-count")
+    @Operation(summary = "How many messages are still unread")
+    public ResponseEntity<ApiResponse<Integer>> getUnreadMessages(@PathVariable UUID clientId) {
+        return ResponseEntity.ok(ApiResponse.success(portalDataService.getMyUnreadMessages(getPortalUserId(), clientId)));
+    }
+
+    @PostMapping("/clients/{clientId}/messages/{messageId}/read")
+    @Operation(summary = "Mark a message as read")
+    public ResponseEntity<ApiResponse<AgencyMessageResponse>> markMessageRead(@PathVariable UUID clientId, @PathVariable UUID messageId) {
+        return ResponseEntity.ok(ApiResponse.success("Marked as read", portalDataService.markMessageRead(getPortalUserId(), clientId, messageId)));
+    }
+
     @GetMapping("/clients/{clientId}/waiting")
     @Operation(summary = "Bookings waiting for the client to approve or decline")
     public ResponseEntity<ApiResponse<List<BookingResponse>>> getWaiting(@PathVariable UUID clientId) {

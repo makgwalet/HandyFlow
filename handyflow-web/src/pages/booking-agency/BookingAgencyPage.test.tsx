@@ -13,7 +13,8 @@ vi.mock("../../api/bookingAgency.api", () => {
       getClients: fn(), getResources: fn(), getOfferings: fn(), getWeeklyHours: fn(), getDiary: fn(), getDay: fn(), getClosures: fn(), getAvailability: fn(),
       getBookings: fn(), createBooking: fn(), completeBooking: fn(), cancelBooking: fn(), markNoShow: fn(), rescheduleBooking: fn(), confirmBooking: fn(), dismissChangeRequest: fn(),
       getPrivacy: fn(), getAccessLog: fn(), saveAgreement: fn(), downloadCustomerData: fn(), removeCustomerData: fn(),
-      getInvoices: fn(), recordPayment: fn(), voidInvoice: fn(), getStatement: fn(), sendInvoice: fn(), generateInvoice: fn(), previewInvoice: fn(), getCreditNotes: fn(), getInvoiceLines: fn(), createCreditNote: fn(), downloadCreditNotePdf: fn(), downloadInvoicePdf: fn(), downloadStatementPdf: fn(), emailStatement: fn(), emailCreditNote: fn(),
+      getInteractions: fn(), getInteractionSummary: fn(), logInteraction: fn(), getMessages: fn(), takeMessage: fn(), closeMessage: fn(), resendMessage: fn(),
+      getInvoices: fn(), recordPayment: fn(), voidInvoice: fn(), getStatement: fn(), sendInvoice: fn(), generateInvoice: fn(), previewInvoice: fn(), getCreditNotes: fn(), getInvoiceLines: fn(), createCreditNote: fn(), downloadCreditNotePdf: fn(), downloadInvoicePdf: fn(), downloadStatementPdf: fn(), emailStatement: fn(), emailCreditNote: fn(), creditOnAccount: fn(), applyCredit: fn(),
     },
   }
 })
@@ -40,7 +41,11 @@ function signInAs(...permissions: string[]) {
   useAuthStore.setState({ user: { permissions } as never, isAuthenticated: true })
 }
 
-function setup(opts: { offerings?: unknown[]; diary?: unknown[]; tab?: string } = {}) {
+function setup(opts: { offerings?: unknown[]; diary?: unknown[]; tab?: string; creditOnAccount?: number; messages?: unknown[]; interactions?: unknown[]; summary?: unknown } = {}) {
+  api.getMessages.mockResolvedValue(opts.messages ?? [])
+  api.getInteractions.mockResolvedValue(opts.interactions ?? [])
+  api.getInteractionSummary.mockResolvedValue(opts.summary ?? { month: "2026-12", total: 0, totalMinutes: 0, byOutcome: {}, byChannel: {} })
+  api.creditOnAccount.mockResolvedValue({ clientId: "c1", available: opts.creditOnAccount ?? 0 })
   api.getClients.mockResolvedValue({ content: [client], totalElements: 1, totalPages: 1, number: 0 })
   api.getResources.mockResolvedValue([nomsa, sipho])
   api.getOfferings.mockResolvedValue(opts.offerings ?? [cut])
@@ -151,7 +156,7 @@ describe("booking agency screens", () => {
   })
 
   it("lists every client on the overview with today's count", async () => {
-    api.getClients.mockResolvedValue({ content: [client], totalElements: 1, totalPages: 1, number: 0 })
+  api.getClients.mockResolvedValue({ content: [client], totalElements: 1, totalPages: 1, number: 0 })
     api.getDiary.mockResolvedValue([booking])
     render(<MemoryRouter initialEntries={["/booking-agency"]}><BookingAgencyPage /></MemoryRouter>)
     expect(await screen.findByText("Glow Salon")).toBeTruthy()
@@ -161,9 +166,9 @@ describe("booking agency screens", () => {
   const invoice = { id: "i1", invoiceNumber: "INV-1", clientId: "c1", periodStart: "2026-11-01", periodEnd: "2026-11-30", invoiceDate: "2026-12-01", dueDate: "2026-12-08",
     subtotal: 2500, vatAmount: 375, total: 2875, amountPaid: 0, balance: 2875, status: "OVERDUE", sentAt: "2026-12-01T08:00:00Z", paidAt: null }
 
-  function openInvoices() {
-    setup()
-    api.getInvoices.mockResolvedValue({ content: [invoice], totalElements: 1, totalPages: 1, number: 0 })
+  function openInvoices(opts: { creditOnAccount?: number; invoices?: unknown[] } = {}) {
+    setup(opts)
+    api.getInvoices.mockResolvedValue({ content: opts.invoices ?? [invoice], totalElements: 1, totalPages: 1, number: 0 })
     vi.mocked(fetchBankAccounts).mockResolvedValue([{ id: "ba1", bankName: "FNB", accountName: "Business cheque" }])
     return render(<MemoryRouter initialEntries={["/booking-agency?client=c1&tab=invoices"]}><BookingAgencyPage /></MemoryRouter>)
   }
@@ -238,6 +243,15 @@ describe("booking agency screens", () => {
     expect(api.generateInvoice.mock.calls[0][1].extraLines).toEqual([])
   })
 
+  it("shows the contacts and minutes handled on the invoice preview", async () => {
+    api.previewInvoice.mockResolvedValue({ ...preview, billableContacts: 130, extraContacts: 30, handledMinutes: 95,
+      lines: [...preview.lines, { description: "Extra contacts handled, December 2026 (130 handled, 100 included)", unit: "contact", quantity: 30, unitPrice: 8.5, amount: 255 }] })
+    openInvoices()
+    fireEvent.click(await screen.findByRole("button", { name: /Generate this month/ }))
+    expect(await screen.findByText(/Extra contacts handled, December 2026/)).toBeTruthy()
+    expect(screen.getByText(/130, 30 above the included, 95 minutes \(spam not counted\)/)).toBeTruthy()
+  })
+
   it("adds a one-off line to the invoice", async () => {
     api.previewInvoice.mockResolvedValue(preview)
     api.generateInvoice.mockResolvedValue(invoice)
@@ -281,6 +295,101 @@ describe("booking agency screens", () => {
     await waitFor(() => expect(api.createCreditNote).toHaveBeenCalledWith("i1", { amount: 500, reason: "Service was down" }))
   })
 
+  it("credits a paid invoice and says the money stays on the account", async () => {
+    api.getCreditNotes.mockResolvedValue([])
+    api.createCreditNote.mockResolvedValue({ id: "cn2", creditNumber: "BAC00002" })
+    openInvoices({ invoices: [{ ...invoice, status: "PAID", amountPaid: 2875, balance: 0, creditable: 2875 }] })
+    fireEvent.click(await screen.findByRole("button", { name: "Credit" }))
+    await screen.findByRole("button", { name: "Create credit note" })
+    fireEvent.change(screen.getByRole("textbox", { name: /Amount to credit/ }), { target: { value: "500" } })
+    fireEvent.change(screen.getByRole("textbox", { name: "Reason" }), { target: { value: "Service was down" } })
+    expect(screen.getByText(/R 500.00 of this was already paid/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Create credit note" }))
+    await waitFor(() => expect(api.createCreditNote).toHaveBeenCalledWith("i1", { amount: 500, reason: "Service was down" }))
+  })
+
+  it("uses credit on account against an invoice that is still owed", async () => {
+    api.applyCredit.mockResolvedValue({ ...invoice, balance: 2475 })
+    openInvoices({ creditOnAccount: 400 })
+    expect(await screen.findByText(/credit on account\. Use it on an invoice/)).toBeTruthy()
+    fireEvent.click(await screen.findByRole("button", { name: "Use credit" }))
+    const inputs = await screen.findAllByRole("textbox", { name: /Amount to use/ })
+    expect((inputs[0] as HTMLInputElement).value).toBe("400")
+    const buttons = screen.getAllByRole("button", { name: "Use credit" })
+    fireEvent.click(buttons[buttons.length - 1])
+    await waitFor(() => expect(api.applyCredit).toHaveBeenCalledWith("i1", { amount: 400 }))
+  })
+
+  it("offers no credit button when the client has none", async () => {
+    openInvoices({ creditOnAccount: 0 })
+    await screen.findByRole("button", { name: "Record payment" })
+    expect(screen.queryByRole("button", { name: "Use credit" })).toBeNull()
+  })
+
+  const message = { id: "m1", clientId: "c1", callerName: "Thandi", callerPhone: "082 555 1234", callerEmail: null, body: "Please call me back.", urgency: "NORMAL", status: "NEW",
+    takenByName: "Sam", takenAt: "2026-12-14T07:00:00Z", emailedAt: "2026-12-14T07:00:05Z", readAt: null, readBy: null, nudgeCount: 0, closedAt: null, closedByName: null }
+
+  function openMessages(opts: { messages?: unknown[] } = {}) {
+    setup(opts)
+    return render(<MemoryRouter initialEntries={["/booking-agency?client=c1&tab=messages"]}><BookingAgencyPage /></MemoryRouter>)
+  }
+
+  it("takes a message for the client and sends it", async () => {
+    api.takeMessage.mockResolvedValue({ ...message })
+    openMessages()
+    const save = await screen.findByRole("button", { name: "Save and email the client" })
+    expect((save as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByRole("textbox", { name: "Caller's name" }), { target: { value: "Thandi" } })
+    fireEvent.change(screen.getByRole("textbox", { name: "Phone" }), { target: { value: "082 555 1234" } })
+    fireEvent.change(screen.getByRole("textbox", { name: /^Message/ }), { target: { value: "Please call me back." } })
+    fireEvent.click(screen.getByRole("checkbox"))
+    expect((screen.getByRole("button", { name: "Save and email the client" }) as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.click(screen.getByRole("button", { name: "Save and email the client" }))
+    await waitFor(() => expect(api.takeMessage).toHaveBeenCalledWith("c1", { callerName: "Thandi", callerPhone: "082 555 1234", callerEmail: null, body: "Please call me back.", urgency: "URGENT" }))
+  })
+
+  it("lists messages with whether the client has read them, and closes one", async () => {
+    api.closeMessage.mockResolvedValue({ ...message, status: "CLOSED" })
+    openMessages({ messages: [message] })
+    expect(await screen.findByText("Please call me back.")).toBeTruthy()
+    expect(screen.getByText("Not read")).toBeTruthy()
+    expect(screen.getByText(/, not read yet/)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Close" }))
+    await waitFor(() => expect(api.closeMessage).toHaveBeenCalledWith("c1", "m1"))
+  })
+
+  const interaction = { id: "x1", clientId: "c1", channel: "CALL", direction: "IN", outcome: "BOOKED", callerName: "Thandi", callerPhone: "082 555 1234", startedAt: "2026-12-14T07:00:00Z",
+    durationSeconds: 240, notes: "Booked a haircut", agentName: "Sam", loggedAt: "2026-12-14T07:05:00Z" }
+
+  function openLog(opts: { interactions?: unknown[]; summary?: unknown } = {}) {
+    setup(opts)
+    return render(<MemoryRouter initialEntries={["/booking-agency?client=c1&tab=interactions"]}><BookingAgencyPage /></MemoryRouter>)
+  }
+
+  it("shows the month's summary and the logged contacts", async () => {
+    openLog({ interactions: [interaction], summary: { month: "2026-12", total: 1, totalMinutes: 4, byOutcome: { BOOKED: 1 }, byChannel: { CALL: 1 } } })
+    expect(await screen.findByText("Booked a haircut")).toBeTruthy()
+    expect(screen.getByText(/1 contact handled, 4 minutes in all: 1 booked/)).toBeTruthy()
+    expect(screen.getByText("4 min")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull()
+  })
+
+  it("logs a contact", async () => {
+    api.logInteraction.mockResolvedValue(interaction)
+    openLog()
+    fireEvent.click(await screen.findByRole("button", { name: "Log a contact" }))
+    const logIt = await screen.findByRole("button", { name: "Log it" })
+    expect((logIt as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByRole("combobox", { name: "What came of it" }), { target: { value: "BOOKED" } })
+    fireEvent.change(screen.getByRole("textbox", { name: "Minutes (optional)" }), { target: { value: "4" } })
+    await waitFor(() => expect((screen.getByRole("button", { name: "Log it" }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }))
+    await waitFor(() => expect(api.logInteraction).toHaveBeenCalledTimes(1))
+    const [clientId, body] = api.logInteraction.mock.calls[0]
+    expect(clientId).toBe("c1")
+    expect(body).toMatchObject({ channel: "CALL", direction: "IN", outcome: "BOOKED", durationMinutes: 4, callerName: null, notes: null })
+  })
+
   it("shows what an invoice is made of", async () => {
     api.getInvoiceLines.mockResolvedValue([
       { description: "Monthly retainer (100 bookings included)", unit: "month", quantity: 1, unitPrice: 2500, amount: 2500 },
@@ -305,14 +414,14 @@ describe("booking agency screens", () => {
     expect(await screen.findByText("The credit note was sent to lerato@glow.co.za.")).toBeTruthy()
   })
 
-  it("will not let the credit be more than is owed", async () => {
+  it("will not let the credit be more than what has not been credited yet", async () => {
     api.getCreditNotes.mockResolvedValue([])
     openInvoices()
     fireEvent.click(await screen.findByRole("button", { name: "Credit" }))
     await screen.findByRole("button", { name: "Create credit note" })
     fireEvent.change(screen.getByRole("textbox", { name: /Amount to credit/ }), { target: { value: "99999" } })
     fireEvent.change(screen.getByRole("textbox", { name: "Reason" }), { target: { value: "Because" } })
-    expect(screen.getByText(/more than what is still owed/)).toBeTruthy()
+    expect(screen.getByText(/more than what has not been credited yet/)).toBeTruthy()
     expect((screen.getByRole("button", { name: "Create credit note" }) as HTMLButtonElement).disabled).toBe(true)
   })
 

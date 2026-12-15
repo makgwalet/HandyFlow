@@ -99,6 +99,10 @@ public class BookAgencyBooking {
     @Column(name = "rescheduled_count", nullable = false)
     private int rescheduledCount;
 
+    @Column(name = "manage_token", length = 32)
+    private String manageToken;
+    // The key in the private link in the customer's emails (move or cancel their own booking). Made on first use; cleared when the customer's data is removed.
+
     @Column(name = "reminder_sent_at")
     private Instant reminderSentAt;
 
@@ -179,6 +183,11 @@ public class BookAgencyBooking {
         this.decidedAt = this.cancelledAt;
         this.decidedByName = byName;
         this.updatedAt = Instant.now();
+    }
+
+    /** Keeps the in-memory copy in step with a key that was stored with a direct UPDATE, so a later save does not write null over it. */
+    public void adoptManageToken(String token) {
+        this.manageToken = token;
     }
 
     /** A waiting or confirmed booking can be cancelled; a cancelled, completed or no-show booking is left as it is. */

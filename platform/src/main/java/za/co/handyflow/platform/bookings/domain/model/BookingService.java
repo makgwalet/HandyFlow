@@ -44,6 +44,7 @@ public class BookingService {
     String currency = "ZAR";
     String color    = "#0D9488";
     boolean active  = true;
+    @Column(name = "bookable_online") boolean bookableOnline = true;
 
     // ── Buffer time (added by V97) ────────────────────────────────────────────
     //
@@ -138,6 +139,11 @@ public class BookingService {
         this.minLeadTimeMinutes    = minLeadTimeMinutes;
         this.maxAdvanceDays        = maxAdvanceDays;
         this.updatedAt             = Instant.now();
+    }
+
+    public void setBookableOnline(boolean value) {
+        this.bookableOnline = value;
+        this.updatedAt = Instant.now();
     }
 
     public void deactivate() {

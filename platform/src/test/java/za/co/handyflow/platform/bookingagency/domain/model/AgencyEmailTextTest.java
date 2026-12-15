@@ -179,4 +179,79 @@ class AgencyEmailTextTest {
         assertTrue(m.text().contains("BK00012"));
         assertTrue(m.html().contains("still waiting for you"));
     }
+
+    @Test void rulebookRequestNamesTheClientAndVersionAndEscapesText() {
+        var m = AgencyEmailText.rulebookRequest("Desk Co", "Glow <b>Salon", "Thandi Mokoena", 3);
+        assertTrue(m.subject().contains("Glow <b>Salon"));
+        assertTrue(m.text().startsWith("Hi Thandi,"));
+        assertTrue(m.text().contains("version 3"));
+        assertTrue(!m.html().contains("Glow <b>Salon") && m.html().contains("Glow &lt;b&gt;Salon"));
+    }
+
+    @Test void rulebookDecisionSaysApprovedOrChangesAskedWithTheComment() {
+        var yes = AgencyEmailText.rulebookDecision("Glow", 2, true, "thandi@glow.co.za", null);
+        assertEquals("Glow approved rulebook version 2", yes.subject());
+        assertTrue(yes.text().contains("thandi@glow.co.za"));
+        var no = AgencyEmailText.rulebookDecision("Glow", 2, false, "thandi@glow.co.za", "Please add our Saturday hours <now>");
+        assertTrue(no.subject().contains("asked for changes"));
+        assertTrue(no.html().contains("&lt;now&gt;") && !no.html().contains("<now>"));
+    }
+
+    private static final String LINK = "https://app.example.co.za/booking/AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+
+    @Test void confirmationAndMoveCarryTheCustomersLinkAndKeepThePhoneAsBackup() {
+        for (Kind k : new Kind[]{Kind.CONFIRMED, Kind.RESCHEDULED}) {
+            Mail m = AgencyEmailText.booking(k, "Glow Salon", "011 555 0000", "Thandi", "Haircut", "Nomsa", START, "BK00012", null, true, LINK);
+            assertTrue(m.text().contains("To move or cancel your booking, open this link:\n" + LINK), k.name());
+            assertTrue(m.text().contains("Or call 011 555 0000."));
+            assertTrue(m.html().contains("<a href=\"" + LINK + "\">Manage your booking</a>"));
+            assertFalse(m.text().contains("To change or cancel, call"));
+        }
+    }
+
+    @Test void aCancelledBookingGetsNoLinkEvenIfOneIsGiven() {
+        Mail m = AgencyEmailText.booking(Kind.CANCELLED, "Glow Salon", "011 555 0000", "Thandi", "Haircut", "Nomsa", START, "BK00012", "Sick", true, LINK);
+        assertFalse(m.text().contains(LINK));
+        assertFalse(m.html().contains(LINK));
+    }
+
+    @Test void withoutALinkTheEmailsAreExactlyAsBefore() {
+        Mail old = booking(Kind.CONFIRMED, "Thandi", "011 555 0000");
+        Mail none = AgencyEmailText.booking(Kind.CONFIRMED, "Glow Salon", "011 555 0000", "Thandi", "Haircut", "Nomsa", START, "BK00012", "Sick", true, null);
+        assertTrue(old.text().equals(none.text()) && old.html().equals(none.html()));
+        Mail r1 = AgencyEmailText.bookingReminder("Glow Salon", "011 555 0000", "Thandi", "Haircut", "Nomsa", START, "BK00012");
+        Mail r2 = AgencyEmailText.bookingReminder("Glow Salon", "011 555 0000", "Thandi", "Haircut", "Nomsa", START, "BK00012", null);
+        assertTrue(r1.text().equals(r2.text()) && r1.html().equals(r2.html()));
+        assertTrue(r1.text().contains("Need to change or cancel? Please call 011 555 0000."));
+    }
+
+    @Test void theReminderCarriesTheLink() {
+        Mail m = AgencyEmailText.bookingReminder("Glow Salon", null, "Thandi", "Haircut", "Nomsa", START, "BK00012", LINK);
+        assertTrue(m.text().contains("Need to move or cancel? Open this link:\n" + LINK));
+        assertFalse(m.text().contains("Or call"));
+        assertTrue(m.html().contains("Manage your booking"));
+    }
+
+    @Test void theLinkIsEscapedInTheHtml() {
+        Mail m = AgencyEmailText.bookingReminder("Glow Salon", null, "Thandi", "Haircut", null, START, "BK00012", "https://x.example/a?b=1&c=\"2\"");
+        assertTrue(m.html().contains("b=1&amp;c=&quot;2&quot;") && !m.html().contains("c=\"2\""));
+    }
+
+    @Test void theClientIsToldWhenACustomerCancelsOrMoves() {
+        LocalDateTime was = START.minusDays(2);
+        Mail c = AgencyEmailText.customerChange("Call Desk", "Glow Salon", "Lerato Dube", "Thandi Mokoena", "Haircut", START, "BK00012", true, null, "Sick");
+        assertTrue(c.subject().startsWith("Thandi Mokoena cancelled a booking"));
+        assertTrue(c.text().startsWith("Hi Lerato,"));
+        assertTrue(c.text().contains("Was: Monday 14 December 2026 at 10:00") && c.text().contains("Reason: Sick"));
+        Mail m = AgencyEmailText.customerChange("Call Desk", "Glow Salon", "Lerato Dube", "Thandi Mokoena", "Haircut", START, "BK00012", false, was, null);
+        assertTrue(m.subject().startsWith("Thandi Mokoena moved a booking"));
+        assertTrue(m.text().contains("Now: Monday 14 December 2026 at 10:00") && m.text().contains("Was: Saturday 12 December 2026 at 10:00"));
+        assertFalse(m.text().contains("Reason:"));
+    }
+
+    @Test void theChangeNoticeEscapesCustomerText() {
+        Mail c = AgencyEmailText.customerChange("Call Desk", "Glow", null, "<b>Eve</b>", "Cut", START, "BK1", true, null, "<script>x</script>");
+        assertFalse(c.html().contains("<script>") || c.html().contains("<b>Eve"));
+        assertTrue(c.text().startsWith("Hi there,"));
+    }
 }

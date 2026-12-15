@@ -109,3 +109,34 @@ export function readNewBooking(params: URLSearchParams): { date: string; staffId
   const staffId = params.get("newStaff") ?? ""
   return { date, staffId: /^[0-9a-f-]{36}$/i.test(staffId) ? staffId : "", time: /^\d{2}:\d{2}$/.test(time) ? time : "" }
 }
+
+/** The address of the printable day sheet: everyone, or one person when a staff id is given. */
+export function sheetUrl(date: string, staffId: string | null): string {
+  return `/api/v1/bookings/day-sheet.pdf?date=${encodeURIComponent(date)}` + (staffId ? `&staffId=${encodeURIComponent(staffId)}` : "")
+}
+
+/** "Day sheet 2026-12-15.pdf", or "Day sheet 2026-12-15 Nomsa.pdf" for one person. Characters a file name cannot hold are dropped. */
+export function sheetFileName(date: string, personName: string | null): string {
+  const who = (personName ?? "").replace(/[^\p{L}\p{N} .-]/gu, "").trim()
+  return `Day sheet ${date}${who ? " " + who : ""}.pdf`
+}
+
+/** Only waiting or confirmed bookings can be dragged, and only inside a real person's column (a move keeps the person). */
+export function canDrag(status: string, columnKey: string): boolean {
+  return (status === "PENDING" || status === "CONFIRMED") && columnKey !== NO_PERSON
+}
+
+/**
+ * Where a dragged booking starts when dropped: the pointer's y in the column, less where it was grabbed on the booking, rounded to the
+ * grid step and kept inside the grid so the whole booking still fits. Returns null when it cannot fit before the end of the grid.
+ */
+export function dropStart(y: number, grabOffsetPx: number, durationMinutes: number, rangeStart: number, rangeEnd: number): string | null {
+  if (durationMinutes <= 0 || rangeStart + durationMinutes > rangeEnd) return null
+  const raw = rangeStart + Math.round((y - grabOffsetPx) / PX_PER_MINUTE / STEP) * STEP
+  const latest = Math.floor((rangeEnd - durationMinutes - rangeStart) / STEP) * STEP + rangeStart
+  return fromMinutes(Math.max(rangeStart, Math.min(raw, latest)))
+}
+
+export function moveQuestion(name: string, from: string, to: string): string {
+  return `Move ${name || "this booking"} from ${from.substring(0, 5)} to ${to.substring(0, 5)}?`
+}

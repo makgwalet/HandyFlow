@@ -20,6 +20,8 @@ public class BookingStaff {
     String email;
     String phone;
     @Column(name = "employee_id") UUID employeeId;
+    /** The login of this person, so a practitioner can see their own diary. Null when not linked. */
+    @Column(name = "user_id")     UUID userId;
     boolean active = true;
     @Column(name = "created_at")  Instant createdAt;
     @Column(name = "updated_at")  Instant updatedAt;
@@ -38,6 +40,11 @@ public class BookingStaff {
         s.createdAt  = Instant.now();
         s.updatedAt  = Instant.now();
         return s;
+    }
+
+    public void linkUser(UUID userId) {
+        this.userId    = userId;
+        this.updatedAt = Instant.now();
     }
 
     public void update(String name, String email, String phone) {

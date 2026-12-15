@@ -34,6 +34,8 @@ public class BookingAgencyController {
     private final BookingAgencyService agencyService;
     private final za.co.handyflow.platform.bookingagency.application.internal.BookingAgencyScheduleService scheduleService;
     private final FeatureGuard featureGuard;
+    private final za.co.handyflow.platform.bookingagency.application.internal.BookingAgencyMessageService messageService;
+    private final za.co.handyflow.platform.bookingagency.application.internal.BookingAgencyInteractionService interactionService;
     private final za.co.handyflow.platform.bookingagency.application.internal.AgencyDocumentService documentService;
 
     // ── Agency profile ───────────────────────────────────────────────────────
@@ -519,6 +521,23 @@ public class BookingAgencyController {
                 .body(pdf);
     }
 
+    @PostMapping("/invoices/{id}/apply-credit")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<BookAgencyInvoiceResponse>> applyCredit(
+            @PathVariable UUID id, @Valid @RequestBody ApplyCreditRequest req) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Credit used",
+                agencyService.applyCredit(TenantContext.getTenantIdAsObject(), id, req,
+                        TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @GetMapping("/clients/{id}/credit")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<BookingAgencyService.CreditOnAccountResponse>> creditOnAccount(@PathVariable UUID id) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Success", agencyService.creditOnAccount(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @PostMapping("/invoices/{id}/payments")
     @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BILLING','BOOKINGAGENCY_ADMIN')")
     public ResponseEntity<ApiResponse<BookAgencyInvoiceResponse>> recordPayment(
@@ -527,5 +546,62 @@ public class BookingAgencyController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Payment recorded",
                 agencyService.recordPayment(TenantContext.getTenantIdAsObject(), id, req,
                         TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    // ---- Messages taken for a client ----
+
+    @GetMapping("/clients/{id}/messages")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<java.util.List<AgencyMessageResponse>>> messages(@PathVariable UUID id, @RequestParam(defaultValue = "false") boolean openOnly) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Success", messageService.list(TenantContext.getTenantIdAsObject(), id, openOnly)));
+    }
+
+    @PostMapping("/clients/{id}/messages")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BOOK','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<AgencyMessageResponse>> takeMessage(@PathVariable UUID id, @RequestBody TakeMessageRequest req) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Message saved",
+                messageService.take(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @PostMapping("/clients/{id}/messages/{messageId}/close")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BOOK','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<AgencyMessageResponse>> closeMessage(@PathVariable UUID id, @PathVariable UUID messageId) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Message closed",
+                messageService.close(TenantContext.getTenantIdAsObject(), id, messageId, TenantContext.getCurrentUserName())));
+    }
+
+    @PostMapping("/clients/{id}/messages/{messageId}/resend")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BOOK','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<AgencyMessageResponse>> resendMessage(@PathVariable UUID id, @PathVariable UUID messageId) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Message emailed",
+                messageService.resend(TenantContext.getTenantIdAsObject(), id, messageId)));
+    }
+
+    // ---- Interaction log ----
+
+    @GetMapping("/clients/{id}/interactions")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<java.util.List<InteractionResponse>>> interactions(@PathVariable UUID id, @RequestParam(required = false) String month) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Success", interactionService.list(TenantContext.getTenantIdAsObject(), id, month)));
+    }
+
+    @GetMapping("/clients/{id}/interactions/summary")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_READ','BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<InteractionSummaryResponse>> interactionSummary(@PathVariable UUID id, @RequestParam(required = false) String month) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Success", interactionService.summary(TenantContext.getTenantIdAsObject(), id, month)));
+    }
+
+    @PostMapping("/clients/{id}/interactions")
+    @PreAuthorize("hasAnyAuthority('BOOKINGAGENCY_MANAGE','BOOKINGAGENCY_BOOK','BOOKINGAGENCY_ADMIN')")
+    public ResponseEntity<ApiResponse<InteractionResponse>> logInteraction(@PathVariable UUID id, @RequestBody LogInteractionRequest req) {
+        featureGuard.requireModule("bookingagency");
+        return ResponseEntity.ok(ApiResponse.success("Logged",
+                interactionService.log(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
     }
 }

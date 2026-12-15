@@ -2,13 +2,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useParams } from "react-router-dom"
 import { bookingAgencyPortalApi } from "../../api/bookingAgencyPortal.api"
-import type { PortalActivity, PortalBooking, PortalClientSummary, PortalCreditNote, PortalInvoice } from "../../types/bookingAgencyPortal.types"
+import type { PortalActivity, PortalBooking, PortalClientSummary, PortalCreditNote, PortalInvoice, PortalMessage } from "../../types/bookingAgencyPortal.types"
 import { PortalShell } from "../accountant-portal/PortalShell"
 import { color, radius, space, statusTone } from "../accountant-portal/portal-theme"
+import { summaryLine } from "../booking-agency/interactions.logic"
+import type { InteractionSummary } from "../../types/bookingAgency.types"
 import { busiestDay, dayBookings, dayLabel, daysLate, hourLabel, monthLabel, owing, shiftDay, shiftMonth, timeRange, ym, ymd } from "./portal.logic"
 
-type Tab = "diary" | "invoices" | "report"
-const TABS: [Tab, string][] = [["diary", "Diary"], ["invoices", "Invoices"], ["report", "Monthly report"]]
+type Tab = "diary" | "messages" | "invoices" | "report"
+const TABS: [Tab, string][] = [["diary", "Diary"], ["messages", "Messages"], ["invoices", "Invoices"], ["report", "Monthly report"]]
 
 const fmtR = (n: number) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const fmtD = (d: string | null | undefined) => (d ? new Date(`${d.slice(0, 10)}T00:00:00`).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "-")
@@ -21,11 +23,14 @@ export function BookingAgencyPortalClientDetailPage() {
   const { clientId = "" } = useParams<{ clientId: string }>()
   const [clientName, setClientName] = useState("")
   const [tab, setTab] = useState<Tab>("diary")
+  const [unread, setUnread] = useState(0)
   const [diaryKey, setDiaryKey] = useState(0) // changes when a booking is decided, so the diary reloads
 
   useEffect(() => {
     bookingAgencyPortalApi.getMyClients().then((cs: PortalClientSummary[]) => setClientName(cs.find(c => c.clientId === clientId)?.tradingName ?? "")).catch(() => undefined)
   }, [clientId])
+  const refreshUnread = useCallback(() => { bookingAgencyPortalApi.getMyUnreadMessages(clientId).then(n => setUnread(Number(n) || 0)).catch(() => undefined) }, [clientId])
+  useEffect(() => { refreshUnread() }, [refreshUnread])
 
   return (
     <PortalShell backTo="/booking-agency/portal">
@@ -35,12 +40,13 @@ export function BookingAgencyPortalClientDetailPage() {
           {TABS.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
               style={{ background: "none", border: "none", borderBottom: `2px solid ${tab === id ? color.navy : "transparent"}`, padding: `${space(2.5)} ${space(4)}`, fontSize: 14, fontWeight: tab === id ? 700 : 500, color: tab === id ? color.ink : color.muted, cursor: "pointer" }}>
-              {label}
+              {label}{id === "messages" && unread > 0 ? ` (${unread})` : ""}
             </button>
           ))}
         </div>
         <WaitingPanel clientId={clientId} onDecided={() => setDiaryKey(k => k + 1)} />
         {tab === "diary" && <DiaryPanel key={diaryKey} clientId={clientId} />}
+        {tab === "messages" && <MessagesPanel clientId={clientId} onChanged={refreshUnread} />}
         {tab === "invoices" && <InvoicesPanel clientId={clientId} />}
         {tab === "report" && <ReportPanel clientId={clientId} />}
       </div>
@@ -215,6 +221,50 @@ function DiaryPanel({ clientId }: { clientId: string }) {
   )
 }
 
+/** Messages the agency took for this business. "Mark as read" tells the agency it arrived. */
+function MessagesPanel({ clientId, onChanged }: { clientId: string; onChanged: () => void }) {
+  const [rows, setRows] = useState<PortalMessage[] | null>(null)
+  const [error, setError] = useState("")
+  const [busyId, setBusyId] = useState("")
+  const load = useCallback(() => { bookingAgencyPortalApi.getMyMessages(clientId).then(setRows).catch(e => setError(errText(e, "Could not load the messages"))) }, [clientId])
+  useEffect(() => { setRows(null); load() }, [load])
+
+  const markRead = async (m: PortalMessage) => {
+    setBusyId(m.id); setError("")
+    try { await bookingAgencyPortalApi.markMessageRead(clientId, m.id); load(); onChanged() }
+    catch (e) { setError(errText(e, "Could not mark the message as read")) } finally { setBusyId("") }
+  }
+
+  const visible = (rows ?? []).filter(m => m.status !== "CLOSED")
+  return (
+    <div>
+      {error && <Notice>{error}</Notice>}
+      {!rows && !error ? <div style={{ ...card, height: 90, opacity: 0.5 }} /> : rows && visible.length === 0 ? (
+        <Empty title="No messages" body="Messages your booking agency takes for you will appear here." />
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: space(2.5) }}>
+          {visible.map(m => (
+            <div key={m.id} style={{ ...card, padding: `${space(4)} ${space(5)}`, borderLeft: m.status === "NEW" ? `4px solid ${m.urgency === "URGENT" ? color.redText : color.navy}` : undefined }}>
+              <div style={{ display: "flex", alignItems: "center", gap: space(2), marginBottom: space(1), flexWrap: "wrap" }}>
+                <span style={{ fontWeight: 700, fontSize: 14.5, color: color.ink }}>{m.callerName}</span>
+                {m.urgency === "URGENT" && <span style={{ background: color.redBg, color: color.redText, padding: "2px 9px", borderRadius: radius.pill, fontSize: 10.5, fontWeight: 700 }}>Urgent</span>}
+                {m.status === "NEW" && <span style={{ fontSize: 11.5, fontWeight: 700, color: color.navy }}>New</span>}
+              </div>
+              <div style={{ fontSize: 12.5, color: color.faint, marginBottom: space(2) }}>
+                {[m.callerPhone, m.callerEmail].filter(Boolean).join(" · ")} · {new Date(m.takenAt).toLocaleString("en-ZA", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+              </div>
+              <div style={{ whiteSpace: "pre-wrap", fontSize: 14, color: color.ink, marginBottom: space(3) }}>{m.body}</div>
+              {m.status === "NEW"
+                ? <button style={btn} disabled={busyId === m.id} onClick={() => markRead(m)}>Mark as read</button>
+                : <span style={{ fontSize: 12.5, color: color.muted }}>Read</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function InvoicesPanel({ clientId }: { clientId: string }) {
   const today = ymd(new Date())
   const [rows, setRows] = useState<PortalInvoice[] | null>(null)
@@ -299,6 +349,12 @@ function ReportPanel({ clientId }: { clientId: string }) {
     bookingAgencyPortalApi.getMyActivity(clientId, month).then(setData).catch(e => setError(errText(e, "Could not load the report")))
   }, [clientId, month])
 
+  const [handled, setHandled] = useState<InteractionSummary | null>(null)
+  useEffect(() => {
+    setHandled(null)
+    bookingAgencyPortalApi.getMyInteractionSummary(clientId, month).then(setHandled).catch(() => setHandled(null))
+  }, [clientId, month])
+
   const stat = (n: string | number, label: string) => (
     <div style={{ ...card, padding: `${space(4)} ${space(5)}`, flex: "1 1 140px" }}>
       <div style={{ fontSize: 24, fontWeight: 800, color: color.ink }}>{n}</div>
@@ -318,6 +374,12 @@ function ReportPanel({ clientId }: { clientId: string }) {
     <div>
       <Stepper label={monthLabel(month)} onPrev={() => setMonth(shiftMonth(month, -1))} onNext={() => setMonth(shiftMonth(month, 1))} onReset={month === thisMonth ? undefined : () => setMonth(thisMonth)} resetText="This month" />
       {error && <Notice>{error}</Notice>}
+      {handled && handled.total > 0 && (
+        <div style={{ ...card, padding: `${space(4)} ${space(5)}`, marginBottom: space(3) }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: color.ink, marginBottom: space(1) }}>Calls and messages handled for you</div>
+          <div style={{ fontSize: 13.5, color: color.ink }}>{summaryLine(handled)}</div>
+        </div>
+      )}
       {!data && !error ? <div style={{ ...card, height: 90, opacity: 0.5 }} /> : data && data.total === 0 ? (
         <Empty title="No bookings this month" body="Try another month." />
       ) : data && (

@@ -11,6 +11,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.bookings.application.internal.BookingConfirmationPdfService;
+import za.co.handyflow.platform.bookings.application.internal.BookingDaySheetService;
+import za.co.handyflow.platform.bookings.domain.model.AccessScope;
 import za.co.handyflow.platform.bookings.application.internal.BookingsService;
 import za.co.handyflow.platform.bookings.dto.*;
 import za.co.handyflow.platform.shared.ApiResponse;
@@ -33,7 +35,7 @@ public class BookingsController {
     // ── Services ──────────────────────────────────────────────────────────────
 
     @GetMapping("/services")
-    @PreAuthorize("hasAuthority('BOOKINGS_READ')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_READ','BOOKINGS_OWN')")
     @Operation(summary = "List all active booking services")
     public ResponseEntity<ApiResponse<List<ServiceResponse>>> getServices() {
         return ResponseEntity.ok(ApiResponse.success("Success",
@@ -41,7 +43,7 @@ public class BookingsController {
     }
 
     @PostMapping("/services")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_SETUP','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
     @Operation(summary = "Create a new bookable service")
     public ResponseEntity<ApiResponse<ServiceResponse>> createService(
             @Valid @RequestBody CreateServiceRequest req) {
@@ -50,7 +52,7 @@ public class BookingsController {
     }
 
     @PutMapping("/services/{id}")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_SETUP','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
     @Operation(summary = "Update a booking service")
     public ResponseEntity<ApiResponse<ServiceResponse>> updateService(
             @PathVariable UUID id,
@@ -59,10 +61,22 @@ public class BookingsController {
                 bookingsService.updateService(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
+    public record OnlineSwitchRequest(boolean bookableOnline) {}
+
+    @PutMapping("/services/{id}/online")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_SETUP','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
+    @Operation(summary = "Show or hide a service on the public booking page")
+    public ResponseEntity<ApiResponse<ServiceResponse>> setServiceOnline(
+            @PathVariable UUID id,
+            @RequestBody OnlineSwitchRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Service updated",
+                bookingsService.setServiceOnline(TenantContext.getTenantIdAsObject(), id, req.bookableOnline())));
+    }
+
     // ── Staff ─────────────────────────────────────────────────────────────────
 
     @GetMapping("/staff")
-    @PreAuthorize("hasAuthority('BOOKINGS_READ')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_READ','BOOKINGS_OWN')")
     @Operation(summary = "List all active booking staff")
     public ResponseEntity<ApiResponse<List<StaffResponse>>> getStaff() {
         return ResponseEntity.ok(ApiResponse.success("Success",
@@ -70,7 +84,7 @@ public class BookingsController {
     }
 
     @PostMapping("/staff")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_SETUP','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
     @Operation(summary = "Add a staff member for bookings")
     public ResponseEntity<ApiResponse<StaffResponse>> createStaff(
             @Valid @RequestBody CreateStaffRequest req) {
@@ -81,7 +95,7 @@ public class BookingsController {
     // ── Availability ──────────────────────────────────────────────────────────
 
     @PostMapping("/availability")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_SETUP','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
     @Operation(summary = "Set working hours for a staff member or the whole business")
     public ResponseEntity<ApiResponse<Void>> setAvailability(
             @Valid @RequestBody SetAvailabilityRequest req) {
@@ -97,7 +111,7 @@ public class BookingsController {
     }
 
     @DeleteMapping("/availability/{id}")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_SETUP','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
     @Operation(summary = "Remove one row of working hours (a day off)")
     public ResponseEntity<ApiResponse<Void>> deleteAvailability(@PathVariable UUID id) {
         bookingsService.deleteAvailability(TenantContext.getTenantIdAsObject(), id);
@@ -114,7 +128,7 @@ public class BookingsController {
     }
 
     @DeleteMapping("/blocks/{id}")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_SETUP','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
     @Operation(summary = "Remove a block")
     public ResponseEntity<ApiResponse<Void>> deleteBlock(@PathVariable UUID id) {
         bookingsService.deleteBlock(TenantContext.getTenantIdAsObject(), id);
@@ -122,7 +136,7 @@ public class BookingsController {
     }
 
     @PostMapping("/blocks")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_SETUP','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
     @Operation(summary = "Block time — lunch, holiday, leave")
     public ResponseEntity<ApiResponse<Void>> addBlock(
             @Valid @RequestBody AddBlockRequest req) {
@@ -147,7 +161,7 @@ public class BookingsController {
     // ── Bookings ──────────────────────────────────────────────────────────────
 
     @GetMapping
-    @PreAuthorize("hasAuthority('BOOKINGS_READ')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_READ','BOOKINGS_OWN')")
     @Operation(summary = "List bookings with optional status, date, date range, staff and search filters",
             description = "Use `date` for single-day filtering (BookingsTab). Use `dateFrom`+`dateTo` for week-range filtering (CalendarTab). `date` takes precedence over `dateFrom`/`dateTo` if both are supplied.")
     public ResponseEntity<ApiResponse<Page<BookingResponse>>> getBookings(
@@ -163,19 +177,20 @@ public class BookingsController {
             Pageable pageable) {
         return ResponseEntity.ok(ApiResponse.success("Success",
                 bookingsService.getBookings(TenantContext.getTenantIdAsObject(),
-                        status, date, dateFrom, dateTo, staffId, search, pageable)));
+                        status, date, dateFrom, dateTo, ownStaffId() != null ? ownStaffId() : staffId, search, pageable)));
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAuthority('BOOKINGS_READ')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_READ','BOOKINGS_OWN')")
     @Operation(summary = "Get booking detail")
     public ResponseEntity<ApiResponse<BookingResponse>> getBooking(@PathVariable UUID id) {
+        bookingsService.requireVisible(TenantContext.getTenantIdAsObject(), id, ownStaffId());
         return ResponseEntity.ok(ApiResponse.success("Success",
                 bookingsService.getBooking(TenantContext.getTenantIdAsObject(), id)));
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_BOOK','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
     @Operation(summary = "Create a new booking — checks slot availability and lead time automatically")
     public ResponseEntity<ApiResponse<BookingResponse>> createBooking(
             @Valid @RequestBody CreateBookingRequest req) {
@@ -184,7 +199,7 @@ public class BookingsController {
     }
 
     @PostMapping("/{id}/confirm")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_BOOK','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
     @Operation(summary = "Confirm a pending booking")
     public ResponseEntity<ApiResponse<BookingResponse>> confirm(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Booking confirmed",
@@ -192,23 +207,25 @@ public class BookingsController {
     }
 
     @PostMapping("/{id}/start")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_BOOK','BOOKINGS_MANAGE','BOOKINGS_ADMIN','BOOKINGS_OWN')")
     @Operation(summary = "Mark booking as in progress")
     public ResponseEntity<ApiResponse<BookingResponse>> start(@PathVariable UUID id) {
+        bookingsService.requireVisible(TenantContext.getTenantIdAsObject(), id, ownStaffId());
         return ResponseEntity.ok(ApiResponse.success("Booking started",
                 bookingsService.startBooking(TenantContext.getTenantIdAsObject(), id)));
     }
 
     @PostMapping("/{id}/complete")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_BOOK','BOOKINGS_MANAGE','BOOKINGS_ADMIN','BOOKINGS_OWN')")
     @Operation(summary = "Complete a booking")
     public ResponseEntity<ApiResponse<BookingResponse>> complete(@PathVariable UUID id) {
+        bookingsService.requireVisible(TenantContext.getTenantIdAsObject(), id, ownStaffId());
         return ResponseEntity.ok(ApiResponse.success("Booking completed",
                 bookingsService.completeBooking(TenantContext.getTenantIdAsObject(), id)));
     }
 
     @PostMapping("/{id}/cancel")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_BOOK','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
     @Operation(summary = "Cancel a booking")
     public ResponseEntity<ApiResponse<BookingResponse>> cancel(
             @PathVariable UUID id,
@@ -219,9 +236,10 @@ public class BookingsController {
     }
 
     @PostMapping("/{id}/no-show")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_BOOK','BOOKINGS_MANAGE','BOOKINGS_ADMIN','BOOKINGS_OWN')")
     @Operation(summary = "Mark a booking as no-show")
     public ResponseEntity<ApiResponse<BookingResponse>> noShow(@PathVariable UUID id) {
+        bookingsService.requireVisible(TenantContext.getTenantIdAsObject(), id, ownStaffId());
         return ResponseEntity.ok(ApiResponse.success("Marked as no-show",
                 bookingsService.markNoShow(TenantContext.getTenantIdAsObject(), id)));
     }
@@ -235,8 +253,18 @@ public class BookingsController {
      * the booking number, client, service, and audit history.
      * POST /{id}/reschedule reads as "perform the reschedule action on booking {id}".
      */
+    @PutMapping("/{id}/details")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_BOOK','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
+    @Operation(summary = "Correct the client's name, contact details and notes on a booking that is not finished")
+    public ResponseEntity<ApiResponse<BookingResponse>> updateDetails(
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateBookingDetailsRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Booking updated",
+                bookingsService.updateDetails(TenantContext.getTenantIdAsObject(), id, req)));
+    }
+
     @PostMapping("/{id}/reschedule")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_BOOK','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
     @Operation(summary = "Reschedule a booking to a new date/time — preserves booking number and history")
     public ResponseEntity<ApiResponse<BookingResponse>> reschedule(
             @PathVariable UUID id,
@@ -247,13 +275,14 @@ public class BookingsController {
     }
 
     @GetMapping(value = "/day-sheet.pdf", produces = "application/pdf")
-    @PreAuthorize("hasAuthority('BOOKINGS_READ')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_READ','BOOKINGS_OWN')")
     @Operation(summary = "Printable day sheet: every live booking on one day, for everyone or one staff member")
     public void downloadDaySheet(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) UUID staffId,
             jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
-        byte[] pdf = daySheetService.pdf(TenantContext.getTenantIdAsObject(), date, staffId);
+        UUID own = ownStaffId();
+        byte[] pdf = daySheetService.pdf(TenantContext.getTenantIdAsObject(), date, own != null ? own : staffId);
         response.setContentType("application/pdf");
         response.setHeader("Content-Disposition", "attachment; filename=\"day-sheet-" + date + ".pdf\"");
         response.setHeader("Cache-Control", "no-cache");
@@ -261,13 +290,14 @@ public class BookingsController {
     }
 
     @GetMapping(value = "/{id}/confirmation.pdf", produces = "application/pdf")
-    @PreAuthorize("hasAuthority('BOOKINGS_READ')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_READ','BOOKINGS_OWN')")
     @Operation(summary = "Download booking confirmation as PDF",
             description = "Re-downloadable confirmation PDF. Same content as the email attachment.")
     public void downloadConfirmationPdf(
             @PathVariable UUID id,
             jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
         var tenantId = TenantContext.getTenantIdAsObject();
+        bookingsService.requireVisible(tenantId, id, ownStaffId());
         var booking  = bookingsService.getBookingEntity(tenantId, id);
         var pdf      = confirmationPdfService.generate(tenantId, booking);
         var filename = "booking-confirmation-" + booking.getBookingNumber() + ".pdf";
@@ -278,7 +308,7 @@ public class BookingsController {
     }
 
     @PutMapping("/staff/{id}")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_SETUP','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
     @Operation(summary = "Update a staff member's name, email or phone")
     public ResponseEntity<ApiResponse<StaffResponse>> updateStaff(
             @PathVariable UUID id,
@@ -312,12 +342,24 @@ public class BookingsController {
     }
 
     @PutMapping("/services/{id}/staff")
-    @PreAuthorize("hasAuthority('BOOKINGS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('BOOKINGS_SETUP','BOOKINGS_MANAGE','BOOKINGS_ADMIN')")
     @Operation(summary = "Set which staff members can perform this service")
     public ResponseEntity<ApiResponse<Void>> setServiceStaff(
             @PathVariable UUID id,
             @RequestBody @jakarta.validation.constraints.Size(max = 200) List<UUID> staffIds) {
         bookingsService.setServiceStaff(TenantContext.getTenantIdAsObject(), id, staffIds);
         return ResponseEntity.ok(ApiResponse.success("Staff assignments updated", null));
+    }
+
+    /**
+     * For someone who holds BOOKINGS_OWN and none of READ/MANAGE/ADMIN: the staff member their login is linked to (403 when not linked).
+     * For everyone else: null, meaning the whole diary.
+     */
+    private UUID ownStaffId() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) return null;
+        var names = auth.getAuthorities().stream().map(org.springframework.security.core.GrantedAuthority::getAuthority).toList();
+        if (AccessScope.of(names) != AccessScope.OWN) return null;
+        return bookingsService.staffIdForUser(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId());
     }
 }

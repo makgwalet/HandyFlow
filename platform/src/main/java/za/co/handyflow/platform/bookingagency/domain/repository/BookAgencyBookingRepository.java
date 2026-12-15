@@ -78,4 +78,15 @@ public interface BookAgencyBookingRepository extends JpaRepository<BookAgencyBoo
     /** Every booking of the business starting in a window, any client, cancelled ones left out. */
     @Query("SELECT b FROM BookAgencyBooking b WHERE b.tenantId = :tenantId AND b.startDatetime >= :from AND b.startDatetime < :to AND b.status <> 'CANCELLED' ORDER BY b.startDatetime")
     List<BookAgencyBooking> findAcrossClients(@Param("tenantId") UUID tenantId, @Param("from") LocalDateTime from, @Param("to") LocalDateTime to, Pageable pageable);
+
+    /** The booking behind a customer's private link. No tenant filter: the key is the whole proof. */
+    Optional<BookAgencyBooking> findByManageToken(String manageToken);
+
+    /** Stores a key when the booking has none. Does not clear the session: the caller adopts the key on its own copy. */
+    @Modifying
+    @Query(value = "UPDATE booka_bookings SET manage_token = :token WHERE id = :id AND manage_token IS NULL", nativeQuery = true)
+    int setManageTokenIfAbsent(@Param("id") UUID id, @Param("token") String token);
+
+    @Query("select b.manageToken from BookAgencyBooking b where b.id = :id")
+    Optional<String> manageTokenOf(@Param("id") UUID id);
 }

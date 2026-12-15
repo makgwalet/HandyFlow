@@ -47,7 +47,11 @@ public final class OnlineBookingDtos {
 
     public record ManageResponse(String business, String bookingNumber, String status, String service, String withWhom,
                                  LocalDate date, LocalTime startTime, LocalTime endTime, BigDecimal price,
-                                 boolean canCancel, String cancelNote, String policyText, String phone, String email) {}
+                                 boolean canCancel, String cancelNote, String policyText, String phone, String email,
+                                 boolean canChange) {}
 
     public record ManageCancelRequest(@Size(max = 300) String reason) {}
+
+    /** The customer moves their own booking to another free time. The service, the person and the length stay the same. */
+    public record ManageMoveRequest(@jakarta.validation.constraints.NotNull LocalDate date, @jakarta.validation.constraints.NotNull LocalTime startTime) {}
 }

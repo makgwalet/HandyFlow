@@ -4,7 +4,7 @@ import { bookingAgencyApi } from "../../api/bookingAgency.api"
 import { fetchBankAccounts, type BankAccountOption } from "../../api/bankAccounts"
 import { Alert, Button, EmptyState, Field, Sheet, Skeleton, StatusBadge, errorText, fmtD } from "./agencyUi"
 import { invoiceTotals, rand } from "./grid.logic"
-import { billingSummary, canCredit, canVoid, creditFormError, hasBillingTerms, localDate, monthPeriod, parseExtraLines, parseMoney, type ExtraLineRow } from "./bookingAgency.logic"
+import { billingSummary, canCredit, canUseCredit, canVoid, creditFormError, creditOnAccountNote, mostCreditUsable, hasBillingTerms, localDate, monthPeriod, parseExtraLines, parseMoney, type ExtraLineRow } from "./bookingAgency.logic"
 import type { BookAgencyClient, BookAgencyInvoice, ClientStatement, CreditNote, InvoiceLine, InvoicePreview } from "../../types/bookingAgency.types"
 
 /** The client's retainer invoices: what is owed, what is paid, and the next thing to do on each. */
@@ -16,12 +16,15 @@ export function InvoicesTab({ client, onEditClient, onNotice }: { client: BookAg
   const [paying, setPaying] = useState<BookAgencyInvoice | null>(null)
   const [voiding, setVoiding] = useState<BookAgencyInvoice | null>(null)
   const [crediting, setCrediting] = useState<BookAgencyInvoice | null>(null)
+  const [usingCredit, setUsingCredit] = useState<BookAgencyInvoice | null>(null)
+  const [creditOnAccount, setCreditOnAccount] = useState(0)
   const [viewing, setViewing] = useState<BookAgencyInvoice | null>(null)
   const [statement, setStatement] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
 
   const load = useCallback(() => {
     bookingAgencyApi.getInvoices(client.id).then(p => setRows(p.content)).catch(e => setError(errorText(e, "Could not load the invoices"))).finally(() => setLoading(false))
+    bookingAgencyApi.creditOnAccount(client.id).then(c => setCreditOnAccount(c.available ?? 0)).catch(() => setCreditOnAccount(0))
   }, [client.id])
   useEffect(() => { setLoading(true); load() }, [load])
 
@@ -62,6 +65,8 @@ export function InvoicesTab({ client, onEditClient, onNotice }: { client: BookAg
         <div className="ba-card ba-stat"><div className="ba-stat-n">{rand(totals.paidThisYear)}</div><div className="ba-stat-l">Paid this year</div></div>
       </div>
 
+      {creditOnAccount > 0 && <Alert tone="info">This client has {rand(creditOnAccount)} credit on account. Use it on an invoice that is still owed with "Use credit".</Alert>}
+
       {loading ? <Skeleton rows={3} /> : rows.length === 0 ? (
         <div className="ba-card"><EmptyState icon={<Receipt size={32} />} title="No invoices yet" text="Generate the first one for this month. You can send it and record the payment from here." /></div>
       ) : (
@@ -69,7 +74,7 @@ export function InvoicesTab({ client, onEditClient, onNotice }: { client: BookAg
           <div className="ba-list-head ba-cols-invoices"><span>Invoice</span><span>Period</span><span className="ba-num">Total</span><span className="ba-num">Balance</span><span>Status</span><span /></div>
           {rows.map(inv => (
             <div key={inv.id} className="ba-li ba-cols-invoices">
-              <div><div className="ba-li-title">{inv.invoiceNumber}</div><div className="ba-li-sub">{inv.status === "VOID" ? `Voided${inv.voidReason ? `: ${inv.voidReason}` : ""}` : `Due ${fmtD(inv.dueDate)}`}{(inv.amountCredited ?? 0) > 0 ? ` · Credited ${rand(inv.amountCredited ?? 0)}` : ""}</div></div>
+              <div><div className="ba-li-title">{inv.invoiceNumber}</div><div className="ba-li-sub">{inv.status === "VOID" ? `Voided${inv.voidReason ? `: ${inv.voidReason}` : ""}` : `Due ${fmtD(inv.dueDate)}`}{(inv.amountCredited ?? 0) > 0 ? ` · Credited ${rand(inv.amountCredited ?? 0)}` : ""}{inv.balance < 0 ? ` · Credit on account ${rand(-inv.balance)}` : ""}</div></div>
               <div>{fmtD(inv.periodStart)} to {fmtD(inv.periodEnd)}</div>
               <div className="ba-num">{rand(inv.total)}</div>
               <div className="ba-num" style={inv.balance > 0 ? { fontWeight: 700 } : undefined}>{rand(inv.balance)}</div>
@@ -79,6 +84,7 @@ export function InvoicesTab({ client, onEditClient, onNotice }: { client: BookAg
                 <Button size="sm" variant="ghost" aria-label={`Download PDF for ${inv.invoiceNumber}`} onClick={() => download(inv)}><Download size={14} />PDF</Button>
                 {inv.status === "DRAFT" && <Button size="sm" variant="primary" busy={busyId === inv.id} onClick={() => send(inv)}>Send</Button>}
                 {inv.status !== "DRAFT" && inv.status !== "VOID" && inv.balance > 0 && <Button size="sm" onClick={() => setPaying(inv)}>Record payment</Button>}
+                {canUseCredit(inv, creditOnAccount) && <Button size="sm" onClick={() => setUsingCredit(inv)}>Use credit</Button>}
                 {(canCredit(inv) || (inv.amountCredited ?? 0) > 0) && <Button size="sm" variant="ghost" onClick={() => setCrediting(inv)}>{canCredit(inv) ? "Credit" : "Credit notes"}</Button>}
                 {canVoid(inv) && <Button size="sm" variant="ghost" onClick={() => setVoiding(inv)}>Void</Button>}
               </div>
@@ -92,6 +98,7 @@ export function InvoicesTab({ client, onEditClient, onNotice }: { client: BookAg
       {voiding && <VoidDialog invoice={voiding} onClose={() => setVoiding(null)} onDone={() => { setVoiding(null); onNotice("Invoice voided"); load() }} />}
       {viewing && <LinesDialog invoice={viewing} onClose={() => setViewing(null)} />}
       {crediting && <CreditDialog invoice={crediting} onClose={() => setCrediting(null)} onDone={() => { setCrediting(null); onNotice("Credit note created"); load() }} />}
+      {usingCredit && <UseCreditDialog invoice={usingCredit} available={creditOnAccount} onClose={() => setUsingCredit(null)} onDone={() => { setUsingCredit(null); onNotice("Credit used"); load() }} />}
       {statement && <StatementDrawer client={client} onClose={() => setStatement(false)} />}
     </div>
   )
@@ -109,7 +116,9 @@ function CreditDialog({ invoice, onClose, onDone }: { invoice: BookAgencyInvoice
   const [sending, setSending] = useState(false)
   const can = canCredit(invoice)
   useEffect(() => { bookingAgencyApi.getCreditNotes(invoice.id).then(setNotes).catch(e => setError(errorText(e, "Could not load the credit notes"))) }, [invoice.id])
-  const formError = can ? creditFormError(amount, reason, invoice.balance) : null
+  const creditable = invoice.creditable ?? invoice.balance
+  const formError = can ? creditFormError(amount, reason, creditable) : null
+  const onAccountNote = can ? creditOnAccountNote(parseMoney(amount), invoice.balance) : ""
   const save = async () => {
     setSaving(true); setError("")
     try { await bookingAgencyApi.createCreditNote(invoice.id, { amount: parseMoney(amount), reason: reason.trim() }); onDone() }
@@ -120,7 +129,7 @@ function CreditDialog({ invoice, onClose, onDone }: { invoice: BookAgencyInvoice
     try { setSentTo(await bookingAgencyApi.emailCreditNote(id)) } catch (e) { setError(errorText(e, "Could not send the credit note")) } finally { setSending(false); setEmailing("") }
   }
   return (
-    <Sheet variant="dialog" title={`Credit notes for ${invoice.invoiceNumber}`} subtitle={`Still owed ${rand(invoice.balance)}`} onClose={onClose}
+    <Sheet variant="dialog" title={`Credit notes for ${invoice.invoiceNumber}`} subtitle={invoice.balance > 0 ? `Still owed ${rand(invoice.balance)}` : "Paid"} onClose={onClose}
       footer={can ? <><Button onClick={onClose}>Close</Button><Button variant="primary" busy={saving} disabled={formError != null} onClick={save}>Create credit note</Button></> : <Button onClick={onClose}>Close</Button>}>
       {error && <Alert>{error}</Alert>}
       {sentTo && <Alert tone="info">The credit note was sent to {sentTo}.</Alert>}
@@ -141,15 +150,43 @@ function CreditDialog({ invoice, onClose, onDone }: { invoice: BookAgencyInvoice
       {notes && notes.length === 0 && !can && <p className="ba-hint">No credit notes on this invoice.</p>}
       {can && (
         <>
-          <p className="ba-hint">A credit note lowers what this client owes on the invoice and reverses the same share of the revenue and VAT in your books. It cannot be undone.</p>
-          <Field label="Amount to credit in rand, VAT included" hint={`Most you can credit: ${rand(invoice.balance)}`}>
+          <p className="ba-hint">A credit note lowers what this client owes on the invoice and reverses the same share of the revenue and VAT in your books. It cannot be undone. If the invoice is already paid, the credit stays on the client's account to use on a later invoice; no money is paid back.</p>
+          <Field label="Amount to credit in rand, VAT included" hint={`Most you can credit: ${rand(creditable)}`}>
             <div className="ba-row-flex"><input className="ba-input" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />
-              <Button size="sm" onClick={() => setAmount(String(invoice.balance))}>Whole balance</Button></div>
+              <Button size="sm" onClick={() => setAmount(String(creditable))}>Whole invoice</Button></div>
           </Field>
           <Field label="Reason"><textarea className="ba-textarea" value={reason} onChange={e => setReason(e.target.value)} /></Field>
+          {onAccountNote && !formError && <p className="ba-hint">{onAccountNote}</p>}
           {(amount.trim() !== "" || reason.trim() !== "") && formError && <p className="ba-hint" style={{ color: "var(--hf-danger-text)" }}>{formError}</p>}
         </>
       )}
+    </Sheet>
+  )
+}
+
+/** Uses the client's credit on account against this invoice. It moves credit between invoices; no bank entry is made. */
+function UseCreditDialog({ invoice, available, onClose, onDone }: { invoice: BookAgencyInvoice; available: number; onClose: () => void; onDone: () => void }) {
+  const most = mostCreditUsable(invoice.balance, available)
+  const [amount, setAmount] = useState(String(most))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+  const n = parseMoney(amount)
+  const problem = !Number.isFinite(n) || n <= 0 ? "Enter an amount above zero." : Math.round(n * 100) / 100 !== n ? "Use at most two decimals." : n > most + 0.0001 ? `The most you can use here is ${rand(most)}.` : ""
+  const save = async () => {
+    setSaving(true); setError("")
+    try { await bookingAgencyApi.applyCredit(invoice.id, { amount: n }); onDone() }
+    catch (e) { setError(errorText(e, "Could not use the credit")) } finally { setSaving(false) }
+  }
+  return (
+    <Sheet variant="dialog" title="Use credit on account" subtitle={`${invoice.invoiceNumber}, owes ${rand(invoice.balance)}`} onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" busy={saving} disabled={problem !== ""} onClick={save}>Use credit</Button></>}>
+      {error && <Alert>{error}</Alert>}
+      <p className="ba-hint">The client has {rand(available)} credit on account. Using it lowers what this invoice owes. Nothing is paid out and nothing is added to the bank; the credit simply moves from the invoices holding it, oldest first.</p>
+      <Field label="Amount to use in rand" hint={`Most you can use here: ${rand(most)}`}>
+        <div className="ba-row-flex"><input className="ba-input" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />
+          <Button size="sm" onClick={() => setAmount(String(most))}>As much as possible</Button></div>
+      </Field>
+      {amount.trim() !== "" && problem && <p className="ba-hint" style={{ color: "var(--hf-danger-text)" }}>{problem}</p>}
     </Sheet>
   )
 }
@@ -236,7 +273,7 @@ function StatementDrawer({ client, onClose }: { client: BookAgencyClient; onClos
           <div className="ba-list" style={{ marginTop: 12 }}>
             {data.lines.map(l => (
               <div key={l.invoiceId} className="ba-li">
-                <div style={{ flex: 1 }}><div className="ba-li-title">{l.invoiceNumber}</div><div className="ba-li-sub">{l.daysOverdue > 0 ? `${l.daysOverdue} days overdue` : `Due ${fmtD(l.dueDate)}`}</div></div>
+                <div style={{ flex: 1 }}><div className="ba-li-title">{l.invoiceNumber}</div><div className="ba-li-sub">{l.balance < 0 ? "Credit on account" : l.daysOverdue > 0 ? `${l.daysOverdue} days overdue` : `Due ${fmtD(l.dueDate)}`}</div></div>
                 <div className="ba-num" style={{ fontWeight: 700 }}>{rand(l.balance)}</div>
               </div>
             ))}
@@ -289,6 +326,7 @@ function GenerateDialog({ client, onClose, onDone }: { client: BookAgencyClient;
           <dl className="ba-kv">
             <dt>For</dt><dd>{period.label}</dd>
             <dt>Bookings</dt><dd>{preview.billableBookings} this month{preview.extraBookings > 0 ? `, ${preview.extraBookings} above the ${preview.includedBookings ?? 0} included` : ""}</dd>
+            {(preview.billableContacts ?? 0) > 0 && <><dt>Contacts handled</dt><dd>{preview.billableContacts}{(preview.extraContacts ?? 0) > 0 ? `, ${preview.extraContacts} above the included` : ""}{(preview.handledMinutes ?? 0) > 0 ? `, ${preview.handledMinutes} minutes` : ""} (spam not counted)</dd></>}
             <dt>Invoice date</dt><dd>{fmtD(period.invoiceDate)}</dd>
             <dt>Due</dt><dd>{fmtD(period.dueDate)}</dd>
           </dl>

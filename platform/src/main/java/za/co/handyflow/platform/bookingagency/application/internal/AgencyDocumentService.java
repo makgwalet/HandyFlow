@@ -59,7 +59,7 @@ public class AgencyDocumentService {
         List<AgencyDocumentModel.LineFact> lines = lineRepo.findByInvoice(invoiceId).stream()
                 .map(l -> new AgencyDocumentModel.LineFact(l.getDescription(), l.getUnit(), l.getQuantity(), l.getUnitPrice(), l.getAmount())).toList();
         var doc = AgencyDocumentModel.invoice(new AgencyDocumentModel.InvoiceFacts(inv.getInvoiceNumber(), inv.getDescription(), inv.getInvoiceDate(), inv.getDueDate(),
-                inv.getPeriodStart(), inv.getPeriodEnd(), inv.getSubtotal(), inv.getVatAmount(), inv.getTotal(), inv.getAmountPaid(), inv.getStatus(), inv.getVoidReason(), lines, inv.getCreditedAmount()),
+                inv.getPeriodStart(), inv.getPeriodEnd(), inv.getSubtotal(), inv.getVatAmount(), inv.getTotal(), inv.getAmountPaid(), inv.getStatus(), inv.getVoidReason(), lines, inv.netCredit()),
                 supplier, customer(client));
         return renderer.pdf("booking-agency-invoice", Map.of("doc", doc, "brand", branding(tenantId, supplier)));
     }
@@ -86,15 +86,22 @@ public class AgencyDocumentService {
         for (String b : List.of("CURRENT", "D1_30", "D31_60", "D61_90", "D90_PLUS")) buckets.put(b, BigDecimal.ZERO);
         List<AgencyDocumentModel.OpenInvoice> open = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
-        for (BookAgencyInvoice inv : invoiceRepo.findOpenByClient(clientId)) {
+        for (BookAgencyInvoice inv : statementInvoices(clientId)) {
             BigDecimal balance = inv.balance();
-            open.add(new AgencyDocumentModel.OpenInvoice(inv.getInvoiceNumber(), inv.getInvoiceDate(), inv.getDueDate(), inv.getTotal(), inv.getAmountPaid().add(inv.getCreditedAmount()), balance,
+            open.add(new AgencyDocumentModel.OpenInvoice(inv.getInvoiceNumber(), inv.getInvoiceDate(), inv.getDueDate(), inv.getTotal(), inv.getAmountPaid().add(inv.netCredit()), balance,
                     Math.max(0, InvoiceRules.daysOverdue(inv.getDueDate(), today))));
             buckets.merge(InvoiceRules.bucket(inv.getDueDate(), today), balance, BigDecimal::add);
             total = total.add(balance);
         }
         var doc = AgencyDocumentModel.statement(today, open, buckets, total, supplier, customer(client));
         return renderer.pdf("booking-agency-statement", Map.of("doc", doc, "brand", branding(tenantId, supplier)));
+    }
+
+    /** Invoices still owed, then invoices holding credit on account (a negative balance), for a statement. */
+    private List<BookAgencyInvoice> statementInvoices(UUID clientId) {
+        List<BookAgencyInvoice> all = new ArrayList<>(invoiceRepo.findOpenByClient(clientId));
+        all.addAll(invoiceRepo.findHoldingCredit(clientId));
+        return all;
     }
 
     /** The agency's name, reply address and bank line, for the invoice email. */

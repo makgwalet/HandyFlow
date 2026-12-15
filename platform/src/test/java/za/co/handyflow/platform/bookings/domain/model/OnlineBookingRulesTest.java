@@ -67,4 +67,11 @@ class OnlineBookingRulesTest {
         assertTrue(OnlineBookingRules.cutoffText(5).contains("5 hours before"));
         assertTrue(OnlineBookingRules.cutoffText(1).contains("1 hour before"));
     }
+
+    @Test void hiddenOrInactiveServicesAreNotOffered() {
+        assertTrue(OnlineBookingRules.offeredOnline(true, true));
+        assertFalse(OnlineBookingRules.offeredOnline(true, false));
+        assertFalse(OnlineBookingRules.offeredOnline(false, true));
+        assertFalse(OnlineBookingRules.offeredOnline(false, false));
+    }
 }

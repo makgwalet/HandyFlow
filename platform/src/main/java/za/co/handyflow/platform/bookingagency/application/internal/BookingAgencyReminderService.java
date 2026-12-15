@@ -75,7 +75,7 @@ public class BookingAgencyReminderService {
         BookAgencyInvoice inv = invoiceRepo.findById(invoiceId).orElse(null);
         if (inv == null) return false;
         LocalDate last = inv.getLastReminderAt() == null ? null : inv.getLastReminderAt().atZone(ReminderRules.SA).toLocalDate();
-        if (!ReminderRules.invoiceDue(inv.getStatus(), inv.getTotal().subtract(inv.getCreditedAmount()), inv.getAmountPaid(), inv.getDueDate(), inv.getReminderCount(), last, today)) return false;
+        if (!ReminderRules.invoiceDue(inv.getStatus(), inv.getTotal().subtract(inv.netCredit()), inv.getAmountPaid(), inv.getDueDate(), inv.getReminderCount(), last, today)) return false;
         BookAgencyClient client = clientRepo.findActiveById(inv.getTenantId(), inv.getClientId()).orElse(null);
         if (client == null || client.getContactEmail() == null || client.getContactEmail().isBlank()) return false;
         int stage = ReminderRules.stage(inv.getReminderCount());

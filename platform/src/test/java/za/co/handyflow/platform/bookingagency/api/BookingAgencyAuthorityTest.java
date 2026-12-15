@@ -37,12 +37,59 @@ class BookingAgencyAuthorityTest {
     }
 
     @Test
+    void taking_and_closing_messages_is_booking_work_and_reading_them_needs_only_read() {
+        for (String m : new String[]{"takeMessage", "closeMessage", "resendMessage"}) {
+            String g = guard(BookingAgencyController.class, m);
+            assertTrue(g.contains("BOOKINGAGENCY_BOOK") && !g.contains("BILLING") && !g.contains("SETUP"), m + ": " + g);
+        }
+        String read = guard(BookingAgencyController.class, "messages");
+        assertTrue(read.contains("BOOKINGAGENCY_READ") && read.contains("BOOKINGAGENCY_MANAGE") && read.contains("BOOKINGAGENCY_ADMIN"), read);
+    }
+
+    @Test
+    void logging_an_interaction_is_booking_work_and_reading_the_log_needs_only_read() {
+        String log = guard(BookingAgencyController.class, "logInteraction");
+        assertTrue(log.contains("BOOKINGAGENCY_BOOK") && !log.contains("BILLING") && !log.contains("SETUP"), log);
+        for (String m : new String[]{"interactions", "interactionSummary"}) {
+            String g = guard(BookingAgencyController.class, m);
+            assertTrue(g.contains("BOOKINGAGENCY_READ") && g.contains("BOOKINGAGENCY_MANAGE") && g.contains("BOOKINGAGENCY_ADMIN"), m + ": " + g);
+        }
+    }
+
+    @Test
+    void the_rulebook_is_setup_work_agreeing_for_the_client_is_management_and_reading_needs_only_read() {
+        for (String m : new String[]{"saveRulebook", "sendRulebook", "withdrawRulebook"}) {
+            String g = guard(BookingAgencyController.class, m);
+            assertTrue(g.contains("BOOKINGAGENCY_SETUP") && g.contains("BOOKINGAGENCY_MANAGE") && !g.contains("BILLING") && !g.contains("BOOKINGAGENCY_BOOK") && !g.contains("BOOKINGAGENCY_READ"), m + ": " + g);
+        }
+        String agree = guard(BookingAgencyController.class, "agreeRulebook");
+        assertTrue(agree.contains("BOOKINGAGENCY_MANAGE") && agree.contains("BOOKINGAGENCY_ADMIN") && !agree.contains("SETUP") && !agree.contains("BOOKINGAGENCY_BOOK"), agree);
+        String read = guard(BookingAgencyController.class, "rulebook");
+        assertTrue(read.contains("BOOKINGAGENCY_READ") && read.contains("BOOKINGAGENCY_MANAGE") && read.contains("BOOKINGAGENCY_ADMIN"), read);
+    }
+
+    @Test
+    void finding_a_client_for_a_call_needs_only_read() {
+        String g = guard(BookingAgencyController.class, "lookupClients");
+        assertTrue(g.contains("BOOKINGAGENCY_READ") && g.contains("BOOKINGAGENCY_MANAGE") && g.contains("BOOKINGAGENCY_ADMIN"), g);
+    }
+
+    @Test
+    void the_reminder_log_is_read_only_and_needs_only_read() {
+        String g = guard(BookingAgencyReminderLogController.class, "log");
+        assertTrue(g.contains("BOOKINGAGENCY_READ") && g.contains("BOOKINGAGENCY_MANAGE") && g.contains("BOOKINGAGENCY_ADMIN"), g);
+        for (Method m : BookingAgencyReminderLogController.class.getDeclaredMethods()) {
+            assertTrue(m.getAnnotation(org.springframework.web.bind.annotation.GetMapping.class) != null || m.isSynthetic(), m.getName() + " must be a GET");
+        }
+    }
+
+    @Test
     void booking_work_setup_and_money_have_their_own_permissions() {
         for (String m : new String[]{"createBooking", "cancelBooking", "confirmBooking", "dismissChangeRequest", "rescheduleBooking", "completeBooking", "markNoShow"}) {
             String g = guard(BookingAgencyController.class, m);
             assertTrue(g.contains("BOOKINGAGENCY_BOOK") && !g.contains("BILLING") && !g.contains("SETUP"), m + ": " + g);
         }
-        for (String m : new String[]{"generateInvoice", "sendInvoice", "voidInvoice", "recordPayment", "getInvoices", "getStatement", "invoicePdf", "statementPdf", "emailCreditNote"}) {
+        for (String m : new String[]{"generateInvoice", "sendInvoice", "voidInvoice", "recordPayment", "getInvoices", "getStatement", "invoicePdf", "statementPdf", "emailCreditNote", "applyCredit", "creditOnAccount"}) {
             String g = guard(BookingAgencyController.class, m);
             assertTrue(g.contains("BOOKINGAGENCY_BILLING") && !g.contains("BOOKINGAGENCY_BOOK") && !g.contains("BOOKINGAGENCY_READ"), m + ": " + g);
         }

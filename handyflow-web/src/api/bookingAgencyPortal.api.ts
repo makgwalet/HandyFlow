@@ -2,7 +2,8 @@
 // The client portal's calls. apiClient already unwraps {success, message, data} to just data.
 import { bookingAgencyPortalApiClient as apiClient } from "./bookingAgencyPortal.client"
 import { saveBlob } from "./recipientAccess.client"
-import type { PortalActivity, PortalBooking, PortalClientSummary, PortalCreditNote, PortalInvoice } from "../types/bookingAgencyPortal.types"
+import type { InteractionSummary } from "../types/bookingAgency.types"
+import type { PortalActivity, PortalBooking, PortalClientSummary, PortalCreditNote, PortalInvoice, PortalMessage } from "../types/bookingAgencyPortal.types"
 
 const base = "/api/v1/booking-agency/portal"
 
@@ -20,6 +21,12 @@ export const bookingAgencyPortalApi = {
   getMyInvoices: (clientId: string) => apiClient.get(`${base}/clients/${clientId}/invoices`).then(r => r.data as PortalInvoice[]),
   getMyDiary: (clientId: string, from: string, to: string) =>
     apiClient.get(`${base}/clients/${clientId}/diary?from=${from}&to=${to}`).then(r => r.data as PortalBooking[]),
+  getMyInteractionSummary: (clientId: string, month: string) =>
+    apiClient.get(`${base}/clients/${clientId}/interactions/summary?month=${month}`).then(r => r.data as InteractionSummary),
+  getMyMessages: (clientId: string) => apiClient.get(`${base}/clients/${clientId}/messages`).then(r => r.data as PortalMessage[]),
+  getMyUnreadMessages: (clientId: string) => apiClient.get(`${base}/clients/${clientId}/messages/unread-count`).then(r => r.data as number),
+  markMessageRead: (clientId: string, messageId: string) =>
+    apiClient.post(`${base}/clients/${clientId}/messages/${messageId}/read`).then(r => r.data as PortalMessage),
   getMyWaiting: (clientId: string) => apiClient.get(`${base}/clients/${clientId}/waiting`).then(r => r.data as PortalBooking[]),
   requestChange: (clientId: string, bookingId: string, type: "CANCEL" | "RESCHEDULE", note?: string) =>
     apiClient.post(`${base}/clients/${clientId}/bookings/${bookingId}/request-change`, { type, note: note?.trim() || null }).then(r => r.data as PortalBooking),

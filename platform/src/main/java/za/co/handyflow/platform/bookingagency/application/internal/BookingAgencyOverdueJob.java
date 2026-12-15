@@ -28,6 +28,6 @@ public class BookingAgencyOverdueJob {
 
     /** Public so a test or an admin tool can run it for a chosen day. Returns how many invoices changed. */
     public int markOverdue(LocalDate today) {
-        return jdbc.update("UPDATE booka_invoices SET status = 'OVERDUE' WHERE status IN ('SENT','PARTIAL') AND due_date < ? AND total > amount_paid + credited_amount", today);
+        return jdbc.update("UPDATE booka_invoices SET status = 'OVERDUE' WHERE status IN ('SENT','PARTIAL') AND due_date < ? AND total > amount_paid + credited_amount + credit_moved", today);
     }
 }

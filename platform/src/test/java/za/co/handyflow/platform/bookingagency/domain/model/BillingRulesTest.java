@@ -98,4 +98,57 @@ class BillingRulesTest {
         assertEquals("Booking management retainer, May 2026", BillingRules.description(true, "May 2026"));
         assertEquals("Booking services, May 2026", BillingRules.description(false, "May 2026"));
     }
+
+    // ---- contacts handled (from the interaction log) ----
+
+    private static BillingRules.InteractionTerms terms(Integer inc, String fee, String minute) {
+        return new BillingRules.InteractionTerms(inc, fee == null ? null : d(fee), minute == null ? null : d(minute));
+    }
+
+    @Test void contactsAboveTheIncludedNumberAreBilled() {
+        List<Line> l = BillingRules.lines("December 2026", d("2500"), null, null, 0, terms(100, "8.50", null), new BillingRules.InteractionUsage(130, 0), null);
+        assertEquals(2, l.size());
+        Line c = l.get(1);
+        assertEquals("contact", c.unit());
+        assertEquals(0, d("30").compareTo(c.quantity()));
+        assertEquals(0, d("255.00").compareTo(c.amount()));
+        assertTrue(c.description().contains("130 handled, 100 included"), c.description());
+    }
+    @Test void noContactLineWhenWithinTheIncludedNumberOrNoFee() {
+        assertEquals(1, BillingRules.lines("M", d("2500"), null, null, 0, terms(100, "8.50", null), new BillingRules.InteractionUsage(100, 0), null).size());
+        assertEquals(1, BillingRules.lines("M", d("2500"), null, null, 0, terms(0, "0", null), new BillingRules.InteractionUsage(500, 0), null).size());
+        assertEquals(1, BillingRules.lines("M", d("2500"), null, null, 0, terms(null, null, null), new BillingRules.InteractionUsage(500, 6000), null).size());
+        assertEquals(1, BillingRules.lines("M", d("2500"), null, null, 0, null, null, null).size());
+    }
+    @Test void everyContactIsBilledWhenNothingIsIncluded() {
+        List<Line> l = BillingRules.lines("M", null, null, null, 0, terms(null, "10", null), new BillingRules.InteractionUsage(7, 0), null);
+        assertEquals(1, l.size());
+        assertEquals(0, d("70.00").compareTo(l.get(0).amount()));
+        assertFalse(l.get(0).description().contains("included"), l.get(0).description());
+    }
+    @Test void minutesAreBilledRoundedUp() {
+        assertEquals(0, BillingRules.minutes(0));
+        assertEquals(1, BillingRules.minutes(1));
+        assertEquals(1, BillingRules.minutes(60));
+        assertEquals(2, BillingRules.minutes(61));
+        List<Line> l = BillingRules.lines("M", null, null, null, 0, terms(null, null, "2.50"), new BillingRules.InteractionUsage(3, 3 * 125), null);
+        assertEquals(1, l.size());
+        Line m = l.get(0);
+        assertEquals("minute", m.unit());
+        assertEquals(0, d("7").compareTo(m.quantity()));
+        assertEquals(0, d("17.50").compareTo(m.amount()));
+        assertTrue(m.description().contains("7 minutes"), m.description());
+    }
+    @Test void contactsAndMinutesAndBookingsTogether() {
+        List<Line> l = BillingRules.lines("M", d("1000"), 10, d("5"), 12, terms(50, "4", "1"), new BillingRules.InteractionUsage(60, 600), null);
+        assertEquals(4, l.size());
+        assertEquals(0, d("1000.00").add(d("10")).add(d("40")).add(d("10")).compareTo(BillingRules.subtotal(l)));
+    }
+    @Test void onlyPayingClientsNeedTheLogRead() {
+        assertFalse(BillingRules.needsInteractions(null));
+        assertFalse(BillingRules.needsInteractions(terms(10, null, null)));
+        assertFalse(BillingRules.needsInteractions(terms(10, "0", "0")));
+        assertTrue(BillingRules.needsInteractions(terms(null, "1", null)));
+        assertTrue(BillingRules.needsInteractions(terms(null, null, "1")));
+    }
 }

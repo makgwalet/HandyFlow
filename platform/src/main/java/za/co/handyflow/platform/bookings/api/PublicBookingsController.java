@@ -59,4 +59,17 @@ public class PublicBookingsController {
     public ResponseEntity<ApiResponse<ManageResponse>> cancel(@PathVariable String token, @Valid @RequestBody(required = false) ManageCancelRequest request) {
         return ResponseEntity.ok(ApiResponse.success(service.cancel(token, request == null ? null : request.reason())));
     }
+
+    @GetMapping("/api/v1/public/booking-manage/{token}/slots")
+    @Operation(summary = "Free times for the customer's own booking (same service and person) on one day")
+    public ResponseEntity<ApiResponse<List<PublicSlot>>> manageSlots(@PathVariable String token,
+                                                                    @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return ResponseEntity.ok(ApiResponse.success(service.manageSlots(token, date)));
+    }
+
+    @PostMapping("/api/v1/public/booking-manage/{token}/move")
+    @Operation(summary = "The customer moves their own booking to another free time, up to the business's cut-off")
+    public ResponseEntity<ApiResponse<ManageResponse>> move(@PathVariable String token, @Valid @RequestBody ManageMoveRequest request) {
+        return ResponseEntity.ok(ApiResponse.success(service.move(token, request.date(), request.startTime())));
+    }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, billingSummary, clientFormError, clientPayload, hasBillingTerms, localDate, monthPeriod, parseExtraLines, parseMoney, canCredit, creditFormError, canVoid } from './bookingAgency.logic'
+import { addDays, billingSummary, clientFormError, clientPayload, hasBillingTerms, localDate, monthPeriod, parseExtraLines, parseMoney, canCredit, creditFormError, canVoid, canUseCredit, mostCreditUsable, creditOnAccountNote } from './bookingAgency.logic'
 
 const form = { tradingName: ' Acme ', businessType: '', contactName: '', contactEmail: '', contactPhone: '', notes: '', retainer: '' }
 
@@ -99,11 +99,33 @@ describe('credit notes', () => {
     expect(canCredit({ status: 'CREDITED', balance: 0 })).toBe(false)
     expect(canCredit({ status: 'SENT', balance: 0 })).toBe(false)
   })
+  it('a paid invoice can be credited while some of it has not been credited yet', () => {
+    expect(canCredit({ status: 'PAID', balance: 0, creditable: 400 })).toBe(true)
+    expect(canCredit({ status: 'PAID', balance: 0, creditable: 0 })).toBe(false)
+    expect(canCredit({ status: 'CREDITED', balance: 0, creditable: 0 })).toBe(false)
+    expect(canCredit({ status: 'DRAFT', balance: 0, creditable: 400 })).toBe(false)
+    expect(canCredit({ status: 'SENT', balance: 100, creditable: 400 })).toBe(true)
+  })
+  it('credit on account can be used only on an invoice that is still owed', () => {
+    expect(canUseCredit({ status: 'SENT', balance: 100 }, 40)).toBe(true)
+    expect(canUseCredit({ status: 'OVERDUE', balance: 100 }, 40)).toBe(true)
+    expect(canUseCredit({ status: 'SENT', balance: 100 }, 0)).toBe(false)
+    expect(canUseCredit({ status: 'PAID', balance: 0 }, 40)).toBe(false)
+    expect(canUseCredit({ status: 'DRAFT', balance: 100 }, 40)).toBe(false)
+    expect(mostCreditUsable(100, 40)).toBe(40)
+    expect(mostCreditUsable(25.5, 40)).toBe(25.5)
+    expect(mostCreditUsable(100, 0)).toBe(0)
+  })
+  it('says in words when a credit on a paid invoice becomes credit on account', () => {
+    expect(creditOnAccountNote(100, 0)).toMatch(/R 100\.00 of this was already paid/)
+    expect(creditOnAccountNote(100, 60)).toMatch(/R 40\.00/)
+    expect(creditOnAccountNote(50, 60)).toBe('')
+  })
   it('checks the amount and the reason the way the server does', () => {
     expect(creditFormError('', 'Because', 100)).toMatch(/amount/)
     expect(creditFormError('0', 'Because', 100)).toMatch(/amount/)
     expect(creditFormError('10.005', 'Because', 100)).toMatch(/two decimals/)
-    expect(creditFormError('100,01', 'Because', 100)).toMatch(/more than what is still owed/)
+    expect(creditFormError('100,01', 'Because', 100)).toMatch(/more than what has not been credited yet/)
     expect(creditFormError('50', ' a ', 100)).toMatch(/why/)
     expect(creditFormError('50', 'x'.repeat(501), 100)).toMatch(/500/)
     expect(creditFormError('100', 'Service was down', 100)).toBeNull()
@@ -119,6 +141,14 @@ describe('credit notes', () => {
   })
 })
 
+describe('customer self-service switch', () => {
+  it('sends the switch only when the form has one', () => {
+    expect(clientPayload(form).customerSelfService).toBeUndefined()
+    expect(clientPayload({ ...form, selfService: false }).customerSelfService).toBe(false)
+    expect(clientPayload({ ...form, selfService: true }).customerSelfService).toBe(true)
+  })
+})
+
 describe('reminder switch', () => {
   it('sends the switch only when the form has one', () => {
     expect(clientPayload(form).customerReminders).toBeUndefined()
@@ -127,5 +157,38 @@ describe('reminder switch', () => {
     expect(clientPayload({ ...form, approval: true }).requiresApproval).toBe(true)
     expect(clientPayload({ ...form, approval: false }).requiresApproval).toBe(false)
     expect('requiresApproval' in clientPayload(form)).toBe(false)
+  })
+})
+
+describe('billing for contacts handled', () => {
+  const money = (n: number) => `R${n}`
+  it('counts contact fees as billing terms', () => {
+    expect(hasBillingTerms({ monthlyRetainerAmount: null, interactionFee: 5 })).toBe(true)
+    expect(hasBillingTerms({ monthlyRetainerAmount: null, minuteFee: 2 })).toBe(true)
+    expect(hasBillingTerms({ monthlyRetainerAmount: null, interactionFee: 0, minuteFee: 0 })).toBe(false)
+  })
+  it('describes them in one sentence', () => {
+    expect(billingSummary({ monthlyRetainerAmount: 2500, includedInteractions: 200, interactionFee: 8.5, minuteFee: 2 }, money))
+      .toBe('Monthly retainer R2500. 200 contacts included, then R8.5 each. R2 per minute handled, excluding VAT.')
+    expect(billingSummary({ monthlyRetainerAmount: null, interactionFee: 10 }, money)).toBe('R10 per contact handled, excluding VAT.')
+    expect(billingSummary({ monthlyRetainerAmount: null, includedInteractions: 1, interactionFee: 3 }, money)).toBe('1 contact included, then R3 each, excluding VAT.')
+  })
+  it('checks the three fields and sends them by name', () => {
+    const base = { tradingName: 'Glow', businessType: '', contactName: '', contactEmail: '', contactPhone: '', notes: '', retainer: '' }
+    expect(clientFormError({ ...base, includedContacts: '2.5' })).toMatch(/Included contacts/)
+    expect(clientFormError({ ...base, contactFee: '-1' })).toMatch(/fee per extra contact/)
+    expect(clientFormError({ ...base, minuteFee: 'abc' })).toMatch(/fee per minute/)
+    expect(clientFormError({ ...base, includedContacts: '200', contactFee: '8,50', minuteFee: '2' })).toBeNull()
+    expect(clientPayload({ ...base, includedContacts: '200', contactFee: '8,50', minuteFee: '2' })).toMatchObject({ includedInteractions: 200, interactionFee: 8.5, minuteFee: 2 })
+    expect(clientPayload({ ...base, includedContacts: ' ', contactFee: '', minuteFee: '' })).not.toHaveProperty('interactionFee')
+  })
+})
+
+describe('number we answer for', () => {
+  const base = { tradingName: 'Glow', businessType: '', contactName: '', contactEmail: '', contactPhone: '', notes: '', retainer: '' }
+  it('is sent trimmed, and sent empty to clear it', () => {
+    expect(clientPayload({ ...base, answeringNumber: ' 011 555 0100 ' })).toMatchObject({ answeringNumber: '011 555 0100' })
+    expect(clientPayload({ ...base, answeringNumber: '' })).toMatchObject({ answeringNumber: '' })
+    expect(clientPayload(base)).not.toHaveProperty('answeringNumber')
   })
 })

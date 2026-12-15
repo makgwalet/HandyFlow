@@ -4,7 +4,7 @@ import { Alert, Button, Field, Sheet, Skeleton, errorText } from "./agencyUi"
 import { clientFormError, clientPayload } from "./bookingAgency.logic"
 import type { BookAgencyClient } from "../../types/bookingAgency.types"
 
-interface Form { tradingName: string; businessType: string; contactName: string; contactEmail: string; contactPhone: string; notes: string; retainer: string; included: string; extraFee: string; reminders: boolean; approval: boolean }
+interface Form { selfService: boolean; tradingName: string; businessType: string; contactName: string; contactEmail: string; contactPhone: string; notes: string; retainer: string; included: string; extraFee: string; answeringNumber: string; includedContacts: string; contactFee: string; minuteFee: string; reminders: boolean; approval: boolean }
 
 /** Creates or edits a booking client. The same form for both. */
 export function ClientDialog({ client, onClose, onSaved }: { client: BookAgencyClient | null; onClose: () => void; onSaved: (c: BookAgencyClient) => void }) {
@@ -14,7 +14,12 @@ export function ClientDialog({ client, onClose, onSaved }: { client: BookAgencyC
     retainer: client?.monthlyRetainerAmount != null ? String(client.monthlyRetainerAmount) : "",
     included: client?.includedBookings != null ? String(client.includedBookings) : "",
     extraFee: client?.extraBookingFee != null ? String(client.extraBookingFee) : "",
+    answeringNumber: client?.answeringNumber ?? "",
+    includedContacts: client?.includedInteractions != null ? String(client.includedInteractions) : "",
+    contactFee: client?.interactionFee != null ? String(client.interactionFee) : "",
+    minuteFee: client?.minuteFee != null ? String(client.minuteFee) : "",
     reminders: client?.customerReminders ?? true,
+    selfService: client?.customerSelfService ?? true,
     approval: client?.requiresApproval ?? false,
   })
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF(p => ({ ...p, [k]: e.target.value }))
@@ -43,16 +48,27 @@ export function ClientDialog({ client, onClose, onSaved }: { client: BookAgencyC
         <Field label="Contact person"><input className="ba-input" value={f.contactName} onChange={set("contactName")} /></Field>
         <Field label="Contact phone"><input className="ba-input" type="tel" value={f.contactPhone} onChange={set("contactPhone")} /></Field>
       </div>
+      <Field label="Number we answer for this client" hint="The line their customers dial. Agents find the client by it on the Agent console."><input className="ba-input" type="tel" value={f.answeringNumber} placeholder="e.g. 011 555 0100" maxLength={50} onChange={set("answeringNumber")} /></Field>
       <Field label="Contact email"><input className="ba-input" type="email" value={f.contactEmail} onChange={set("contactEmail")} /></Field>
       <Field label="Monthly retainer in rand, excluding VAT" hint="What you invoice this client each month. Leave empty if there is no retainer."><input className="ba-input" inputMode="decimal" value={f.retainer} placeholder="e.g. 2500" onChange={set("retainer")} /></Field>
       <div className="ba-fields">
         <Field label="Bookings included each month" hint="How many bookings the retainer covers."><input className="ba-input" inputMode="numeric" value={f.included} placeholder="e.g. 100" onChange={set("included")} /></Field>
         <Field label="Fee per extra booking, in rand" hint="Charged for each booking above that. Leave empty or 0 for none."><input className="ba-input" inputMode="decimal" value={f.extraFee} placeholder="e.g. 12.50" onChange={set("extraFee")} /></Field>
       </div>
+      <div className="ba-fields">
+        <Field label="Contacts included each month" hint="Calls, chats and emails (not spam) the retainer covers."><input className="ba-input" inputMode="numeric" value={f.includedContacts} placeholder="e.g. 200" onChange={set("includedContacts")} /></Field>
+        <Field label="Fee per extra contact, in rand" hint="Charged for each contact above that, from the interaction log."><input className="ba-input" inputMode="decimal" value={f.contactFee} placeholder="e.g. 8.50" onChange={set("contactFee")} /></Field>
+        <Field label="Fee per minute handled, in rand" hint="Optional. Added on top, for every minute logged."><input className="ba-input" inputMode="decimal" value={f.minuteFee} placeholder="e.g. 2.00" onChange={set("minuteFee")} /></Field>
+      </div>
       <label className="ba-row-flex" style={{ marginBottom: 10 }}>
         <input type="checkbox" checked={f.reminders} onChange={e => setF(p => ({ ...p, reminders: e.target.checked }))} />
         Send this client's customers a reminder the day before their booking
       </label>
+      <label className="ba-row-flex" style={{ marginBottom: 2 }}>
+        <input type="checkbox" checked={f.selfService} onChange={e => setF(p => ({ ...p, selfService: e.target.checked }))} />
+        Customers can move or cancel their own booking from a link in their email
+      </label>
+      <p className="ba-hint" style={{ marginTop: 0, marginBottom: 10 }}>Up to a day before it starts. The client's contact is emailed when a customer does. Untick to keep all changes with your staff: the emails then say to call, and links already sent stop working.</p>
       <label className="ba-row-flex" style={{ marginBottom: 2 }}>
         <input type="checkbox" checked={f.approval} onChange={e => setF(p => ({ ...p, approval: e.target.checked }))} />
         Bookings need the client's approval

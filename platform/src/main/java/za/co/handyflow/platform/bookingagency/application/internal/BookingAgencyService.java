@@ -63,6 +63,7 @@ public class BookingAgencyService {
     private final BookAgencyPaymentRepository paymentRepo;
     private final BookAgencyInvoiceLineRepository lineRepo;
     private final BookAgencyCreditNoteRepository creditRepo;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     // FIX: backlog 1.6 — the shared AccountingFacade. Direct call, no
     // event indirection — confirmed no circular dependency.
     private final AccountingFacade accountingFacade;
@@ -111,6 +112,22 @@ public class BookingAgencyService {
         return clientRepo.findAllActive(tenantId.getValue(), pageable).map(this::toClientResponse);
     }
 
+    /** Finds clients for an agent by dialled number or name: best first, at most 10. Looks at the first 500 active clients. */
+    @Transactional(readOnly = true)
+    public List<ClientLookupResponse> lookupClients(TenantId tenantId, String query) {
+        var all = clientRepo.findAllActive(tenantId.getValue(), org.springframework.data.domain.PageRequest.of(0, 500)).getContent();
+        var byId = new java.util.HashMap<UUID, BookAgencyClient>();
+        var candidates = new java.util.ArrayList<ClientLookupRules.Candidate>();
+        for (BookAgencyClient c : all) {
+            byId.put(c.getId(), c);
+            candidates.add(new ClientLookupRules.Candidate(c.getId(), c.getTradingName(), c.getContactName(), c.getContactPhone(), c.getAnsweringNumber()));
+        }
+        return ClientLookupRules.rank(query, candidates, 10).stream().map(m -> {
+            BookAgencyClient c = byId.get(m.client().id());
+            return new ClientLookupResponse(c.getId(), c.getTradingName(), c.getBusinessType(), c.getContactName(), c.getContactPhone(), c.getAnsweringNumber(), c.getStatus(), m.matchedOn());
+        }).toList();
+    }
+
     @Transactional(readOnly = true)
     public BookAgencyClientResponse getClient(TenantId tenantId, UUID id) {
         return toClientResponse(findActiveClient(tenantId, id));
@@ -122,7 +139,10 @@ public class BookingAgencyService {
                 req.businessType(), req.timezone(), req.contactName(), req.contactEmail(), req.contactPhone());
         if (req.monthlyRetainerAmount() != null) client.setMonthlyRetainerAmount(req.monthlyRetainerAmount());
         client.setBillingTerms(req.includedBookings(), req.extraBookingFee());
+        client.setInteractionTerms(req.includedInteractions(), req.interactionFee(), req.minuteFee());
+        client.setAnsweringNumber(req.answeringNumber());
         client.setCustomerReminders(req.customerReminders());
+        client.setCustomerSelfService(req.customerSelfService());
         client.setRequiresApproval(req.requiresApproval());
         requireApprovalEmail(client);
         if (req.notes() != null && !req.notes().isBlank()) client.update(client.getTradingName(), null, null, null, null, null, req.notes());
@@ -145,8 +165,13 @@ public class BookingAgencyService {
                 req.contactName(), req.contactEmail(), req.contactPhone(), req.notes());
         if (req.monthlyRetainerAmount() != null) client.setMonthlyRetainerAmount(req.monthlyRetainerAmount());
         client.setBillingTerms(req.includedBookings(), req.extraBookingFee());
-        if (Boolean.TRUE.equals(req.clearBlankBilling())) client.clearBillingTermsNotGiven(req.monthlyRetainerAmount(), req.includedBookings(), req.extraBookingFee());
+        client.setInteractionTerms(req.includedInteractions(), req.interactionFee(), req.minuteFee());
+        if (Boolean.TRUE.equals(req.clearBlankBilling())) {
+            client.clearBillingTermsNotGiven(req.monthlyRetainerAmount(), req.includedBookings(), req.extraBookingFee());
+            client.clearInteractionTermsNotGiven(req.includedInteractions(), req.interactionFee(), req.minuteFee());
+        }
         client.setCustomerReminders(req.customerReminders());
+        client.setCustomerSelfService(req.customerSelfService());
         client.setRequiresApproval(req.requiresApproval());
         requireApprovalEmail(client);
         clientRepo.save(client);
@@ -553,9 +578,11 @@ public class BookingAgencyService {
         List<BillingRules.Line> lines = invoiceLines(client, periodStart, periodEnd, List.of(), monthLabel(periodStart));
         String problem = BillingRules.problem(lines);
         if (invoiceRepo.existsByClientIdAndPeriodStart(clientId, periodStart)) problem = "This client has already been invoiced for this period.";
+        BillingRules.InteractionUsage usage = interactionUsage(client, periodStart, periodEnd);
         return new InvoicePreviewResponse(billable, BillingRules.included(client.getIncludedBookings()),
                 BillingRules.extraBookings(client.getIncludedBookings(), client.getExtraBookingFee(), billable),
-                lines.stream().map(this::toLineResponse).toList(), BillingRules.subtotal(lines), problem);
+                lines.stream().map(this::toLineResponse).toList(), BillingRules.subtotal(lines), problem,
+                usage.contacts(), BillingRules.extraContacts(interactionTerms(client), usage.contacts()), BillingRules.minutes(usage.seconds()));
     }
 
     @Transactional(readOnly = true)
@@ -574,7 +601,29 @@ public class BookingAgencyService {
         String bad = BillingRules.extrasProblem(extras);
         if (bad != null) throw new HandyFlowException(bad, HttpStatus.BAD_REQUEST, "BAD_EXTRA_LINE");
         long billable = BillingRules.chargesPerBooking(client.getExtraBookingFee()) ? billableBookings(client.getId(), from, to) : 0;
-        return BillingRules.lines(monthLabel, client.getMonthlyRetainerAmount(), client.getIncludedBookings(), client.getExtraBookingFee(), billable, extras);
+        BillingRules.InteractionTerms terms = interactionTerms(client);
+        return BillingRules.lines(monthLabel, client.getMonthlyRetainerAmount(), client.getIncludedBookings(), client.getExtraBookingFee(), billable,
+                terms, interactionUsage(client, from, to), extras);
+    }
+
+    private static BillingRules.InteractionTerms interactionTerms(BookAgencyClient c) {
+        return new BillingRules.InteractionTerms(c.getIncludedInteractions(), c.getInteractionFee(), c.getMinuteFee());
+    }
+
+    /**
+     * Contacts handled in the period (calendar days in the client's time zone), from the interaction log. Spam is never counted.
+     * Read only when the client pays for contacts or minutes; otherwise nothing is counted.
+     */
+    private BillingRules.InteractionUsage interactionUsage(BookAgencyClient client, LocalDate from, LocalDate to) {
+        if (!BillingRules.needsInteractions(interactionTerms(client))) return new BillingRules.InteractionUsage(0, 0);
+        var zone = za.co.handyflow.platform.bookingagency.domain.model.ReminderRules.zone(client.getTimezone());
+        java.sql.Timestamp start = java.sql.Timestamp.from(from.atStartOfDay(zone).toInstant());
+        java.sql.Timestamp end = java.sql.Timestamp.from(to.plusDays(1).atStartOfDay(zone).toInstant());
+        return jdbc.query("""
+                SELECT count(*), coalesce(sum(duration_seconds), 0) FROM booka_interactions
+                WHERE tenant_id = ? AND client_id = ? AND started_at >= ? AND started_at < ? AND outcome <> 'SPAM'
+                """, rs -> rs.next() ? new BillingRules.InteractionUsage(rs.getLong(1), rs.getLong(2)) : new BillingRules.InteractionUsage(0, 0),
+                client.getTenantId(), client.getId(), start, end);
     }
 
     private static List<BillingRules.ExtraLine> toExtras(List<GenerateRetainerInvoiceRequest.ExtraLineRequest> in) {
@@ -683,7 +732,7 @@ public class BookingAgencyService {
         BookAgencyInvoice invoice = lockInvoice(tenantId, invoiceId);
         LocalDate today = LocalDate.now(SA);
 
-        String problem = InvoiceRules.paymentProblem(invoice.getStatus(), invoice.getTotal().subtract(invoice.getCreditedAmount()), invoice.getAmountPaid(),
+        String problem = InvoiceRules.paymentProblem(invoice.getStatus(), invoice.getTotal().subtract(invoice.netCredit()), invoice.getAmountPaid(),
                 req.amount(), req.paidDate(), today);
         if (problem != null) {
             throw new HandyFlowException(InvoiceRules.message(problem, invoice.balance()), HttpStatus.UNPROCESSABLE_ENTITY, problem);
@@ -746,7 +795,7 @@ public class BookingAgencyService {
     @Transactional
     public BookAgencyInvoiceResponse voidInvoice(TenantId tenantId, UUID invoiceId, String reason) {
         BookAgencyInvoice invoice = lockInvoice(tenantId, invoiceId);
-        String problem = InvoiceRules.voidProblem(invoice.getStatus(), invoice.getAmountPaid(), invoice.getCreditedAmount());
+        String problem = InvoiceRules.voidProblem(invoice.getStatus(), invoice.getAmountPaid(), invoice.getCreditedAmount().add(invoice.getCreditMoved().abs()));
         if (problem != null) {
             throw new HandyFlowException(InvoiceRules.message(problem, invoice.balance()), HttpStatus.UNPROCESSABLE_ENTITY, problem);
         }
@@ -791,9 +840,9 @@ public class BookingAgencyService {
     @Transactional
     public CreditNoteResponse createCreditNote(TenantId tenantId, UUID invoiceId, CreateCreditNoteRequest req, UUID userId, String userName) {
         BookAgencyInvoice invoice = lockInvoice(tenantId, invoiceId);
-        String problem = CreditRules.problem(invoice.getStatus(), invoice.balance(), req.amount(), req.reason());
+        String problem = CreditRules.problem(invoice.getStatus(), invoice.getTotal().subtract(invoice.getCreditedAmount()), req.amount(), req.reason());
         if (problem != null) {
-            throw new HandyFlowException(CreditRules.message(problem, invoice.balance()), HttpStatus.UNPROCESSABLE_ENTITY, problem);
+            throw new HandyFlowException(CreditRules.message(problem, invoice.getTotal().subtract(invoice.getCreditedAmount())), HttpStatus.UNPROCESSABLE_ENTITY, problem);
         }
         List<BookAgencyCreditNote> before = creditRepo.findByInvoice(invoiceId);
         BigDecimal vatBefore = before.stream().map(BookAgencyCreditNote::getVatAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -831,6 +880,61 @@ public class BookingAgencyService {
         agencyMailer.creditNote(client, note, invoice.getInvoiceNumber(), documents.identity(tenantId), documents.creditNotePdf(tenantId, creditNoteId));
         accessLog.did(tenantId, note.getClientId(), null, AccessLogService.CREDIT_NOTE_EMAILED, note.getCreditNumber());
         return client.getContactEmail();
+    }
+
+    /** Credit sitting on the client's account: what the client has paid or been credited beyond what their invoices came to. */
+    @Transactional(readOnly = true)
+    public CreditOnAccountResponse creditOnAccount(TenantId tenantId, UUID clientId) {
+        findActiveClient(tenantId, clientId);
+        BigDecimal total = invoiceRepo.findHoldingCredit(clientId).stream()
+                .map(i -> CreditMoveRules.creditHeld(i.getStatus(), i.balance())).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new CreditOnAccountResponse(clientId, total);
+    }
+
+    public record CreditOnAccountResponse(UUID clientId, BigDecimal available) {}
+
+    /**
+     * Uses credit on the client's account against an invoice that is still owed. The invoice and the invoices holding the credit are locked
+     * (in id order, so two requests cannot deadlock); the credit is taken oldest first. Nothing is posted to the ledger: the credit note that
+     * created the credit already did that. Each move is written down and access-logged.
+     */
+    @Transactional
+    public BookAgencyInvoiceResponse applyCredit(TenantId tenantId, UUID invoiceId, ApplyCreditRequest req, UUID userId, String userName) {
+        BookAgencyInvoice first = invoiceRepo.findByTenantAndId(tenantId.getValue(), invoiceId)
+                .orElseThrow(() -> new ResourceNotFoundException("BookAgencyInvoice", invoiceId.toString()));
+        UUID clientId = first.getClientId();
+        List<UUID> ids = new ArrayList<>();
+        ids.add(invoiceId);
+        invoiceRepo.findHoldingCredit(clientId).forEach(i -> { if (!ids.contains(i.getId())) ids.add(i.getId()); });
+        ids.sort(java.util.Comparator.naturalOrder());
+        java.util.Map<UUID, BookAgencyInvoice> locked = new java.util.LinkedHashMap<>();
+        for (UUID id : ids) locked.put(id, lockInvoice(tenantId, id));
+
+        BookAgencyInvoice target = locked.get(invoiceId);
+        // Oldest first, the same order the holders were listed in, now judged on the locked rows.
+        List<CreditMoveRules.Source> sources = new ArrayList<>();
+        for (BookAgencyInvoice h : invoiceRepo.findHoldingCredit(clientId)) {
+            BookAgencyInvoice row = locked.get(h.getId());
+            if (row != null && !row.getId().equals(invoiceId)) sources.add(new CreditMoveRules.Source(row.getId(), CreditMoveRules.creditHeld(row.getStatus(), row.balance())));
+        }
+        BigDecimal available = sources.stream().map(CreditMoveRules.Source::credit).reduce(BigDecimal.ZERO, BigDecimal::add);
+        String problem = CreditMoveRules.problem(target.getStatus(), target.balance(), available, req.amount());
+        if (problem != null) {
+            throw new HandyFlowException(CreditMoveRules.message(problem, target.balance(), available), HttpStatus.UNPROCESSABLE_ENTITY, problem);
+        }
+        LocalDate today = LocalDate.now(SA);
+        for (CreditMoveRules.Part part : CreditMoveRules.allocate(sources, req.amount())) {
+            BookAgencyInvoice from = locked.get(part.invoiceId());
+            from.moveCredit(part.amount().negate(), today);
+            invoiceRepo.save(from);
+            jdbc.update("INSERT INTO booka_credit_moves (id, tenant_id, client_id, from_invoice_id, to_invoice_id, amount, moved_by, moved_by_name) VALUES (?,?,?,?,?,?,?,?)",
+                    UUID.randomUUID(), tenantId.getValue(), clientId, from.getId(), invoiceId, part.amount(), userId, userName);
+        }
+        target.moveCredit(req.amount(), today);
+        invoiceRepo.save(target);
+        accessLog.did(tenantId, clientId, null, AccessLogService.CREDIT_APPLIED, target.getInvoiceNumber() + " R " + req.amount().toPlainString());
+        log.info("Used credit on account R{} against booking agency invoice={} newStatus={}", req.amount(), target.getInvoiceNumber(), target.getStatus());
+        return toInvoiceResponse(target);
     }
 
     private CreditNoteResponse toCreditResponse(BookAgencyCreditNote c) {
@@ -875,13 +979,20 @@ public class BookingAgencyService {
             throw new HandyFlowException("This client has no contact email. Add one to the client first.", HttpStatus.BAD_REQUEST, "NO_CONTACT_EMAIL");
         }
         ClientStatementResponse st = getStatement(tenantId, clientId, null);
-        if (st.lines().isEmpty()) {
+        if (st.lines().isEmpty() || st.totalOutstanding().signum() <= 0) {
             throw new HandyFlowException("Nothing is owed, so there is no statement to send.", HttpStatus.BAD_REQUEST, "NOTHING_OWED");
         }
         long overdue = st.lines().stream().filter(l -> l.daysOverdue() > 0).count();
         byte[] pdf = documents.statementPdf(tenantId, clientId, null);
         agencyMailer.statement(client, documents.identity(tenantId), st.totalOutstanding(), st.asOf(), overdue, pdf);
         return client.getContactEmail();
+    }
+
+    /** What goes on a statement: invoices still owed, then invoices holding credit on account (shown as a negative balance). */
+    private List<BookAgencyInvoice> statementInvoices(UUID clientId) {
+        List<BookAgencyInvoice> all = new ArrayList<>(invoiceRepo.findOpenByClient(clientId));
+        all.addAll(invoiceRepo.findHoldingCredit(clientId));
+        return all;
     }
 
     /** What a client owes today: every sent invoice with a balance, with how late it is, and totals by age. */
@@ -894,11 +1005,11 @@ public class BookingAgencyService {
         java.util.Map<String, BigDecimal> buckets = new java.util.LinkedHashMap<>();
         for (String b : List.of("CURRENT", "D1_30", "D31_60", "D61_90", "D90_PLUS")) buckets.put(b, BigDecimal.ZERO);
         BigDecimal total = BigDecimal.ZERO;
-        for (BookAgencyInvoice inv : invoiceRepo.findOpenByClient(clientId)) {
+        for (BookAgencyInvoice inv : statementInvoices(clientId)) {
             BigDecimal balance = inv.balance();
             String bucket = InvoiceRules.bucket(inv.getDueDate(), today);
             lines.add(new ClientStatementResponse.Line(inv.getId(), inv.getInvoiceNumber(), inv.getInvoiceDate(), inv.getDueDate(),
-                    inv.getTotal(), inv.getAmountPaid().add(inv.getCreditedAmount()), balance, Math.max(0, InvoiceRules.daysOverdue(inv.getDueDate(), today)), bucket));
+                    inv.getTotal(), inv.getAmountPaid().add(inv.netCredit()), balance, Math.max(0, InvoiceRules.daysOverdue(inv.getDueDate(), today)), bucket));
             buckets.merge(bucket, balance, BigDecimal::add);
             total = total.add(balance);
         }
@@ -951,8 +1062,8 @@ public class BookingAgencyService {
 
     private BookAgencyClientResponse toClientResponse(BookAgencyClient c) {
         return new BookAgencyClientResponse(c.getId(), c.getTradingName(), c.getBusinessType(),
-                c.getTimezone(), c.getContactName(), c.getContactEmail(), c.getContactPhone(),
-                c.getOnboardedAt(), c.getStatus(), c.getNotes(), c.getCreatedAt(), c.getMonthlyRetainerAmount(), c.getIncludedBookings(), c.getExtraBookingFee(), c.isCustomerReminders(), c.isRequiresApproval());
+                c.getTimezone(), c.getContactName(), c.getContactEmail(), c.getContactPhone(), c.getAnsweringNumber(),
+                c.getOnboardedAt(), c.getStatus(), c.getNotes(), c.getCreatedAt(), c.getMonthlyRetainerAmount(), c.getIncludedBookings(), c.getExtraBookingFee(), c.getIncludedInteractions(), c.getInteractionFee(), c.getMinuteFee(), c.isCustomerReminders(), c.isCustomerSelfService(), c.isRequiresApproval());
     }
 
     private PortalAccessGrantResponse toGrantResponse(BookPortalAccessGrant g) {
@@ -982,7 +1093,8 @@ public class BookingAgencyService {
     private BookAgencyInvoiceResponse toInvoiceResponse(BookAgencyInvoice inv) {
         return new BookAgencyInvoiceResponse(inv.getId(), inv.getInvoiceNumber(), inv.getDescription(),
                 inv.getPeriodStart(), inv.getPeriodEnd(), inv.getInvoiceDate(), inv.getDueDate(),
-                inv.getSubtotal(), inv.getVatAmount(), inv.getTotal(), inv.getAmountPaid(), inv.getCreditedAmount(), inv.balance(),
-                inv.getStatus(), inv.getSentAt(), inv.getPaidAt(), inv.getVoidReason());
+                inv.getSubtotal(), inv.getVatAmount(), inv.getTotal(), inv.getAmountPaid(), inv.netCredit(), inv.balance(),
+                inv.getStatus(), inv.getSentAt(), inv.getPaidAt(), inv.getVoidReason(),
+                inv.getTotal().subtract(inv.getCreditedAmount()));
     }
 }

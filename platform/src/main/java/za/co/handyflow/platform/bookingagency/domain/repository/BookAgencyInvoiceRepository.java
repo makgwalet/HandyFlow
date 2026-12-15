@@ -32,13 +32,17 @@ public interface BookAgencyInvoiceRepository extends JpaRepository<BookAgencyInv
     Optional<BookAgencyInvoice> findByTenantAndIdForUpdate(@Param("tenantId") UUID tenantId, @Param("id") UUID id);
 
     /** Sent invoices that still have a balance, oldest due date first. */
-    @Query("SELECT i FROM BookAgencyInvoice i WHERE i.clientId = :clientId AND i.status IN ('SENT','PARTIAL','OVERDUE') AND i.total > i.amountPaid + i.creditedAmount ORDER BY i.dueDate, i.invoiceNumber")
+    @Query("SELECT i FROM BookAgencyInvoice i WHERE i.clientId = :clientId AND i.status IN ('SENT','PARTIAL','OVERDUE') AND i.total > i.amountPaid + i.creditedAmount + i.creditMoved ORDER BY i.dueDate, i.invoiceNumber")
     java.util.List<BookAgencyInvoice> findOpenByClient(@Param("clientId") UUID clientId);
+
+    /** Invoices holding credit on the client's account (paid or credited beyond their total), oldest first. */
+    @Query("SELECT i FROM BookAgencyInvoice i WHERE i.clientId = :clientId AND i.status NOT IN ('DRAFT','VOID') AND i.total < i.amountPaid + i.creditedAmount + i.creditMoved ORDER BY i.invoiceDate, i.invoiceNumber")
+    java.util.List<BookAgencyInvoice> findHoldingCredit(@Param("clientId") UUID clientId);
 
     boolean existsByClientIdAndPeriodStart(UUID clientId, LocalDate periodStart);
 
     /** Unpaid invoices past their due date that have had fewer than the most reminders, across all tenants. ReminderRules decides the rest. */
-    @Query("SELECT i FROM BookAgencyInvoice i WHERE i.status IN ('SENT','PARTIAL','OVERDUE') AND i.total > i.amountPaid + i.creditedAmount AND i.dueDate < :today AND i.reminderCount < :max ORDER BY i.dueDate")
+    @Query("SELECT i FROM BookAgencyInvoice i WHERE i.status IN ('SENT','PARTIAL','OVERDUE') AND i.total > i.amountPaid + i.creditedAmount + i.creditMoved AND i.dueDate < :today AND i.reminderCount < :max ORDER BY i.dueDate")
     java.util.List<BookAgencyInvoice> findReminderCandidates(@Param("today") java.time.LocalDate today, @Param("max") int max);
 
     /** Takes the next reminder for this invoice. Returns 1 for the one caller whose count was still current, 0 for anyone else. */

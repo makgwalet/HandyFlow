@@ -41,6 +41,20 @@ public final class BookingEmailText {
 
     /** {@code manageUrl}: the customer's private link to see or cancel an online booking, or null. */
     public static Mail build(Kind kind, Business biz, Facts f, String reason, boolean calendarAttached, String movedFrom, String manageUrl) {
+        return build(kind, biz, f, reason, calendarAttached, movedFrom, manageUrl, null);
+    }
+
+    /** The default link and bar colour when the business has no usable brand colour. */
+    public static final String DEFAULT_ACCENT = "#1d4ed8";
+
+    /** Only a plain #RRGGBB is ever written into the email's style; anything else becomes the default. */
+    public static String safeAccent(String accent) {
+        return accent != null && accent.matches("^#[0-9A-Fa-f]{6}$") ? accent : DEFAULT_ACCENT;
+    }
+
+    /** {@code accent}: the business's brand colour as #RRGGBB, or null. */
+    public static Mail build(Kind kind, Business biz, Facts f, String reason, boolean calendarAttached, String movedFrom, String manageUrl, String accent) {
+        String color = safeAccent(accent);
         String name = has(biz.name()) ? biz.name() : "us";
         String hi = "Hi " + firstName(f.customerName()) + ",";
         String subject, line;
@@ -54,7 +68,7 @@ public final class BookingEmailText {
         if (kind == Kind.RECEIVED && !has(biz.name())) subject = "We have your booking request";
 
         StringBuilder t = new StringBuilder(hi).append("\n\n").append(line).append("\n\n");
-        StringBuilder h = new StringBuilder("<div style=\"font-family:Arial,sans-serif;font-size:15px;color:#1f2937;max-width:520px\">");
+        StringBuilder h = new StringBuilder("<div style=\"font-family:Arial,sans-serif;font-size:15px;color:#1f2937;max-width:520px\"><div style=\"height:5px;background:" + color + ";border-radius:3px;margin-bottom:16px\"></div>");
         h.append("<p>").append(esc(hi)).append("</p><p>").append(esc(line)).append("</p><table style=\"border-collapse:collapse;margin:12px 0\">");
         fact(t, h, "What", f.service());
         if (has(f.withWhom())) fact(t, h, "With", f.withWhom());
@@ -72,10 +86,10 @@ public final class BookingEmailText {
         h.append("<p>").append(esc(closing)).append("</p>");
         if (has(manageUrl) && kind != Kind.CANCELLED) {
             t.append("\nSee your booking or cancel it here: ").append(manageUrl).append('\n');
-            h.append("<p><a href=\"").append(esc(manageUrl)).append("\" style=\"color:#1d4ed8\">See your booking or cancel it</a></p>");
+            h.append("<p><a href=\"").append(esc(manageUrl)).append("\" style=\"color:" + color + "\">See your booking or cancel it</a></p>");
         }
         if (has(contact)) { t.append(contact).append('\n'); h.append("<p style=\"color:#6b7280;font-size:13px\">").append(esc(contact)).append("</p>"); }
-        if (has(biz.name())) { t.append('\n').append(biz.name()).append('\n'); if (has(biz.address())) t.append(biz.address()).append('\n'); h.append("<p><b>").append(esc(biz.name())).append("</b>"); if (has(biz.address())) h.append("<br>").append(esc(biz.address())); h.append("</p>"); }
+        if (has(biz.name())) { t.append('\n').append(biz.name()).append('\n'); if (has(biz.address())) t.append(biz.address()).append('\n'); h.append("<p style=\"color:" + color + "\"><b>").append(esc(biz.name())).append("</b>"); if (has(biz.address())) h.append("<br>").append(esc(biz.address())); h.append("</p>"); }
         h.append("</div>");
         return new Mail(subject, h.toString(), t.toString());
     }

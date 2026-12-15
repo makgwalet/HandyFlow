@@ -4,15 +4,16 @@ import { useState, useEffect } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { useBookingsAccess } from "./access"
+import { createBody, updateBody } from "./staff.logic"
 import { Plus, X, Users, Mail, Phone, AlertCircle, Pencil, Trash2, Check } from "lucide-react"
 
-interface Staff { id: string; name: string; email: string; phone: string; employeeId: string | null; active: boolean }
+interface Staff { id: string; name: string; email: string; phone: string; employeeId: string | null; active: boolean; userId?: string | null }
 interface Service { id: string; name: string; color: string }
 
-const EMPTY_FORM = { name: "", email: "", phone: "" }
+const EMPTY_FORM = { name: "", email: "", phone: "", userId: "" }
 
 export default function StaffTab() {
-  const { canManage } = useBookingsAccess()
+  const { canSetup: canManage } = useBookingsAccess()
   const qc = useQueryClient()
   const [showCreate, setShowCreate] = useState(false)
   const [editing, setEditing]       = useState<Staff | null>(null)
@@ -75,6 +76,12 @@ export default function StaffTab() {
   }
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["booking-staff"] })
+  // The company's logins, to link a person to the one they sign in with. If the list cannot be read the picker simply stays empty.
+  const { data: logins = [] } = useQuery<{ id: string; name: string }[]>({
+    queryKey: ["bookings-staff-logins"], enabled: canManage, staleTime: 60_000, retry: false,
+    queryFn: async () => { const r = await apiClient.get("/api/v1/tasks/assignable-users"); const d = r.data?.data ?? r.data; return Array.isArray(d) ? d : (d?.content ?? []) },
+  })
+
   const close = () => { setShowCreate(false); setEditing(null); setForm(EMPTY_FORM); setErrors({}); setApiError("") }
 
   const createMutation = useMutation({
@@ -115,14 +122,14 @@ export default function StaffTab() {
 
   const openEdit = (s: Staff) => {
     setEditing(s)
-    setForm({ name: s.name, email: s.email ?? "", phone: s.phone ?? "" })
+    setForm({ name: s.name, email: s.email ?? "", phone: s.phone ?? "", userId: s.userId ?? "" })
     setErrors({}); setApiError("")
   }
 
   const handleSubmit = () => {
     if (!validate()) return
-    if (editing) updateMutation.mutate({ id: editing.id, body: form })
-    else createMutation.mutate(form)
+    if (editing) updateMutation.mutate({ id: editing.id, body: updateBody(form, editing.userId) })
+    else createMutation.mutate(createBody(form))
   }
 
   const inpStyle = (key: string): React.CSSProperties => ({
@@ -214,6 +221,14 @@ export default function StaffTab() {
                 <input value={form.phone} onChange={e => { setForm(f => ({ ...f, phone: e.target.value.replace(/[^\d\s\-+]/g, "") })); setErrors(f => { const n = { ...f }; delete n.phone; return n }) }}
                   placeholder="+27 82 123 4567" style={inpStyle("phone")} />
                 {errors.phone && <div style={errStyle}><AlertCircle size={12} />{errors.phone}</div>}
+              </div>
+              <div>
+                <label style={lbl}>Their login <span style={{ fontWeight: 400, color: "var(--hf-text-faint)" }}>(optional)</span></label>
+                <select value={form.userId} onChange={e => setForm(f => ({ ...f, userId: e.target.value }))} style={inpStyle("userId")}>
+                  <option value="">Not linked</option>
+                  {logins.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+                <div style={{ fontSize: 12, color: "var(--hf-text-faint)", marginTop: 4 }}>A person whose role is "Bookings practitioner" sees only the bookings of the staff member their login is linked to.</div>
               </div>
             </div>
             {apiError && <div style={{ marginTop: 14, padding: "10px 12px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, fontSize: 13, color: "var(--hf-danger-text)", display: "flex", gap: 8 }}><AlertCircle size={15} />{apiError}</div>}

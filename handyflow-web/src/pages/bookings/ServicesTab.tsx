@@ -13,7 +13,7 @@ import { Plus, X, Clock, Tag, AlertCircle, Info, Trash2 } from "lucide-react"
 
 interface Service {
   id: string; name: string; description: string; durationMinutes: number
-  price: number; currency: string; color: string; active: boolean
+  price: number; currency: string; color: string; active: boolean; bookableOnline?: boolean
   bufferBeforeMinutes: number; bufferAfterMinutes: number
   minLeadTimeMinutes: number; maxAdvanceDays: number
 }
@@ -44,7 +44,7 @@ function Tip({ text }: { text: string }) {
 }
 
 export default function ServicesTab() {
-  const { canManage } = useBookingsAccess()
+  const { canSetup: canManage } = useBookingsAccess()
   const qc = useQueryClient()
   const [showCreate, setShowCreate]   = useState(false)
   const [editing, setEditing]         = useState<Service | null>(null)
@@ -137,13 +137,29 @@ export default function ServicesTab() {
     ) : null
 
   const fmtMins = (m: number) => m === 0 ? "None" : m >= 60 ? `${m / 60}h` : `${m}m`
+  const vatSetting = useQuery<{ pricesIncludeVat: boolean }>({
+    queryKey: ["bookings-money-settings"],
+    queryFn: async () => { const r = await apiClient.get("/api/v1/bookings/money-settings"); return r.data?.data ?? r.data },
+  })
+  const onlineSwitch = useMutation({
+    mutationFn: async (v: { id: string; value: boolean }) => apiClient.put(`/api/v1/bookings/services/${v.id}/online`, { bookableOnline: v.value }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["booking-services"] }),
+  })
+  const vatSave = useMutation({
+    mutationFn: async (v: boolean) => apiClient.put("/api/v1/bookings/money-settings", { pricesIncludeVat: v }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["bookings-money-settings"] }),
+  })
   const fmtR    = (n: number) => `R ${Number(n ?? 0).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}`
 
   if (isLoading) return <div style={{ textAlign: "center", padding: 40, color: "var(--hf-text-faint)" }}>Loading services…</div>
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, gap: 12, flexWrap: "wrap" }}>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, color: "var(--hf-text-secondary)" }} title="Used when a booking is turned into an invoice">
+          <input type="checkbox" checked={vatSetting.data?.pricesIncludeVat ?? true} disabled={!canManage || vatSave.isPending} onChange={e => vatSave.mutate(e.target.checked)} />
+          Service prices include VAT
+        </label>
         {canManage && <button onClick={() => { setShowCreate(true); setForm(EMPTY_FORM); setErrors({}); setApiError("") }}
           style={btnPrimary}><Plus size={15} /> New Service</button>}
       </div>
@@ -183,6 +199,14 @@ export default function ServicesTab() {
                   </div>
                   <div style={{ fontWeight: 800, fontSize: 16, color: s.color ?? "var(--hf-accent-text)" }}>{fmtR(s.price)}</div>
                 </div>
+                {s.active && (
+                  <label onClick={e => e.stopPropagation()} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: "var(--hf-text-muted)", margin: "0 0 8px" }}
+                    title="Hidden services can still be booked by your staff">
+                    <input type="checkbox" checked={s.bookableOnline !== false} disabled={!canManage || onlineSwitch.isPending}
+                      onChange={e => onlineSwitch.mutate({ id: s.id, value: e.target.checked })} />
+                    Show on the online booking page
+                  </label>
+                )}
                 {/* Buffer/lead time chips — only shown when non-zero */}
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {s.bufferAfterMinutes > 0 && (

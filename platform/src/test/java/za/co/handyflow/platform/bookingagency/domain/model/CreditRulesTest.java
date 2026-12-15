@@ -12,6 +12,19 @@ class CreditRulesTest {
 
     private static BigDecimal d(String s) { return new BigDecimal(s); }
 
+    @Test void aPaidInvoiceCanBeCreditedAndTheMoneyBecomesCreditOnAccount() {
+        // creditable is the total less credit notes already made, whatever was paid
+        assertNull(CreditRules.problem("PAID", d("1000"), d("1000"), "Service was down"));
+        assertNull(CreditRules.problem("PAID", d("400"), d("150"), "Goodwill"));
+        assertEquals("OVER_CREDIT", CreditRules.problem("PAID", d("400"), d("400.01"), "Goodwill"));
+    }
+
+    @Test void anInvoiceCreditedInFullCannotBeCreditedAgain() {
+        assertEquals("NOTHING_OWED", CreditRules.problem("PAID", d("0"), d("10"), "Because"));
+        assertEquals("NOTHING_OWED", CreditRules.problem("CREDITED", d("500"), d("10"), "Because"));
+        assertTrue(CreditRules.message("NOTHING_OWED", d("0")).contains("credited in full"));
+    }
+
     @Test void aSentInvoiceCanBeCreditedUpToWhatIsStillOwed() {
         assertNull(CreditRules.problem("SENT", d("1000"), d("1000"), "Service was down"));
         assertNull(CreditRules.problem("OVERDUE", d("1000"), d("0.01"), "Goodwill"));
@@ -19,10 +32,9 @@ class CreditRulesTest {
         assertEquals("OVER_CREDIT", CreditRules.problem("SENT", d("1000"), d("1000.01"), "Service was down"));
     }
 
-    @Test void draftVoidPaidAndCreditedInvoicesCannotBeCredited() {
+    @Test void draftVoidAndFullyCreditedInvoicesCannotBeCredited() {
         assertEquals("INVOICE_NOT_SENT", CreditRules.problem("DRAFT", d("100"), d("10"), "Because"));
         assertEquals("INVOICE_VOID", CreditRules.problem("VOID", d("100"), d("10"), "Because"));
-        assertEquals("NOTHING_OWED", CreditRules.problem("PAID", d("0"), d("10"), "Because"));
         assertEquals("NOTHING_OWED", CreditRules.problem("CREDITED", d("0"), d("10"), "Because"));
         assertEquals("NOTHING_OWED", CreditRules.problem("SENT", d("0"), d("10"), "Because"));
     }
@@ -79,6 +91,11 @@ class CreditRulesTest {
     @Test void fullyCreditedWithNothingPaidIsCredited() {
         assertEquals("CREDITED", CreditRules.statusAfterCredit("SENT", d("100"), d("0"), d("100"), TODAY.plusDays(5), TODAY));
         assertEquals("CREDITED", CreditRules.statusAfterCredit("OVERDUE", d("100"), d("0"), d("100"), TODAY.minusDays(5), TODAY));
+    }
+
+    @Test void overCreditingAPaidInvoiceKeepsItPaid() {
+        // total 100, paid 100, credited 40: nothing owed, 40 is credit on account
+        assertEquals("PAID", CreditRules.statusAfterCredit("PAID", d("100"), d("100"), d("40"), TODAY.minusDays(30), TODAY));
     }
 
     @Test void nothingLeftAfterPaymentsAndCreditIsPaid() {

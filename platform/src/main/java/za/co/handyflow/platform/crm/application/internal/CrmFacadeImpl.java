@@ -89,6 +89,16 @@ class CrmFacadeImpl implements CrmFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public List<CustomerSummary> findCustomersByEmail(TenantId tenantId, String email) {
+        if (email == null || email.isBlank()) return List.of();
+        return customerRepository.findAllActiveByEmail(tenantId, email).stream()
+                .map(c -> new CustomerSummary(c.getId(), c.getName(), c.getEmail(), c.getPhone(), c.getTaxNumber(),
+                        c.getAddress(), c.getCustomerType(), c.getStatus()))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean customerExists(TenantId tenantId, UUID customerId) {
         // Delegate to a count-based query — avoids loading the full entity just to check existence.
         return customerRepository.existsActiveById(tenantId, customerId);

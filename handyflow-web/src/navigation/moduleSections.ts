@@ -526,6 +526,7 @@ export const BOOKINGS_SECTIONS: ModuleSections = {
         { id: 'staff', label: 'Staff', icon: Users },
         { id: 'availability', label: 'Availability', icon: Settings },
         { id: 'online', label: 'Online booking', icon: Globe },
+        { id: 'privacy', label: 'Privacy', icon: ShieldCheck },
       ],
     },
   ],

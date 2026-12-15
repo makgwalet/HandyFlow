@@ -82,6 +82,10 @@ public class BookAgencyInvoice {
     @Column(name = "credited_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal creditedAmount = BigDecimal.ZERO;
 
+    /** Credit moved onto (+) or off (-) this invoice from the same client's other invoices. Posts nothing to the ledger. */
+    @Column(name = "credit_moved", nullable = false, precision = 15, scale = 2)
+    private BigDecimal creditMoved = BigDecimal.ZERO;
+
     @Column(name = "last_reminder_at")
     private Instant lastReminderAt;
 
@@ -120,7 +124,7 @@ public class BookAgencyInvoice {
     /** Adds a payment. The caller has already checked it with InvoiceRules.paymentProblem. */
     public void recordPayment(BigDecimal amount, LocalDate today) {
         this.amountPaid = this.amountPaid.add(amount);
-        this.status = InvoiceRules.statusAfterPayment(total.subtract(creditedAmount), amountPaid, dueDate, today);
+        this.status = InvoiceRules.statusAfterPayment(total.subtract(netCredit()), amountPaid, dueDate, today);
         if (InvoiceRules.PAID.equals(status)) this.paidAt = Instant.now();
     }
 
@@ -134,12 +138,24 @@ public class BookAgencyInvoice {
     /** Adds a credit note's amount. The caller has already checked it with CreditRules.problem. */
     public void applyCredit(BigDecimal amount, LocalDate today) {
         this.creditedAmount = this.creditedAmount.add(amount);
-        this.status = CreditRules.statusAfterCredit(status, total, amountPaid, creditedAmount, dueDate, today);
+        this.status = CreditRules.statusAfterCredit(status, total, amountPaid, netCredit(), dueDate, today);
         if (InvoiceRules.PAID.equals(status) && paidAt == null) this.paidAt = Instant.now();
     }
 
-    /** What is still owed: the total less money received and less credit notes. */
+    /** Credit that counts against the invoice: credit notes plus credit moved on (less credit moved off). */
+    public BigDecimal netCredit() {
+        return creditedAmount.add(creditMoved);
+    }
+
+    /** What is still owed: the total less money received and less credit. Below zero means this invoice holds credit on the client's account. */
     public BigDecimal balance() {
-        return total.subtract(amountPaid).subtract(creditedAmount);
+        return total.subtract(amountPaid).subtract(netCredit());
+    }
+
+    /** Credit moved onto this invoice (positive) or off it (negative). The caller has checked it with CreditMoveRules. */
+    public void moveCredit(BigDecimal delta, LocalDate today) {
+        this.creditMoved = this.creditMoved.add(delta);
+        this.status = CreditMoveRules.statusAfterMove(status, balance(), amountPaid, creditMoved, dueDate, today);
+        if (InvoiceRules.PAID.equals(status) && paidAt == null) this.paidAt = Instant.now();
     }
 }

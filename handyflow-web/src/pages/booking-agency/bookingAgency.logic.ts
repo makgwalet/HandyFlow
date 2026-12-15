@@ -28,8 +28,14 @@ export interface ClientForm {
   tradingName: string; businessType: string; contactName: string; contactEmail: string; contactPhone: string; notes: string; retainer: string
   /** Bookings the retainer covers each month, and the fee for each booking above that. Both optional; blank is left unchanged. */
   included?: string; extraFee?: string
+  /** Contact billing: contacts included, fee per extra contact, fee per minute handled. */
+  includedContacts?: string; contactFee?: string; minuteFee?: string
+  /** The number customers dial for this client. Empty clears it. */
+  answeringNumber?: string
   /** Send this client's customers booking reminders. Missing means yes. */
   reminders?: boolean
+  /** Customers can move or cancel their own booking from the link in their email. Missing means yes. */
+  selfService?: boolean
   /** Bookings made for this client wait for the client's approval. Missing means no. */
   approval?: boolean
 }
@@ -51,6 +57,18 @@ export function clientFormError(f: ClientForm): string | null {
     const n = Number(f.extraFee.replace(/\s/g, '').replace(',', '.'))
     if (!Number.isFinite(n) || n < 0) return 'The fee per extra booking must be zero or more'
   }
+  if (f.includedContacts?.trim()) {
+    const n = Number(f.includedContacts.trim())
+    if (!Number.isInteger(n) || n < 0) return 'Included contacts must be a whole number, zero or more'
+  }
+  if (f.contactFee?.trim()) {
+    const n = Number(f.contactFee.replace(/\s/g, '').replace(',', '.'))
+    if (!Number.isFinite(n) || n < 0) return 'The fee per extra contact must be zero or more'
+  }
+  if (f.minuteFee?.trim()) {
+    const n = Number(f.minuteFee.replace(/\s/g, '').replace(',', '.'))
+    if (!Number.isFinite(n) || n < 0) return 'The fee per minute must be zero or more'
+  }
   return null
 }
 
@@ -62,19 +80,24 @@ export function clientPayload(f: ClientForm): Record<string, unknown> {
   }
   if (f.retainer.trim()) body.monthlyRetainerAmount = Number(f.retainer.replace(/\s/g, '').replace(',', '.'))
   if (f.reminders !== undefined) body.customerReminders = f.reminders
+  if (f.selfService !== undefined) body.customerSelfService = f.selfService
   if (f.approval !== undefined) body.requiresApproval = f.approval
   if (f.included?.trim()) body.includedBookings = Number(f.included.trim())
   if (f.extraFee?.trim()) body.extraBookingFee = Number(f.extraFee.replace(/\s/g, '').replace(',', '.'))
+  if (f.answeringNumber !== undefined) body.answeringNumber = f.answeringNumber.trim()
+  if (f.includedContacts?.trim()) body.includedInteractions = Number(f.includedContacts.trim())
+  if (f.contactFee?.trim()) body.interactionFee = Number(f.contactFee.replace(/\s/g, '').replace(',', '.'))
+  if (f.minuteFee?.trim()) body.minuteFee = Number(f.minuteFee.replace(/\s/g, '').replace(',', '.'))
   return body
 }
 
 /** True when the client has anything to bill: a retainer, or a fee for each booking. */
-export function hasBillingTerms(c: { monthlyRetainerAmount: number | null; extraBookingFee?: number | null }): boolean {
-  return (c.monthlyRetainerAmount ?? 0) > 0 || (c.extraBookingFee ?? 0) > 0
+export function hasBillingTerms(c: { monthlyRetainerAmount: number | null; extraBookingFee?: number | null; interactionFee?: number | null; minuteFee?: number | null }): boolean {
+  return (c.monthlyRetainerAmount ?? 0) > 0 || (c.extraBookingFee ?? 0) > 0 || (c.interactionFee ?? 0) > 0 || (c.minuteFee ?? 0) > 0
 }
 
 /** One plain sentence on how this client is billed, or null when nothing is set. Amounts are formatted by the caller. */
-export function billingSummary(c: { monthlyRetainerAmount: number | null; includedBookings?: number | null; extraBookingFee?: number | null }, money: (n: number) => string): string | null {
+export function billingSummary(c: { monthlyRetainerAmount: number | null; includedBookings?: number | null; extraBookingFee?: number | null; includedInteractions?: number | null; interactionFee?: number | null; minuteFee?: number | null }, money: (n: number) => string): string | null {
   const parts: string[] = []
   const retainer = (c.monthlyRetainerAmount ?? 0) > 0
   const perBooking = (c.extraBookingFee ?? 0) > 0
@@ -83,6 +106,11 @@ export function billingSummary(c: { monthlyRetainerAmount: number | null; includ
     const inc = c.includedBookings ?? 0
     parts.push(inc > 0 ? `${inc} booking${inc === 1 ? '' : 's'} included, then ${money(c.extraBookingFee ?? 0)} each` : `${money(c.extraBookingFee ?? 0)} per booking`)
   }
+  if ((c.interactionFee ?? 0) > 0) {
+    const inc = c.includedInteractions ?? 0
+    parts.push(inc > 0 ? `${inc} contact${inc === 1 ? '' : 's'} included, then ${money(c.interactionFee ?? 0)} each` : `${money(c.interactionFee ?? 0)} per contact handled`)
+  }
+  if ((c.minuteFee ?? 0) > 0) parts.push(`${money(c.minuteFee ?? 0)} per minute handled`)
   return parts.length ? parts.join('. ') + ', excluding VAT.' : null
 }
 
@@ -110,17 +138,33 @@ export function parseMoney(text: string): number {
   return t === '' ? NaN : Number(t)
 }
 
-/** True when a credit note can be made on this invoice: it has been sent and still owes something. */
-export function canCredit(inv: { status: string; balance: number }): boolean {
-  return ['SENT', 'PARTIAL', 'OVERDUE'].includes(inv.status) && inv.balance > 0
+/** True when a credit note can be made on this invoice: it has been sent and some of it has not been credited yet (even if it is paid). */
+export function canCredit(inv: { status: string; balance: number; creditable?: number }): boolean {
+  return ['SENT', 'PARTIAL', 'OVERDUE', 'PAID'].includes(inv.status) && (inv.creditable ?? inv.balance) > 0
+}
+
+/** True when a client's credit on account can be used against this invoice. */
+export function canUseCredit(inv: { status: string; balance: number }, available: number): boolean {
+  return ['SENT', 'PARTIAL', 'OVERDUE'].includes(inv.status) && inv.balance > 0 && available > 0
+}
+
+/** The most credit that can be used on an invoice: what it owes, or what the account holds if that is less. */
+export function mostCreditUsable(balance: number, available: number): number {
+  return Math.max(0, Math.round(Math.min(balance, available) * 100) / 100)
+}
+
+/** What happens to the money when a paid invoice is credited, in words (empty when nothing has been paid beyond what is owed). */
+export function creditOnAccountNote(creditAmount: number, balance: number): string {
+  const extra = Math.round((creditAmount - Math.max(0, balance)) * 100) / 100
+  return extra > 0 ? `R ${extra.toFixed(2)} of this was already paid, so it will become credit on the client's account to use on a later invoice. No money is paid back.` : ''
 }
 
 /** An error message for the credit form, or null when it can be sent. Mirrors the server's rules so the button can say why it is off. */
-export function creditFormError(amountText: string, reason: string, balance: number): string | null {
+export function creditFormError(amountText: string, reason: string, creditable: number): string | null {
   const n = parseMoney(amountText)
   if (!Number.isFinite(n) || n <= 0) return 'Enter an amount above zero'
   if (Math.round(n * 100) / 100 !== n) return 'Use at most two decimals'
-  if (n > balance + 0.0001) return `A credit cannot be more than what is still owed, R ${balance.toFixed(2)}`
+  if (n > creditable + 0.0001) return `A credit cannot be more than what has not been credited yet, R ${creditable.toFixed(2)}`
   if (reason.trim().length < 3) return 'Say why you are crediting this invoice'
   if (reason.trim().length > 500) return 'The reason can be at most 500 characters'
   return null
