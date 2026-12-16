@@ -60,7 +60,7 @@ The stock *design* is in `POS_STOCK_FACADE_DESIGN.md`. Work that does not depend
 | Receipt as stored document, reprint log | M — plain till slip done in 0665 (off by default); numbered tax invoice waits for OD-13 |
 | Granular permissions, policy table, approval workflow for refund and discount | L |
 | Pricing: price lists, quantity breaks (no promotions yet) | L |
-| ~~Outbox for stock and ledger events~~ replaced by a session ledger status, a needs-attention list and no silent failures | M — design in 0680 (`POS_POSTING_STATUS_DESIGN.md`), 1B-4a status and no silent failures in 0681; the general outbox waits for offline (Phase 3) |
+| ~~Outbox for stock and ledger events~~ replaced by a session ledger status, a needs-attention list and no silent failures | M — design in 0680 (`POS_POSTING_STATUS_DESIGN.md`), 1B-4a status and no silent failures in 0681, 1B-4b attention list in 0682; the general outbox waits for offline (Phase 3) |
 
 ## Phase 2 — Retail operations
 

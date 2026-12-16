@@ -31,6 +31,10 @@ public interface PosCashSessionRepository extends JpaRepository<PosCashSession, 
     @Query("SELECT COUNT(s) > 0 FROM PosCashSession s WHERE s.tenantId = :tenantId AND s.tillId IS NOT NULL AND s.status = 'OPEN'")
     boolean hasOpenTillSession(TenantId tenantId);
 
+    /** Closed sessions whose sales journal failed the last time it was tried, newest first (phase 1B-4b). */
+    @Query("SELECT s FROM PosCashSession s WHERE s.tenantId = :tenantId AND s.journalStatus = 'FAILED' ORDER BY s.closedAt DESC")
+    Page<PosCashSession> findJournalFailed(TenantId tenantId, Pageable pageable);
+
     @Query("SELECT s FROM PosCashSession s WHERE s.tenantId = :tenantId ORDER BY s.openedAt DESC")
     Page<PosCashSession> findAll(TenantId tenantId, Pageable pageable);
 

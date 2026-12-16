@@ -296,3 +296,12 @@ New `docs/pos/POS_POSTING_STATUS_DESIGN.md`. After re-reading the code I recomme
 - `PosPostingRules` holds the outcomes (pure, tested).
 
 Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown status is rejected, FAILED is accepted. `PosPostingRules` compiled and run alone. **Not compiled or run here:** the `PosService` change, the entity fields, `PosPostingRulesTest` and 8 new cases in `PosLedgerServiceTest` (posted, not due, missing account queued once, error before hand-over queued, error inside Accounting not queued twice, queue failure survives, skipped, later success clears failure; the skipped case mocks the billing `Seams` class). Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest'`. Close and re-post one test session and check the status in the database.
+
+## 0682 — Phase 1B-4b: needs-attention list for managers
+
+- New route `GET /api/v1/pos/attention` (**POS_MANAGE**): closed cash sessions whose sales journal failed the last time it was tried, newest first, at most 50. Each item is the usual `CashSessionResponse`, so it carries `journalStatus` and `journalError`. The repost route is unchanged (`POST /cash-sessions/{id}/repost-journal`, POS_MANAGE).
+- Read-only; changes nothing and posts nothing. Old sessions with an empty status never appear. The list is empty for a business whose posts all worked.
+- `PosCashSessionRepository.findJournalFailed` (uses the partial index from V1332); `PosService.sessionsNeedingAttention` also drops any row that is not FAILED.
+- `PosControllerPermissionsTest` has a new row for the route.
+
+**Not compiled or run here** (owner's Maven): the repository query, service method, controller, and 2 new cases in `PosLedgerServiceTest`. Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest'`. Next, 1B-4c: manager banner and dialog on the POS page with "Post again".

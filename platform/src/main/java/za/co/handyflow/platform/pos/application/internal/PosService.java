@@ -1493,6 +1493,14 @@ public class PosService {
 
     private static BigDecimal nz(BigDecimal v) { return v == null ? BigDecimal.ZERO : v; }
 
+    /** What needs a manager's attention: closed sessions whose sales journal failed. Newest 50; read-only. */
+    @Transactional(readOnly = true)
+    public List<CashSessionResponse> sessionsNeedingAttention(TenantId tenantId) {
+        return cashSessionRepo.findJournalFailed(tenantId, PageRequest.of(0, 50)).getContent().stream()
+                .filter(s -> PosPostingRules.needsAttention(s.getJournalStatus()))
+                .map(this::mapSession).collect(Collectors.toList());
+    }
+
     /** Posts a closed session's journal again, for example after a missing account was added. Safe to repeat: one journal per session. */
     @Transactional
     public CashSessionResponse repostSessionJournal(TenantId tenantId, UUID sessionId) {

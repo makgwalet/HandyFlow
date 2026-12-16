@@ -80,6 +80,14 @@ public class PosController {
                         TenantContext.getCurrentUserId(), userName, req)));
     }
 
+    @GetMapping("/attention")
+    @PreAuthorize("hasAuthority('POS_MANAGE')")
+    @Operation(summary = "Closed cash sessions whose sales journal did not reach the ledger, newest first, so a manager can fix the cause and post again")
+    public ResponseEntity<ApiResponse<java.util.List<CashSessionResponse>>> attention() {
+        return ResponseEntity.ok(ApiResponse.success(
+                posService.sessionsNeedingAttention(TenantContext.getTenantIdAsObject())));
+    }
+
     @PostMapping("/cash-sessions/{id}/repost-journal")
     @PreAuthorize("hasAuthority('POS_MANAGE')")
     @Operation(summary = "Post a closed session's sales journal to the ledger again (for example after a missing account was added). One journal per session, so repeating is safe.")

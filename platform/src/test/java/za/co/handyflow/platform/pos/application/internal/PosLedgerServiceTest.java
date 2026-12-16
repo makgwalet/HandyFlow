@@ -246,4 +246,28 @@ class PosLedgerServiceTest {
         assertThat(session.getJournalStatus()).isEqualTo("POSTED");
         assertThat(session.getJournalError()).isNull();
     }
+
+    // ── Needs-attention list (phase 1B-4b) ────────────────────────────────────
+
+    @Test
+    void theAttentionListHoldsOnlyFailedSessionsAndCarriesTheReason() {
+        session.recordJournal("FAILED", "account 4000 is not in the chart of accounts");
+        PosCashSession fine = PosCashSession.open(tenant, "SES00010", UUID.randomUUID(), "Bo", BigDecimal.ZERO, null);
+        fine.recordJournal("POSTED", null);
+        // the query already filters; the service must also never let a non-failed row through
+        when(cashSessionRepo.findJournalFailed(eq(tenant), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(session, fine)));
+
+        var list = service.sessionsNeedingAttention(tenant);
+
+        assertThat(list).hasSize(1);
+        assertThat(list.get(0).journalStatus()).isEqualTo("FAILED");
+        assertThat(list.get(0).journalError()).contains("4000");
+        assertThat(list.get(0).sessionNumber()).isEqualTo("SES00009");
+    }
+
+    @Test
+    void anEmptyAttentionListIsEmptyNotNull() {
+        when(cashSessionRepo.findJournalFailed(eq(tenant), any())).thenReturn(org.springframework.data.domain.Page.empty());
+        assertThat(service.sessionsNeedingAttention(tenant)).isEmpty();
+    }
 }
