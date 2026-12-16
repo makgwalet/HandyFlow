@@ -108,3 +108,7 @@ Tests: `PosLedgerRulesTest` (5, pure) and `PosLedgerServiceTest` (7: default cod
 - `PosControllerPermissionsTest`: the permission each of the 27 routes needs, written out. The table was checked against the route generator (27 of 27 match). A change to who may do what now fails the test until the table is edited with a reason.
 
 Not run here (no Maven). Not covered: HTTP-level tests with real security filters and a real database (they need the Spring test setup; listed for Phase 1B), and the module-entitlement switch (a platform setting).
+
+## 0663 — Phase 1B-1 design: stock through Supply Chain
+
+Documents only. `POS_STOCK_FACADE_DESIGN.md` records what the code shows about both stock systems (including that Warehousing is a 3PL and not a third own-stock system), the `StockFacade` and `PosStockPort` design, the per-tenant `stock_source` switch (default unchanged), the cut-over and reconciliation steps, seven open points and a five-patch plan. Needs OD-01 before any code.
