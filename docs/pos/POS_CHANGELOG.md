@@ -433,3 +433,8 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Amounts on screen are estimates; the server prices both sides and has the last word (sale-wide discounts can make the estimate differ by a few cents).
 - `posExchange.ts` holds the maths and the request body. **Run:** 6 new tests; all POS and navigation tests (104) pass; `tsc` clean. **Not run:** the dialog itself has no test (it lives in `PosPage.tsx`) and nothing was opened in a browser; 0696 is unrun, so the screen has never met the real route.
 - **Check by hand:** turn the setting on; sell an item; put a dearer item in the cart; open Refund on the sale, tick the exchange box, pay the difference; confirm two linked rows, one new payment for the difference only, and that the drawer moved by that amount only.
+
+## 0698 — Phase 3 purchase suggestions: design only
+
+- New `POS_PURCHASE_SUGGESTIONS_DESIGN.md`. Supply Chain already recommends what to reorder and can raise a draft requisition, so POS builds no engine: a read-only "Running low" card on the Stock screen reads that endpoint, hidden unless the stock source is Supply Chain, the person has a Supply Chain read permission and the plan includes it. No server change, migration, permission or setting. Points PS-1..PS-3 for you.
+- Nothing was run; this is a document.
