@@ -40,6 +40,7 @@ public class PosSettingsService {
         s.updateLedger(req.glCashAccountCode(), req.glRevenueAccountCode(), req.glVatAccountCode(), req.netRefundsInLedger());
         s.updateRefundLimit(req.enforceRefundLimit(), req.maxRefundWithoutManager());
         s.updatePriceControl(req.enforcePriceControl(), req.maxDiscountPctWithoutOverride());
+        s.updateStoreReceipts(req.storeReceipts());
         settingsRepo.save(s);
         return toResponse(s);
     }
@@ -49,7 +50,8 @@ public class PosSettingsService {
                 s.getCashVarianceCriticalAmount(), s.getCashVarianceCriticalPct(),
                 s.isEnforcePriceControl(), s.isAccurateCashUp(),
                 s.getGlCashAccountCode(), s.getGlRevenueAccountCode(), s.getGlVatAccountCode(), s.isNetRefundsInLedger(),
-                s.isEnforceRefundLimit(), s.getMaxRefundWithoutManager(), s.getMaxDiscountPctWithoutOverride());
+                s.isEnforceRefundLimit(), s.getMaxRefundWithoutManager(), s.getMaxDiscountPctWithoutOverride(),
+                s.isStoreReceipts());
     }
 
     /** Read-only: a tenant with no settings row yet has price control off. Never creates the row. */
@@ -65,6 +67,12 @@ public class PosSettingsService {
     public java.math.BigDecimal refundLimit(TenantId tenantId) {
         return settingsRepo.findByTenantId(tenantId)
                 .filter(PosSettings::isEnforceRefundLimit).map(PosSettings::getMaxRefundWithoutManager).orElse(null);
+    }
+
+    /** Read-only: false (receipts are built fresh each time, the old behaviour) for a tenant with no settings row. */
+    @Transactional(readOnly = true)
+    public boolean storeReceipts(TenantId tenantId) {
+        return settingsRepo.findByTenantId(tenantId).map(PosSettings::isStoreReceipts).orElse(false);
     }
 
     /** Read-only: false (the old behaviour) for a tenant with no settings row. */

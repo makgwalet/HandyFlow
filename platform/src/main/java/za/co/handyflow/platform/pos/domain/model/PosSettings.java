@@ -65,6 +65,10 @@ public class PosSettings {
     @Column(name = "net_refunds_in_ledger", nullable = false)
     private boolean netRefundsInLedger = false;
 
+    /** Phase 1B. When true the first receipt for a transaction is stored and later requests are logged reprints. Off by default. */
+    @Column(name = "store_receipts", nullable = false)
+    private boolean storeReceipts = false;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -97,6 +101,10 @@ public class PosSettings {
         if (enforce != null) this.enforceRefundLimit = enforce;
         if (max != null)     this.maxRefundWithoutManager = max;
         this.updatedAt = Instant.now();
+    }
+
+    public void updateStoreReceipts(Boolean on) {
+        if (on != null) { this.storeReceipts = on; this.updatedAt = Instant.now(); }
     }
 
     public void updateAccurateCashUp(Boolean on) {

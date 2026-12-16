@@ -55,7 +55,7 @@ The stock *design* is in `POS_STOCK_FACADE_DESIGN.md`. Work that does not depend
 | Stock through the Supply Chain facade, migration, retire POS stock (if OD-01 = Supply Chain) | XL |
 | Locations, tills, devices; per-till sessions | L |
 | Payment records with lifecycle (cash, external card terminal recorded, EFT), refunds to method | L |
-| Receipt as stored document, reprint log | M |
+| Receipt as stored document, reprint log | M — plain till slip done in 0665 (off by default); numbered tax invoice waits for OD-13 |
 | Granular permissions, policy table, approval workflow for refund and discount | L |
 | Pricing: price lists, quantity breaks (no promotions yet) | L |
 | Outbox for stock and ledger events with a failed-events screen | L |

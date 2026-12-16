@@ -134,7 +134,7 @@ public class PosController {
     @Operation(summary = "Get structured receipt data including pre-rendered HTML — for printing or emailing")
     public ResponseEntity<ApiResponse<ReceiptResponse>> getReceipt(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(
-                posService.getReceipt(TenantContext.getTenantIdAsObject(), id)));
+                posService.getReceipt(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/transactions/{id}/void")

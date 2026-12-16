@@ -20,6 +20,7 @@ interface PosSettings {
   enforceRefundLimit: boolean;
   maxRefundWithoutManager: string;
   maxDiscountPctWithoutOverride: string;
+  storeReceipts: boolean;
 }
 
 export default function PosSettingsPanel() {
@@ -71,6 +72,7 @@ export default function PosSettingsPanel() {
           enforceRefundLimit: settings.enforceRefundLimit,
           maxRefundWithoutManager: settings.maxRefundWithoutManager,
           maxDiscountPctWithoutOverride: settings.maxDiscountPctWithoutOverride,
+          storeReceipts: settings.storeReceipts,
         }),
       });
       if (!res.ok) throw new Error("Save failed");
@@ -269,6 +271,27 @@ export default function PosSettingsPanel() {
               changes cash-up variances and what is posted to the ledger when a
               session closes, so ask your accountant before turning it on. Off
               by default.
+            </span>
+          </span>
+        </label>
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium text-gray-700">Receipts</legend>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={settings.storeReceipts}
+            onChange={(e) => updateField("storeReceipts", e.target.checked)}
+          />
+          <span>
+            Keep a copy of each receipt and log reprints
+            <span className="block text-xs text-gray-400">
+              The first receipt for a sale is stored. Later requests show that
+              stored copy marked as a reprint, and each one is written to the
+              audit trail. Off by default; when off, receipts are built fresh
+              each time.
             </span>
           </span>
         </label>

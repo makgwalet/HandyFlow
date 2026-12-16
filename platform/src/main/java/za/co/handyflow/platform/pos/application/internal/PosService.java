@@ -661,8 +661,55 @@ public class PosService {
     // Receipt
     // ═══════════════════════════════════════════════════════════════════════════
 
-    @Transactional(readOnly = true)
     public ReceiptResponse getReceipt(TenantId tenantId, UUID transactionId) {
+        return getReceipt(tenantId, transactionId, null);
+    }
+
+    /**
+     * Not read-only: with the tenant's "store receipts" setting on, the first request stores the receipt and
+     * every later one returns that stored copy, marked as a reprint, and is logged. With it off (the default)
+     * nothing is written and the receipt is built fresh each time, as before.
+     */
+    @Transactional
+    public ReceiptResponse getReceipt(TenantId tenantId, UUID transactionId, UUID userId) {
+        ReceiptResponse built = buildReceipt(tenantId, transactionId);
+        if (!posSettingsService.storeReceipts(tenantId)) return built;
+
+        String json;
+        try {
+            json = objectMapper.writeValueAsString(built);
+        } catch (Exception e) {
+            log.warn("[POS] Could not store receipt for {}: {}", transactionId, e.toString());
+            return built; // printing must never fail because the copy could not be kept
+        }
+        java.util.Map<String, Object> row = jdbc.queryForMap(
+                "INSERT INTO pos_receipts (id, tenant_id, transaction_id, snapshot, print_count, issued_by, last_printed_by) "
+                        + "VALUES (?, ?, ?, ?, 1, ?, ?) "
+                        + "ON CONFLICT (tenant_id, transaction_id) DO UPDATE SET "
+                        + "print_count = pos_receipts.print_count + 1, last_printed_at = NOW(), last_printed_by = EXCLUDED.last_printed_by "
+                        + "RETURNING print_count, snapshot",
+                UUID.randomUUID(), tenantId.getValue(), transactionId, json, userId, userId);
+        int count = ((Number) row.get("print_count")).intValue();
+        audit(tenantId, PosReceiptRules.isReprint(count) ? "POS_RECEIPT_REPRINT" : "POS_RECEIPT_ISSUED",
+                "POS_TRANSACTION", transactionId, auditMap("number", built.transactionNumber(), "printCount", count));
+        if (!PosReceiptRules.isReprint(count)) return built;
+        try {
+            ReceiptResponse stored = objectMapper.readValue((String) row.get("snapshot"), ReceiptResponse.class);
+            return withHtml(stored, PosReceiptRules.markReprint(stored.htmlReceipt(), count));
+        } catch (Exception e) {
+            log.warn("[POS] Stored receipt for {} could not be read, returning a fresh copy: {}", transactionId, e.toString());
+            return withHtml(built, PosReceiptRules.markReprint(built.htmlReceipt(), count));
+        }
+    }
+
+    private static ReceiptResponse withHtml(ReceiptResponse r, String html) {
+        return new ReceiptResponse(r.tenantName(), r.tenantAddress(), r.tenantPhone(), r.tenantVatNumber(),
+                r.transactionNumber(), r.createdAt(), r.cashierName(), r.customerName(), r.items(),
+                r.subtotal(), r.discountAmount(), r.vatAmount(), r.totalAmount(),
+                r.paymentMethod(), r.amountTendered(), r.changeGiven(), r.paymentRef(), r.footerMessage(), html);
+    }
+
+    private ReceiptResponse buildReceipt(TenantId tenantId, UUID transactionId) {
         PosTransaction txn = transactionRepo.findByIdAndTenantId(transactionId, tenantId)
                 .orElseThrow(() -> new NotFoundException("Transaction not found"));
         List<PosTransactionItem> items = transactionItemRepo.findByTransactionId(transactionId);

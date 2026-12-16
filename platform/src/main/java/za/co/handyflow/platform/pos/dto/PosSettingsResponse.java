@@ -13,5 +13,6 @@ public record PosSettingsResponse(
         boolean netRefundsInLedger,
         boolean enforceRefundLimit,
         BigDecimal maxRefundWithoutManager,
-        BigDecimal maxDiscountPctWithoutOverride
+        BigDecimal maxDiscountPctWithoutOverride,
+        boolean storeReceipts
 ) {}
