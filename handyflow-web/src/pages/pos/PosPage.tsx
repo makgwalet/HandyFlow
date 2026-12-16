@@ -10,6 +10,7 @@ import PosAttentionBanner from './PosAttentionBanner'
 import PosSalesReport from './PosSalesReport'
 import PosReconciliation from './PosReconciliation'
 import PosMarginReport from './PosMarginReport'
+import PosRunningLow from './PosRunningLow'
 import { refundLinesBody, damagedCount } from './posRefund'
 import { estimateReturned, exchangeHint, exchangeBody, exchangeBlock } from './posExchange'
 import PosCashMovementDialog from './PosCashMovementDialog'
@@ -441,13 +442,13 @@ export function PosPage() {
   // Several tills (1B-2c). The server ignores the till unless the business has turned several tills on.
   const [tillId, setTillId] = useState<string | null>(getStoredTill())
   const [changingTill, setChangingTill] = useState(false)
-  const { data: flags } = useQuery<{ multiTill: boolean; recordPayments: boolean; cashMovements: boolean; exchanges: boolean }>({
+  const { data: flags } = useQuery<{ multiTill: boolean; recordPayments: boolean; cashMovements: boolean; exchanges: boolean; stockSource?: string }>({
     queryKey: ['pos-multi-till'],
     queryFn: async () => {
       try {
         const r = await apiClient.get('/api/v1/pos/settings')
         const s = r.data?.data ?? r.data
-        return { multiTill: !!s?.multiTill, recordPayments: !!s?.recordPayments, cashMovements: !!s?.cashMovements, exchanges: !!s?.exchanges }
+        return { multiTill: !!s?.multiTill, recordPayments: !!s?.recordPayments, cashMovements: !!s?.cashMovements, exchanges: !!s?.exchanges, stockSource: s?.stockSource }
       } catch { return { multiTill: false, recordPayments: false, cashMovements: false, exchanges: false } }
     },
   })
@@ -1227,6 +1228,7 @@ export function PosPage() {
               {/* ════════════════════════════════════════════════════════════════════ */}
               {tab === 'stock' && (
                 <div>
+                  <PosRunningLow stockSource={flags?.stockSource} />
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                     <div style={{ display: 'flex', gap: 8 }}>
                       {(summary?.lowStockItems ?? 0) > 0 && (

@@ -1,6 +1,6 @@
 # POS purchase suggestions from Supply Chain — design
 
-Status: design only (patch 0698). Nothing here is built.
+Status: design in 0698; the card is built in 0699 on the defaults PS-1 to PS-3.
 
 ## The finding that shapes this
 

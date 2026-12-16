@@ -438,3 +438,10 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 
 - New `POS_PURCHASE_SUGGESTIONS_DESIGN.md`. Supply Chain already recommends what to reorder and can raise a draft requisition, so POS builds no engine: a read-only "Running low" card on the Stock screen reads that endpoint, hidden unless the stock source is Supply Chain, the person has a Supply Chain read permission and the plan includes it. No server change, migration, permission or setting. Points PS-1..PS-3 for you.
 - Nothing was run; this is a document.
+
+## 0699 — Phase 3 purchase suggestions: the "Running low" card
+
+- New read-only card at the top of POS Stock (`PosRunningLow.tsx`, helpers in `posRunningLow.ts`). It reads Supply Chain's existing `GET /api/v1/supply-chain/replenishment` and shows up to 10 items, most urgent first: on hand, days of cover, suggested quantity, status, with a link to Supply Chain's Replenishment tab and a "N more" note. It writes nothing and shows no prices.
+- It is drawn only when the shop's stock source is Supply Chain; it is not even requested otherwise. If the person lacks Supply Chain permission, the plan has no Supply Chain, or there is nothing to reorder, it stays out of sight. The stock source now also comes from the settings read the page already makes for its flags.
+- No server change, migration, permission or setting. **Run:** 8 new tests; all POS and navigation tests (112) pass; `tsc` clean. **Not run:** the card inside the real page, and nothing was opened in a browser.
+- **Check by hand:** with the stock source on Supply Chain and an item below its reorder level, open POS Stock and confirm the card, the order, and that the link opens Replenishment; then try a user with no Supply Chain permission and confirm no card and no error.
