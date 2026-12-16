@@ -92,3 +92,7 @@ Locations and per-location stock (S-1), device records, drawer/printer drivers, 
 
 - The index swap in section 4 is the one delicate step; it will be run twice on a scratch database with open and closed sessions in both modes before delivery.
 - Four lookup sites must all use the same resolver, or one path will attach to the wrong session. 1B-2b adds a single `resolveOpenSession(tenant, tillHeader)` and removes the direct calls; a test fails if `findOpenSession(` is called anywhere else in `PosService`.
+
+## 12. Addendum (0679, phase 1B-2d): reports and attachment
+
+Found while building payment records: the Z-report totalled by time range for the whole business, and card/EFT sales were attached to a session only when accurate cash-up was on. With several tills that made a till's Z-report include other tills' sales and left card sales unattributable. Fix, only for tills: with several tills on, every sale and refund is attached to the till's open session (when there is one), and a till session's Z-report reads its own sales. A session with no till keeps the old report.

@@ -143,4 +143,24 @@ class PosMultiTillSessionTest {
         verify(cashSessionRepo).saveAndFlush(saved.capture());
         assertThat(saved.getValue().getTillId()).isNull();
     }
+
+    @Test void withSeveralTillsEveryKindOfSaleBelongsToTheTillsSession() {
+        PosCashSession open = sessionOn(till1, ann, "Ann");
+        when(cashSessionRepo.findOpenSessionOnTill(tenant, till1.getId())).thenReturn(Optional.of(open));
+        when(vatRateProvider.ratePercent()).thenReturn(new BigDecimal("15.00"));
+        var card = new ProcessSaleRequest(null, null,
+                List.of(new ProcessSaleRequest.SaleLineItem(null, "Item", BigDecimal.ONE, BigDecimal.TEN, null)),
+                "CARD", null, "AUTH-1", null, null, null, null);
+        var r = service.processSale(tenant, bob, "Bob", card, false, till1.getId());
+        assertThat(r.cashSessionId()).isEqualTo(open.getId());
+    }
+
+    @Test void aCardSaleOnATillWithNoOpenSessionStillGoesThroughUnattached() {
+        when(cashSessionRepo.findOpenSessionOnTill(tenant, till2.getId())).thenReturn(Optional.empty());
+        when(vatRateProvider.ratePercent()).thenReturn(new BigDecimal("15.00"));
+        var card = new ProcessSaleRequest(null, null,
+                List.of(new ProcessSaleRequest.SaleLineItem(null, "Item", BigDecimal.ONE, BigDecimal.TEN, null)),
+                "CARD", null, "AUTH-1", null, null, null, null);
+        assertThat(service.processSale(tenant, bob, "Bob", card, false, till2.getId()).cashSessionId()).isNull();
+    }
 }

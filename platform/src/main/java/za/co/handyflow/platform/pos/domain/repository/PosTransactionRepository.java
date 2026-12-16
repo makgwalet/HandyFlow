@@ -214,6 +214,51 @@ public interface PosTransactionRepository extends JpaRepository<PosTransaction, 
         """)
     List<Object[]> sumByPaymentMethodBetween(TenantId tenantId, Instant from, Instant to);
 
+    // ── Z-report of one session (phase 1B-2d): the same figures as the time-range queries above, but only for
+    //    the sales and refunds attached to the session. Used for till sessions, where the time range would also
+    //    pick up the other tills' sales. ─────────────────────────────────────────────────────────────────────────
+
+    @Query("""
+        SELECT COALESCE(SUM(t.vatAmount), 0), COALESCE(SUM(t.discountAmount), 0)
+        FROM PosTransaction t
+        WHERE t.cashSessionId = :sessionId
+        AND t.status = 'COMPLETED'
+        AND t.originalTransactionId IS NULL
+        """)
+    Object[] sumVatAndDiscountBySession(UUID sessionId);
+
+    @Query("""
+        SELECT COUNT(t) FROM PosTransaction t
+        WHERE t.cashSessionId = :sessionId
+        AND t.status = 'COMPLETED'
+        AND t.originalTransactionId IS NOT NULL
+        """)
+    long countRefundsBySession(UUID sessionId);
+
+    @Query("""
+        SELECT t.paymentMethod, COUNT(t), COALESCE(SUM(t.totalAmount), 0)
+        FROM PosTransaction t
+        WHERE t.cashSessionId = :sessionId
+        AND t.status = 'COMPLETED'
+        AND t.originalTransactionId IS NULL
+        GROUP BY t.paymentMethod
+        """)
+    List<Object[]> sumByPaymentMethodBySession(UUID sessionId);
+
+    @Query("""
+        SELECT ti.itemName,
+               COALESCE(SUM(ti.qty), 0),
+               COALESCE(SUM(ti.lineTotal), 0)
+        FROM PosTransactionItem ti
+        JOIN PosTransaction t ON ti.transactionId = t.id
+        WHERE t.cashSessionId = :sessionId
+        AND t.status = 'COMPLETED'
+        AND t.originalTransactionId IS NULL
+        GROUP BY ti.itemName
+        ORDER BY SUM(ti.lineTotal) DESC
+        """)
+    List<Object[]> topItemsBySession(UUID sessionId, Pageable pageable);
+
     // ── Top items (for Z-report) ──────────────────────────────────────────────
 
     @Query("""

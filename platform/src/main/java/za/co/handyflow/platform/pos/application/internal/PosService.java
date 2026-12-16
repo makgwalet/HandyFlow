@@ -390,7 +390,8 @@ public class PosService {
             requireMayUse(session, userId, canOverridePrice);
             sessionId = session.getId();
         } else if (PosCashUpRules.joinsSession(req.paymentMethod())
-                && posSettingsService.accurateCashUp(tenantId)) {
+                && (posSettingsService.accurateCashUp(tenantId) || posSettingsService.multiTill(tenantId))) {
+            // With several tills on, every sale belongs to its till's session so the till's Z-report is its own (1B-2d).
             // Accurate cash-up (phase 1A-5): card / EFT sales join the open session when there is one.
             // They never block a sale: with no open session they stay unattached, as before.
             sessionId = resolveOpenSession(tenantId, tillId).map(PosCashSession::getId).orElse(null);
@@ -694,7 +695,7 @@ public class PosService {
         // Cash session for cash refunds
         UUID sessionId = null;
         if ("CASH".equals(refundMethod) || posSettingsService.accurateCashUp(tenantId)
-                || nonNullNetRefunds(tenantId)) {
+                || nonNullNetRefunds(tenantId) || posSettingsService.multiTill(tenantId)) {
             // Cash refunds always joined the session. With accurate cash-up or ledger netting on, every refund does
             // (only CASH ones reduce expected cash; all of them are taken off the session's posted sales).
             sessionId = resolveOpenSession(tenantId, tillId)
@@ -987,8 +988,12 @@ public class PosService {
         Instant to   = session.isClosed() ?
                 session.getClosedAt() : Instant.now();
 
+        // A till's session reports its own sales (phase 1B-2d); a session with no till keeps the time-range report as before.
+        boolean ownSales = session.getTillId() != null;
+
         // Payment method breakdown
-        List<Object[]> pmRows = transactionRepo.sumByPaymentMethodBetween(tenantId, from, to);
+        List<Object[]> pmRows = ownSales ? transactionRepo.sumByPaymentMethodBySession(sessionId)
+                : transactionRepo.sumByPaymentMethodBetween(tenantId, from, to);
         List<ZReportResponse.PaymentMethodBreakdown> byPm = pmRows.stream().map(r ->
                 new ZReportResponse.PaymentMethodBreakdown(
                         (String) r[0],
@@ -997,8 +1002,8 @@ public class PosService {
         ).toList();
 
         // Top 10 items
-        List<Object[]> topRows = transactionRepo.topItemsBetween(tenantId, from, to,
-                PageRequest.of(0, 10));
+        List<Object[]> topRows = ownSales ? transactionRepo.topItemsBySession(sessionId, PageRequest.of(0, 10))
+                : transactionRepo.topItemsBetween(tenantId, from, to, PageRequest.of(0, 10));
         List<ZReportResponse.TopItem> topItems = topRows.stream().map(r ->
                 new ZReportResponse.TopItem(
                         (String) r[0],
@@ -1006,8 +1011,10 @@ public class PosService {
                         (BigDecimal) r[2])
         ).toList();
 
-        BigDecimal grossSales   = transactionRepo.sumSalesBetween(tenantId, from, to);
-        long       txCount      = transactionRepo.countSalesBetween(tenantId, from, to);
+        BigDecimal grossSales   = ownSales ? transactionRepo.sumTotalSalesBySession(sessionId)
+                : transactionRepo.sumSalesBetween(tenantId, from, to);
+        long       txCount      = ownSales ? transactionRepo.countBySession(sessionId)
+                : transactionRepo.countSalesBetween(tenantId, from, to);
 
         // FIX (HandyFlow BOS Discovery doc, Section 60/66): was
         // BigDecimal.ZERO hardcoded for totalVat/totalDiscount and
@@ -1020,13 +1027,21 @@ public class PosService {
         // Backed by two new aggregate queries on PosTransactionRepository
         // (sumVatAndDiscountBetween, sumRefundsBetween), same filter
         // shape as sumByPaymentMethodBetween/topItemsBetween above.
-        Object[] vatAndDiscount = transactionRepo.sumVatAndDiscountBetween(tenantId, from, to);
+        Object[] vatAndDiscount = ownSales ? transactionRepo.sumVatAndDiscountBySession(sessionId)
+                : transactionRepo.sumVatAndDiscountBetween(tenantId, from, to);
         BigDecimal totalVat      = (BigDecimal) vatAndDiscount[0];
         BigDecimal totalDiscount = (BigDecimal) vatAndDiscount[1];
 
-        Object[] refundData     = transactionRepo.sumRefundsBetween(tenantId, from, to);
-        long       refundCount  = ((Number) refundData[0]).longValue();
-        BigDecimal totalRefunds = (BigDecimal) refundData[1];
+        long       refundCount;
+        BigDecimal totalRefunds;
+        if (ownSales) {
+            refundCount  = transactionRepo.countRefundsBySession(sessionId);
+            totalRefunds = transactionRepo.sumRefundTotalBySession(sessionId);
+        } else {
+            Object[] refundData = transactionRepo.sumRefundsBetween(tenantId, from, to);
+            refundCount  = ((Number) refundData[0]).longValue();
+            totalRefunds = (BigDecimal) refundData[1];
+        }
 
         BigDecimal expectedCash = session.isClosed()
                 ? session.getExpectedCash()

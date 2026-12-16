@@ -270,3 +270,14 @@ Checked: the new rule functions (`recordable`, `storedRef`, `allocateRefund` inc
 **Left out on purpose: payments in the Z-report.** Looking at `getZReport` for this patch, I found that the report totals by **time range for the whole business** (opening to closing time of the session), not by the session's own sales, and card/EFT sales with no session are only attached when accurate cash-up is on. With several tills on, a till's Z-report therefore includes the other tills' sales made in the same hours, and a card sale cannot be attributed to a till at all. Adding payments to it would build on that. **Recommended next fix (1B-2d):** with several tills on, attach every sale to the till's open session, and make the Z-report read its own session's sales. Until then, **do not turn on several tills for a business that relies on the Z-report per till.** The cash-up itself (expected cash, variance) is per session and is not affected.
 
 Checked: type check clean for `pages/pos`; 14 front-end tests pass (3 new). Not opened in a browser: open POS Settings and confirm the new checkbox; with a test tenant, turn it on, sell by card, open the receipt and confirm the line.
+
+## 0679 — Phase 1B-2d: a till's Z-report is its own (several tills only)
+
+Corrects a gap in 0673 found while preparing 0678 (see that entry).
+
+- **Attach**: with several tills on, every sale (card, EFT, split, whatever the method) and every refund joins the till's open session, not only cash ones. With no open session on that till, card and EFT sales still go through unattached; cash still needs a session. With several tills off, nothing changes.
+- **Z-report**: a session that belongs to a till reports only the sales and refunds attached to it: totals, VAT and discount, count, refunds, payment-method breakdown and top items. A session with no till keeps the old time-range report exactly.
+- Side effect to know about: because card sales now join the till's session, the session totals and the sales journal posted when it closes include them. For a business that was not on tills they never did (audit F-05); for tills this is the intended behaviour. Expected **cash** is unchanged (cash only unless accurate cash-up is on).
+- Four new queries on `PosTransactionRepository` (by session), no migration.
+
+Checked: type check unaffected (back-end only). **Not compiled or run here:** the repository queries (including the JPQL), the `PosService` changes, `PosZReportScopeTest` (2 cases) and 2 new cases in `PosMultiTillSessionTest`. Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest'`; the new JPQL is only proven when the app starts, so start it and open one Z-report of each kind.

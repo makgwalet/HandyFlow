@@ -55,7 +55,7 @@ The stock *design* is in `POS_STOCK_FACADE_DESIGN.md`. Work that does not depend
 | Item | Size |
 |---|---|
 | Stock through the Supply Chain facade, migration, retire POS stock (if OD-01 = Supply Chain) | XL |
-| Tills and per-till sessions | L — design in 0671 (`POS_TILLS_DESIGN.md`), 1B-2a data and admin routes in 0672, 1B-2b session resolution in 0673, 1B-2c screens in 0674 (tills done, apart from the owner's Maven and browser check); locations and device records deferred |
+| Tills and per-till sessions | L — design in 0671 (`POS_TILLS_DESIGN.md`), 1B-2a data and admin routes in 0672, 1B-2b session resolution in 0673, 1B-2c screens in 0674, 1B-2d Z-report per till in 0679 (tills done, apart from the owner's Maven and browser check); locations and device records deferred |
 | Payment records with lifecycle (cash, external card terminal recorded, EFT), refunds to method | L — design in 0675 (`POS_PAYMENTS_DESIGN.md`), 1B-3a data and rules in 0676, 1B-3b sale/refund/void in 0677, 1B-3c toggle and receipt lines in 0678; provider calls wait for OD-06 |
 | Receipt as stored document, reprint log | M — plain till slip done in 0665 (off by default); numbered tax invoice waits for OD-13 |
 | Granular permissions, policy table, approval workflow for refund and discount | L |
