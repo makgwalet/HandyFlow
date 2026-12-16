@@ -37,6 +37,7 @@ public class PosSettingsService {
         s.update(req.cashVarianceToleranceAmount(), req.cashVarianceTolerancePct(),
                 req.cashVarianceCriticalAmount(), req.cashVarianceCriticalPct());
         s.updateAccurateCashUp(req.accurateCashUp());
+        s.updateRefundLimit(req.enforceRefundLimit(), req.maxRefundWithoutManager());
         s.updatePriceControl(req.enforcePriceControl(), req.maxDiscountPctWithoutOverride());
         settingsRepo.save(s);
         return toResponse(s);
@@ -45,7 +46,8 @@ public class PosSettingsService {
     private PosSettingsResponse toResponse(PosSettings s) {
         return new PosSettingsResponse(s.getCashVarianceToleranceAmount(), s.getCashVarianceTolerancePct(),
                 s.getCashVarianceCriticalAmount(), s.getCashVarianceCriticalPct(),
-                s.isEnforcePriceControl(), s.isAccurateCashUp(), s.getMaxDiscountPctWithoutOverride());
+                s.isEnforcePriceControl(), s.isAccurateCashUp(),
+                s.isEnforceRefundLimit(), s.getMaxRefundWithoutManager(), s.getMaxDiscountPctWithoutOverride());
     }
 
     /** Read-only: a tenant with no settings row yet has price control off. Never creates the row. */
@@ -54,6 +56,13 @@ public class PosSettingsService {
         return settingsRepo.findByTenantId(tenantId)
                 .map(s -> new PriceControl(s.isEnforcePriceControl(), s.getMaxDiscountPctWithoutOverride()))
                 .orElse(PriceControl.OFF);
+    }
+
+    /** Read-only: the refund limit for sellers without manager rights, or null when no limit is set (the old behaviour). */
+    @Transactional(readOnly = true)
+    public java.math.BigDecimal refundLimit(TenantId tenantId) {
+        return settingsRepo.findByTenantId(tenantId)
+                .filter(PosSettings::isEnforceRefundLimit).map(PosSettings::getMaxRefundWithoutManager).orElse(null);
     }
 
     /** Read-only: false (the old behaviour) for a tenant with no settings row. */

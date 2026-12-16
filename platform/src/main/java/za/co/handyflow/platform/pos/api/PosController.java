@@ -141,16 +141,20 @@ public class PosController {
     }
 
     @PostMapping("/transactions/{id}/refund")
-    @PreAuthorize("hasAuthority('POS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('POS_MANAGE', 'POS_REFUND')")
     @Operation(summary = "Process a partial or full refund against a completed transaction. " +
             "Restores stock and creates a linked REFUND transaction record.")
     public ResponseEntity<ApiResponse<TransactionResponse>> refundTransaction(
             @PathVariable UUID id,
             @Valid @RequestBody ProcessRefundRequest req) {
         String staffName = TenantContext.getCurrentUserName();
+        // POS_REFUND alone can refund up to the tenant's refund limit (when set); POS_MANAGE / POS_ADMIN have no limit.
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        boolean manager = auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "POS_MANAGE".equals(a.getAuthority()) || "POS_ADMIN".equals(a.getAuthority()));
         return ResponseEntity.status(201).body(ApiResponse.success("Refund processed",
                 posService.processRefund(TenantContext.getTenantIdAsObject(), id,
-                        TenantContext.getCurrentUserId(), staffName, req)));
+                        TenantContext.getCurrentUserId(), staffName, req, manager)));
     }
 
     // ── Barcode lookup ────────────────────────────────────────────────────────

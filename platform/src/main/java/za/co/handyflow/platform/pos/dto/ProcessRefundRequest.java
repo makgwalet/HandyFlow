@@ -16,7 +16,8 @@ import java.util.UUID;
 public record ProcessRefundRequest(
         @NotEmpty List<RefundLine> items,
         String   refundMethod,    // CASH | CARD | EFT | STORE_CREDIT — null = original method
-        @NotBlank String reason
+        @NotBlank String reason,
+        String   reasonCode       // optional: FAULTY | WRONG_ITEM | CHANGED_MIND | PRICE_ERROR | DUPLICATE_SALE | OTHER
 ) {
     public record RefundLine(
             UUID       transactionItemId,   // must belong to the original transaction

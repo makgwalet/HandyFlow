@@ -7,5 +7,7 @@ public record PosSettingsResponse(
         BigDecimal cashVarianceCriticalPct,
         boolean enforcePriceControl,
         boolean accurateCashUp,
+        boolean enforceRefundLimit,
+        BigDecimal maxRefundWithoutManager,
         BigDecimal maxDiscountPctWithoutOverride
 ) {}

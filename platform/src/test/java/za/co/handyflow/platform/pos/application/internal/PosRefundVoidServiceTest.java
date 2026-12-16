@@ -29,6 +29,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -47,6 +49,7 @@ class PosRefundVoidServiceTest {
     @Mock VatRateProvider vatRateProvider;
     @Mock PosSettingsService posSettingsService;
     @Mock PosNumberAllocator numberAllocator;
+    @Mock za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail;
 
     @InjectMocks PosService service;
 
@@ -89,7 +92,7 @@ class PosRefundVoidServiceTest {
     private TransactionResponse refund(PosTransaction sale, String qty) {
         PosTransactionItem line = lines.stream().filter(l -> l.getTransactionId().equals(sale.getId())).findFirst().orElseThrow();
         return service.processRefund(tenant, sale.getId(), user, "Ann", new ProcessRefundRequest(
-                List.of(new ProcessRefundRequest.RefundLine(line.getId(), new BigDecimal(qty))), null, "Faulty"));
+                List.of(new ProcessRefundRequest.RefundLine(line.getId(), new BigDecimal(qty))), null, "Faulty", null));
     }
 
     @Test
@@ -177,5 +180,96 @@ class PosRefundVoidServiceTest {
 
         assertThat(r.vatAmount()).isEqualByComparingTo("27.00");
         assertThat(r.totalAmount()).isEqualByComparingTo("207.00"); // was 210.00
+    }
+
+    // ── Phase 1A-8 and 1A-9 ───────────────────────────────────────────────────
+
+    private TransactionResponse refundAs(PosTransaction sale, String qty, boolean manager, String code) {
+        PosTransactionItem line = lines.stream().filter(l -> l.getTransactionId().equals(sale.getId())).findFirst().orElseThrow();
+        return service.processRefund(tenant, sale.getId(), user, "Ann", new ProcessRefundRequest(
+                List.of(new ProcessRefundRequest.RefundLine(line.getId(), new BigDecimal(qty))), null, "Faulty", code), manager);
+    }
+
+    @Test
+    void refundLimit_off_anyoneMayRefundAnyAmount() {
+        PosTransaction sale = discountedSale(null);
+
+        assertThat(refundAs(sale, "2", false, null).totalAmount()).isEqualByComparingTo("207.00");
+    }
+
+    @Test
+    void refundLimit_on_aSellerWithoutManagerRightsIsStoppedAboveTheLimit_andNothingIsSaved() {
+        PosTransaction sale = discountedSale(null);
+        when(posSettingsService.refundLimit(tenant)).thenReturn(new BigDecimal("100.00"));
+
+        assertThatThrownBy(() -> refundAs(sale, "1", false, null))   // 103.50
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("needs a manager");
+        verify(trail, never()).record(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void refundLimit_on_aManagerIsNotLimited() {
+        PosTransaction sale = discountedSale(null);
+        when(posSettingsService.refundLimit(tenant)).thenReturn(new BigDecimal("100.00"));
+
+        assertThat(refundAs(sale, "2", true, null).totalAmount()).isEqualByComparingTo("207.00");
+    }
+
+    @Test
+    void refund_withAnUnknownReasonCodeIsRefused() {
+        PosTransaction sale = discountedSale(null);
+
+        assertThatThrownBy(() -> refundAs(sale, "1", true, "because"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("reason code");
+    }
+
+    @Test
+    void refund_isRecordedInTheAuditTrailWithItsReasonCode() {
+        PosTransaction sale = discountedSale(null);
+
+        refundAs(sale, "1", true, "FAULTY");
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        org.mockito.ArgumentCaptor<java.util.Map<String, ?>> after = (org.mockito.ArgumentCaptor) org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
+        verify(trail).record(any(), org.mockito.ArgumentMatchers.eq("POS_REFUND"), org.mockito.ArgumentMatchers.eq("POS_TRANSACTION"),
+                any(), org.mockito.ArgumentMatchers.isNull(), after.capture());
+        assertThat(after.getValue()).containsEntry("reasonCode", "FAULTY").containsEntry("original", "POS-000001");
+    }
+
+    @Test
+    void void_isRecordedInTheAuditTrail() {
+        PosTransaction sale = discountedSale(null);
+
+        service.voidTransaction(tenant, sale.getId(), new VoidTransactionRequest("Wrong customer"), user);
+
+        verify(trail).record(any(), org.mockito.ArgumentMatchers.eq("POS_VOID"), org.mockito.ArgumentMatchers.eq("POS_TRANSACTION"),
+                org.mockito.ArgumentMatchers.eq(sale.getId()), org.mockito.ArgumentMatchers.isNull(), any());
+    }
+
+    @Test
+    void sale_isRecordedInTheAuditTrail() {
+        ProcessSaleRequest req = new ProcessSaleRequest(null, null,
+                List.of(new ProcessSaleRequest.SaleLineItem(null, "Widget", BigDecimal.ONE, new BigDecimal("10.00"), null)),
+                "CARD", null, null, null, null, null, null);
+
+        service.processSale(tenant, user, "Ann", req);
+
+        verify(trail).record(any(), org.mockito.ArgumentMatchers.eq("POS_SALE"), org.mockito.ArgumentMatchers.eq("POS_TRANSACTION"),
+                any(), org.mockito.ArgumentMatchers.isNull(), any());
+    }
+
+    @Test
+    void aSupervisorOverrideOfPriceControlIsRecorded() {
+        when(posSettingsService.priceControl(tenant)).thenReturn(new PosSettingsService.PriceControl(true, BigDecimal.ZERO));
+        ProcessSaleRequest req = new ProcessSaleRequest(null, null,
+                List.of(new ProcessSaleRequest.SaleLineItem(null, "Custom job", BigDecimal.ONE, new BigDecimal("10.00"), null)),
+                "CARD", null, null, null, null, null, null);
+
+        service.processSale(tenant, user, "Sam", req, true);
+
+        verify(trail).record(any(), org.mockito.ArgumentMatchers.eq("POS_PRICE_OVERRIDE"), any(), any(),
+                org.mockito.ArgumentMatchers.isNull(), any());
     }
 }

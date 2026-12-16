@@ -49,6 +49,13 @@ public class PosSettings {
     @Column(name = "accurate_cash_up", nullable = false)
     private boolean accurateCashUp = false;
 
+    /** Phase 1A-8. When true, a refund above the amount below needs POS_MANAGE or POS_ADMIN. Off by default. */
+    @Column(name = "enforce_refund_limit", nullable = false)
+    private boolean enforceRefundLimit = false;
+
+    @Column(name = "max_refund_without_manager", nullable = false, precision = 15, scale = 2)
+    private BigDecimal maxRefundWithoutManager = BigDecimal.ZERO;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -67,6 +74,12 @@ public class PosSettings {
         s.createdAt = Instant.now();
         s.updatedAt = Instant.now();
         return s;
+    }
+
+    public void updateRefundLimit(Boolean enforce, BigDecimal max) {
+        if (enforce != null) this.enforceRefundLimit = enforce;
+        if (max != null)     this.maxRefundWithoutManager = max;
+        this.updatedAt = Instant.now();
     }
 
     public void updateAccurateCashUp(Boolean on) {

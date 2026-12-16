@@ -58,6 +58,7 @@ class PosServiceCharacterisationTest {
     @Mock VatRateProvider vatRateProvider;
     @Mock PosSettingsService posSettingsService;
     @Mock PosNumberAllocator numberAllocator;
+    @Mock za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail;
 
     @InjectMocks PosService service;
 

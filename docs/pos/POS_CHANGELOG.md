@@ -66,3 +66,19 @@ Always on; each fix corrects arithmetic or refuses an action that could only be 
 Not changed: void after the session closed is still not reversed in the ledger, and a void does not net cash (1A-7 follow-up with 1A-10). Reason codes and `POS_REFUND` come with 1A-8.
 
 Tests: `PosRefundRulesTest` (7, pure) and `PosRefundVoidServiceTest` (8, service with in-memory repositories). Not run here (no Maven). Migration run twice on scratch PostgreSQL.
+
+## 0660 — Phase 1A-8 and 1A-9: refund authority and limit, reason codes, audit trail (audit F-12, F-13)
+
+**Refund authority (F-12).** `POST /pos/transactions/{id}/refund` now accepts `POS_MANAGE` **or** `POS_REFUND` (before: `POS_MANAGE` only; `POS_REFUND` existed and was never checked). Nobody loses access. A user given only `POS_REFUND` can now refund without getting stock and purchasing rights. Void is unchanged (`POS_ADMIN`).
+
+**Refund limit (off by default; migration `V1322`).** Settings, "Refunds above a limit need a manager": a user with `POS_REFUND` but not `POS_MANAGE`/`POS_ADMIN` is stopped above the limit; the whole refund is refused and nothing is saved. Managers are not limited.
+
+**Reason code.** Optional `reasonCode` on the refund request (FAULTY, WRONG_ITEM, CHANGED_MIND, PRICE_ERROR, DUPLICATE_SALE, OTHER); an unknown code is refused; the free-text reason is still required. The refund dialog gets a "Reason type" list. The code is kept in the audit record, not on the refund row.
+
+**Audit trail (F-13), through the platform's existing audit facade (no new table).** Recorded in the same transaction as the action, so an action that cannot be recorded does not happen: `POS_SALE` (number, total, method, line count, sale discount, session), `POS_PRICE_OVERRIDE` (when price control is on and a supervisor sold outside it), `POS_REFUND`, `POS_VOID`, `POS_SESSION_OPENED`, `POS_SESSION_CLOSED` (expected, counted, variance). Item type `POS_TRANSACTION` or `POS_CASH_SESSION`. The module may now depend on `audittrail` (`package-info`).
+
+Cost to know: one extra row per sale.
+
+Not done: a screen for reading these records inside POS (the platform's audit views show them), "cannot refund your own sale" and approval chains (decision OD-09; needs the approvals integration), granular `POS_PRICE_OVERRIDE`, receipt reprint log.
+
+Tests: 2 more rule tests and 8 more service tests (limit off/on/manager, reason code, audit rows for sale, refund, void, override). Existing tests got an audit mock. Not run here (no Maven). Front end: type check clean, POS tests pass. Migration run twice on scratch PostgreSQL.

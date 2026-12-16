@@ -69,6 +69,7 @@ public class PosService {
     private final TenantAdminRecipients tenantAdminRecipients;
     private final PosSettingsService posSettingsService;
     private final PosNumberAllocator numberAllocator;
+    private final za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail;
     // FIX: backlog 1.6/10.1 — posts a single batched sales journal at
     // cash-session close, instead of nothing reaching the ledger at all.
     // Direct AccountingFacade call (not an event, unlike Invoicing) —
@@ -148,6 +149,8 @@ public class PosService {
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             throw new BusinessException("A cash session is already open. Close it before opening a new one.");
         }
+        audit(tenantId, "POS_SESSION_OPENED", "POS_CASH_SESSION", session.getId(), auditMap(
+                "number", num, "openingFloat", req.openingFloat()));
         log.info("[POS] Cash session {} opened by {} with float {}", num, userName, req.openingFloat());
         return mapSession(session);
     }
@@ -170,6 +173,10 @@ public class PosService {
         session.close(userId, userName, req.closingFloat(), expectedCash,
                 totalSales, txCount, req.notes());
         cashSessionRepo.save(session);
+        audit(tenantId, "POS_SESSION_CLOSED", "POS_CASH_SESSION", session.getId(), auditMap(
+                "number", session.getSessionNumber(), "expectedCash", expectedCash,
+                "counted", req.closingFloat(), "variance", session.getCashVariance(),
+                "salesTotal", totalSales, "sales", txCount));
 
         // FIX: backlog 1.6/10.1 — was previously nothing here; a whole
         // day's POS sales never reached the general ledger. Batched as
@@ -235,11 +242,14 @@ public class PosService {
         // ── Input checks (always on; reject only values that cannot be a real sale) ──
         PosSaleRules.validate(req);
 
-        // ── Price control (off unless the tenant turned it on; supervisors are exempt) ──
-        if (!canOverridePrice) {
-            PosSettingsService.PriceControl pc = posSettingsService.priceControl(tenantId);
-            if (pc != null && pc.enforced()) {
-                enforcePriceControl(tenantId, req, pc.maxDiscountPct());
+        // ── Price control (off unless the tenant turned it on; supervisors are exempt, and their overrides are recorded) ──
+        List<String> overrides = List.of();
+        PosSettingsService.PriceControl pc = posSettingsService.priceControl(tenantId);
+        if (pc != null && pc.enforced()) {
+            List<String> found = priceViolations(tenantId, req, pc.maxDiscountPct());
+            if (!found.isEmpty()) {
+                if (!canOverridePrice) throw new BusinessException(found.get(0));
+                overrides = found;
             }
         }
 
@@ -398,6 +408,14 @@ public class PosService {
         }
 
         log.info("[POS] Sale {} completed. Total: {} {}", txnNum, totalAmount, req.paymentMethod());
+        audit(tenantId, "POS_SALE", "POS_TRANSACTION", txn.getId(), auditMap(
+                "number", txn.getTransactionNumber(), "total", totalAmount, "method", req.paymentMethod(),
+                "lines", req.items().size(), "saleDiscount", txnDiscountAmt.signum() > 0 ? txnDiscountAmt : null,
+                "session", sessionId));
+        if (!overrides.isEmpty()) {
+            audit(tenantId, "POS_PRICE_OVERRIDE", "POS_TRANSACTION", txn.getId(), auditMap(
+                    "number", txn.getTransactionNumber(), "overrides", String.join("; ", overrides)));
+        }
         return mapTransaction(txn, savedItems);
     }
 
@@ -418,7 +436,22 @@ public class PosService {
                 splitCash, transactionRepo.sumCashRefundsBySession(sessionId));
     }
 
-    private void enforcePriceControl(TenantId tenantId, ProcessSaleRequest req, BigDecimal maxDiscountPct) {
+    /** Builds an audit detail map from key, value pairs; null values are left out. */
+    private static java.util.Map<String, Object> auditMap(Object... kv) {
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        for (int i = 0; i + 1 < kv.length; i += 2) {
+            if (kv[i + 1] != null) m.put((String) kv[i], kv[i + 1] instanceof UUID ? kv[i + 1].toString() : kv[i + 1]);
+        }
+        return m;
+    }
+
+    /** Writes one audit row. The write joins this transaction, so an action that cannot be recorded does not happen. */
+    private void audit(TenantId tenantId, String action, String itemType, UUID itemId, java.util.Map<String, Object> after) {
+        trail.record(tenantId, action, itemType, itemId, null, after);
+    }
+
+    private List<String> priceViolations(TenantId tenantId, ProcessSaleRequest req, BigDecimal maxDiscountPct) {
+        List<String> found = new ArrayList<>();
         for (ProcessSaleRequest.SaleLineItem line : req.items()) {
             BigDecimal cataloguePrice = null;
             String name = line.itemName();
@@ -431,20 +464,29 @@ public class PosService {
             }
             PosSaleRules.priceControlViolation(name, line.catalogueItemId() != null, cataloguePrice,
                             line.unitPrice(), line.discountPct(), maxDiscountPct)
-                    .ifPresent(msg -> { throw new BusinessException(msg); });
+                    .ifPresent(found::add);
         }
-        PosSaleRules.transactionDiscountViolation(req.transactionDiscountPct(), maxDiscountPct)
-                .ifPresent(msg -> { throw new BusinessException(msg); });
+        PosSaleRules.transactionDiscountViolation(req.transactionDiscountPct(), maxDiscountPct).ifPresent(found::add);
+        return found;
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
     // Refunds
     // ═══════════════════════════════════════════════════════════════════════════
 
+    /** Existing entry point: the caller has manager rights (no refund limit), as before phase 1A-8. */
     @Transactional
     public TransactionResponse processRefund(TenantId tenantId, UUID originalTxnId,
                                              UUID userId, String staffName,
                                              ProcessRefundRequest req) {
+        return processRefund(tenantId, originalTxnId, userId, staffName, req, true);
+    }
+
+    @Transactional
+    public TransactionResponse processRefund(TenantId tenantId, UUID originalTxnId,
+                                             UUID userId, String staffName,
+                                             ProcessRefundRequest req, boolean managerRights) {
+        PosRefundRules.reasonCodeProblem(req.reasonCode()).ifPresent(msg -> { throw new BusinessException(msg); });
         PosTransaction original = transactionRepo.findByIdAndTenantId(originalTxnId, tenantId)
                 .orElseThrow(() -> new NotFoundException("Transaction not found"));
 
@@ -560,6 +602,11 @@ public class PosService {
             totalVat    = scaledVat;
         }
 
+        if (!managerRights) {
+            PosRefundRules.refundLimitProblem(totalAmount, posSettingsService.refundLimit(tenantId))
+                    .ifPresent(msg -> { throw new BusinessException(msg); });
+        }
+
         refund.setTotals(subtotal, totalVat, BigDecimal.ZERO, totalAmount);
         transactionRepo.save(refund);
 
@@ -583,6 +630,9 @@ public class PosService {
             transactionRepo.save(original);
         }
 
+        audit(tenantId, "POS_REFUND", "POS_TRANSACTION", refund.getId(), auditMap(
+                "number", refNum, "original", original.getTransactionNumber(), "total", totalAmount,
+                "method", refundMethod, "reasonCode", req.reasonCode(), "reason", req.reason()));
         log.info("[POS] Refund {} processed against {}. Amount: {}", refNum,
                 original.getTransactionNumber(), totalAmount);
         return mapTransaction(refund, refundItems);
@@ -648,6 +698,8 @@ public class PosService {
 
         txn.voidTransaction(req.reason());
         transactionRepo.save(txn);
+        audit(tenantId, "POS_VOID", "POS_TRANSACTION", id, auditMap(
+                "number", txn.getTransactionNumber(), "total", txn.getTotalAmount(), "reason", req.reason()));
         log.info("[POS] Transaction {} voided by {}. Reason: {}", txn.getTransactionNumber(), userId, req.reason());
         return mapTransaction(txn, items);
     }

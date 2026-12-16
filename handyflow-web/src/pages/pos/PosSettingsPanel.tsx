@@ -13,6 +13,8 @@ interface PosSettings {
   cashVarianceCriticalPct: string;
   enforcePriceControl: boolean;
   accurateCashUp: boolean;
+  enforceRefundLimit: boolean;
+  maxRefundWithoutManager: string;
   maxDiscountPctWithoutOverride: string;
 }
 
@@ -58,6 +60,8 @@ export default function PosSettingsPanel() {
           cashVarianceCriticalPct: settings.cashVarianceCriticalPct,
           enforcePriceControl: settings.enforcePriceControl,
           accurateCashUp: settings.accurateCashUp,
+          enforceRefundLimit: settings.enforceRefundLimit,
+          maxRefundWithoutManager: settings.maxRefundWithoutManager,
           maxDiscountPctWithoutOverride: settings.maxDiscountPctWithoutOverride,
         }),
       });
@@ -165,6 +169,37 @@ export default function PosSettingsPanel() {
             />
           </label>
         </div>
+      </fieldset>
+
+      <fieldset className="space-y-4">
+        <legend className="text-sm font-medium text-gray-700">Refund limit</legend>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={settings.enforceRefundLimit}
+            onChange={(e) => updateField("enforceRefundLimit", e.target.checked)}
+          />
+          <span>
+            Refunds above a limit need a manager
+            <span className="block text-xs text-gray-400">
+              A user who has the refund permission but is not a POS manager can
+              refund up to the limit below. Off by default.
+            </span>
+          </span>
+        </label>
+        <label className="block text-sm">
+          Largest refund without a manager
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            disabled={!settings.enforceRefundLimit}
+            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm disabled:opacity-50"
+            value={settings.maxRefundWithoutManager}
+            onChange={(e) => updateField("maxRefundWithoutManager", e.target.value)}
+          />
+        </label>
       </fieldset>
 
       <fieldset className="space-y-2">

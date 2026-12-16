@@ -14,7 +14,23 @@ final class PosRefundRules {
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
+    static final java.util.Set<String> REASON_CODES =
+            java.util.Set.of("FAULTY", "WRONG_ITEM", "CHANGED_MIND", "PRICE_ERROR", "DUPLICATE_SALE", "OTHER");
+
     private PosRefundRules() {}
+
+    /** Null code is fine (the free-text reason is still required). */
+    static Optional<String> reasonCodeProblem(String code) {
+        return code == null || REASON_CODES.contains(code) ? Optional.empty()
+                : Optional.of("Refund reason code must be one of " + String.join(", ", new java.util.TreeSet<>(REASON_CODES)));
+    }
+
+    /** limit null = no limit. */
+    static Optional<String> refundLimitProblem(BigDecimal refundTotal, BigDecimal limit) {
+        if (limit == null || refundTotal.compareTo(limit) <= 0) return Optional.empty();
+        return Optional.of("A refund above " + limit.setScale(2, RoundingMode.HALF_UP).toPlainString()
+                + " needs a manager. This refund is " + refundTotal.setScale(2, RoundingMode.HALF_UP).toPlainString());
+    }
 
     record Priced(BigDecimal vat, BigDecimal total) {}
 

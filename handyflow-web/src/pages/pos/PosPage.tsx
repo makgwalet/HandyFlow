@@ -449,6 +449,7 @@ export function PosPage() {
   const [poLines, setPOLines] = useState([{ catalogueItemId: '', itemName: '', qtyOrdered: '', unitCost: '' }])
   const [refundLines,  setRefundLines]  = useState<Record<string, string>>({})
   const [refundReason, setRefundReason] = useState('')
+  const [refundCode,   setRefundCode]   = useState('')
   const [receiveQtys,  setReceiveQtys]  = useState<Record<string, string>>({})
 
   // ── Queries ─────────────────────────────────────────────────────────────────
@@ -638,7 +639,7 @@ export function PosPage() {
     onSuccess: () => {
       refundKey.renew()
       invalidateAll()
-      setShowRefund(null); setRefundLines({}); setRefundReason(''); setErrMsg('')
+      setShowRefund(null); setRefundLines({}); setRefundReason(''); setRefundCode(''); setErrMsg('')
     },
     onError: (e: any) => { afterPosWriteError(refundKey, e); setErrMsg(extractError(e)) },
   })
@@ -1281,7 +1282,7 @@ export function PosPage() {
                                   </button>
                                   {t.status === 'COMPLETED' && (
                                     <button
-                                      onClick={() => { setShowRefund(t); setRefundLines({}); setRefundReason(''); setErrMsg('') }}
+                                      onClick={() => { setShowRefund(t); setRefundLines({}); setRefundReason(''); setRefundCode(''); setErrMsg('') }}
                                       style={{ ...btnSecondary, fontSize: 12, color: 'var(--hf-warning-text)', borderColor: 'var(--hf-warning-border)' }}>
                                       <RotateCcw size={13} /> Refund
                                     </button>
@@ -1670,6 +1671,18 @@ export function PosPage() {
                 </div>
               ))}
             </div>
+            <div style={{ marginBottom: 10 }}>
+              <label style={lbl}>Reason type</label>
+              <select value={refundCode} onChange={e => setRefundCode(e.target.value)} style={inp}>
+                <option value="">Choose…</option>
+                <option value="FAULTY">Faulty item</option>
+                <option value="WRONG_ITEM">Wrong item</option>
+                <option value="CHANGED_MIND">Customer changed mind</option>
+                <option value="PRICE_ERROR">Price error</option>
+                <option value="DUPLICATE_SALE">Duplicate sale</option>
+                <option value="OTHER">Other</option>
+              </select>
+            </div>
             <div style={{ marginBottom: 14 }}>
               <label style={lbl}>Reason *</label>
               <input value={refundReason} onChange={e => setRefundReason(e.target.value)} placeholder="e.g. Customer changed mind / item defective" style={inp} />
@@ -1683,6 +1696,7 @@ export function PosPage() {
                   id: showRefund.id,
                   body: {
                     reason: refundReason,
+                    reasonCode: refundCode || undefined,
                     items: showRefund.items?.map(li => ({
                       transactionItemId: li.id,
                       qtyReturned: Number(refundLines[li.id] ?? li.qty),

@@ -56,4 +56,18 @@ class PosRefundRulesTest {
         assertThat(PosRefundRules.refundLineMatches(null, cat, sale, cat)).isTrue();     // older line, same catalogue item
         assertThat(PosRefundRules.refundLineMatches(null, null, sale, null)).isFalse();  // older line, custom item: no way to tell
     }
+
+    @Test void reasonCodeIsOptionalButMustBeKnownWhenGiven() {
+        assertThat(PosRefundRules.reasonCodeProblem(null)).isEmpty();
+        assertThat(PosRefundRules.reasonCodeProblem("FAULTY")).isEmpty();
+        assertThat(PosRefundRules.reasonCodeProblem("CHANGED_MIND")).isEmpty();
+        assertThat(PosRefundRules.reasonCodeProblem("because")).isPresent();
+    }
+
+    @Test void refundLimitIsInclusiveAndNullMeansNoLimit() {
+        assertThat(PosRefundRules.refundLimitProblem(d("500.00"), null)).isEmpty();
+        assertThat(PosRefundRules.refundLimitProblem(d("500.00"), d("500"))).isEmpty();
+        assertThat(PosRefundRules.refundLimitProblem(d("500.01"), d("500"))).hasValueSatisfying(m -> assertThat(m).contains("500.00").contains("500.01"));
+        assertThat(PosRefundRules.refundLimitProblem(d("0.01"), BigDecimal.ZERO)).isPresent();
+    }
 }
