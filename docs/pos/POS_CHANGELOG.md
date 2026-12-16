@@ -445,3 +445,8 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - It is drawn only when the shop's stock source is Supply Chain; it is not even requested otherwise. If the person lacks Supply Chain permission, the plan has no Supply Chain, or there is nothing to reorder, it stays out of sight. The stock source now also comes from the settings read the page already makes for its flags.
 - No server change, migration, permission or setting. **Run:** 8 new tests; all POS and navigation tests (112) pass; `tsc` clean. **Not run:** the card inside the real page, and nothing was opened in a browser.
 - **Check by hand:** with the stock source on Supply Chain and an item below its reorder level, open POS Stock and confirm the card, the order, and that the link opens Replenishment; then try a user with no Supply Chain permission and confirm no card and no error.
+
+## 0700 — Phase 3 customer link and history: design only
+
+- New `POS_CUSTOMER_LINK_DESIGN.md`: C1 pick a CRM customer at the till (needs one new read-only CRM facade method and POS allowed to depend on CRM), C3 blocked-customer warning, C2 purchase history from POS's own data. Never links old typed-name sales by guessing. No credit, account sales or loyalty (OD-10, OD-11). Points CL-1..CL-4 for you.
+- Nothing was run; this is a document.

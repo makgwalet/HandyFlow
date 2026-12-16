@@ -68,7 +68,9 @@ Shift and cash management (drops, paid-outs, blind count, handover, variance app
 
 Design and slicing (2A to 2F) in 0684: `POS_PHASE2_DESIGN.md`. 2A server side (sales by till and cashier) in 0685, screen in 0686; 2F reconciliation in 0687 (server) and 0688 (screen); 2B cash movements in 0689 (server) and 0690 (screen); 2E margin in 0691 (server) and 0692 (screen); 2D disposition in 0693 (server) and 0694 (screen). Exchanges: design 0695, server 0696, screen 0697.
 
-Phase 3 purchase suggestions: design 0698 (`POS_PURCHASE_SUGGESTIONS_DESIGN.md`). Supply Chain already has the recommendation engine, so POS only shows it; no second engine.
+Phase 3 purchase suggestions: design 0698 (`POS_PURCHASE_SUGGESTIONS_DESIGN.md`). Supply Chain already has the recommendation engine, so POS only shows it; no second engine. Built in 0699 (the Running low card).
+
+Phase 3 customer link and history: design 0700 (`POS_CUSTOMER_LINK_DESIGN.md`).
 
 ## Phase 3 — SME growth
 
