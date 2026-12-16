@@ -4,6 +4,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import { useIdempotencyKey } from '../fleet/idempotency'
 import { afterPosWriteError } from './posIdempotency'
+import { getStoredTill, setStoredTill, withTill } from './posTill'
+import PosSettingsMore, { type MoreSettings } from './PosSettingsMore'
+import PosTillPicker from './PosTillPicker'
+import type { Till } from './PosTillsPanel'
 import {
   ShoppingCart, Package, AlertTriangle, X, Minus, Plus,
   Search, RefreshCw, Printer, ChevronDown, Truck, Receipt,
@@ -72,6 +76,8 @@ interface CashSession {
   transactionCount: number
   status: string
   openedAt: string
+  tillId?: string | null
+  tillName?: string | null
 }
 
 interface PurchaseOrder {
@@ -95,7 +101,7 @@ interface POItem {
   fullyReceived: boolean
 }
 
-interface PosSettings {
+interface PosSettings extends MoreSettings {
   cashVarianceToleranceAmount: number
   cashVarianceTolerancePct: number
   cashVarianceCriticalAmount: number
@@ -424,6 +430,31 @@ export function PosPage() {
   const [settingsForm, setSettingsForm] = useState<PosSettings | null>(null)
   const [settingsSaved, setSettingsSaved] = useState(false)
 
+  // Several tills (1B-2c). The server ignores the till unless the business has turned several tills on.
+  const [tillId, setTillId] = useState<string | null>(getStoredTill())
+  const [changingTill, setChangingTill] = useState(false)
+  const { data: multiTill = false } = useQuery<boolean>({
+    queryKey: ['pos-multi-till'],
+    queryFn: async () => {
+      try {
+        const r = await apiClient.get('/api/v1/pos/settings')
+        return !!(r.data?.data ?? r.data)?.multiTill
+      } catch { return false }
+    },
+  })
+  const { data: tills = [] } = useQuery<Till[]>({
+    queryKey: ['pos-tills'],
+    queryFn: async () => unwrap(await apiClient.get('/api/v1/pos/tills')),
+    enabled: multiTill,
+  })
+  const tillKnown = !!tillId && tills.some(t => t.id === tillId && t.active)
+  const needTill = multiTill && tills.length > 0 && !tillKnown
+  const chooseTill = (id: string | null) => {
+    setStoredTill(id); setTillId(id); setChangingTill(false)
+    setLocalSession(null)
+    qc.invalidateQueries({ queryKey: ['pos-session'] })
+  }
+
   // NEW: was never called at all — the modal below used to build its own,
   // simpler receipt directly from the Transaction object already in memory,
   // which has no tenant name/address/VAT number and no subtotal/VAT
@@ -497,10 +528,11 @@ export function PosPage() {
   })
 
   const { data: openSession } = useQuery<CashSession | null | undefined>({
-    queryKey: ['pos-session'],
+    // The till is part of the key so choosing another till fetches that till's session, not a cached one.
+    queryKey: ['pos-session', multiTill ? tillId : null],
     queryFn: async () => {
       try {
-        const r = await apiClient.get('/api/v1/pos/cash-sessions/current')
+        const r = await apiClient.get('/api/v1/pos/cash-sessions/current', withTill(multiTill ? tillId : null))
         return r.data ?? null
       } catch {
         return null
@@ -551,7 +583,7 @@ export function PosPage() {
   const refundKey = useIdempotencyKey()
 
   const saleMut = useMutation({
-    mutationFn: (body: any) => apiClient.post('/api/v1/pos/sell', body, saleKey.config()),
+    mutationFn: (body: any) => apiClient.post('/api/v1/pos/sell', body, withTill(multiTill ? tillId : null, saleKey.config())),
     onSuccess: (r) => {
       saleKey.renew()
       invalidateAll()
@@ -562,7 +594,7 @@ export function PosPage() {
   })
 
   const openSeshMut = useMutation({
-    mutationFn: (body: any) => apiClient.post('/api/v1/pos/cash-sessions/open', body),
+    mutationFn: (body: any) => apiClient.post('/api/v1/pos/cash-sessions/open', body, withTill(multiTill ? tillId : null)),
     onSuccess: (res) => {
       const session = res.data?.data ?? res.data
       if (session?.id) {
@@ -578,7 +610,7 @@ export function PosPage() {
         // Close modal immediately — no await so React renders synchronously
         setCashModal(null)
         // Fetch existing session in background and update banner via .then()
-        apiClient.get('/api/v1/pos/cash-sessions/current')
+        apiClient.get('/api/v1/pos/cash-sessions/current', withTill(multiTill ? tillId : null))
           .then(r => {
             const existing = r.data ?? null
             if (existing?.id) {
@@ -635,7 +667,7 @@ export function PosPage() {
 
   const refundMut = useMutation({
     mutationFn: ({ id, body }: any) =>
-      apiClient.post(`/api/v1/pos/transactions/${id}/refund`, body, refundKey.config()),
+      apiClient.post(`/api/v1/pos/transactions/${id}/refund`, body, withTill(multiTill ? tillId : null, refundKey.config())),
     onSuccess: () => {
       refundKey.renew()
       invalidateAll()
@@ -816,6 +848,12 @@ export function PosPage() {
               </div>
             ))}
           </div>
+            {multiTill && tills.length > 0 && tillKnown && (
+              <div style={{ fontSize: 12, marginBottom: 8, color: 'var(--hf-text-muted)' }}>
+                Till: <strong>{tills.find(t => t.id === tillId)?.name}</strong>{' '}
+                <button onClick={() => setChangingTill(true)} style={{ fontSize: 12, background: 'none', border: 'none', color: 'var(--hf-accent)', cursor: 'pointer' }}>Change</button>
+              </div>
+            )}
             {/* Cash session banner */}
             {localSession === 'loading' ? null : localSession == null ? (
               <div style={{
@@ -845,6 +883,7 @@ export function PosPage() {
                   <CheckCircle size={14} style={{ color: 'var(--hf-success-text-strong)' }} />
                   <span style={{ fontSize: 13, color: 'var(--hf-success-text-strong)', fontWeight: 600 }}>
                     Session {(localSession as CashSession).sessionNumber}
+                    {(localSession as CashSession).tillName ? ` · ${(localSession as CashSession).tillName}` : ''}
                   </span>
                   <span style={{ fontSize: 12, color: 'var(--hf-success-text-strong)', opacity: 0.7 }}>
                     · Float {fmtR((localSession as CashSession).openingFloat)}
@@ -1783,9 +1822,13 @@ export function PosPage() {
       )}
 
       {/* POS settings modal */}
+      {(needTill || changingTill) && (
+        <PosTillPicker tills={tills} onChoose={chooseTill} onCancel={changingTill && tillKnown ? () => setChangingTill(false) : undefined} />
+      )}
+
       {showSettings && (
         <div style={MODAL_BG}>
-          <div style={modalBox(460)}>
+          <div style={modalBox(520)}>
             {modalHeader('POS Settings', () => setShowSettings(false))}
             <p style={{ fontSize: 12, color: 'var(--hf-text-muted)', marginBottom: 16 }}>
               A till closing over or under these amounts notifies admins.
@@ -1857,6 +1900,18 @@ export function PosPage() {
                   Whichever is greater applies — e.g. R20 and 1% means a small
                   till uses the flat R20 floor, a bigger till uses 1% instead.
                 </div>
+                <PosSettingsMore
+                  form={settingsForm}
+                  setForm={setSettingsForm}
+                  onChanged={() => {
+                    qc.invalidateQueries({ queryKey: ['pos-settings'] })
+                    qc.invalidateQueries({ queryKey: ['pos-multi-till'] })
+                    qc.invalidateQueries({ queryKey: ['pos-tills'] })
+                    qc.invalidateQueries({ queryKey: ['pos-stock'] })
+                    qc.invalidateQueries({ queryKey: ['pos-summary'] })
+                    qc.invalidateQueries({ queryKey: ['pos-session'] })
+                  }}
+                />
               </>
             )}
 

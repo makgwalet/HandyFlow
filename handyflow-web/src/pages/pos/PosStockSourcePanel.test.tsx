@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react"
 import PosStockSourcePanel from "./PosStockSourcePanel"
+import { apiClient } from "../../api/client"
+
+vi.mock("../../api/client", () => ({ apiClient: { request: vi.fn() } }))
 
 const blocked = {
   data: {
@@ -11,16 +14,16 @@ const blocked = {
 }
 const ready = { data: { stockSource: "POS", readyToSwitch: true, findings: [], rows: [] } }
 
+const request = apiClient.request as unknown as ReturnType<typeof vi.fn>
 function mockFetch(...bodies: unknown[]) {
-  const f = vi.fn()
-  bodies.forEach((b) => f.mockResolvedValueOnce({ ok: true, json: async () => b }))
-  vi.stubGlobal("fetch", f)
-  return f
+  request.mockReset()
+  bodies.forEach((b) => request.mockResolvedValueOnce({ data: b }))
+  return request
 }
 
 describe("POS stock source panel", () => {
-  beforeEach(() => { localStorage.setItem("accessToken", "t") })
-  afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+  beforeEach(() => { request.mockReset() })
+  afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
   it("shows what blocks the switch and keeps the switch button off", async () => {
     mockFetch(blocked)
@@ -40,8 +43,8 @@ describe("POS stock source panel", () => {
     await screen.findByText("Nothing is in the way.")
     fireEvent.click(screen.getByText("Switch to Supply Chain stock"))
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
-    expect(f.mock.calls[1][0]).toContain("/stock-cutover/switch")
-    expect(f.mock.calls[1][1].method).toBe("POST")
+    expect(f.mock.calls[1][0].url).toContain("/stock-cutover/switch")
+    expect(f.mock.calls[1][0].method).toBe("POST")
   })
 
   it("does nothing when the confirmation is declined", async () => {
@@ -55,8 +58,8 @@ describe("POS stock source panel", () => {
   })
 
   it("offers a way back when stock is already in Supply Chain, and shows a refusal message", async () => {
-    const f = vi.fn().mockResolvedValue({ ok: false, json: async () => ({ message: "Cannot go back: sales have moved stock." }) })
-    vi.stubGlobal("fetch", f)
+    request.mockReset()
+    request.mockRejectedValue({ response: { data: { message: "Cannot go back: sales have moved stock." } } })
     vi.spyOn(window, "confirm").mockReturnValue(true)
     render(<PosStockSourcePanel stockSource="SUPPLYCHAIN" onChanged={() => {}} />)
     fireEvent.click(screen.getByText("Go back to POS stock"))

@@ -72,7 +72,7 @@ Changed: open-session request gets an optional `tillId`; the session response ge
 |---|---|---|
 | 1B-2a (done in 0672; the index swap moved to 1B-2b, where it is needed) | Migration, `PosTill` entity and repository, `PosTillRules` and tests, till CRUD routes and permission rows, settings flag (not yet used by sales) | None |
 | 1B-2b (done in 0673; the till travels in the header for opening a session too, not in the request body) | Session resolution by till behind `multi_till`; open-session `tillId`; response fields; characterisation tests for both modes | Only when the flag is on |
-| 1B-2c | Front end: till picker, "Which till is this?", till admin panel, session screens show the till | Only when the flag is on |
+| 1B-2c (done in 0674) | Front end: till picker, "Which till is this?", till admin panel, session screens show the till | Only when the flag is on |
 
 ## 9. Open points (defaults applied unless you say otherwise)
 

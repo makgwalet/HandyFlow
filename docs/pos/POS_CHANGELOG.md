@@ -215,3 +215,19 @@ Checked: V1329 run twice on scratch Postgres; a duplicate till code and a second
 - `CashSessionResponse` gains `tillId` and `tillName`.
 
 Checked: V1329 then V1330 run twice on scratch Postgres with the old index in place: indexes end as `..._no_till` and `..._per_till` only; two tills can be open at once; a second open session on one till is rejected; a second no-till open session is rejected; with a tenant already holding two no-till open sessions the migration leaves things as they were. Front end type check clean, POS tests pass. **Not compiled or run here:** all the `PosService` changes, the controller, the new tests (`PosMultiTillSessionTest`, 8 cases, and `PosSessionLookupGuardTest`) and the two edited cut-over tests. Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest,AuthorityCatalogueCoverageTest'`. Because this touches every sale path, also sell, refund and close once with tills off before anything else.
+
+## 0674 — Phase 1B-2c: till screens, and a correction to the settings screens from 0665–0670
+
+**A fault in my earlier front-end work, found while doing this.** `PosSettingsPanel.tsx` (the scaffold that carried the Receipts toggle in 0665, the Stock toggle in 0668 and the cut-over panel in 0670) was **never mounted anywhere**: the POS page uses its own inline settings dialog that shows only the four cash-variance fields. So none of those controls could be reached from the screen. The cut-over panel also read the sign-in token from `localStorage`, but the app keeps it in its auth store, so its calls would have been refused. Fixed here:
+
+- The page's settings dialog now also shows the **selling rules** (price control, accurate cash-up, refund limit, net refunds in ledger, keep receipts, allow selling below zero), the **stock source and cut-over panel**, and the **tills panel** (new `PosSettingsMore`). They save through the dialog's existing Save button.
+- The cut-over panel now uses the app's API client (carries the sign-in). Its tests were changed to match.
+- `PosSettingsPanel.tsx` is deleted (unmounted, wrong sign-in assumption). Ledger account codes were only in that scaffold and are **not** in the dialog yet; the server keeps its defaults (1010, 4000, 2100) and the API still accepts changes.
+
+**Tills (1B-2c):**
+- The page asks which till a counter is ("Which till is this?") when several tills are on and this browser has none chosen, remembers it per browser, shows "Till: name  Change" above the session banner, and shows the till name on the session.
+- The till is sent as `X-Pos-Till` on the current-session lookup, open session, sell and refund calls, only when several tills are on. The session query is keyed by till, so changing till loads that till's session.
+- Tills panel (POS_ADMIN): add, retire or bring back a till, and the several-tills switch, with the server's refusal messages shown.
+- With several tills off nothing is sent and nothing is shown; the page behaves as before.
+
+Checked: type check clean for `pages/pos`; 11 front-end tests pass (new `posTill` tests, cut-over panel tests moved to the API client). **Not checked:** nothing was opened in a browser. The page and dialog changes need a look by you: open POS Settings and confirm the new sections show; with a test tenant, turn on several tills, pick a till, open a session, sell for cash, change till. Server-side items from 0672 and 0673 still need your Maven run.

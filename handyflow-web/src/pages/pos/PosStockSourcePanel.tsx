@@ -1,7 +1,8 @@
 // Moving a business's POS stock into Supply Chain. Four administrator-only steps, none automatic:
-// check, copy balances, switch, and a way back until the first sale. Plain fetch, like the rest of the POS settings.
+// check, copy balances, switch, and a way back until the first sale. Uses the app's API client, which carries the sign-in.
 
 import { useState } from "react";
+import { apiClient } from "../../api/client";
 
 export interface CutoverFinding { code: string; blocking: boolean; message: string; count: number }
 export interface CutoverRow {
@@ -19,14 +20,13 @@ export interface CutoverReport {
 }
 
 async function call<T>(path: string, method: "GET" | "POST"): Promise<{ message?: string; data: T }> {
-  const token = localStorage.getItem("accessToken");
-  const res = await fetch(`/api/v1/pos/stock-cutover/${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body?.message || "That did not work.");
-  return body;
+  try {
+    const res = await apiClient.request({ url: `/api/v1/pos/stock-cutover/${path}`, method })
+    return res.data
+  } catch (e) {
+    const msg = (e as { response?: { data?: { message?: string } } } | null)?.response?.data?.message
+    throw new Error(msg || "That did not work.")
+  }
 }
 
 export default function PosStockSourcePanel({

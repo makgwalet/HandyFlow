@@ -1,0 +1,52 @@
+// The POS settings the page's settings dialog did not show: selling rules, stock source and tills.
+// (The earlier PosSettingsPanel scaffold was never mounted anywhere, so none of these were reachable.)
+import PosStockSourcePanel from "./PosStockSourcePanel"
+import PosTillsPanel from "./PosTillsPanel"
+
+export interface MoreSettings {
+  enforcePriceControl?: boolean
+  maxDiscountPctWithoutOverride?: number
+  accurateCashUp?: boolean
+  enforceRefundLimit?: boolean
+  maxRefundWithoutManager?: number
+  netRefundsInLedger?: boolean
+  storeReceipts?: boolean
+  allowNegativeStock?: boolean
+  stockSource?: "POS" | "SUPPLYCHAIN"
+  multiTill?: boolean
+}
+
+type Props<T extends MoreSettings> = { form: T; setForm: (f: T) => void; onChanged: () => void }
+
+export default function PosSettingsMore<T extends MoreSettings>({ form, setForm, onChanged }: Props<T>) {
+  const flag = (key: keyof MoreSettings, label: string, hint?: string) => (
+    <label style={{ display: "block", fontSize: 13, margin: "6px 0" }}>
+      <input type="checkbox" checked={!!form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.checked })} /> {label}
+      {hint && <span style={{ display: "block", fontSize: 11, opacity: 0.65, marginLeft: 22 }}>{hint}</span>}
+    </label>
+  )
+  const num = (key: "maxDiscountPctWithoutOverride" | "maxRefundWithoutManager", label: string) => (
+    <label style={{ display: "block", fontSize: 12, margin: "2px 0 6px 22px" }}>
+      {label}{" "}
+      <input type="number" min="0" step="0.01" style={{ width: 90 }} value={form[key] ?? 0}
+        onChange={(e) => setForm({ ...form, [key]: Number(e.target.value) })} />
+    </label>
+  )
+
+  return (
+    <div style={{ marginTop: 16 }}>
+      <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 4 }}>Selling rules</div>
+      {flag("enforcePriceControl", "Only managers may change a price or give a big discount")}
+      {form.enforcePriceControl && num("maxDiscountPctWithoutOverride", "Largest discount without a manager (%)")}
+      {flag("accurateCashUp", "Count card, EFT and split sales in the cash-up", "Changes cash-up variances. Turn on at a quiet time.")}
+      {flag("enforceRefundLimit", "Refunds above a limit need a manager")}
+      {form.enforceRefundLimit && num("maxRefundWithoutManager", "Refund limit without a manager (R)")}
+      {flag("netRefundsInLedger", "Post sales to the ledger net of refunds")}
+      {flag("storeReceipts", "Keep the first receipt and log reprints", "Reprints are marked REPRINT on the slip.")}
+      {flag("allowNegativeStock", "Allow selling below zero stock", "Applies once stock is kept in Supply Chain.")}
+
+      <PosStockSourcePanel stockSource={form.stockSource ?? "POS"} onChanged={onChanged} />
+      <PosTillsPanel multiTill={!!form.multiTill} onChanged={onChanged} />
+    </div>
+  )
+}
