@@ -70,6 +70,14 @@ public class PosSettingsService {
                 .filter(PosSettings::isEnforceRefundLimit).map(PosSettings::getMaxRefundWithoutManager).orElse(null);
     }
 
+    /** Used by the stock cut-over only; the settings screen cannot change the stock source. */
+    @Transactional
+    public void setStockSource(TenantId tenantId, String source) {
+        PosSettings s = getOrCreate(tenantId);
+        s.changeStockSource(source);
+        settingsRepo.save(s);
+    }
+
     /** Read-only: "POS" (the old behaviour) for a tenant with no settings row. */
     @Transactional(readOnly = true)
     public String stockSource(TenantId tenantId) {

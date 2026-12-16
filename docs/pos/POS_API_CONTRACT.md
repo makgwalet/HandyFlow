@@ -93,3 +93,14 @@ Product search p95 under 300 ms on an indexed catalogue; checkout API p95 under 
 - `POST /pos/transactions/{id}/refund`: authority is `POS_MANAGE` or `POS_REFUND`; request gains optional `reasonCode`.
 - `GET`/`PUT /pos/settings` gain `enforceRefundLimit`, `maxRefundWithoutManager`, `glCashAccountCode`, `glRevenueAccountCode`, `glVatAccountCode`, `netRefundsInLedger` (all optional on `PUT`).
 - New: `POST /pos/cash-sessions/{id}/repost-journal` (`POS_MANAGE`), 27 routes in total.
+
+## Stock cut-over routes (0669)
+
+All four need `POS_ADMIN`. They live in `PosStockCutoverController`, outside the 27-route `PosController` table.
+
+| Method | Path | Permission | What it does |
+|---|---|---|---|
+| GET | `/pos/stock-cutover/report` | POS_ADMIN | Read only: blocking findings, and POS vs Supply Chain quantity per item |
+| POST | `/pos/stock-cutover/copy-balances` | POS_ADMIN | Writes each POS balance into Supply Chain as one opening balance; repeatable; never adds to existing stock |
+| POST | `/pos/stock-cutover/switch` | POS_ADMIN | Moves the tenant to Supply Chain stock; refused while any blocking finding remains |
+| POST | `/pos/stock-cutover/revert` | POS_ADMIN | Back to POS stock; refused once any sale, refund or void has moved Supply Chain stock |

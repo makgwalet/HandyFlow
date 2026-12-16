@@ -1,7 +1,6 @@
 package za.co.handyflow.platform.pos.application.internal;
 
 import za.co.handyflow.platform.catalogue.CatalogueFacade;
-import za.co.handyflow.platform.catalogue.CatalogueItemSummary;
 import za.co.handyflow.platform.shared.BusinessException;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.supplychain.application.InsufficientStockException;
@@ -12,7 +11,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -27,8 +25,6 @@ import java.util.function.Predicate;
  * stock record is treated as having none on hand, so it cannot be sold while negative stock is refused.
  */
 final class SupplyChainStock implements PosStockPort {
-
-    private static final Set<String> STOCK_TYPES = Set.of("PRODUCT", "CONSUMABLE");
 
     private final StockFacade stock;
     private final CatalogueFacade catalogue;
@@ -107,8 +103,7 @@ final class SupplyChainStock implements PosStockPort {
 
     private boolean isStock(TenantId tenantId, UUID catalogueItemId) {
         return catalogue.findItemById(tenantId, catalogueItemId)
-                .map(CatalogueItemSummary::itemType)
-                .map(t -> t == null || t.isBlank() || STOCK_TYPES.contains(t.trim().toUpperCase()))
+                .map(c -> PosStockTypes.isStock(c.itemType()))
                 .orElse(false);
     }
 

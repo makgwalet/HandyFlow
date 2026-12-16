@@ -47,7 +47,7 @@ The stock *design* is in `POS_STOCK_FACADE_DESIGN.md`. Work that does not depend
 | 1B-1a stock port + legacy implementation (no behaviour change) | Done in 0664 |
 | 1B-1b `StockFacade` in Supply Chain | Done in 0667 (nothing calls it yet). OD-01, OD-08, S-1, S-6 answered 2026-12-16 |
 | 1B-1c `SupplyChainStock` port implementation, `stock_source` and `allow_negative_stock` settings, `pos` to `supplychain` dependency | Done in 0668. No tenant is switched; S-2 answered with a default (see changelog) |
-| 1B-1d pre-check, copy and reconciliation, switch endpoint | Next |
+| 1B-1d report, copy, switch and revert (`/pos/stock-cutover/*`, POS_ADMIN) | Done in 0669. No tenant is switched until someone calls it |
 | 1B-1e screens | After 1B-1d |
 
 ## Phase 1B — Foundation

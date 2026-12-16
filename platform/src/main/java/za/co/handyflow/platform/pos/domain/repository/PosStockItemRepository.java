@@ -38,6 +38,9 @@ public interface PosStockItemRepository extends JpaRepository<PosStockItem, UUID
     // returning a count of stock items across every tenant in the database
     // rather than just the current one. Every other line in that method
     // already scopes by tenantId; this one didn't.
+    @Query("SELECT s FROM PosStockItem s WHERE s.tenantId = :tenantId ORDER BY s.createdAt")
+    List<PosStockItem> findAllForTenant(TenantId tenantId);
+
     @Query("SELECT COUNT(s) FROM PosStockItem s WHERE s.tenantId = :tenantId")
     long countByTenantId(TenantId tenantId);
 }

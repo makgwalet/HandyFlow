@@ -114,6 +114,13 @@ public class PosSettings {
         this.updatedAt = Instant.now();
     }
 
+    /** Only the stock cut-over calls this. */
+    public void changeStockSource(String source) {
+        if (!"POS".equals(source) && !"SUPPLYCHAIN".equals(source)) throw new IllegalArgumentException("Unknown stock source: " + source);
+        this.stockSource = source;
+        this.updatedAt = Instant.now();
+    }
+
     public void updateAllowNegativeStock(Boolean on) {
         if (on != null) { this.allowNegativeStock = on; this.updatedAt = Instant.now(); }
     }

@@ -19,6 +19,10 @@ public interface ScStockMovementRepository extends JpaRepository<ScStockMovement
     @Query("SELECT m FROM ScStockMovement m WHERE m.referenceType = :refType AND m.referenceId = :refId")
     List<ScStockMovement> findByReference(@Param("refType") String referenceType, @Param("refId") UUID referenceId);
 
+    @Query("SELECT COUNT(m) FROM ScStockMovement m WHERE m.tenantId = :tenantId"
+            + " AND m.referenceType IN ('POS_SALE', 'POS_REFUND', 'POS_VOID')")
+    long countPosMovements(@Param("tenantId") UUID tenantId);
+
     /** The one movement of this type for this document on this inventory row (a unique index allows at most one for POS references). */
     @Query("SELECT m FROM ScStockMovement m WHERE m.tenantId = :tenantId AND m.inventoryId = :inventoryId"
             + " AND m.referenceType = :refType AND m.referenceId = :refId AND m.movementType = :movementType")

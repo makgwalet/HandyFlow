@@ -138,4 +138,39 @@ class StockFacadeImplTest {
         assertThat(a.getQtyOnHand()).isEqualByComparingTo("10");
         assertThat(saved).extracting(ScStockMovement::getMovementType).containsExactly("RETURN_IN", "WASTE");
     }
+
+    @Test void openingBalancesAreWrittenOncePerItemAndNeverAddedToExistingStock() {
+        ScInventory empty = ScInventory.create(tenant.getValue(), loc, itemA);
+        when(inventoryRepo.lockByTenantIdAndLocationIdAndCatalogueItemId(tenant.getValue(), loc, itemA)).thenReturn(Optional.of(empty));
+        ScInventory held = stock(itemB, "4", "1.00");
+
+        StockFacade.OpeningResult r = facade.openBalances(tenant, loc, List.of(
+                new StockFacade.OpeningLine(itemA, new BigDecimal("10"), new BigDecimal("5.00"), new BigDecimal("2"), new BigDecimal("6")),
+                new StockFacade.OpeningLine(itemB, new BigDecimal("7"), new BigDecimal("1.00"), null, null)), user, null);
+
+        assertThat(r.applied()).isEqualTo(1);
+        assertThat(r.conflicts()).containsExactly(itemB);
+        assertThat(empty.getQtyOnHand()).isEqualByComparingTo("10");
+        assertThat(held.getQtyOnHand()).isEqualByComparingTo("4");
+        assertThat(saved).singleElement().satisfies(m -> {
+            assertThat(m.getMovementType()).isEqualTo("OPENING");
+            assertThat(m.getReferenceType()).isEqualTo("POS_MIGRATION");
+        });
+    }
+
+    @Test void anItemOpenedBeforeIsSkippedOnARepeatRun() {
+        ScInventory a = stock(itemA, "10", "5.00");
+        ScStockMovement earlier = ScStockMovement.record(tenant.getValue(), a, "OPENING", BigDecimal.TEN,
+                new BigDecimal("5.00"), "POS_MIGRATION", itemA, "POS stock migration", user, null);
+        when(movementRepo.findOneByReference(tenant.getValue(), a.getId(), "POS_MIGRATION", itemA, "OPENING"))
+                .thenReturn(Optional.of(earlier));
+
+        StockFacade.OpeningResult r = facade.openBalances(tenant, loc, List.of(
+                new StockFacade.OpeningLine(itemA, BigDecimal.TEN, new BigDecimal("5.00"), null, null)), user, null);
+
+        assertThat(r.alreadyDone()).isEqualTo(1);
+        assertThat(r.applied()).isZero();
+        assertThat(saved).isEmpty();
+        assertThat(a.getQtyOnHand()).isEqualByComparingTo("10");
+    }
 }

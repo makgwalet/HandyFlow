@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -41,6 +42,16 @@ public interface StockFacade {
         public String referenceType() { return referenceType; }
     }
 
+    /** One item's opening balance when a tenant moves its stock into Supply Chain. Reorder values of zero are left alone. */
+    record OpeningLine(UUID catalogueItemId, BigDecimal qty, BigDecimal unitCost, BigDecimal reorderLevel, BigDecimal reorderQty) {}
+
+    /**
+     * @param applied     lines written as opening balances
+     * @param alreadyDone lines that had already been opened by an earlier call (nothing written)
+     * @param conflicts   items whose Supply Chain row already holds stock, so nothing was written for them and a person must decide
+     */
+    record OpeningResult(int applied, int alreadyDone, List<UUID> conflicts) {}
+
     /** RESELLABLE goes back on the shelf; DAMAGED is received and written off in the same step. */
     enum Disposition { RESELLABLE, DAMAGED }
 
@@ -49,6 +60,19 @@ public interface StockFacade {
      * else a new one named "Main store" (created once, safely under concurrency).
      */
     UUID storeLocation(TenantId tenantId);
+
+    /** The store location tills sell from if one already exists. Read only: never creates one. */
+    Optional<UUID> existingStoreLocation(TenantId tenantId);
+
+    /** True once any POS sale, refund or void has moved stock in Supply Chain for this tenant. */
+    boolean hasPosMovements(TenantId tenantId);
+
+    /**
+     * Writes one {@code OPENING} movement per line at the location, costed at the line's unit cost. Idempotent per item:
+     * an item opened before is skipped. An item whose Supply Chain row already holds stock (and was not opened by this
+     * call before) is reported as a conflict and left untouched; stock is never added on top of existing stock.
+     */
+    OpeningResult openBalances(TenantId tenantId, UUID locationId, List<OpeningLine> lines, UUID userId, String userName);
 
     /** On hand and average cost for each item at the location. Items with no inventory row are absent. */
     Map<UUID, Availability> availability(TenantId tenantId, UUID locationId, Collection<UUID> catalogueItemIds);

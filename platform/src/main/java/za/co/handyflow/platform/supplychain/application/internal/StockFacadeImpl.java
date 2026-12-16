@@ -28,6 +28,7 @@ import java.util.UUID;
 class StockFacadeImpl implements StockFacade {
 
     private static final String SALE_REF = "POS_SALE";
+    private static final String MIGRATION_REF = "POS_MIGRATION";
 
     private final ScInventoryRepository     inventoryRepo;
     private final ScStockMovementRepository movementRepo;
@@ -48,6 +49,54 @@ class StockFacadeImpl implements StockFacade {
                     + "Make it an active store location, or create a store location with another name.");
         }
         return stores.get(0).getId();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<UUID> existingStoreLocation(TenantId tenantId) {
+        return locationRepo.findActiveStores(tenantId.getValue()).stream().findFirst().map(ScStockLocation::getId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasPosMovements(TenantId tenantId) {
+        return movementRepo.countPosMovements(tenantId.getValue()) > 0;
+    }
+
+    @Override
+    @Transactional
+    public OpeningResult openBalances(TenantId tenantId, UUID locationId, List<OpeningLine> lines, UUID userId, String userName) {
+        UUID tid = tenantId.getValue();
+        int applied = 0;
+        int already = 0;
+        List<UUID> conflicts = new ArrayList<>();
+        List<OpeningLine> ordered = lines.stream()
+                .sorted(java.util.Comparator.comparing(OpeningLine::catalogueItemId)).toList();
+        for (OpeningLine line : ordered) {
+            if (line.qty() == null || line.qty().signum() <= 0) throw new BusinessException("Opening quantity must be above zero");
+            inventoryRepo.upsertInventoryRow(UUID.randomUUID(), tid, locationId, line.catalogueItemId());
+            ScInventory inv = inventoryRepo.lockByTenantIdAndLocationIdAndCatalogueItemId(tid, locationId, line.catalogueItemId())
+                    .orElseThrow();
+            if (movementRepo.findOneByReference(tid, inv.getId(), MIGRATION_REF, line.catalogueItemId(), "OPENING").isPresent()) {
+                already++;
+                continue;
+            }
+            if (inv.getQtyOnHand().signum() != 0) {
+                conflicts.add(line.catalogueItemId());
+                continue;
+            }
+            BigDecimal cost = line.unitCost() == null ? BigDecimal.ZERO : line.unitCost();
+            ScStockMovement mv = ScStockMovement.record(tid, inv, "OPENING", line.qty(), cost,
+                    MIGRATION_REF, line.catalogueItemId(), "POS stock migration", userId, userName);
+            inv.adjustQty(line.qty(), cost);
+            if (inv.getReorderPoint().signum() == 0 && line.reorderLevel() != null && line.reorderLevel().signum() > 0) {
+                inv.setReorderLevels(line.reorderLevel(), line.reorderQty());
+            }
+            inventoryRepo.save(inv);
+            movementRepo.save(mv);
+            applied++;
+        }
+        return new OpeningResult(applied, already, conflicts);
     }
 
     @Override
