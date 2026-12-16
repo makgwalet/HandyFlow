@@ -260,3 +260,13 @@ With it on:
 Known gaps: no screen toggle or display yet (1B-3c). The refund method rule refuses STORE_CREDIT for a sale with records unless a manager does it. Refund rows for methods outside CASH, CARD, EFT, ACCOUNT, VOUCHER are not written. A refund taken from a different method than the original is stored with no link to an original payment.
 
 Checked: the new rule functions (`recordable`, `storedRef`, `allocateRefund` including the split-without-method case) compiled and run alone (all cases pass). **Not compiled or run here:** the `PosService` changes, the controller route, the repository queries, `PosPaymentRecordingTest` (12 cases) and the extra rule tests; the permission-table test was updated for the new route. Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest,AuthorityCatalogueCoverageTest'`. Because this touches the sale, refund and void methods, sell, refund and void once with the setting **off** before turning it on for a test tenant (there is no toggle until 1B-3c, so a test tenant needs the setting changed with a database update).
+
+## 0678 — Phase 1B-3c: payment records on screen
+
+- **Settings**: a checkbox "Keep a payment record for each cash, card and EFT payment" with the selling rules (it saves with the dialog's Save button). It starts with the next sale; earlier sales are not changed.
+- **Receipt**: when records are kept, the receipt shows one line per tender ("Paid by CARD (AUTH-1)", "Refunded to CARD", "— reversed"). Sales with no records show nothing extra. The page reads the setting once and refreshes it after Save.
+- New `PosPaymentsList` with 3 tests.
+
+**Left out on purpose: payments in the Z-report.** Looking at `getZReport` for this patch, I found that the report totals by **time range for the whole business** (opening to closing time of the session), not by the session's own sales, and card/EFT sales with no session are only attached when accurate cash-up is on. With several tills on, a till's Z-report therefore includes the other tills' sales made in the same hours, and a card sale cannot be attributed to a till at all. Adding payments to it would build on that. **Recommended next fix (1B-2d):** with several tills on, attach every sale to the till's open session, and make the Z-report read its own session's sales. Until then, **do not turn on several tills for a business that relies on the Z-report per till.** The cash-up itself (expected cash, variance) is per session and is not affected.
+
+Checked: type check clean for `pages/pos`; 14 front-end tests pass (3 new). Not opened in a browser: open POS Settings and confirm the new checkbox; with a test tenant, turn it on, sell by card, open the receipt and confirm the line.

@@ -71,7 +71,7 @@ Additive: `GET /pos/transactions/{id}/payments` (POS_READ); the transaction resp
 |---|---|---|
 | 1B-3a (done in 0676; no screen toggle yet, so nobody can switch on a setting that does nothing) | Migration, entity, repository, `PosPaymentRules` with tests, the setting (not yet read by sales) | None |
 | 1B-3b (done in 0677; the read route is separate, `GET /pos/transactions/{id}/payments`, instead of a field on the transaction response) | Sale writes rows when on; refund and void maintain them; read route; characterisation tests with the setting on and off | Only when on |
-| 1B-3c | Payments shown on the transaction and receipt screens; "payments" total by method in the Z-report when recorded; settings toggle | Only when on |
+| 1B-3c (done in 0678 for the toggle and the receipt; the Z-report part was left out, see the changelog) | Payments shown on the transaction and receipt screens; "payments" total by method in the Z-report when recorded; settings toggle | Only when on |
 
 ## 9. Open points (defaults applied unless you say otherwise)
 

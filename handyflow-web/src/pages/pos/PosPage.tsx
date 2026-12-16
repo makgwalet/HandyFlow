@@ -7,6 +7,7 @@ import { afterPosWriteError } from './posIdempotency'
 import { getStoredTill, setStoredTill, withTill } from './posTill'
 import PosSettingsMore, { type MoreSettings } from './PosSettingsMore'
 import PosTillPicker from './PosTillPicker'
+import PosPaymentsList, { type PaymentRow } from './PosPaymentsList'
 import type { Till } from './PosTillsPanel'
 import {
   ShoppingCart, Package, AlertTriangle, X, Minus, Plus,
@@ -433,14 +434,22 @@ export function PosPage() {
   // Several tills (1B-2c). The server ignores the till unless the business has turned several tills on.
   const [tillId, setTillId] = useState<string | null>(getStoredTill())
   const [changingTill, setChangingTill] = useState(false)
-  const { data: multiTill = false } = useQuery<boolean>({
+  const { data: flags } = useQuery<{ multiTill: boolean; recordPayments: boolean }>({
     queryKey: ['pos-multi-till'],
     queryFn: async () => {
       try {
         const r = await apiClient.get('/api/v1/pos/settings')
-        return !!(r.data?.data ?? r.data)?.multiTill
-      } catch { return false }
+        const s = r.data?.data ?? r.data
+        return { multiTill: !!s?.multiTill, recordPayments: !!s?.recordPayments }
+      } catch { return { multiTill: false, recordPayments: false } }
     },
+  })
+  const multiTill = !!flags?.multiTill
+  const recordPayments = !!flags?.recordPayments
+  const { data: receiptPayments = [] } = useQuery<PaymentRow[]>({
+    queryKey: ['pos-payments', showReceipt?.id],
+    queryFn: async () => unwrap(await apiClient.get(`/api/v1/pos/transactions/${showReceipt!.id}/payments`)),
+    enabled: !!showReceipt && recordPayments,
   })
   const { data: tills = [] } = useQuery<Till[]>({
     queryKey: ['pos-tills'],
@@ -682,6 +691,7 @@ export function PosPage() {
       const updated = r.data?.data ?? r.data
       setSettingsForm(updated)
       qc.setQueryData(['pos-settings'], updated)
+      qc.invalidateQueries({ queryKey: ['pos-multi-till'] })
       setErrMsg('')
       setSettingsSaved(true)
       setTimeout(() => setSettingsSaved(false), 2000)
@@ -1800,6 +1810,7 @@ export function PosPage() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--hf-text-muted)' }}>
                     <span>Payment</span><span>{receiptData.paymentMethod}</span>
                   </div>
+                  <PosPaymentsList rows={receiptPayments} />
                   {(receiptData.changeGiven ?? 0) > 0 && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--hf-text-muted)' }}>
                       <span>Change</span><span>{fmtR(receiptData.changeGiven)}</span>
