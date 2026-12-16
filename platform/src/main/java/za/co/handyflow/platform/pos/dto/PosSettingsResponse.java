@@ -19,5 +19,6 @@ public record PosSettingsResponse(
         String stockSource,
         boolean multiTill,
         boolean recordPayments,
-        boolean cashMovements
+        boolean cashMovements,
+        boolean exchanges
 ) {}

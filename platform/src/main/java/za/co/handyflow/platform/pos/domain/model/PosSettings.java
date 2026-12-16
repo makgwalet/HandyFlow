@@ -92,6 +92,10 @@ public class PosSettings {
     @Column(name = "cash_movements", nullable = false)
     private boolean cashMovements = false;
 
+    /** Phase 2D. When true a cashier can exchange items in one step. Off by default. */
+    @Column(name = "exchanges", nullable = false)
+    private boolean exchanges = false;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -141,6 +145,10 @@ public class PosSettings {
     public void changeMultiTill(boolean on) {
         this.multiTill = on;
         this.updatedAt = Instant.now();
+    }
+
+    public void updateExchanges(Boolean on) {
+        if (on != null) { this.exchanges = on; this.updatedAt = Instant.now(); }
     }
 
     public void updateCashMovements(Boolean on) {

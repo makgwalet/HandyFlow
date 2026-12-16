@@ -18,5 +18,6 @@ public record UpdatePosSettingsRequest(
         Boolean storeReceipts,
         Boolean allowNegativeStock,
         Boolean recordPayments,
-        Boolean cashMovements
+        Boolean cashMovements,
+        Boolean exchanges
 ) {}

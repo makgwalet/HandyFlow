@@ -663,6 +663,13 @@ public class PosService {
     public TransactionResponse processRefund(TenantId tenantId, UUID originalTxnId,
                                              UUID userId, String staffName,
                                              ProcessRefundRequest req, boolean managerRights, UUID tillId) {
+        return processRefund(tenantId, originalTxnId, userId, staffName, req, managerRights, tillId, false);
+    }
+
+    /** {@code viaExchange} (phase 2D) skips only the "refund the way it was paid" check: an exchange settles as store credit by design. */
+    TransactionResponse processRefund(TenantId tenantId, UUID originalTxnId,
+                                      UUID userId, String staffName,
+                                      ProcessRefundRequest req, boolean managerRights, UUID tillId, boolean viaExchange) {
         PosRefundRules.reasonCodeProblem(req.reasonCode()).ifPresent(msg -> { throw new BusinessException(msg); });
         PosTransaction original = transactionRepo.findByIdAndTenantId(originalTxnId, tenantId)
                 .orElseThrow(() -> new NotFoundException("Transaction not found"));
@@ -716,7 +723,7 @@ public class PosService {
                 ? paymentRepo.findByTransaction(tenantId, originalTxnId).stream()
                         .filter(p -> "SALE".equals(p.getDirection()) && "CONFIRMED".equals(p.getStatus())).toList()
                 : List.of();
-        if (recording && req.refundMethod() != null && !originalPayments.isEmpty() && !managerRights
+        if (recording && !viaExchange && req.refundMethod() != null && !originalPayments.isEmpty() && !managerRights
                 && originalPayments.stream().noneMatch(p -> p.getMethod().equals(refundMethod))) {
             throw new BusinessException("This sale was not paid by " + refundMethod
                     + ". A refund goes back the way it was paid; ask a manager to refund another way.");
@@ -845,6 +852,81 @@ public class PosService {
         log.info("[POS] Refund {} processed against {}. Amount: {}", refNum,
                 original.getTransactionNumber(), totalAmount);
         return mapTransaction(refund, refundItems);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // Exchanges (phase 2D)
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Returns items from one earlier sale and sells new ones in a single step. It reuses {@link #processRefund} and
+     * {@link #processSale}, so every rule on those still applies, and links the two with one exchange id. All or nothing.
+     * The returned amount is settled as store credit and taken again on the sale as a voucher leg, so the drawer moves
+     * only by the difference the customer pays. A cheaper exchange is refused in this slice.
+     */
+    @Transactional
+    public ExchangeResponse processExchange(TenantId tenantId, UUID originalTxnId, UUID userId, String staffName,
+                                            ExchangeRequest req, boolean managerRights, UUID tillId) {
+        if (!posSettingsService.exchanges(tenantId)) {
+            throw new BusinessException("Exchanges are not turned on. A manager can turn them on in POS settings.");
+        }
+        if (req == null || req.returnItems() == null || req.returnItems().isEmpty()
+                || req.newItems() == null || req.newItems().isEmpty()) {
+            throw new BusinessException("An exchange needs at least one item coming back and one going out.");
+        }
+        PosTransaction original = transactionRepo.findByIdAndTenantId(originalTxnId, tenantId)
+                .orElseThrow(() -> new NotFoundException("Transaction not found"));
+        if (original.getOriginalTransactionId() != null) {
+            throw new BusinessException("Only a sale can be exchanged, not a refund.");
+        }
+        if ("ACCOUNT".equals(original.getPaymentMethod())) {
+            throw new BusinessException("A sale on account cannot be exchanged yet. Refund and sell separately.");
+        }
+
+        // 1. Price what is going out (the same price as the sale will take; the sale itself checks it again).
+        BigDecimal newTotal = BigDecimal.ZERO;
+        for (ProcessSaleRequest.SaleLineItem line : req.newItems()) {
+            if (line.qty() == null || line.unitPrice() == null) {
+                throw new BusinessException("Every new item needs a quantity and a price.");
+            }
+            newTotal = newTotal.add(PosTransactionItem.create(null, tenantId.getValue(), line.catalogueItemId(), "quote", null,
+                    line.qty(), line.unitPrice(), resolveVatRate(tenantId, line.catalogueItemId()), line.discountPct()).getLineTotal());
+        }
+
+        // 2. The refund (store credit, no cash moves).
+        TransactionResponse refundResp = processRefund(tenantId, originalTxnId, userId, staffName,
+                new ProcessRefundRequest(req.returnItems(), "STORE_CREDIT", req.reason(), req.reasonCode()),
+                managerRights, tillId, true);
+
+        PosExchangeRules.Settlement settlement = PosExchangeRules.settle(refundResp.totalAmount(), newTotal);
+        String problem = PosExchangeRules.lowerProblem(settlement);
+        if (problem == null) problem = PosExchangeRules.differenceMethodProblem(settlement, req.differenceMethod());
+        if (problem == null && settlement.kind() == PosExchangeRules.Kind.CUSTOMER_PAYS && "CASH".equals(req.differenceMethod())
+                && (req.amountTendered() == null || req.amountTendered().compareTo(settlement.difference()) < 0)) {
+            problem = "Cash handed over must cover the difference of R" + settlement.difference() + ".";
+        }
+        if (problem != null) throw new BusinessException(problem);   // rolls the refund back too
+
+        // 3. The sale, paid by the returned amount as a voucher leg plus the difference.
+        TransactionResponse saleResp = processSale(tenantId, userId, staffName, new ProcessSaleRequest(
+                original.getCustomerId(), original.getCustomerName(), req.newItems(),
+                "SPLIT", null, null,
+                PosExchangeRules.saleLegs(refundResp.totalAmount(), settlement, req.differenceMethod(), req.amountTendered(), req.paymentRef()),
+                null, null, req.notes()), managerRights, tillId);
+
+        // 4. Link the two rows.
+        UUID exchangeId = UUID.randomUUID();
+        for (UUID id : List.of(refundResp.id(), saleResp.id())) {
+            PosTransaction row = transactionRepo.findByIdAndTenantId(id, tenantId).orElseThrow();
+            row.linkExchange(exchangeId);
+            transactionRepo.save(row);
+        }
+        audit(tenantId, "POS_EXCHANGE", "POS_TRANSACTION", saleResp.id(), auditMap(
+                "exchange", exchangeId, "original", original.getTransactionNumber(), "refund", refundResp.transactionNumber(),
+                "sale", saleResp.transactionNumber(), "returned", refundResp.totalAmount(), "new", saleResp.totalAmount(),
+                "customerPays", settlement.difference(), "method", req.differenceMethod()));
+        return new ExchangeResponse(exchangeId, refundResp.totalAmount(), saleResp.totalAmount(), settlement.difference(),
+                refundResp, saleResp);
     }
 
     // ═══════════════════════════════════════════════════════════════════════════

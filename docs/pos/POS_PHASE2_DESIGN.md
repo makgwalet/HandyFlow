@@ -33,7 +33,7 @@ Shift and cash management, returns and exchanges, a reconciliation view, sales b
 - Time zone: POS settings hold no time zone, so days run in South African time (the zone POS already uses for its Z-report) and the response says so. **Grouping by hour is not built:** it needs the stored time zone of `created_at` confirmed against a real database first, and a wrong guess would put sales in the wrong hour. It stays on the list until you can run one check (see changelog 0685).
 - Status: built in 0685 (TILL and CASHIER).
 
-Linked exchanges (the part of 2D not built) are designed in `POS_EXCHANGES_DESIGN.md` (patch 0695).
+Linked exchanges are designed in `POS_EXCHANGES_DESIGN.md` (0695); the server is built in 0696 (screen X3 not yet).
 
 ## Open points for you (defaults apply if you say nothing)
 

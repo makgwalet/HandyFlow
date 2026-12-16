@@ -55,6 +55,8 @@ public class PosTransaction {
     // ── Refund linkage ────────────────────────────────────────────────────────
     /** For REFUND transactions: the ID of the original sale being refunded */
     @Column(name = "original_transaction_id") private UUID   originalTransactionId;
+    /** Phase 2D: the same value on the refund and the new sale of one exchange; empty on every other row. */
+    @Column(name = "exchange_id") private UUID exchangeId;
     @Column(name = "refund_reason")           private String refundReason;
 
     // ── Cash session ──────────────────────────────────────────────────────────
@@ -100,6 +102,8 @@ public class PosTransaction {
         t.updatedAt           = Instant.now();
         return t;
     }
+
+    public void linkExchange(UUID exchangeId) { this.exchangeId = exchangeId; this.updatedAt = Instant.now(); }
 
     /** Creates a REFUND transaction linked to an original sale */
     public static PosTransaction createRefund(TenantId tenantId, String transactionNumber,

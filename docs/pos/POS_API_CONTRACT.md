@@ -145,3 +145,9 @@ Cash movements (0689; off unless `cashMovements` is on in POS settings, otherwis
 `GET /pos/reports/margin?from=YYYY-MM-DD&to=YYYY-MM-DD` (**POS_MANAGE**, 0691): `{from, to, timeZone, items[], totals}`; each line has `key, label, qty, revenue (ex-VAT), unknownCostRevenue, cost, margin, marginPct`. Sales less returns; margin is worked out only on lines whose cost was known at the time of sale; `marginPct` is null when none was. At most 366 days and 500 items. Sale lines now carry `unit_cost` (V1334); it is not in any existing response.
 
 `POST /pos/transactions/{id}/refund` (0693): each line in `items` may carry `disposition`, `RESELLABLE` (default, the old behaviour) or `DAMAGED`. A damaged item is refunded as usual but never goes back on the shelf. One item cannot be both in the same refund. The refund line keeps the choice.
+
+## POST /api/v1/pos/transactions/{id}/exchange (0696)
+
+Needs POS_SELL and (POS_MANAGE or POS_REFUND), and the **Exchanges** setting (default off). Optional `X-Pos-Till` header.
+Body: `returnItems[]` (same lines as a refund, optional `disposition`), `reason`, `reasonCode`, `newItems[]` (same lines as a sale), `differenceMethod` (CASH, CARD or EFT, only when the new items cost more), `amountTendered` (CASH), `paymentRef`, `notes`.
+Returns 201 with `exchangeId`, `returnedTotal`, `newTotal`, `customerPays`, and the `refund` and `sale` transactions. Refused when: the setting is off, the sale is on account or is itself a refund, the new items cost less, the method is missing or wrong, or cash does not cover the difference. Settings PUT accepts `exchanges`.

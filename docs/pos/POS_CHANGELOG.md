@@ -418,3 +418,11 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - New `docs/pos/POS_EXCHANGES_DESIGN.md`. An exchange would reuse today's refund and sale code in one transaction, joined by one nullable `exchange_id`, and settle by the difference through a non-cash "exchange credit" so the drawer only moves by the net amount.
 - Three slices (server, reconciliation, screen) and five points for you (X-1..X-5). No code, no migration, no setting. No threshold or day limit chosen by me (OD-07).
 - Nothing was run; this is a document.
+
+## 0696 — Phase 2D exchanges, server (X1), setting off by default
+
+- New `POST /pos/transactions/{id}/exchange` (POS_SELL and POS_MANAGE or POS_REFUND). One call reuses `processRefund` (as STORE_CREDIT) and `processSale` (SPLIT: a VOUCHER leg for the returned amount plus the difference by CASH, CARD or EFT) and links both rows with a new `pos_transactions.exchange_id` (V1336, nullable; old rows empty). New setting `pos_settings.exchanges`, default false, in the settings response and update request.
+- Pure rules in `PosExchangeRules`. `processRefund` gained a package-private overload with a `viaExchange` flag that skips only the "refund the way it was paid" check; the public methods behave as before.
+- **Refused:** setting off, sale on account, exchanging a refund, a cheaper exchange (needs a part-cash, part-credit refund; not built), a missing or invalid method, cash that does not cover the difference.
+- **Run here:** `PosExchangeRules` harness (15 checks, all pass); V1336 twice on scratch Postgres (old row empty, setting false). **Not run:** `PosService.processExchange`, the controller, `PosExchangeServiceTest` (9 cases), `PosExchangeRulesTest`, the permission table row, anything on a real database. All need your Maven.
+- **Known gaps:** no screen yet and no settings checkbox (X3); the journal posting of an exchange is unchecked (OD-05); I did not confirm the platform's idempotency header covers the new route.

@@ -231,6 +231,23 @@ public class PosController {
                         TenantContext.getCurrentUserId(), staffName, req, manager, tillId)));
     }
 
+    @PostMapping("/transactions/{id}/exchange")
+    @PreAuthorize("hasAuthority('POS_SELL') and hasAnyAuthority('POS_MANAGE', 'POS_REFUND')")
+    @Operation(summary = "Exchange items from a completed sale for new ones in one step (needs the Exchanges setting). " +
+            "The customer pays any difference; a cheaper exchange is refused for now.")
+    public ResponseEntity<ApiResponse<ExchangeResponse>> exchange(
+            @PathVariable UUID id,
+            @Valid @RequestBody ExchangeRequest req,
+            @RequestHeader(value = "X-Pos-Till", required = false) UUID tillId) {
+        String staffName = TenantContext.getCurrentUserName();
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        boolean manager = auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "POS_MANAGE".equals(a.getAuthority()) || "POS_ADMIN".equals(a.getAuthority()));
+        return ResponseEntity.status(201).body(ApiResponse.success("Exchange processed",
+                posService.processExchange(TenantContext.getTenantIdAsObject(), id,
+                        TenantContext.getCurrentUserId(), staffName, req, manager, tillId)));
+    }
+
     // ── Barcode lookup ────────────────────────────────────────────────────────
 
     @GetMapping("/barcode/{barcode}")
