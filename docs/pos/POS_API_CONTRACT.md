@@ -143,3 +143,5 @@ Cash movements (0689; off unless `cashMovements` is on in POS settings, otherwis
 - `PUT /pos/settings` accepts and `GET /pos/settings` returns `cashMovements`.
 
 `GET /pos/reports/margin?from=YYYY-MM-DD&to=YYYY-MM-DD` (**POS_MANAGE**, 0691): `{from, to, timeZone, items[], totals}`; each line has `key, label, qty, revenue (ex-VAT), unknownCostRevenue, cost, margin, marginPct`. Sales less returns; margin is worked out only on lines whose cost was known at the time of sale; `marginPct` is null when none was. At most 366 days and 500 items. Sale lines now carry `unit_cost` (V1334); it is not in any existing response.
+
+`POST /pos/transactions/{id}/refund` (0693): each line in `items` may carry `disposition`, `RESELLABLE` (default, the old behaviour) or `DAMAGED`. A damaged item is refunded as usual but never goes back on the shelf. One item cannot be both in the same refund. The refund line keeps the choice.

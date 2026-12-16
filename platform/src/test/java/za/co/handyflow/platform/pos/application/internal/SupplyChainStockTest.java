@@ -133,4 +133,29 @@ class SupplyChainStockTest {
         port.returnForRefund(tenant, List.of(line(service, "1")), UUID.randomUUID(), UUID.randomUUID(), "R", "O", user);
         verify(facade, never()).returnToStock(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
+
+    // ── Phase 2D: damaged returns ──────────────────────────────────────────────
+
+    @Test void aRefundWithDamagedLinesSendsThemToSupplyChainAsDamagedAndTheRestAsResellable() {
+        UUID other = UUID.randomUUID();
+        when(catalogue.findItemById(tenant, other)).thenReturn(Optional.of(item(other, "PRODUCT")));
+        UUID refundId = UUID.randomUUID(), original = UUID.randomUUID();
+
+        port.returnForRefund(tenant, List.of(line(product, "1")), List.of(line(other, "2")), original, refundId, "POS-R1", "POS-1", user);
+
+        verify(facade).returnToStock(eq(tenant), eq(loc), eq(StockFacade.ReturnKind.REFUND), eq(refundId), eq("POS-R1"), eq(original),
+                eq(List.of(new StockFacade.Line(product, new BigDecimal("1")))), eq(StockFacade.Disposition.RESELLABLE), eq(user), any());
+        verify(facade).returnToStock(eq(tenant), eq(loc), eq(StockFacade.ReturnKind.REFUND), eq(refundId), eq("POS-R1"), eq(original),
+                eq(List.of(new StockFacade.Line(other, new BigDecimal("2")))), eq(StockFacade.Disposition.DAMAGED), eq(user), any());
+    }
+
+    @Test void aRefundWithNoDamagedLinesMakesNoDamagedCall() {
+        port.returnForRefund(tenant, List.of(line(product, "1")), List.of(), UUID.randomUUID(), UUID.randomUUID(), "POS-R1", "POS-1", user);
+        verify(facade, never()).returnToStock(any(), any(), any(), any(), any(), any(), any(), eq(StockFacade.Disposition.DAMAGED), any(), any());
+    }
+
+    @Test void damagedServicesAreNotSentToSupplyChain() {
+        port.returnForRefund(tenant, List.of(), List.of(line(service, "1")), UUID.randomUUID(), UUID.randomUUID(), "POS-R1", "POS-1", user);
+        verify(facade, never()).returnToStock(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
 }

@@ -38,6 +38,11 @@ public class PosTransactionItem {
 
     public void recordCost(BigDecimal unitCost) { this.unitCost = unitCost; }
 
+    /** Phase 2D. Refund lines only: RESELLABLE (back on the shelf) or DAMAGED (written off). Null elsewhere and on older refunds. */
+    @Column(name = "disposition", length = 12) private String disposition;
+
+    public void recordDisposition(String disposition) { this.disposition = disposition; }
+
     public void linkToOriginal(UUID originalItemId) { this.originalItemId = originalItemId; }
 
     public static PosTransactionItem create(UUID transactionId, UUID tenantId,

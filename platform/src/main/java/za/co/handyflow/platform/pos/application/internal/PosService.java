@@ -693,6 +693,19 @@ public class PosService {
             }
         }
 
+        // What happens to each returned item (2D). Checked before anything is written.
+        List<PosDispositionRules.Choice> choices = new ArrayList<>();
+        try {
+            for (ProcessRefundRequest.RefundLine line : req.items()) {
+                choices.add(new PosDispositionRules.Choice(originalItemMap.get(line.transactionItemId()).getCatalogueItemId(),
+                        PosDispositionRules.parse(line.disposition())));
+            }
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(e.getMessage());
+        }
+        String dispositionConflict = PosDispositionRules.conflict(choices, id -> getCatalogueItemName(tenantId, id));
+        if (dispositionConflict != null) throw new BusinessException(dispositionConflict);
+
         // Resolve refund method
         String refundMethod = req.refundMethod() != null ? req.refundMethod() : original.getPaymentMethod();
 
@@ -732,6 +745,7 @@ public class PosService {
         BigDecimal totalVat = BigDecimal.ZERO;
         List<PosTransactionItem> refundItems = new ArrayList<>();
         List<PosStockPort.Line> stockReturns = new ArrayList<>();
+        List<PosStockPort.Line> damagedReturns = new ArrayList<>();
 
         for (ProcessRefundRequest.RefundLine line : req.items()) {
             PosTransactionItem orig = originalItemMap.get(line.transactionItemId());
@@ -750,11 +764,19 @@ public class PosService {
             subtotal = subtotal.add(refundItem.getUnitPrice().multiply(refundItem.getQty()));
             totalVat = totalVat.add(refundItem.getVatAmount());
 
-            stockReturns.add(new PosStockPort.Line(orig.getCatalogueItemId(), line.qtyReturned()));
+            PosDispositionRules.Disposition disposition = PosDispositionRules.parse(line.disposition());
+            refundItem.recordDisposition(disposition.name());
+            (disposition == PosDispositionRules.Disposition.DAMAGED ? damagedReturns : stockReturns)
+                    .add(new PosStockPort.Line(orig.getCatalogueItemId(), line.qtyReturned()));
         }
         // Return stock (one call for the whole refund)
-        stock(tenantId).returnForRefund(tenantId, stockReturns, original.getId(),
-                refund.getId(), refNum, original.getTransactionNumber(), userId);
+        if (damagedReturns.isEmpty()) {
+            stock(tenantId).returnForRefund(tenantId, stockReturns, original.getId(),
+                    refund.getId(), refNum, original.getTransactionNumber(), userId);
+        } else {
+            stock(tenantId).returnForRefund(tenantId, stockReturns, damagedReturns, original.getId(),
+                    refund.getId(), refNum, original.getTransactionNumber(), userId);
+        }
 
         BigDecimal totalAmount = refundItems.stream()
                 .map(PosTransactionItem::getLineTotal)
@@ -818,7 +840,8 @@ public class PosService {
 
         audit(tenantId, "POS_REFUND", "POS_TRANSACTION", refund.getId(), auditMap(
                 "number", refNum, "original", original.getTransactionNumber(), "total", totalAmount,
-                "method", refundMethod, "reasonCode", req.reasonCode(), "reason", req.reason()));
+                "method", refundMethod, "reasonCode", req.reasonCode(), "reason", req.reason(),
+                "damagedLines", damagedReturns.size()));
         log.info("[POS] Refund {} processed against {}. Amount: {}", refNum,
                 original.getTransactionNumber(), totalAmount);
         return mapTransaction(refund, refundItems);

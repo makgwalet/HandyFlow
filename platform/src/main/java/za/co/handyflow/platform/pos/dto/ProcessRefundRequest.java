@@ -21,6 +21,9 @@ public record ProcessRefundRequest(
 ) {
     public record RefundLine(
             UUID       transactionItemId,   // must belong to the original transaction
-            BigDecimal qtyReturned          // must be <= original qty
-    ) {}
+            BigDecimal qtyReturned,         // must be <= original qty
+            String     disposition          // optional (phase 2D): RESELLABLE (default) or DAMAGED
+    ) {
+        public RefundLine(UUID transactionItemId, BigDecimal qtyReturned) { this(transactionItemId, qtyReturned, null); }
+    }
 }

@@ -96,6 +96,17 @@ final class SupplyChainStock implements PosStockPort {
     }
 
     @Override
+    public void returnForRefund(TenantId tenantId, List<Line> resellable, List<Line> damaged, UUID originalTransactionId,
+                                UUID refundId, String refundNumber, String originalNumber, UUID userId) {
+        returnForRefund(tenantId, resellable, originalTransactionId, refundId, refundNumber, originalNumber, userId);
+        List<StockFacade.Line> bad = tracked(tenantId, damaged);
+        if (bad.isEmpty()) return;
+        // Received and written off in one step, so Supply Chain keeps the trail but the item is not sellable again.
+        stock.returnToStock(tenantId, stock.storeLocation(tenantId), StockFacade.ReturnKind.REFUND, refundId,
+                refundNumber, originalTransactionId, bad, StockFacade.Disposition.DAMAGED, userId, null);
+    }
+
+    @Override
     public void returnForVoid(TenantId tenantId, List<Line> lines,
                               UUID transactionId, String transactionNumber, String reason, UUID userId) {
         List<StockFacade.Line> tracked = tracked(tenantId, lines);

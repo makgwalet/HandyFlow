@@ -46,6 +46,16 @@ interface PosStockPort {
         return java.util.Map.of();
     }
 
+    /**
+     * A refund in which some lines are damaged (phase 2D). Resellable lines go back as in the method above; damaged lines
+     * never become sellable stock again. The default does nothing for damaged lines, which is right for POS's own stock:
+     * the sale already took them out and nothing puts them back. Same one-call-per-refund rule.
+     */
+    default void returnForRefund(TenantId tenantId, List<Line> resellable, List<Line> damaged, UUID originalTransactionId,
+                                 UUID refundId, String refundNumber, String originalNumber, UUID userId) {
+        returnForRefund(tenantId, resellable, originalTransactionId, refundId, refundNumber, originalNumber, userId);
+    }
+
     /** Puts voided quantities back, all lines of one void in one call. Items that are not stock-tracked are ignored. */
     void returnForVoid(TenantId tenantId, List<Line> lines,
                        UUID transactionId, String transactionNumber, String reason, UUID userId);
