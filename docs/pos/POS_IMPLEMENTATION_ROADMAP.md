@@ -66,7 +66,7 @@ The stock *design* is in `POS_STOCK_FACADE_DESIGN.md`. Work that does not depend
 
 Shift and cash management (drops, paid-outs, blind count, handover, variance approval), returns and exchanges with disposition, reconciliation view, sales by till and cashier, margin report.
 
-Design and slicing (2A to 2F) in 0684: `POS_PHASE2_DESIGN.md`. 2A server side (sales by till and cashier) in 0685, screen in 0686; 2F reconciliation (server) in 0687.
+Design and slicing (2A to 2F) in 0684: `POS_PHASE2_DESIGN.md`. 2A server side (sales by till and cashier) in 0685, screen in 0686; 2F reconciliation in 0687 (server) and 0688 (screen).
 
 ## Phase 3 — SME growth
 

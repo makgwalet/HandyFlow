@@ -347,3 +347,10 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Code: `ReconciliationResponse`, `PosReconciliationRules` (pure), `PosService.reconciliation`, one query in `PosPaymentRepository`, two in `PosTransactionRepository`, a permission-table row.
 
 **Checked here:** `PosReconciliationRules` compiled and run alone (11 checks). **Not compiled or run:** the three JPQL queries (the `NOT EXISTS` and the correlated sum are the likeliest to need a fix), the service, the controller, `PosReconciliationRulesTest`, `PosReconciliationServiceTest`. Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest'`, then call the route for a closed session with a known variance, and for one where a sale was voided after cash-up. Next, 2F-ui: a Reconcile view reachable from each session.
+
+## 0688 — Phase 2F-ui: "Cash-ups" screen
+
+- New section **Cash-ups** under Point of sale (POS_READ). Left: the 30 most recent cash sessions, each marked with its cash difference or "not posted" when the ledger post failed. Right: the session you pick, laid out from the 0687 route: findings (or "Nothing to flag"), cash, sales, by tender (or a note on how to switch payment records on), and the ledger status ("Not known" for sessions closed before 0681; it is never guessed).
+- This is the first place in the POS screens where past sessions can be listed; before this only the open session and the Z-report were reachable.
+- No server change, no setting. Read-only.
+- **Run:** 7 new tests; all POS and navigation tests (77) pass; `tsc` clean for `pages/pos` and `moduleSections`. **Not done:** nothing opened in a browser, and the screen has not met the real route (0687 is unrun). Only the latest 30 sessions are listed; paging is not built.

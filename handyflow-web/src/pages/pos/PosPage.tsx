@@ -8,6 +8,7 @@ import { getStoredTill, setStoredTill, withTill } from './posTill'
 import PosSettingsMore, { type MoreSettings } from './PosSettingsMore'
 import PosAttentionBanner from './PosAttentionBanner'
 import PosSalesReport from './PosSalesReport'
+import PosReconciliation from './PosReconciliation'
 import PosTillPicker from './PosTillPicker'
 import PosPaymentsList, { type PaymentRow } from './PosPaymentsList'
 import type { Till } from './PosTillsPanel'
@@ -1419,6 +1420,7 @@ export function PosPage() {
             </>
           )
           case 'reports': return <PosSalesReport />
+          case 'cash-ups': return <PosReconciliation />
           default: return null
         }
       }}>

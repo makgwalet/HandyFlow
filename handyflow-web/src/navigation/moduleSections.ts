@@ -1306,6 +1306,7 @@ export const POS_SECTIONS: ModuleSections = {
         { id: 'sell', label: 'POS Terminal', icon: ShoppingCart },
         { id: 'transactions', label: 'Transactions', icon: Receipt },
         { id: 'reports', label: 'Sales reports', icon: BarChart3, permission: 'POS_READ' },
+        { id: 'cash-ups', label: 'Cash-ups', icon: Calculator, permission: 'POS_READ' },
       ],
     },
     {
