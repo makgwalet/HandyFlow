@@ -281,3 +281,7 @@ Corrects a gap in 0673 found while preparing 0678 (see that entry).
 - Four new queries on `PosTransactionRepository` (by session), no migration.
 
 Checked: type check unaffected (back-end only). **Not compiled or run here:** the repository queries (including the JPQL), the `PosService` changes, `PosZReportScopeTest` (2 cases) and 2 new cases in `PosMultiTillSessionTest`. Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest'`; the new JPQL is only proven when the app starts, so start it and open one Z-report of each kind.
+
+## 0680 — Phase 1B-4 design: ledger status and needs-attention (replaces the planned outbox; design only)
+
+New `docs/pos/POS_POSTING_STATUS_DESIGN.md`. After re-reading the code I recommend **against** the general outbox planned in `POS_ENGINE_ARCHITECTURE.md`: stock has to stay in the sale's transaction (a sale below zero stock is refused, OD-08), and the ledger already has idempotency by key, a failure queue and a repost button. What is actually missing is that a failed session post can end up only in the log (G-1), and that POS cannot list sessions that never reached the ledger (G-2). The design adds a `journal_status` on the cash session, records every failure in Accounting's queue, and adds a needs-attention list and banner. Three-patch plan (1B-4a, 1B-4b, 1B-4c) and four open points with defaults (P-1..P-4). Please say if you want the outbox anyway (P-1). No code, migration or behaviour changed. Nothing was run.
