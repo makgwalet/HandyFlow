@@ -100,3 +100,11 @@ Tests: 2 more rule tests and 8 more service tests (limit off/on/manager, reason 
 - Account sales (no cash) are not posted at all; they need Invoicing (OD-10).
 
 Tests: `PosLedgerRulesTest` (5, pure) and `PosLedgerServiceTest` (7: default codes, tenant codes, missing account kept in the queue, netting, reversal, netting off, only closed sessions). Not run here (no Maven). Migration run twice on scratch PostgreSQL. Front end type check clean.
+
+## 0662 — Phase 1A-11: isolation and permission tests; two lookups hardened
+
+- **Hardened:** applying a stock adjustment and listing an adjustment's lines looked up each stock item by id alone. They were safe in practice (the lines were validated for the tenant when created) but are now tenant-scoped too, so a bad row could never reach another tenant's stock.
+- `PosTenantIsolationTest`: (1) a source scan that fails if POS code calls an unscoped repository lookup (`findById`, `deleteById`, `findAll()` and similar); (2) a check that every repository method takes a tenant or is on a short named list of by-parent and by-session lookups, so a new unscoped method fails until someone reviews it; (3) eleven service methods that take an id from the caller (transaction, receipt, void, refund, close session, Z-report, repost journal, update stock item, stock movements, apply adjustment, receive stock) answer "not found" for another tenant's id and write nothing.
+- `PosControllerPermissionsTest`: the permission each of the 27 routes needs, written out. The table was checked against the route generator (27 of 27 match). A change to who may do what now fails the test until the table is edited with a reason.
+
+Not run here (no Maven). Not covered: HTTP-level tests with real security filters and a real database (they need the Spring test setup; listed for Phase 1B), and the module-entitlement switch (a platform setting).

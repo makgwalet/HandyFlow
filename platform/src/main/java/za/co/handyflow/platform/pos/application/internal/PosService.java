@@ -956,7 +956,7 @@ public class PosService {
 
         List<PosStockAdjustmentItem> lines = adjustmentItemRepo.findByAdjustmentId(adjustmentId);
         for (PosStockAdjustmentItem line : lines) {
-            PosStockItem stockItem = stockItemRepo.findById(line.getStockItemId())
+            PosStockItem stockItem = stockItemRepo.findByIdAndTenantId(line.getStockItemId(), tenantId)
                     .orElseThrow(() -> new NotFoundException("Stock item not found"));
 
             BigDecimal qtyBefore = stockItem.getQtyOnHand();
@@ -1523,7 +1523,7 @@ public class PosService {
                                                   PosStockAdjustment adj,
                                                   List<PosStockAdjustmentItem> lines) {
         List<StockAdjustmentResponse.AdjustmentLineResponse> lineResponses = lines.stream().map(l -> {
-            String itemName = stockItemRepo.findById(l.getStockItemId())
+            String itemName = stockItemRepo.findByIdAndTenantId(l.getStockItemId(), tenantId)
                     .map(s -> resolveItemName(tenantId, s.getCatalogueItemId(), "Unknown"))
                     .orElse("Unknown");
             return new StockAdjustmentResponse.AdjustmentLineResponse(

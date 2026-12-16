@@ -77,3 +77,33 @@ How real tenants use POS today (VAT-inclusive prices? card machines? number of c
 ## Addendum (0659): finding found while fixing F-07
 
 **F-23 (S2) — custom items could be refunded without limit.** `getAlreadyRefundedQty` matched refund lines to sale lines by catalogue item only. A refund line has its own id, and a custom (open) item has no catalogue item, so a custom line was never counted as refunded and could be refunded again and again. Two sale lines with the same catalogue item were also mixed together. Fixed in 0659 by recording the sale line on each refund line (`original_item_id`, V1321); older refund lines keep the old matching.
+
+## Status after Phase 1A (patches 0654 to 0662)
+
+| Finding | Status | How |
+|---|---|---|
+| F-01 price and discount trust | Fixed, opt-in | Input checks always on; price control per tenant (0656) |
+| F-02 duplicate sale, numbering race | Fixed | Idempotency key from the screen, atomic counter (0657) |
+| F-03 stock race | Fixed | Row version, 409 on conflict (0655) |
+| F-04 two stock systems | **Open** | Decision OD-01, Phase 1B |
+| F-05 non-cash sales outside sessions | Fixed, opt-in | Accurate cash-up (0658) |
+| F-06 ledger posting | Partly fixed | Failures visible, post-again, tenant accounts, refund netting opt-in (0661). Cost of sales, post-close voids, clearing account, account sales still open |
+| F-07 sale discount, refund amount | Fixed | 0659 |
+| F-08 void rules | Fixed | 0659. Post-close void reversal open |
+| F-09 expected cash | Fixed, opt-in | 0658 |
+| F-10 one open session | Fixed | Unique index (0655) |
+| F-11 payment lifecycle | **Open** | Phase 1B |
+| F-12 refund authority | Fixed | POS_MANAGE or POS_REFUND, optional limit (0660) |
+| F-13 audit trail | Fixed | 0660 |
+| F-14 locations and tills | **Open** | Phase 1B |
+| F-15 offline | **Open** | Phase 3 |
+| F-16 pricing engine | **Open** | Phase 1B |
+| F-17 receipt as tax invoice | **Open** | OD-13 |
+| F-18 VAT inclusive pricing | **Open** | OD-02 |
+| F-19 missing domains | **Open** | Later phases |
+| F-20 front-end monolith | **Open** | Not started |
+| F-21 test coverage | Improved | 7 tests to about 90, none run in the build workspace |
+| F-22 cost method | **Open** | Not reviewed |
+| F-23 custom item over-refund | Fixed | 0659 |
+
+Everything marked "opt-in" is off until a tenant turns it on. Nothing in this table has been run against a real database or in the browser; that check is yours.
