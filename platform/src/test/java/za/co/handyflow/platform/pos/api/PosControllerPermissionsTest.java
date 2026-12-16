@@ -26,6 +26,7 @@ class PosControllerPermissionsTest {
             Map.entry("POST /cash-sessions/{id}/repost-journal", "POS_MANAGE"),
             Map.entry("GET /cash-sessions/{id}/z-report", "POS_READ"),
             Map.entry("GET /attention", "POS_MANAGE"),
+            Map.entry("GET /cash-sessions/{id}/reconciliation", "POS_READ"),
             Map.entry("GET /reports/sales-by", "POS_READ"),
             Map.entry("POST /sell", "POS_SELL"),
             Map.entry("GET /transactions", "POS_READ"),

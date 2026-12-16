@@ -336,3 +336,14 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - `posSalesReport.ts` holds the date helpers; "today" is the local day, not UTC.
 - Uses only the route from 0685. No server change, no setting.
 - **Run:** 7 helper and screen tests plus the existing POS and navigation tests (70 in all) pass; `tsc` is clean for `pages/pos` and `moduleSections`. **Not done:** nothing opened in a browser; the screen has not been run against the real route (which itself is unrun, see 0685). Hour grouping still waits on the `created_at` check in 0685.
+
+## 0687 — Phase 2F: session reconciliation (server)
+
+- New route `GET /api/v1/pos/cash-sessions/{id}/reconciliation` (**POS_READ**, same as the Z-report). Read-only; no migration, no setting.
+- It lays one session out for checking: opening float, expected cash, counted cash and variance; sales, refunds and net; by tender (from payment records) what was paid in, paid back and the net, to match against card and EFT statements; the ledger status from 0681; and plain **findings**.
+- Two things the Z-report cannot show: **expected cash worked out again now** against what was stored at cash-up (a sale or refund changed after cashing up shows as a finding; the stored figure is never rewritten), and, when payment records are kept, how many sales have **no payment record** or **records that do not add up** to the sale total.
+- Findings say what differs and never why. A clean session has none; a skipped or unknown ledger status is not a finding.
+- Basis: sales are those attached to the session (the same basis as the ledger journal), not a time range. Sales made before records were switched on show as "no payment record" by design.
+- Code: `ReconciliationResponse`, `PosReconciliationRules` (pure), `PosService.reconciliation`, one query in `PosPaymentRepository`, two in `PosTransactionRepository`, a permission-table row.
+
+**Checked here:** `PosReconciliationRules` compiled and run alone (11 checks). **Not compiled or run:** the three JPQL queries (the `NOT EXISTS` and the correlated sum are the likeliest to need a fix), the service, the controller, `PosReconciliationRulesTest`, `PosReconciliationServiceTest`. Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest'`, then call the route for a closed session with a known variance, and for one where a sale was voided after cash-up. Next, 2F-ui: a Reconcile view reachable from each session.

@@ -313,4 +313,22 @@ public interface PosTransactionRepository extends JpaRepository<PosTransaction, 
         GROUP BY t.servedBy, t.servedByName
         """)
     List<Object[]> refundsByCashier(TenantId tenantId, Instant from, Instant to);
+
+    // ── Reconciliation checks (phase 2F): a sale with no payment record, and a sale whose records do not add up ──
+
+    @Query("""
+        SELECT COUNT(t) FROM PosTransaction t
+        WHERE t.cashSessionId = :sessionId AND t.originalTransactionId IS NULL AND t.status IN ('COMPLETED', 'REFUNDED')
+        AND NOT EXISTS (SELECT 1 FROM PosPayment p WHERE p.transactionId = t.id AND p.direction = 'SALE')
+        """)
+    long countSalesWithoutPaymentRecords(UUID sessionId);
+
+    @Query("""
+        SELECT COUNT(t) FROM PosTransaction t
+        WHERE t.cashSessionId = :sessionId AND t.originalTransactionId IS NULL AND t.status IN ('COMPLETED', 'REFUNDED')
+        AND EXISTS (SELECT 1 FROM PosPayment p WHERE p.transactionId = t.id AND p.direction = 'SALE')
+        AND t.totalAmount <> (SELECT COALESCE(SUM(p2.amount), 0) FROM PosPayment p2
+                              WHERE p2.transactionId = t.id AND p2.direction = 'SALE' AND p2.status = 'CONFIRMED')
+        """)
+    long countSalesNotMatchingPaymentRecords(UUID sessionId);
 }

@@ -80,6 +80,14 @@ public class PosController {
                         TenantContext.getCurrentUserId(), userName, req)));
     }
 
+    @GetMapping("/cash-sessions/{id}/reconciliation")
+    @PreAuthorize("hasAuthority('POS_READ')")
+    @Operation(summary = "A cash session laid out for checking: cash count, sales and refunds, tenders from payment records, ledger status and plain findings")
+    public ResponseEntity<ApiResponse<ReconciliationResponse>> reconciliation(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(
+                posService.reconciliation(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @GetMapping("/reports/sales-by")
     @PreAuthorize("hasAuthority('POS_READ')")
     @Operation(summary = "Sales less refunds per till or per cashier for a date range (groupBy TILL or CASHIER; at most 366 days; voids left out)")

@@ -1550,6 +1550,46 @@ public class PosService {
         return new SalesByResponse.Line(g.key(), g.label(), g.salesCount(), g.salesTotal(), g.refundCount(), g.refundTotal(), g.netTotal(), g.netVat());
     }
 
+    /** A session laid out for checking: cash, sales and refunds, tenders from payment records, ledger status, and plain findings. Read-only. */
+    @Transactional(readOnly = true)
+    public ReconciliationResponse reconciliation(TenantId tenantId, UUID sessionId) {
+        PosCashSession s = cashSessionRepo.findByIdAndTenantId(sessionId, tenantId)
+                .orElseThrow(() -> new NotFoundException("Cash session not found"));
+        boolean closed = s.isClosed();
+        BigDecimal expectedNow = expectedCashFor(tenantId, sessionId);
+        BigDecimal expected = closed ? s.getExpectedCash() : expectedNow;
+        BigDecimal salesTotal   = transactionRepo.sumTotalSalesInclRefundedBySession(sessionId);
+        BigDecimal refundsTotal = transactionRepo.sumRefundTotalBySession(sessionId);
+
+        Map<String, long[]> counts = new TreeMap<>();
+        Map<String, BigDecimal[]> sums = new TreeMap<>();
+        if (paymentRepo != null) {
+            for (Object[] r : paymentRepo.sumBySession(tenantId, sessionId)) {
+                String method = (String) r[0];
+                boolean refund = "REFUND".equals(r[1]);
+                counts.computeIfAbsent(method, k -> new long[2])[refund ? 1 : 0] = ((Number) r[2]).longValue();
+                sums.computeIfAbsent(method, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO})[refund ? 1 : 0] = (BigDecimal) r[3];
+            }
+        }
+        List<ReconciliationResponse.Tender> tenders = new ArrayList<>();
+        counts.forEach((m, c) -> {
+            BigDecimal in = sums.get(m)[0], back = sums.get(m)[1];
+            tenders.add(new ReconciliationResponse.Tender(m, c[0], in, c[1], back, in.subtract(back)));
+        });
+        boolean kept = !tenders.isEmpty();
+        long without = kept ? transactionRepo.countSalesWithoutPaymentRecords(sessionId) : 0;
+        long mismatch = kept ? transactionRepo.countSalesNotMatchingPaymentRecords(sessionId) : 0;
+
+        List<String> findings = PosReconciliationRules.findings(closed, expected, closed ? s.getClosingFloat() : null,
+                closed ? s.getCashVariance() : null, expectedNow, s.getJournalStatus(), s.getJournalError(), kept, without, mismatch);
+        return new ReconciliationResponse(s.getId(), s.getSessionNumber(), s.getStatus(), tillName(s.getTillId()),
+                s.getOpenedAt(), s.getClosedAt(),
+                s.getOpeningFloat(), expected, closed ? s.getClosingFloat() : null, closed ? s.getCashVariance() : null,
+                expectedNow, PosReconciliationRules.changedSinceClose(closed, s.getExpectedCash(), expectedNow),
+                salesTotal, refundsTotal, salesTotal.subtract(refundsTotal),
+                kept, tenders, without, mismatch, s.getJournalStatus(), s.getJournalError(), findings);
+    }
+
     /** What needs a manager's attention: closed sessions whose sales journal failed. Newest 50; read-only. */
     @Transactional(readOnly = true)
     public List<CashSessionResponse> sessionsNeedingAttention(TenantId tenantId) {
