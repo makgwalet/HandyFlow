@@ -231,3 +231,7 @@ Checked: V1329 then V1330 run twice on scratch Postgres with the old index in pl
 - With several tills off nothing is sent and nothing is shown; the page behaves as before.
 
 Checked: type check clean for `pages/pos`; 11 front-end tests pass (new `posTill` tests, cut-over panel tests moved to the API client). **Not checked:** nothing was opened in a browser. The page and dialog changes need a look by you: open POS Settings and confirm the new sections show; with a test tenant, turn on several tills, pick a till, open a session, sell for cash, change till. Server-side items from 0672 and 0673 still need your Maven run.
+
+## 0675 — Phase 1B-3 design: payment records (design only)
+
+New `docs/pos/POS_PAYMENTS_DESIGN.md`: one payment record per tender written in the sale's own transaction, refund records tied to the original payment, a small lifecycle, a `record_payments` setting (off by default), pure rules, three-patch plan (1B-3a data, 1B-3b sale/refund/void, 1B-3c screens) and five open points with defaults (P-1..P-5). Card terminal calls (OD-06), account sales (OD-10), vouchers (OD-11), settlement reconciliation and ledger posting per tender (OD-05) are left out on purpose. No code, migration or behaviour changed. Nothing was run.
