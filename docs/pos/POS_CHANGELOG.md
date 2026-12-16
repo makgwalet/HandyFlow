@@ -354,3 +354,16 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - This is the first place in the POS screens where past sessions can be listed; before this only the open session and the Z-report were reachable.
 - No server change, no setting. Read-only.
 - **Run:** 7 new tests; all POS and navigation tests (77) pass; `tsc` clean for `pages/pos` and `moduleSections`. **Not done:** nothing opened in a browser, and the screen has not met the real route (0687 is unrun). Only the latest 30 sessions are listed; paging is not built.
+
+## 0689 — Phase 2B: cash drops, paid-outs and paid-ins (server)
+
+- **V1333** (re-runnable): table `pos_cash_movements` (insert-only; type DROP, PAID_OUT or PAID_IN; amount above zero; a PAID_OUT must carry a reason, enforced by the database too; an optional client key that is unique per session so a double tap records once) and `pos_settings.cash_movements`, default **off**.
+- New routes: `POST /pos/cash-sessions/{id}/movements` (**POS_SELL**) and `GET /pos/cash-sessions/{id}/movements` (**POS_READ**). The POST is refused unless the business has turned the setting on. Open sessions only.
+- **Expected cash now includes movements:** drops and paid-outs come off, paid-ins go on. Cash-up, the Z-report of an open session and the reconciliation view all use the same figure. When no movement exists the figure is unchanged. A session already closed keeps what was stored.
+- A drop or paid-out is refused when the drawer (opening float plus expected cash) would end up below zero. No amount limits are set by me (OD-07).
+- Recorded in POS only; **nothing is posted to the ledger** (waits on OD-05). Entries are never edited or deleted; a mistake is put right with an opposite entry. Every entry is audited with who made it.
+- **Default I chose, say if you want otherwise:** drops and paid-outs are both POS_SELL, so any cashier can record them; a paid-out needs a reason. If paid-outs should need a manager, that is an approval rule and belongs with OD-09.
+- Not yet: any screen or switch in POS settings for this (2B-ui); the setting can only be turned on through the settings API until then.
+- Code: `PosCashMovement`, `PosCashMovementRepository`, `PosCashMovementRules` (pure), `PosService.recordCashMovement` / `getCashMovements`, two DTOs, two routes with permission-table rows, `cashMovements` in the settings request and response.
+
+**Checked here:** V1333 ran twice on scratch Postgres; the type, zero-amount, paid-out-reason (missing and blank) and duplicate-key checks all behaved as intended; the setting defaults to false. `PosCashMovementRules` compiled and ran alone (9 checks). **Not compiled or run:** the entity, repository query, service changes (including the change to expected cash), controller, and the new tests `PosCashMovementRulesTest` and `PosCashMovementServiceTest` (9 cases, including a close that shows movements coming off expected cash). Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest'`. Because expected cash changed, also close one test session with the setting off and check the variance is the same as before.

@@ -88,6 +88,10 @@ public class PosSettings {
     @Column(name = "record_payments", nullable = false)
     private boolean recordPayments = false;
 
+    /** Phase 2B. When true a cashier can record cash drops, paid-outs and paid-ins on an open session. Off by default. */
+    @Column(name = "cash_movements", nullable = false)
+    private boolean cashMovements = false;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -137,6 +141,10 @@ public class PosSettings {
     public void changeMultiTill(boolean on) {
         this.multiTill = on;
         this.updatedAt = Instant.now();
+    }
+
+    public void updateCashMovements(Boolean on) {
+        if (on != null) { this.cashMovements = on; this.updatedAt = Instant.now(); }
     }
 
     public void updateRecordPayments(Boolean on) {

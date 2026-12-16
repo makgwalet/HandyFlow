@@ -17,5 +17,6 @@ public record UpdatePosSettingsRequest(
         @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") BigDecimal maxDiscountPctWithoutOverride,
         Boolean storeReceipts,
         Boolean allowNegativeStock,
-        Boolean recordPayments
+        Boolean recordPayments,
+        Boolean cashMovements
 ) {}

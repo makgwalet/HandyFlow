@@ -59,6 +59,7 @@ public class PosService {
     private final PosCashSessionRepository       cashSessionRepo;
     private final PosTillRepository              tillRepo;
     private final PosPaymentRepository           paymentRepo;
+    private final PosCashMovementRepository      cashMovementRepo;
     private final PosStockAdjustmentRepository   adjustmentRepo;
     private final PosStockAdjustmentItemRepository adjustmentItemRepo;
     private final CatalogueFacade catalogueFacade;
@@ -520,7 +521,13 @@ public class PosService {
      * New rule (on): cash on CASH sales and on the cash leg of SPLIT sales, whether or not since refunded,
      * minus cash refunds paid from this session.
      */
+    /** Expected cash for a session: cash sales less cash refunds, then drops and paid-outs taken off and paid-ins added (2B). */
     private BigDecimal expectedCashFor(TenantId tenantId, UUID sessionId) {
+        BigDecimal base = expectedCashBeforeMovements(tenantId, sessionId);
+        return cashMovementRepo == null ? base : base.add(cashMovementRepo.netBySession(tenantId, sessionId));
+    }
+
+    private BigDecimal expectedCashBeforeMovements(TenantId tenantId, UUID sessionId) {
         if (!posSettingsService.accurateCashUp(tenantId)) {
             return transactionRepo.sumCashSalesBySession(sessionId);
         }
@@ -1548,6 +1555,60 @@ public class PosService {
 
     private static SalesByResponse.Line salesLine(PosSalesByRules.Group g) {
         return new SalesByResponse.Line(g.key(), g.label(), g.salesCount(), g.salesTotal(), g.refundCount(), g.refundTotal(), g.netTotal(), g.netVat());
+    }
+
+    /**
+     * Records a cash drop, paid-out or paid-in on an open session (phase 2B). Only when the business has switched it on.
+     * Recorded in POS only; nothing is posted to the ledger. A mistake is put right with a new entry, never an edit.
+     */
+    @Transactional
+    public CashMovementResponse recordCashMovement(TenantId tenantId, UUID sessionId, UUID userId, String userName,
+                                                   CreateCashMovementRequest req) {
+        if (cashMovementRepo == null || !posSettingsService.cashMovements(tenantId)) {
+            throw new BusinessException("Cash drops and paid-outs are not switched on for this business");
+        }
+        if (req == null) throw new BusinessException("Say what kind of cash movement this is");
+        PosCashSession session = cashSessionRepo.findByIdAndTenantId(sessionId, tenantId)
+                .orElseThrow(() -> new NotFoundException("Cash session not found"));
+        if (session.isClosed()) throw new BusinessException("Cash movements can only be recorded on an open session");
+
+        PosCashMovementRules.Type type;
+        BigDecimal amount;
+        String reason;
+        try {
+            type   = PosCashMovementRules.Type.parse(req.type());
+            amount = PosCashMovementRules.checkedAmount(req.amount());
+            reason = PosCashMovementRules.checkedReason(type, req.reason());
+        } catch (IllegalArgumentException | ArithmeticException e) {
+            throw new BusinessException(e instanceof ArithmeticException ? "The amount can have at most two decimals" : e.getMessage());
+        }
+        String key = req.clientKey() == null || req.clientKey().isBlank() ? null : req.clientKey().trim();
+        if (key != null && key.length() > 64) throw new BusinessException("The client key must be 64 characters or fewer");
+        if (key != null) {
+            Optional<PosCashMovement> again = cashMovementRepo.findByKey(tenantId, sessionId, key);
+            if (again.isPresent()) return mapMovement(again.get());
+        }
+        BigDecimal after = expectedCashFor(tenantId, sessionId).add(PosCashMovementRules.signed(type, amount));
+        if (PosCashMovementRules.drawerWouldGoNegative(session.getOpeningFloat(), after)) {
+            throw new BusinessException("There is not that much cash in the drawer to take out");
+        }
+        PosCashMovement m = cashMovementRepo.save(PosCashMovement.create(tenantId, sessionId, session.getTillId(), type.name(),
+                amount, reason, key, userId, userName));
+        audit(tenantId, "POS_CASH_MOVEMENT", "POS_CASH_SESSION", sessionId,
+                auditMap("number", session.getSessionNumber(), "type", type.name(), "amount", amount, "reason", reason));
+        return mapMovement(m);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CashMovementResponse> getCashMovements(TenantId tenantId, UUID sessionId) {
+        cashSessionRepo.findByIdAndTenantId(sessionId, tenantId).orElseThrow(() -> new NotFoundException("Cash session not found"));
+        if (cashMovementRepo == null) return List.of();
+        return cashMovementRepo.findBySession(tenantId, sessionId).stream().map(this::mapMovement).collect(Collectors.toList());
+    }
+
+    private CashMovementResponse mapMovement(PosCashMovement m) {
+        return new CashMovementResponse(m.getId(), m.getSessionId(), m.getMovementType(), m.getAmount(), m.getReason(),
+                m.getCreatedByName(), m.getCreatedAt());
     }
 
     /** A session laid out for checking: cash, sales and refunds, tenders from payment records, ledger status, and plain findings. Read-only. */

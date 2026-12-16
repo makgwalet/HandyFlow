@@ -80,6 +80,24 @@ public class PosController {
                         TenantContext.getCurrentUserId(), userName, req)));
     }
 
+    @PostMapping("/cash-sessions/{id}/movements")
+    @PreAuthorize("hasAuthority('POS_SELL')")
+    @Operation(summary = "Record a cash drop, paid-out or paid-in on an open session (only when switched on in POS settings)")
+    public ResponseEntity<ApiResponse<CashMovementResponse>> recordCashMovement(
+            @PathVariable UUID id, @RequestBody CreateCashMovementRequest req) {
+        return ResponseEntity.status(201).body(ApiResponse.success("Cash movement recorded",
+                posService.recordCashMovement(TenantContext.getTenantIdAsObject(), id,
+                        TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName(), req)));
+    }
+
+    @GetMapping("/cash-sessions/{id}/movements")
+    @PreAuthorize("hasAuthority('POS_READ')")
+    @Operation(summary = "Cash drops, paid-outs and paid-ins recorded on a session, oldest first")
+    public ResponseEntity<ApiResponse<java.util.List<CashMovementResponse>>> cashMovements(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(
+                posService.getCashMovements(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @GetMapping("/cash-sessions/{id}/reconciliation")
     @PreAuthorize("hasAuthority('POS_READ')")
     @Operation(summary = "A cash session laid out for checking: cash count, sales and refunds, tenders from payment records, ledger status and plain findings")

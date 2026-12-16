@@ -18,5 +18,6 @@ public record PosSettingsResponse(
         boolean allowNegativeStock,
         String stockSource,
         boolean multiTill,
-        boolean recordPayments
+        boolean recordPayments,
+        boolean cashMovements
 ) {}

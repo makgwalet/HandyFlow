@@ -136,3 +136,8 @@ With several tills on, `GET /pos/cash-sessions/current`, `POST /pos/cash-session
 `GET /pos/reports/sales-by?from=YYYY-MM-DD&to=YYYY-MM-DD&groupBy=TILL|CASHIER` (POS_READ, 0685): `{groupBy, from, to, timeZone, groups[], totals}`; each line has `key, label, salesCount, salesTotal, refundCount, refundTotal, netTotal, netVat`. At most 366 days and 500 groups.
 
 `GET /pos/cash-sessions/{id}/reconciliation` (POS_READ, 0687): cash (opening, expected, counted, variance, expected now, changedSinceClose), sales, refunds and net, tenders from payment records with counts of sales that have no record or whose records do not add up, ledger status, and `findings` (plain sentences). Read-only.
+
+Cash movements (0689; off unless `cashMovements` is on in POS settings, otherwise POST is refused):
+- `POST /pos/cash-sessions/{id}/movements` (POS_SELL) body `{type: DROP|PAID_OUT|PAID_IN, amount, reason?, clientKey?}` returns 201 with the entry. PAID_OUT needs a reason. Open sessions only. A drop or paid-out is refused if the drawer (opening float + expected cash) would go below zero. The same `clientKey` on a session records once.
+- `GET /pos/cash-sessions/{id}/movements` (POS_READ): the session's entries, oldest first.
+- `PUT /pos/settings` accepts and `GET /pos/settings` returns `cashMovements`.
