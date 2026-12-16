@@ -196,3 +196,11 @@ Checked: new facade reads run against in-memory stand-ins (4 cases, pass). Front
 ## 0671 — Phase 1B-2 design: tills and per-till sessions (design only)
 
 New `docs/pos/POS_TILLS_DESIGN.md`: tills as named counters, `till_id` on sessions, a `multi_till` setting (off by default), till chosen by an `X-Pos-Till` header, a single session resolver, the index swap, API, rules, three-patch plan (1B-2a data and admin, 1B-2b session resolution, 1B-2c screens) and five open points with defaults (P-1..P-5). Locations and device records are left out on purpose (S-1, OD-14). No code, migration or behaviour changed. Nothing was run.
+
+## 0672 — Phase 1B-2a: tills, data and admin (sales unchanged)
+
+- **V1329** (re-runnable): table `pos_tills` (unique code per tenant), `pos_cash_sessions.till_id` (empty for every existing session) with a foreign key, a unique open-session-per-till index (no row can match it yet), and `pos_settings.multi_till` (default false). The existing one-open-session-per-tenant index is **not** touched; its swap moves to 1B-2b where it is needed.
+- **Code**: `PosTill`, `PosTillRepository`, `PosTillRules` (code, name, on/off/retire rules, session use rule), `PosTillService` (create, update, multi-till switch, audited as `POS_TILL_CREATED`, `POS_TILL_UPDATED`, `POS_MULTI_TILL_CHANGED`), `PosTillController` (see `POS_API_CONTRACT.md`), `PosSettings.multiTill` with read-only `multiTill` in the settings response.
+- **No behaviour change**: nothing reads `till_id` or `multi_till` in a sale, refund, void or close. Turning the setting on now only records it; sales still use today's single-session lookup until 1B-2b. There is no screen for tills yet (1B-2c), so only API callers can reach it.
+
+Checked: V1329 run twice on scratch Postgres; a duplicate till code and a second open session on one till are both rejected; existing sessions with no till are unaffected. `PosTillRules` compiled and run alone (12 cases pass). Front end: type check clean. **Not compiled or run here:** the entity, repositories, `PosTillService`, the controller, the settings changes, and the new tests (`PosTillRulesTest`, `PosTillServiceTest`, `PosTillControllerPermissionsTest`). Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest,AuthorityCatalogueCoverageTest'`.

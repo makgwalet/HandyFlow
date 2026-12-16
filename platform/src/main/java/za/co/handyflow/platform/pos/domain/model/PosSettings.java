@@ -80,6 +80,10 @@ public class PosSettings {
     @Column(name = "store_receipts", nullable = false)
     private boolean storeReceipts = false;
 
+    /** Phase 1B-2. Several tills trade at once, each with its own session. Off by default. Sales ignore it until 1B-2b. */
+    @Column(name = "multi_till", nullable = false)
+    private boolean multiTill = false;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -123,6 +127,12 @@ public class PosSettings {
 
     public void updateAllowNegativeStock(Boolean on) {
         if (on != null) { this.allowNegativeStock = on; this.updatedAt = Instant.now(); }
+    }
+
+    /** Only the till service calls this, after checking the rules. */
+    public void changeMultiTill(boolean on) {
+        this.multiTill = on;
+        this.updatedAt = Instant.now();
     }
 
     public void updateStoreReceipts(Boolean on) {

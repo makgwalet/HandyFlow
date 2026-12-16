@@ -111,3 +111,15 @@ All four need `POS_ADMIN`. They live in `PosStockCutoverController`, outside the
 - `GET /pos/stock`, `/pos/stock/low`, `/pos/stock/barcode/{code}`, `/pos/stock/{id}/movements` and the dashboard stock counts read Supply Chain. Item ids are Supply Chain stock record ids. `qtyReserved` is 0, `availableQty` equals on hand, and the selling price comes from the catalogue.
 - `POST/PUT /pos/stock`, stock adjustments (create and apply), purchase orders (create and receive) are refused with a 422 pointing to Supply Chain. Reading the old POS adjustments and purchase orders still works.
 - `GET /pos/settings` has a read-only `stockSource` (`POS` or `SUPPLYCHAIN`); it can be changed only through `/pos/stock-cutover/*`.
+
+
+### Tills (0672)
+
+| Method | Path | Authority | Notes |
+|---|---|---|---|
+| GET | `/pos/tills` | POS_READ | List tills |
+| POST | `/pos/tills` | POS_ADMIN | `{code, name}`; code is 1 to 20 letters, digits or dashes, upper-cased, unique per tenant |
+| PUT | `/pos/tills/{id}` | POS_ADMIN | `{name?, active?}`; a till with an open session cannot be retired |
+| POST | `/pos/tills/multi-till` | POS_ADMIN | `{enabled}`; on needs no open session and one active till; off needs no open till session. No effect on sales until 1B-2b |
+
+`GET /pos/settings` now also returns a read-only `multiTill`.

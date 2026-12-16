@@ -24,6 +24,7 @@ interface PosSettings {
   storeReceipts: boolean;
   allowNegativeStock: boolean;
   stockSource: "POS" | "SUPPLYCHAIN";
+  multiTill?: boolean;
 }
 
 export default function PosSettingsPanel() {

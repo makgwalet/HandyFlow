@@ -31,6 +31,10 @@ public class PosCashSession {
     private TenantId tenantId;
 
     @Column(name = "session_number", nullable = false) private String     sessionNumber;
+
+    /** Phase 1B-2. The till this session belongs to; empty while the tenant does not use tills. Not set by anything yet. */
+    @Column(name = "till_id") private UUID tillId;
+
     @Column(name = "opened_by",      nullable = false) private UUID       openedBy;
     @Column(name = "opened_by_name", nullable = false) private String     openedByName;
     @Column(name = "closed_by")                        private UUID       closedBy;
