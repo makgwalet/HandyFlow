@@ -10,6 +10,7 @@ import PosAttentionBanner from './PosAttentionBanner'
 import PosSalesReport from './PosSalesReport'
 import PosReconciliation from './PosReconciliation'
 import PosMarginReport from './PosMarginReport'
+import { refundLinesBody, damagedCount } from './posRefund'
 import PosCashMovementDialog from './PosCashMovementDialog'
 import PosTillPicker from './PosTillPicker'
 import PosPaymentsList, { type PaymentRow } from './PosPaymentsList'
@@ -495,6 +496,7 @@ export function PosPage() {
   const [poForm, setPOForm] = useState({ supplierName: '', expectedDate: '', notes: '' })
   const [poLines, setPOLines] = useState([{ catalogueItemId: '', itemName: '', qtyOrdered: '', unitCost: '' }])
   const [refundLines,  setRefundLines]  = useState<Record<string, string>>({})
+  const [refundDamaged, setRefundDamaged] = useState<Record<string, boolean>>({})
   const [refundReason, setRefundReason] = useState('')
   const [refundCode,   setRefundCode]   = useState('')
   const [receiveQtys,  setReceiveQtys]  = useState<Record<string, string>>({})
@@ -688,7 +690,7 @@ export function PosPage() {
     onSuccess: () => {
       refundKey.renew()
       invalidateAll()
-      setShowRefund(null); setRefundLines({}); setRefundReason(''); setRefundCode(''); setErrMsg('')
+      setShowRefund(null); setRefundLines({}); setRefundDamaged({}); setRefundReason(''); setRefundCode(''); setErrMsg('')
     },
     onError: (e: any) => { afterPosWriteError(refundKey, e); setErrMsg(extractError(e)) },
   })
@@ -1347,7 +1349,7 @@ export function PosPage() {
                                   </button>
                                   {t.status === 'COMPLETED' && (
                                     <button
-                                      onClick={() => { setShowRefund(t); setRefundLines({}); setRefundReason(''); setRefundCode(''); setErrMsg('') }}
+                                      onClick={() => { setShowRefund(t); setRefundLines({}); setRefundDamaged({}); setRefundReason(''); setRefundCode(''); setErrMsg('') }}
                                       style={{ ...btnSecondary, fontSize: 12, color: 'var(--hf-warning-text)', borderColor: 'var(--hf-warning-border)' }}>
                                       <RotateCcw size={13} /> Refund
                                     </button>
@@ -1730,7 +1732,7 @@ export function PosPage() {
           <div style={modalBox(520)}>
             {modalHeader(`Refund — ${showRefund.transactionNumber}`, () => setShowRefund(null))}
             <div style={{ marginBottom: 12, padding: '9px 12px', background: 'var(--hf-warning-soft)', border: '1px solid var(--hf-warning-border)', borderRadius: 8, fontSize: 12, color: 'var(--hf-warning-text-deep)' }}>
-              Enter the quantity to refund per item. Leave blank to use the full original quantity. Refunded stock is returned to inventory automatically.
+              Enter the quantity to refund per item. Leave blank to use the full original quantity. Refunded stock is returned to inventory automatically, except items you tick as damaged.
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
               {showRefund.items?.map(li => (
@@ -1748,8 +1750,21 @@ export function PosPage() {
                       style={{ ...inp, width: 80 }}
                     />
                   </div>
+                  <label style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+                    <input
+                      type="checkbox"
+                      checked={!!refundDamaged[li.id]}
+                      onChange={e => setRefundDamaged(p => ({ ...p, [li.id]: e.target.checked }))}
+                    />
+                    Damaged
+                  </label>
                 </div>
               ))}
+              {damagedCount(showRefund.items, refundLines, refundDamaged) > 0 && (
+                <div style={{ fontSize: 11, color: 'var(--hf-text-faint)' }}>
+                  Damaged items are refunded but not put back on the shelf.
+                </div>
+              )}
             </div>
             <div style={{ marginBottom: 10 }}>
               <label style={lbl}>Reason type</label>
@@ -1777,10 +1792,7 @@ export function PosPage() {
                   body: {
                     reason: refundReason,
                     reasonCode: refundCode || undefined,
-                    items: showRefund.items?.map(li => ({
-                      transactionItemId: li.id,
-                      qtyReturned: Number(refundLines[li.id] ?? li.qty),
-                    })),
+                    items: refundLinesBody(showRefund.items, refundLines, refundDamaged),
                   },
                 })}
                 style={btnPrimary('var(--hf-warning)')}>

@@ -404,3 +404,11 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Code: `PosDispositionRules` (pure), `disposition` on `RefundLine` (old two-argument form kept), `PosStockPort.returnForRefund` overload with a default that leaves damaged lines out, the Supply Chain override, the `PosService` refund path.
 
 **Checked here:** V1335 ran twice on scratch Postgres; the old row stays empty, both values are accepted, an unknown value is rejected. `PosDispositionRules` compiled and ran alone (6 checks). **Not compiled or run:** the entity change, the `PosService` refund change, the port overload and Supply Chain override, and the new tests (`PosDispositionRulesTest`, `PosDispositionRefundTest` with 5 cases, and 3 more in `SupplyChainStockTest`). Run `mvn -pl platform test -Dtest='Pos*Test,SupplyChainStockTest,ArchitectureVerificationTest'`. Then refund one item with no disposition (must be unchanged), and one as DAMAGED, and check on-hand and the refund line. Next, 2D-ui: a "Damaged" choice per line in the refund dialog.
+
+## 0694 — Phase 2D-ui: "Damaged" tick in the refund dialog
+
+- Each line in the refund dialog has a **Damaged** tick. A ticked line is sent with `disposition: DAMAGED`; the refund still goes back to the customer but the item is not put back on the shelf. A short note appears when any ticked line is returning something. The dialog's help text now says so.
+- With nothing ticked, the request is exactly what it was before (the new field is left out, not sent empty); this is covered by a test.
+- `posRefund.ts` builds the lines and counts damaged ones. The refund dialog sits in the large `PosPage.tsx`, which has no test of its own, so the dialog itself was only type-checked. No server change.
+- **Run:** 6 new tests; all POS and navigation tests (98) pass; `tsc` clean. **Not done:** nothing opened in a browser, and 0693 is unrun. Check by refunding one item normally and one ticked as Damaged.
+- Remaining Phase 2: **2C** blind count and variance approval (needs your threshold and your answer on OD-09), and linked **exchanges** (a design question I have not opened yet).
