@@ -36,6 +36,12 @@ public interface CrmFacade {
     /** Active customers (including blocked ones) whose email equals the given address, ignoring case and spaces. More than one means ambiguous. */
     List<CustomerSummary> findCustomersByEmail(TenantId tenantId, String email);
 
+    /**
+     * Active customers whose name, email or phone starts with the given text (case ignored), at most {@code limit}
+     * (never more than 10), by name. For a type-ahead picker. Text under two characters returns nothing.
+     */
+    List<CustomerSummary> searchActiveCustomers(TenantId tenantId, String text, int limit);
+
     /** Quick existence check without loading the full entity. */
     boolean customerExists(TenantId tenantId, UUID customerId);
 

@@ -79,6 +79,19 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID>, org.s
             """)
     List<Customer> findActiveByExactName(@Param("tenantId") TenantId tenantId, @Param("name") String name);
 
+    /** Type-ahead: name, email or phone starting with the text. The caller has already removed LIKE wildcards from it. */
+    @Query("""
+            SELECT c FROM Customer c
+            WHERE c.tenantId = :tenantId
+              AND c.deletedAt IS NULL
+              AND (LOWER(c.name) LIKE CONCAT(LOWER(:text), '%')
+                   OR LOWER(c.email) LIKE CONCAT(LOWER(:text), '%')
+                   OR c.phone LIKE CONCAT(:text, '%'))
+            ORDER BY c.name ASC
+            """)
+    List<Customer> searchActive(@Param("tenantId") TenantId tenantId, @Param("text") String text,
+                                org.springframework.data.domain.Pageable page);
+
     @Query("""
             SELECT c FROM Customer c
             WHERE c.tenantId = :tenantId

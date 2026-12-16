@@ -450,3 +450,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 
 - New `POS_CUSTOMER_LINK_DESIGN.md`: C1 pick a CRM customer at the till (needs one new read-only CRM facade method and POS allowed to depend on CRM), C3 blocked-customer warning, C2 purchase history from POS's own data. Never links old typed-name sales by guessing. No credit, account sales or loyalty (OD-10, OD-11). Points CL-1..CL-4 for you.
 - Nothing was run; this is a document.
+
+## 0701 — Phase 3 customer link (C1) with the blocked warning (C3)
+
+- **CRM:** one new read-only facade method `CrmFacade.searchActiveCustomers` (name, email or phone prefix, at most 10, text under two characters returns nothing, LIKE wildcards removed) and its repository query. **POS:** now allowed to depend on `crm` (package-info); `GET /pos/customers/search` (POS_SELL); `processSale` refuses an unknown `customerId` and fills a blank name from CRM. An exchange keeps the original sale's customer without that check (a package-private flag), so a customer removed from CRM since cannot block an exchange.
+- **Screen:** the customer box suggests CRM customers from two characters (waits a quarter of a second); choosing one links the sale, editing the name afterwards drops the link, and a typed name with no pick is sent exactly as before. A blocked customer shows a warning and can still be chosen (OD-10). The link is cleared after each sale.
+- No migration, no setting, no new permission. Old typed-name sales are never linked by guessing.
+- **Run:** wildcard-stripping regex checked in Java; 13 new front-end tests (121 POS and navigation tests pass); `tsc` clean. **Not run (needs your Maven):** the JPQL `searchActive` query, `CrmFacadeImplSearchTest` (3), `PosCustomerLinkServiceTest` (6), the permission-table row, and `ArchitectureVerificationTest` for the new POS-to-CRM dependency. Nothing opened in a browser.
+- **Likeliest to need a fix:** the JPQL (`LOWER(...) LIKE CONCAT(LOWER(:text), '%')`) and the module dependency check.
+- **Not built:** C2 purchase history, a "link these old sales" tool, creating a customer from the till.

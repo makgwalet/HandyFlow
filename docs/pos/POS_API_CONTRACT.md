@@ -151,3 +151,7 @@ Cash movements (0689; off unless `cashMovements` is on in POS settings, otherwis
 Needs POS_SELL and (POS_MANAGE or POS_REFUND), and the **Exchanges** setting (default off). Optional `X-Pos-Till` header.
 Body: `returnItems[]` (same lines as a refund, optional `disposition`), `reason`, `reasonCode`, `newItems[]` (same lines as a sale), `differenceMethod` (CASH, CARD or EFT, only when the new items cost more), `amountTendered` (CASH), `paymentRef`, `notes`.
 Returns 201 with `exchangeId`, `returnedTotal`, `newTotal`, `customerPays`, and the `refund` and `sale` transactions. Refused when: the setting is off, the sale is on account or is itself a refund, the new items cost less, the method is missing or wrong, or cash does not cover the difference. Settings PUT accepts `exchanges`.
+
+## GET /api/v1/pos/customers/search?q= (0701)
+
+POS_SELL. Active CRM customers whose name, email or phone starts with `q` (at most 10, by name; nothing under two characters; `%`, `_` and `\` are ignored). Returns `id`, `name`, `email`, `phone`, `blocked`. `POST /pos/sell` now checks a `customerId` against the tenant's CRM and refuses an unknown one ("That customer was not found..."); a typed `customerName` with no id is untouched, and a blank name takes the CRM name.

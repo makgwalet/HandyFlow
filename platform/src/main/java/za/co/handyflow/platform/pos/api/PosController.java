@@ -151,6 +151,14 @@ public class PosController {
                 posService.getZReport(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    @GetMapping("/customers/search")
+    @PreAuthorize("hasAuthority('POS_SELL')")
+    @Operation(summary = "Find a CRM customer by the start of their name, email or phone, to link a sale to them (at most 10; nothing under two characters)")
+    public ResponseEntity<ApiResponse<java.util.List<CustomerPick>>> searchCustomers(@RequestParam String q) {
+        return ResponseEntity.ok(ApiResponse.success(
+                posService.searchCustomers(TenantContext.getTenantIdAsObject(), q)));
+    }
+
     // ── POS Terminal — Sales ──────────────────────────────────────────────────
 
     @PostMapping("/sell")

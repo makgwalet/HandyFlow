@@ -11,6 +11,8 @@ import PosSalesReport from './PosSalesReport'
 import PosReconciliation from './PosReconciliation'
 import PosMarginReport from './PosMarginReport'
 import PosRunningLow from './PosRunningLow'
+import PosCustomerPicker from './PosCustomerPicker'
+import type { CustomerPick } from './posCustomer'
 import { refundLinesBody, damagedCount } from './posRefund'
 import { estimateReturned, exchangeHint, exchangeBody, exchangeBlock } from './posExchange'
 import PosCashMovementDialog from './PosCashMovementDialog'
@@ -421,6 +423,7 @@ export function PosPage() {
   const [tendered,    setTendered]  = useState('')
   const [paymentRef,  setPaymentRef] = useState('')
   const [customer,    setCustomer]  = useState('')
+  const [customerPick, setCustomerPick] = useState<CustomerPick | null>(null)
   const [saleErr,     setSaleErr]   = useState('')
   const [itemSearch,  setItemSearch]= useState('')
   const [errMsg,      setErrMsg]    = useState('')
@@ -614,7 +617,7 @@ export function PosPage() {
     onSuccess: (r) => {
       saleKey.renew()
       invalidateAll()
-      setCart([]); setTendered(''); setCustomer(''); setPaymentRef(''); setSaleErr('')
+      setCart([]); setTendered(''); setCustomer(''); setCustomerPick(null); setPaymentRef(''); setSaleErr('')
       setShowReceipt(r.data?.data ?? r.data)
     },
     onError: (e: any) => { afterPosWriteError(saleKey, e); setSaleErr(extractError(e)) },
@@ -1142,10 +1145,11 @@ export function PosPage() {
 
                     {/* Payment method + tendered */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }}>
-                      <input
-                        value={customer}
-                        onChange={e => setCustomer(e.target.value)}
-                        placeholder="Customer name (optional)"
+                      <PosCustomerPicker
+                        text={customer}
+                        picked={customerPick}
+                        onText={setCustomer}
+                        onPick={setCustomerPick}
                         style={{ ...inp, fontSize: 12 }}
                       />
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5 }}>
@@ -1201,6 +1205,7 @@ export function PosPage() {
                       disabled={!canCharge}
                       onClick={() => saleMut.mutate({
                         customerName: customer || null,
+                        customerId: customerPick?.id ?? undefined,
                         paymentMethod: payment,
                         amountTendered: tendered ? Number(tendered) : null,
                         paymentRef: paymentRef || null,

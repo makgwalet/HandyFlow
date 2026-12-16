@@ -89,6 +89,18 @@ class CrmFacadeImpl implements CrmFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public List<CustomerSummary> searchActiveCustomers(TenantId tenantId, String text, int limit) {
+        String t = text == null ? "" : text.replaceAll("[%_\\\\]", "").trim();   // LIKE wildcards are never the person's intent
+        if (t.length() < 2) return List.of();
+        int n = Math.max(1, Math.min(limit, 10));
+        return customerRepository.searchActive(tenantId, t, org.springframework.data.domain.PageRequest.of(0, n)).stream()
+                .map(c -> new CustomerSummary(c.getId(), c.getName(), c.getEmail(), c.getPhone(), c.getTaxNumber(),
+                        c.getAddress(), c.getCustomerType(), c.getStatus()))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<CustomerSummary> findCustomersByEmail(TenantId tenantId, String email) {
         if (email == null || email.isBlank()) return List.of();
         return customerRepository.findAllActiveByEmail(tenantId, email).stream()

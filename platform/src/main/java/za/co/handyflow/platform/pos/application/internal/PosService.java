@@ -146,6 +146,8 @@ public class PosService {
     // every call site below only needed its literal swapped, not its
     // math rewritten.
     private final za.co.handyflow.platform.shared.VatRateProvider vatRateProvider;
+    /** Phase 3 customer link. Null in hand-built tests; with none, a chosen customer id is stored as sent. */
+    private final za.co.handyflow.platform.crm.CrmFacade crmFacade;
 
     // ═══════════════════════════════════════════════════════════════════════════
     // Summary
@@ -365,6 +367,21 @@ public class PosService {
     public TransactionResponse processSale(TenantId tenantId, UUID userId,
                                            String staffName, ProcessSaleRequest req,
                                            boolean canOverridePrice, UUID tillId) {
+        return processSale(tenantId, userId, staffName, req, canOverridePrice, tillId, true);
+    }
+
+    /** {@code checkCustomer} is false only for an exchange, which keeps the original sale's customer even if CRM has since removed them. */
+    TransactionResponse processSale(TenantId tenantId, UUID userId,
+                                    String staffName, ProcessSaleRequest req,
+                                    boolean canOverridePrice, UUID tillId, boolean checkCustomer) {
+        // ── Customer link (phase 3): a chosen customer must exist in this business's CRM ──
+        String customerName = req.customerName();
+        if (checkCustomer && req.customerId() != null && crmFacade != null) {
+            var found = crmFacade.findCustomerById(tenantId, req.customerId())
+                    .orElseThrow(() -> new BusinessException("That customer was not found. Choose again, or sell without a customer."));
+            if (customerName == null || customerName.isBlank()) customerName = found.name();
+        }
+
         // ── Input checks (always on; reject only values that cannot be a real sale) ──
         PosSaleRules.validate(req);
 
@@ -412,7 +429,7 @@ public class PosService {
 
         PosTransaction txn = PosTransaction.create(
                 tenantId, txnNum,
-                req.customerId(), req.customerName(),
+                req.customerId(), customerName,
                 req.paymentMethod(),
                 req.amountTendered(),
                 req.paymentRef(),
@@ -854,6 +871,15 @@ public class PosService {
         return mapTransaction(refund, refundItems);
     }
 
+    /** Type-ahead for the till's customer box. Nothing is returned for fewer than two characters or when CRM is not wired. */
+    @Transactional(readOnly = true)
+    public List<CustomerPick> searchCustomers(TenantId tenantId, String text) {
+        if (crmFacade == null) return List.of();
+        return crmFacade.searchActiveCustomers(tenantId, text, 10).stream()
+                .map(c -> new CustomerPick(c.id(), c.name(), c.email(), c.phone(), c.isBlocked()))
+                .toList();
+    }
+
     // ═══════════════════════════════════════════════════════════════════════════
     // Exchanges (phase 2D)
     // ═══════════════════════════════════════════════════════════════════════════
@@ -912,7 +938,7 @@ public class PosService {
                 original.getCustomerId(), original.getCustomerName(), req.newItems(),
                 "SPLIT", null, null,
                 PosExchangeRules.saleLegs(refundResp.totalAmount(), settlement, req.differenceMethod(), req.amountTendered(), req.paymentRef()),
-                null, null, req.notes()), managerRights, tillId);
+                null, null, req.notes()), managerRights, tillId, false);
 
         // 4. Link the two rows.
         UUID exchangeId = UUID.randomUUID();
