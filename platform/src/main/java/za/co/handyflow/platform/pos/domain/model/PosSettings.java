@@ -65,6 +65,17 @@ public class PosSettings {
     @Column(name = "net_refunds_in_ledger", nullable = false)
     private boolean netRefundsInLedger = false;
 
+    /**
+     * Phase 1B-1c. Where sales take stock from: POS (its own tables, the default) or SUPPLYCHAIN. Not changed by the settings
+     * screen; only the cut-over (a later step) moves a tenant, after balances are copied and reconciled.
+     */
+    @Column(name = "stock_source", nullable = false, length = 12)
+    private String stockSource = "POS";
+
+    /** Applies once stock comes from Supply Chain: sell below zero instead of refusing. Off by default. */
+    @Column(name = "allow_negative_stock", nullable = false)
+    private boolean allowNegativeStock = false;
+
     /** Phase 1B. When true the first receipt for a transaction is stored and later requests are logged reprints. Off by default. */
     @Column(name = "store_receipts", nullable = false)
     private boolean storeReceipts = false;
@@ -101,6 +112,10 @@ public class PosSettings {
         if (enforce != null) this.enforceRefundLimit = enforce;
         if (max != null)     this.maxRefundWithoutManager = max;
         this.updatedAt = Instant.now();
+    }
+
+    public void updateAllowNegativeStock(Boolean on) {
+        if (on != null) { this.allowNegativeStock = on; this.updatedAt = Instant.now(); }
     }
 
     public void updateStoreReceipts(Boolean on) {

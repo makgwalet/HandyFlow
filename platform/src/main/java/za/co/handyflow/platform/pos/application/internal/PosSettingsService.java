@@ -41,6 +41,7 @@ public class PosSettingsService {
         s.updateRefundLimit(req.enforceRefundLimit(), req.maxRefundWithoutManager());
         s.updatePriceControl(req.enforcePriceControl(), req.maxDiscountPctWithoutOverride());
         s.updateStoreReceipts(req.storeReceipts());
+        s.updateAllowNegativeStock(req.allowNegativeStock());
         settingsRepo.save(s);
         return toResponse(s);
     }
@@ -51,7 +52,7 @@ public class PosSettingsService {
                 s.isEnforcePriceControl(), s.isAccurateCashUp(),
                 s.getGlCashAccountCode(), s.getGlRevenueAccountCode(), s.getGlVatAccountCode(), s.isNetRefundsInLedger(),
                 s.isEnforceRefundLimit(), s.getMaxRefundWithoutManager(), s.getMaxDiscountPctWithoutOverride(),
-                s.isStoreReceipts());
+                s.isStoreReceipts(), s.isAllowNegativeStock());
     }
 
     /** Read-only: a tenant with no settings row yet has price control off. Never creates the row. */
@@ -67,6 +68,18 @@ public class PosSettingsService {
     public java.math.BigDecimal refundLimit(TenantId tenantId) {
         return settingsRepo.findByTenantId(tenantId)
                 .filter(PosSettings::isEnforceRefundLimit).map(PosSettings::getMaxRefundWithoutManager).orElse(null);
+    }
+
+    /** Read-only: "POS" (the old behaviour) for a tenant with no settings row. */
+    @Transactional(readOnly = true)
+    public String stockSource(TenantId tenantId) {
+        return settingsRepo.findByTenantId(tenantId).map(PosSettings::getStockSource).orElse("POS");
+    }
+
+    /** Read-only: false (refuse a sale that would take stock below zero) for a tenant with no settings row. */
+    @Transactional(readOnly = true)
+    public boolean allowNegativeStock(TenantId tenantId) {
+        return settingsRepo.findByTenantId(tenantId).map(PosSettings::isAllowNegativeStock).orElse(false);
     }
 
     /** Read-only: false (receipts are built fresh each time, the old behaviour) for a tenant with no settings row. */

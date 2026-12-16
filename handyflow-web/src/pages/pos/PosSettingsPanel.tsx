@@ -21,6 +21,7 @@ interface PosSettings {
   maxRefundWithoutManager: string;
   maxDiscountPctWithoutOverride: string;
   storeReceipts: boolean;
+  allowNegativeStock: boolean;
 }
 
 export default function PosSettingsPanel() {
@@ -73,6 +74,7 @@ export default function PosSettingsPanel() {
           maxRefundWithoutManager: settings.maxRefundWithoutManager,
           maxDiscountPctWithoutOverride: settings.maxDiscountPctWithoutOverride,
           storeReceipts: settings.storeReceipts,
+          allowNegativeStock: settings.allowNegativeStock,
         }),
       });
       if (!res.ok) throw new Error("Save failed");
@@ -271,6 +273,25 @@ export default function PosSettingsPanel() {
               changes cash-up variances and what is posted to the ledger when a
               session closes, so ask your accountant before turning it on. Off
               by default.
+            </span>
+          </span>
+        </label>
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium text-gray-700">Stock</legend>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={settings.allowNegativeStock}
+            onChange={(e) => updateField("allowNegativeStock", e.target.checked)}
+          />
+          <span>
+            Allow selling below zero stock
+            <span className="block text-xs text-gray-400">
+              Only applies once your stock is kept in Supply Chain. When off, a
+              sale that would take stock below zero is refused. Off by default.
             </span>
           </span>
         </label>

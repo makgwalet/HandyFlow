@@ -101,8 +101,8 @@ class LegacyPosStockTest {
     @Test void refundAndVoidPutStockBackWithTheirOwnReferenceTypes() {
         PosStockItem s = stock("5", "0");
         LegacyPosStock p = port();
-        p.returnForRefund(tenant, cat, BigDecimal.ONE, UUID.randomUUID(), "REF-1", "POS-000007", user);
-        p.returnForVoid(tenant, cat, new BigDecimal("2"), UUID.randomUUID(), "POS-000008", "mistake", user);
+        p.returnForRefund(tenant, List.of(line(cat, "1")), UUID.randomUUID(), UUID.randomUUID(), "REF-1", "POS-000007", user);
+        p.returnForVoid(tenant, List.of(line(cat, "2")), UUID.randomUUID(), "POS-000008", "mistake", user);
 
         assertThat(s.getQtyOnHand()).isEqualByComparingTo("8");
         ArgumentCaptor<PosStockMovement> m = ArgumentCaptor.forClass(PosStockMovement.class);
@@ -114,8 +114,8 @@ class LegacyPosStockTest {
 
     @Test void returnsForAnOpenItemOrAnItemWithNoStockRowDoNothing() {
         when(stockItemRepo.findByTenantIdAndCatalogueItemId(tenant, cat)).thenReturn(Optional.empty());
-        port().returnForRefund(tenant, null, BigDecimal.ONE, UUID.randomUUID(), "R", "O", user);
-        port().returnForVoid(tenant, cat, BigDecimal.ONE, UUID.randomUUID(), "O", "r", user);
+        port().returnForRefund(tenant, List.of(line(null, "1")), UUID.randomUUID(), UUID.randomUUID(), "R", "O", user);
+        port().returnForVoid(tenant, List.of(line(cat, "1")), UUID.randomUUID(), "O", "r", user);
         verify(movementRepo, never()).save(any());
     }
 }

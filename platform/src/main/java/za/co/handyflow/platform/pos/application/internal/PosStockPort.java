@@ -31,11 +31,14 @@ interface PosStockPort {
     /** Takes the planned quantities out and records the movements. */
     void issueSale(TenantId tenantId, SalePlan plan, UUID transactionId, String transactionNumber, UUID userId);
 
-    /** Puts a refunded quantity back. Does nothing when the item is not stock-tracked. */
-    void returnForRefund(TenantId tenantId, UUID catalogueItemId, BigDecimal qty,
+    /**
+     * Puts refunded quantities back, all lines of one refund in one call (the Supply Chain implementation needs the
+     * whole refund at once). Items that are not stock-tracked are ignored.
+     */
+    void returnForRefund(TenantId tenantId, List<Line> lines, UUID originalTransactionId,
                          UUID refundId, String refundNumber, String originalNumber, UUID userId);
 
-    /** Puts a voided quantity back. Does nothing when the item is not stock-tracked. */
-    void returnForVoid(TenantId tenantId, UUID catalogueItemId, BigDecimal qty,
+    /** Puts voided quantities back, all lines of one void in one call. Items that are not stock-tracked are ignored. */
+    void returnForVoid(TenantId tenantId, List<Line> lines,
                        UUID transactionId, String transactionNumber, String reason, UUID userId);
 }

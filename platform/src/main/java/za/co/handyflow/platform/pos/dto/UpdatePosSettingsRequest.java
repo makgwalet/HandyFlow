@@ -15,5 +15,6 @@ public record UpdatePosSettingsRequest(
         Boolean enforceRefundLimit,
         @DecimalMin("0.00") BigDecimal maxRefundWithoutManager,
         @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") BigDecimal maxDiscountPctWithoutOverride,
-        Boolean storeReceipts
+        Boolean storeReceipts,
+        Boolean allowNegativeStock
 ) {}

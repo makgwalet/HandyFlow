@@ -70,13 +70,27 @@ public class PosService {
     // Phase 1B-1a: sale, refund and void stock goes through this port. Built on first use from the two
     // repositories so the constructor (and the tests that build the service from mocks) stay as they were.
     // A later patch replaces this with an injected router that picks the implementation per tenant.
-    private volatile PosStockPort stockPort;
+    private volatile PosStockPort legacyStock;
+    private volatile PosStockPort supplyChainStock;
 
-    private PosStockPort stock() {
-        PosStockPort p = stockPort;
+    /** Present in the running application; null only where a test builds the service by hand (then POS stock is used). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.supplychain.application.StockFacade stockFacade;
+
+    /** Which stock the tenant sells from: Supply Chain once switched (setting stock_source), otherwise POS's own. */
+    private PosStockPort stock(TenantId tenantId) {
+        if (stockFacade != null && "SUPPLYCHAIN".equals(posSettingsService.stockSource(tenantId))) {
+            PosStockPort p = supplyChainStock;
+            if (p == null) {
+                p = new SupplyChainStock(stockFacade, catalogueFacade, posSettingsService::allowNegativeStock);
+                supplyChainStock = p;
+            }
+            return p;
+        }
+        PosStockPort p = legacyStock;
         if (p == null) {
             p = new LegacyPosStock(stockItemRepo, movementRepo, this::notifyLowStock);
-            stockPort = p;
+            legacyStock = p;
         }
         return p;
     }
@@ -283,7 +297,8 @@ public class PosService {
         }
 
         // ── Validate stock (Phase 1B-1a: through the stock port; behaviour unchanged) ──
-        PosStockPort.SalePlan stockPlan = stock().checkSale(tenantId,
+        PosStockPort stockPort = stock(tenantId);
+        PosStockPort.SalePlan stockPlan = stockPort.checkSale(tenantId,
                 req.items().stream().map(l -> new PosStockPort.Line(l.catalogueItemId(), l.qty())).toList(),
                 catId -> getCatalogueItemName(tenantId, catId));
 
@@ -381,7 +396,7 @@ public class PosService {
         }
 
         // ── Apply stock deductions ─────────────────────────────────────────────
-        stock().issueSale(tenantId, stockPlan, txn.getId(), txnNum, userId);
+        stockPort.issueSale(tenantId, stockPlan, txn.getId(), txnNum, userId);
 
         log.info("[POS] Sale {} completed. Total: {} {}", txnNum, totalAmount, req.paymentMethod());
         audit(tenantId, "POS_SALE", "POS_TRANSACTION", txn.getId(), auditMap(
@@ -517,6 +532,7 @@ public class PosService {
         BigDecimal subtotal = BigDecimal.ZERO;
         BigDecimal totalVat = BigDecimal.ZERO;
         List<PosTransactionItem> refundItems = new ArrayList<>();
+        List<PosStockPort.Line> stockReturns = new ArrayList<>();
 
         for (ProcessRefundRequest.RefundLine line : req.items()) {
             PosTransactionItem orig = originalItemMap.get(line.transactionItemId());
@@ -534,10 +550,11 @@ public class PosService {
             subtotal = subtotal.add(refundItem.getUnitPrice().multiply(refundItem.getQty()));
             totalVat = totalVat.add(refundItem.getVatAmount());
 
-            // Return stock
-            stock().returnForRefund(tenantId, orig.getCatalogueItemId(), line.qtyReturned(),
-                    refund.getId(), refNum, original.getTransactionNumber(), userId);
+            stockReturns.add(new PosStockPort.Line(orig.getCatalogueItemId(), line.qtyReturned()));
         }
+        // Return stock (one call for the whole refund)
+        stock(tenantId).returnForRefund(tenantId, stockReturns, original.getId(),
+                refund.getId(), refNum, original.getTransactionNumber(), userId);
 
         BigDecimal totalAmount = refundItems.stream()
                 .map(PosTransactionItem::getLineTotal)
@@ -639,15 +656,17 @@ public class PosService {
 
         // Reverse stock movements
         List<PosTransactionItem> items = transactionItemRepo.findByTransactionId(id);
+        List<PosStockPort.Line> stockRestores = new ArrayList<>();
         for (PosTransactionItem item : items) {
             if (item.getCatalogueItemId() == null) continue;
             // Phase 1A-7: only what has not already come back through a refund
             BigDecimal restore = PosRefundRules.qtyToRestore(item.getQty(),
                     getAlreadyRefundedQty(tenantId, id, item.getId()));
             if (restore.signum() == 0) continue;
-            stock().returnForVoid(tenantId, item.getCatalogueItemId(), restore,
-                    id, txn.getTransactionNumber(), req.reason(), userId);
+            stockRestores.add(new PosStockPort.Line(item.getCatalogueItemId(), restore));
         }
+        stock(tenantId).returnForVoid(tenantId, stockRestores,
+                id, txn.getTransactionNumber(), req.reason(), userId);
 
         txn.voidTransaction(req.reason());
         transactionRepo.save(txn);

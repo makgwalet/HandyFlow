@@ -86,27 +86,27 @@ final class LegacyPosStock implements PosStockPort {
     }
 
     @Override
-    public void returnForRefund(TenantId tenantId, UUID catalogueItemId, BigDecimal qty,
+    public void returnForRefund(TenantId tenantId, List<Line> lines, UUID originalTransactionId,
                                 UUID refundId, String refundNumber, String originalNumber, UUID userId) {
-        if (catalogueItemId == null) return;
-        stockItemRepo.findByTenantIdAndCatalogueItemId(tenantId, catalogueItemId).ifPresent(stockItem -> {
-            BigDecimal qtyBefore = stockItem.getQtyOnHand();
-            stockItem.adjustQty(qty);
-            stockItemRepo.save(stockItem);
-            movementRepo.save(PosStockMovement.create(
-                    tenantId.getValue(), stockItem.getId(),
-                    "RETURN", qty,
-                    qtyBefore, stockItem.getQtyOnHand(),
-                    "REFUND", refundId,
-                    "Refund " + refundNumber + " against " + originalNumber,
-                    userId));
-        });
+        for (Line line : lines) {
+            if (line.catalogueItemId() == null) continue;
+            returnOne(tenantId, line.catalogueItemId(), line.qty(), "REFUND", refundId,
+                    "Refund " + refundNumber + " against " + originalNumber, userId);
+        }
     }
 
     @Override
-    public void returnForVoid(TenantId tenantId, UUID catalogueItemId, BigDecimal qty,
+    public void returnForVoid(TenantId tenantId, List<Line> lines,
                               UUID transactionId, String transactionNumber, String reason, UUID userId) {
-        if (catalogueItemId == null) return;
+        for (Line line : lines) {
+            if (line.catalogueItemId() == null) continue;
+            returnOne(tenantId, line.catalogueItemId(), line.qty(), "VOID", transactionId,
+                    "Void of " + transactionNumber + ": " + reason, userId);
+        }
+    }
+
+    private void returnOne(TenantId tenantId, UUID catalogueItemId, BigDecimal qty,
+                           String referenceType, UUID referenceId, String notes, UUID userId) {
         stockItemRepo.findByTenantIdAndCatalogueItemId(tenantId, catalogueItemId).ifPresent(stockItem -> {
             BigDecimal qtyBefore = stockItem.getQtyOnHand();
             stockItem.adjustQty(qty);
@@ -115,9 +115,8 @@ final class LegacyPosStock implements PosStockPort {
                     tenantId.getValue(), stockItem.getId(),
                     "RETURN", qty,
                     qtyBefore, stockItem.getQtyOnHand(),
-                    "VOID", transactionId,
-                    "Void of " + transactionNumber + ": " + reason,
-                    userId));
+                    referenceType, referenceId,
+                    notes, userId));
         });
     }
 }
