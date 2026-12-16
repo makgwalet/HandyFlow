@@ -11,6 +11,7 @@ import PosSalesReport from './PosSalesReport'
 import PosReconciliation from './PosReconciliation'
 import PosMarginReport from './PosMarginReport'
 import { refundLinesBody, damagedCount } from './posRefund'
+import { estimateReturned, exchangeHint, exchangeBody, exchangeBlock } from './posExchange'
 import PosCashMovementDialog from './PosCashMovementDialog'
 import PosTillPicker from './PosTillPicker'
 import PosPaymentsList, { type PaymentRow } from './PosPaymentsList'
@@ -440,19 +441,24 @@ export function PosPage() {
   // Several tills (1B-2c). The server ignores the till unless the business has turned several tills on.
   const [tillId, setTillId] = useState<string | null>(getStoredTill())
   const [changingTill, setChangingTill] = useState(false)
-  const { data: flags } = useQuery<{ multiTill: boolean; recordPayments: boolean; cashMovements: boolean }>({
+  const { data: flags } = useQuery<{ multiTill: boolean; recordPayments: boolean; cashMovements: boolean; exchanges: boolean }>({
     queryKey: ['pos-multi-till'],
     queryFn: async () => {
       try {
         const r = await apiClient.get('/api/v1/pos/settings')
         const s = r.data?.data ?? r.data
-        return { multiTill: !!s?.multiTill, recordPayments: !!s?.recordPayments, cashMovements: !!s?.cashMovements }
-      } catch { return { multiTill: false, recordPayments: false, cashMovements: false } }
+        return { multiTill: !!s?.multiTill, recordPayments: !!s?.recordPayments, cashMovements: !!s?.cashMovements, exchanges: !!s?.exchanges }
+      } catch { return { multiTill: false, recordPayments: false, cashMovements: false, exchanges: false } }
     },
   })
   const multiTill = !!flags?.multiTill
   const recordPayments = !!flags?.recordPayments
   const cashMovements = !!flags?.cashMovements
+  const exchangesOn = !!flags?.exchanges
+  const [exchangeOn, setExchangeOn] = useState(false)
+  const [xMethod, setXMethod] = useState<'CASH' | 'CARD' | 'EFT'>('CARD')
+  const [xTendered, setXTendered] = useState('')
+  const [xRef, setXRef] = useState('')
   const [showMovements, setShowMovements] = useState(false)
   const { data: receiptPayments = [] } = useQuery<PaymentRow[]>({
     queryKey: ['pos-payments', showReceipt?.id],
@@ -600,6 +606,7 @@ export function PosPage() {
   // first result instead of making a second sale (POS audit F-02). A server answer, good or bad, renews the key.
   const saleKey = useIdempotencyKey()
   const refundKey = useIdempotencyKey()
+  const exchangeKey = useIdempotencyKey()
 
   const saleMut = useMutation({
     mutationFn: (body: any) => apiClient.post('/api/v1/pos/sell', body, withTill(multiTill ? tillId : null, saleKey.config())),
@@ -693,6 +700,19 @@ export function PosPage() {
       setShowRefund(null); setRefundLines({}); setRefundDamaged({}); setRefundReason(''); setRefundCode(''); setErrMsg('')
     },
     onError: (e: any) => { afterPosWriteError(refundKey, e); setErrMsg(extractError(e)) },
+  })
+
+  const exchangeMut = useMutation({
+    mutationFn: ({ id, body }: any) =>
+      apiClient.post(`/api/v1/pos/transactions/${id}/exchange`, body, withTill(multiTill ? tillId : null, exchangeKey.config())),
+    onSuccess: () => {
+      exchangeKey.renew()
+      invalidateAll()
+      setCart([])
+      setShowRefund(null); setRefundLines({}); setRefundDamaged({}); setRefundReason(''); setRefundCode(''); setErrMsg('')
+      setExchangeOn(false); setXTendered(''); setXRef('')
+    },
+    onError: (e: any) => { afterPosWriteError(exchangeKey, e); setErrMsg(extractError(e)) },
   })
 
   const settingsMut = useMutation({
@@ -1349,7 +1369,7 @@ export function PosPage() {
                                   </button>
                                   {t.status === 'COMPLETED' && (
                                     <button
-                                      onClick={() => { setShowRefund(t); setRefundLines({}); setRefundDamaged({}); setRefundReason(''); setRefundCode(''); setErrMsg('') }}
+                                      onClick={() => { setShowRefund(t); setRefundLines({}); setRefundDamaged({}); setRefundReason(''); setRefundCode(''); setErrMsg(''); setExchangeOn(false); setXTendered(''); setXRef('') }}
                                       style={{ ...btnSecondary, fontSize: 12, color: 'var(--hf-warning-text)', borderColor: 'var(--hf-warning-border)' }}>
                                       <RotateCcw size={13} /> Refund
                                     </button>
@@ -1782,10 +1802,56 @@ export function PosPage() {
               <label style={lbl}>Reason *</label>
               <input value={refundReason} onChange={e => setRefundReason(e.target.value)} placeholder="e.g. Customer changed mind / item defective" style={inp} />
             </div>
+            {exchangeOn && exchangesOn && (() => {
+              const xForm = { items: showRefund.items, qtyById: refundLines, damagedById: refundDamaged, reason: refundReason,
+                reasonCode: refundCode, cart, differenceMethod: xMethod, tendered: xTendered, paymentRef: xRef }
+              const hint = exchangeHint(estimateReturned(showRefund.items, refundLines), totals.total)
+              return (
+                <div style={{ marginBottom: 14, padding: '10px 12px', background: 'var(--hf-surface-muted)', borderRadius: 8, fontSize: 12 }}>
+                  <div>Going out: {cart.length} item{cart.length === 1 ? '' : 's'} in the cart, {fmtR(totals.total)}</div>
+                  <div>Coming back: about {fmtR(estimateReturned(showRefund.items, refundLines))} (the till works out the exact amount)</div>
+                  {hint.kind === 'EVEN' && <div style={{ fontWeight: 600 }}>Even exchange. No money changes hands.</div>}
+                  {hint.kind === 'CUSTOMER_PAYS' && (
+                    <div style={{ marginTop: 6 }}>
+                      <div style={{ fontWeight: 600 }}>Customer pays about {fmtR(hint.difference)}</div>
+                      <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                        <select value={xMethod} onChange={e => setXMethod(e.target.value as 'CASH' | 'CARD' | 'EFT')} style={{ ...inp, width: 100 }}>
+                          <option value="CARD">Card</option><option value="CASH">Cash</option><option value="EFT">EFT</option>
+                        </select>
+                        {xMethod === 'CASH'
+                          ? <input type="number" min="0" placeholder="Cash handed over" value={xTendered} onChange={e => setXTendered(e.target.value)} style={inp} />
+                          : <input placeholder="Reference (optional)" value={xRef} onChange={e => setXRef(e.target.value)} style={inp} />}
+                      </div>
+                    </div>
+                  )}
+                  {exchangeBlock(xForm, hint) && <div style={{ marginTop: 6, color: 'var(--hf-warning-text-deep)' }}>{exchangeBlock(xForm, hint)}</div>}
+                </div>
+              )
+            })()}
             <ErrMsg msg={errMsg} />
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
+              {exchangesOn && (
+                <label style={{ fontSize: 12, marginRight: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <input type="checkbox" checked={exchangeOn} onChange={e => setExchangeOn(e.target.checked)} />
+                  Exchange for the items in the cart
+                </label>
+              )}
               <button onClick={() => setShowRefund(null)} style={btnCancel}>Cancel</button>
+              {exchangeOn && exchangesOn ? (() => {
+                const xForm = { items: showRefund.items, qtyById: refundLines, damagedById: refundDamaged, reason: refundReason,
+                  reasonCode: refundCode, cart, differenceMethod: xMethod, tendered: xTendered, paymentRef: xRef }
+                const hint = exchangeHint(estimateReturned(showRefund.items, refundLines), totals.total)
+                return (
+                  <button
+                    disabled={!!exchangeBlock(xForm, hint) || exchangeMut.isPending}
+                    onClick={() => exchangeMut.mutate({ id: showRefund.id, body: exchangeBody(xForm, hint) })}
+                    style={btnPrimary('var(--hf-accent)')}>
+                    {exchangeMut.isPending ? 'Processing…' : 'Process Exchange'}
+                  </button>
+                )
+              })() : null}
               <button
+                style={exchangeOn && exchangesOn ? { display: 'none' } : btnPrimary('var(--hf-warning)')}
                 disabled={!refundReason || refundMut.isPending}
                 onClick={() => refundMut.mutate({
                   id: showRefund.id,
@@ -1795,7 +1861,7 @@ export function PosPage() {
                     items: refundLinesBody(showRefund.items, refundLines, refundDamaged),
                   },
                 })}
-                style={btnPrimary('var(--hf-warning)')}>
+                >
                 {refundMut.isPending ? 'Processing…' : 'Process Refund'}
               </button>
             </div>

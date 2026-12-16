@@ -1,6 +1,6 @@
 # POS exchanges — design (Phase 2D, remaining part)
 
-Status: design in patch 0695. **X1 (server) built in 0696** on the defaults below; see "What changed when it was built" at the end. Screen (X3) not built.
+Status: design in patch 0695. **X1 (server) built in 0696** on the defaults below; see "What changed when it was built" at the end. Screen (X3) built in 0697.
 
 ## Why this is a design first
 
@@ -71,5 +71,5 @@ Today an exchange is two separate acts: a refund of the old item, then a new sal
 - **A cheaper exchange is refused** with a plain message (refund on its own, then sell). Paying out only the difference needs a refund that is part credit and part cash, which the refund code cannot do yet.
 - Only a sale can be exchanged (not a refund), and not an account sale (X-5). No day limit (X-3). Any till (X-4 default, not enforced either way).
 - The "refund goes back the way it was paid" check is skipped for exchanges only. A plain store-credit refund by a non-manager is still refused (tested).
-- Retries: there is no client key of my own; the route relies on the platform's existing idempotency header like the other POS routes. I have not checked that header covers this new route.
+- Retries: there is no client key of my own; the route relies on the platform's existing idempotency header like the other POS routes. The platform's idempotency filter is path-agnostic (checked in `IdempotencyKeyFilter`) and the screen sends the header, so the new route is covered when the screen is used.
 - **Not checked, and the reason the setting is off by default:** how the session journal posts an exchange (the VOUCHER leg and the net-refund option). That is OD-05.
