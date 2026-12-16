@@ -329,3 +329,10 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Code: four JPQL queries in `PosTransactionRepository` (one left-joins the session to reach the till), `PosService.salesBy`, `PosSalesByRules` (pure), `SalesByResponse`, one controller route, a permission-table row.
 
 **Checked here:** `PosSalesByRules` compiled and run alone (15 checks). **Not compiled or run:** the JPQL (the join and the grouping are the likeliest thing to need a fix), the service, the controller, `PosSalesByRulesTest` and `PosSalesByServiceTest`. Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest'`, then call the route once for each grouping on a business with a few test sales and refunds and compare with the Z-report. Next, 2A-ui: a report screen.
+
+## 0686 — Phase 2A-ui: "Sales reports" screen
+
+- New section **Sales reports** under Point of sale (shown to people with POS_READ), with `PosSalesReport`: from and to dates (default last 7 days), Till or Cashier, a table of sales, refunds, net and net VAT per line with a totals row, and a note that days are in South African time. Empty periods say so; server messages (for example the 366-day limit) are shown; a reversed or over-long range is caught before asking.
+- `posSalesReport.ts` holds the date helpers; "today" is the local day, not UTC.
+- Uses only the route from 0685. No server change, no setting.
+- **Run:** 7 helper and screen tests plus the existing POS and navigation tests (70 in all) pass; `tsc` is clean for `pages/pos` and `moduleSections`. **Not done:** nothing opened in a browser; the screen has not been run against the real route (which itself is unrun, see 0685). Hour grouping still waits on the `created_at` check in 0685.
