@@ -17,7 +17,7 @@ Shift and cash management, returns and exchanges, a reconciliation view, sales b
 
 | Slice | What | Needs a decision? | Server change | Default |
 |---|---|---|---|---|
-| 2A | **Sales by till and cashier** (and by hour): read-only report for a date range. Net of refunds and voids. | No | New read-only route, one query, no migration | On for POS_READ holders (it only reads) |
+| 2A | **Sales by till and cashier**: read-only report for a date range. Net of refunds and voids. | No | New read-only route, one query, no migration | On for POS_READ holders (it only reads) |
 | 2B | **Cash movements** inside a session: drops to the safe and paid-outs, each with a reason and the person who did it. Shown in the Z-report and in expected cash. Recorded in POS only; no journal. | Partly OD-05 for any later posting; recording alone needs none | New table `pos_cash_movements`, insert-only | Off (`pos_settings.cash_movements`) |
 | 2C | **Blind count and variance approval**: the cashier counts without seeing expected cash; a manager approves a variance above a per-business threshold. | Threshold is the owner's number (OD-07); I will not set one | Columns on the session, one route | Off |
 | 2D | **Returns and exchanges** with a disposition (back to stock, damaged, supplier return). Today a refund always puts stock back. | OD-09 (who may approve) for approvals; disposition itself needs none | Extend refund request; stock rule per disposition | Off; refund behaves as today |
@@ -26,11 +26,12 @@ Shift and cash management, returns and exchanges, a reconciliation view, sales b
 
 ## 2A in detail (first to build)
 
-- Route: `GET /api/v1/pos/reports/sales-by` with `from`, `to` (dates), `groupBy` = `TILL`, `CASHIER` or `HOUR`. Permission POS_READ, same as the existing Z-report and summary. I propose POS_READ because it exposes no more than the transaction list a POS_READ user can already open; say if you want it manager-only.
+- Route: `GET /api/v1/pos/reports/sales-by` with `from`, `to` (dates), `groupBy` = `TILL` or `CASHIER`. Permission POS_READ, same as the existing Z-report and summary. I propose POS_READ because it exposes no more than the transaction list a POS_READ user can already open; say if you want it manager-only.
 - Counts: completed sales add, refunds subtract, voided sales are excluded. Figures are VAT-inclusive totals, with VAT shown separately as the sale rows already hold it.
 - Till comes from the sale's cash session (`pos_cash_sessions.till_id`). Sales made before tills existed, or with tills off, appear under "No till".
 - Date range is capped (366 days) and results are capped (500 groups) so one request cannot scan everything.
-- Time zone: the business's own. POS settings do not hold a time zone today, so I will group by hour in the server's configured zone and say so in the response, rather than invent a setting.
+- Time zone: POS settings hold no time zone, so days run in South African time (the zone POS already uses for its Z-report) and the response says so. **Grouping by hour is not built:** it needs the stored time zone of `created_at` confirmed against a real database first, and a wrong guess would put sales in the wrong hour. It stays on the list until you can run one check (see changelog 0685).
+- Status: built in 0685 (TILL and CASHIER).
 
 ## Open points for you (defaults apply if you say nothing)
 

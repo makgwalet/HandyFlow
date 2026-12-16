@@ -275,4 +275,42 @@ public interface PosTransactionRepository extends JpaRepository<PosTransaction, 
         ORDER BY SUM(ti.lineTotal) DESC
         """)
     List<Object[]> topItemsBetween(TenantId tenantId, Instant from, Instant to, Pageable pageable);
+
+    // ── Sales by till / cashier (phase 2A). Sales = real sales still standing or since refunded; refunds = refund rows. Voids are left out. ──
+
+    @Query("""
+        SELECT s.tillId, COUNT(t), COALESCE(SUM(t.totalAmount), 0), COALESCE(SUM(t.vatAmount), 0)
+        FROM PosTransaction t LEFT JOIN PosCashSession s ON s.id = t.cashSessionId AND s.tenantId = t.tenantId
+        WHERE t.tenantId = :tenantId AND t.createdAt >= :from AND t.createdAt < :to
+        AND t.status IN ('COMPLETED', 'REFUNDED') AND t.originalTransactionId IS NULL
+        GROUP BY s.tillId
+        """)
+    List<Object[]> salesByTill(TenantId tenantId, Instant from, Instant to);
+
+    @Query("""
+        SELECT s.tillId, COUNT(t), COALESCE(SUM(t.totalAmount), 0), COALESCE(SUM(t.vatAmount), 0)
+        FROM PosTransaction t LEFT JOIN PosCashSession s ON s.id = t.cashSessionId AND s.tenantId = t.tenantId
+        WHERE t.tenantId = :tenantId AND t.createdAt >= :from AND t.createdAt < :to
+        AND t.status = 'COMPLETED' AND t.originalTransactionId IS NOT NULL
+        GROUP BY s.tillId
+        """)
+    List<Object[]> refundsByTill(TenantId tenantId, Instant from, Instant to);
+
+    @Query("""
+        SELECT t.servedBy, t.servedByName, COUNT(t), COALESCE(SUM(t.totalAmount), 0), COALESCE(SUM(t.vatAmount), 0)
+        FROM PosTransaction t
+        WHERE t.tenantId = :tenantId AND t.createdAt >= :from AND t.createdAt < :to
+        AND t.status IN ('COMPLETED', 'REFUNDED') AND t.originalTransactionId IS NULL
+        GROUP BY t.servedBy, t.servedByName
+        """)
+    List<Object[]> salesByCashier(TenantId tenantId, Instant from, Instant to);
+
+    @Query("""
+        SELECT t.servedBy, t.servedByName, COUNT(t), COALESCE(SUM(t.totalAmount), 0), COALESCE(SUM(t.vatAmount), 0)
+        FROM PosTransaction t
+        WHERE t.tenantId = :tenantId AND t.createdAt >= :from AND t.createdAt < :to
+        AND t.status = 'COMPLETED' AND t.originalTransactionId IS NOT NULL
+        GROUP BY t.servedBy, t.servedByName
+        """)
+    List<Object[]> refundsByCashier(TenantId tenantId, Instant from, Instant to);
 }

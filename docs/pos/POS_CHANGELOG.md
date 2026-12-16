@@ -318,3 +318,14 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - `POS_PHASE2_DESIGN.md`: Phase 2 split into six slices (2A sales by till and cashier, 2B cash movements, 2C blind count and variance approval, 2D returns and exchanges with disposition, 2E margin, 2F reconciliation view), each off by default or read-only, none posting to the ledger.
 - Finding: sale lines do not store unit cost, so a margin report needs a cost snapshot on new lines; old lines will show "unknown".
 - Defaults P2-1..P2-4 apply unless you object. No code, no migration, nothing run.
+
+## 0685 — Phase 2A: sales by till and cashier (server)
+
+- New route `GET /api/v1/pos/reports/sales-by` (**POS_READ**) with `from`, `to` and `groupBy` = `TILL` or `CASHIER`. Read-only, no migration, no setting.
+- Counting: sales are real sales (not refund rows) with status COMPLETED or REFUNDED, so a sale that was later refunded still counts as a sale; refunds are the refund rows; voided sales are left out. Net is sales less refunds, with VAT netted the same way. A refund counts against the till or cashier that processed it, in the period it was processed. This is the same basis the session ledger journal uses.
+- Till comes from the sale's cash session; sales with no till show as "No till". Cashier comes from the name on the sale; none recorded shows as "Not recorded".
+- Days run in South African time and the response says so. At most 366 days and 500 groups per request; bad input is refused with a plain message.
+- **Hour grouping was not built.** The transaction timestamp column is a plain timestamp; before bucketing sales into hours I want to confirm on a real database which zone it holds. Please run: `SELECT created_at, now() FROM pos_transactions ORDER BY created_at DESC LIMIT 3;` right after making a test sale, and tell me whether `created_at` looks like UTC or SA time.
+- Code: four JPQL queries in `PosTransactionRepository` (one left-joins the session to reach the till), `PosService.salesBy`, `PosSalesByRules` (pure), `SalesByResponse`, one controller route, a permission-table row.
+
+**Checked here:** `PosSalesByRules` compiled and run alone (15 checks). **Not compiled or run:** the JPQL (the join and the grouping are the likeliest thing to need a fix), the service, the controller, `PosSalesByRulesTest` and `PosSalesByServiceTest`. Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest'`, then call the route once for each grouping on a business with a few test sales and refunds and compare with the Z-report. Next, 2A-ui: a report screen.

@@ -80,6 +80,17 @@ public class PosController {
                         TenantContext.getCurrentUserId(), userName, req)));
     }
 
+    @GetMapping("/reports/sales-by")
+    @PreAuthorize("hasAuthority('POS_READ')")
+    @Operation(summary = "Sales less refunds per till or per cashier for a date range (groupBy TILL or CASHIER; at most 366 days; voids left out)")
+    public ResponseEntity<ApiResponse<SalesByResponse>> salesBy(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to,
+            @RequestParam String groupBy) {
+        return ResponseEntity.ok(ApiResponse.success(
+                posService.salesBy(TenantContext.getTenantIdAsObject(), from, to, groupBy)));
+    }
+
     @GetMapping("/attention")
     @PreAuthorize("hasAuthority('POS_MANAGE')")
     @Operation(summary = "Closed cash sessions whose sales journal did not reach the ledger, newest first, so a manager can fix the cause and post again")

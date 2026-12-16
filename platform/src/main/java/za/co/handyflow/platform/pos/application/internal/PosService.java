@@ -1493,6 +1493,63 @@ public class PosService {
 
     private static BigDecimal nz(BigDecimal v) { return v == null ? BigDecimal.ZERO : v; }
 
+    /**
+     * Sales less refunds per till or per cashier for a date range (phase 2A). Read-only. A refund counts against the person
+     * or till that processed it, in the period it was processed. Voided sales are left out. Days run in South African time.
+     */
+    @Transactional(readOnly = true)
+    public SalesByResponse salesBy(TenantId tenantId, java.time.LocalDate from, java.time.LocalDate to, String groupBy) {
+        PosSalesByRules.GroupBy by;
+        try {
+            PosSalesByRules.checkRange(from, to);
+            by = PosSalesByRules.GroupBy.parse(groupBy);
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(e.getMessage());
+        }
+        Instant start = from.atStartOfDay(ZONE_SA).toInstant();
+        Instant end   = to.plusDays(1).atStartOfDay(ZONE_SA).toInstant();
+        List<PosSalesByRules.Row> sales, refunds;
+        if (by == PosSalesByRules.GroupBy.TILL) {
+            Map<UUID, String> names = new HashMap<>();
+            if (tillRepo != null) tillRepo.findAllForTenant(tenantId).forEach(t -> names.put(t.getId(), t.getCode() + " · " + t.getName()));
+            sales   = tillRows(transactionRepo.salesByTill(tenantId, start, end), names);
+            refunds = tillRows(transactionRepo.refundsByTill(tenantId, start, end), names);
+        } else {
+            sales   = cashierRows(transactionRepo.salesByCashier(tenantId, start, end));
+            refunds = cashierRows(transactionRepo.refundsByCashier(tenantId, start, end));
+        }
+        List<PosSalesByRules.Group> groups = PosSalesByRules.merge(sales, refunds);
+        return new SalesByResponse(by.name(), from, to, ZONE_SA.getId(),
+                groups.stream().map(PosService::salesLine).collect(Collectors.toList()),
+                salesLine(PosSalesByRules.totals(groups)));
+    }
+
+    private static List<PosSalesByRules.Row> tillRows(List<Object[]> raw, Map<UUID, String> names) {
+        List<PosSalesByRules.Row> out = new ArrayList<>();
+        for (Object[] r : raw) {
+            UUID id = (UUID) r[0];
+            String label = id == null ? "No till" : names.getOrDefault(id, "Till (removed)");
+            out.add(new PosSalesByRules.Row(id == null ? "NONE" : id.toString(), label, ((Number) r[1]).longValue(), (BigDecimal) r[2], (BigDecimal) r[3]));
+        }
+        return out;
+    }
+
+    private static List<PosSalesByRules.Row> cashierRows(List<Object[]> raw) {
+        List<PosSalesByRules.Row> out = new ArrayList<>();
+        for (Object[] r : raw) {
+            UUID id = (UUID) r[0];
+            String name = (String) r[1];
+            out.add(new PosSalesByRules.Row(id == null ? "NONE" : id.toString(),
+                    name != null && !name.isBlank() ? name : (id == null ? "Not recorded" : "Unknown user"),
+                    ((Number) r[2]).longValue(), (BigDecimal) r[3], (BigDecimal) r[4]));
+        }
+        return out;
+    }
+
+    private static SalesByResponse.Line salesLine(PosSalesByRules.Group g) {
+        return new SalesByResponse.Line(g.key(), g.label(), g.salesCount(), g.salesTotal(), g.refundCount(), g.refundTotal(), g.netTotal(), g.netVat());
+    }
+
     /** What needs a manager's attention: closed sessions whose sales journal failed. Newest 50; read-only. */
     @Transactional(readOnly = true)
     public List<CashSessionResponse> sessionsNeedingAttention(TenantId tenantId) {
