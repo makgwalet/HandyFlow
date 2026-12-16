@@ -20,5 +20,7 @@ public record CashSessionResponse(
         String     status,
         String     notes,
         Instant    openedAt,
-        Instant    closedAt
+        Instant    closedAt,
+        UUID       tillId,
+        String     tillName
 ) {}

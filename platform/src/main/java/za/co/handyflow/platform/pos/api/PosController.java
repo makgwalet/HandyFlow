@@ -42,9 +42,10 @@ public class PosController {
     @GetMapping("/cash-sessions/current")
     @PreAuthorize("hasAuthority('POS_SELL')")
     @Operation(summary = "Get the currently open cash session, if any")
-    public ResponseEntity<ApiResponse<CashSessionResponse>> getCurrentSession() {
+    public ResponseEntity<ApiResponse<CashSessionResponse>> getCurrentSession(
+            @RequestHeader(value = "X-Pos-Till", required = false) UUID tillId) {
         return ResponseEntity.ok(ApiResponse.success(
-                posService.getOpenSession(TenantContext.getTenantIdAsObject()).orElse(null)));
+                posService.getOpenSession(TenantContext.getTenantIdAsObject(), tillId).orElse(null)));
     }
 
     @GetMapping("/cash-sessions")
@@ -59,11 +60,12 @@ public class PosController {
     @PreAuthorize("hasAuthority('POS_SELL')")
     @Operation(summary = "Open a cash session — must be done before processing CASH sales")
     public ResponseEntity<ApiResponse<CashSessionResponse>> openSession(
-            @Valid @RequestBody OpenCashSessionRequest req) {
+            @Valid @RequestBody OpenCashSessionRequest req,
+            @RequestHeader(value = "X-Pos-Till", required = false) UUID tillId) {
         String userName = TenantContext.getCurrentUserName();
         return ResponseEntity.status(201).body(ApiResponse.success("Cash session opened",
                 posService.openCashSession(TenantContext.getTenantIdAsObject(),
-                        TenantContext.getCurrentUserId(), userName, req)));
+                        TenantContext.getCurrentUserId(), userName, req, tillId)));
     }
 
     @PostMapping("/cash-sessions/{id}/close")
@@ -101,7 +103,8 @@ public class PosController {
     @Operation(summary = "Process a sale — validates stock, deducts inventory, calculates change. " +
             "Supports single payment, split payment (CASH+CARD), and transaction-level discounts.")
     public ResponseEntity<ApiResponse<TransactionResponse>> processSale(
-            @Valid @RequestBody ProcessSaleRequest req) {
+            @Valid @RequestBody ProcessSaleRequest req,
+            @RequestHeader(value = "X-Pos-Till", required = false) UUID tillId) {
         String staffName = TenantContext.getCurrentUserName();
         // Supervisors (POS_MANAGE / POS_ADMIN) may override price and discount limits when a tenant turns price control on.
         var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
@@ -109,7 +112,7 @@ public class PosController {
                 .anyMatch(a -> "POS_MANAGE".equals(a.getAuthority()) || "POS_ADMIN".equals(a.getAuthority()));
         return ResponseEntity.status(201).body(ApiResponse.success("Sale completed",
                 posService.processSale(TenantContext.getTenantIdAsObject(),
-                        TenantContext.getCurrentUserId(), staffName, req, canOverride)));
+                        TenantContext.getCurrentUserId(), staffName, req, canOverride, tillId)));
     }
 
     @GetMapping("/transactions")
@@ -153,7 +156,8 @@ public class PosController {
             "Restores stock and creates a linked REFUND transaction record.")
     public ResponseEntity<ApiResponse<TransactionResponse>> refundTransaction(
             @PathVariable UUID id,
-            @Valid @RequestBody ProcessRefundRequest req) {
+            @Valid @RequestBody ProcessRefundRequest req,
+            @RequestHeader(value = "X-Pos-Till", required = false) UUID tillId) {
         String staffName = TenantContext.getCurrentUserName();
         // POS_REFUND alone can refund up to the tenant's refund limit (when set); POS_MANAGE / POS_ADMIN have no limit.
         var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
@@ -161,7 +165,7 @@ public class PosController {
                 .anyMatch(a -> "POS_MANAGE".equals(a.getAuthority()) || "POS_ADMIN".equals(a.getAuthority()));
         return ResponseEntity.status(201).body(ApiResponse.success("Refund processed",
                 posService.processRefund(TenantContext.getTenantIdAsObject(), id,
-                        TenantContext.getCurrentUserId(), staffName, req, manager)));
+                        TenantContext.getCurrentUserId(), staffName, req, manager, tillId)));
     }
 
     // ── Barcode lookup ────────────────────────────────────────────────────────

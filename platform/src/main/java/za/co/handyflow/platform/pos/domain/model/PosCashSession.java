@@ -124,6 +124,9 @@ public class PosCashSession {
         this.updatedAt        = Instant.now();
     }
 
+    /** Phase 1B-2b. Called once, when a session is opened on a till. */
+    public void assignTill(UUID tillId) { this.tillId = tillId; }
+
     public boolean isOpen()   { return "OPEN".equals(status); }
     public boolean isClosed() { return "CLOSED".equals(status); }
 }

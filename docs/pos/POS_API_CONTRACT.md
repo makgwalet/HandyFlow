@@ -123,3 +123,7 @@ All four need `POS_ADMIN`. They live in `PosStockCutoverController`, outside the
 | POST | `/pos/tills/multi-till` | POS_ADMIN | `{enabled}`; on needs no open session and one active till; off needs no open till session. No effect on sales until 1B-2b |
 
 `GET /pos/settings` now also returns a read-only `multiTill`.
+
+### Till header (0673)
+
+With several tills on, `GET /pos/cash-sessions/current`, `POST /pos/cash-sessions/open`, `POST /pos/sell` and `POST /pos/transactions/{id}/refund` read the till from the optional header `X-Pos-Till` (a till id). Without the header, or with a till that has no open session, a cash sale answers "Choose which till you are working at." or "No open cash session…". Card and EFT sales and refunds never block for want of a session, as before. `CashSessionResponse` gains `tillId` and `tillName` (null when tills are off). With several tills off the header is ignored.

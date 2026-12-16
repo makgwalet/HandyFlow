@@ -57,7 +57,7 @@ class PosStockCutoverServiceTest {
         service = new PosStockCutoverService(stockItemRepo, cashSessionRepo, jdbc, catalogue, stockFacade, settings, trail);
         when(settings.stockSource(tenant)).thenAnswer(i -> source);
         when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(tenant.getValue()))).thenReturn(0);
-        when(cashSessionRepo.findOpenSession(tenant)).thenReturn(Optional.empty());
+        when(cashSessionRepo.countOpen(tenant)).thenReturn(0L);
         when(catalogue.findItemById(tenant, cat)).thenReturn(Optional.of(new CatalogueItemSummary(
                 cat, "Widget", null, "each", BigDecimal.TEN, BigDecimal.ZERO, null, null, null, "PRODUCT", "ACTIVE", false)));
         when(stockFacade.existingStoreLocation(tenant)).thenReturn(Optional.empty());
@@ -106,7 +106,7 @@ class PosStockCutoverServiceTest {
 
     @Test void switchIsRefusedWhileACashSessionIsOpen() {
         posStock("0");
-        when(cashSessionRepo.findOpenSession(tenant)).thenReturn(Optional.of(mock(PosCashSession.class)));
+        when(cashSessionRepo.countOpen(tenant)).thenReturn(1L);
         assertThatThrownBy(() -> service.switchToSupplyChain(tenant, user))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("cash session");
     }

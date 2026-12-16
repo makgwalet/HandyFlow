@@ -57,6 +57,7 @@ public class PosService {
     private final PosPurchaseOrderRepository     purchaseOrderRepo;
     private final PosPurchaseOrderItemRepository purchaseOrderItemRepo;
     private final PosCashSessionRepository       cashSessionRepo;
+    private final PosTillRepository              tillRepo;
     private final PosStockAdjustmentRepository   adjustmentRepo;
     private final PosStockAdjustmentItemRepository adjustmentItemRepo;
     private final CatalogueFacade catalogueFacade;
@@ -195,10 +196,24 @@ public class PosService {
     @Transactional
     public CashSessionResponse openCashSession(TenantId tenantId, UUID userId,
                                                String userName, OpenCashSessionRequest req) {
-        // Only one open session at a time
-        cashSessionRepo.findOpenSession(tenantId).ifPresent(existing -> {
-            throw new BusinessException("A cash session is already open: " + existing.getSessionNumber()
-                    + ". Close it before opening a new one.");
+        return openCashSession(tenantId, userId, userName, req, null);
+    }
+
+    /** With several tills on, the session belongs to {@code tillId}; otherwise the till is ignored (behaviour before 1B-2b). */
+    @Transactional
+    public CashSessionResponse openCashSession(TenantId tenantId, UUID userId,
+                                               String userName, OpenCashSessionRequest req, UUID tillId) {
+        boolean multi = posSettingsService.multiTill(tenantId);
+        if (multi) {
+            if (tillId == null) throw new BusinessException(CHOOSE_TILL);
+            PosTill till = tillRepo.findByIdAndTenantId(tillId, tenantId)
+                    .orElseThrow(() -> new BusinessException("Unknown till."));
+            if (!till.isActive()) throw new BusinessException("This till has been retired.");
+        }
+        // Only one open session at a time (per till when several tills are on)
+        resolveOpenSession(tenantId, tillId).ifPresent(existing -> {
+            throw new BusinessException("A cash session is already open" + (multi ? " on this till" : "") + ": "
+                    + existing.getSessionNumber() + ". Close it before opening a new one.");
         });
 
         int seq     = cashSessionRepo.findMaxSessionSequence(tenantId) + 1;
@@ -206,6 +221,7 @@ public class PosService {
 
         PosCashSession session = PosCashSession.open(tenantId, num, userId, userName,
                 req.openingFloat(), req.notes());
+        if (multi) session.assignTill(tillId);
         try {
             // Flush now so the unique "one open session per tenant" index (V1317) is checked here,
             // where it can be reported clearly, rather than at commit (POS audit F-10).
@@ -280,7 +296,43 @@ public class PosService {
 
     @Transactional(readOnly = true)
     public Optional<CashSessionResponse> getOpenSession(TenantId tenantId) {
-        return cashSessionRepo.findOpenSession(tenantId).map(this::mapSession);
+        return getOpenSession(tenantId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<CashSessionResponse> getOpenSession(TenantId tenantId, UUID tillId) {
+        return resolveOpenSession(tenantId, tillId).map(this::mapSession);
+    }
+
+    private static final String CHOOSE_TILL = "Choose which till you are working at.";
+
+    /**
+     * The one place that finds the open session for a sale, refund or lookup (phase 1B-2b). With several tills off this
+     * is the tenant's single open session, exactly as before; with them on it is the open session on the till given.
+     * Nothing else in this class may call {@code findOpenSession}; a test reads the source to make sure.
+     */
+    private Optional<PosCashSession> resolveOpenSession(TenantId tenantId, UUID tillId) {
+        if (!posSettingsService.multiTill(tenantId)) return cashSessionRepo.findOpenSession(tenantId);
+        if (tillId == null) return Optional.empty();
+        return cashSessionRepo.findOpenSessionOnTill(tenantId, tillId);
+    }
+
+    private String noOpenSessionMessage(TenantId tenantId, UUID tillId) {
+        if (tillId == null && posSettingsService.multiTill(tenantId)) return CHOOSE_TILL;
+        return "No open cash session. Open a cash session before processing CASH sales.";
+    }
+
+    /** A till's session is used by the person who opened it, or by a manager. Does not apply without tills. */
+    private void requireMayUse(PosCashSession session, UUID userId, boolean manager) {
+        if (session.getTillId() != null && !PosTillRules.mayUseSession(session.getOpenedBy(), userId, manager)) {
+            throw new BusinessException("This till's cash session was opened by " + session.getOpenedByName()
+                    + ". Ask them or a manager to take the sale.");
+        }
+    }
+
+    private String tillName(UUID tillId) {
+        if (tillId == null || tillRepo == null) return null;
+        return tillRepo.findById(tillId).map(PosTill::getName).orElse(null);
     }
 
     @Transactional(readOnly = true)
@@ -303,6 +355,14 @@ public class PosService {
     public TransactionResponse processSale(TenantId tenantId, UUID userId,
                                            String staffName, ProcessSaleRequest req,
                                            boolean canOverridePrice) {
+        return processSale(tenantId, userId, staffName, req, canOverridePrice, null);
+    }
+
+    /** {@code tillId} matters only when the tenant has several tills on (phase 1B-2b). */
+    @Transactional
+    public TransactionResponse processSale(TenantId tenantId, UUID userId,
+                                           String staffName, ProcessSaleRequest req,
+                                           boolean canOverridePrice, UUID tillId) {
         // ── Input checks (always on; reject only values that cannot be a real sale) ──
         PosSaleRules.validate(req);
 
@@ -324,15 +384,15 @@ public class PosService {
                 .anyMatch(s -> "CASH".equals(s.paymentMethod())));
 
         if (isCashInvolved) {
-            PosCashSession session = cashSessionRepo.findOpenSession(tenantId)
-                    .orElseThrow(() -> new BusinessException(
-                            "No open cash session. Open a cash session before processing CASH sales."));
+            PosCashSession session = resolveOpenSession(tenantId, tillId)
+                    .orElseThrow(() -> new BusinessException(noOpenSessionMessage(tenantId, tillId)));
+            requireMayUse(session, userId, canOverridePrice);
             sessionId = session.getId();
         } else if (PosCashUpRules.joinsSession(req.paymentMethod())
                 && posSettingsService.accurateCashUp(tenantId)) {
             // Accurate cash-up (phase 1A-5): card / EFT sales join the open session when there is one.
             // They never block a sale: with no open session they stay unattached, as before.
-            sessionId = cashSessionRepo.findOpenSession(tenantId).map(PosCashSession::getId).orElse(null);
+            sessionId = resolveOpenSession(tenantId, tillId).map(PosCashSession::getId).orElse(null);
         }
 
         // ── Validate stock (Phase 1B-1a: through the stock port; behaviour unchanged) ──
@@ -516,6 +576,14 @@ public class PosService {
     public TransactionResponse processRefund(TenantId tenantId, UUID originalTxnId,
                                              UUID userId, String staffName,
                                              ProcessRefundRequest req, boolean managerRights) {
+        return processRefund(tenantId, originalTxnId, userId, staffName, req, managerRights, null);
+    }
+
+    /** {@code tillId} matters only when the tenant has several tills on (phase 1B-2b). */
+    @Transactional
+    public TransactionResponse processRefund(TenantId tenantId, UUID originalTxnId,
+                                             UUID userId, String staffName,
+                                             ProcessRefundRequest req, boolean managerRights, UUID tillId) {
         PosRefundRules.reasonCodeProblem(req.reasonCode()).ifPresent(msg -> { throw new BusinessException(msg); });
         PosTransaction original = transactionRepo.findByIdAndTenantId(originalTxnId, tenantId)
                 .orElseThrow(() -> new NotFoundException("Transaction not found"));
@@ -555,7 +623,7 @@ public class PosService {
                 || nonNullNetRefunds(tenantId)) {
             // Cash refunds always joined the session. With accurate cash-up or ledger netting on, every refund does
             // (only CASH ones reduce expected cash; all of them are taken off the session's posted sales).
-            sessionId = cashSessionRepo.findOpenSession(tenantId)
+            sessionId = resolveOpenSession(tenantId, tillId)
                     .map(s -> s.getId()).orElse(null);
         }
 
@@ -1581,7 +1649,8 @@ public class PosService {
                 s.getExpectedCash(), s.getCashVariance(),
                 s.getTotalSales(), s.getTransactionCount(),
                 s.getStatus(), s.getNotes(),
-                s.getOpenedAt(), s.getClosedAt());
+                s.getOpenedAt(), s.getClosedAt(),
+                s.getTillId(), tillName(s.getTillId()));
     }
 
     // FIX (found while assembling this file for the Z-report fix, not part

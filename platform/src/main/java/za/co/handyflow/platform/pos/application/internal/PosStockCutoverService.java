@@ -130,7 +130,7 @@ public class PosStockCutoverService {
         Integer openPos = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM pos_purchase_orders WHERE tenant_id = ? AND status IN ('DRAFT','ORDERED','PARTIALLY_RECEIVED')",
                 Integer.class, tid);
-        boolean openSession = cashSessionRepo.findOpenSession(tenantId).isPresent();
+        boolean openSession = cashSessionRepo.countOpen(tenantId) > 0;
         return PosStockCutoverRules.findings(items, drafts == null ? 0 : drafts, openPos == null ? 0 : openPos, openSession);
     }
 

@@ -16,6 +16,10 @@ public interface PosCashSessionRepository extends JpaRepository<PosCashSession, 
     @Query("SELECT s FROM PosCashSession s WHERE s.tenantId = :tenantId AND s.status = 'OPEN'")
     Optional<PosCashSession> findOpenSession(TenantId tenantId);
 
+    /** The open session on one till (phase 1B-2b). */
+    @Query("SELECT s FROM PosCashSession s WHERE s.tenantId = :tenantId AND s.tillId = :tillId AND s.status = 'OPEN'")
+    Optional<PosCashSession> findOpenSessionOnTill(TenantId tenantId, UUID tillId);
+
     Optional<PosCashSession> findByIdAndTenantId(UUID id, TenantId tenantId);
 
     @Query("SELECT COUNT(s) FROM PosCashSession s WHERE s.tenantId = :tenantId AND s.status = 'OPEN'")
