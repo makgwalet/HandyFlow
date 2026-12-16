@@ -139,6 +139,14 @@ public class PosController {
                 posService.getReceipt(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
     }
 
+    @GetMapping("/transactions/{id}/payments")
+    @PreAuthorize("hasAuthority('POS_READ')")
+    @Operation(summary = "Payment records of a sale or refund (empty for sales made before records were kept)")
+    public ResponseEntity<ApiResponse<java.util.List<PaymentResponse>>> getPayments(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(
+                posService.getPayments(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @PostMapping("/transactions/{id}/void")
     @PreAuthorize("hasAnyAuthority('POS_ADMIN','POS_VOID')")
     @Operation(summary = "Void a transaction — reverses all stock movements. Requires POS_ADMIN or POS_VOID.")

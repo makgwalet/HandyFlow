@@ -81,4 +81,42 @@ class PosPaymentRulesTest {
         assertThat(PosPaymentRules.looksLikeReuse(" ", true)).isFalse();
         assertThat(PosPaymentRules.looksLikeReuse(null, true)).isFalse();
     }
+
+    @Test void onlyKnownMethodsWithAPositiveAmountAreRecordable() {
+        assertThat(PosPaymentRules.recordable(new PosPaymentRules.Leg("CARD", d("10"), null, null))).isTrue();
+        assertThat(PosPaymentRules.recordable(new PosPaymentRules.Leg("CARD", d("0"), null, null))).isFalse();
+        assertThat(PosPaymentRules.recordable(new PosPaymentRules.Leg("BITCOIN", d("10"), null, null))).isFalse();
+        assertThat(PosPaymentRules.recordable(new PosPaymentRules.Leg(null, d("10"), null, null))).isFalse();
+    }
+
+    @Test void referencesAreCutAtOneHundredCharacters() {
+        assertThat(PosPaymentRules.storedRef("x".repeat(150))).hasSize(100);
+        assertThat(PosPaymentRules.storedRef(null)).isNull();
+    }
+
+    @Test void aRefundIsSpreadOverPaymentsOfTheSameMethodAndTheRestHasNoOriginal() {
+        var a = new PosPaymentRules.Original(java.util.UUID.randomUUID(), "CARD", d("100"));
+        var b = new PosPaymentRules.Original(java.util.UUID.randomUUID(), "CASH", d("500"));
+        var c = new PosPaymentRules.Original(java.util.UUID.randomUUID(), "CARD", d("50"));
+        var out = PosPaymentRules.allocateRefund(List.of(a, b, c), "CARD", d("170"));
+        assertThat(out).hasSize(3);
+        assertThat(out.get(0).originalId()).isEqualTo(a.id());
+        assertThat(out.get(0).amount()).isEqualByComparingTo("100");
+        assertThat(out.get(1).originalId()).isEqualTo(c.id());
+        assertThat(out.get(1).amount()).isEqualByComparingTo("50");
+        assertThat(out.get(2).originalId()).isNull();
+        assertThat(out.get(2).amount()).isEqualByComparingTo("20");
+        assertThat(PosPaymentRules.allocateRefund(List.of(a), "CARD", d("0"))).isEmpty();
+        assertThat(PosPaymentRules.allocateRefund(List.of(), "EFT", d("10"))).singleElement()
+                .satisfies(x -> assertThat(x.originalId()).isNull());
+    }
+
+    @Test void aSplitSaleRefundedWithoutChoosingGoesBackAcrossHowEachLegWasPaid() {
+        var cash = new PosPaymentRules.Original(java.util.UUID.randomUUID(), "CASH", d("100"));
+        var card = new PosPaymentRules.Original(java.util.UUID.randomUUID(), "CARD", d("130"));
+        var out = PosPaymentRules.allocateRefund(List.of(cash, card), null, d("150"));
+        assertThat(out).extracting(PosPaymentRules.Alloc::method).containsExactly("CASH", "CARD");
+        assertThat(out.get(0).amount()).isEqualByComparingTo("100");
+        assertThat(out.get(1).amount()).isEqualByComparingTo("50");
+    }
 }

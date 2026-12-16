@@ -58,6 +58,7 @@ public class PosService {
     private final PosPurchaseOrderItemRepository purchaseOrderItemRepo;
     private final PosCashSessionRepository       cashSessionRepo;
     private final PosTillRepository              tillRepo;
+    private final PosPaymentRepository           paymentRepo;
     private final PosStockAdjustmentRepository   adjustmentRepo;
     private final PosStockAdjustmentItemRepository adjustmentItemRepo;
     private final CatalogueFacade catalogueFacade;
@@ -497,6 +498,10 @@ public class PosService {
         // ── Apply stock deductions ─────────────────────────────────────────────
         stockPort.issueSale(tenantId, stockPlan, txn.getId(), txnNum, userId);
 
+        if (posSettingsService.recordPayments(tenantId)) {
+            recordSalePayments(tenantId, txn, req, totalAmount, sessionId, userId);
+        }
+
         log.info("[POS] Sale {} completed. Total: {} {}", txnNum, totalAmount, req.paymentMethod());
         audit(tenantId, "POS_SALE", "POS_TRANSACTION", txn.getId(), auditMap(
                 "number", txn.getTransactionNumber(), "total", totalAmount, "method", req.paymentMethod(),
@@ -524,6 +529,62 @@ public class PosService {
         }
         return PosCashUpRules.expectedCash(transactionRepo.sumCashSalesInclRefundedBySession(sessionId),
                 splitCash, transactionRepo.sumCashRefundsBySession(sessionId));
+    }
+
+    /** Writes one payment record per tender in the sale's own transaction. Never refuses a sale; odd input is noted in the audit. */
+    private void recordSalePayments(TenantId tenantId, PosTransaction txn, ProcessSaleRequest req, BigDecimal total,
+                                    UUID sessionId, UUID userId) {
+        List<PosPaymentRules.Leg> legs = PosPaymentRules.legs(req.paymentMethod(), total, req.amountTendered(),
+                req.paymentRef(), req.splitPayments());
+        UUID till = sessionTill(tenantId, sessionId);
+        int written = 0;
+        List<String> notes = new ArrayList<>();
+        for (PosPaymentRules.Leg leg : legs) {
+            if (!PosPaymentRules.recordable(leg)) { notes.add("skipped " + leg.method() + " " + leg.amount()); continue; }
+            String ref = PosPaymentRules.storedRef(leg.ref());
+            if (ref != null && PosPaymentRules.looksLikeReuse(ref, paymentRepo.saleRefUsed(tenantId, leg.method(), ref))) {
+                notes.add("reference used before: " + leg.method() + " " + ref);
+            }
+            paymentRepo.save(PosPayment.forSale(tenantId, txn.getId(), leg.method(), leg.amount(), leg.tendered(),
+                    ref, sessionId, till, userId));
+            written++;
+        }
+        if (!PosPaymentRules.legsMatchTotal(legs, total)) notes.add("tenders do not add up to the total " + total);
+        if (!notes.isEmpty()) {
+            audit(tenantId, "POS_PAYMENT_NOTE", "POS_TRANSACTION", txn.getId(), auditMap(
+                    "number", txn.getTransactionNumber(), "written", written, "notes", String.join("; ", notes)));
+        }
+    }
+
+    /** Pays a refund back against the original payments made by the same method; any rest is one row with no original. */
+    private void recordRefundPayments(TenantId tenantId, PosTransaction refund, List<PosPayment> originals, String method,
+                                      BigDecimal amount, UUID sessionId, UUID userId) {
+        List<PosPaymentRules.Original> open = originals.stream()
+                .map(p -> new PosPaymentRules.Original(p.getId(), p.getMethod(),
+                        PosPaymentRules.refundable(p.getAmount(), paymentRepo.sumRefunded(tenantId, p.getId()))))
+                .toList();
+        UUID till = sessionTill(tenantId, sessionId);
+        for (PosPaymentRules.Alloc a : PosPaymentRules.allocateRefund(open, "SPLIT".equals(method) ? null : method, amount)) {
+            if (a.method() == null || !PosPaymentRules.isRecordableMethod(a.method())) continue;
+            paymentRepo.save(PosPayment.forRefund(tenantId, refund.getId(), a.method(), a.amount(), null,
+                    a.originalId(), sessionId, till, userId));
+        }
+    }
+
+    private UUID sessionTill(TenantId tenantId, UUID sessionId) {
+        if (sessionId == null) return null;
+        return cashSessionRepo.findById(sessionId).map(PosCashSession::getTillId).orElse(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PaymentResponse> getPayments(TenantId tenantId, UUID transactionId) {
+        transactionRepo.findByIdAndTenantId(transactionId, tenantId)
+                .orElseThrow(() -> new NotFoundException("Transaction " + transactionId + " not found"));
+        return paymentRepo.findByTransaction(tenantId, transactionId).stream()
+                .map(p -> new PaymentResponse(p.getId(), p.getDirection(), p.getMethod(), p.getAmount(), p.getAmountTendered(),
+                        PosPaymentRules.change(new PosPaymentRules.Leg(p.getMethod(), p.getAmount(), p.getAmountTendered(), null)),
+                        p.getProviderRef(), p.getStatus(), p.getOriginalPaymentId(), p.getCreatedAt()))
+                .toList();
     }
 
     /** Builds an audit detail map from key, value pairs; null values are left out. */
@@ -616,6 +677,19 @@ public class PosService {
 
         // Resolve refund method
         String refundMethod = req.refundMethod() != null ? req.refundMethod() : original.getPaymentMethod();
+
+        // Payment records (1B-3): a refund goes back by a way the sale was paid, unless a manager chooses otherwise.
+        // Only when records are kept and this sale has them; older sales are not held to it.
+        boolean recording = posSettingsService.recordPayments(tenantId);
+        List<PosPayment> originalPayments = recording
+                ? paymentRepo.findByTransaction(tenantId, originalTxnId).stream()
+                        .filter(p -> "SALE".equals(p.getDirection()) && "CONFIRMED".equals(p.getStatus())).toList()
+                : List.of();
+        if (recording && req.refundMethod() != null && !originalPayments.isEmpty() && !managerRights
+                && originalPayments.stream().noneMatch(p -> p.getMethod().equals(refundMethod))) {
+            throw new BusinessException("This sale was not paid by " + refundMethod
+                    + ". A refund goes back the way it was paid; ask a manager to refund another way.");
+        }
 
         // Cash session for cash refunds
         UUID sessionId = null;
@@ -719,6 +793,10 @@ public class PosService {
             transactionRepo.save(original);
         }
 
+        if (recording) {
+            recordRefundPayments(tenantId, refund, originalPayments, refundMethod, totalAmount, sessionId, userId);
+        }
+
         audit(tenantId, "POS_REFUND", "POS_TRANSACTION", refund.getId(), auditMap(
                 "number", refNum, "original", original.getTransactionNumber(), "total", totalAmount,
                 "method", refundMethod, "reasonCode", req.reasonCode(), "reason", req.reason()));
@@ -777,6 +855,10 @@ public class PosService {
 
         txn.voidTransaction(req.reason());
         transactionRepo.save(txn);
+        if (paymentRepo != null) {
+            // Rows exist only if records were kept for this sale; reversing is the same whatever the setting is now.
+            paymentRepo.findByTransaction(tenantId, id).forEach(p -> { p.reverse(); paymentRepo.save(p); });
+        }
         audit(tenantId, "POS_VOID", "POS_TRANSACTION", id, auditMap(
                 "number", txn.getTransactionNumber(), "total", txn.getTotalAmount(), "reason", req.reason()));
         log.info("[POS] Transaction {} voided by {}. Reason: {}", txn.getTransactionNumber(), userId, req.reason());

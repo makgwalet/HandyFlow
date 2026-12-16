@@ -15,6 +15,7 @@ Base `/api/v1`. Authority is the `@PreAuthorize` text. Response wrapper: `ApiRes
 | POST | `/pos/sell` | POS_SELL | processSale |
 | GET | `/pos/transactions` | POS_READ | getTransactions |
 | GET | `/pos/transactions/{id}` | POS_READ | getTransaction |
+| GET | `/pos/transactions/{id}/payments` | POS_READ | Payment records of a sale or refund (empty when none were kept) |
 | GET | `/pos/transactions/{id}/receipt` | POS_READ | getReceipt |
 | POST | `/pos/transactions/{id}/void` | POS_ADMIN or POS_VOID | voidTransaction |
 | POST | `/pos/transactions/{id}/refund` | POS_MANAGE | refundTransaction |

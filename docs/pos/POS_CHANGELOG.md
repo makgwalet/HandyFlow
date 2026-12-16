@@ -245,3 +245,18 @@ New `docs/pos/POS_PAYMENTS_DESIGN.md`: one payment record per tender written in 
 - Known behaviour to be aware of: legs are rounded to cents one by one, so a sale whose split lines have sub-cent amounts would not add up to its total; the rule reports it (it does not refuse), and 1B-3b will write an audit note rather than fail the sale.
 
 Checked: V1331 run twice on scratch Postgres; a typed reference may repeat, a provider reference may not, zero amount, unknown method and a provider refund with no original are rejected. `PosPaymentRules` compiled and run alone (11 cases pass). **Not compiled or run here:** the entity, repository, settings changes and `PosPaymentRulesTest`. Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest,AuthorityCatalogueCoverageTest'`.
+
+## 0677 — Phase 1B-3b: sales, refunds and voids keep payment records (only when `record_payments` is on)
+
+With the setting **off (the default) nothing changes**: the new code is not reached and the only extra work is one read of the setting.
+
+With it on:
+- **Sale**: one `CONFIRMED` row per tender, in the sale's own transaction (card/EFT with their typed reference, cash with the amount applied and the amount tendered). A leg that cannot be stored (unknown method, amount of zero) is left out and an audit note `POS_PAYMENT_NOTE` is written; so is a reused reference and tenders that do not add up. **A sale is never refused because of its payment record.**
+- **Refund**: a refund is paid back against the original payments made by the same method, in order, never beyond what is left of each; any rest is one row with no original payment. A split sale refunded without choosing a method goes back across how each leg was paid. A refund by a method the sale was not paid by is refused unless the user has manager rights, and only for sales that have records (older sales are not held to it).
+- **Void**: the sale's payment rows become `REVERSED`; this runs whenever rows exist, whatever the setting is now.
+- **Read**: `GET /pos/transactions/{id}/payments` (POS_READ), tenant-checked.
+- Cash-up, split JSON and the session journal still read the old columns, so a payment-record fault cannot change a cash-up.
+
+Known gaps: no screen toggle or display yet (1B-3c). The refund method rule refuses STORE_CREDIT for a sale with records unless a manager does it. Refund rows for methods outside CASH, CARD, EFT, ACCOUNT, VOUCHER are not written. A refund taken from a different method than the original is stored with no link to an original payment.
+
+Checked: the new rule functions (`recordable`, `storedRef`, `allocateRefund` including the split-without-method case) compiled and run alone (all cases pass). **Not compiled or run here:** the `PosService` changes, the controller route, the repository queries, `PosPaymentRecordingTest` (12 cases) and the extra rule tests; the permission-table test was updated for the new route. Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest,AuthorityCatalogueCoverageTest'`. Because this touches the sale, refund and void methods, sell, refund and void once with the setting **off** before turning it on for a test tenant (there is no toggle until 1B-3c, so a test tenant needs the setting changed with a database update).

@@ -71,6 +71,47 @@ final class PosPaymentRules {
         return requestedMethod == null || requestedMethod.equals(originalMethod) || manager;
     }
 
+    private static final java.util.Set<String> METHODS = java.util.Set.of("CASH", "CARD", "EFT", "ACCOUNT", "VOUCHER");
+
+    static boolean isRecordableMethod(String method) { return method != null && METHODS.contains(method); }
+
+    /** A leg that can be stored: a known method and an amount above zero. Anything else is left out, never refused. */
+    static boolean recordable(Leg leg) {
+        return isRecordableMethod(leg.method()) && leg.amount().signum() > 0;
+    }
+
+    /** References are stored up to 100 characters. */
+    static String storedRef(String ref) {
+        return ref == null ? null : (ref.length() > 100 ? ref.substring(0, 100) : ref);
+    }
+
+    /** An original payment of a sale and how much of it can still be paid back. */
+    record Original(java.util.UUID id, String method, BigDecimal remaining) {}
+
+    /** One refund row: the original payment it offsets (null when there is none) and the amount. */
+    record Alloc(java.util.UUID originalId, String method, BigDecimal amount) {}
+
+    /**
+     * Spreads a refund over the original payments made by the same method, in order, never beyond what is left of each.
+     * A null method means "however each was paid" (a split sale refunded without choosing). Whatever is left over (no original,
+     * or paid by another method) becomes one row with no original payment, which has no method when none was chosen.
+     */
+    static List<Alloc> allocateRefund(List<Original> originals, String method, BigDecimal amount) {
+        List<Alloc> out = new ArrayList<>();
+        BigDecimal left = cents(amount);
+        if (left.signum() <= 0) return out;
+        for (Original o : originals) {
+            if (left.signum() <= 0) break;
+            if (method != null && !o.method().equals(method)) continue;
+            BigDecimal take = left.min(cents(o.remaining()));
+            if (take.signum() <= 0) continue;
+            out.add(new Alloc(o.id(), o.method(), take));
+            left = left.subtract(take);
+        }
+        if (left.signum() > 0) out.add(new Alloc(null, method, left));
+        return out;
+    }
+
     /** Whether a typed card or EFT reference should be flagged (not refused) because it was used before. */
     static boolean looksLikeReuse(String ref, boolean seenBefore) {
         return ref != null && !ref.isBlank() && seenBefore;

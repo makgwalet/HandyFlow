@@ -14,6 +14,10 @@ public interface PosPaymentRepository extends JpaRepository<PosPayment, UUID> {
     @Query("SELECT p FROM PosPayment p WHERE p.tenantId = :tenantId AND p.transactionId = :transactionId ORDER BY p.createdAt, p.id")
     List<PosPayment> findByTransaction(TenantId tenantId, UUID transactionId);
 
+    @Query("SELECT COUNT(p) > 0 FROM PosPayment p WHERE p.tenantId = :tenantId AND p.direction = 'SALE' AND p.method = :method "
+            + "AND p.providerRef = :ref AND p.status = 'CONFIRMED'")
+    boolean saleRefUsed(TenantId tenantId, String method, String ref);
+
     /** What has already been paid back against one original payment (refund rows that are not reversed). */
     @Query("SELECT COALESCE(SUM(p.amount), 0) FROM PosPayment p WHERE p.tenantId = :tenantId AND p.originalPaymentId = :originalId "
             + "AND p.direction = 'REFUND' AND p.status = 'CONFIRMED'")
