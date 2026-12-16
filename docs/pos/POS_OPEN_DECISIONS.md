@@ -1,5 +1,16 @@
 # POS — open decisions
 
+## Answered (2026-12-16)
+
+| ID | Answer |
+|---|---|
+| OD-01 | Yes: Supply Chain inventory is the only stock balance for a tenant once that tenant is switched |
+| OD-08 | Refuse a sale that would take stock below zero by default; per-tenant override |
+| S-1 | One default store location per tenant for now |
+| S-6 | POS stock tables stay read-only after a switch and are not dropped in this phase |
+
+The rest of the list below is still open.
+
 Decisions only the owner can make. Each shows my recommendation and what it changes. Items from the brief's own list are included.
 
 | ID | Question | Recommendation | Effect |

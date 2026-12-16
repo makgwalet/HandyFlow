@@ -45,8 +45,8 @@ The stock *design* is in `POS_STOCK_FACADE_DESIGN.md`. Work that does not depend
 | Step | Status |
 |---|---|
 | 1B-1a stock port + legacy implementation (no behaviour change) | Done in 0664 |
-| 1B-1b `StockFacade` in Supply Chain | Waits for OD-01 |
-| 1B-1c to 1B-1e switch, cut-over, screens | Wait for OD-01, OD-08, S-1, S-6 |
+| 1B-1b `StockFacade` in Supply Chain | Done in 0667 (nothing calls it yet). OD-01, OD-08, S-1, S-6 answered 2026-12-16 |
+| 1B-1c to 1B-1e switch, cut-over, screens | Next. S-2 (how a service item is recognised as not stock) is still open and is needed in 1B-1c |
 
 ## Phase 1B — Foundation
 

@@ -136,3 +136,19 @@ A narrower permission for voiding a sale (V1325). `POST /pos/transactions/{id}/v
 Not done here, and still open: approval before a void or refund (maker-checker) and policy limits by role; those wait for OD-09. Starting-role templates for POS are not created.
 
 Checked: V1325 run twice on scratch Postgres (one permission row, one grant per ADMIN role, no duplicates); the catalogue row matches the pattern `AuthorityCatalogueCoverageTest` reads and the metadata rule (a migration at V590 or above that names `module_key`). `PosControllerPermissionsTest`'s table now expects `POS_ADMIN,POS_VOID` for the void route. Not compiled or run: the Java tests.
+
+## 0667 — Phase 1B-1b: Supply Chain `StockFacade` (nothing calls it yet)
+
+Answers recorded first: OD-01 yes, OD-08 refuse by default, S-1 one default store location, S-6 keep POS stock tables read-only (see `POS_OPEN_DECISIONS.md`).
+
+Adds, in Supply Chain, a public `StockFacade` with `InsufficientStockException`, and its implementation:
+- `storeLocation`: the default STORE location, else the oldest active STORE, else creates "Main store" once (insert-if-absent, so two requests cannot both create it). If a location named "Main store" exists but is not an active store, it says so instead of guessing.
+- `availability`: on hand and average cost per item.
+- `issueForSale`: merges lines per item, locks rows in item order, checks **all** lines before writing, refuses with the full list of shortages unless `allowNegative`, writes one `SALE` movement per item at the weighted-average cost, and returns what it took. A replay with the same sale id writes nothing and returns the earlier result.
+- `returnToStock`: for refund or void; puts stock back as `RETURN_IN` at the original sale's cost (current average if unknown); `DAMAGED` also writes a `WASTE` row so net stock is unchanged; a replay writes nothing.
+
+V1326 adds a unique index on `sc_stock_movements` for POS references only (`POS_SALE`, `POS_REFUND`, `POS_VOID`), so a replay is impossible even if the check is bypassed. Goods receipts and other movements are not affected. "Available" for a sale means on hand; quantity reserved against purchase orders is not subtracted.
+
+Not done: POS does not call the facade, no setting exists, no tenant is switched, S-2 (recognising a service item) is open. `pos` has not been given a dependency on `supplychain` yet; that comes with 1B-1c.
+
+Checked: V1326 run twice on scratch Postgres; a duplicate POS sale reference is rejected, a refund reference with the same id is accepted, repeated goods receipts are still allowed. The facade's logic was run against hand-written in-memory stand-ins for the entities and repositories (9 cases: main store created once; short lines refused together with nothing written; merged lines sold once at the right cost; replay writes nothing; negative when allowed; refund returned once; damaged return nets to zero with one waste row; availability; zero quantity refused). Not compiled or run here against the real classes: `StockFacadeImpl`, the repository queries, `StockLinesTest`, `StockFacadeImplTest`. Run `mvn -pl platform test -Dtest='StockLinesTest,StockFacadeImplTest,ArchitectureVerificationTest'`.

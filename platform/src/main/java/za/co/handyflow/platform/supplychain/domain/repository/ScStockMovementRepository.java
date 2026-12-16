@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import za.co.handyflow.platform.supplychain.domain.model.ScStockMovement;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface ScStockMovementRepository extends JpaRepository<ScStockMovement, UUID> {
@@ -17,4 +18,11 @@ public interface ScStockMovementRepository extends JpaRepository<ScStockMovement
 
     @Query("SELECT m FROM ScStockMovement m WHERE m.referenceType = :refType AND m.referenceId = :refId")
     List<ScStockMovement> findByReference(@Param("refType") String referenceType, @Param("refId") UUID referenceId);
+
+    /** The one movement of this type for this document on this inventory row (a unique index allows at most one for POS references). */
+    @Query("SELECT m FROM ScStockMovement m WHERE m.tenantId = :tenantId AND m.inventoryId = :inventoryId"
+            + " AND m.referenceType = :refType AND m.referenceId = :refId AND m.movementType = :movementType")
+    Optional<ScStockMovement> findOneByReference(@Param("tenantId") UUID tenantId, @Param("inventoryId") UUID inventoryId,
+                                                 @Param("refType") String referenceType, @Param("refId") UUID referenceId,
+                                                 @Param("movementType") String movementType);
 }

@@ -1,6 +1,6 @@
 # POS — stock through Supply Chain: design (Phase 1B-1)
 
-Status: design only. No code or data has changed. It depends on decision **OD-01** (stock ownership). Everything below is written so that a tenant keeps today's behaviour until a per-tenant switch is flipped.
+Status: 1B-1a (port) and 1B-1b (facade) are built; nothing is switched. OD-01, OD-08, S-1 and S-6 were answered on 2026-12-16 (see `POS_OPEN_DECISIONS.md`). Details that changed while building: the facade is `StockFacade` with `storeLocation`, `availability`, `issueForSale` and `returnToStock` (refund and void share one method, with a reference kind); there is no separate `reverseSale` or `adjust` yet, because POS passes the unrefunded quantity itself; the unique index is on POS reference types only. Everything below is written so that a tenant keeps today's behaviour until a per-tenant switch is flipped.
 
 ## 1. What the code shows
 
