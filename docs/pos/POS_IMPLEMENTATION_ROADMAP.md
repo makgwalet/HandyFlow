@@ -66,6 +66,8 @@ The stock *design* is in `POS_STOCK_FACADE_DESIGN.md`. Work that does not depend
 
 Shift and cash management (drops, paid-outs, blind count, handover, variance approval), returns and exchanges with disposition, reconciliation view, sales by till and cashier, margin report.
 
+Design and slicing (2A to 2F) in 0684: `POS_PHASE2_DESIGN.md`.
+
 ## Phase 3 — SME growth
 
 Promotions, CRM link and history, loyalty and gift cards, mobile POS on the same service, offline cash (R1 to R8), purchase suggestions from Supply Chain.

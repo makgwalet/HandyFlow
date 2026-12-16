@@ -312,3 +312,9 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - No setting, no new server code; behaviour for people without POS_MANAGE is unchanged.
 - Front-end checks run: 5 new vitest cases (text, hidden when empty, hidden on 403, review and post again, server message shown on failure); all 19 POS front-end tests pass; `tsc` clean for `pages/pos`. **Not done:** nothing opened in a browser, and the page has not been run against a real failed session.
 - Phase 1B-4 is complete (0680 design, 0681 status, 0682 list, 0683 banner).
+
+## 0684 — Phase 2 design (docs only)
+
+- `POS_PHASE2_DESIGN.md`: Phase 2 split into six slices (2A sales by till and cashier, 2B cash movements, 2C blind count and variance approval, 2D returns and exchanges with disposition, 2E margin, 2F reconciliation view), each off by default or read-only, none posting to the ledger.
+- Finding: sale lines do not store unit cost, so a margin report needs a cost snapshot on new lines; old lines will show "unknown".
+- Defaults P2-1..P2-4 apply unless you object. No code, no migration, nothing run.
