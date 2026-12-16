@@ -17,5 +17,6 @@ public record PosSettingsResponse(
         boolean storeReceipts,
         boolean allowNegativeStock,
         String stockSource,
-        boolean multiTill
+        boolean multiTill,
+        boolean recordPayments
 ) {}

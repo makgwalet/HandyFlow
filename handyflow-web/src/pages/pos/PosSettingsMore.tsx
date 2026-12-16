@@ -12,6 +12,7 @@ export interface MoreSettings {
   netRefundsInLedger?: boolean
   storeReceipts?: boolean
   allowNegativeStock?: boolean
+  recordPayments?: boolean
   stockSource?: "POS" | "SUPPLYCHAIN"
   multiTill?: boolean
 }

@@ -42,6 +42,7 @@ public class PosSettingsService {
         s.updatePriceControl(req.enforcePriceControl(), req.maxDiscountPctWithoutOverride());
         s.updateStoreReceipts(req.storeReceipts());
         s.updateAllowNegativeStock(req.allowNegativeStock());
+        s.updateRecordPayments(req.recordPayments());
         settingsRepo.save(s);
         return toResponse(s);
     }
@@ -52,7 +53,7 @@ public class PosSettingsService {
                 s.isEnforcePriceControl(), s.isAccurateCashUp(),
                 s.getGlCashAccountCode(), s.getGlRevenueAccountCode(), s.getGlVatAccountCode(), s.isNetRefundsInLedger(),
                 s.isEnforceRefundLimit(), s.getMaxRefundWithoutManager(), s.getMaxDiscountPctWithoutOverride(),
-                s.isStoreReceipts(), s.isAllowNegativeStock(), s.getStockSource(), s.isMultiTill());
+                s.isStoreReceipts(), s.isAllowNegativeStock(), s.getStockSource(), s.isMultiTill(), s.isRecordPayments());
     }
 
     /** Read-only: a tenant with no settings row yet has price control off. Never creates the row. */
@@ -84,6 +85,12 @@ public class PosSettingsService {
         PosSettings s = getOrCreate(tenantId);
         s.changeMultiTill(on);
         settingsRepo.save(s);
+    }
+
+    /** Read-only: false (no payment records) for a tenant with no settings row. */
+    @Transactional(readOnly = true)
+    public boolean recordPayments(TenantId tenantId) {
+        return settingsRepo.findByTenantId(tenantId).map(PosSettings::isRecordPayments).orElse(false);
     }
 
     /** Read-only: false (one till, today's behaviour) for a tenant with no settings row. */

@@ -84,6 +84,10 @@ public class PosSettings {
     @Column(name = "multi_till", nullable = false)
     private boolean multiTill = false;
 
+    /** Phase 1B-3. When true a sale also writes one payment record per tender (from 1B-3b). Off by default. */
+    @Column(name = "record_payments", nullable = false)
+    private boolean recordPayments = false;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -133,6 +137,10 @@ public class PosSettings {
     public void changeMultiTill(boolean on) {
         this.multiTill = on;
         this.updatedAt = Instant.now();
+    }
+
+    public void updateRecordPayments(Boolean on) {
+        if (on != null) { this.recordPayments = on; this.updatedAt = Instant.now(); }
     }
 
     public void updateStoreReceipts(Boolean on) {

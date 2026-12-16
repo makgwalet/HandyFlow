@@ -235,3 +235,13 @@ Checked: type check clean for `pages/pos`; 11 front-end tests pass (new `posTill
 ## 0675 — Phase 1B-3 design: payment records (design only)
 
 New `docs/pos/POS_PAYMENTS_DESIGN.md`: one payment record per tender written in the sale's own transaction, refund records tied to the original payment, a small lifecycle, a `record_payments` setting (off by default), pure rules, three-patch plan (1B-3a data, 1B-3b sale/refund/void, 1B-3c screens) and five open points with defaults (P-1..P-5). Card terminal calls (OD-06), account sales (OD-10), vouchers (OD-11), settlement reconciliation and ledger posting per tender (OD-05) are left out on purpose. No code, migration or behaviour changed. Nothing was run.
+
+## 0676 — Phase 1B-3a: payment record table, rules and setting (nothing writes or reads them yet)
+
+- **V1331** (re-runnable): `pos_payments` (direction, method, amount, tendered, provider, reference, status, link to the original payment, session and till), checks on direction, method, status and amount > 0, a unique index on a provider's own reference (not on typed MANUAL references, which can repeat by mistake), and `pos_settings.record_payments` (default false).
+- Method labels allowed in the table are the five a sale already accepts (CASH, CARD, EFT, ACCOUNT, VOUCHER), so a payment record can never be the reason a sale fails. ACCOUNT and VOUCHER stay labels until OD-10 and OD-11. A refund row without an original payment is allowed only for MANUAL (sales made before records existed).
+- `PosPayment` (rows are inserted, never edited, except `reverse()` for a void), `PosPaymentRepository`, `PosPaymentRules` (legs of a sale, sum check in cents, change, refundable amount, refund method rule, reference-reuse flag), `PosSettings.recordPayments` with a read-only `recordPayments` in the settings response and an optional field in the update request.
+- **Left out on purpose:** a screen toggle (it would switch on a setting that does nothing until 1B-3b) and any use of the setting by a sale.
+- Known behaviour to be aware of: legs are rounded to cents one by one, so a sale whose split lines have sub-cent amounts would not add up to its total; the rule reports it (it does not refuse), and 1B-3b will write an audit note rather than fail the sale.
+
+Checked: V1331 run twice on scratch Postgres; a typed reference may repeat, a provider reference may not, zero amount, unknown method and a provider refund with no original are rejected. `PosPaymentRules` compiled and run alone (11 cases pass). **Not compiled or run here:** the entity, repository, settings changes and `PosPaymentRulesTest`. Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest,AuthorityCatalogueCoverageTest'`.
