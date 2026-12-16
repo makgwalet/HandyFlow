@@ -7,7 +7,7 @@
 | `POS_READ` | View sales, stock, reports, settings | 12 read endpoints |
 | `POS_SELL` | Sell, open and close sessions, barcode, current session | 5 endpoints |
 | `POS_MANAGE` | Stock, adjustments, purchase orders, **refunds**, settings | 8 endpoints |
-| `POS_ADMIN` | **Void** | 1 endpoint |
+| `POS_ADMIN` | **Void** (also open to `POS_VOID` from 0666) | 1 endpoint |
 | `POS_CASHIER` | Defined in V55 | **Never checked** |
 | `POS_REFUND` | Defined in V55 | **Never checked** |
 

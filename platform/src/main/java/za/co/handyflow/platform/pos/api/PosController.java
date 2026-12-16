@@ -138,8 +138,8 @@ public class PosController {
     }
 
     @PostMapping("/transactions/{id}/void")
-    @PreAuthorize("hasAuthority('POS_ADMIN')")
-    @Operation(summary = "Void a transaction — reverses all stock movements. Requires POS_ADMIN.")
+    @PreAuthorize("hasAnyAuthority('POS_ADMIN','POS_VOID')")
+    @Operation(summary = "Void a transaction — reverses all stock movements. Requires POS_ADMIN or POS_VOID.")
     public ResponseEntity<ApiResponse<TransactionResponse>> voidTransaction(
             @PathVariable UUID id,
             @Valid @RequestBody VoidTransactionRequest req) {

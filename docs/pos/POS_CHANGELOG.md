@@ -128,3 +128,11 @@ With it **on**: the first receipt request for a transaction is stored in the new
 `GET /pos/transactions/{id}/receipt` is unchanged for callers (same permission `POS_READ`, same response). The service method is no longer read-only, which is needed to write when the setting is on. This is a till slip copy, not a tax invoice: the numbering and content question (OD-13) is untouched, and no tax claim is made.
 
 Checked: V1324 run twice on scratch Postgres; the store-or-bump statement returns the first snapshot with count 1 then 2 (also with a null user); `PosReceiptRules` run against hand-written cases; POS front-end type check clean and its 4 tests pass. Not compiled or run here: `PosService`, `PosReceiptRulesTest`. There is no Java test for the stored-receipt path itself, only for the pure rules; add a service test or try it by hand: turn the setting on, open one sale's receipt twice, see "REPRINT 1" and the two audit rows.
+
+## 0666 — Phase 1B: `POS_VOID` permission
+
+A narrower permission for voiding a sale (V1325). `POST /pos/transactions/{id}/void` now accepts `POS_ADMIN` **or** `POS_VOID`, so every existing role keeps its access. The migration adds `POS_VOID` to the permission catalogue with its metadata (module `pos`, sensitivity FINANCIAL) and grants it to each company's ADMIN role only, as was done for the other POS permissions; no other role receives it. A company that wants a supervisor to void without administrator rights can now grant just this one.
+
+Not done here, and still open: approval before a void or refund (maker-checker) and policy limits by role; those wait for OD-09. Starting-role templates for POS are not created.
+
+Checked: V1325 run twice on scratch Postgres (one permission row, one grant per ADMIN role, no duplicates); the catalogue row matches the pattern `AuthorityCatalogueCoverageTest` reads and the metadata rule (a migration at V590 or above that names `module_key`). `PosControllerPermissionsTest`'s table now expects `POS_ADMIN,POS_VOID` for the void route. Not compiled or run: the Java tests.

@@ -29,7 +29,7 @@ class PosControllerPermissionsTest {
             Map.entry("GET /transactions", "POS_READ"),
             Map.entry("GET /transactions/{id}", "POS_READ"),
             Map.entry("GET /transactions/{id}/receipt", "POS_READ"),
-            Map.entry("POST /transactions/{id}/void", "POS_ADMIN"),
+            Map.entry("POST /transactions/{id}/void", "POS_ADMIN,POS_VOID"),
             Map.entry("POST /transactions/{id}/refund", "POS_MANAGE,POS_REFUND"),
             Map.entry("GET /barcode/{barcode}", "POS_SELL"),
             Map.entry("GET /stock", "POS_READ"),
