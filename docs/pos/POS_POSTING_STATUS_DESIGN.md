@@ -49,7 +49,7 @@ Existing closed sessions get `journal_status` empty. The list treats empty as "u
 
 | Patch | Content | Behaviour change |
 |---|---|---|
-| 1B-4a | Migration, entity fields, `PosPostingRules` with tests; `postSessionSalesJournal` records status and records every failure in Accounting's queue | A closed session shows its status; failures that used to be log-only are now also in the Accounting queue. No change to closing |
+| 1B-4a (done in 0681) | Migration, entity fields, `PosPostingRules` with tests; `postSessionSalesJournal` records status and records every failure in Accounting's queue | A closed session shows its status; failures that used to be log-only are now also in the Accounting queue. No change to closing |
 | 1B-4b | `GET /pos/attention`, permission-table row, service and tests | New read route |
 | 1B-4c | Banner and dialog on the POS page for managers, with "Post again" | New screen part |
 

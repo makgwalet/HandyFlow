@@ -1384,7 +1384,19 @@ public class PosService {
      * method definition didn't, which would have been a compile error.
      */
     private void postSessionSalesJournal(TenantId tenantId, PosCashSession session) {
-        if (seams != null && seams.skip(tenantId, "accounting", "pos:session-closed")) return;
+        PosPostingRules.Outcome outcome;
+        try {
+            outcome = attemptSessionJournal(tenantId, session);
+        } catch (RuntimeException e) {
+            outcome = PosPostingRules.failed(e.getMessage());
+        }
+        // The session keeps what happened, so a manager can see a failed post instead of hunting through logs (1B-4).
+        session.recordJournal(outcome.status(), outcome.error());
+        cashSessionRepo.save(session);
+    }
+
+    private PosPostingRules.Outcome attemptSessionJournal(TenantId tenantId, PosCashSession session) {
+        if (seams != null && seams.skip(tenantId, "accounting", "pos:session-closed")) return PosPostingRules.skipped();
         PosSettingsService.LedgerConfig cfg = posSettingsService.ledgerConfig(tenantId);
         if (cfg == null) cfg = PosSettingsService.LedgerConfig.DEFAULT;
 
@@ -1403,24 +1415,26 @@ public class PosService {
         PosLedgerRules.Plan plan = PosLedgerRules.plan(totalSales, vatTotal, cfg.netRefunds());
         if (plan == null) {
             log.info("[POS] Session {} had nothing to post", session.getSessionNumber());
-            return;
+            return PosPostingRules.notDue();
         }
         String key = PostingKeys.of("pos", "session-closed", sid);
+        boolean handedToAccounting = false;
 
         try {
             UUID cashAccountId    = findAccountingAccountByCode(tenantId, cfg.cashCode());
             UUID revenueAccountId = findAccountingAccountByCode(tenantId, cfg.revenueCode());
             if (cashAccountId == null || revenueAccountId == null) {
-                ledgerNotPosted(tenantId, key, session, "account " + (cashAccountId == null ? cfg.cashCode() : cfg.revenueCode())
-                        + " is not in the chart of accounts");
-                return;
+                String why = "account " + (cashAccountId == null ? cfg.cashCode() : cfg.revenueCode()) + " is not in the chart of accounts";
+                ledgerNotPosted(tenantId, key, session, why);
+                return PosPostingRules.failed(why);
             }
             UUID vatAccountId = null;
             if (plan.vat().signum() > 0) {
                 vatAccountId = findAccountingAccountByCode(tenantId, cfg.vatCode());
                 if (vatAccountId == null) {
-                    ledgerNotPosted(tenantId, key, session, "VAT output account " + cfg.vatCode() + " is not in the chart of accounts");
-                    return;
+                    String why = "VAT output account " + cfg.vatCode() + " is not in the chart of accounts";
+                    ledgerNotPosted(tenantId, key, session, why);
+                    return PosPostingRules.failed(why);
                 }
             }
 
@@ -1441,12 +1455,26 @@ public class PosService {
             CreateJournalEntryRequest req = new CreateJournalEntryRequest(
                     LocalDate.now(), "POS session closed: " + n, n, "MANUAL", lines);
 
+            handedToAccounting = true;
             accountingFacade.postOnceOrRecord(tenantId, key, req);
             log.info("[POS] Posted sales journal for session={} tenant={} net={}", n, tenantId, plan.total());
+            return PosPostingRules.posted();
         } catch (Exception e) {
-            // postOnceOrRecord has already kept the failure in Accounting's posting-problems queue
             log.error("[POS] Failed to post sales journal for session={} tenant={}: {}",
                     session.getSessionNumber(), tenantId, e.getMessage(), e);
+            // postOnceOrRecord keeps its own failures in Accounting's posting-problems queue. Anything that went wrong
+            // before the hand-over (account lookup, building the entry) used to be only in the log; now it is queued too.
+            if (!handedToAccounting) {
+                try {
+                    accountingFacade.recordPostingFailure(tenantId, key,
+                            "POS session " + session.getSessionNumber() + " sales were not posted to the ledger",
+                            (e.getMessage() == null ? "Unexpected error" : e.getMessage())
+                                    + ". Use \"Post again\" on the session once it is fixed.");
+                } catch (Exception again) {
+                    log.error("[POS] Could not queue the posting failure for session={}: {}", session.getSessionNumber(), again.getMessage());
+                }
+            }
+            return PosPostingRules.failed(e.getMessage());
         }
     }
 
@@ -1747,7 +1775,8 @@ public class PosService {
                 s.getTotalSales(), s.getTransactionCount(),
                 s.getStatus(), s.getNotes(),
                 s.getOpenedAt(), s.getClosedAt(),
-                s.getTillId(), tillName(s.getTillId()));
+                s.getTillId(), tillName(s.getTillId()),
+                s.getJournalStatus(), s.getJournalError());
     }
 
     // FIX (found while assembling this file for the Z-report fix, not part

@@ -32,6 +32,11 @@ public class PosCashSession {
 
     @Column(name = "session_number", nullable = false) private String     sessionNumber;
 
+    /** Phase 1B-4. What happened the last time the sales journal was posted: NOT_DUE, POSTED, SKIPPED or FAILED; empty for old sessions. */
+    @Column(name = "journal_status", length = 10) private String journalStatus;
+    @Column(name = "journal_error", length = 500)  private String journalError;
+    @Column(name = "journal_attempted_at")         private Instant journalAttemptedAt;
+
     /** Phase 1B-2. The till this session belongs to; empty while the tenant does not use tills. Not set by anything yet. */
     @Column(name = "till_id") private UUID tillId;
 
@@ -122,6 +127,12 @@ public class PosCashSession {
         this.status           = "CLOSED";
         this.closedAt         = Instant.now();
         this.updatedAt        = Instant.now();
+    }
+
+    public void recordJournal(String status, String error) {
+        this.journalStatus      = status;
+        this.journalError       = error;
+        this.journalAttemptedAt = Instant.now();
     }
 
     /** Phase 1B-2b. Called once, when a session is opened on a till. */

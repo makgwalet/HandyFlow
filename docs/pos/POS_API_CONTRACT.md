@@ -128,3 +128,5 @@ All four need `POS_ADMIN`. They live in `PosStockCutoverController`, outside the
 ### Till header (0673)
 
 With several tills on, `GET /pos/cash-sessions/current`, `POST /pos/cash-sessions/open`, `POST /pos/sell` and `POST /pos/transactions/{id}/refund` read the till from the optional header `X-Pos-Till` (a till id). Without the header, or with a till that has no open session, a cash sale answers "Choose which till you are working at." or "No open cash session…". Card and EFT sales and refunds never block for want of a session, as before. `CashSessionResponse` gains `tillId` and `tillName` (null when tills are off). With several tills off the header is ignored.
+
+`CashSessionResponse` also carries `journalStatus` (NOT_DUE, POSTED, SKIPPED, FAILED, or null for sessions closed before 0681) and `journalError` (0681).

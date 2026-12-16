@@ -159,4 +159,91 @@ class PosLedgerServiceTest {
         assertThatThrownBy(() -> service.repostSessionJournal(tenant, open.getId()))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("closed session");
     }
+
+    // ── What POS records about the post (phase 1B-4a) ─────────────────────────
+
+    private void someSales() {
+        when(transactionRepo.sumTotalSalesBySession(session.getId())).thenReturn(new BigDecimal("115.00"));
+        when(transactionRepo.sumVatBySession(session.getId())).thenReturn(new BigDecimal("15.00"));
+    }
+
+    @Test
+    void aPostedJournalIsRecordedOnTheSession() {
+        someSales();
+        service.repostSessionJournal(tenant, session.getId());
+        assertThat(session.getJournalStatus()).isEqualTo("POSTED");
+        assertThat(session.getJournalError()).isNull();
+        assertThat(session.getJournalAttemptedAt()).isNotNull();
+    }
+
+    @Test
+    void aSessionWithNothingToPostIsNotDue() {
+        service.repostSessionJournal(tenant, session.getId());
+        assertThat(session.getJournalStatus()).isEqualTo("NOT_DUE");
+        verify(accountingFacade, never()).postOnceOrRecord(any(), any(), any());
+    }
+
+    @Test
+    void aMissingAccountMarksTheSessionFailedAndIsQueuedOnce() {
+        someSales();
+        when(accountingFacade.getAccounts(tenant)).thenReturn(List.of(account(cashId, "1010")));
+        service.repostSessionJournal(tenant, session.getId());
+        assertThat(session.getJournalStatus()).isEqualTo("FAILED");
+        assertThat(session.getJournalError()).contains("4000");
+        verify(accountingFacade, org.mockito.Mockito.times(1)).recordPostingFailure(eq(tenant), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void anUnexpectedErrorBeforeTheHandOverIsNowQueuedNotOnlyLogged() {
+        someSales();
+        when(accountingFacade.getAccounts(tenant)).thenThrow(new IllegalStateException("accounting is down"));
+        service.repostSessionJournal(tenant, session.getId());
+        assertThat(session.getJournalStatus()).isEqualTo("FAILED");
+        assertThat(session.getJournalError()).contains("accounting is down");
+        verify(accountingFacade).recordPostingFailure(eq(tenant), anyString(), org.mockito.ArgumentMatchers.contains("SES00009"),
+                org.mockito.ArgumentMatchers.contains("accounting is down"));
+    }
+
+    @Test
+    void aFailureInsideAccountingIsNotQueuedASecondTime() {
+        someSales();
+        when(accountingFacade.postOnceOrRecord(any(), anyString(), any())).thenThrow(new IllegalStateException("period closed"));
+        service.repostSessionJournal(tenant, session.getId());
+        assertThat(session.getJournalStatus()).isEqualTo("FAILED");
+        assertThat(session.getJournalError()).contains("period closed");
+        verify(accountingFacade, never()).recordPostingFailure(any(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void ifQueuingTheFailureAlsoFailsTheCloseStillSucceedsAndTheSessionIsMarked() {
+        someSales();
+        when(accountingFacade.getAccounts(tenant)).thenThrow(new IllegalStateException("accounting is down"));
+        org.mockito.Mockito.doThrow(new IllegalStateException("queue down"))
+                .when(accountingFacade).recordPostingFailure(any(), anyString(), anyString(), anyString());
+        service.repostSessionJournal(tenant, session.getId());
+        assertThat(session.getJournalStatus()).isEqualTo("FAILED");
+    }
+
+    @Test
+    void aTenantWithoutAccountingIsMarkedSkipped() {
+        someSales();
+        var seams = org.mockito.Mockito.mock(za.co.handyflow.platform.billing.Seams.class);
+        when(seams.skip(any(), anyString(), anyString())).thenReturn(true);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "seams", seams);
+        service.repostSessionJournal(tenant, session.getId());
+        assertThat(session.getJournalStatus()).isEqualTo("SKIPPED");
+        verify(accountingFacade, never()).postOnceOrRecord(any(), any(), any());
+    }
+
+    @Test
+    void aLaterSuccessClearsEarlierFailure() {
+        someSales();
+        when(accountingFacade.getAccounts(tenant)).thenReturn(List.of(account(cashId, "1010")));
+        service.repostSessionJournal(tenant, session.getId());
+        assertThat(session.getJournalStatus()).isEqualTo("FAILED");
+        when(accountingFacade.getAccounts(tenant)).thenReturn(List.of(account(cashId, "1010"), account(revenueId, "4000"), account(vatId, "2100")));
+        service.repostSessionJournal(tenant, session.getId());
+        assertThat(session.getJournalStatus()).isEqualTo("POSTED");
+        assertThat(session.getJournalError()).isNull();
+    }
 }
