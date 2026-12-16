@@ -42,6 +42,20 @@ final class LegacyPosStock implements PosStockPort {
     private record Plan(List<Deduction> deductions) implements SalePlan {}
 
     @Override
+    public java.util.Map<UUID, BigDecimal> unitCosts(TenantId tenantId, java.util.Collection<UUID> catalogueItemIds) {
+        java.util.Map<UUID, BigDecimal> out = new java.util.HashMap<>();
+        for (UUID id : catalogueItemIds) {
+            if (id == null) continue;
+            stockItemRepo.findByTenantIdAndCatalogueItemId(tenantId, id)
+                    .filter(PosStockItem::isTrackStock)
+                    .map(PosStockItem::getCostPrice)
+                    .map(PosMarginRules::usableCost)
+                    .ifPresent(c -> out.put(id, c));
+        }
+        return out;
+    }
+
+    @Override
     public SalePlan checkSale(TenantId tenantId, List<Line> lines, Function<UUID, String> itemName) {
         List<Deduction> deductions = new ArrayList<>();
         for (Line line : lines) {

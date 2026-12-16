@@ -33,6 +33,11 @@ public class PosTransactionItem {
     /** Refund lines only (phase 1A-6): the original sale line this line returns. Null on sale lines and on refunds made before V1321. */
     @Column(name = "original_item_id") private UUID originalItemId;
 
+    /** Phase 2E. What one unit cost when it was sold. Null when unknown (sold before this, or no usable cost); never guessed. */
+    @Column(name = "unit_cost", precision = 15, scale = 4) private BigDecimal unitCost;
+
+    public void recordCost(BigDecimal unitCost) { this.unitCost = unitCost; }
+
     public void linkToOriginal(UUID originalItemId) { this.originalItemId = originalItemId; }
 
     public static PosTransactionItem create(UUID transactionId, UUID tenantId,

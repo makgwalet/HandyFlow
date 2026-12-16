@@ -38,6 +38,14 @@ interface PosStockPort {
     void returnForRefund(TenantId tenantId, List<Line> lines, UUID originalTransactionId,
                          UUID refundId, String refundNumber, String originalNumber, UUID userId);
 
+    /**
+     * What one unit of each stock-tracked item costs right now, for the margin report (phase 2E). Items that are not
+     * tracked, or have no usable cost, are left out. Read only. The default knows no costs.
+     */
+    default java.util.Map<UUID, BigDecimal> unitCosts(TenantId tenantId, java.util.Collection<UUID> catalogueItemIds) {
+        return java.util.Map.of();
+    }
+
     /** Puts voided quantities back, all lines of one void in one call. Items that are not stock-tracked are ignored. */
     void returnForVoid(TenantId tenantId, List<Line> lines,
                        UUID transactionId, String transactionNumber, String reason, UUID userId);

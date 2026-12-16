@@ -106,6 +106,16 @@ public class PosController {
                 posService.reconciliation(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    @GetMapping("/reports/margin")
+    @PreAuthorize("hasAuthority('POS_MANAGE')")
+    @Operation(summary = "Margin per item for a date range, from the cost kept on each sale line (ex-VAT; revenue with no known cost is shown apart, never guessed)")
+    public ResponseEntity<ApiResponse<MarginResponse>> margin(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        return ResponseEntity.ok(ApiResponse.success(
+                posService.margin(TenantContext.getTenantIdAsObject(), from, to)));
+    }
+
     @GetMapping("/reports/sales-by")
     @PreAuthorize("hasAuthority('POS_READ')")
     @Operation(summary = "Sales less refunds per till or per cashier for a date range (groupBy TILL or CASHIER; at most 366 days; voids left out)")

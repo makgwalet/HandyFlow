@@ -141,3 +141,5 @@ Cash movements (0689; off unless `cashMovements` is on in POS settings, otherwis
 - `POST /pos/cash-sessions/{id}/movements` (POS_SELL) body `{type: DROP|PAID_OUT|PAID_IN, amount, reason?, clientKey?}` returns 201 with the entry. PAID_OUT needs a reason. Open sessions only. A drop or paid-out is refused if the drawer (opening float + expected cash) would go below zero. The same `clientKey` on a session records once.
 - `GET /pos/cash-sessions/{id}/movements` (POS_READ): the session's entries, oldest first.
 - `PUT /pos/settings` accepts and `GET /pos/settings` returns `cashMovements`.
+
+`GET /pos/reports/margin?from=YYYY-MM-DD&to=YYYY-MM-DD` (**POS_MANAGE**, 0691): `{from, to, timeZone, items[], totals}`; each line has `key, label, qty, revenue (ex-VAT), unknownCostRevenue, cost, margin, marginPct`. Sales less returns; margin is worked out only on lines whose cost was known at the time of sale; `marginPct` is null when none was. At most 366 days and 500 items. Sale lines now carry `unit_cost` (V1334); it is not in any existing response.

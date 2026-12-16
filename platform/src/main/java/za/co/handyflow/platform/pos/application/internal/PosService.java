@@ -428,6 +428,15 @@ public class PosService {
         BigDecimal totalDiscount   = BigDecimal.ZERO;
         List<PosTransactionItem> savedItems = new ArrayList<>();
 
+        // What each item costs now, kept on the line for the margin report (2E). Costing can never stop a sale.
+        Map<UUID, BigDecimal> lineCosts = Map.of();
+        try {
+            lineCosts = stockPort.unitCosts(tenantId, req.items().stream().map(ProcessSaleRequest.SaleLineItem::catalogueItemId)
+                    .filter(Objects::nonNull).collect(Collectors.toSet()));
+        } catch (RuntimeException e) {
+            log.warn("[POS] Could not read item costs for sale margin: {}", e.getMessage());
+        }
+
         for (ProcessSaleRequest.SaleLineItem line : req.items()) {
             BigDecimal vatRate = resolveVatRate(tenantId, line.catalogueItemId());
             String itemName    = resolveItemName(tenantId, line.catalogueItemId(), line.itemName());
@@ -438,6 +447,7 @@ public class PosService {
                     line.catalogueItemId(), itemName, sku,
                     line.qty(), line.unitPrice(),
                     vatRate, line.discountPct());
+            if (line.catalogueItemId() != null) item.recordCost(lineCosts.get(line.catalogueItemId()));
             transactionItemRepo.save(item);
             savedItems.add(item);
 
@@ -733,6 +743,7 @@ public class PosService {
                     line.qtyReturned(), orig.getUnitPrice(),
                     orig.getVatRate(), orig.getDiscountPct());
             refundItem.linkToOriginal(orig.getId());
+            refundItem.recordCost(orig.getUnitCost());     // a return takes back the cost the sale carried (2E)
             transactionItemRepo.save(refundItem);
             refundItems.add(refundItem);
 
@@ -1529,6 +1540,40 @@ public class PosService {
         return new SalesByResponse(by.name(), from, to, ZONE_SA.getId(),
                 groups.stream().map(PosService::salesLine).collect(Collectors.toList()),
                 salesLine(PosSalesByRules.totals(groups)));
+    }
+
+    /** Margin per item for a date range (phase 2E). Read-only; sales less returns; days in South African time; at most 366 days. */
+    @Transactional(readOnly = true)
+    public MarginResponse margin(TenantId tenantId, java.time.LocalDate from, java.time.LocalDate to) {
+        try {
+            PosSalesByRules.checkRange(from, to);
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(e.getMessage());
+        }
+        Instant start = from.atStartOfDay(ZONE_SA).toInstant();
+        Instant end   = to.plusDays(1).atStartOfDay(ZONE_SA).toInstant();
+        List<PosMarginRules.Group> groups = PosMarginRules.merge(
+                marginRows(transactionItemRepo.marginSales(tenantId, start, end)),
+                marginRows(transactionItemRepo.marginRefunds(tenantId, start, end)));
+        return new MarginResponse(from, to, ZONE_SA.getId(),
+                groups.stream().map(PosService::marginLine).collect(Collectors.toList()),
+                marginLine(PosMarginRules.totals(groups)));
+    }
+
+    private static List<PosMarginRules.Row> marginRows(List<Object[]> raw) {
+        List<PosMarginRules.Row> out = new ArrayList<>();
+        for (Object[] r : raw) {
+            UUID id = (UUID) r[0];
+            String name = (String) r[1];
+            // open items (no catalogue entry) are grouped by the name typed at the till
+            String key = id != null ? id.toString() : "NAME:" + (name == null ? "" : name);
+            out.add(new PosMarginRules.Row(key, name, (BigDecimal) r[2], (BigDecimal) r[3], (BigDecimal) r[4], (BigDecimal) r[5]));
+        }
+        return out;
+    }
+
+    private static MarginResponse.Line marginLine(PosMarginRules.Group g) {
+        return new MarginResponse.Line(g.key(), g.label(), g.qty(), g.revenue(), g.unknownCostRevenue(), g.cost(), g.margin(), g.marginPct());
     }
 
     private static List<PosSalesByRules.Row> tillRows(List<Object[]> raw, Map<UUID, String> names) {

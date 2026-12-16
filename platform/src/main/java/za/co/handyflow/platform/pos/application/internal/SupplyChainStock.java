@@ -40,6 +40,19 @@ final class SupplyChainStock implements PosStockPort {
                         Function<UUID, String> itemName) implements SalePlan {}
 
     @Override
+    public Map<UUID, BigDecimal> unitCosts(TenantId tenantId, java.util.Collection<UUID> catalogueItemIds) {
+        Map<UUID, BigDecimal> out = new LinkedHashMap<>();
+        UUID location = stock.existingStoreLocation(tenantId).orElse(null);
+        if (location == null) return out;
+        for (UUID id : catalogueItemIds) {
+            if (id == null || !isStock(tenantId, id)) continue;
+            stock.stockOf(tenantId, location, id).map(StockFacade.StockRow::avgCost).map(PosMarginRules::usableCost)
+                    .ifPresent(c -> out.put(id, c));
+        }
+        return out;
+    }
+
+    @Override
     public SalePlan checkSale(TenantId tenantId, List<Line> lines, Function<UUID, String> itemName) {
         List<StockFacade.Line> tracked = tracked(tenantId, lines);
         boolean allowNeg = allowNegative.test(tenantId);
