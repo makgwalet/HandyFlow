@@ -9,6 +9,7 @@ import PosSettingsMore, { type MoreSettings } from './PosSettingsMore'
 import PosAttentionBanner from './PosAttentionBanner'
 import PosSalesReport from './PosSalesReport'
 import PosReconciliation from './PosReconciliation'
+import PosMarginReport from './PosMarginReport'
 import PosCashMovementDialog from './PosCashMovementDialog'
 import PosTillPicker from './PosTillPicker'
 import PosPaymentsList, { type PaymentRow } from './PosPaymentsList'
@@ -1431,6 +1432,7 @@ export function PosPage() {
           )
           case 'reports': return <PosSalesReport />
           case 'cash-ups': return <PosReconciliation />
+          case 'margin': return <PosMarginReport />
           default: return null
         }
       }}>

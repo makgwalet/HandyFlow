@@ -386,3 +386,10 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Code: `PosMarginRules` (pure), two JPQL queries in `PosTransactionItemRepository`, `unitCosts` on `PosStockPort` (default empty) with both implementations, `PosService.margin`, `MarginResponse`, one route with a permission-table row.
 
 **Checked here:** V1334 ran twice on scratch Postgres and holds a 4-decimal cost; `PosMarginRules` compiled and ran alone (10 checks). **Not compiled or run:** the entity change, the two JPQL queries (the entity join and the conditional sums are the likeliest to need a fix), the port and both implementations, the sale and refund wiring in `PosService`, the controller, and the new tests (`PosMarginRulesTest`, `PosMarginCostTest`, `PosMarginServiceTest`). The sale and refund wiring has no test of its own: sell one costed item and one open item on a test business, and check `unit_cost` in the database. Run `mvn -pl platform test -Dtest='Pos*Test,StockFacadeImplTest,SupplyChainStockTest,ArchitectureVerificationTest'`. Next, 2E-ui: a Margin report screen for managers.
+
+## 0692 — Phase 2E-ui: "Margin" screen
+
+- New section **Margin** under Point of sale, shown only to people with POS_MANAGE (the route needs it too). From and to dates (default last 7 days); a table per item of quantity, revenue (ex-VAT), cost, margin, margin % and "cost unknown" revenue, with a totals row. An item whose cost was never known shows a dash for margin %, never 0%. A short note says what share of the revenue is left out of the margin because its cost was unknown, and that a whole-sale discount is not in the figures.
+- Uses only the route from 0691. No server change, no setting.
+- **Run:** 7 new tests; all POS and navigation tests (93) pass; `tsc` clean. **Not done:** nothing opened in a browser, and the screen has not met the real route (0691 is unrun). Expect "mostly unknown" until items have costs set and new sales have been made.
+- Remaining Phase 2: 2D returns and exchanges with disposition, 2C blind count and variance approval. Both lean on your decisions (OD-09 for who approves; the variance threshold is yours to set).
