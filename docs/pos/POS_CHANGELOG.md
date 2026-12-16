@@ -305,3 +305,10 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - `PosControllerPermissionsTest` has a new row for the route.
 
 **Not compiled or run here** (owner's Maven): the repository query, service method, controller, and 2 new cases in `PosLedgerServiceTest`. Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest'`. Next, 1B-4c: manager banner and dialog on the POS page with "Post again".
+
+## 0683 — Phase 1B-4c: manager banner for sessions that did not reach the ledger
+
+- New `PosAttentionBanner` at the top of the POS page. It reads `GET /pos/attention`; when the list is empty, or the server refuses (no POS_MANAGE), it shows nothing. Otherwise it says how many closed sessions were not posted, and "Review" lists each with its reason and a "Post again" button (`POST /cash-sessions/{id}/repost-journal`). The list refreshes after a post and on the page's Refresh button.
+- No setting, no new server code; behaviour for people without POS_MANAGE is unchanged.
+- Front-end checks run: 5 new vitest cases (text, hidden when empty, hidden on 403, review and post again, server message shown on failure); all 19 POS front-end tests pass; `tsc` clean for `pages/pos`. **Not done:** nothing opened in a browser, and the page has not been run against a real failed session.
+- Phase 1B-4 is complete (0680 design, 0681 status, 0682 list, 0683 banner).

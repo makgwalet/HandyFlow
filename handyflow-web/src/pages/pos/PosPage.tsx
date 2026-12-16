@@ -6,6 +6,7 @@ import { useIdempotencyKey } from '../fleet/idempotency'
 import { afterPosWriteError } from './posIdempotency'
 import { getStoredTill, setStoredTill, withTill } from './posTill'
 import PosSettingsMore, { type MoreSettings } from './PosSettingsMore'
+import PosAttentionBanner from './PosAttentionBanner'
 import PosTillPicker from './PosTillPicker'
 import PosPaymentsList, { type PaymentRow } from './PosPaymentsList'
 import type { Till } from './PosTillsPanel'
@@ -582,6 +583,7 @@ export function PosPage() {
     qc.invalidateQueries({ queryKey: ['pos-stock'] })
     qc.invalidateQueries({ queryKey: ['pos-transactions'] })
     qc.invalidateQueries({ queryKey: ['pos-session'] })
+    qc.invalidateQueries({ queryKey: ['pos-attention'] })
   }, [qc])
 
   // ── Mutations ────────────────────────────────────────────────────────────────
@@ -833,6 +835,7 @@ export function PosPage() {
       )}
       banner={(
         <>
+          <PosAttentionBanner />
           {/* ── Stats ───────────────────────────────────────────────────────────── */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, marginBottom: 20 }}>
             {STATS.map(({ label, value, color, Icon }) => (
