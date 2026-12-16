@@ -178,3 +178,17 @@ After a switch POS's own stock tables are kept and not written to by sales (S-6)
 Known gaps: the report does not list catalogue products that have no POS stock row (they sold untracked before; after a switch they count as zero on hand unless negative stock is allowed). Movements carry no user name.
 
 Checked: V1328 run twice on scratch Postgres; a second `POS_MIGRATION` opening for the same item is rejected. Rules run against hand-written cases (8 cases, all pass); facade opening-balance logic run against in-memory stand-ins (7 cases: no location created by the read, applied/conflict split, existing stock untouched, repeat writes nothing, POS movement detection, zero refused). **Not compiled or run here:** `PosStockCutoverService`, the controller, repository queries, and the new Java tests (`PosStockCutoverRulesTest`, `PosStockCutoverServiceTest`, `PosStockCutoverControllerPermissionsTest`, two more in `StockFacadeImplTest`). Run `mvn -pl platform test -Dtest='Pos*Test,StockFacadeImplTest,SupplyChainStockTest,ArchitectureVerificationTest,AuthorityCatalogueCoverageTest'`.
+
+## 0670 — Phase 1B-1e: POS stock screens, refusals and the cut-over panel
+
+For a tenant whose `stock_source` is `SUPPLYCHAIN` (nobody is switched by this patch):
+
+- **Reads come from Supply Chain**: stock list (newest first, paged in memory), low-stock list, barcode lookup, movement history and the dashboard counts. New read-only `StockFacade.stockAt`, `stockOf` and `movements`. Movement history now returns a `StockMovementResponse` with the same field names as before in both modes.
+- **Retired writes are refused** with "Stock for this business is kept in Supply Chain…": create and update stock item, create and apply adjustment, create and receive purchase order. Reading old adjustments and purchase orders still works. Pending purchase orders show 0 in the summary.
+- **Settings**: `stockSource` is returned (read only). New cut-over panel in POS Settings: Check readiness, Copy balances, Switch (disabled until nothing blocks, with a confirmation), and Go back to POS stock for a switched tenant.
+- Differences a user may notice: reserved quantity is always 0, and the low-stock rule is Supply Chain's (a reorder point is set and on hand is at or below it).
+- Unchanged for tenants on POS stock: every code path is the same as in 0669.
+
+Known gaps: the POS page still shows its create, adjust and purchase-order buttons for a switched tenant (they now return the refusal message); the stock list is paged in memory, fine for a shop but not for very large catalogues. S-2 (which catalogue types count as stock) still needs your confirmation before a real switch.
+
+Checked: new facade reads run against in-memory stand-ins (4 cases, pass). Front end: `tsc` clean for `pages/pos`; 8 POS tests pass (4 new for the panel: blocking findings keep Switch off, confirm then switch and reload, declined confirm calls nothing, refusal message shown). **Not compiled or run here:** the `PosService` changes, `PosSwitchedStockServiceTest` (6 tests), two new `StockFacadeImplTest` cases, and the existing `PosTenantIsolationTest` against the changed movements return type. Run `mvn -pl platform test -Dtest='Pos*Test,StockFacadeImplTest,SupplyChainStockTest,ArchitectureVerificationTest,AuthorityCatalogueCoverageTest'`. Before a real switch: trial it on a test tenant with the shop closed, sell, refund and void once, and compare the Supply Chain numbers.

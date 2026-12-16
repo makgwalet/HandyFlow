@@ -77,9 +77,37 @@ public class PosService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.supplychain.application.StockFacade stockFacade;
 
+    /** True once the tenant has been moved to Supply Chain stock (setting stock_source). */
+    private boolean onSupplyChain(TenantId tenantId) {
+        return stockFacade != null && "SUPPLYCHAIN".equals(posSettingsService.stockSource(tenantId));
+    }
+
+    /** POS's own stock screens, adjustments and purchase orders are retired for a switched tenant. */
+    private void requirePosStock(TenantId tenantId) {
+        if (onSupplyChain(tenantId)) {
+            throw new BusinessException("Stock for this business is kept in Supply Chain. "
+                    + "Use Supply Chain (goods receipts, stock counts) to add or change stock.");
+        }
+    }
+
+    private List<za.co.handyflow.platform.supplychain.application.StockFacade.StockRow> supplyChainRows(TenantId tenantId) {
+        return stockFacade.existingStoreLocation(tenantId)
+                .map(loc -> stockFacade.stockAt(tenantId, loc)).orElse(List.of());
+    }
+
+    private StockItemResponse mapSupplyChainRow(TenantId tenantId,
+                                                za.co.handyflow.platform.supplychain.application.StockFacade.StockRow r) {
+        CatalogueItemSummary c = catalogueFacade.findItemById(tenantId, r.catalogueItemId()).orElse(null);
+        return new StockItemResponse(r.inventoryId(), r.catalogueItemId(),
+                c == null ? "Unknown" : c.name(), c == null ? null : c.sku(), c == null ? null : c.barcode(),
+                r.onHand(), BigDecimal.ZERO, r.onHand(), r.reorderPoint(), r.reorderQty(),
+                r.avgCost(), c == null || c.defaultPrice() == null ? BigDecimal.ZERO : c.defaultPrice(),
+                r.binLocation(), r.isLow(), r.updatedAt());
+    }
+
     /** Which stock the tenant sells from: Supply Chain once switched (setting stock_source), otherwise POS's own. */
     private PosStockPort stock(TenantId tenantId) {
-        if (stockFacade != null && "SUPPLYCHAIN".equals(posSettingsService.stockSource(tenantId))) {
+        if (onSupplyChain(tenantId)) {
             PosStockPort p = supplyChainStock;
             if (p == null) {
                 p = new SupplyChainStock(stockFacade, catalogueFacade, posSettingsService::allowNegativeStock);
@@ -139,11 +167,22 @@ public class PosService {
         // Every other line in this method already correctly scopes by
         // tenantId; this one didn't, so "total stock items" on the dashboard
         // was showing the wrong number to every single tenant.
-        long totalStockItems       = stockItemRepo.countByTenantId(tenantId);
-        long lowStockItems         = stockItemRepo.countLowStock(tenantId);
-        long pendingOrders         = purchaseOrderRepo.findAll(tenantId, Pageable.unpaged())
-                .stream().filter(p -> "ORDERED".equals(p.getStatus()) || "PARTIALLY_RECEIVED".equals(p.getStatus()))
-                .count();
+        long totalStockItems;
+        long lowStockItems;
+        long pendingOrders;
+        if (onSupplyChain(tenantId)) {
+            // Supply Chain holds the stock; POS purchase orders are retired.
+            var rows = supplyChainRows(tenantId);
+            totalStockItems = rows.size();
+            lowStockItems   = rows.stream().filter(r -> r.isLow()).count();
+            pendingOrders   = 0;
+        } else {
+            totalStockItems = stockItemRepo.countByTenantId(tenantId);
+            lowStockItems   = stockItemRepo.countLowStock(tenantId);
+            pendingOrders   = purchaseOrderRepo.findAll(tenantId, Pageable.unpaged())
+                    .stream().filter(p -> "ORDERED".equals(p.getStatus()) || "PARTIALLY_RECEIVED".equals(p.getStatus()))
+                    .count();
+        }
 
         return new PosSummaryResponse(salesToday, salesThisMonth,
                 txToday, txMonth, totalStockItems, lowStockItems, pendingOrders);
@@ -873,11 +912,25 @@ public class PosService {
 
     @Transactional(readOnly = true)
     public Page<StockItemResponse> getStockItems(TenantId tenantId, Pageable pageable) {
+        if (onSupplyChain(tenantId)) {
+            var rows = new ArrayList<>(supplyChainRows(tenantId));
+            rows.sort(java.util.Comparator.comparing(
+                    za.co.handyflow.platform.supplychain.application.StockFacade.StockRow::updatedAt,
+                    java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+            int from = pageable.isUnpaged() ? 0 : (int) Math.min(pageable.getOffset(), rows.size());
+            int to   = pageable.isUnpaged() ? rows.size() : Math.min(from + pageable.getPageSize(), rows.size());
+            return new org.springframework.data.domain.PageImpl<>(
+                    rows.subList(from, to).stream().map(r -> mapSupplyChainRow(tenantId, r)).toList(), pageable, rows.size());
+        }
         return stockItemRepo.findAll(tenantId, pageable).map(s -> mapStockItem(tenantId, s));
     }
 
     @Transactional(readOnly = true)
     public List<StockItemResponse> getLowStockItems(TenantId tenantId) {
+        if (onSupplyChain(tenantId)) {
+            return supplyChainRows(tenantId).stream().filter(r -> r.isLow())
+                    .map(r -> mapSupplyChainRow(tenantId, r)).toList();
+        }
         return stockItemRepo.findLowStock(tenantId).stream()
                 .map(s -> mapStockItem(tenantId, s))
                 .toList();
@@ -885,6 +938,7 @@ public class PosService {
 
     @Transactional
     public StockItemResponse createStockItem(TenantId tenantId, CreateStockItemRequest req) {
+        requirePosStock(tenantId);
         stockItemRepo.findByTenantIdAndCatalogueItemId(tenantId, req.catalogueItemId())
                 .ifPresent(existing -> {
                     throw new BusinessException("Stock item already exists for this catalogue item");
@@ -911,6 +965,7 @@ public class PosService {
 
     @Transactional
     public StockItemResponse updateStockItem(TenantId tenantId, UUID id, UpdateStockItemRequest req) {
+        requirePosStock(tenantId);
         PosStockItem item = stockItemRepo.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new NotFoundException("Stock item not found"));
         item.update(req.reorderLevel(), req.reorderQty(), req.costPrice(), req.location());
@@ -920,6 +975,13 @@ public class PosService {
 
     @Transactional(readOnly = true)
     public StockItemResponse lookupByBarcode(TenantId tenantId, String barcode) {
+        if (onSupplyChain(tenantId)) {
+            return catalogueFacade.findItemByBarcode(tenantId, barcode)
+                    .flatMap(item -> stockFacade.existingStoreLocation(tenantId)
+                            .flatMap(loc -> stockFacade.stockOf(tenantId, loc, item.id())))
+                    .map(r -> mapSupplyChainRow(tenantId, r))
+                    .orElseThrow(() -> new NotFoundException("No stock item found for barcode: " + barcode));
+        }
         // Find catalogue item by barcode, then find stock item
         return catalogueFacade.findItemByBarcode(tenantId, barcode)
                 .flatMap(item -> stockItemRepo.findByTenantIdAndCatalogueItemId(tenantId, item.id()))
@@ -928,10 +990,22 @@ public class PosService {
     }
 
     @Transactional(readOnly = true)
-    public List<PosStockMovement> getStockMovements(TenantId tenantId, UUID stockItemId) {
+    public List<StockMovementResponse> getStockMovements(TenantId tenantId, UUID stockItemId) {
+        if (onSupplyChain(tenantId)) {
+            return stockFacade.movements(tenantId, stockItemId, 200)
+                    .orElseThrow(() -> new NotFoundException("Stock item not found"))
+                    .stream().map(m -> new StockMovementResponse(m.id(), tenantId.getValue(), stockItemId, m.movementType(),
+                            m.qtyChange(), m.qtyBefore(), m.qtyAfter(), m.referenceType(), m.referenceId(),
+                            m.notes(), m.createdBy(), m.createdAt()))
+                    .toList();
+        }
         stockItemRepo.findByIdAndTenantId(stockItemId, tenantId)
                 .orElseThrow(() -> new NotFoundException("Stock item not found"));
-        return movementRepo.findByStockItemIdOrderByCreatedAtDesc(stockItemId);
+        return movementRepo.findByStockItemIdOrderByCreatedAtDesc(stockItemId).stream()
+                .map(m -> new StockMovementResponse(m.getId(), m.getTenantId(), m.getStockItemId(), m.getMovementType(),
+                        m.getQtyChange(), m.getQtyBefore(), m.getQtyAfter(), m.getReferenceType(), m.getReferenceId(),
+                        m.getNotes(), m.getCreatedBy(), m.getCreatedAt()))
+                .toList();
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -942,6 +1016,7 @@ public class PosService {
     public StockAdjustmentResponse createAdjustment(TenantId tenantId,
                                                     CreateStockAdjustmentRequest req,
                                                     UUID userId) {
+        requirePosStock(tenantId);
         int    seq = adjustmentRepo.findMaxAdjustmentSequence(tenantId) + 1;
         String num = "ADJ" + String.format("%05d", seq);
 
@@ -966,6 +1041,7 @@ public class PosService {
 
     @Transactional
     public StockAdjustmentResponse applyAdjustment(TenantId tenantId, UUID adjustmentId, UUID userId) {
+        requirePosStock(tenantId);
         PosStockAdjustment adj = adjustmentRepo.findByIdAndTenantId(adjustmentId, tenantId)
                 .orElseThrow(() -> new NotFoundException("Adjustment not found"));
 
@@ -1025,6 +1101,7 @@ public class PosService {
     @Transactional
     public PurchaseOrderResponse createPurchaseOrder(TenantId tenantId, UUID userId,
                                                      CreatePurchaseOrderRequest req) {
+        requirePosStock(tenantId);
         int    seq = purchaseOrderRepo.findMaxOrderSequence(tenantId) + 1;
         String num = "PO-" + String.format("%05d", seq);
 
@@ -1077,6 +1154,7 @@ public class PosService {
     @Transactional
     public PurchaseOrderResponse receiveStock(TenantId tenantId, UUID poId,
                                               ReceiveStockRequest req, UUID userId) {
+        requirePosStock(tenantId);
         PosPurchaseOrder po = purchaseOrderRepo.findByIdAndTenantId(poId, tenantId)
                 .orElseThrow(() -> new NotFoundException("Purchase order not found"));
 

@@ -3,6 +3,7 @@ package za.co.handyflow.platform.supplychain.application;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +61,27 @@ public interface StockFacade {
      * else a new one named "Main store" (created once, safely under concurrency).
      */
     UUID storeLocation(TenantId tenantId);
+
+    /** One stock record at a location, for POS's stock screens. */
+    record StockRow(UUID inventoryId, UUID catalogueItemId, BigDecimal onHand, BigDecimal avgCost,
+                    BigDecimal reorderPoint, BigDecimal reorderQty, String binLocation, Instant updatedAt) {
+        /** Low when a reorder point is set and on hand has reached it (the same rule Supply Chain uses). */
+        public boolean isLow() { return reorderPoint.signum() > 0 && onHand.compareTo(reorderPoint) <= 0; }
+    }
+
+    /** One line of an item's movement history. */
+    record MovementRow(UUID id, String movementType, BigDecimal qtyChange, BigDecimal qtyBefore, BigDecimal qtyAfter,
+                       BigDecimal unitCost, String referenceType, UUID referenceId, String referenceNumber,
+                       String notes, UUID createdBy, Instant createdAt) {}
+
+    /** Every stock record at the location. Read only. */
+    List<StockRow> stockAt(TenantId tenantId, UUID locationId);
+
+    /** One item's stock record at the location, if it has one. Read only. */
+    Optional<StockRow> stockOf(TenantId tenantId, UUID locationId, UUID catalogueItemId);
+
+    /** The newest movements (at most {@code max}) of a stock record; empty if the record is not this tenant's. */
+    Optional<List<MovementRow>> movements(TenantId tenantId, UUID inventoryId, int max);
 
     /** The store location tills sell from if one already exists. Read only: never creates one. */
     Optional<UUID> existingStoreLocation(TenantId tenantId);

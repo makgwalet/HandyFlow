@@ -173,4 +173,24 @@ class StockFacadeImplTest {
         assertThat(saved).isEmpty();
         assertThat(a.getQtyOnHand()).isEqualByComparingTo("10");
     }
+
+    @Test void stockAtMapsEachRecordAndFlagsLowOnes() {
+        ScInventory low = stock(itemA, "2", "4.00");
+        low.setReorderLevels(new BigDecimal("3"), new BigDecimal("10"));
+        ScInventory fine = stock(itemB, "9", "1.00");
+        when(inventoryRepo.findByTenantIdAndLocation(tenant.getValue(), loc)).thenReturn(List.of(low, fine));
+
+        List<StockFacade.StockRow> rows = facade.stockAt(tenant, loc);
+
+        assertThat(rows).hasSize(2);
+        assertThat(rows.get(0).isLow()).isTrue();
+        assertThat(rows.get(1).isLow()).isFalse();
+        assertThat(rows.get(0).avgCost()).isEqualByComparingTo("4.00");
+    }
+
+    @Test void movementsOfAnotherTenantsRecordAreAbsent() {
+        when(inventoryRepo.findByTenantIdAndId(tenant.getValue(), itemA)).thenReturn(Optional.empty());
+        assertThat(facade.movements(tenant, itemA, 50)).isEmpty();
+        verify(movementRepo, never()).findByInventoryId(any(), any());
+    }
 }

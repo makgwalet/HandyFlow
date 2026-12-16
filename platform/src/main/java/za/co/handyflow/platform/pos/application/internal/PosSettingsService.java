@@ -52,7 +52,7 @@ public class PosSettingsService {
                 s.isEnforcePriceControl(), s.isAccurateCashUp(),
                 s.getGlCashAccountCode(), s.getGlRevenueAccountCode(), s.getGlVatAccountCode(), s.isNetRefundsInLedger(),
                 s.isEnforceRefundLimit(), s.getMaxRefundWithoutManager(), s.getMaxDiscountPctWithoutOverride(),
-                s.isStoreReceipts(), s.isAllowNegativeStock());
+                s.isStoreReceipts(), s.isAllowNegativeStock(), s.getStockSource());
     }
 
     /** Read-only: a tenant with no settings row yet has price control off. Never creates the row. */

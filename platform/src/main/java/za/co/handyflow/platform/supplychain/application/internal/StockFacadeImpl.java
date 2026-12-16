@@ -59,6 +59,36 @@ class StockFacadeImpl implements StockFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public List<StockRow> stockAt(TenantId tenantId, UUID locationId) {
+        return inventoryRepo.findByTenantIdAndLocation(tenantId.getValue(), locationId).stream().map(StockFacadeImpl::row).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<StockRow> stockOf(TenantId tenantId, UUID locationId, UUID catalogueItemId) {
+        return inventoryRepo.findByTenantIdAndLocationIdAndCatalogueItemId(tenantId.getValue(), locationId, catalogueItemId)
+                .map(StockFacadeImpl::row);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<List<MovementRow>> movements(TenantId tenantId, UUID inventoryId, int max) {
+        return inventoryRepo.findByTenantIdAndId(tenantId.getValue(), inventoryId).map(inv ->
+                movementRepo.findByInventoryId(inv.getId(), org.springframework.data.domain.PageRequest.of(0, Math.max(1, Math.min(max, 500))))
+                        .getContent().stream()
+                        .map(m -> new MovementRow(m.getId(), m.getMovementType(), m.getQtyChange(), m.getQtyBefore(), m.getQtyAfter(),
+                                m.getUnitCost(), m.getReferenceType(), m.getReferenceId(), m.getReferenceNumber(),
+                                m.getNotes(), m.getCreatedBy(), m.getCreatedAt()))
+                        .toList());
+    }
+
+    private static StockRow row(ScInventory i) {
+        return new StockRow(i.getId(), i.getCatalogueItemId(), i.getQtyOnHand(), i.getAvgCost(),
+                i.getReorderPoint(), i.getReorderQty(), i.getBinLocation(), i.getUpdatedAt());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean hasPosMovements(TenantId tenantId) {
         return movementRepo.countPosMovements(tenantId.getValue()) > 0;
     }

@@ -15,5 +15,6 @@ public record PosSettingsResponse(
         BigDecimal maxRefundWithoutManager,
         BigDecimal maxDiscountPctWithoutOverride,
         boolean storeReceipts,
-        boolean allowNegativeStock
+        boolean allowNegativeStock,
+        String stockSource
 ) {}

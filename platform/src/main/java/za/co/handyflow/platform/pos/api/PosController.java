@@ -11,7 +11,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.pos.application.internal.PosService;
 import za.co.handyflow.platform.pos.application.internal.PosSettingsService;
-import za.co.handyflow.platform.pos.domain.model.PosStockMovement;
 import za.co.handyflow.platform.pos.dto.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -216,7 +215,7 @@ public class PosController {
     @GetMapping("/stock/{id}/movements")
     @PreAuthorize("hasAuthority('POS_READ')")
     @Operation(summary = "Full audit trail of every stock in/out for an item — SALE, PURCHASE, ADJUSTMENT, RETURN, WASTE")
-    public ResponseEntity<ApiResponse<List<PosStockMovement>>> getMovements(
+    public ResponseEntity<ApiResponse<List<StockMovementResponse>>> getMovements(
             @PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(
                 posService.getStockMovements(TenantContext.getTenantIdAsObject(), id)));

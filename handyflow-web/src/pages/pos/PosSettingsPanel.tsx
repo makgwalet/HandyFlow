@@ -5,6 +5,7 @@
 // and re-style to match your existing Settings tabs before shipping.
 
 import { useEffect, useState } from "react";
+import PosStockSourcePanel from "./PosStockSourcePanel";
 
 interface PosSettings {
   cashVarianceToleranceAmount: string;
@@ -22,6 +23,7 @@ interface PosSettings {
   maxDiscountPctWithoutOverride: string;
   storeReceipts: boolean;
   allowNegativeStock: boolean;
+  stockSource: "POS" | "SUPPLYCHAIN";
 }
 
 export default function PosSettingsPanel() {
@@ -30,7 +32,7 @@ export default function PosSettingsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
-  useEffect(() => {
+  function load() {
     // ASSUMPTION: bearer token read from wherever the rest of the app
     // stores it — verify against your real auth wrapper.
     const token = localStorage.getItem("accessToken");
@@ -40,7 +42,9 @@ export default function PosSettingsPanel() {
       .then((r) => r.json())
       .then((res) => setSettings(res.data))
       .catch(() => setError("Could not load POS settings."));
-  }, []);
+  }
+
+  useEffect(load, []);
 
   function updateField<K extends keyof PosSettings>(field: K, value: PosSettings[K]) {
     if (!settings) return;
@@ -277,6 +281,8 @@ export default function PosSettingsPanel() {
           </span>
         </label>
       </fieldset>
+
+      <PosStockSourcePanel stockSource={settings.stockSource ?? "POS"} onChanged={load} />
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-gray-700">Stock</legend>

@@ -23,7 +23,7 @@ Base `/api/v1`. Authority is the `@PreAuthorize` text. Response wrapper: `ApiRes
 | GET | `/pos/stock/low` | POS_READ | getLowStock |
 | POST | `/pos/stock` | POS_MANAGE | createStockItem |
 | PUT | `/pos/stock/{id}` | POS_MANAGE | updateStockItem |
-| GET | `/pos/stock/{id}/movements` | POS_READ | getMovements |
+| GET | `/pos/stock/{id}/movements` | POS_READ | getMovements (returns `StockMovementResponse`, same fields in both modes; `id` is the Supply Chain stock record once switched) |
 | GET | `/pos/adjustments` | POS_READ | getAdjustments |
 | POST | `/pos/adjustments` | POS_MANAGE | createAdjustment |
 | POST | `/pos/adjustments/{id}/apply` | POS_MANAGE | applyAdjustment |
@@ -104,3 +104,10 @@ All four need `POS_ADMIN`. They live in `PosStockCutoverController`, outside the
 | POST | `/pos/stock-cutover/copy-balances` | POS_ADMIN | Writes each POS balance into Supply Chain as one opening balance; repeatable; never adds to existing stock |
 | POST | `/pos/stock-cutover/switch` | POS_ADMIN | Moves the tenant to Supply Chain stock; refused while any blocking finding remains |
 | POST | `/pos/stock-cutover/revert` | POS_ADMIN | Back to POS stock; refused once any sale, refund or void has moved Supply Chain stock |
+
+
+### Behaviour once a tenant is on Supply Chain stock (0670)
+
+- `GET /pos/stock`, `/pos/stock/low`, `/pos/stock/barcode/{code}`, `/pos/stock/{id}/movements` and the dashboard stock counts read Supply Chain. Item ids are Supply Chain stock record ids. `qtyReserved` is 0, `availableQty` equals on hand, and the selling price comes from the catalogue.
+- `POST/PUT /pos/stock`, stock adjustments (create and apply), purchase orders (create and receive) are refused with a 422 pointing to Supply Chain. Reading the old POS adjustments and purchase orders still works.
+- `GET /pos/settings` has a read-only `stockSource` (`POS` or `SUPPLYCHAIN`); it can be changed only through `/pos/stock-cutover/*`.
