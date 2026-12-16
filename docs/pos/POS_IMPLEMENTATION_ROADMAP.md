@@ -40,7 +40,13 @@ Exit: all critical scenarios in the test strategy pass; no change to stock owner
 
 ## Decision gate: stock ownership (OD-01)
 
-Phase 1B cannot start until it is decided.
+The stock *design* is in `POS_STOCK_FACADE_DESIGN.md`. Work that does not depend on the answer may proceed:
+
+| Step | Status |
+|---|---|
+| 1B-1a stock port + legacy implementation (no behaviour change) | Done in 0664 |
+| 1B-1b `StockFacade` in Supply Chain | Waits for OD-01 |
+| 1B-1c to 1B-1e switch, cut-over, screens | Wait for OD-01, OD-08, S-1, S-6 |
 
 ## Phase 1B — Foundation
 

@@ -66,6 +66,20 @@ public class PosService {
     private final TenantAdminRecipients tenantAdminRecipients;
     private final PosSettingsService posSettingsService;
     private final PosNumberAllocator numberAllocator;
+
+    // Phase 1B-1a: sale, refund and void stock goes through this port. Built on first use from the two
+    // repositories so the constructor (and the tests that build the service from mocks) stay as they were.
+    // A later patch replaces this with an injected router that picks the implementation per tenant.
+    private volatile PosStockPort stockPort;
+
+    private PosStockPort stock() {
+        PosStockPort p = stockPort;
+        if (p == null) {
+            p = new LegacyPosStock(stockItemRepo, movementRepo, this::notifyLowStock);
+            stockPort = p;
+        }
+        return p;
+    }
     private final za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail;
     // FIX: backlog 1.6/10.1 — posts a single batched sales journal at
     // cash-session close, instead of nothing reaching the ledger at all.
@@ -268,24 +282,10 @@ public class PosService {
             sessionId = cashSessionRepo.findOpenSession(tenantId).map(PosCashSession::getId).orElse(null);
         }
 
-        // ── Validate and deduct stock ──────────────────────────────────────────
-        List<StockDeduction> deductions = new ArrayList<>();
-        for (ProcessSaleRequest.SaleLineItem line : req.items()) {
-            if (line.catalogueItemId() == null) continue; // custom open item, no stock tracking
-            PosStockItem stockItem = stockItemRepo
-                    .findByTenantIdAndCatalogueItemId(tenantId, line.catalogueItemId())
-                    .orElse(null);
-            if (stockItem != null && stockItem.isTrackStock()) {
-                BigDecimal available = stockItem.getAvailableQty();
-                if (available.compareTo(line.qty()) < 0) {
-                    throw new BusinessException(
-                            "Insufficient stock for '" + getCatalogueItemName(tenantId, line.catalogueItemId())
-                                    + "'. Available: " + available.stripTrailingZeros().toPlainString()
-                                    + ", requested: " + line.qty().stripTrailingZeros().toPlainString());
-                }
-                deductions.add(new StockDeduction(stockItem, line.qty()));
-            }
-        }
+        // ── Validate stock (Phase 1B-1a: through the stock port; behaviour unchanged) ──
+        PosStockPort.SalePlan stockPlan = stock().checkSale(tenantId,
+                req.items().stream().map(l -> new PosStockPort.Line(l.catalogueItemId(), l.qty())).toList(),
+                catId -> getCatalogueItemName(tenantId, catId));
 
         // ── Build transaction ──────────────────────────────────────────────────
         int    seq    = numberAllocator.next(tenantId, transactionRepo.findMaxTransactionSequence(tenantId));
@@ -381,28 +381,7 @@ public class PosService {
         }
 
         // ── Apply stock deductions ─────────────────────────────────────────────
-        for (StockDeduction d : deductions) {
-            BigDecimal qtyBefore = d.stockItem().getQtyOnHand();
-            boolean wasLow = d.stockItem().isLowStock();
-            d.stockItem().adjustQty(d.qty().negate());
-            stockItemRepo.save(d.stockItem());
-
-            PosStockMovement movement = PosStockMovement.create(
-                    tenantId.getValue(), d.stockItem().getId(),
-                    "SALE", d.qty().negate(),
-                    qtyBefore, d.stockItem().getQtyOnHand(),
-                    "SALE", txn.getId(),
-                    "POS Sale " + txnNum, userId);
-            movementRepo.save(movement);
-
-            // NEW (Tier 1 gap analysis): edge-triggered — mirrors Fuel's
-            // FUEL_TANK_LOW exactly. Fires only on the sale that crosses the
-            // item from "not low" into "low", not on every sale while it
-            // stays low, and not on an item that started low.
-            if (!wasLow && d.stockItem().isLowStock()) {
-                notifyLowStock(tenantId, d.stockItem());
-            }
-        }
+        stock().issueSale(tenantId, stockPlan, txn.getId(), txnNum, userId);
 
         log.info("[POS] Sale {} completed. Total: {} {}", txnNum, totalAmount, req.paymentMethod());
         audit(tenantId, "POS_SALE", "POS_TRANSACTION", txn.getId(), auditMap(
@@ -556,22 +535,8 @@ public class PosService {
             totalVat = totalVat.add(refundItem.getVatAmount());
 
             // Return stock
-            if (orig.getCatalogueItemId() != null) {
-                stockItemRepo.findByTenantIdAndCatalogueItemId(tenantId, orig.getCatalogueItemId())
-                        .ifPresent(stockItem -> {
-                            BigDecimal qtyBefore = stockItem.getQtyOnHand();
-                            stockItem.adjustQty(line.qtyReturned());
-                            stockItemRepo.save(stockItem);
-                            PosStockMovement movement = PosStockMovement.create(
-                                    tenantId.getValue(), stockItem.getId(),
-                                    "RETURN", line.qtyReturned(),
-                                    qtyBefore, stockItem.getQtyOnHand(),
-                                    "REFUND", refund.getId(),
-                                    "Refund " + refNum + " against " + original.getTransactionNumber(),
-                                    userId);
-                            movementRepo.save(movement);
-                        });
-            }
+            stock().returnForRefund(tenantId, orig.getCatalogueItemId(), line.qtyReturned(),
+                    refund.getId(), refNum, original.getTransactionNumber(), userId);
         }
 
         BigDecimal totalAmount = refundItems.stream()
@@ -680,20 +645,8 @@ public class PosService {
             BigDecimal restore = PosRefundRules.qtyToRestore(item.getQty(),
                     getAlreadyRefundedQty(tenantId, id, item.getId()));
             if (restore.signum() == 0) continue;
-            stockItemRepo.findByTenantIdAndCatalogueItemId(tenantId, item.getCatalogueItemId())
-                    .ifPresent(stockItem -> {
-                        BigDecimal qtyBefore = stockItem.getQtyOnHand();
-                        stockItem.adjustQty(restore);
-                        stockItemRepo.save(stockItem);
-                        PosStockMovement movement = PosStockMovement.create(
-                                tenantId.getValue(), stockItem.getId(),
-                                "RETURN", restore,
-                                qtyBefore, stockItem.getQtyOnHand(),
-                                "VOID", id,
-                                "Void of " + txn.getTransactionNumber() + ": " + req.reason(),
-                                userId);
-                        movementRepo.save(movement);
-                    });
+            stock().returnForVoid(tenantId, item.getCatalogueItemId(), restore,
+                    id, txn.getTransactionNumber(), req.reason(), userId);
         }
 
         txn.voidTransaction(req.reason());
@@ -1585,7 +1538,4 @@ public class PosService {
                 po.getNotes(), itemResponses, po.getCreatedAt());
     }
 
-    // ── Inner record for stock deduction tracking ─────────────────────────────
-
-    private record StockDeduction(PosStockItem stockItem, BigDecimal qty) {}
 }

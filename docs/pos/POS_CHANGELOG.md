@@ -112,3 +112,9 @@ Not run here (no Maven). Not covered: HTTP-level tests with real security filter
 ## 0663 — Phase 1B-1 design: stock through Supply Chain
 
 Documents only. `POS_STOCK_FACADE_DESIGN.md` records what the code shows about both stock systems (including that Warehousing is a 3PL and not a third own-stock system), the `StockFacade` and `PosStockPort` design, the per-tenant `stock_source` switch (default unchanged), the cut-over and reconciliation steps, seven open points and a five-patch plan. Needs OD-01 before any code.
+
+## 0664 — Phase 1B-1a: stock port (no behaviour change)
+
+Sale, refund and void no longer touch the POS stock tables directly. They call `PosStockPort`, whose only implementation, `LegacyPosStock`, is the old code moved unchanged (same checks, same movement types, same wording, same low-stock edge trigger). `PosService` builds the port on first use from the two repositories it already had, so its constructor and the existing tests are untouched. Adds `LegacyPosStockTest`. No migration, no setting, no screen change. Stock list, adjustments and purchase orders still use the repositories directly; they move when a Supply Chain implementation exists.
+
+Checked: the two new classes compile and behave as described against hand-written stand-ins (short stock refused with the same message, sale movement and low-stock trigger, refund and void movements, open and untracked items ignored). `PosService` and the new JUnit test were **not** compiled or run here; run `mvn -pl platform test -Dtest='Pos*Test'`.
