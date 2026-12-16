@@ -13,7 +13,7 @@ export interface MoreSettings {
   storeReceipts?: boolean
   allowNegativeStock?: boolean
   recordPayments?: boolean
-  recordPayments?: boolean
+  cashMovements?: boolean
   stockSource?: "POS" | "SUPPLYCHAIN"
   multiTill?: boolean
 }
@@ -46,6 +46,7 @@ export default function PosSettingsMore<T extends MoreSettings>({ form, setForm,
       {flag("netRefundsInLedger", "Post sales to the ledger net of refunds")}
       {flag("storeReceipts", "Keep the first receipt and log reprints", "Reprints are marked REPRINT on the slip.")}
       {flag("recordPayments", "Keep a payment record for each cash, card and EFT payment", "Starts with the next sale; earlier sales are not changed. A refund then goes back the way the sale was paid unless a manager chooses otherwise.")}
+      {flag("cashMovements", "Let cashiers record cash drops, paid-outs and paid-ins", "Drops and paid-outs come off the cash expected at cash-up. Recorded here only; nothing is posted to the ledger.")}
       {flag("allowNegativeStock", "Allow selling below zero stock", "Applies once stock is kept in Supply Chain.")}
 
       <PosStockSourcePanel stockSource={form.stockSource ?? "POS"} onChanged={onChanged} />

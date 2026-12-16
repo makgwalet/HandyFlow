@@ -367,3 +367,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Code: `PosCashMovement`, `PosCashMovementRepository`, `PosCashMovementRules` (pure), `PosService.recordCashMovement` / `getCashMovements`, two DTOs, two routes with permission-table rows, `cashMovements` in the settings request and response.
 
 **Checked here:** V1333 ran twice on scratch Postgres; the type, zero-amount, paid-out-reason (missing and blank) and duplicate-key checks all behaved as intended; the setting defaults to false. `PosCashMovementRules` compiled and ran alone (9 checks). **Not compiled or run:** the entity, repository query, service changes (including the change to expected cash), controller, and the new tests `PosCashMovementRulesTest` and `PosCashMovementServiceTest` (9 cases, including a close that shows movements coming off expected cash). Run `mvn -pl platform test -Dtest='Pos*Test,ArchitectureVerificationTest'`. Because expected cash changed, also close one test session with the setting off and check the variance is the same as before.
+
+## 0690 — Phase 2B-ui: cash in / out
+
+- POS Settings gains a checkbox, **Let cashiers record cash drops, paid-outs and paid-ins** (off by default; it is saved with the rest of the settings and applies at once).
+- With it on and a session open, the session strip on the POS page shows a **Cash in / out** button next to Cash Up. It opens a dialog: kind (Drop to safe, Paid out, Paid in), amount, a note (required for a paid-out), Save, and the list of what has been recorded on this session with who did it. Entries cannot be edited here or anywhere.
+- Each entry carries a key that is kept until it saves, so pressing Save twice, or retrying after a lost connection, records it once. Server refusals (such as "not that much cash in the drawer") are shown as written.
+- With the setting off nothing changes on the page.
+- **Run:** 9 new tests (helpers and dialog); all POS and navigation tests (86) pass; `tsc` clean. **Not done:** nothing opened in a browser, and the screen has not met the real routes (0689 is unrun). The session strip's "expected" figures are not shown on the page, so after saving only the open-session query is refreshed.
+- Phase 2B is complete once 0689 is run. Remaining Phase 2: 2E margin report, 2D returns and exchanges with disposition, 2C blind count and variance approval.

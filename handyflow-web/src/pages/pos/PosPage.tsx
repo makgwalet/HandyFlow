@@ -9,6 +9,7 @@ import PosSettingsMore, { type MoreSettings } from './PosSettingsMore'
 import PosAttentionBanner from './PosAttentionBanner'
 import PosSalesReport from './PosSalesReport'
 import PosReconciliation from './PosReconciliation'
+import PosCashMovementDialog from './PosCashMovementDialog'
 import PosTillPicker from './PosTillPicker'
 import PosPaymentsList, { type PaymentRow } from './PosPaymentsList'
 import type { Till } from './PosTillsPanel'
@@ -437,18 +438,20 @@ export function PosPage() {
   // Several tills (1B-2c). The server ignores the till unless the business has turned several tills on.
   const [tillId, setTillId] = useState<string | null>(getStoredTill())
   const [changingTill, setChangingTill] = useState(false)
-  const { data: flags } = useQuery<{ multiTill: boolean; recordPayments: boolean }>({
+  const { data: flags } = useQuery<{ multiTill: boolean; recordPayments: boolean; cashMovements: boolean }>({
     queryKey: ['pos-multi-till'],
     queryFn: async () => {
       try {
         const r = await apiClient.get('/api/v1/pos/settings')
         const s = r.data?.data ?? r.data
-        return { multiTill: !!s?.multiTill, recordPayments: !!s?.recordPayments }
-      } catch { return { multiTill: false, recordPayments: false } }
+        return { multiTill: !!s?.multiTill, recordPayments: !!s?.recordPayments, cashMovements: !!s?.cashMovements }
+      } catch { return { multiTill: false, recordPayments: false, cashMovements: false } }
     },
   })
   const multiTill = !!flags?.multiTill
   const recordPayments = !!flags?.recordPayments
+  const cashMovements = !!flags?.cashMovements
+  const [showMovements, setShowMovements] = useState(false)
   const { data: receiptPayments = [] } = useQuery<PaymentRow[]>({
     queryKey: ['pos-payments', showReceipt?.id],
     queryFn: async () => unwrap(await apiClient.get(`/api/v1/pos/transactions/${showReceipt!.id}/payments`)),
@@ -906,11 +909,18 @@ export function PosPage() {
                     · {fmtR((localSession as CashSession).totalSales)} total
                   </span>
                 </div>
-                <button
-                  onClick={() => { setCashModal('close'); setCloseFloat(''); setErrMsg('') }}
-                  style={{ ...btnSecondary, padding: '6px 14px', fontSize: 12 }}>
-                  Cash Up
-                </button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {cashMovements && (
+                    <button onClick={() => setShowMovements(true)} style={{ ...btnSecondary, padding: '6px 14px', fontSize: 12 }}>
+                      Cash in / out
+                    </button>
+                  )}
+                  <button
+                    onClick={() => { setCashModal('close'); setCloseFloat(''); setErrMsg('') }}
+                    style={{ ...btnSecondary, padding: '6px 14px', fontSize: 12 }}>
+                    Cash Up
+                  </button>
+                </div>
               </div>
             )}
         </>
@@ -1427,6 +1437,18 @@ export function PosPage() {
       {/* ══════════════════════════════════════════════════════════════════════ */}
       {/* MODALS                                                                */}
       {/* ══════════════════════════════════════════════════════════════════════ */}
+
+      {/* Cash in / out (2B) */}
+      {showMovements && localSession && localSession !== 'loading' && (
+        <div style={MODAL_BG}>
+          <div style={modalBox(520)}>
+            <PosCashMovementDialog
+              sessionId={(localSession as CashSession).id}
+              onClose={() => setShowMovements(false)}
+              onRecorded={() => { qc.invalidateQueries({ queryKey: ['pos-session'] }) }} />
+          </div>
+        </div>
+      )}
 
       {/* Cash session modal */}
       {cashModal && (
