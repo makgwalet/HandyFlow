@@ -412,3 +412,9 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - `posRefund.ts` builds the lines and counts damaged ones. The refund dialog sits in the large `PosPage.tsx`, which has no test of its own, so the dialog itself was only type-checked. No server change.
 - **Run:** 6 new tests; all POS and navigation tests (98) pass; `tsc` clean. **Not done:** nothing opened in a browser, and 0693 is unrun. Check by refunding one item normally and one ticked as Damaged.
 - Remaining Phase 2: **2C** blind count and variance approval (needs your threshold and your answer on OD-09), and linked **exchanges** (a design question I have not opened yet).
+
+## 0695 — Linked exchanges: design only
+
+- New `docs/pos/POS_EXCHANGES_DESIGN.md`. An exchange would reuse today's refund and sale code in one transaction, joined by one nullable `exchange_id`, and settle by the difference through a non-cash "exchange credit" so the drawer only moves by the net amount.
+- Three slices (server, reconciliation, screen) and five points for you (X-1..X-5). No code, no migration, no setting. No threshold or day limit chosen by me (OD-07).
+- Nothing was run; this is a document.
