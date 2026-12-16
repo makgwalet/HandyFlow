@@ -56,6 +56,15 @@ public class PosSettings {
     @Column(name = "max_refund_without_manager", nullable = false, precision = 15, scale = 2)
     private BigDecimal maxRefundWithoutManager = BigDecimal.ZERO;
 
+    /** Phase 1A-10. Chart-of-accounts codes the session-close journal posts to. Defaults are the codes used before. */
+    @Column(name = "gl_cash_account_code",    nullable = false, length = 20) private String glCashAccountCode    = "1010";
+    @Column(name = "gl_revenue_account_code", nullable = false, length = 20) private String glRevenueAccountCode = "4000";
+    @Column(name = "gl_vat_account_code",     nullable = false, length = 20) private String glVatAccountCode     = "2100";
+
+    /** When true the session-close journal is net of refunds attached to the session. Off by default. */
+    @Column(name = "net_refunds_in_ledger", nullable = false)
+    private boolean netRefundsInLedger = false;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -74,6 +83,14 @@ public class PosSettings {
         s.createdAt = Instant.now();
         s.updatedAt = Instant.now();
         return s;
+    }
+
+    public void updateLedger(String cash, String revenue, String vat, Boolean netRefunds) {
+        if (cash != null && !cash.isBlank())       this.glCashAccountCode    = cash.trim();
+        if (revenue != null && !revenue.isBlank()) this.glRevenueAccountCode = revenue.trim();
+        if (vat != null && !vat.isBlank())         this.glVatAccountCode     = vat.trim();
+        if (netRefunds != null)                    this.netRefundsInLedger   = netRefunds;
+        this.updatedAt = Instant.now();
     }
 
     public void updateRefundLimit(Boolean enforce, BigDecimal max) {

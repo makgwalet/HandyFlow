@@ -79,6 +79,14 @@ public class PosController {
                         TenantContext.getCurrentUserId(), userName, req)));
     }
 
+    @PostMapping("/cash-sessions/{id}/repost-journal")
+    @PreAuthorize("hasAuthority('POS_MANAGE')")
+    @Operation(summary = "Post a closed session's sales journal to the ledger again (for example after a missing account was added). One journal per session, so repeating is safe.")
+    public ResponseEntity<ApiResponse<CashSessionResponse>> repostJournal(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Journal posted",
+                posService.repostSessionJournal(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @GetMapping("/cash-sessions/{id}/z-report")
     @PreAuthorize("hasAuthority('POS_READ')")
     @Operation(summary = "Generate Z-report for a session — end-of-day sales summary")

@@ -13,6 +13,10 @@ interface PosSettings {
   cashVarianceCriticalPct: string;
   enforcePriceControl: boolean;
   accurateCashUp: boolean;
+  glCashAccountCode: string;
+  glRevenueAccountCode: string;
+  glVatAccountCode: string;
+  netRefundsInLedger: boolean;
   enforceRefundLimit: boolean;
   maxRefundWithoutManager: string;
   maxDiscountPctWithoutOverride: string;
@@ -60,6 +64,10 @@ export default function PosSettingsPanel() {
           cashVarianceCriticalPct: settings.cashVarianceCriticalPct,
           enforcePriceControl: settings.enforcePriceControl,
           accurateCashUp: settings.accurateCashUp,
+          glCashAccountCode: settings.glCashAccountCode,
+          glRevenueAccountCode: settings.glRevenueAccountCode,
+          glVatAccountCode: settings.glVatAccountCode,
+          netRefundsInLedger: settings.netRefundsInLedger,
           enforceRefundLimit: settings.enforceRefundLimit,
           maxRefundWithoutManager: settings.maxRefundWithoutManager,
           maxDiscountPctWithoutOverride: settings.maxDiscountPctWithoutOverride,
@@ -169,6 +177,48 @@ export default function PosSettingsPanel() {
             />
           </label>
         </div>
+      </fieldset>
+
+      <fieldset className="space-y-4">
+        <legend className="text-sm font-medium text-gray-700">Ledger posting</legend>
+        <p className="text-xs text-gray-400">
+          When a cash session closes, its sales are posted to the ledger as one
+          journal. Enter the account codes from your chart of accounts. The
+          defaults are the codes POS has always used.
+        </p>
+        {([
+          ["glCashAccountCode", "Cash and card takings account"],
+          ["glRevenueAccountCode", "Sales revenue account"],
+          ["glVatAccountCode", "VAT output account"],
+        ] as const).map(([field, label]) => (
+          <label key={field} className="block text-sm">
+            {label}
+            <input
+              type="text"
+              maxLength={20}
+              className="mt-1 block w-full rounded-md border-gray-300 shadow-sm"
+              value={settings[field]}
+              onChange={(e) => updateField(field, e.target.value)}
+            />
+          </label>
+        ))}
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={settings.netRefundsInLedger}
+            onChange={(e) => updateField("netRefundsInLedger", e.target.checked)}
+          />
+          <span>
+            Take refunds off the posted sales
+            <span className="block text-xs text-gray-400">
+              Refunds made while a session is open are taken off that session's
+              journal. Off by default; ask your accountant before turning it on.
+              A sale voided or refunded after its session closed is not
+              reversed automatically.
+            </span>
+          </span>
+        </label>
       </fieldset>
 
       <fieldset className="space-y-4">

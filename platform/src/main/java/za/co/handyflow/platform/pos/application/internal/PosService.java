@@ -49,9 +49,6 @@ public class PosService {
     // not invented. See postSessionSalesJournal()'s own Javadoc for the
     // full rationale (single clearing account, not per-payment-method
     // splitting; sales only, refunds excluded from this pass).
-    private static final String POS_CASH_ACCOUNT_CODE    = "1010"; // Cash and Cash Equivalents
-    private static final String POS_REVENUE_ACCOUNT_CODE = "4000"; // Revenue
-    private static final String POS_VAT_ACCOUNT_CODE     = "2100"; // VAT Output (Payable)
 
     private final PosTransactionRepository       transactionRepo;
     private final PosTransactionItemRepository   transactionItemRepo;
@@ -521,7 +518,10 @@ public class PosService {
 
         // Cash session for cash refunds
         UUID sessionId = null;
-        if ("CASH".equals(refundMethod)) {
+        if ("CASH".equals(refundMethod) || posSettingsService.accurateCashUp(tenantId)
+                || nonNullNetRefunds(tenantId)) {
+            // Cash refunds always joined the session. With accurate cash-up or ledger netting on, every refund does
+            // (only CASH ones reduce expected cash; all of them are taken off the session's posted sales).
             sessionId = cashSessionRepo.findOpenSession(tenantId)
                     .map(s -> s.getId()).orElse(null);
         }
@@ -1123,70 +1123,99 @@ public class PosService {
      */
     private void postSessionSalesJournal(TenantId tenantId, PosCashSession session) {
         if (seams != null && seams.skip(tenantId, "accounting", "pos:session-closed")) return;
-        BigDecimal totalSales = transactionRepo.sumTotalSalesBySession(session.getId());
-        if (totalSales == null || totalSales.compareTo(BigDecimal.ZERO) <= 0) {
-            log.info("[POS] Session {} had no sales — nothing to post", session.getSessionNumber());
+        PosSettingsService.LedgerConfig cfg = posSettingsService.ledgerConfig(tenantId);
+        if (cfg == null) cfg = PosSettingsService.LedgerConfig.DEFAULT;
+
+        UUID sid = session.getId();
+        BigDecimal totalSales;
+        BigDecimal vatTotal;
+        if (cfg.netRefunds()) {
+            // Net of refunds attached to this session (phase 1A-10)
+            totalSales = nz(transactionRepo.sumTotalSalesInclRefundedBySession(sid)).subtract(nz(transactionRepo.sumRefundTotalBySession(sid)));
+            vatTotal   = nz(transactionRepo.sumVatInclRefundedBySession(sid)).subtract(nz(transactionRepo.sumRefundVatBySession(sid)));
+        } else {
+            totalSales = nz(transactionRepo.sumTotalSalesBySession(sid));
+            vatTotal   = nz(transactionRepo.sumVatBySession(sid));
+        }
+
+        PosLedgerRules.Plan plan = PosLedgerRules.plan(totalSales, vatTotal, cfg.netRefunds());
+        if (plan == null) {
+            log.info("[POS] Session {} had nothing to post", session.getSessionNumber());
             return;
         }
-        BigDecimal vatTotal = transactionRepo.sumVatBySession(session.getId());
-        if (vatTotal == null) vatTotal = BigDecimal.ZERO;
-        BigDecimal subtotal = totalSales.subtract(vatTotal);
+        String key = PostingKeys.of("pos", "session-closed", sid);
 
         try {
-            UUID cashAccountId    = findAccountingAccountByCode(tenantId, POS_CASH_ACCOUNT_CODE);
-            UUID revenueAccountId = findAccountingAccountByCode(tenantId, POS_REVENUE_ACCOUNT_CODE);
+            UUID cashAccountId    = findAccountingAccountByCode(tenantId, cfg.cashCode());
+            UUID revenueAccountId = findAccountingAccountByCode(tenantId, cfg.revenueCode());
             if (cashAccountId == null || revenueAccountId == null) {
-                log.warn("[POS] Chart of Accounts missing account {} or {} for tenant={} — session={} sales not posted",
-                        POS_CASH_ACCOUNT_CODE, POS_REVENUE_ACCOUNT_CODE, tenantId, session.getSessionNumber());
+                ledgerNotPosted(tenantId, key, session, "account " + (cashAccountId == null ? cfg.cashCode() : cfg.revenueCode())
+                        + " is not in the chart of accounts");
                 return;
             }
-
-            boolean hasVat = vatTotal.compareTo(BigDecimal.ZERO) > 0;
             UUID vatAccountId = null;
-            if (hasVat) {
-                vatAccountId = findAccountingAccountByCode(tenantId, POS_VAT_ACCOUNT_CODE);
+            if (plan.vat().signum() > 0) {
+                vatAccountId = findAccountingAccountByCode(tenantId, cfg.vatCode());
                 if (vatAccountId == null) {
-                    log.warn("[POS] Chart of Accounts missing VAT Output ({}) for tenant={} — session={} sales not posted",
-                            POS_VAT_ACCOUNT_CODE, tenantId, session.getSessionNumber());
+                    ledgerNotPosted(tenantId, key, session, "VAT output account " + cfg.vatCode() + " is not in the chart of accounts");
                     return;
                 }
             }
 
+            String n = session.getSessionNumber();
+            BigDecimal none = null;
             List<CreateJournalEntryRequest.JournalLineRequest> lines = new ArrayList<>();
-            lines.add(new CreateJournalEntryRequest.JournalLineRequest(
-                    cashAccountId, "POS sales — " + session.getSessionNumber(), totalSales, null));
-            lines.add(new CreateJournalEntryRequest.JournalLineRequest(
-                    revenueAccountId, "POS revenue — " + session.getSessionNumber(), null, subtotal));
-            if (hasVat) {
-                lines.add(new CreateJournalEntryRequest.JournalLineRequest(
-                        vatAccountId, "POS VAT output — " + session.getSessionNumber(), null, vatTotal));
+            if (!plan.reversed()) {
+                lines.add(new CreateJournalEntryRequest.JournalLineRequest(cashAccountId, "POS sales — " + n, plan.total(), none));
+                lines.add(new CreateJournalEntryRequest.JournalLineRequest(revenueAccountId, "POS revenue — " + n, none, plan.revenue()));
+                if (vatAccountId != null) lines.add(new CreateJournalEntryRequest.JournalLineRequest(vatAccountId, "POS VAT output — " + n, none, plan.vat()));
+            } else {
+                // Refunds in the session exceed its sales: post the difference the other way round.
+                lines.add(new CreateJournalEntryRequest.JournalLineRequest(cashAccountId, "POS net refunds — " + n, none, plan.total()));
+                lines.add(new CreateJournalEntryRequest.JournalLineRequest(revenueAccountId, "POS revenue reversed — " + n, plan.revenue(), none));
+                if (vatAccountId != null) lines.add(new CreateJournalEntryRequest.JournalLineRequest(vatAccountId, "POS VAT output reversed — " + n, plan.vat(), none));
             }
 
             CreateJournalEntryRequest req = new CreateJournalEntryRequest(
-                    LocalDate.now(), "POS session closed: " + session.getSessionNumber(),
-                    session.getSessionNumber(), "MANUAL", lines);
+                    LocalDate.now(), "POS session closed: " + n, n, "MANUAL", lines);
 
-            // Finance patch F3/F4: posted once per business event, in its own transaction; a failure is queued in Accounting.
-            JournalEntryResponse created = accountingFacade.postOnceOrRecord(tenantId, PostingKeys.of("pos", "session-closed", session.getId()), req);
-            log.info("[POS] Posted sales journal for session={} tenant={} total={}",
-                    session.getSessionNumber(), tenantId, totalSales);
+            accountingFacade.postOnceOrRecord(tenantId, key, req);
+            log.info("[POS] Posted sales journal for session={} tenant={} net={}", n, tenantId, plan.total());
         } catch (Exception e) {
-            // Same principle as every other cross-module side-effect hookup
-            // in this codebase: the session is already closed and saved by
-            // the time this runs — a posting failure must never look like
-            // it affected that (or block the cashier from closing out).
+            // postOnceOrRecord has already kept the failure in Accounting's posting-problems queue
             log.error("[POS] Failed to post sales journal for session={} tenant={}: {}",
                     session.getSessionNumber(), tenantId, e.getMessage(), e);
         }
     }
 
-    /**
-     * AccountingFacade.getAccounts(TenantId) — added specifically for
-     * this fix (see that class's own Javadoc) rather than replicating
-     * AP's raw-JDBC account lookup, which would repeat the exact
-     * facade-bypass pattern backlog item 9.3 flags as wrong elsewhere in
-     * the same review.
-     */
+    /** A posting that cannot be built is put in Accounting's posting-problems queue, not only in a log. */
+    private void ledgerNotPosted(TenantId tenantId, String key, PosCashSession session, String reason) {
+        log.warn("[POS] Session {} sales not posted for tenant={}: {}", session.getSessionNumber(), tenantId, reason);
+        accountingFacade.recordPostingFailure(tenantId, key,
+                "POS session " + session.getSessionNumber() + " sales were not posted to the ledger", reason
+                + ". Fix the chart of accounts or the POS ledger settings, then use \"Post again\" on the session.");
+    }
+
+    private boolean nonNullNetRefunds(TenantId tenantId) {
+        PosSettingsService.LedgerConfig c = posSettingsService.ledgerConfig(tenantId);
+        return c != null && c.netRefunds();
+    }
+
+    private static BigDecimal nz(BigDecimal v) { return v == null ? BigDecimal.ZERO : v; }
+
+    /** Posts a closed session's journal again, for example after a missing account was added. Safe to repeat: one journal per session. */
+    @Transactional
+    public CashSessionResponse repostSessionJournal(TenantId tenantId, UUID sessionId) {
+        PosCashSession session = cashSessionRepo.findByIdAndTenantId(sessionId, tenantId)
+                .orElseThrow(() -> new NotFoundException("Cash session not found"));
+        if (!session.isClosed()) {
+            throw new BusinessException("Only a closed session can be posted to the ledger");
+        }
+        postSessionSalesJournal(tenantId, session);
+        audit(tenantId, "POS_JOURNAL_REPOSTED", "POS_CASH_SESSION", sessionId, auditMap("number", session.getSessionNumber()));
+        return mapSession(session);
+    }
+
     private UUID findAccountingAccountByCode(TenantId tenantId, String code) {
         return accountingFacade.getAccounts(tenantId).stream()
                 .filter(a -> code.equals(a.accountCode()))

@@ -35,7 +35,8 @@ Exit: all critical scenarios in the test strategy pass; no change to stock owner
 | 1A-5 accurate cash-up | Done in 0658 (setting, off by default) |
 | 1A-6 sale discount, refund amount; 1A-7 void rules | Done in 0659 |
 | 1A-8 refund authority, limit, reason code; 1A-9 audit | Done in 0660 |
-| 1A-10, 1A-11 | Not started |
+| 1A-10 session journal | Done in 0661 (netting off by default) |
+| 1A-11 cross-tenant and permission tests | Not started |
 
 ## Decision gate: stock ownership (OD-01)
 

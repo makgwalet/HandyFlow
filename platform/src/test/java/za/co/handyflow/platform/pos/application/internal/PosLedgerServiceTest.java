@@ -1,0 +1,162 @@
+package za.co.handyflow.platform.pos.application.internal;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import za.co.handyflow.platform.accounting.application.AccountingFacade;
+import za.co.handyflow.platform.accounting.dto.AccountResponse;
+import za.co.handyflow.platform.accounting.dto.CreateJournalEntryRequest;
+import za.co.handyflow.platform.pos.domain.model.PosCashSession;
+import za.co.handyflow.platform.pos.domain.repository.*;
+import za.co.handyflow.platform.shared.BusinessException;
+import za.co.handyflow.platform.shared.TenantId;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** Session-close journal (phase 1A-10): account codes, refund netting, failures kept visible. */
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class PosLedgerServiceTest {
+
+    @Mock PosTransactionRepository transactionRepo;
+    @Mock PosCashSessionRepository cashSessionRepo;
+    @Mock PosSettingsService posSettingsService;
+    @Mock AccountingFacade accountingFacade;
+    @Mock za.co.handyflow.platform.audittrail.application.AuditTrailFacade trail;
+
+    @InjectMocks PosService service;
+
+    private final TenantId tenant = TenantId.generate();
+    private final UUID cashId = UUID.randomUUID(), revenueId = UUID.randomUUID(), vatId = UUID.randomUUID();
+    private PosCashSession session;
+
+    private static AccountResponse account(UUID id, String code) {
+        return new AccountResponse(id, code, "Account " + code, "ASSET", null, false, BigDecimal.ZERO, null);
+    }
+
+    @BeforeEach
+    void closedSession() {
+        session = PosCashSession.open(tenant, "SES00009", UUID.randomUUID(), "Ann", BigDecimal.ZERO, null);
+        session.close(UUID.randomUUID(), "Ann", BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 0, null);
+        when(cashSessionRepo.findByIdAndTenantId(session.getId(), tenant)).thenReturn(Optional.of(session));
+        when(accountingFacade.getAccounts(tenant)).thenReturn(List.of(
+                account(cashId, "1010"), account(revenueId, "4000"), account(vatId, "2100"),
+                account(UUID.randomUUID(), "1100"), account(UUID.randomUUID(), "4100"), account(UUID.randomUUID(), "2200")));
+    }
+
+    private CreateJournalEntryRequest posted() {
+        ArgumentCaptor<CreateJournalEntryRequest> c = ArgumentCaptor.forClass(CreateJournalEntryRequest.class);
+        verify(accountingFacade).postOnceOrRecord(eq(tenant), anyString(), c.capture());
+        return c.getValue();
+    }
+
+    @Test
+    void defaultSettings_postSalesToTheOriginalAccounts() {
+        when(transactionRepo.sumTotalSalesBySession(session.getId())).thenReturn(new BigDecimal("230.00"));
+        when(transactionRepo.sumVatBySession(session.getId())).thenReturn(new BigDecimal("30.00"));
+
+        service.repostSessionJournal(tenant, session.getId());
+
+        List<CreateJournalEntryRequest.JournalLineRequest> lines = posted().lines();
+        assertThat(lines).hasSize(3);
+        assertThat(lines.get(0).accountId()).isEqualTo(cashId);
+        assertThat(lines.get(0).debitAmount()).isEqualByComparingTo("230.00");
+        assertThat(lines.get(1).accountId()).isEqualTo(revenueId);
+        assertThat(lines.get(1).creditAmount()).isEqualByComparingTo("200.00");
+        assertThat(lines.get(2).accountId()).isEqualTo(vatId);
+        assertThat(lines.get(2).creditAmount()).isEqualByComparingTo("30.00");
+    }
+
+    @Test
+    void tenantAccountCodes_areUsed() {
+        when(posSettingsService.ledgerConfig(tenant)).thenReturn(new PosSettingsService.LedgerConfig("1100", "4100", "2200", false));
+        when(transactionRepo.sumTotalSalesBySession(session.getId())).thenReturn(new BigDecimal("115.00"));
+        when(transactionRepo.sumVatBySession(session.getId())).thenReturn(new BigDecimal("15.00"));
+        UUID myCash = UUID.randomUUID();
+        when(accountingFacade.getAccounts(tenant)).thenReturn(List.of(
+                account(myCash, "1100"), account(UUID.randomUUID(), "4100"), account(UUID.randomUUID(), "2200")));
+
+        service.repostSessionJournal(tenant, session.getId());
+
+        assertThat(posted().lines().get(0).accountId()).isEqualTo(myCash);
+    }
+
+    @Test
+    void aMissingAccount_isKeptInThePostingProblemsQueue_notOnlyInTheLog() {
+        when(transactionRepo.sumTotalSalesBySession(session.getId())).thenReturn(new BigDecimal("115.00"));
+        when(transactionRepo.sumVatBySession(session.getId())).thenReturn(new BigDecimal("15.00"));
+        when(accountingFacade.getAccounts(tenant)).thenReturn(List.of(account(cashId, "1010"))); // no revenue account
+
+        service.repostSessionJournal(tenant, session.getId());
+
+        verify(accountingFacade).recordPostingFailure(eq(tenant), anyString(), org.mockito.ArgumentMatchers.contains("SES00009"),
+                org.mockito.ArgumentMatchers.contains("4000"));
+        verify(accountingFacade, never()).postOnceOrRecord(any(), any(), any());
+    }
+
+    @Test
+    void netRefunds_takesRefundsOffTheJournal() {
+        when(posSettingsService.ledgerConfig(tenant)).thenReturn(new PosSettingsService.LedgerConfig("1010", "4000", "2100", true));
+        UUID id = session.getId();
+        when(transactionRepo.sumTotalSalesInclRefundedBySession(id)).thenReturn(new BigDecimal("460.00"));
+        when(transactionRepo.sumVatInclRefundedBySession(id)).thenReturn(new BigDecimal("60.00"));
+        when(transactionRepo.sumRefundTotalBySession(id)).thenReturn(new BigDecimal("115.00"));
+        when(transactionRepo.sumRefundVatBySession(id)).thenReturn(new BigDecimal("15.00"));
+
+        service.repostSessionJournal(tenant, id);
+
+        List<CreateJournalEntryRequest.JournalLineRequest> lines = posted().lines();
+        assertThat(lines.get(0).debitAmount()).isEqualByComparingTo("345.00");
+        assertThat(lines.get(1).creditAmount()).isEqualByComparingTo("300.00");
+        assertThat(lines.get(2).creditAmount()).isEqualByComparingTo("45.00");
+    }
+
+    @Test
+    void netRefunds_whenRefundsExceedSales_postsTheOtherWayRound() {
+        when(posSettingsService.ledgerConfig(tenant)).thenReturn(new PosSettingsService.LedgerConfig("1010", "4000", "2100", true));
+        UUID id = session.getId();
+        when(transactionRepo.sumRefundTotalBySession(id)).thenReturn(new BigDecimal("115.00"));
+        when(transactionRepo.sumRefundVatBySession(id)).thenReturn(new BigDecimal("15.00"));
+
+        service.repostSessionJournal(tenant, id);
+
+        List<CreateJournalEntryRequest.JournalLineRequest> lines = posted().lines();
+        assertThat(lines.get(0).creditAmount()).isEqualByComparingTo("115.00");
+        assertThat(lines.get(1).debitAmount()).isEqualByComparingTo("100.00");
+        assertThat(lines.get(2).debitAmount()).isEqualByComparingTo("15.00");
+    }
+
+    @Test
+    void netRefundsOff_refundsAreNotTouched() {
+        when(transactionRepo.sumTotalSalesBySession(session.getId())).thenReturn(new BigDecimal("115.00"));
+        service.repostSessionJournal(tenant, session.getId());
+        verify(transactionRepo, never()).sumRefundTotalBySession(any());
+    }
+
+    @Test
+    void onlyAClosedSessionCanBePostedAgain() {
+        PosCashSession open = PosCashSession.open(tenant, "SES00010", UUID.randomUUID(), "Ann", BigDecimal.ZERO, null);
+        when(cashSessionRepo.findByIdAndTenantId(open.getId(), tenant)).thenReturn(Optional.of(open));
+
+        assertThatThrownBy(() -> service.repostSessionJournal(tenant, open.getId()))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("closed session");
+    }
+}

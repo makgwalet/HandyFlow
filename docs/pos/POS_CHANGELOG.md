@@ -82,3 +82,21 @@ Cost to know: one extra row per sale.
 Not done: a screen for reading these records inside POS (the platform's audit views show them), "cannot refund your own sale" and approval chains (decision OD-09; needs the approvals integration), granular `POS_PRICE_OVERRIDE`, receipt reprint log.
 
 Tests: 2 more rule tests and 8 more service tests (limit off/on/manager, reason code, audit rows for sale, refund, void, override). Existing tests got an audit mock. Not run here (no Maven). Front end: type check clean, POS tests pass. Migration run twice on scratch PostgreSQL.
+
+## 0661 — Phase 1A-10: session-close journal (audit F-06)
+
+**Always on (no money moves differently):**
+- **A journal that cannot be built is no longer lost.** When an account is missing from the chart of accounts, the failure goes into Accounting's posting-problems queue (with the session number and the missing code) instead of a log line only.
+- **Post again.** `POST /pos/cash-sessions/{id}/repost-journal` (`POS_MANAGE`; closed sessions only) builds and posts the session's journal again, for example after the missing account is added. One journal per session, so repeating is safe. Recorded in the audit trail as `POS_JOURNAL_REPOSTED`.
+- **Account codes per tenant.** Settings, "Ledger posting": cash and card takings (default 1010), sales revenue (4000), VAT output (2100). The defaults are the codes used before, so nothing changes until a tenant edits them.
+
+**Off by default (migration `V1323`, setting "Take refunds off the posted sales"):**
+- The journal is net of refunds attached to the session. Refunds of every method now join the open session (before: cash refunds only); all of them are netted, and only CASH ones reduce expected cash. If a session's refunds exceed its sales, the difference is posted the other way round (debit revenue and VAT, credit the takings account) instead of nothing.
+
+**Not done, on purpose:**
+- Cost of sales and inventory: depends on who owns stock (decision OD-01) and on cost method review (F-22).
+- Voids and refunds made after the session closed are not reversed (they belong to a later session or none). A reversal for these needs a decision on which date and which period to use; open item for the accountant.
+- Card and EFT settlement against a bank or clearing account: the "takings" account is still one account.
+- Account sales (no cash) are not posted at all; they need Invoicing (OD-10).
+
+Tests: `PosLedgerRulesTest` (5, pure) and `PosLedgerServiceTest` (7: default codes, tenant codes, missing account kept in the queue, netting, reversal, netting off, only closed sessions). Not run here (no Maven). Migration run twice on scratch PostgreSQL. Front end type check clean.

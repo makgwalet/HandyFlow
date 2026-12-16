@@ -37,6 +37,7 @@ public class PosSettingsService {
         s.update(req.cashVarianceToleranceAmount(), req.cashVarianceTolerancePct(),
                 req.cashVarianceCriticalAmount(), req.cashVarianceCriticalPct());
         s.updateAccurateCashUp(req.accurateCashUp());
+        s.updateLedger(req.glCashAccountCode(), req.glRevenueAccountCode(), req.glVatAccountCode(), req.netRefundsInLedger());
         s.updateRefundLimit(req.enforceRefundLimit(), req.maxRefundWithoutManager());
         s.updatePriceControl(req.enforcePriceControl(), req.maxDiscountPctWithoutOverride());
         settingsRepo.save(s);
@@ -47,6 +48,7 @@ public class PosSettingsService {
         return new PosSettingsResponse(s.getCashVarianceToleranceAmount(), s.getCashVarianceTolerancePct(),
                 s.getCashVarianceCriticalAmount(), s.getCashVarianceCriticalPct(),
                 s.isEnforcePriceControl(), s.isAccurateCashUp(),
+                s.getGlCashAccountCode(), s.getGlRevenueAccountCode(), s.getGlVatAccountCode(), s.isNetRefundsInLedger(),
                 s.isEnforceRefundLimit(), s.getMaxRefundWithoutManager(), s.getMaxDiscountPctWithoutOverride());
     }
 
@@ -69,6 +71,19 @@ public class PosSettingsService {
     @Transactional(readOnly = true)
     public boolean accurateCashUp(TenantId tenantId) {
         return settingsRepo.findByTenantId(tenantId).map(PosSettings::isAccurateCashUp).orElse(false);
+    }
+
+    /** Read-only: the codes the old code used, and no refund netting, for a tenant with no settings row. */
+    @Transactional(readOnly = true)
+    public LedgerConfig ledgerConfig(TenantId tenantId) {
+        return settingsRepo.findByTenantId(tenantId)
+                .map(s -> new LedgerConfig(s.getGlCashAccountCode(), s.getGlRevenueAccountCode(),
+                        s.getGlVatAccountCode(), s.isNetRefundsInLedger()))
+                .orElse(LedgerConfig.DEFAULT);
+    }
+
+    public record LedgerConfig(String cashCode, String revenueCode, String vatCode, boolean netRefunds) {
+        public static final LedgerConfig DEFAULT = new LedgerConfig("1010", "4000", "2100", false);
     }
 
     public record PriceControl(boolean enforced, java.math.BigDecimal maxDiscountPct) {

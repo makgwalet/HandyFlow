@@ -8,6 +8,10 @@ public record UpdatePosSettingsRequest(
         @DecimalMin("0.00") BigDecimal cashVarianceCriticalPct,
         Boolean enforcePriceControl,
         Boolean accurateCashUp,
+        @jakarta.validation.constraints.Size(max = 20) String glCashAccountCode,
+        @jakarta.validation.constraints.Size(max = 20) String glRevenueAccountCode,
+        @jakarta.validation.constraints.Size(max = 20) String glVatAccountCode,
+        Boolean netRefundsInLedger,
         Boolean enforceRefundLimit,
         @DecimalMin("0.00") BigDecimal maxRefundWithoutManager,
         @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") BigDecimal maxDiscountPctWithoutOverride

@@ -7,6 +7,10 @@ public record PosSettingsResponse(
         BigDecimal cashVarianceCriticalPct,
         boolean enforcePriceControl,
         boolean accurateCashUp,
+        String glCashAccountCode,
+        String glRevenueAccountCode,
+        String glVatAccountCode,
+        boolean netRefundsInLedger,
         boolean enforceRefundLimit,
         BigDecimal maxRefundWithoutManager,
         BigDecimal maxDiscountPctWithoutOverride

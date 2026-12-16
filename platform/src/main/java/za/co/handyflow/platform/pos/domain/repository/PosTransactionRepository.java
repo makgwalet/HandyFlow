@@ -129,6 +129,40 @@ public interface PosTransactionRepository extends JpaRepository<PosTransaction, 
      * posting only; refund netting into the same batched entry is a
      * flagged, explicit follow-up, not silently included or dropped).
      */
+    /** Phase 1A-10: sales in the session including those since refunded (the refunds are taken off separately). */
+    @Query("""
+        SELECT COALESCE(SUM(t.totalAmount), 0) FROM PosTransaction t
+        WHERE t.cashSessionId = :sessionId
+        AND t.status IN ('COMPLETED', 'REFUNDED')
+        AND t.originalTransactionId IS NULL
+        """)
+    BigDecimal sumTotalSalesInclRefundedBySession(UUID sessionId);
+
+    @Query("""
+        SELECT COALESCE(SUM(t.vatAmount), 0) FROM PosTransaction t
+        WHERE t.cashSessionId = :sessionId
+        AND t.status IN ('COMPLETED', 'REFUNDED')
+        AND t.originalTransactionId IS NULL
+        """)
+    BigDecimal sumVatInclRefundedBySession(UUID sessionId);
+
+    /** Refund rows attached to the session, any method. */
+    @Query("""
+        SELECT COALESCE(SUM(t.totalAmount), 0) FROM PosTransaction t
+        WHERE t.cashSessionId = :sessionId
+        AND t.status = 'COMPLETED'
+        AND t.originalTransactionId IS NOT NULL
+        """)
+    BigDecimal sumRefundTotalBySession(UUID sessionId);
+
+    @Query("""
+        SELECT COALESCE(SUM(t.vatAmount), 0) FROM PosTransaction t
+        WHERE t.cashSessionId = :sessionId
+        AND t.status = 'COMPLETED'
+        AND t.originalTransactionId IS NOT NULL
+        """)
+    BigDecimal sumRefundVatBySession(UUID sessionId);
+
     @Query("""
         SELECT COALESCE(SUM(t.vatAmount), 0) FROM PosTransaction t
         WHERE t.cashSessionId = :sessionId

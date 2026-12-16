@@ -87,3 +87,9 @@ Product search p95 under 300 ms on an indexed catalogue; checkout API p95 under 
 ## Changes in 0658
 
 - `GET`/`PUT /pos/settings` gain `accurateCashUp` (boolean, optional on `PUT`, default off).
+
+## Changes in 0660 and 0661
+
+- `POST /pos/transactions/{id}/refund`: authority is `POS_MANAGE` or `POS_REFUND`; request gains optional `reasonCode`.
+- `GET`/`PUT /pos/settings` gain `enforceRefundLimit`, `maxRefundWithoutManager`, `glCashAccountCode`, `glRevenueAccountCode`, `glVatAccountCode`, `netRefundsInLedger` (all optional on `PUT`).
+- New: `POST /pos/cash-sessions/{id}/repost-journal` (`POS_MANAGE`), 27 routes in total.
