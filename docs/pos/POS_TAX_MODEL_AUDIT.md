@@ -85,3 +85,14 @@ Nothing was run for this document; it is read from the code. In particular I did
 
 T1 built (0722), off by default. The till preview still uses a fixed 15% until T3.
 T3 built (0723): `POST /pos/price-cart`, totals rule shared with the sale, the till shows the server's numbers.
+
+## T2 groundwork (0724) and why the setting is not built yet
+
+The arithmetic for VAT-inclusive prices is built and tested (`PosInclusiveRules`), but **nothing uses it yet and there is no setting**. Reading the code for the wiring showed that a VAT-inclusive sale cannot be added safely as one small step:
+
+1. **A stored unit price cannot be turned back into the shelf price.** `unit_price` has two decimals. A shelf price of R10.00 at 15% has an ex-VAT unit price of 8.70 (rounded); recomputing exclusively from it gives VAT 1.31 and a total of R10.01. So a refund that rebuilds the line from the stored unit price (`processRefund`, near the line that calls `PosTransactionItem.create` with `orig.getUnitPrice()`) would be a cent out. The rule `PosInclusiveRules.refund` takes a refund from the **stored** gross and VAT of the sold line instead, so returning the whole line returns exactly what was charged.
+2. **Several places assume net.** Sale totals (`subtotal` is a sum of unit price times quantity; the sale discount is shared over net values), the refund rules that share a sale discount, the exchange quote, the receipt line "qty x unit price", the till's "Subtotal (excl. VAT)", the margin report and the Z-report breakdown.
+3. **Proposed representation for T2b:** a nullable-safe column `price_includes_vat` on the sold line (false on every existing row), with `unit_price` holding the shelf price the cashier saw, `discount_amount` taken off the gross, `vat_amount` and `line_total` from `PosInclusiveRules.line`. Every reader that matters branches on that column: refunds and exchange use stored amounts, the sale discount uses `priceWithSaleDiscount`, the receipt and till subtotal are shown as net by subtracting VAT. Mixed carts (old lines are never inclusive, so only new sales) need no migration of history.
+4. **Order for T2b:** sale and price-cart, then refund and exchange, then receipt, reports and Z-report, then the setting `pricesIncludeVat` (off by default; Q2 default: new tenants only). Each is testable alone, and the setting stays absent until the refund path is done.
+
+Nothing in this patch changes a sale, a refund or a setting.
