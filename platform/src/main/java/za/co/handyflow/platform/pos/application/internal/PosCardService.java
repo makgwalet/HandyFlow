@@ -325,14 +325,14 @@ public class PosCardService {
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private Settings requireOn(TenantId tenantId) {
+    Settings requireOn(TenantId tenantId) {
         Settings st = settings(tenantId);
         if (!st.enabled()) throw new HandyFlowException(NOT_ON, HttpStatus.CONFLICT, "CARDS_OFF");
         if (secret == null) throw new HandyFlowException("Gift cards are not set up on the server", HttpStatus.CONFLICT, "CARD_SECRET_MISSING");
         return st;
     }
 
-    private PosCard lock(TenantId tenantId, UUID cardId) {
+    PosCard lock(TenantId tenantId, UUID cardId) {
         return cards.lockOne(tenantId, cardId).orElseThrow(() -> new HandyFlowException("Card not found", HttpStatus.NOT_FOUND, "CARD_NOT_FOUND"));
     }
 

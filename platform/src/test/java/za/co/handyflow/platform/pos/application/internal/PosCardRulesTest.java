@@ -257,4 +257,31 @@ class PosCardRulesTest {
         assertThat(reconcileDifference(new java.util.HashMap<>(), BigDecimal.ZERO)).isEqualByComparingTo("0");
         assertThat(lastFourOfMask("GC-••••-••••-4T8B")).isEqualTo("4T8B");
     }
+
+    @Test void anAdjustmentRequestNeedsAnActiveCardAReasonAndASaneChange() {
+        BigDecimal bal = new BigDecimal("100.00"), max = new BigDecimal("500");
+        assertThat(adjustRequestProblem(new BigDecimal("25.50"), bal, ACTIVE, "Till error", max)).isNull();
+        assertThat(adjustRequestProblem(new BigDecimal("-100.00"), bal, ACTIVE, "Till error", max)).isNull();           // down to exactly zero is fine
+        assertThat(adjustRequestProblem(new BigDecimal("5"), bal, PENDING, "x", max)).contains("active");
+        assertThat(adjustRequestProblem(new BigDecimal("5"), bal, CANCELLED, "x", max)).contains("active");
+        assertThat(adjustRequestProblem(BigDecimal.ZERO, bal, ACTIVE, "x", max)).contains("zero");
+        assertThat(adjustRequestProblem(null, bal, ACTIVE, "x", max)).contains("zero");
+        assertThat(adjustRequestProblem(new BigDecimal("1.234"), bal, ACTIVE, "x", max)).contains("two decimals");
+        assertThat(adjustRequestProblem(new BigDecimal("5"), bal, ACTIVE, " ", max)).contains("why");
+        assertThat(adjustRequestProblem(new BigDecimal("5"), bal, ACTIVE, "x".repeat(201), max)).contains("200");
+        assertThat(adjustRequestProblem(new BigDecimal("500.01"), bal, ACTIVE, "x", max)).contains("more than");
+        assertThat(adjustRequestProblem(new BigDecimal("500.01"), bal, ACTIVE, "x", null)).isNull();                    // no limit set
+        assertThat(adjustRequestProblem(new BigDecimal("-100.01"), bal, ACTIVE, "x", max)).contains("below zero");
+    }
+
+    @Test void onlyAnotherPersonMayDecideAPendingRequest() {
+        UUID asker = UUID.randomUUID(), other = UUID.randomUUID();
+        assertThat(decideProblem(ADJ_PENDING, asker, other)).isNull();
+        assertThat(decideProblem(ADJ_PENDING, asker, asker)).contains("Someone else");
+        assertThat(decideProblem(ADJ_PENDING, asker, null)).contains("Someone else");
+        assertThat(decideProblem(ADJ_APPROVED, asker, other)).contains("already been decided");
+        assertThat(decideProblem(ADJ_REJECTED, asker, other)).contains("already been decided");
+        UUID id = UUID.fromString("00000000-0000-0000-0000-0000000000ab");
+        assertThat(adjustKey(id)).isEqualTo("ADJUST:" + id);
+    }
 }

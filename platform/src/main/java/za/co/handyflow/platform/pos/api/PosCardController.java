@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.pos.application.internal.PosCardAdjustmentService;
 import za.co.handyflow.platform.pos.application.internal.PosCardSaleService;
 import za.co.handyflow.platform.pos.application.internal.PosCardService;
 import za.co.handyflow.platform.pos.application.internal.PosStoreCreditService;
@@ -28,6 +29,7 @@ public class PosCardController {
     private final PosCardService service;
     private final PosCardSaleService saleService;
     private final PosStoreCreditService storeCreditService;
+    private final PosCardAdjustmentService adjustmentService;
 
     @GetMapping("/settings")
     @PreAuthorize("hasAnyAuthority('POS_READ', 'POS_ADMIN')")
@@ -116,5 +118,36 @@ public class PosCardController {
     @Operation(summary = "What is owed on gift cards and store credit, what moved, and a proof the two agree")
     public ResponseEntity<ApiResponse<Liability>> liability() {
         return ResponseEntity.ok(ApiResponse.success(service.liability(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PostMapping("/{id}/adjustments")
+    @PreAuthorize("hasAuthority('POS_CARD_ADJUST')")
+    @Operation(summary = "Ask to change a card's balance by hand. Nothing moves until a different person approves it")
+    public ResponseEntity<ApiResponse<AdjustmentView>> requestAdjustment(@PathVariable UUID id, @RequestBody AdjustRequest req) {
+        return ResponseEntity.status(201).body(ApiResponse.success("Adjustment requested", adjustmentService.request(
+                TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @GetMapping("/adjustments")
+    @PreAuthorize("hasAuthority('POS_CARD_ADJUST')")
+    @Operation(summary = "Balance adjustments by status (default PENDING), newest first")
+    public ResponseEntity<ApiResponse<java.util.List<AdjustmentView>>> adjustments(@RequestParam(required = false) String status) {
+        return ResponseEntity.ok(ApiResponse.success(adjustmentService.list(TenantContext.getTenantIdAsObject(), status)));
+    }
+
+    @PostMapping("/adjustments/{adjustmentId}/approve")
+    @PreAuthorize("hasAuthority('POS_CARD_ADJUST')")
+    @Operation(summary = "Approve a balance adjustment. Must be someone other than who asked")
+    public ResponseEntity<ApiResponse<AdjustmentView>> approveAdjustment(@PathVariable UUID adjustmentId, @RequestBody(required = false) DecideRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Adjustment approved", adjustmentService.approve(
+                TenantContext.getTenantIdAsObject(), adjustmentId, req == null ? null : req.note(), TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @PostMapping("/adjustments/{adjustmentId}/reject")
+    @PreAuthorize("hasAuthority('POS_CARD_ADJUST')")
+    @Operation(summary = "Refuse a balance adjustment, with a reason. Must be someone other than who asked")
+    public ResponseEntity<ApiResponse<AdjustmentView>> rejectAdjustment(@PathVariable UUID adjustmentId, @RequestBody DecideRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Adjustment refused", adjustmentService.reject(
+                TenantContext.getTenantIdAsObject(), adjustmentId, req.note(), TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
     }
 }

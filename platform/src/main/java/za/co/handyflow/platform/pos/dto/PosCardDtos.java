@@ -47,4 +47,11 @@ public final class PosCardDtos {
     public record Liability(Instant asAt, List<LiabilityRow> rows, BigDecimal outstanding, BigDecimal issued, BigDecimal redeemed, BigDecimal returned,
                             BigDecimal adjusted, BigDecimal expired, BigDecimal cancelled, BigDecimal expiringIn30Days, BigDecimal dueToExpire,
                             BigDecimal reconciliationDifference, int cardsOutOfBalance) {}
+
+    public record AdjustRequest(BigDecimal change, String reason) {}
+
+    public record DecideRequest(String note) {}
+
+    public record AdjustmentView(UUID id, UUID cardId, String maskedCode, BigDecimal change, String reason, String status,
+                                 String requestedBy, Instant requestedAt, String decidedBy, Instant decidedAt, String decisionNote) {}
 }

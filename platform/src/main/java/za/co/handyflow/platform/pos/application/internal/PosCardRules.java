@@ -332,4 +332,33 @@ final class PosCardRules {
 
     /** The last four characters of a masked code, for the audit trail. */
     static String lastFourOfMask(String masked) { return masked == null || masked.length() < 4 ? "" : masked.substring(masked.length() - 4); }
+
+    // ── Manual adjustment by two people (G7) ──────────────────────────────────
+
+    static final String ADJ_PENDING = "PENDING", ADJ_APPROVED = "APPROVED", ADJ_REJECTED = "REJECTED";
+
+    /**
+     * Null when an adjustment may be asked for. Only an ACTIVE card can be adjusted; the change is a non-zero amount in whole cents; a reason is needed
+     * (at most 200 characters); an increase may not be more than the single-issue limit when one is set; and the balance cannot end below zero.
+     */
+    static String adjustRequestProblem(BigDecimal change, BigDecimal balance, String cardStatus, String reason, BigDecimal maxSingle) {
+        if (!ACTIVE.equals(cardStatus)) return "Only an active card can be adjusted";
+        if (change == null || change.signum() == 0) return "The change must not be zero";
+        if (change.scale() > 2 && change.stripTrailingZeros().scale() > 2) return "The change can have at most two decimals";
+        if (reason == null || reason.isBlank()) return "Say why the balance is being adjusted";
+        if (reason.trim().length() > 200) return "The reason can be at most 200 characters";
+        if (change.signum() > 0 && maxSingle != null && change.compareTo(maxSingle) > 0) return "That is more than the most one card change may add (" + maxSingle.toPlainString() + ")";
+        if (balance.add(change).signum() < 0) return "That would take the balance below zero";
+        return null;
+    }
+
+    /** Null when this person may decide this request: it must still be pending and they must not be the one who asked. */
+    static String decideProblem(String status, UUID requester, UUID decider) {
+        if (!ADJ_PENDING.equals(status)) return "That request has already been decided";
+        if (decider == null || decider.equals(requester)) return "Someone else must approve a balance adjustment";
+        return null;
+    }
+
+    /** The key that makes one approved request move the balance once. */
+    static String adjustKey(UUID adjustmentId) { return ADJUST + ":" + adjustmentId; }
 }
