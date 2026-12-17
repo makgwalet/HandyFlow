@@ -20,6 +20,8 @@ import { apiClient } from "../../api/client"
 import { downloadPdf } from "./securityPdf"
 import { getAllGuards } from "./fetchAllPages"
 import { Plus, X, AlertTriangle, AlertCircle, FileText } from "lucide-react"
+import SecOnly from "./SecOnly"
+import { useSecurityAccess } from "./useSecurityAccess"
 
 const SEV_CONFIG: Record<string, { color: string; bg: string; border: string }> = {
   CRITICAL: { color: "var(--hf-danger-text)", bg: "var(--hf-danger-soft)", border: "var(--hf-danger-border)" },
@@ -50,6 +52,7 @@ const INCIDENT_TYPES = [
 
 
 export default function IncidentsTab() {
+  const access = useSecurityAccess()
   const qc = useQueryClient()
   const [showCreate,   setShowCreate]   = useState(false)
   const [statusFilter, setStatusFilter] = useState("ALL")
@@ -153,10 +156,12 @@ export default function IncidentsTab() {
             ))}
           </div>
         </div>
+        <SecOnly when={access.incidentManage}>
         <button onClick={() => setShowCreate(true)}
           style={{ display: "flex", alignItems: "center", gap: 7, background: "var(--hf-danger)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "9px 18px", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
           <Plus size={15} /> Report Incident
         </button>
+        </SecOnly>
       </div>
 
       {/* Incident list */}
@@ -206,16 +211,20 @@ export default function IncidentsTab() {
                       <FileText size={12} /> {downloadingId === inc.id ? "…" : "PDF"}
                     </button>
                     {inc.status === "OPEN" && (
+                      <SecOnly when={access.incidentManage}>
                       <button onClick={() => acknowledge.mutate(inc.id)} disabled={acknowledge.isPending}
                         style={{ padding: "7px 14px", background: "var(--hf-warning-soft)", color: "var(--hf-warning-text)", border: "1px solid var(--hf-warning-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                         Acknowledge
                       </button>
+                      </SecOnly>
                     )}
                     {inc.status !== "RESOLVED" && (
+                      <SecOnly when={access.incidentClose}>
                       <button onClick={() => resolve.mutate(inc.id)} disabled={resolve.isPending}
                         style={{ padding: "7px 14px", background: "var(--hf-success-soft-strong)", color: "var(--hf-success-text-strong)", border: "1px solid var(--hf-success-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                         Resolve
                       </button>
+                      </SecOnly>
                     )}
                   </div>
                 </div>

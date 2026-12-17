@@ -5,6 +5,8 @@ import { apiClient } from "../../api/client"
 import { getAllGuards } from "./fetchAllPages"
 import { Siren, Send, CheckCircle, AlertTriangle, XCircle, Clock, ChevronRight, RefreshCw, Volume2, VolumeX } from "lucide-react"
 import { ALARM_POLL_MS, BEEP_EVERY_MS, attentionList, bannerText, errorMessage, playBeep, readSoundPref, writeSoundPref } from "./alarmLogic"
+import SecOnly from "./SecOnly"
+import { useSecurityAccess } from "./useSecurityAccess"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -84,6 +86,7 @@ function StatusBadge({ status }: { status: string }) {
 // ── Main Component ─────────────────────────────────────────────────────────────
 
 export default function ControlRoomTab() {
+  const access = useSecurityAccess()
   const qc = useQueryClient()
   const [selected, setSelected]       = useState<AlarmEvent | null>(null)
   const [dispatchForm, setDispatchForm] = useState({ unitType: "ARMED_RESPONSE", guardId: "" })
@@ -241,13 +244,17 @@ export default function ControlRoomTab() {
               </div>
               <div style={{ display: "flex", gap: 6 }}>
                 {!d.arrivedAt && (
+                  <SecOnly when={access.controlRoom}>
                   <button onClick={() => arrive.mutate(d.id)} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 6, border: "1px solid var(--hf-warning)", background: "var(--hf-warning-soft)", color: "var(--hf-warning-text-deep)", cursor: "pointer" }}>
                     On Scene
                   </button>
+                  </SecOnly>
                 )}
+                <SecOnly when={access.controlRoom}>
                 <button onClick={() => setShowResolve(d.id)} style={{ fontSize: 11, padding: "4px 10px", borderRadius: 6, border: "1px solid var(--hf-success)", background: "var(--hf-success-soft)", color: "var(--hf-success-text-strong)", cursor: "pointer" }}>
                   Resolve
                 </button>
+                </SecOnly>
               </div>
             </div>
           ))}
@@ -323,18 +330,24 @@ export default function ControlRoomTab() {
               {/* Actions */}
               {selected.status === "NEW" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <SecOnly when={access.controlRoom}>
                   <button onClick={() => triage.mutate(selected.id)} style={btnStyle("var(--hf-accent)")}>
                     <CheckCircle size={13} /> Triage Event
                   </button>
+                  </SecOnly>
+                  <SecOnly when={access.controlRoom}>
                   <button onClick={() => markFalse.mutate(selected.id)} style={btnStyle("var(--hf-text-faint)")}>
                     <XCircle size={13} /> Mark False Alarm
                   </button>
+                  </SecOnly>
                 </div>
               )}
               {(selected.status === "TRIAGED" || selected.status === "NEW") && !showDispatch && (
+                <SecOnly when={access.controlRoom}>
                 <button onClick={() => setShowDispatch(true)} style={{ ...btnStyle("var(--hf-info)"), marginTop: 8 }}>
                   <Send size={13} /> Dispatch Response
                 </button>
+                </SecOnly>
               )}
               {showDispatch && (
                 <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>

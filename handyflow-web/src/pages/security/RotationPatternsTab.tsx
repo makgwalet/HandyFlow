@@ -24,6 +24,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { getAllGuards } from "./fetchAllPages"
 import { RefreshCw, Plus, Users2, UserMinus, Ban, CalendarRange, AlertTriangle, CheckCircle2 } from "lucide-react"
+import SecOnly from "./SecOnly"
+import { useSecurityAccess } from "./useSecurityAccess"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -70,6 +72,7 @@ function emptyCycleDef(type: string): Record<string, any> {
 // ── Main component ─────────────────────────────────────────────────────────────
 
 export default function RotationPatternsTab() {
+  const access = useSecurityAccess()
   const qc = useQueryClient()
   const [subTab, setSubTab] = useState<typeof SUB_TABS[number]["id"]>("patterns")
   const [error, setError] = useState("")
@@ -209,9 +212,11 @@ export default function RotationPatternsTab() {
       {subTab === "patterns" && (
         <div>
           <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+            <SecOnly when={access.rosterManage}>
             <button onClick={openNew} style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 16px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
               <Plus size={14} /> New Pattern
             </button>
+            </SecOnly>
           </div>
           {patternsLoading ? (
             <div style={{ textAlign: "center", padding: 30, color: "var(--hf-text-faint)" }}>Loading…</div>
@@ -236,19 +241,25 @@ export default function RotationPatternsTab() {
                         style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 12px", borderRadius: 7, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text-muted)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                         <Users2 size={12} /> Guards
                       </button>
+                      <SecOnly when={access.rosterManage}>
                       <button onClick={() => { setAssignForm({ guardId: "", startsAt: todayStr(), positionInCycle: 0 }); setAssignFor(p) }}
                         style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 12px", borderRadius: 7, border: "1px solid var(--hf-primary)", background: "var(--hf-info-soft)", color: "var(--hf-primary-text)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                         <Plus size={12} /> Assign
                       </button>
+                      </SecOnly>
+                      <SecOnly when={access.rosterManage}>
                       <button onClick={() => openEdit(p)}
                         style={{ padding: "6px 10px", borderRadius: 7, border: "1px solid var(--hf-border)", background: "var(--hf-surface)", color: "var(--hf-text-muted)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                         Edit
                       </button>
+                      </SecOnly>
                       {p.active && (
+                        <SecOnly when={access.rosterManage}>
                         <button onClick={() => deactivatePattern.mutate(p.id)} title="Deactivate"
                           style={{ padding: "6px 8px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 7, cursor: "pointer", color: "var(--hf-danger-text)" }}>
                           <Ban size={13} />
                         </button>
+                        </SecOnly>
                       )}
                     </div>
                   </div>
@@ -264,10 +275,12 @@ export default function RotationPatternsTab() {
                           {assignmentsQuery.data.map(a => (
                             <div key={a.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 12 }}>
                               <span><strong style={{ color: "var(--hf-text)" }}>{a.guardName}</strong> <span style={{ color: "var(--hf-text-faint)" }}>since {a.startsAt} · position {a.positionInCycle}</span></span>
+                              <SecOnly when={access.rosterManage}>
                               <button onClick={() => { const d = prompt("End this assignment on (YYYY-MM-DD)?", todayStr()); if (d) endAssignment.mutate({ id: a.id, endsAt: d }) }}
                                 style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 10px", borderRadius: 6, border: "1px solid var(--hf-danger-border)", background: "var(--hf-danger-soft)", color: "var(--hf-danger-text)", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
                                 <UserMinus size={11} /> End
                               </button>
+                              </SecOnly>
                             </div>
                           ))}
                         </div>
@@ -302,10 +315,12 @@ export default function RotationPatternsTab() {
             </div>
           </div>
           <div style={{ fontSize: 12, color: "var(--hf-text-faint)", marginBottom: 18 }}>Maximum 90-day window. Idempotent — existing shifts are skipped, safe to re-run.</div>
+          <SecOnly when={access.rosterManage}>
           <button onClick={() => generateSchedule.mutate()} disabled={!genPatternId || generateSchedule.isPending}
             style={{ display: "flex", alignItems: "center", gap: 6, padding: "10px 20px", background: genPatternId ? "var(--hf-primary)" : "var(--hf-surface-sunken)", color: genPatternId ? "var(--hf-text-on-solid)" : "var(--hf-text-faint)", border: "none", borderRadius: 9, fontSize: 14, fontWeight: 600, cursor: genPatternId ? "pointer" : "not-allowed" }}>
             <CalendarRange size={15} /> {generateSchedule.isPending ? "Generating…" : "Generate Schedule"}
           </button>
+          </SecOnly>
 
           {genResult && (
             <div style={{ marginTop: 24, background: "var(--hf-surface)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 18 }}>

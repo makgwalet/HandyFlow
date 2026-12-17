@@ -23,6 +23,8 @@ import { apiClient } from "../../api/client"
 import { getAllGuards } from "./fetchAllPages"
 import { Route, Plus, MapPin, Radio, AlertTriangle, CheckCircle2, Clock3 } from "lucide-react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import SecOnly from "./SecOnly"
+import { useSecurityAccess } from "./useSecurityAccess"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -78,6 +80,7 @@ function fmtTime(s: string | null) { return s ? new Date(s).toLocaleTimeString("
 // ── Main component ─────────────────────────────────────────────────────────────
 
 export default function PatrolRoutesTab() {
+  const access = useSecurityAccess()
   const qc = useQueryClient()
   const [subTab, setSubTab] = useState<typeof SUB_TABS[number]["id"]>("routes")
   const [siteId, setSiteId] = useState("")
@@ -199,9 +202,11 @@ export default function PatrolRoutesTab() {
           {subTab === "routes" && (
             <div>
               <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+                <SecOnly when={access.patrolManage}>
                 <button onClick={() => { setShowRouteForm(true); setError("") }} style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 16px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
                   <Plus size={14} /> New Route
                 </button>
+                </SecOnly>
               </div>
               {routesLoading ? (
                 <div style={{ textAlign: "center", padding: 30, color: "var(--hf-text-faint)" }}>Loading…</div>
@@ -218,10 +223,12 @@ export default function PatrolRoutesTab() {
                           <div style={{ fontWeight: 700, fontSize: 14, color: "var(--hf-text)" }}>{r.name}</div>
                           <div style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>Every {r.intervalMinutes} min, ±{r.toleranceMinutes} min tolerance</div>
                         </div>
+                        <SecOnly when={access.patrolManage}>
                         <button onClick={() => { setAddCheckpointFor(r); setCheckpointForm({ checkpointId: "", sequence: r.checkpoints.length }); setError("") }}
                           style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 12px", borderRadius: 7, border: "1px solid var(--hf-primary)", background: "var(--hf-info-soft)", color: "var(--hf-primary-text)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                           <Plus size={12} /> Add Checkpoint
                         </button>
+                        </SecOnly>
                       </div>
                       {r.checkpoints.length === 0 ? (
                         <div style={{ fontSize: 12, color: "var(--hf-text-disabled)" }}>No checkpoints added yet — this route has nothing to patrol.</div>

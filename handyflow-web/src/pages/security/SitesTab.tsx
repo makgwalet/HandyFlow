@@ -20,6 +20,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { downloadPdf } from "./securityPdf"
 import { Plus, MapPin, QrCode, X, AlertCircle, ChevronDown, ChevronRight, Trash2, Radio, AlertTriangle, Printer, RefreshCw } from "lucide-react"
+import SecOnly from "./SecOnly"
+import { useSecurityAccess } from "./useSecurityAccess"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -90,6 +92,7 @@ function CheckpointQrThumbnail({ siteId, checkpointId }: { siteId: string; check
 // ── Component ──────────────────────────────────────────────────────────────────
 
 export default function SitesTab() {
+  const access = useSecurityAccess()
   const qc = useQueryClient()
 
   const [expanded,        setExpanded]        = useState<string | null>(null)
@@ -321,10 +324,12 @@ export default function SitesTab() {
 
       {/* Toolbar */}
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 18 }}>
+        <SecOnly when={access.siteManage}>
         <button onClick={() => { setShowAddSite(true); setSiteForm(EMPTY_SITE_FORM); setSiteErrors({}); setApiError("") }}
           style={{ display: "flex", alignItems: "center", gap: 7, background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, padding: "9px 18px", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
           <Plus size={15} /> Add Site
         </button>
+        </SecOnly>
       </div>
 
       {isLoading ? (
@@ -372,11 +377,13 @@ export default function SitesTab() {
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
                     {site.contractStatus !== "TERMINATED" && site.active && (
                       <>
+                        <SecOnly when={access.clientPortalManage}>
                         <button onClick={e => { e.stopPropagation(); openPortal(site) }}
                           title="Client portal"
                           style={{ background: "var(--hf-success-soft)", border: "none", borderRadius: 6, padding: "6px 10px", cursor: "pointer", color: "var(--hf-success-text-strong)", fontSize: 12, fontWeight: 600 }}>
                           Portal
                         </button>
+                        </SecOnly>
                         {(site.checkpoints?.length ?? 0) > 0 && (
                           <button onClick={e => { e.stopPropagation(); printSiteQrSheet.mutate(site.id) }}
                             disabled={printingSiteId === site.id}
@@ -385,23 +392,29 @@ export default function SitesTab() {
                             <Printer size={12} /> {printingSiteId === site.id ? "Preparing…" : "Print All"}
                           </button>
                         )}
+                        <SecOnly when={access.siteManage}>
                         <button onClick={e => { e.stopPropagation(); setShowTerminate(site); setTerminateReason(""); setApiError("") }}
                           title="Terminate contract"
                           style={{ background: "var(--hf-warning-soft-strong)", border: "none", borderRadius: 6, padding: "6px 10px", cursor: "pointer", color: "var(--hf-warning-text)", fontSize: 12, fontWeight: 600 }}>
                           Terminate
                         </button>
+                        </SecOnly>
+                        <SecOnly when={access.siteManage}>
                         <button onClick={e => { e.stopPropagation(); setShowAddCp(site.id); setCpForm(EMPTY_CP_FORM); setApiError("") }}
                           title="Add checkpoint"
                           style={{ background: "var(--hf-info-soft)", border: "none", borderRadius: 6, padding: "6px 10px", cursor: "pointer", color: "var(--hf-info-text)", fontSize: 12, fontWeight: 600 }}>
                           + Checkpoint
                         </button>
+                        </SecOnly>
                       </>
                     )}
+                    <SecOnly when={access.securityAdmin}>
                     <button onClick={e => { e.stopPropagation(); setShowDelete(site); setApiError("") }}
                       title="Delete site"
                       style={{ background: "var(--hf-danger-soft)", border: "none", borderRadius: 6, padding: "6px 8px", cursor: "pointer", color: "var(--hf-danger-text)", display: "flex" }}>
                       <Trash2 size={13} />
                     </button>
+                    </SecOnly>
                     {isExpanded ? <ChevronDown size={16} style={{ color: 'var(--hf-text-faint)' }} /> : <ChevronRight size={16} style={{ color: 'var(--hf-text-faint)' }} />}
                   </div>
                 </div>
@@ -440,12 +453,14 @@ export default function SitesTab() {
                                 style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 5, background: "var(--hf-info-soft)", border: "none", borderRadius: 7, padding: "7px 10px", cursor: "pointer", color: "var(--hf-info-text)", fontSize: 12, fontWeight: 600 }}>
                                 <Printer size={12} /> {printingCpId === cp.id ? "…" : "Print"}
                               </button>
+                              <SecOnly when={access.siteManage}>
                               <button onClick={() => handleRegenerateQr(site.id, cp)}
                                 disabled={regeneratingCpId === cp.id}
                                 title="Regenerate this checkpoint's QR code (e.g. compromised sticker)"
                                 style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 5, background: "var(--hf-danger-soft)", border: "none", borderRadius: 7, padding: "7px 10px", cursor: "pointer", color: "var(--hf-danger-text)", fontSize: 12, fontWeight: 600 }}>
                                 <RefreshCw size={12} /> {regeneratingCpId === cp.id ? "…" : "Regenerate"}
                               </button>
+                              </SecOnly>
                             </div>
                           </div>
                         ))}
@@ -468,7 +483,7 @@ export default function SitesTab() {
                           <select
                             value={detail.branchId ?? ""}
                             onChange={e => setSiteBranch.mutate({ siteId: site.id, branchId: e.target.value || null })}
-                            disabled={setSiteBranch.isPending}
+                            disabled={setSiteBranch.isPending || !access.siteManage}
                             style={{ ...inp, background: "var(--hf-surface)" }}>
                             <option value="">— No branch assigned —</option>
                             {branches.filter(b => b.active).map(b => (
@@ -486,7 +501,7 @@ export default function SitesTab() {
                             <input
                               type="checkbox"
                               checked={detail.requireSignedQr}
-                              disabled={setQrEnforcement.isPending}
+                              disabled={setQrEnforcement.isPending || !access.siteManage}
                               onChange={e => setQrEnforcement.mutate({ siteId: site.id, requireSignedQr: e.target.checked })}
                             />
                             <span style={{ fontSize: 13, color: "var(--hf-text-secondary)" }}>

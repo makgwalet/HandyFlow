@@ -65,3 +65,17 @@ Approved as written on 17 Dec 2026, with the tenant token-version bump. Design a
 ## 0800: API keys and webhooks proposal (docs only)
 
 `SECURITY-API-KEYS-AND-WEBHOOKS-PROPOSAL-2026-12-17.md`: what exists (keys and webhooks live in Security only; other modules have their own separate keys), three options, a recommendation (a shared platform service, but only if a customer needs API access outside Security), and four decisions for the owner. No code, no behaviour change, nothing run.
+
+## 0801: buttons on five more Security screens follow the split (web)
+
+Web only. The server's routes for incidents, the control room, rotations, patrol routes and sites ask for the V1361 split permissions, but these five screens showed their buttons to anyone who could open them. Each button that calls such a route is now wrapped in `SecOnly` with the matching flag from `useSecurityAccess`:
+
+- **Incidents:** report and acknowledge need `SECURITY_INCIDENT_MANAGE`; resolve needs `SECURITY_INCIDENT_CLOSE`.
+- **Control room:** triage, false alarm, dispatch, on scene and resolve need `SECURITY_CONTROL_ROOM`.
+- **Rotations:** new, assign, edit, deactivate, end assignment and generate need `SECURITY_ROSTER_MANAGE`.
+- **Patrol routes:** new route and add checkpoint need `SECURITY_PATROL_MANAGE`.
+- **Sites:** add site, terminate, add checkpoint and regenerate QR need `SECURITY_SITE_MANAGE`; the client portal button needs `SECURITY_CLIENT_PORTAL_MANAGE`; delete needs `SECURITY_ADMIN` (as the server does). The site branch selector and the signed-QR box are switched off, not hidden, without `SECURITY_SITE_MANAGE`.
+- **Test:** `securityGates.test.ts` (6) pins each screen's gates and fails if one is added or removed unnoticed. Pointing one control-room gate at the wrong permission failed it.
+- **Ran here:** the whole `src/pages/security` folder (911 tests pass). `tsc` shows one error in the folder, in `securityPdf.test.ts`, a file this patch does not touch.
+- **Not run:** in a browser.
+- **Still ungated (not done):** `BranchesTab`, `CctvTab`, `CloseProtectionTab`, `PostOrdersTab`, `GuardScreeningTab` and a few panels. Their routes ask for `SECURITY_MANAGE` or `SECURITY_ADMIN`, so they were left for a separate look.
