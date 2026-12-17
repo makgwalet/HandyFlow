@@ -31,4 +31,36 @@ class PosLoyaltyRulesTest {
         assertThat(settingsProblem(false)).isNull();
         assertThat(settingsProblem(null)).isNotNull();
     }
+
+    @Test void pointsAreWholeAndRoundedDownAndNothingWithoutARateOrSpend() {
+        assertThat(points(new java.math.BigDecimal("115.50"), new java.math.BigDecimal("1.5"))).isEqualTo(173);
+        assertThat(points(new java.math.BigDecimal("99.99"), java.math.BigDecimal.ONE)).isEqualTo(99);
+        assertThat(points(new java.math.BigDecimal("0.99"), java.math.BigDecimal.ONE)).isZero();
+        assertThat(points(new java.math.BigDecimal("100"), null)).isZero();
+        assertThat(points(new java.math.BigDecimal("100"), java.math.BigDecimal.ZERO)).isZero();
+        assertThat(points(null, java.math.BigDecimal.ONE)).isZero();
+        assertThat(points(new java.math.BigDecimal("-50"), java.math.BigDecimal.ONE)).isZero();
+        assertThat(points(new java.math.BigDecimal("1000000"), new java.math.BigDecimal("1000"))).isEqualTo(1_000_000_000L);
+    }
+
+    @Test void theReasonForNoPointsComesInASensibleOrder() {
+        var one = java.math.BigDecimal.ONE;
+        assertThat(earnSkip(true, one, true, true, true, true, true)).isNull();
+        assertThat(earnSkip(false, one, true, true, true, true, true)).contains("not turned on");
+        assertThat(earnSkip(true, null, true, true, true, true, true)).contains("No earn rate");
+        assertThat(earnSkip(true, one, false, true, true, true, true)).contains("refund");
+        assertThat(earnSkip(true, one, true, false, true, true, true)).contains("not completed");
+        assertThat(earnSkip(true, one, true, true, false, true, true)).contains("no customer");
+        assertThat(earnSkip(true, one, true, true, true, false, true)).contains("not an active");
+        assertThat(earnSkip(true, one, true, true, true, true, false)).contains("consent");
+        assertThat(earnKey(java.util.UUID.fromString("00000000-0000-0000-0000-000000000001"))).isEqualTo("EARN:00000000-0000-0000-0000-000000000001");
+    }
+
+    @Test void theEarnRateIsOptionalButSensibleWhenGiven() {
+        assertThat(earnRateProblem(null)).isNull();
+        assertThat(earnRateProblem(new java.math.BigDecimal("0.25"))).isNull();
+        assertThat(earnRateProblem(new java.math.BigDecimal("1000"))).isNull();
+        assertThat(earnRateProblem(java.math.BigDecimal.ZERO)).contains("more than zero");
+        assertThat(earnRateProblem(new java.math.BigDecimal("1000.01"))).contains("1000");
+    }
 }

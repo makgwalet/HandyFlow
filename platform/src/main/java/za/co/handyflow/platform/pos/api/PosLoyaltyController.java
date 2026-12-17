@@ -67,4 +67,19 @@ public class PosLoyaltyController {
         return ResponseEntity.ok(ApiResponse.success("Member withdrawn", service.withdraw(
                 TenantContext.getTenantIdAsObject(), customerId, req.reason(), TenantContext.getCurrentUserId())));
     }
+
+    @GetMapping("/members/{customerId}/points")
+    @PreAuthorize("hasAuthority('POS_READ')")
+    @Operation(summary = "A member's latest points entries")
+    public ResponseEntity<ApiResponse<List<PointsEntryView>>> points(@PathVariable UUID customerId) {
+        return ResponseEntity.ok(ApiResponse.success(service.pointsFor(TenantContext.getTenantIdAsObject(), customerId)));
+    }
+
+    @PostMapping("/earn/{saleId}")
+    @PreAuthorize("hasAuthority('POS_LOYALTY_ADMIN')")
+    @Operation(summary = "Earn points for one sale now (catch-up). Once per sale; says why when none are given")
+    public ResponseEntity<ApiResponse<EarnResult>> earn(@PathVariable UUID saleId) {
+        return ResponseEntity.ok(ApiResponse.success(service.earnForSale(TenantContext.getTenantIdAsObject(), saleId,
+                TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
 }

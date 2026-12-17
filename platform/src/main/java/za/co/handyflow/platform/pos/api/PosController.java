@@ -27,6 +27,7 @@ public class PosController {
     private final PosService posService;
     private final PosSettingsService posSettingsService;
     private final za.co.handyflow.platform.pos.application.internal.PosAccountInvoicingService accountInvoicing;
+    private final za.co.handyflow.platform.pos.application.internal.PosLoyaltyService loyalty;
 
     // ── Summary ───────────────────────────────────────────────────────────────
 
@@ -219,6 +220,12 @@ public class PosController {
                 TenantContext.getCurrentUserId(), staffName, req, canOverride, tillId);
         // A3: after the sale has committed. Does nothing unless the tenant turned it on, and never fails the sale.
         accountInvoicing.afterSale(TenantContext.getTenantIdAsObject(), done.id());
+        // L2: points for a member, after the sale has committed. Never fails the sale; a sale missed here can be caught up by a manager.
+        try {
+            loyalty.earnForSale(TenantContext.getTenantIdAsObject(), done.id(), TenantContext.getCurrentUserId(), staffName);
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(PosController.class).warn("Loyalty points for sale {} did not complete: {}", done.id(), e.getMessage());
+        }
         return ResponseEntity.status(201).body(ApiResponse.success("Sale completed", done));
     }
 

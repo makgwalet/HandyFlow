@@ -6,6 +6,10 @@ import za.co.handyflow.platform.crm.CrmFacade;
 import za.co.handyflow.platform.crm.CustomerSummary;
 import za.co.handyflow.platform.pos.domain.model.PosLoyaltyMember;
 import za.co.handyflow.platform.pos.domain.model.PosLoyaltySettings;
+import za.co.handyflow.platform.pos.domain.model.PosLoyaltyEntry;
+import za.co.handyflow.platform.pos.domain.model.PosTransaction;
+import za.co.handyflow.platform.pos.domain.repository.PosLoyaltyEntryRepository;
+import za.co.handyflow.platform.pos.domain.repository.PosTransactionRepository;
 import za.co.handyflow.platform.pos.domain.repository.PosLoyaltyMemberRepository;
 import za.co.handyflow.platform.pos.domain.repository.PosLoyaltySettingsRepository;
 import za.co.handyflow.platform.pos.dto.PosLoyaltyDtos.*;
@@ -18,6 +22,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -28,12 +33,15 @@ class PosLoyaltyServiceTest {
     private final PosLoyaltySettingsRepository settingsRepo = mock(PosLoyaltySettingsRepository.class);
     private final CrmFacade crm = mock(CrmFacade.class);
     private final AuditTrailFacade trail = mock(AuditTrailFacade.class);
-    private final PosLoyaltyService service = new PosLoyaltyService(members, settingsRepo, crm, trail);
+    private final PosLoyaltyEntryRepository entries = mock(PosLoyaltyEntryRepository.class);
+    private final PosTransactionRepository sales = mock(PosTransactionRepository.class);
+    private final PosLoyaltyService service = new PosLoyaltyService(members, settingsRepo, crm, trail, entries, sales);
     private final TenantId tenant = TenantId.generate();
     private final UUID user = UUID.randomUUID(), customer = UUID.randomUUID(), consent = UUID.randomUUID();
 
-    private void on(boolean enabled) {
-        PosLoyaltySettings s = PosLoyaltySettings.off(tenant); s.apply(enabled, user);
+    private void on(boolean enabled) { on(enabled, null); }
+    private void on(boolean enabled, java.math.BigDecimal rate) {
+        PosLoyaltySettings s = PosLoyaltySettings.off(tenant); s.apply(enabled, user); s.setEarnRate(rate);
         when(settingsRepo.findOne(tenant)).thenReturn(Optional.of(s));
     }
     private void customer(boolean blocked) {
@@ -111,5 +119,88 @@ class PosLoyaltyServiceTest {
         assertThatThrownBy(() -> service.withdraw(tenant, customer, "again", user)).hasMessageContaining("already");
         when(members.findByCustomer(tenant, customer)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.withdraw(tenant, customer, "x", user)).hasMessageContaining("not a loyalty member");
+    }
+
+    // ── Earning (L2) ──
+
+    private final UUID saleId = UUID.randomUUID(), memberId = UUID.randomUUID();
+
+    private PosTransaction sale(String total, UUID cust, UUID original, boolean completed) {
+        PosTransaction t = mock(PosTransaction.class);
+        when(t.getTotalAmount()).thenReturn(new java.math.BigDecimal(total)); when(t.getCustomerId()).thenReturn(cust);
+        when(t.getOriginalTransactionId()).thenReturn(original); when(t.isCompleted()).thenReturn(completed); when(t.getTransactionNumber()).thenReturn("POS-000042");
+        when(sales.findByIdAndTenantId(saleId, tenant)).thenReturn(Optional.of(t));
+        return t;
+    }
+
+    private PosLoyaltyMember activeMember(long balance) {
+        PosLoyaltyMember m = mock(PosLoyaltyMember.class);
+        when(m.getId()).thenReturn(memberId); when(m.isActive()).thenReturn(true); when(m.getPointsBalance()).thenReturn(balance);
+        when(members.findByCustomer(tenant, customer)).thenReturn(Optional.of(m)); when(members.lockOne(tenant, memberId)).thenReturn(Optional.of(m));
+        when(crm.activeConsentFor(tenant, customer, "LOYALTY")).thenReturn(Optional.of(consent));
+        return m;
+    }
+
+    @Test void aSaleEarnsWholePointsRoundedDownOnceAndTheBalanceMovesWithTheEntry() {
+        on(true, new java.math.BigDecimal("1.5"));
+        sale("115.50", customer, null, true); activeMember(10);
+        when(members.moveBalance(tenant, memberId, 10, 183)).thenReturn(1);          // 115.50 x 1.5 = 173.25 -> 173
+        EarnResult r = service.earnForSale(tenant, saleId, user, "Till 1");
+        assertThat(r.points()).isEqualTo(173);
+        assertThat(r.skipped()).isNull();
+        verify(entries).save(argThat(e -> "EARN".equals(e.getEntryType()) && e.getPoints() == 173 && saleId.equals(e.getReferenceId())
+                && ("EARN:" + saleId).equals(e.getIdempotencyKey())));
+        verify(members).moveBalance(tenant, memberId, 10, 183);
+    }
+
+    @Test void aSecondCallForTheSameSaleGivesNothing() {
+        on(true, new java.math.BigDecimal("1")); sale("100", customer, null, true); activeMember(0);
+        when(entries.findByKey(eq(tenant), eq("EARN:" + saleId))).thenReturn(Optional.of(mock(PosLoyaltyEntry.class)));
+        EarnResult r = service.earnForSale(tenant, saleId, user, "A");
+        assertThat(r.points()).isZero();
+        assertThat(r.skipped()).contains("already earned");
+        verify(entries, never()).save(any());
+        verify(members, never()).moveBalance(any(), any(), anyLong(), anyLong());
+    }
+
+    @Test void whyNoPointsIsSaidAndNothingIsWritten() {
+        on(true, new java.math.BigDecimal("1"));
+        sale("100", null, null, true);
+        assertThat(service.earnForSale(tenant, saleId, user, "A").skipped()).contains("no customer");
+        sale("100", customer, UUID.randomUUID(), true);
+        assertThat(service.earnForSale(tenant, saleId, user, "A").skipped()).contains("refund");
+        sale("100", customer, null, false);
+        assertThat(service.earnForSale(tenant, saleId, user, "A").skipped()).contains("not completed");
+        sale("100", customer, null, true);
+        when(members.findByCustomer(tenant, customer)).thenReturn(Optional.empty());
+        assertThat(service.earnForSale(tenant, saleId, user, "A").skipped()).contains("not an active loyalty member");
+        activeMember(0);
+        when(crm.activeConsentFor(tenant, customer, "LOYALTY")).thenReturn(Optional.empty());
+        assertThat(service.earnForSale(tenant, saleId, user, "A").skipped()).contains("consent is no longer on record");
+        when(sales.findByIdAndTenantId(saleId, tenant)).thenReturn(Optional.empty());
+        assertThat(service.earnForSale(tenant, saleId, user, "A").skipped()).contains("not found");
+        verify(entries, never()).save(any());
+    }
+
+    @Test void noRateOrProgrammeOffOrTooSmallMeansNoPoints() {
+        on(true, null); sale("100", customer, null, true); activeMember(0);
+        assertThat(service.earnForSale(tenant, saleId, user, "A").skipped()).contains("No earn rate");
+        on(false, new java.math.BigDecimal("1"));
+        assertThat(service.earnForSale(tenant, saleId, user, "A").skipped()).contains("not turned on");
+        on(true, new java.math.BigDecimal("0.1")); sale("5", customer, null, true); activeMember(0);
+        assertThat(service.earnForSale(tenant, saleId, user, "A").skipped()).contains("too small");
+        verify(entries, never()).save(any());
+    }
+
+    @Test void aBalanceThatChangedUnderTheEntryStopsItSoTheCallerKnows() {
+        on(true, new java.math.BigDecimal("1")); sale("100", customer, null, true); activeMember(5);
+        when(members.moveBalance(any(), any(), anyLong(), anyLong())).thenReturn(0);
+        assertThatThrownBy(() -> service.earnForSale(tenant, saleId, user, "A")).hasMessageContaining("changed");
+    }
+
+    @Test void theEarnRateIsCheckedWhenSaved() {
+        assertThatThrownBy(() -> service.updateSettings(tenant, new Settings(true, java.math.BigDecimal.ZERO), user)).hasMessageContaining("more than zero");
+        assertThatThrownBy(() -> service.updateSettings(tenant, new Settings(true, new java.math.BigDecimal("1001")), user)).hasMessageContaining("1000");
+        verify(settingsRepo, never()).save(any());
     }
 }

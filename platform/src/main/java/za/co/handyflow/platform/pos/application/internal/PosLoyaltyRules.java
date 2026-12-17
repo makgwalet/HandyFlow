@@ -32,4 +32,43 @@ final class PosLoyaltyRules {
 
     /** Null when the loyalty settings may be saved. Nothing to validate beyond the switch yet. */
     static String settingsProblem(Boolean enabled) { return enabled == null ? "Say whether the programme is on" : null; }
+
+    // ── Earning (L2) ──────────────────────────────────────────────────────────
+
+    static final String EARN = "EARN";
+
+    /**
+     * Whole points earned on {@code spend} at {@code rate} points per rand, rounded DOWN (a part-point is never given). No rate, or a spend of nothing
+     * or less, earns nothing. A point has no cash value here (Q17); this only counts points.
+     */
+    static long points(java.math.BigDecimal spend, java.math.BigDecimal rate) {
+        if (spend == null || rate == null || spend.signum() <= 0 || rate.signum() <= 0) return 0;
+        return spend.multiply(rate).setScale(0, java.math.RoundingMode.DOWN).longValueExact();
+    }
+
+    /** The key that makes a sale earn once. */
+    static String earnKey(java.util.UUID saleId) { return EARN + ":" + saleId; }
+
+    /**
+     * Null when this sale may earn points; otherwise the plain reason it does not (kept for the person who asks why). Order matters: the programme being
+     * off or having no rate is said before anything about the customer.
+     */
+    static String earnSkip(boolean enabled, java.math.BigDecimal rate, boolean isSale, boolean completed, boolean hasCustomer, boolean memberActive, boolean consentLive) {
+        if (!enabled) return "The loyalty programme is not turned on";
+        if (rate == null || rate.signum() <= 0) return "No earn rate has been set";
+        if (!isSale) return "Only a sale earns points, not a refund";
+        if (!completed) return "The sale is not completed";
+        if (!hasCustomer) return "The sale has no customer";
+        if (!memberActive) return "The customer is not an active loyalty member";
+        if (!consentLive) return "The customer's loyalty consent is no longer on record";
+        return null;
+    }
+
+    /** Null when the earn rate may be saved. A rate is optional (none means no earning), but if given it must be between 0 and 1000 points per rand. */
+    static String earnRateProblem(java.math.BigDecimal rate) {
+        if (rate == null) return null;
+        if (rate.signum() <= 0) return "The earn rate must be more than zero, or left empty for no earning";
+        if (rate.compareTo(java.math.BigDecimal.valueOf(1000)) > 0) return "The earn rate cannot be more than 1000 points per rand";
+        return null;
+    }
 }

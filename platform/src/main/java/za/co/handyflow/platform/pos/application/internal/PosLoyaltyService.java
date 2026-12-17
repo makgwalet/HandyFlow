@@ -7,7 +7,11 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
 import za.co.handyflow.platform.crm.CrmFacade;
 import za.co.handyflow.platform.crm.CustomerSummary;
+import za.co.handyflow.platform.pos.domain.model.PosLoyaltyEntry;
 import za.co.handyflow.platform.pos.domain.model.PosLoyaltyMember;
+import za.co.handyflow.platform.pos.domain.model.PosTransaction;
+import za.co.handyflow.platform.pos.domain.repository.PosLoyaltyEntryRepository;
+import za.co.handyflow.platform.pos.domain.repository.PosTransactionRepository;
 import za.co.handyflow.platform.pos.domain.model.PosLoyaltySettings;
 import za.co.handyflow.platform.pos.domain.repository.PosLoyaltyMemberRepository;
 import za.co.handyflow.platform.pos.domain.repository.PosLoyaltySettingsRepository;
@@ -34,22 +38,32 @@ public class PosLoyaltyService {
     private final PosLoyaltySettingsRepository settingsRepo;
     private final CrmFacade crm;
     private final AuditTrailFacade trail;
+    private final PosLoyaltyEntryRepository entries;
+    private final PosTransactionRepository sales;
 
-    public PosLoyaltyService(PosLoyaltyMemberRepository members, PosLoyaltySettingsRepository settingsRepo, CrmFacade crm, AuditTrailFacade trail) {
-        this.members = members; this.settingsRepo = settingsRepo; this.crm = crm; this.trail = trail;
+    public PosLoyaltyService(PosLoyaltyMemberRepository members, PosLoyaltySettingsRepository settingsRepo, CrmFacade crm, AuditTrailFacade trail,
+                             PosLoyaltyEntryRepository entries, PosTransactionRepository sales) {
+        this.members = members; this.settingsRepo = settingsRepo; this.crm = crm; this.trail = trail; this.entries = entries; this.sales = sales;
     }
 
     @Transactional(readOnly = true)
     public Settings settings(TenantId tenantId) {
-        return new Settings(settingsRepo.findOne(tenantId).map(PosLoyaltySettings::isEnabled).orElse(false));
+        PosLoyaltySettings s = settingsRepo.findOne(tenantId).orElse(null);
+        return s == null ? new Settings(false, null) : new Settings(s.isEnabled(), s.getEarnRate());
     }
 
     @Transactional
     public Settings updateSettings(TenantId tenantId, Settings req, UUID userId) {
+        String why = PosLoyaltyRules.earnRateProblem(req.earnRate());
+        if (why != null) throw new HandyFlowException(why, HttpStatus.BAD_REQUEST, "LOYALTY_SETTINGS");
         PosLoyaltySettings s = settingsRepo.findOne(tenantId).orElseGet(() -> PosLoyaltySettings.off(tenantId));
         s.apply(req.enabled(), userId);
+        s.setEarnRate(req.earnRate());
         settingsRepo.save(s);
-        trail.record(tenantId, "POS_LOYALTY_SETTINGS", "POS_LOYALTY", tenantId.getValue(), null, Map.of("enabled", req.enabled()));
+        Map<String, Object> after = new LinkedHashMap<>();
+        after.put("enabled", req.enabled());
+        if (req.earnRate() != null) after.put("earnRate", req.earnRate());
+        trail.record(tenantId, "POS_LOYALTY_SETTINGS", "POS_LOYALTY", tenantId.getValue(), null, after);
         return settings(tenantId);
     }
 
@@ -94,6 +108,46 @@ public class PosLoyaltyService {
     public List<MemberView> recent(TenantId tenantId) {
         List<MemberView> out = new ArrayList<>();
         for (PosLoyaltyMember m : members.findRecent(tenantId, PageRequest.of(0, 200))) out.add(view(m, name(tenantId, m.getCustomerId())));
+        return out;
+    }
+
+    /**
+     * Earns points for a completed sale, once (the key is the sale). Called after the sale has committed and never fails it: the caller catches anything
+     * thrown. Returns the points given, or the plain reason none were. Points are whole numbers, rounded down, of the sale's total; they have no cash value (Q17).
+     * Everything the rule needs is looked up fresh: the programme and rate, the sale, the member, and that their consent is still on record.
+     */
+    @Transactional
+    public EarnResult earnForSale(TenantId tenantId, UUID saleId, UUID userId, String userName) {
+        Settings st = settings(tenantId);
+        PosTransaction sale = sales.findByIdAndTenantId(saleId, tenantId).orElse(null);
+        if (sale == null) return new EarnResult(saleId, 0, "Sale not found");
+        PosLoyaltyMember member = sale.getCustomerId() == null ? null : members.findByCustomer(tenantId, sale.getCustomerId()).orElse(null);
+        boolean consent = member != null && crm.activeConsentFor(tenantId, sale.getCustomerId(), PosLoyaltyRules.CONSENT_PURPOSE).isPresent();
+        String skip = PosLoyaltyRules.earnSkip(st.enabled(), st.earnRate(), sale.getOriginalTransactionId() == null, sale.isCompleted() || sale.isRefunded(),
+                sale.getCustomerId() != null, member != null && member.isActive(), consent);
+        if (skip != null) return new EarnResult(saleId, 0, skip);
+        long points = PosLoyaltyRules.points(sale.getTotalAmount(), st.earnRate());
+        if (points <= 0) return new EarnResult(saleId, 0, "The sale is too small to earn a point");
+        String key = PosLoyaltyRules.earnKey(saleId);
+        if (entries.findByKey(tenantId, key).isPresent()) return new EarnResult(saleId, 0, "Points were already earned for this sale");
+
+        PosLoyaltyMember locked = members.lockOne(tenantId, member.getId()).orElseThrow();
+        long before = locked.getPointsBalance();
+        entries.save(PosLoyaltyEntry.create(tenantId, locked.getId(), PosLoyaltyRules.EARN, points, saleId, "Sale " + sale.getTransactionNumber(), userId, userName, key));
+        if (members.moveBalance(tenantId, locked.getId(), before, before + points) != 1) {
+            throw new HandyFlowException("The member's points changed while this was being recorded. Try again.", HttpStatus.CONFLICT, "LOYALTY_BALANCE");
+        }
+        trail.record(tenantId, "POS_LOYALTY_EARNED", "POS_LOYALTY_MEMBER", locked.getId(), null, audit("sale", sale.getTransactionNumber(), "points", Long.toString(points)));
+        return new EarnResult(saleId, points, null);
+    }
+
+    /** The member's latest points entries, newest first. */
+    @Transactional(readOnly = true)
+    public List<PointsEntryView> pointsFor(TenantId tenantId, UUID customerId) {
+        PosLoyaltyMember m = members.findByCustomer(tenantId, customerId)
+                .orElseThrow(() -> new HandyFlowException("That customer is not a loyalty member", HttpStatus.NOT_FOUND, "LOYALTY_NOT_FOUND"));
+        List<PointsEntryView> out = new ArrayList<>();
+        for (PosLoyaltyEntry e : entries.findByMember(tenantId, m.getId(), PageRequest.of(0, 100))) out.add(new PointsEntryView(e.getEntryType(), e.getPoints(), e.getReason(), e.getCreatedAt()));
         return out;
     }
 
