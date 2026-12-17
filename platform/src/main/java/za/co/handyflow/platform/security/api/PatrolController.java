@@ -78,7 +78,7 @@ public class PatrolController {
     }
 
     @PostMapping("/{id}/acknowledge")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_PATROL_MANAGE')")
     @Operation(summary = "Record that a supervisor has seen a missed or partial round, with a note")
     public ResponseEntity<ApiResponse<RoundDetail>> acknowledge(@PathVariable UUID id, @Valid @RequestBody AcknowledgeRequest req) {
         featureGuard.requireModule("security");

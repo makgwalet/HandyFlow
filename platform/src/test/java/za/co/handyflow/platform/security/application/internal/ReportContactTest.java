@@ -121,7 +121,7 @@ class ReportContactTest {
         for (String ep : new String[]{"@GetMapping(\"/api/v1/security/report-settings\")", "@PutMapping(\"/api/v1/security/report-settings\")"}) {
             int i = c.indexOf(ep);
             assertTrue(i >= 0, ep);
-            assertTrue(c.substring(i, i + 120).contains("@PreAuthorize(\"hasAuthority('SECURITY_MANAGE')\")"), ep);
+            assertTrue(c.substring(i, i + 120).contains("@PreAuthorize(\"hasAuthority('SECURITY_CLIENT_PORTAL_MANAGE')\")"), ep);
         }
     }
 

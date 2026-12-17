@@ -41,8 +41,10 @@ class SecurityPermissionSplit2Test {
         assertEquals("hasAuthority('SECURITY_SCREENING_DECIDE')", authorityFor("GuardScreeningController.java", "Post", "/{screeningId}/decision"));
     }
 
-    @Test void otherArmouryWritesAreUnchanged() throws IOException {
-        assertEquals("hasAuthority('SECURITY_MANAGE')", authorityFor("ArmouryController.java", "Post", "/{id}/service"));
-        assertEquals("hasAuthority('SECURITY_ADMIN')", authorityFor("ArmouryController.java", "Post", "/{id}/report-lost"));
+    /** V1361: service, licence, register, SAPS case, lost and decommission moved to SECURITY_ARMOURY_ADMIN. */
+    @Test void armouryAdministrationNeedsArmouryAdmin() throws IOException {
+        assertEquals("hasAuthority('SECURITY_ARMOURY_ADMIN')", authorityFor("ArmouryController.java", "Post", "/{id}/service"));
+        assertEquals("hasAuthority('SECURITY_ARMOURY_ADMIN')", authorityFor("ArmouryController.java", "Post", "/{id}/report-lost"));
+        assertEquals("hasAuthority('SECURITY_ARMOURY_ADMIN')", authorityFor("ArmouryController.java", "Post", "/{id}/decommission"));
     }
 }

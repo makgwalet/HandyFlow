@@ -52,7 +52,7 @@ public class BranchController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(summary = "Create a branch")
     public ResponseEntity<ApiResponse<Branch>> createBranch(
             @Valid @RequestBody CreateBranchRequest req) {
@@ -63,7 +63,7 @@ public class BranchController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(summary = "Update a branch's name, region, or description")
     public ResponseEntity<ApiResponse<Branch>> updateBranch(
             @PathVariable UUID id, @Valid @RequestBody CreateBranchRequest req) {
@@ -73,7 +73,7 @@ public class BranchController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(summary = "Deactivate a branch")
     public ResponseEntity<ApiResponse<Void>> deactivateBranch(@PathVariable UUID id) {
         wholeCompany();

@@ -94,7 +94,7 @@ public class ShiftController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ROSTER_MANAGE')")
     @Operation(
             summary = "Schedule a shift",
             description = "Validates: guard is ACTIVE and schedulable, site belongs to this tenant, " +
@@ -118,7 +118,7 @@ public class ShiftController {
      * Guard, site, and startAt cannot be changed — cancel and recreate instead.
      */
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ROSTER_MANAGE')")
     @Operation(
             summary = "Update a shift (notes and/or extend end time)",
             description = "Only notes and endAt can be updated. " +
@@ -134,7 +134,7 @@ public class ShiftController {
     }
 
     @PostMapping("/{id}/start")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ROSTER_MANAGE')")
     @Operation(summary = "Guard starts shift — SCHEDULED → ACTIVE")
     public ResponseEntity<ApiResponse<ShiftResponse>> startShift(@PathVariable UUID id) {
         featureGuard.requireModule("security");
@@ -144,7 +144,7 @@ public class ShiftController {
     }
 
     @PostMapping("/{id}/complete")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ROSTER_MANAGE')")
     @Operation(
             summary = "Guard completes shift — ACTIVE → COMPLETED",
             description = "Enforces minimum checkpoint scan count if configured on this shift " +
@@ -161,7 +161,7 @@ public class ShiftController {
     // are supervisor actions, not guard-facing.)
 
     @PostMapping("/{id}/cancel")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ROSTER_MANAGE')")
     @Operation(
             summary = "Cancel a shift that has not started",
             description = "SCHEDULED shifts only (409 otherwise). A written reason is required and audited; " +
@@ -177,7 +177,7 @@ public class ShiftController {
     }
 
     @PostMapping("/{id}/dismiss-no-show")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ATTENDANCE_OVERRIDE')")
     @Operation(
             summary = "Dismiss a no-show/late alert for a shift",
             description = "Record-keeping only -- does not change the shift's status. " +
@@ -194,7 +194,7 @@ public class ShiftController {
     }
 
     @PostMapping("/{id}/close-overtime")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ATTENDANCE_OVERRIDE')")
     @Operation(
             summary = "Force-close a shift running in unconfirmed overtime",
             description = "Completes an ACTIVE shift without the guard clocking out. " +
@@ -211,7 +211,7 @@ public class ShiftController {
     }
 
     @PostMapping("/{id}/pull")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ROSTER_MANAGE')")
     @Operation(
             summary = "Pull a guard off site mid-shift",
             description = "Supervisor-initiated interrupt of an ACTIVE shift -- client complaint, " +

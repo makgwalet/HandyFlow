@@ -48,7 +48,7 @@ public class WorkingTimePolicyController {
     }
 
     @PostMapping("/api/v1/security/working-time-policies")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ROSTER_MANAGE')")
     @Operation(summary = "Add a working-time policy that starts on a date (today or later)",
             description = "Policies are never edited: add a new one with a later date. The combined weekly ceiling is ordinary + overtime. " +
                     "Limits beyond the general BCEA figures (45 ordinary, 10 overtime, 12 daily, 3 daily overtime, 12 h rest) need a legal basis. " +
@@ -61,7 +61,7 @@ public class WorkingTimePolicyController {
     }
 
     @PutMapping("/api/v1/security/guards/{guardId}/working-time-category")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ROSTER_MANAGE')")
     @Operation(summary = "Put a guard in a working-time category (DEFAULT clears it)", description = "The category must already have a policy. Audited.")
     public ResponseEntity<ApiResponse<Map<String, String>>> assign(@PathVariable UUID guardId, @Valid @RequestBody CategoryRequest r) {
         featureGuard.requireModule("security");

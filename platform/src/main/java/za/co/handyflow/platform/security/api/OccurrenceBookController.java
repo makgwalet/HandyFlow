@@ -55,7 +55,7 @@ public class OccurrenceBookController {
     }
 
     @PostMapping("/api/v1/security/sites/{siteId}/occurrence-book/entries")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_INCIDENT_MANAGE')")
     @Operation(summary = "A supervisor adds an entry (NOTE, HANDOVER or CORRECTION). Entries cannot be edited or deleted.")
     public ResponseEntity<ApiResponse<Void>> supervisorEntry(@PathVariable UUID siteId, @Valid @RequestBody EntryRequest r) {
         featureGuard.requireModule("security");
@@ -66,7 +66,7 @@ public class OccurrenceBookController {
     }
 
     @PostMapping("/api/v1/security/sites/{siteId}/occurrence-book/sign")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_INCIDENT_MANAGE')")
     @Operation(summary = "A supervisor signs the day. A signed day accepts only corrections and cannot be unsigned.",
             description = "Signing twice is harmless: the first signature stays. A future day is refused.")
     public ResponseEntity<ApiResponse<OccurrenceBookService.Signoff>> sign(

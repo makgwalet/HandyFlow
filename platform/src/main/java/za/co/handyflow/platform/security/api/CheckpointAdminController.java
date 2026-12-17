@@ -68,7 +68,7 @@ public class CheckpointAdminController {
     }
 
     @PatchMapping("/{id}")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_PATROL_MANAGE')")
     @Operation(summary = "Edit a checkpoint's name, description, NFC tag, Bluetooth beacon or active flag (a deactivated checkpoint cannot be scanned)")
     public ResponseEntity<ApiResponse<Row>> update(@PathVariable UUID id, @Valid @RequestBody UpdateRequest req) {
         featureGuard.requireModule("security");

@@ -84,7 +84,7 @@ public class SiteController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(summary = "Register a new client site")
     public ResponseEntity<ApiResponse<SiteResponse>> createSite(
             @Valid @RequestBody CreateSiteRequest request) {
@@ -97,7 +97,7 @@ public class SiteController {
     }
 
     @PostMapping("/{id}/checkpoints")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(summary = "Add a checkpoint to a site — generates unique QR code automatically")
     public ResponseEntity<ApiResponse<SiteResponse>> addCheckpoint(
             @PathVariable UUID id,
@@ -121,7 +121,7 @@ public class SiteController {
     }
 
     @PostMapping("/{id}/terminate")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(
             summary = "Terminate site contract",
             description = "Sets contractStatus=TERMINATED, records terminationReason and terminatedAt timestamp."
@@ -140,7 +140,7 @@ public class SiteController {
     // ── QR signing rollout (V215) ──────────────────────────────────────────────
 
     @GetMapping("/{siteId}/checkpoints/{checkpointId}/qr-payload")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(
             summary = "Get the signed QR payload for a checkpoint",
             description = """
@@ -160,7 +160,7 @@ public class SiteController {
     }
 
     @PatchMapping("/{id}/branch")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(
             summary = "Assign or clear a site's branch",
             description = """
@@ -181,7 +181,7 @@ public class SiteController {
     }
 
     @PatchMapping("/{id}/qr-enforcement")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(
             summary = "Enable or disable QR HMAC signature enforcement for this site",
             description = """
@@ -199,7 +199,7 @@ public class SiteController {
     }
 
     @PatchMapping("/{id}/clock-in-window")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(
             summary = "Set how early or late a guard may start a shift at this site (5 to 480 minutes)",
             description = """
@@ -217,7 +217,7 @@ public class SiteController {
     // ── QR regeneration + printing (V217) ─────────────────────────────────────
 
     @PostMapping("/{siteId}/checkpoints/{checkpointId}/qr-secret/regenerate")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(
             summary = "Regenerate a checkpoint's QR code (procedural rotation or compromise response)",
             description = """
@@ -239,7 +239,7 @@ public class SiteController {
     }
 
     @GetMapping("/{siteId}/checkpoints/{checkpointId}/qr-image")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(
             summary = "Raw QR code image for one checkpoint (PNG, for inline display)",
             description = "Unbranded, no header/footer -- just the code itself, for the admin " +
@@ -263,7 +263,7 @@ public class SiteController {
     }
 
     @GetMapping("/{siteId}/checkpoints/{checkpointId}/qr-pdf")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(
             summary = "Printable QR code for one checkpoint (PDF)",
             description = "Use right after regenerating a compromised checkpoint's code, " +
@@ -283,7 +283,7 @@ public class SiteController {
     }
 
     @GetMapping("/{siteId}/checkpoints/qr-sheet")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(
             summary = "Printable QR sheet for every checkpoint at a site (PDF)",
             description = "One sheet, all active checkpoints in a grid — the realistic " +

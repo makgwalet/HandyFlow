@@ -91,7 +91,7 @@ public class IncidentController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_INCIDENT_MANAGE')")
     @Operation(
             summary = "Report a new incident",
             description = "siteId and guardId are validated as belonging to this tenant. " +
@@ -106,7 +106,7 @@ public class IncidentController {
     }
 
     @PostMapping("/{id}/acknowledge")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_INCIDENT_MANAGE')")
     @Operation(
             summary = "Acknowledge an incident — OPEN → ACKNOWLEDGED",
             description = "Records who acknowledged and when (fixes missing acknowledgedBy audit trail)."
@@ -120,7 +120,7 @@ public class IncidentController {
     }
 
     @PostMapping("/{id}/resolve")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_INCIDENT_CLOSE')")
     @Operation(
             summary = "Resolve an incident — ACKNOWLEDGED → RESOLVED",
             description = "Records who resolved and when (fixes missing resolvedBy audit trail)."
@@ -145,7 +145,7 @@ public class IncidentController {
     }
 
     @PostMapping("/{id}/assign")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_INCIDENT_MANAGE')")
     @Operation(summary = "Say who is dealing with the incident")
     public ResponseEntity<ApiResponse<CaseDetail>> assign(@PathVariable UUID id, @Valid @RequestBody AssignRequest req) {
         featureGuard.requireModule("security");
@@ -155,7 +155,7 @@ public class IncidentController {
     }
 
     @PostMapping("/{id}/escalate")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_INCIDENT_MANAGE')")
     @Operation(summary = "Raise the severity (one level, or to a named level) with a reason")
     public ResponseEntity<ApiResponse<CaseDetail>> escalate(@PathVariable UUID id, @Valid @RequestBody EscalateRequest req) {
         featureGuard.requireModule("security");
@@ -165,7 +165,7 @@ public class IncidentController {
     }
 
     @PostMapping("/{id}/notes")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_INCIDENT_MANAGE')")
     @Operation(summary = "Add a note to the timeline")
     public ResponseEntity<ApiResponse<CaseDetail>> note(@PathVariable UUID id, @Valid @RequestBody NoteRequest req) {
         featureGuard.requireModule("security");
@@ -175,7 +175,7 @@ public class IncidentController {
     }
 
     @PostMapping("/{id}/reopen")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_INCIDENT_CLOSE')")
     @Operation(summary = "Reopen a resolved incident, with a reason")
     public ResponseEntity<ApiResponse<CaseDetail>> reopen(@PathVariable UUID id, @Valid @RequestBody ReopenRequest req) {
         featureGuard.requireModule("security");
@@ -185,7 +185,7 @@ public class IncidentController {
     }
 
     @PostMapping(value = "/{id}/evidence", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_INCIDENT_MANAGE')")
     @Operation(summary = "Attach an evidence file (photo, video, document)")
     public ResponseEntity<ApiResponse<EvidenceResponse>> attach(@PathVariable UUID id, @RequestParam("file") MultipartFile file,
                                                                 @RequestParam(value = "label", required = false) String label) {
@@ -209,7 +209,7 @@ public class IncidentController {
     }
 
     @DeleteMapping("/{id}/evidence/{evidenceId}")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_INCIDENT_MANAGE')")
     @Operation(summary = "Remove an evidence file")
     public ResponseEntity<ApiResponse<Void>> removeFile(@PathVariable UUID id, @PathVariable UUID evidenceId) {
         featureGuard.requireModule("security");

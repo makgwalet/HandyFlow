@@ -147,7 +147,7 @@ class InvoiceDraftOverviewTest {
         int at = c.indexOf("listAll(");
         String head = c.substring(c.lastIndexOf("@GetMapping", at), at);
         assertTrue(head.contains("\"/api/v1/security/invoice-drafts\""));
-        assertTrue(head.contains("hasAuthority('SECURITY_ADMIN')"));
+        assertTrue(head.contains("hasAuthority('SECURITY_BILLING_MANAGE')"));
         String body = c.substring(at, c.indexOf("@GetMapping", at));
         assertTrue(body.contains("featureGuard.requireModule(\"security\")"));
         assertTrue(body.contains("overview.list(TenantContext.getTenantIdAsObject(), month, status, allowed())"));

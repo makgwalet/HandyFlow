@@ -93,7 +93,7 @@ public class PatrolRouteController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_PATROL_MANAGE')")
     @Operation(
             summary = "Create a patrol route for a site",
             description = """
@@ -114,7 +114,7 @@ public class PatrolRouteController {
     }
 
     @PostMapping("/{routeId}/checkpoints")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_PATROL_MANAGE')")
     @Operation(
             summary = "Add a checkpoint to a patrol route",
             description = "sequence determines scan order within the route. " +

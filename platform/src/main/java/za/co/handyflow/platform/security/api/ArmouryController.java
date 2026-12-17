@@ -76,7 +76,7 @@ public class ArmouryController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ARMOURY_ADMIN')")
     @Operation(
             summary = "Register a new firearm in the armoury",
             description = "Serial number must be unique per tenant. License expiry is " +
@@ -90,7 +90,7 @@ public class ArmouryController {
     }
 
     @PutMapping("/{id}/license")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ARMOURY_ADMIN')")
     @Operation(summary = "Update a firearm's SAPS license details (e.g. after renewal)")
     public ResponseEntity<ApiResponse<ArmouryResponse>> updateLicense(
             @PathVariable UUID id,
@@ -102,7 +102,7 @@ public class ArmouryController {
     }
 
     @PostMapping("/{id}/service")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ARMOURY_ADMIN')")
     @Operation(summary = "Record a maintenance/service event for a firearm")
     public ResponseEntity<ApiResponse<ArmouryResponse>> recordService(
             @PathVariable UUID id,
@@ -114,7 +114,7 @@ public class ArmouryController {
     }
 
     @PostMapping("/{id}/saps-case")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ARMOURY_ADMIN')")
     @Operation(summary = "Record the SAPS case number for a lost or stolen firearm")
     public ResponseEntity<ApiResponse<ArmouryResponse>> recordSapsCase(
             @PathVariable UUID id,
@@ -126,7 +126,7 @@ public class ArmouryController {
     }
 
     @PostMapping("/{id}/report-lost")
-    @PreAuthorize("hasAuthority('SECURITY_ADMIN')")
+    @PreAuthorize("hasAuthority('SECURITY_ARMOURY_ADMIN')")
     @Operation(
             summary = "Report a firearm lost or stolen",
             description = "Sets status to LOST — terminal until manually resolved by support. " +
@@ -141,7 +141,7 @@ public class ArmouryController {
     }
 
     @PostMapping("/{id}/decommission")
-    @PreAuthorize("hasAuthority('SECURITY_ADMIN')")
+    @PreAuthorize("hasAuthority('SECURITY_ARMOURY_ADMIN')")
     @Operation(
             summary = "Permanently retire a firearm from service",
             description = "Cannot decommission a firearm that is currently ISSUED — return it first.")

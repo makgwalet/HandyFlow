@@ -147,7 +147,7 @@ class ReportEmailRulesTest {
     @Test
     void sendingIsManagerOnlyAndEveryRouteIsFeatureGuarded() throws Exception {
         String c = src("api", "MonthlyPackEmailController.java");
-        assertEquals(6, count(c, "@PreAuthorize(\"hasAuthority('SECURITY_MANAGE')\")"));   // 4 report routes + the contact setting (get, put)
+        assertEquals(6, count(c, "@PreAuthorize(\"hasAuthority('SECURITY_CLIENT_PORTAL_MANAGE')\")"));   // 4 report routes + the contact setting (get, put)
         assertEquals(0, count(c, "SECURITY_READ"));
         assertEquals(6, count(c, "featureGuard.requireModule(\"security\");"));
     }

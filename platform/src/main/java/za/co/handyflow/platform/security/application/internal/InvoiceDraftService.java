@@ -29,7 +29,7 @@ public class InvoiceDraftService {
     public record Detail(Row draft, JsonNode snapshot) {}
 
     /** The approver permission for the second-person rule: someone else with this permission must approve what you saved. */
-    static final String APPROVE_PERMISSION = "SECURITY_ADMIN";
+    static final String APPROVE_PERMISSION = "SECURITY_BILLING_MANAGE";
 
     private static final String COLS = "id, site_id, month, basis, currency, status, total_cents, in_progress, unpriced_hours, mixed_vat, note, created_by, created_at, "
             + "approved_by, approved_at, voided_by, voided_at, void_reason";

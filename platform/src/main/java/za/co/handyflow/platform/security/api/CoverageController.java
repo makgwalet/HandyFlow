@@ -61,7 +61,7 @@ public class CoverageController {
     }
 
     @PostMapping("/api/v1/security/sites/{siteId}/coverage-posts")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ROSTER_MANAGE')")
     @Operation(summary = "Say what a site needs: a named post, weekdays (1 = Monday), times (SAST) and the number of guards",
             description = "An end time at or before the start time runs past midnight.")
     public ResponseEntity<ApiResponse<Map<String, UUID>>> addPost(@PathVariable UUID siteId, @Valid @RequestBody PostRequest r) {
@@ -73,7 +73,7 @@ public class CoverageController {
     }
 
     @DeleteMapping("/api/v1/security/sites/{siteId}/coverage-posts/{postId}")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ROSTER_MANAGE')")
     @Operation(summary = "Stop measuring coverage against a post (kept for history)")
     public ResponseEntity<ApiResponse<Void>> removePost(@PathVariable UUID siteId, @PathVariable UUID postId) {
         featureGuard.requireModule("security");

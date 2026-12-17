@@ -66,7 +66,7 @@ public class PostOrderController {
     // ── Contacts ─────────────────────────────────────────────────────────────
 
     @PostMapping("/contacts")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     public ResponseEntity<ApiResponse<SecurityContactResponse>> createContact(
             @Valid @RequestBody CreateContactRequest req) {
         optionalSite(req.siteId());
@@ -75,7 +75,7 @@ public class PostOrderController {
     }
 
     @PutMapping("/contacts/{id}")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     public ResponseEntity<ApiResponse<SecurityContactResponse>> updateContact(
             @PathVariable UUID id, @Valid @RequestBody CreateContactRequest req) {
         child(SiteScopeService.Kind.CONTACT, id);
@@ -84,7 +84,7 @@ public class PostOrderController {
     }
 
     @PostMapping("/contacts/{id}/deactivate")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     public ResponseEntity<ApiResponse<Void>> deactivateContact(@PathVariable UUID id) {
         child(SiteScopeService.Kind.CONTACT, id);
         postOrderService.deactivateContact(TenantContext.getTenantIdAsObject(), id);
@@ -103,7 +103,7 @@ public class PostOrderController {
     // ── Posts ────────────────────────────────────────────────────────────────
 
     @PostMapping("/sites/{siteId}/posts")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     public ResponseEntity<ApiResponse<PostResponse>> createPost(
             @PathVariable UUID siteId, @Valid @RequestBody CreatePostRequest req) {
         site(siteId);
@@ -112,7 +112,7 @@ public class PostOrderController {
     }
 
     @PutMapping("/posts/{id}")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     public ResponseEntity<ApiResponse<PostResponse>> updatePost(
             @PathVariable UUID id, @Valid @RequestBody CreatePostRequest req) {
         child(SiteScopeService.Kind.POST, id);
@@ -121,7 +121,7 @@ public class PostOrderController {
     }
 
     @PostMapping("/posts/{id}/deactivate")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     public ResponseEntity<ApiResponse<Void>> deactivatePost(@PathVariable UUID id) {
         child(SiteScopeService.Kind.POST, id);
         postOrderService.deactivatePost(TenantContext.getTenantIdAsObject(), id);
@@ -139,7 +139,7 @@ public class PostOrderController {
     // ── Post Orders ──────────────────────────────────────────────────────────
 
     @PostMapping("/sites/{siteId}/post-orders")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(summary = "Create a new draft version",
             description = "postId null in the request body creates a site-level draft; set creates a post-level draft. Version number is assigned automatically.")
     public ResponseEntity<ApiResponse<PostOrderResponse>> createDraft(
@@ -151,7 +151,7 @@ public class PostOrderController {
     }
 
     @PutMapping("/post-orders/{id}")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(summary = "Edit a draft in place", description = "Only a DRAFT version can be edited — publish a new draft to change an already-published version.")
     public ResponseEntity<ApiResponse<PostOrderResponse>> updateDraft(
             @PathVariable UUID id, @Valid @RequestBody CreatePostOrderDraftRequest req) {
@@ -161,7 +161,7 @@ public class PostOrderController {
     }
 
     @PostMapping("/post-orders/{id}/publish")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(summary = "Publish a draft — becomes ACTIVE, supersedes the previous version")
     public ResponseEntity<ApiResponse<PostOrderResponse>> publish(@PathVariable UUID id) {
         child(SiteScopeService.Kind.POST_ORDER, id);
@@ -170,7 +170,7 @@ public class PostOrderController {
     }
 
     @PostMapping("/post-orders/{id}/attachments")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     public ResponseEntity<ApiResponse<Void>> addAttachment(
             @PathVariable UUID id, @Valid @RequestBody AddPostOrderAttachmentRequest req) {
         child(SiteScopeService.Kind.POST_ORDER, id);

@@ -33,10 +33,10 @@ class GuardAndControlRoomEndpointAccessTest {
         return p == null ? null : p.value();
     }
 
-    @Test @DisplayName("raising an alarm or a duress from the web needs SECURITY_MANAGE")
+    @Test @DisplayName("raising an alarm or a duress from the web needs SECURITY_CONTROL_ROOM")
     void controlRoomIngestAndDuress() {
-        assertThat(authority(ControlRoomController.class, "ingest")).isEqualTo("hasAuthority('SECURITY_MANAGE')");
-        assertThat(authority(ControlRoomController.class, "triggerDuress")).isEqualTo("hasAuthority('SECURITY_MANAGE')");
+        assertThat(authority(ControlRoomController.class, "ingest")).isEqualTo("hasAuthority('SECURITY_CONTROL_ROOM')");
+        assertThat(authority(ControlRoomController.class, "triggerDuress")).isEqualTo("hasAuthority('SECURITY_CONTROL_ROOM')");
     }
 
     @Test @DisplayName("asking which guard is on a device needs SECURITY_READ")

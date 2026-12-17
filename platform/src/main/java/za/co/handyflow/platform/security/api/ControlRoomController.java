@@ -69,7 +69,7 @@ public class ControlRoomController {
     // ── Ingestion ──────────────────────────────────────────────────────────────
 
     @PostMapping("/alarm-events")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CONTROL_ROOM')")
     @Operation(
             summary = "Ingest a new alarm event",
             description = """
@@ -111,7 +111,7 @@ public class ControlRoomController {
     }
 
     @PostMapping("/alarm-events/{id}/triage")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CONTROL_ROOM')")
     @Operation(
             summary = "Triage an alarm event",
             description = "Control room operator reviews and confirms/adjusts severity. " +
@@ -127,7 +127,7 @@ public class ControlRoomController {
     }
 
     @PostMapping("/alarm-events/{id}/false-alarm")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CONTROL_ROOM')")
     @Operation(summary = "Dismiss an alarm event as a false alarm — no dispatch needed")
     public ResponseEntity<ApiResponse<AlarmEvent>> markFalseAlarm(@PathVariable UUID id) {
         child(SiteScopeService.Kind.ALARM_EVENT, id);
@@ -139,7 +139,7 @@ public class ControlRoomController {
     // ── Dispatch ───────────────────────────────────────────────────────────────
 
     @PostMapping("/alarm-events/{id}/dispatch")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CONTROL_ROOM')")
     @Operation(
             summary = "Dispatch a response unit to an alarm event",
             description = "Creates a Dispatch row with dispatchedAt set to now. " +
@@ -155,7 +155,7 @@ public class ControlRoomController {
     }
 
     @PostMapping("/dispatches/{id}/arrive")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CONTROL_ROOM')")
     @Operation(summary = "Record the dispatched unit's arrival on-scene",
             description = "Drives the response-time SLA metric (dispatchedAt → arrivedAt).")
     public ResponseEntity<ApiResponse<DispatchResponse>> recordArrival(@PathVariable UUID id) {
@@ -166,7 +166,7 @@ public class ControlRoomController {
     }
 
     @PatchMapping("/dispatches/{id}/resolve")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CONTROL_ROOM')")
     @Operation(
             summary = "Resolve a dispatch",
             description = """
@@ -188,7 +188,7 @@ public class ControlRoomController {
     // ── Duress Trigger ─────────────────────────────────────────────────────────
 
     @PostMapping("/duress")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CONTROL_ROOM')")
     @Operation(
             summary = "Trigger a duress event (panic)",
             description = """

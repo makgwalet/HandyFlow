@@ -10,10 +10,27 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ApiKeyAccessTest {
 
+    /** A write key keeps what SECURITY_MANAGE alone used to allow (V1361 gave those actions their own names), and nothing that needed SECURITY_ADMIN. */
+    static final Set<String> WRITE_KEY = Set.of("SECURITY_READ", "SECURITY_MANAGE",
+            "SECURITY_ATTENDANCE_OVERRIDE", "SECURITY_ROSTER_MANAGE", "SECURITY_INCIDENT_MANAGE", "SECURITY_INCIDENT_CLOSE",
+            "SECURITY_CONTROL_ROOM", "SECURITY_PATROL_MANAGE", "SECURITY_SITE_MANAGE", "SECURITY_CLIENT_PORTAL_MANAGE");
+
+    @Test @DisplayName("no key, read-only or write, ever holds a permission that used to need SECURITY_ADMIN")
+    void keysNeverGetAdminLevelPermissions() {
+        for (boolean ro : new boolean[] { true, false }) {
+            Set<String> a = ApiKeyAccess.authorities(ro);
+            for (String banned : List.of("SECURITY_ADMIN", "SECURITY_BILLING_MANAGE", "SECURITY_ARMOURY_ADMIN", "SECURITY_ARMOURY_ISSUE",
+                    "SECURITY_GUARD_BANKING_MANAGE", "SECURITY_SCREENING_DECIDE", "SECURITY_INTEGRATIONS_MANAGE", "SECURITY_PAYROLL_MANAGE",
+                    "SECURITY_PAYROLL_APPROVE", "SECURITY_PAYROLL_PAY"))
+                assertFalse(a.contains(banned), banned);
+        }
+        assertEquals(Set.of("SECURITY_READ"), ApiKeyAccess.authorities(true));
+    }
+
     @Test @DisplayName("a read-only key gets SECURITY_READ only; a write key adds SECURITY_MANAGE; nobody gets USER_* any more")
     void authorities() {
         assertEquals(Set.of("SECURITY_READ"), ApiKeyAccess.authorities(true));
-        assertEquals(Set.of("SECURITY_READ", "SECURITY_MANAGE"), ApiKeyAccess.authorities(false));
+        assertEquals(WRITE_KEY, ApiKeyAccess.authorities(false));
         for (boolean ro : new boolean[] { true, false }) for (String a : ApiKeyAccess.authorities(ro)) assertFalse(a.startsWith("USER_"));
     }
 

@@ -154,7 +154,7 @@ public class ShiftSwapController {
     }
 
     @PostMapping("/{id}/approve")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ROSTER_MANAGE')")
     @Operation(summary = "Supervisor approves the swap",
             description = """
                Runs full validation (guard status, PSiRA, overlap) then re-assigns
@@ -174,7 +174,7 @@ public class ShiftSwapController {
     }
 
     @PostMapping("/{id}/reject")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ROSTER_MANAGE')")
     @Operation(summary = "Supervisor rejects the swap request")
     public ResponseEntity<ApiResponse<ShiftSwapResponse>> rejectSwap(
             @PathVariable UUID id,

@@ -43,7 +43,7 @@ public class SecurityClientPortalController {
     // ── Authenticated management endpoints ────────────────────────────────────
 
     @PostMapping("/api/v1/security/sites/{id}/portal/generate")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CLIENT_PORTAL_MANAGE')")
     @Operation(
             summary = "Generate (or regenerate) a client portal token for this site",
             description = "Returns the current link while it is live. Pass regenerate=true (or when none/expired) to make a new one — the old URL then stops working. " +
@@ -61,7 +61,7 @@ public class SecurityClientPortalController {
     }
 
     @GetMapping("/api/v1/security/sites/{id}/portal")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CLIENT_PORTAL_MANAGE')")
     @Operation(summary = "Is the portal on for this site, and until when? Returns the live link for managers.")
     public ResponseEntity<ApiResponse<ClientPortalService.PortalStatus>> portalStatus(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Success",
@@ -69,7 +69,7 @@ public class SecurityClientPortalController {
     }
 
     @DeleteMapping("/api/v1/security/sites/{id}/portal")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CLIENT_PORTAL_MANAGE')")
     @Operation(summary = "Disable the client portal for this site — clears the token")
     public ResponseEntity<ApiResponse<Void>> disablePortal(@PathVariable UUID id) {
         portalService.disablePortal(id, TenantContext.getTenantIdAsObject());
@@ -79,7 +79,7 @@ public class SecurityClientPortalController {
     // ── Send portal link ──────────────────────────────────────────────────────
 
     @PostMapping("/api/v1/security/sites/{id}/portal/send")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CLIENT_PORTAL_MANAGE')")
     @Operation(
             summary = "Email the client portal link to a recipient",
             description = """

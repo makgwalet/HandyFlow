@@ -150,7 +150,7 @@ class InvoiceDraftTest {
         String a = method(read(INT + "InvoiceDraftService.java"), "approve");
         assertTrue(a.contains("separationOfDuties != null"));
         assertTrue(a.contains("APPROVE_PERMISSION, r.createdBy(), actor,"), a);
-        assertTrue(read(INT + "InvoiceDraftService.java").contains("APPROVE_PERMISSION = \"SECURITY_ADMIN\""));
+        assertTrue(read(INT + "InvoiceDraftService.java").contains("APPROVE_PERMISSION = \"SECURITY_BILLING_MANAGE\""));
     }
 
     @Test void theSnapshotAndSummaryColumnsComeFromTheSameBillingResult() {
@@ -174,7 +174,7 @@ class InvoiceDraftTest {
     @Test void everyEndpointIsAdminFeatureGuardedAndScopeChecked() {
         String c = read(API + "InvoiceDraftController.java");
         assertEquals(6, c.split("@(Get|Post)Mapping").length - 1);
-        assertEquals(6, c.split("hasAuthority\\('SECURITY_ADMIN'\\)", -1).length - 1);
+        assertEquals(6, c.split("hasAuthority\\('SECURITY_BILLING_MANAGE'\\)", -1).length - 1);
         for (String name : new String[]{"list", "get", "create", "approve", "voidDraft"}) {
             String m = method(c, name);
             assertTrue(m.contains("featureGuard.requireModule(\"security\")"), name);

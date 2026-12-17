@@ -43,10 +43,10 @@ class DeviceSessionControllerAccessTest {
     }
 
     @Test
-    void readingNeedsReadAndEveryChangeNeedsManage() throws Exception {
+    void readingNeedsReadAndEveryChangeNeedsAttendanceOverride() throws Exception {
         for (String[] e : endpoints(src())) {
             if (e[0].startsWith("Get")) assertTrue(e[1].contains("'SECURITY_READ'") || e[1].contains("'SECURITY_MANAGE'"), e[0]);
-            else assertTrue(e[1].contains("'SECURITY_MANAGE'"), "change without SECURITY_MANAGE: " + e[0]);
+            else assertTrue(e[1].contains("'SECURITY_ATTENDANCE_OVERRIDE'"), "change without SECURITY_ATTENDANCE_OVERRIDE: " + e[0]);
         }
     }
 

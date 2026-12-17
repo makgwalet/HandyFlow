@@ -48,7 +48,7 @@ public class RegionController {
     }
 
     @PostMapping("/api/v1/security/regions")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(summary = "Create a region. Whole-company only")
     public ResponseEntity<ApiResponse<List<RegionService.RegionView>>> create(@RequestBody RegionRequest r) {
         featureGuard.requireModule("security");
@@ -57,7 +57,7 @@ public class RegionController {
     }
 
     @PutMapping("/api/v1/security/regions/{id}")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(summary = "Rename a region or change its description. Whole-company only")
     public ResponseEntity<ApiResponse<List<RegionService.RegionView>>> update(@PathVariable UUID id, @RequestBody RegionRequest r) {
         featureGuard.requireModule("security");
@@ -66,7 +66,7 @@ public class RegionController {
     }
 
     @DeleteMapping("/api/v1/security/regions/{id}")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(summary = "Delete a region (its branches stay, with no region). Refused while any user is limited to it. Whole-company only")
     public ResponseEntity<ApiResponse<List<RegionService.RegionView>>> delete(@PathVariable UUID id) {
         featureGuard.requireModule("security");
@@ -75,7 +75,7 @@ public class RegionController {
     }
 
     @PutMapping("/api/v1/security/branches/{branchId}/region")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(summary = "Put a branch in a region, or take it out (regionId left out). Changes what users limited to those regions can see. Whole-company only")
     public ResponseEntity<ApiResponse<List<RegionService.RegionView>>> assign(@PathVariable UUID branchId, @RequestBody BranchRegionRequest r) {
         featureGuard.requireModule("security");

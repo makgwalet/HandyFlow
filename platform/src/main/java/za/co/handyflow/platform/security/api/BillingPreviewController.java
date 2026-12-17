@@ -30,7 +30,7 @@ public class BillingPreviewController {
     }
 
     @GetMapping("/api/v1/security/sites/{siteId}/billing-preview")
-    @PreAuthorize("hasAuthority('SECURITY_ADMIN')")
+    @PreAuthorize("hasAuthority('SECURITY_BILLING_MANAGE')")
     @Operation(summary = "What the site would be invoiced for a month: completed shifts × the contract rate (a preview, not an invoice)",
             description = "month is 2026-10 (default: last month). basis is SCHEDULED (default, as payroll counts hours today) or ACTUAL (clocked hours where recorded). "
                     + "Only COMPLETED shifts are priced; other shifts are counted but not billed. VAT is not calculated.")

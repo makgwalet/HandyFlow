@@ -11,7 +11,11 @@ import java.util.regex.Pattern;
  * while those authorities opened the identity, tenant and HR employee endpoints. A key with no scope was valid on every path.
  *
  * Now:
- *  - a key gets SECURITY_READ, and SECURITY_MANAGE only when it is not read-only;
+ *  - a key gets SECURITY_READ, and SECURITY_MANAGE only when it is not read-only. Since V1361 the eight actions that used to need only
+ *    SECURITY_MANAGE have their own permissions, so a write key carries those too: what an existing integration could do does not change.
+ *    A key never gets SECURITY_BILLING_MANAGE (billing asked for SECURITY_ADMIN, which a key never had) or SECURITY_ARMOURY_ADMIN (its
+ *    report-lost and decommission routes asked for SECURITY_ADMIN, so granting it would widen keys). Registering a firearm or recording a
+ *    service over an API key therefore no longer works; no key is known to do that, and giving it back is one line here;
  *  - a key can only ever reach /api/v1/security/**, whatever its scope says; no scope means all of that, not all of the platform;
  *  - a key can never reach key and webhook management, payroll, or the guard credential actions (enrol, device replacement, token revocation): a stolen key
  *    must not be able to mint more keys, point webhooks at internal addresses, change pay or take over a guard's login.
@@ -36,8 +40,17 @@ public final class ApiKeyAccess {
 
     private ApiKeyAccess() {}
 
+    /** What SECURITY_MANAGE alone used to allow and now has its own name (V1361). A write key keeps all of it. */
+    static final Set<String> MANAGE_SPLIT = Set.of(
+            "SECURITY_ATTENDANCE_OVERRIDE", "SECURITY_ROSTER_MANAGE", "SECURITY_INCIDENT_MANAGE", "SECURITY_INCIDENT_CLOSE",
+            "SECURITY_CONTROL_ROOM", "SECURITY_PATROL_MANAGE", "SECURITY_SITE_MANAGE", "SECURITY_CLIENT_PORTAL_MANAGE");
+
     public static Set<String> authorities(boolean readOnly) {
-        return readOnly ? Set.of("SECURITY_READ") : Set.of("SECURITY_READ", "SECURITY_MANAGE");
+        if (readOnly) return Set.of("SECURITY_READ");
+        Set<String> all = new java.util.HashSet<>(MANAGE_SPLIT);
+        all.add("SECURITY_READ");
+        all.add("SECURITY_MANAGE");
+        return Set.copyOf(all);
     }
 
     /** True for a path under one of the invoicing areas an API key may read. */

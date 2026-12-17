@@ -52,7 +52,7 @@ public class InvoiceDraftController {
     }
 
     @GetMapping("/api/v1/security/invoice-drafts")
-    @PreAuthorize("hasAuthority('SECURITY_ADMIN')")
+    @PreAuthorize("hasAuthority('SECURITY_BILLING_MANAGE')")
     @Operation(summary = "Invoice drafts of all sites you may see, newest month first; optional month (2026-10) and status",
             description = "Without the snapshot (open one draft for that). At most 500; truncated says when more exist.")
     public ResponseEntity<ApiResponse<InvoiceDraftOverviewService.Overview>> listAll(@RequestParam(required = false) String month,
@@ -62,7 +62,7 @@ public class InvoiceDraftController {
     }
 
     @GetMapping("/api/v1/security/sites/{siteId}/invoice-drafts")
-    @PreAuthorize("hasAuthority('SECURITY_ADMIN')")
+    @PreAuthorize("hasAuthority('SECURITY_BILLING_MANAGE')")
     @Operation(summary = "The invoice drafts of a site, newest month first")
     public ResponseEntity<ApiResponse<List<InvoiceDraftService.Row>>> list(@PathVariable UUID siteId) {
         featureGuard.requireModule("security");
@@ -71,7 +71,7 @@ public class InvoiceDraftController {
     }
 
     @GetMapping("/api/v1/security/sites/{siteId}/invoice-drafts/{id}")
-    @PreAuthorize("hasAuthority('SECURITY_ADMIN')")
+    @PreAuthorize("hasAuthority('SECURITY_BILLING_MANAGE')")
     @Operation(summary = "One invoice draft with the frozen billing preview it was made from")
     public ResponseEntity<ApiResponse<NamedDetail>> get(@PathVariable UUID siteId, @PathVariable UUID id) {
         featureGuard.requireModule("security");
@@ -81,7 +81,7 @@ public class InvoiceDraftController {
     }
 
     @PostMapping("/api/v1/security/sites/{siteId}/invoice-drafts")
-    @PreAuthorize("hasAuthority('SECURITY_ADMIN')")
+    @PreAuthorize("hasAuthority('SECURITY_BILLING_MANAGE')")
     @Operation(summary = "Save the billing preview for a site and month as an invoice draft (not an invoice)",
             description = "month is required (2026-10). basis is SCHEDULED (default) or ACTUAL. One live draft per site and month; void it to make another. Audited.")
     public ResponseEntity<ApiResponse<InvoiceDraftService.Row>> create(@PathVariable UUID siteId, @Valid @RequestBody CreateRequest r) {
@@ -92,7 +92,7 @@ public class InvoiceDraftController {
     }
 
     @PostMapping("/api/v1/security/sites/{siteId}/invoice-drafts/{id}/approve")
-    @PreAuthorize("hasAuthority('SECURITY_ADMIN')")
+    @PreAuthorize("hasAuthority('SECURITY_BILLING_MANAGE')")
     @Operation(summary = "Approve a draft. Refused for a month still in progress or a draft that bills nothing; hours with no rate or mixed VAT need acknowledgeWarnings.",
             description = "Whoever saved the draft does not approve it, unless nobody else could (recorded). Audited.")
     public ResponseEntity<ApiResponse<InvoiceDraftService.Row>> approve(@PathVariable UUID siteId, @PathVariable UUID id, @RequestBody(required = false) ApproveRequest r) {
@@ -103,7 +103,7 @@ public class InvoiceDraftController {
     }
 
     @PostMapping("/api/v1/security/sites/{siteId}/invoice-drafts/{id}/void")
-    @PreAuthorize("hasAuthority('SECURITY_ADMIN')")
+    @PreAuthorize("hasAuthority('SECURITY_BILLING_MANAGE')")
     @Operation(summary = "Void a draft or an approved draft, with a reason. Kept for the record; a new draft can then be made for the month.")
     public ResponseEntity<ApiResponse<InvoiceDraftService.Row>> voidDraft(@PathVariable UUID siteId, @PathVariable UUID id, @Valid @RequestBody VoidRequest r) {
         featureGuard.requireModule("security");

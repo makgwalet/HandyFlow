@@ -41,7 +41,7 @@ public class SiteRateController {
     }
 
     @GetMapping("/api/v1/security/sites/{siteId}/rates")
-    @PreAuthorize("hasAuthority('SECURITY_ADMIN')")
+    @PreAuthorize("hasAuthority('SECURITY_BILLING_MANAGE')")
     @Operation(summary = "The contract rates of a site, newest first (what the client is charged)")
     public ResponseEntity<ApiResponse<List<SiteRateService.Row>>> list(@PathVariable UUID siteId) {
         featureGuard.requireModule("security");
@@ -50,7 +50,7 @@ public class SiteRateController {
     }
 
     @PostMapping("/api/v1/security/sites/{siteId}/rates")
-    @PreAuthorize("hasAuthority('SECURITY_ADMIN')")
+    @PreAuthorize("hasAuthority('SECURITY_BILLING_MANAGE')")
     @Operation(summary = "Add a contract rate (amount in cents). A new open-ended rate ends the current open-ended one the day before.",
             description = "rateType is HOURLY (cents per guard hour) or MONTHLY_FIXED (cents per month). Dates are calendar days in the company's time zone. "
                     + "Rates cannot overlap and are never deleted. Audited.")
@@ -62,7 +62,7 @@ public class SiteRateController {
     }
 
     @PostMapping("/api/v1/security/sites/{siteId}/rates/{rateId}/end")
-    @PreAuthorize("hasAuthority('SECURITY_ADMIN')")
+    @PreAuthorize("hasAuthority('SECURITY_BILLING_MANAGE')")
     @Operation(summary = "End an open-ended rate on its last day")
     public ResponseEntity<ApiResponse<SiteRateService.Row>> end(@PathVariable UUID siteId, @PathVariable UUID rateId, @Valid @RequestBody EndRateRequest r) {
         featureGuard.requireModule("security");

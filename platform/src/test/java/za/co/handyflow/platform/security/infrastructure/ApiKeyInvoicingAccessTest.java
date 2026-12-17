@@ -47,7 +47,7 @@ class ApiKeyInvoicingAccessTest {
     @Test void authoritiesFollowThePath() {
         assertEquals(Set.of("INVOICE_READ"), ApiKeyAccess.authoritiesFor("/api/v1/invoicing/invoices", false));
         assertEquals(Set.of("SECURITY_READ"), ApiKeyAccess.authoritiesFor("/api/v1/security/sites", true));
-        assertEquals(Set.of("SECURITY_READ", "SECURITY_MANAGE"), ApiKeyAccess.authoritiesFor("/api/v1/security/sites", false));
+        assertEquals(ApiKeyAccessTest.WRITE_KEY, ApiKeyAccess.authoritiesFor("/api/v1/security/sites", false));
     }
 
     @Test void scopeValidation() {

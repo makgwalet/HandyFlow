@@ -41,7 +41,7 @@ public class MonthlyPackEmailController {
 
 
     @GetMapping("/api/v1/security/report-settings")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CLIENT_PORTAL_MANAGE')")
     @Operation(summary = "The monitored contact printed in every emailed monthly report (null until set)")
     public ResponseEntity<ApiResponse<ReportEmailRules.Contact>> contact() {
         featureGuard.requireModule("security");
@@ -49,7 +49,7 @@ public class MonthlyPackEmailController {
     }
 
     @PutMapping("/api/v1/security/report-settings")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CLIENT_PORTAL_MANAGE')")
     @Operation(summary = "Set the monitored contact for report questions", description = "Required before any report can be emailed. Audited.")
     public ResponseEntity<ApiResponse<ReportEmailRules.Contact>> setContact(@Valid @RequestBody ContactRequest r) {
         featureGuard.requireModule("security");
@@ -59,7 +59,7 @@ public class MonthlyPackEmailController {
     }
 
     @GetMapping("/api/v1/security/sites/{siteId}/report-recipients")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CLIENT_PORTAL_MANAGE')")
     @Operation(summary = "Who receives this site's monthly service report")
     public ResponseEntity<ApiResponse<List<MonthlyPackEmailService.Recipient>>> list(@PathVariable UUID siteId) {
         featureGuard.requireModule("security");
@@ -68,7 +68,7 @@ public class MonthlyPackEmailController {
     }
 
     @PostMapping("/api/v1/security/sites/{siteId}/report-recipients")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CLIENT_PORTAL_MANAGE')")
     @Operation(summary = "Add a recipient (at most five per site)")
     public ResponseEntity<ApiResponse<Map<String, UUID>>> add(@PathVariable UUID siteId, @Valid @RequestBody RecipientRequest r) {
         featureGuard.requireModule("security");
@@ -78,7 +78,7 @@ public class MonthlyPackEmailController {
     }
 
     @DeleteMapping("/api/v1/security/sites/{siteId}/report-recipients/{recipientId}")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CLIENT_PORTAL_MANAGE')")
     @Operation(summary = "Remove a recipient")
     public ResponseEntity<ApiResponse<Void>> remove(@PathVariable UUID siteId, @PathVariable UUID recipientId) {
         featureGuard.requireModule("security");
@@ -88,7 +88,7 @@ public class MonthlyPackEmailController {
     }
 
     @PostMapping("/api/v1/security/sites/{siteId}/monthly-pack/email")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_CLIENT_PORTAL_MANAGE')")
     @Operation(summary = "Email a finished month's service report to the site's recipients",
             description = "One message per recipient. Queued, not confirmed delivered. Refused for a month still in progress, " +
                     "with no recipients, with no contact set, or if the same month was sent in the last ten minutes. Every send, and every refusal by the mail service, is audited.")

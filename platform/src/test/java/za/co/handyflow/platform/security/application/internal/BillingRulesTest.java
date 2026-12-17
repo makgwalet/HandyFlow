@@ -304,7 +304,7 @@ class BillingRulesTest {
     @Test
     void theEndpointNeedsAdminAndTheSiteInScope() throws Exception {
         String c = src("api/BillingPreviewController.java");
-        assertTrue(c.contains("@PreAuthorize(\"hasAuthority('SECURITY_ADMIN')\")"));
+        assertTrue(c.contains("@PreAuthorize(\"hasAuthority('SECURITY_BILLING_MANAGE')\")"));
         assertTrue(c.contains("featureGuard.requireModule(\"security\");\n        site(siteId);"));
         assertTrue(c.contains("required = false"));
         assertFalse(c.contains("tenantId\""));

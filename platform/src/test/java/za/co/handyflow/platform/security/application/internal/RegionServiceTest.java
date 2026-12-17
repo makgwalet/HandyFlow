@@ -233,7 +233,7 @@ class RegionServiceTest {
         String c = read("api/RegionController.java");
         assertEquals(5, c.split("@(Get|Post|Put|Delete)Mapping", -1).length - 1);
         assertEquals(1, c.split("hasAuthority\\('SECURITY_READ'\\)", -1).length - 1);
-        assertEquals(4, c.split("hasAuthority\\('SECURITY_MANAGE'\\)", -1).length - 1);
+        assertEquals(4, c.split("hasAuthority\\('SECURITY_SITE_MANAGE'\\)", -1).length - 1);
         for (String name : new String[]{"create", "update", "delete", "assign"}) {
             int at = c.indexOf(" " + name + "(");
             String body = c.substring(at, c.indexOf("\n    }", at));

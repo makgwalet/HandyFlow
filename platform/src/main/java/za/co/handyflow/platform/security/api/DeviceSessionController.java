@@ -122,7 +122,7 @@ public class DeviceSessionController {
     // ── Session Lifecycle ──────────────────────────────────────────────────────
 
     @PostMapping("/open")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ATTENDANCE_OVERRIDE')")
     @Operation(
             summary = "Open a guard session on a device (clock in)",
             description = """
@@ -141,7 +141,7 @@ public class DeviceSessionController {
     }
 
     @PostMapping("/{sessionId}/close")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ATTENDANCE_OVERRIDE')")
     @Operation(
             summary = "Close a guard session (clock out)",
             description = """
@@ -160,7 +160,7 @@ public class DeviceSessionController {
     }
 
     @PostMapping("/{sessionId}/force-close")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ATTENDANCE_OVERRIDE')")
     @Operation(
             summary = "Supervisor force-closes a stuck session",
             description = """
@@ -182,7 +182,7 @@ public class DeviceSessionController {
     // ── GPS location ping ──────────────────────────────────────────────────────
 
     @PostMapping("/{sessionId}/location")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ATTENDANCE_OVERRIDE')")
     @Operation(
             summary = "Record a GPS ping for the guard on this open session",
             description = """
@@ -207,7 +207,7 @@ public class DeviceSessionController {
     // ── Resource Custody ───────────────────────────────────────────────────────
 
     @PostMapping("/{sessionId}/resources/checkout")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ATTENDANCE_OVERRIDE')")
     @Operation(
             summary = "Check out a resource (radio, key, firearm, vehicle) for this session",
             description = "Optionally requires witnessedBy (a second guard's ID) for " +
@@ -222,7 +222,7 @@ public class DeviceSessionController {
     }
 
     @PostMapping("/resources/{custodyId}/return")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_ATTENDANCE_OVERRIDE')")
     @Operation(
             summary = "Return a checked-out resource",
             description = "Records condition on return (GOOD/DAMAGED/MISSING). " +

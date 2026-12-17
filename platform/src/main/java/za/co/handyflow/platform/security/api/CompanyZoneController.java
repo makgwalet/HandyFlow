@@ -35,7 +35,7 @@ public class CompanyZoneController {
     }
 
     @GetMapping("/api/v1/security/company-time-zone/preview")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(summary = "What changing to a zone would affect (changes nothing)")
     public ResponseEntity<ApiResponse<CompanyZoneRules.Effect>> preview(@RequestParam String timeZone) {
         featureGuard.requireModule("security");
@@ -43,7 +43,7 @@ public class CompanyZoneController {
     }
 
     @PutMapping("/api/v1/security/company-time-zone")
-    @PreAuthorize("hasAuthority('SECURITY_MANAGE')")
+    @PreAuthorize("hasAuthority('SECURITY_SITE_MANAGE')")
     @Operation(summary = "Change the company's time zone",
             description = "Needs confirm=true after reading the preview. Moments stay stored in UTC; only the day, week and month boundaries move. Audited.")
     public ResponseEntity<ApiResponse<CompanyZoneService.Changed>> change(@Valid @RequestBody ChangeRequest r) {

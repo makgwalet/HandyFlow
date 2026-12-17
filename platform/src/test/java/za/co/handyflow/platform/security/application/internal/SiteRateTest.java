@@ -175,7 +175,7 @@ class SiteRateTest {
     @Test
     void theEndpointsNeedAdminCheckTheScopeAndTheModule() throws Exception {
         String c = src("api/SiteRateController.java");
-        assertEquals(3, count(c, "@PreAuthorize(\"hasAuthority('SECURITY_ADMIN')\")"));
+        assertEquals(3, count(c, "@PreAuthorize(\"hasAuthority('SECURITY_BILLING_MANAGE')\")"));
         assertEquals(3, count(c, "featureGuard.requireModule(\"security\");\n        site(siteId);"));
         assertTrue(c.contains("required = false"));
         assertFalse(c.contains("tenantId\""), "the company never comes from the request");
