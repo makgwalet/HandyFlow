@@ -25,7 +25,7 @@ export default function PatrolDetailPage() {
   useCompanyZone()
   const { id = "" } = useParams()
   const qc = useQueryClient()
-  const canManage = usePermission("SECURITY_MANAGE")
+  const canManage = usePermission("SECURITY_PATROL_MANAGE")
   const [note, setNote] = useState("")
   const [err, setErr] = useState("")
   const { data, isLoading, error } = useQuery<PatrolDetail>({

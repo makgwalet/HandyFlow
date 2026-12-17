@@ -1,7 +1,7 @@
 // src/pages/security/InvoiceDraftsTab.tsx
 //
 // Invoice drafts of every site you may see, in one place: what is waiting for approval and what has been approved.
-// Read only here; saving, approving and voiding stay on the site's Billing card. Drafts are not invoices. SECURITY_ADMIN only.
+// Read only here; saving, approving and voiding stay on the site's Billing card. Drafts are not invoices. SECURITY_BILLING_MANAGE only.
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
@@ -19,7 +19,7 @@ const btn: React.CSSProperties = { padding: "6px 10px", border: "1px solid var(-
 const tile: React.CSSProperties = { border: "1px solid var(--hf-border)", borderRadius: 10, padding: "10px 14px", minWidth: 140 }
 
 export default function InvoiceDraftsTab() {
-  const canAdmin = usePermission("SECURITY_ADMIN")
+  const canAdmin = usePermission("SECURITY_BILLING_MANAGE")
   const [month, setMonth] = useState("")
   const [status, setStatus] = useState("")
   const [opened, setOpened] = useState<string | null>(null)

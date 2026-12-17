@@ -32,7 +32,7 @@ function show(node: React.ReactElement) {
 describe("pages follow the company zone", () => {
   beforeEach(() => {
     api.get.mockReset(); setCompanyZone(undefined)
-    useAuthStore.setState({ user: { permissions: ["SECURITY_MANAGE"] } } as never)
+    useAuthStore.setState({ user: { permissions: ["SECURITY_SITE_MANAGE", "SECURITY_ROSTER_MANAGE"] } } as never)
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date("2026-11-29T21:30:00Z")) // Sunday 23:30 in South Africa, Monday 10:30 in Auckland
   })

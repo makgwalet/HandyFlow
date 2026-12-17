@@ -106,7 +106,7 @@ describe("MonthlyPackCard", () => {
     expect(screen.queryByLabelText("Email this report")).toBeNull()
     expect(api.get.mock.calls.some(c => String(c[0]).endsWith("/report-recipients"))).toBe(false)
     cleanup()
-    useAuthStore.setState({ user: { permissions: ["SECURITY_MANAGE"] } } as never)
+    useAuthStore.setState({ user: { permissions: ["SECURITY_CLIENT_PORTAL_MANAGE"] } } as never)
     show()
     expect(await screen.findByText("Email to client")).toBeTruthy()
     expect(api.get.mock.calls.some(c => String(c[0]).endsWith("/report-recipients"))).toBe(true)

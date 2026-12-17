@@ -114,7 +114,7 @@ describe("CoverageTab", () => {
   })
 
   it("managers add a post with the chosen days, times and guards", async () => {
-    as(["SECURITY_MANAGE"]); route(board([]))
+    as(["SECURITY_ROSTER_MANAGE"]); route(board([]))
     show(); await pickSite()
     fireEvent.change(await screen.findByLabelText("Post name"), { target: { value: " Rear gate " } })
     fireEvent.change(screen.getByLabelText("Starts"), { target: { value: "20:00" } })
@@ -128,7 +128,7 @@ describe("CoverageTab", () => {
   })
 
   it("refuses an invalid post without calling the server", async () => {
-    as(["SECURITY_MANAGE"]); route(board([]))
+    as(["SECURITY_ROSTER_MANAGE"]); route(board([]))
     show(); await pickSite()
     fireEvent.click(await screen.findByText("Add post"))
     expect((await screen.findByRole("alert")).textContent).toMatch(/name/)
@@ -136,7 +136,7 @@ describe("CoverageTab", () => {
   })
 
   it("shows the server message when adding fails", async () => {
-    as(["SECURITY_MANAGE"]); route(board([]))
+    as(["SECURITY_ROSTER_MANAGE"]); route(board([]))
     api.post.mockImplementation(() => Promise.reject({ response: { data: { message: "Site not found" } } }))
     show(); await pickSite()
     fireEvent.change(await screen.findByLabelText("Post name"), { target: { value: "Gate" } })
@@ -145,7 +145,7 @@ describe("CoverageTab", () => {
   })
 
   it("removing a post calls delete for that post", async () => {
-    as(["SECURITY_MANAGE"]); route(board([]))
+    as(["SECURITY_ROSTER_MANAGE"]); route(board([]))
     show(); await pickSite()
     fireEvent.click(await screen.findByLabelText("Remove Main gate"))
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith("/api/v1/security/sites/s1/coverage-posts/p1"))

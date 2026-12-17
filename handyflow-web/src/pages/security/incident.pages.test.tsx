@@ -29,7 +29,7 @@ function renderPage() {
 
 describe('IncidentDetailPage', () => {
   it('shows the incident, timeline and only the actions the server allows', async () => {
-    perms.add('SECURITY_MANAGE')
+    perms.add('SECURITY_INCIDENT_MANAGE'); perms.add('SECURITY_INCIDENT_CLOSE')
     api.get.mockResolvedValue({ data: { data: detail() } })
     renderPage()
     expect(await screen.findByText('Rear gate found open at 02:10')).toBeTruthy()
@@ -46,7 +46,7 @@ describe('IncidentDetailPage', () => {
     expect(screen.getByRole('button', { name: /Report \(PDF\)/ })).toBeTruthy()
   })
   it('acknowledges in one click', async () => {
-    perms.add('SECURITY_MANAGE')
+    perms.add('SECURITY_INCIDENT_MANAGE')
     api.get.mockResolvedValue({ data: { data: detail() } })
     api.post.mockResolvedValue({ data: {} })
     renderPage()
@@ -54,7 +54,7 @@ describe('IncidentDetailPage', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/v1/security/incidents/i1/acknowledge'))
   })
   it('assigns, refusing a blank name', async () => {
-    perms.add('SECURITY_MANAGE')
+    perms.add('SECURITY_INCIDENT_MANAGE')
     api.get.mockResolvedValue({ data: { data: detail() } })
     api.post.mockResolvedValue({ data: {} })
     renderPage()
@@ -67,7 +67,7 @@ describe('IncidentDetailPage', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/v1/security/incidents/i1/assign', { assigneeName: 'Thandi Zulu' }))
   })
   it('escalates one level by default and only offers higher severities', async () => {
-    perms.add('SECURITY_MANAGE')
+    perms.add('SECURITY_INCIDENT_MANAGE')
     api.get.mockResolvedValue({ data: { data: detail() } })
     api.post.mockResolvedValue({ data: {} })
     renderPage()
@@ -79,7 +79,7 @@ describe('IncidentDetailPage', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/v1/security/incidents/i1/escalate', { severity: null, reason: 'Armed suspects' }))
   })
   it('resolves with an optional note', async () => {
-    perms.add('SECURITY_MANAGE')
+    perms.add('SECURITY_INCIDENT_MANAGE'); perms.add('SECURITY_INCIDENT_CLOSE')
     api.get.mockResolvedValue({ data: { data: detail({ allowedActions: ['RESOLVE', 'NOTE'] }, { status: 'ACKNOWLEDGED' }) } })
     api.post.mockResolvedValue({ data: {} })
     renderPage()
@@ -88,12 +88,26 @@ describe('IncidentDetailPage', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/v1/security/incidents/i1/resolve', { note: null }))
   })
   it('offers only reopen and note on a resolved incident, and shows time to resolve', async () => {
-    perms.add('SECURITY_MANAGE')
+    perms.add('SECURITY_INCIDENT_MANAGE'); perms.add('SECURITY_INCIDENT_CLOSE')
     api.get.mockResolvedValue({ data: { data: detail({ allowedActions: ['REOPEN', 'NOTE'] }, { status: 'RESOLVED', resolvedAt: '2026-10-02T23:15:00Z' }) } })
     renderPage()
     expect(await screen.findByRole('button', { name: 'Reopen' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Resolve' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Escalate' })).toBeNull()
     expect(screen.getByText('2 h 5 min')).toBeTruthy()
+  })
+  it('hides resolve and reopen from someone who can manage but not close', async () => {
+    perms.add('SECURITY_INCIDENT_MANAGE')
+    api.get.mockResolvedValue({ data: { data: detail() } })
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Acknowledge' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Resolve' })).toBeNull()
+  })
+  it('offers a closer only the closing actions, not acknowledge, assign or escalate', async () => {
+    perms.add('SECURITY_INCIDENT_CLOSE')
+    api.get.mockResolvedValue({ data: { data: detail() } })
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Resolve' })).toBeTruthy()
+    for (const n of ['Acknowledge', 'Assign', 'Escalate', 'Add note']) expect(screen.queryByRole('button', { name: n })).toBeNull()
   })
 })

@@ -1,7 +1,7 @@
 // src/pages/security/SiteBillingCard.tsx
 //
 // What a site is billed: its contract rates, the billing preview for a month, and invoice drafts saved from that preview.
-// SECURITY_ADMIN only (the server enforces it too). Nothing here is an invoice and VAT is not calculated.
+// SECURITY_BILLING_MANAGE only (the server enforces it too). Nothing here is an invoice and VAT is not calculated.
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronLeft, ChevronRight, Receipt } from "lucide-react"
@@ -30,7 +30,7 @@ const unwrap = <T,>(r: { data?: { data?: T } }): T => r.data?.data as T
 const today = () => dayIn(getCompanyZone())
 
 export default function SiteBillingCard({ siteId }: { siteId: string }) {
-  const canAdmin = usePermission("SECURITY_ADMIN")
+  const canAdmin = usePermission("SECURITY_BILLING_MANAGE")
   const { ready } = useCompanyZone()
   const [picked, setPicked] = useState<string | null>(null)
   const [basis, setBasis] = useState<"SCHEDULED" | "ACTUAL">("SCHEDULED")

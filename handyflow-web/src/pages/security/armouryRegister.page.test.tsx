@@ -12,7 +12,7 @@ import { useAuthStore } from '../../store/auth.store'
 afterEach(() => cleanup())
 beforeEach(() => {
   vi.clearAllMocks()
-  useAuthStore.setState({ user: { permissions: ['SECURITY_MANAGE'] } } as never)
+  useAuthStore.setState({ user: { permissions: ['SECURITY_MANAGE', 'SECURITY_ARMOURY_ADMIN'] } } as never)
   api.get.mockResolvedValue({ data: { data: { content: [], last: true } } })
   api.post.mockResolvedValue({ data: {} })
 })

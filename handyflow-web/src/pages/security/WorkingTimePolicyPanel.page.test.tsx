@@ -22,7 +22,7 @@ const field = (n: string) => screen.getByLabelText(n) as HTMLInputElement
 const saveBtn = () => screen.getByRole("button", { name: "Save policy" }) as HTMLButtonElement
 
 describe("WorkingTimePolicyPanel", () => {
-  beforeEach(() => { api.get.mockReset(); api.post.mockReset(); as(["SECURITY_MANAGE"]) })
+  beforeEach(() => { api.get.mockReset(); api.post.mockReset(); as(["SECURITY_ROSTER_MANAGE"]) })
   afterEach(cleanup)
 
   it("lists policies by category with their status and legal basis", async () => {

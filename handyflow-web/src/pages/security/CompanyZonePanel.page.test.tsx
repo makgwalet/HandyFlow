@@ -26,7 +26,7 @@ async function openAndType(z: string) {
 }
 
 describe("CompanyZonePanel", () => {
-  beforeEach(() => { api.get.mockReset(); api.put.mockReset(); as(["SECURITY_MANAGE"]) })
+  beforeEach(() => { api.get.mockReset(); api.put.mockReset(); as(["SECURITY_SITE_MANAGE"]) })
   afterEach(cleanup)
 
   it("shows the zone, its abbreviation and the local time", async () => {

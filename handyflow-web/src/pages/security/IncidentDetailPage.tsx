@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AlertTriangle, ArrowLeft, FileText } from "lucide-react"
 import { apiClient } from "../../api/client"
 import { downloadPdf } from "./securityPdf"
-import { usePermissions } from "../../hooks/usePermission"
+import { usePermission } from "../../hooks/usePermission"
 import Chip from "../../components/ui/Chip"
 import { PageHeader } from "../../components/ui/PageHeader"
 import EvidenceFiles from "./EvidenceFiles"
@@ -71,7 +71,8 @@ export default function IncidentDetailPage() {
   useCompanyZone()
   const { id } = useParams<{ id: string }>()
   const qc = useQueryClient()
-  const canManage = usePermissions(["SECURITY_MANAGE", "SECURITY_ADMIN"])
+  const canManage = usePermission("SECURITY_INCIDENT_MANAGE")
+  const canClose = usePermission("SECURITY_INCIDENT_CLOSE")
   const [action, setAction] = useState<string | null>(null)
   const [msg, setMsg] = useState("")
   const { data, isLoading, error } = useQuery<IncidentCase>({
@@ -98,7 +99,7 @@ export default function IncidentDetailPage() {
   )
 
   const i = data.incident
-  const buttons = canManage ? availableActions(data.allowedActions) : []
+  const buttons = availableActions(data.allowedActions).filter(b => (b.action === "RESOLVE" || b.action === "REOPEN") ? canClose : canManage)
   const open = i.status !== "RESOLVED"
   const toAck = elapsed(i.reportedAt, i.acknowledgedAt), toRes = elapsed(i.reportedAt, i.resolvedAt)
   const row = (label: string, value: React.ReactNode) => (

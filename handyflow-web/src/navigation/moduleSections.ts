@@ -124,7 +124,7 @@ export const SECURITY_SECTIONS: ModuleSections = {
         { id: 'sites', label: 'Sites', icon: MapPin },
         { id: 'branches', label: 'Branches', icon: GitBranch },
         { id: 'site-access', label: 'Site access', icon: UserCheck, permission: 'SECURITY_ADMIN' },
-        { id: 'invoice-drafts', label: 'Invoice drafts', icon: Receipt, permission: 'SECURITY_ADMIN' },
+        { id: 'invoice-drafts', label: 'Invoice drafts', icon: Receipt, permission: 'SECURITY_BILLING_MANAGE' },
         { id: 'armoury', label: 'Armoury', icon: Crosshair },
         { id: 'cctv', label: 'CCTV', icon: Camera },
         { id: 'sessions', label: 'Devices', icon: Tablet },

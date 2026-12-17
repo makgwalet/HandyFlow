@@ -30,7 +30,7 @@ export default function OccurrenceBookCard({ siteId }: { siteId: string }) {
   const [signNote, setSignNote] = useState("")
   const [signErr, setSignErr] = useState("")
   const ref = useRef<string | null>(null)
-  const canWrite = useAuthStore(s => s.hasPermission("SECURITY_MANAGE"))
+  const canWrite = useAuthStore(s => s.hasPermission("SECURITY_INCIDENT_MANAGE"))
   const qc = useQueryClient()
 
   const { data, isLoading, error } = useQuery<ObDay>({

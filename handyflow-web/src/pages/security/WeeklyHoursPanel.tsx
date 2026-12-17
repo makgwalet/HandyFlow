@@ -25,7 +25,7 @@ export default function WeeklyHoursPanel() {
   const [all, setAll] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const qc = useQueryClient()
-  const canManage = useAuthStore(s => s.hasPermission("SECURITY_MANAGE"))
+  const canManage = useAuthStore(s => s.hasPermission("SECURITY_ROSTER_MANAGE"))
   const policies = useQuery({
     queryKey: ["working-time-policies"], enabled: canManage,
     queryFn: async () => (await apiClient.get("/api/v1/security/working-time-policies")).data?.data,

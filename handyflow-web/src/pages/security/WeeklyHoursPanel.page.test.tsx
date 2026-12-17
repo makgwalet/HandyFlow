@@ -90,7 +90,7 @@ describe("WeeklyHoursPanel", () => {
   })
 
   const serveManager = (rows: unknown[], policies: unknown[] = [{ category: "DEFAULT", effectiveFrom: "2020-01-01", ordinaryWeekly: 45, maxOvertimeWeekly: 10, maxDaily: 12, minRestHours: 12 }, { category: "NIGHT", effectiveFrom: "2020-01-01", ordinaryWeekly: 48, maxOvertimeWeekly: 12, maxDaily: 12, minRestHours: 12 }]) => {
-    useAuthStore.setState({ user: { permissions: ["SECURITY_MANAGE"] } } as never)
+    useAuthStore.setState({ user: { permissions: ["SECURITY_ROSTER_MANAGE"] } } as never)
     api.get.mockImplementation((url: string) => url.includes("working-time-policies") ? Promise.resolve({ data: { data: policies } }) : Promise.resolve(report(rows)))
   }
 

@@ -28,7 +28,7 @@ function setup(list: Record<string, unknown>[]) {
 afterEach(() => cleanup())
 beforeEach(() => {
   vi.clearAllMocks()
-  useAuthStore.setState({ user: { permissions: ['SECURITY_MANAGE', 'SECURITY_ARMOURY_ISSUE'] } } as never)
+  useAuthStore.setState({ user: { permissions: ['SECURITY_MANAGE', 'SECURITY_ARMOURY_ISSUE', 'SECURITY_ARMOURY_ADMIN'] } } as never)
 })
 
 describe('ArmouryTab', () => {

@@ -31,13 +31,13 @@ function route() {
 function show() {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SiteBillingCard siteId="s1" /></QueryClientProvider>)
 }
-const asAdmin = () => useAuthStore.setState({ user: { permissions: ["SECURITY_ADMIN"] } } as never)
+const asAdmin = () => useAuthStore.setState({ user: { permissions: ["SECURITY_BILLING_MANAGE"] } } as never)
 
 describe("SiteBillingCard", () => {
   beforeEach(() => { api.get.mockReset(); api.post.mockReset(); rates = [rate()]; drafts = []; pv = preview(); route(); asAdmin() })
   afterEach(() => { cleanup(); useAuthStore.setState({ user: null } as never) })
 
-  it("shows nothing, and asks for nothing, to anyone without SECURITY_ADMIN", () => {
+  it("shows nothing, and asks for nothing, to anyone without SECURITY_BILLING_MANAGE", () => {
     useAuthStore.setState({ user: { permissions: ["SECURITY_MANAGE"] } } as never)
     const { container } = show()
     expect(container.innerHTML).toBe("")

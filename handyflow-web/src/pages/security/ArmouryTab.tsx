@@ -315,10 +315,10 @@ export default function ArmouryTab() {
           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "var(--hf-text)" }}>Firearms Register</h2>
           <p style={{ margin: "2px 0 0", fontSize: 12, color: "var(--hf-text-muted)" }}>{firearms.length} registered · {firearms.filter(f => f.status === "ISSUED").length} issued</p>
         </div>
-        <button onClick={() => { setForm({ firearmSerial: "", firearmType: "", makeModel: "", sapsLicenseNumber: "", licenseExpiry: "", notes: "" }); setView("register") }}
+        {acc.armouryAdmin && <button onClick={() => { setForm({ firearmSerial: "", firearmType: "", makeModel: "", sapsLicenseNumber: "", licenseExpiry: "", notes: "" }); setView("register") }}
           style={{ ...primaryBtn, width: "auto", display: "flex", alignItems: "center", gap: 6 }}>
           <Plus size={14} /> Register Firearm
-        </button>
+        </button>}
       </div>
 
       {apiError && <p role="alert" style={{ color: "var(--hf-danger-text)", fontSize: 12, marginBottom: 12 }}>{apiError}</p>}
@@ -379,14 +379,14 @@ export default function ArmouryTab() {
                       <ArrowRight size={12} /> Issue
                     </button>
                   )}
-                  {(f.status === "IN_ARMOURY" || f.status === "ISSUED") && (
+                  {acc.armouryAdmin && (f.status === "IN_ARMOURY" || f.status === "ISSUED") && (
                     <button onClick={() => { setSelected(f); setLostForm({ notes: "", sapsCaseNumber: "" }); setApiError(""); setView("lost") }}
                       title="Report this firearm lost or stolen"
                       style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 12px", borderRadius: 7, border: "1px solid var(--hf-danger-border, var(--hf-border))", background: "var(--hf-surface)", color: "var(--hf-danger-text-strong)", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
                       <ShieldAlert size={12} /> Report lost
                     </button>
                   )}
-                  {f.status === "LOST" && !f.sapsCaseNumber && (
+                  {acc.armouryAdmin && f.status === "LOST" && !f.sapsCaseNumber && (
                     <button onClick={() => { setSelected(f); setSapsCase(""); setApiError(""); setView("saps") }}
                       style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 12px", borderRadius: 7, border: "1px solid var(--hf-border)", background: "var(--hf-surface-muted)", color: "var(--hf-text-secondary)", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
                       SAPS case

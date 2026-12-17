@@ -14,7 +14,7 @@ const btn: React.CSSProperties = { padding: "6px 12px", border: "1px solid var(-
 
 export default function CompanyZonePanel() {
   const qc = useQueryClient()
-  const canManage = useAuthStore(s => s.hasPermission("SECURITY_MANAGE"))
+  const canManage = useAuthStore(s => s.hasPermission("SECURITY_SITE_MANAGE"))
   const [open, setOpen] = useState(false)
   const [wanted, setWanted] = useState("")
   const [effect, setEffect] = useState<ZoneEffect | null>(null)

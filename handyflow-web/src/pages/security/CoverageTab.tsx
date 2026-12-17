@@ -32,7 +32,7 @@ export default function CoverageTab() {
   useCompanyZone()
   const [siteId, setSiteId] = useState("")
   const [days, setDays] = useState(7)
-  const canManage = useAuthStore(s => s.hasPermission("SECURITY_MANAGE"))
+  const canManage = useAuthStore(s => s.hasPermission("SECURITY_ROSTER_MANAGE"))
 
   const { data: sites = [] } = useQuery<{ id: string; name: string }[]>({ queryKey: ["coverage-sites"], queryFn: async () => unwrap(await apiClient.get("/api/v1/security/sites?size=200")) })
   const { data, isLoading, error } = useQuery<CoverageBoard>({

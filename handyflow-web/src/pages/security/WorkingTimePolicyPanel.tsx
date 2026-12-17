@@ -26,7 +26,7 @@ const FIELDS: { key: keyof Draft; text: string }[] = [
 
 export default function WorkingTimePolicyPanel() {
   const qc = useQueryClient()
-  const canManage = useAuthStore(s => s.hasPermission("SECURITY_MANAGE"))
+  const canManage = useAuthStore(s => s.hasPermission("SECURITY_ROSTER_MANAGE"))
   useCompanyZone()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<Draft>(() => emptyDraft())

@@ -12,6 +12,16 @@ export function useSecurityAccess(): SecurityAccess {
     screeningDecide: usePermission("SECURITY_SCREENING_DECIDE"),
     bankingManage: usePermission("SECURITY_GUARD_BANKING_MANAGE"),
     integrationsManage: usePermission("SECURITY_INTEGRATIONS_MANAGE"),
+    attendanceOverride: usePermission("SECURITY_ATTENDANCE_OVERRIDE"),
+    rosterManage: usePermission("SECURITY_ROSTER_MANAGE"),
+    incidentManage: usePermission("SECURITY_INCIDENT_MANAGE"),
+    incidentClose: usePermission("SECURITY_INCIDENT_CLOSE"),
+    controlRoom: usePermission("SECURITY_CONTROL_ROOM"),
+    patrolManage: usePermission("SECURITY_PATROL_MANAGE"),
+    siteManage: usePermission("SECURITY_SITE_MANAGE"),
+    billingManage: usePermission("SECURITY_BILLING_MANAGE"),
+    clientPortalManage: usePermission("SECURITY_CLIENT_PORTAL_MANAGE"),
+    armouryAdmin: usePermission("SECURITY_ARMOURY_ADMIN"),
     securityAdmin: usePermission("SECURITY_ADMIN"),
   }
 }

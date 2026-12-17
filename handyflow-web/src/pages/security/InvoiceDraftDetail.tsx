@@ -1,7 +1,7 @@
 // src/pages/security/InvoiceDraftDetail.tsx
 //
 // One invoice draft opened up: who/when it moved, and the frozen billing preview it was made from. Read only.
-// Used under a draft on the site's billing card and on the Invoice drafts screen. SECURITY_ADMIN only (the server enforces it too).
+// Used under a draft on the site's billing card and on the Invoice drafts screen. SECURITY_BILLING_MANAGE only (the server enforces it too).
 import { useQuery } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import Chip from "../../components/ui/Chip"

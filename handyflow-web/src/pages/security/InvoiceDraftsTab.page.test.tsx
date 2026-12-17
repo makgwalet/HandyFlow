@@ -22,7 +22,7 @@ describe("InvoiceDraftsTab", () => {
     api.get.mockReset(); body = { items: [item(), item({ id: "d2", siteId: "s2", siteName: "Mall", status: "APPROVED", totalCents: 500000 }), item({ id: "d3", status: "VOID", voidReason: "Wrong rate", totalCents: 99 })], truncated: false }
     api.get.mockImplementation((url: string) => url === "/api/v1/security/invoice-drafts" ? (body instanceof Error ? Promise.reject(body) : Promise.resolve(wrap(body)))
       : Promise.resolve(wrap({ draft: item(), snapshot: { lines: [], totalCents: 1850000, billedHours: 0, unpricedHours: 0, warnings: [] } })))
-    useAuthStore.setState({ user: { permissions: ["SECURITY_ADMIN"] } } as never)
+    useAuthStore.setState({ user: { permissions: ["SECURITY_BILLING_MANAGE"] } } as never)
   })
   afterEach(() => { cleanup(); useAuthStore.setState({ user: null } as never) })
 

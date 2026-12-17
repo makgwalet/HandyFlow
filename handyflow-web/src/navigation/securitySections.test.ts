@@ -21,13 +21,13 @@ describe("Security navigation: Close Protection", () => {
 })
 
 describe("Security navigation: Invoice drafts", () => {
-  it("is offered only to administrators, because the list endpoint requires SECURITY_ADMIN", () => {
+  it("is offered only to people with SECURITY_BILLING_MANAGE, because the list endpoint requires it", () => {
     expect(ids(["SECURITY_READ", "SECURITY_MANAGE"])).not.toContain("invoice-drafts")
-    expect(ids(["SECURITY_READ", "SECURITY_ADMIN"])).toContain("invoice-drafts")
+    expect(ids(["SECURITY_READ", "SECURITY_BILLING_MANAGE"])).toContain("invoice-drafts")
   })
   it("sends a deep link back to the default section for everyone else", () => {
     expect(findSection(SECURITY_SECTIONS, "invoice-drafts", ["SECURITY_READ"])?.section.id).not.toBe("invoice-drafts")
-    expect(findSection(SECURITY_SECTIONS, "invoice-drafts", ["SECURITY_ADMIN"])?.section.id).toBe("invoice-drafts")
+    expect(findSection(SECURITY_SECTIONS, "invoice-drafts", ["SECURITY_BILLING_MANAGE"])?.section.id).toBe("invoice-drafts")
   })
 })
 

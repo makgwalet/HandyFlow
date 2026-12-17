@@ -81,7 +81,8 @@ function EditDialog({ c, onClose, onSaved }: { c: CheckpointRow; onClose: () => 
 export default function CheckpointsTab() {
   useCompanyZone()
   const qc = useQueryClient()
-  const canManage = usePermission("SECURITY_MANAGE")
+  const canPatrol = usePermission("SECURITY_PATROL_MANAGE")   // edit, switch on/off
+  const canSite = usePermission("SECURITY_SITE_MANAGE")       // print and replace the QR code
   const [siteId, setSiteId] = useState("")
   const [search, setSearch] = useState("")
   const [quietOnly, setQuietOnly] = useState(false)
@@ -154,12 +155,12 @@ export default function CheckpointsTab() {
                   {c.active ? <Chip tone={st.tone}>{st.label}</Chip> : <span style={{ color: "var(--hf-text-muted)" }}>Not scannable</span>}
                   {c.lastScanAt && <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginTop: 3 }}>last scan {fmtT(c.lastScanAt)}</div>}
                 </div>
-                {canManage && (
+                {(canPatrol || canSite) && (
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {c.active && <button style={btn} aria-label={`Print QR for ${c.name}`} onClick={() => openPdf(`${base(c)}/qr-pdf`).catch(e => setMsg(errText(e)))}><Printer size={12} />Print</button>}
-                    {c.active && <button style={btn} aria-label={`New QR for ${c.name}`} onClick={() => { if (window.confirm(`Create a new QR code for ${c.name}? The sticker on site stops working immediately and must be replaced.`)) rotate.mutate(c) }}><RefreshCw size={12} />New QR</button>}
-                    <button style={btn} aria-label={`Edit ${c.name}`} onClick={() => setEditing(c)}><Pencil size={12} />Edit</button>
-                    <button style={btn} aria-label={`${c.active ? "Switch off" : "Switch on"} ${c.name}`} onClick={() => { const w = deactivateWarning(c); if (!w || window.confirm(w)) toggle.mutate(c) }}><Power size={12} />{c.active ? "Switch off" : "Switch on"}</button>
+                    {c.active && canSite && <button style={btn} aria-label={`Print QR for ${c.name}`} onClick={() => openPdf(`${base(c)}/qr-pdf`).catch(e => setMsg(errText(e)))}><Printer size={12} />Print</button>}
+                    {c.active && canSite && <button style={btn} aria-label={`New QR for ${c.name}`} onClick={() => { if (window.confirm(`Create a new QR code for ${c.name}? The sticker on site stops working immediately and must be replaced.`)) rotate.mutate(c) }}><RefreshCw size={12} />New QR</button>}
+                    {canPatrol && <button style={btn} aria-label={`Edit ${c.name}`} onClick={() => setEditing(c)}><Pencil size={12} />Edit</button>}
+                    {canPatrol && <button style={btn} aria-label={`${c.active ? "Switch off" : "Switch on"} ${c.name}`} onClick={() => { const w = deactivateWarning(c); if (!w || window.confirm(w)) toggle.mutate(c) }}><Power size={12} />{c.active ? "Switch off" : "Switch on"}</button>}
                   </div>
                 )}
               </div>

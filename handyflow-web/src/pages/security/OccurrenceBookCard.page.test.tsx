@@ -65,7 +65,7 @@ describe("OccurrenceBookCard", () => {
   })
 
   it("managers add an entry, with a reference, and the text clears", async () => {
-    as(["SECURITY_READ", "SECURITY_MANAGE"])
+    as(["SECURITY_READ", "SECURITY_INCIDENT_MANAGE"])
     api.get.mockResolvedValue(day([]))
     show()
     fireEvent.change(await screen.findByLabelText("Entry text"), { target: { value: "  Gate 2 lock fixed " } })
@@ -81,7 +81,7 @@ describe("OccurrenceBookCard", () => {
   })
 
   it("refuses a too-short entry without calling the server", async () => {
-    as(["SECURITY_MANAGE"])
+    as(["SECURITY_INCIDENT_MANAGE"])
     api.get.mockResolvedValue(day([]))
     show()
     fireEvent.change(await screen.findByLabelText("Entry text"), { target: { value: "ab" } })
@@ -91,7 +91,7 @@ describe("OccurrenceBookCard", () => {
   })
 
   it("keeps the text and shows the server message when adding fails", async () => {
-    as(["SECURITY_MANAGE"])
+    as(["SECURITY_INCIDENT_MANAGE"])
     api.get.mockResolvedValue(day([]))
     api.post.mockImplementation(() => Promise.reject({ response: { data: { message: "Site not found" } } }))
     show()
@@ -102,7 +102,7 @@ describe("OccurrenceBookCard", () => {
   })
 
   it("a retry of the same text reuses the reference, edited text gets a new one", async () => {
-    as(["SECURITY_MANAGE"])
+    as(["SECURITY_INCIDENT_MANAGE"])
     api.get.mockResolvedValue(day([]))
     api.post.mockImplementation(() => Promise.reject(new Error("net")))
     show()
@@ -135,7 +135,7 @@ describe("OccurrenceBookCard", () => {
   const signedOff = { signedBy: "u1", signedByName: "Ann Smith", signedAt: "2026-11-20T20:10:00Z", note: "quiet night" }
 
   it("shows who signed the day and offers corrections only", async () => {
-    as(["SECURITY_MANAGE"])
+    as(["SECURITY_INCIDENT_MANAGE"])
     api.get.mockResolvedValue(day([], signedOff))
     show()
     expect((await screen.findAllByText(/Signed off by Ann Smith/)).length).toBe(2)
@@ -146,7 +146,7 @@ describe("OccurrenceBookCard", () => {
   })
 
   it("a correction on a signed day is sent as CORRECTION even if Note was chosen before", async () => {
-    as(["SECURITY_MANAGE"])
+    as(["SECURITY_INCIDENT_MANAGE"])
     api.get.mockResolvedValue(day([], signedOff))
     show()
     fireEvent.change(await screen.findByLabelText("Entry text"), { target: { value: "Time was 22:05" } })
@@ -164,7 +164,7 @@ describe("OccurrenceBookCard", () => {
   })
 
   it("managers confirm before signing, then the day is signed with the date", async () => {
-    as(["SECURITY_MANAGE"])
+    as(["SECURITY_INCIDENT_MANAGE"])
     api.get.mockResolvedValue(day([]))
     show()
     fireEvent.click(await screen.findByText("Sign this day"))
@@ -180,7 +180,7 @@ describe("OccurrenceBookCard", () => {
   })
 
   it("cancel closes the confirmation without signing", async () => {
-    as(["SECURITY_MANAGE"])
+    as(["SECURITY_INCIDENT_MANAGE"])
     api.get.mockResolvedValue(day([]))
     show()
     fireEvent.click(await screen.findByText("Sign this day"))
@@ -190,7 +190,7 @@ describe("OccurrenceBookCard", () => {
   })
 
   it("shows the server message when signing fails", async () => {
-    as(["SECURITY_MANAGE"])
+    as(["SECURITY_INCIDENT_MANAGE"])
     api.get.mockResolvedValue(day([]))
     api.post.mockImplementation(() => Promise.reject({ response: { data: { message: "That day has not happened yet." } } }))
     show()

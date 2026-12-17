@@ -43,7 +43,7 @@ export default function MonthlyPackCard({ siteId }: { siteId: string }) {
     queryKey: ["monthly-pack", siteId, month], enabled: zoneReady,
     queryFn: async () => (await apiClient.get(`/api/v1/security/sites/${siteId}/monthly-pack`, { params: { month } })).data?.data,
   })
-  const canManage = useAuthStore(s => s.hasPermission("SECURITY_MANAGE"))
+  const canManage = useAuthStore(s => s.hasPermission("SECURITY_CLIENT_PORTAL_MANAGE"))
   const ok = !!data && !!data.cover && !!data.patrols && !!data.incidents && !!data.visitors && !!data.occurrenceBook && !!data.shifts
 
   return (

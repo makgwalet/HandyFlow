@@ -1,5 +1,28 @@
 # Security module changelog (patches)
 
+## 0783: web screens follow the permission split
+
+Web only. The server is unchanged. Each button that asked for `SECURITY_MANAGE` or `SECURITY_ADMIN` now asks for the permission the route behind it asks for since 0782, so a role narrowed to, say, Rostering officer sees the buttons it can use and none it cannot.
+
+| Screen | Now asks for |
+|---|---|
+| Scheduler, Coverage, Weekly hours, Working-time policies | SECURITY_ROSTER_MANAGE |
+| Incident detail: acknowledge, assign, escalate, note, evidence | SECURITY_INCIDENT_MANAGE |
+| Incident detail: resolve, reopen | SECURITY_INCIDENT_CLOSE |
+| Occurrence book (write, sign) | SECURITY_INCIDENT_MANAGE |
+| Patrol detail (acknowledge), checkpoint edit and switch on/off | SECURITY_PATROL_MANAGE |
+| Checkpoint QR print and replace | SECURITY_SITE_MANAGE |
+| Company time zone | SECURITY_SITE_MANAGE |
+| Monthly pack card | SECURITY_CLIENT_PORTAL_MANAGE |
+| Site billing card, Invoice drafts (screen and menu entry) | SECURITY_BILLING_MANAGE |
+| Armoury: register, report lost, SAPS case | SECURITY_ARMOURY_ADMIN (these buttons had no check before) |
+
+- `securityAccess` / `useSecurityAccess` gained the ten flags.
+- Left as they were (their routes still ask for MANAGE or ADMIN): guard profile tabs, complaints, devices, SLA, site access, access log, risk rules, readiness, guard access.
+- **Not gated yet (no check existed before; the server still refuses):** the sites, post orders, branches, regions, control room, rotations, armoury licence/service and client portal link buttons. A narrowed role sees them and gets a refusal. Adding checks is mechanical and is a follow-up.
+- **Tests:** 12 existing page tests moved to the new permission names; new tests for incident close vs manage (both directions) and `securityAccess.split.test.ts` (each flag follows only its own permission; MANAGE and ADMIN imply none). A deliberate break of the close rule failed both new incident tests.
+- **Ran:** `vitest` on `src/pages/security`, `src/navigation`, `src/pages/settings` (1,020 tests, all pass after fixes) and `tsc --noEmit` (clean). **Not run:** the app in a browser, the full web suite, `vite build`.
+
 ## 0782: permission split, round 1 (13 to 23 permissions; 104 routes move)
 
 Approved as written on 17 Dec 2026, with the tenant token-version bump. Design and route table: `SECURITY-PERMISSION-SPLIT-PROPOSAL-2026-12-17.md`.

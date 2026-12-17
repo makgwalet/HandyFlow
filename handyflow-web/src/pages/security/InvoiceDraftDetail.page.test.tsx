@@ -30,7 +30,7 @@ function route() {
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SiteBillingCard siteId="s1" /></QueryClientProvider>)
 
 describe("a draft opened on the site's billing card", () => {
-  beforeEach(() => { api.get.mockReset(); drafts = [draft()]; detailBody = { draft: draft(), snapshot: snap() }; route(); useAuthStore.setState({ user: { permissions: ["SECURITY_ADMIN"] } } as never) })
+  beforeEach(() => { api.get.mockReset(); drafts = [draft()]; detailBody = { draft: draft(), snapshot: snap() }; route(); useAuthStore.setState({ user: { permissions: ["SECURITY_BILLING_MANAGE"] } } as never) })
   afterEach(() => { cleanup(); useAuthStore.setState({ user: null } as never) })
 
   it("loads nothing about a draft until it is opened", async () => {

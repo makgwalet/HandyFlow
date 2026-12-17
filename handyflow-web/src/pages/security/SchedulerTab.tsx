@@ -68,7 +68,7 @@ function AddShift({ guard, day, sites, onClose, onSaved }: { guard: GridGuard; d
 export default function SchedulerTab() {
   const { ready: zoneReady } = useCompanyZone()
   const qc = useQueryClient()
-  const canManage = usePermission("SECURITY_MANAGE")
+  const canManage = usePermission("SECURITY_ROSTER_MANAGE")
   // The week the person picked, else this week in the company's zone (so a page that opened before the zone arrived does not keep the wrong week).
   const [pickedMonday, setMonday] = useState<string | null>(null)
   const monday = pickedMonday ?? mondayOf(new Date())
