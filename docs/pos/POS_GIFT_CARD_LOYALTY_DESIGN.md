@@ -110,3 +110,5 @@ Read from the code only; nothing was run. I did not confirm how the Z-report tre
 - **G5b (built in 0754):** a refund of a gift-card sale can be given as store credit by asking for refund method STORE_CREDIT; the card is left alone and the value comes back as a new store-credit card through the existing issue step. Not built: an exchange of a card-paid sale or a gift card inside an exchange, and the mixed card-and-cash refund (G4c; needs the owner's decision between three options recorded in the changelog for 0753).
 
 - **G8 (built in 0755):** a numbered till slip (GCS-000001 series) for every gift card sale, reprintable and audited. Not built: the card screens that show and print it, and a slip for store credit or a re-issue.
+
+- **G9 (built in 0756):** the first gift card screens: sell a card (code shown once, slip shown and printed), check a balance, what is owed with the proof and a confirmed expiry run. Not built: the card settings screen, the adjustment queue screen, paying with a card on the sale screen, a refund-to-store-credit screen, loyalty screens.
