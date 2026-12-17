@@ -97,6 +97,20 @@ class JwtServiceTest {
     }
 
     /** Same claim shape as AdminAuthService.generateImpersonationToken() — no "permissions" claim. */
+    @Test
+    @DisplayName("a guard session token may not act as a company user; a normal token may")
+    void guardTokenIsNotATenantToken() {
+        String guard = io.jsonwebtoken.Jwts.builder().subject(UUID.randomUUID().toString())
+                .claim("role", "GUARD").claim("tenantId", UUID.randomUUID().toString())
+                .claim("authorities", java.util.List.of("SECURITY_GUARD"))
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8))).compact();
+        assertThat(jwtService.extractRole(guard)).isEqualTo("GUARD");
+        assertThat(jwtService.mayActAsTenantUser(guard)).isFalse();
+        String user = jwtService.generateToken(UUID.randomUUID(), UUID.randomUUID(), "u@example.com", "J", "D", Set.of("INVOICE_READ"));
+        assertThat(jwtService.mayActAsTenantUser(user)).isTrue();
+    }
+
     private String tokenWithoutPermissionsClaim() {
         SecretKey key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
         return Jwts.builder()

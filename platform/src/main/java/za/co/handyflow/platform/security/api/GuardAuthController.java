@@ -108,6 +108,7 @@ public class GuardAuthController {
     // ── 2. GUARD SESSION — requires valid guard JWT ────────────────────────────
 
     @PostMapping("/api/v1/guard/auth/change-pin")
+    @PreAuthorize("hasAuthority('SECURITY_GUARD')")
     @Operation(
             summary = "Guard self-service PIN change",
             description = """
@@ -125,6 +126,7 @@ public class GuardAuthController {
     }
 
     @PostMapping("/api/v1/guard/auth/logout")
+    @PreAuthorize("hasAuthority('SECURITY_GUARD')")
     @Operation(
             summary = "Guard logout — revoke the current session token",
             description = """

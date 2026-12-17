@@ -321,11 +321,20 @@ public class PatrolRoundService {
         return routeRepository.save(route);
     }
 
+    /**
+     * Adds a checkpoint to a route. Both must belong to the caller's company: a route or checkpoint of another company looks like it does not exist.
+     * (Before 0781 this looked the route up by id alone, so a user with the whole company in scope could change another company's route.)
+     */
     @Transactional
-    public void addCheckpointToRoute(UUID routeId, UUID checkpointId, int sequence) {
+    public void addCheckpointToRoute(TenantId tenantId, UUID routeId, UUID checkpointId, int sequence) {
         PatrolRoute route = routeRepository.findById(routeId)
+                .filter(r -> tenantId.equals(r.getTenantId()))
                 .orElseThrow(() -> new za.co.handyflow.platform.shared
                         .ResourceNotFoundException("PatrolRoute", routeId.toString()));
+        checkpointRepository.findById(checkpointId)
+                .filter(c -> tenantId.equals(c.getTenantId()))
+                .orElseThrow(() -> new za.co.handyflow.platform.shared
+                        .ResourceNotFoundException("Checkpoint", checkpointId.toString()));
         PatrolRouteCheckpoint rcp = PatrolRouteCheckpoint.create(
                 routeId, checkpointId, sequence);
         route.getCheckpoints().add(rcp);

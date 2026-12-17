@@ -152,6 +152,16 @@ public class JwtService {
         return v == null ? 0 : v;
     }
 
+    /** The token's role claim, or null for an ordinary user token. */
+    public String extractRole(String token) {
+        return extractClaim(token, claims -> claims.get("role", String.class));
+    }
+
+    /** False for a guard session token: it may only be used on guard routes (see {@link TokenKinds}). */
+    public boolean mayActAsTenantUser(String token) {
+        return TokenKinds.mayActAsTenantUser(extractRole(token));
+    }
+
     public boolean isTokenValid(String token) {
         try {
             parseClaims(token);

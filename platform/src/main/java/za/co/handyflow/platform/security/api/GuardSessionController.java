@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.security.application.internal.DeviceSessionService;
 import za.co.handyflow.platform.security.application.internal.GuardLocationService;
@@ -61,6 +62,7 @@ public class GuardSessionController {
     private final za.co.handyflow.platform.security.application.internal.DeviceHeartbeatService heartbeat;
 
     @PostMapping("/open")
+    @PreAuthorize("hasAuthority('SECURITY_GUARD')")
     @Operation(
             summary = "Open a guard session on a device (clock in) — guard-facing",
             description = "Same validation and behaviour as the tenant-JWT-surfaced " +
@@ -77,6 +79,7 @@ public class GuardSessionController {
     }
 
     @PostMapping("/{sessionId}/close")
+    @PreAuthorize("hasAuthority('SECURITY_GUARD')")
     @Operation(
             summary = "Close a guard session (clock out) — guard-facing",
             description = "Same patrol-coverage and resource-return enforcement as the " +
@@ -90,6 +93,7 @@ public class GuardSessionController {
     }
 
     @GetMapping("/current")
+    @PreAuthorize("hasAuthority('SECURITY_GUARD')")
     @Operation(
             summary = "Get the currently open session on a device — guard-facing",
             description = "Used by the kiosk lock screen to decide whether to show " +
@@ -105,6 +109,7 @@ public class GuardSessionController {
     }
 
     @PostMapping("/{sessionId}/location")
+    @PreAuthorize("hasAuthority('SECURITY_GUARD')")
     @Operation(
             summary = "Record a GPS ping for the guard on this open session — guard-facing",
             description = "Called roughly every 5 minutes while a session is open. " +
@@ -124,6 +129,7 @@ public class GuardSessionController {
     // ── Resource Custody ───────────────────────────────────────────────────────
 
     @PostMapping("/{sessionId}/resources/checkout")
+    @PreAuthorize("hasAuthority('SECURITY_GUARD')")
     @Operation(
             summary = "Check out a resource (radio, key, firearm, vehicle) — guard-facing",
             description = "Optionally requires witnessedBy (a second guard's ID) for " +
@@ -140,6 +146,7 @@ public class GuardSessionController {
     }
 
     @PostMapping("/resources/{custodyId}/return")
+    @PreAuthorize("hasAuthority('SECURITY_GUARD')")
     @Operation(
             summary = "Return a checked-out resource — guard-facing",
             description = "Records condition on return (GOOD/DAMAGED/MISSING). A session " +
@@ -155,6 +162,7 @@ public class GuardSessionController {
     }
 
     @GetMapping("/resources/mine")
+    @PreAuthorize("hasAuthority('SECURITY_GUARD')")
     @Operation(summary = "Items I have signed out and not returned — guard-facing",
             description = "Always the calling guard's own, resolved from the token. No guard id parameter.")
     public ResponseEntity<ApiResponse<java.util.List<GuardCustodyView>>> myOpenResources() {

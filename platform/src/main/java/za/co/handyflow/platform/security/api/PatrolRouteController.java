@@ -123,7 +123,7 @@ public class PatrolRouteController {
             @PathVariable UUID routeId,
             @Valid @RequestBody AddRouteCheckpointRequest req) {
         child(SiteScopeService.Kind.PATROL_ROUTE, routeId);
-        patrolRoundService.addCheckpointToRoute(routeId, req.checkpointId(), req.sequence());
+        patrolRoundService.addCheckpointToRoute(TenantContext.getTenantIdAsObject(), routeId, req.checkpointId(), req.sequence());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(null));
     }
 

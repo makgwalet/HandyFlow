@@ -61,7 +61,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 if (authHeader != null && authHeader.startsWith("Bearer ")) {
                     final String jwt = authHeader.substring(7);
 
-                    if (jwtService.isTokenValid(jwt) && !staleForTenant(jwt)) {
+                    if (jwtService.isTokenValid(jwt) && !jwtService.mayActAsTenantUser(jwt)) {
+                        log.warn("A guard session token was presented on a company route and was ignored");
+                    } else if (jwtService.isTokenValid(jwt) && !staleForTenant(jwt)) {
                         String userId   = jwtService.extractUserId(jwt);
                         String tenantId = jwtService.extractTenantId(jwt);
                         Set<String> permissions = jwtService.extractPermissions(jwt);

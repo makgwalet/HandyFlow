@@ -272,4 +272,46 @@ class PatrolRoundServiceTest {
         svc.detectMissedRounds();
         verify(rounds).save(r);
     }
+
+    // ── 0781 (SEC-03): adding a checkpoint to a route is tenant-checked ───────
+
+    @Test
+    void anotherCompanysRouteLooksLikeItDoesNotExistAndIsNotChanged() {
+        TenantId mine = TenantId.generate(), theirs = TenantId.generate();
+        UUID routeId = UUID.randomUUID(), cpId = UUID.randomUUID();
+        PatrolRoute route = mock(PatrolRoute.class);
+        when(route.getTenantId()).thenReturn(theirs);
+        when(routes.findById(routeId)).thenReturn(Optional.of(route));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.addCheckpointToRoute(mine, routeId, cpId, 1))
+                .isInstanceOf(za.co.handyflow.platform.shared.ResourceNotFoundException.class);
+        org.mockito.Mockito.verify(routes, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verify(route, org.mockito.Mockito.never()).getCheckpoints();
+    }
+
+    @Test
+    void anotherCompanysCheckpointCannotBeAddedToMyRoute() {
+        TenantId mine = TenantId.generate(), theirs = TenantId.generate();
+        UUID routeId = UUID.randomUUID(), cpId = UUID.randomUUID();
+        PatrolRoute route = mock(PatrolRoute.class); when(route.getTenantId()).thenReturn(mine);
+        Checkpoint cp = mock(Checkpoint.class); when(cp.getTenantId()).thenReturn(theirs);
+        when(routes.findById(routeId)).thenReturn(Optional.of(route));
+        when(checkpointRepo.findById(cpId)).thenReturn(Optional.of(cp));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.addCheckpointToRoute(mine, routeId, cpId, 1))
+                .isInstanceOf(za.co.handyflow.platform.shared.ResourceNotFoundException.class);
+        org.mockito.Mockito.verify(routes, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void myOwnCheckpointOnMyOwnRouteIsAdded() {
+        TenantId mine = TenantId.generate();
+        UUID routeId = UUID.randomUUID(), cpId = UUID.randomUUID();
+        PatrolRoute route = mock(PatrolRoute.class); when(route.getTenantId()).thenReturn(mine);
+        when(route.getCheckpoints()).thenReturn(new java.util.ArrayList<>());
+        Checkpoint cp = mock(Checkpoint.class); when(cp.getTenantId()).thenReturn(mine);
+        when(routes.findById(routeId)).thenReturn(Optional.of(route));
+        when(checkpointRepo.findById(cpId)).thenReturn(Optional.of(cp));
+        service.addCheckpointToRoute(mine, routeId, cpId, 1);
+        org.mockito.Mockito.verify(routes).save(route);
+        org.assertj.core.api.Assertions.assertThat(route.getCheckpoints()).hasSize(1);
+    }
 }
