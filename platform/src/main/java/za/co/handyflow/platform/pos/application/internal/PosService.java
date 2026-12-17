@@ -759,11 +759,24 @@ public class PosService {
             PosTransactionItem orig = originalItemMap.get(line.transactionItemId());
 
             // Refund item reuses original unit price, vat rate, discount
-            PosTransactionItem refundItem = PosTransactionItem.create(
+            PosTransactionItem refundItem;
+            if (orig.isPriceIncludesVat()) {
+                // T2b: a line sold at a VAT-inclusive price takes back its stored amounts; recomputing from a rounded unit price could be a cent out.
+                BigDecimal[] earlier = earlierRefundedOfLine(tenantId, originalTxnId, orig);
+                PosInclusiveRules.RefundLine back = PosInclusiveRules.refundLineAfterEarlier(orig.getLineTotal(), orig.getVatAmount(),
+                        orig.getDiscountAmount(), orig.getQty(), line.qtyReturned(), earlier[0], earlier[1], earlier[2]);
+                refundItem = PosTransactionItem.createInclusive(
+                        refund.getId(), tenantId.getValue(),
+                        orig.getCatalogueItemId(), orig.getItemName(), orig.getSku(),
+                        line.qtyReturned(), orig.getUnitPrice(),
+                        orig.getVatRate(), orig.getDiscountPct(), back.discount(), back.vat(), back.gross());
+            } else {
+                refundItem = PosTransactionItem.create(
                     refund.getId(), tenantId.getValue(),
                     orig.getCatalogueItemId(), orig.getItemName(), orig.getSku(),
                     line.qtyReturned(), orig.getUnitPrice(),
                     orig.getVatRate(), orig.getDiscountPct());
+            }
             refundItem.linkToOriginal(orig.getId());
             refundItem.recordCost(orig.getUnitCost());     // a return takes back the cost the sale carried (2E)
             transactionItemRepo.save(refundItem);
@@ -2199,6 +2212,20 @@ public class PosService {
      * they return (originalItemId). Older refund lines have no link and are matched the old way, by catalogue item.
      * Phase 1A-6: custom (open) items are now counted too; before, a custom line could be refunded again and again.
      */
+    /** Quantity, gross and VAT already refunded on one sold line, from the earlier refund lines saved against it. */
+    private BigDecimal[] earlierRefundedOfLine(TenantId tenantId, UUID originalTxnId, PosTransactionItem orig) {
+        BigDecimal qty = BigDecimal.ZERO, gross = BigDecimal.ZERO, vat = BigDecimal.ZERO;
+        for (PosTransaction refTxn : transactionRepo.findByOriginalTransactionIdAndTenantId(originalTxnId, tenantId)) {
+            if (!refTxn.isCompleted()) continue;
+            for (PosTransactionItem i : transactionItemRepo.findByTransactionId(refTxn.getId())) {
+                if (orig.getId().equals(i.getOriginalItemId())) {
+                    qty = qty.add(i.getQty()); gross = gross.add(i.getLineTotal()); vat = vat.add(i.getVatAmount());
+                }
+            }
+        }
+        return new BigDecimal[]{qty, gross, vat};
+    }
+
     private BigDecimal getAlreadyRefundedQty(TenantId tenantId, UUID originalTxnId, UUID itemId) {
         UUID origCatalogueId = transactionItemRepo.findByTransactionId(originalTxnId).stream()
                 .filter(oi -> oi.getId().equals(itemId)).map(PosTransactionItem::getCatalogueItemId)

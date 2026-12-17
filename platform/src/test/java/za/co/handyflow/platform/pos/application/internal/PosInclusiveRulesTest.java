@@ -64,4 +64,32 @@ class PosInclusiveRulesTest {
         assertThat(one.net().add(one.vat())).isEqualByComparingTo(one.gross());
         assertThat(PosInclusiveRules.refund(sold.gross(), sold.vat(), d("3"), d("0")).gross()).isEqualByComparingTo("0");
     }
+
+    @Test void aRefundLineTakesItsShareOfTheSoldDiscountAndAllOfItWhenWhole() {
+        var sold = PosInclusiveRules.line(d("10.00"), d("4"), d("10"), d("15"));   // base 40.00, discount 4.00, gross 36.00
+        var whole = PosInclusiveRules.refundLine(sold.gross(), sold.vat(), sold.discountAmount(), d("4"), d("4"));
+        assertThat(whole.gross()).isEqualByComparingTo(sold.gross());
+        assertThat(whole.vat()).isEqualByComparingTo(sold.vat());
+        assertThat(whole.discount()).isEqualByComparingTo("4.00");
+        var half = PosInclusiveRules.refundLine(sold.gross(), sold.vat(), sold.discountAmount(), d("4"), d("2"));
+        assertThat(half.gross()).isEqualByComparingTo("18.00");
+        assertThat(half.discount()).isEqualByComparingTo("2.00");
+    }
+
+    @Test void theLastPartOfALineTakesWhatIsLeftSoThePartsAddToTheChargedAmount() {
+        var sold = PosInclusiveRules.line(d("3.34"), d("3"), null, d("15"));   // gross 10.02
+        BigDecimal g = BigDecimal.ZERO, v = BigDecimal.ZERO, q = BigDecimal.ZERO;
+        for (int part = 1; part <= 3; part++) {
+            var r = PosInclusiveRules.refundLineAfterEarlier(sold.gross(), sold.vat(), sold.discountAmount(), d("3"), d("1"), q, g, v);
+            g = g.add(r.gross()); v = v.add(r.vat()); q = q.add(d("1"));
+        }
+        assertThat(g).isEqualByComparingTo(sold.gross());
+        assertThat(v).isEqualByComparingTo(sold.vat());
+    }
+
+    @Test void aPartThatDoesNotCompleteTheLineIsTheNormalShare() {
+        var sold = PosInclusiveRules.line(d("10.00"), d("3"), null, d("15"));
+        var r = PosInclusiveRules.refundLineAfterEarlier(sold.gross(), sold.vat(), sold.discountAmount(), d("3"), d("1"), d("1"), d("10.00"), d("1.30"));
+        assertThat(r.gross()).isEqualByComparingTo("10.00");
+    }
 }

@@ -55,6 +55,32 @@ final class PosInclusiveRules {
         return new Priced(vat, total);
     }
 
+    /** A refund line's amounts: what goes back (gross), its VAT, and the part of the sold discount that goes with it. */
+    record RefundLine(BigDecimal gross, BigDecimal vat, BigDecimal discount) {}
+
+    /**
+     * The refund of part of a line that earlier parts have already been refunded. The part that completes the quantity takes exactly
+     * what is left of the charged gross and VAT, so the parts always add up to the amount charged, never a cent more or less.
+     */
+    static RefundLine refundLineAfterEarlier(BigDecimal soldGross, BigDecimal soldVat, BigDecimal soldDiscount, BigDecimal soldQty,
+                                             BigDecimal qtyReturned, BigDecimal earlierQty, BigDecimal earlierGross, BigDecimal earlierVat) {
+        RefundLine plain = refundLine(soldGross, soldVat, soldDiscount, soldQty, qtyReturned);
+        if (earlierQty == null || earlierQty.signum() <= 0) return plain;
+        if (earlierQty.add(qtyReturned).compareTo(soldQty) < 0) return plain;
+        BigDecimal gross = soldGross.subtract(earlierGross == null ? BigDecimal.ZERO : earlierGross).max(BigDecimal.ZERO);
+        BigDecimal vat = soldVat.subtract(earlierVat == null ? BigDecimal.ZERO : earlierVat).max(BigDecimal.ZERO).min(gross);
+        return new RefundLine(gross, vat, plain.discount());
+    }
+
+    /** As {@link #refund}, plus the sold line's discount in proportion. A whole-line return takes the whole discount. */
+    static RefundLine refundLine(BigDecimal soldGross, BigDecimal soldVat, BigDecimal soldDiscount, BigDecimal soldQty, BigDecimal qtyReturned) {
+        Split s = refund(soldGross, soldVat, soldQty, qtyReturned);
+        BigDecimal disc = soldDiscount == null ? BigDecimal.ZERO : soldDiscount;
+        BigDecimal d = soldQty.signum() <= 0 || qtyReturned.signum() <= 0 ? BigDecimal.ZERO
+                : qtyReturned.compareTo(soldQty) >= 0 ? disc : disc.multiply(qtyReturned).divide(soldQty, 2, RoundingMode.HALF_UP);
+        return new RefundLine(s.gross(), s.vat(), d);
+    }
+
     /**
      * What a refund of {@code qtyReturned} of an inclusive line gives back, taken from the amounts stored on the sold line, never
      * recomputed from a unit price: returning the whole quantity returns exactly the gross and VAT charged.

@@ -36,6 +36,12 @@ public class PosTransactionItem {
     /** Phase 2E. What one unit cost when it was sold. Null when unknown (sold before this, or no usable cost); never guessed. */
     @Column(name = "unit_cost", precision = 15, scale = 4) private BigDecimal unitCost;
 
+    /**
+     * T2b. True when {@code unitPrice} is the VAT-inclusive shelf price the customer saw, so {@code lineTotal} is that price times
+     * quantity less discount, and {@code vatAmount} is the tax part of it. False on every line sold before inclusive pricing existed.
+     */
+    @Column(name = "price_includes_vat", nullable = false) private boolean priceIncludesVat = false;
+
     public void recordCost(BigDecimal unitCost) { this.unitCost = unitCost; }
 
     /** Phase 2D. Refund lines only: RESELLABLE (back on the shelf) or DAMAGED (written off). Null elsewhere and on older refunds. */
@@ -77,6 +83,32 @@ public class PosTransactionItem {
         i.vatAmount        = afterDiscount.multiply(i.vatRate)
                 .divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
         i.lineTotal        = afterDiscount.add(i.vatAmount);
+        return i;
+    }
+
+    /**
+     * T2b. A line whose amounts were worked out elsewhere from a VAT-inclusive price (a refund taking back the sold line's stored
+     * amounts). Nothing is recomputed here, so the line carries exactly what it is given.
+     */
+    public static PosTransactionItem createInclusive(UUID transactionId, UUID tenantId,
+                                                     UUID catalogueItemId, String itemName, String sku,
+                                                     BigDecimal qty, BigDecimal unitPriceInclusive,
+                                                     BigDecimal vatRate, BigDecimal discountPct,
+                                                     BigDecimal discountAmount, BigDecimal vatAmount, BigDecimal lineTotal) {
+        PosTransactionItem i = new PosTransactionItem();
+        i.transactionId    = transactionId;
+        i.tenantId         = tenantId;
+        i.catalogueItemId  = catalogueItemId;
+        i.itemName         = itemName;
+        i.sku              = sku;
+        i.qty              = qty;
+        i.unitPrice        = unitPriceInclusive;
+        i.vatRate          = vatRate;
+        i.discountPct      = discountPct != null ? discountPct : BigDecimal.ZERO;
+        i.discountAmount   = discountAmount;
+        i.vatAmount        = vatAmount;
+        i.lineTotal        = lineTotal;
+        i.priceIncludesVat = true;
         return i;
     }
 }
