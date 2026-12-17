@@ -1309,6 +1309,7 @@ export const POS_SECTIONS: ModuleSections = {
         { id: 'cash-ups', label: 'Cash-ups', icon: Calculator, permission: 'POS_READ' },
         { id: 'margin', label: 'Margin', icon: BarChart2, permission: 'POS_MANAGE' },
         { id: 'ledger-check', label: 'Ledger check', icon: FileCheck, permission: 'POS_MANAGE' },
+        { id: 'untyped-items', label: 'Items with no type', icon: ClipboardCheck, permission: 'POS_MANAGE' },
       ],
     },
     {

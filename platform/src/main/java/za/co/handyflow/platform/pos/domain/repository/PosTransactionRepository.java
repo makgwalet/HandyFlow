@@ -259,6 +259,19 @@ public interface PosTransactionRepository extends JpaRepository<PosTransaction, 
         """)
     List<Object[]> topItemsBySession(UUID sessionId, Pageable pageable);
 
+    /** Catalogue items sold in a period (S1): item, quantity sold less nothing, and last sale. Sales only, voids left out. */
+    @Query("""
+        SELECT ti.catalogueItemId, COALESCE(SUM(ti.qty), 0), MAX(t.createdAt)
+        FROM PosTransactionItem ti
+        JOIN PosTransaction t ON ti.transactionId = t.id
+        WHERE t.tenantId = :tenantId AND ti.catalogueItemId IS NOT NULL
+        AND t.status IN ('COMPLETED', 'REFUNDED') AND t.originalTransactionId IS NULL
+        AND t.createdAt >= :from AND t.createdAt < :to
+        GROUP BY ti.catalogueItemId
+        ORDER BY SUM(ti.qty) DESC
+        """)
+    List<Object[]> catalogueItemsSold(TenantId tenantId, Instant from, Instant to, Pageable pageable);
+
     // ── Top items (for Z-report) ──────────────────────────────────────────────
 
     @Query("""

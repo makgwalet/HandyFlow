@@ -146,6 +146,8 @@ Cash movements (0689; off unless `cashMovements` is on in POS settings, otherwis
 
 `GET /pos/reports/ledger-reconciliation?from=YYYY-MM-DD&to=YYYY-MM-DD` (**POS_MANAGE**, 0706, read-only): `{from, to, timeZone, buckets[], tenders[], shifts[], shiftsCapped, notInLedgerNet, notes[]}`. A bucket is `POSTED`, `NOTHING_TO_POST`, `SKIPPED`, `NOT_YET_DUE`, `FAILED`, `NEVER_ATTEMPTED` or `NO_SHIFT`, with `salesCount/salesTotal/refundsCount/refundsTotal/net`, `shifts` and `notInLedger`. Each shift line has `number, bucket, postingKey, journalError`. At most 366 days and 500 shifts. It reads POS's own records and posts nothing.
 
+`GET /pos/reports/untyped-items?from=YYYY-MM-DD&to=YYYY-MM-DD` (**POS_MANAGE**, 0709, read-only): `{from, to, timeZone, itemsChecked, itemsCapped, items[], notes[]}`; each line has `itemId, name, sku, kind (NO_TYPE | NOT_FOUND), qtySold, lastSold`. Only items POS sold in the period are checked (at most 500, most sold first); at most 366 days.
+
 `POST /pos/transactions/{id}/refund` (0693): each line in `items` may carry `disposition`, `RESELLABLE` (default, the old behaviour) or `DAMAGED`. A damaged item is refunded as usual but never goes back on the shelf. One item cannot be both in the same refund. The refund line keeps the choice.
 
 ## POST /api/v1/pos/transactions/{id}/exchange (0696)

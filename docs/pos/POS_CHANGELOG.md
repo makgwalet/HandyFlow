@@ -513,3 +513,13 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - **Run:** harness for the new rule; 2 new front-end tests (145 POS and navigation tests pass); `tsc` clean. **Not run (needs your Maven):** the new JPQL query (the "first recorded attempt" sub-select is the part most likely to need a fix), 3 new cases in `PosLedgerServiceTest` and 1 in `PosPostingRulesTest`.
 - **Known limit:** a legacy shift that was never posted and closed before posting status existed is still not listed here; the Ledger check (0706) shows takings by shift for any date range and the owner can judge those.
 - Next: S1, a report of catalogue items with no type that POS treats as stock.
+
+## 0709 — Items with no type: a report for decision S-2 (S1)
+
+- New read-only report `GET /pos/reports/untyped-items?from&to` (**POS_MANAGE**; at most 366 days; South African days). It looks at the catalogue items POS sold in the period (sales only, most sold first, up to 500 distinct items) and lists those whose catalogue entry has **no item type** (POS counts these as stock, per S-2) and those the catalogue **no longer returns**, so they are not assumed checked.
+- Screen: **Items with no type** under POS (POS_MANAGE). The summary line always says how many items were checked, so "none" is not read as "everything is fine", and says when only the most sold 500 were checked.
+- It changes nothing. The type is corrected in the Catalogue. The explicit `inventory_tracked` property (S2) is not built: it needs a Catalogue change and audit first.
+- **Limit:** it covers items POS actually sold, not the whole catalogue, because the Catalogue offers POS no "list all items" call.
+- **Fix to my own earlier work:** the 0706 test `PosLedgerReconServiceTest` was missing two imports (`BusinessException`, `LedgerReconResponse`) and would not have compiled. Fixed here.
+- **Run:** rules harness (all checks pass); 7 new front-end tests (152 POS and navigation tests pass); `tsc` clean. **Not run (needs your Maven):** the new JPQL query, `PosUntypedItemsServiceTest` (4), `PosUntypedItemsRulesTest` (3), the permission-table row, and the 0706 test I corrected.
+- Next: the audits and designs, one at a time, starting with the tax model (OD-02), which belongs in Catalogue and Accounting rather than POS.

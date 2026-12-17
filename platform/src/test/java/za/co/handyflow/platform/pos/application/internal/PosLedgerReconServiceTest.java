@@ -10,8 +10,8 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import za.co.handyflow.platform.pos.domain.model.PosCashSession;
 import za.co.handyflow.platform.pos.domain.repository.*;
-import za.co.handyflow.platform.pos.dto.ReconciliationResponse;
-import za.co.handyflow.platform.shared.NotFoundException;
+import za.co.handyflow.platform.pos.dto.LedgerReconResponse;
+import za.co.handyflow.platform.shared.BusinessException;
 import za.co.handyflow.platform.shared.TenantId;
 
 import za.co.handyflow.platform.accounting.application.PostingKeys;

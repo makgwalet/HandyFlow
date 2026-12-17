@@ -137,6 +137,16 @@ public class PosController {
                 posService.ledgerReconciliation(TenantContext.getTenantIdAsObject(), from, to)));
     }
 
+    @GetMapping("/reports/untyped-items")
+    @PreAuthorize("hasAuthority('POS_MANAGE')")
+    @Operation(summary = "Items POS sold in a date range whose catalogue entry has no item type, so POS counts them as stock (read-only; at most 366 days and 500 items)")
+    public ResponseEntity<ApiResponse<UntypedItemsResponse>> untypedItems(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        return ResponseEntity.ok(ApiResponse.success(
+                posService.untypedItems(TenantContext.getTenantIdAsObject(), from, to)));
+    }
+
     @GetMapping("/attention")
     @PreAuthorize("hasAuthority('POS_MANAGE')")
     @Operation(summary = "Closed cash sessions whose sales journal did not reach the ledger, newest first, so a manager can fix the cause and post again")

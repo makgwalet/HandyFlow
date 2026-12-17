@@ -12,6 +12,7 @@ import PosReconciliation from './PosReconciliation'
 import PosMarginReport from './PosMarginReport'
 import PosRunningLow from './PosRunningLow'
 import PosLedgerRecon from './PosLedgerRecon'
+import PosUntypedItems from './PosUntypedItems'
 import { referenceWarning } from './posCardGuard'
 import PosStockManagedNote from './PosStockManagedNote'
 import PosCustomerPicker from './PosCustomerPicker'
@@ -1477,6 +1478,7 @@ export function PosPage() {
           case 'cash-ups': return <PosReconciliation />
           case 'margin': return <PosMarginReport />
           case 'ledger-check': return <PosLedgerRecon />
+          case 'untyped-items': return <PosUntypedItems />
           default: return null
         }
       }}>

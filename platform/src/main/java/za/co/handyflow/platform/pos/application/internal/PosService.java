@@ -1741,6 +1741,42 @@ public class PosService {
         return new LedgerReconResponse(from, to, ZONE_SA.getId(), buckets, tenders, shiftLines, capped, r.notInLedgerNet(), notes);
     }
 
+    /**
+     * Items POS sold in a period that the catalogue holds no item type for (S1). POS counts such an item as stock.
+     * Read-only. Looks at up to 500 distinct items, most sold first; days run in South African time, at most 366.
+     */
+    @Transactional(readOnly = true)
+    public UntypedItemsResponse untypedItems(TenantId tenantId, java.time.LocalDate from, java.time.LocalDate to) {
+        try {
+            PosSalesByRules.checkRange(from, to);
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(e.getMessage());
+        }
+        Instant start = from.atStartOfDay(ZONE_SA).toInstant();
+        Instant end   = to.plusDays(1).atStartOfDay(ZONE_SA).toInstant();
+        List<Object[]> raw = transactionRepo.catalogueItemsSold(tenantId, start, end,
+                PageRequest.of(0, PosUntypedItemsRules.MAX_ITEMS + 1));
+        boolean capped = raw.size() > PosUntypedItemsRules.MAX_ITEMS;
+        List<PosUntypedItemsRules.Sold> sold = new ArrayList<>();
+        Map<UUID, PosUntypedItemsRules.Known> known = new HashMap<>();
+        for (Object[] o : raw.stream().limit(PosUntypedItemsRules.MAX_ITEMS).toList()) {
+            UUID id = (UUID) o[0];
+            sold.add(new PosUntypedItemsRules.Sold(id, new BigDecimal(o[1].toString()), (Instant) o[2]));
+            if (catalogueFacade != null) {
+                catalogueFacade.findItemById(tenantId, id).ifPresent(c ->
+                        known.put(id, new PosUntypedItemsRules.Known(id, c.name(), c.sku(), c.itemType())));
+            }
+        }
+        List<UntypedItemsResponse.Line> lines = PosUntypedItemsRules.build(sold, known).stream()
+                .map(l -> new UntypedItemsResponse.Line(l.itemId(), l.name(), l.sku(), l.kind().name(), l.qtySold(), l.lastSold()))
+                .toList();
+        List<String> notes = List.of(
+                "POS counts an item with no type as stock (the catalogue's own default is PRODUCT). A service or other non-stock item with no type would wrongly take stock when sold.",
+                "Fix the type in the Catalogue. This report changes nothing.",
+                "Only items POS sold in the period are checked, not the whole catalogue.");
+        return new UntypedItemsResponse(from, to, ZONE_SA.getId(), sold.size(), capped, lines, notes);
+    }
+
     private static PosLedgerReconRules.Row reconRow(Object[] o, boolean refund) {
         return new PosLedgerReconRules.Row((UUID) o[0], (String) o[1], ((Number) o[2]).longValue(),
                 new BigDecimal(o[3].toString()), new BigDecimal(o[4].toString()), refund);
