@@ -1,5 +1,5 @@
 import * as SecureStore from "expo-secure-store";
-import type { OutboxItem } from "./outbox";
+import type { OutboxItem, OutboxStore } from "./outbox";
 
 /**
  * A visitor's ID number is personal information. The queue lives in a plain SQLite file, so the number is kept out of it:
@@ -80,4 +80,25 @@ export async function releaseLocalData(
   await forgetSecrets(item.id, deps.secrets ?? keystore);
   const uri = item.payload.localUri;
   if (typeof uri === "string" && uri) await deps.removePhoto(uri);
+}
+
+/**
+ * Once, when the queue opens: a gate arrival queued by an older version of the app still has its ID number in the database row.
+ * Move it into the keystore the same way a new one is. An item the keystore refuses stays as it was (and is tried again next time);
+ * one bad item never stops the rest. Returns how many were moved. Nothing is sent, dropped or changed except where the number lives.
+ */
+export async function protectQueuedIdNumbers(store: OutboxStore, secrets: SecretStore = keystore): Promise<number> {
+  if (!store.gateArrivalsWithIdInRow || !store.setPayload) return 0;
+  let moved = 0;
+  for (const item of await store.gateArrivalsWithIdInRow()) {
+    try {
+      const safe = await protectItem(item, secrets);
+      if (safe === item) continue; // no number in the row
+      await store.setPayload(item.id, safe.payload);
+      moved++;
+    } catch {
+      // The keystore said no. The row is untouched; the next start tries again.
+    }
+  }
+  return moved;
 }

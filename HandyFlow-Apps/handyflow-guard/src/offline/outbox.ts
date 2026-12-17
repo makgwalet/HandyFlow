@@ -24,6 +24,10 @@ export interface OutboxStore {
   failed(guardId: string): Promise<OutboxItem[]>;
   update(id: string, patch: Partial<Pick<OutboxItem, "status" | "attempts" | "lastError">>): Promise<void>;
   remove(id: string): Promise<void>;
+  /** Every queued gate arrival of every guard that was written before ID numbers were kept out of the database (optional: only the phone's store has it). */
+  gateArrivalsWithIdInRow?(): Promise<OutboxItem[]>;
+  /** Replaces one row's payload (used once, to move an ID number out of the database). */
+  setPayload?(id: string, payload: Record<string, unknown>): Promise<void>;
 }
 
 export type Sender = (item: OutboxItem) => Promise<void>;

@@ -6,7 +6,7 @@ import { useAuth } from "@/auth/AuthContext";
 import type { Context } from "./payloads";
 import { flush, type OutboxItem, type OutboxStore } from "./outbox";
 import { openSqliteOutbox } from "./sqliteStore";
-import { forgetSecrets, protectItem, releaseLocalData } from "./sensitive";
+import { forgetSecrets, protectItem, protectQueuedIdNumbers, releaseLocalData } from "./sensitive";
 import { removePhoto } from "@/photos";
 
 interface OutboxValue {
@@ -56,6 +56,7 @@ export function OutboxProvider({ children }: { children: React.ReactNode }) {
     let alive = true;
     (async () => {
       storeRef.current = await openSqliteOutbox();
+      try { await protectQueuedIdNumbers(storeRef.current); } catch { /* never stops the queue opening */ }
       if (!alive) return;
       setReady(true);
       await refresh();

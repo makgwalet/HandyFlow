@@ -79,3 +79,53 @@ describe("dismissing a failed item", () => {
     expect(removePhoto).toHaveBeenCalledWith("file:///guard-photos/1.jpg");
   });
 });
+
+describe("moving ID numbers out of a queue written by an older version", () => {
+  const { protectQueuedIdNumbers } = require("@/offline/sensitive");
+  type Store = import("@/offline/outbox").OutboxStore;
+  function storeWith(items: import("@/offline/outbox").OutboxItem[]): Store & { rows: Map<string, import("@/offline/outbox").OutboxItem> } {
+    const rows = new Map(items.map((i) => [i.id, i]));
+    return {
+      rows,
+      async add() {}, async pending() { return []; }, async failed() { return []; }, async update() {}, async remove() {},
+      async gateArrivalsWithIdInRow() { return [...rows.values()].filter((i) => i.kind === "GATE_ARRIVAL" && i.payload.secretsInKeystore !== true); },
+      async setPayload(id, payload) { rows.set(id, { ...rows.get(id)!, payload }); },
+    };
+  }
+
+  it("takes the number out of the row and keeps it in the keystore", async () => {
+    const secrets = memorySecrets();
+    const old = arrival("8001015009087");
+    const store = storeWith([old]);
+    expect(await protectQueuedIdNumbers(store, secrets)).toBe(1);
+    expect(JSON.stringify([...store.rows.values()])).not.toContain("8001015009087");
+    const body = await revealPayload(store.rows.get(old.id)!, secrets);
+    expect(body.idNumber).toBe("8001015009087");
+  });
+
+  it("does nothing to a row already protected, and a second run moves nothing", async () => {
+    const secrets = memorySecrets();
+    const store = storeWith([arrival("8001015009087")]);
+    await protectQueuedIdNumbers(store, secrets);
+    const setBefore = [...secrets.map.entries()].join();
+    expect(await protectQueuedIdNumbers(store, secrets)).toBe(0);
+    expect([...secrets.map.entries()].join()).toBe(setBefore);
+  });
+
+  it("leaves a row as it was when the keystore refuses, and still does the others", async () => {
+    const good = memorySecrets();
+    let calls = 0;
+    const flaky: SecretStore = { async set(k, v) { if (++calls === 1) throw new Error("locked"); return good.set(k, v); }, async get(k) { return good.get(k); }, async remove(k) { return good.remove(k); } };
+    const a = arrival("8001015009087"), b = arrival("7506305009084");
+    const store = storeWith([a, b]);
+    expect(await protectQueuedIdNumbers(store, flaky)).toBe(1);
+    expect(store.rows.get(a.id)!.payload.idNumber).toBe("8001015009087"); // untouched, tried again next start
+    expect(store.rows.get(b.id)!.payload.idNumber).toBeNull();
+  });
+
+  it("does nothing on a store that cannot list such rows", async () => {
+    const store = { ...storeWith([]) } as Store;
+    delete store.gateArrivalsWithIdInRow;
+    expect(await protectQueuedIdNumbers(store, memorySecrets())).toBe(0);
+  });
+});

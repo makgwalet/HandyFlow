@@ -99,3 +99,14 @@ Found while type-checking 0802; it was already in the code. On the Incidents scr
 
 - **Test:** a source check in `securityGates.test.ts` (fails on the old code, passes on the new). The Security folder passes; `tsc` shows no errors in the folder.
 - **Not run:** a real download in a browser, and the PDF endpoint itself.
+
+## 0809: guard app moves old queued ID numbers into the keystore
+
+Guard app only (`HandyFlow-Apps/handyflow-guard`). Server unchanged. Closes the gap noted in 0784: a gate arrival queued by an older version of the app still had the visitor's ID number in the database row.
+
+- **What happens:** when the queue opens, any queued gate arrival whose row still holds an ID number gets the number moved into the phone's keystore, the same way a new one is. Nothing is sent, dropped or changed except where the number is kept.
+- **If the keystore refuses:** that row is left as it was and tried again at the next start. One bad row never stops the others or stops the queue opening.
+- **Runs again harmlessly:** a protected row is skipped, so a second start moves nothing.
+- **Tests:** 4 new in `sensitive.test.ts` (51 in all, pass). Leaving the number in the row, and letting one refusal stop the rest, each failed them. `tsc` is clean.
+- **Not run:** on a phone. The SQL that finds the old rows (`payload NOT LIKE ...`) is not exercised by any test, because jest replaces `expo-sqlite`; it is plain, but it is the part to check first in the device pilot. The real keystore was not used either.
+- **Still not done:** kept photos are unencrypted files in the app's private folder; the queue database itself is not encrypted.

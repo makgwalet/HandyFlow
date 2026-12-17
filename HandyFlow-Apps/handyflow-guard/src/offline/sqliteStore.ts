@@ -69,5 +69,12 @@ export async function openSqliteOutbox(): Promise<OutboxStore> {
     async remove(id) {
       await db.runAsync("DELETE FROM outbox WHERE id = ?", [id]);
     },
+    async gateArrivalsWithIdInRow() {
+      const rows = await db.getAllAsync<Row>("SELECT * FROM outbox WHERE kind = 'GATE_ARRIVAL' AND payload NOT LIKE '%\"secretsInKeystore\":true%'");
+      return rows.map(toItem);
+    },
+    async setPayload(id, payload) {
+      await db.runAsync("UPDATE outbox SET payload = ? WHERE id = ?", [JSON.stringify(payload), id]);
+    },
   };
 }
