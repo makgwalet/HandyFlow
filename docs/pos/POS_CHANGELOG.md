@@ -1184,3 +1184,7 @@ Today a refund of a sale paid partly by gift card goes only back to the card, up
 - **Not built:** the till does not stop selling offline when it believes its shift is closed.
 - **Run:** desktop tests 148 pass (mutation check: dropping the shift id fails a test), `tsc`, `vite build`. Not run against a real server.
 - **O8 (loyalty earn on sync) not built:** offline sales are cash only with no customer, so no member exists to earn. It would need a decision to allow a customer offline, and Q17 and Q4 first.
+
+## 0813: verification checklist (docs only)
+
+`docs/RELEASE-VERIFICATION-CHECKLIST-2026-12-17.md` covers patches 0654 to 0812 for POS, Supply Chain, Security and Agriculture: apply order, the Maven commands, the migrations to watch (V1317 to V1363), the one required setting, role changes to make, behaviour that changed on purpose, the web and app runs, and what is still open. It changes no code. Nothing was run to write it; the commands are suggestions from the repo layout.
