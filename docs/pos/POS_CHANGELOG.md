@@ -1014,3 +1014,7 @@ Today a refund of a sale paid partly by gift card goes only back to the card, up
 - **Refunds** need no screen change: the refund box sends no method, so a refund of a gift-card sale goes back to the card as in 0746. A store-credit refund screen is still not built.
 - **Not built:** paying part by card and the rest another way on the screen (the server supports split legs; the till has no split screen at all), a card inside an exchange, showing the card's remaining balance after the sale.
 - **Run:** POS and navigation front-end tests pass (43 files, 224 tests), including the new `PosGiftCardTender.test.tsx`; `tsc` clean. **`PosPage.tsx` itself has no test and was changed in six places** (a state pair, a settings query, the button list and width, the code box, Charge's enabling rule, the sale body). **Not checked:** how it looks, and a real sale with a real card. Please do both in a test business with cards turned on, including a card that holds too little and a wrong code.
+
+## 0760 — Decisions note for the three blocked items
+
+- **Documentation only.** Adds `POS_DECISIONS_NEEDED_2026-12-17.md`: Q4 (clearing accounts, for F2), Q17 (point value, for L3) and the promotion rule (L5), each with a recommended default and what stays off until answered. No code, no migration, nothing to run.
