@@ -1119,3 +1119,12 @@ Today a refund of a sale paid partly by gift card goes only back to the card, up
 - **Rules (`PosOfflineRules`):** code is 2 to 8 letters or digits (same as the till app); limits must be positive; one sale may not be allowed to exceed the whole amount a till may hold; switching on needs the four limits. **No number is chosen for the owner** (Q22, Q24 remain open); the optional price tolerance and clock skew checks stay unset until the owner sets them.
 - **No behaviour change:** no sale, price or stock path reads any of this yet.
 - **Run:** the rules pass in a javac harness (all cases from `PosOfflineRulesTest`); `V1358` ran twice on a scratch database and its checks behaved (on without limits, zero count, tolerance over 100, duplicate code, duplicate till id, revoked without reason, bad log result all refused; the same code in another business accepted). **Not run:** `PosOfflineServiceTest`, `PosOfflineControllerPermissionsTest` and the Spring wiring (no Spring or JUnit jars here); syntax-checked only. Please run them with your Maven tests, plus `ArchitectureVerificationTest`.
+
+## 0774 — Offline selling, server side: price list download (O3)
+
+- **New route** `GET /pos/offline/snapshot` (POS_SELL, read only) with an optional `since` version. Refused unless offline selling is on with every limit set, so a business that has not turned it on hands out nothing.
+- **Content:** sellable items (catalogue item with a price above zero) with price, VAT rate, tax class, barcode, SKU and stock now; `pricesIncludeVat`; the owner's age limit; a version stamp that ignores stock quantities. Items without a catalogue link or a price are counted in `skipped`, not sent.
+- **Same numbers as a sale:** the VAT rate and class use the till's own lookups (`PosService.vatInfoFor`, `pricesIncludeVatFor`: two small public methods, no change to any existing method), including the company VAT setting.
+- **Cap:** 5000 items. More is refused with a message, not truncated. This is a technical limit I chose so a download stays small; tell me if your catalogue is larger.
+- **No behaviour change:** nothing calls the route yet. The desktop app keeps building its own list; switching it to this route is a later step.
+- **Run:** the version and sellable rules pass in a javac harness (order and scale independent, changes on price, rate, class, inclusive setting, items). **Not run:** `PosOfflineSnapshotServiceTest`, the permissions test and the Spring wiring (no Spring or JUnit jars); syntax-checked only.

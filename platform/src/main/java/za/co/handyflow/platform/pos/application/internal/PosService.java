@@ -2647,4 +2647,15 @@ public class PosService {
                 po.getNotes(), itemResponses, po.getCreatedAt());
     }
 
+    /** O3: the VAT rate and tax class a sale of this catalogue item would use right now, exactly as the till's own pricing finds them. */
+    public record VatInfo(BigDecimal rate, String taxClass) {}
+
+    @Transactional(readOnly = true)
+    public VatInfo vatInfoFor(TenantId tenantId, UUID catalogueItemId) {
+        return new VatInfo(resolveVatRate(tenantId, catalogueItemId), taxClassName(tenantId, catalogueItemId, null));
+    }
+
+    /** O3: whether this business's shelf prices already include VAT. */
+    public boolean pricesIncludeVatFor(TenantId tenantId) { return pricesIncludeVat(tenantId); }
+
 }

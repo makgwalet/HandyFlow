@@ -32,7 +32,8 @@ class PosOfflineControllerPermissionsTest {
                 "PUT /settings", "hasAuthority('POS_ADMIN')",
                 "GET /devices", "hasAuthority('POS_MANAGE')",
                 "POST /devices", "hasAuthority('POS_ADMIN')",
-                "POST /devices/{id}/revoke", "hasAuthority('POS_ADMIN')"));
+                "POST /devices/{id}/revoke", "hasAuthority('POS_ADMIN')",
+                "GET /snapshot", "hasAuthority('POS_SELL')"));
     }
 
     private static String path(String[] v) { return v.length == 0 ? "" : v[0]; }

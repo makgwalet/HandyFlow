@@ -21,4 +21,11 @@ public final class PosOfflineDtos {
     public record RegisterDevice(String clientDeviceId, String code, String name, UUID tillId) {}
 
     public record RevokeDevice(String reason) {}
+
+    /** O3: what an offline till may sell, as the server prices it now. `items` is empty and `unchanged` true when the asked-for version is still current. */
+    public record Snapshot(String version, Instant generatedAt, boolean pricesIncludeVat, Integer maxSnapshotAgeHours,
+                           int itemCount, int skipped, boolean unchanged, java.util.List<SnapshotItem> items) {}
+
+    public record SnapshotItem(UUID catalogueItemId, String itemName, String sku, String barcode, BigDecimal sellingPrice,
+                               BigDecimal vatRate, String taxClass, BigDecimal qtyOnHand) {}
 }

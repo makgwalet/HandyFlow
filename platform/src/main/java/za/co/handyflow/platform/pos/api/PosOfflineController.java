@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.pos.application.internal.PosOfflineService;
+import za.co.handyflow.platform.pos.application.internal.PosOfflineSnapshotService;
 import za.co.handyflow.platform.pos.dto.PosOfflineDtos.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -22,6 +23,7 @@ import java.util.UUID;
 public class PosOfflineController {
 
     private final PosOfflineService service;
+    private final PosOfflineSnapshotService snapshots;
 
     @GetMapping("/settings")
     @PreAuthorize("hasAuthority('POS_READ')")
@@ -59,5 +61,12 @@ public class PosOfflineController {
     public ResponseEntity<ApiResponse<DeviceView>> revoke(@PathVariable UUID id, @RequestBody RevokeDevice req) {
         return ResponseEntity.ok(ApiResponse.success("Till revoked",
                 service.revoke(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId())));
+    }
+
+    @GetMapping("/snapshot")
+    @PreAuthorize("hasAuthority('POS_SELL')")
+    @Operation(summary = "The price list for offline selling: sellable items with price, VAT, class and stock as of now, and a version. Pass `since` to skip the items when nothing changed")
+    public ResponseEntity<ApiResponse<Snapshot>> snapshot(@RequestParam(required = false) String since) {
+        return ResponseEntity.ok(ApiResponse.success(snapshots.snapshot(TenantContext.getTenantIdAsObject(), since)));
     }
 }
