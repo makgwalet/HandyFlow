@@ -27,13 +27,16 @@ class PosOfflineControllerPermissionsTest {
             PreAuthorize pa = m.getAnnotation(PreAuthorize.class);
             actual.put(route, pa == null ? "(none)" : pa.value());
         }
-        assertThat(actual).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "GET /settings", "hasAuthority('POS_READ')",
-                "PUT /settings", "hasAuthority('POS_ADMIN')",
-                "GET /devices", "hasAuthority('POS_MANAGE')",
-                "POST /devices", "hasAuthority('POS_ADMIN')",
-                "POST /devices/{id}/revoke", "hasAuthority('POS_ADMIN')",
-                "GET /snapshot", "hasAuthority('POS_SELL')"));
+        assertThat(actual).containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
+                Map.entry("GET /settings", "hasAuthority('POS_READ')"),
+                Map.entry("PUT /settings", "hasAuthority('POS_ADMIN')"),
+                Map.entry("GET /devices", "hasAuthority('POS_MANAGE')"),
+                Map.entry("POST /devices", "hasAuthority('POS_ADMIN')"),
+                Map.entry("POST /devices/{id}/revoke", "hasAuthority('POS_ADMIN')"),
+                Map.entry("GET /snapshot", "hasAuthority('POS_SELL')"),
+                Map.entry("POST /sync", "hasAuthority('POS_SELL')"),
+                Map.entry("GET /exceptions", "hasAuthority('POS_MANAGE')"),
+                Map.entry("POST /exceptions/{id}/dismiss", "hasAuthority('POS_MANAGE')")));
     }
 
     private static String path(String[] v) { return v.length == 0 ? "" : v[0]; }

@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.pos.application.internal.PosOfflineService;
 import za.co.handyflow.platform.pos.application.internal.PosOfflineSnapshotService;
+import za.co.handyflow.platform.pos.application.internal.PosOfflineSyncService;
 import za.co.handyflow.platform.pos.dto.PosOfflineDtos.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -24,6 +25,7 @@ public class PosOfflineController {
 
     private final PosOfflineService service;
     private final PosOfflineSnapshotService snapshots;
+    private final PosOfflineSyncService syncService;
 
     @GetMapping("/settings")
     @PreAuthorize("hasAuthority('POS_READ')")
@@ -68,5 +70,28 @@ public class PosOfflineController {
     @Operation(summary = "The price list for offline selling: sellable items with price, VAT, class and stock as of now, and a version. Pass `since` to skip the items when nothing changed")
     public ResponseEntity<ApiResponse<Snapshot>> snapshot(@RequestParam(required = false) String since) {
         return ResponseEntity.ok(ApiResponse.success(snapshots.snapshot(TenantContext.getTenantIdAsObject(), since)));
+    }
+
+    @PostMapping("/sync")
+    @PreAuthorize("hasAuthority('POS_SELL')")
+    @Operation(summary = "Receive sales made offline. Each is answered on its own: ACCEPTED, DUPLICATE, EXCEPTION (kept for a manager) or REJECTED. A sale is never lost")
+    public ResponseEntity<ApiResponse<SyncResponse>> sync(@RequestBody SyncRequest req) {
+        return ResponseEntity.ok(ApiResponse.success(syncService.sync(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(),
+                TenantContext.getCurrentUserName(), req)));
+    }
+
+    @GetMapping("/exceptions")
+    @PreAuthorize("hasAuthority('POS_MANAGE')")
+    @Operation(summary = "Offline sales waiting for a manager, and refused ones, newest first (at most 200)")
+    public ResponseEntity<ApiResponse<List<ExceptionRow>>> exceptions() {
+        return ResponseEntity.ok(ApiResponse.success(syncService.exceptions(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PostMapping("/exceptions/{id}/dismiss")
+    @PreAuthorize("hasAuthority('POS_MANAGE')")
+    @Operation(summary = "Record that a manager dealt with an exception. Needs a note. Makes no sale and moves no stock or cash")
+    public ResponseEntity<ApiResponse<Boolean>> dismiss(@PathVariable UUID id, @RequestBody DismissRequest req) {
+        syncService.dismiss(TenantContext.getTenantIdAsObject(), id, req == null ? null : req.note(), TenantContext.getCurrentUserId());
+        return ResponseEntity.ok(ApiResponse.success("Recorded", true));
     }
 }

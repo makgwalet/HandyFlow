@@ -28,4 +28,23 @@ public final class PosOfflineDtos {
 
     public record SnapshotItem(UUID catalogueItemId, String itemName, String sku, String barcode, BigDecimal sellingPrice,
                                BigDecimal vatRate, String taxClass, BigDecimal qtyOnHand) {}
+
+    /** O4: what a till uploads. Only items, prices and cash. A customer, a split, a card or a reference makes the sale refused, so none are carried here. */
+    public record SyncRequest(String clientDeviceId, java.util.List<SyncSale> sales) {}
+
+    public record SyncSale(String clientTransactionId, String localNumber, Instant soldAt, UUID cashSessionId, String paymentMethod,
+                           BigDecimal amountTendered, BigDecimal transactionDiscountPct, UUID customerId, boolean hasSplit,
+                           java.util.List<SyncLine> items) {}
+
+    public record SyncLine(UUID catalogueItemId, String itemName, BigDecimal qty, BigDecimal unitPrice, BigDecimal discountPct) {}
+
+    /** One answer per uploaded sale. `result` is ACCEPTED, DUPLICATE, EXCEPTION or REJECTED. */
+    public record SyncResult(String clientTransactionId, String result, String reason, UUID saleId, String transactionNumber) {}
+
+    public record SyncResponse(java.util.List<SyncResult> results) {}
+
+    public record ExceptionRow(UUID id, String clientTransactionId, String result, String reason, String localNumber, Instant soldAt,
+                               Instant receivedAt, UUID deviceId, String payload) {}
+
+    public record DismissRequest(String note) {}
 }
