@@ -1,6 +1,7 @@
 import axios, { AxiosError } from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import { ApiEnvelope } from './types';
+import * as Crypto from 'expo-crypto';
 import { enqueueMutation } from '../offline/queue';
 
 /**
@@ -75,15 +76,18 @@ export async function writeOrQueue<T>(
   config: { method: 'POST' | 'PATCH' | 'PUT'; url: string; data?: unknown },
   entityLabel: string
 ): Promise<WriteResult<T>> {
+  // One key per write, made before the first try. A try that reached the server but lost its reply is then recognised when the
+  // queue replays it with the same key, instead of being recorded twice.
+  const idempotencyKey = Crypto.randomUUID();
   try {
-    const response = await apiClient.request<ApiEnvelope<T>>(config);
+    const response = await apiClient.request<ApiEnvelope<T>>({ ...config, headers: { 'Idempotency-Key': idempotencyKey } });
     return { status: 'synced', data: response.data.data };
   } catch (err) {
     // A genuine network failure surfaces here as an ApiError with no
     // status (see the response interceptor above — no error.response means
     // no status was set). Anything with a status is a real server error.
     if (err instanceof ApiError && err.status === undefined) {
-      await enqueueMutation({ method: config.method, url: config.url, body: config.data, entityLabel });
+      await enqueueMutation({ method: config.method, url: config.url, body: config.data, entityLabel, idempotencyKey });
       return { status: 'queued' };
     }
     throw err;

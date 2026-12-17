@@ -38,7 +38,7 @@ export function RecordWeightScreen({ route, navigation }: Props) {
       {
         onSuccess: (result) => {
           if (result.status === 'queued') {
-            Alert.alert('Saved on device', 'You appear to be offline. This weight will sync automatically once connection is available.', [
+            Alert.alert('Saved on device', 'You appear to be offline. This weight is kept on this phone and is sent automatically within about 30 seconds of the signal coming back, while the app is open.', [
               { text: 'OK', onPress: () => navigation.goBack() },
             ]);
           } else {

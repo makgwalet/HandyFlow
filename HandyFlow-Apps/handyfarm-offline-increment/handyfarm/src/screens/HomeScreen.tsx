@@ -62,13 +62,19 @@ export function HomeScreen() {
   const handleSyncPress = async () => {
     if (pendingCount === 0 || pendingCount === null) return;
     const result = await syncNow();
-    if (result.synced > 0 && result.stillFailed === 0) {
-      Alert.alert('Synced', `${result.synced} record${result.synced === 1 ? '' : 's'} synced successfully.`);
-    } else if (result.stillFailed > 0) {
+    if (result.skipped) return; // a sync is already running; its result will show in the count
+    if (result.refused > 0) {
       Alert.alert(
-        'Still offline',
-        `${result.synced} synced, ${result.stillFailed} still waiting. Will try again next time you're online.`
+        'Some records were refused',
+        `${result.synced} synced. ${result.refused} could not be saved because the server refused ${result.refused === 1 ? 'it' : 'them'}: ${result.errors[0]?.error ?? 'no reason given'}`
       );
+    } else if (result.waiting > 0) {
+      Alert.alert(
+        'Still waiting',
+        `${result.synced} synced, ${result.waiting} still waiting. They will be sent automatically when the signal is back.`
+      );
+    } else if (result.synced > 0) {
+      Alert.alert('Synced', `${result.synced} record${result.synced === 1 ? '' : 's'} synced successfully.`);
     }
   };
 

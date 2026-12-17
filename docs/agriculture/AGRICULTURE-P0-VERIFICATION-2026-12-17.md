@@ -29,3 +29,8 @@ Not every id-taking route was read for ownership checks of ids that arrive in a 
 
 ## How the new checks were run
 `AgriculturePermissionAndTenantGuardTest` reads source files. It was compiled and run against stand-in test libraries (JUnit and AssertJ are not available in this workspace): 3 of 3 pass, and two deliberate breaks (a create route set to READ; a query with the tenant removed) each failed the right test. Maven has not been run.
+
+
+## Update, patch 0786
+
+The app queue gaps listed above (no key, concurrent syncs, lost signal counted as failure, refused writes retried forever, "will sync automatically" untrue, manual sync only) are fixed in patch 0786. See `AGRICULTURE_CHANGELOG.md`. Still open: only two flows are queued; no per-user farm scope; only four coarse permissions.

@@ -27,6 +27,11 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
           last_error TEXT
         );
       `);
+      // Older installs have no idempotency_key column. Rows queued before it existed use their own id as the key.
+      const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(pending_mutations)`);
+      if (!cols.some((c) => c.name === 'idempotency_key')) {
+        await db.execAsync(`ALTER TABLE pending_mutations ADD COLUMN idempotency_key TEXT`);
+      }
       return db;
     });
   }

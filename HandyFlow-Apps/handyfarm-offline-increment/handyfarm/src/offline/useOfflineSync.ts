@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getPendingCount, syncPendingMutations, SyncResult } from './queue';
+import { getPendingCount, getRefusedCount, onQueueChange, syncPendingMutations, SyncResult } from './queue';
 
 export function useOfflineSync() {
   const [pendingCount, setPendingCount] = useState<number | null>(null);
+  const [refusedCount, setRefusedCount] = useState<number>(0);
   const [isSyncing, setIsSyncing] = useState(false);
 
   const refresh = useCallback(async () => {
-    const count = await getPendingCount();
-    setPendingCount(count);
+    setPendingCount(await getPendingCount());
+    setRefusedCount(await getRefusedCount());
   }, []);
 
   useEffect(() => {
-    refresh();
+    void refresh();
+    return onQueueChange(() => void refresh());
   }, [refresh]);
 
   const syncNow = useCallback(async (): Promise<SyncResult> => {
@@ -25,5 +27,5 @@ export function useOfflineSync() {
     }
   }, [refresh]);
 
-  return { pendingCount, isSyncing, refresh, syncNow };
+  return { pendingCount, refusedCount, isSyncing, refresh, syncNow };
 }
