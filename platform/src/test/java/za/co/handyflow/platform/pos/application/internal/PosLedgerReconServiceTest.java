@@ -27,6 +27,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyIterable;
+import static org.mockito.ArgumentMatchers.anyString;
 
 /** Which POS takings reached the ledger (OD-16 step 1), through the service. Read-only. */
 @ExtendWith(MockitoExtension.class)
@@ -35,6 +36,8 @@ class PosLedgerReconServiceTest {
 
     @Mock PosTransactionRepository transactionRepo;
     @Mock PosCashSessionRepository cashSessionRepo;
+    @Mock za.co.handyflow.platform.accounting.application.AccountingFacade accountingFacade;
+    @Mock PosSettingsService posSettingsService;
     @InjectMocks PosService service;
 
     private final TenantId tenant = TenantId.generate();
@@ -96,5 +99,53 @@ class PosLedgerReconServiceTest {
     @Test void aBadRangeIsRefused() {
         assertThatThrownBy(() -> service.ledgerReconciliation(tenant, DAY, DAY.minusDays(1))).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.ledgerReconciliation(tenant, DAY, DAY.plusDays(400))).isInstanceOf(BusinessException.class);
+    }
+
+    @Test void aShiftPosFailedButAccountingHoldsShowsAsInTheLedgerWithItsJournalNumber() {
+        PosCashSession failed = closed("S9", "FAILED");
+        when(transactionRepo.reconSales(any(), any(), any())).thenReturn(List.<Object[]>of(row(failed.getId(), "CASH", 1, "115.00")));
+        when(transactionRepo.reconRefunds(any(), any(), any())).thenReturn(List.of());
+        when(cashSessionRepo.findAllById(anyIterable())).thenReturn(List.of(failed));
+        when(accountingFacade.findPostedEntry(any(), anyString())).thenReturn(Optional.of(
+                new za.co.handyflow.platform.accounting.application.AccountingFacade.PostedEntry(UUID.randomUUID(), "JE-7", DAY, "POSTED", new BigDecimal("115.00"))));
+
+        LedgerReconResponse r = service.ledgerReconciliation(tenant, DAY, DAY);
+
+        assertThat(r.buckets()).singleElement().satisfies(b -> assertThat(b.code()).isEqualTo("POSTED"));
+        assertThat(r.shifts().get(0).confirmedEntry()).isEqualTo("JE-7");
+        assertThat(r.notInLedgerNet()).isEqualByComparingTo("0");
+    }
+
+    @Test void aShiftThatNowTotalsDifferentlyFromItsJournalIsFlaggedAndNotChanged() {
+        PosCashSession posted = closed("S10", "POSTED");
+        posted.recordPostedAmounts(UUID.randomUUID(), new BigDecimal("115.00"));
+        when(transactionRepo.reconSales(any(), any(), any())).thenReturn(List.<Object[]>of(row(posted.getId(), "CASH", 1, "115.00")));
+        when(transactionRepo.reconRefunds(any(), any(), any())).thenReturn(List.of());
+        when(cashSessionRepo.findAllById(anyIterable())).thenReturn(List.of(posted));
+        when(posSettingsService.ledgerConfig(tenant)).thenReturn(PosSettingsService.LedgerConfig.DEFAULT);
+        when(transactionRepo.sumTotalSalesBySession(posted.getId())).thenReturn(new BigDecimal("230.00"));
+        when(transactionRepo.sumVatBySession(posted.getId())).thenReturn(new BigDecimal("30.00"));
+
+        LedgerReconResponse r = service.ledgerReconciliation(tenant, DAY, DAY);
+
+        assertThat(r.driftChecked()).isEqualTo(1);
+        assertThat(r.shiftsDiffering()).isEqualTo(1);
+        LedgerReconResponse.Shift s = r.shifts().get(0);
+        assertThat(s.differs()).isTrue();
+        assertThat(s.postedTotal()).isEqualByComparingTo("115.00");
+        assertThat(s.currentTotal()).isEqualByComparingTo("230.00");
+        assertThat(posted.getJournalTotal()).isEqualByComparingTo("115.00");   // nothing was changed
+    }
+
+    @Test void aShiftWithNoKeptAmountIsNotComparedAndNotCalledDifferent() {
+        PosCashSession old = closed("S11", "POSTED");   // posted before amounts were kept
+        when(transactionRepo.reconSales(any(), any(), any())).thenReturn(List.<Object[]>of(row(old.getId(), "CASH", 1, "115.00")));
+        when(transactionRepo.reconRefunds(any(), any(), any())).thenReturn(List.of());
+        when(cashSessionRepo.findAllById(anyIterable())).thenReturn(List.of(old));
+
+        LedgerReconResponse r = service.ledgerReconciliation(tenant, DAY, DAY);
+
+        assertThat(r.driftChecked()).isZero();
+        assertThat(r.shifts().get(0).differs()).isNull();
     }
 }

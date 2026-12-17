@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { apiClient } from "../../api/client"
 import { defaultRange, money, rangeProblem } from "./posSalesReport"
-import { headline, shiftsFor, tendersFor, type Recon } from "./posLedgerRecon"
+import { differenceText, headline, shiftNote, shiftsFor, tendersFor, type Recon } from "./posLedgerRecon"
 
 function message(e: unknown): string {
   return (e as { response?: { data?: { message?: string } } } | null)?.response?.data?.message || "Could not load the report."
@@ -48,6 +48,7 @@ export default function PosLedgerRecon() {
       {data && (
         <>
           <p style={{ fontSize: 13, fontWeight: 600 }}>{headline(data)}</p>
+          {differenceText(data) && <p role="alert" style={{ fontSize: 12, background: "#fffbeb", border: "1px solid #f59e0b", borderRadius: 8, padding: "6px 10px" }}>{differenceText(data)}</p>}
           {data.buckets.length > 0 && (
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr>
@@ -73,6 +74,7 @@ export default function PosLedgerRecon() {
                           <div key={s.id} style={{ marginTop: 6 }}>
                             <strong>{s.number}</strong> · {money(Number(s.net))} net · key <code>{s.postingKey}</code>
                             {s.journalError ? <div role="note" style={{ color: "#92400e" }}>{s.journalError}</div> : null}
+                            {shiftNote(s) ? <div style={{ color: s.differs ? "#92400e" : undefined }}>{shiftNote(s)}</div> : null}
                           </div>
                         ))}
                       </td></tr>

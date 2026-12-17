@@ -64,3 +64,7 @@ P1, P2, P5 first: together they close the stale status, the hidden difference an
 ## 9. Not verified
 
 Read from the code only; nothing was run. I did not confirm whether Accounting refuses a post into a closed accounting period, whether anything after the post inside the close transaction can still fail and roll the close back (which would leave a posted journal for an open shift), or how the scheduled jobs elsewhere in the platform are configured.
+
+## Build status (0717)
+
+P1 (ask Accounting before calling a shift failed) and P2 (keep the posted journal id and total; show a later difference) are built. P5, P3, P4, P6 and P7 are not. Nothing here claims production readiness.

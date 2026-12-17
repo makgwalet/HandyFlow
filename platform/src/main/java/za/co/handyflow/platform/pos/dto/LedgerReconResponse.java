@@ -12,13 +12,19 @@ import java.util.UUID;
 public record LedgerReconResponse(
         LocalDate from, LocalDate to, String timeZone,
         List<Bucket> buckets, List<Tender> tenders, List<Shift> shifts, boolean shiftsCapped,
-        BigDecimal notInLedgerNet, List<String> notes) {
+        BigDecimal notInLedgerNet, int shiftsDiffering, int driftChecked, List<String> notes) {
 
     public record Bucket(String code, String label, String explanation, boolean notInLedger, int shifts,
                          long salesCount, BigDecimal salesTotal, long refundsCount, BigDecimal refundsTotal, BigDecimal net) {}
 
     public record Tender(String bucket, String tender, BigDecimal salesTotal, BigDecimal refundsTotal, BigDecimal net) {}
 
-    public record Shift(UUID id, String number, String bucket, String postingKey, String journalError,
+    /**
+     * {@code confirmedEntry} is the journal number Accounting reports for the shift (null when none or not asked).
+     * {@code postedTotal} is what the journal holds and {@code currentTotal} what the shift would post now; {@code differs} is
+     * true when they are not the same, and null when either is unknown.
+     */
+    public record Shift(UUID id, String number, String bucket, String postingKey, String journalError, String confirmedEntry,
+                        BigDecimal postedTotal, BigDecimal currentTotal, Boolean differs,
                         long salesCount, BigDecimal salesTotal, long refundsCount, BigDecimal refundsTotal, BigDecimal net) {}
 }

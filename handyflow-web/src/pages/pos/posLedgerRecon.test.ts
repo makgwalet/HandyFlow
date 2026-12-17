@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { headline, shiftsFor, tendersFor, type Recon } from "./posLedgerRecon"
+import { differenceText, headline, shiftNote, shiftsFor, tendersFor, type Recon } from "./posLedgerRecon"
 
 const b = (code: string, label: string, notInLedger: boolean) =>
   ({ code, label, explanation: "", notInLedger, shifts: 1, salesCount: 1, salesTotal: 10, refundsCount: 0, refundsTotal: 0, net: 10 })
@@ -26,5 +26,21 @@ describe("filters", () => {
     expect(shiftsFor(r, "FAILED").map((s) => s.id)).toEqual(["1"])
     expect(tendersFor(r, "POSTED").map((t) => t.tender)).toEqual(["CASH"])
     expect(shiftsFor(r, "NO_SHIFT")).toEqual([])
+  })
+})
+
+describe("differences and confirmed journals", () => {
+  it("says nothing when no shift differs", () => {
+    expect(differenceText({ shiftsDiffering: 0, driftChecked: 3 })).toBeNull()
+    expect(differenceText({})).toBeNull()
+  })
+  it("counts the shifts and says nothing was changed", () => {
+    expect(differenceText({ shiftsDiffering: 1 })).toMatch(/^1 shift in the ledger now totals something different.*Nothing was changed/)
+    expect(differenceText({ shiftsDiffering: 2 })).toMatch(/^2 shifts in the ledger now total/)
+  })
+  it("notes the journal number and the two totals", () => {
+    expect(shiftNote({ confirmedEntry: "JE-7", differs: false })).toBe("Accounting has journal JE-7.")
+    expect(shiftNote({ differs: true, postedTotal: 115, currentTotal: 230 })).toBe("Journal holds R115.00; the shift would post R230.00 now.")
+    expect(shiftNote({ differs: null })).toBeNull()
   })
 })

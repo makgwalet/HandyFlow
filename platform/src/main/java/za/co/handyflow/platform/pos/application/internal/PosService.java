@@ -1568,15 +1568,12 @@ public class PosService {
         }
         // The session keeps what happened, so a manager can see a failed post instead of hunting through logs (1B-4).
         session.recordJournal(outcome.status(), outcome.error());
+        if (outcome.entryId() != null) session.recordPostedAmounts(outcome.entryId(), outcome.total());
         cashSessionRepo.save(session);
     }
 
-    private PosPostingRules.Outcome attemptSessionJournal(TenantId tenantId, PosCashSession session) {
-        if (seams != null && seams.skip(tenantId, "accounting", "pos:session-closed")) return PosPostingRules.skipped();
-        PosSettingsService.LedgerConfig cfg = posSettingsService.ledgerConfig(tenantId);
-        if (cfg == null) cfg = PosSettingsService.LedgerConfig.DEFAULT;
-
-        UUID sid = session.getId();
+    /** What the shift's journal would hold if it were built now (the same sums the post uses); null when there is nothing to post. */
+    private PosLedgerRules.Plan currentJournalPlan(PosSettingsService.LedgerConfig cfg, UUID sid) {
         BigDecimal totalSales;
         BigDecimal vatTotal;
         if (cfg.netRefunds()) {
@@ -1587,8 +1584,16 @@ public class PosService {
             totalSales = nz(transactionRepo.sumTotalSalesBySession(sid));
             vatTotal   = nz(transactionRepo.sumVatBySession(sid));
         }
+        return PosLedgerRules.plan(totalSales, vatTotal, cfg.netRefunds());
+    }
 
-        PosLedgerRules.Plan plan = PosLedgerRules.plan(totalSales, vatTotal, cfg.netRefunds());
+    private PosPostingRules.Outcome attemptSessionJournal(TenantId tenantId, PosCashSession session) {
+        if (seams != null && seams.skip(tenantId, "accounting", "pos:session-closed")) return PosPostingRules.skipped();
+        PosSettingsService.LedgerConfig cfg = posSettingsService.ledgerConfig(tenantId);
+        if (cfg == null) cfg = PosSettingsService.LedgerConfig.DEFAULT;
+
+        UUID sid = session.getId();
+        PosLedgerRules.Plan plan = currentJournalPlan(cfg, sid);
         if (plan == null) {
             log.info("[POS] Session {} had nothing to post", session.getSessionNumber());
             return PosPostingRules.notDue();
@@ -1632,9 +1637,10 @@ public class PosService {
                     LocalDate.now(), "POS session closed: " + n, n, "MANUAL", lines);
 
             handedToAccounting = true;
-            accountingFacade.postOnceOrRecord(tenantId, key, req);
+            var posted = accountingFacade.postOnceOrRecord(tenantId, key, req);
             log.info("[POS] Posted sales journal for session={} tenant={} net={}", n, tenantId, plan.total());
-            return PosPostingRules.posted();
+            // Keep what the ledger actually holds (an earlier post under the same key keeps its own amounts).
+            return posted == null ? PosPostingRules.posted() : PosPostingRules.posted(posted.id(), posted.totalDebit());
         } catch (Exception e) {
             log.error("[POS] Failed to post sales journal for session={} tenant={}: {}",
                     session.getSessionNumber(), tenantId, e.getMessage(), e);
@@ -1717,13 +1723,25 @@ public class PosService {
         for (Object[] o : transactionRepo.reconSales(tenantId, start, end))   rows.add(reconRow(o, false));
         for (Object[] o : transactionRepo.reconRefunds(tenantId, start, end)) rows.add(reconRow(o, true));
 
+        Map<UUID, PosCashSession> sessions = new HashMap<>();
         Set<UUID> ids = rows.stream().map(PosLedgerReconRules.Row::shiftId).filter(Objects::nonNull).collect(Collectors.toSet());
         Map<UUID, PosLedgerReconRules.Shift> shifts = new HashMap<>();
         if (!ids.isEmpty()) {
             for (PosCashSession s : cashSessionRepo.findAllById(ids)) {
                 if (!tenantId.equals(s.getTenantId())) continue;   // never read another business's shift
+                sessions.put(s.getId(), s);
+                String status = s.getJournalStatus();
+                String confirmed = null;
+                // POS's own record can be behind Accounting (a retry from Accounting's queue does not tell POS): ask the source.
+                if (s.isClosed() && needsConfirming(status) && accountingFacade != null) {
+                    var found = accountingFacade.findPostedEntry(tenantId, PostingKeys.of("pos", "session-closed", s.getId()));
+                    if (found != null && found.isPresent() && found.get().isPosted()) {
+                        status = PosPostingRules.POSTED;
+                        confirmed = found.get().entryNumber();
+                    }
+                }
                 shifts.put(s.getId(), new PosLedgerReconRules.Shift(s.getId(), s.getSessionNumber(), s.getStatus(),
-                        s.getJournalStatus(), s.getJournalError()));
+                        status, s.getJournalError(), confirmed));
             }
         }
         PosLedgerReconRules.Result r = PosLedgerReconRules.build(rows, shifts);
@@ -1733,16 +1751,37 @@ public class PosService {
         List<LedgerReconResponse.Tender> tenders = r.tenders().stream().map(t -> new LedgerReconResponse.Tender(
                 t.bucket().name(), t.tender(), t.salesTotal(), t.refundsTotal(), t.net())).toList();
         boolean capped = r.shifts().size() > 500;
-        List<LedgerReconResponse.Shift> shiftLines = r.shifts().stream().limit(500).map(s -> new LedgerReconResponse.Shift(
-                s.id(), s.number(), s.bucket().name(), PostingKeys.of("pos", "session-closed", s.id()), s.journalError(),
-                s.salesCount(), s.salesTotal(), s.refundsCount(), s.refundsTotal(), s.net())).toList();
+        // A shift that is in the ledger may since have changed (a refund or void after close). Compare what its journal holds
+        // with what it would post now. Checked for at most 200 shifts; nothing is reposted or edited.
+        PosSettingsService.LedgerConfig driftCfg = posSettingsService.ledgerConfig(tenantId);
+        if (driftCfg == null) driftCfg = PosSettingsService.LedgerConfig.DEFAULT;
+        Map<UUID, BigDecimal[]> drift = new HashMap<>();
+        int driftChecked = 0, differing = 0;
+        for (var sl : r.shifts()) {
+            if (sl.bucket() != PosLedgerReconRules.Bucket.POSTED || driftChecked >= 200) continue;
+            PosCashSession sess = sessions.get(sl.id());
+            if (sess == null || sess.getJournalTotal() == null) continue;
+            driftChecked++;
+            PosLedgerRules.Plan now = currentJournalPlan(driftCfg, sess.getId());
+            BigDecimal current = now == null ? BigDecimal.ZERO : now.total();
+            drift.put(sl.id(), new BigDecimal[]{sess.getJournalTotal(), current});
+            if (PosPostingRules.differs(sess.getJournalTotal(), current)) differing++;
+        }
+        List<LedgerReconResponse.Shift> shiftLines = r.shifts().stream().limit(500).map(s -> {
+            BigDecimal[] d = drift.get(s.id());
+            return new LedgerReconResponse.Shift(
+                s.id(), s.number(), s.bucket().name(), PostingKeys.of("pos", "session-closed", s.id()), s.journalError(), s.confirmedEntry(),
+                d == null ? null : d[0], d == null ? null : d[1], d == null ? null : PosPostingRules.differs(d[0], d[1]),
+                s.salesCount(), s.salesTotal(), s.refundsCount(), s.refundsTotal(), s.net());
+        }).toList();
         List<String> notes = List.of(
-                "This report reads POS's own records. It cannot see Accounting, so \"In the ledger\" means POS recorded a successful post, not that Accounting was re-checked.",
+                "For a closed shift that POS does not have as posted, the report asks Accounting whether a journal exists under the shift's key, so a post that was retried from Accounting's queue shows as in the ledger. For other shifts \"In the ledger\" means POS recorded a successful post.",
+                "For shifts in the ledger, the total the journal holds is compared with what the shift would post now. A difference is shown, never fixed: a posted journal is not edited, and a correction is for an accountant. Only the first 200 shifts are compared, and only shifts posted since this check was added have an amount to compare.",
                 "POS holds no invoice references for sales, so none are shown. Account sales and tax invoices are not built yet.",
                 "A shift's journal is posted once under its posting key, so POS cannot post one shift twice. A duplicate created outside POS (for example a manual journal for the same takings) is for the accountant to look for; use the posting key to find POS's own entry.",
                 "POS does not know accounting periods. Dates here are the days the sales were made, in South African time.",
                 "Takings by payment method use the sale's own method. A split sale appears as SPLIT.");
-        return new LedgerReconResponse(from, to, ZONE_SA.getId(), buckets, tenders, shiftLines, capped, r.notInLedgerNet(), notes);
+        return new LedgerReconResponse(from, to, ZONE_SA.getId(), buckets, tenders, shiftLines, capped, r.notInLedgerNet(), differing, driftChecked, notes);
     }
 
     /**
@@ -1779,6 +1818,16 @@ public class PosService {
                 "Fix the type in the Catalogue. This report changes nothing.",
                 "Only items POS sold in the period are checked, not the whole catalogue.");
         return new UntypedItemsResponse(from, to, ZONE_SA.getId(), sold.size(), capped, lines, notes);
+    }
+
+    /** A closed shift needs asking about unless POS already holds a settled outcome that Accounting cannot contradict. */
+    private boolean inLedger(TenantId tenantId, PosCashSession s) {
+        var found = accountingFacade.findPostedEntry(tenantId, PostingKeys.of("pos", "session-closed", s.getId()));
+        return found != null && found.isPresent() && found.get().isPosted();
+    }
+
+    private static boolean needsConfirming(String status) {
+        return !PosPostingRules.POSTED.equals(status) && !PosPostingRules.NOT_DUE.equals(status) && !PosPostingRules.SKIPPED.equals(status);
     }
 
     private static PosLedgerReconRules.Row reconRow(Object[] o, boolean refund) {
@@ -1955,6 +2004,8 @@ public class PosService {
         if (never != null) rows.addAll(never);
         return rows.stream()
                 .filter(s -> PosPostingRules.needsAttention(s.getJournalStatus()) || PosPostingRules.neverAttempted(s.isClosed(), s.getJournalStatus()))
+                // A post retried from Accounting's own queue is already in the ledger: do not ask for it again.
+                .filter(s -> accountingFacade == null || !inLedger(tenantId, s))
                 .sorted(java.util.Comparator.comparing(PosCashSession::getClosedAt, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
                 .limit(50)
                 .map(this::mapSession).collect(Collectors.toList());

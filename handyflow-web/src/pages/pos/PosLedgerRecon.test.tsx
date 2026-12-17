@@ -55,4 +55,15 @@ describe("PosLedgerRecon", () => {
     fireEvent.click(screen.getByText("Show"))
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/366/))
   })
+
+  it("shows a difference warning and the journal number Accounting reports", async () => {
+    get.mockResolvedValue({ data: { data: report({ shiftsDiffering: 1, driftChecked: 1,
+      shifts: [{ id: "s3", number: "SES3", bucket: "FAILED", postingKey: "pos:session-closed:xyz", journalError: null, confirmedEntry: "JE-9",
+        postedTotal: 115, currentTotal: 230, differs: true, salesCount: 1, salesTotal: 115, refundsCount: 0, refundsTotal: 0, net: 115 }] }) } })
+    render(<PosLedgerRecon />)
+    fireEvent.click(screen.getByText("Show"))
+    await waitFor(() => expect(screen.getByText(/1 shift in the ledger now totals something different/)).toBeTruthy())
+    fireEvent.click(screen.getAllByText("Details")[1])
+    expect(screen.getByText(/Accounting has journal JE-9\. Journal holds R115\.00; the shift would post R230\.00 now\./)).toBeTruthy()
+  })
 })

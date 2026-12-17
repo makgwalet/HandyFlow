@@ -78,6 +78,21 @@ public class AccountingFacade {
      * the journal, so it can be retried) and the exception is rethrown for the caller to log. Use {@link #postOnce} where
      * a failed posting should stop the business action (AP approval and payment).
      */
+    public record PostedEntry(UUID id, String entryNumber, java.time.LocalDate entryDate, String status, java.math.BigDecimal total) {
+        public boolean isPosted() { return "POSTED".equals(status); }
+    }
+
+    /**
+     * The live journal for a business event, if there is one, so the module that raised the event can confirm it reached the
+     * ledger (a retry from Accounting's posting-problems queue does not tell the module). Read only. {@code status} is the
+     * journal's own status; only POSTED means it is in the ledger (a DRAFT is waiting). Empty when there is none.
+     */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public java.util.Optional<PostedEntry> findPostedEntry(TenantId tenantId, String sourceKey) {
+        return accountingService.findLiveEntryBySourceKey(tenantId, sourceKey)
+                .map(e -> new PostedEntry(e.getId(), e.getEntryNumber(), e.getEntryDate(), e.getStatus(), e.getTotalDebit()));
+    }
+
     public JournalEntryResponse postOnceOrRecord(TenantId tenantId, String sourceKey, CreateJournalEntryRequest req) {
         return ledgerPosting.postOnceOrRecord(tenantId, sourceKey, req);
     }

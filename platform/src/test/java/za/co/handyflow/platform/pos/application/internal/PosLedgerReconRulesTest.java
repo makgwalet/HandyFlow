@@ -79,4 +79,14 @@ class PosLedgerReconRulesTest {
         assertThat(res.shifts()).isEmpty();
         assertThat(res.notInLedgerNet()).isEqualByComparingTo("0");
     }
+
+    @Test void theConfirmedJournalNumberIsCarriedToTheShiftLine() {
+        UUID a = UUID.randomUUID();
+        var res = PosLedgerReconRules.build(List.of(sale(a, "CASH", 1, "10.00")),
+                Map.of(a, new Shift(a, "S1", "CLOSED", "POSTED", null, "JE-0042")));
+        assertThat(res.shifts()).singleElement().satisfies(l -> {
+            assertThat(l.confirmedEntry()).isEqualTo("JE-0042");
+            assertThat(l.bucket()).isEqualTo(Bucket.POSTED);
+        });
+    }
 }

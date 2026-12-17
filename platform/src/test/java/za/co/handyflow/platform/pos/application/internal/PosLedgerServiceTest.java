@@ -177,6 +177,53 @@ class PosLedgerServiceTest {
     }
 
     @Test
+    void thePostedJournalIdAndTotalAreKeptOnTheSession() {
+        someSales();
+        var je = org.mockito.Mockito.mock(za.co.handyflow.platform.accounting.dto.JournalEntryResponse.class);
+        UUID entryId = UUID.randomUUID();
+        when(je.id()).thenReturn(entryId);
+        when(je.totalDebit()).thenReturn(new BigDecimal("115.00"));
+        when(accountingFacade.postOnceOrRecord(any(), any(), any())).thenReturn(je);
+
+        service.repostSessionJournal(tenant, session.getId());
+
+        assertThat(session.getJournalEntryId()).isEqualTo(entryId);
+        assertThat(session.getJournalTotal()).isEqualByComparingTo("115.00");
+        assertThat(session.getJournalAttempts()).isEqualTo(1);
+    }
+
+    @Test
+    void aFailedPostKeepsNoAmounts() {
+        someSales();
+        when(accountingFacade.getAccounts(tenant)).thenThrow(new IllegalStateException("accounting is down"));
+        service.repostSessionJournal(tenant, session.getId());
+        assertThat(session.getJournalEntryId()).isNull();
+        assertThat(session.getJournalTotal()).isNull();
+    }
+
+    @Test
+    void aShiftAccountingAlreadyHoldsIsNotOnTheAttentionList() {
+        session.recordJournal("FAILED", "account 4000 is not in the chart of accounts");
+        when(cashSessionRepo.findJournalFailed(eq(tenant), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(session)));
+        var found = new za.co.handyflow.platform.accounting.application.AccountingFacade.PostedEntry(
+                UUID.randomUUID(), "JE-1", java.time.LocalDate.now(), "POSTED", new BigDecimal("115.00"));
+        when(accountingFacade.findPostedEntry(eq(tenant), anyString())).thenReturn(java.util.Optional.of(found));
+
+        assertThat(service.sessionsNeedingAttention(tenant)).isEmpty();
+    }
+
+    @Test
+    void aDraftInAccountingIsNotTreatedAsInTheLedger() {
+        session.recordJournal("FAILED", "x");
+        when(cashSessionRepo.findJournalFailed(eq(tenant), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(session)));
+        var draft = new za.co.handyflow.platform.accounting.application.AccountingFacade.PostedEntry(
+                UUID.randomUUID(), "JE-2", java.time.LocalDate.now(), "DRAFT", new BigDecimal("115.00"));
+        when(accountingFacade.findPostedEntry(eq(tenant), anyString())).thenReturn(java.util.Optional.of(draft));
+
+        assertThat(service.sessionsNeedingAttention(tenant)).hasSize(1);
+    }
+
+    @Test
     void aSessionWithNothingToPostIsNotDue() {
         service.repostSessionJournal(tenant, session.getId());
         assertThat(session.getJournalStatus()).isEqualTo("NOT_DUE");

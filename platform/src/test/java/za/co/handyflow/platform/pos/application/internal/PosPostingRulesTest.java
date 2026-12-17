@@ -32,4 +32,24 @@ class PosPostingRulesTest {
         assertThat(PosPostingRules.neverAttempted(false, null)).isFalse();      // still open
         for (String s : new String[]{"POSTED", "NOT_DUE", "SKIPPED", "FAILED"}) assertThat(PosPostingRules.neverAttempted(true, s)).isFalse();
     }
+
+    @Test void aPostWithTheJournalKeepsItsIdAndTotal() {
+        java.util.UUID id = java.util.UUID.randomUUID();
+        var o = PosPostingRules.posted(id, new java.math.BigDecimal("115.00"));
+        assertThat(o.status()).isEqualTo("POSTED");
+        assertThat(o.entryId()).isEqualTo(id);
+        assertThat(o.total()).isEqualByComparingTo("115.00");
+        assertThat(PosPostingRules.posted().entryId()).isNull();
+    }
+
+    @Test void aDifferenceIsFoundInCentsIgnoringTheSignAndUnknownIsNotADifference() {
+        var d = (java.util.function.BiFunction<String, String, Boolean>) (a, b) ->
+                PosPostingRules.differs(a == null ? null : new java.math.BigDecimal(a), b == null ? null : new java.math.BigDecimal(b));
+        assertThat(d.apply("115.00", "115")).isFalse();
+        assertThat(d.apply("115.00", "-115.00")).isFalse();
+        assertThat(d.apply("115.00", "115.01")).isTrue();
+        assertThat(d.apply("115.00", "0")).isTrue();
+        assertThat(d.apply(null, "115.00")).isFalse();
+        assertThat(d.apply("115.00", null)).isFalse();
+    }
 }

@@ -15,7 +15,19 @@ final class PosPostingRules {
 
     private PosPostingRules() {}
 
-    record Outcome(String status, String error) {}
+    /** {@code entryId} and {@code total} are set only for a post that Accounting confirmed (the journal's own debit total). */
+    record Outcome(String status, String error, java.util.UUID entryId, java.math.BigDecimal total) {
+        Outcome(String status, String error) { this(status, error, null, null); }
+    }
+
+    /** Posted, with the journal Accounting holds for the shift. */
+    static Outcome posted(java.util.UUID entryId, java.math.BigDecimal total) { return new Outcome(POSTED, null, entryId, total); }
+
+    /** True when the shift now totals something other than what its journal holds. Compared in cents, ignoring the sign. */
+    static boolean differs(java.math.BigDecimal postedTotal, java.math.BigDecimal currentTotal) {
+        if (postedTotal == null || currentTotal == null) return false;   // unknown is not a difference
+        return postedTotal.abs().setScale(2, java.math.RoundingMode.HALF_UP).compareTo(currentTotal.abs().setScale(2, java.math.RoundingMode.HALF_UP)) != 0;
+    }
 
     /** Nothing to post (an empty session). */
     static Outcome notDue()  { return new Outcome(NOT_DUE, null); }

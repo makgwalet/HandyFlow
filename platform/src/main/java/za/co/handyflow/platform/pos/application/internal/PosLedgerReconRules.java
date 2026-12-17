@@ -49,11 +49,14 @@ final class PosLedgerReconRules {
     /** One grouped row from the database: sales or refunds of one shift and one payment method. */
     record Row(UUID shiftId, String tender, long count, BigDecimal total, BigDecimal vat, boolean refund) {}
 
-    record Shift(UUID id, String number, String status, String journalStatus, String journalError) {}
+    /** {@code confirmedEntry} is the journal number Accounting itself reports for the shift, or null when not asked or none. */
+    record Shift(UUID id, String number, String status, String journalStatus, String journalError, String confirmedEntry) {
+        Shift(UUID id, String number, String status, String journalStatus, String journalError) { this(id, number, status, journalStatus, journalError, null); }
+    }
 
     record BucketLine(Bucket bucket, int shifts, long salesCount, BigDecimal salesTotal, long refundsCount, BigDecimal refundsTotal, BigDecimal net) {}
     record TenderLine(Bucket bucket, String tender, BigDecimal salesTotal, BigDecimal refundsTotal, BigDecimal net) {}
-    record ShiftLine(UUID id, String number, Bucket bucket, String journalError, long salesCount, BigDecimal salesTotal,
+    record ShiftLine(UUID id, String number, Bucket bucket, String journalError, String confirmedEntry, long salesCount, BigDecimal salesTotal,
                      long refundsCount, BigDecimal refundsTotal, BigDecimal net) {}
     record Result(List<BucketLine> buckets, List<TenderLine> tenders, List<ShiftLine> shifts, BigDecimal notInLedgerNet) {}
 
@@ -94,7 +97,7 @@ final class PosLedgerReconRules {
         for (Map.Entry<UUID, Acc> e : byShift.entrySet()) {
             Shift s = shifts.get(e.getKey());
             Acc a = e.getValue();
-            sl.add(new ShiftLine(s.id(), s.number(), classify(true, s.status(), s.journalStatus()), s.journalError(),
+            sl.add(new ShiftLine(s.id(), s.number(), classify(true, s.status(), s.journalStatus()), s.journalError(), s.confirmedEntry(),
                     a.salesCount, a.sales, a.refundsCount, a.refunds, a.net()));
         }
         // Shifts that need action first, then by number, so the list reads from the problems down.

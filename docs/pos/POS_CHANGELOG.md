@@ -588,3 +588,11 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Questions Q26 to Q28. No numbers are invented for the retry limit.
 - Nothing was run; this is read from the code. No code, migration or setting changed.
 - Next: P1, P2 and P5 can be built; or the remaining question-driven items.
+
+## 0717 — Ledger check asks Accounting; amounts posted are kept (P1 + P2)
+
+- **P1 — no more stale FAILED.** For a closed shift POS does not have as posted, the Ledger check now asks Accounting (read-only, by the shift's posting key) whether a posted journal exists. If it does, the shift shows as **in the ledger** with Accounting's journal number. The attention banner no longer lists a shift Accounting already holds. A draft journal does not count.
+- **P2 — a difference is shown, not hidden.** A shift now keeps the journal id, the total posted and the number of attempts (migration V1338, three new columns on `pos_cash_sessions`; safe to run twice, checked on a scratch database). The Ledger check compares the stored total with what the shift would post now and shows "Journal holds R… the shift would post R… now", with a warning count. Nothing is reposted or edited; a correction is for an accountant. Only the first 200 shifts are compared. Shifts posted before this patch have no stored amount and are never called different.
+- New read-only Accounting call `findPostedEntry`. No new setting; nothing changes for the till.
+- **Run:** check of the pure rules (all pass); 156 POS and navigation tests pass; `tsc` clean; V1338 twice on a scratch database. **Not run (needs your Maven):** the new cases in `PosLedgerServiceTest`, `PosLedgerReconServiceTest`, `PosLedgerReconRulesTest`, `PosPostingRulesTest`; the Accounting facade call; the Spring wiring.
+- Next: P5 (record "pending" in the same transaction as the close, so a crash between close and post leaves a trace).

@@ -35,6 +35,9 @@ public class PosCashSession {
     /** Phase 1B-4. What happened the last time the sales journal was posted: NOT_DUE, POSTED, SKIPPED or FAILED; empty for old sessions. */
     @Column(name = "journal_status", length = 10) private String journalStatus;
     @Column(name = "journal_error", length = 500)  private String journalError;
+    @Column(name = "journal_entry_id")             private UUID journalEntryId;
+    @Column(name = "journal_total", precision = 15, scale = 2) private BigDecimal journalTotal;
+    @Column(name = "journal_attempts", nullable = false)       private int journalAttempts = 0;
     @Column(name = "journal_attempted_at")         private Instant journalAttemptedAt;
 
     /** Phase 1B-2. The till this session belongs to; empty while the tenant does not use tills. Not set by anything yet. */
@@ -133,6 +136,13 @@ public class PosCashSession {
         this.journalStatus      = status;
         this.journalError       = error;
         this.journalAttemptedAt = Instant.now();
+        this.journalAttempts++;
+    }
+
+    /** P2: what the posted journal holds, kept so a later difference can be shown. Only set when the ledger has the journal. */
+    public void recordPostedAmounts(UUID entryId, BigDecimal total) {
+        this.journalEntryId = entryId;
+        this.journalTotal   = total;
     }
 
     /** Phase 1B-2b. Called once, when a session is opened on a till. */

@@ -362,6 +362,10 @@ public class AccountingService {
      * The database's unique index on the key is the backstop if two posts race.
      */
     @Transactional
+    public Optional<AccJournalEntry> findLiveEntryBySourceKey(TenantId tenantId, String sourceKey) {
+        return journalRepo.findLiveBySourceKey(tenantId, za.co.handyflow.platform.accounting.application.PostingKeys.check(sourceKey));
+    }
+
     public JournalEntryResponse postOnce(TenantId tenantId, String sourceKey, CreateJournalEntryRequest req) {
         String key = za.co.handyflow.platform.accounting.application.PostingKeys.check(sourceKey);
         AccJournalEntry existing = journalRepo.findLiveBySourceKey(tenantId, key).orElse(null);
