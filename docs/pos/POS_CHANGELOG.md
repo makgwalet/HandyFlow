@@ -1195,3 +1195,12 @@ The owner's first `mvn spring-boot:run` (9,627 source files, Java 21) stopped on
 
 - **Why it was missed:** the workspace that wrote the code has no Spring or Lombok jars, so it was only syntax-checked, and this error is only found by a full compile.
 - **Not yet known:** whether the test sources compile (`mvn spring-boot:run` also compiles them; they were never compiled before), and whether anything fails when the app starts or the tests run.
+
+## 0815: test compile errors fixed (7 errors in 4 files)
+
+After 0814 the main sources compiled (9,627 files). The owner's next run then compiled the tests (2,414 files, never compiled before) and found seven errors, all in tests written without a compiler. Test code only; no production code changes.
+
+- `AgFarmAccessControllerTest` (4): two test methods were named `get` and `put`, which hid the static `get(...)` and `put(...)` request builders. Renamed `readsTheList` and `setsTheList`.
+- `PosCardSaleServiceTest` and `PosRefundVoidServiceTest` (2): `containsEntry` does not compile against a `Map<String, ?>`. The captured map is now copied into a `Map<String, Object>` first. The checks are the same.
+- `PosLedgerReconServiceTest` (1): `List.of(oneArray)` spreads the array as varargs, giving a `List<Object>`. Now `List.<Object[]>of(...)`, as the other cases in the file already were.
+- **Not yet known:** whether anything else fails once the test compile passes (the tests have not run), and Spring startup and Flyway.

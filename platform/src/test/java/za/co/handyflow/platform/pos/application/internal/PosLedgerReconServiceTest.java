@@ -58,7 +58,7 @@ class PosLedgerReconServiceTest {
         when(transactionRepo.reconSales(any(), any(), any())).thenReturn(List.of(
                 row(posted.getId(), "CASH", 2, "200.00"), row(failed.getId(), "CARD", 1, "115.00"),
                 row(never.getId(), "EFT", 1, "50.00"), row(null, "CARD", 3, "300.00")));
-        when(transactionRepo.reconRefunds(any(), any(), any())).thenReturn(List.of(row(failed.getId(), "CARD", 1, "15.00")));
+        when(transactionRepo.reconRefunds(any(), any(), any())).thenReturn(List.<Object[]>of(row(failed.getId(), "CARD", 1, "15.00")));
         when(cashSessionRepo.findAllById(anyIterable())).thenReturn(List.of(posted, failed, never));
 
         LedgerReconResponse r = service.ledgerReconciliation(tenant, DAY, DAY);

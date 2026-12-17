@@ -235,7 +235,8 @@ class PosRefundVoidServiceTest {
         org.mockito.ArgumentCaptor<java.util.Map<String, ?>> after = (org.mockito.ArgumentCaptor) org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
         verify(trail).record(any(), org.mockito.ArgumentMatchers.eq("POS_REFUND"), org.mockito.ArgumentMatchers.eq("POS_TRANSACTION"),
                 any(), org.mockito.ArgumentMatchers.isNull(), after.capture());
-        assertThat(after.getValue()).containsEntry("reasonCode", "FAULTY").containsEntry("original", "POS-000001");
+        java.util.Map<String, Object> logged = new java.util.HashMap<>(after.getValue());
+        assertThat(logged).containsEntry("reasonCode", "FAULTY").containsEntry("original", "POS-000001");
     }
 
     @Test

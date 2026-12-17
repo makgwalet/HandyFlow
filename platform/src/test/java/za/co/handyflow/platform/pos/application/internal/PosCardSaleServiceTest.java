@@ -90,8 +90,9 @@ class PosCardSaleServiceTest {
         service.sell(tenant, user, "Till 1", null, false, new SellRequest(d("100"), "CARD", null, "AUTH77", null, null));
         ArgumentCaptor<Map<String, ?>> after = ArgumentCaptor.forClass(Map.class);
         verify(trail).record(eq(tenant), eq("POS_CARD_SOLD"), eq("POS_CARD"), eq(cardId), any(), after.capture());
-        assertThat(after.getValue().toString()).doesNotContain("7K2M").doesNotContain("Q9XD");
-        assertThat(after.getValue()).containsEntry("lastFour", "4T8B").containsEntry("method", "CARD");
+        Map<String, Object> logged = new java.util.HashMap<>(after.getValue());
+        assertThat(logged.toString()).doesNotContain("7K2M").doesNotContain("Q9XD");
+        assertThat(logged).containsEntry("lastFour", "4T8B").containsEntry("method", "CARD");
     }
 
     @Test void aSaleGetsANumberedSlipWithTheCashLinesOnlyForCash() {

@@ -45,7 +45,7 @@ class AgFarmAccessControllerTest {
     @Test
     @WithMockUser(authorities = "AGRICULTURE_ADMIN")
     @DisplayName("GET reads the user's list")
-    void get() throws Exception {
+    void readsTheList() throws Exception {
         when(accessService.scopeOf(user)).thenReturn(AgFarmAccessRules.restrictedTo(List.of(farm)));
 
         TenantRequests.asTenant(mvc, get(BASE).param("userId", user.toString()))
@@ -57,7 +57,7 @@ class AgFarmAccessControllerTest {
     @Test
     @WithMockUser(authorities = "AGRICULTURE_ADMIN")
     @DisplayName("PUT sets the list through the service")
-    void put() throws Exception {
+    void setsTheList() throws Exception {
         when(accessService.setScope(eq(user), eq(true), any())).thenReturn(AgFarmAccessRules.restrictedTo(List.of(farm)));
         String body = mapper.writeValueAsString(java.util.Map.of("restricted", true, "farmIds", List.of(farm)));
 
