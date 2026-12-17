@@ -124,3 +124,15 @@ App only (`HandyFlow-Apps/handyfarm-offline-increment/handyfarm`, still Expo 52)
 - **Tests:** `loadError.test.ts` (4). Two deliberate breaks each failed it. All 20 app tests pass; `tsc` clean.
 - **Not run:** the app on a device or emulator; the screens themselves (the message logic is tested, the five screens are not rendered).
 - **Not done:** a farm list that refreshes the moment access changes; it refreshes the next time the list loads. The farm list screen already shows the server's own error text.
+
+## 0797: Agriculture role templates
+
+Starting points only: `GET /api/v1/agriculture/role-templates` (`AGRICULTURE_ADMIN`) lists them. Nothing is applied to anyone, and no role is created. The tenant creates a role on the normal role screen and uses a template as its starting set of permissions.
+
+- **Templates (9):** Agriculture viewer; Field worker (READ + CAPTURE); Livestock manager; Crop manager; Storekeeper; Compliance officer; Farm manager (what MANAGE allowed before the split, no cost or sales); Farm accounts (FINANCE + cost + sales); Agriculture owner (ADMIN).
+- **Other modules' permissions** (INVOICE_READ, SCM_READ, FLEET_READ, FUEL_MARGIN_READ) are named in the description, not put in the set; the tenant decides who gets them.
+- **Separation:** the farm manager has no cost, sales, finance or admin permission; farm accounts has no livestock, crop or set-up permission; only the owner template carries ADMIN.
+- **Tests:** `AgricultureRoleTemplatesTest` (5: only known permissions; field worker is READ + CAPTURE exactly; separation; ADMIN only on the owner template; every permission is registered in a migration). Route counts moved 195 to 196 (audit and coverage tests), and the route rules treat the list as belonging to no farm.
+- **Ran here:** these tests and the permission, split, audit and coverage tests through the stand-in harness; giving the field worker a crop permission failed the field-worker test. New Java syntax-checked.
+- **Not run:** Maven; the web role screen does not offer these templates yet (a web change, not done).
+- **Not done:** API-key access for Agriculture (there are no Agriculture API keys today).

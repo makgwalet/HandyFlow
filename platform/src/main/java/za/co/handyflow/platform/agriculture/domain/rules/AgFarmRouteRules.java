@@ -88,6 +88,7 @@ public final class AgFarmRouteRules {
                 return id == null ? UNKNOWN : new Target(Kind.FARM, null, List.of(id));
             }
             case "farm-access" -> { return s.size() == 1 ? of(Kind.ACCESS) : UNKNOWN; }
+            case "role-templates" -> { return s.size() == 1 ? of(Kind.EXEMPT) : UNKNOWN; }
             case "species", "crop-types", "suppliers" -> { return of(Kind.EXEMPT); }
             case "finance" -> { return s.size() == 2 && (s.get(1).equals("settings") || s.get(1).equals("equipment")) ? of(Kind.EXEMPT) : UNKNOWN; }
             case "dashboard", "trends" -> { return of(Kind.SUMMARY); }

@@ -62,7 +62,7 @@ class AgricultureFarmRouteCoverageTest {
     }
 
     @Test
-    @DisplayName("every one of the 195 routes is placed by the farm access rules")
+    @DisplayName("every one of the 196 routes is placed by the farm access rules")
     void everyRouteIsPlaced() throws IOException {
         List<String> unplaced = new ArrayList<>();
         Map<String, Long> kinds = new TreeMap<>();
@@ -71,7 +71,7 @@ class AgricultureFarmRouteCoverageTest {
             kinds.merge(k.name(), 1L, Long::sum);
             if (k == Kind.UNKNOWN) unplaced.add(r.getKey() + " " + r.getValue());
         }
-        assertThat(routes()).hasSize(195);
+        assertThat(routes()).hasSize(196);
         assertThat(unplaced).isEmpty();
         // 39 + 8 farm routes, 2 collection routes (list, create), 3 summaries, the catalogues and settings, the rest are records
         assertThat(kinds).containsEntry("FARM", 47L).containsEntry("COLLECTION", 2L).containsEntry("SUMMARY", 3L);

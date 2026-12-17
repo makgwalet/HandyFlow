@@ -113,6 +113,12 @@ class AgFarmRouteRulesTest {
     }
 
     @Test
+    @DisplayName("the role template list belongs to no farm")
+    void roleTemplates() {
+        assertThat(p("/role-templates").kind()).isEqualTo(Kind.EXEMPT);
+    }
+
+    @Test
     @DisplayName("the farm access screen is its own kind, and nothing under it is guessed")
     void farmAccess() {
         assertThat(p("/farm-access").kind()).isEqualTo(Kind.ACCESS);
