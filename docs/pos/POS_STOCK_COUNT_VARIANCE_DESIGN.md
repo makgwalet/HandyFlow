@@ -71,7 +71,7 @@ Every state change and every approve or reject is written to the audit trail wit
 
 ## 5. Slices (each independently testable)
 
-- **SC1:** the pure rules and tests (threshold, flags, blind masking, apply-delta). No database.
+- **SC1 (BUILT in 0735):** the pure rules and tests (threshold, flags, blind masking, apply-delta). No database.
 - **SC2:** migration (tables, permissions, `controlled` flag on the stock record, a tenant setting for the threshold, default R500), entities, repositories.
 - **SC3:** service: create, record counts, submit, approve, reject, apply; separation of duties; audit.
 - **SC4:** routes and permission tests.

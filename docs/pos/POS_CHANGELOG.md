@@ -745,3 +745,14 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - **Not built (still A4):** the invoice number on the sale's own view, and the invoice's status, paid and credited read from Invoicing. POS stores no balance, and those need a read-on-demand call; they are the next small step.
 - **Run:** 177 POS and navigation tests pass (new: the helpers and the screen, including a failed retry keeping its message); `tsc` clean. Nothing on the server changed.
 - Next: the rest of A4, or stock count (SC1 onward), or gift cards and loyalty (G1 onward).
+
+## 0735 — Stock count rules (SC1, Supply Chain, nothing wired)
+
+- New `StockCountRules` in Supply Chain: the rules of a count and its variance approval, pure code with no database, no route and no screen. **Nothing calls it yet and no behaviour changes.** It is the base the later slices (SC2 tables, SC3 service) will call.
+- Rules, from the owner's decisions of 2026-12-17: a variance whose absolute value at the snapshot cost is **R500 or more** (editable threshold, never below zero) needs a manager; **suspected theft, suspected fraud, a controlled item, or the same item varying in each of the last 3 counts** need one at any value; a variance with **no known cost** goes to a manager rather than through; a zero variance needs nothing. Every reason that applies is kept.
+- **The counter cannot approve their own count.** I followed your rule strictly (Q12 default): there is no one-person exception in these rules, so a business with one person cannot approve a count that needs review until a second person holds the permission. A rejection needs a note, and a rejected variance changes nothing.
+- **An adjustment adds the variance to what is on hand now.** It is never "set to the counted figure", so a sale made after the snapshot is kept (for example snapshot 10, counted 8, two sold since: 8 on hand becomes 6, not 8). If stock has since fallen below the shortage the adjustment is refused and the item is recounted. Applying twice is refused.
+- A **blind** count hides the expected quantity and variance from the counter until it is submitted; a reviewer may see them. The server must do the hiding, not the screen (SC3/SC4).
+- Defaults used where you have not answered: Q3 (`SCM_VARIANCE_APPROVE`), Q12 (strict), Q13 (3 counts, this one included), Q14 (editable setting starting at R500). Changing any of them is a small edit here.
+- **Run:** check of every rule (threshold edges, absolute value, each flag, reasons kept together, repeated-variance edges, reviewer and rejection rules, delta and negative guard, blind masking, count status after submit and after review; all pass). **Not run (needs your Maven):** `StockCountRulesTest` (the same checks as tests).
+- Next: SC2 (migration with the tables, the permissions, the controlled flag and the threshold setting, plus entities and repositories).
