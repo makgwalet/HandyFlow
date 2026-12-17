@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-vi.mock('../api/pos', () => ({ summary: vi.fn(), recentShifts: vi.fn(), zReport: vi.fn(), stockList: vi.fn(), salesBy: vi.fn() }))
+vi.mock('../api/pos', () => ({ summary: vi.fn(), recentShifts: vi.fn(), zReport: vi.fn(), stockList: vi.fn(), salesBy: vi.fn(), offlineSettings: vi.fn() }))
 import * as api from '../api/pos'
 import { Manage } from './Manage'
+import { useSession } from '../store/session'
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>
 
 beforeEach(() => { cleanup(); Object.values(m).forEach((f) => f.mockReset()) })
@@ -63,5 +64,13 @@ describe('Manage', () => {
     render(<Manage online={false} />)
     expect(screen.getByText(/Offline\. These screens need the connection/)).toBeTruthy()
     expect(m.summary).not.toHaveBeenCalled()
+  })
+
+  it('has an Offline view for the limits, tills and held sales', async () => {
+    m.summary.mockResolvedValue({}); m.offlineSettings.mockResolvedValue({ enabled: false, ready: false, maxSaleValue: null, maxTotalValue: null, maxSales: null, maxSnapshotAgeHours: null, priceTolerancePct: null, maxClockSkewMinutes: null })
+    useSession.getState().signIn({ userId: 'u', email: 'a@b.c', name: 'Ann', permissions: ['POS_READ'] }, 't')
+    render(<Manage online />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Offline' }))
+    expect(await screen.findByRole('region', { name: 'Offline limits' })).toBeTruthy()
   })
 })

@@ -4,16 +4,17 @@ import { errorText } from '../api/client'
 import { rand } from '../lib/money'
 import { defaultRange, filterStock, lowestFirst, rangeProblem, shortBy, type StockRow } from '../lib/manage'
 import { methodLabel } from '../lib/payment'
+import { ManageOffline } from './ManageOffline'
 
-type Sub = 'summary' | 'z' | 'stock' | 'sales'
-const SUBS: [Sub, string][] = [['summary', 'Today'], ['z', 'Z-report'], ['stock', 'Stock'], ['sales', 'Sales by']]
+type Sub = 'summary' | 'z' | 'stock' | 'sales' | 'offline'
+const SUBS: [Sub, string][] = [['summary', 'Today'], ['z', 'Z-report'], ['stock', 'Stock'], ['sales', 'Sales by'], ['offline', 'Offline']]
 
-/** Read-only management views. Each one asks the server; nothing here changes a record. */
+/** Management views. Most are read-only; the Offline view lets an administrator set the limits and register tills, and lets a manager record a decision on a held sale. */
 export function Manage({ online }: { online: boolean }) {
   const [sub, setSub] = useState<Sub>('summary')
   return (
     <div className="panel card" style={{ margin: '2vh auto', maxWidth: 900 }}>
-      <div className="pay" role="tablist" aria-label="Management" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+      <div className="pay" role="tablist" aria-label="Management" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
         {SUBS.map(([k, l]) => <button key={k} role="tab" aria-selected={sub === k} className={sub === k ? 'sel' : ''} onClick={() => setSub(k)}>{l}</button>)}
       </div>
       {!online && <div className="msg warn">Offline. These screens need the connection.</div>}
@@ -21,6 +22,7 @@ export function Manage({ online }: { online: boolean }) {
       {sub === 'z' && <ZView online={online} />}
       {sub === 'stock' && <StockView online={online} />}
       {sub === 'sales' && <SalesView online={online} />}
+      {sub === 'offline' && <ManageOffline online={online} />}
     </div>
   )
 }

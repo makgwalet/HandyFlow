@@ -1158,3 +1158,12 @@ Today a refund of a sale paid partly by gift card goes only back to the card, up
 - **Unsent sales screen** shows Held and the server's note on a saved sale (e.g. stock was short).
 - **Not built:** the shift id is not sent; the till does not show held exceptions' later decisions; settings still live in browser storage.
 - **Run:** desktop tests (119 pass, including mutation checks that fail when the server-limit rule, the HELD rule or the sync routing is broken), `tsc`, `vite build`. **Not run:** against a real server (needs the O2 to O7 server patches 0773 to 0776 applied and run through Maven first), on a touch screen or in the Tauri shell. CORS must allow the app's origin.
+
+## 0778 — Desktop manager screens: offline limits, tills, held sales
+
+- **Manage → Offline** (new tab in the desktop app), three parts:
+  - **Offline limits** (read: POS_READ; change: POS_ADMIN): the owner's limits and the on/off switch, with the server's own checks repeated so a mistake is caught before sending (the server still decides). Blank optional fields are sent as nothing, never zero. **No number is suggested or filled in.** The four limits (the 0773 rule) are needed before it can be switched on.
+  - **Tills allowed to sell offline** (list: POS_MANAGE; register and stop: POS_ADMIN): code, name, last sent, state. Stopping a till needs a reason (up to 200 characters). Registering takes the till's id (shown on that till under Settings) and a short code.
+  - **Offline sales needing a decision** (POS_MANAGE): held sales (**not saved**; the cash was taken at the till, so check it and enter the sale again if right), and sales saved with stock short (stock is below zero and needs correcting). Shows the reason, stock note and the items kept. "Record decision" needs a note (1 to 300 characters). **It records that someone dealt with it; it changes no sale and no stock** (the screen says so).
+- **Not built:** posting a held sale from this screen (the server has no such step yet), stock correction from this screen, a history of past decisions, a screen for the offline log of accepted sales.
+- **Run:** desktop tests (139 pass; mutation checks show that dropping the administrator gate or the note rule fails a test), `tsc`, `vite build`. **Not run** against a real server or on a touch screen.
