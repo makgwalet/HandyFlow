@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { adjustmentProblem, adjustmentStatusText, changeFor, parseChange, settingsFromForm, liabilityTrouble, methodLabel, parseAmount, sellProblem, statusText } from "./posGiftCard"
+import { cardTenderProblem, adjustmentProblem, adjustmentStatusText, changeFor, parseChange, settingsFromForm, liabilityTrouble, methodLabel, parseAmount, sellProblem, statusText } from "./posGiftCard"
 
 describe("parseAmount", () => {
   it("accepts a plain positive amount with at most two decimals", () => {
@@ -92,5 +92,15 @@ describe("balance change requests", () => {
   it("says where a request stands", () => {
     expect(adjustmentStatusText("PENDING")).toMatch(/someone else/)
     expect(adjustmentStatusText("REJECTED")).toBe("Refused")
+  })
+})
+
+describe("cardTenderProblem", () => {
+  it("needs a code, and stops a card known to hold too little", () => {
+    expect(cardTenderProblem("  ", 50, null)).toMatch(/Enter the gift card code/)
+    expect(cardTenderProblem("GC-AAAA-AAAA-AAAA", 50, null)).toBeNull()
+    expect(cardTenderProblem("GC-AAAA-AAAA-AAAA", 50, 50)).toBeNull()
+    expect(cardTenderProblem("GC-AAAA-AAAA-AAAA", 50, 80)).toBeNull()
+    expect(cardTenderProblem("GC-AAAA-AAAA-AAAA", 50, 49.99)).toMatch(/holds R 49.99, less than the total R 50.00/)
   })
 })

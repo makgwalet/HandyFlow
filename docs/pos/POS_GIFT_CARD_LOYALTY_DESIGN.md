@@ -116,3 +116,5 @@ Read from the code only; nothing was run. I did not confirm how the Z-report tre
 - **G10 (built in 0757):** the card settings screen and the balance-change queue (ask from a looked-up card, approve or refuse). Not built: paying with a card on the sale screen, store-credit refund screen, cancel or replace a card from the screen, loyalty screens.
 
 - **L7 (built in 0758):** loyalty screens: a customer's membership (find, enrol, points history, withdraw), settings (on, earn rate), and the points report. Not built: spending points (L3), promotions (L5), and showing points on the sale screen or slip.
+
+- **G11 (built in 0759):** paying a whole sale with one gift card on the sale screen (a GIFT CARD button shown only when cards are on, a balance check, the code sent only inside the sale). Not built: part payment by card on the screen (the server already supports split legs), a gift card inside an exchange, and a store-credit refund screen.

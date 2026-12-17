@@ -17,6 +17,8 @@ import PosTaxClasses from './PosTaxClasses'
 import PosAccountInvoices from './PosAccountInvoices'
 import PosGiftCards from './PosGiftCards'
 import PosLoyalty from './PosLoyalty'
+import PosGiftCardTender from './PosGiftCardTender'
+import { cardTenderProblem } from './posGiftCard'
 import { referenceWarning } from './posCardGuard'
 import PosStockManagedNote from './PosStockManagedNote'
 import PosCustomerPicker from './PosCustomerPicker'
@@ -431,6 +433,8 @@ export function PosPage() {
   const [payment,     setPayment]   = useState('CASH')
   const [tendered,    setTendered]  = useState('')
   const [paymentRef,  setPaymentRef] = useState('')
+  const [cardCode,    setCardCode]   = useState('')            // a gift card code: kept only in this open screen, sent only inside the sale
+  const [cardBalance, setCardBalance] = useState<number | null>(null)
   const [customer,    setCustomer]  = useState('')
   const [customerPick, setCustomerPick] = useState<CustomerPick | null>(null)
   const [saleErr,     setSaleErr]   = useState('')
@@ -617,6 +621,11 @@ export function PosPage() {
 
   // One Idempotency-Key per sale: a double-click or a retry after a dropped connection is answered with the
   // first result instead of making a second sale (POS audit F-02). A server answer, good or bad, renews the key.
+  // Gift cards are offered as a way to pay only when the business has turned them on. A failure (no right to read, cards off) simply means not offered.
+  const { data: cardsOn = false } = useQuery<boolean>({
+    queryKey: ['pos-cards-on'], staleTime: 60_000, retry: false,
+    queryFn: async () => { try { const r = await apiClient.get('/api/v1/pos/cards/settings'); return !!(r.data?.data ?? r.data)?.enabled } catch { return false } },
+  })
   const saleKey = useIdempotencyKey()
   const refundKey = useIdempotencyKey()
   const exchangeKey = useIdempotencyKey()
@@ -626,7 +635,7 @@ export function PosPage() {
     onSuccess: (r) => {
       saleKey.renew()
       invalidateAll()
-      setCart([]); setTendered(''); setCustomer(''); setCustomerPick(null); setPaymentRef(''); setSaleErr('')
+      setCart([]); setTendered(''); setCustomer(''); setCustomerPick(null); setPaymentRef(''); setCardCode(''); setCardBalance(null); setSaleErr('')
       setShowReceipt(r.data?.data ?? r.data)
     },
     onError: (e: any) => { afterPosWriteError(saleKey, e); setSaleErr(extractError(e)) },
@@ -849,7 +858,8 @@ export function PosPage() {
     cart.length > 0 &&
     !waitingForPrice &&
     !saleMut.isPending &&
-    !(payment === 'CASH' && tendered !== '' && Number(tendered) < shown.total)
+    !(payment === 'CASH' && tendered !== '' && Number(tendered) < shown.total) &&
+    !(payment === 'GIFT_CARD' && cardTenderProblem(cardCode, shown.total, cardBalance) !== null)
 
   const visibleStock = stock.filter(s => {
     if (!itemSearch) return true
@@ -1178,9 +1188,9 @@ export function PosPage() {
                         onPick={setCustomerPick}
                         style={{ ...inp, fontSize: 12 }}
                       />
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5 }}>
-                        {['CASH', 'CARD', 'EFT', 'ACCOUNT'].map(m => (
-                          <button key={m} onClick={() => setPayment(m)} style={{
+                      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cardsOn ? 5 : 4}, 1fr)`, gap: 5 }}>
+                        {['CASH', 'CARD', 'EFT', 'ACCOUNT', ...(cardsOn ? ['GIFT_CARD'] : [])].map(m => (
+                          <button key={m} onClick={() => { setPayment(m); if (m !== 'GIFT_CARD') { setCardCode(''); setCardBalance(null) } }} style={{
                             padding: '7px 4px',
                             border: `1px solid ${payment === m ? 'var(--hf-primary)' : 'var(--hf-border)'}`,
                             borderRadius: 7, fontSize: 11,
@@ -1189,10 +1199,13 @@ export function PosPage() {
                             color: payment === m ? 'var(--hf-text-on-solid)' : 'var(--hf-text-tertiary)',
                             cursor: 'pointer',
                           }}>
-                            {m}
+                            {m === 'GIFT_CARD' ? 'GIFT CARD' : m}
                           </button>
                         ))}
                       </div>
+                      {payment === 'GIFT_CARD' && (
+                        <PosGiftCardTender total={shown.total} code={cardCode} onCode={setCardCode} balance={cardBalance} onBalance={setCardBalance} />
+                      )}
                       {payment === 'CASH' && (
                         <input
                           type="number"
@@ -1236,8 +1249,8 @@ export function PosPage() {
                         customerName: customer || null,
                         customerId: customerPick?.id ?? undefined,
                         paymentMethod: payment,
-                        amountTendered: tendered ? Number(tendered) : null,
-                        paymentRef: paymentRef || null,
+                        amountTendered: payment === 'GIFT_CARD' ? null : tendered ? Number(tendered) : null,
+                        paymentRef: payment === 'GIFT_CARD' ? cardCode.trim() : paymentRef || null,
                         items: cart.map(i => ({
                           catalogueItemId: i.catalogueItemId,
                           qty: i.qty,

@@ -122,3 +122,15 @@ export function adjustmentProblem(changeText: string, reason: string): string | 
 export function adjustmentStatusText(status: string): string {
   return status === "PENDING" ? "Waiting for someone else to approve" : status === "APPROVED" ? "Approved" : status === "REJECTED" ? "Refused" : status
 }
+
+/**
+ * Paying a whole sale with one gift card at the till. Null when the card can be tried. {@code balance} is what a balance check showed, or null if none was done
+ * (the server still checks). A card that holds less than the total is stopped here with the numbers, because part payment is not on this screen yet.
+ */
+export function cardTenderProblem(code: string, total: number, balance: number | null): string | null {
+  if (!code.trim()) return "Enter the gift card code"
+  if (balance !== null && balance + 0.000001 < total) {
+    return `The card holds R ${balance.toFixed(2)}, less than the total R ${total.toFixed(2)}. Paying part by card is not on this screen yet.`
+  }
+  return null
+}
