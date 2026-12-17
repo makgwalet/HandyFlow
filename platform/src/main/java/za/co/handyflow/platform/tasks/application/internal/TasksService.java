@@ -1,6 +1,8 @@
 package za.co.handyflow.platform.tasks.application.internal;
 
+import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.tasks.domain.rules.TasksAccessRules;
+import za.co.handyflow.platform.tasks.domain.rules.TasksBoardAccessRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksActivityRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksCsv;
 import za.co.handyflow.platform.tasks.domain.rules.TasksLinkRules;
@@ -69,6 +71,8 @@ public class TasksService {
 
     @Transactional(readOnly = true)
     public TasksSummaryResponse getSummary(TenantId tenantId, UUID userId) {
+        Set<UUID> hidden = hiddenBoardIds(tenantId);
+        if (!hidden.isEmpty()) return summaryWithout(tenantId, userId, hidden);
         // Use isDoneColumn flag as the source of truth for completed count.
         // The status field may lag when tasks are created directly into non-default columns.
         Long doneByColumn = jdbc.queryForObject(
@@ -89,6 +93,34 @@ public class TasksService {
         return new TasksSummaryResponse(total, todo, inProgress, inReview, doneCount, overdue, mine);
     }
 
+    /** The same counts as getSummary, leaving out tasks on boards the viewer may not open. */
+    private TasksSummaryResponse summaryWithout(TenantId tenantId, UUID userId, Set<UUID> hidden) {
+        String marks = String.join(",", java.util.Collections.nCopies(hidden.size(), "?"));
+        String base = "SELECT COUNT(t.id) FROM tasks t JOIN task_boards tb ON tb.id = t.board_id AND tb.archived = false " +
+                "WHERE t.tenant_id = ? AND t.deleted_at IS NULL AND t.board_id NOT IN (" + marks + ")";
+        java.util.function.BiFunction<String, Object[], Long> count = (extra, extraArgs) -> {
+            List<Object> args = new ArrayList<>();
+            args.add(tenantId.getValue());
+            args.addAll(hidden);
+            args.addAll(java.util.Arrays.asList(extraArgs));
+            Long n = jdbc.queryForObject(base + extra, Long.class, args.toArray());
+            return n == null ? 0L : n;
+        };
+        long done = jdbc.queryForObject(
+                "SELECT COUNT(t.id) FROM tasks t JOIN task_columns tc ON tc.id = t.column_id " +
+                        "JOIN task_boards tb ON tb.id = t.board_id AND tb.archived = false " +
+                        "WHERE t.tenant_id = ? AND t.deleted_at IS NULL AND tc.is_done_column = true AND t.board_id NOT IN (" + marks + ")",
+                Long.class, java.util.stream.Stream.concat(java.util.stream.Stream.of((Object) tenantId.getValue()), hidden.stream()).toArray());
+        long todo = count.apply(" AND t.status = ?", new Object[]{"TODO"});
+        long inProgress = count.apply(" AND t.status = ?", new Object[]{"IN_PROGRESS"});
+        long inReview = count.apply(" AND t.status = ?", new Object[]{"IN_REVIEW"});
+        long blocked = count.apply(" AND t.status = ?", new Object[]{"BLOCKED"});
+        long overdue = count.apply(" AND t.due_date < ? AND t.status NOT IN ('DONE','CANCELLED')", new Object[]{java.sql.Date.valueOf(Task.today())});
+        long mine = userId == null ? 0 : count.apply(" AND t.assignee_id = ? AND t.status NOT IN ('DONE','CANCELLED')", new Object[]{userId});
+        long total = todo + inProgress + inReview + blocked + done;
+        return new TasksSummaryResponse(total, todo, inProgress, inReview, done, overdue, mine);
+    }
+
     // ── Boards ────────────────────────────────────────────────────────────────
 
     /**
@@ -102,9 +134,11 @@ public class TasksService {
             createBoardWithDefaultColumns(tenantId, "General", "Your default task board",
                     "#3B82F6", true, null);
         }
+        Set<UUID> hidden = hiddenBoardIds(tenantId);
         return boardRepo
                 .findByTenantIdAndArchivedFalseOrderByIsDefaultDescCreatedAtAsc(tenantId)
                 .stream()
+                .filter(b -> !hidden.contains(b.getId()))
                 .map(b -> toBoardResponse(b, false))
                 .toList();
     }
@@ -151,6 +185,74 @@ public class TasksService {
                 "The default board cannot be archived", HttpStatus.BAD_REQUEST, "DEFAULT_BOARD");
         board.archive();
         boardRepo.save(board);
+    }
+
+    // ── Board access ──────────────────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public BoardAccessResponse getBoardAccess(TenantId tenantId, UUID boardId) {
+        TaskBoard board = findBoard(tenantId, boardId);
+        List<UserOptionResponse> members = jdbc.query(
+                "SELECT u.id, u.first_name || ' ' || u.last_name AS name FROM task_board_members m JOIN users u ON u.id = m.user_id " +
+                        "WHERE m.board_id = ? ORDER BY u.first_name, u.last_name",
+                (rs, n) -> new UserOptionResponse(UUID.fromString(rs.getString("id")), rs.getString("name")), boardId);
+        return new BoardAccessResponse(board.getVisibility(), members);
+    }
+
+    /**
+     * Sets who can see a board. Members must be active users of this company. A members-only board needs at least one member.
+     * The change is recorded in task_board_audit.
+     */
+    @Transactional
+    public BoardAccessResponse updateBoardAccess(TenantId tenantId, UUID boardId, UpdateBoardAccessRequest req, UUID actorId) {
+        TaskBoard board = findBoard(tenantId, boardId);
+        String visibility;
+        List<UUID> wanted;
+        try {
+            visibility = TasksBoardAccessRules.requireVisibility(req.visibility());
+            wanted = TasksBoardAccessRules.requireMembers(visibility, req.memberIds());
+        } catch (IllegalArgumentException e) {
+            throw new HandyFlowException(e.getMessage(), HttpStatus.BAD_REQUEST, "INVALID_BOARD_ACCESS");
+        }
+        if (!wanted.isEmpty()) {
+            String marks = String.join(",", java.util.Collections.nCopies(wanted.size(), "?"));
+            List<Object> args = new ArrayList<>();
+            args.add(tenantId.getValue());
+            args.addAll(wanted);
+            Integer ok = jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE tenant_id = ? AND status = 'ACTIVE' AND id IN (" + marks + ")",
+                    Integer.class, args.toArray());
+            if (ok == null || ok != wanted.size()) throw new HandyFlowException(
+                    "Every member must be an active user of your company", HttpStatus.BAD_REQUEST, "INVALID_BOARD_ACCESS");
+        }
+        Set<UUID> current = new java.util.HashSet<>();
+        jdbc.query("SELECT user_id FROM task_board_members WHERE board_id = ?", rs -> { current.add(UUID.fromString(rs.getString("user_id"))); }, boardId);
+        TasksBoardAccessRules.Change change = TasksBoardAccessRules.change(current, wanted);
+        String oldVisibility = board.getVisibility();
+        for (UUID id : change.add()) {
+            jdbc.update("INSERT INTO task_board_members (board_id, user_id, tenant_id, added_by) VALUES (?, ?, ?, ?)",
+                    boardId, id, tenantId.getValue(), actorId);
+        }
+        for (UUID id : change.remove()) jdbc.update("DELETE FROM task_board_members WHERE board_id = ? AND user_id = ?", boardId, id);
+        board.setVisibility(visibility);
+        boardRepo.save(board);
+        if (!oldVisibility.equals(visibility) || !change.isEmpty()) {
+            jdbc.update("INSERT INTO task_board_audit (id, tenant_id, board_id, user_id, user_name, kind, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    UUID.randomUUID(), tenantId.getValue(), boardId, actorId, resolveUserName(actorId), TasksBoardAccessRules.ACCESS_CHANGED,
+                    TasksBoardAccessRules.describeChange(oldVisibility, visibility, change.add().size(), change.remove().size()));
+        }
+        return getBoardAccess(tenantId, boardId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BoardAuditResponse> getBoardAudit(TenantId tenantId, UUID boardId) {
+        findBoard(tenantId, boardId);
+        return jdbc.query(
+                "SELECT id, user_id, user_name, kind, detail, created_at FROM task_board_audit WHERE board_id = ? AND tenant_id = ? " +
+                        "ORDER BY created_at DESC, id LIMIT 100",
+                (rs, n) -> new BoardAuditResponse(UUID.fromString(rs.getString("id")),
+                        rs.getString("user_id") == null ? null : UUID.fromString(rs.getString("user_id")),
+                        rs.getString("user_name"), rs.getString("kind"), rs.getString("detail"), rs.getTimestamp("created_at").toInstant()),
+                boardId, tenantId.getValue());
     }
 
     // ── Columns ───────────────────────────────────────────────────────────────
@@ -306,17 +408,17 @@ public class TasksService {
 
     @Transactional(readOnly = true)
     public List<TaskResponse> getMyTasks(TenantId tenantId, UUID userId) {
-        return toTaskResponses(taskRepo.findMyTasks(tenantId, userId));
+        return toTaskResponses(withoutHiddenBoards(tenantId, taskRepo.findMyTasks(tenantId, userId)));
     }
 
     @Transactional(readOnly = true)
     public List<TaskResponse> getOverdueTasks(TenantId tenantId) {
-        return toTaskResponses(taskRepo.findOverdue(tenantId, Task.today()));
+        return toTaskResponses(withoutHiddenBoards(tenantId, taskRepo.findOverdue(tenantId, Task.today())));
     }
 
     @Transactional(readOnly = true)
     public List<TaskResponse> getLinkedTasks(TenantId tenantId, String entityType, UUID entityId) {
-        return toTaskResponses(taskRepo.findByLinkedEntity(tenantId, entityType, entityId));
+        return toTaskResponses(withoutHiddenBoards(tenantId, taskRepo.findByLinkedEntity(tenantId, entityType, entityId)));
     }
 
     @Transactional(readOnly = true)
@@ -822,8 +924,10 @@ public class TasksService {
     // ── Private helpers ───────────────────────────────────────────────────────
 
     private TaskBoard findBoard(TenantId tenantId, UUID boardId) {
-        return boardRepo.findByIdAndTenantId(boardId, tenantId)
+        TaskBoard board = boardRepo.findByIdAndTenantId(boardId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Board", boardId.toString()));
+        requireBoardVisible(tenantId, board.getId(), board.getVisibility(), () -> new ResourceNotFoundException("Board", boardId.toString()));
+        return board;
     }
 
     /** Loads a column only if it belongs to this board AND this tenant (never a bare findById). */
@@ -862,8 +966,79 @@ public class TasksService {
     }
 
     private Task findTask(TenantId tenantId, UUID taskId) {
-        return taskRepo.findByIdAndTenantId(taskId, tenantId)
+        Task task = taskRepo.findByIdAndTenantId(taskId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Task", taskId.toString()));
+        if (viewerId() != null) {
+            String visibility = boardVisibility(task.getBoardId());
+            requireBoardVisible(tenantId, task.getBoardId(), visibility, () -> new ResourceNotFoundException("Task", taskId.toString()));
+        }
+        return task;
+    }
+
+    // ── Board access (members-only boards) ────────────────────────────────────
+
+    /** Stands in for a read-only support session: no real user, so never a member and never an administrator. */
+    private static final UUID SUPPORT_VIEWER = new UUID(0L, 0L);
+
+    /** The signed-in user; null when no request is running (a scheduled job), in which case access is not checked. */
+    private UUID viewerId() {
+        try {
+            return TenantContext.getCurrentUserId();
+        } catch (IllegalStateException e) {
+            return TenantContext.isImpersonation() ? SUPPORT_VIEWER : null;
+        }
+    }
+
+    private boolean viewerIsTasksAdmin(UUID viewer) {
+        if (SUPPORT_VIEWER.equals(viewer)) return false;
+        org.springframework.security.core.Authentication auth =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> "TASKS_ADMIN".equals(a.getAuthority()));
+    }
+
+    private String boardVisibility(UUID boardId) {
+        try {
+            String v = jdbc.queryForObject("SELECT visibility FROM task_boards WHERE id = ?", String.class, boardId);
+            return v == null ? TasksBoardAccessRules.COMPANY : v;
+        } catch (org.springframework.dao.EmptyResultDataAccessException e) {
+            return TasksBoardAccessRules.COMPANY;
+        }
+    }
+
+    private boolean isBoardMember(UUID boardId, UUID userId) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM task_board_members WHERE board_id = ? AND user_id = ?", Integer.class, boardId, userId);
+        return n != null && n > 0;
+    }
+
+    /**
+     * Refuses (as "not found") a board the viewer may not open. An administrator who is not a member gets in, and that is recorded
+     * (at most once every 30 minutes per person and board).
+     */
+    private void requireBoardVisible(TenantId tenantId, UUID boardId, String visibility, java.util.function.Supplier<RuntimeException> refusal) {
+        UUID viewer = viewerId();
+        if (viewer == null || !TasksBoardAccessRules.isMembersOnly(visibility)) return;
+        boolean member = !SUPPORT_VIEWER.equals(viewer) && isBoardMember(boardId, viewer);
+        boolean admin = viewerIsTasksAdmin(viewer);
+        if (!TasksBoardAccessRules.mayOpen(visibility, member, admin)) throw refusal.get();
+        if (TasksBoardAccessRules.isAdminOnlyAccess(visibility, member, admin)) {
+            jdbc.update("INSERT INTO task_board_audit (id, tenant_id, board_id, user_id, user_name, kind, detail) " +
+                            "SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM task_board_audit " +
+                            "WHERE board_id = ? AND user_id = ? AND kind = ? AND created_at > NOW() - INTERVAL '30 minutes')",
+                    UUID.randomUUID(), tenantId.getValue(), boardId, viewer, resolveUserName(viewer),
+                    TasksBoardAccessRules.ADMIN_OPENED, "Opened as an administrator, not a member",
+                    boardId, viewer, TasksBoardAccessRules.ADMIN_OPENED);
+        }
+    }
+
+    /** Boards in this company the viewer may not open: members-only boards they are not a member of. Empty for an administrator. */
+    private Set<UUID> hiddenBoardIds(TenantId tenantId) {
+        UUID viewer = viewerId();
+        if (viewer == null || viewerIsTasksAdmin(viewer)) return Set.of();
+        Set<UUID> hidden = new java.util.HashSet<>();
+        jdbc.query("SELECT b.id FROM task_boards b WHERE b.tenant_id = ? AND b.visibility = 'MEMBERS' " +
+                        "AND NOT EXISTS (SELECT 1 FROM task_board_members m WHERE m.board_id = b.id AND m.user_id = ?)",
+                rs -> { hidden.add(UUID.fromString(rs.getString("id"))); }, tenantId.getValue(), viewer);
+        return hidden;
     }
 
     private BoardResponse toBoardResponse(TaskBoard b, boolean includeTasks) {
@@ -875,7 +1050,7 @@ public class TasksService {
                     return toColumnResponse(col, tasks);
                 }).toList();
         return new BoardResponse(b.getId(), b.getName(), b.getDescription(),
-                b.getColor(), b.isDefault(), b.isArchived(), columns, b.getCreatedAt());
+                b.getColor(), b.isDefault(), b.isArchived(), columns, b.getCreatedAt(), b.getVisibility());
     }
 
     private ColumnResponse toColumnResponse(TaskColumn c, List<TaskResponse> tasks) {
@@ -913,6 +1088,11 @@ public class TasksService {
      * Maps a list of tasks with a fixed number of queries, however long the list is. The same card as toTaskResponse(t, false):
      * the lists used to cost five queries per task.
      */
+    private List<Task> withoutHiddenBoards(TenantId tenantId, List<Task> tasks) {
+        Set<UUID> hidden = hiddenBoardIds(tenantId);
+        return hidden.isEmpty() ? tasks : tasks.stream().filter(t -> !hidden.contains(t.getBoardId())).toList();
+    }
+
     private List<TaskResponse> toTaskResponses(List<Task> tasks) {
         if (tasks.isEmpty()) return List.of();
         List<UUID> ids = tasks.stream().map(Task::getId).toList();

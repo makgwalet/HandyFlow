@@ -102,6 +102,29 @@ public class TasksController {
                 tasksService.updateBoard(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
+    @GetMapping("/boards/{id}/access")
+    @PreAuthorize("hasAuthority('TASKS_READ')")
+    @Operation(summary = "Who can see a board: company-wide or named members")
+    public ResponseEntity<ApiResponse<BoardAccessResponse>> getBoardAccess(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(tasksService.getBoardAccess(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PutMapping("/boards/{id}/access")
+    @PreAuthorize("hasAuthority('TASKS_ADMIN')")
+    @Operation(summary = "Set who can see a board. A members-only board needs at least one member")
+    public ResponseEntity<ApiResponse<BoardAccessResponse>> updateBoardAccess(
+            @PathVariable UUID id, @Valid @RequestBody UpdateBoardAccessRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Board access updated",
+                tasksService.updateBoardAccess(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId())));
+    }
+
+    @GetMapping("/boards/{id}/access-log")
+    @PreAuthorize("hasAuthority('TASKS_ADMIN')")
+    @Operation(summary = "Changes to a board's access and administrators opening it, newest first")
+    public ResponseEntity<ApiResponse<List<BoardAuditResponse>>> getBoardAudit(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(tasksService.getBoardAudit(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @PostMapping("/boards/{id}/archive")
     @PreAuthorize("hasAuthority('TASKS_ADMIN')")
     @Operation(summary = "Archive a board (soft delete)")

@@ -89,3 +89,26 @@ Server only. The web screens come next (0821).
   Mutations (move recorded on reorder, commenter notified, duplicate recipient, creator dropped) were each caught.
 - Not run: Maven/Spring tests (the existing `TasksServiceTest` move and create tests now also hit the mocked JdbcTemplate for history; reading it
   suggests they are unaffected, but please confirm in the Maven run).
+
+## 0824 — Members-only boards, server side (TSK-01)
+
+Owner decision: existing and new boards stay company-wide; nothing changes until someone sets a board to members-only.
+There are two visibilities, `COMPANY` and `MEMBERS`. There is no separate "team" level, because Tasks has no team list; "team-only" is a
+members-only board with the team as its members.
+
+- **Migration `V1366`:** `task_boards.visibility` (default `COMPANY`, only those two values allowed), `task_board_members`, and the add-only
+  `task_board_audit`. A rerun changes nothing. Tested on scratch Postgres, including the access queries, the 30-minute de-duplication and the check constraint.
+- **Who sees a members-only board:** its listed members, and anyone with `TASKS_ADMIN`. Everyone else gets "not found" for the board and
+  for every task on it (comments, attachments, checklist, time and history included), and the board and its tasks drop out of the board list,
+  "My tasks", "Overdue", "Linked to a record" and the summary counts.
+- **Administrators:** an administrator who is not a member gets in, and each time (at most once every 30 minutes per person and board)
+  a line is written to `task_board_audit`. A read-only support (impersonation) session is never a member or an administrator, so it cannot open them.
+  Background jobs (the overdue and due-soon emails) are not affected: an assignee is still emailed about their own task.
+- **New routes:** `GET /boards/{id}/access` (TASKS_READ, people who can see the board) lists visibility and members;
+  `PUT /boards/{id}/access` (TASKS_ADMIN) sets it. Members must be active users of the company, a members-only board needs at least one member,
+  and the change is recorded. `GET /boards/{id}/access-log` (TASKS_ADMIN) shows changes and administrator openings, newest 100.
+- `BoardResponse` gains a `visibility` field.
+- Tests: `TasksBoardAccessRulesTest`, `TasksBoardAccessWiringTest`. Five mutations (task check removed, administrators hidden from themselves,
+  list filter removed, administrators locked out, empty member list allowed) were each caught.
+- Not run: Maven/Spring tests; nothing has exercised these paths through a real request.
+- Not built: the web screens (next patch), per-board roles (only members and administrators), guest access, a notice to members when they are added.

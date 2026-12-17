@@ -25,6 +25,7 @@ public class TaskBoard {
     private String  color;
     @Column(name = "is_default") private boolean isDefault  = false;
     @Column(nullable = false)    private boolean archived   = false;
+    @Column(nullable = false)    private String  visibility = "COMPANY";
     @Column(name = "created_by") private UUID    createdBy;
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
@@ -49,6 +50,8 @@ public class TaskBoard {
         if (color       != null) this.color       = color;
         this.updatedAt = Instant.now();
     }
+
+    public void setVisibility(String visibility) { this.visibility = visibility; this.updatedAt = Instant.now(); }
 
     public void archive()   { this.archived = true;  this.updatedAt = Instant.now(); }
     public void unarchive() { this.archived = false; this.updatedAt = Instant.now(); }

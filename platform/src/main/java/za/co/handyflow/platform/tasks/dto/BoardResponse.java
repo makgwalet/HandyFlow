@@ -6,5 +6,6 @@ public record BoardResponse(
         UUID   id, String name, String description, String color,
         boolean isDefault, boolean archived,
         List<ColumnResponse> columns,
-        Instant createdAt
+        Instant createdAt,
+        String visibility
 ) {}
