@@ -20,5 +20,8 @@ public record UpdatePosSettingsRequest(
         Boolean recordPayments,
         Boolean cashMovements,
         Boolean exchanges,
-        Boolean restrictVoucherTender
+        Boolean restrictVoucherTender,
+        Boolean autoRetryPosting,
+        @jakarta.validation.constraints.Min(1) Integer autoRetryMaxAttempts,
+        @jakarta.validation.constraints.Min(1) Integer autoRetryGapMinutes
 ) {}

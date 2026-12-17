@@ -100,6 +100,18 @@ public class PosSettings {
     @Column(name = "restrict_voucher_tender", nullable = false)
     private boolean restrictVoucherTender = false;
 
+    /** P4. When true, failed or stuck shift journals are retried by a sweep. Needs both numbers below; off by default. */
+    @Column(name = "auto_retry_posting", nullable = false)
+    private boolean autoRetryPosting = false;
+
+    /** P4. Total attempts allowed per shift (the first one counts). No default: the owner chooses. */
+    @Column(name = "auto_retry_max_attempts")
+    private Integer autoRetryMaxAttempts;
+
+    /** P4. Base gap in minutes; the wait before attempt n+1 is this many minutes times n. No default. */
+    @Column(name = "auto_retry_gap_minutes")
+    private Integer autoRetryGapMinutes;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -153,6 +165,14 @@ public class PosSettings {
 
     public void updateRestrictVoucherTender(Boolean on) {
         if (on != null) { this.restrictVoucherTender = on; this.updatedAt = Instant.now(); }
+    }
+
+    /** Null means unchanged. A number that is not above zero is ignored. */
+    public void updateAutoRetry(Boolean on, Integer maxAttempts, Integer gapMinutes) {
+        if (on != null) this.autoRetryPosting = on;
+        if (maxAttempts != null && maxAttempts > 0) this.autoRetryMaxAttempts = maxAttempts;
+        if (gapMinutes != null && gapMinutes > 0) this.autoRetryGapMinutes = gapMinutes;
+        if (on != null || maxAttempts != null || gapMinutes != null) this.updatedAt = Instant.now();
     }
 
     public void updateExchanges(Boolean on) {

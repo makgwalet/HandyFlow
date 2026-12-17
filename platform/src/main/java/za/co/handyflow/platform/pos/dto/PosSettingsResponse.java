@@ -21,5 +21,8 @@ public record PosSettingsResponse(
         boolean recordPayments,
         boolean cashMovements,
         boolean exchanges,
-        boolean restrictVoucherTender
+        boolean restrictVoucherTender,
+        boolean autoRetryPosting,
+        Integer autoRetryMaxAttempts,
+        Integer autoRetryGapMinutes
 ) {}

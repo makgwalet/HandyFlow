@@ -16,6 +16,9 @@ export interface MoreSettings {
   cashMovements?: boolean
   exchanges?: boolean
   restrictVoucherTender?: boolean
+  autoRetryPosting?: boolean
+  autoRetryMaxAttempts?: number | null
+  autoRetryGapMinutes?: number | null
   stockSource?: "POS" | "SUPPLYCHAIN"
   multiTill?: boolean
 }
@@ -37,6 +40,14 @@ export default function PosSettingsMore<T extends MoreSettings>({ form, setForm,
     </label>
   )
 
+  const retryNum = (key: "autoRetryMaxAttempts" | "autoRetryGapMinutes", label: string) => (
+    <label style={{ display: "block", fontSize: 12, margin: "2px 0 6px 22px" }}>
+      {label}{" "}
+      <input type="number" min="1" step="1" style={{ width: 90 }} value={form[key] ?? ""}
+        onChange={(e) => setForm({ ...form, [key]: e.target.value === "" ? null : Math.max(1, Math.floor(Number(e.target.value))) })} />
+    </label>
+  )
+
   return (
     <div style={{ marginTop: 16 }}>
       <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 4 }}>Selling rules</div>
@@ -51,6 +62,9 @@ export default function PosSettingsMore<T extends MoreSettings>({ form, setForm,
       {flag("cashMovements", "Let cashiers record cash drops, paid-outs and paid-ins", "Drops and paid-outs come off the cash expected at cash-up. Recorded here only; nothing is posted to the ledger.")}
       {flag("exchanges", "Let cashiers exchange items in one step", "Items come back and new ones go out as one linked pair; the customer pays any difference. A cheaper exchange is not supported yet. Check with your accountant how it should post before turning this on.")}
       {flag("restrictVoucherTender", "Do not accept voucher payments", "A voucher cannot be checked against anything yet, so a sale could be recorded as paid by voucher when it was not. Exchanges are not affected.")}
+      {flag("autoRetryPosting", "Try failed ledger posts again automatically", "Needs both numbers below, which you choose; with either empty nothing is retried. A shift that uses all its attempts stays on the attention list for a person.")}
+      {form.autoRetryPosting && retryNum("autoRetryMaxAttempts", "Most attempts per shift (the first counts)")}
+      {form.autoRetryPosting && retryNum("autoRetryGapMinutes", "Minutes before the next try (grows with each attempt)")}
       {flag("allowNegativeStock", "Allow selling below zero stock", "Applies once stock is kept in Supply Chain.")}
 
       <PosStockSourcePanel stockSource={form.stockSource ?? "POS"} onChanged={onChanged} />

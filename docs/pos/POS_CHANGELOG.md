@@ -604,3 +604,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - The Ledger check shows a stuck `PENDING` shift under "never attempted". No setting; nothing changes at the till.
 - **Run:** check of the pure rule (all pass); V1339 twice on a scratch database. Front end unchanged. **Not run (needs your Maven):** the two new cases in `PosLedgerServiceTest`, the new case in `PosPostingRulesTest`, and the new repository query.
 - Next: P4 (optional automatic retry, off by default), which is what makes PENDING useful. Retry limit and spacing need your numbers (Q27).
+
+## 0719 — Optional automatic retry of failed ledger posts (P4)
+
+- New setting **Try failed ledger posts again automatically**, **off by default**, with two numbers you choose: the most attempts per shift (the first counts) and the minutes before the next try. **Neither has a default.** With the setting on but either number empty, nothing is retried. The wait before attempt n+1 is the gap times n, so tries thin out; that growth is my choice of shape, not of numbers, and is easy to change.
+- A sweep runs every 5 minutes on one node at a time (the platform's lease). For each business that switched it on, it retries shifts that are FAILED, or PENDING for more than 10 minutes, when the gap has passed. A shift that has used all its attempts is left on the attention list for a person. Every retry writes an audit record. Posting is idempotent by key, so a retry can never create a second journal. The sweep never edits a posted journal.
+- Migration V1340 adds `auto_retry_posting` (default false), `auto_retry_max_attempts` and `auto_retry_gap_minutes` to `pos_settings`, with a check that the numbers are above zero (safe to run twice; checked on a scratch database).
+- Settings API gains `autoRetryPosting`, `autoRetryMaxAttempts`, `autoRetryGapMinutes`. Switch the sweep off for a whole deployment with `pos.posting-retry.enabled=false`.
+- **Run:** check of the retry rule (all pass); 158 POS and navigation tests pass; `tsc` clean; V1340 twice on a scratch database, the zero-minute check refused. **Not run (needs your Maven):** `PosRetryRulesTest`, the two new cases in `PosLedgerServiceTest`, the scheduler and its Spring wiring, and the new repository query. A retry against your real Accounting has not been exercised.
+- Next: P3 (journal dated on the shift's day, South African time) needs your Q28 answer; otherwise P7 (per-tender totals on the shift).

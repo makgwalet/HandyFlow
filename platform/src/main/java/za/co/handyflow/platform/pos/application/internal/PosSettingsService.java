@@ -46,6 +46,7 @@ public class PosSettingsService {
         s.updateCashMovements(req.cashMovements());
         s.updateExchanges(req.exchanges());
         s.updateRestrictVoucherTender(req.restrictVoucherTender());
+        s.updateAutoRetry(req.autoRetryPosting(), req.autoRetryMaxAttempts(), req.autoRetryGapMinutes());
         settingsRepo.save(s);
         return toResponse(s);
     }
@@ -56,7 +57,8 @@ public class PosSettingsService {
                 s.isEnforcePriceControl(), s.isAccurateCashUp(),
                 s.getGlCashAccountCode(), s.getGlRevenueAccountCode(), s.getGlVatAccountCode(), s.isNetRefundsInLedger(),
                 s.isEnforceRefundLimit(), s.getMaxRefundWithoutManager(), s.getMaxDiscountPctWithoutOverride(),
-                s.isStoreReceipts(), s.isAllowNegativeStock(), s.getStockSource(), s.isMultiTill(), s.isRecordPayments(), s.isCashMovements(), s.isExchanges(), s.isRestrictVoucherTender());
+                s.isStoreReceipts(), s.isAllowNegativeStock(), s.getStockSource(), s.isMultiTill(), s.isRecordPayments(), s.isCashMovements(), s.isExchanges(), s.isRestrictVoucherTender(),
+                s.isAutoRetryPosting(), s.getAutoRetryMaxAttempts(), s.getAutoRetryGapMinutes());
     }
 
     /** Read-only: a tenant with no settings row yet has price control off. Never creates the row. */
@@ -88,6 +90,25 @@ public class PosSettingsService {
         PosSettings s = getOrCreate(tenantId);
         s.changeMultiTill(on);
         settingsRepo.save(s);
+    }
+
+    /** The automatic-retry choice. Never "on" without both numbers: a half-set rule does nothing. */
+    public record AutoRetry(boolean on, int maxAttempts, int gapMinutes) {
+        public static final AutoRetry OFF = new AutoRetry(false, 0, 0);
+    }
+
+    @Transactional(readOnly = true)
+    public AutoRetry autoRetry(TenantId tenantId) {
+        return settingsRepo.findByTenantId(tenantId).map(s -> {
+            Integer m = s.getAutoRetryMaxAttempts(), g = s.getAutoRetryGapMinutes();
+            return s.isAutoRetryPosting() && m != null && g != null && m > 0 && g > 0 ? new AutoRetry(true, m, g) : AutoRetry.OFF;
+        }).orElse(AutoRetry.OFF);
+    }
+
+    /** Businesses that switched automatic retry on. */
+    @Transactional(readOnly = true)
+    public java.util.List<TenantId> tenantsAutoRetrying() {
+        return settingsRepo.findTenantsAutoRetrying();
     }
 
     /** Read-only: false (VOUCHER tender allowed, as before) for a tenant with no settings row. */

@@ -252,6 +252,33 @@ class PosLedgerServiceTest {
     }
 
     @Test
+    void autoRetryDoesNothingUnlessTheBusinessSwitchedItOn() {
+        when(posSettingsService.autoRetry(tenant)).thenReturn(PosSettingsService.AutoRetry.OFF);
+        assertThat(service.autoRetryPostings(tenant, Instant.now())).isZero();
+        verify(cashSessionRepo, never()).findJournalFailed(any(), any());
+    }
+
+    @Test
+    void autoRetryPostsADueFailedShiftAgainAndStopsAtTheLimit() {
+        someSales();
+        when(posSettingsService.autoRetry(tenant)).thenReturn(new PosSettingsService.AutoRetry(true, 2, 30));
+        session.recordJournal("FAILED", "account missing");          // attempt 1, just now
+        PosCashSession due = org.mockito.Mockito.spy(session);
+        org.mockito.Mockito.doReturn(Instant.now().minusSeconds(3600)).when(due).getJournalAttemptedAt();
+        when(cashSessionRepo.findJournalFailed(eq(tenant), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(due)));
+
+        assertThat(service.autoRetryPostings(tenant, Instant.now())).isEqualTo(1);
+        assertThat(due.getJournalStatus()).isEqualTo("POSTED");
+
+        // a shift that already used both attempts is left for a person
+        PosCashSession spent = org.mockito.Mockito.spy(session);
+        spent.recordJournal("FAILED", "still missing");               // this is the second attempt, which is the limit
+        org.mockito.Mockito.doReturn(Instant.now().minusSeconds(86400)).when(spent).getJournalAttemptedAt();
+        when(cashSessionRepo.findJournalFailed(eq(tenant), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(spent)));
+        assertThat(service.autoRetryPostings(tenant, Instant.now())).isZero();
+    }
+
+    @Test
     void aSessionWithNothingToPostIsNotDue() {
         service.repostSessionJournal(tenant, session.getId());
         assertThat(session.getJournalStatus()).isEqualTo("NOT_DUE");

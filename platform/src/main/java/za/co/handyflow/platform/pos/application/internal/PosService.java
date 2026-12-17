@@ -2018,6 +2018,30 @@ public class PosService {
                 .map(this::mapSession).collect(Collectors.toList());
     }
 
+    /**
+     * The sweep's work for one business (P4): tries again the shifts the owner's limit and spacing say are due. Safe to repeat: one
+     * journal per shift, by key. A shift that has used its attempts is left for a person. Returns how many shifts were tried.
+     */
+    @Transactional
+    public int autoRetryPostings(TenantId tenantId, Instant now) {
+        PosSettingsService.AutoRetry rule = posSettingsService.autoRetry(tenantId);
+        if (rule == null || !rule.on()) return 0;
+        List<PosCashSession> candidates = new ArrayList<>();
+        var failed = cashSessionRepo.findJournalFailed(tenantId, PageRequest.of(0, 50));
+        if (failed != null) candidates.addAll(failed.getContent());
+        var pending = cashSessionRepo.findJournalPending(tenantId, now.minus(PosPostingRules.GRACE), PageRequest.of(0, 50));
+        if (pending != null) candidates.addAll(pending);
+        int tried = 0;
+        for (PosCashSession s : candidates) {
+            if (!s.isClosed() || !tenantId.equals(s.getTenantId())) continue;
+            if (!PosRetryRules.due(s.getJournalStatus(), s.getClosedAt(), s.getJournalAttemptedAt(), s.getJournalAttempts(), rule.maxAttempts(), rule.gapMinutes(), now)) continue;
+            postSessionSalesJournal(tenantId, s);
+            audit(tenantId, "POS_JOURNAL_AUTO_RETRIED", "POS_CASH_SESSION", s.getId(), auditMap("number", s.getSessionNumber(), "outcome", s.getJournalStatus()));
+            tried++;
+        }
+        return tried;
+    }
+
     /** Posts a closed session's journal again, for example after a missing account was added. Safe to repeat: one journal per session. */
     @Transactional
     public CashSessionResponse repostSessionJournal(TenantId tenantId, UUID sessionId) {
