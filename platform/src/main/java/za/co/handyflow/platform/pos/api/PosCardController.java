@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.pos.application.internal.PosCardAdjustmentService;
 import za.co.handyflow.platform.pos.application.internal.PosCardSaleService;
+import za.co.handyflow.platform.pos.application.internal.PosCardSlipService;
 import za.co.handyflow.platform.pos.application.internal.PosCardService;
 import za.co.handyflow.platform.pos.application.internal.PosStoreCreditService;
 import za.co.handyflow.platform.pos.dto.PosCardDtos.*;
@@ -30,6 +31,7 @@ public class PosCardController {
     private final PosCardSaleService saleService;
     private final PosStoreCreditService storeCreditService;
     private final PosCardAdjustmentService adjustmentService;
+    private final PosCardSlipService slipService;
 
     @GetMapping("/settings")
     @PreAuthorize("hasAnyAuthority('POS_READ', 'POS_ADMIN')")
@@ -149,5 +151,12 @@ public class PosCardController {
     public ResponseEntity<ApiResponse<AdjustmentView>> rejectAdjustment(@PathVariable UUID adjustmentId, @RequestBody DecideRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Adjustment refused", adjustmentService.reject(
                 TenantContext.getTenantIdAsObject(), adjustmentId, req.note(), TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @GetMapping("/{id}/slip")
+    @PreAuthorize("hasAuthority('POS_CARD_ISSUE')")
+    @Operation(summary = "The numbered till slip for a gift card sale. Each call counts as a print; the second and later say REPRINT. Never shows the code")
+    public ResponseEntity<ApiResponse<SlipView>> slip(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(slipService.print(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
     }
 }

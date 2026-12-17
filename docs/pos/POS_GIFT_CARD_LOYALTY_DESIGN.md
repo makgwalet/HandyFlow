@@ -108,3 +108,5 @@ The balance is the sum of entries. A cached balance on the card row is updated u
 Read from the code only; nothing was run. I did not confirm how the Z-report treats VOUCHER and ACCOUNT sales, or how Accounting would want a liability account configured.
 
 - **G5b (built in 0754):** a refund of a gift-card sale can be given as store credit by asking for refund method STORE_CREDIT; the card is left alone and the value comes back as a new store-credit card through the existing issue step. Not built: an exchange of a card-paid sale or a gift card inside an exchange, and the mixed card-and-cash refund (G4c; needs the owner's decision between three options recorded in the changelog for 0753).
+
+- **G8 (built in 0755):** a numbered till slip (GCS-000001 series) for every gift card sale, reprintable and audited. Not built: the card screens that show and print it, and a slip for store credit or a re-issue.

@@ -42,7 +42,8 @@ class PosCardControllerPermissionsTest {
                 "POST /{id}/adjustments", "hasAuthority('POS_CARD_ADJUST')",
                 "GET /adjustments", "hasAuthority('POS_CARD_ADJUST')",
                 "POST /adjustments/{adjustmentId}/approve", "hasAuthority('POS_CARD_ADJUST')",
-                "POST /adjustments/{adjustmentId}/reject", "hasAuthority('POS_CARD_ADJUST')"));
+                "POST /adjustments/{adjustmentId}/reject", "hasAuthority('POS_CARD_ADJUST')",
+                "GET /{id}/slip", "hasAuthority('POS_CARD_ISSUE')"));
     }
 
     private static String path(String[] v) { return v.length == 0 ? "" : v[0]; }

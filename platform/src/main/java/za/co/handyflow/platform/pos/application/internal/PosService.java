@@ -2480,6 +2480,12 @@ public class PosService {
     /** name/phone/vatNumber/address (already formatted to a single display line, or null) */
     private record TenantProfile(String name, String phone, String vatNumber, String address) {}
 
+    /** The business's name, address line and phone, for slips other than the sale receipt (G8). Never null; address and phone may be null. */
+    String[] businessHeader(TenantId tenantId) {
+        TenantProfile p = fetchTenantProfile(tenantId);
+        return new String[]{p.name(), p.address(), p.phone()};
+    }
+
     // Pulls the real company details set up for PDF invoice generation
     // (V9__tenant_company_details.sql) — the receipt now shows the same
     // business identity the Invoicing module's PDFs already use, rather

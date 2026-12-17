@@ -93,4 +93,36 @@ class PosCardSaleServiceTest {
         assertThat(after.getValue().toString()).doesNotContain("7K2M").doesNotContain("Q9XD");
         assertThat(after.getValue()).containsEntry("lastFour", "4T8B").containsEntry("method", "CARD");
     }
+
+    @Test void aSaleGetsANumberedSlipWithTheCashLinesOnlyForCash() {
+        cardWillBeMade();
+        PosCardSlipService slips = mock(PosCardSlipService.class);
+        service.setSlips(slips);
+        when(slips.issue(eq(tenant), eq(cardId), eq(user), any(), any(), any(), any(), any(), any())).thenReturn("GCS-000007");
+        Sold cash = service.sell(tenant, user, "Till 1", null, false, new SellRequest(d("100"), "cash", d("120"), null, null, "k7"));
+        assertThat(cash.slipNumber()).isEqualTo("GCS-000007");
+        verify(slips).issue(tenant, cardId, user, "Till 1", "CASH", d("100.00"), d("120"), d("20"), null);
+        service.sell(tenant, user, "Till 1", null, false, new SellRequest(d("100"), "eft", null, "REF 9", null, "k8"));
+        verify(slips).issue(tenant, cardId, user, "Till 1", "EFT", d("100.00"), null, null, "REF 9");
+    }
+
+    @Test void withNoSlipServiceTheSaleStillWorksAndHasNoSlipNumber() {
+        cardWillBeMade();
+        assertThat(service.sell(tenant, user, "Till 1", null, false, new SellRequest(d("100"), "cash", d("100"), null, null, "k9")).slipNumber()).isNull();
+    }
+
+    @Test void aRepeatedSaleReturnsTheSameSlipNumberAndNoCode() {
+        PosCardSlipService slips = mock(PosCardSlipService.class);
+        service.setSlips(slips);
+        PosCard existing = mock(PosCard.class);
+        when(existing.getId()).thenReturn(cardId); when(existing.getStatus()).thenReturn("ACTIVE"); when(existing.getBalance()).thenReturn(d("100"));
+        when(existing.getFaceValue()).thenReturn(d("100")); when(existing.getKind()).thenReturn("GIFT_CARD"); when(existing.getLastFour()).thenReturn("4T8B");
+        when(cards.findBySourceSale(eq(tenant), any())).thenReturn(Optional.of(existing));
+        when(slips.numberFor(tenant, cardId)).thenReturn("GCS-000007");
+        Sold again = service.sell(tenant, user, "Till 1", null, false, new SellRequest(d("100"), "cash", d("100"), null, null, "k7"));
+        assertThat(again.repeat()).isTrue();
+        assertThat(again.code()).isNull();
+        assertThat(again.slipNumber()).isEqualTo("GCS-000007");
+        verify(slips, never()).issue(any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
 }
