@@ -380,6 +380,23 @@ public class PosService {
     TransactionResponse processSale(TenantId tenantId, UUID userId,
                                     String staffName, ProcessSaleRequest saleReq,
                                     boolean canOverridePrice, UUID tillId, boolean checkCustomer) {
+        return processSale(tenantId, userId, staffName, saleReq, canOverridePrice, tillId, checkCustomer, null);
+    }
+
+    /**
+     * O7: a sale that has already happened at an offline till. It goes through every ordinary check, but a stock shortage does not refuse it:
+     * the short items are written to {@code shortagesOut} (same wording as the refusal) and stock goes below zero, to be put right by the person who controls stock.
+     */
+    @Transactional
+    public TransactionResponse processOfflineSale(TenantId tenantId, UUID userId, String staffName, ProcessSaleRequest req,
+                                                  UUID tillId, List<String> shortagesOut) {
+        return processSale(tenantId, userId, staffName, req, false, tillId, true, shortagesOut == null ? new ArrayList<>() : shortagesOut);
+    }
+
+    /** {@code shortagesOut} is null for every ordinary sale: a shortage then refuses the sale, as it always has. */
+    TransactionResponse processSale(TenantId tenantId, UUID userId,
+                                    String staffName, ProcessSaleRequest saleReq,
+                                    boolean canOverridePrice, UUID tillId, boolean checkCustomer, List<String> shortagesOut) {
         // ── O1: a sale the till has already sent under this id comes back as it was saved, and nothing new is made. This is checked before
         //    anything is touched (stock, gift cards, the shift), so a repeat can never take a second card payment or a second stock issue.
         final String clientTxnId = PosSaleRules.clientTransactionId(saleReq.clientTransactionId());
@@ -446,9 +463,10 @@ public class PosService {
 
         // ── Validate stock (Phase 1B-1a: through the stock port; behaviour unchanged) ──
         PosStockPort stockPort = stock(tenantId);
-        PosStockPort.SalePlan stockPlan = stockPort.checkSale(tenantId,
-                req.items().stream().map(l -> new PosStockPort.Line(l.catalogueItemId(), l.qty())).toList(),
-                catId -> getCatalogueItemName(tenantId, catId));
+        List<PosStockPort.Line> stockLines = req.items().stream().map(l -> new PosStockPort.Line(l.catalogueItemId(), l.qty())).toList();
+        PosStockPort.SalePlan stockPlan = shortagesOut == null
+                ? stockPort.checkSale(tenantId, stockLines, catId -> getCatalogueItemName(tenantId, catId))
+                : stockPort.checkSale(tenantId, stockLines, catId -> getCatalogueItemName(tenantId, catId), shortagesOut);
 
         // ── Build transaction ──────────────────────────────────────────────────
         int    seq    = numberAllocator.next(tenantId, transactionRepo.findMaxTransactionSequence(tenantId));

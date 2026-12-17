@@ -17,7 +17,8 @@ public interface PosOfflineLogRepository extends JpaRepository<PosOfflineLogEntr
             + "AND (e.result = 'ACCEPTED' OR (e.result = 'EXCEPTION' AND e.decision IS NULL)) ORDER BY e.receivedAt")
     List<PosOfflineLogEntry> findLive(TenantId tenantId, String key);
 
-    @Query("SELECT e FROM PosOfflineLogEntry e WHERE e.tenantId = :tenantId AND e.result IN ('EXCEPTION','REJECTED') AND e.decision IS NULL ORDER BY e.receivedAt DESC")
+    @Query("SELECT e FROM PosOfflineLogEntry e WHERE e.tenantId = :tenantId AND e.decision IS NULL "
+            + "AND (e.result IN ('EXCEPTION','REJECTED') OR (e.result = 'ACCEPTED' AND e.stockNote IS NOT NULL)) ORDER BY e.receivedAt DESC")
     List<PosOfflineLogEntry> findOpen(TenantId tenantId, Pageable page);
 
     Optional<PosOfflineLogEntry> findByIdAndTenantId(UUID id, TenantId tenantId);

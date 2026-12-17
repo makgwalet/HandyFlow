@@ -43,7 +43,7 @@ import java.util.UUID;
  * saved when it was not. A sale the server cannot save is never discarded: it is kept in the log, with its items and prices, for a manager.
  *
  * <p>Known limits (see POS_OFFLINE_UPDATE_2026-12-17.md): the saved sale carries the time it arrived; the device's own sale time is kept in the log.
- * A sale whose stock is short is held as an exception rather than saved (the forced stock issue is slice O7).
+ * A sale whose stock is short is still saved (it happened); stock goes below zero and a note is left for the person who controls stock (O7).
  */
 @Service
 @RequiredArgsConstructor
@@ -118,13 +118,16 @@ public class PosOfflineSyncService {
 
         if (verdict.outcome() == Outcome.ACCEPTED) {
             try {
-                TransactionResponse done = pos.processSale(tenantId, userId, staffName, saleRequest(sale, key, device),
-                        false, device.getTillId());
+                List<String> shortages = new ArrayList<>();
+                TransactionResponse done = pos.processOfflineSale(tenantId, userId, staffName, saleRequest(sale, key, device),
+                        device.getTillId(), shortages);
                 UUID saleId = done.id();
-                if (!record(tenantId, deviceId, key, "ACCEPTED", null, saleId, sale, null)) {
+                String stockNote = shortages.isEmpty() ? null : String.join("; ", shortages);
+                if (!record(tenantId, deviceId, key, "ACCEPTED", null, saleId, sale, null, stockNote)) {
                     return new SyncResult(key, "DUPLICATE", "This sale was already received.", saleId, done.transactionNumber());
                 }
-                return new SyncResult(key, "ACCEPTED", null, saleId, done.transactionNumber());
+                return new SyncResult(key, "ACCEPTED", stockNote == null ? null : "Saved, but stock was short and has gone below zero. " + stockNote,
+                        saleId, done.transactionNumber());
             } catch (BusinessException e) {
                 verdict = Verdict.of(Outcome.EXCEPTION, e.getMessage());
             } catch (RuntimeException e) {
@@ -153,8 +156,13 @@ public class PosOfflineSyncService {
 
     /** Writes the log row. False when a row for this sale id already exists (another request got there first). */
     private boolean record(TenantId tenantId, UUID deviceId, String key, String result, String reason, UUID saleId, SyncSale sale, String payload) {
+        return record(tenantId, deviceId, key, result, reason, saleId, sale, payload, null);
+    }
+
+    private boolean record(TenantId tenantId, UUID deviceId, String key, String result, String reason, UUID saleId, SyncSale sale, String payload, String stockNote) {
         try {
-            log.saveAndFlush(PosOfflineLogEntry.of(tenantId, deviceId, key, result, reason, saleId, limit(sale.localNumber(), 30), sale.soldAt(), payload));
+            log.saveAndFlush(PosOfflineLogEntry.of(tenantId, deviceId, key, result, reason, saleId, limit(sale.localNumber(), 30), sale.soldAt(), payload)
+                    .withStockNote(stockNote));
             return true;
         } catch (DataIntegrityViolationException e) {
             return false;
@@ -204,17 +212,18 @@ public class PosOfflineSyncService {
     public List<ExceptionRow> exceptions(TenantId tenantId) {
         return log.findOpen(tenantId, PageRequest.of(0, 200)).stream()
                 .map(e -> new ExceptionRow(e.getId(), e.getClientTransactionId(), e.getResult(), e.getReason(), e.getLocalNumber(), e.getSoldAt(),
-                        e.getReceivedAt(), e.getDeviceId(), e.getPayload()))
+                        e.getReceivedAt(), e.getDeviceId(), e.getPayload(), e.getStockNote(), e.getSaleId()))
                 .toList();
     }
 
     /**
-     * Records that a manager has dealt with an exception or refusal (for example by keying the sale in by hand). This does not make a sale or
+     * Records that a manager has dealt with an exception, a refusal or a stock note (for example by keying the sale in by hand, or correcting stock). This does not make a sale or
      * touch stock or cash: posting a held sale is a separate, later step. Needs a note. A decision is made once.
      */
     public void dismiss(TenantId tenantId, UUID id, String note, UUID by) {
         PosOfflineLogEntry e = log.findByIdAndTenantId(id, tenantId).orElseThrow(() -> new NotFoundException("Not found"));
-        if (!"EXCEPTION".equals(e.getResult()) && !"REJECTED".equals(e.getResult())) throw new BusinessException("Only an exception or a refused sale can be dismissed.");
+        boolean stockNoteOnly = "ACCEPTED".equals(e.getResult()) && e.getStockNote() != null;
+        if (!"EXCEPTION".equals(e.getResult()) && !"REJECTED".equals(e.getResult()) && !stockNoteOnly) throw new BusinessException("Only an exception, a refused sale or a stock note can be dismissed.");
         if (e.isDecided()) throw new BusinessException("This has already been dealt with.");
         String n = note == null ? "" : note.trim();
         if (n.isEmpty() || n.length() > 300) throw new BusinessException("Say what was done, in up to 300 characters.");

@@ -94,13 +94,13 @@ class PosOfflineSyncServiceTest {
 
     @Test void aCleanCashSaleIsSavedByTheOrdinarySaleRouteWithItsOwnIdAndLogged() {
         UUID saleId = UUID.randomUUID();
-        when(pos.processSale(eq(tenant), eq(user), anyString(), any(ProcessSaleRequest.class), eq(false), any())).thenReturn(saved(saleId, "POS-000042"));
+        when(pos.processOfflineSale(eq(tenant), eq(user), anyString(), any(ProcessSaleRequest.class), any(), any())).thenReturn(saved(saleId, "POS-000042"));
         var r = service.sync(tenant, user, "Thandi", new SyncRequest(DEVICE, List.of(sale("sale-0001-abcd", "CASH")))).results().get(0);
         assertThat(r.result()).isEqualTo("ACCEPTED");
         assertThat(r.saleId()).isEqualTo(saleId);
         assertThat(r.transactionNumber()).isEqualTo("POS-000042");
         var cap = ArgumentCaptor.forClass(ProcessSaleRequest.class);
-        verify(pos).processSale(eq(tenant), eq(user), anyString(), cap.capture(), eq(false), any());
+        verify(pos).processOfflineSale(eq(tenant), eq(user), anyString(), cap.capture(), any(), any());
         assertThat(cap.getValue().paymentMethod()).isEqualTo("CASH");
         assertThat(cap.getValue().clientTransactionId()).isEqualTo("sale-0001-abcd");
         assertThat(cap.getValue().customerId()).isNull();
@@ -112,10 +112,43 @@ class PosOfflineSyncServiceTest {
         assertThat(device.getLastSyncAt()).isNotNull();
     }
 
+    @Test @SuppressWarnings("unchecked")
+    void aSaleWithShortStockIsStillSavedAndLeavesAStockNoteForWhoeverControlsStock() {
+        UUID saleId = UUID.randomUUID();
+        when(pos.processOfflineSale(any(), any(), any(), any(ProcessSaleRequest.class), any(), any())).thenAnswer(i -> {
+            ((List<String>) i.getArgument(5)).add("Insufficient stock for 'Mug'. Available: 1, requested: 2");
+            return saved(saleId, "POS-000050");
+        });
+        var r = service.sync(tenant, user, "T", new SyncRequest(DEVICE, List.of(sale("sale-0012-abcd", "CASH")))).results().get(0);
+        assertThat(r.result()).isEqualTo("ACCEPTED");
+        assertThat(r.saleId()).isEqualTo(saleId);
+        assertThat(r.reason()).contains("below zero").contains("Mug");
+        var logged = ArgumentCaptor.forClass(PosOfflineLogEntry.class);
+        verify(log).saveAndFlush(logged.capture());
+        assertThat(logged.getValue().getResult()).isEqualTo("ACCEPTED");
+        assertThat(logged.getValue().getStockNote()).contains("Insufficient stock for 'Mug'");
+    }
+
+    @Test void aSaleWithPlentyOfStockLeavesNoNote() {
+        when(pos.processOfflineSale(any(), any(), any(), any(ProcessSaleRequest.class), any(), any())).thenReturn(saved(UUID.randomUUID(), "POS-1"));
+        var r = service.sync(tenant, user, "T", new SyncRequest(DEVICE, List.of(sale("sale-0013-abcd", "CASH")))).results().get(0);
+        assertThat(r.reason()).isNull();
+        var logged = ArgumentCaptor.forClass(PosOfflineLogEntry.class);
+        verify(log).saveAndFlush(logged.capture());
+        assertThat(logged.getValue().getStockNote()).isNull();
+    }
+
+    @Test void aStockNoteCanBeDismissedButAnAcceptedSaleWithoutOneCannot() {
+        var withNote = PosOfflineLogEntry.of(tenant, null, "sale-0014-abcd", "ACCEPTED", null, UUID.randomUUID(), null, null, null).withStockNote("short");
+        when(log.findByIdAndTenantId(withNote.getId(), tenant)).thenReturn(Optional.of(withNote));
+        service.dismiss(tenant, withNote.getId(), "Stock counted and corrected", user);
+        assertThat(withNote.isDecided()).isTrue();
+    }
+
     @Test void anUnknownTillIsRefusedAndNothingIsSold() {
         var r = service.sync(tenant, user, "T", new SyncRequest("till-ffffffffffffffff", List.of(sale("sale-0001-abcd", "CASH")))).results().get(0);
         assertThat(r.result()).isEqualTo("REJECTED");
-        verify(pos, never()).processSale(any(), any(), any(), any(), anyBoolean(), any());
+        verify(pos, never()).processOfflineSale(any(), any(), any(), any(), any(), any());
     }
 
     @Test void aRevokedTillIsRefusedAndKeptInTheQuarantineList() {
@@ -126,7 +159,7 @@ class PosOfflineSyncServiceTest {
         verify(log).saveAndFlush(logged.capture());
         assertThat(logged.getValue().getResult()).isEqualTo("REJECTED");
         assertThat(logged.getValue().getPayload()).contains("Mug");
-        verify(pos, never()).processSale(any(), any(), any(), any(), anyBoolean(), any());
+        verify(pos, never()).processOfflineSale(any(), any(), any(), any(), any(), any());
     }
 
     @Test void aCardSaleIsRefusedAndItsReferenceIsNeverKept() {
@@ -140,7 +173,7 @@ class PosOfflineSyncServiceTest {
     }
 
     @Test void aSaleTheOrdinaryRouteRefusesIsHeldAsAnExceptionWithItsItemsNotLost() {
-        when(pos.processSale(any(), any(), any(), any(ProcessSaleRequest.class), anyBoolean(), any())).thenThrow(new BusinessException("Insufficient stock for Mug"));
+        when(pos.processOfflineSale(any(), any(), any(), any(ProcessSaleRequest.class), any(), any())).thenThrow(new BusinessException("Insufficient stock for Mug"));
         var r = service.sync(tenant, user, "T", new SyncRequest(DEVICE, List.of(sale("sale-0003-abcd", "CASH")))).results().get(0);
         assertThat(r.result()).isEqualTo("EXCEPTION");
         assertThat(r.reason()).contains("Insufficient stock");
@@ -152,7 +185,7 @@ class PosOfflineSyncServiceTest {
     }
 
     @Test void anUnexpectedFailureHoldsTheSaleAndDoesNotLeakTheError() {
-        when(pos.processSale(any(), any(), any(), any(ProcessSaleRequest.class), anyBoolean(), any())).thenThrow(new IllegalStateException("db password is hunter2"));
+        when(pos.processOfflineSale(any(), any(), any(), any(ProcessSaleRequest.class), any(), any())).thenThrow(new IllegalStateException("db password is hunter2"));
         var r = service.sync(tenant, user, "T", new SyncRequest(DEVICE, List.of(sale("sale-0004-abcd", "CASH")))).results().get(0);
         assertThat(r.result()).isEqualTo("EXCEPTION");
         assertThat(r.reason()).doesNotContain("hunter2");
@@ -168,12 +201,12 @@ class PosOfflineSyncServiceTest {
         assertThat(r.result()).isEqualTo("DUPLICATE");
         assertThat(r.saleId()).isEqualTo(saleId);
         assertThat(r.transactionNumber()).isEqualTo("POS-000007");
-        verify(pos, never()).processSale(any(), any(), any(), any(), anyBoolean(), any());
+        verify(pos, never()).processOfflineSale(any(), any(), any(), any(), any(), any());
     }
 
     @Test void aRaceOnTheLogIsAnsweredAsADuplicate() {
         UUID saleId = UUID.randomUUID();
-        when(pos.processSale(any(), any(), any(), any(ProcessSaleRequest.class), anyBoolean(), any())).thenReturn(saved(saleId, "POS-1"));
+        when(pos.processOfflineSale(any(), any(), any(), any(ProcessSaleRequest.class), any(), any())).thenReturn(saved(saleId, "POS-1"));
         when(log.saveAndFlush(any(PosOfflineLogEntry.class))).thenThrow(new DataIntegrityViolationException("dup"));
         var r = service.sync(tenant, user, "T", new SyncRequest(DEVICE, List.of(sale("sale-0006-abcd", "CASH")))).results().get(0);
         assertThat(r.result()).isEqualTo("DUPLICATE");
@@ -182,7 +215,7 @@ class PosOfflineSyncServiceTest {
 
     @Test void oneBadSaleDoesNotLoseTheOthersInTheSameUpload() {
         UUID saleId = UUID.randomUUID();
-        when(pos.processSale(any(), any(), any(), any(ProcessSaleRequest.class), anyBoolean(), any())).thenReturn(saved(saleId, "POS-9"));
+        when(pos.processOfflineSale(any(), any(), any(), any(ProcessSaleRequest.class), any(), any())).thenReturn(saved(saleId, "POS-9"));
         var bad = new SyncSale("x", "OFF-AB1-000009", null, null, "CASH", null, null, null, false, List.of());
         var res = service.sync(tenant, user, "T", new SyncRequest(DEVICE, List.of(bad, sale("sale-0007-abcd", "CASH")))).results();
         assertThat(res).extracting(SyncResult::result).containsExactly("REJECTED", "ACCEPTED");
@@ -193,7 +226,7 @@ class PosOfflineSyncServiceTest {
         when(offline.settings(tenant)).thenReturn(new SettingsView(false, false, null, null, null, null, null, null));
         var r = service.sync(tenant, user, "T", new SyncRequest(DEVICE, List.of(sale("sale-0008-abcd", "CASH")))).results().get(0);
         assertThat(r.result()).isEqualTo("REJECTED");
-        verify(pos, never()).processSale(any(), any(), any(), any(), anyBoolean(), any());
+        verify(pos, never()).processOfflineSale(any(), any(), any(), any(), any(), any());
     }
 
     @Test void anEmptyOrOversizedUploadIsRefused() {

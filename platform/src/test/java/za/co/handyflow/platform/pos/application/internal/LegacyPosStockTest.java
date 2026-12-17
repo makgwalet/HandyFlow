@@ -118,4 +118,26 @@ class LegacyPosStockTest {
         port().returnForVoid(tenant, List.of(line(cat, "1")), UUID.randomUUID(), "O", "r", user);
         verify(movementRepo, never()).save(any());
     }
+
+    @Test void aShortSaleThatMustBeRecordedPassesWritesTheShortageAndTakesStockBelowZero() {
+        PosStockItem item = stock("3", "0");
+        List<String> shortages = new ArrayList<>();
+        PosStockPort.SalePlan plan = port().checkSale(tenant, List.of(line(cat, "5")), id -> "Widget", shortages);
+        assertThat(shortages).containsExactly("Insufficient stock for 'Widget'. Available: 3, requested: 5");
+        port().issueSale(tenant, plan, UUID.randomUUID(), "POS-9", user);
+        assertThat(item.getQtyOnHand()).isEqualByComparingTo("-2");
+    }
+
+    @Test void withNoShortageListTheFourArgumentCheckRefusesJustAsBefore() {
+        stock("3", "0");
+        assertThatThrownBy(() -> port().checkSale(tenant, List.of(line(cat, "5")), id -> "Widget", null))
+                .isInstanceOf(BusinessException.class).hasMessage("Insufficient stock for 'Widget'. Available: 3, requested: 5");
+    }
+
+    @Test void anOfflineSaleWithEnoughStockReportsNoShortage() {
+        stock("10", "0");
+        List<String> shortages = new ArrayList<>();
+        port().checkSale(tenant, List.of(line(cat, "5")), id -> "Widget", shortages);
+        assertThat(shortages).isEmpty();
+    }
 }

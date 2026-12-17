@@ -28,6 +28,16 @@ interface PosStockPort {
      */
     SalePlan checkSale(TenantId tenantId, List<Line> lines, Function<UUID, String> itemName);
 
+    /**
+     * O7, for a sale that has already happened (an offline sale): like {@link #checkSale(TenantId, List, Function)}, but when {@code shortages}
+     * is not null a short item is written there (one message per item, same wording as the refusal) and the check passes, so the sale can still
+     * be recorded and stock goes below zero. A null list behaves exactly as the three-argument method. An implementation that cannot do this refuses.
+     */
+    default SalePlan checkSale(TenantId tenantId, List<Line> lines, Function<UUID, String> itemName, List<String> shortages) {
+        if (shortages == null) return checkSale(tenantId, lines, itemName);
+        throw new za.co.handyflow.platform.shared.BusinessException("This stock set-up cannot record a sale that is short of stock.");
+    }
+
     /** Takes the planned quantities out and records the movements. */
     void issueSale(TenantId tenantId, SalePlan plan, UUID transactionId, String transactionNumber, UUID userId);
 

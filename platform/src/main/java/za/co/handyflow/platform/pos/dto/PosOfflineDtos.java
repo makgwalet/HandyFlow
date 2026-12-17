@@ -44,7 +44,7 @@ public final class PosOfflineDtos {
     public record SyncResponse(java.util.List<SyncResult> results) {}
 
     public record ExceptionRow(UUID id, String clientTransactionId, String result, String reason, String localNumber, Instant soldAt,
-                               Instant receivedAt, UUID deviceId, String payload) {}
+                               Instant receivedAt, UUID deviceId, String payload, String stockNote, UUID saleId) {}
 
     public record DismissRequest(String note) {}
 }

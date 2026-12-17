@@ -54,6 +54,11 @@ final class SupplyChainStock implements PosStockPort {
 
     @Override
     public SalePlan checkSale(TenantId tenantId, List<Line> lines, Function<UUID, String> itemName) {
+        return checkSale(tenantId, lines, itemName, null);
+    }
+
+    @Override
+    public SalePlan checkSale(TenantId tenantId, List<Line> lines, Function<UUID, String> itemName, List<String> shortages) {
         List<StockFacade.Line> tracked = tracked(tenantId, lines);
         boolean allowNeg = allowNegative.test(tenantId);
         if (tracked.isEmpty()) return new Plan(null, tracked, allowNeg, itemName);
@@ -66,10 +71,15 @@ final class SupplyChainStock implements PosStockPort {
             for (Map.Entry<UUID, BigDecimal> w : wanted.entrySet()) {
                 StockFacade.Availability a = have.get(w.getKey());
                 BigDecimal onHand = a == null ? BigDecimal.ZERO : a.onHand();
-                if (onHand.compareTo(w.getValue()) < 0) throw shortage(itemName.apply(w.getKey()), onHand, w.getValue());
+                if (onHand.compareTo(w.getValue()) < 0) {
+                    BusinessException short_ = shortage(itemName.apply(w.getKey()), onHand, w.getValue());
+                    if (shortages == null) throw short_;
+                    shortages.add(short_.getMessage());
+                }
             }
         }
-        return new Plan(location, tracked, allowNeg, itemName);
+        // a sale that is short and was asked to be recorded anyway is issued allowing the balance to go below zero
+        return new Plan(location, tracked, allowNeg || (shortages != null && !shortages.isEmpty()), itemName);
     }
 
     @Override

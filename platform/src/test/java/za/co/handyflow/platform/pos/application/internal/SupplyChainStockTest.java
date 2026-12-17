@@ -158,4 +158,29 @@ class SupplyChainStockTest {
         port.returnForRefund(tenant, List.of(), List.of(line(service, "1")), UUID.randomUUID(), UUID.randomUUID(), "POS-R1", "POS-1", user);
         verify(facade, never()).returnToStock(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
+
+    @Test void aShortSaleThatMustBeRecordedPassesNotesTheShortageAndIsIssuedAllowingNegative() {
+        onHand("3");
+        java.util.List<String> shortages = new java.util.ArrayList<>();
+        PosStockPort.SalePlan plan = port.checkSale(tenant, List.of(line(product, "5")), id -> "Widget", shortages);
+        assertThat(shortages).containsExactly("Insufficient stock for 'Widget'. Available: 3, requested: 5");
+        UUID sale = UUID.randomUUID();
+        port.issueSale(tenant, plan, sale, "POS-4", user);
+        verify(facade).issueForSale(eq(tenant), eq(loc), eq(sale), eq("POS-4"), any(), eq(true), eq(user), any());
+    }
+
+    @Test void anOfflineSaleWithEnoughStockIsIssuedWithoutAllowingNegative() {
+        onHand("10");
+        java.util.List<String> shortages = new java.util.ArrayList<>();
+        PosStockPort.SalePlan plan = port.checkSale(tenant, List.of(line(product, "2")), id -> "Widget", shortages);
+        assertThat(shortages).isEmpty();
+        port.issueSale(tenant, plan, UUID.randomUUID(), "POS-5", user);
+        verify(facade).issueForSale(eq(tenant), eq(loc), any(), eq("POS-5"), any(), eq(false), eq(user), any());
+    }
+
+    @Test void withNoShortageListTheFourArgumentCheckRefusesJustAsBefore() {
+        onHand("3");
+        assertThatThrownBy(() -> port.checkSale(tenant, List.of(line(product, "5")), id -> "Widget", null))
+                .isInstanceOf(BusinessException.class).hasMessage("Insufficient stock for 'Widget'. Available: 3, requested: 5");
+    }
 }

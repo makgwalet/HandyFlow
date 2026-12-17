@@ -34,6 +34,7 @@ public class PosOfflineLogEntry {
     @Column(name = "decided_at")                        private Instant decidedAt;
     @Column(name = "decision_note", length = 300)       private String decisionNote;
     @Column(columnDefinition = "text")                  private String payload;
+    @Column(name = "stock_note", length = 300)          private String stockNote;
 
     public static PosOfflineLogEntry of(TenantId tenantId, UUID deviceId, String clientTransactionId, String result, String reason,
                                         UUID saleId, String localNumber, Instant soldAt, String payload) {
@@ -42,6 +43,12 @@ public class PosOfflineLogEntry {
         e.reason = reason == null ? null : (reason.length() > 300 ? reason.substring(0, 300) : reason);
         e.saleId = saleId; e.localNumber = localNumber; e.soldAt = soldAt; e.payload = payload;
         return e;
+    }
+
+    /** O7: the sale was saved while stock was short; this is what was short, for whoever controls stock. */
+    public PosOfflineLogEntry withStockNote(String note) {
+        this.stockNote = note == null ? null : (note.length() > 300 ? note.substring(0, 300) : note);
+        return this;
     }
 
     public boolean isDecided() { return decision != null; }

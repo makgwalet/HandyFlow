@@ -57,6 +57,11 @@ final class LegacyPosStock implements PosStockPort {
 
     @Override
     public SalePlan checkSale(TenantId tenantId, List<Line> lines, Function<UUID, String> itemName) {
+        return checkSale(tenantId, lines, itemName, null);
+    }
+
+    @Override
+    public SalePlan checkSale(TenantId tenantId, List<Line> lines, Function<UUID, String> itemName, List<String> shortages) {
         List<Deduction> deductions = new ArrayList<>();
         for (Line line : lines) {
             if (line.catalogueItemId() == null) continue; // custom open item, no stock tracking
@@ -66,10 +71,12 @@ final class LegacyPosStock implements PosStockPort {
             if (stockItem != null && stockItem.isTrackStock()) {
                 BigDecimal available = stockItem.getAvailableQty();
                 if (available.compareTo(line.qty()) < 0) {
-                    throw new BusinessException(
+                    BusinessException short_ = new BusinessException(
                             "Insufficient stock for '" + itemName.apply(line.catalogueItemId())
                                     + "'. Available: " + available.stripTrailingZeros().toPlainString()
                                     + ", requested: " + line.qty().stripTrailingZeros().toPlainString());
+                    if (shortages == null) throw short_;
+                    shortages.add(short_.getMessage());
                 }
                 deductions.add(new Deduction(stockItem, line.qty()));
             }
