@@ -1,0 +1,73 @@
+package za.co.handyflow.platform.pos.api;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.pos.application.internal.PosCardService;
+import za.co.handyflow.platform.pos.dto.PosCardDtos.*;
+import za.co.handyflow.platform.shared.ApiResponse;
+import za.co.handyflow.platform.shared.TenantContext;
+
+import java.util.UUID;
+
+/**
+ * Gift cards and store credit (G3). Looking a card up needs only POS_SELL; activating and cancelling need POS_CARD_ISSUE; the settings need POS_ADMIN.
+ * There is no route that issues a card on its own: a card is made by a sale (G3b) or a refund (G5), so no money-for-nothing route exists.
+ */
+@RestController
+@RequestMapping("/api/v1/pos/cards")
+@RequiredArgsConstructor
+@Tag(name = "POS & Stock", description = "Point of sale, inventory management and purchase orders")
+public class PosCardController {
+
+    private final PosCardService service;
+
+    @GetMapping("/settings")
+    @PreAuthorize("hasAnyAuthority('POS_READ', 'POS_ADMIN')")
+    @Operation(summary = "Gift card settings")
+    public ResponseEntity<ApiResponse<Settings>> settings() {
+        return ResponseEntity.ok(ApiResponse.success(service.settings(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PutMapping("/settings")
+    @PreAuthorize("hasAuthority('POS_ADMIN')")
+    @Operation(summary = "Change gift card settings. Turning cards on needs the lock numbers")
+    public ResponseEntity<ApiResponse<Settings>> updateSettings(@RequestBody Settings req) {
+        return ResponseEntity.ok(ApiResponse.success("Gift card settings saved",
+                service.updateSettings(TenantContext.getTenantIdAsObject(), req, TenantContext.getCurrentUserId())));
+    }
+
+    @PostMapping("/lookup")
+    @PreAuthorize("hasAuthority('POS_SELL')")
+    @Operation(summary = "Find a card by its code. Wrong codes count against the caller and lock lookups for a while")
+    public ResponseEntity<ApiResponse<CardView>> lookup(@RequestBody LookupRequest req) {
+        return ResponseEntity.ok(ApiResponse.success(
+                service.lookup(TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(), req.code())));
+    }
+
+    @GetMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('POS_CARD_ISSUE', 'POS_CARD_ADJUST', 'POS_MANAGE', 'POS_ADMIN')")
+    @Operation(summary = "One card and its entries (never its code)")
+    public ResponseEntity<ApiResponse<CardDetail>> get(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(service.get(TenantContext.getTenantIdAsObject(), id)));
+    }
+
+    @PostMapping("/{id}/activate")
+    @PreAuthorize("hasAuthority('POS_CARD_ISSUE')")
+    @Operation(summary = "Activate a card that has not been activated")
+    public ResponseEntity<ApiResponse<CardView>> activate(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Card activated", service.activate(
+                TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @PostMapping("/{id}/cancel")
+    @PreAuthorize("hasAuthority('POS_CARD_ISSUE')")
+    @Operation(summary = "Cancel a card. Takes off what remains and needs a reason")
+    public ResponseEntity<ApiResponse<CardView>> cancel(@PathVariable UUID id, @RequestBody CancelRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Card cancelled", service.cancel(
+                TenantContext.getTenantIdAsObject(), id, req.reason(), TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+}

@@ -170,4 +170,18 @@ class PosCardRulesTest {
         assertThat(s.failures()).isEqualTo(0);
         assertThat(afterHit()).isEqualTo(new LookupState(0, null));
     }
+
+    @Test void cardsCannotBeTurnedOnWithoutTheOwnersLockNumbers() {
+        assertThat(settingsProblem(false, null, null, null, null, null)).isNull();
+        assertThat(settingsProblem(true, null, null, null, null, null)).contains("before turning gift cards on");
+        assertThat(settingsProblem(true, 5, null, null, null, null)).isNotNull();
+        assertThat(settingsProblem(true, 5, 15, null, null, null)).isNull();
+        assertThat(settingsProblem(true, 0, 15, null, null, null)).contains("at least 1");
+        assertThat(settingsProblem(true, 5, 0, null, null, null)).contains("at least 1");
+        assertThat(settingsProblem(true, 5, 15, d("500"), d("400"), null)).contains("cannot be above");
+        assertThat(settingsProblem(true, 5, 15, d("500"), d("5000"), 12)).isNull();
+        assertThat(settingsProblem(true, 5, 15, d("-1"), null, null)).isNotNull();
+        assertThat(settingsProblem(true, 5, 15, null, null, 0)).contains("between 1 and 120");
+        assertThat(settingsProblem(true, 5, 15, null, null, 121)).contains("between 1 and 120");
+    }
 }

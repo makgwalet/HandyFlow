@@ -1,0 +1,185 @@
+package za.co.handyflow.platform.pos.application.internal;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
+import za.co.handyflow.platform.pos.domain.model.PosCard;
+import za.co.handyflow.platform.pos.domain.model.PosCardEntry;
+import za.co.handyflow.platform.pos.domain.model.PosCardSettings;
+import za.co.handyflow.platform.pos.domain.repository.PosCardEntryRepository;
+import za.co.handyflow.platform.pos.domain.repository.PosCardRepository;
+import za.co.handyflow.platform.pos.domain.repository.PosCardSettingsRepository;
+import za.co.handyflow.platform.pos.dto.PosCardDtos.*;
+import za.co.handyflow.platform.shared.HandyFlowException;
+import za.co.handyflow.platform.shared.TenantId;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+/** Issue, activate, cancel and look up (G3): off by default, the code shown once and never stored or audited, wrong codes lock the caller. */
+class PosCardServiceTest {
+
+    private final PosCardRepository cards = mock(PosCardRepository.class);
+    private final PosCardEntryRepository entries = mock(PosCardEntryRepository.class);
+    private final PosCardSettingsRepository settingsRepo = mock(PosCardSettingsRepository.class);
+    private final AuditTrailFacade trail = mock(AuditTrailFacade.class);
+    private final TenantId tenant = TenantId.generate();
+    private final UUID user = UUID.randomUUID();
+    private PosCardService service;
+
+    private static BigDecimal d(String s) { return new BigDecimal(s); }
+
+    @BeforeEach void setUp() {
+        service = new PosCardService(cards, entries, settingsRepo, trail, "test-secret");
+        turnOn(null, null, null);
+    }
+
+    private void turnOn(BigDecimal maxSingle, BigDecimal maxDaily, Integer expiryMonths) {
+        PosCardSettings s = PosCardSettings.off(tenant);
+        s.apply(true, 3, 15, maxSingle, maxDaily, expiryMonths, user);
+        when(settingsRepo.findOne(tenant)).thenReturn(Optional.of(s));
+    }
+
+    private PosCard card(String status, String balance, Instant expires) {
+        PosCard c = mock(PosCard.class);
+        UUID id = UUID.randomUUID();
+        when(c.getId()).thenReturn(id); when(c.getStatus()).thenReturn(status); when(c.getBalance()).thenReturn(d(balance));
+        when(c.getFaceValue()).thenReturn(d("100")); when(c.getKind()).thenReturn("GIFT_CARD"); when(c.getLastFour()).thenReturn("4T8B");
+        when(c.getExpiresAt()).thenReturn(expires);
+        when(cards.lockOne(tenant, id)).thenReturn(Optional.of(c)); when(cards.findOne(tenant, id)).thenReturn(Optional.of(c));
+        return c;
+    }
+
+    @Test void offByDefaultEverythingIsRefused() {
+        when(settingsRepo.findOne(tenant)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.issue(tenant, "GIFT_CARD", d("50"), null, null, null, user, "A")).isInstanceOf(HandyFlowException.class).hasMessageContaining("not turned on");
+        assertThatThrownBy(() -> service.lookup(tenant, user, "GC-AAAA-BBBB-CCCC")).isInstanceOf(HandyFlowException.class);
+        verify(cards, never()).saveAndFlush(any());
+    }
+
+    @Test void cardsCannotBeTurnedOnWithoutTheLockNumbersOrTheServerSecret() {
+        assertThatThrownBy(() -> service.updateSettings(tenant, new Settings(true, null, null, null, null, null), user)).hasMessageContaining("before turning gift cards on");
+        PosCardService noSecret = new PosCardService(cards, entries, settingsRepo, trail, " ");
+        assertThatThrownBy(() -> noSecret.updateSettings(tenant, new Settings(true, 3, 15, null, null, null), user)).hasMessageContaining("code secret");
+        verify(settingsRepo, never()).save(any());
+    }
+
+    @Test void issuingMakesAPendingCardWithAnIssueEntryAndShowsTheCodeOnce() {
+        when(cards.issuedSince(eq(tenant), any())).thenReturn(BigDecimal.ZERO);
+        when(cards.findByHash(eq(tenant), anyString())).thenReturn(Optional.empty());
+        when(cards.saveAndFlush(any(PosCard.class))).thenAnswer(i -> i.getArgument(0));
+        when(cards.moveBalance(eq(tenant), any(), eq(BigDecimal.ZERO), eq(d("100")))).thenReturn(1);
+        PosCard stored = card("PENDING", "100", null);
+        when(cards.findOne(eq(tenant), any())).thenReturn(Optional.of(stored));
+
+        Issued out = service.issue(tenant, "GIFT_CARD", d("100"), null, UUID.randomUUID(), null, user, "Till 1");
+
+        assertThat(out.code()).matches("GC-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}");
+        assertThat(out.card().maskedCode()).doesNotContain(out.code()).endsWith("4T8B");
+        assertThat(out.card().spendable()).isFalse();                                   // pending until activated
+        ArgumentCaptor<PosCard> saved = ArgumentCaptor.forClass(PosCard.class);
+        verify(cards).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getCodeHash()).hasSize(64).isNotEqualTo(out.code());
+        ArgumentCaptor<PosCardEntry> entry = ArgumentCaptor.forClass(PosCardEntry.class);
+        verify(entries).save(entry.capture());
+        assertThat(entry.getValue().getEntryType()).isEqualTo("ISSUE");
+        assertThat(entry.getValue().getAmount()).isEqualByComparingTo("100");
+    }
+
+    @Test void theCodeNeverReachesTheAuditTrail() {
+        when(cards.issuedSince(eq(tenant), any())).thenReturn(BigDecimal.ZERO);
+        when(cards.findByHash(eq(tenant), anyString())).thenReturn(Optional.empty());
+        when(cards.saveAndFlush(any(PosCard.class))).thenAnswer(i -> i.getArgument(0));
+        when(cards.moveBalance(eq(tenant), any(), any(), any())).thenReturn(1);
+        when(cards.findOne(eq(tenant), any())).thenReturn(Optional.of(card("PENDING", "100", null)));
+        Issued out = service.issue(tenant, "GIFT_CARD", d("100"), null, null, null, user, "Till 1");
+        ArgumentCaptor<Map<String, ?>> after = ArgumentCaptor.forClass(Map.class);
+        verify(trail).record(eq(tenant), eq("POS_CARD_ISSUED"), eq("POS_CARD"), any(), any(), after.capture());
+        assertThat(after.getValue().toString()).doesNotContain(out.code()).doesNotContain(out.code().replace("-", ""));
+        assertThat(after.getValue()).containsKey("lastFour").doesNotContainKeys("code", "codeHash");
+    }
+
+    @Test void limitsAndStoreCreditRulesApplyAtIssue() {
+        turnOn(d("500"), d("1000"), null);
+        when(cards.issuedSince(eq(tenant), any())).thenReturn(d("900"));
+        assertThatThrownBy(() -> service.issue(tenant, "GIFT_CARD", d("501"), null, null, null, user, "A")).hasMessageContaining("most one card");
+        assertThatThrownBy(() -> service.issue(tenant, "GIFT_CARD", d("200"), null, null, null, user, "A")).hasMessageContaining("daily limit");
+        assertThatThrownBy(() -> service.issue(tenant, "STORE_CREDIT", d("50"), null, null, null, user, "A")).hasMessageContaining("customer");
+        verify(cards, never()).saveAndFlush(any());
+    }
+
+    @Test void activatingWorksOnceAndOnlyOnAPendingCard() {
+        PosCard pending = card("PENDING", "100", null);
+        when(cards.activate(eq(tenant), eq(pending.getId()), any())).thenReturn(1);
+        service.activate(tenant, pending.getId(), user, "A");
+        verify(entries).save(argThat(e -> "ACTIVATE".equals(e.getEntryType()) && e.getAmount().signum() == 0));
+        PosCard active = card("ACTIVE", "100", null);
+        assertThatThrownBy(() -> service.activate(tenant, active.getId(), user, "A")).hasMessageContaining("has not been activated");
+        verify(cards, never()).activate(eq(tenant), eq(active.getId()), any());
+    }
+
+    @Test void cancellingNeedsAReasonAndTakesOffExactlyWhatRemains() {
+        PosCard c = card("ACTIVE", "62.50", null);
+        assertThatThrownBy(() -> service.cancel(tenant, c.getId(), " ", user, "A")).hasMessageContaining("why");
+        verify(entries, never()).save(any());
+        when(cards.cancel(eq(tenant), eq(c.getId()), eq(user), any(), eq("Lost"))).thenReturn(1);
+        service.cancel(tenant, c.getId(), " Lost ", user, "A");
+        verify(entries).save(argThat(e -> "CANCEL".equals(e.getEntryType()) && e.getAmount().compareTo(d("-62.50")) == 0 && "Lost".equals(e.getReason())));
+        assertThatThrownBy(() -> service.cancel(tenant, card("CANCELLED", "0", null).getId(), "x", user, "A")).hasMessageContaining("already cancelled");
+    }
+
+    @Test void aRightCodeFindsTheCardAndAPastExpiryIsNotSpendable() {
+        PosCard live = card("ACTIVE", "40", null);
+        PosCard old = card("ACTIVE", "40", Instant.now().minusSeconds(60));
+        when(cards.findByHash(eq(tenant), anyString())).thenReturn(Optional.of(live));
+        CardView v = service.lookup(tenant, user, "gc-7k2m q9xd 4t8b");
+        assertThat(v.spendable()).isTrue();
+        assertThat(v.balance()).isEqualByComparingTo("40");
+        when(cards.findByHash(eq(tenant), anyString())).thenReturn(Optional.of(old));
+        CardView o = service.lookup(tenant, user, "GC-7K2M-Q9XD-4T8B");
+        assertThat(o.spendable()).isFalse();
+        assertThat(o.problem()).contains("expired");
+    }
+
+    @Test void wrongCodesLockTheCallerAfterTheOwnersNumberAndAllMissesLookAlike() {
+        when(cards.findByHash(eq(tenant), anyString())).thenReturn(Optional.empty());
+        for (int i = 0; i < 3; i++) {
+            String tried = i % 2 == 0 ? "GC-7K2M-Q9XD-4T8B" : "nonsense";
+            assertThatThrownBy(() -> service.lookup(tenant, user, tried))
+                    .isInstanceOf(HandyFlowException.class).hasMessage(PosCardService.NO_MATCH)
+                    .satisfies(e -> assertThat(((HandyFlowException) e).getErrorCode()).isEqualTo("CARD_NOT_FOUND"));
+        }
+        // now locked: even a correct code is refused, with the same words
+        PosCard live = card("ACTIVE", "40", null);
+        when(cards.findByHash(eq(tenant), anyString())).thenReturn(Optional.of(live));
+        assertThatThrownBy(() -> service.lookup(tenant, user, "GC-7K2M-Q9XD-4T8B")).hasMessage(PosCardService.NO_MATCH)
+                .satisfies(e -> assertThat(((HandyFlowException) e).getErrorCode()).isEqualTo("CARD_LOOKUP_LOCKED"));
+        // another person is not locked by it
+        assertThat(service.lookup(tenant, UUID.randomUUID(), "GC-7K2M-Q9XD-4T8B").spendable()).isTrue();
+    }
+
+    @Test void aHitClearsEarlierMisses() {
+        PosCard live = card("ACTIVE", "40", null);
+        when(cards.findByHash(eq(tenant), anyString())).thenReturn(Optional.empty());
+        for (int i = 0; i < 2; i++) assertThatThrownBy(() -> service.lookup(tenant, user, "GC-7K2M-Q9XD-4T8B")).isInstanceOf(HandyFlowException.class);
+        when(cards.findByHash(eq(tenant), anyString())).thenReturn(Optional.of(live));
+        service.lookup(tenant, user, "GC-7K2M-Q9XD-4T8B");
+        when(cards.findByHash(eq(tenant), anyString())).thenReturn(Optional.empty());
+        for (int i = 0; i < 2; i++) assertThatThrownBy(() -> service.lookup(tenant, user, "GC-7K2M-Q9XD-4T8B")).hasMessage(PosCardService.NO_MATCH);
+        when(cards.findByHash(eq(tenant), anyString())).thenReturn(Optional.of(live));
+        assertThat(service.lookup(tenant, user, "GC-7K2M-Q9XD-4T8B")).isNotNull();    // two fresh misses, not locked
+    }
+}
