@@ -25,6 +25,10 @@ public interface PosTransactionRepository extends JpaRepository<PosTransaction, 
 
     Optional<PosTransaction> findByIdAndTenantId(UUID id, TenantId tenantId);
 
+    /** O1: the sale a till already sent under this id, if any. */
+    @Query("SELECT t FROM PosTransaction t WHERE t.tenantId = :tenantId AND t.clientTransactionId = :key")
+    Optional<PosTransaction> findByClientTransactionId(TenantId tenantId, String key);
+
     /** G14: completed refunds given as store credit, with a customer, not part of an exchange, that no card has been made for yet. Oldest first. */
     @Query("""
         SELECT t FROM PosTransaction t

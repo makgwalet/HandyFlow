@@ -32,4 +32,12 @@ describe("idempotency key", () => {
     act(() => result.current.afterError(new Error("Network Error")))
     expect(result.current.config().headers["Idempotency-Key"]).toBe(first)
   })
+
+  it("offers the current key for a write that carries it in its body, the same one the header uses", () => {
+    const { result } = renderHook(() => useIdempotencyKey())
+    expect(result.current.key()).toBe(result.current.config().headers["Idempotency-Key"])
+    const first = result.current.key()
+    act(() => result.current.renew())
+    expect(result.current.key()).not.toBe(first)
+  })
 })

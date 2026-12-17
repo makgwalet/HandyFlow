@@ -65,6 +65,9 @@ public class PosTransaction {
     // ── Accounting ────────────────────────────────────────────────────────────
     @Column(name = "journal_entry_id") private UUID journalEntryId;
 
+    /** O1: the till's own id for this sale. Unique per business when present; a second send of the same id finds this sale instead of making another. */
+    @Column(name = "client_transaction_id", length = 64) private String clientTransactionId;
+
     // ── Invoice link (A2). Null until A3 writes it; POS stores the link, never a balance. ──
     // Changed only by guarded updates in the repository (like Fuel's tabs), never by saving this entity, so a stale copy cannot overwrite them.
     @Column(name = "invoice_id",     insertable = false, updatable = false) private UUID    invoiceId;
@@ -169,6 +172,8 @@ public class PosTransaction {
 
     public boolean isVoided()    { return "VOIDED".equals(status); }
     public boolean isRefunded()  { return "REFUNDED".equals(status); }
+    /** O1: set once, before the sale is first saved. */
+    public void tagClientTransactionId(String id) { this.clientTransactionId = id; }
     public boolean isCompleted() { return "COMPLETED".equals(status); }
     public boolean isCashPayment() { return "CASH".equals(paymentMethod); }
 }

@@ -13,6 +13,8 @@ export function useIdempotencyKey() {
   return {
     /** The request config to pass as the last argument of apiClient.post. */
     config: () => ({ headers: { "Idempotency-Key": ref.current } }),
+    /** The current key itself, for a write that also carries it in its body (a sale carries it as its own id). */
+    key: () => ref.current,
     /** Call after a write succeeded, so the next one gets its own key. */
     renew: () => { ref.current = newKey() },
     /**

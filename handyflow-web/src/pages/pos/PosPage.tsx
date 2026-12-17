@@ -1256,6 +1256,7 @@ export function PosPage() {
                       onClick={() => saleMut.mutate({
                         customerName: customer || null,
                         customerId: customerPick?.id ?? undefined,
+                        clientTransactionId: saleKey.key(),
                         paymentMethod: payment,
                         amountTendered: payment === 'GIFT_CARD' ? null : tendered ? Number(tendered) : null,
                         paymentRef: payment === 'GIFT_CARD' ? cardCode.trim() : paymentRef || null,

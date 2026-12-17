@@ -160,4 +160,16 @@ class PosSaleRulesTest {
         assertThat(PosSaleRules.accountProblem(forCustomer("ACCOUNT", null, null), false, false, true)).isNull();
         assertThat(PosSaleRules.accountProblem(forCustomer("ACCOUNT", null, null), true, true, true)).isNull();
     }
+
+    @Test void theTillsOwnSaleIdMustLookLikeAnIdOrBeAbsent() {
+        assertThat(PosSaleRules.clientTransactionIdProblem(null)).isNull();
+        assertThat(PosSaleRules.clientTransactionIdProblem("  ")).isNull();
+        assertThat(PosSaleRules.clientTransactionIdProblem("3f2b8c1e-5d44-4a7e-9a10-0c1d2e3f4a5b")).isNull();
+        assertThat(PosSaleRules.clientTransactionIdProblem("k-lq3x9-ab12cd34")).isNull();
+        assertThat(PosSaleRules.clientTransactionIdProblem("short")).contains("8 to 64");
+        assertThat(PosSaleRules.clientTransactionIdProblem("x".repeat(65))).contains("8 to 64");
+        assertThat(PosSaleRules.clientTransactionIdProblem("has a space in it")).contains("8 to 64");
+        assertThat(PosSaleRules.clientTransactionId("  abc12345 ")).isEqualTo("abc12345");
+        assertThat(PosSaleRules.clientTransactionId(" ")).isNull();
+    }
 }

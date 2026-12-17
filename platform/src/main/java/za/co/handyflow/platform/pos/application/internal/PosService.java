@@ -380,6 +380,15 @@ public class PosService {
     TransactionResponse processSale(TenantId tenantId, UUID userId,
                                     String staffName, ProcessSaleRequest saleReq,
                                     boolean canOverridePrice, UUID tillId, boolean checkCustomer) {
+        // ── O1: a sale the till has already sent under this id comes back as it was saved, and nothing new is made. This is checked before
+        //    anything is touched (stock, gift cards, the shift), so a repeat can never take a second card payment or a second stock issue.
+        final String clientTxnId = PosSaleRules.clientTransactionId(saleReq.clientTransactionId());
+        if (clientTxnId != null) {
+            String keyProblem = PosSaleRules.clientTransactionIdProblem(clientTxnId);
+            if (keyProblem != null) throw new BusinessException(keyProblem);
+            PosTransaction already = transactionRepo.findByClientTransactionId(tenantId, clientTxnId).orElse(null);
+            if (already != null) return mapTransaction(already, transactionItemRepo.findByTransactionId(already.getId()));
+        }
         // ── Gift card tender (G4): a sale with no card passes through unchanged. With one, the code is replaced by the masked card before anything is stored.
         PosCardRedeemer.Prepared cardTender = cardRedeemer == null || !PosCardTender.usesCard(saleReq)
                 ? PosCardRedeemer.Prepared.none(saleReq) : cardRedeemer.prepare(tenantId, userId, saleReq, !checkCustomer);
@@ -457,6 +466,7 @@ public class PosService {
                 sessionId,
                 userId, staffName,
                 req.notes());
+        txn.tagClientTransactionId(clientTxnId);
         transactionRepo.save(txn);
 
         // ── Build line items and compute totals ────────────────────────────────

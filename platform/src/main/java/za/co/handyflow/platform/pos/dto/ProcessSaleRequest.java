@@ -32,8 +32,17 @@ public record ProcessSaleRequest(
         // Session link — populated automatically by service; clients need not set this
         UUID             cashSessionId,
 
-        String           notes
+        String           notes,
+
+        // O1: the till's own id for this sale (a UUID is right). Sent twice, the second send returns the first sale and makes nothing new. Optional.
+        String           clientTransactionId
 ) {
+    /** Every caller written before O1 keeps working: no client id. */
+    public ProcessSaleRequest(UUID customerId, String customerName, List<SaleLineItem> items, String paymentMethod, BigDecimal amountTendered,
+                              String paymentRef, List<SplitPaymentLine> splitPayments, BigDecimal transactionDiscountPct, UUID cashSessionId, String notes) {
+        this(customerId, customerName, items, paymentMethod, amountTendered, paymentRef, splitPayments, transactionDiscountPct, cashSessionId, notes, null);
+    }
+
     public record SaleLineItem(
             UUID       catalogueItemId,
             String     itemName,           // fallback if no catalogueItemId (custom/open item)

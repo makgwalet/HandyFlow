@@ -99,3 +99,7 @@ Connection dropped after the request left and before the reply; the same local i
 ## 8. Not verified
 
 Read from the code only; nothing was run. I did not confirm how long the platform's idempotency filter keeps a key, whether `StockFacade` can be told to allow a shortage for one issue, or how much local storage the target tills allow.
+
+## 9. Built so far
+
+- **O1 (built in 0766):** `client_transaction_id` on the sale, unique per business, accepted by the sell route; a repeat returns the first sale and makes nothing new; the till sends one with every sale. Everything else (O2 to O8) is not built. Q21 to Q25 are unanswered, and O2 onward needs them (O2 and O3 need only Q22 and Q24; O5 needs Q21 and Q23).

@@ -65,6 +65,6 @@ final class PosCardTender {
             split = copy;
         }
         return new ProcessSaleRequest(r.customerId(), r.customerName(), r.items(), method, tendered, ref, split,
-                r.transactionDiscountPct(), r.cashSessionId(), r.notes());
+                r.transactionDiscountPct(), r.cashSessionId(), r.notes(), r.clientTransactionId());
     }
 }

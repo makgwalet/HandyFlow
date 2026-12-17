@@ -21,6 +21,19 @@ final class PosSaleRules {
 
     private PosSaleRules() {}
 
+    /** O1: the till's own id for a sale. Null or blank means none was sent. Otherwise 8 to 64 letters, digits, dashes or underscores (a UUID fits). */
+    static String clientTransactionIdProblem(String id) {
+        if (id == null || id.isBlank()) return null;
+        String t = id.trim();
+        if (t.length() < 8 || t.length() > 64 || !t.matches("[A-Za-z0-9_-]+")) {
+            return "The sale's own id must be 8 to 64 letters, digits, dashes or underscores";
+        }
+        return null;
+    }
+
+    /** The id to store: trimmed, or null when none was sent. */
+    static String clientTransactionId(String id) { return id == null || id.isBlank() ? null : id.trim(); }
+
     static void validate(ProcessSaleRequest req) {
         if (req.paymentMethod() == null || !PAYMENT_METHODS.contains(req.paymentMethod())) {
             throw new BusinessException("Payment method must be one of CASH, CARD, EFT, ACCOUNT, SPLIT, VOUCHER");

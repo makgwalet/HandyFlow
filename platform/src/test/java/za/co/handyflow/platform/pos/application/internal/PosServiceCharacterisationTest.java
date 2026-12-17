@@ -367,4 +367,31 @@ class PosServiceCharacterisationTest {
     void stockItem_carriesAnOptimisticLockVersion() throws Exception {
         assertThat(PosStockItem.class.getDeclaredField("version").isAnnotationPresent(Version.class)).isTrue();
     }
+
+    // ── O1: a sale sent twice under the till's own id is saved once ──────────
+
+    @Test
+    void aSaleSentAgainUnderTheSameClientIdReturnsTheFirstSaleAndMakesNothing() {
+        PosTransaction first = PosTransaction.create(tenant, "POS-000042", null, null, "CASH", new BigDecimal("50"), null, null, UUID.randomUUID(), user, "Ann", null);
+        first.tagClientTransactionId("3f2b8c1e-5d44-4a7e-9a10-0c1d2e3f4a5b");
+        when(transactionRepo.findByClientTransactionId(tenant, "3f2b8c1e-5d44-4a7e-9a10-0c1d2e3f4a5b")).thenReturn(Optional.of(first));
+        ProcessSaleRequest again = new ProcessSaleRequest(null, null,
+                List.of(new ProcessSaleRequest.SaleLineItem(UUID.randomUUID(), "Test item", BigDecimal.ONE, BigDecimal.TEN, null)),
+                "CASH", BigDecimal.TEN, null, null, null, null, null, " 3f2b8c1e-5d44-4a7e-9a10-0c1d2e3f4a5b ");
+
+        TransactionResponse out = service.processSale(tenant, user, "Ann", again, true, null);
+
+        assertThat(out.transactionNumber()).isEqualTo("POS-000042");
+        verify(transactionRepo, never()).save(any());
+    }
+
+    @Test
+    void aMalformedClientIdIsRefusedBeforeAnythingIsSaved() {
+        ProcessSaleRequest bad = new ProcessSaleRequest(null, null,
+                List.of(new ProcessSaleRequest.SaleLineItem(UUID.randomUUID(), "Test item", BigDecimal.ONE, BigDecimal.TEN, null)),
+                "CASH", BigDecimal.TEN, null, null, null, null, null, "no good!");
+        assertThatThrownBy(() -> service.processSale(tenant, user, "Ann", bad, true, null))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("8 to 64");
+        verify(transactionRepo, never()).save(any());
+    }
 }
