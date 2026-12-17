@@ -1,5 +1,7 @@
 # POS — offline and resilience plan
 
+> **Updated 2026-12-17:** the owner's decision OD-15 (cash only offline in the first release) is worked through in `POS_OFFLINE_UPDATE_2026-12-17.md`, which takes precedence where the two differ. In particular it drops the promise of an encrypted queue and starts with a durable key on the sale.
+
 ## 1. Today
 
 Nothing is offline. The screen requires the API for products, sale, session and receipt. A dropped connection during `POST /pos/sell` leaves the cashier not knowing whether the sale was saved, and with no idempotency (F-02) a retry may duplicate it. Power loss mid-sale loses the cart (client-side only). Stock and sale commit in one database transaction, so a server-side crash does not leave a half-saved sale (to be confirmed by a test).

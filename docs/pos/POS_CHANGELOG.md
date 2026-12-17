@@ -569,3 +569,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - **Correction to 0713:** I wrote that a cashier can ring a sale as VOUCHER. The till screen does not offer VOUCHER; the gap is that the **server** accepts it from any request. The design document is corrected. I also said G0 would show VOUCHER sales as their own line on the Ledger check; that part is **not** built.
 - **Run:** check of the rule (all pass); 152 POS and navigation tests pass; `tsc` clean. **Not run (needs your Maven):** 3 new cases in `PosSaleRulesTest`, `PosVoucherServiceTest`, the settings wiring, and the migration on your real database.
 - Next: the offline cash-only update (OD-15).
+
+## 0715 — Offline update for decision OD-15 (docs only)
+
+- New `POS_OFFLINE_UPDATE_2026-12-17.md`: cash-only offline selling worked through against the code, with eight slices (O1 to O8). The older `POS_OFFLINE_RESILIENCE_PLAN.md` now points to it.
+- **Findings:** the sale has no durable client key (the platform's idempotency filter may not remember a key long enough for a sale uploaded days later), so O1 adds a unique client transaction id and is useful even online; the sale needs both a "sold at" device time and the server's received time; an offline slip cannot get a server `POS-` number, which needs a decision (Q21); a shift cannot be closed from a till that still holds queued sales; the older plan's "encrypted queue" should not be promised because a browser has no safe key store, so the offline cart holds no card or customer data instead.
+- **No numbers invented:** the offline allowance and the snapshot age limit have no defaults; offline selling stays off until the owner sets them (Q22, Q24).
+- Questions Q21 to Q25 in the document.
+- Nothing was run; this is read from the code. No code, migration or setting changed.
+- Next: the strengthened financial-integration review (the P-1 qualification), or the first build slice O1, whichever you prefer.
