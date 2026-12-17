@@ -19,6 +19,21 @@ final class PosVatRules {
         return itemRate != null && itemRate.signum() == 0 ? ItemClass.ZERO_RATED : ItemClass.STANDARD;
     }
 
+    /**
+     * The class a cashier chose for a custom item (one with no catalogue link). Empty means standard, as before. Anything else is
+     * refused in plain words rather than guessed. Case and dashes are forgiven.
+     */
+    static ItemClass customClass(String chosen) {
+        if (chosen == null || chosen.isBlank()) return ItemClass.STANDARD;
+        String c = chosen.trim().toUpperCase().replace('-', '_').replace(' ', '_');
+        return switch (c) {
+            case "STANDARD" -> ItemClass.STANDARD;
+            case "ZERO_RATED", "ZERO" -> ItemClass.ZERO_RATED;
+            case "EXEMPT" -> ItemClass.EXEMPT;
+            default -> throw new IllegalArgumentException("Choose standard, zero-rated or exempt for this item.");
+        };
+    }
+
     static BigDecimal rate(boolean registered, BigDecimal companyRatePercent, ItemClass itemClass) {
         if (!registered || itemClass != ItemClass.STANDARD) return BigDecimal.ZERO.setScale(2);
         return companyRatePercent == null ? BigDecimal.ZERO.setScale(2) : companyRatePercent;

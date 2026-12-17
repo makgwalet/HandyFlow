@@ -39,6 +39,12 @@ public record ProcessSaleRequest(
             String     itemName,           // fallback if no catalogueItemId (custom/open item)
             BigDecimal qty,
             BigDecimal unitPrice,          // override catalogue price if set
-            BigDecimal discountPct         // line-level discount
-    ) {}
+            BigDecimal discountPct,        // line-level discount
+            String     taxClass            // custom items only: STANDARD, ZERO_RATED or EXEMPT; empty means standard (as before)
+    ) {
+        /** Without a tax class: standard, exactly as before. */
+        public SaleLineItem(UUID catalogueItemId, String itemName, BigDecimal qty, BigDecimal unitPrice, BigDecimal discountPct) {
+            this(catalogueItemId, itemName, qty, unitPrice, discountPct, null);
+        }
+    }
 }

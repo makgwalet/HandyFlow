@@ -463,7 +463,7 @@ public class PosService {
 
         boolean inclusivePrices = pricesIncludeVat(tenantId);
         for (ProcessSaleRequest.SaleLineItem line : req.items()) {
-            BigDecimal vatRate = resolveVatRate(tenantId, line.catalogueItemId());
+            BigDecimal vatRate = resolveVatRate(tenantId, line.catalogueItemId(), line.taxClass());
             String itemName    = resolveItemName(tenantId, line.catalogueItemId(), line.itemName());
             String sku         = resolveItemSku(tenantId, line.catalogueItemId());
 
@@ -937,7 +937,7 @@ public class PosService {
                 throw new BusinessException("Every new item needs a quantity and a price.");
             }
             newTotal = newTotal.add(buildLine(null, tenantId, line.catalogueItemId(), "quote", null,
-                    line.qty(), line.unitPrice(), resolveVatRate(tenantId, line.catalogueItemId()), line.discountPct(),
+                    line.qty(), line.unitPrice(), resolveVatRate(tenantId, line.catalogueItemId(), line.taxClass()), line.discountPct(),
                     pricesIncludeVat(tenantId)).getLineTotal());
         }
 
@@ -2177,7 +2177,7 @@ public class PosService {
             if (problem != null) throw new BusinessException(problem);
             items.add(buildLine(null, tenantId, line.catalogueItemId(),
                     resolveItemName(tenantId, line.catalogueItemId(), line.itemName()), null,
-                    line.qty(), line.unitPrice(), resolveVatRate(tenantId, line.catalogueItemId()), line.discountPct(),
+                    line.qty(), line.unitPrice(), resolveVatRate(tenantId, line.catalogueItemId(), line.taxClass()), line.discountPct(),
                     pricesIncludeVat(tenantId)));
         }
         PosPricingRules.Totals t = PosPricingRules.totals(items, req.transactionDiscountPct());
@@ -2185,6 +2185,20 @@ public class PosService {
                 i.getQty(), i.getUnitPrice(), i.getDiscountPct(), i.getDiscountAmount(), i.getVatRate(), i.getVatAmount(), i.getLineTotal())).toList();
         return new PriceCartResponse(lines, t.subtotal(), t.discount(), t.vat(), t.total(),
                 PosPricingRules.vatLabel(items.stream().map(PosTransactionItem::getVatRate).toList()));
+    }
+
+    /** A custom item may carry the class the cashier chose; zero-rated and exempt charge no VAT. A catalogue item's own class is never overridden. */
+    private BigDecimal resolveVatRate(TenantId tenantId, UUID catalogueItemId, String chosenClass) {
+        if (catalogueItemId == null) {
+            PosVatRules.ItemClass cls;
+            try {
+                cls = PosVatRules.customClass(chosenClass);
+            } catch (IllegalArgumentException e) {
+                throw new BusinessException(e.getMessage());
+            }
+            if (cls != PosVatRules.ItemClass.STANDARD) return BigDecimal.ZERO.setScale(2);
+        }
+        return resolveVatRate(tenantId, catalogueItemId);
     }
 
     private BigDecimal resolveVatRate(TenantId tenantId, UUID catalogueItemId) {

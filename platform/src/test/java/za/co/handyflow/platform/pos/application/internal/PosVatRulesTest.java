@@ -32,4 +32,18 @@ class PosVatRulesTest {
     @Test void aMissingCompanyRateChargesNothingRatherThanGuessing() {
         assertThat(PosVatRules.rate(true, null, PosVatRules.ItemClass.STANDARD)).isEqualByComparingTo("0");
     }
+
+    @Test void aCustomItemIsStandardUnlessTheCashierChoosesOtherwise() {
+        assertThat(PosVatRules.customClass(null)).isEqualTo(PosVatRules.ItemClass.STANDARD);
+        assertThat(PosVatRules.customClass("  ")).isEqualTo(PosVatRules.ItemClass.STANDARD);
+        assertThat(PosVatRules.customClass("standard")).isEqualTo(PosVatRules.ItemClass.STANDARD);
+        assertThat(PosVatRules.customClass("zero-rated")).isEqualTo(PosVatRules.ItemClass.ZERO_RATED);
+        assertThat(PosVatRules.customClass("Zero rated")).isEqualTo(PosVatRules.ItemClass.ZERO_RATED);
+        assertThat(PosVatRules.customClass("EXEMPT")).isEqualTo(PosVatRules.ItemClass.EXEMPT);
+    }
+
+    @Test void anUnknownClassIsRefusedNotGuessed() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> PosVatRules.customClass("reduced"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("zero-rated");
+    }
 }
