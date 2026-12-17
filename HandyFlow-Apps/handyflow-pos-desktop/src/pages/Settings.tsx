@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useSettings, type TillSettings } from '../store/settings'
 import { offlineSetupProblem } from '../lib/offline'
 import { lockMinutesProblem } from '../lib/lock'
+import { kv, storageStatus } from '../lib/shared'
+import { deviceId } from '../lib/diskkv'
 import { parseAmount } from '../lib/money'
 import { useSession } from '../store/session'
 
@@ -52,6 +54,9 @@ export function Settings() {
         <label><input type="checkbox" style={{ width: 'auto', minHeight: 0 }} checked={s.offline.enabled} onChange={(e) => saveOffline(e.target.checked, s.offline.deviceCode)} /> Allow offline selling on this till</label>
         <button style={{ marginTop: 8 }} onClick={() => saveOffline(s.offline.enabled, s.offline.deviceCode)}>Save limits</button>
       </fieldset>
+      <h3>This till's data</h3>
+      <p>Saved in: <b>{storageStatus().mode === 'disk' ? 'the till\'s own data file' : 'the browser\'s storage (not the installed app)'}</b>.{storageStatus().report?.source === 'backup' ? ' Opened from the backup copy because the main file could not be read.' : ''}{storageStatus().report?.setAside ? ' An unreadable file was set aside, not deleted.' : ''}</p>
+      <p>Till id: <code>{deviceId(kv)}</code></p>
       <h3>Unattended use</h3>
       <p>For a till that is left standing. {admin ? '' : 'Only an administrator can change these.'}</p>
       <fieldset disabled={!admin} style={{ border: 0, padding: 0 }}>

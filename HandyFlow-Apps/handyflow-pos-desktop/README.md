@@ -24,9 +24,11 @@ A till for shops and kiosks. Tauri (Windows first) + React + TypeScript. It talk
 - **Someone else takes over:** on the lock screen, with a warning first. The sale on screen is cleared; unsent offline sales and held sales stay on the till. The shift stays open, so sales after the switch carry the new cashier's name.
 - **Kiosk:** full screen and no right-click menu. This is not a Windows kiosk lock-down: Alt+F4, Alt+Tab and the Windows key still work. For a locked-down till use Windows assigned access (or a kiosk account) on top of this.
 - Lock and kiosk settings can be changed only by POS_ADMIN.
-- **Updates are not switched on.** The Tauri updater needs a signing key and a download address that only the owner has, so none is configured. Until then, install a new version over the old one.
+- **Where the till keeps its data (0772):** unsent offline sales, the slip counter, held sales, prices and the till id are kept in **one data file in the app's data folder**, replaced safely (written aside, flushed, then renamed, with the last good copy kept as a backup) instead of the browser's storage. An offline sale's slip is handed over only once it is on disk; if the save fails the cashier is told in words. If the main file cannot be read the till opens from the backup and sets the unreadable file aside, never deleting it; if neither works the till refuses to start rather than sell into a store that cannot save. First start after the update moves the old browser data across, checks it reads back, then removes the old copy. Settings (server, till, limits) still live in the browser's storage. Each till has its own id, shown in Settings. **Several tills:** each till is its own install with its own file, till code and slip numbers; the server does not yet know the tills' ids (that is stage E).
 
-Not in this version: exchanges, loyalty screens, disk-based offline queue. Use the web till for those.
+**Updates are not switched on.** The Tauri updater needs a signing key and a download address that only the owner has, so none is configured. Until then, install a new version over the old one.
+
+Not in this version: exchanges, loyalty screens, several-till control from the server. Use the web till for those.
 
 ## Offline selling
 
@@ -68,5 +70,5 @@ The server must allow this app's origin. A Tauri window uses `tauri://localhost`
 
 ## Verified and not
 
-Verified here: the logic and screens (79 tests), the type check, the web bundle, and the printer-path rules in Rust (2 tests, run standalone).
+Verified here: the logic and screens (88 tests), the type check, the web bundle, and the printer-path rules in Rust (2 tests, run standalone).
 **Not verified:** the full-screen window call and its permission in `tauri.conf.json` (the shell has **not been compiled**) (the workspace has no GTK or Windows tooling); installing it, the printer commands against a real printer and drawer, a real barcode scanner, a touch screen, sign-in and CORS against your server, and every screen's look. Please test in a test business before using it for real takings.

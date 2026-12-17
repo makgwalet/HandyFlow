@@ -57,6 +57,8 @@ export class SaleQueue {
   }
 
   add(s: Omit<QueuedSale, 'status' | 'error' | 'attempts' | 'sentAs'>): QueuedSale {
+    const have = this.list().find((x) => x.id === s.id)
+    if (have) return have // the same sale tapped twice is still one sale
     const item: QueuedSale = { ...s, status: 'PENDING', error: null, attempts: 0, sentAs: null }
     this.save([...this.list(), item])
     return item

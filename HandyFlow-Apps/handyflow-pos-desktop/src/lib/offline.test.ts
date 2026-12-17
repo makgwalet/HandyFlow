@@ -40,6 +40,10 @@ describe('offline rules', () => {
 function sale(id: string, total = 50) { return { id, number: 'OFF-T-' + id, at: '2026-12-17T10:00:00Z', total, body: { items: [], paymentMethod: 'CASH' } } }
 
 describe('sale queue', () => {
+  it('keeps one entry when the same sale id is added twice', () => {
+    const q = new SaleQueue(new MemoryKV()); q.add(sale('aaaaaaaa1')); q.add(sale('aaaaaaaa1'))
+    expect(q.list()).toHaveLength(1); expect(q.held().count).toBe(1)
+  })
   it('sends in order with the sale id, and marks them sent', async () => {
     const q = new SaleQueue(new MemoryKV()); q.add(sale('aaaaaaaa1')); q.add(sale('aaaaaaaa2'))
     const seen: unknown[] = []

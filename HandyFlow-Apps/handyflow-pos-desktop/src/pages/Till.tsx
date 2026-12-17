@@ -17,7 +17,7 @@ import { loadBusiness, saveBusiness } from '../lib/business'
 import { printSlip } from '../lib/printing'
 import type { SlipData } from '../lib/slip'
 import { newId } from '../lib/id'
-import { kv, queue } from '../lib/shared'
+import { flushStorage, kv, queue } from '../lib/shared'
 
 const holds = new HoldStore(kv)
 const NEW_PAY: PayInput = { mode: 'SINGLE', method: 'CASH', tendered: '', ref: '', legs: [], giftCode: '', giftBalance: null }
@@ -111,11 +111,15 @@ export function Till({ online, markConnection, onQueued }: Props) {
     setCart([]); setPay(NEW_PAY); setCustomer(null); setDiscountText({}); setQuery(''); saleId.current = newId(); search.current?.focus()
   }
 
-  function queueSale(body: Record<string, unknown>, id: string): void {
+  async function queueSale(body: Record<string, unknown>, id: string): Promise<void> {
     const at = new Date()
     const number = localSlipNumber(settings.offline.deviceCode, queue.nextCounter())
     queue.add({ id, number, at: at.toISOString(), total: totals.total, body })
     onQueued()
+    // The slip is only handed over once the sale is safely on the till's disk.
+    try { await flushStorage() } catch (e) {
+      setError(`Sale ${number} is held in memory but could NOT be saved to the till's disk (${e instanceof Error ? e.message : 'unknown error'}). Do not close the app or switch off the till until it shows as sent.`)
+    }
     setServed({ number, change, offline: true })
     void finish(slipFor(number, true, at, cart, totals.total, totals.subtotal, totals.vat, change))
   }
@@ -136,7 +140,7 @@ export function Till({ online, markConnection, onQueued }: Props) {
       if (!online) {
         const why = offlineWhy()
         if (why) { setError(why); return }
-        queueSale(body, id); return
+        await queueSale(body, id); return
       }
       const r = await sell(settings.tillId, body, id)
       let header = loadBusiness(kv)
@@ -152,7 +156,7 @@ export function Till({ online, markConnection, onQueued }: Props) {
         markConnection(false)
         const why = offlineWhy()
         // The request may or may not have reached the server. Queued under the same id, a second arrival returns the first sale, never a second one.
-        if (!why) { queueSale(body, id); setNote('The connection dropped. The sale is kept on this till and will be sent.'); return }
+        if (!why) { await queueSale(body, id); setNote('The connection dropped. The sale is kept on this till and will be sent.'); return }
         setError(`The connection dropped and it is not certain the sale went through. ${why}. Check Sales before trying again; trying again is safe, it cannot make a second sale.`)
       } else setError(errorText(e))
     } finally { setBusy(false) }
