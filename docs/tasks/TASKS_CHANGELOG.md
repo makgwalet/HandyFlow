@@ -31,3 +31,19 @@ Owner decision: one permission, `TASKS_CONTRIBUTE`.
 - To use it: give `TASKS_CONTRIBUTE` (with `TASKS_READ`) to a role that should take part but not edit.
 - Tests: `TasksAccessRulesTest`, `TasksContributePermissionTest` (routes and migration), `tasks.canMarkDone.test.ts`.
 - Not built: attachment upload for contributors, comment edit/delete, per-board permissions.
+
+## 0819 — Batched task lists, active-only assignees, linked records checked (TSK-08, TSK-10, TSK-07)
+
+Owner decisions: assignee picker lists active users only; a task link must point at a record that exists in the company.
+
+- **TSK-08, N+1:** "My tasks", "Overdue", "Linked to a record" and a board with its tasks used to cost five queries per task.
+  They now go through `toTaskResponses`, a fixed number of queries however long the list. The board load also fetches assignee names
+  in one query instead of one per assignee. The card contents are the same; a deleted user still shows "Team Member".
+- **TSK-10, assignee list:** `GET /api/v1/tasks/assignable-users` now returns only users whose status is ACTIVE. Tasks already assigned
+  to a suspended user keep showing their name.
+- **TSK-07, record link:** creating or editing a task with a linked record now checks that the record exists in your company and is not
+  deleted (`TasksLinkRules` holds the fixed table per type: quotes, invoices, customers, leases, employees (HR or payroll), creative jobs,
+  AP bills, properties, desk tickets). An unknown id is refused with 400 `INVALID_LINK` ("The linked quote was not found"). Existing links are
+  not touched, and removing a link is never blocked. The SQL for all nine types was run against the real schema.
+- Tests: `TasksLinkRulesTest`, `TasksServiceWiringTest`.
+- Not built: showing the linked record's name on the card, the `tags` column (TSK-12), plan limits (TSK-11).

@@ -2,6 +2,7 @@ package za.co.handyflow.platform.tasks.application.internal;
 
 import za.co.handyflow.platform.tasks.domain.rules.TasksAccessRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksCsv;
+import za.co.handyflow.platform.tasks.domain.rules.TasksLinkRules;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -222,10 +223,7 @@ public class TasksService {
 
         // FIX: pre-load all columns and comment counts in batch — eliminates N+1
         // One name lookup per distinct assignee, not one per task.
-        Map<UUID, String> userNames = new HashMap<>();
-        for (Task t : tasks) {
-            if (t.getAssigneeId() != null) userNames.computeIfAbsent(t.getAssigneeId(), this::resolveUserName);
-        }
+        Map<UUID, String> userNames = userNames(tasks.stream().map(Task::getAssigneeId).filter(java.util.Objects::nonNull).toList());
         Map<UUID, String> columnNames = columnRepo.findByBoardIdOrderBySortOrderAsc(boardId)
                 .stream().collect(Collectors.toMap(TaskColumn::getId, TaskColumn::getName));
         Map<UUID, Integer> commentCounts = commentRepo.countByTaskIds(
@@ -306,20 +304,17 @@ public class TasksService {
 
     @Transactional(readOnly = true)
     public List<TaskResponse> getMyTasks(TenantId tenantId, UUID userId) {
-        return taskRepo.findMyTasks(tenantId, userId).stream()
-                .map(t -> toTaskResponse(t, false)).toList();
+        return toTaskResponses(taskRepo.findMyTasks(tenantId, userId));
     }
 
     @Transactional(readOnly = true)
     public List<TaskResponse> getOverdueTasks(TenantId tenantId) {
-        return taskRepo.findOverdue(tenantId, Task.today()).stream()
-                .map(t -> toTaskResponse(t, false)).toList();
+        return toTaskResponses(taskRepo.findOverdue(tenantId, Task.today()));
     }
 
     @Transactional(readOnly = true)
     public List<TaskResponse> getLinkedTasks(TenantId tenantId, String entityType, UUID entityId) {
-        return taskRepo.findByLinkedEntity(tenantId, entityType, entityId).stream()
-                .map(t -> toTaskResponse(t, false)).toList();
+        return toTaskResponses(taskRepo.findByLinkedEntity(tenantId, entityType, entityId));
     }
 
     @Transactional(readOnly = true)
@@ -336,6 +331,7 @@ public class TasksService {
             throw new HandyFlowException("A linked record needs both a type and an id",
                     HttpStatus.BAD_REQUEST, "INVALID_LINK");
         }
+        requireLinkedRecord(tenantId, req.linkedEntityType(), req.linkedEntityId());
 
         // A client-supplied column must belong to THIS board and tenant.
         TaskColumn column;
@@ -367,6 +363,7 @@ public class TasksService {
         Task task = findTask(tenantId, taskId);
         validateAssignee(tenantId, req.assigneeId());
         validateLinkType(req.linkedEntityType());
+        if (!req.clearLink()) requireLinkedRecord(tenantId, req.linkedEntityType(), req.linkedEntityId());
         UUID previousAssignee = task.getAssigneeId();
         task.update(req.title(), req.description(), req.priority(),
                 req.assigneeId(), req.dueDate(), req.estimatedHours(),
@@ -642,7 +639,7 @@ public class TasksService {
     public List<UserOptionResponse> getAssignableUsers(TenantId tenantId) {
         return jdbc.query(
                 "SELECT id, first_name || ' ' || last_name AS name FROM users " +
-                        "WHERE tenant_id = ? ORDER BY first_name, last_name",
+                        "WHERE tenant_id = ? AND status = 'ACTIVE' ORDER BY first_name, last_name",
                 (rs, rowNum) -> new UserOptionResponse(
                         UUID.fromString(rs.getString("id")), rs.getString("name")),
                 tenantId.getValue());
@@ -727,10 +724,19 @@ public class TasksService {
                 "Assignee is not a user of this organisation", HttpStatus.BAD_REQUEST, "INVALID_ASSIGNEE");
     }
 
-    /** Record types a task may link to (the set documented in V37). */
-    private static final Set<String> LINKABLE_TYPES = Set.of(
-            "QUOTE", "INVOICE", "CUSTOMER", "LEASE", "EMPLOYEE",
-            "CREATIVE_JOB", "AP_BILL", "PROPERTY", "TICKET");
+    /** Record types a task may link to (the set documented in V37); the tables behind them are in {@link TasksLinkRules}. */
+    private static final Set<String> LINKABLE_TYPES = TasksLinkRules.types();
+
+    /** A link must point at a record that exists in this company and is not deleted. Only checked when a type and id are both given. */
+    private void requireLinkedRecord(TenantId tenantId, String type, UUID id) {
+        if (type == null || id == null) return;
+        List<Object> args = new ArrayList<>();
+        for (int i = 0; i < TasksLinkRules.tablesFor(type).size(); i++) { args.add(id); args.add(tenantId.getValue()); }
+        Boolean found = jdbc.queryForObject(TasksLinkRules.existsSql(type), Boolean.class, args.toArray());
+        if (!Boolean.TRUE.equals(found)) throw new HandyFlowException(
+                "The linked " + type.toLowerCase().replace('_', ' ') + " was not found",
+                HttpStatus.BAD_REQUEST, "INVALID_LINK");
+    }
 
     private void validateLinkType(String type) {
         if (type != null && !LINKABLE_TYPES.contains(type)) throw new HandyFlowException(
@@ -746,8 +752,7 @@ public class TasksService {
         List<ColumnResponse> columns = columnRepo.findByBoardIdOrderBySortOrderAsc(b.getId()).stream()
                 .map(col -> {
                     List<TaskResponse> tasks = includeTasks
-                            ? taskRepo.findByColumnIdAndDeletedAtIsNullOrderBySortOrderAsc(col.getId())
-                            .stream().map(t -> toTaskResponse(t, false)).toList()
+                            ? toTaskResponses(taskRepo.findByColumnIdAndDeletedAtIsNullOrderBySortOrderAsc(col.getId()))
                             : null;
                     return toColumnResponse(col, tasks);
                 }).toList();
@@ -758,6 +763,49 @@ public class TasksService {
     private ColumnResponse toColumnResponse(TaskColumn c, List<TaskResponse> tasks) {
         return new ColumnResponse(c.getId(), c.getName(), c.getColor(), c.getSortOrder(), c.isDoneColumn(),
                 c.getCategory().name(), tasks);
+    }
+
+    /** Names for a list of ids in one query. An id with no user is simply absent (callers fall back to "Team Member"). */
+    private Map<UUID, String> userNames(java.util.Collection<UUID> ids) {
+        List<UUID> distinct = ids.stream().distinct().toList();
+        Map<UUID, String> names = new HashMap<>();
+        for (int from = 0; from < distinct.size(); from += 500) {
+            List<UUID> chunk = distinct.subList(from, Math.min(from + 500, distinct.size()));
+            String marks = String.join(",", java.util.Collections.nCopies(chunk.size(), "?"));
+            jdbc.query("SELECT id, first_name || ' ' || last_name AS name FROM users WHERE id IN (" + marks + ")",
+                    rs -> { names.put(UUID.fromString(rs.getString("id")), rs.getString("name")); }, chunk.toArray());
+        }
+        return names;
+    }
+
+    /** Column names for a list of ids in one query. */
+    private Map<UUID, String> columnNamesById(java.util.Collection<UUID> ids) {
+        List<UUID> distinct = ids.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        Map<UUID, String> names = new HashMap<>();
+        for (int from = 0; from < distinct.size(); from += 500) {
+            List<UUID> chunk = distinct.subList(from, Math.min(from + 500, distinct.size()));
+            String marks = String.join(",", java.util.Collections.nCopies(chunk.size(), "?"));
+            jdbc.query("SELECT id, name FROM task_columns WHERE id IN (" + marks + ")",
+                    rs -> { names.put(UUID.fromString(rs.getString("id")), rs.getString("name")); }, chunk.toArray());
+        }
+        return names;
+    }
+
+    /**
+     * Maps a list of tasks with a fixed number of queries, however long the list is. The same card as toTaskResponse(t, false):
+     * the lists used to cost five queries per task.
+     */
+    private List<TaskResponse> toTaskResponses(List<Task> tasks) {
+        if (tasks.isEmpty()) return List.of();
+        List<UUID> ids = tasks.stream().map(Task::getId).toList();
+        Map<UUID, String> columnNames = columnNamesById(tasks.stream().map(Task::getColumnId).toList());
+        Map<UUID, String> userNames = userNames(tasks.stream().map(Task::getAssigneeId).filter(java.util.Objects::nonNull).toList());
+        Map<UUID, Integer> commentCounts = commentRepo.countByTaskIds(ids);
+        Map<UUID, BigDecimal> loggedHours = timeLogRepo.sumHoursByTaskIds(ids);
+        Map<UUID, TaskChecklistItemRepository.ChecklistProgress> progress = checklistRepo.countProgressByTaskIds(ids);
+        return tasks.stream()
+                .map(t -> toTaskResponseBatched(t, columnNames, userNames, commentCounts, loggedHours, progress))
+                .toList();
     }
 
     /**
