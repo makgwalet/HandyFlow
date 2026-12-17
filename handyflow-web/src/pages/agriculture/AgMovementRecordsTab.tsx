@@ -104,7 +104,7 @@ export default function AgMovementRecordsTab({ targetType, targetId, farmId, cur
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
         <p style={{ fontSize: 12.5, color: "var(--hf-text-muted)", margin: 0 }}>Transfers between production areas, farms, sales and other movements out.</p>
-        {!showCreate && <AgManage><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={13} style={{ marginRight: 4, verticalAlign: -2 }} />Record movement</button></AgManage>}
+        {!showCreate && <AgManage area="livestockCapture"><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={13} style={{ marginRight: 4, verticalAlign: -2 }} />Record movement</button></AgManage>}
       </div>
 
       {showCreate && (

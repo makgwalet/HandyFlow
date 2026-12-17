@@ -33,3 +33,15 @@ Approved by the owner on 2026-12-17: split as written, plus `AGRICULTURE_CAPTURE
 - **Not run:** Maven; the Spring controller tests (updated by reading, not run); `AuthorityCatalogueCoverageTest`; `ArchitectureVerificationTest`.
 - **Not built:** role templates for Agriculture (none exist in the module yet), API-key access, web buttons (0789; they still ask for MANAGE, which every holder still has), farm access (Part B).
 - **Owner to-do:** after the Maven run, take the new permissions away from roles that should not have them, and create a field-worker role with `AGRICULTURE_READ` + `AGRICULTURE_CAPTURE`.
+
+## 0789: Agriculture web buttons follow the split
+
+Web only (`handyflow-web/src/pages/agriculture`). No server change.
+
+- **One place for the rule:** `agAccess.ts` maps nine areas to the permissions that open them (`livestock`, `livestockCapture`, `crop`, `cropCapture`, `farmSetup`, `inventory`, `compliance`, `cost`, `sales`); `useAgAccess` reads it. `AgManage` now requires an `area`, so no button can be added without saying what it changes.
+- **Buttons moved off `AGRICULTURE_MANAGE`:** 42 sites in 32 files. Record-type buttons (weights, health events, feed, movement, mortality, harvests, inputs, new scouting, evidence attach) use the capture areas, so a field worker with `AGRICULTURE_CAPTURE` sees them. Edits, status changes, breeding records, resolve/reopen scouting, evidence detach, farm set-up, crop types, seasons and inventory use the narrower area. Cost ledger (record, reverse), labour (change settings, cost selected), equipment cost and fuel allocation use `cost`; sales allocate and remove use `sales`. Read access to the finance tabs is still `AGRICULTURE_FINANCE`.
+- **Day one:** nobody who held MANAGE or FINANCE loses a button, because V1362 gave them the new permissions.
+- **Tests:** `agAccess.test.ts` (8 tests: mapping, capture vs edit, cost vs sales, no old MANAGE check left, every `AgManage` names its area); `agGuards.test.ts` updated.
+- **Ran here:** `vitest` on `src/pages/agriculture` (237 tests, 22 files) and `src/navigation` pass; no TypeScript error in any Agriculture file. Two deliberate breaks (capture dropped from the mapping; an `AgManage` without an area) each failed the right test.
+- **Not clean, not mine:** `tsc -p tsconfig.app.json` reports errors in `navigation/moduleSections.ts` (`feature` is not in `ModuleSection`) and in `pages/booking-agency/*` (missing exports from `agencyUi`, `SlotPicker`). They are in files this patch does not touch.
+- **Not changed (existing mismatch, noted):** the delete buttons on animals, groups and farms sit under the edit gate although the server wants `AGRICULTURE_ADMIN`; the server still refuses. Not run in a browser.

@@ -132,7 +132,7 @@ export default function AgSpeciesTab() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
         <p style={{ fontSize: 13, color: "var(--hf-text-muted)", margin: 0 }}>Tenant-wide catalogue used when registering animals and groups on any farm.</p>
         {!showCreate && (
-          <AgManage>
+          <AgManage area="farmSetup">
             <button onClick={() => addStandardMut.mutate()} disabled={addStandardMut.isPending} title="Adds cattle, sheep, goats, pigs, poultry and more. Anything you already have is kept." style={{ ...btnGhost, marginRight: 8, opacity: addStandardMut.isPending ? 0.6 : 1 }}>
               {addStandardMut.isPending ? "Adding…" : "Add standard list"}
             </button>
@@ -167,7 +167,7 @@ export default function AgSpeciesTab() {
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <span style={statusBadge(s.status)}>{s.status}</span>
-                  <AgManage>
+                  <AgManage area="farmSetup">
                   <button onClick={() => setEditing(s)} title="Edit" style={iconBtn}><Pencil size={13} /></button>
                   {s.status === "ACTIVE" ? (
                     <button onClick={() => deactivateMut.mutate(s.id)} title="Deactivate" style={iconBtn}><Ban size={13} /></button>

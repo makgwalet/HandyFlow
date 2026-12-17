@@ -52,7 +52,7 @@ export default function AgStockImport({ farmId, onClose }: { farmId: string; onC
   const attention = result ? stockRowsNeedingAttention(result) : []
 
   return (
-    <AgManage>
+    <AgManage area="inventory">
     <div style={{ background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 16, marginBottom: 16 }}>
       <p style={{ fontSize: 13, color: "var(--hf-text)", fontWeight: 700, margin: "0 0 4px" }}>Import stock items from a spreadsheet</p>
       <p style={{ fontSize: 12.5, color: "var(--hf-text-muted)", margin: "0 0 10px" }}>

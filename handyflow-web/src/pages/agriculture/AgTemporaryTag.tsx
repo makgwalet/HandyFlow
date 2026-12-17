@@ -21,7 +21,7 @@ export default function AgTemporaryTag({ animalId, tagNumber, onReplaced }: { an
       <p style={{ fontSize: 12.5, color: "var(--hf-warning-text)", margin: 0 }}>
         <strong>{tagNumber}</strong> is a temporary tag. Enter the permanent tag once it is fitted.
       </p>
-      <AgManage>
+      <AgManage area="livestock">
         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
           <input aria-label="Permanent tag" value={tag} onChange={e => setTag(e.target.value)} placeholder="Permanent tag number" style={{ ...inp, maxWidth: 240 }} />
           <button disabled={blank || mut.isPending} onClick={() => mut.mutate()} style={{ ...btnPrimary, opacity: blank || mut.isPending ? 0.6 : 1 }}>

@@ -85,7 +85,7 @@ export default function AgGroupsTab({ farmId, onSelectGroup }: { farmId: string;
             <option value="">All statuses</option><option value="ACTIVE">ACTIVE</option><option value="CLOSED">CLOSED</option>
           </select>
         </div>
-        {!showCreate && <AgManage><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={14} style={{ marginRight: 5, verticalAlign: -2 }} />Register group</button></AgManage>}
+        {!showCreate && <AgManage area="livestock"><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={14} style={{ marginRight: 5, verticalAlign: -2 }} />Register group</button></AgManage>}
       </div>
 
       {showCreate && (

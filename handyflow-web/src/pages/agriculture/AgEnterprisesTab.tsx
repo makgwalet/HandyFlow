@@ -58,7 +58,7 @@ export default function AgEnterprisesTab({ farmId }: { farmId: string }) {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
         <p style={{ fontSize: 13, color: "var(--hf-text-muted)", margin: 0 }}>{enterprises.length} enterprise{enterprises.length === 1 ? "" : "s"} on this farm.</p>
-        {!showCreate && <AgManage><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={14} style={{ marginRight: 5, verticalAlign: -2 }} />Add enterprise</button></AgManage>}
+        {!showCreate && <AgManage area="farmSetup"><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={14} style={{ marginRight: 5, verticalAlign: -2 }} />Add enterprise</button></AgManage>}
       </div>
 
       {showCreate && (

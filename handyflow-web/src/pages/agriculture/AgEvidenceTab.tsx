@@ -14,7 +14,7 @@ import { apiClient } from "../../api/client"
 import { AG_ACCENT_TEXT, fmtDateTime, type AgEvidenceTarget, inp, btnPrimary } from "./constants"
 import { agConfirm } from "./agConfirm"
 import { Field, QueryError } from "./agUi"
-import { usePermission } from "../../hooks/usePermission"
+import { useAgAccess } from "./useAgAccess"
 
 interface EvidenceResponse {
   id: string; fileName: string; evidenceType: string; contentType: string
@@ -24,7 +24,10 @@ interface EvidenceResponse {
 const EVIDENCE_TYPES = ["PHOTO", "DOCUMENT", "OTHER"]
 
 export default function AgEvidenceTab({ targetType, targetId }: { targetType: AgEvidenceTarget; targetId: string }) {
-  const canManage = usePermission("AGRICULTURE_MANAGE")
+  // attaching is a field-recording action; detaching is a change to the animal, group or crop cycle itself
+  const forCrop = targetType === "crop-cycle"
+  const canAttach = useAgAccess(forCrop ? "cropCapture" : "livestockCapture")
+  const canDetach = useAgAccess(forCrop ? "crop" : "livestock")
   const qc = useQueryClient()
   const segment = targetType === "animal" ? "animals" : targetType === "group" ? "groups" : "crop-cycles"
   const [evidenceType, setEvidenceType] = useState("PHOTO")
@@ -62,7 +65,7 @@ export default function AgEvidenceTab({ targetType, targetId }: { targetType: Ag
 
   return (
     <div>
-      {canManage && <div style={{ display: "flex", alignItems: "flex-end", gap: 8, marginBottom: 14, background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)", borderRadius: 10, padding: 14 }}>
+      {canAttach && <div style={{ display: "flex", alignItems: "flex-end", gap: 8, marginBottom: 14, background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)", borderRadius: 10, padding: 14 }}>
         <Field label="Type"><select value={evidenceType} onChange={e => setEvidenceType(e.target.value)} style={inp}>{EVIDENCE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}</select></Field>
         <div style={{ flex: 1 }}>
           <Field label="File"><input type="file" onChange={e => setFile(e.target.files?.[0] ?? null)} style={{ fontSize: 12 }} /></Field>
@@ -87,7 +90,7 @@ export default function AgEvidenceTab({ targetType, targetId }: { targetType: Ag
               </div>
               <div style={{ display: "flex", gap: 6 }}>
                 <button onClick={() => download(e.id, e.fileName)} title="Download" style={iconBtn}><Download size={12} /></button>
-                {canManage && <button onClick={async () => { if (await agConfirm({ title: "Detach this evidence?", confirmLabel: "Detach", danger: true })) detachMut.mutate(e.id) }} title="Detach" style={{ ...iconBtn, color: "var(--hf-danger-text)" }}><Trash2 size={12} /></button>}
+                {canDetach && <button onClick={async () => { if (await agConfirm({ title: "Detach this evidence?", confirmLabel: "Detach", danger: true })) detachMut.mutate(e.id) }} title="Detach" style={{ ...iconBtn, color: "var(--hf-danger-text)" }}><Trash2 size={12} /></button>}
               </div>
             </div>
           ))}

@@ -17,6 +17,7 @@ import { useTargetOptions, type TargetOption } from "./agTargets"
 import { Empty, Field, Th, Warn } from "./agCropsUi"
 import { btnGhost, btnPrimary, card, fmtDate, fmtMoney, grid, inp, panel } from "./constants"
 import { QueryError } from "./agUi"
+import { useAgAccess } from "./useAgAccess"
 
 const blankShares = (): ShareInput[] => [{ targetType: "", targetId: "", percentage: "100" }]
 const pct = (s: string) => Number(s.replace(",", "."))
@@ -117,6 +118,7 @@ function FuelRow({ farmId, row, options, onDone }: { farmId: string; row: FuelDi
 }
 
 function OwnFuel({ farmId, options }: { farmId: string; options: TargetOption[] }) {
+  const canCost = useAgAccess("cost")
   const today = todayISO()
   const [from, setFrom] = useState(addDays(today, -30))
   const [to, setTo] = useState(today)
@@ -149,7 +151,7 @@ function OwnFuel({ farmId, options }: { farmId: string; options: TargetOption[] 
                     <td style={{ padding: "9px 10px", fontWeight: 700 }}>{r.cost != null ? fmtMoney(r.cost) : <span style={{ fontWeight: 400, color: "var(--hf-text-faint)" }}>No cost recorded</span>}</td>
                     <td style={{ padding: "9px 10px" }}>
                       {openId === r.dispatchId ? <FuelRow farmId={farmId} row={r} options={options} onDone={() => setOpenId(null)} />
-                        : <button type="button" style={btnGhost} disabled={r.cost == null} aria-label={`Allocate fuel ${r.date} ${r.vehicle}`} onClick={() => setOpenId(r.dispatchId)}>Allocate</button>}
+                        : !canCost ? null : <button type="button" style={btnGhost} disabled={r.cost == null} aria-label={`Allocate fuel ${r.date} ${r.vehicle}`} onClick={() => setOpenId(r.dispatchId)}>Allocate</button>}
                     </td>
                   </tr>
                 ))}
@@ -166,6 +168,7 @@ export default function AgEquipmentFuelTab({ farmId }: { farmId: string }) {
   const canFinance = usePermission("AGRICULTURE_FINANCE")
   const canFleet = usePermission("FLEET_READ")
   const canFuel = usePermission("FUEL_MARGIN_READ")
+  const canCost = useAgAccess("cost")
   const options = useTargetOptions(farmId)
   if (!canFinance) {
     return (
@@ -178,7 +181,7 @@ export default function AgEquipmentFuelTab({ farmId }: { farmId: string }) {
   }
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      {canFleet ? <MachineUse farmId={farmId} options={options} /> : <div style={card}><Warn>Costing machine use also needs access to Fleet. Ask an administrator for Fleet read access.</Warn></div>}
+      {canFleet ? (canCost ? <MachineUse farmId={farmId} options={options} /> : <div style={card}><Warn>Costing machine use needs the Agriculture cost permission. Ask an administrator.</Warn></div>) : <div style={card}><Warn>Costing machine use also needs access to Fleet. Ask an administrator for Fleet read access.</Warn></div>}
       {canFuel ? <OwnFuel farmId={farmId} options={options} /> : <div style={card}><Warn>Allocating fuel also needs access to Fuel's cost data (the fuel margin permission). Ask an administrator.</Warn></div>}
     </div>
   )

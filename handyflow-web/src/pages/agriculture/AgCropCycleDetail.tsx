@@ -3,6 +3,7 @@
 // One crop cycle: lifecycle stepper with only the actions its state allows, cost summary, and the Inputs / Scouting /
 // Harvests / Evidence tabs. Costs only: Agriculture has no revenue data, so no margin is shown.
 import AgAuditLine from "./AgAuditLine"
+import { useAgAccess } from "./useAgAccess"
 import { useState } from "react"
 import { ArrowLeft, Check } from "lucide-react"
 import { usePermission } from "../../hooks/usePermission"
@@ -44,7 +45,7 @@ function Stepper({ cycle }: { cycle: CropCycle }) {
 }
 
 export default function AgCropCycleDetail({ farmId, cycleId, onBack }: { farmId: string; cycleId: string; onBack: () => void }) {
-  const canManage = usePermission("AGRICULTURE_MANAGE")
+  const canManage = useAgAccess("crop")
   const canDelete = usePermission("AGRICULTURE_ADMIN")
   const { data: cycle, isLoading, isError, refetch } = useCropCycle(cycleId)
   const types = useCropTypes().data ?? []

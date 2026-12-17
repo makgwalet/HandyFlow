@@ -14,8 +14,10 @@ import { baseRateFor, costFor, hoursText, rowKey, settingsProblem, validateCosti
 import { Empty, Field, Warn } from "./agCropsUi"
 import { btnGhost, btnPrimary, card, fmtDate, fmtMoney, inp, kpiLabel, kpiValue, panel } from "./constants"
 import { QueryError } from "./agUi"
+import { useAgAccess } from "./useAgAccess"
 
 function SettingsPanel({ settings }: { settings: FinanceSettings }) {
+  const canCost = useAgAccess("cost")
   const [editing, setEditing] = useState(false)
   const [hours, setHours] = useState(String(settings.standardHoursPerWeek))
   const [onCost, setOnCost] = useState(String(settings.labourOnCostPercent))
@@ -31,7 +33,7 @@ function SettingsPanel({ settings }: { settings: FinanceSettings }) {
           <div style={{ flex: 1, minWidth: 220, fontSize: 12, color: "var(--hf-text-muted)" }}>
             An HR salary is per pay period, so the hourly rate is that salary over the ordinary hours in the period. The on-cost (UIF, SDL and so on) is added to the rate. Changes apply to labour costed from now on.
           </div>
-          <button type="button" style={btnGhost} onClick={() => { setHours(String(settings.standardHoursPerWeek)); setOnCost(String(settings.labourOnCostPercent)); setEditing(true) }}>Change</button>
+          {canCost && <button type="button" style={btnGhost} onClick={() => { setHours(String(settings.standardHoursPerWeek)); setOnCost(String(settings.labourOnCostPercent)); setEditing(true) }}>Change</button>}
         </div>
         {!settings.configured && <Warn>These are the defaults (45 hours, no on-cost). Set your employer on-cost so labour is not understated.</Warn>}
       </div>
@@ -52,6 +54,7 @@ function SettingsPanel({ settings }: { settings: FinanceSettings }) {
 }
 
 function LabourBody({ farmId }: { farmId: string }) {
+  const canCost = useAgAccess("cost")
   const overview = useUncostedLabour(farmId)
   const cycles = useCropCycles(farmId).data ?? []
   const cropTypes = useCropTypes().data ?? []
@@ -116,9 +119,9 @@ function LabourBody({ farmId }: { farmId: string }) {
           <p style={{ fontSize: 11.5, color: "var(--hf-text-faint)", margin: "8px 0 0" }}>The cost includes the {settings.labourOnCostPercent}% on-cost. A typed rate is the base rate, before the on-cost.</p>
           {problem && <Warn tone="danger">{problem}</Warn>}
           <div style={{ marginTop: 12 }}>
-            <button type="button" style={{ ...btnPrimary, opacity: chosen.length && !problem && !cost.isPending ? 1 : 0.5 }} disabled={!chosen.length || !!problem || cost.isPending} onClick={submit}>
+            {canCost && <button type="button" style={{ ...btnPrimary, opacity: chosen.length && !problem && !cost.isPending ? 1 : 0.5 }} disabled={!chosen.length || !!problem || cost.isPending} onClick={submit}>
               {chosen.length ? `Cost ${chosen.length} selected (about ${fmtMoney(total)})` : "Cost selected"}
-            </button>
+            </button>}
           </div>
         </>
       )}

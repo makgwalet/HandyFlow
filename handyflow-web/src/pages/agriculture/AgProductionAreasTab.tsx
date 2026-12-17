@@ -3,6 +3,7 @@
 // Farm-scoped production areas (camps, fields, paddocks, houses, pens,
 // ponds, orchards) — confirmed via AgProductionAreaController.
 import type React from "react"
+import { useAgAccess } from "./useAgAccess"
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAgToastMutation } from "./agMutation"
@@ -13,7 +14,6 @@ import { agConfirm } from "./agConfirm"
 import { Field, QueryError } from "./agUi"
 import AgManage from "./AgManage"
 import { SOIL_TYPES, withCurrent } from "./agLookups"
-import { usePermission } from "../../hooks/usePermission"
 
 export interface ProductionAreaResponse {
   id: string
@@ -72,7 +72,7 @@ function AreaForm({ farmId, initial, saving, onCancel, onSave }: {
 }
 
 export default function AgProductionAreasTab({ farmId }: { farmId: string }) {
-  const canManage = usePermission("AGRICULTURE_MANAGE")
+  const canManage = useAgAccess("farmSetup")
   const qc = useQueryClient()
   const [showCreate, setShowCreate] = useState(false)
   const [editing, setEditing] = useState<ProductionAreaResponse | null>(null)
@@ -110,7 +110,7 @@ export default function AgProductionAreasTab({ farmId }: { farmId: string }) {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
         <p style={{ fontSize: 13, color: "var(--hf-text-muted)", margin: 0 }}>{areas.length} production area{areas.length === 1 ? "" : "s"}.</p>
-        {!showCreate && <AgManage><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={14} style={{ marginRight: 5, verticalAlign: -2 }} />Add area</button></AgManage>}
+        {!showCreate && <AgManage area="farmSetup"><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={14} style={{ marginRight: 5, verticalAlign: -2 }} />Add area</button></AgManage>}
       </div>
       {showCreate && <AreaForm farmId={farmId} saving={createMut.isPending} onCancel={() => setShowCreate(false)} onSave={v => createMut.mutate(v)} />}
       {isLoading ? <p style={{ color: "var(--hf-text-faint)", fontSize: 13 }}>Loading…</p> : isError ? <QueryError onRetry={() => void refetch()} /> :
@@ -130,7 +130,7 @@ export default function AgProductionAreasTab({ farmId }: { farmId: string }) {
                   <select value={a.status} disabled={!canManage} onChange={e => statusMut.mutate({ id: a.id, status: e.target.value })} style={{ ...statusBadge(a.status), border: "none", cursor: canManage ? "pointer" : "default" }}>
                     {AREA_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
                   </select>
-                  <AgManage>
+                  <AgManage area="farmSetup">
                   <button onClick={() => setEditing(a)} title="Edit" style={iconBtn}><Pencil size={13} /></button>
                   <button onClick={async () => { if (await agConfirm({ title: `Delete area "${a.name}"?`, confirmLabel: "Delete", danger: true })) deleteMut.mutate(a.id) }} title="Delete" style={{ ...iconBtn, color: "var(--hf-danger-text)" }}><Trash2 size={13} /></button>
                   </AgManage>

@@ -3,10 +3,10 @@
 // Crop cycles for one farm: KPIs, a status breakdown, filters, the list, and a create form. Opening a cycle
 // shows its detail (lifecycle, inputs, scouting, harvests, costs, evidence) in place.
 import { useState } from "react"
+import { useAgAccess } from "./useAgAccess"
 import { useLocation } from "react-router-dom"
 import { PieChart, Pie, Cell, Tooltip } from "recharts"
 import { Plus, Sprout } from "lucide-react"
-import { usePermission } from "../../hooks/usePermission"
 import { agKeys, api, useAgMutation, useAreas, useCropCycles, useCropTypes, useEnterprises, useInventory, useSeasons } from "./agCrops.api"
 import { STATUS_LABEL, cropName, cycleKpis, cycleLabel, isHarvestOverdue, statusCounts, stockProblem, suggestExpectedHarvest } from "./agCrops.logic"
 import type { CropCycle, CycleStatus } from "./agCrops.types"
@@ -110,7 +110,7 @@ function CycleForm({ farmId, onDone }: { farmId: string; onDone: () => void }) {
 }
 
 export default function AgCropCyclesTab({ farmId }: { farmId: string }) {
-  const canManage = usePermission("AGRICULTURE_MANAGE")
+  const canManage = useAgAccess("crop")
   const location = useLocation()
   const [open, setOpen] = useState<{ id: string; locationKey: string } | null>(null)
   const [showForm, setShowForm] = useState(false)

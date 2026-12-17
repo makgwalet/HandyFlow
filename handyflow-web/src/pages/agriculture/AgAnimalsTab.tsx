@@ -104,7 +104,7 @@ export default function AgAnimalsTab({ farmId, onSelectAnimal }: { farmId: strin
             <option value="DECEASED">DECEASED</option><option value="CULLED">CULLED</option>
           </select>
         </div>
-        {!showCreate && !showImport && <AgManage>
+        {!showCreate && !showImport && <AgManage area="livestock">
           <div style={{ display: "flex", gap: 8 }}>
             <button onClick={() => setShowImport(true)} style={btnGhost}>Import CSV</button>
             <button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={14} style={{ marginRight: 5, verticalAlign: -2 }} />Register animal</button>

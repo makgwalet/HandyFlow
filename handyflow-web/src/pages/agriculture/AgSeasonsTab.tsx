@@ -2,6 +2,7 @@
 // Growing seasons for one farm. The server puts no guard on activate/close (several seasons can be active, and a
 // closed one can be re-activated), so the screen warns about a second active season instead of blocking it.
 import { useState } from "react"
+import { useAgAccess } from "./useAgAccess"
 import { Plus } from "lucide-react"
 import { usePermission } from "../../hooks/usePermission"
 import { agKeys, api, useAgMutation, useCropCycles, useSeasons } from "./agCrops.api"
@@ -38,7 +39,7 @@ function SeasonForm({ farmId, initial, onDone }: { farmId: string; initial?: Sea
 }
 
 export default function AgSeasonsTab({ farmId }: { farmId: string }) {
-  const canManage = usePermission("AGRICULTURE_MANAGE")
+  const canManage = useAgAccess("crop")
   const canDelete = usePermission("AGRICULTURE_ADMIN")
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<Season | null>(null)

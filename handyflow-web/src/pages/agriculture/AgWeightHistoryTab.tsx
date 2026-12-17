@@ -63,7 +63,7 @@ export default function AgWeightHistoryTab({ targetType, targetId }: { targetTyp
         <p style={{ fontSize: 12.5, color: "var(--hf-text-muted)", margin: 0 }}>
           {targetType === "group" ? "Average/sampled weight readings for this group." : "Individual weight history for this animal."}
         </p>
-        {!showCreate && <AgManage><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={13} style={{ marginRight: 4, verticalAlign: -2 }} />Record weight</button></AgManage>}
+        {!showCreate && <AgManage area="livestockCapture"><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={13} style={{ marginRight: 4, verticalAlign: -2 }} />Record weight</button></AgManage>}
       </div>
 
       {showCreate && (

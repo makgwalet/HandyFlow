@@ -44,7 +44,7 @@ export default function AgFarmSetup({ farmId, activeTab, onOpenTab }: { farmId: 
   }
 
   return (
-    <AgManage>
+    <AgManage area="farmSetup">
       <section aria-label="Getting started" style={{ background: "var(--hf-surface-muted)", border: "1px solid var(--hf-border)", borderRadius: 12, padding: 16, marginBottom: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
           <p style={{ fontSize: 13, fontWeight: 700, color: "var(--hf-text)", margin: 0 }}>Getting started <span style={{ fontWeight: 500, color: "var(--hf-text-faint)" }}>· {setupProgress(steps)}</span></p>

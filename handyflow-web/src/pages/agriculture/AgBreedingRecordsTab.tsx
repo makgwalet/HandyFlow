@@ -11,13 +11,13 @@
 // a new record is PENDING and offers every action; a confirmed one offers birth/aborted/failed; final ones offer none.
 // A birth records how many were born alive and how many stillborn.
 import type React from "react"
+import { useAgAccess } from "./useAgAccess"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Plus, Baby, Check, X as XIcon, Ban } from "lucide-react"
 import AgPager from "./AgPager"
 import { PAGE_SIZE, rangeLabel } from "./agPaging.logic"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
 import { AG_ACCENT_TEXT, statusBadge, type AgTargetType, targetBasePath, inp, btnPrimary, btnGhost } from "./constants"
 import { Field, QueryError } from "./agUi"
 import { apiErrorMessage } from "./agErrors"
@@ -49,7 +49,7 @@ export default function AgBreedingRecordsTab({ targetType, targetId, damTag }: {
   const [offspring, setOffspring] = useState<OffspringRow[]>([])
   const individual = targetType === "animal"
   const [error, setError] = useState("")
-  const canManage = usePermission("AGRICULTURE_MANAGE")
+  const canManage = useAgAccess("livestock")
   const today = new Date().toISOString().slice(0, 10)
 
   const queryKey = ["ag-breeding-records", targetType, targetId]

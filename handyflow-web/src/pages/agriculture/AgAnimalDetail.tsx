@@ -11,12 +11,12 @@
 // Increment-1 entity treats its own identity fields). Adjust if the
 // backend expects more.
 import type React from "react"
+import { useAgAccess } from "./useAgAccess"
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAgToastMutation } from "./agMutation"
 import { ArrowLeft, PawPrint, Pencil, Trash2 } from "lucide-react"
 import { apiClient } from "../../api/client"
-import { usePermission } from "../../hooks/usePermission"
 import { AG_ACCENT, fmtMoney, statusBadge, inp, btnPrimary, btnGhost } from "./constants"
 import { agConfirm } from "./agConfirm"
 import { Field } from "./agUi"
@@ -86,7 +86,7 @@ export default function AgAnimalDetail({ animal, onBack }: { animal: AnimalRespo
     if (held && isMarketStatus(status)) { setPendingStatus(status); return }
     statusMut.mutate({ status })
   }
-  const canManage = usePermission("AGRICULTURE_MANAGE")
+  const canManage = useAgAccess("livestock")
   const [breedingError, setBreedingError] = useState("")
   const breedingMut = useAgToastMutation({
     mutationFn: (breedingStock: boolean) => apiClient.patch(`/api/v1/agriculture/animals/${animal.id}/breeding-stock`, { breedingStock }),
@@ -120,7 +120,7 @@ export default function AgAnimalDetail({ animal, onBack }: { animal: AnimalRespo
           <select aria-label="Animal status" value={a.status} disabled={!canManage || allowedAnimalStatuses(a.status).length === 0} onChange={e => chooseStatus(e.target.value)} style={{ ...statusBadge(a.status), border: "none", cursor: canManage ? "pointer" : "default" }}>
             {[a.status, ...allowedAnimalStatuses(a.status)].map(s => <option key={s} value={s}>{s === a.status ? s : `Change to ${statusLabel(s)}`}</option>)}
           </select>
-          <AgManage>
+          <AgManage area="livestock">
           <button onClick={() => setEditing(v => !v)} title="Edit" style={iconBtn}><Pencil size={13} /></button>
           <button onClick={async () => { if (await agConfirm({ title: `Delete animal ${a.tagNumber}?`, confirmLabel: "Delete", danger: true })) deleteMut.mutate() }} title="Delete" style={{ ...iconBtn, color: "var(--hf-danger-text)" }}><Trash2 size={13} /></button>
           </AgManage>

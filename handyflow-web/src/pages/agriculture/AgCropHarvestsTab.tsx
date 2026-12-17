@@ -2,8 +2,8 @@
 // Harvest records for one crop cycle. Yield is summed across records and labelled with the crop type's default unit,
 // so this tab defaults the unit and warns when entries would mix units.
 import { useState } from "react"
+import { useAgAccess } from "./useAgAccess"
 import { Plus } from "lucide-react"
-import { usePermission } from "../../hooks/usePermission"
 import EmployeePicker, { type EmployeeOption } from "../training/EmployeePicker"
 import { agKeys, api, useAgMutation, useCropTypes, useHarvests } from "./agCrops.api"
 import { canLog, harvestUnitProblem, todayISO } from "./agCrops.logic"
@@ -61,7 +61,7 @@ function HarvestForm({ cycle, defaultUnit, onDone }: { cycle: CropCycle; default
 }
 
 export default function AgCropHarvestsTab({ cycle }: { cycle: CropCycle }) {
-  const canManage = usePermission("AGRICULTURE_MANAGE")
+  const canManage = useAgAccess("cropCapture")
   const [adding, setAdding] = useState(false)
   const { data: records = [], isLoading, isError, refetch } = useHarvests(cycle.id)
   const defaultUnit = (useCropTypes().data ?? []).find(t => t.id === cycle.cropTypeId)?.defaultUnitOfMeasure ?? null

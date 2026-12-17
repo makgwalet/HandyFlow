@@ -2,6 +2,7 @@
 // Tenant-wide crop catalogue (maize, soybeans, ...). Category cannot be changed after creation (the update request has no
 // category). Category and unit are free text on the server, so the form offers a consistent vocabulary.
 import { useState } from "react"
+import { useAgAccess } from "./useAgAccess"
 import { Plus } from "lucide-react"
 import { usePermission } from "../../hooks/usePermission"
 import { agKeys, api, useAgMutation, useCropTypes } from "./agCrops.api"
@@ -39,7 +40,7 @@ function TypeForm({ initial, onDone }: { initial?: CropType; onDone: () => void 
 }
 
 export default function AgCropTypesTab() {
-  const canManage = usePermission("AGRICULTURE_MANAGE")
+  const canManage = useAgAccess("farmSetup")
   const canDelete = usePermission("AGRICULTURE_ADMIN")
   const [category, setCategory] = useState("")
   const [adding, setAdding] = useState(false)

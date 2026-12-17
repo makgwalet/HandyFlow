@@ -69,7 +69,7 @@ export default function AgMortalityRecordsTab({ targetType, targetId }: { target
         <p style={{ fontSize: 12.5, color: "var(--hf-text-muted)", margin: 0 }}>
           {targetType === "animal" ? "Recording a death sets this animal's status to DECEASED." : "Recording a death reduces this group's current count."}
         </p>
-        {!showCreate && <AgManage><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={13} style={{ marginRight: 4, verticalAlign: -2 }} />Record death</button></AgManage>}
+        {!showCreate && <AgManage area="livestockCapture"><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={13} style={{ marginRight: 4, verticalAlign: -2 }} />Record death</button></AgManage>}
       </div>
 
       {showCreate && (

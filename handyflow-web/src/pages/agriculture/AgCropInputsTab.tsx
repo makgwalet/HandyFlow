@@ -1,8 +1,8 @@
 // src/pages/agriculture/AgCropInputsTab.tsx
 // Inputs applied to one crop cycle (fertiliser, chemicals, ...). Logging from stock also issues the stock.
 import { useState } from "react"
+import { useAgAccess } from "./useAgAccess"
 import { Plus } from "lucide-react"
-import { usePermission } from "../../hooks/usePermission"
 import EmployeePicker, { type EmployeeOption } from "../training/EmployeePicker"
 import { agKeys, api, useAgMutation, useInputs, useInventory } from "./agCrops.api"
 import { canLog, stockProblem, suggestInputCost, todayISO } from "./agCrops.logic"
@@ -80,7 +80,7 @@ function InputForm({ cycle, onDone }: { cycle: CropCycle; onDone: () => void }) 
 }
 
 export default function AgCropInputsTab({ cycle }: { cycle: CropCycle }) {
-  const canManage = usePermission("AGRICULTURE_MANAGE")
+  const canManage = useAgAccess("cropCapture")
   const [adding, setAdding] = useState(false)
   const { data: inputs = [], isLoading, isError, refetch } = useInputs(cycle.id)
   const total = inputs.reduce((s, i) => s + (i.cost ?? 0), 0)

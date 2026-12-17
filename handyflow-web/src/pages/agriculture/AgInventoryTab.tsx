@@ -134,7 +134,7 @@ export default function AgInventoryTab({ farmId }: { farmId: string }) {
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
         <p style={{ fontSize: 13, color: "var(--hf-text-muted)", margin: 0 }}>{items.length} stock item{items.length === 1 ? "" : "s"}.</p>
-        {!showCreate && !showImport && <AgManage><div style={{ display: "flex", gap: 8 }}>
+        {!showCreate && !showImport && <AgManage area="inventory"><div style={{ display: "flex", gap: 8 }}>
           <button onClick={() => setShowImport(true)} style={btnGhost}>Import CSV</button>
           <button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={14} style={{ marginRight: 5, verticalAlign: -2 }} />Add item</button>
         </div></AgManage>}
@@ -185,7 +185,7 @@ export default function AgInventoryTab({ farmId }: { farmId: string }) {
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <span style={statusBadge(it.status)}>{it.status}</span>
-                  <AgManage>
+                  <AgManage area="inventory">
                   <button onClick={() => setActing({ item: it, kind: "receive" })} title="Receive stock" style={iconBtn}><ArrowDownToLine size={13} /></button>
                   <button onClick={() => setActing({ item: it, kind: "issue" })} title="Issue stock" style={iconBtn}><ArrowUpFromLine size={13} /></button>
                   <button onClick={() => setActing({ item: it, kind: "adjust" })} title="Adjust quantity" style={iconBtn}><Scale size={13} /></button>

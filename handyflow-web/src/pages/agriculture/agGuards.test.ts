@@ -22,7 +22,7 @@ describe("agriculture screens", () => {
   })
   it("every livestock/farm screen that saves is permission-gated", () => {
     for (const s of livestockAndFarm) {
-      const gated = /<AgManage>/.test(s.src) || /canManage/.test(s.src)
+      const gated = /<AgManage area=/.test(s.src) || /canManage|canAttach|canCapture/.test(s.src)
       expect({ file: s.f, gated }).toEqual({ file: s.f, gated: true })
     }
   })

@@ -16,8 +16,10 @@ import AgSaleAllocator from "./AgSaleAllocator"
 import { Empty, Field } from "./agCropsUi"
 import { btnDanger, btnGhost, btnPrimary, card, fmtDate, fmtMoney, inp, kpiLabel, kpiValue, panel, statusBadge } from "./constants"
 import { QueryError } from "./agUi"
+import { useAgAccess } from "./useAgAccess"
 
 function SalesBody({ farmId }: { farmId: string }) {
+  const canSales = useAgAccess("sales")
   const [type, setType] = useState<TargetType | "">("")
   const [targetId, setTargetId] = useState("")
   const [adding, setAdding] = useState(false)
@@ -60,7 +62,7 @@ function SalesBody({ farmId }: { farmId: string }) {
           </Field>
         )}
         <div style={{ flex: 1 }} />
-        {!adding && <button type="button" style={btnPrimary} onClick={() => setAdding(true)}><Plus size={14} />Allocate a sale</button>}
+        {canSales && !adding && <button type="button" style={btnPrimary} onClick={() => setAdding(true)}><Plus size={14} />Allocate a sale</button>}
       </div>
 
       {adding && <AgSaleAllocator farmId={farmId} options={options} initialTarget={filter} onDone={() => setAdding(false)} />}
@@ -95,7 +97,7 @@ function SalesBody({ farmId }: { farmId: string }) {
                     {r.counted ? <strong>{fmtMoney(r.revenue)}</strong> : <span title={r.notCountedReason ?? undefined} style={statusBadge("OVERDUE")}>Not counted</span>}
                     {!r.counted && r.notCountedReason && <div style={{ fontSize: 11, color: "var(--hf-text-faint)", marginTop: 3, maxWidth: 220 }}>{r.notCountedReason}</div>}
                   </td>
-                  <td style={{ padding: "9px 10px" }}>{!removing && <button type="button" style={{ ...btnGhost, padding: "4px 10px", fontSize: 11.5 }} onClick={() => setRemoving(r.id)}>Remove</button>}</td>
+                  <td style={{ padding: "9px 10px" }}>{canSales && !removing && <button type="button" style={{ ...btnGhost, padding: "4px 10px", fontSize: 11.5 }} onClick={() => setRemoving(r.id)}>Remove</button>}</td>
                 </tr>
               ))}
             </tbody>

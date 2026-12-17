@@ -159,7 +159,7 @@ export default function AgFarmsTab({ onSelectFarm }: { onSelectFarm: (farm: Farm
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
         <p style={{ fontSize: 13, color: "var(--hf-text-muted)", margin: 0 }}>{data?.totalElements ?? 0} farm{(data?.totalElements ?? 0) === 1 ? "" : "s"} registered.</p>
-        {!showCreate && <AgManage><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={14} style={{ marginRight: 5, verticalAlign: -2 }} />Register farm</button></AgManage>}
+        {!showCreate && <AgManage area="farmSetup"><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={14} style={{ marginRight: 5, verticalAlign: -2 }} />Register farm</button></AgManage>}
       </div>
 
       {showCreate && <FarmForm saving={createMut.isPending} onCancel={() => setShowCreate(false)} onSave={v => createMut.mutate(v)} />}
@@ -181,7 +181,7 @@ export default function AgFarmsTab({ onSelectFarm }: { onSelectFarm: (farm: Farm
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <span style={statusBadge(f.status)}>{f.status}</span>
-                  <AgManage>
+                  <AgManage area="farmSetup">
                   <button onClick={() => { setAssigningManager(f); setManager(f.managerId ? { id: f.managerId, fullName: f.managerName } : null) }} title="Assign manager" style={iconBtn}><UserCog size={13} /></button>
                   <button onClick={() => setEditing(f)} title="Edit" style={iconBtn}><Pencil size={13} /></button>
                   {f.status === "ACTIVE" ? (

@@ -101,7 +101,7 @@ export default function AgGroupDetail({ group, onBack }: { group: GroupResponse;
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={statusBadge(g.status)}>{g.status}</span>
-          <AgManage>
+          <AgManage area="livestock">
           <button onClick={() => setAdjusting("increase")} title="Increase count" style={iconBtn}><PlusCircle size={13} /></button>
           <button onClick={() => setAdjusting("decrease")} title="Reduce count" style={iconBtn}><MinusCircle size={13} /></button>
           {g.status === "ACTIVE" ? (

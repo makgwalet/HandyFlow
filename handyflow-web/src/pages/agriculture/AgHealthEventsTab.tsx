@@ -7,6 +7,7 @@
 // create/list/get/update, PATCH .../complete, PATCH .../acknowledge
 // (acknowledges a due-date reminder without recording a new event).
 import type React from "react"
+import { useAgAccess } from "./useAgAccess"
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAgToastMutation } from "./agMutation"
@@ -18,7 +19,6 @@ import { AG_ACCENT_TEXT, fmtMoney, statusBadge, type AgTargetType, targetBasePat
 import AgAuditLine from "./AgAuditLine"
 import { Field, QueryError } from "./agUi"
 import AgManage from "./AgManage"
-import { usePermission } from "../../hooks/usePermission"
 import { clearOn, formatDay, periodProblem, withdrawalNote, produceNote } from "./agCompliance.logic"
 import { todayISO } from "./agCrops.logic"
 import { changeWarnings, editError, editPayload, editValuesFrom, hasChanges, type HealthEditValues } from "./agHealthEdit.logic"
@@ -37,7 +37,8 @@ interface Page<T> { content: T[]; totalElements: number }
 const EVENT_TYPES = ["VACCINATION", "TREATMENT", "ILLNESS", "INJURY", "DEWORMING", "OTHER"]
 
 export default function AgHealthEventsTab({ targetType, targetId }: { targetType: AgTargetType; targetId: string }) {
-  const canManage = usePermission("AGRICULTURE_MANAGE")
+  const canManage = useAgAccess("livestock")
+  const canCapture = useAgAccess("livestockCapture")
   const qc = useQueryClient()
   const base = targetBasePath(targetType, targetId)
   const [showCreate, setShowCreate] = useState(false)
@@ -98,7 +99,7 @@ export default function AgHealthEventsTab({ targetType, targetId }: { targetType
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
         <p style={{ fontSize: 12.5, color: "var(--hf-text-muted)", margin: 0 }}>Vaccinations, treatments, illness/injury and deworming — one history, one due-date sweep.</p>
-        {!showCreate && <AgManage><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={13} style={{ marginRight: 4, verticalAlign: -2 }} />Record event</button></AgManage>}
+        {!showCreate && <AgManage area="livestockCapture"><button onClick={() => setShowCreate(true)} style={btnPrimary}><Plus size={13} style={{ marginRight: 4, verticalAlign: -2 }} />Record event</button></AgManage>}
       </div>
 
       {showCreate && (
@@ -157,7 +158,7 @@ export default function AgHealthEventsTab({ targetType, targetId }: { targetType
                 {canManage && (
                   <button onClick={() => { setEditingId(e.id); setEditValues(editValuesFrom(e)) }} title="Edit" aria-label="Edit health event" style={iconBtn}><Pencil size={12} /></button>
                 )}
-                {canManage && e.status !== "COMPLETED" && (
+                {canCapture && e.status !== "COMPLETED" && (
                   <button onClick={() => completeMut.mutate(e.id)} title="Mark completed" style={iconBtn}><Check size={12} /></button>
                 )}
                 {canManage && e.nextDueDate && (

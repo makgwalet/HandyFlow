@@ -15,9 +15,11 @@ import AgCostEntryForm from "./AgCostEntryForm"
 import { Empty, Field } from "./agCropsUi"
 import { btnDanger, btnGhost, btnPrimary, card, fmtDate, fmtMoney, inp, kpiLabel, kpiValue, panel, statusBadge } from "./constants"
 import { QueryError } from "./agUi"
+import { useAgAccess } from "./useAgAccess"
 
 
 function LedgerBody({ farmId }: { farmId: string }) {
+  const canCost = useAgAccess("cost")
   const [type, setType] = useState<TargetType | "">("")
   const [targetId, setTargetId] = useState("")
   const [adding, setAdding] = useState(false)
@@ -59,7 +61,7 @@ function LedgerBody({ farmId }: { farmId: string }) {
         <Field label="To" htmlFor="cl-to"><input id="cl-to" type="date" style={{ ...inp, width: "auto" }} value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></Field>
         {(from || to) && <button type="button" style={btnGhost} onClick={() => { setFrom(""); setTo("") }}>Clear dates</button>}
         <div style={{ flex: 1 }} />
-        {!adding && <button type="button" style={btnPrimary} onClick={() => setAdding(true)}><Plus size={14} />Record a cost</button>}
+        {canCost && !adding && <button type="button" style={btnPrimary} onClick={() => setAdding(true)}><Plus size={14} />Record a cost</button>}
       </div>
 
       {rangeProblem && <p role="alert" style={{ fontSize: 12.5, color: "var(--hf-danger-text)", margin: "0 0 10px" }}>{rangeProblem} Showing every date until it is fixed.</p>}
@@ -90,7 +92,7 @@ function LedgerBody({ farmId }: { farmId: string }) {
                 <span style={{ fontSize: 12, color: "var(--hf-text-faint)" }}>{fmtDate(c.date)}</span>
                 <div style={{ flex: 1 }} />
                 <strong style={{ textDecoration: c.status === "REVERSED" ? "line-through" : undefined }}>{fmtMoney(c.total)}</strong>
-                {c.status === "ACTIVE" && !reversing && <button type="button" style={{ ...btnGhost, padding: "4px 10px", fontSize: 11.5 }} onClick={() => setReversing(c)}>Reverse</button>}
+                {canCost && c.status === "ACTIVE" && !reversing && <button type="button" style={{ ...btnGhost, padding: "4px 10px", fontSize: 11.5 }} onClick={() => setReversing(c)}>Reverse</button>}
               </div>
               <ul style={{ listStyle: "none", margin: "8px 0 0", padding: 0, fontSize: 12.5, color: "var(--hf-text-muted)" }}>
                 {c.rows.map(r => <li key={r.id} style={{ display: "flex", justifyContent: "space-between", maxWidth: 460 }}><span>{TARGET_LABEL[r.targetType]}: {labelOf(r.targetType, r.targetId)}{c.rows.length > 1 ? ` (${r.percentage}%)` : ""}</span><span>{fmtMoney(r.amount)}</span></li>)}

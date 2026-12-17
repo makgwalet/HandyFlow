@@ -2,8 +2,8 @@
 // Field scouting for one crop cycle: observations, severity, follow-ups. Follow-ups feed the farm's attention list
 // and the daily scouting notification.
 import { useState } from "react"
+import { useAgAccess } from "./useAgAccess"
 import { Plus } from "lucide-react"
-import { usePermission } from "../../hooks/usePermission"
 import EmployeePicker, { type EmployeeOption } from "../training/EmployeePicker"
 import { agKeys, api, useAgMutation, useScouting } from "./agCrops.api"
 import { canLog, todayISO } from "./agCrops.logic"
@@ -51,7 +51,8 @@ function ScoutingForm({ cycle, onDone }: { cycle: CropCycle; onDone: () => void 
 }
 
 export default function AgCropScoutingTab({ cycle }: { cycle: CropCycle }) {
-  const canManage = usePermission("AGRICULTURE_MANAGE")
+  const canManage = useAgAccess("crop")
+  const canCapture = useAgAccess("cropCapture")
   const [adding, setAdding] = useState(false)
   const { data: records = [], isLoading, isError, refetch } = useScouting(cycle.id)
   const keys = [agKeys.scouting(cycle.id)]
@@ -74,7 +75,7 @@ export default function AgCropScoutingTab({ cycle }: { cycle: CropCycle }) {
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
-        {canManage && canLog("scouting", cycle.status) && !adding && <button type="button" style={btnPrimary} onClick={() => setAdding(true)}><Plus size={14} />Record scouting</button>}
+        {canCapture && canLog("scouting", cycle.status) && !adding && <button type="button" style={btnPrimary} onClick={() => setAdding(true)}><Plus size={14} />Record scouting</button>}
         {records.length > 0 && <span style={{ fontSize: 12, color: "var(--hf-text-muted)" }}>{open} open · {records.length - open} resolved</span>}
       </div>
       {adding && <ScoutingForm cycle={cycle} onDone={() => setAdding(false)} />}
