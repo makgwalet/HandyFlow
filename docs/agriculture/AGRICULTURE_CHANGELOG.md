@@ -178,3 +178,13 @@ The farm-access guard reads the URL, so I checked every id a request body can ca
 - **Left on purpose:** a sire or dam from another farm. Ask if you want it limited.
 - **Tests:** `AgFarmAccessBodyIdsWiringTest` (2, source-wiring style). Deleting the check, and moving it after the move, each failed it. The coverage, rules, guard and split tests still pass.
 - **Not run:** Maven, the service in a running server, a real restricted-user transfer. Not looked at: Fuel and Fleet ids.
+
+## 0807: reminders respect farm access
+
+The overdue and due-date reminders for a farm went to its manager or the tenant admins whoever they were limited to. A person limited to other farms is now left out of a farm's reminders.
+
+- **Order:** the manager is checked first; if they are barred from their own farm, the admins step in (also checked). If nobody qualifies, nobody is told.
+- **Unchanged:** people with no farm list (everyone until an owner sets one), and recipients with no user behind them.
+- **Code:** a pure rule `AgFarmAccessRules.thoseWhoMayUse`; `AgFarmAccessService.scopeOf(tenantId, userId)` for background jobs (they run without a signed-in user); `AgReminderSupport.recipientsFor` uses them. One extra lookup per recipient per reminder.
+- **Tests:** 1 rule test and 1 wiring test. Keeping everyone, and skipping the manager check, each failed one. The other Agriculture rule and wiring tests still pass.
+- **Not run:** Maven, a real sweep against a database.

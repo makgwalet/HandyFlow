@@ -82,4 +82,16 @@ class AgFarmAccessRulesTest {
         try { s.farmIds().add(B); } catch (UnsupportedOperationException e) { threw = true; }
         assertThat(threw).isEqualTo(true);
     }
+
+    @Test
+    @DisplayName("a reminder about a farm goes only to people who may use that farm")
+    void remindersSkipPeopleLimitedToOtherFarms() {
+        Scope all = AgFarmAccessRules.UNRESTRICTED, onlyA = AgFarmAccessRules.restrictedTo(java.util.Set.of(A)), onlyB = AgFarmAccessRules.restrictedTo(java.util.Set.of(B));
+        java.util.Map<String, Scope> scopes = java.util.Map.of("admin", all, "aOnly", onlyA, "bOnly", onlyB);
+        List<String> people = List.of("admin", "aOnly", "bOnly");
+        assertThat(AgFarmAccessRules.thoseWhoMayUse(people, scopes::get, A)).containsExactlyInAnyOrder("admin", "aOnly");
+        assertThat(AgFarmAccessRules.thoseWhoMayUse(people, scopes::get, B)).containsExactlyInAnyOrder("admin", "bOnly");
+        assertThat(AgFarmAccessRules.thoseWhoMayUse(people, scopes::get, C)).containsExactlyInAnyOrder("admin");
+        assertThat(AgFarmAccessRules.thoseWhoMayUse(List.of(), scopes::get, A)).isEmpty();
+    }
 }

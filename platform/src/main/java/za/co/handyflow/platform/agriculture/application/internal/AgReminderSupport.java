@@ -8,6 +8,7 @@ import za.co.handyflow.platform.agriculture.domain.repository.AgAnimalRepository
 import za.co.handyflow.platform.agriculture.domain.repository.AgCropCycleRepository;
 import za.co.handyflow.platform.agriculture.domain.repository.AgFarmRepository;
 import za.co.handyflow.platform.agriculture.domain.repository.AgGroupRepository;
+import za.co.handyflow.platform.agriculture.domain.rules.AgFarmAccessRules;
 import za.co.handyflow.platform.agriculture.domain.rules.AgReminderRules;
 import za.co.handyflow.platform.hr.EmployeeSummary;
 import za.co.handyflow.platform.hr.application.HrFacade;
@@ -36,6 +37,7 @@ class AgReminderSupport {
     private final AgFarmRepository farmRepository;
     private final HrFacade hrFacade;
     private final TenantAdminRecipients tenantAdminRecipients;
+    private final AgFarmAccessService farmAccess;
 
     /** Empty when the animal or group, or its farm, is gone: there is nobody to remind about it. */
     Optional<Target> forAnimalOrGroup(TenantId tenantId, UUID animalId, UUID groupId) {
@@ -64,7 +66,13 @@ class AgReminderSupport {
                 .map(EmployeeSummary::userId)
                 .map(userId -> tenantAdminRecipients.resolveUsers(tenantId, List.of(userId)))
                 .orElse(List.of());
-        return AgReminderRules.managerOrFallback(manager, tenantAdminRecipients.resolveTenantAdmins(tenantId));
+        // a person limited to other farms is not told about this one (the manager is checked first, so the admins still step in)
+        return AgReminderRules.managerOrFallback(mayUse(tenantId, farmId, manager), mayUse(tenantId, farmId, tenantAdminRecipients.resolveTenantAdmins(tenantId)));
+    }
+
+    private List<Recipient> mayUse(TenantId tenantId, UUID farmId, List<Recipient> people) {
+        return AgFarmAccessRules.thoseWhoMayUse(people,
+                r -> r.userId() == null ? AgFarmAccessRules.UNRESTRICTED : farmAccess.scopeOf(tenantId, r.userId()), farmId);
     }
 
     private Optional<Target> withFarm(TenantId tenantId, UUID farmId, String label) {

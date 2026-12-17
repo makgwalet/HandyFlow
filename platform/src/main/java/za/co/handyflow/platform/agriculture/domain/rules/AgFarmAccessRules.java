@@ -60,4 +60,14 @@ public final class AgFarmAccessRules {
         if (ids != null) for (UUID id : ids) if (id != null) out.add(id);
         return out;
     }
+
+    /**
+     * Of these people, those who may use this farm. For a reminder about a farm: someone limited to other farms is not told about this one.
+     * A person whose scope the lookup cannot place (no user behind them) is kept, as before.
+     */
+    public static <T> java.util.List<T> thoseWhoMayUse(java.util.List<T> people, java.util.function.Function<T, Scope> scopeOf, UUID farmId) {
+        java.util.List<T> out = new java.util.ArrayList<>();
+        for (T person : people) if (canUse(scopeOf.apply(person), farmId)) out.add(person);
+        return out;
+    }
 }

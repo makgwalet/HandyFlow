@@ -39,7 +39,12 @@ public class AgFarmAccessService {
 
     @Transactional(readOnly = true)
     public Scope scopeOf(UUID userId) {
-        TenantId tenantId = TenantContext.getTenantIdAsObject();
+        return scopeOf(TenantContext.getTenantIdAsObject(), userId);
+    }
+
+    /** For background jobs, which run without a signed-in user and name the tenant themselves. */
+    @Transactional(readOnly = true)
+    public Scope scopeOf(TenantId tenantId, UUID userId) {
         Boolean flag = scopes.findForUser(tenantId, userId).map(AgFarmScope::isRestricted).orElse(null);
         if (flag == null || !flag) return AgFarmAccessRules.UNRESTRICTED;
         return AgFarmAccessRules.fromStored(true, access.findFarmIdsForUser(tenantId, userId));

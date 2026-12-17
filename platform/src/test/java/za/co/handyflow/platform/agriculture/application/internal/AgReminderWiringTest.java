@@ -71,4 +71,12 @@ class AgReminderWiringTest {
             assertTrue(src(f).contains("AgDates.today()"), f);
         }
     }
+
+    @Test void remindersSkipPeopleLimitedToOtherFarms() throws IOException {
+        String support = src("application/internal/AgReminderSupport.java");
+        assertTrue(support.contains("AgFarmAccessRules.thoseWhoMayUse("));
+        assertTrue(support.contains("managerOrFallback(mayUse(tenantId, farmId, manager), mayUse(tenantId, farmId, tenantAdminRecipients.resolveTenantAdmins(tenantId)))"),
+                "the manager is checked first, then the admins, so a manager barred from the farm falls back to the admins");
+        assertTrue(src("application/internal/AgFarmAccessService.java").contains("scopeOf(TenantId tenantId, UUID userId)"), "background jobs name the tenant themselves");
+    }
 }
