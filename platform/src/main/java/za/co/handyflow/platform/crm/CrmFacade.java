@@ -144,4 +144,11 @@ public interface CrmFacade {
      * through this mechanism in the first place).
      */
     void withdrawMarketingConsent(TenantId tenantId, UUID customerId, String reason);
+
+    /**
+     * The id of the customer's active consent record when it is not withdrawn, not past its retention date, and covers {@code purpose}; otherwise
+     * empty. Lets another module (POS loyalty) check a recorded consent without seeing CRM's entities. The default answer is "no consent", so a
+     * stand-in that does not override it can never let anything through.
+     */
+    default Optional<UUID> activeConsentFor(TenantId tenantId, UUID customerId, String purpose) { return Optional.empty(); }
 }

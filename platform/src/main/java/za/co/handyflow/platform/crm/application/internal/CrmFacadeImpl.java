@@ -62,6 +62,15 @@ class CrmFacadeImpl implements CrmFacade {
     private final za.co.handyflow.platform.crm.domain.repository.CustomerCommunicationRepository communicationRepository;
 
     @Override
+    public Optional<UUID> activeConsentFor(TenantId tenantId, UUID customerId, String purpose) {
+        if (purpose == null || purpose.isBlank()) return Optional.empty();
+        return customerConsentRepository.findActiveByCustomer(tenantId, customerId)
+                .filter(c -> c.isActive() && !c.isExpired() && c.getPurposes() != null
+                        && java.util.Arrays.stream(c.getPurposes()).anyMatch(p -> purpose.equalsIgnoreCase(p)))
+                .map(c -> c.getId());
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<CustomerSummary> findCustomerById(TenantId tenantId, UUID customerId) {
         return customerRepository.findActiveById(tenantId, customerId)
