@@ -66,4 +66,31 @@ class TasksTimeEntryWiringTest {
         assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS task_activity"));
         assertFalse(sql.toUpperCase().contains("DROP ") || sql.toUpperCase().contains("ALTER TABLE tasks"));
     }
+
+    @Test void everyTaskEventIsRecorded() throws IOException {
+        String s = service();
+        assertTrue(method(s, "public TaskResponse createTask").contains("TASK_CREATED"));
+        assertTrue(method(s, "public TaskResponse updateTask").contains("recordUpdateActivity("));
+        assertTrue(method(s, "public TaskResponse moveTask(TenantId tenantId, UUID taskId, MoveTaskRequest req, UUID actorId)").contains("TASK_MOVED"));
+        assertTrue(method(s, "public TaskResponse completeTask(TenantId tenantId, UUID taskId, boolean canManage").contains("TASK_COMPLETED"));
+        assertTrue(method(s, "public TaskResponse addComment").contains("COMMENT_ADDED"));
+        String upd = method(s, "private void recordUpdateActivity");
+        for (String k : new String[]{"TASK_ASSIGNED", "TASK_UNASSIGNED", "DUE_DATE_CHANGED", "PRIORITY_CHANGED", "LINK_CHANGED"}) assertTrue(upd.contains(k), k);
+    }
+
+    @Test void aReorderWithinTheSameColumnIsNotAMove() throws IOException {
+        String m = method(service(), "public TaskResponse moveTask(TenantId tenantId, UUID taskId, MoveTaskRequest req, UUID actorId)");
+        assertTrue(m.contains("!col.getId().equals(fromColumnId)"));
+    }
+
+    @Test void theControllerPassesTheActorToMove() throws IOException {
+        String c = controller();
+        assertFalse(c.contains("moveTask(TenantContext.getTenantIdAsObject(), id, req)"));
+        assertTrue(c.contains("moveTask(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId())"));
+    }
+
+    @Test void aCommentTellsTheAssigneeAndTheCreator() throws IOException {
+        String m = method(service(), "private void notifyComment");
+        assertTrue(m.contains("TasksNotifyRules.commentRecipients(task.getAssigneeId(), task.getCreatedBy(), authorId)"));
+    }
 }

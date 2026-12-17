@@ -271,7 +271,7 @@ public class TasksController {
             @PathVariable UUID id,
             @Valid @RequestBody MoveTaskRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Task moved",
-                tasksService.moveTask(TenantContext.getTenantIdAsObject(), id, req)));
+                tasksService.moveTask(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId())));
     }
 
     /** Backward-compat shim: PATCH /{id} with { columnId } → delegates to moveTask */
@@ -282,7 +282,7 @@ public class TasksController {
             @PathVariable UUID id,
             @Valid @RequestBody MoveTaskRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Task moved",
-                tasksService.moveTask(TenantContext.getTenantIdAsObject(), id, req)));
+                tasksService.moveTask(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId())));
     }
 
     @PostMapping("/{id}/complete")

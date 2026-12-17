@@ -28,5 +28,10 @@ describe('activityLabel', () => {
     expect(activityLabel('TIME_EDITED')).toBe('Edited a time entry')
     expect(activityLabel('TIME_DELETED')).toBe('Deleted a time entry')
   })
-  it('shows an unknown kind readably', () => { expect(activityLabel('TASK_MOVED')).toBe('Task moved') })
+  it('names the task events', () => {
+    for (const k of ['TASK_CREATED','TASK_MOVED','TASK_ASSIGNED','TASK_UNASSIGNED','TASK_COMPLETED','DUE_DATE_CHANGED','PRIORITY_CHANGED','LINK_CHANGED','COMMENT_ADDED'])
+      expect(activityLabel(k)).not.toMatch(/_|^[a-z]/)
+    expect(activityLabel('TASK_MOVED')).toBe('Moved the task')
+  })
+  it('shows an unknown kind readably', () => { expect(activityLabel('SOMETHING_NEW')).toBe('Something new') })
 })

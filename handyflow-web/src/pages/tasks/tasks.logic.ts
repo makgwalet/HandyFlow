@@ -118,6 +118,15 @@ const ACTIVITY_LABELS: Record<string, string> = {
   TIME_LOGGED: 'Logged time',
   TIME_EDITED: 'Edited a time entry',
   TIME_DELETED: 'Deleted a time entry',
+  TASK_CREATED: 'Created the task',
+  TASK_MOVED: 'Moved the task',
+  TASK_ASSIGNED: 'Assigned the task',
+  TASK_UNASSIGNED: 'Removed the assignee',
+  TASK_COMPLETED: 'Completed the task',
+  DUE_DATE_CHANGED: 'Changed the due date',
+  PRIORITY_CHANGED: 'Changed the priority',
+  LINK_CHANGED: 'Changed the linked record',
+  COMMENT_ADDED: 'Commented',
 }
 /** A plain-English name for a history line's kind. An unknown kind (added by a newer server) shows as it is, in sentence case. */
 export function activityLabel(kind: string): string {

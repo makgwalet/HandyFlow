@@ -73,3 +73,19 @@ Server only. The web screens come next (0821).
 - Tests: `TimeLogRow.test.tsx`, `tasks.logic.rules.test.ts` (renamed from `tasks.canMarkDone.test.ts`). Pages/tasks folder: 17 pass;
   type-check shows no errors in `pages/tasks` (38 older errors elsewhere, same count as before).
 - Not run: a real browser.
+
+## 0822 — Full task history; comments notify the creator too (TSK-05, TSK-04)
+
+- **History lines** are now written for: task created, assigned or unassigned (on create and on edit), moved to another column (a
+  reorder inside the same column is not a move), completed, due date changed, priority changed, linked-record type changed, and comment
+  added (the comment text is not copied into the history). Together with the time lines from 0820 this is the whole history. The web History tab
+  already shows them; it now has plain-English names for each kind.
+- **Move** now records who moved the task (the controller passes the signed-in user; the old call without a user still works and is
+  credited to "System").
+- **Comment notifications (TSK-04):** a comment now notifies the assignee **and the person who created the task**, never the commenter,
+  never anyone twice (`TasksNotifyRules`). Before, only the assignee was told. This means one more notification for tasks created by someone
+  other than the assignee. Watchers and @mentions are not built.
+- Tests: `TasksNotifyRulesTest`, additions to `TasksActivityRulesTest` and `TasksTimeEntryWiringTest`; web label test.
+  Mutations (move recorded on reorder, commenter notified, duplicate recipient, creator dropped) were each caught.
+- Not run: Maven/Spring tests (the existing `TasksServiceTest` move and create tests now also hit the mocked JdbcTemplate for history; reading it
+  suggests they are unaffected, but please confirm in the Maven run).

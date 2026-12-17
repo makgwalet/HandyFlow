@@ -44,4 +44,16 @@ class TasksActivityRulesTest {
         assertTrue(line.length() < 120);
         assertTrue(TasksActivityRules.timeDeleted(BigDecimal.ONE, D1, "y", "n".repeat(900)).length() <= 600);
     }
+
+    @Test void taskEventLines() {
+        assertEquals("Fix gate", TasksActivityRules.created("Fix gate"));
+        assertEquals("To do to Done", TasksActivityRules.moved("To do", "Done"));
+        assertEquals("? to Done", TasksActivityRules.moved(null, "Done"));
+        assertEquals("Sam Dube", TasksActivityRules.assigned("Sam Dube"));
+        assertEquals("was Sam Dube", TasksActivityRules.unassigned("Sam Dube"));
+        assertEquals("none to 2026-12-02", TasksActivityRules.dueChanged(null, D2));
+        assertEquals("2026-12-01 to none", TasksActivityRules.dueChanged(D1, null));
+        assertEquals("LOW to HIGH", TasksActivityRules.priorityChanged("LOW", "HIGH"));
+        assertEquals("none to QUOTE", TasksActivityRules.linkChanged(null, "QUOTE"));
+    }
 }

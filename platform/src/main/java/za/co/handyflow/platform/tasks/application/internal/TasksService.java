@@ -4,6 +4,7 @@ import za.co.handyflow.platform.tasks.domain.rules.TasksAccessRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksActivityRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksCsv;
 import za.co.handyflow.platform.tasks.domain.rules.TasksLinkRules;
+import za.co.handyflow.platform.tasks.domain.rules.TasksNotifyRules;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -355,6 +356,11 @@ public class TasksService {
         task.applyCategory(column.getCategory());   // status follows the column it is created in
         taskRepo.save(task);
         log.info("Created task={} board={} column={}", task.getId(), boardId, columnId);
+        recordActivityBy(tenantId, task.getId(), createdBy, TasksActivityRules.TASK_CREATED, TasksActivityRules.created(task.getTitle()));
+        if (task.getAssigneeId() != null) {
+            recordActivityBy(tenantId, task.getId(), createdBy, TasksActivityRules.TASK_ASSIGNED,
+                    TasksActivityRules.assigned(resolveUserName(task.getAssigneeId())));
+        }
         notifyAssignment(tenantId, task, createdBy);
         return toTaskResponse(task, false);
     }
@@ -366,12 +372,16 @@ public class TasksService {
         validateLinkType(req.linkedEntityType());
         if (!req.clearLink()) requireLinkedRecord(tenantId, req.linkedEntityType(), req.linkedEntityId());
         UUID previousAssignee = task.getAssigneeId();
+        java.time.LocalDate previousDue = task.getDueDate();
+        String previousPriority = task.getPriority();
+        String previousLinkType = task.getLinkedEntityType();
         task.update(req.title(), req.description(), req.priority(),
                 req.assigneeId(), req.dueDate(), req.estimatedHours(),
                 req.linkedEntityType(), req.linkedEntityId(),
                 req.clearAssignee(), req.clearDueDate(), req.clearDescription(),
                 req.clearEstimatedHours(), req.clearLink());
         taskRepo.save(task);
+        recordUpdateActivity(tenantId, task, updatedBy, previousAssignee, previousDue, previousPriority, previousLinkType);
         boolean reassigned = task.getAssigneeId() != null && !task.getAssigneeId().equals(previousAssignee);
         if (reassigned) {
             notifyAssignment(tenantId, task, updatedBy);
@@ -381,10 +391,20 @@ public class TasksService {
 
     @Transactional
     public TaskResponse moveTask(TenantId tenantId, UUID taskId, MoveTaskRequest req) {
+        return moveTask(tenantId, taskId, req, null);
+    }
+
+    @Transactional
+    public TaskResponse moveTask(TenantId tenantId, UUID taskId, MoveTaskRequest req, UUID actorId) {
         Task task = findTask(tenantId, taskId);
+        UUID fromColumnId = task.getColumnId();
         // The target column must belong to the task's own board (and so to this tenant).
         TaskColumn col = findColumn(tenantId, task.getBoardId(), req.columnId());
         task.moveToColumn(col.getId(), col.getCategory());   // status follows the column, in the entity
+        if (!col.getId().equals(fromColumnId)) {
+            recordActivityBy(tenantId, taskId, actorId, TasksActivityRules.TASK_MOVED,
+                    TasksActivityRules.moved(fetchColumnName(fromColumnId), col.getName()));
+        }
 
         // Place the task at the requested position and renumber the column 0..n-1, so ordering is
         // stable and never collides (the UI used to send 0 every time and nothing honoured it).
@@ -412,6 +432,7 @@ public class TasksService {
                 .ifPresent(done -> task.moveToColumn(done.getId(), TaskCategory.DONE));
         task.complete();
         taskRepo.save(task);
+        recordActivityBy(tenantId, taskId, userId, TasksActivityRules.TASK_COMPLETED, null);
         return toTaskResponse(task, false);
     }
 
@@ -434,6 +455,7 @@ public class TasksService {
                                    AddTaskCommentRequest req, UUID authorId, String authorName) {
         Task task = findTask(tenantId, taskId);
         commentRepo.save(TaskComment.create(taskId, tenantId.getValue(), authorId, authorName, req.body()));
+        recordActivity(tenantId, taskId, authorId, authorName, TasksActivityRules.COMMENT_ADDED, null);
         notifyComment(tenantId, task, authorId, authorName);
         return toTaskResponse(task, true);
     }
@@ -669,6 +691,38 @@ public class TasksService {
         }
     }
 
+    /** Like recordActivity, looking up the actor's name. With no known actor the line is credited to "System". */
+    private void recordActivityBy(TenantId tenantId, UUID taskId, UUID actorId, String kind, String detail) {
+        recordActivity(tenantId, taskId, actorId, actorId == null ? "System" : resolveUserName(actorId), kind, detail);
+    }
+
+    /** One history line per thing an edit changed: assignee, due date, priority and link type. */
+    private void recordUpdateActivity(TenantId tenantId, Task task, UUID actorId, UUID previousAssignee,
+                                      java.time.LocalDate previousDue, String previousPriority, String previousLinkType) {
+        UUID taskId = task.getId();
+        if (!java.util.Objects.equals(previousAssignee, task.getAssigneeId())) {
+            if (task.getAssigneeId() == null) {
+                recordActivityBy(tenantId, taskId, actorId, TasksActivityRules.TASK_UNASSIGNED,
+                        TasksActivityRules.unassigned(resolveUserName(previousAssignee)));
+            } else {
+                recordActivityBy(tenantId, taskId, actorId, TasksActivityRules.TASK_ASSIGNED,
+                        TasksActivityRules.assigned(resolveUserName(task.getAssigneeId())));
+            }
+        }
+        if (!java.util.Objects.equals(previousDue, task.getDueDate())) {
+            recordActivityBy(tenantId, taskId, actorId, TasksActivityRules.DUE_DATE_CHANGED,
+                    TasksActivityRules.dueChanged(previousDue, task.getDueDate()));
+        }
+        if (!java.util.Objects.equals(previousPriority, task.getPriority())) {
+            recordActivityBy(tenantId, taskId, actorId, TasksActivityRules.PRIORITY_CHANGED,
+                    TasksActivityRules.priorityChanged(previousPriority, task.getPriority()));
+        }
+        if (!java.util.Objects.equals(previousLinkType, task.getLinkedEntityType())) {
+            recordActivityBy(tenantId, taskId, actorId, TasksActivityRules.LINK_CHANGED,
+                    TasksActivityRules.linkChanged(previousLinkType, task.getLinkedEntityType()));
+        }
+    }
+
     /** Adds one line to the task history. Lines are only ever added. */
     private void recordActivity(TenantId tenantId, UUID taskId, UUID actorId, String actorName, String kind, String detail) {
         jdbc.update("INSERT INTO task_activity (id, tenant_id, task_id, actor_id, actor_name, kind, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -747,22 +801,22 @@ public class TasksService {
                 .build());
     }
 
-    /** Fires TASK_COMMENT_ADDED to the assignee — skipped if unassigned, or if they're the commenter. */
+    /** Fires TASK_COMMENT_ADDED to the assignee and to the person who created the task, never to the commenter. */
     private void notifyComment(TenantId tenantId, Task task, UUID authorId, String authorName) {
-        if (task.getAssigneeId() == null || task.getAssigneeId().equals(authorId)) return;
-        Recipient recipient = resolveRecipient(tenantId, task.getAssigneeId());
-        if (recipient == null) return;
-
-        notificationService.send(NotificationRequest.builder()
-                .tenantId(tenantId)
-                .type(NotificationType.TASK_COMMENT_ADDED)
-                .title(authorName + " commented on: " + task.getTitle())
-                .message(authorName + " commented on \"" + task.getTitle() + "\".")
-                .actionUrl("/tasks?board=" + task.getBoardId() + "&task=" + task.getId())
-                .sourceModule("tasks")
-                .sourceEntityId(task.getId().toString())
-                .recipient(recipient)
-                .build());
+        for (UUID userId : TasksNotifyRules.commentRecipients(task.getAssigneeId(), task.getCreatedBy(), authorId)) {
+            Recipient recipient = resolveRecipient(tenantId, userId);
+            if (recipient == null) continue;
+            notificationService.send(NotificationRequest.builder()
+                    .tenantId(tenantId)
+                    .type(NotificationType.TASK_COMMENT_ADDED)
+                    .title(authorName + " commented on: " + task.getTitle())
+                    .message(authorName + " commented on \"" + task.getTitle() + "\".")
+                    .actionUrl("/tasks?board=" + task.getBoardId() + "&task=" + task.getId())
+                    .sourceModule("tasks")
+                    .sourceEntityId(task.getId().toString())
+                    .recipient(recipient)
+                    .build());
+        }
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

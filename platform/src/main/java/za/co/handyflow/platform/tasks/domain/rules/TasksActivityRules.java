@@ -10,6 +10,15 @@ public final class TasksActivityRules {
     public static final String TIME_LOGGED = "TIME_LOGGED";
     public static final String TIME_EDITED = "TIME_EDITED";
     public static final String TIME_DELETED = "TIME_DELETED";
+    public static final String TASK_CREATED = "TASK_CREATED";
+    public static final String TASK_MOVED = "TASK_MOVED";
+    public static final String TASK_ASSIGNED = "TASK_ASSIGNED";
+    public static final String TASK_UNASSIGNED = "TASK_UNASSIGNED";
+    public static final String TASK_COMPLETED = "TASK_COMPLETED";
+    public static final String DUE_DATE_CHANGED = "DUE_DATE_CHANGED";
+    public static final String PRIORITY_CHANGED = "PRIORITY_CHANGED";
+    public static final String LINK_CHANGED = "LINK_CHANGED";
+    public static final String COMMENT_ADDED = "COMMENT_ADDED";
     private static final int NOTE_MAX = 80;
     private static final int DETAIL_MAX = 600;
 
@@ -39,6 +48,26 @@ public final class TasksActivityRules {
     /** Keeps what was deleted, so the history still shows it. */
     public static String timeDeleted(BigDecimal hours, LocalDate date, String note, String whose) {
         return clip("Entry by " + whose + ": " + hours(hours) + " on " + date + noteText(note));
+    }
+
+    public static String created(String title) { return clip(title == null ? "" : title); }
+
+    public static String moved(String from, String to) { return clip((from == null ? "?" : from) + " to " + (to == null ? "?" : to)); }
+
+    public static String assigned(String name) { return clip(name == null ? "someone" : name); }
+
+    public static String unassigned(String previousName) { return clip(previousName == null ? "" : "was " + previousName); }
+
+    public static String dueChanged(LocalDate oldDate, LocalDate newDate) {
+        return (oldDate == null ? "none" : oldDate.toString()) + " to " + (newDate == null ? "none" : newDate.toString());
+    }
+
+    public static String priorityChanged(String oldPriority, String newPriority) {
+        return clip((oldPriority == null ? "none" : oldPriority) + " to " + (newPriority == null ? "none" : newPriority));
+    }
+
+    public static String linkChanged(String oldType, String newType) {
+        return clip((oldType == null ? "none" : oldType) + " to " + (newType == null ? "none" : newType));
     }
 
     private static String hours(BigDecimal h) { return h.stripTrailingZeros().toPlainString() + "h"; }
