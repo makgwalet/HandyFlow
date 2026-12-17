@@ -188,3 +188,7 @@ The overdue and due-date reminders for a farm went to its manager or the tenant 
 - **Code:** a pure rule `AgFarmAccessRules.thoseWhoMayUse`; `AgFarmAccessService.scopeOf(tenantId, userId)` for background jobs (they run without a signed-in user); `AgReminderSupport.recipientsFor` uses them. One extra lookup per recipient per reminder.
 - **Tests:** 1 rule test and 1 wiring test. Keeping everyone, and skipping the manager check, each failed one. The other Agriculture rule and wiring tests still pass.
 - **Not run:** Maven, a real sweep against a database.
+
+## 0808: farm access, exports and imports read (docs only)
+
+Read every register, export, evidence download, audit list and import route against the farm-access rules. All name their farm or record in the URL or look up only on the URL's farm, so none needed a change. Written into `AGRICULTURE-FARM-ACCESS-AUDIT-2026-12-17.md`. No code, no tests run, nothing to apply but the docs. What farm access does not yet cover: production-unit scope inside a farm (a decision, not a gap in the checks).

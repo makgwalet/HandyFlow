@@ -47,12 +47,21 @@ The guard reads the URL only, so a farm or record named only in a request body i
 - **Left as is, on purpose:** a sire or dam (and a breeding sire) may be another farm's animal; this only links a parent and reveals nothing. Say if you want it limited to the same farm.
 - **Not looked at:** fuel dispatch and equipment ids belong to the Fuel and Fleet modules; they are tenant-checked there, not farm-checked.
 
+## Exports, registers and imports (checked in 0808, no change)
+
+- **Registers** (herd, treatments, sprays), the calendar, suggestions, labour and purchases name the farm in the URL, so the guard covers them.
+- **Evidence downloads** (`.../evidence/{id}/download`) are placed by the evidence's owner (animal, group or crop cycle), so a user cannot fetch another farm's file by id.
+- **Audit lists** check every id in `?ids=` (up to 200).
+- **Animal and stock imports** take the farm from the URL and look up areas, tags and stock only on that farm (the species list is the shared catalogue).
+- There is no tenant-wide export route. A new one that the rules cannot place is refused for a restricted user and fails the coverage test.
+- Not run: any of these against a real database or file.
+
 ## Reminders (0807)
 
 The reminder sweeps (overdue health events, breeding, crop dates) send to the farm's manager, or to the tenant admins when the farm has no reachable manager. A person limited to other farms is now left out of a farm's reminders. The manager is checked first, so a manager barred from their own farm hands over to the admins (also checked). If nobody qualifies, nobody is told, as when a tenant has no admins today. Unrestricted people, and recipients with no user behind them, are unchanged. Not covered: the dashboard's own lists are already filtered (0793); push notifications sent by other modules are theirs.
 
 ## Not covered
-Reminders are covered from 0807 (see below). Exports and imports across farms, the HandyFarm app's farm list (it will simply receive fewer farms), and per-user scope inside a farm (production units).
+Reminders are covered from 0807 (see above). Exports and imports were read in 0808 and need no change (see above). The HandyFarm app's farm list (it will simply receive fewer farms), and per-user scope inside a farm (production units).
 
 ## Decisions (answered 2026-12-17)
 1. Only unrestricted users may create a farm. 2. A restricted user sees only their farms' figures on the three summaries.
