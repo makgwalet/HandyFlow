@@ -25,6 +25,7 @@ import za.co.handyflow.platform.agriculture.domain.repository.AgMortalityRecordR
 import za.co.handyflow.platform.agriculture.domain.repository.AgScoutingRecordRepository;
 import za.co.handyflow.platform.agriculture.domain.repository.AgStockMovementRepository;
 import za.co.handyflow.platform.agriculture.dto.AgTrendsResponse;
+import za.co.handyflow.platform.agriculture.domain.rules.AgFarmAccessRules;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -65,6 +66,7 @@ public class AgTrendsService {
     private final AgMortalityRecordRepository mortalityRecordRepository;
     private final AgBreedingRecordRepository breedingRecordRepository;
     private final AgScoutingRecordRepository scoutingRecordRepository;
+    private final AgFarmAccessService farmAccess;
 
     /** @param farmId a single farm, or null for every farm */
     @Transactional(readOnly = true)
@@ -72,17 +74,22 @@ public class AgTrendsService {
         if (months < AgTrendsAggregator.MIN_MONTHS || months > AgTrendsAggregator.MAX_MONTHS) {
             throw new IllegalArgumentException("months must be between " + AgTrendsAggregator.MIN_MONTHS + " and " + AgTrendsAggregator.MAX_MONTHS);
         }
+        var scope = farmAccess.currentScope();
         if (farmId != null) {
+            if (!AgFarmAccessRules.canUse(scope, farmId)) throw new ResourceNotFoundException("Farm", farmId.toString());
             farmRepository.findActiveById(tenantId, farmId).orElseThrow(() -> new ResourceNotFoundException("Farm", farmId.toString()));
         }
         LocalDate today = LocalDate.now(SAST);
         LocalDate from = AgTrendsAggregator.earliestNeeded(today, months);
 
-        Map<UUID, UUID> animalFarm = lookup(animalRepository.findAnimalFarms(tenantId));
-        Map<UUID, UUID> groupFarm = lookup(groupRepository.findGroupFarms(tenantId));
+        // A restricted user's lookups hold only the farms they may use. Every row below finds its farm through one of these maps (or,
+        // for animal purchases, carries it), and a row whose farm is unknown is skipped, so other farms drop out of every figure.
+        Map<UUID, UUID> animalFarm = lookup(scope, animalRepository.findAnimalFarms(tenantId));
+        Map<UUID, UUID> groupFarm = lookup(scope, groupRepository.findGroupFarms(tenantId));
         Map<UUID, UUID> cycleFarm = new HashMap<>();
         Map<UUID, UUID> cycleCrop = new HashMap<>();
         for (Object[] r : cropCycleRepository.findCycleFarmsAndCrops(tenantId)) {
+            if (!AgFarmAccessRules.canUse(scope, (UUID) r[1])) continue;
             cycleFarm.put((UUID) r[0], (UUID) r[1]);
             cycleCrop.put((UUID) r[0], (UUID) r[2]);
         }
@@ -105,7 +112,7 @@ public class AgTrendsService {
         }
         List<DatedAmount> purchases = new ArrayList<>();
         for (Object[] r : animalRepository.findPurchasesBetween(tenantId, from, today)) {
-            addAmount(purchases, r, (UUID) r[2]);
+            addAmount(purchases, r, AgFarmAccessRules.canUse(scope, (UUID) r[2]) ? (UUID) r[2] : null);
         }
 
         List<HarvestRow> harvests = new ArrayList<>();
@@ -141,9 +148,9 @@ public class AgTrendsService {
                 new Rows(seed, inputs, feed, health, purchases, harvests, births, deaths, scouting), crops);
     }
 
-    private static Map<UUID, UUID> lookup(List<Object[]> rows) {
+    private static Map<UUID, UUID> lookup(AgFarmAccessRules.Scope scope, List<Object[]> rows) {
         Map<UUID, UUID> m = new HashMap<>();
-        for (Object[] r : rows) m.put((UUID) r[0], (UUID) r[1]);
+        for (Object[] r : rows) if (AgFarmAccessRules.canUse(scope, (UUID) r[1])) m.put((UUID) r[0], (UUID) r[1]);
         return m;
     }
 

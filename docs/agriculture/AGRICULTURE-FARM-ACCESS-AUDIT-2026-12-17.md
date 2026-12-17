@@ -47,5 +47,5 @@ Scheduled jobs and push notifications (they run tenant-wide today and would stil
 ## Plan
 - **0791 (built):** tables (`ag_farm_scope`, `ag_farm_access`), the access service, unit tests. Nothing enforced.
 - **0792 (built):** enforcement for kinds A, B, C and `GET /farms`, with the route-classification test and a restricted-user test per kind.
-- **0793:** the three summaries (decision 2), and the evidence and audit routes.
+- **0793 (built):** the three summaries (decision 2): the dashboard, trends and profitability overview sum only the farms a restricted user may use. The evidence and audit routes were already done in 0792.
 - **0794:** web panel on the farm page for owners (`AGRICULTURE_ADMIN`), and the HandyFarm app handling a refused farm.

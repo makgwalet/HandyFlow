@@ -103,4 +103,16 @@ class AgricultureFarmRouteCoverageTest {
         assertThat(checked).isGreaterThan(4);
         assertThat(bad).isEmpty();
     }
+
+    @Test
+    @DisplayName("the three cross-farm summaries read the user's farm scope, and the guard no longer refuses them")
+    void summariesAreFilteredByScope() throws IOException {
+        for (String service : List.of("AgDashboardService", "AgTrendsService", "AgProfitabilityService")) {
+            String source = Files.readString(ROOT.resolve("application/internal/" + service + ".java"));
+            assertThat(source).as(service).contains("farmAccess.currentScope()");
+            assertThat(source).as(service).contains("AgFarmAccessRules.");
+        }
+        String guard = Files.readString(ROOT.resolve("application/internal/AgFarmAccessGuard.java"));
+        assertThat(guard).doesNotContain("AG_FARM_ACCESS_SUMMARY");
+    }
 }

@@ -31,6 +31,7 @@ import za.co.handyflow.platform.agriculture.dto.ProfitabilityDtos.ProfitabilityO
 import za.co.handyflow.platform.agriculture.dto.ProfitabilityDtos.ProfitabilityResponse;
 import za.co.handyflow.platform.agriculture.dto.SalesDtos.SalesTotalsResponse;
 import za.co.handyflow.platform.agriculture.dto.SalesDtos.TargetRevenue;
+import za.co.handyflow.platform.agriculture.domain.rules.AgFarmAccessRules;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -73,6 +74,7 @@ public class AgProfitabilityService {
     private final AgHarvestRecordRepository harvestRecordRepository;
     private final AgCostReportingService costReportingService;
     private final AgSalesAllocationService salesService;
+    private final AgFarmAccessService farmAccess;
 
     /**
      * Every active farm side by side (ADR-001, W6b). Each farm's figures are that farm's own whole-farm report, unchanged, so the overview is their exact sum and
@@ -80,7 +82,8 @@ public class AgProfitabilityService {
      */
     @Transactional(readOnly = true)
     public ProfitabilityOverviewResponse overview(TenantId tenantId) {
-        List<AgFarm> farms = farmRepository.findAllActive(tenantId, Pageable.ofSize(MAX_FARMS)).getContent();
+        List<AgFarm> farms = AgFarmAccessRules.filter(farmAccess.currentScope(),
+                farmRepository.findAllActive(tenantId, Pageable.ofSize(MAX_FARMS)).getContent(), AgFarm::getId);
         List<FarmReport> reports = new ArrayList<>();
         for (AgFarm f : farms) reports.add(new FarmReport(f.getId(), f.getName(), farm(tenantId, f.getId())));
         List<String> extra = new ArrayList<>();

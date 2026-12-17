@@ -77,3 +77,16 @@ Behaviour-preserving: a user with no farm list set (everyone today, until an own
 - **Ran here:** the rules and coverage tests pass (12); two deliberate breaks (a tenant condition removed from one resolver query; a route moved out of reach of the rules) each failed the right test; all 19 resolver queries were run on scratch Postgres against a schema with the real column names, with one record of each kind in one farm: the right farm for the right tenant, nothing for another tenant (75 checks). The guard, config, service change and Mockito tests were only syntax-checked.
 - **Not run:** Maven; the interceptor in a running application; the `evidence` query against the real evidence table (columns taken from V231).
 - **Not covered:** the three summaries (0793), scheduled jobs and push notifications, exports, the HandyFarm app's handling of a 404 farm (0794).
+
+## 0793: farm-restricted summaries
+
+Behaviour-preserving: a user with no farm list set sees exactly what they saw before. Only a user an owner has limited to certain farms (nothing sets that yet, 0794) is affected.
+
+- **Guard:** the three all-farms summaries (`/dashboard`, `/trends`, `/profitability/overview`) are no longer refused for a restricted user (the 0792 stop-gap `AG_FARM_ACCESS_SUMMARY` is gone). Their services do the filtering.
+- **`AgDashboardService.getTenantDashboard`:** farm rows, crop-cycle status, crops in production, animals and groups are kept only for the user's farms, so totals, hectares and head counts add up their farms alone. Attention items are built per kept farm.
+- **`AgTrendsService.getTrends`:** with no `farmId`, the animal, group and crop-cycle lookups hold only the user's farms, so feed, health, input, seed, harvest, birth, death and scouting rows of other farms drop out; animal purchases are filtered by farm. A `farmId` the user may not use answers 404 before anything is queried.
+- **`AgProfitabilityService.overview`:** only the user's farms are listed and only their reports are built. An empty list gives an empty overview, never all farms.
+- **Tests:** a restricted-user test for each of the three services (Mockito, unrun here), the existing service tests given an unrestricted scope, the guard test updated, and a source-scan test (`summariesAreFilteredByScope`) that the three services read the scope and the guard no longer refuses summaries.
+- **Ran here:** the coverage, route-rules and access-rules tests through the stand-in harness (21 pass); two deliberate breaks (a service no longer reading the scope; the guard refusing summaries again) each failed `summariesAreFilteredByScope`. The new and changed Java was syntax-checked.
+- **Not run:** Maven; the service tests (they need Mockito); the filtering against real data.
+- **Not covered:** the lists and per-farm summary endpoints other than these three, scheduled jobs, notifications, exports.

@@ -69,7 +69,13 @@ class AgProfitabilityServiceTest {
 
     private AgProfitabilityService service() {
         return new AgProfitabilityService(farmRepository, seasonRepository, cropCycleRepository, groupRepository, animalRepository, enterpriseRepository, costEntryRepository,
-                inputApplicationRepository, harvestRecordRepository, costReportingService, salesService);
+                inputApplicationRepository, harvestRecordRepository, costReportingService, salesService, farmAccess);
+    }
+
+    @org.mockito.Mock za.co.handyflow.platform.agriculture.application.internal.AgFarmAccessService farmAccess;
+
+    @org.junit.jupiter.api.BeforeEach void everyoneSeesEveryFarm() {
+        when(farmAccess.currentScope()).thenReturn(za.co.handyflow.platform.agriculture.domain.rules.AgFarmAccessRules.UNRESTRICTED);
     }
     private static BigDecimal bd(String s) { return new BigDecimal(s); }
     private static void num(String expected, BigDecimal actual) { assertEquals(0, bd(expected).compareTo(actual), "expected " + expected + " but was " + actual); }
@@ -440,5 +446,33 @@ class AgProfitabilityServiceTest {
         doReturn(reportFor(a, "1", "2")).when(spy).farm(eq(TENANT), eq(a));
 
         assertTrue(spy.overview(TENANT).notes().stream().noneMatch(n -> n.contains("Only the first")));
+    }
+
+    @Test
+    @DisplayName("a restricted user's overview holds only their farms, and no other farm's report is built")
+    void overviewForRestrictedUser() {
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        when(farmAccess.currentScope()).thenReturn(za.co.handyflow.platform.agriculture.domain.rules.AgFarmAccessRules.restrictedTo(List.of(a)));
+        when(farmRepository.findAllActive(eq(TENANT), any())).thenReturn(new PageImpl<>(List.of(farmNamed(a, "Alpha"), farmNamed(b, "Beta"))));
+        AgProfitabilityService spy = spy(service());
+        doReturn(reportFor(a, "100", "500")).when(spy).farm(eq(TENANT), eq(a));
+
+        var o = spy.overview(TENANT);
+
+        assertEquals(List.of("Alpha"), o.farms().stream().map(f -> f.farmName()).toList());
+        num("500.00", o.totals().revenue());
+        verify(spy, never()).farm(eq(TENANT), eq(b));
+    }
+
+    @Test
+    @DisplayName("a user limited to no farms gets an empty overview")
+    void overviewForUserWithNoFarms() {
+        UUID a = UUID.randomUUID();
+        when(farmAccess.currentScope()).thenReturn(za.co.handyflow.platform.agriculture.domain.rules.AgFarmAccessRules.restrictedTo(List.of()));
+        when(farmRepository.findAllActive(eq(TENANT), any())).thenReturn(new PageImpl<>(List.of(farmNamed(a, "Alpha"))));
+        AgProfitabilityService spy = spy(service());
+
+        assertTrue(spy.overview(TENANT).farms().isEmpty());
+        verify(spy, never()).farm(any(), any());
     }
 }

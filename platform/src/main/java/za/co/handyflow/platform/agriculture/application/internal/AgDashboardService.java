@@ -30,6 +30,7 @@ import za.co.handyflow.platform.agriculture.domain.rules.AgAttentionRules;
 import za.co.handyflow.platform.agriculture.dto.AgDashboardResponse;
 import za.co.handyflow.platform.agriculture.dto.AttentionItemResponse;
 import za.co.handyflow.platform.agriculture.dto.FarmTodaySummaryResponse;
+import za.co.handyflow.platform.agriculture.domain.rules.AgFarmAccessRules;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -71,6 +72,7 @@ public class AgDashboardService {
     private final AgInventoryItemRepository inventoryItemRepository;
     private final AgSpeciesRepository speciesRepository;
     private final AgCropTypeRepository cropTypeRepository;
+    private final AgFarmAccessService farmAccess;
 
     @Transactional(readOnly = true)
     public FarmTodaySummaryResponse getTodaySummary(TenantId tenantId, UUID farmId) {
@@ -91,7 +93,9 @@ public class AgDashboardService {
     @Transactional(readOnly = true)
     public AgDashboardResponse getTenantDashboard(TenantId tenantId) {
         LocalDate today = today();
-        List<AgFarm> farms = farmRepository.findByStatus(tenantId, "ACTIVE", Pageable.ofSize(MAX_FARMS)).getContent();
+        var scope = farmAccess.currentScope();
+        List<AgFarm> farms = AgFarmAccessRules.filter(scope,
+                farmRepository.findByStatus(tenantId, "ACTIVE", Pageable.ofSize(MAX_FARMS)).getContent(), AgFarm::getId);
 
         List<FarmRow> farmRows = new ArrayList<>();
         List<AttentionItemResponse> attention = new ArrayList<>();
@@ -103,18 +107,22 @@ public class AgDashboardService {
 
         List<CycleStatusRow> cycleStatus = new ArrayList<>();
         for (Object[] r : cropCycleRepository.summarizeByFarmAndStatus(tenantId)) {
+            if (!AgFarmAccessRules.canUse(scope, (UUID) r[0])) continue;
             cycleStatus.add(new CycleStatusRow((UUID) r[0], (String) r[1], asLong(r[2]), asBigDecimal(r[3])));
         }
         List<CropAreaRow> cropAreas = new ArrayList<>();
         for (Object[] r : cropCycleRepository.summarizeInProductionByFarmAndCrop(tenantId)) {
+            if (!AgFarmAccessRules.canUse(scope, (UUID) r[0])) continue;
             cropAreas.add(new CropAreaRow((UUID) r[0], (UUID) r[1], asLong(r[2]), asBigDecimal(r[3])));
         }
         List<AnimalRow> animals = new ArrayList<>();
         for (Object[] r : animalRepository.countActiveByFarmAndSpecies(tenantId)) {
+            if (!AgFarmAccessRules.canUse(scope, (UUID) r[0])) continue;
             animals.add(new AnimalRow((UUID) r[0], (UUID) r[1], asLong(r[2])));
         }
         List<GroupRow> groups = new ArrayList<>();
         for (Object[] r : groupRepository.summarizeActiveByFarmAndSpecies(tenantId)) {
+            if (!AgFarmAccessRules.canUse(scope, (UUID) r[0])) continue;
             groups.add(new GroupRow((UUID) r[0], (UUID) r[1], asLong(r[2]), asLong(r[3])));
         }
 

@@ -125,13 +125,11 @@ class AgFarmAccessGuardTest {
     }
 
     @Test
-    @DisplayName("the cross-farm summaries are refused to a restricted user until they are filtered")
+    @DisplayName("the cross-farm summaries are let through: their services sum only the user's farms")
     void summaries() {
         restrictedTo(mine);
-        for (String p : List.of("/dashboard", "/trends", "/profitability/overview")) {
-            HandyFlowException e = assertThrows(HandyFlowException.class, () -> guard().check("GET", B + p, null));
-            assertEquals("AG_FARM_ACCESS_SUMMARY", e.getErrorCode());
-        }
+        for (String p : List.of("/dashboard", "/trends", "/profitability/overview")) assertDoesNotThrow(() -> guard().check("GET", B + p, null));
+        verifyNoInteractions(resolver);
     }
 
     @Test

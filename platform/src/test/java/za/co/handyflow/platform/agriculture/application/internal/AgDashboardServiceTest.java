@@ -54,7 +54,13 @@ class AgDashboardServiceTest {
 
     private AgDashboardService service() {
         return new AgDashboardService(farmRepository, animalRepository, groupRepository, cropCycleRepository,
-                healthEventRepository, scoutingRecordRepository, inventoryItemRepository, speciesRepository, cropTypeRepository);
+                healthEventRepository, scoutingRecordRepository, inventoryItemRepository, speciesRepository, cropTypeRepository, farmAccess);
+    }
+
+    @org.mockito.Mock za.co.handyflow.platform.agriculture.application.internal.AgFarmAccessService farmAccess;
+
+    @org.junit.jupiter.api.BeforeEach void everyoneSeesEveryFarm() {
+        when(farmAccess.currentScope()).thenReturn(za.co.handyflow.platform.agriculture.domain.rules.AgFarmAccessRules.UNRESTRICTED);
     }
 
     private AgFarm farm() {
@@ -184,5 +190,36 @@ class AgDashboardServiceTest {
         assertEquals(100, r.totals().totalHead());           // 40 animals + 60 head in a group
         assertEquals(1, r.livestock().size());
         assertEquals("Unknown species", r.livestock().get(0).name());   // no species rows were returned
+    }
+
+    @Test
+    @DisplayName("a restricted user's dashboard adds up only their farms")
+    void tenantDashboardForRestrictedUser() {
+        AgFarm mine = farm();
+        UUID other = UUID.randomUUID();
+        AgFarm theirs = mock(AgFarm.class);
+        when(theirs.getId()).thenReturn(other);
+        when(theirs.getName()).thenReturn("Other");
+        when(theirs.getTotalHectares()).thenReturn(new BigDecimal("1000"));
+        when(farmAccess.currentScope()).thenReturn(za.co.handyflow.platform.agriculture.domain.rules.AgFarmAccessRules.restrictedTo(List.of(farmId)));
+        nothingDue();
+        UUID species = UUID.randomUUID();
+        when(farmRepository.findByStatus(eq(TENANT), eq("ACTIVE"), any())).thenReturn(new PageImpl<AgFarm>(List.of(mine, theirs)));
+        when(cropCycleRepository.summarizeByFarmAndStatus(eq(TENANT))).thenReturn(List.<Object[]>of(
+                new Object[] {farmId, "GROWING", 2L, new BigDecimal("50")}, new Object[] {other, "GROWING", 9L, new BigDecimal("900")}));
+        when(cropCycleRepository.summarizeInProductionByFarmAndCrop(eq(TENANT))).thenReturn(List.<Object[]>of(
+                new Object[] {other, UUID.randomUUID(), 9L, new BigDecimal("900")}));
+        when(animalRepository.countActiveByFarmAndSpecies(eq(TENANT))).thenReturn(List.<Object[]>of(
+                new Object[] {farmId, species, 40L}, new Object[] {other, species, 5000L}));
+        when(groupRepository.summarizeActiveByFarmAndSpecies(eq(TENANT))).thenReturn(List.<Object[]>of(new Object[] {other, species, 1L, 700L}));
+        when(speciesRepository.findAllActive(eq(TENANT), any())).thenReturn(new PageImpl<AgSpecies>(List.of()));
+        when(cropTypeRepository.findAllActive(eq(TENANT), any())).thenReturn(new PageImpl<AgCropType>(List.of()));
+
+        AgDashboardResponse r = service().getTenantDashboard(TENANT);
+
+        assertEquals(1, r.totals().farmCount());
+        assertEquals(0, new BigDecimal("400").compareTo(r.totals().totalHectares()));
+        assertEquals(0, new BigDecimal("0").compareTo(r.totals().hectaresInProduction()));
+        assertEquals(40, r.totals().totalHead());
     }
 }

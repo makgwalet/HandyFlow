@@ -17,7 +17,7 @@ import java.util.UUID;
  * Refuses an Agriculture request for a farm the signed-in user is not allowed to use. Called for every /api/v1/agriculture URL.
  * An unrestricted user (the state of every user until an owner sets a farm list) is never refused here. For a restricted user:
  * another farm, or a record of another farm, answers 404 exactly as a missing one would (so ids do not leak); a URL this check cannot
- * place is refused as well; the cross-farm summaries are refused until they are filtered (next patch); a farm cannot be created.
+ * place is refused as well; the cross-farm summaries (dashboard, trends, profitability overview) are let through and sum only the farms the user may use, in their own services; a farm cannot be created.
  */
 @Service
 @RequiredArgsConstructor
@@ -40,9 +40,7 @@ public class AgFarmAccessGuard {
                             HttpStatus.FORBIDDEN, "AG_FARM_ACCESS_CREATE");
                 }
             }
-            case SUMMARY -> throw new HandyFlowException(
-                    "This overview adds up every farm, and your access is limited to certain farms. Use the farm's own screens.",
-                    HttpStatus.FORBIDDEN, "AG_FARM_ACCESS_SUMMARY");
+            case SUMMARY -> { /* adds up farms: the service sums only the farms this user may use (and checks ?farmId=) */ }
             case FARM -> {
                 UUID farmId = target.ids().get(0);
                 if (!AgFarmAccessRules.canUse(scope, farmId)) throw new ResourceNotFoundException("Farm", farmId.toString());

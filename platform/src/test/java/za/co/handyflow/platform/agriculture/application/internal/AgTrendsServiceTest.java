@@ -57,7 +57,13 @@ class AgTrendsServiceTest {
     private AgTrendsService service() {
         return new AgTrendsService(farmRepository, animalRepository, groupRepository, cropCycleRepository, cropTypeRepository,
                 feedRecordRepository, healthEventRepository, inputApplicationRepository, stockMovementRepository,
-                harvestRecordRepository, mortalityRecordRepository, breedingRecordRepository, scoutingRecordRepository);
+                harvestRecordRepository, mortalityRecordRepository, breedingRecordRepository, scoutingRecordRepository, farmAccess);
+    }
+
+    @org.mockito.Mock za.co.handyflow.platform.agriculture.application.internal.AgFarmAccessService farmAccess;
+
+    @org.junit.jupiter.api.BeforeEach void everyoneSeesEveryFarm() {
+        when(farmAccess.currentScope()).thenReturn(za.co.handyflow.platform.agriculture.domain.rules.AgFarmAccessRules.UNRESTRICTED);
     }
 
     private static List<Object[]> rows(Object[]... r) { return List.of(r); }
@@ -200,5 +206,36 @@ class AgTrendsServiceTest {
         verify(feedRecordRepository).findCostsBetween(eq(TENANT), eq(from), eq(TODAY));
         verify(harvestRecordRepository).findBetween(eq(TENANT), eq(from), eq(TODAY));
         verify(breedingRecordRepository).findBirthsBetween(eq(TENANT), eq(from), eq(TODAY));
+    }
+
+    @Test
+    @DisplayName("a restricted user's all-farms trends count only their farms: feed, crop work, purchases and harvests of other farms drop out")
+    void restrictedUserSeesOnlyTheirFarms() {
+        emptyTenant();
+        when(farmAccess.currentScope()).thenReturn(za.co.handyflow.platform.agriculture.domain.rules.AgFarmAccessRules.restrictedTo(List.of(farmA)));
+        UUID animalA = UUID.randomUUID(), animalB = UUID.randomUUID(), cycleA = UUID.randomUUID(), cycleB = UUID.randomUUID(), crop = UUID.randomUUID();
+        when(animalRepository.findAnimalFarms(eq(TENANT))).thenReturn(rows(new Object[] {animalA, farmA}, new Object[] {animalB, farmB}));
+        when(cropCycleRepository.findCycleFarmsAndCrops(eq(TENANT))).thenReturn(rows(new Object[] {cycleA, farmA, crop}, new Object[] {cycleB, farmB, crop}));
+        when(feedRecordRepository.findCostsBetween(eq(TENANT), any(), any())).thenReturn(rows(
+                new Object[] {TODAY, new BigDecimal("10"), animalA, null}, new Object[] {TODAY, new BigDecimal("90"), animalB, null}));
+        when(inputApplicationRepository.findCostsBetween(eq(TENANT), any(), any())).thenReturn(rows(
+                new Object[] {TODAY, new BigDecimal("5"), cycleA}, new Object[] {TODAY, new BigDecimal("500"), cycleB}));
+        when(animalRepository.findPurchasesBetween(eq(TENANT), any(), any())).thenReturn(rows(
+                new Object[] {TODAY, new BigDecimal("1"), farmA}, new Object[] {TODAY, new BigDecimal("1000"), farmB}));
+
+        AgTrendsResponse r = service().getTrends(TENANT, null, 1);
+
+        assertNumber("10", r.costs().get(0).feed());
+        assertNumber("5", r.costs().get(0).inputs());
+        assertNumber("16", r.costs().get(0).total());
+    }
+
+    @Test
+    @DisplayName("a restricted user asking for a farm they may not use gets 'not found', and nothing is queried")
+    void restrictedUserAskingForOtherFarm() {
+        when(farmAccess.currentScope()).thenReturn(za.co.handyflow.platform.agriculture.domain.rules.AgFarmAccessRules.restrictedTo(List.of(farmA)));
+
+        assertThrows(za.co.handyflow.platform.shared.ResourceNotFoundException.class, () -> service().getTrends(TENANT, farmB, 1));
+        verifyNoInteractions(animalRepository, feedRecordRepository);
     }
 }
