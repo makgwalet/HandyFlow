@@ -46,3 +46,5 @@ The owner answered every open decision on 2026-12-17. The answers are recorded i
 **Update 0710:** the tax model audit and design is `POS_TAX_MODEL_AUDIT.md` (OD-02). It adds questions Q5 to Q7.
 
 **Update 0711:** the account sales and tax invoice audit is `POS_ACCOUNT_SALES_AND_TAX_INVOICE_AUDIT.md` (OD-10, OD-13). It adds questions Q8 to Q11 and records that account sales currently reach no invoice and no journal.
+
+**Update 0712:** the stock count and variance approval design is `POS_STOCK_COUNT_VARIANCE_DESIGN.md` (OD-07, OD-09). It adds questions Q12 to Q14 and records that `inventory/opening` bypasses the control.

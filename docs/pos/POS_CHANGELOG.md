@@ -542,3 +542,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Questions Q8 to Q11 in the document, with defaults.
 - Nothing was run; this is read from the code. No code, migration or setting changed.
 - Next: the Supply Chain stock count and R500 variance approval design (OD-07/09).
+
+## 0712 — Stock count and variance approval design (OD-07, OD-09, docs only)
+
+- New `POS_STOCK_COUNT_VARIANCE_DESIGN.md`: a Supply Chain design for stock counts with the R500 per line approval rule, blind counts, reject-for-investigation, and any-value review for theft, fraud, repeated variance and controlled items. Six slices (SC1 to SC6).
+- **Findings:** Supply Chain has no stock count at all. Its `inventory/opening` call sets any quantity with no reason and no approval, which would bypass the control, so the design closes it in SC6. The platform's "sole approver" exception would let a one-person business approve its own count, which conflicts with your rule (Q12). A count must add the variance to the current quantity, never set it to the counted figure, or it erases sales made while counting.
+- The adjustment changes quantity and stock value in Supply Chain only; Supply Chain posts nothing to Accounting, so any shrinkage entry waits for the cost-of-sales work.
+- Questions Q12 to Q14 in the document, with defaults. Q1 and Q3 from earlier still apply.
+- Nothing was run; this is read from the code. No code, migration or setting changed.
+- Next: the gift card and loyalty design (OD-11).
