@@ -1,0 +1,33 @@
+package za.co.handyflow.platform.pos.domain.repository;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import za.co.handyflow.platform.pos.domain.model.PosCardEntry;
+import za.co.handyflow.platform.shared.TenantId;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface PosCardEntryRepository extends JpaRepository<PosCardEntry, UUID> {
+
+    @Query("SELECT e FROM PosCardEntry e WHERE e.tenantId = :tenantId AND e.cardId = :cardId ORDER BY e.createdAt, e.id")
+    List<PosCardEntry> findByCard(TenantId tenantId, UUID cardId);
+
+    @Query("SELECT e FROM PosCardEntry e WHERE e.tenantId = :tenantId AND e.idempotencyKey = :key")
+    Optional<PosCardEntry> findByKey(TenantId tenantId, String key);
+
+    /** The true balance: the sum of the entries. */
+    @Query("SELECT COALESCE(SUM(e.amount), 0) FROM PosCardEntry e WHERE e.tenantId = :tenantId AND e.cardId = :cardId")
+    BigDecimal sumByCard(TenantId tenantId, UUID cardId);
+
+    /** What a sale has taken from one card, as a positive figure, for the refund-to-card limit. */
+    @Query("SELECT COALESCE(-SUM(e.amount), 0) FROM PosCardEntry e WHERE e.tenantId = :tenantId AND e.cardId = :cardId AND e.entryType = 'REDEEM' AND e.referenceId = :saleId")
+    BigDecimal redeemedBySale(TenantId tenantId, UUID cardId, UUID saleId);
+
+    /** Cards whose cached balance has drifted from their entries: should always be empty. For the reconciliation check. */
+    @Query("SELECT c.id FROM PosCard c WHERE c.tenantId = :tenantId AND c.balance <> "
+            + "(SELECT COALESCE(SUM(e.amount), 0) FROM PosCardEntry e WHERE e.cardId = c.id)")
+    List<UUID> cardsOutOfBalance(TenantId tenantId);
+}
