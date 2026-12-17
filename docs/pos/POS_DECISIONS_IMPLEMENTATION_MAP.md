@@ -52,3 +52,5 @@ The owner answered every open decision on 2026-12-17. The answers are recorded i
 **Update 0713:** the gift card, store credit and loyalty design is `POS_GIFT_CARD_LOYALTY_DESIGN.md` (OD-11). It adds questions Q15 to Q20 and records that the VOUCHER tender is unguarded today.
 
 **Update 0715:** the offline update is `POS_OFFLINE_UPDATE_2026-12-17.md` (OD-15). It adds questions Q21 to Q25.
+
+**Update 0716:** the financial posting review is `POS_FINANCIAL_POSTING_REVIEW.md` (P-1 qualification, OD-05, OD-16). It adds questions Q26 to Q28.

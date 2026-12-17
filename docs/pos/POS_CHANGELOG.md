@@ -578,3 +578,13 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Questions Q21 to Q25 in the document.
 - Nothing was run; this is read from the code. No code, migration or setting changed.
 - Next: the strengthened financial-integration review (the P-1 qualification), or the first build slice O1, whichever you prefer.
+
+## 0716 — Review of how shifts reach the ledger (P-1 qualification, docs only)
+
+- New `POS_FINANCIAL_POSTING_REVIEW.md`: the four guarantees you asked for (durable delivery, idempotency, retry handling, reconciliation) checked against the code, nine findings, and seven slices (P1 to P7).
+- **Holds:** a shift cannot be posted twice (one key, unique index), and a failed post never undoes the close.
+- **Gaps found:** a crash between the close and the post leaves no record of intent; Accounting's queue retry does not tell POS, so a shift can show FAILED when the ledger already has it; the amounts posted are not kept, so a later difference is hidden; the journal is dated the day of the post by the server's default clock, not the shift's day in South African time; every tender is debited to the cash account; refunds and voids after close never reach the ledger; there is no automatic retry.
+- **Not claimed:** the document does not say the posting is ready for production. It lists P1, P2 and P5 as the first things that close the stale status, the hidden difference and the crash window.
+- Questions Q26 to Q28. No numbers are invented for the retry limit.
+- Nothing was run; this is read from the code. No code, migration or setting changed.
+- Next: P1, P2 and P5 can be built; or the remaining question-driven items.
