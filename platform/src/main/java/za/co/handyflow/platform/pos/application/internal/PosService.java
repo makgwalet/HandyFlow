@@ -1637,7 +1637,8 @@ public class PosService {
             }
 
             CreateJournalEntryRequest req = new CreateJournalEntryRequest(
-                    LocalDate.now(), "POS session closed: " + n, n, "MANUAL", lines);
+                    PosPostingRules.journalDate(posSettingsService.journalOnShiftDate(tenantId), session.getClosedAt(), LocalDate.now()),
+                    "POS session closed: " + n, n, "MANUAL", lines);
 
             handedToAccounting = true;
             var posted = accountingFacade.postOnceOrRecord(tenantId, key, req);

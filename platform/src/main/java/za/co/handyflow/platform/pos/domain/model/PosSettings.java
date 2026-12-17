@@ -112,6 +112,10 @@ public class PosSettings {
     @Column(name = "auto_retry_gap_minutes")
     private Integer autoRetryGapMinutes;
 
+    /** P3. When true a shift's journal is dated the day the shift closed (South African time), not the day it was posted. Off by default. */
+    @Column(name = "journal_on_shift_date", nullable = false)
+    private boolean journalOnShiftDate = false;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -173,6 +177,10 @@ public class PosSettings {
         if (maxAttempts != null && maxAttempts > 0) this.autoRetryMaxAttempts = maxAttempts;
         if (gapMinutes != null && gapMinutes > 0) this.autoRetryGapMinutes = gapMinutes;
         if (on != null || maxAttempts != null || gapMinutes != null) this.updatedAt = Instant.now();
+    }
+
+    public void updateJournalOnShiftDate(Boolean on) {
+        if (on != null) { this.journalOnShiftDate = on; this.updatedAt = Instant.now(); }
     }
 
     public void updateExchanges(Boolean on) {

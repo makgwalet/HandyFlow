@@ -24,5 +24,6 @@ public record PosSettingsResponse(
         boolean restrictVoucherTender,
         boolean autoRetryPosting,
         Integer autoRetryMaxAttempts,
-        Integer autoRetryGapMinutes
+        Integer autoRetryGapMinutes,
+        boolean journalOnShiftDate
 ) {}

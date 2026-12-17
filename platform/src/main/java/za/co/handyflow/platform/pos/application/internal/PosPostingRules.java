@@ -55,6 +55,15 @@ final class PosPostingRules {
         return PENDING.equals(status) && closedAt != null && closedAt.isBefore(now.minus(GRACE));
     }
 
+    /**
+     * The date a shift's journal carries. Off (the default): the day of posting, as before. On: the day the shift closed in
+     * South African time, so a repost a week later does not land in the later week. A shift with no close time falls back to today.
+     */
+    static java.time.LocalDate journalDate(boolean onShiftDate, java.time.Instant closedAt, java.time.LocalDate today) {
+        if (!onShiftDate || closedAt == null) return today;
+        return closedAt.atZone(java.time.ZoneId.of("Africa/Johannesburg")).toLocalDate();
+    }
+
     /** Whether the session belongs on a manager's needs-attention list. */
     static boolean needsAttention(String status) { return FAILED.equals(status); }
 }

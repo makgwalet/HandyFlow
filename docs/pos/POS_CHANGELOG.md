@@ -621,3 +621,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Read-only. No migration, no setting, no new query; the figures come from the grouped rows the check already reads.
 - **Run:** check of the grouping and its sum (all pass); 160 POS and navigation tests pass; `tsc` clean. **Not run (needs your Maven):** the new case in `PosLedgerReconRulesTest` and the service mapping.
 - Next: P3 (journal on the shift's day, needs your Q28; default off), or the per-tender shift journal F2 (needs Q4).
+
+## 0721 — Optional: date the ledger entry on the shift's day (P3)
+
+- New setting **Date the ledger entry on the day the shift closed**, **off by default**. Off: the entry is dated the day it is posted, exactly as before, so no existing ledger date changes. On: it carries the day the shift closed in South African time, so a repost a week later no longer lands in the later week. It applies only to entries posted after you turn it on; nothing already posted is touched.
+- Migration V1341 adds `pos_settings.journal_on_shift_date` (default false; run twice on a scratch database).
+- **Caution, written on the setting:** this changes the dates of future entries. Check with your accountant first, especially near a period end. I have not verified whether Accounting refuses entries dated in a closed period; if it does, a repost of an old shift would fail with Accounting's message and show as FAILED.
+- **Run:** check of the date rule, including a close at 00:30 South African time (all pass); 160 POS and navigation tests pass; `tsc` clean; V1341 twice. **Not run (needs your Maven):** the new case in `PosLedgerServiceTest`, the new case in `PosPostingRulesTest`, the settings wiring.
+- This answers Q28 with its default (off, existing tenants unchanged).
+- Next: gift cards and loyalty (G1 onward), tax model T1, or the account-sale slices; F2 still waits for Q4.

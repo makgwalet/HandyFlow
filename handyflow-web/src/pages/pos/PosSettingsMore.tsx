@@ -17,6 +17,7 @@ export interface MoreSettings {
   exchanges?: boolean
   restrictVoucherTender?: boolean
   autoRetryPosting?: boolean
+  journalOnShiftDate?: boolean
   autoRetryMaxAttempts?: number | null
   autoRetryGapMinutes?: number | null
   stockSource?: "POS" | "SUPPLYCHAIN"
@@ -62,6 +63,7 @@ export default function PosSettingsMore<T extends MoreSettings>({ form, setForm,
       {flag("cashMovements", "Let cashiers record cash drops, paid-outs and paid-ins", "Drops and paid-outs come off the cash expected at cash-up. Recorded here only; nothing is posted to the ledger.")}
       {flag("exchanges", "Let cashiers exchange items in one step", "Items come back and new ones go out as one linked pair; the customer pays any difference. A cheaper exchange is not supported yet. Check with your accountant how it should post before turning this on.")}
       {flag("restrictVoucherTender", "Do not accept voucher payments", "A voucher cannot be checked against anything yet, so a sale could be recorded as paid by voucher when it was not. Exchanges are not affected.")}
+      {flag("journalOnShiftDate", "Date the ledger entry on the day the shift closed", "Otherwise it is dated the day it is posted, so a repost a week later lands in that week. Turning this on changes the dates of future entries only; check with your accountant first, especially near a period end.")}
       {flag("autoRetryPosting", "Try failed ledger posts again automatically", "Needs both numbers below, which you choose; with either empty nothing is retried. A shift that uses all its attempts stays on the attention list for a person.")}
       {form.autoRetryPosting && retryNum("autoRetryMaxAttempts", "Most attempts per shift (the first counts)")}
       {form.autoRetryPosting && retryNum("autoRetryGapMinutes", "Minutes before the next try (grows with each attempt)")}

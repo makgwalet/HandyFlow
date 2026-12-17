@@ -47,6 +47,7 @@ public class PosSettingsService {
         s.updateExchanges(req.exchanges());
         s.updateRestrictVoucherTender(req.restrictVoucherTender());
         s.updateAutoRetry(req.autoRetryPosting(), req.autoRetryMaxAttempts(), req.autoRetryGapMinutes());
+        s.updateJournalOnShiftDate(req.journalOnShiftDate());
         settingsRepo.save(s);
         return toResponse(s);
     }
@@ -58,7 +59,7 @@ public class PosSettingsService {
                 s.getGlCashAccountCode(), s.getGlRevenueAccountCode(), s.getGlVatAccountCode(), s.isNetRefundsInLedger(),
                 s.isEnforceRefundLimit(), s.getMaxRefundWithoutManager(), s.getMaxDiscountPctWithoutOverride(),
                 s.isStoreReceipts(), s.isAllowNegativeStock(), s.getStockSource(), s.isMultiTill(), s.isRecordPayments(), s.isCashMovements(), s.isExchanges(), s.isRestrictVoucherTender(),
-                s.isAutoRetryPosting(), s.getAutoRetryMaxAttempts(), s.getAutoRetryGapMinutes());
+                s.isAutoRetryPosting(), s.getAutoRetryMaxAttempts(), s.getAutoRetryGapMinutes(), s.isJournalOnShiftDate());
     }
 
     /** Read-only: a tenant with no settings row yet has price control off. Never creates the row. */
@@ -90,6 +91,12 @@ public class PosSettingsService {
         PosSettings s = getOrCreate(tenantId);
         s.changeMultiTill(on);
         settingsRepo.save(s);
+    }
+
+    /** Read-only: false (dated the day of posting, as before) for a tenant with no settings row. */
+    @Transactional(readOnly = true)
+    public boolean journalOnShiftDate(TenantId tenantId) {
+        return settingsRepo.findByTenantId(tenantId).map(PosSettings::isJournalOnShiftDate).orElse(false);
     }
 
     /** The automatic-retry choice. Never "on" without both numbers: a half-set rule does nothing. */

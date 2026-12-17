@@ -23,5 +23,6 @@ public record UpdatePosSettingsRequest(
         Boolean restrictVoucherTender,
         Boolean autoRetryPosting,
         @jakarta.validation.constraints.Min(1) Integer autoRetryMaxAttempts,
-        @jakarta.validation.constraints.Min(1) Integer autoRetryGapMinutes
+        @jakarta.validation.constraints.Min(1) Integer autoRetryGapMinutes,
+        Boolean journalOnShiftDate
 ) {}

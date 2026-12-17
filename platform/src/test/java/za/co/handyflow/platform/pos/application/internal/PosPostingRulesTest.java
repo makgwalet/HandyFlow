@@ -60,4 +60,12 @@ class PosPostingRulesTest {
         assertThat(PosPostingRules.stalePending("POSTED", now.minus(java.time.Duration.ofDays(1)), now)).isFalse();
         assertThat(PosPostingRules.stalePending("PENDING", null, now)).isFalse();
     }
+
+    @Test void theJournalDateIsTheDayOfPostingUnlessTheBusinessAsksForTheShiftDay() {
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 24);
+        java.time.Instant closed = java.time.Instant.parse("2026-12-17T22:30:00Z");   // 00:30 on the 18th in South Africa
+        assertThat(PosPostingRules.journalDate(false, closed, today)).isEqualTo(today);
+        assertThat(PosPostingRules.journalDate(true, closed, today)).isEqualTo(java.time.LocalDate.of(2026, 12, 18));
+        assertThat(PosPostingRules.journalDate(true, null, today)).isEqualTo(today);
+    }
 }

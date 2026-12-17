@@ -279,6 +279,24 @@ class PosLedgerServiceTest {
     }
 
     @Test
+    void theJournalIsDatedOnTheShiftDayOnlyWhenTheSettingIsOn() {
+        someSales();
+        org.mockito.ArgumentCaptor<CreateJournalEntryRequest> c = org.mockito.ArgumentCaptor.forClass(CreateJournalEntryRequest.class);
+
+        service.repostSessionJournal(tenant, session.getId());
+        verify(accountingFacade).postOnceOrRecord(eq(tenant), anyString(), c.capture());
+        assertThat(c.getValue().entryDate()).isEqualTo(java.time.LocalDate.now());   // off: the day of posting, as before
+
+        org.mockito.Mockito.reset(accountingFacade);
+        when(accountingFacade.getAccounts(tenant)).thenReturn(List.of(account(cashId, "1010"), account(revenueId, "4000"), account(vatId, "2100")));
+        when(posSettingsService.journalOnShiftDate(tenant)).thenReturn(true);
+        service.repostSessionJournal(tenant, session.getId());
+        verify(accountingFacade).postOnceOrRecord(eq(tenant), anyString(), c.capture());
+        java.time.LocalDate expected = session.getClosedAt().atZone(java.time.ZoneId.of("Africa/Johannesburg")).toLocalDate();
+        assertThat(c.getValue().entryDate()).isEqualTo(expected);
+    }
+
+    @Test
     void aSessionWithNothingToPostIsNotDue() {
         service.repostSessionJournal(tenant, session.getId());
         assertThat(session.getJournalStatus()).isEqualTo("NOT_DUE");
