@@ -51,7 +51,7 @@ Nullable columns on the sale: `invoice_id`, `invoice_number`, `invoice_state` (N
 **A3: raise the draft invoice (server, setting `invoiceAccountSales`, default off). BUILT in 0733 (server only; split sales with an account leg are not invoiced; the till sees nothing yet).**
 After an ACCOUNT sale is stored, claim, create a DRAFT invoice through the facade (lines from the sale at the sale's stored VAT rates), link it. Not transactional with the sale; a failed invoice never undoes the sale; it shows on a manager list and can be retried; an invoice made but not linked is never made again. Idempotent by the claim.
 
-**A4: show the invoice and what is owed (server and till).**
+**A4: show the invoice and what is owed (server and till). PARTLY BUILT in 0734: the manager list and retry screen. Not built: the invoice number on the sale view, and status, paid and credited read from Invoicing.**
 Sale view shows the invoice number and, read on demand, status, paid and credited from Invoicing. POS stores no balance.
 
 **A5: credit check (needs Q8).** Warn or block by the chosen rule, with a manager override that needs a permission and a reason, audited.

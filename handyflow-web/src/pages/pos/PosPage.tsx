@@ -14,6 +14,7 @@ import PosRunningLow from './PosRunningLow'
 import PosLedgerRecon from './PosLedgerRecon'
 import PosUntypedItems from './PosUntypedItems'
 import PosTaxClasses from './PosTaxClasses'
+import PosAccountInvoices from './PosAccountInvoices'
 import { referenceWarning } from './posCardGuard'
 import PosStockManagedNote from './PosStockManagedNote'
 import PosCustomerPicker from './PosCustomerPicker'
@@ -1499,6 +1500,7 @@ export function PosPage() {
           case 'ledger-check': return <PosLedgerRecon />
           case 'untyped-items': return <PosUntypedItems />
           case 'tax-classes': return <PosTaxClasses />
+          case 'account-invoices': return <PosAccountInvoices />
           default: return null
         }
       }}>

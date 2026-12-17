@@ -736,3 +736,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Not covered: a **split** sale with an account leg is not invoiced (only whole ACCOUNT sales); no due date is set (CRM holds no terms); no credit check (Q8); a refund of an invoiced sale is still A6. Sales made before this patch are not invoiced automatically (Q11): the list shows them, and a manager may invoice each one.
 - **Run:** check of the line plan (exact quantity and unit, discount, inclusive, whole-cent fallback, sale-wide discount refused, eligibility, total note; all pass); 171 POS and navigation tests pass; `tsc` clean; V1348 twice, and the NOT_LINKED/FAILED id checks. **Not run (needs your Maven):** `PosAccountInvoiceRulesTest`, `PosAccountInvoicingServiceTest`, the new JPQL updates and list query, the controller (a new service dependency), `PosControllerPermissionsTest`, `ArchitectureVerificationTest`, and the POS sale tests.
 - Next: A4 (show the invoice on the sale, the list and retry button on screen).
+
+## 0734 — Account sales to invoice: the manager screen (A4, part)
+
+- New section **Account sales to invoice** (Reports group, POS_MANAGE only). It lists sales on account with no finished invoice (the last 200), with the customer, the total and where each one stands in plain words: No invoice made, Being made, Failed (can be retried), Made but not linked. A button makes, or retries, the **draft** invoice. Nothing is issued or sent. The reason a try failed is shown as the server gave it, and stays on screen after the list reloads.
+- No retry is offered where an invoice already exists but is not linked (the screen says to find it in Invoicing and not make another), or where the sale has no customer.
+- Only front-end code; it uses the two calls added in 0733.
+- **Not built (still A4):** the invoice number on the sale's own view, and the invoice's status, paid and credited read from Invoicing. POS stores no balance, and those need a read-on-demand call; they are the next small step.
+- **Run:** 177 POS and navigation tests pass (new: the helpers and the screen, including a failed retry keeping its message); `tsc` clean. Nothing on the server changed.
+- Next: the rest of A4, or stock count (SC1 onward), or gift cards and loyalty (G1 onward).

@@ -1311,6 +1311,7 @@ export const POS_SECTIONS: ModuleSections = {
         { id: 'ledger-check', label: 'Ledger check', icon: FileCheck, permission: 'POS_MANAGE' },
         { id: 'untyped-items', label: 'Items with no type', icon: ClipboardCheck, permission: 'POS_MANAGE' },
         { id: 'tax-classes', label: 'Takings by tax class', icon: BarChart2, permission: 'POS_MANAGE' },
+        { id: 'account-invoices', label: 'Account sales to invoice', icon: FileCheck, permission: 'POS_MANAGE' },
       ],
     },
     {
