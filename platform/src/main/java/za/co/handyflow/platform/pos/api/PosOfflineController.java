@@ -1,0 +1,63 @@
+package za.co.handyflow.platform.pos.api;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.pos.application.internal.PosOfflineService;
+import za.co.handyflow.platform.pos.dto.PosOfflineDtos.*;
+import za.co.handyflow.platform.shared.ApiResponse;
+import za.co.handyflow.platform.shared.TenantContext;
+
+import java.util.List;
+import java.util.UUID;
+
+/** Offline selling settings and the register of tills (O2). Reading is for anyone who reads POS; changing needs the administrator. */
+@RestController
+@RequestMapping("/api/v1/pos/offline")
+@RequiredArgsConstructor
+@Tag(name = "POS & Stock", description = "Point of sale, inventory management and purchase orders")
+public class PosOfflineController {
+
+    private final PosOfflineService service;
+
+    @GetMapping("/settings")
+    @PreAuthorize("hasAuthority('POS_READ')")
+    @Operation(summary = "Offline selling settings. `ready` is true only when it is on and every limit is set")
+    public ResponseEntity<ApiResponse<SettingsView>> settings() {
+        return ResponseEntity.ok(ApiResponse.success(service.settings(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PutMapping("/settings")
+    @PreAuthorize("hasAuthority('POS_ADMIN')")
+    @Operation(summary = "Save offline selling settings. Switching on needs all four limits; there are no defaults")
+    public ResponseEntity<ApiResponse<SettingsView>> saveSettings(@RequestBody SaveSettings req) {
+        return ResponseEntity.ok(ApiResponse.success("Saved",
+                service.saveSettings(TenantContext.getTenantIdAsObject(), req, TenantContext.getCurrentUserId())));
+    }
+
+    @GetMapping("/devices")
+    @PreAuthorize("hasAuthority('POS_MANAGE')")
+    @Operation(summary = "Tills registered to sell offline")
+    public ResponseEntity<ApiResponse<List<DeviceView>>> devices() {
+        return ResponseEntity.ok(ApiResponse.success(service.devices(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PostMapping("/devices")
+    @PreAuthorize("hasAuthority('POS_ADMIN')")
+    @Operation(summary = "Register a till (its id from the till's Settings) with its own 2 to 8 character code")
+    public ResponseEntity<ApiResponse<DeviceView>> register(@RequestBody RegisterDevice req) {
+        return ResponseEntity.ok(ApiResponse.success("Till registered",
+                service.register(TenantContext.getTenantIdAsObject(), req, TenantContext.getCurrentUserId())));
+    }
+
+    @PostMapping("/devices/{id}/revoke")
+    @PreAuthorize("hasAuthority('POS_ADMIN')")
+    @Operation(summary = "Revoke a till: its uploads are no longer accepted. Needs a reason")
+    public ResponseEntity<ApiResponse<DeviceView>> revoke(@PathVariable UUID id, @RequestBody RevokeDevice req) {
+        return ResponseEntity.ok(ApiResponse.success("Till revoked",
+                service.revoke(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId())));
+    }
+}

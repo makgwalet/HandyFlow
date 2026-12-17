@@ -171,3 +171,10 @@ POS_READ. A linked customer's POS sales and refunds, newest first (voided sales 
 `GET /pos/account-invoices` (**POS_MANAGE**, 0733, read-only): the last 200 completed sales paid wholly on account with no finished invoice, newest first: `[{saleId, transactionNumber, soldAt, customerId, customerName, total, state, invoiceNumber, note}]`. `state` is null (no attempt), `NONE`, `CLAIMED`, `FAILED` or `NOT_LINKED`.
 
 `POST /pos/transactions/{id}/invoice` (**POS_MANAGE**, 0733): makes or retries the **draft** invoice for one sale on account; returns the same row. Never issues the invoice and never changes the sale. Refused (message in the body) when the sale is not a completed whole ACCOUNT sale, has no customer, is already invoiced or being invoiced, or its lines do not add up to the total charged. An invoice that was made but not linked is never made again.
+
+`/pos/offline/*` (0773, O2; no sale uses these yet):
+- `GET /pos/offline/settings` (**POS_READ**): `{enabled, ready, maxSaleValue, maxTotalValue, maxSales, maxSnapshotAgeHours, priceTolerancePct, maxClockSkewMinutes}`. No row means off. `ready` is true only when on and all four limits are set.
+- `PUT /pos/offline/settings` (**POS_ADMIN**): same fields without `ready`. Switching on needs the first four limits; one sale may not be allowed to exceed the whole amount a till may hold. `priceTolerancePct` and `maxClockSkewMinutes` are optional and, when unset, the sync checks that use them are skipped. Audited.
+- `GET /pos/offline/devices` (**POS_MANAGE**): `[{id, clientDeviceId, code, name, tillId, registeredAt, lastSyncAt, revoked, revokedAt, revokedReason}]`.
+- `POST /pos/offline/devices` (**POS_ADMIN**): `{clientDeviceId, code, name, tillId?}`. `clientDeviceId` is the till id shown in the till app's Settings; `code` is 2 to 8 letters or digits, upper-cased, unique per business (it prefixes the till's offline slip numbers). Audited.
+- `POST /pos/offline/devices/{id}/revoke` (**POS_ADMIN**): `{reason}` (1 to 200 characters, required). The till and the reason stay on the register. Audited.

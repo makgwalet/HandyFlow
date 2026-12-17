@@ -103,3 +103,4 @@ Read from the code only; nothing was run. I did not confirm how long the platfor
 ## 9. Built so far
 
 - **O1 (built in 0766):** `client_transaction_id` on the sale, unique per business, accepted by the sell route; a repeat returns the first sale and makes nothing new; the till sends one with every sale. Everything else (O2 to O8) is not built. Q21 to Q25 are unanswered, and O2 onward needs them (O2 and O3 need only Q22 and Q24; O5 needs Q21 and Q23).
+- **O2 (built in 0773, never run):** `V1358` creates `pos_offline_settings` (off when no row; switching on needs all four limits; no defaults), `pos_offline_devices` (unique till id and unique code per business, so two tills cannot share a slip prefix) and `pos_offline_log` (empty until O4). Routes `/pos/offline/settings` and `/pos/offline/devices` (register, revoke with a reason), audited. Nothing reads them yet, so sales behave exactly as before. O3, O4 and O7 follow.
