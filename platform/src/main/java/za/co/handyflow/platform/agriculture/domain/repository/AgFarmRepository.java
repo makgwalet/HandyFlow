@@ -20,4 +20,10 @@ public interface AgFarmRepository extends JpaRepository<AgFarm, UUID> {
 
     @Query("SELECT f FROM AgFarm f WHERE f.tenantId = :tenantId AND f.status = :status AND f.deletedAt IS NULL ORDER BY f.name, f.id")
     Page<AgFarm> findByStatus(TenantId tenantId, String status, Pageable pageable);
+
+    @Query("SELECT f FROM AgFarm f WHERE f.tenantId = :tenantId AND f.id IN :ids AND f.deletedAt IS NULL ORDER BY f.name, f.id")
+    Page<AgFarm> findActiveByIds(TenantId tenantId, java.util.Collection<UUID> ids, Pageable pageable);
+
+    @Query("SELECT f FROM AgFarm f WHERE f.tenantId = :tenantId AND f.id IN :ids AND f.status = :status AND f.deletedAt IS NULL ORDER BY f.name, f.id")
+    Page<AgFarm> findActiveByIdsAndStatus(TenantId tenantId, java.util.Collection<UUID> ids, String status, Pageable pageable);
 }

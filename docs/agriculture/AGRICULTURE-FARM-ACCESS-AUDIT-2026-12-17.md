@@ -14,9 +14,9 @@ Part B of `AGRICULTURE-PERMISSION-AND-FARM-SCOPE-PROPOSAL-2026-12-17.md` (approv
 ### Kind C: what each id resolves through
 - **Directly (the table has `farm_id`):** animals, groups, crop cycles, seasons, enterprises, production areas, inventory items, movement records, sales allocations, cost entries (reverse by `allocationGroupId` goes through `ag_cost_entries.farm_id`). About 100 of the 131 routes.
 - **In two steps (no `farm_id` of their own):** health events and breeding records (through `animal_id` or `group_id`, exactly one is set); scouting records, input applications and harvest records (through the crop cycle); weight, feed and mortality records (through the animal or group).
-- **Evidence (animal, group, crop cycle):** the detach routes take an evidence id. Where evidence is stored is not in the Agriculture tables; the enforcement patch must resolve it through its owner and I have not yet read that code. Until it does, those routes stay on the fail-closed rule below.
+- **Evidence (animal, group, crop cycle):** the detach routes take an evidence id. Where evidence is stored is not in the Agriculture tables; the enforcement patch must resolve it through its owner and I have not yet read that code. Resolved in 0792 through the evidence table's owner (`related_entity_type`, `related_entity_id`).
 - **Not farm-owned, exempt:** species (5 routes) and crop types (5), the tenant's shared catalogues.
-- **Audit by type (`/audit/{type}`, 2):** the farm comes from a query parameter; to be read in the enforcement patch.
+- **Audit by type (`/audit/{type}`, 2):** the farm comes from a query parameter; resolved in 0792 (one id, or the `ids` list, each checked).
 
 ### Kind D, one decision each
 | Route | Proposal |
@@ -46,6 +46,6 @@ Scheduled jobs and push notifications (they run tenant-wide today and would stil
 
 ## Plan
 - **0791 (built):** tables (`ag_farm_scope`, `ag_farm_access`), the access service, unit tests. Nothing enforced.
-- **0792:** enforcement for kinds A, B, C and `GET /farms`, with the route-classification test and a restricted-user test per kind.
+- **0792 (built):** enforcement for kinds A, B, C and `GET /farms`, with the route-classification test and a restricted-user test per kind.
 - **0793:** the three summaries (decision 2), and the evidence and audit routes.
 - **0794:** web panel on the farm page for owners (`AGRICULTURE_ADMIN`), and the HandyFarm app handling a refused farm.

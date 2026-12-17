@@ -43,10 +43,21 @@ public class AgFarmService {
     private final AgGroupRepository groupRepository;
     private final AgCropCycleRepository cropCycleRepository;
     private final AgInventoryItemRepository inventoryItemRepository;
+    private final AgFarmAccessService farmAccess;
 
     @Transactional(readOnly = true)
     public Page<FarmResponse> getFarms(TenantId tenantId, String status, Pageable pageable) {
-        Page<AgFarm> page = (status != null && !status.isBlank())
+        boolean byStatus = status != null && !status.isBlank();
+        var scope = farmAccess.currentScope();
+        if (scope.restricted()) {
+            // only the farms this user may use; an empty list means no farms (an empty IN () would not be valid)
+            if (scope.farmIds().isEmpty()) return Page.empty(pageable);
+            Page<AgFarm> mine = byStatus
+                    ? farmRepository.findActiveByIdsAndStatus(tenantId, scope.farmIds(), status, pageable)
+                    : farmRepository.findActiveByIds(tenantId, scope.farmIds(), pageable);
+            return mine.map(this::toResponse);
+        }
+        Page<AgFarm> page = byStatus
                 ? farmRepository.findByStatus(tenantId, status, pageable)
                 : farmRepository.findAllActive(tenantId, pageable);
         return page.map(this::toResponse);

@@ -64,3 +64,16 @@ Owner decisions applied (2026-12-17): only unrestricted users may create a farm;
 - **Ran here:** the 8 rules tests pass; two deliberate breaks (a restricted user allowed everything; an empty list read as unrestricted) each failed the right tests; `V1363` ran twice on scratch Postgres, the list is deleted with its farm and a second scope row for the same user is refused; the 0785 guard test still passes with the new repositories. The service test and the new classes were only syntax-checked (no Spring, JPA or Mockito jars here).
 - **Not run:** Maven.
 - **Next:** 0792 enforcement for routes with a farm id or a farm-owned record id, and `GET /farms`.
+
+## 0792: farm access enforced
+
+Behaviour-preserving: a user with no farm list set (everyone today, until an owner sets one) is never refused. Nothing in the web or the app lets an owner set a list yet (0794), so this is dormant until `AgFarmAccessService.setScope` is used.
+
+- **`AgFarmAccessConfig` + `AgFarmAccessGuard`:** an interceptor on `/api/v1/agriculture/**`. For a restricted user: another farm, or a record of another farm, answers 404 like a missing one; a URL the rules cannot place is refused (404); a farm cannot be created (403); the dashboard, trends and profitability overview are refused (403) until they are filtered in 0793; shared catalogues (species, crop types), finance settings, the equipment list and the supplier picker stay open. Cost: one scope lookup per request (two for a restricted user).
+- **`AgFarmRouteRules` (pure):** reads the URL: a farm id, a record id (19 kinds, including evidence and the audit routes, one id or a list), a catalogue, a summary, or unknown.
+- **`AgFarmResolver`:** one tenant-scoped query per kind to find a record's farm. Health, breeding, weight, mortality and feed records go through their animal or group; scouting, harvest and input records through their crop cycle; cost reversal through its cost entry; evidence through its owner.
+- **`GET /farms`:** a restricted user sees only their farms (an empty list returns no farms, never all).
+- **Tests:** `AgFarmRouteRulesTest` (9), `AgricultureFarmRouteCoverageTest` (3: all 193 routes are placed, the resolver covers every kind, every resolver query names the tenant), `AgFarmAccessGuardTest` (10, Mockito).
+- **Ran here:** the rules and coverage tests pass (12); two deliberate breaks (a tenant condition removed from one resolver query; a route moved out of reach of the rules) each failed the right test; all 19 resolver queries were run on scratch Postgres against a schema with the real column names, with one record of each kind in one farm: the right farm for the right tenant, nothing for another tenant (75 checks). The guard, config, service change and Mockito tests were only syntax-checked.
+- **Not run:** Maven; the interceptor in a running application; the `evidence` query against the real evidence table (columns taken from V231).
+- **Not covered:** the three summaries (0793), scheduled jobs and push notifications, exports, the HandyFarm app's handling of a 404 farm (0794).
