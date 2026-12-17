@@ -102,3 +102,10 @@ export function boardStats(tasks: Task[], columns: Column[], now: Date = new Dat
   }
   return s
 }
+
+/**
+ * Whether to show "Mark done". A manager can on any task; someone with only TASKS_CONTRIBUTE can on a task assigned to them.
+ * (The server also lets the creator, which the task list does not carry; it is the server that decides.)
+ */
+export const canMarkDone = (canManage: boolean, canContribute: boolean, myId: string | undefined, assigneeId: string | null) =>
+  canManage || (canContribute && !!myId && myId === assigneeId)

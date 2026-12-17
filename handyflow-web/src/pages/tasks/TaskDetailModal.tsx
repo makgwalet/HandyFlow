@@ -20,7 +20,7 @@ const metaInput: React.CSSProperties = {
   ...inp, fontSize: 13, fontWeight: 600, color: 'var(--hf-text-secondary)', padding: '5px 6px',
 }
 
-export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDelete, onComplete, onMove, onRefresh, readOnly = false }: {
+export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDelete, onComplete, onMove, onRefresh, readOnly = false, canComplete }: {
   task: Task; columns: Column[]; users: UserOption[]
   onClose: () => void
   /** Edit a field. To remove a value send its clear flag (clearAssignee, clearDueDate, ...): null means "no change". */
@@ -31,6 +31,8 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
   onRefresh: () => void
   /** Users with TASKS_READ only: every control is disabled or hidden. */
   readOnly?: boolean
+  /** Show "Mark done" even when read-only (a contributor on their own task). Defaults to following readOnly. */
+  canComplete?: boolean
 }) {
   const qc = useQueryClient()
   const [tab, setTab] = useState<'details' | 'comments' | 'time' | 'files'>('details')
@@ -215,7 +217,7 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
               </div>
 
               <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                {!readOnly && !task.completedAt && (
+                {(canComplete ?? !readOnly) && !task.completedAt && (
                   <button onClick={onComplete} style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'var(--hf-success-soft)', border: '1px solid var(--hf-success-border-subtle)', color: 'var(--hf-success-text-strong)', borderRadius: 8, padding: '7px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
                     <Check size={13} /> Mark done
                   </button>

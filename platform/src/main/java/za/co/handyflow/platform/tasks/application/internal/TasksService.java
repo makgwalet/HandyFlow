@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.tasks.application.internal;
 
+import za.co.handyflow.platform.tasks.domain.rules.TasksAccessRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksCsv;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -401,13 +402,25 @@ public class TasksService {
 
     @Transactional
     public TaskResponse completeTask(TenantId tenantId, UUID taskId) {
+        return completeTask(tenantId, taskId, true, null);
+    }
+
+    @Transactional
+    public TaskResponse completeTask(TenantId tenantId, UUID taskId, boolean canManage, UUID userId) {
         Task task = findTask(tenantId, taskId);
+        requireMayChangeProgress(task, canManage, userId);
         columnRepo.findByBoardIdOrderBySortOrderAsc(task.getBoardId()).stream()
                 .filter(TaskColumn::isDoneColumn).findFirst()
                 .ifPresent(done -> task.moveToColumn(done.getId(), TaskCategory.DONE));
         task.complete();
         taskRepo.save(task);
         return toTaskResponse(task, false);
+    }
+
+    private void requireMayChangeProgress(Task task, boolean canManage, UUID userId) {
+        if (!TasksAccessRules.mayChangeProgress(canManage, userId, task.getAssigneeId(), task.getCreatedBy())) {
+            throw new org.springframework.security.access.AccessDeniedException("You can only do this on tasks assigned to you or created by you");
+        }
     }
 
     @Transactional
@@ -550,7 +563,14 @@ public class TasksService {
 
     @Transactional
     public TaskChecklistItemResponse toggleChecklistItem(TenantId tenantId, UUID taskId, UUID itemId, boolean completed) {
-        findTask(tenantId, taskId);
+        return toggleChecklistItem(tenantId, taskId, itemId, completed, true, null);
+    }
+
+    @Transactional
+    public TaskChecklistItemResponse toggleChecklistItem(TenantId tenantId, UUID taskId, UUID itemId, boolean completed,
+                                                         boolean canManage, UUID userId) {
+        Task task = findTask(tenantId, taskId);
+        requireMayChangeProgress(task, canManage, userId);
         TaskChecklistItem item = checklistRepo.findByIdAndTaskId(itemId, taskId)
                 .orElseThrow(() -> new ResourceNotFoundException("Checklist item", itemId.toString()));
         item.setCompleted(completed);

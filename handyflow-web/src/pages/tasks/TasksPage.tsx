@@ -11,8 +11,9 @@ import { usePermission } from '../../hooks/usePermission'
 import { SectionedModulePage } from '../../components/shell/SectionedModulePage'
 import { TASKS_SECTIONS } from '../../navigation/moduleSections'
 import { toast } from '../../store/toast.store'
+import { useAuthStore } from '../../store/auth.store'
 import type { Task, TasksView } from './tasks.types'
-import { boardStats, filterTasks, type TaskFilters } from './tasks.logic'
+import { boardStats, canMarkDone, filterTasks, type TaskFilters } from './tasks.logic'
 import {
   downloadBoardExport, tasksKeys, useAssignableUsers, useBoardTasks, useBoards, useCompleteTask, useCreateTask,
   useDeleteTask, useMoveTask, useMyTasks, useSummary, useUpdateTask,
@@ -35,6 +36,8 @@ export function TasksPage() {
   const canRead = usePermission('TASKS_READ')
   const canManage = usePermission('TASKS_MANAGE')
   const canAdmin = usePermission('TASKS_ADMIN')
+  const canContribute = usePermission('TASKS_CONTRIBUTE')
+  const me = useAuthStore(s => s.user?.userId)
   const qc = useQueryClient()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
@@ -158,7 +161,7 @@ export function TasksPage() {
         }
       }}>
       {selected && board && (
-        <TaskDetailModal key={selected.id} task={selected} columns={columns} users={usersQ.data ?? []} readOnly={!canManage}
+        <TaskDetailModal key={selected.id} task={selected} columns={columns} users={usersQ.data ?? []} readOnly={!canManage} canComplete={canMarkDone(canManage, canContribute, me, selected.assigneeId)}
           onClose={() => setUrl({ task: null })} onRefresh={refresh}
           onUpdate={data => updateTask.mutate({ id: selected.id, data })}
           onMove={columnId => moveTo(selected.id, columnId, endOf(columnId))}

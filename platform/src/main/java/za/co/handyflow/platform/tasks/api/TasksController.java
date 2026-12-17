@@ -14,6 +14,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import za.co.handyflow.platform.shared.ApiResponse;
@@ -32,6 +34,12 @@ import java.util.UUID;
 public class TasksController {
 
     private final TasksService tasksService;
+
+    /** True when the caller holds TASKS_MANAGE (any task); false for a contributor, who may only act on their own tasks. */
+    private static boolean canManage() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> "TASKS_MANAGE".equals(a.getAuthority()));
+    }
 
     // ── Summary ───────────────────────────────────────────────────────────────
 
@@ -278,11 +286,11 @@ public class TasksController {
     }
 
     @PostMapping("/{id}/complete")
-    @PreAuthorize("hasAuthority('TASKS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('TASKS_CONTRIBUTE', 'TASKS_MANAGE')")
     @Operation(summary = "Mark task as complete and move it to the done column")
     public ResponseEntity<ApiResponse<TaskResponse>> completeTask(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success("Task completed",
-                tasksService.completeTask(TenantContext.getTenantIdAsObject(), id)));
+                tasksService.completeTask(TenantContext.getTenantIdAsObject(), id, canManage(), TenantContext.getCurrentUserId())));
     }
 
     @DeleteMapping("/{id}")
@@ -296,7 +304,7 @@ public class TasksController {
     // ── Comments ──────────────────────────────────────────────────────────────
 
     @PostMapping("/{id}/comments")
-    @PreAuthorize("hasAuthority('TASKS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('TASKS_CONTRIBUTE', 'TASKS_MANAGE')")
     @Operation(summary = "Add a comment to a task")
     public ResponseEntity<ApiResponse<TaskResponse>> addComment(
             @PathVariable UUID id,
@@ -387,14 +395,15 @@ public class TasksController {
     }
 
     @PatchMapping("/{id}/checklist-items/{itemId}/toggle")
-    @PreAuthorize("hasAuthority('TASKS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('TASKS_CONTRIBUTE', 'TASKS_MANAGE')")
     @Operation(summary = "Mark a checklist item complete or incomplete")
     public ResponseEntity<ApiResponse<TaskChecklistItemResponse>> toggleChecklistItem(
             @PathVariable UUID id,
             @PathVariable UUID itemId,
             @Valid @RequestBody ToggleChecklistItemRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Checklist item updated",
-                tasksService.toggleChecklistItem(TenantContext.getTenantIdAsObject(), id, itemId, req.completed())));
+                tasksService.toggleChecklistItem(TenantContext.getTenantIdAsObject(), id, itemId, req.completed(),
+                        canManage(), TenantContext.getCurrentUserId())));
     }
 
     @PutMapping("/{id}/checklist-items/{itemId}")
@@ -421,7 +430,7 @@ public class TasksController {
     // ── Time logging ──────────────────────────────────────────────────────────
 
     @PostMapping("/{id}/time")
-    @PreAuthorize("hasAuthority('TASKS_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('TASKS_CONTRIBUTE', 'TASKS_MANAGE')")
     @Operation(summary = "Log time spent on a task")
     public ResponseEntity<ApiResponse<TimeLogResponse>> logTime(
             @PathVariable UUID id,
