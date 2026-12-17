@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.tasks.application.internal;
 
+import za.co.handyflow.platform.tasks.domain.rules.TasksCsv;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -278,22 +279,14 @@ public class TasksService {
         StringBuilder csv = new StringBuilder();
         csv.append("Date,User,Task,Hours,Description\n");
         for (TaskTimeLog log : logs) {
-            csv.append(csvCell(log.getLoggedDate() != null ? log.getLoggedDate().toString() : "")).append(',')
-                    .append(csvCell(log.getUserName())).append(',')
-                    .append(csvCell(taskTitles.getOrDefault(log.getTaskId(), "Deleted task"))).append(',')
-                    .append(csvCell(log.getHours() != null ? log.getHours().toPlainString() : "0")).append(',')
-                    .append(csvCell(log.getDescription() != null ? log.getDescription() : ""))
+            csv.append(TasksCsv.plain(log.getLoggedDate() != null ? log.getLoggedDate().toString() : "")).append(',')
+                    .append(TasksCsv.text(log.getUserName())).append(',')
+                    .append(TasksCsv.text(taskTitles.getOrDefault(log.getTaskId(), "Deleted task"))).append(',')
+                    .append(TasksCsv.plain(log.getHours() != null ? log.getHours().toPlainString() : "0")).append(',')
+                    .append(TasksCsv.text(log.getDescription()))
                     .append('\n');
         }
         return csv.toString();
-    }
-
-    /** Minimal RFC 4180 quoting — wraps in quotes only when the value needs it. */
-    private String csvCell(String value) {
-        if (value == null) return "";
-        boolean needsQuoting = value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r");
-        String escaped = value.replace("\"", "\"\"");
-        return needsQuoting ? "\"" + escaped + "\"" : escaped;
     }
 
     /**
