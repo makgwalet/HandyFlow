@@ -717,3 +717,11 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - It does **not** raise an invoice and does not check a credit limit (Q8: no credit check yet). The setting text says so.
 - **Run:** check of the A1 rule (needs customer, blocked, split leg, other methods, setting off, exchange) and of the A0 grouping (own line, still counted as not in the ledger, refund unchanged; all pass); 171 POS and navigation tests pass (new: the settings box); `tsc` clean; V1346 twice. **Not run (needs your Maven):** `PosSaleRulesTest` and `PosLedgerReconRulesTest` additions, `PosService` (a new settings lookup in the sale path, which returns false when no settings row exists), and the existing sale tests.
 - Next: A2 (invoice link columns on the sale), then A3 and A4.
+
+## 0732 — Invoice link on the sale (A2, groundwork)
+
+- Migration V1347 adds three empty columns on `pos_transactions`: `invoice_id`, `invoice_number` and `invoice_state` (NONE, CLAIMED, CREATED, FAILED, NOT_LINKED). Old sales keep NULL, meaning "no link recorded"; nothing is guessed. Two checks: only the five states are accepted, and an invoice id is only allowed with the state CREATED. POS stores the link, never a balance.
+- `PosTransaction.linkInvoice` refuses to replace an invoice that is already linked, and `markInvoiceState` refuses to change a sale that has one. `PosInvoiceLinkRules.canMove` states the allowed steps: NONE to CLAIMED to CREATED, FAILED or NOT_LINKED; FAILED may be claimed again; CREATED and NOT_LINKED are final, so an invoice is never made twice and a made-but-unlinked one is never retried blindly.
+- **No behaviour change.** Nothing writes or reads these columns yet; A3 will.
+- **Run:** check of the allowed steps (all pass); V1347 twice on a scratch database, a wrong state refused, an invoice id with CLAIMED refused, with CREATED accepted. **Not run (needs your Maven):** `PosInvoiceLinkRulesTest`, and any test that builds a `PosTransaction` (new fields only; the constructor is unchanged).
+- Next: A3 (raise a draft invoice for an account sale, off by default).

@@ -65,6 +65,11 @@ public class PosTransaction {
     // ── Accounting ────────────────────────────────────────────────────────────
     @Column(name = "journal_entry_id") private UUID journalEntryId;
 
+    // ── Invoice link (A2). Null until A3 writes it; POS stores the link, never a balance. ──
+    @Column(name = "invoice_id")     private UUID   invoiceId;
+    @Column(name = "invoice_number") private String invoiceNumber;
+    @Column(name = "invoice_state")  private String invoiceState;
+
     // ── Staff ─────────────────────────────────────────────────────────────────
     @Column(name = "served_by")      private UUID   servedBy;
     @Column(name = "served_by_name") private String servedByName;
@@ -145,6 +150,24 @@ public class PosTransaction {
     public void setJournalEntry(UUID journalEntryId) {
         this.journalEntryId = journalEntryId;
         this.updatedAt      = Instant.now();
+    }
+
+    /** A2: records the invoice made for this sale. An invoice that is already linked is never replaced. */
+    public void linkInvoice(UUID invoiceId, String invoiceNumber) {
+        if (this.invoiceId != null) throw new IllegalStateException("This sale already has an invoice");
+        if (invoiceId == null) throw new IllegalArgumentException("An invoice id is needed");
+        this.invoiceId = invoiceId;
+        this.invoiceNumber = invoiceNumber;
+        this.invoiceState = PosInvoiceLinkRules.CREATED;
+        this.updatedAt = Instant.now();
+    }
+
+    /** A2: records a step that leaves no invoice (claimed, failed, not linked). Refused once an invoice is linked. */
+    public void markInvoiceState(String state) {
+        if (this.invoiceId != null) throw new IllegalStateException("This sale already has an invoice");
+        if (!PosInvoiceLinkRules.isState(state) || PosInvoiceLinkRules.CREATED.equals(state)) throw new IllegalArgumentException("Not a state without an invoice: " + state);
+        this.invoiceState = state;
+        this.updatedAt = Instant.now();
     }
 
     public void voidTransaction(String reason) {

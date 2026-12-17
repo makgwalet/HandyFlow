@@ -45,7 +45,7 @@ Count account sales by day on the Ledger check ("sold on account, no invoice rec
 **A1: require a customer for account sales (server, setting `requireCustomerForAccount`, default off). BUILT in 0731.**
 When on, an ACCOUNT sale without a chosen customer is refused, and a blocked customer is refused for ACCOUNT. Other methods unchanged. The till already has the customer picker.
 
-**A2: invoice link on the sale (server).**
+**A2: invoice link on the sale (server). BUILT in 0732.**
 Nullable columns on the sale: `invoice_id`, `invoice_number`, `invoice_state` (NONE, CLAIMED, CREATED, FAILED, NOT_LINKED). No behaviour change; nothing reads them yet.
 
 **A3: raise the draft invoice (server, setting `invoiceAccountSales`, default off).**
