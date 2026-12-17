@@ -47,4 +47,10 @@ describe("security screens gate their buttons by the split permissions", () => {
     expect(src).toContain("disabled={setSiteBranch.isPending || !access.siteManage}")
     expect(src).toContain("disabled={setQrEnforcement.isPending || !access.siteManage}")
   })
+  it("the incident PDF button calls the imported download, not itself (0803)", () => {
+    const src = readFileSync(join(__dirname, "IncidentsTab.tsx"), "utf8")
+    expect(src).not.toMatch(/const downloadPdf\s*=/)
+    expect(src).toMatch(/await downloadPdf\(/)
+    expect(src).toMatch(/pdfMutation\.mutate\(inc\.id\)/)
+  })
 })

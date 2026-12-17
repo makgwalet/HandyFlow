@@ -92,3 +92,10 @@ Web only. Same method as 0801, for the screens it left. Each button that calls a
 - **Tests:** `securityGates.test.ts` now pins 14 cases across 13 screens; a gate pointed at the wrong permission failed it. The branches, regions and device-policy page tests now sign in with the right permission, and two new tests check a person without it is offered no button. Folder passes (927).
 - **Type-check:** no new errors from this patch. Two errors were already there and are not touched: `securityPdf.test.ts`, and `IncidentsTab` (the PDF button calls itself; see 0803).
 - **Not run:** in a browser.
+
+## 0803: incident PDF button fixed (web)
+
+Found while type-checking 0802; it was already in the code. On the Incidents screen the PDF mutation was also named `downloadPdf`, so inside it `downloadPdf(...)` called the mutation object, not the imported download. The button could not have produced a PDF (a "not a function" error, shown as "The incident report could not be created"). The mutation is renamed `pdfMutation`; the download now calls the imported function. Server and PDF contents untouched.
+
+- **Test:** a source check in `securityGates.test.ts` (fails on the old code, passes on the new). The Security folder passes; `tsc` shows no errors in the folder.
+- **Not run:** a real download in a browser, and the PDF endpoint itself.

@@ -99,7 +99,7 @@ export default function IncidentsTab() {
     onError:   (e: any) => console.error("Resolve failed", e.response?.data?.message),
   })
 
-  const downloadPdf = useMutation({
+  const pdfMutation = useMutation({
     mutationFn: async (id: string) => {
       setDownloadingId(id)
       await downloadPdf(`/api/v1/security/incidents/${id}/pdf`, `incident-${id.slice(0, 8)}.pdf`)
@@ -205,7 +205,7 @@ export default function IncidentsTab() {
                     )}
                   </div>
                   <div style={{ display: "flex", gap: 8, flexShrink: 0, marginLeft: 12 }}>
-                    <button onClick={() => downloadPdf.mutate(inc.id)} disabled={downloadingId === inc.id}
+                    <button onClick={() => pdfMutation.mutate(inc.id)} disabled={downloadingId === inc.id}
                       title="Download incident report PDF"
                       style={{ display: "flex", alignItems: "center", gap: 5, padding: "7px 12px", background: "var(--hf-surface-muted)", color: "var(--hf-text-secondary)", border: "1px solid var(--hf-border)", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                       <FileText size={12} /> {downloadingId === inc.id ? "…" : "PDF"}
