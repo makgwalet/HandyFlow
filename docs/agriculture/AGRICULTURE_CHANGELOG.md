@@ -192,3 +192,15 @@ The overdue and due-date reminders for a farm went to its manager or the tenant 
 ## 0808: farm access, exports and imports read (docs only)
 
 Read every register, export, evidence download, audit list and import route against the farm-access rules. All name their farm or record in the URL or look up only on the URL's farm, so none needed a change. Written into `AGRICULTURE-FARM-ACCESS-AUDIT-2026-12-17.md`. No code, no tests run, nothing to apply but the docs. What farm access does not yet cover: production-unit scope inside a farm (a decision, not a gap in the checks).
+
+## 0811: HandyFarm, treatment and scouting can be entered offline
+
+App only (`HandyFlow-Apps/handyfarm-offline-increment/handyfarm`, Expo 52). No server change. Approved by the owner on 2026-12-17.
+
+- **What now queues:** a treatment or health event for an animal or a group, and a scouting note for a crop cycle (as animal and group weights already did). Each is sent with an `Idempotency-Key` made before the first try, so a try that reached the server but lost its reply is not recorded twice. The server's key filter covers every POST that carries the header, so no server change was needed.
+- **What the person sees:** "Saved on device", with the same wording style as weights. The treatment message adds that the farm does not know about it yet: its withdrawal period will not show on the animal or group, so do not sell or move it on the strength of the record being clear.
+- **A refusal on replay** (animal sold, cycle closed, date rule) goes to the "Not sent" screen (0805); nothing is lost or dropped silently.
+- **Still online-only, on purpose:** mortality, input applied, harvest, creates and stage changes. A test lists exactly which writes queue (weights, treatments, scouting) and fails if another is added.
+- **Tests:** `offlineRecords.test.ts` (10): queued with the right address, body, label and key; a refusal is not queued; synced when there is signal; the warning wording. App total 33 pass; `tsc` clean. Putting scouting back to online-only, queueing a mortality write, and removing the warning each failed a test.
+- **Not run:** a phone or emulator, a real offline replay against a server, the screens rendering. The "Not sent" list shows the label with the record's id (for example "Treatment — animal ...") because the app has no animal name at that point; a friendlier label is a later change.
+- **Worth knowing:** while a treatment waits, the server's withdrawal checks (a sale, a movement) cannot see it. That is why the message says so.

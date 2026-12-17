@@ -1,4 +1,4 @@
-import { apiClient, unwrap } from '../client';
+import { apiClient, unwrap, writeOrQueue, WriteResult } from '../client';
 import { PageResponse } from '../types';
 import {
   CreateCropCycleRequest,
@@ -71,8 +71,11 @@ export function getScoutingRecords(cropCycleId: string, params?: { page?: number
   );
 }
 
-export function createScoutingRecord(cropCycleId: string, body: CreateScoutingRecordRequest) {
-  return unwrap<ScoutingRecord>(apiClient.post(`/agriculture/crop-cycles/${cropCycleId}/scouting-records`, body));
+export function createScoutingRecord(cropCycleId: string, body: CreateScoutingRecordRequest): Promise<WriteResult<ScoutingRecord>> {
+  return writeOrQueue<ScoutingRecord>(
+    { method: 'POST', url: `/agriculture/crop-cycles/${cropCycleId}/scouting-records`, data: body },
+    `Scouting — crop cycle ${cropCycleId}`
+  );
 }
 
 // ── Harvest records ───────────────────────────────────────────────────────

@@ -80,7 +80,10 @@ export function useRecordScouting(cropCycleId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateScoutingRecordRequest) => createScoutingRecord(cropCycleId, body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['scouting-records', cropCycleId] }),
+    onSuccess: (result) => {
+      if (result.status !== 'synced') return; // queued offline: nothing on the server to refresh yet
+      queryClient.invalidateQueries({ queryKey: ['scouting-records', cropCycleId] });
+    },
   });
 }
 

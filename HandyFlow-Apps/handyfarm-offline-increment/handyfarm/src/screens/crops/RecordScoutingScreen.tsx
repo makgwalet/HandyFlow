@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useForm } from 'react-hook-form';
@@ -10,6 +10,7 @@ import { recordScoutingSchema, RecordScoutingFormValues } from '../../validation
 import { useRecordScouting } from '../../hooks/agriculture/useCrops';
 import { ProductionStackParamList } from '../../navigation/ProductionStackNavigator';
 import { ApiError } from '../../api/client';
+import { savedOnDevice } from '../../offline/savedMessages';
 import { ObservationType, ScoutingSeverity } from '../../domain-types/agriculture';
 
 type Props = NativeStackScreenProps<ProductionStackParamList, 'RecordScouting'>;
@@ -32,7 +33,16 @@ export function RecordScoutingScreen({ route, navigation }: Props) {
   const mutation = useRecordScouting(cropCycleId);
 
   const onSubmit = handleSubmit((values) => {
-    mutation.mutate({ ...values, observationType, severity }, { onSuccess: () => navigation.goBack() });
+    mutation.mutate({ ...values, observationType, severity }, {
+      onSuccess: (result) => {
+        if (result.status === 'queued') {
+          const saved = savedOnDevice('scouting');
+          Alert.alert(saved.title, saved.message, [{ text: 'OK', onPress: () => navigation.goBack() }]);
+        } else {
+          navigation.goBack();
+        }
+      },
+    });
   });
 
   return (

@@ -10,6 +10,7 @@ import { recordWeightSchema, RecordWeightFormValues } from '../../validation/agr
 import { useRecordWeight } from '../../hooks/agriculture/useLivestock';
 import { ProductionStackParamList } from '../../navigation/ProductionStackNavigator';
 import { ApiError } from '../../api/client';
+import { savedOnDevice } from '../../offline/savedMessages';
 
 type Props = NativeStackScreenProps<ProductionStackParamList, 'RecordWeight'>;
 
@@ -38,7 +39,8 @@ export function RecordWeightScreen({ route, navigation }: Props) {
       {
         onSuccess: (result) => {
           if (result.status === 'queued') {
-            Alert.alert('Saved on device', 'You appear to be offline. This weight is kept on this phone and is sent automatically within about 30 seconds of the signal coming back, while the app is open.', [
+            const saved = savedOnDevice('weight');
+            Alert.alert(saved.title, saved.message, [
               { text: 'OK', onPress: () => navigation.goBack() },
             ]);
           } else {

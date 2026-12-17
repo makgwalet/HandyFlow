@@ -34,8 +34,14 @@ export function recordGroupWeight(groupId: string, body: RecordWeightRequest): P
   );
 }
 
-export function createGroupHealthEvent(groupId: string, body: Omit<CreateHealthEventRequest, 'animalId' | 'groupId'>) {
-  return unwrap<HealthEvent>(apiClient.post(`/agriculture/groups/${groupId}/health-events`, { ...body, groupId }));
+export function createGroupHealthEvent(
+  groupId: string,
+  body: Omit<CreateHealthEventRequest, 'animalId' | 'groupId'>
+): Promise<WriteResult<HealthEvent>> {
+  return writeOrQueue<HealthEvent>(
+    { method: 'POST', url: `/agriculture/groups/${groupId}/health-events`, data: { ...body, groupId } },
+    `Treatment — group ${groupId}`
+  );
 }
 
 export function createGroupMortalityRecord(

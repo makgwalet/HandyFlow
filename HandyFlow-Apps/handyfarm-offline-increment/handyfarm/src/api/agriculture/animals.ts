@@ -42,9 +42,13 @@ export function getAnimalHealthEvents(animalId: string, params?: { page?: number
   );
 }
 
-export function createAnimalHealthEvent(animalId: string, body: Omit<CreateHealthEventRequest, 'animalId' | 'groupId'>) {
-  return unwrap<HealthEvent>(
-    apiClient.post(`/agriculture/animals/${animalId}/health-events`, { ...body, animalId })
+export function createAnimalHealthEvent(
+  animalId: string,
+  body: Omit<CreateHealthEventRequest, 'animalId' | 'groupId'>
+): Promise<WriteResult<HealthEvent>> {
+  return writeOrQueue<HealthEvent>(
+    { method: 'POST', url: `/agriculture/animals/${animalId}/health-events`, data: { ...body, animalId } },
+    `Treatment — animal ${animalId}`
   );
 }
 

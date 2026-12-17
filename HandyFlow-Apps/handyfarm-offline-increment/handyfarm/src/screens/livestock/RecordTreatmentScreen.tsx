@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useForm } from 'react-hook-form';
@@ -10,6 +10,7 @@ import { recordTreatmentSchema, RecordTreatmentFormValues } from '../../validati
 import { useRecordHealthEvent } from '../../hooks/agriculture/useLivestock';
 import { ProductionStackParamList } from '../../navigation/ProductionStackNavigator';
 import { ApiError } from '../../api/client';
+import { savedOnDevice } from '../../offline/savedMessages';
 import { HealthEventType } from '../../domain-types/agriculture';
 
 type Props = NativeStackScreenProps<ProductionStackParamList, 'RecordTreatment'>;
@@ -32,7 +33,16 @@ export function RecordTreatmentScreen({ route, navigation }: Props) {
   const onSubmit = handleSubmit((values) => {
     mutation.mutate(
       { ...values, eventType, cost: values.cost || undefined, withdrawalPeriodDays: values.withdrawalPeriodDays || undefined },
-      { onSuccess: () => navigation.goBack() }
+      {
+        onSuccess: (result) => {
+          if (result.status === 'queued') {
+            const saved = savedOnDevice('treatment');
+            Alert.alert(saved.title, saved.message, [{ text: 'OK', onPress: () => navigation.goBack() }]);
+          } else {
+            navigation.goBack();
+          }
+        },
+      }
     );
   });
 

@@ -98,7 +98,8 @@ export function useRecordHealthEvent(target: { animalId?: string; groupId?: stri
       target.animalId
         ? createAnimalHealthEvent(target.animalId, body)
         : createGroupHealthEvent(target.groupId as string, body),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      if (result.status !== 'synced') return; // queued offline: nothing on the server to refresh yet
       if (target.animalId) queryClient.invalidateQueries({ queryKey: ['animal', target.animalId] });
     },
   });

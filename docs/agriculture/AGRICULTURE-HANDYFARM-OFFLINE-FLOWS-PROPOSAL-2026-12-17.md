@@ -49,3 +49,7 @@ Option 2 up to step 2 now (the screen, then treatment and scouting), and decide 
 
 - It does not say any of this has run on a device; the queue, as built in 0786, has only been tested with a stand-in for storage and the network.
 - It does not change who may record what: the server still asks for the same permissions (CAPTURE or the area manager permission) when a queued write is replayed, so a person who loses a permission has their queued writes refused.
+
+## Decision (2026-12-17, owner)
+
+**Treatment and scouting go offline** (built in 0811). Mortality, input applied and harvest stay online-only until a field pilot. Stage changes and creates are never queued. A refused record is kept on the "Not sent" screen until someone sends it again or discards it (0805). The other questions in this proposal are still open.
