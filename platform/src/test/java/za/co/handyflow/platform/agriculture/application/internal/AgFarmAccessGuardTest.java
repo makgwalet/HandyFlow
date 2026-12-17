@@ -138,4 +138,14 @@ class AgFarmAccessGuardTest {
         restrictedTo(mine);
         assertThrows(ResourceNotFoundException.class, () -> guard().check("GET", B + "/brand-new/" + record, null));
     }
+
+    @Test
+    @DisplayName("a user limited to certain farms cannot change who may use which farm, not even their own list")
+    void accessAdminIsNotForRestrictedUsers() {
+        restrictedTo(mine);
+        for (String method : List.of("GET", "PUT")) {
+            HandyFlowException e = assertThrows(HandyFlowException.class, () -> guard().check(method, B + "/farm-access", null));
+            assertEquals("AG_FARM_ACCESS_ADMIN", e.getErrorCode());
+        }
+    }
 }

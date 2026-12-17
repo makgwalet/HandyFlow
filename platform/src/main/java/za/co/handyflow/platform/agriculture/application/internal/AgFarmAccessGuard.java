@@ -40,6 +40,8 @@ public class AgFarmAccessGuard {
                             HttpStatus.FORBIDDEN, "AG_FARM_ACCESS_CREATE");
                 }
             }
+            case ACCESS -> throw new HandyFlowException("Your access is limited to certain farms, so you cannot change who may use which farm.",
+                    HttpStatus.FORBIDDEN, "AG_FARM_ACCESS_ADMIN");
             case SUMMARY -> { /* adds up farms: the service sums only the farms this user may use (and checks ?farmId=) */ }
             case FARM -> {
                 UUID farmId = target.ids().get(0);

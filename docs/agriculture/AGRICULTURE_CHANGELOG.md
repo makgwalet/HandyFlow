@@ -90,3 +90,15 @@ Behaviour-preserving: a user with no farm list set sees exactly what they saw be
 - **Ran here:** the coverage, route-rules and access-rules tests through the stand-in harness (21 pass); two deliberate breaks (a service no longer reading the scope; the guard refusing summaries again) each failed `summariesAreFilteredByScope`. The new and changed Java was syntax-checked.
 - **Not run:** Maven; the service tests (they need Mockito); the filtering against real data.
 - **Not covered:** the lists and per-farm summary endpoints other than these three, scheduled jobs, notifications, exports.
+
+## 0794: farm access endpoint (server)
+
+Behaviour-preserving: nothing calls it yet (the web panel is 0795), and a user with no list set is never limited.
+
+- **`GET` and `PUT /api/v1/agriculture/farm-access?userId=`:** read and set which farms a user may use. `AGRICULTURE_ADMIN` only. `PUT` takes `{restricted, farmIds}`; every farm must be an active farm of this tenant (else 404, nothing saved). `restricted: false` clears the list. `restricted: true` with an empty list means no farms.
+- **A limited user cannot reach it:** a new route kind (`ACCESS`) is refused for restricted users with 403 `AG_FARM_ACCESS_ADMIN`, so a limited owner cannot widen their own list.
+- **Not checked:** that `userId` is a user of this tenant (there is no user lookup in the Agriculture module). A row for an unknown id changes nobody's access, because rows are keyed by tenant and user.
+- **Counts moved:** routes 193 to 195, no-id routes 15 to 17 (audit and coverage tests updated).
+- **Tests:** route-rules test, guard test, controller test (3, Mockito and Spring, unrun here).
+- **Ran here:** the rules, coverage, audit, permission and split tests through the stand-in harness (31 pass); removing the new route from the rules failed two tests. New Java syntax-checked.
+- **Not run:** Maven; the controller and guard tests.

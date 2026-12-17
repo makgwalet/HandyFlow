@@ -111,4 +111,11 @@ class AgFarmRouteRulesTest {
         assertThat(AgFarmRouteRules.parse(null, null).kind()).isEqualTo(Kind.UNKNOWN);
         assertThat(AgFarmRouteRules.parse("/somewhere/else", null).kind()).isEqualTo(Kind.UNKNOWN);
     }
+
+    @Test
+    @DisplayName("the farm access screen is its own kind, and nothing under it is guessed")
+    void farmAccess() {
+        assertThat(p("/farm-access").kind()).isEqualTo(Kind.ACCESS);
+        assertThat(p("/farm-access/" + X).kind()).isEqualTo(Kind.UNKNOWN);
+    }
 }

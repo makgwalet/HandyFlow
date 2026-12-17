@@ -26,6 +26,8 @@ public final class AgFarmRouteRules {
         FARM,
         /** The path names a record of a farm; the farm must be looked up. */
         RECORD,
+        /** /farm-access: where an owner sets which farms a user may use. Never for a restricted user. */
+        ACCESS,
         /** The check does not know this URL. */
         UNKNOWN
     }
@@ -85,6 +87,7 @@ public final class AgFarmRouteRules {
                 UUID id = uuid(s.get(1));
                 return id == null ? UNKNOWN : new Target(Kind.FARM, null, List.of(id));
             }
+            case "farm-access" -> { return s.size() == 1 ? of(Kind.ACCESS) : UNKNOWN; }
             case "species", "crop-types", "suppliers" -> { return of(Kind.EXEMPT); }
             case "finance" -> { return s.size() == 2 && (s.get(1).equals("settings") || s.get(1).equals("equipment")) ? of(Kind.EXEMPT) : UNKNOWN; }
             case "dashboard", "trends" -> { return of(Kind.SUMMARY); }
