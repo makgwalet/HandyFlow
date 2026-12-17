@@ -696,6 +696,13 @@ public class PosService {
         // G4b: a sale a gift card paid for is refunded back onto the card (see below); the refund is stored as VOUCHER and cannot take another method.
         final boolean cardPaid = cardRedeemer != null && cardRedeemer.paidByCard(tenantId, original.getId());
         if (cardPaid && viaExchange) cardRedeemer.refuseIfPaidByCard(tenantId, original.getId());
+        // G5b: the refund of a card-paid sale may instead be given as store credit (asked for by name). The card is then left as it is and the value comes
+        // back as a new store-credit card, issued by the separate step. Without that, it goes back to the card(s) as before.
+        final boolean asStoreCredit = cardPaid && !viaExchange && "STORE_CREDIT".equals(req.refundMethod());
+        final boolean backToCard = cardPaid && !asStoreCredit;
+        if (asStoreCredit && original.getCustomerId() == null) {
+            throw new BusinessException("Store credit belongs to a customer; this sale has none. Refund it back to the card instead.");
+        }
 
         List<PosTransactionItem> originalItems = transactionItemRepo.findByTransactionId(originalTxnId);
 
@@ -734,7 +741,7 @@ public class PosService {
 
         // Resolve refund method
         String refundMethod = req.refundMethod() != null ? req.refundMethod() : original.getPaymentMethod();
-        if (cardPaid) {
+        if (backToCard) {
             if (req.refundMethod() != null && !"VOUCHER".equals(req.refundMethod())) {
                 throw new BusinessException("This sale was paid by gift card, so the refund goes back to the card, not by " + req.refundMethod() + ".");
             }
@@ -860,11 +867,11 @@ public class PosService {
                     .ifPresent(msg -> { throw new BusinessException(msg); });
         }
 
-        if (cardPaid) cardRedeemer.checkRefundFitsCards(tenantId, original.getId(), totalAmount);
+        if (backToCard) cardRedeemer.checkRefundFitsCards(tenantId, original.getId(), totalAmount);
 
         refund.setTotals(subtotal, totalVat, BigDecimal.ZERO, totalAmount);
         transactionRepo.save(refund);
-        if (cardPaid) cardRedeemer.returnForRefund(tenantId, original.getId(), refund.getId(), totalAmount, userId, staffName);
+        if (backToCard) cardRedeemer.returnForRefund(tenantId, original.getId(), refund.getId(), totalAmount, userId, staffName);
 
         // FIX: was original.markRefunded() called unconditionally — the
         // comment above it said "if fully refunded" but the code never
@@ -1042,6 +1049,12 @@ public class PosService {
         PosRefundRules.voidRefusal(txn.getOriginalTransactionId() != null, txn.isRefunded())
                 .ifPresent(msg -> { throw new BusinessException(msg); });
         // G4b: what a gift card paid goes back on the card, in this transaction; a card that cannot take it stops the void.
+        if (cardRedeemer != null && cardRedeemer.paidByCard(tenantId, txn.getId())
+                && transactionRepo.findByOriginalTransactionIdAndTenantId(txn.getId(), tenantId).stream()
+                        .anyMatch(r -> r.isCompleted() && "STORE_CREDIT".equals(r.getPaymentMethod()))) {
+            // Part of this sale was already given back as store credit; putting all the card money back as well would pay it twice.
+            throw new BusinessException("Part of this gift-card sale was already refunded as store credit, so it cannot be voided. Ask a manager.");
+        }
         if (cardRedeemer != null) cardRedeemer.returnForVoid(tenantId, txn.getId(), userId);
 
         // Reverse stock movements
