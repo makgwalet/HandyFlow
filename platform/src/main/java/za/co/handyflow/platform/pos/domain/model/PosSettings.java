@@ -128,6 +128,10 @@ public class PosSettings {
     @Column(name = "require_customer_for_account", nullable = false)
     private boolean requireCustomerForAccount = false;
 
+    /** A3. When true a sale on account raises a DRAFT invoice in Invoicing after it is stored. Off by default. */
+    @Column(name = "invoice_account_sales", nullable = false)
+    private boolean invoiceAccountSales = false;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -205,6 +209,10 @@ public class PosSettings {
 
     public void updateRequireCustomerForAccount(Boolean on) {
         if (on != null) { this.requireCustomerForAccount = on; this.updatedAt = Instant.now(); }
+    }
+
+    public void updateInvoiceAccountSales(Boolean on) {
+        if (on != null) { this.invoiceAccountSales = on; this.updatedAt = Instant.now(); }
     }
 
     public void updateExchanges(Boolean on) {

@@ -51,6 +51,7 @@ public class PosSettingsService {
         s.updateUseCompanyVat(req.useCompanyVat());
         s.updatePricesIncludeVat(req.pricesIncludeVat());
         s.updateRequireCustomerForAccount(req.requireCustomerForAccount());
+        s.updateInvoiceAccountSales(req.invoiceAccountSales());
         settingsRepo.save(s);
         return toResponse(s);
     }
@@ -62,7 +63,7 @@ public class PosSettingsService {
                 s.getGlCashAccountCode(), s.getGlRevenueAccountCode(), s.getGlVatAccountCode(), s.isNetRefundsInLedger(),
                 s.isEnforceRefundLimit(), s.getMaxRefundWithoutManager(), s.getMaxDiscountPctWithoutOverride(),
                 s.isStoreReceipts(), s.isAllowNegativeStock(), s.getStockSource(), s.isMultiTill(), s.isRecordPayments(), s.isCashMovements(), s.isExchanges(), s.isRestrictVoucherTender(),
-                s.isAutoRetryPosting(), s.getAutoRetryMaxAttempts(), s.getAutoRetryGapMinutes(), s.isJournalOnShiftDate(), s.isUseCompanyVat(), s.isPricesIncludeVat(), s.isRequireCustomerForAccount());
+                s.isAutoRetryPosting(), s.getAutoRetryMaxAttempts(), s.getAutoRetryGapMinutes(), s.isJournalOnShiftDate(), s.isUseCompanyVat(), s.isPricesIncludeVat(), s.isRequireCustomerForAccount(), s.isInvoiceAccountSales());
     }
 
     /** Read-only: a tenant with no settings row yet has price control off. Never creates the row. */
@@ -100,6 +101,12 @@ public class PosSettingsService {
     @Transactional(readOnly = true)
     public boolean journalOnShiftDate(TenantId tenantId) {
         return settingsRepo.findByTenantId(tenantId).map(PosSettings::isJournalOnShiftDate).orElse(false);
+    }
+
+    /** Read-only: false (no invoice is raised for a sale on account) for a tenant with no settings row. */
+    @Transactional(readOnly = true)
+    public boolean invoiceAccountSales(TenantId tenantId) {
+        return settingsRepo.findByTenantId(tenantId).map(PosSettings::isInvoiceAccountSales).orElse(false);
     }
 
     /** Read-only: false (an account sale needs nothing, as before) for a tenant with no settings row. */

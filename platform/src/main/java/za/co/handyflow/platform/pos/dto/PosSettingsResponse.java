@@ -28,5 +28,6 @@ public record PosSettingsResponse(
         boolean journalOnShiftDate,
         boolean useCompanyVat,
         boolean pricesIncludeVat,
-        boolean requireCustomerForAccount
+        boolean requireCustomerForAccount,
+        boolean invoiceAccountSales
 ) {}

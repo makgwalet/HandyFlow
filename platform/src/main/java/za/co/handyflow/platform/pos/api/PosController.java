@@ -26,6 +26,7 @@ public class PosController {
 
     private final PosService posService;
     private final PosSettingsService posSettingsService;
+    private final za.co.handyflow.platform.pos.application.internal.PosAccountInvoicingService accountInvoicing;
 
     // ── Summary ───────────────────────────────────────────────────────────────
 
@@ -214,9 +215,25 @@ public class PosController {
         var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         boolean canOverride = auth != null && auth.getAuthorities().stream()
                 .anyMatch(a -> "POS_MANAGE".equals(a.getAuthority()) || "POS_ADMIN".equals(a.getAuthority()));
-        return ResponseEntity.status(201).body(ApiResponse.success("Sale completed",
-                posService.processSale(TenantContext.getTenantIdAsObject(),
-                        TenantContext.getCurrentUserId(), staffName, req, canOverride, tillId)));
+        var done = posService.processSale(TenantContext.getTenantIdAsObject(),
+                TenantContext.getCurrentUserId(), staffName, req, canOverride, tillId);
+        // A3: after the sale has committed. Does nothing unless the tenant turned it on, and never fails the sale.
+        accountInvoicing.afterSale(TenantContext.getTenantIdAsObject(), done.id());
+        return ResponseEntity.status(201).body(ApiResponse.success("Sale completed", done));
+    }
+
+    @GetMapping("/account-invoices")
+    @PreAuthorize("hasAuthority('POS_MANAGE')")
+    @Operation(summary = "Sales on account with no finished invoice (newest first, at most 200), with where each one stands. Read-only.")
+    public ResponseEntity<ApiResponse<java.util.List<AccountInvoiceRow>>> accountInvoices() {
+        return ResponseEntity.ok(ApiResponse.success(accountInvoicing.needingInvoice(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PostMapping("/transactions/{id}/invoice")
+    @PreAuthorize("hasAuthority('POS_MANAGE')")
+    @Operation(summary = "Make (or retry) the DRAFT invoice for a sale on account. Never issues it, and never changes the sale. An invoice already made is never made again.")
+    public ResponseEntity<ApiResponse<AccountInvoiceRow>> invoiceAccountSale(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success("Draft invoice made", accountInvoicing.invoice(TenantContext.getTenantIdAsObject(), id)));
     }
 
     @PostMapping("/price-cart")

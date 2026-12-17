@@ -66,9 +66,12 @@ public class PosTransaction {
     @Column(name = "journal_entry_id") private UUID journalEntryId;
 
     // ── Invoice link (A2). Null until A3 writes it; POS stores the link, never a balance. ──
-    @Column(name = "invoice_id")     private UUID   invoiceId;
-    @Column(name = "invoice_number") private String invoiceNumber;
-    @Column(name = "invoice_state")  private String invoiceState;
+    // Changed only by guarded updates in the repository (like Fuel's tabs), never by saving this entity, so a stale copy cannot overwrite them.
+    @Column(name = "invoice_id",     insertable = false, updatable = false) private UUID    invoiceId;
+    @Column(name = "invoice_number", insertable = false, updatable = false) private String  invoiceNumber;
+    @Column(name = "invoice_state",  insertable = false, updatable = false) private String  invoiceState;
+    @Column(name = "invoice_error",  insertable = false, updatable = false) private String  invoiceError;
+    @Column(name = "invoice_claimed_at", insertable = false, updatable = false) private Instant invoiceClaimedAt;
 
     // ── Staff ─────────────────────────────────────────────────────────────────
     @Column(name = "served_by")      private UUID   servedBy;
@@ -150,24 +153,6 @@ public class PosTransaction {
     public void setJournalEntry(UUID journalEntryId) {
         this.journalEntryId = journalEntryId;
         this.updatedAt      = Instant.now();
-    }
-
-    /** A2: records the invoice made for this sale. An invoice that is already linked is never replaced. */
-    public void linkInvoice(UUID invoiceId, String invoiceNumber) {
-        if (this.invoiceId != null) throw new IllegalStateException("This sale already has an invoice");
-        if (invoiceId == null) throw new IllegalArgumentException("An invoice id is needed");
-        this.invoiceId = invoiceId;
-        this.invoiceNumber = invoiceNumber;
-        this.invoiceState = PosInvoiceLinkRules.CREATED;
-        this.updatedAt = Instant.now();
-    }
-
-    /** A2: records a step that leaves no invoice (claimed, failed, not linked). Refused once an invoice is linked. */
-    public void markInvoiceState(String state) {
-        if (this.invoiceId != null) throw new IllegalStateException("This sale already has an invoice");
-        if (!PosInvoiceLinkRules.isState(state) || PosInvoiceLinkRules.CREATED.equals(state)) throw new IllegalArgumentException("Not a state without an invoice: " + state);
-        this.invoiceState = state;
-        this.updatedAt = Instant.now();
     }
 
     public void voidTransaction(String reason) {

@@ -48,7 +48,7 @@ When on, an ACCOUNT sale without a chosen customer is refused, and a blocked cus
 **A2: invoice link on the sale (server). BUILT in 0732.**
 Nullable columns on the sale: `invoice_id`, `invoice_number`, `invoice_state` (NONE, CLAIMED, CREATED, FAILED, NOT_LINKED). No behaviour change; nothing reads them yet.
 
-**A3: raise the draft invoice (server, setting `invoiceAccountSales`, default off).**
+**A3: raise the draft invoice (server, setting `invoiceAccountSales`, default off). BUILT in 0733 (server only; split sales with an account leg are not invoiced; the till sees nothing yet).**
 After an ACCOUNT sale is stored, claim, create a DRAFT invoice through the facade (lines from the sale at the sale's stored VAT rates), link it. Not transactional with the sale; a failed invoice never undoes the sale; it shows on a manager list and can be retried; an invoice made but not linked is never made again. Idempotent by the claim.
 
 **A4: show the invoice and what is owed (server and till).**

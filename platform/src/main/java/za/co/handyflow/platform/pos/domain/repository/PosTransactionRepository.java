@@ -25,6 +25,31 @@ public interface PosTransactionRepository extends JpaRepository<PosTransaction, 
 
     Optional<PosTransaction> findByIdAndTenantId(UUID id, TenantId tenantId);
 
+    // ── A3: invoicing a sale on account. Guarded updates, so one caller wins the claim and a made invoice is never replaced. ──
+
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE PosTransaction t SET t.invoiceState = 'CLAIMED', t.invoiceClaimedAt = :now, t.invoiceError = NULL "
+         + "WHERE t.tenantId = :tenantId AND t.id = :id AND t.status = 'COMPLETED' AND t.originalTransactionId IS NULL AND t.paymentMethod = 'ACCOUNT' AND t.invoiceId IS NULL "
+         + "AND (t.invoiceState IS NULL OR t.invoiceState IN ('NONE','FAILED') OR (t.invoiceState = 'CLAIMED' AND t.invoiceClaimedAt < :stale))")
+    int claimForInvoicing(TenantId tenantId, UUID id, Instant now, Instant stale);
+
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE PosTransaction t SET t.invoiceState = 'CREATED', t.invoiceId = :invoiceId, t.invoiceNumber = :number, t.invoiceError = :note WHERE t.tenantId = :tenantId AND t.id = :id")
+    int markInvoiced(TenantId tenantId, UUID id, UUID invoiceId, String number, String note);
+
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE PosTransaction t SET t.invoiceState = 'FAILED', t.invoiceError = :message WHERE t.tenantId = :tenantId AND t.id = :id AND t.invoiceState = 'CLAIMED'")
+    int markInvoiceFailed(TenantId tenantId, UUID id, String message);
+
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE PosTransaction t SET t.invoiceState = 'NOT_LINKED', t.invoiceId = :invoiceId, t.invoiceNumber = :number, t.invoiceError = :message WHERE t.tenantId = :tenantId AND t.id = :id")
+    int markInvoiceNotLinked(TenantId tenantId, UUID id, UUID invoiceId, String number, String message);
+
+    /** Completed sales on account with no invoice made yet (or one that needs a person to look), newest first. */
+    @Query("SELECT t FROM PosTransaction t WHERE t.tenantId = :tenantId AND t.status = 'COMPLETED' AND t.originalTransactionId IS NULL AND t.paymentMethod = 'ACCOUNT' "
+         + "AND (t.invoiceState IS NULL OR t.invoiceState <> 'CREATED') ORDER BY t.createdAt DESC")
+    List<PosTransaction> findAccountSalesNeedingInvoice(TenantId tenantId, Pageable pageable);
+
     @Query("""
         SELECT COALESCE(MAX(CAST(SUBSTRING(t.transactionNumber, 5) AS int)), 0)
         FROM PosTransaction t WHERE t.tenantId = :tenantId

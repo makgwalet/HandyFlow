@@ -27,5 +27,6 @@ public record UpdatePosSettingsRequest(
         Boolean journalOnShiftDate,
         Boolean useCompanyVat,
         Boolean pricesIncludeVat,
-        Boolean requireCustomerForAccount
+        Boolean requireCustomerForAccount,
+        Boolean invoiceAccountSales
 ) {}

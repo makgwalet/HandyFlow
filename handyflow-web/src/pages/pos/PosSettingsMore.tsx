@@ -21,6 +21,7 @@ export interface MoreSettings {
   useCompanyVat?: boolean
   pricesIncludeVat?: boolean
   requireCustomerForAccount?: boolean
+  invoiceAccountSales?: boolean
   autoRetryMaxAttempts?: number | null
   autoRetryGapMinutes?: number | null
   stockSource?: "POS" | "SUPPLYCHAIN"
@@ -67,6 +68,7 @@ export default function PosSettingsMore<T extends MoreSettings>({ form, setForm,
       {flag("exchanges", "Let cashiers exchange items in one step", "Items come back and new ones go out as one linked pair; the customer pays any difference. A cheaper exchange is not supported yet. Check with your accountant how it should post before turning this on.")}
       {flag("restrictVoucherTender", "Do not accept voucher payments", "A voucher cannot be checked against anything yet, so a sale could be recorded as paid by voucher when it was not. Exchanges are not affected.")}
       {flag("requireCustomerForAccount", "A sale on account needs a customer who is not blocked", "Today a sale on account is stored with no invoice and reaches no ledger entry; see Ledger check. This stops one being rung up for nobody, or for a blocked customer. It does not raise an invoice.")}
+      {flag("invoiceAccountSales", "Raise a draft invoice for a sale on account", "After the sale is stored, a DRAFT invoice is made in Invoicing for the customer. Nothing is issued: a person reviews and issues it there. A failed invoice never undoes the sale; it stays on a list to retry. Needs a customer on the sale.")}
       {flag("pricesIncludeVat", "Prices at the till include VAT", "The price on the shelf (and each item's price from the Catalogue) is taken as the full price the customer pays, and the VAT is worked out as part of it. Turn this on only if your prices are VAT-inclusive, and only for sales from now on: earlier sales and their refunds are not changed. Changing it part-way through a shift mixes both kinds in that shift's totals, so change it between shifts. Check the VAT treatment with your tax practitioner first.")}
       {flag("useCompanyVat", "Follow the company VAT setting at the till", "A business that is not VAT-registered then charges no VAT, and the standard rate follows the date set in Invoicing. The till's on-screen total is not yet updated to match, so it may differ from what the sale is charged; the receipt shows the charged amount. Check the VAT treatment with your tax practitioner first.")}
       {flag("journalOnShiftDate", "Date the ledger entry on the day the shift closed", "Otherwise it is dated the day it is posted, so a repost a week later lands in that week. Turning this on changes the dates of future entries only; check with your accountant first, especially near a period end.")}
