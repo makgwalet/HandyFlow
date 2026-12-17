@@ -1188,3 +1188,10 @@ Today a refund of a sale paid partly by gift card goes only back to the card, up
 ## 0813: verification checklist (docs only)
 
 `docs/RELEASE-VERIFICATION-CHECKLIST-2026-12-17.md` covers patches 0654 to 0812 for POS, Supply Chain, Security and Agriculture: apply order, the Maven commands, the migrations to watch (V1317 to V1363), the one required setting, role changes to make, behaviour that changed on purpose, the web and app runs, and what is still open. It changes no code. Nothing was run to write it; the commands are suggestions from the repo layout.
+
+## 0814: first real compile, one error fixed
+
+The owner's first `mvn spring-boot:run` (9,627 source files, Java 21) stopped on one compile error in `PosService.java` line 787: a lambda used `refundMethod`, which the code reassigns to `"VOUCHER"` for a gift-card sale, so it cannot be captured. The lambda now reads a final copy (`chosenMethod`) made at that point. The value is the same, so no behaviour changes. This was the only error javac reported for the main sources.
+
+- **Why it was missed:** the workspace that wrote the code has no Spring or Lombok jars, so it was only syntax-checked, and this error is only found by a full compile.
+- **Not yet known:** whether the test sources compile (`mvn spring-boot:run` also compiles them; they were never compiled before), and whether anything fails when the app starts or the tests run.

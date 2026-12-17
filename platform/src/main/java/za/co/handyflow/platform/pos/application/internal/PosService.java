@@ -783,8 +783,9 @@ public class PosService {
                 ? paymentRepo.findByTransaction(tenantId, originalTxnId).stream()
                         .filter(p -> "SALE".equals(p.getDirection()) && "CONFIRMED".equals(p.getStatus())).toList()
                 : List.of();
+        final String chosenMethod = refundMethod;   // a lambda below cannot capture refundMethod, which is reassigned above
         if (recording && !viaExchange && req.refundMethod() != null && !originalPayments.isEmpty() && !managerRights
-                && originalPayments.stream().noneMatch(p -> p.getMethod().equals(refundMethod))) {
+                && originalPayments.stream().noneMatch(p -> p.getMethod().equals(chosenMethod))) {
             throw new BusinessException("This sale was not paid by " + refundMethod
                     + ". A refund goes back the way it was paid; ask a manager to refund another way.");
         }
