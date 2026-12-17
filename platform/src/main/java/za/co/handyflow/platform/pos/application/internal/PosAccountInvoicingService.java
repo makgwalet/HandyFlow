@@ -13,6 +13,7 @@ import za.co.handyflow.platform.pos.domain.model.PosTransaction;
 import za.co.handyflow.platform.pos.domain.repository.PosTransactionItemRepository;
 import za.co.handyflow.platform.pos.domain.repository.PosTransactionRepository;
 import za.co.handyflow.platform.pos.dto.AccountInvoiceRow;
+import za.co.handyflow.platform.pos.dto.AccountInvoiceStatus;
 import za.co.handyflow.platform.shared.BusinessException;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
@@ -93,6 +94,30 @@ public class PosAccountInvoicingService {
     @Transactional(readOnly = true)
     public List<AccountInvoiceRow> needingInvoice(TenantId tenantId) {
         return sales.findAccountSalesNeedingInvoice(tenantId, PageRequest.of(0, 200)).stream().map(PosAccountInvoicingService::row).toList();
+    }
+
+    /**
+     * A4: where this sale's invoice stands, read from Invoicing now. Changes nothing. A sale with no linked invoice answers with its own state only;
+     * if Invoicing cannot be read the link is still returned with a note, never an error.
+     */
+    @Transactional(readOnly = true)
+    public AccountInvoiceStatus status(TenantId tenantId, UUID saleId) {
+        PosTransaction t = sales.findByIdAndTenantId(saleId, tenantId).orElseThrow(() -> new ResourceNotFoundException("Sale", saleId.toString()));
+        if (t.getInvoiceId() == null) {
+            return new AccountInvoiceStatus(t.getId(), t.getTransactionNumber(), t.getInvoiceState(), t.getInvoiceNumber(), null, null, null, null, null, t.getInvoiceError());
+        }
+        try {
+            var found = invoicing.findInvoiceSummaries(tenantId, List.of(t.getInvoiceId())).stream().findFirst().orElse(null);
+            if (found == null) {
+                return new AccountInvoiceStatus(t.getId(), t.getTransactionNumber(), t.getInvoiceState(), t.getInvoiceNumber(), null, null, null, null, null,
+                        "The invoice could not be found in Invoicing. It may have been deleted there.");
+            }
+            return new AccountInvoiceStatus(t.getId(), t.getTransactionNumber(), t.getInvoiceState(), found.invoiceNumber(), found.status(), found.total(),
+                    found.amountPaid(), found.creditedAmount(), PosAccountInvoiceRules.owing(found.total(), found.amountPaid(), found.creditedAmount()), null);
+        } catch (RuntimeException e) {
+            return new AccountInvoiceStatus(t.getId(), t.getTransactionNumber(), t.getInvoiceState(), t.getInvoiceNumber(), null, null, null, null, null,
+                    "Invoicing could not be read just now. Try again.");
+        }
     }
 
     static AccountInvoiceRow row(PosTransaction t) {

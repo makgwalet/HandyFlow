@@ -1049,3 +1049,12 @@ Today a refund of a sale paid partly by gift card goes only back to the card, up
 - **One sentence of server text; no logic changed.** The refusal for an exchange of a gift-card sale used to say "cannot be exchanged yet; ask a manager". It now says to refund the sale (back to the card, or as store credit), then ring up the new items and pay with the card. The words "cannot be exchanged" are kept, which is what `PosCardRedeemerTest` checks.
 - **Decision recorded, not a build:** I am not building a one-step exchange of a card-paid sale, nor a gift card as the difference payment in an exchange. See G15 in the design note for why. Tell me if you want it anyway.
 - **Run:** nothing. A string change in a Java file; the test that reads it is unrun in this workspace.
+
+## 0765 — Where a sale on account's invoice stands (A4, finished)
+
+- **New route** `GET /api/v1/pos/transactions/{id}/invoice` (POS_MANAGE), read-only. It reads the linked invoice from Invoicing **at the moment of asking** (the existing `findInvoiceSummaries`, no Invoicing change) and returns its number, status, total, paid, credited and **owing** (total less paid less credited, never below zero). **POS stores nothing new**: no balance, no copy.
+- **Never an error for a missing read:** a sale with no linked invoice answers with its own state; if Invoicing cannot be read, or the invoice is missing there, the answer keeps the link and number and carries a plain note.
+- **Screen:** an **Invoice status** button in an expanded **account** sale in the Sales list, for POS_MANAGE only. It reads when pressed and shows one line, for example "Invoice INV-7 · Issued · R10.00 still owed".
+- **Run:** a javac check of the owing rule (4 cases, pass); **Java files syntax-checked only** (no errors other than missing Spring and project classes). New Java tests (service: reads paid and credited, no linked invoice never calls Invoicing, unreadable and missing invoice give notes; rule: owing) and the permission-table row are **unrun**. Front end: 48 files, 246 tests pass, `tsc` clean. **`PosPage.tsx` changed in two places and has no test of its own.** Not seen on a screen.
+- **Status words:** the screen words for DRAFT, ISSUED, PART PAID, PAID and CANCELLED are my reading of Invoicing's statuses; any other word is shown as it is. Please check them against what Invoicing really returns.
+- **Still open:** A5 (Q8), A6 and D1 (Invoicing changes).

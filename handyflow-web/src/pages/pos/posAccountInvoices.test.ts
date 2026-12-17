@@ -23,3 +23,19 @@ describe("account invoice helpers", () => {
     expect(rowNote({ state: "FAILED", customerId: "c", invoiceNumber: null, note: "Customer unknown" })).toBe("Customer unknown")
   })
 })
+
+import { statusSummary, invoiceStatusText, type AccountInvoiceStatus } from "./posAccountInvoices"
+describe("statusSummary", () => {
+  const m = (n: number) => `R${n.toFixed(2)}`
+  const base: AccountInvoiceStatus = { saleId: "s", transactionNumber: "T1", state: "CREATED", invoiceNumber: "INV-7", invoiceStatus: "ISSUED",
+    invoiceTotal: 23, paid: 10, credited: 3, owing: 10, note: null }
+  it("shows number, status and what is owed", () => {
+    expect(statusSummary(base, m)).toBe("Invoice INV-7 · Issued · R10.00 still owed")
+    expect(statusSummary({ ...base, owing: 0, invoiceStatus: "PAID" }, m)).toBe("Invoice INV-7 · Paid · nothing owed")
+  })
+  it("falls back to the note, or to the sale's own state, when Invoicing was not read", () => {
+    expect(statusSummary({ ...base, invoiceStatus: null, owing: null, note: "Invoicing could not be read just now. Try again." }, m)).toMatch(/INV-7\. Invoicing could not be read/)
+    expect(statusSummary({ ...base, invoiceStatus: null, owing: null, invoiceNumber: null, state: null }, m)).toBe("No invoice made")
+  })
+  it("passes an unknown status through", () => { expect(invoiceStatusText("ON_HOLD")).toBe("ON_HOLD") })
+})

@@ -75,4 +75,11 @@ class PosAccountInvoiceRulesTest {
         assertThat(PosAccountInvoiceRules.totalNote(d("23.00"), d("23.0"))).isNull();
         assertThat(PosAccountInvoiceRules.totalNote(null, d("23.00"))).isNull();
     }
+
+    @org.junit.jupiter.api.Test void owingIsTotalLessPaidLessCreditedNeverBelowZeroAndNullsCountAsZero() {
+        org.assertj.core.api.Assertions.assertThat(PosAccountInvoiceRules.owing(new java.math.BigDecimal("23.00"), new java.math.BigDecimal("10.00"), new java.math.BigDecimal("3.00"))).isEqualByComparingTo("10.00");
+        org.assertj.core.api.Assertions.assertThat(PosAccountInvoiceRules.owing(new java.math.BigDecimal("23.00"), null, null)).isEqualByComparingTo("23.00");
+        org.assertj.core.api.Assertions.assertThat(PosAccountInvoiceRules.owing(new java.math.BigDecimal("23.00"), new java.math.BigDecimal("30.00"), null)).isEqualByComparingTo("0");
+        org.assertj.core.api.Assertions.assertThat(PosAccountInvoiceRules.owing(null, null, null)).isEqualByComparingTo("0");
+    }
 }

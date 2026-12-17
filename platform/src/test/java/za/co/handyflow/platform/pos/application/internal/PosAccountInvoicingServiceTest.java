@@ -131,4 +131,45 @@ class PosAccountInvoicingServiceTest {
         verify(tx).fail(tenant, saleId, PosAccountInvoiceRules.SALE_WIDE_DISCOUNT);
         verify(invoicing, never()).createDraftInvoice(any(), any());
     }
+
+    private PosTransaction linkedSale(UUID invoiceId) {
+        PosTransaction t = sales.findByIdAndTenantId(saleId, tenant).orElseThrow();
+        when(t.getInvoiceId()).thenReturn(invoiceId);
+        when(t.getInvoiceState()).thenReturn("CREATED");
+        when(t.getInvoiceNumber()).thenReturn("INV-0007");
+        return t;
+    }
+
+    @Test void statusReadsPaidCreditedAndOwingFromInvoicing() {
+        UUID invoiceId = UUID.randomUUID();
+        linkedSale(invoiceId);
+        when(invoicing.findInvoiceSummaries(eq(tenant), any())).thenReturn(List.of(new InvoicingFacade.InvoiceSummary(
+                invoiceId, "INV-0007", "ISSUED", null, new BigDecimal("23.00"), new BigDecimal("10.00"), new BigDecimal("3.00"))));
+        var out = service.status(tenant, saleId);
+        org.assertj.core.api.Assertions.assertThat(out.invoiceStatus()).isEqualTo("ISSUED");
+        org.assertj.core.api.Assertions.assertThat(out.owing()).isEqualByComparingTo("10.00");
+        org.assertj.core.api.Assertions.assertThat(out.note()).isNull();
+    }
+
+    @Test void aSaleWithNoLinkedInvoiceAnswersWithItsOwnStateAndNeverCallsInvoicing() {
+        var out = service.status(tenant, saleId);
+        org.assertj.core.api.Assertions.assertThat(out.invoiceStatus()).isNull();
+        org.assertj.core.api.Assertions.assertThat(out.owing()).isNull();
+        org.mockito.Mockito.verify(invoicing, org.mockito.Mockito.never()).findInvoiceSummaries(any(), any());
+    }
+
+    @Test void whenInvoicingCannotBeReadTheLinkIsKeptWithANoteAndNoError() {
+        linkedSale(UUID.randomUUID());
+        when(invoicing.findInvoiceSummaries(eq(tenant), any())).thenThrow(new IllegalStateException("down"));
+        var out = service.status(tenant, saleId);
+        org.assertj.core.api.Assertions.assertThat(out.invoiceNumber()).isEqualTo("INV-0007");
+        org.assertj.core.api.Assertions.assertThat(out.note()).contains("could not be read");
+        org.assertj.core.api.Assertions.assertThat(out.owing()).isNull();
+    }
+
+    @Test void anInvoiceMissingInInvoicingGivesANoteNotAnError() {
+        linkedSale(UUID.randomUUID());
+        when(invoicing.findInvoiceSummaries(eq(tenant), any())).thenReturn(List.of());
+        org.assertj.core.api.Assertions.assertThat(service.status(tenant, saleId).note()).contains("could not be found");
+    }
 }

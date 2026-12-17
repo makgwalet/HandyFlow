@@ -29,3 +29,29 @@ export function rowNote(row: Pick<AccountInvoiceRow, "state" | "customerId" | "i
   if (!row.customerId) return "This sale has no customer, so no invoice can be made here. Raise it in Invoicing."
   return row.note
 }
+
+export interface AccountInvoiceStatus {
+  saleId: string; transactionNumber: string; state: string | null; invoiceNumber: string | null; invoiceStatus: string | null
+  invoiceTotal: number | string | null; paid: number | string | null; credited: number | string | null; owing: number | string | null; note: string | null
+}
+
+/** Plain words for an invoice's own status in Invoicing. Unknown words are shown as they are. */
+export function invoiceStatusText(status: string | null): string {
+  switch (status) {
+    case "DRAFT": return "Draft (not sent to the customer)"
+    case "ISSUED": case "SENT": return "Issued"
+    case "PARTIALLY_PAID": return "Part paid"
+    case "PAID": return "Paid"
+    case "VOID": case "CANCELLED": return "Cancelled"
+    case null: case undefined: return ""
+    default: return status
+  }
+}
+
+/** One line a manager can read: the invoice, its status, and what is owed when Invoicing was read. */
+export function statusSummary(s: AccountInvoiceStatus, money: (n: number) => string): string {
+  if (s.note && s.invoiceStatus == null) return s.invoiceNumber ? `Invoice ${s.invoiceNumber}. ${s.note}` : s.note
+  if (s.invoiceStatus == null) return stateText(s.state)
+  const owing = s.owing == null ? "" : Number(s.owing) > 0 ? ` · ${money(Number(s.owing))} still owed` : " · nothing owed"
+  return `Invoice ${s.invoiceNumber ?? ""} · ${invoiceStatusText(s.invoiceStatus)}${owing}`.replace("Invoice  ·", "Invoice ·")
+}

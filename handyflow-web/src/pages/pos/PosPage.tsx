@@ -26,6 +26,7 @@ import type { CustomerPick } from './posCustomer'
 import { refundLinesBody, damagedCount } from './posRefund'
 import { storeCreditOffered } from './posStoreCredit'
 import { PosStoreCreditIssue } from './PosStoreCreditIssue'
+import { PosSaleInvoice } from './PosSaleInvoice'
 import { estimateReturned, exchangeHint, exchangeBody, exchangeBlock } from './posExchange'
 import PosCashMovementDialog from './PosCashMovementDialog'
 import PosTillPicker from './PosTillPicker'
@@ -1423,7 +1424,8 @@ export function PosPage() {
                                     </tbody>
                                   </table>
                                 )}
-                                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
+                                  {t.paymentMethod === 'ACCOUNT' && <PosSaleInvoice saleId={t.id} money={fmtR} />}
                                   <button onClick={() => setShowReceipt(t)} style={{ ...btnSecondary, fontSize: 12 }}>
                                     <Printer size={13} /> Receipt
                                   </button>

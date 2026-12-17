@@ -236,6 +236,13 @@ public class PosController {
         return ResponseEntity.ok(ApiResponse.success(accountInvoicing.needingInvoice(TenantContext.getTenantIdAsObject())));
     }
 
+    @GetMapping("/transactions/{id}/invoice")
+    @PreAuthorize("hasAuthority('POS_MANAGE')")
+    @Operation(summary = "Where the invoice for one sale on account stands (number, status, paid, credited, owing), read from Invoicing now. Read-only; POS stores no balance.")
+    public ResponseEntity<ApiResponse<AccountInvoiceStatus>> accountInvoiceStatus(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(accountInvoicing.status(TenantContext.getTenantIdAsObject(), id)));
+    }
+
     @PostMapping("/transactions/{id}/invoice")
     @PreAuthorize("hasAuthority('POS_MANAGE')")
     @Operation(summary = "Make (or retry) the DRAFT invoice for a sale on account. Never issues it, and never changes the sale. An invoice already made is never made again.")

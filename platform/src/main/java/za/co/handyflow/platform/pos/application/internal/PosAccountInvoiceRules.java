@@ -64,4 +64,11 @@ final class PosAccountInvoiceRules {
         if (invoiceTotal == null || invoiceTotal.compareTo(saleTotal) == 0) return null;
         return "The draft total " + invoiceTotal.toPlainString() + " differs from the sale total " + saleTotal.toPlainString() + ". Check it before issuing.";
     }
+
+    /** What is still owed on an invoice: total less paid less credited, never below zero. Missing paid or credited count as zero. */
+    static BigDecimal owing(BigDecimal total, BigDecimal paid, BigDecimal credited) {
+        BigDecimal t = total == null ? BigDecimal.ZERO : total;
+        BigDecimal left = t.subtract(paid == null ? BigDecimal.ZERO : paid).subtract(credited == null ? BigDecimal.ZERO : credited);
+        return left.signum() < 0 ? BigDecimal.ZERO : left;
+    }
 }

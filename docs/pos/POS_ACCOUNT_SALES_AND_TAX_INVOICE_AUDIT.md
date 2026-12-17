@@ -78,3 +78,5 @@ A0, then A1, A2, A3, A4. A5 after Q8. A6 and D1 need Invoicing changes and wait.
 ## 8. Not verified
 
 Read from the code only; nothing was run. I did not confirm whether issuing a draft needs an approval on every tenant, nor how Invoicing records payment for a document made by another module.
+
+**A4 (finished in 0765):** a read of one sale's invoice from Invoicing on request (number, status, paid, credited, owing), shown from the sale list for managers. POS stores no balance. A5 still waits on Q8; A6 and D1 still need Invoicing changes.
