@@ -14,12 +14,15 @@ import { useAuthStore } from "../../store/auth.store"
 import SiteAccessPanel from "./SiteAccessPanel"
 import { accessErrorText } from "./siteScopeLogic"
 import { filterUsers, limitText, reachText, seesNothing, statusNote, summariseUsers, type LimitedUser } from "./limitedUsersLogic"
+import SecOnly from "./SecOnly"
+import { useSecurityAccess } from "./useSecurityAccess"
 
 const muted: React.CSSProperties = { fontSize: 13, color: "var(--hf-text-muted)" }
 const field: React.CSSProperties = { padding: "6px 8px", border: "1px solid var(--hf-border)", borderRadius: 7, background: "var(--hf-surface)", color: "var(--hf-text)", fontSize: 13, minWidth: 0 }
 const btn: React.CSSProperties = { padding: "6px 10px", border: "1px solid var(--hf-border)", borderRadius: 7, background: "var(--hf-surface)", color: "var(--hf-text-secondary)", cursor: "pointer", fontSize: 13 }
 
 export default function SiteAccessOverviewTab() {
+  const access = useSecurityAccess()
   const canAdmin = usePermission("SECURITY_ADMIN")
   const myId = useAuthStore(s => s.user?.userId)
   const [text, setText] = useState("")
@@ -56,7 +59,9 @@ export default function SiteAccessOverviewTab() {
                 </div>
                 {note && <Chip tone="neutral">{note}</Chip>}
                 <Chip tone={seesNothing(u) ? "bad" : "info"}>{reachText(u)}</Chip>
+                <SecOnly when={access.securityAdmin}>
                 <button type="button" style={btn} aria-label={`Edit access for ${u.name}`} onClick={() => setEditing(u)}>Edit access</button>
+                </SecOnly>
               </div>
             )
           })}

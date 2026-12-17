@@ -3,6 +3,8 @@ import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { Camera, Plus, Key, Wifi, WifiOff, Clock } from "lucide-react"
+import SecOnly from "./SecOnly"
+import { useSecurityManage } from "./useSecurityAccess"
 
 interface CameraRecord {
   id: string
@@ -27,6 +29,7 @@ const STATUS_CONFIG = {
 const fmtDate = (d: string | null) => d ? new Date(d).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }) : "Never"
 
 export default function CctvTab() {
+  const securityManage = useSecurityManage()
   const qc = useQueryClient()
   const [showAdd,    setShowAdd]    = useState(false)
   const [secret,     setSecret]     = useState<{ cameraId: string; webhookSecret: string } | null>(null)
@@ -86,10 +89,12 @@ export default function CctvTab() {
             {cameras.filter(c => c.status === "ACTIVE").length} active · {cameras.filter(c => c.status === "OFFLINE").length} offline
           </p>
         </div>
+        <SecOnly when={securityManage}>
         <button onClick={() => setShowAdd(true)}
           style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 16px", borderRadius: 8, border: "none", background: "var(--hf-accent)", color: "var(--hf-text-on-solid)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
           <Plus size={14} /> Add Camera
         </button>
+        </SecOnly>
       </div>
 
       {/* Secret reveal */}
@@ -132,21 +137,27 @@ export default function CctvTab() {
                   </p>
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
+                  <SecOnly when={securityManage}>
                   <button onClick={() => genSecret.mutate(c.id)}
                     style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 10px", borderRadius: 7, border: "1px solid var(--hf-border)", background: "var(--hf-surface-muted)", color: "var(--hf-text-secondary)", fontSize: 11, cursor: "pointer" }}>
                     <Key size={11} /> Secret
                   </button>
+                  </SecOnly>
                   {c.status === "ACTIVE" && (
+                    <SecOnly when={securityManage}>
                     <button onClick={() => markOffline.mutate(c.id)}
                       style={{ padding: "6px 10px", borderRadius: 7, border: "1px solid var(--hf-danger-border)", background: "var(--hf-danger-soft)", color: "var(--hf-danger-text-strong)", fontSize: 11, cursor: "pointer" }}>
                       Offline
                     </button>
+                    </SecOnly>
                   )}
                   {c.status === "OFFLINE" && (
+                    <SecOnly when={securityManage}>
                     <button onClick={() => markActive.mutate(c.id)}
                       style={{ padding: "6px 10px", borderRadius: 7, border: "1px solid var(--hf-success-border)", background: "var(--hf-success-soft)", color: "var(--hf-success-text-strong)", fontSize: 11, cursor: "pointer" }}>
                       Activate
                     </button>
+                    </SecOnly>
                   )}
                 </div>
               </div>

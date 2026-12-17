@@ -13,6 +13,8 @@ import {
   ClipboardList, Plus, ChevronDown, ChevronUp, MapPin, Users2, Phone,
   CheckCircle2, Clock, FileText, Send,
 } from "lucide-react"
+import SecOnly from "./SecOnly"
+import { useSecurityAccess } from "./useSecurityAccess"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -110,6 +112,7 @@ export default function PostOrdersTab() {
 // ── Reusable order panel (site-level when postId=null, post-level otherwise) ───
 
 function PostOrderPanel({ siteId, postId, qc }: { siteId: string; postId: string | null; qc: ReturnType<typeof useQueryClient> }) {
+  const access = useSecurityAccess()
   const [error, setError] = useState("")
   const [showHistory, setShowHistory] = useState(false)
   const [showNewDraft, setShowNewDraft] = useState(false)
@@ -229,16 +232,20 @@ function PostOrderPanel({ siteId, postId, qc }: { siteId: string; postId: string
             <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--hf-warning-text-strong)" }}>
               <Clock size={13} /> A draft (v{draft.version}) is waiting to be published.
             </span>
+            <SecOnly when={access.siteManage}>
             <button onClick={() => publish.mutate(draft.id)} disabled={publish.isPending}
               style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 14px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 7, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
               <Send size={13} /> {publish.isPending ? "Publishing…" : "Publish Draft"}
             </button>
+            </SecOnly>
           </>
         ) : (
+          <SecOnly when={access.siteManage}>
           <button onClick={openNewDraft}
             style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 16px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
             <Plus size={14} /> {current ? "New Version" : "Create Order"}
           </button>
+          </SecOnly>
         )}
         {history.length > 0 && (
           <button onClick={() => setShowHistory(v => !v)}
@@ -315,6 +322,7 @@ function Field({ label, value }: { label: string; value: string }) {
 // ── Posts panel ──────────────────────────────────────────────────────────────
 
 function PostsPanel({ siteId, qc }: { siteId: string; qc: ReturnType<typeof useQueryClient> }) {
+  const access = useSecurityAccess()
   const [error, setError] = useState("")
   const [selectedPost, setSelectedPost] = useState<string | null>(null)
   const [showNew, setShowNew] = useState(false)
@@ -334,10 +342,12 @@ function PostsPanel({ siteId, qc }: { siteId: string; qc: ReturnType<typeof useQ
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+        <SecOnly when={access.siteManage}>
         <button onClick={() => { setForm({ name: "", description: "" }); setShowNew(true); setError("") }}
           style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 16px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
           <Plus size={14} /> New Post
         </button>
+        </SecOnly>
       </div>
       {error && <div style={{ padding: "10px 14px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, color: "var(--hf-danger-text)", fontSize: 13, marginBottom: 14 }}>{error}</div>}
 
@@ -400,6 +410,7 @@ function PostsPanel({ siteId, qc }: { siteId: string; qc: ReturnType<typeof useQ
 // ── Contacts panel ───────────────────────────────────────────────────────────
 
 function ContactsPanel({ siteId, qc }: { siteId: string; qc: ReturnType<typeof useQueryClient> }) {
+  const access = useSecurityAccess()
   const [error, setError] = useState("")
   const [showNew, setShowNew] = useState(false)
   const [form, setForm] = useState({ name: "", role: "OTHER", phone: "", email: "" })
@@ -418,10 +429,12 @@ function ContactsPanel({ siteId, qc }: { siteId: string; qc: ReturnType<typeof u
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+        <SecOnly when={access.siteManage}>
         <button onClick={() => { setForm({ name: "", role: "OTHER", phone: "", email: "" }); setShowNew(true); setError("") }}
           style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 16px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
           <Plus size={14} /> New Contact
         </button>
+        </SecOnly>
       </div>
       {error && <div style={{ padding: "10px 14px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, color: "var(--hf-danger-text)", fontSize: 13, marginBottom: 14 }}>{error}</div>}
       <p style={{ fontSize: 12, color: "var(--hf-text-faint)", marginBottom: 14 }}>Reusable across every post order at this site — update a contact once, every order referencing it stays current.</p>

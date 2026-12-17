@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { useAuthStore } from "../../store/auth.store"
 
 const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
 vi.mock("../../api/client", () => ({ apiClient: api }))
@@ -13,7 +14,7 @@ const item = (o: Record<string, unknown> = {}) => ({ deviceId: "d1", deviceName:
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DeviceCompliancePanel /></QueryClientProvider>)
 
 describe("DeviceCompliancePanel", () => {
-  beforeEach(() => { api.get.mockReset(); api.put.mockReset() })
+  beforeEach(() => { useAuthStore.setState({ user: { permissions: ["SECURITY_MANAGE"] } } as never); api.get.mockReset(); api.put.mockReset() })
   afterEach(cleanup)
 
   it("says plainly when no requirements are set", async () => {

@@ -11,7 +11,15 @@ const EXPECTED: Record<string, Record<string, number>> = {
   "RotationPatternsTab.tsx": { rosterManage: 6 },
   "PatrolRoutesTab.tsx": { patrolManage: 2 },
   "SitesTab.tsx": { siteManage: 4, clientPortalManage: 1, securityAdmin: 1 },
+  // 0802: the screens whose routes ask for the permissions below
+  "BranchesTab.tsx": { siteManage: 3 },
+  "RegionsPanel.tsx": { siteManage: 3 },
+  "PostOrdersTab.tsx": { siteManage: 4 },
+  "DeviceSessionsTab.tsx": { attendanceOverride: 1 },
+  "SiteAccessOverviewTab.tsx": { securityAdmin: 1 },
 }
+// Cameras, screening records and the device policy still ask for SECURITY_MANAGE itself.
+const MANAGE: Record<string, number> = { "CctvTab.tsx": 4, "GuardScreeningTab.tsx": 2, "DeviceCompliancePanel.tsx": 1 }
 
 const count = (src: string, flag: string) => (src.match(new RegExp(`<SecOnly when=\\{access\\.${flag}\\}>`, "g")) ?? []).length
 
@@ -24,6 +32,14 @@ describe("security screens gate their buttons by the split permissions", () => {
       // nothing else is wrapped: a new gate must be added here on purpose
       const total = (src.match(/<SecOnly when=/g) ?? []).length
       expect({ file, total }).toEqual({ file, total: Object.values(flags).reduce((a, b) => a + b, 0) })
+    })
+  }
+  for (const [file, n] of Object.entries(MANAGE)) {
+    it(`${file} (SECURITY_MANAGE)`, () => {
+      const src = readFileSync(join(__dirname, file), "utf8")
+      expect(src).toContain("useSecurityManage()")
+      expect({ file, n: (src.match(/<SecOnly when=\{securityManage\}>/g) ?? []).length }).toEqual({ file, n })
+      expect({ file, total: (src.match(/<SecOnly when=/g) ?? []).length }).toEqual({ file, total: n })
     })
   }
   it("the site branch and signed-QR controls are switched off, not hidden, without SECURITY_SITE_MANAGE", () => {

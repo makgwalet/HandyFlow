@@ -6,6 +6,8 @@ import { useState } from "react"
 import SharedDevicesPanel from "./SharedDevicesPanel"
 import FleetHealthPanel from "./FleetHealthPanel"
 import DeviceCompliancePanel from "./DeviceCompliancePanel"
+import SecOnly from "./SecOnly"
+import { useSecurityAccess } from "./useSecurityAccess"
 
 interface DeviceSession {
   sessionId: string
@@ -28,6 +30,7 @@ const fmtDate  = (iso: string) => new Date(iso).toLocaleDateString("en-ZA", { da
 const fmtDur   = (min: number | null) => min == null ? "ongoing" : min < 60 ? `${min}m` : `${Math.floor(min/60)}h ${min%60}m`
 
 export default function DeviceSessionsTab() {
+  const access = useSecurityAccess()
   const qc = useQueryClient()
   const [forceClose, setForceClose] = useState<string | null>(null)
   const [reason, setReason]         = useState("")
@@ -103,11 +106,13 @@ export default function DeviceSessionsTab() {
                     {s.shiftSummary && ` · ${s.shiftSummary}`}
                   </div>
                 </div>
+                <SecOnly when={access.attendanceOverride}>
                 <button
                   onClick={() => { setForceClose(s.sessionId); setReason(""); setApiError("") }}
                   style={{ display: "flex", alignItems: "center", gap: 5, padding: "6px 12px", borderRadius: 7, border: "1px solid var(--hf-danger-border)", background: "var(--hf-danger-soft)", color: "var(--hf-danger-text-strong)", fontSize: 11, fontWeight: 600, cursor: "pointer" }}>
                   <LogOut size={12} /> Force Close
                 </button>
+                </SecOnly>
               </div>
             ))}
           </div>

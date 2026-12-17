@@ -7,6 +7,8 @@ import RegionsPanel from "./RegionsPanel"
 import type { RegionInfo } from "./regionAccessLogic"
 import { moveWarning, regionOfBranch } from "./regionsLogic"
 import { accessErrorText } from "./siteScopeLogic"
+import SecOnly from "./SecOnly"
+import { useSecurityAccess } from "./useSecurityAccess"
 
 interface Branch {
   id: string; tenantId: string; name: string
@@ -19,6 +21,7 @@ const btn = (bg: string, color="var(--hf-text-on-solid)") => ({ padding:"8px 16p
 const sbtn = { padding:"8px 16px", borderRadius:8, border:"1px solid var(--hf-border)", background:"var(--hf-surface)", fontSize:13, cursor:"pointer", color:"var(--hf-text-secondary)" as const }
 
 export default function BranchesTab() {
+  const access = useSecurityAccess()
   const qc = useQueryClient()
   const [view, setView] = useState<"list"|"create"|"edit">("list")
   const [editing, setEditing] = useState<Branch | null>(null)
@@ -92,9 +95,11 @@ export default function BranchesTab() {
             <p style={{margin:0,fontSize:12,color:"var(--hf-text-faint)"}}>Regional / operational subdivisions — assign sites and guards per branch</p>
           </div>
         </div>
+        <SecOnly when={access.siteManage}>
         <button style={{...btn("var(--hf-info)"),display:"flex",alignItems:"center",gap:6}} onClick={openCreate}>
           <Plus size={14}/> New Branch
         </button>
+        </SecOnly>
       </div>
 
       {err && (
@@ -179,15 +184,19 @@ export default function BranchesTab() {
                     </td>
                     <td style={{padding:"11px 14px"}}>
                       <div style={{display:"flex",gap:6}}>
+                        <SecOnly when={access.siteManage}>
                         <button style={{display:"flex",alignItems:"center",gap:4,padding:"5px 10px",borderRadius:7,border:"1px solid var(--hf-border)",background:"var(--hf-surface-muted)",fontSize:12,cursor:"pointer",color:"var(--hf-text-secondary)"}}
                           onClick={()=>openEdit(b)}>
                           <Pencil size={11}/> Edit
                         </button>
+                        </SecOnly>
                         {b.active && (
+                          <SecOnly when={access.siteManage}>
                           <button style={{display:"flex",alignItems:"center",gap:4,padding:"5px 10px",borderRadius:7,border:"1px solid var(--hf-danger-border)",background:"var(--hf-danger-soft)",fontSize:12,cursor:"pointer",color:"var(--hf-danger-text-strong)"}}
                             onClick={()=>{ if(confirm(`Deactivate branch "${b.name}"?`)) deleteMut.mutate(b.id) }}>
                             <Trash2 size={11}/> Deactivate
                           </button>
+                          </SecOnly>
                         )}
                       </div>
                     </td>

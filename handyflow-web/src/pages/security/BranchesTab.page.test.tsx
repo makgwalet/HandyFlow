@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { useAuthStore } from "../../store/auth.store"
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }))
 vi.mock("../../api/client", () => ({ apiClient: api }))
@@ -15,6 +16,7 @@ const show = () => render(<QueryClientProvider client={new QueryClient({ default
 
 describe("BranchesTab regions", () => {
   beforeEach(() => {
+    useAuthStore.setState({ user: { permissions: ["SECURITY_SITE_MANAGE"] } } as never)
     for (const f of Object.values(api)) f.mockReset()
     api.get.mockImplementation((u: string) => u === "/api/v1/security/branches" ? Promise.resolve(wrap(branches)) : u === "/api/v1/security/regions" ? Promise.resolve(wrap(regions)) : Promise.reject(new Error("unexpected " + u)))
     api.post.mockResolvedValue(wrap(branch("b9", "Cape Town", null)))
@@ -93,5 +95,13 @@ describe("BranchesTab regions", () => {
     fireEvent.change(screen.getByPlaceholderText(/e\.g\. Gauteng Region/), { target: { value: "X" } })
     fireEvent.click(screen.getByText("Create Branch"))
     expect(await screen.findByText(/needs access to the whole company/)).toBeTruthy()
+  })
+
+  it("offers no way to add, edit or remove a branch without SECURITY_SITE_MANAGE", async () => {
+    useAuthStore.setState({ user: { permissions: ["SECURITY_READ", "SECURITY_MANAGE"] } } as never)
+    show()
+    await screen.findByText("Durban")
+    expect(screen.queryByText("New Branch")).toBeNull()
+    expect(screen.queryByText("Edit")).toBeNull()
   })
 })

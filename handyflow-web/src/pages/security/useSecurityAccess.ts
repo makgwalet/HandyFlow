@@ -25,3 +25,9 @@ export function useSecurityAccess(): SecurityAccess {
     securityAdmin: usePermission("SECURITY_ADMIN"),
   }
 }
+
+/** SECURITY_MANAGE itself: the coarse permission that still guards cameras, screening records, complaints and device policy. Kept apart from
+ *  SecurityAccess on purpose, which lists only what was split out of it. */
+export function useSecurityManage(): boolean {
+  return usePermission("SECURITY_MANAGE")
+}

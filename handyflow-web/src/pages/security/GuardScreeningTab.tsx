@@ -12,6 +12,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { getAllGuards } from "./fetchAllPages"
 import { ShieldCheck, Plus, CheckCircle2, XCircle, HelpCircle, Clock3, AlertTriangle } from "lucide-react"
+import SecOnly from "./SecOnly"
+import { useSecurityManage } from "./useSecurityAccess"
 
 interface Guard { id: string; fullName: string }
 
@@ -38,6 +40,7 @@ const submitBtn: React.CSSProperties = { padding: "9px 18px", border: "none", bo
 const fmtDate = (s: string | null) => s ? new Date(s).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) : "—"
 
 export default function GuardScreeningTab() {
+  const securityManage = useSecurityManage()
   const qc = useQueryClient()
   const [guardId, setGuardId] = useState("")
   const [error, setError] = useState("")
@@ -116,10 +119,12 @@ export default function GuardScreeningTab() {
           {error && <div style={{ padding: "10px 14px", background: "var(--hf-danger-soft)", border: "1px solid var(--hf-danger-border)", borderRadius: 8, color: "var(--hf-danger-text)", fontSize: 13, marginBottom: 14 }}>{error}</div>}
 
           <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+            <SecOnly when={securityManage}>
             <button onClick={() => { setNewForm({ screeningType: "CRIMINAL_RECORD_CHECK", reason: "ONBOARDING" }); setShowNew(true); setError("") }}
               style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 16px", background: "var(--hf-primary)", color: "var(--hf-text-on-solid)", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
               <Plus size={14} /> New Screening
             </button>
+            </SecOnly>
           </div>
 
           {isLoading ? (
@@ -155,10 +160,12 @@ export default function GuardScreeningTab() {
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                       <span style={{ fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 20, background: rc.bg, color: rc.color }}>{rc.label}</span>
                       {r.result === "PENDING" && (
+                        <SecOnly when={securityManage}>
                         <button onClick={() => { setResultForm({ result: "PASS", conductedBy: "", conductedAt: new Date().toISOString().slice(0, 10), nextDueAt: "", reportRef: "", notes: "" }); setResultFor(r) }}
                           style={{ padding: "6px 12px", borderRadius: 7, border: "1px solid var(--hf-primary)", background: "var(--hf-info-soft)", color: "var(--hf-primary-text)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                           Record Result
                         </button>
+                        </SecOnly>
                       )}
                     </div>
                   </div>

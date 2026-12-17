@@ -12,6 +12,8 @@ import {
   APP_VERSION_MAX, formProblem, formToRequest, isChanged, missingText, orderItems, policyToForm, summaryText, violationLabel,
   type ComplianceReport, type PolicyForm, type PolicyView,
 } from "./deviceComplianceLogic"
+import SecOnly from "./SecOnly"
+import { useSecurityManage } from "./useSecurityAccess"
 
 const th: React.CSSProperties = { textAlign: "left", padding: "8px 10px", fontSize: 11, color: "var(--hf-text-muted)", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.4 }
 const td: React.CSSProperties = { padding: "9px 10px", fontSize: 13, borderTop: "1px solid var(--hf-border-subtle)" }
@@ -21,6 +23,7 @@ const btn: React.CSSProperties = { padding: "5px 12px", border: "1px solid var(-
 
 /** Remounted (by key) after every save, so the form always starts from what the server holds. */
 function PolicyEditor({ policy }: { policy: PolicyView }) {
+  const securityManage = useSecurityManage()
   const qc = useQueryClient()
   const [form, setForm] = useState<PolicyForm>(() => policyToForm(policy))
   const [problem, setProblem] = useState<string | null>(null)
@@ -47,9 +50,11 @@ function PolicyEditor({ policy }: { policy: PolicyView }) {
       <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, color: "var(--hf-text)" }}>
         <input type="checkbox" checked={form.blockRooted} onChange={e => set({ blockRooted: e.target.checked })} /> No rooted or jailbroken phones
       </label>
+      <SecOnly when={securityManage}>
       <button type="button" style={{ ...btn, opacity: bad || !changed ? 0.5 : 1 }} disabled={!!bad || !changed || save.isPending} onClick={() => save.mutate()}>
         {save.isPending ? "Saving…" : "Save policy"}
       </button>
+      </SecOnly>
       {bad && <span role="alert" style={{ ...muted, color: "var(--hf-danger-text)", flexBasis: "100%" }}>{bad}</span>}
       {problem && <span role="alert" style={{ ...muted, color: "var(--hf-danger-text)", flexBasis: "100%" }}>{problem}</span>}
     </div>

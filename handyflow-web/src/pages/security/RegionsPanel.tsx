@@ -8,6 +8,8 @@ import { apiClient } from "../../api/client"
 import { accessErrorText } from "./siteScopeLogic"
 import type { RegionInfo } from "./regionAccessLogic"
 import { NAME_MAX, deleteBlock, nameProblem, regionLine } from "./regionsLogic"
+import SecOnly from "./SecOnly"
+import { useSecurityAccess } from "./useSecurityAccess"
 
 const muted: React.CSSProperties = { fontSize: 12, color: "var(--hf-text-muted)" }
 const field: React.CSSProperties = { padding: "6px 8px", border: "1px solid var(--hf-border)", borderRadius: 7, background: "var(--hf-surface)", color: "var(--hf-text)", fontSize: 13, minWidth: 0 }
@@ -19,6 +21,7 @@ const unwrap = (r: { data?: { data?: unknown } & Record<string, unknown> } | und
 }
 
 export default function RegionsPanel() {
+  const access = useSecurityAccess()
   const qc = useQueryClient()
   const list = useQuery<RegionInfo[]>({
     queryKey: ["security-regions"],
@@ -65,14 +68,18 @@ export default function RegionsPanel() {
             ) : (
               <>
                 <span style={{ flex: 1, fontSize: 13, fontWeight: 600, color: "var(--hf-text)" }}>{r.name}<span style={{ ...muted, fontWeight: 400, marginLeft: 8 }}>{regionLine(r)}</span></span>
+                <SecOnly when={access.siteManage}>
                 <button type="button" style={btn} onClick={() => { setProblem(null); setConfirming(null); setEditing({ id: r.id, name: r.name }) }}>Rename</button>
+                </SecOnly>
                 {confirming === r.id ? (
                   <>
                     <button type="button" style={{ ...btn, color: "var(--hf-danger-text-strong)" }} disabled={remove.isPending} onClick={() => remove.mutate(r.id)}>Confirm delete {r.name}</button>
                     <button type="button" style={btn} onClick={() => setConfirming(null)}>Keep</button>
                   </>
                 ) : (
+                  <SecOnly when={access.siteManage}>
                   <button type="button" style={{ ...btn, opacity: block ? 0.5 : 1 }} disabled={!!block} title={block ?? undefined} aria-label={`Delete ${r.name}`} onClick={() => setConfirming(r.id)}>Delete</button>
+                  </SecOnly>
                 )}
               </>
             )}
@@ -81,7 +88,9 @@ export default function RegionsPanel() {
       })}
       <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
         <input aria-label="New region name" placeholder="New region, e.g. KwaZulu-Natal" style={{ ...field, flex: 1, minWidth: 160 }} value={name} onChange={e => setName(e.target.value)} />
+        <SecOnly when={access.siteManage}>
         <button type="button" style={{ ...btn, opacity: !name.trim() || newProblem ? 0.5 : 1 }} disabled={!name.trim() || !!newProblem || create.isPending} onClick={() => create.mutate(name)}>Add region</button>
+        </SecOnly>
       </div>
       {newProblem && <div role="alert" style={{ ...muted, color: "var(--hf-danger-text)", marginTop: 4 }}>{newProblem}</div>}
       {problem && <div role="alert" style={{ ...muted, color: "var(--hf-danger-text)", marginTop: 6 }}>{problem}</div>}

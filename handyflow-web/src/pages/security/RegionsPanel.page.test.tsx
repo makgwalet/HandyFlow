@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { useAuthStore } from "../../store/auth.store"
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }))
 vi.mock("../../api/client", () => ({ apiClient: api }))
@@ -13,6 +14,7 @@ const show = () => render(<QueryClientProvider client={new QueryClient({ default
 
 describe("RegionsPanel", () => {
   beforeEach(() => {
+    useAuthStore.setState({ user: { permissions: ["SECURITY_SITE_MANAGE"] } } as never)
     for (const f of Object.values(api)) f.mockReset()
     api.get.mockResolvedValue(wrap(base))
   })
@@ -96,5 +98,13 @@ describe("RegionsPanel", () => {
     api.get.mockResolvedValue(wrap([]))
     show()
     expect(await screen.findByText("No regions yet.")).toBeTruthy()
+  })
+
+  it("is read-only without SECURITY_SITE_MANAGE", async () => {
+    useAuthStore.setState({ user: { permissions: ["SECURITY_READ", "SECURITY_MANAGE"] } } as never)
+    show()
+    await screen.findByText(/KZN/)
+    expect(screen.queryByText("Rename")).toBeNull()
+    expect(screen.queryByLabelText(/^Delete /)).toBeNull()
   })
 })

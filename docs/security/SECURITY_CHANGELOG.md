@@ -79,3 +79,16 @@ Web only. The server's routes for incidents, the control room, rotations, patrol
 - **Ran here:** the whole `src/pages/security` folder (911 tests pass). `tsc` shows one error in the folder, in `securityPdf.test.ts`, a file this patch does not touch.
 - **Not run:** in a browser.
 - **Still ungated (not done):** `BranchesTab`, `CctvTab`, `CloseProtectionTab`, `PostOrdersTab`, `GuardScreeningTab` and a few panels. Their routes ask for `SECURITY_MANAGE` or `SECURITY_ADMIN`, so they were left for a separate look.
+
+## 0802: buttons on eight more Security screens follow the permissions (web)
+
+Web only. Same method as 0801, for the screens it left. Each button that calls a guarded route is wrapped in `SecOnly`:
+
+- **Site permission (`SECURITY_SITE_MANAGE`):** branches (new, edit, deactivate), regions (rename, delete, add), post orders, posts and contacts (new, publish).
+- **`SECURITY_ATTENDANCE_OVERRIDE`:** force-closing a device session.
+- **`SECURITY_ADMIN`:** "Edit access" on the site-access overview (the server asks ADMIN for branch, region and site scope).
+- **`SECURITY_MANAGE` itself** (cameras, guard screening records, the device policy still ask for it; read through a new `useSecurityManage`, kept out of `SecurityAccess` so that list stays exactly the split-out permissions): CCTV register, secret, offline, activate; screening new and record result; device policy save.
+- **Not changed:** Close Protection (the whole section is already gated by `VIP_DETAIL_ACCESS` in navigation); complaints (already gated); the guard screening decision (already gated).
+- **Tests:** `securityGates.test.ts` now pins 14 cases across 13 screens; a gate pointed at the wrong permission failed it. The branches, regions and device-policy page tests now sign in with the right permission, and two new tests check a person without it is offered no button. Folder passes (927).
+- **Type-check:** no new errors from this patch. Two errors were already there and are not touched: `securityPdf.test.ts`, and `IncidentsTab` (the PDF button calls itself; see 0803).
+- **Not run:** in a browser.
