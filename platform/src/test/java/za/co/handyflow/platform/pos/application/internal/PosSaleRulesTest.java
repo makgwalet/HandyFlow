@@ -135,4 +135,29 @@ class PosSaleRulesTest {
         var legs = List.of(new za.co.handyflow.platform.pos.dto.SplitPaymentLine("VOUCHER", TEN, null, null));
         assertThat(PosSaleRules.voucherProblem(withRef("SPLIT", null, legs), true, true)).isNull();
     }
+
+    private static ProcessSaleRequest forCustomer(String method, java.util.UUID customer, List<za.co.handyflow.platform.pos.dto.SplitPaymentLine> split) {
+        return new ProcessSaleRequest(customer, null,
+                List.of(new ProcessSaleRequest.SaleLineItem(null, "Mug", ONE, TEN, null)), method, null, null, split, null, null, null);
+    }
+
+    @Test void anAccountSaleNeedsAChosenCustomerWhenTheSettingIsOn() {
+        assertThat(PosSaleRules.accountProblem(forCustomer("ACCOUNT", null, null), true, false, false)).isEqualTo(PosSaleRules.ACCOUNT_NEEDS_CUSTOMER);
+        assertThat(PosSaleRules.accountProblem(forCustomer("ACCOUNT", java.util.UUID.randomUUID(), null), true, false, false)).isNull();
+    }
+
+    @Test void aBlockedCustomerCannotBuyOnAccountWhenTheSettingIsOn() {
+        assertThat(PosSaleRules.accountProblem(forCustomer("ACCOUNT", java.util.UUID.randomUUID(), null), true, false, true)).isEqualTo(PosSaleRules.ACCOUNT_CUSTOMER_BLOCKED);
+    }
+
+    @Test void anAccountLegOfASplitCountsAsAnAccountSale() {
+        var legs = List.of(new za.co.handyflow.platform.pos.dto.SplitPaymentLine("ACCOUNT", TEN, null, null));
+        assertThat(PosSaleRules.accountProblem(forCustomer("SPLIT", null, legs), true, false, false)).isEqualTo(PosSaleRules.ACCOUNT_NEEDS_CUSTOMER);
+    }
+
+    @Test void otherMethodsTheSettingOffAndExchangesAreNeverAffected() {
+        assertThat(PosSaleRules.accountProblem(forCustomer("CASH", null, null), true, false, true)).isNull();
+        assertThat(PosSaleRules.accountProblem(forCustomer("ACCOUNT", null, null), false, false, true)).isNull();
+        assertThat(PosSaleRules.accountProblem(forCustomer("ACCOUNT", null, null), true, true, true)).isNull();
+    }
 }

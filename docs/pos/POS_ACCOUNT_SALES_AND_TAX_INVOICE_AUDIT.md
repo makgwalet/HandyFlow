@@ -39,10 +39,10 @@ Nothing here is a tax or legal opinion. A till slip is not a tax invoice. A Sout
 
 ## 4. Proposed slices (each independently testable; off by default)
 
-**A0: say it plainly (no behaviour change).**
+**A0: say it plainly (no behaviour change). BUILT in 0731.**
 Count account sales by day on the Ledger check ("sold on account, no invoice recorded") so the hole is shown as its own line, not mixed into "not in any shift".
 
-**A1: require a customer for account sales (server, setting `requireCustomerForAccount`, default off).**
+**A1: require a customer for account sales (server, setting `requireCustomerForAccount`, default off). BUILT in 0731.**
 When on, an ACCOUNT sale without a chosen customer is refused, and a blocked customer is refused for ACCOUNT. Other methods unchanged. The till already has the customer picker.
 
 **A2: invoice link on the sale (server).**

@@ -379,14 +379,20 @@ public class PosService {
                                     boolean canOverridePrice, UUID tillId, boolean checkCustomer) {
         // ── Customer link (phase 3): a chosen customer must exist in this business's CRM ──
         String customerName = req.customerName();
+        boolean customerBlocked = false;
         if (checkCustomer && req.customerId() != null && crmFacade != null) {
             var found = crmFacade.findCustomerById(tenantId, req.customerId())
                     .orElseThrow(() -> new BusinessException("That customer was not found. Choose again, or sell without a customer."));
             if (customerName == null || customerName.isBlank()) customerName = found.name();
+            customerBlocked = found.isBlocked();
         }
 
         // ── Input checks (always on; reject only values that cannot be a real sale) ──
         PosSaleRules.validate(req);
+
+        // ── Account sale (A1): off unless the tenant turned it on. A sale on account needs a chosen customer who is not blocked.
+        String accountProblem = PosSaleRules.accountProblem(req, posSettingsService.requireCustomerForAccount(tenantId), !checkCustomer, customerBlocked);
+        if (accountProblem != null) throw new BusinessException(accountProblem);
 
         // ── Voucher tender (G0): off unless the tenant turned it on. An exchange (checkCustomer false) builds its own voucher leg.
         String voucherProblem = PosSaleRules.voucherProblem(req, posSettingsService.restrictVoucherTender(tenantId), !checkCustomer);

@@ -26,5 +26,6 @@ public record UpdatePosSettingsRequest(
         @jakarta.validation.constraints.Min(1) Integer autoRetryGapMinutes,
         Boolean journalOnShiftDate,
         Boolean useCompanyVat,
-        Boolean pricesIncludeVat
+        Boolean pricesIncludeVat,
+        Boolean requireCustomerForAccount
 ) {}

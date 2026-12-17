@@ -23,13 +23,14 @@ final class PosLedgerReconRules {
         NOT_YET_DUE("Shift still open", "The shift is not closed yet; its journal is posted when it closes."),
         FAILED("Failed to post", "The last attempt failed. Fix the cause, then use \"Post again\" on the shift."),
         NEVER_ATTEMPTED("Closed, never attempted", "The shift is closed but POS has no record of trying to post it (closed before posting was tracked, or the app stopped between closing and posting)."),
+        ACCOUNT_SALES("Sold on account, no invoice", "A sale on account never joins a shift and POS does not raise an invoice for it yet, so its revenue is in no journal and no invoice. Raise the invoice in Invoicing."),
         NO_SHIFT("Not in any shift", "The sale was not attached to a cash shift, so it never reaches the ledger through POS.");
 
         final String label, explanation;
         Bucket(String label, String explanation) { this.label = label; this.explanation = explanation; }
 
         /** True when the money is not in the ledger and someone has to act or decide. */
-        boolean notInLedger() { return this == FAILED || this == NEVER_ATTEMPTED || this == NO_SHIFT; }
+        boolean notInLedger() { return this == FAILED || this == NEVER_ATTEMPTED || this == ACCOUNT_SALES || this == NO_SHIFT; }
     }
 
     /** Which bucket a sale belongs to, from its shift (null shift = not in any shift). */
@@ -73,6 +74,8 @@ final class PosLedgerReconRules {
             Shift s = r.shiftId() == null ? null : shifts.get(r.shiftId());
             // A row pointing at a shift we could not read is treated as not attached, never as posted.
             Bucket b = classify(s != null, s == null ? null : s.status(), s == null ? null : s.journalStatus());
+            // A sale on account never joins a shift: it is its own line, not mixed into "not in any shift".
+            if (s == null && !r.refund() && "ACCOUNT".equals(r.tender())) b = Bucket.ACCOUNT_SALES;
             byBucket.computeIfAbsent(b, k -> new Acc()).add(r);
             byTender.computeIfAbsent(b.name() + "|" + (r.tender() == null ? "?" : r.tender()), k -> new Acc()).add(r);
             if (s != null) {

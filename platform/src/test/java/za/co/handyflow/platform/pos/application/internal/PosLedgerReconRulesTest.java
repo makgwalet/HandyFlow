@@ -102,4 +102,17 @@ class PosLedgerReconRulesTest {
         assertThat(t.stream().map(PosLedgerReconRules.ShiftTender::net).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add))
                 .isEqualByComparingTo(res.shifts().get(0).net());
     }
+
+    @Test void aSaleOnAccountIsItsOwnLineNotMixedIntoNotInAnyShift() {
+        var res = PosLedgerReconRules.build(List.of(sale(null, "ACCOUNT", 2, "230.00"), sale(null, "CASH", 1, "10.00")), Map.of());
+        assertThat(res.buckets()).extracting(PosLedgerReconRules.BucketLine::bucket)
+                .containsExactly(Bucket.ACCOUNT_SALES, Bucket.NO_SHIFT);
+        assertThat(res.notInLedgerNet()).isEqualByComparingTo("240.00");   // both still count as not in the ledger
+        assertThat(Bucket.ACCOUNT_SALES.notInLedger()).isTrue();
+    }
+
+    @Test void aRefundWithNoShiftStaysNotInAnyShiftEvenIfItsMethodIsAccount() {
+        var res = PosLedgerReconRules.build(List.of(refund(null, "ACCOUNT", 1, "10.00")), Map.of());
+        assertThat(res.buckets()).extracting(PosLedgerReconRules.BucketLine::bucket).containsExactly(Bucket.NO_SHIFT);
+    }
 }

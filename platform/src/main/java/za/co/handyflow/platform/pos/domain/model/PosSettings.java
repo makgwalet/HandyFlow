@@ -124,6 +124,10 @@ public class PosSettings {
     @Column(name = "prices_include_vat", nullable = false)
     private boolean pricesIncludeVat = false;
 
+    /** A1. When true a sale on account needs a chosen customer who is not blocked. Off by default. */
+    @Column(name = "require_customer_for_account", nullable = false)
+    private boolean requireCustomerForAccount = false;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -197,6 +201,10 @@ public class PosSettings {
 
     public void updatePricesIncludeVat(Boolean on) {
         if (on != null) { this.pricesIncludeVat = on; this.updatedAt = Instant.now(); }
+    }
+
+    public void updateRequireCustomerForAccount(Boolean on) {
+        if (on != null) { this.requireCustomerForAccount = on; this.updatedAt = Instant.now(); }
     }
 
     public void updateExchanges(Boolean on) {

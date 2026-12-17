@@ -35,3 +35,14 @@ describe("prices include VAT setting", () => {
     expect(setForm).toHaveBeenLastCalledWith({ pricesIncludeVat: true })
   })
 })
+
+describe("account sale setting", () => {
+  it("is shown unticked by default and ticks through the form", () => {
+    const setForm = vi.fn()
+    render(<PosSettingsMore form={{}} setForm={setForm} onChanged={() => {}} />)
+    const box = screen.getByLabelText(/A sale on account needs a customer/) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    fireEvent.click(box)
+    expect(setForm).toHaveBeenLastCalledWith({ requireCustomerForAccount: true })
+  })
+})

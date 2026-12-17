@@ -78,6 +78,25 @@ final class PosSaleRules {
         return restrict && !viaExchange && usesVoucher(req) ? VOUCHER_MESSAGE : null;
     }
 
+    static final String ACCOUNT_NEEDS_CUSTOMER = "A sale on account needs a customer. Choose one first, or take another payment method.";
+    static final String ACCOUNT_CUSTOMER_BLOCKED = "This customer is blocked, so a sale cannot go on their account. Take another payment method, or ask a manager.";
+
+    /** True when the sale puts any of its amount on account, on its own or as a split leg. */
+    static boolean usesAccount(ProcessSaleRequest req) {
+        if ("ACCOUNT".equals(req.paymentMethod())) return true;
+        return req.splitPayments() != null && req.splitPayments().stream().anyMatch(l -> l != null && "ACCOUNT".equals(l.paymentMethod()));
+    }
+
+    /**
+     * A1: null when the sale may go ahead. With the setting on, a sale on account needs a chosen customer who is not blocked.
+     * Other payment methods are never affected. An exchange keeps its original customer and is not checked here.
+     */
+    static String accountProblem(ProcessSaleRequest req, boolean required, boolean viaExchange, boolean customerBlocked) {
+        if (!required || viaExchange || !usesAccount(req)) return null;
+        if (req.customerId() == null) return ACCOUNT_NEEDS_CUSTOMER;
+        return customerBlocked ? ACCOUNT_CUSTOMER_BLOCKED : null;
+    }
+
     /** Null means "no discount". */
     static boolean isPercent(BigDecimal pct) {
         return pct == null || (pct.signum() >= 0 && pct.compareTo(HUNDRED) <= 0);
