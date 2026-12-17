@@ -1,0 +1,22 @@
+# Tasks module: status of the 2026-12-17 review (TSK-01 to TSK-12)
+
+State after patch 0822. "Built" means written and checked as described in `TASKS_CHANGELOG.md`; none of it has run under Maven or in a browser yet.
+
+| Finding | Subject | State | Patch |
+|---|---|---|---|
+| TSK-01 | Private boards, board members | **Not built.** Decision recorded: existing and new boards stay company-wide by default. | - |
+| TSK-02 | Timesheet CSV formula injection | Built | 0817 |
+| TSK-03 | Read-only people cannot comment, tick, complete or log time | Built: `TASKS_CONTRIBUTE` (V1364) | 0818 |
+| TSK-04 | Comments notify only the assignee | Partly built: assignee and creator are told. Watchers and @mentions not built. | 0822 |
+| TSK-05 | No activity history | Built (time, create, assign, move, complete, due date, priority, link, comment). Not built: edits to title or description, checklist and attachment events. | 0820-0822 |
+| TSK-06 | Time entries cannot be edited or deleted | Built (author or manager; history keeps a record). No approval lock yet. | 0820-0821 |
+| TSK-07 | Linked record not checked | Built | 0819 |
+| TSK-08 | N+1 lookups | Built for the lists and board view. The single-task view still uses a few queries per task, on purpose. | 0819 |
+| TSK-09 | Overdue mailed once then silence | **Not built.** Needs a decision: a daily digest means more email. | - |
+| TSK-10 | Assignee list reads users directly | Built as "active users only". Not built: limit to people who can open Tasks. | 0819 |
+| TSK-11 | Plan limits not enforced (`ENTITLEMENT_ENFORCE=false`) | **Not built**, no limits invented. | - |
+| TSK-12 | Unused `tags` column | **Not built.** | - |
+
+Not built from the larger plan: projects and portfolios, subtasks and dependencies, recurrence, rules and automation, templates, workload view, timesheet approval, guest access, the "My work" page across modules, bulk change and saved filters, the HTML-engine PDF.
+
+Permissions now: `TASKS_READ`, `TASKS_CONTRIBUTE` (new), `TASKS_MANAGE`, `TASKS_ADMIN`.

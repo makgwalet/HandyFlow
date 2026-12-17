@@ -1,4 +1,4 @@
-# Verification checklist for patches 0654 to 0812
+# Verification checklist for patches 0654 to 0822
 
 What has been checked here and what has **not**. Most of the server Java from patch 0717 onward has never been compiled or run: the workspace that wrote it has no Spring, Lombok, JUnit or Mockito jars. It was syntax-checked and its pure rules were run in a stand-in harness. Passing the steps below is what turns "written" into "verified". Nothing here says the system is ready for production; that is your call after the steps, and after the device runs.
 
@@ -19,6 +19,7 @@ From `platform/`:
    - `.\mvnw.cmd test -Dtest="za.co.handyflow.platform.supplychain.**"`
    - `.\mvnw.cmd test -Dtest="za.co.handyflow.platform.security.**"`
    - `.\mvnw.cmd test -Dtest="za.co.handyflow.platform.agriculture.**"`
+   - `.\mvnw.cmd test -Dtest="za.co.handyflow.platform.tasks.**"`
    - `.\mvnw.cmd test -Dtest="ArchitectureVerificationTest,AuthorityCatalogueCoverageTest"`
 3. Then the whole suite once: `.\mvnw.cmd test`. Anything that fails and is outside POS, Supply Chain, Security and Agriculture is probably older; say so and I will not touch it.
 
@@ -26,7 +27,7 @@ Tests written without being run (most likely to need small fixes): the Mockito a
 
 ## 3. Start the server so the database changes apply
 
-Start the app against a scratch copy of the database first. Flyway applies the new migrations in order: **V1317 to V1363** (POS cards, Security split V1361, Agriculture split V1362, farm access V1363, and the ones between). Watch for any migration error and paste it. The migrations were run here on a scratch Postgres 16, but not on a copy of your data.
+Start the app against a scratch copy of the database first. Flyway applies the new migrations in order: **V1317 to V1365** (POS cards, Security split V1361, Agriculture split V1362, farm access V1363, Tasks permission V1364, Tasks history table V1365, and the ones between). Watch for any migration error and paste it. The migrations were run here on a scratch Postgres 16, but not on a copy of your data.
 
 ## 4. Settings you must set
 
@@ -39,10 +40,13 @@ Start the app against a scratch copy of the database first. Flyway applies the n
 - **Agriculture:** V1362 gave the new narrower change permissions to roles that had them before; remove the ones a role should not have. Create the **Field worker** role from its template (Agriculture access screen, role templates): `AGRICULTURE_READ` plus `AGRICULTURE_CAPTURE`.
 - **Agriculture farm access:** nobody is limited to certain farms until an owner sets a list on the farm's Access tab.
 
+- **Tasks:** V1364 gave the new `TASKS_CONTRIBUTE` to every role that holds `TASKS_MANAGE`. Give it (with `TASKS_READ`) to roles that should comment, tick checklist items, complete their own tasks and log their own time without editing tasks. Nothing is taken away.
+
 ## 6. Behaviour that changed on purpose (tell your people)
 
 - **Security attendance override** (0810): dismiss a no-show, force-close overtime and force-close a device session now need a written reason of at least 10 characters. A script that overrides with "ok" gets a 400.
 - **Agriculture, only for people limited to certain farms:** other farms answer "not found"; a farm transfer to a farm outside their list is refused; reminders about other farms are not sent to them. Unrestricted people see no change.
+- **Tasks** (0817-0822): the timesheet CSV puts an apostrophe in front of text starting with `=`, `+`, `-` or `@`; the assignee picker lists active users only; a task's linked record must exist in the company (400 `INVALID_LINK`); a comment now also notifies the person who created the task; time entries can be edited or deleted by their author or a manager, and every change appears in the new History tab.
 - **HandyFarm app:** treatments and scouting notes can be entered with no signal. A treatment kept on the phone does not show a withdrawal period on the farm until it is sent (the app says so).
 - **Guard app:** gate arrivals queued by an older version have their ID number moved from the database into the phone's keystore the first time the new version opens.
 
