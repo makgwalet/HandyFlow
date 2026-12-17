@@ -31,6 +31,7 @@ import {
 import { SectionedModulePage } from '../../components/shell/SectionedModulePage'
 import { POS_SECTIONS } from '../../navigation/moduleSections'
 import { useParams } from 'react-router-dom'
+import { chooseTotals, priceCartBody, vatLabelFor, type PriceCartResponse } from './posPriceCart'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -820,14 +821,28 @@ export function PosPage() {
     { subtotal: 0, discount: 0, vat: 0, total: 0 },
   )
 
+  // T3: the server prices the cart; the browser's sums above are the fallback while the answer is on its way or if it fails.
+  const { data: priced } = useQuery<PriceCartResponse | null>({
+    queryKey: ['pos-price-cart', JSON.stringify(priceCartBody(cart))],
+    queryFn: async () => {
+      const r = await apiClient.post('/api/v1/pos/price-cart', priceCartBody(cart))
+      return (r.data?.data ?? r.data) as PriceCartResponse
+    },
+    enabled: cart.length > 0,
+    retry: false,
+    staleTime: 30_000,
+  })
+  const shown = chooseTotals(totals, cart.length > 0 ? priced : null)
+  const vatLabel = vatLabelFor(cart.length > 0 ? priced : null)
+
   const change = payment === 'CASH' && tendered
-    ? Number(tendered) - totals.total
+    ? Number(tendered) - shown.total
     : null
 
   const canCharge =
     cart.length > 0 &&
     !saleMut.isPending &&
-    !(payment === 'CASH' && tendered !== '' && Number(tendered) < totals.total)
+    !(payment === 'CASH' && tendered !== '' && Number(tendered) < shown.total)
 
   const visibleStock = stock.filter(s => {
     if (!itemSearch) return true
@@ -1130,19 +1145,19 @@ export function PosPage() {
                     {/* Totals */}
                     {cart.length > 0 && (
                       <div style={{ borderTop: '1px solid var(--hf-border-subtle)', paddingTop: 10, marginBottom: 10 }}>
-                        {totals.discount > 0 && (
+                        {shown.discount > 0 && (
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--hf-accent-text)', marginBottom: 2 }}>
-                            <span>Discount</span><span>− {fmtR(totals.discount)}</span>
+                            <span>Discount</span><span>− {fmtR(shown.discount)}</span>
                           </div>
                         )}
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--hf-text-muted)', marginBottom: 2 }}>
-                          <span>Subtotal (excl. VAT)</span><span>{fmtR(totals.subtotal - totals.discount)}</span>
+                          <span>Subtotal (excl. VAT)</span><span>{fmtR(shown.subtotal - shown.discount)}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--hf-text-muted)', marginBottom: 7 }}>
-                          <span>VAT (15%)</span><span>{fmtR(totals.vat)}</span>
+                          <span>{vatLabel}</span><span>{fmtR(shown.vat)}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18, fontWeight: 800, color: 'var(--hf-text)', borderTop: '1px solid var(--hf-border)', paddingTop: 8 }}>
-                          <span>Total</span><span>{fmtR(totals.total)}</span>
+                          <span>Total</span><span>{fmtR(shown.total)}</span>
                         </div>
                       </div>
                     )}
@@ -1176,7 +1191,7 @@ export function PosPage() {
                           type="number"
                           value={tendered}
                           onChange={e => setTendered(e.target.value)}
-                          placeholder={`Tendered (min ${fmtR(totals.total)})`}
+                          placeholder={`Tendered (min ${fmtR(shown.total)})`}
                           style={{ ...inp, fontSize: 12 }}
                         />
                       )}
@@ -1229,7 +1244,7 @@ export function PosPage() {
                         padding: '13px', fontSize: 15, fontWeight: 800,
                         cursor: canCharge ? 'pointer' : 'not-allowed', width: '100%',
                       }}>
-                      {saleMut.isPending ? 'Processing…' : `Charge ${fmtR(totals.total)}`}
+                      {saleMut.isPending ? 'Processing…' : `Charge ${fmtR(shown.total)}`}
                     </button>
                   </div>
                 </div>
@@ -1829,10 +1844,10 @@ export function PosPage() {
             {exchangeOn && exchangesOn && (() => {
               const xForm = { items: showRefund.items, qtyById: refundLines, damagedById: refundDamaged, reason: refundReason,
                 reasonCode: refundCode, cart, differenceMethod: xMethod, tendered: xTendered, paymentRef: xRef }
-              const hint = exchangeHint(estimateReturned(showRefund.items, refundLines), totals.total)
+              const hint = exchangeHint(estimateReturned(showRefund.items, refundLines), shown.total)
               return (
                 <div style={{ marginBottom: 14, padding: '10px 12px', background: 'var(--hf-surface-muted)', borderRadius: 8, fontSize: 12 }}>
-                  <div>Going out: {cart.length} item{cart.length === 1 ? '' : 's'} in the cart, {fmtR(totals.total)}</div>
+                  <div>Going out: {cart.length} item{cart.length === 1 ? '' : 's'} in the cart, {fmtR(shown.total)}</div>
                   <div>Coming back: about {fmtR(estimateReturned(showRefund.items, refundLines))} (the till works out the exact amount)</div>
                   {hint.kind === 'EVEN' && <div style={{ fontWeight: 600 }}>Even exchange. No money changes hands.</div>}
                   {hint.kind === 'CUSTOMER_PAYS' && (
@@ -1864,7 +1879,7 @@ export function PosPage() {
               {exchangeOn && exchangesOn ? (() => {
                 const xForm = { items: showRefund.items, qtyById: refundLines, damagedById: refundDamaged, reason: refundReason,
                   reasonCode: refundCode, cart, differenceMethod: xMethod, tendered: xTendered, paymentRef: xRef }
-                const hint = exchangeHint(estimateReturned(showRefund.items, refundLines), totals.total)
+                const hint = exchangeHint(estimateReturned(showRefund.items, refundLines), shown.total)
                 return (
                   <button
                     disabled={!!exchangeBlock(xForm, hint) || exchangeMut.isPending}

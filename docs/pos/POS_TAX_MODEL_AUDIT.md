@@ -84,3 +84,4 @@ Nothing was run for this document; it is read from the code. In particular I did
 ## Build status
 
 T1 built (0722), off by default. The till preview still uses a fixed 15% until T3.
+T3 built (0723): `POST /pos/price-cart`, totals rule shared with the sale, the till shows the server's numbers.

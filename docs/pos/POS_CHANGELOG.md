@@ -640,3 +640,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Nothing here is a tax opinion; the tax practitioner approves the treatment first.
 - **Run:** check of the rule (all pass); 160 POS and navigation tests pass; `tsc` clean; V1342 twice. **Not run (needs your Maven):** `PosVatRulesTest`, the Spring wiring of the new Invoicing dependency, `ArchitectureVerificationTest`. There is no service-level test of the switch itself; the rule is tested, the call site is not.
 - Next: T3 (server prices the cart), then T2 (inclusive prices).
+
+## 0723 — The server prices the cart; the till shows its numbers (T3)
+
+- New read-only `POST /pos/price-cart` (POS_SELL). It prices the lines exactly as a sale would (line discounts, sale discount, VAT per line, the VAT setting from 0722 when on) and saves nothing, checks no stock and moves none.
+- The totals arithmetic that sat inside `processSale` is moved, unchanged, into one pure rule that the sale and the price-cart call both use, so they cannot drift apart. Four known cases (plain, line discount, sale discount, mixed rates) give the same numbers as before; I checked the rule against hand-worked figures, **not** against the old code running, which I cannot run here.
+- The till now shows the server's subtotal, VAT and total. While the answer is on its way, or if it fails, it falls back to its own sums, never mixing the two. The fixed "VAT (15%)" label is gone: it shows the real rate when every line has the same one, otherwise "VAT". This removes the mismatch noted on the 0722 setting.
+- No migration, no setting. Behaviour with the 0722 setting off is unchanged except that the VAT label no longer claims 15% when it is not.
+- **Run:** check of the pricing rule and label (all pass, against a stand-in for the line class); 163 POS and navigation tests pass; `tsc` clean. **Not run (needs your Maven):** `PosPricingRulesTest`, the sale tests after the refactor (`PosServiceCharacterisationTest` and the other POS sale tests are the real check that nothing moved), the new route row in `PosControllerPermissionsTest`, and the Spring wiring. **Please run the POS test set before relying on this patch**, because it touches the sale path.
+- Next: T2 (VAT-inclusive prices, off by default).

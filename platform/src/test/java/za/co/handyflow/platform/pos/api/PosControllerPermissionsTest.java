@@ -34,6 +34,7 @@ class PosControllerPermissionsTest {
             Map.entry("GET /reports/untyped-items", "POS_MANAGE"),
             Map.entry("GET /reports/margin", "POS_MANAGE"),
             Map.entry("POST /sell", "POS_SELL"),
+            Map.entry("POST /price-cart", "POS_SELL"),
             Map.entry("GET /transactions", "POS_READ"),
             Map.entry("GET /transactions/{id}", "POS_READ"),
             Map.entry("GET /transactions/{id}/receipt", "POS_READ"),

@@ -209,6 +209,13 @@ public class PosController {
                         TenantContext.getCurrentUserId(), staffName, req, canOverride, tillId)));
     }
 
+    @PostMapping("/price-cart")
+    @PreAuthorize("hasAuthority('POS_SELL')")
+    @Operation(summary = "Price a cart the way a sale would (line discounts, sale discount, VAT per line). Read-only: saves nothing and does not touch stock.")
+    public ResponseEntity<ApiResponse<PriceCartResponse>> priceCart(@Valid @RequestBody PriceCartRequest req) {
+        return ResponseEntity.ok(ApiResponse.success(posService.priceCart(TenantContext.getTenantIdAsObject(), req)));
+    }
+
     @GetMapping("/transactions")
     @PreAuthorize("hasAuthority('POS_READ')")
     @Operation(summary = "List sales transactions — excludes VOIDED by default")

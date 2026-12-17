@@ -480,37 +480,14 @@ public class PosService {
             totalDiscount = totalDiscount.add(item.getDiscountAmount());
         }
 
-        // Apply transaction-level discount (e.g. loyalty) on top of line discounts
-        BigDecimal txnDiscountAmt = BigDecimal.ZERO;
-        if (req.transactionDiscountPct() != null && req.transactionDiscountPct().compareTo(BigDecimal.ZERO) > 0) {
-            txnDiscountAmt = subtotal.subtract(totalDiscount)
-                    .multiply(req.transactionDiscountPct())
-                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-        }
-        totalDiscount = totalDiscount.add(txnDiscountAmt);
-
-        // FIX (VAT consolidation pass, adjacent cleanup): removed a dead
-        // `netBeforeVat`/`vatOnNet` pair that used to sit here —
-        // confirmed via search that netBeforeVat was computed only to
-        // feed vatOnNet, and vatOnNet itself was never read anywhere in
-        // this file; the very next line's own comment already says to
-        // use the item-level `totalVat` accumulated above instead,
-        // which is what actually flows into txn.setTotals() below.
-        // Use item-level VAT already computed; txn-level discount reduces it proportionally
-        BigDecimal totalAmount  = savedItems.stream()
-                .map(PosTransactionItem::getLineTotal)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .subtract(txnDiscountAmt);
-        if (txnDiscountAmt.signum() > 0) {
-            // Phase 1A-6 (F-07): the sale discount used to come off the total but not off VAT, so VAT was charged
-            // on money never charged. Share it across the lines by value and take VAT on what is left.
-            List<BigDecimal> nets = savedItems.stream()
-                    .map(i -> i.getUnitPrice().multiply(i.getQty()).subtract(i.getDiscountAmount())).toList();
-            List<BigDecimal> rates = savedItems.stream().map(PosTransactionItem::getVatRate).toList();
-            PosRefundRules.Priced p = PosRefundRules.priceWithSaleDiscount(nets, rates, txnDiscountAmt);
-            totalVat    = p.vat();
-            totalAmount = p.total();
-        }
+        // T3: the totals come from one pure rule, the same one the price-cart call uses, so the till and the sale cannot disagree.
+        // (Sale discount on top of line discounts; VAT is taken on what is left after each line's share. Unchanged arithmetic.)
+        PosPricingRules.Totals priced = PosPricingRules.totals(savedItems, req.transactionDiscountPct());
+        subtotal      = priced.subtotal();
+        totalVat      = priced.vat();
+        totalDiscount = priced.discount();
+        BigDecimal txnDiscountAmt = priced.saleDiscount();
+        BigDecimal totalAmount    = priced.total();
 
         txn.setTotals(subtotal, totalVat, totalDiscount, totalAmount);
         transactionRepo.save(txn);
@@ -2156,6 +2133,24 @@ public class PosService {
     // catalogue_items looks like an unfinished, redundant second mechanism that
     // was never actually wired into the entity — this uses the one that already
     // works instead of finishing the one that doesn't.
+    /** T3: prices a cart exactly as a sale would, and saves nothing. Read-only. */
+    @Transactional(readOnly = true)
+    public PriceCartResponse priceCart(TenantId tenantId, PriceCartRequest req) {
+        List<PosTransactionItem> items = new ArrayList<>();
+        for (ProcessSaleRequest.SaleLineItem line : req.items()) {
+            String problem = PosPricingRules.lineProblem(line.qty(), line.unitPrice(), line.discountPct());
+            if (problem != null) throw new BusinessException(problem);
+            items.add(PosTransactionItem.create(null, tenantId.getValue(), line.catalogueItemId(),
+                    resolveItemName(tenantId, line.catalogueItemId(), line.itemName()), null,
+                    line.qty(), line.unitPrice(), resolveVatRate(tenantId, line.catalogueItemId()), line.discountPct()));
+        }
+        PosPricingRules.Totals t = PosPricingRules.totals(items, req.transactionDiscountPct());
+        List<PriceCartResponse.Line> lines = items.stream().map(i -> new PriceCartResponse.Line(i.getCatalogueItemId(), i.getItemName(),
+                i.getQty(), i.getUnitPrice(), i.getDiscountPct(), i.getDiscountAmount(), i.getVatRate(), i.getVatAmount(), i.getLineTotal())).toList();
+        return new PriceCartResponse(lines, t.subtotal(), t.discount(), t.vat(), t.total(),
+                PosPricingRules.vatLabel(items.stream().map(PosTransactionItem::getVatRate).toList()));
+    }
+
     private BigDecimal resolveVatRate(TenantId tenantId, UUID catalogueItemId) {
         // T1 (off by default): follow the company's VAT setting from Invoicing, so a business that is not registered charges no VAT.
         if (invoicingFacade != null && posSettingsService != null && posSettingsService.useCompanyVat(tenantId)) {

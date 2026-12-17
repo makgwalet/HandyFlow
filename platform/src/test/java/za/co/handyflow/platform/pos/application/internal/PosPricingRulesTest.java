@@ -1,0 +1,60 @@
+package za.co.handyflow.platform.pos.application.internal;
+
+import org.junit.jupiter.api.Test;
+import za.co.handyflow.platform.pos.domain.model.PosTransactionItem;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** T3: the totals rule moved out of processSale. These numbers are what the sale produced before the move. */
+class PosPricingRulesTest {
+    private static BigDecimal d(String s) { return new BigDecimal(s); }
+    private static PosTransactionItem line(String qty, String price, String vatRate, String discPct) {
+        return PosTransactionItem.create(null, java.util.UUID.randomUUID(), null, "x", null, d(qty), d(price), d(vatRate), d(discPct));
+    }
+
+    @Test void aPlainCartIsNetPlusVat() {
+        var t = PosPricingRules.totals(List.of(line("2", "50.00", "15", "0")), null);
+        assertThat(t.subtotal()).isEqualByComparingTo("100.00");
+        assertThat(t.vat()).isEqualByComparingTo("15.00");
+        assertThat(t.discount()).isEqualByComparingTo("0");
+        assertThat(t.total()).isEqualByComparingTo("115.00");
+    }
+
+    @Test void aLineDiscountComesOffBeforeVat() {
+        var t = PosPricingRules.totals(List.of(line("1", "100.00", "15", "10")), null);
+        assertThat(t.discount()).isEqualByComparingTo("10.00");
+        assertThat(t.vat()).isEqualByComparingTo("13.50");
+        assertThat(t.total()).isEqualByComparingTo("103.50");
+    }
+
+    @Test void aSaleDiscountReducesVatToo() {
+        var t = PosPricingRules.totals(List.of(line("1", "100.00", "15", "0")), d("10"));
+        assertThat(t.saleDiscount()).isEqualByComparingTo("10.00");
+        assertThat(t.discount()).isEqualByComparingTo("10.00");
+        assertThat(t.vat()).isEqualByComparingTo("13.50");
+        assertThat(t.total()).isEqualByComparingTo("103.50");
+    }
+
+    @Test void mixedRatesKeepEachLinesOwnVat() {
+        var t = PosPricingRules.totals(List.of(line("1", "100.00", "15", "0"), line("1", "50.00", "0", "0")), null);
+        assertThat(t.vat()).isEqualByComparingTo("15.00");
+        assertThat(t.total()).isEqualByComparingTo("165.00");
+    }
+
+    @Test void theVatLabelNamesTheRateOnlyWhenEveryLineHasTheSame() {
+        assertThat(PosPricingRules.vatLabel(List.of(d("15.00"), d("15")))).isEqualTo("VAT (15%)");
+        assertThat(PosPricingRules.vatLabel(List.of(d("0.00")))).isEqualTo("VAT (0%)");
+        assertThat(PosPricingRules.vatLabel(List.of(d("15"), d("0")))).isEqualTo("VAT");
+        assertThat(PosPricingRules.vatLabel(List.of())).isEqualTo("VAT");
+    }
+
+    @Test void badLinesAreNamedInPlainWords() {
+        assertThat(PosPricingRules.lineProblem(d("0"), d("1"), null)).contains("Quantity");
+        assertThat(PosPricingRules.lineProblem(d("1"), d("-1"), null)).contains("Price");
+        assertThat(PosPricingRules.lineProblem(d("1"), d("1"), d("101"))).contains("Discount");
+        assertThat(PosPricingRules.lineProblem(d("1"), d("0"), d("100"))).isNull();
+    }
+}
