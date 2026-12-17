@@ -94,4 +94,27 @@ public class PosCardController {
         return ResponseEntity.status(201).body(ApiResponse.success("Store credit issued", storeCreditService.issueForRefund(
                 TenantContext.getTenantIdAsObject(), refundId, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
     }
+
+    @PostMapping("/expire-due")
+    @PreAuthorize("hasAuthority('POS_CARD_ISSUE')")
+    @Operation(summary = "Expire every active card that has reached its expiry date. Runs only when asked")
+    public ResponseEntity<ApiResponse<ExpiryResult>> expireDue() {
+        return ResponseEntity.ok(ApiResponse.success("Expiry run done", service.runExpiry(
+                TenantContext.getTenantIdAsObject(), TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @PostMapping("/{id}/reissue")
+    @PreAuthorize("hasAuthority('POS_CARD_ADJUST')")
+    @Operation(summary = "Replace a lost card: cancel it and make a new one for the same balance and expiry. The new code is shown once")
+    public ResponseEntity<ApiResponse<Issued>> reissue(@PathVariable UUID id, @RequestBody ReissueRequest req) {
+        return ResponseEntity.status(201).body(ApiResponse.success("Card replaced", service.reissue(
+                TenantContext.getTenantIdAsObject(), id, req.reason(), TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @GetMapping("/liability")
+    @PreAuthorize("hasAnyAuthority('POS_CARD_ISSUE', 'POS_CARD_ADJUST', 'POS_MANAGE', 'POS_ADMIN')")
+    @Operation(summary = "What is owed on gift cards and store credit, what moved, and a proof the two agree")
+    public ResponseEntity<ApiResponse<Liability>> liability() {
+        return ResponseEntity.ok(ApiResponse.success(service.liability(TenantContext.getTenantIdAsObject())));
+    }
 }

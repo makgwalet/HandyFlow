@@ -33,4 +33,18 @@ public final class PosCardDtos {
 
     /** {@code code} is null when the credit was already issued for this refund: the code is shown only the first time. */
     public record StoreCredit(CardView card, String code, boolean repeat) {}
+
+    public record ExpiryResult(int cardsExpired, BigDecimal amountExpired) {}
+
+    public record ReissueRequest(String reason) {}
+
+    public record LiabilityRow(String kind, String status, long cards, BigDecimal balance) {}
+
+    /**
+     * What is owed on cards. {@code reconciliationDifference} must be zero: it is the entries less the balances. {@code cardsOutOfBalance} counts cards whose
+     * stored balance differs from their own entries. {@code dueToExpire} is what sits on cards already past expiry and waiting for the expiry run.
+     */
+    public record Liability(Instant asAt, List<LiabilityRow> rows, BigDecimal outstanding, BigDecimal issued, BigDecimal redeemed, BigDecimal returned,
+                            BigDecimal adjusted, BigDecimal expired, BigDecimal cancelled, BigDecimal expiringIn30Days, BigDecimal dueToExpire,
+                            BigDecimal reconciliationDifference, int cardsOutOfBalance) {}
 }

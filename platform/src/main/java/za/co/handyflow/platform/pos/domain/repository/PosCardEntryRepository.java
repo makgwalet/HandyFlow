@@ -42,4 +42,8 @@ public interface PosCardEntryRepository extends JpaRepository<PosCardEntry, UUID
     /** What has gone back to a card for a sale (refunds and voids both write their entries against the original sale). */
     @Query("SELECT COALESCE(SUM(e.amount), 0) FROM PosCardEntry e WHERE e.tenantId = :tenantId AND e.cardId = :cardId AND e.entryType = 'RETURN_TO_CARD' AND e.referenceId = :saleId")
     BigDecimal returnedForSale(TenantId tenantId, UUID cardId, UUID saleId);
+
+    /** Entry totals by type, for the liability report. */
+    @Query("SELECT e.entryType, COALESCE(SUM(e.amount), 0) FROM PosCardEntry e WHERE e.tenantId = :tenantId GROUP BY e.entryType")
+    List<Object[]> sumByType(TenantId tenantId);
 }

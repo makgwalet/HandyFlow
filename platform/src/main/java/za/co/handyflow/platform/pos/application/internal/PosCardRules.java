@@ -308,4 +308,28 @@ final class PosCardRules {
         if (amount == null || amount.signum() <= 0) return "There is nothing to give as store credit";
         return null;
     }
+
+    // ── Re-issue and the liability proof (G6) ─────────────────────────────────
+
+    /** Null when a card may be replaced. It must be active and in date with something on it, and a reason is needed. */
+    static String reissueProblem(String status, Instant expiresAt, Instant now, BigDecimal balance, String reason) {
+        if (!ACTIVE.equals(status)) return "Only an active card can be replaced";
+        if (expiresAt != null && !now.isBefore(expiresAt)) return "This card has expired and cannot be replaced";
+        if (balance == null || balance.signum() <= 0) return "There is nothing left on this card to move";
+        if (reason == null || reason.isBlank()) return "Say why the card is being replaced";
+        return null;
+    }
+
+    /**
+     * The proof: everything that went on to cards, less everything that came off, must equal what the cards hold now. Entries are signed (redeem, expire
+     * and cancel are negative), so the entries simply add up. Returns the difference, which must be zero.
+     */
+    static BigDecimal reconcileDifference(java.util.Map<String, BigDecimal> sumByType, BigDecimal sumOfBalances) {
+        BigDecimal entries = ZERO;
+        for (BigDecimal v : sumByType.values()) entries = entries.add(v == null ? ZERO : v);
+        return entries.subtract(sumOfBalances == null ? ZERO : sumOfBalances);
+    }
+
+    /** The last four characters of a masked code, for the audit trail. */
+    static String lastFourOfMask(String masked) { return masked == null || masked.length() < 4 ? "" : masked.substring(masked.length() - 4); }
 }

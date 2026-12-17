@@ -232,4 +232,61 @@ class PosCardServiceTest {
         verify(entries, never()).save(any());
         verify(cards, never()).moveBalance(any(), any(), any(), any());
     }
+
+    @Test void theExpiryRunTakesOffTheLeftoverMarksTheCardAndSkipsOneNoLongerDue() {
+        Instant past = Instant.now().minusSeconds(60);
+        PosCard due = card("ACTIVE", "33.30", past), spent = card("ACTIVE", "0", past), alreadyCancelled = card("CANCELLED", "0", past);
+        when(cards.findDueToExpire(eq(tenant), any())).thenReturn(List.of(due, spent, alreadyCancelled));
+        when(cards.expire(tenant, due.getId())).thenReturn(1); when(cards.expire(tenant, spent.getId())).thenReturn(1);
+        ExpiryResult r = service.runExpiry(tenant, user, "A");
+        assertThat(r.cardsExpired()).isEqualTo(2);                                         // the cancelled one was skipped
+        assertThat(r.amountExpired()).isEqualByComparingTo("33.30");
+        verify(entries).save(argThat(e -> "EXPIRE".equals(e.getEntryType()) && e.getAmount().compareTo(d("-33.30")) == 0));
+        verify(cards, never()).expire(tenant, alreadyCancelled.getId());
+    }
+
+    @Test void aReplacementMovesTheBalanceKeepsTheExpiryAndCreatesNoNewMoney() {
+        Instant expires = Instant.now().plusSeconds(86400L * 90);
+        PosCard old = card("ACTIVE", "75.00", expires);
+        when(old.getCustomerId()).thenReturn(null);
+        when(cards.cancel(eq(tenant), eq(old.getId()), eq(user), any(), eq("Replaced: Lost"))).thenReturn(1);
+        when(cards.findByHash(eq(tenant), anyString())).thenReturn(Optional.empty());
+        when(cards.saveAndFlush(any(PosCard.class))).thenAnswer(i -> i.getArgument(0));
+        when(cards.moveBalance(eq(tenant), any(), eq(BigDecimal.ZERO), eq(d("75.00")))).thenReturn(1);
+        when(cards.activate(eq(tenant), any(), any())).thenReturn(1);
+        PosCard fresh = card("ACTIVE", "75.00", expires);
+        when(cards.findOne(eq(tenant), argThat(id -> !id.equals(old.getId())))).thenReturn(Optional.of(fresh));
+        when(cards.lockOne(eq(tenant), argThat(id -> !id.equals(old.getId())))).thenReturn(Optional.of(fresh));
+        Issued out = service.reissue(tenant, old.getId(), " Lost ", user, "A");
+        assertThat(out.code()).matches("GC-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}");
+        verify(entries).save(argThat(e -> "CANCEL".equals(e.getEntryType()) && e.getAmount().compareTo(d("-75.00")) == 0));
+        verify(entries).save(argThat(e -> "ISSUE".equals(e.getEntryType()) && e.getAmount().compareTo(d("75.00")) == 0));
+        verify(cards).saveAndFlush(argThat(c -> expires.equals(c.getExpiresAt())));      // the same expiry, not a fresh one
+    }
+
+    @Test void aCardThatCannotBeReplacedChangesNothing() {
+        PosCard cancelled = card("CANCELLED", "0", null);
+        assertThatThrownBy(() -> service.reissue(tenant, cancelled.getId(), "Lost", user, "A")).hasMessageContaining("active");
+        PosCard noReason = card("ACTIVE", "10", null);
+        assertThatThrownBy(() -> service.reissue(tenant, noReason.getId(), " ", user, "A")).hasMessageContaining("why");
+        verify(entries, never()).save(any());
+    }
+
+    @Test void theLiabilityReportShowsTheProofAndFlagsDrift() {
+        when(entries.sumByType(tenant)).thenReturn(List.of(new Object[]{"ISSUE", d("500")}, new Object[]{"REDEEM", d("-200")}, new Object[]{"CANCEL", d("-50")}));
+        when(cards.balanceByKindStatus(tenant)).thenReturn(List.<Object[]>of(new Object[]{"GIFT_CARD", "ACTIVE", 3L, d("250")}, new Object[]{"GIFT_CARD", "CANCELLED", 1L, d("0")}));
+        when(cards.expiringBalance(eq(tenant), any(), any())).thenReturn(d("40")); when(cards.dueBalance(eq(tenant), any())).thenReturn(d("5"));
+        when(entries.cardsOutOfBalance(tenant)).thenReturn(List.of());
+        Liability l = service.liability(tenant);
+        assertThat(l.outstanding()).isEqualByComparingTo("250");
+        assertThat(l.issued()).isEqualByComparingTo("500");
+        assertThat(l.redeemed()).isEqualByComparingTo("200");
+        assertThat(l.cancelled()).isEqualByComparingTo("50");
+        assertThat(l.reconciliationDifference()).isEqualByComparingTo("0");
+        assertThat(l.cardsOutOfBalance()).isZero();
+        assertThat(l.expiringIn30Days()).isEqualByComparingTo("40");
+        assertThat(l.dueToExpire()).isEqualByComparingTo("5");
+        when(entries.cardsOutOfBalance(tenant)).thenReturn(List.of(UUID.randomUUID()));
+        assertThat(service.liability(tenant).cardsOutOfBalance()).isEqualTo(1);
+    }
 }

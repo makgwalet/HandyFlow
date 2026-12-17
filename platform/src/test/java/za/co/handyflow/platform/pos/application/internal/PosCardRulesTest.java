@@ -237,4 +237,24 @@ class PosCardRulesTest {
         assertThat(storeCreditProblem(true, true, "STORE_CREDIT", null, d("80"))).contains("customer");
         assertThat(storeCreditProblem(true, true, "STORE_CREDIT", c, BigDecimal.ZERO)).contains("nothing");
     }
+
+    @Test void onlyAnActiveInDateCardWithSomethingOnItCanBeReplacedAndNeedsAReason() {
+        assertThat(reissueProblem(ACTIVE, null, now, d("50"), "Lost")).isNull();
+        assertThat(reissueProblem(ACTIVE, now.plusSeconds(1), now, d("50"), "Lost")).isNull();
+        assertThat(reissueProblem(PENDING, null, now, d("50"), "Lost")).contains("active");
+        assertThat(reissueProblem(CANCELLED, null, now, d("50"), "Lost")).contains("active");
+        assertThat(reissueProblem(ACTIVE, now, now, d("50"), "Lost")).contains("expired");
+        assertThat(reissueProblem(ACTIVE, null, now, BigDecimal.ZERO, "Lost")).contains("nothing left");
+        assertThat(reissueProblem(ACTIVE, null, now, d("50"), " ")).contains("why");
+    }
+
+    @Test void theLiabilityProofIsZeroWhenTheEntriesAddUpToTheBalances() {
+        var byType = new java.util.LinkedHashMap<String, BigDecimal>();
+        byType.put(ISSUE, d("500")); byType.put(REDEEM, d("-120")); byType.put(RETURN_TO_CARD, d("20")); byType.put(ADJUST, d("5"));
+        byType.put(EXPIRE, d("-30")); byType.put(CANCEL, d("-75")); byType.put(ACTIVATE, BigDecimal.ZERO);
+        assertThat(reconcileDifference(byType, d("300"))).isEqualByComparingTo("0");
+        assertThat(reconcileDifference(byType, d("299.99"))).isEqualByComparingTo("0.01");     // a cent out shows
+        assertThat(reconcileDifference(new java.util.HashMap<>(), BigDecimal.ZERO)).isEqualByComparingTo("0");
+        assertThat(lastFourOfMask("GC-••••-••••-4T8B")).isEqualTo("4T8B");
+    }
 }

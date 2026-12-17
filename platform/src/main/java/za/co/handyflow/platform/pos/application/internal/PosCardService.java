@@ -97,6 +97,12 @@ public class PosCardService {
         if (why != null) throw new HandyFlowException(why, HttpStatus.BAD_REQUEST, "CARD_ISSUE");
         Instant expires = st.expiryMonths() == null ? null : ZonedDateTime.ofInstant(now, ZONE_SA).plusMonths(st.expiryMonths()).toInstant();
 
+        return mint(tenantId, kind, faceValue, customerId, saleId, refundId, expires, userId, userName, now);
+    }
+
+    /** Makes the card, its ISSUE entry and its balance. Shared by a new issue and a re-issue; the caller has already checked the rules. */
+    private Issued mint(TenantId tenantId, String kind, BigDecimal faceValue, UUID customerId, UUID saleId, UUID refundId, Instant expires,
+                        UUID userId, String userName, Instant now) {
         String code = null; PosCard card = null;
         for (int attempt = 0; attempt < 3 && card == null; attempt++) {                        // a hash clash is astronomically unlikely; retry rather than fail
             String candidate = PosCardRules.generateCode(random);
@@ -118,6 +124,79 @@ public class PosCardService {
                 "kind", kind, "faceValue", faceValue, "lastFour", card.getLastFour(), "customerId", customerId, "saleId", saleId, "refundId", refundId, "expiresAt", expires));
         return new Issued(view(cards.findOne(tenantId, card.getId()).orElseThrow(), now), code);
     }
+
+    /**
+     * Expiry run. Writes an EXPIRE entry for each active card that has reached its expiry, taking off whatever balance it still held, and marks it
+     * expired. It runs only when someone asks: what happens to unused balances in the books is the accountant's call (Q16), not something to do silently.
+     * A card that is spent or cancelled meanwhile is skipped.
+     */
+    @Transactional
+    public ExpiryResult runExpiry(TenantId tenantId, UUID userId, String userName) {
+        requireOn(tenantId);
+        Instant now = Instant.now();
+        int count = 0; BigDecimal total = BigDecimal.ZERO;
+        for (PosCard due : cards.findDueToExpire(tenantId, now)) {
+            PosCard c = lock(tenantId, due.getId());
+            if (!PosCardRules.dueToExpire(c.getStatus(), c.getExpiresAt(), now)) continue;
+            BigDecimal left = c.getBalance();
+            PosCardRules.Entry e = PosCardRules.expire(left, c.getId());
+            if (entries.findByKey(tenantId, e.key()).isPresent()) continue;
+            entries.save(PosCardEntry.create(tenantId, c.getId(), e.type(), e.amount(), c.getId(), "Expired", userId, userName, null, e.key()));
+            if (cards.expire(tenantId, c.getId()) != 1) continue;
+            trail.record(tenantId, "POS_CARD_EXPIRED", "POS_CARD", c.getId(), null, audit("lastFour", c.getLastFour(), "expiredAmount", left));
+            count++; total = total.add(left);
+        }
+        return new ExpiryResult(count, total);
+    }
+
+    /**
+     * Replaces a lost or damaged card: the old one is cancelled (its balance taken off) and a new one is made for the same balance, same kind, same
+     * customer and the SAME expiry (a replacement does not extend the value's life). No new money is created: the liability moves from one card to the
+     * other. The new code is shown once. Needs a reason.
+     */
+    @Transactional
+    public Issued reissue(TenantId tenantId, UUID oldCardId, String reason, UUID userId, String userName) {
+        requireOn(tenantId);
+        PosCard old = lock(tenantId, oldCardId);
+        Instant now = Instant.now();
+        String why = PosCardRules.reissueProblem(old.getStatus(), old.getExpiresAt(), now, old.getBalance(), reason);
+        if (why != null) throw new HandyFlowException(why, HttpStatus.BAD_REQUEST, "CARD_REISSUE");
+        BigDecimal moved = old.getBalance();
+        String r = reason.trim();
+        PosCardRules.Entry cancel = PosCardRules.cancel(moved, oldCardId);
+        entries.save(PosCardEntry.create(tenantId, oldCardId, cancel.type(), cancel.amount(), oldCardId, "Replaced: " + r, userId, userName, null, cancel.key()));
+        if (cards.cancel(tenantId, oldCardId, userId, now, "Replaced: " + r) != 1) throw new HandyFlowException("The card could not be replaced", HttpStatus.CONFLICT, "CARD_STATE");
+        Issued fresh = mint(tenantId, old.getKind(), moved, old.getCustomerId(), null, null, old.getExpiresAt(), userId, userName, now);
+        CardView live = activate(tenantId, fresh.card().id(), userId, userName);
+        trail.record(tenantId, "POS_CARD_REISSUED", "POS_CARD", oldCardId, audit("lastFour", old.getLastFour(), "balance", moved),
+                audit("newLastFour", PosCardRules.lastFourOfMask(live.maskedCode()), "newCardId", live.id(), "reason", r));
+        return new Issued(live, fresh.code());
+    }
+
+    /** The liability report: what is owed on cards, what has moved, and a proof that the two agree. Read-only. */
+    @Transactional(readOnly = true)
+    public Liability liability(TenantId tenantId) {
+        requireOn(tenantId);
+        Instant now = Instant.now();
+        Map<String, BigDecimal> byType = new LinkedHashMap<>();
+        for (Object[] row : entries.sumByType(tenantId)) byType.put((String) row[0], (BigDecimal) row[1]);
+        List<LiabilityRow> rows = new ArrayList<>();
+        BigDecimal all = BigDecimal.ZERO;
+        for (Object[] r : cards.balanceByKindStatus(tenantId)) {
+            BigDecimal bal = (BigDecimal) r[3];
+            rows.add(new LiabilityRow((String) r[0], (String) r[1], ((Number) r[2]).longValue(), bal));
+            all = all.add(bal);
+        }
+        BigDecimal diff = PosCardRules.reconcileDifference(byType, all);
+        List<UUID> drift = entries.cardsOutOfBalance(tenantId);
+        BigDecimal soon = cards.expiringBalance(tenantId, now, now.plus(Duration.ofDays(30)));
+        BigDecimal due = cards.dueBalance(tenantId, now);
+        return new Liability(now, rows, all, nz(byType.get(PosCardRules.ISSUE)), nz(byType.get(PosCardRules.REDEEM)).negate(),
+                nz(byType.get(PosCardRules.RETURN_TO_CARD)), nz(byType.get(PosCardRules.ADJUST)),
+                nz(byType.get(PosCardRules.EXPIRE)).negate(), nz(byType.get(PosCardRules.CANCEL)).negate(), soon, due, diff, drift.size());
+    }
+
+    private static BigDecimal nz(BigDecimal v) { return v == null ? BigDecimal.ZERO : v; }
 
     /** PENDING to ACTIVE, once. A retry on an already active card is refused and changes nothing. */
     @Transactional
