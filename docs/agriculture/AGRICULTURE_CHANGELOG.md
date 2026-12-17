@@ -45,3 +45,10 @@ Web only (`handyflow-web/src/pages/agriculture`). No server change.
 - **Ran here:** `vitest` on `src/pages/agriculture` (237 tests, 22 files) and `src/navigation` pass; no TypeScript error in any Agriculture file. Two deliberate breaks (capture dropped from the mapping; an `AgManage` without an area) each failed the right test.
 - **Not clean, not mine:** `tsc -p tsconfig.app.json` reports errors in `navigation/moduleSections.ts` (`feature` is not in `ModuleSection`) and in `pages/booking-agency/*` (missing exports from `agencyUi`, `SlotPicker`). They are in files this patch does not touch.
 - **Not changed (existing mismatch, noted):** the delete buttons on animals, groups and farms sit under the edit gate although the server wants `AGRICULTURE_ADMIN`; the server still refuses. Not run in a browser.
+
+## 0790: farm access audit
+
+- **Audit (report):** `AGRICULTURE-FARM-ACCESS-AUDIT-2026-12-17.md`. 193 routes: 39 with a farmId, 8 on /farms/{id}, 131 with a farm-owned record id, 15 with no id. Lists which records need a two-step lookup to find their farm, what is exempt (species, crop types), and two decisions for the owner.
+- **Test added (unrun in Maven):** `AgricultureFarmRouteAuditTest` pins the four counts and the exact list of the 15 no-id routes, so a new route cannot be added without being classified.
+- **Ran here:** the test through the stand-in harness (2 pass; a changed route made both fail).
+- **No behaviour change.** Evidence and audit-by-type routes not yet read to the end (said so in the report).
