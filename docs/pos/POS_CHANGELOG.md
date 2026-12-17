@@ -459,3 +459,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - **Run:** wildcard-stripping regex checked in Java; 13 new front-end tests (121 POS and navigation tests pass); `tsc` clean. **Not run (needs your Maven):** the JPQL `searchActive` query, `CrmFacadeImplSearchTest` (3), `PosCustomerLinkServiceTest` (6), the permission-table row, and `ArchitectureVerificationTest` for the new POS-to-CRM dependency. Nothing opened in a browser.
 - **Likeliest to need a fix:** the JPQL (`LOWER(...) LIKE CONCAT(LOWER(:text), '%')`) and the module dependency check.
 - **Not built:** C2 purchase history, a "link these old sales" tool, creating a customer from the till.
+
+## 0702 — Phase 3 customer link: purchase history (C2)
+
+- `GET /pos/customers/{id}/purchases` (POS_READ): sales and refunds newest first, with totals over everything (count, total, refunds, net, last purchase), a short item summary per row, 20 per page (at most 50). Voided sales are left out. POS's own records only; nothing is read from CRM and nothing is written. Three new queries in `PosTransactionRepository`, pure rules in `PosCustomerHistoryRules`.
+- Screen: a **History** button beside Unlink under the customer box opens a panel with the totals line and the rows (refunds shown as money back), Newer and Older buttons, and a plain message when the person may not see it or there is nothing yet.
+- No migration (the existing `customer_id` index is used; a composite index is worth adding only if a real database shows it slow), no setting, no permission.
+- **Access:** POS_READ, as proposed in CL-2. A cashier with only POS_SELL can pick a customer but will see the panel's "could not be loaded" message. Say if you want it manager-only.
+- **Run:** `PosCustomerHistoryRules` harness (10 checks pass); 9 new front-end tests (130 POS and navigation tests pass); `tsc` clean. **Not run (needs your Maven):** the three JPQL queries, `PosCustomerHistoryServiceTest` (2), `PosCustomerHistoryRulesTest` (5), the permission-table row. Nothing opened in a browser.
+- **Known limits:** the item summary reads each row's lines separately (up to 50 small reads per page); sales made before a customer was picked are not in the history; exchanges appear as the refund and the new sale.

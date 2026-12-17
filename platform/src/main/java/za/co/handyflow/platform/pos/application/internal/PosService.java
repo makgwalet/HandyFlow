@@ -871,6 +871,29 @@ public class PosService {
         return mapTransaction(refund, refundItems);
     }
 
+    /** A linked customer's sales and refunds, newest first, with totals over all of them (phase 3, C2). POS's own records only. */
+    @Transactional(readOnly = true)
+    public CustomerPurchasesResponse customerPurchases(TenantId tenantId, UUID customerId, Integer page, Integer size) {
+        int p = PosCustomerHistoryRules.page(page), n = PosCustomerHistoryRules.size(size);
+        Object[] s = firstRow(transactionRepo.customerSalesTotals(tenantId, customerId));
+        Object[] r = firstRow(transactionRepo.customerRefundTotals(tenantId, customerId));
+        BigDecimal salesTotal = money(s[1]), refundsTotal = money(r[1]);
+        Instant last = (Instant) s[2];
+        var rows = transactionRepo.customerHistory(tenantId, customerId, org.springframework.data.domain.PageRequest.of(p, n));
+        List<CustomerPurchasesResponse.Row> out = rows.getContent().stream().map(t -> new CustomerPurchasesResponse.Row(
+                t.getId(), t.getTransactionNumber(), t.getCreatedAt(), PosCustomerHistoryRules.kind(t.getOriginalTransactionId()),
+                t.getStatus(), t.getTotalAmount(), t.getPaymentMethod(),
+                PosCustomerHistoryRules.itemSummary(transactionItemRepo.findByTransactionId(t.getId()).stream()
+                        .map(PosTransactionItem::getItemName).toList()))).toList();
+        return new CustomerPurchasesResponse(customerId, ((Number) s[0]).longValue(), salesTotal, ((Number) r[0]).longValue(), refundsTotal,
+                PosCustomerHistoryRules.net(salesTotal, refundsTotal), last, out, rows.getTotalElements(), p, n);
+    }
+
+    private static Object[] firstRow(List<Object[]> rows) {
+        return rows == null || rows.isEmpty() ? new Object[]{0L, BigDecimal.ZERO, null} : rows.get(0);
+    }
+    private static BigDecimal money(Object o) { return o == null ? BigDecimal.ZERO : new BigDecimal(o.toString()); }
+
     /** Type-ahead for the till's customer box. Nothing is returned for fewer than two characters or when CRM is not wired. */
     @Transactional(readOnly = true)
     public List<CustomerPick> searchCustomers(TenantId tenantId, String text) {

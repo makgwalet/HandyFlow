@@ -1,6 +1,6 @@
 # POS customer link and purchase history — design
 
-Status: design in 0700. **C1 and the C3 warning built in 0701** on the defaults CL-1..CL-4. C2 (history) not built.
+Status: design in 0700. **C1 and the C3 warning built in 0701** on the defaults CL-1..CL-4. C2 (history) built in 0702.
 
 ## Where things stand
 

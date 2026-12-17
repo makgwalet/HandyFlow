@@ -155,3 +155,7 @@ Returns 201 with `exchangeId`, `returnedTotal`, `newTotal`, `customerPays`, and 
 ## GET /api/v1/pos/customers/search?q= (0701)
 
 POS_SELL. Active CRM customers whose name, email or phone starts with `q` (at most 10, by name; nothing under two characters; `%`, `_` and `\` are ignored). Returns `id`, `name`, `email`, `phone`, `blocked`. `POST /pos/sell` now checks a `customerId` against the tenant's CRM and refuses an unknown one ("That customer was not found..."); a typed `customerName` with no id is untouched, and a blank name takes the CRM name.
+
+## GET /api/v1/pos/customers/{customerId}/purchases?page=&size= (0702)
+
+POS_READ. A linked customer's POS sales and refunds, newest first (voided sales left out), page size 1 to 50 (default 20). Returns `salesCount`, `salesTotal`, `refundsCount`, `refundsTotal`, `netTotal`, `lastPurchaseAt` (all over every row, not just the page) and `rows[]` with `kind` (SALE or REFUND), number, date, total, payment method and a short `items` summary. POS's own records only; a customer with none gets zeros.

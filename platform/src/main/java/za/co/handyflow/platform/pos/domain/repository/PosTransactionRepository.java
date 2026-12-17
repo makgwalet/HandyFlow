@@ -296,6 +296,31 @@ public interface PosTransactionRepository extends JpaRepository<PosTransaction, 
         """)
     List<Object[]> refundsByTill(TenantId tenantId, Instant from, Instant to);
 
+    /** A customer's sales and refunds (voids left out), newest first. Sales have no original transaction; refunds do. */
+    @Query("""
+        SELECT t FROM PosTransaction t
+        WHERE t.tenantId = :tenantId AND t.customerId = :customerId AND t.status IN ('COMPLETED', 'REFUNDED')
+        ORDER BY t.createdAt DESC
+        """)
+    Page<PosTransaction> customerHistory(TenantId tenantId, UUID customerId, Pageable pageable);
+
+    /** Count, total and latest date of a customer's sales (no original transaction) or of their refunds. */
+    @Query("""
+        SELECT COUNT(t), COALESCE(SUM(t.totalAmount), 0), MAX(t.createdAt)
+        FROM PosTransaction t
+        WHERE t.tenantId = :tenantId AND t.customerId = :customerId
+        AND t.status IN ('COMPLETED', 'REFUNDED') AND t.originalTransactionId IS NULL
+        """)
+    List<Object[]> customerSalesTotals(TenantId tenantId, UUID customerId);
+
+    @Query("""
+        SELECT COUNT(t), COALESCE(SUM(t.totalAmount), 0), MAX(t.createdAt)
+        FROM PosTransaction t
+        WHERE t.tenantId = :tenantId AND t.customerId = :customerId
+        AND t.status = 'COMPLETED' AND t.originalTransactionId IS NOT NULL
+        """)
+    List<Object[]> customerRefundTotals(TenantId tenantId, UUID customerId);
+
     @Query("""
         SELECT t.servedBy, t.servedByName, COUNT(t), COALESCE(SUM(t.totalAmount), 0), COALESCE(SUM(t.vatAmount), 0)
         FROM PosTransaction t

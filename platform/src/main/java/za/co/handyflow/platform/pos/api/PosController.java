@@ -151,6 +151,17 @@ public class PosController {
                 posService.getZReport(TenantContext.getTenantIdAsObject(), id)));
     }
 
+    @GetMapping("/customers/{customerId}/purchases")
+    @PreAuthorize("hasAuthority('POS_READ')")
+    @Operation(summary = "A linked customer's POS sales and refunds, newest first, with totals (voids left out; at most 50 per page)")
+    public ResponseEntity<ApiResponse<CustomerPurchasesResponse>> customerPurchases(
+            @PathVariable UUID customerId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        return ResponseEntity.ok(ApiResponse.success(
+                posService.customerPurchases(TenantContext.getTenantIdAsObject(), customerId, page, size)));
+    }
+
     @GetMapping("/customers/search")
     @PreAuthorize("hasAuthority('POS_SELL')")
     @Operation(summary = "Find a CRM customer by the start of their name, email or phone, to link a sale to them (at most 10; nothing under two characters)")

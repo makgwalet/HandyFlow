@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi, beforeEach } from "vitest"
 import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react"
 import { useState } from "react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import PosCustomerPicker from "./PosCustomerPicker"
 import type { CustomerPick } from "./posCustomer"
 import { apiClient } from "../../api/client"
@@ -12,11 +13,12 @@ const smith: CustomerPick = { id: "c1", name: "Smith Hardware", email: "a@b.co.z
 const bad: CustomerPick = { id: "c2", name: "Smithers", email: null, phone: "082", blocked: true }
 
 let latest: CustomerPick | null = null
+const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 function Host() {
   const [text, setText] = useState("")
   const [picked, setPicked] = useState<CustomerPick | null>(null)
   latest = picked
-  return <PosCustomerPicker text={text} picked={picked} onText={setText} onPick={setPicked} delayMs={0} />
+  return <QueryClientProvider client={qc}><PosCustomerPicker text={text} picked={picked} onText={setText} onPick={setPicked} delayMs={0} /></QueryClientProvider>
 }
 
 describe("PosCustomerPicker", () => {
@@ -77,5 +79,19 @@ describe("PosCustomerPicker", () => {
     expect((screen.getByLabelText("Customer") as HTMLInputElement).value).toBe("Walk-in Bob")
     expect(latest).toBeNull()
     expect(screen.queryByRole("listbox")).toBeNull()
+  })
+
+  it("opens the purchase history of the linked customer and closes it on unlink", async () => {
+    get.mockImplementation((url: string) => url.includes("/search")
+      ? Promise.resolve({ data: { data: [smith] } })
+      : Promise.resolve({ data: { data: { customerId: "c1", salesCount: 0, salesTotal: 0, refundsCount: 0, refundsTotal: 0, netTotal: 0, lastPurchaseAt: null, rows: [], totalRows: 0, page: 0, size: 20 } } }))
+    render(<Host />)
+    fireEvent.change(screen.getByLabelText("Customer"), { target: { value: "Sm" } })
+    await waitFor(() => screen.getByText("Smith Hardware"))
+    fireEvent.click(screen.getByText("Smith Hardware"))
+    fireEvent.click(screen.getByLabelText("Purchase history"))
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy())
+    fireEvent.click(screen.getByLabelText("Unlink customer"))
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 })

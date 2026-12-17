@@ -2,6 +2,7 @@
 // Choosing one links the sale to them. Any edit afterwards drops the link and leaves a plain typed name.
 import { useEffect, useState } from "react"
 import { apiClient } from "../../api/client"
+import PosCustomerHistory from "./PosCustomerHistory"
 import { searchable, pickDetail, blockedNotice, afterTyping, type CustomerPick } from "./posCustomer"
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
 
 export default function PosCustomerPicker({ text, picked, onText, onPick, style, delayMs = 250 }: Props) {
   const [found, setFound] = useState<CustomerPick[]>([])
+  const [showHistory, setShowHistory] = useState(false)
   const q = picked ? null : searchable(text)
 
   useEffect(() => {
@@ -35,16 +37,18 @@ export default function PosCustomerPicker({ text, picked, onText, onPick, style,
       <input
         aria-label="Customer"
         value={text}
-        onChange={(e) => { onText(e.target.value); onPick(afterTyping(picked, e.target.value)) }}
+        onChange={(e) => { onText(e.target.value); const next = afterTyping(picked, e.target.value); if (!next) setShowHistory(false); onPick(next) }}
         placeholder="Customer name (optional)"
         style={style}
       />
       {picked && (
         <div style={{ fontSize: 11, marginTop: 3 }}>
           Linked to CRM customer {picked.name}{" "}
-          <button type="button" onClick={() => { onPick(null) }} aria-label="Unlink customer">Unlink</button>
+          <button type="button" onClick={() => setShowHistory(!showHistory)} aria-label="Purchase history">History</button>{" "}
+          <button type="button" onClick={() => { setShowHistory(false); onPick(null) }} aria-label="Unlink customer">Unlink</button>
         </div>
       )}
+      {picked && showHistory && <PosCustomerHistory customerId={picked.id} name={picked.name} onClose={() => setShowHistory(false)} />}
       {blockedNotice(picked) && <div role="alert" style={{ fontSize: 11, color: "#92400e" }}>{blockedNotice(picked)}</div>}
       {!picked && found.length > 0 && (
         <ul role="listbox" style={{ position: "absolute", zIndex: 5, left: 0, right: 0, margin: 0, padding: 0, listStyle: "none",
