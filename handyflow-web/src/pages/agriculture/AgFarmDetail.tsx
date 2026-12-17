@@ -25,6 +25,7 @@ import AgRegistersTab from "./AgRegistersTab"
 import AgCalendarTab from "./AgCalendarTab"
 import AgFarmSetup from "./AgFarmSetup"
 import AgFarmAccessPanel from "./AgFarmAccessPanel"
+import AgRoleTemplates from "./AgRoleTemplates"
 import { usePermissions } from "../../hooks/usePermission"
 import type { FarmLink } from "./agDeepLink.logic"
 
@@ -86,7 +87,7 @@ export default function AgFarmDetail({ farm, onBack, link }: { farm: FarmRespons
       {tab === "seasons" && <AgSeasonsTab farmId={farm.id} />}
       {tab === "costs" && <AgCostReportsTab farmId={farm.id} />}
       {tab === "registers" && <AgRegistersTab farm={farm} />}
-      {tab === "access" && isOwner && <AgFarmAccessPanel />}
+      {tab === "access" && isOwner && <><AgFarmAccessPanel /><AgRoleTemplates /></>}
     </div>
   )
 }

@@ -136,3 +136,10 @@ Starting points only: `GET /api/v1/agriculture/role-templates` (`AGRICULTURE_ADM
 - **Ran here:** these tests and the permission, split, audit and coverage tests through the stand-in harness; giving the field worker a crop permission failed the field-worker test. New Java syntax-checked.
 - **Not run:** Maven; the web role screen does not offer these templates yet (a web change, not done).
 - **Not done:** API-key access for Agriculture (there are no Agriculture API keys today).
+
+## 0798: role starting points on the web
+
+Web only. Owners (`AGRICULTURE_ADMIN`) see the 0797 templates under the farm page's Access tab: name, description and permissions. Read-only: it creates and changes no role. The owner makes the role on the Team screen and gives it those permissions as a first set. (Wiring a "use this template" button into the shared Team screen was left out on purpose: that screen serves every module.)
+
+- **Tests:** `AgRoleTemplates.test.tsx` (1). A break that dropped the sort failed it. The whole `src/pages/agriculture` folder passes (244); no TypeScript errors in Agriculture files.
+- **Not run:** in a browser.
