@@ -52,3 +52,15 @@ Web only (`handyflow-web/src/pages/agriculture`). No server change.
 - **Test added (unrun in Maven):** `AgricultureFarmRouteAuditTest` pins the four counts and the exact list of the 15 no-id routes, so a new route cannot be added without being classified.
 - **Ran here:** the test through the stand-in harness (2 pass; a changed route made both fail).
 - **No behaviour change.** Evidence and audit-by-type routes not yet read to the end (said so in the report).
+
+## 0791: farm access, tables and service (nothing enforced)
+
+Owner decisions applied (2026-12-17): only unrestricted users may create a farm; a restricted user's dashboard, trends and profitability overview will show only their farms (later patch).
+
+- **Migration `V1363`:** `ag_farm_scope` (one row per user: restricted yes/no) and `ag_farm_access` (the farms a restricted user may use, deleted with the farm). No row means every farm, so nobody's access changes. "Restricted to no farms" is possible; an empty list never means all. No foreign key to users (their table belongs to another module).
+- **Rules (`AgFarmAccessRules`, pure):** `canUse`, `filter` (keeps order), `mayCreateFarm`, `fromStored`, `normalise`. A null farm is allowed only for an unrestricted user.
+- **Service (`AgFarmAccessService`):** `currentScope` (support sessions are unrestricted), `scopeOf`, `setScope` (every farm must be an active farm of the tenant; turning restriction off clears the list). Nothing calls it to refuse a request yet.
+- **Tests:** `AgFarmAccessRulesTest` (8) and `AgFarmAccessServiceTest` (7, Mockito).
+- **Ran here:** the 8 rules tests pass; two deliberate breaks (a restricted user allowed everything; an empty list read as unrestricted) each failed the right tests; `V1363` ran twice on scratch Postgres, the list is deleted with its farm and a second scope row for the same user is refused; the 0785 guard test still passes with the new repositories. The service test and the new classes were only syntax-checked (no Spring, JPA or Mockito jars here).
+- **Not run:** Maven.
+- **Next:** 0792 enforcement for routes with a farm id or a farm-owned record id, and `GET /farms`.

@@ -37,12 +37,15 @@ Part B of `AGRICULTURE-PERMISSION-AND-FARM-SCOPE-PROPOSAL-2026-12-17.md` (approv
 ## Not covered
 Scheduled jobs and push notifications (they run tenant-wide today and would still tell a restricted user about another farm's overdue event, if they are sent to that user), exports and imports across farms, the HandyFarm app's farm list (it will simply receive fewer farms), and per-user scope inside a farm (production units).
 
-## Decisions needed
+## Decisions (answered 2026-12-17)
+1. Only unrestricted users may create a farm. 2. A restricted user sees only their farms' figures on the three summaries.
+
+## Original questions
 1. **Who may create a farm?** (a) Only unrestricted users (recommended: farms are an owner act). (b) A restricted user may create one and is given access to it.
 2. **Dashboard, trends and profitability overview for a restricted user.** (a) Show only their farms' figures (recommended; needs a change in three services). (b) Refuse these three routes for restricted users, they use the per-farm screens instead (smaller change).
 
 ## Plan
-- **0791:** tables (`ag_farm_scope`, `ag_farm_access`), the access service, unit tests. Nothing enforced.
+- **0791 (built):** tables (`ag_farm_scope`, `ag_farm_access`), the access service, unit tests. Nothing enforced.
 - **0792:** enforcement for kinds A, B, C and `GET /farms`, with the route-classification test and a restricted-user test per kind.
 - **0793:** the three summaries (decision 2), and the evidence and audit routes.
 - **0794:** web panel on the farm page for owners (`AGRICULTURE_ADMIN`), and the HandyFarm app handling a refused farm.
