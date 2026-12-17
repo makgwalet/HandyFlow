@@ -22,12 +22,12 @@ class TasksContributePermissionTest {
     private static final Pattern ROUTE = Pattern.compile(
             "@(Get|Post|Put|Delete|Patch)Mapping\\(([^)]*)\\)\\s*@PreAuthorize\\(\"([^\"]*)\"\\)\\s*(?:@Operation\\([^)]*\\)\\s*)?public\\s+[^\\n]*?\\s(\\w+)\\(");
 
-    private static final List<String> CONTRIBUTE_ROUTES = List.of("completeTask", "addComment", "toggleChecklistItem", "logTime");
+    private static final List<String> CONTRIBUTE_ROUTES = List.of("completeTask", "addComment", "toggleChecklistItem", "logTime", "updateTimeLog", "deleteTimeLog");
     private static final String BOTH = "hasAnyAuthority('TASKS_CONTRIBUTE', 'TASKS_MANAGE')";
 
     private static String controller() throws IOException { return Files.readString(CONTROLLER); }
 
-    @Test void exactlyFourRoutesAcceptContribute() throws IOException {
+    @Test void exactlySixRoutesAcceptContribute() throws IOException {
         Matcher m = ROUTE.matcher(controller());
         int seen = 0;
         while (m.find()) {

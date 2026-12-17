@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.tasks.application.internal;
 
 import za.co.handyflow.platform.tasks.domain.rules.TasksAccessRules;
+import za.co.handyflow.platform.tasks.domain.rules.TasksActivityRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksCsv;
 import za.co.handyflow.platform.tasks.domain.rules.TasksLinkRules;
 import lombok.RequiredArgsConstructor;
@@ -608,7 +609,70 @@ public class TasksService {
         TaskTimeLog entry = TaskTimeLog.create(taskId, tenantId.getValue(),
                 userId, userName, req.hours(), req.description(), logDate);
         timeLogRepo.save(entry);
+        recordActivity(tenantId, taskId, userId, userName, TasksActivityRules.TIME_LOGGED,
+                TasksActivityRules.timeLogged(entry.getHours(), entry.getLoggedDate(), entry.getDescription()));
         return toTimeLogResponse(entry);
+    }
+
+    /** Edits a time entry. A manager may edit any; anyone else only their own. The change is written to the task history. */
+    @Transactional
+    public TimeLogResponse updateTimeLog(TenantId tenantId, UUID taskId, UUID logId, LogTimeRequest req,
+                                         boolean canManage, UUID userId, String userName) {
+        findTask(tenantId, taskId);
+        TaskTimeLog entry = findTimeLog(tenantId, taskId, logId);
+        requireMayChangeTimeEntry(canManage, userId, entry);
+        BigDecimal oldHours = entry.getHours();
+        LocalDate oldDate = entry.getLoggedDate();
+        String oldNote = entry.getDescription();
+        entry.update(req.hours(), req.description(), req.loggedDate());
+        timeLogRepo.save(entry);
+        recordActivity(tenantId, taskId, userId, userName, TasksActivityRules.TIME_EDITED,
+                TasksActivityRules.timeEdited(oldHours, entry.getHours(), oldDate, entry.getLoggedDate(),
+                        oldNote, entry.getDescription(), entry.getUserName()));
+        return toTimeLogResponse(entry);
+    }
+
+    /** Deletes a time entry. The task history keeps what it said. */
+    @Transactional
+    public void deleteTimeLog(TenantId tenantId, UUID taskId, UUID logId, boolean canManage, UUID userId, String userName) {
+        findTask(tenantId, taskId);
+        TaskTimeLog entry = findTimeLog(tenantId, taskId, logId);
+        requireMayChangeTimeEntry(canManage, userId, entry);
+        recordActivity(tenantId, taskId, userId, userName, TasksActivityRules.TIME_DELETED,
+                TasksActivityRules.timeDeleted(entry.getHours(), entry.getLoggedDate(), entry.getDescription(), entry.getUserName()));
+        timeLogRepo.delete(entry);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TaskActivityResponse> getActivity(TenantId tenantId, UUID taskId) {
+        findTask(tenantId, taskId);
+        return jdbc.query(
+                "SELECT id, actor_id, actor_name, kind, detail, created_at FROM task_activity " +
+                        "WHERE task_id = ? AND tenant_id = ? ORDER BY created_at DESC, id LIMIT 200",
+                (rs, n) -> new TaskActivityResponse(
+                        UUID.fromString(rs.getString("id")),
+                        rs.getString("actor_id") == null ? null : UUID.fromString(rs.getString("actor_id")),
+                        rs.getString("actor_name"), rs.getString("kind"), rs.getString("detail"),
+                        rs.getTimestamp("created_at").toInstant()),
+                taskId, tenantId.getValue());
+    }
+
+    private TaskTimeLog findTimeLog(TenantId tenantId, UUID taskId, UUID logId) {
+        return timeLogRepo.findById(logId)
+                .filter(l -> l.getTaskId().equals(taskId) && l.getTenantId().equals(tenantId.getValue()))
+                .orElseThrow(() -> new ResourceNotFoundException("Time entry", logId.toString()));
+    }
+
+    private void requireMayChangeTimeEntry(boolean canManage, UUID userId, TaskTimeLog entry) {
+        if (!TasksActivityRules.mayChangeTimeEntry(canManage, userId, entry.getUserId())) {
+            throw new org.springframework.security.access.AccessDeniedException("You can only change time entries you logged yourself");
+        }
+    }
+
+    /** Adds one line to the task history. Lines are only ever added. */
+    private void recordActivity(TenantId tenantId, UUID taskId, UUID actorId, String actorName, String kind, String detail) {
+        jdbc.update("INSERT INTO task_activity (id, tenant_id, task_id, actor_id, actor_name, kind, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                UUID.randomUUID(), tenantId.getValue(), taskId, actorId, actorName == null ? "Team Member" : actorName, kind, detail);
     }
 
     @Transactional(readOnly = true)

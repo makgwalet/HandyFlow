@@ -40,4 +40,11 @@ public class TaskTimeLog {
         l.createdAt    = Instant.now();
         return l;
     }
+
+    /** Change an entry. The date stays as it was when none is given. Who logged it and when never change. */
+    public void update(BigDecimal hours, String description, LocalDate loggedDate) {
+        this.hours       = hours;
+        this.description = description;
+        if (loggedDate != null) this.loggedDate = loggedDate;
+    }
 }

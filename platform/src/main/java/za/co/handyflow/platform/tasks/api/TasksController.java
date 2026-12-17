@@ -449,4 +449,36 @@ public class TasksController {
         return ResponseEntity.ok(ApiResponse.success(
                 tasksService.getTimeLogs(TenantContext.getTenantIdAsObject(), id)));
     }
+
+    @PutMapping("/{id}/time/{logId}")
+    @PreAuthorize("hasAnyAuthority('TASKS_CONTRIBUTE', 'TASKS_MANAGE')")
+    @Operation(summary = "Edit a time entry: your own, or any with TASKS_MANAGE")
+    public ResponseEntity<ApiResponse<TimeLogResponse>> updateTimeLog(
+            @PathVariable UUID id,
+            @PathVariable UUID logId,
+            @Valid @RequestBody LogTimeRequest req) {
+        UUID   userId = TenantContext.getCurrentUserId();
+        String name   = tasksService.resolveUserName(userId);
+        return ResponseEntity.ok(ApiResponse.success("Time entry updated",
+                tasksService.updateTimeLog(TenantContext.getTenantIdAsObject(), id, logId, req, canManage(), userId, name)));
+    }
+
+    @DeleteMapping("/{id}/time/{logId}")
+    @PreAuthorize("hasAnyAuthority('TASKS_CONTRIBUTE', 'TASKS_MANAGE')")
+    @Operation(summary = "Delete a time entry: your own, or any with TASKS_MANAGE. The task history keeps a record")
+    public ResponseEntity<ApiResponse<Void>> deleteTimeLog(@PathVariable UUID id, @PathVariable UUID logId) {
+        UUID   userId = TenantContext.getCurrentUserId();
+        String name   = tasksService.resolveUserName(userId);
+        tasksService.deleteTimeLog(TenantContext.getTenantIdAsObject(), id, logId, canManage(), userId, name);
+        return ResponseEntity.ok(ApiResponse.success("Time entry deleted", null));
+    }
+
+    // ── History ───────────────────────────────────────────────────────────────
+
+    @GetMapping("/{id}/activity")
+    @PreAuthorize("hasAuthority('TASKS_READ')")
+    @Operation(summary = "What has happened to a task, newest first, up to 200 lines")
+    public ResponseEntity<ApiResponse<List<TaskActivityResponse>>> getActivity(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(tasksService.getActivity(TenantContext.getTenantIdAsObject(), id)));
+    }
 }

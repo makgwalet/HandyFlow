@@ -47,3 +47,19 @@ Owner decisions: assignee picker lists active users only; a task link must point
   not touched, and removing a link is never blocked. The SQL for all nine types was run against the real schema.
 - Tests: `TasksLinkRulesTest`, `TasksServiceWiringTest`.
 - Not built: showing the linked record's name on the card, the `tags` column (TSK-12), plan limits (TSK-11).
+
+## 0820 — Edit and delete time entries; task history (TSK-06, first part of TSK-05)
+
+Server only. The web screens come next (0821).
+
+- **Time entries:** `PUT /api/v1/tasks/{id}/time/{logId}` edits hours, note and date (the date stays when none is sent);
+  `DELETE /api/v1/tasks/{id}/time/{logId}` removes an entry. Both need `TASKS_CONTRIBUTE` or `TASKS_MANAGE`. A manager may change any entry;
+  anyone else only the ones they logged themselves (403 otherwise). An entry from another task or company is "not found".
+  Who logged it and when never change. There is no approval or lock yet; that arrives with timesheet approval.
+- **Task history:** new table `task_activity` (`V1365`, add-only rows). This patch writes a line when time is logged, edited or
+  deleted (an edit lists what changed; a delete keeps the hours, date and note). `GET /api/v1/tasks/{id}/activity` (TASKS_READ) returns the
+  newest 200 lines. Later patches will add created, moved, assigned, completed and commented.
+- Nothing existing changes except that logging time now also writes a history line.
+- Tests: `TasksActivityRulesTest`, `TasksTimeEntryWiringTest`; `TasksContributePermissionTest` now expects six routes.
+  The table and the insert/select SQL were run on scratch Postgres (twice, so the rerun is safe).
+- Not built: the web screens (0821), history for other events, approval locks, deleting history (history is never edited).
