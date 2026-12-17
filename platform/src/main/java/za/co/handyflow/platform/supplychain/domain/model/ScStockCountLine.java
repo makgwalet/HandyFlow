@@ -57,6 +57,13 @@ public class ScStockCountLine {
         this.countedBy = by; this.countedAt = Instant.now();
     }
 
+    /** Re-decides a counted line at submit with today's settings, without touching who counted it or when. */
+    public void redecide(String decidedStatus, String reviewReasons) {
+        if (movementId != null) throw new IllegalStateException("This line has already been applied");
+        if (countedQty == null) throw new IllegalStateException("This line has not been counted");
+        this.status = decidedStatus; this.reviewReasons = reviewReasons;
+    }
+
     /** NEEDS_REVIEW to APPROVED. The adjustment is written by the service, which then calls {@link #applied}. */
     public void approve(UUID by, String byName, String note) {
         if (!"NEEDS_REVIEW".equals(status)) throw new IllegalStateException("Only a line waiting for review can be approved");

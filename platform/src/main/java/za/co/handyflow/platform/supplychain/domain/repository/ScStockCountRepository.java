@@ -24,8 +24,4 @@ public interface ScStockCountRepository extends JpaRepository<ScStockCount, UUID
 
     @Query("SELECT c FROM ScStockCount c WHERE c.tenantId = :tenantId AND c.status = 'SUBMITTED' ORDER BY c.submittedAt")
     List<ScStockCount> findWaitingForReview(@Param("tenantId") UUID tenantId);
-
-    /** The highest number in use, as an integer, for the next CNT-nnnnnn. Zero when there is none. */
-    @Query(value = "SELECT COALESCE(MAX(CAST(SUBSTRING(count_number FROM 5) AS integer)), 0) FROM sc_stock_counts WHERE tenant_id = :tenantId", nativeQuery = true)
-    int highestNumber(@Param("tenantId") UUID tenantId);
 }

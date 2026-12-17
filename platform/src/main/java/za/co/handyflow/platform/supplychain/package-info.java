@@ -12,7 +12,9 @@
                 // ControlExceptionFacade
                 "controls",
                 // NEW (chunk 5): supplier compliance documents are stored through EvidenceFacade
-                "evidence"
+                "evidence",
+                // SC3: stock count approvals are written to the audit trail
+                "audittrail", "audittrail::*"
         }
 )
 package za.co.handyflow.platform.supplychain;

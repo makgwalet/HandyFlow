@@ -26,8 +26,11 @@ public interface ScStockCountLineRepository extends JpaRepository<ScStockCountLi
     @Query("SELECT l FROM ScStockCountLine l WHERE l.tenantId = :tenantId AND l.status = 'NEEDS_REVIEW' ORDER BY l.countedAt")
     List<ScStockCountLine> findNeedingReview(@Param("tenantId") UUID tenantId);
 
-    /** Rejected lines nobody has investigated by recounting: the investigation list. */
-    @Query("SELECT l FROM ScStockCountLine l WHERE l.tenantId = :tenantId AND l.status = 'REJECTED_INVESTIGATE' ORDER BY l.reviewedAt")
+    /** Rejected lines whose item has not been counted again since (a later count submitted clears it): the investigation list. */
+    @Query("SELECT l FROM ScStockCountLine l WHERE l.tenantId = :tenantId AND l.status = 'REJECTED_INVESTIGATE' "
+         + "AND NOT EXISTS (SELECT 1 FROM ScStockCountLine l2 JOIN ScStockCount c2 ON c2.id = l2.countId "
+         + "WHERE l2.tenantId = l.tenantId AND l2.inventoryId = l.inventoryId AND l2.countedQty IS NOT NULL AND c2.status IN ('SUBMITTED', 'CLOSED') "
+         + "AND c2.submittedAt > (SELECT c1.submittedAt FROM ScStockCount c1 WHERE c1.id = l.countId)) ORDER BY l.reviewedAt")
     List<ScStockCountLine> findToInvestigate(@Param("tenantId") UUID tenantId);
 
     /**
