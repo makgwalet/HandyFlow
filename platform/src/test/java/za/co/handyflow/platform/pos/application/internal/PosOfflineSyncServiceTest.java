@@ -251,4 +251,82 @@ class PosOfflineSyncServiceTest {
         when(log.findByIdAndTenantId(other, tenant)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.dismiss(tenant, other, "x", user)).isInstanceOf(NotFoundException.class);
     }
+
+    // ── O9: posting a held sale ─────────────────────────────────────────────
+
+    private static final String HELD_PAYLOAD = "{\"localNumber\":\"OFF-AB1-000007\",\"paymentMethod\":\"CASH\",\"amountTendered\":100,"
+            + "\"items\":[{\"catalogueItemId\":\"11111111-1111-1111-1111-111111111111\",\"itemName\":\"Mug\",\"qty\":2,\"unitPrice\":49.9,\"discountPct\":0}]}";
+
+    private PosOfflineLogEntry held(String result, String payload) {
+        var e = PosOfflineLogEntry.of(tenant, device.getId(), "sale-0020-abcd", result, "The price is not the current price.", null, "OFF-AB1-000007", null, payload);
+        when(log.findByIdAndTenantId(e.getId(), tenant)).thenReturn(Optional.of(e));
+        when(devices.findByIdAndTenantId(device.getId(), tenant)).thenReturn(Optional.of(device));
+        when(transactions.findByClientTransactionId(tenant, "sale-0020-abcd")).thenReturn(Optional.empty());
+        return e;
+    }
+
+    @Test @SuppressWarnings("unchecked")
+    void postsAHeldSaleAsTheTillMadeItAndRecordsWhoDidIt() {
+        var e = held("EXCEPTION", HELD_PAYLOAD); UUID saleId = UUID.randomUUID();
+        when(pos.processOfflineSale(eq(tenant), eq(user), eq("Mia"), any(ProcessSaleRequest.class), any(), any())).thenAnswer(i -> {
+            ((List<String>) i.getArgument(5)).add("Insufficient stock for 'Mug'. Available: 1, requested: 2");
+            return saved(saleId, "POS-000077");
+        });
+        var r = service.post(tenant, e.getId(), "Checked with the cashier", user, "Mia");
+        assertThat(r.saleId()).isEqualTo(saleId);
+        assertThat(r.transactionNumber()).isEqualTo("POS-000077");
+        assertThat(r.stockNote()).contains("Insufficient stock for 'Mug'");
+        assertThat(e.isDecided()).isTrue();
+        assertThat(e.getDecision()).isEqualTo("ACCEPTED");
+        assertThat(e.getSaleId()).isEqualTo(saleId);
+        assertThat(e.getDecidedBy()).isEqualTo(user);
+        var cap = ArgumentCaptor.forClass(ProcessSaleRequest.class);
+        verify(pos).processOfflineSale(eq(tenant), eq(user), eq("Mia"), cap.capture(), any(), any());
+        assertThat(cap.getValue().clientTransactionId()).isEqualTo("sale-0020-abcd");
+        assertThat(cap.getValue().paymentMethod()).isEqualTo("CASH");
+        assertThat(cap.getValue().items().get(0).unitPrice()).isEqualByComparingTo("49.9");
+        verify(trail).record(eq(tenant), eq("POS_OFFLINE_EXCEPTION_POSTED"), eq("POS_OFFLINE_LOG"), eq(e.getId()), any(), any());
+    }
+
+    @Test void postingNeedsANoteOfOneToThreeHundredCharacters() {
+        var e = held("EXCEPTION", HELD_PAYLOAD);
+        assertThatThrownBy(() -> service.post(tenant, e.getId(), "  ", user, "Mia")).isInstanceOf(BusinessException.class).hasMessageContaining("Say why");
+        assertThatThrownBy(() -> service.post(tenant, e.getId(), "x".repeat(301), user, "Mia")).isInstanceOf(BusinessException.class);
+        verify(pos, never()).processOfflineSale(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test void onlyAHeldUndecidedSaleCanBePosted() {
+        var refused = held("REJECTED", HELD_PAYLOAD);
+        assertThatThrownBy(() -> service.post(tenant, refused.getId(), "ok", user, "Mia")).isInstanceOf(BusinessException.class).hasMessageContaining("Only a held sale");
+        var done = held("EXCEPTION", HELD_PAYLOAD); done.dismiss("Entered by hand", user);
+        assertThatThrownBy(() -> service.post(tenant, done.getId(), "ok", user, "Mia")).isInstanceOf(BusinessException.class).hasMessageContaining("already been dealt with");
+        verify(pos, never()).processOfflineSale(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test void aStoppedTillsSalesCannotBePosted() {
+        var e = held("EXCEPTION", HELD_PAYLOAD); device.revoke("Stolen", user);
+        assertThatThrownBy(() -> service.post(tenant, e.getId(), "ok", user, "Mia")).isInstanceOf(BusinessException.class).hasMessageContaining("stopped");
+        verify(pos, never()).processOfflineSale(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test void aSaleThatAlreadyExistsIsNotMadeAgain() {
+        var e = held("EXCEPTION", HELD_PAYLOAD);
+        when(transactions.findByClientTransactionId(tenant, "sale-0020-abcd")).thenReturn(Optional.of(mock(za.co.handyflow.platform.pos.domain.model.PosTransaction.class)));
+        assertThatThrownBy(() -> service.post(tenant, e.getId(), "ok", user, "Mia")).isInstanceOf(BusinessException.class).hasMessageContaining("already been saved");
+        verify(pos, never()).processOfflineSale(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test void whenTheOrdinarySaleRouteRefusesTheSaleStaysHeldAndTheManagerIsToldWhy() {
+        var e = held("EXCEPTION", HELD_PAYLOAD);
+        when(pos.processOfflineSale(any(), any(), any(), any(ProcessSaleRequest.class), any(), any())).thenThrow(new BusinessException("No open shift on this till."));
+        assertThatThrownBy(() -> service.post(tenant, e.getId(), "ok", user, "Mia")).isInstanceOf(BusinessException.class).hasMessage("No open shift on this till.");
+        assertThat(e.isDecided()).isFalse();
+        verify(log, never()).save(any(PosOfflineLogEntry.class));
+    }
+
+    @Test void aSaleWithNothingKeptCannotBePosted() {
+        var e = held("EXCEPTION", null);
+        assertThatThrownBy(() -> service.post(tenant, e.getId(), "ok", user, "Mia")).isInstanceOf(BusinessException.class).hasMessageContaining("Nothing was kept");
+        assertThat(e.isDecided()).isFalse();
+    }
 }

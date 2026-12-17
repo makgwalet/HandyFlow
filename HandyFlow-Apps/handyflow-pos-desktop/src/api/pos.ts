@@ -176,3 +176,5 @@ export interface OfflineException {
 }
 export const offlineExceptions = async () => unwrap<OfflineException[]>(await api.get('/api/v1/pos/offline/exceptions'))
 export const dismissOfflineException = async (id: string, note: string) => unwrap<OfflineException>(await api.post(`/api/v1/pos/offline/exceptions/${id}/dismiss`, { note }))
+export interface PostedSale { saleId: string; transactionNumber: string; stockNote: string | null }
+export const postOfflineException = async (id: string, note: string) => unwrap<PostedSale>(await api.post(`/api/v1/pos/offline/exceptions/${id}/post`, { note }))

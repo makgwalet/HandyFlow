@@ -218,7 +218,7 @@ public class PosOfflineSyncService {
 
     /**
      * Records that a manager has dealt with an exception, a refusal or a stock note (for example by keying the sale in by hand, or correcting stock). This does not make a sale or
-     * touch stock or cash: posting a held sale is a separate, later step. Needs a note. A decision is made once.
+     * touch stock or cash: posting a held sale is a separate step ({@link #post}). Needs a note. A decision is made once.
      */
     public void dismiss(TenantId tenantId, UUID id, String note, UUID by) {
         PosOfflineLogEntry e = log.findByIdAndTenantId(id, tenantId).orElseThrow(() -> new NotFoundException("Not found"));
@@ -231,6 +231,36 @@ public class PosOfflineSyncService {
         log.save(e);
         trail.record(tenantId, "POS_OFFLINE_EXCEPTION_DISMISSED", "POS_OFFLINE_LOG", e.getId(),
                 Map.of("result", e.getResult()), Map.of("note", n, "clientTransactionId", String.valueOf(e.getClientTransactionId())));
+    }
+
+    /**
+     * Posts a held sale as the till made it (O9): cash, the till's own prices and quantities, in the till's open shift, under the sale's own id
+     * (so it can never be made twice). A manager decides this on purpose; it does not widen any control: price control is not overridden, the
+     * shift must be open, and anything the ordinary sale route refuses is shown to the manager in words and the sale stays held.
+     * If stock is short the sale is still saved (it happened) and the shortage is returned and kept as a stock note.
+     */
+    public PostResult post(TenantId tenantId, UUID id, String note, UUID by, String staffName) {
+        PosOfflineLogEntry e = log.findByIdAndTenantId(id, tenantId).orElseThrow(() -> new NotFoundException("Not found"));
+        if (!"EXCEPTION".equals(e.getResult())) throw new BusinessException("Only a held sale can be posted.");
+        if (e.isDecided()) throw new BusinessException("This has already been dealt with.");
+        String n = note == null ? "" : note.trim();
+        if (n.isEmpty() || n.length() > 300) throw new BusinessException("Say why it is being posted, in up to 300 characters.");
+        PosOfflineDevice device = e.getDeviceId() == null ? null : devices.findByIdAndTenantId(e.getDeviceId(), tenantId).orElse(null);
+        if (device == null) throw new BusinessException("The till this sale came from is not known, so it cannot be posted.");
+        if (device.isRevoked()) throw new BusinessException("The till this sale came from has been stopped, so its sales cannot be posted.");
+        String key = e.getClientTransactionId();
+        if (key == null || PosSaleRules.clientTransactionIdProblem(key) != null) throw new BusinessException("This sale has no valid id, so it cannot be posted. Enter it by hand.");
+        if (transactions.findByClientTransactionId(tenantId, key).isPresent()) throw new BusinessException("A sale with this id has already been saved.");
+
+        ProcessSaleRequest req = PosOfflinePostRules.rebuild(objectMapper, e.getPayload(), key, e.getLocalNumber());
+        List<String> shortages = new ArrayList<>();
+        TransactionResponse done = pos.processOfflineSale(tenantId, by, staffName, req, device.getTillId(), shortages);
+        String stockNote = shortages.isEmpty() ? null : String.join("; ", shortages);
+        e.post(done.id(), stockNote, n, by);
+        log.save(e);
+        trail.record(tenantId, "POS_OFFLINE_EXCEPTION_POSTED", "POS_OFFLINE_LOG", e.getId(),
+                Map.of("result", e.getResult()), Map.of("note", n, "saleId", String.valueOf(done.id()), "clientTransactionId", key));
+        return new PostResult(done.id(), done.transactionNumber(), stockNote);
     }
 
     private static String limit(String s, int n) { return s == null ? null : (s.length() > n ? s.substring(0, n) : s); }

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { dismissOfflineException, offlineDevices, offlineExceptions, offlineSettings, registerOfflineDevice, revokeOfflineDevice, saveOfflineSettings, type OfflineDevice, type OfflineException } from '../api/pos'
+import { dismissOfflineException, postOfflineException, offlineDevices, offlineExceptions, offlineSettings, registerOfflineDevice, revokeOfflineDevice, saveOfflineSettings, type OfflineDevice, type OfflineException } from '../api/pos'
 import { errorText } from '../api/client'
 import { rand } from '../lib/money'
-import { dismissProblem, exceptionKind, formFrom, offlineFormProblem, payloadLines, payloadTotal, revokeProblem, toSettingsBody, type OfflineForm } from '../lib/offlineAdmin'
+import { dismissProblem, postProblem, exceptionKind, formFrom, offlineFormProblem, payloadLines, payloadTotal, revokeProblem, toSettingsBody, type OfflineForm } from '../lib/offlineAdmin'
 import { useSession } from '../store/session'
 
 const when = (t: string | null) => (t ? new Date(t).toLocaleString('en-ZA') : '—')
@@ -114,10 +114,18 @@ function ExceptionsView({ online }: { online: boolean }) {
     try { await dismissOfflineException(e.id, (note[e.id] ?? '').trim()); setM({ ok: true, text: 'Recorded.' }); load() }
     catch (x) { setM({ ok: false, text: errorText(x, 'Could not record this') }) }
   }
+  async function post(e: OfflineException) {
+    const bad = postProblem(note[e.id] ?? '')
+    if (bad) { setM({ ok: false, text: bad }); return }
+    try {
+      const r = await postOfflineException(e.id, (note[e.id] ?? '').trim())
+      setM({ ok: true, text: `Posted as ${r.transactionNumber}.${r.stockNote ? ` Stock was short and is now below zero: ${r.stockNote}` : ''}` }); load()
+    } catch (x) { setM({ ok: false, text: errorText(x, 'Could not post this sale') }) }
+  }
   return (
     <section aria-label="Held offline sales">
       <h3>Offline sales needing a decision</h3>
-      <p>A held sale was <b>not saved</b>: the cash was taken at the till, so check it and enter the sale again if it is right. A sale marked stock short was saved and left stock below zero; correct the stock. Recording a decision does not change a sale or stock.</p>
+      <p>A held sale was <b>not saved</b>: the cash was taken at the till, so check it. If it is right, <b>Post this sale</b> makes it exactly as the till made it (cash, the till's own prices), in that till's open shift, and cannot be done twice. A sale marked stock short was saved and left stock below zero; correct the stock. Recording a decision on its own does not change a sale or stock.</p>
       {list.length === 0 && <p>Nothing needs a decision.</p>}
       {list.map((e) => {
         const lines = payloadLines(e.payload)
@@ -130,6 +138,7 @@ function ExceptionsView({ online }: { online: boolean }) {
             {open === e.id && <ul>{lines.map((l, i) => <li key={i}>{l.qty} × {l.name} at {rand(l.unitPrice)}</li>)}</ul>}
             <div style={{ marginTop: 6 }}>
               <input aria-label={`Note for ${e.localNumber ?? e.clientTransactionId}`} placeholder="What was done" style={{ width: 240 }} value={note[e.id] ?? ''} onChange={(x) => setNote({ ...note, [e.id]: x.target.value })} />{' '}
+              {e.result === 'EXCEPTION' && lines.length > 0 && <><button className="primary" onClick={() => post(e)}>Post this sale</button>{' '}</>}
               <button onClick={() => dismiss(e)}>Record decision</button>
             </div>
           </div>

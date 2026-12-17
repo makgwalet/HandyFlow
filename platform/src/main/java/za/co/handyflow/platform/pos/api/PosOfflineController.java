@@ -94,4 +94,12 @@ public class PosOfflineController {
         syncService.dismiss(TenantContext.getTenantIdAsObject(), id, req == null ? null : req.note(), TenantContext.getCurrentUserId());
         return ResponseEntity.ok(ApiResponse.success("Recorded", true));
     }
+
+    @PostMapping("/exceptions/{id}/post")
+    @PreAuthorize("hasAuthority('POS_MANAGE')")
+    @Operation(summary = "Post a held offline sale as the till made it (cash, its own prices), in the till's open shift. Needs a note. Done once")
+    public ResponseEntity<ApiResponse<PostResult>> post(@PathVariable UUID id, @RequestBody DismissRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Posted", syncService.post(TenantContext.getTenantIdAsObject(), id,
+                req == null ? null : req.note(), TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
 }

@@ -47,4 +47,7 @@ public final class PosOfflineDtos {
                                Instant receivedAt, UUID deviceId, String payload, String stockNote, UUID saleId) {}
 
     public record DismissRequest(String note) {}
+
+    /** O9: posting a held sale. The sale is made as the till made it; `stockNote` says what was short, if anything. */
+    public record PostResult(UUID saleId, String transactionNumber, String stockNote) {}
 }

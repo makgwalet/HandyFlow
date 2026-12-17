@@ -59,3 +59,10 @@ export function exceptionKind(e: { result: string; stockNote: string | null }): 
   if (e.result === 'ACCEPTED' && e.stockNote) return 'Saved, stock was short'
   return e.result === 'EXCEPTION' ? 'Held, not saved' : 'Refused'
 }
+
+/** Posting a held sale needs a note of 1 to 300 characters saying why it is right to post it. */
+export function postProblem(note: string): string | null {
+  const n = note.trim()
+  if (!n) return 'Say why this sale is right to post.'
+  return n.length > 300 ? 'Keep the note to 300 characters.' : null
+}

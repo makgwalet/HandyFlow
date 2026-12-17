@@ -53,5 +53,11 @@ public class PosOfflineLogEntry {
 
     public boolean isDecided() { return decision != null; }
 
+    /** O9: a manager posted the held sale. The log keeps that it was posted, by whom, and the sale it became. */
+    public void post(UUID saleId, String stockNote, String note, UUID by) {
+        this.saleId = saleId; withStockNote(stockNote);
+        this.decision = "ACCEPTED"; this.decisionNote = note; this.decidedBy = by; this.decidedAt = Instant.now();
+    }
+
     public void dismiss(String note, UUID by) { this.decision = "DISMISSED"; this.decisionNote = note; this.decidedBy = by; this.decidedAt = Instant.now(); }
 }

@@ -36,7 +36,8 @@ class PosOfflineControllerPermissionsTest {
                 Map.entry("GET /snapshot", "hasAuthority('POS_SELL')"),
                 Map.entry("POST /sync", "hasAuthority('POS_SELL')"),
                 Map.entry("GET /exceptions", "hasAuthority('POS_MANAGE')"),
-                Map.entry("POST /exceptions/{id}/dismiss", "hasAuthority('POS_MANAGE')")));
+                Map.entry("POST /exceptions/{id}/dismiss", "hasAuthority('POS_MANAGE')"),
+                Map.entry("POST /exceptions/{id}/post", "hasAuthority('POS_MANAGE')")));
     }
 
     private static String path(String[] v) { return v.length == 0 ? "" : v[0]; }

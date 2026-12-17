@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-vi.mock('../api/pos', () => ({ offlineSettings: vi.fn(), saveOfflineSettings: vi.fn(), offlineDevices: vi.fn(), registerOfflineDevice: vi.fn(), revokeOfflineDevice: vi.fn(), offlineExceptions: vi.fn(), dismissOfflineException: vi.fn() }))
+vi.mock('../api/pos', () => ({ offlineSettings: vi.fn(), saveOfflineSettings: vi.fn(), offlineDevices: vi.fn(), registerOfflineDevice: vi.fn(), revokeOfflineDevice: vi.fn(), offlineExceptions: vi.fn(), dismissOfflineException: vi.fn(), postOfflineException: vi.fn() }))
 import * as api from '../api/pos'
 import { ManageOffline } from './ManageOffline'
 import { useSession } from '../store/session'
@@ -95,5 +95,25 @@ describe('ManageOffline held sales', () => {
     expect(await screen.findByText('Nothing needs a decision.')).toBeTruthy()
     cleanup(); m.offlineExceptions.mockRejectedValue({ response: { data: { message: 'No right.' } } }); render(<ManageOffline online />)
     expect((await screen.findAllByRole('alert')).some((a) => /No right/.test(a.textContent ?? ''))).toBe(true)
+  })
+
+  it('posts a held sale only with a note, and reports the sale number and any short stock', async () => {
+    as('POS_READ', 'POS_MANAGE'); m.offlineExceptions.mockResolvedValue([held]); m.postOfflineException.mockResolvedValue({ saleId: 's9', transactionNumber: 'POS-000077', stockNote: "Insufficient stock for 'Mug'" })
+    render(<ManageOffline online />)
+    const card = (await screen.findByText(/OFF-TL1-000007/)).closest('.card') as HTMLElement
+    fireEvent.click(within(card).getByRole('button', { name: 'Post this sale' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Say why/); expect(m.postOfflineException).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Note for OFF-TL1-000007'), { target: { value: 'Cashier confirmed' } }); fireEvent.click(within(card).getByRole('button', { name: 'Post this sale' }))
+    await waitFor(() => expect(m.postOfflineException).toHaveBeenCalledWith('e1', 'Cashier confirmed'))
+    expect((await screen.findByText(/Posted as POS-000077/)).textContent).toMatch(/below zero/)
+  })
+  it('offers no post for a refused sale or a stock-short sale, and shows the server\'s reason when posting is refused', async () => {
+    as('POS_READ', 'POS_MANAGE'); m.offlineExceptions.mockResolvedValue([{ ...held, id: 'e3', result: 'REJECTED', localNumber: 'OFF-TL1-000009' }, short])
+    render(<ManageOffline online />); await screen.findByText(/OFF-TL1-000009/)
+    expect(screen.queryByRole('button', { name: 'Post this sale' })).toBeNull()
+    cleanup(); m.offlineExceptions.mockResolvedValue([held]); m.postOfflineException.mockRejectedValue({ response: { data: { message: 'No open shift on this till.' } } })
+    render(<ManageOffline online />); await screen.findByText(/OFF-TL1-000007/)
+    fireEvent.change(screen.getByLabelText('Note for OFF-TL1-000007'), { target: { value: 'ok' } }); fireEvent.click(screen.getByRole('button', { name: 'Post this sale' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/No open shift/)
   })
 })

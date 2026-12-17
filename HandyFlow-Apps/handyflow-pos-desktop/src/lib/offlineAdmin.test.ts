@@ -57,3 +57,8 @@ describe('held sale details', () => {
     expect(exceptionKind({ result: 'REJECTED', stockNote: null })).toBe('Refused')
   })
 })
+
+import { postProblem } from './offlineAdmin'
+describe('postProblem', () => {
+  it('needs a note of 1 to 300 characters', () => { expect(postProblem(' ')).toMatch(/Say why/); expect(postProblem('x'.repeat(301))).toMatch(/300/); expect(postProblem('ok')).toBeNull() })
+})
