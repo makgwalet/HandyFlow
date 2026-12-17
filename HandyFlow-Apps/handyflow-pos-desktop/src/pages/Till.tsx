@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { cardsOn as fetchCardsOn, downloadPrices, lookupBarcode, posSettings, priceCart, receipt, sell, type Customer, type PosSettings } from '../api/pos'
+import { cardsOn as fetchCardsOn, lookupBarcode, posSettings, priceCart, receipt, sell, type Customer, type PosSettings } from '../api/pos'
 import { errorText } from '../api/client'
 import { addItem, localTotals, priceCartBody, setQty, type CartLine, type Item } from '../lib/cart'
 import { chooseTotals } from '../lib/price'
@@ -11,7 +11,9 @@ import { HoldStore } from '../lib/hold'
 import { CustomerBox } from '../components/CustomerBox'
 import { PayPanel } from '../components/PayPanel'
 import { isNetworkFailure, localSlipNumber, offlineSaleProblem } from '../lib/offline'
-import { loadPrices, savePrices, searchItems, type PriceList } from '../lib/snapshot'
+import { loadPrices, searchItems, type PriceList } from '../lib/snapshot'
+import { refreshOfflineServer, refreshPriceList } from '../lib/offlineSync'
+import { effectiveOffline, loadServerOffline, stockHint, type ServerOfflineCache } from '../lib/offlineServer'
 import { ScanDetector } from '../lib/scan'
 import { loadBusiness, saveBusiness } from '../lib/business'
 import { printSlip } from '../lib/printing'
@@ -47,11 +49,12 @@ export function Till({ online, markConnection, onQueued }: Props) {
   const inclusive = prices?.pricesIncludeVat ?? true
 
   // ── Prices: download when connected, keep the last copy for offline ──
+  const [server, setServer] = useState<ServerOfflineCache | null>(() => loadServerOffline(kv))
+  const offline = useMemo(() => effectiveOffline(settings.offline, server), [settings.offline, server])
   const refreshPrices = useCallback(async () => {
     try {
-      const p = await downloadPrices()
-      const list: PriceList = { at: new Date().toISOString(), pricesIncludeVat: p.pricesIncludeVat, items: p.items, skipped: p.skipped }
-      savePrices(kv, list); setPrices(list)
+      const srv = await refreshOfflineServer(kv); setServer(srv)
+      setPrices(await refreshPriceList(kv, srv))
     } catch (e) { if (isNetworkFailure(e)) markConnection(false) }
   }, [markConnection])
   useEffect(() => { if (online) void refreshPrices() }, [online, refreshPrices])
@@ -133,7 +136,7 @@ export function Till({ online, markConnection, onQueued }: Props) {
       items: priceCartBody(cart).items, ...built.payment, clientTransactionId: id,
       ...(customer ? { customerId: customer.id, customerName: customer.name } : {}),
     }
-    const offlineWhy = () => offlineSaleProblem(settings.offline, { method: pay.mode === 'SINGLE' ? pay.method : pay.mode, total: totals.total, hasCustomer: !!customer, hasDiscount, hasCustomPrice: false },
+    const offlineWhy = () => offlineSaleProblem(offline, { method: pay.mode === 'SINGLE' ? pay.method : pay.mode, total: totals.total, hasCustomer: !!customer, hasDiscount, hasCustomPrice: false },
       prices ? new Date(prices.at) : null, new Date(), queue.held())
     setBusy(true)
     try {
@@ -194,7 +197,8 @@ export function Till({ online, markConnection, onQueued }: Props) {
         {prices && prices.skipped > 0 && <div className="msg warn">{prices.skipped} item{prices.skipped === 1 ? ' has' : 's have'} no price or VAT rate and cannot be sold here.</div>}
         <div className="grid">
           {shown.map((i) => (
-            <button key={i.catalogueItemId} className="tile" onClick={() => add(i)}><b>{i.itemName}</b><span>{rand(i.sellingPrice)}</span></button>
+            <button key={i.catalogueItemId} className="tile" onClick={() => add(i)}><b>{i.itemName}</b><span>{rand(i.sellingPrice)}</span>
+              {stockHint(i, 0, !online, prices?.at ?? null) && <small>{stockHint(i, 0, !online, prices?.at ?? null)}</small>}</button>
           ))}
         </div>
       </div>
@@ -204,7 +208,7 @@ export function Till({ online, markConnection, onQueued }: Props) {
           {cart.length === 0 && <p style={{ color: 'var(--muted)' }}>{served ? `Sale ${served.number} done${served.change ? ` · change ${rand(served.change)}` : ''}${served.offline ? ' (saved offline)' : ''}` : 'Scan or pick an item'}</p>}
           {cart.map((l, i) => (
             <div className="line" key={l.catalogueItemId ?? i}>
-              <span>{l.itemName}{l.discountPct > 0 ? ` (−${l.discountPct}%)` : ''}</span><b>{rand(localTotals([l], inclusive).total)}</b>
+              <span>{l.itemName}{l.discountPct > 0 ? ` (−${l.discountPct}%)` : ''}{(() => { const it = prices?.items.find((x) => x.catalogueItemId === l.catalogueItemId); const h = it ? stockHint(it, l.qty, !online, prices?.at ?? null) : null; return h && it && l.qty > (it.qtyOnHand ?? Infinity) ? <small className="stale" role="status"> {h}. The sale still goes ahead.</small> : null })()}</span><b>{rand(localTotals([l], inclusive).total)}</b>
               <div className="qty">
                 <button aria-label={`Less ${l.itemName}`} onClick={() => setCart(setQty(cart, i, l.qty - 1))}>−</button>
                 <span aria-label={`Quantity of ${l.itemName}`}>{l.qty}</span>

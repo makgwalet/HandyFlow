@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 vi.mock('../api/pos', () => ({
   downloadPrices: vi.fn(), lookupBarcode: vi.fn(), priceCart: vi.fn(), receipt: vi.fn(), sell: vi.fn(),
   posSettings: vi.fn(), cardsOn: vi.fn(), searchCustomers: vi.fn(), lookupCard: vi.fn(),
+  offlineSettings: vi.fn(), offlineSnapshot: vi.fn(),
 }))
 import * as api from '../api/pos'
 import { Till } from './Till'
@@ -11,6 +12,7 @@ import { useSettings } from '../store/settings'
 import { useSession } from '../store/session'
 import { kv, queue } from '../lib/shared'
 import { savePrices } from '../lib/snapshot'
+import { saveServerOffline } from '../lib/offlineServer'
 
 const mug = { catalogueItemId: 'c1', itemName: 'Mug', sku: 'M1', barcode: '6001', sellingPrice: 115, vatRate: 15, qtyOnHand: 5 }
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>
@@ -27,6 +29,7 @@ beforeEach(() => {
   Object.values(m).forEach((f) => f.mockReset())
   m.downloadPrices.mockResolvedValue({ items: [mug], pricesIncludeVat: true, skipped: 0 })
   m.posSettings.mockResolvedValue({ enforcePriceControl: true, maxDiscountPctWithoutOverride: 10, cashMovements: false, pricesIncludeVat: true })
+  m.offlineSettings.mockRejectedValue({ response: { status: 403 } })
   m.cardsOn.mockResolvedValue(true); m.searchCustomers.mockResolvedValue([])
   m.priceCart.mockResolvedValue({ subtotal: 100, discount: 0, vat: 15, total: 115 })
   m.receipt.mockResolvedValue({ tenantName: 'Corner Shop', transactionNumber: 'POS-000042', createdAt: '2026-12-17T10:00:00Z', items: [], totalAmount: 115, paymentMethod: 'CASH' })
@@ -150,5 +153,25 @@ describe('Till', () => {
     fireEvent.keyDown(window, { key: 'Enter' })
     expect(m.lookupBarcode).not.toHaveBeenCalled()
     useSession.setState({ locked: false })
+  })
+
+  it('works to the server\'s offline limits, not the till\'s own, once they are known', async () => {
+    savePrices(kv, { at: new Date().toISOString(), pricesIncludeVat: true, items: [mug], skipped: 0 })
+    saveServerOffline(kv, { enabled: true, ready: true, maxSaleValue: 100, maxTotalValue: 1000, maxSales: 5, maxSnapshotAgeHours: 48, priceTolerancePct: null, maxClockSkewMinutes: null })
+    setup(false, { enabled: true, deviceCode: 'TILL1', maxSaleValue: 5000, maxTotalValue: 50000, maxSales: 50, maxSnapshotAgeHours: 500 })
+    await addMug()
+    fireEvent.change(screen.getByLabelText(/Cash handed over/), { target: { value: '200' } })
+    fireEvent.click(screen.getByRole('button', { name: /Charge/ }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/more than the offline limit for one sale/)
+    expect(queue.list()).toHaveLength(0)
+  })
+
+  it('shows the last known stock offline and warns, without blocking the sale, when the cart is more than that', async () => {
+    savePrices(kv, { at: new Date().toISOString(), pricesIncludeVat: true, items: [{ ...mug, qtyOnHand: 1 }], skipped: 0 })
+    setup(false)
+    expect(await screen.findByText(/^Stock 1 at /)).toBeTruthy()
+    await addMug(); fireEvent.click(screen.getByRole('button', { name: 'More Mug' }))
+    expect((await screen.findByText(/Stock may be short: 1 at/)).textContent).toMatch(/The sale still goes ahead/)
+    expect((screen.getByRole('button', { name: /Charge/ }) as HTMLButtonElement).disabled).toBe(false)
   })
 })

@@ -25,7 +25,7 @@ export function Queue({ online, sendNow, onChange }: { online: boolean; sendNow:
           {items.map((s) => (
             <tr key={s.id}>
               <td>{s.number}{s.sentAs ? ` → ${s.sentAs}` : ''}</td><td>{new Date(s.at).toLocaleString('en-ZA')}</td>
-              <td>{s.status === 'PENDING' ? 'Waiting to be sent' : s.status === 'SENT' ? 'Sent' : `Refused: ${s.error ?? ''}`}</td><td className="n">{rand(s.total)}</td>
+              <td>{s.status === 'PENDING' ? 'Waiting to be sent' : s.status === 'SENT' ? `Sent${s.note ? `. ${s.note}` : ''}` : s.status === 'HELD' ? `Held for a manager: ${s.error ?? ''}` : `Refused: ${s.error ?? ''}`}</td><td className="n">{rand(s.total)}</td>
               <td className="n">
                 {s.status === 'FAILED' && (
                   <>

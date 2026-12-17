@@ -9,7 +9,8 @@ import { Settings } from './pages/Settings'
 import { Manage } from './pages/Manage'
 import { useSettings } from './store/settings'
 import { useConnection } from './lib/useConnection'
-import { queue } from './lib/shared'
+import { kv, queue } from './lib/shared'
+import { sendHeld } from './lib/offlineSync'
 import { sell } from './api/pos'
 import { LockScreen } from './components/LockScreen'
 import { idleExpired } from './lib/lock'
@@ -34,9 +35,9 @@ export function App() {
 
   async function sendQueued() {
     if (!useSession.getState().token) return
-    const r = await queue.drain(async (body) => ({ number: (await sell(tillId, body, String(body.clientTransactionId))).transactionNumber }))
+    const r = await sendHeld(queue, kv, useSettings.getState().settings.offline, async (body) => ({ number: (await sell(tillId, body, String(body.clientTransactionId))).transactionNumber }))
     setHeld(queue.held())
-    if (r.sent || r.failed) setSendNote(`Sent ${r.sent} offline sale${r.sent === 1 ? '' : 's'}${r.failed ? `, ${r.failed} refused: see Unsent sales` : ''}.`)
+    if (r.sent || r.failed || r.held) setSendNote(`Sent ${r.sent} offline sale${r.sent === 1 ? '' : 's'}${r.held ? `, ${r.held} held for a manager` : ''}${r.failed ? `, ${r.failed} refused: see Unsent sales` : ''}.`)
   }
   const conn = useConnection(tillId, () => { void sendQueued() })
 

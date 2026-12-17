@@ -132,3 +132,47 @@ export interface SalesLine { key: string; label: string; salesCount: number; sal
 export interface SalesBy { groupBy: string; from: string; to: string; groups: SalesLine[]; totals: SalesLine }
 export const salesBy = async (from: string, to: string, groupBy: 'TILL' | 'CASHIER') =>
   unwrap<SalesBy>(await api.get('/api/v1/pos/reports/sales-by', { params: { from, to, groupBy } }))
+
+// ── Offline selling (server side: /pos/offline) ─────────────────────────────
+
+export interface OfflineServerSettings {
+  enabled: boolean; ready: boolean; maxSaleValue: number | null; maxTotalValue: number | null; maxSales: number | null
+  maxSnapshotAgeHours: number | null; priceTolerancePct: number | null; maxClockSkewMinutes: number | null
+}
+const numOrNull = (v: unknown): number | null => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+function toOfflineSettings(s: Partial<Record<keyof OfflineServerSettings, unknown>>): OfflineServerSettings {
+  return { enabled: !!s.enabled, ready: !!s.ready, maxSaleValue: numOrNull(s.maxSaleValue), maxTotalValue: numOrNull(s.maxTotalValue), maxSales: numOrNull(s.maxSales),
+    maxSnapshotAgeHours: numOrNull(s.maxSnapshotAgeHours), priceTolerancePct: numOrNull(s.priceTolerancePct), maxClockSkewMinutes: numOrNull(s.maxClockSkewMinutes) }
+}
+export const offlineSettings = async () => toOfflineSettings(unwrap(await api.get('/api/v1/pos/offline/settings')))
+export const saveOfflineSettings = async (body: Omit<OfflineServerSettings, 'ready'>) =>
+  toOfflineSettings(unwrap(await api.put('/api/v1/pos/offline/settings', body)))
+
+export interface OfflineDevice { id: string; clientDeviceId: string; code: string; name: string | null; tillId: string | null; registeredAt: string; lastSyncAt: string | null; revoked: boolean; revokedAt: string | null; revokedReason: string | null }
+export const offlineDevices = async () => unwrap<OfflineDevice[]>(await api.get('/api/v1/pos/offline/devices'))
+export const registerOfflineDevice = async (body: { clientDeviceId: string; code: string; name: string | null; tillId: string | null }) =>
+  unwrap<OfflineDevice>(await api.post('/api/v1/pos/offline/devices', body))
+export const revokeOfflineDevice = async (id: string, reason: string) =>
+  unwrap<OfflineDevice>(await api.post(`/api/v1/pos/offline/devices/${id}/revoke`, { reason }))
+
+export interface SnapshotItemRow { catalogueItemId: string; itemName: string; sku: string | null; barcode: string | null; sellingPrice: number | string; vatRate: number | string; taxClass?: string | null; qtyOnHand: number | string | null }
+export interface SnapshotAnswer { version: string; generatedAt: string; pricesIncludeVat: boolean; maxSnapshotAgeHours: number | null; itemCount: number; skipped: number; unchanged: boolean; items: SnapshotItemRow[] }
+export const offlineSnapshot = async (since: string | null) =>
+  unwrap<SnapshotAnswer>(await api.get('/api/v1/pos/offline/snapshot', { params: since ? { since } : {} }))
+
+export interface SyncSaleBody {
+  clientTransactionId: string; localNumber: string; soldAt: string; cashSessionId: string | null; paymentMethod: string; amountTendered: number | null
+  transactionDiscountPct: number | null; customerId: string | null; hasSplit: boolean
+  items: { catalogueItemId: string | null; itemName: string; qty: number; unitPrice: number; discountPct: number }[]
+}
+export type SyncOutcome = 'ACCEPTED' | 'DUPLICATE' | 'EXCEPTION' | 'REJECTED'
+export interface SyncAnswer { clientTransactionId: string; result: SyncOutcome; reason: string | null; saleId: string | null; transactionNumber: string | null }
+export const syncOfflineSales = async (clientDeviceId: string, sales: SyncSaleBody[]) =>
+  unwrap<{ results: SyncAnswer[] }>(await api.post('/api/v1/pos/offline/sync', { clientDeviceId, sales }, { timeout: 60000 }))
+
+export interface OfflineException {
+  id: string; clientTransactionId: string; result: string; reason: string | null; localNumber: string | null; soldAt: string | null; receivedAt: string
+  deviceId: string | null; payload: string | null; stockNote: string | null; saleId: string | null
+}
+export const offlineExceptions = async () => unwrap<OfflineException[]>(await api.get('/api/v1/pos/offline/exceptions'))
+export const dismissOfflineException = async (id: string, note: string) => unwrap<OfflineException>(await api.post(`/api/v1/pos/offline/exceptions/${id}/dismiss`, { note }))

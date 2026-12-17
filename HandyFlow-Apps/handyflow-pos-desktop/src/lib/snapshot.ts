@@ -1,7 +1,8 @@
 import type { Item } from './cart'
 import type { KV } from './queue'
 
-export interface PriceList { at: string; pricesIncludeVat: boolean; items: Item[]; skipped: number }
+/** `version` and `serverAt` are present when the list came from the server's offline snapshot. */
+export interface PriceList { at: string; pricesIncludeVat: boolean; items: Item[]; skipped: number; version?: string; serverAt?: string }
 const KEY = 'hf-pos.prices'
 
 export function savePrices(kv: KV, list: PriceList): void { kv.set(KEY, JSON.stringify(list)) }

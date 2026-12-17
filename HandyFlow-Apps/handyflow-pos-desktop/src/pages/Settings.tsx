@@ -6,6 +6,10 @@ import { kv, storageStatus } from '../lib/shared'
 import { deviceId } from '../lib/diskkv'
 import { parseAmount } from '../lib/money'
 import { useSession } from '../store/session'
+import { registerOfflineDevice, offlineSettings } from '../api/pos'
+import { errorText } from '../api/client'
+import { loadServerOffline, saveServerOffline } from '../lib/offlineServer'
+import { newDeviceName } from '../lib/deviceName'
 
 const num = (t: string): number | null => { const v = parseAmount(t); return v != null && v > 0 ? v : null }
 
@@ -22,6 +26,20 @@ export function Settings() {
   }
   const [lockError, setLockError] = useState<string | null>(null)
   const problem = offlineSetupProblem(s.offline)
+  const [reg, setReg] = useState<{ ok: boolean; text: string } | null>(null)
+  const serverCache = loadServerOffline(kv)
+  async function registerThisTill() {
+    setReg(null)
+    try {
+      const d = await registerOfflineDevice({ clientDeviceId: deviceId(kv), code: s.offline.deviceCode.trim().toUpperCase(), name: newDeviceName(s.tillId), tillId: s.tillId || null })
+      setReg({ ok: true, text: `This till is registered as ${d.code}.` })
+    } catch (e) { setReg({ ok: false, text: errorText(e, 'Could not register this till') }) }
+  }
+  async function checkServer() {
+    setReg(null)
+    try { const r = await offlineSettings(); saveServerOffline(kv, r); setReg({ ok: true, text: r.ready ? 'The server has offline selling on, with all limits set.' : r.enabled ? 'The server has offline selling on but a limit is missing.' : 'The server has offline selling switched off.' }) }
+    catch (e) { setReg({ ok: false, text: errorText(e, 'Could not ask the server') }) }
+  }
 
   return (
     <div className="panel card" style={{ maxWidth: 640 }}>
@@ -43,6 +61,12 @@ export function Settings() {
 
       <h3>Offline selling</h3>
       <p>Cash only, with the last downloaded prices. It stays off until the owner has set every limit. {admin ? '' : 'Only an administrator can change these.'}</p>
+      {serverCache && <div className="msg" role="status">The server's limits are in use on this till{serverCache.ready ? '' : ' (offline selling is not ready on the server)'}. They are set by the owner under Manage, Offline. The figures below are only used until the server has been asked.</div>}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button onClick={checkServer}>Check with the server</button>
+        {admin && <button onClick={registerThisTill} disabled={!/^[A-Za-z0-9]{2,8}$/.test(s.offline.deviceCode)}>Register this till with the server</button>}
+      </div>
+      {reg && <div className={`msg ${reg.ok ? 'ok' : 'bad'}`} role={reg.ok ? 'status' : 'alert'}>{reg.text}</div>}
       {problem && <div className="msg warn" role="status">{problem}</div>}
       <fieldset disabled={!admin} style={{ border: 0, padding: 0 }}>
         <label htmlFor="dc">This till's short code (2 to 8 letters or digits, different on every till)</label>

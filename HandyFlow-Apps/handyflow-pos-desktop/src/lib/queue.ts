@@ -8,11 +8,14 @@ export interface QueuedSale {
   at: string
   total: number
   body: Record<string, unknown>
-  status: 'PENDING' | 'FAILED' | 'SENT'
+  /** HELD: the server has the sale and a manager must decide (it is no longer waiting on this till). */
+  status: 'PENDING' | 'FAILED' | 'SENT' | 'HELD'
   error: string | null
   attempts: number
   /** The server's number once sent. */
   sentAs: string | null
+  /** What the server said about it, when it said something worth showing (for example that stock was short). */
+  note?: string | null
 }
 
 export interface LogEntry { at: string; id: string; number: string; action: 'DISCARDED'; reason: string }
@@ -34,6 +37,10 @@ const Q = 'hf-pos.queue', LOG = 'hf-pos.queue-log', CTR = 'hf-pos.slip-counter'
 const KEEP_SENT = 50
 
 export type Sender = (body: Record<string, unknown>) => Promise<{ number: string }>
+export interface SyncAnswerLike { clientTransactionId: string; result: string; reason: string | null; transactionNumber: string | null }
+/** Uploads a batch of queued sales and returns one answer per sale. A request with no answer rejects with a network failure. */
+export type BatchSender = (sales: QueuedSale[]) => Promise<SyncAnswerLike[]>
+const BATCH = 50
 
 export class SaleQueue {
   constructor(private readonly kv: KV) {}
@@ -45,7 +52,7 @@ export class SaleQueue {
 
   /** What is held and not yet accepted: pending and failed sales both count against the owner's limits. */
   held(): { count: number; value: number } {
-    const h = this.list().filter((s) => s.status !== 'SENT')
+    const h = this.list().filter((s) => s.status === 'PENDING' || s.status === 'FAILED')
     return { count: h.length, value: Math.round(h.reduce((a, s) => a + s.total, 0) * 100) / 100 }
   }
 
@@ -107,10 +114,43 @@ export class SaleQueue {
     return { sent, failed, stoppedOffline: false }
   }
 
+  /**
+   * Sends pending sales in batches through the server's offline sync. Each sale gets its own answer:
+   * ACCEPTED and DUPLICATE are done (a repeat is never a second sale); EXCEPTION means the server holds it for a manager (HELD);
+   * REJECTED, or no answer for a sale, marks only that sale FAILED with the reason. No answer at all (connection down) stops the run and changes nothing.
+   */
+  async drainSync(send: BatchSender): Promise<{ sent: number; held: number; failed: number; stoppedOffline: boolean }> {
+    let sent = 0, held = 0, failed = 0
+    const pending = this.list().filter((s) => s.status === 'PENDING')
+    for (let i = 0; i < pending.length; i += BATCH) {
+      const batch = pending.slice(i, i + BATCH)
+      let answers: SyncAnswerLike[]
+      try { answers = await send(batch) } catch (e) {
+        if (isNetworkFailure(e)) { this.trim(); return { sent, held, failed, stoppedOffline: true } }
+        const msg = (e as { response?: { data?: { message?: string } } }).response?.data?.message || 'The server refused this upload'
+        for (const b of batch) { this.patch(b.id, (s) => ({ ...s, status: 'FAILED', error: msg, attempts: s.attempts + 1 })); failed++ }
+        continue
+      }
+      const by = new Map(answers.map((a) => [a.clientTransactionId, a]))
+      for (const b of batch) {
+        const a = by.get(b.id)
+        if (a && (a.result === 'ACCEPTED' || a.result === 'DUPLICATE')) {
+          this.patch(b.id, (s) => ({ ...s, status: 'SENT', error: null, attempts: s.attempts + 1, sentAs: a.transactionNumber ?? s.sentAs, note: a.result === 'ACCEPTED' ? a.reason : s.note ?? null })); sent++
+        } else if (a && a.result === 'EXCEPTION') {
+          this.patch(b.id, (s) => ({ ...s, status: 'HELD', error: a.reason, attempts: s.attempts + 1 })); held++
+        } else {
+          this.patch(b.id, (s) => ({ ...s, status: 'FAILED', error: a?.reason || 'The server gave no answer for this sale', attempts: s.attempts + 1 })); failed++
+        }
+      }
+    }
+    this.trim()
+    return { sent, held, failed, stoppedOffline: false }
+  }
+
   /** Keeps only the latest sent sales, so the queue never grows without end. */
   private trim(): void {
     const items = this.list()
-    const sent = items.filter((s) => s.status === 'SENT')
+    const sent = items.filter((s) => s.status === 'SENT' || s.status === 'HELD')
     if (sent.length <= KEEP_SENT) return
     const drop = new Set(sent.slice(0, sent.length - KEEP_SENT).map((s) => s.id))
     this.save(items.filter((s) => !drop.has(s.id)))
