@@ -479,3 +479,9 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 
 - Once a tenant's stock source is Supply Chain, the POS Stock tab no longer shows "Add Stock Item" and the Purchase Orders tab no longer shows "New Purchase Order"; a short note points to Supply Chain instead. The server already refused both with a message, so the buttons only led to an error. Tenants on POS's own stock see no change.
 - `PosStockManagedNote.tsx` with 2 tests; all POS and navigation tests (132) pass; `tsc` clean. The two button swaps sit in `PosPage.tsx`, which has no test, and nothing was opened in a browser. No server change.
+
+## 0705 — The owner's decisions of 2026-12-17: recorded and mapped (docs only)
+
+- `POS_OPEN_DECISIONS.md` now records every answer (OD-07/09, 02, 11, 10, 05, 13, 06/14, 15, 16, 12, 17, S-2 and the accepted defaults) and what is still open (Q1 to Q4).
+- New `POS_DECISIONS_IMPLEMENTATION_MAP.md`: what each decision changes, what exists, the slices, the order, and four things the answers did not foresee: the stock-count variance rule needs a new Supply Chain stock count (none exists) and so my earlier till-cash 2C is not answered; VAT-inclusive by default needs existing tenants to stay as they are until switched; the payment capability in OD-12 does not exist in this repo; and a session closed but never attempted for posting is not visible to anyone, which I propose to close first.
+- Nothing was run; these are documents. No code, migration or setting changed.

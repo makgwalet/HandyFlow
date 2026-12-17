@@ -105,3 +105,8 @@ Forecasting, AI recommendations, custom payment processing, every hardware integ
 1. 1A-1 characterisation tests plus 1A-4 (locking and unique open session): smallest, safest.
 2. 1A-2 and 1A-3: server price and idempotency, with screen changes.
 3. 1A-5 to 1A-7: session, discount, refund and void correctness.
+
+## After the 2026-12-17 decisions
+
+Every open decision was answered. The work, its order and four things the answers did not foresee are in `POS_DECISIONS_IMPLEMENTATION_MAP.md` (0705). First builds: R1 reconciliation report, C1 card-number refusal, F1 closed-but-never-attempted journals visible, S1 no-type stock report. Then audits and designs for tax (OD-02), account sales and tax invoices (OD-10, OD-13), Supply Chain stock counts (OD-07, OD-09), gift cards and loyalty (OD-11), offline (OD-15), and the per-tender shift journal (OD-05).
+

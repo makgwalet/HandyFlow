@@ -1,5 +1,25 @@
 # POS — open decisions
 
+## Answered (2026-12-17)
+
+All of the table in "Waiting on you" below was answered by the owner. The full answers, with the safeguards the owner attached, are in the owner's message of 2026-12-17; what each one changes is in `POS_DECISIONS_IMPLEMENTATION_MAP.md`.
+
+| ID | Answer |
+|---|---|
+| OD-07 / OD-09 | Stock-count variance of R500 or more per line (absolute, at valuation cost) needs a manager with an inventory variance permission who did not do the count; below R500 the counter may submit; rejected variances return for investigation and never adjust stock silently; suspected theft, fraud, repeated variance or controlled items need manager review at any value; blind counts hide expected quantity |
+| OD-02 | VAT-inclusive retail by default, configurable per tenant (registered or not, inclusive or exclusive display, rate and category per product, effective dates, exempt, zero-rated, standard); price and tax components stored separately; VAT-exclusive price lists allowed for B2B |
+| OD-11 | POS-owned gift card and loyalty engine; issuance is not revenue; balances reported as a liability; accounting stays with Accounting; points' treatment configurable |
+| OD-10 | Account sales through CRM and Invoicing with credit checks; no anonymous account sales; credit override needs approval and a reason; no second receivable in POS; a retry never makes a second invoice |
+| OD-05 | One consolidated journal per completed shift, each tender separate, idempotent by tenant, shift and posting type, closed shifts not silently edited, corrections by adjustment or reversal, failed posts visible and retryable; cost of sales after the Supply Chain switch |
+| OD-13 | Numbered till slip for every sale; tax invoice on request through Invoicing, linked and never duplicated; a South African tax practitioner approves format and numbering before production |
+| OD-06 / OD-14 | First release: card payments recorded externally with reference capture, browser printing, keyboard-wedge scanners; never store card numbers, CVV or PIN; keep a provider abstraction |
+| OD-15 | Cash-only offline for the first release, with controls; offline sales are pending stock movements until synced |
+| OD-16 | Reconciliation report first; accountant-approved catch-up; never automatic; original sale date and posting date kept apart |
+| OD-12 | The payment capability owns combined-payment allocation (no such capability exists in this repo yet) |
+| OD-17 | AI paused |
+| S-2 | PRODUCT, CONSUMABLE and no-type count as stock; no-type items flagged for review; explicit inventory-tracked property recommended |
+| Defaults | Tills, Payments, Posting-status, Phase 2, Exchanges, Purchase suggestions and Customer link defaults accepted, with the owner's safeguards (financial posting needs durable delivery, idempotency, retry and reconciliation) |
+
 ## Answered (2026-12-16)
 
 | ID | Answer |
@@ -35,7 +55,7 @@ Decisions only the owner can make. Each shows my recommendation and what it chan
 
 Not decided by me and not assumed: prices, tiers, usage limits, legal or tax positions, payment-provider choice.
 
-## Waiting on you, in the order they unblock work (updated 2026-12-17)
+## Waiting on you, in the order they unblock work (answered 2026-12-17; kept for the record)
 
 Each row is a decision only you can make. "Default" is what I have built or will build if you say nothing; I will never set prices, limits, legal or tax positions.
 
@@ -53,4 +73,8 @@ Each row is a decision only you can make. "Default" is what I have built or will
 | Historic non-cash sales that never reached the ledger | **OD-16** | Report first; catch-up only with accountant approval | Nothing posted. |
 | Fuel shop link, AI | **OD-12**, **OD-17** | As listed above | Not built; AI stays paused. |
 | Treated as agreed unless you object | S-2 (catalogue types PRODUCT and CONSUMABLE, and items with no type, count as stock), Tills P-1..P-5, Payments P-1..P-5, Posting-status P-1..P-4, Phase 2 P2-1..P2-4, Exchanges X-1..X-5, Purchase suggestions PS-1..PS-3, Customer link CL-1..CL-4 | As written in each design document | Built on these defaults. |
+
+## Still open after 2026-12-17
+
+Q1 to Q4 in `POS_DECISIONS_IMPLEMENTATION_MAP.md`: whether R500 also applies to till cash variance, VAT-inclusive for new tenants only, the Supply Chain permission name, and clearing-account codes for each tender.
 
