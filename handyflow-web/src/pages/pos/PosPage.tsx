@@ -24,6 +24,8 @@ import PosStockManagedNote from './PosStockManagedNote'
 import PosCustomerPicker from './PosCustomerPicker'
 import type { CustomerPick } from './posCustomer'
 import { refundLinesBody, damagedCount } from './posRefund'
+import { storeCreditOffered } from './posStoreCredit'
+import { PosStoreCreditIssue } from './PosStoreCreditIssue'
 import { estimateReturned, exchangeHint, exchangeBody, exchangeBlock } from './posExchange'
 import PosCashMovementDialog from './PosCashMovementDialog'
 import PosTillPicker from './PosTillPicker'
@@ -60,6 +62,7 @@ interface Transaction {
   id: string
   transactionNumber: string
   customerName: string | null
+  customerId?: string | null
   totalAmount: number
   paymentMethod: string
   changeGiven: number | null
@@ -522,6 +525,8 @@ export function PosPage() {
   const [refundDamaged, setRefundDamaged] = useState<Record<string, boolean>>({})
   const [refundReason, setRefundReason] = useState('')
   const [refundCode,   setRefundCode]   = useState('')
+  const [asCredit,     setAsCredit]     = useState(false)
+  const [creditFor,    setCreditFor]    = useState<{ id: string; number: string } | null>(null)
   const [receiveQtys,  setReceiveQtys]  = useState<Record<string, string>>({})
 
   // ── Queries ─────────────────────────────────────────────────────────────────
@@ -716,10 +721,12 @@ export function PosPage() {
   const refundMut = useMutation({
     mutationFn: ({ id, body }: any) =>
       apiClient.post(`/api/v1/pos/transactions/${id}/refund`, body, withTill(multiTill ? tillId : null, refundKey.config())),
-    onSuccess: () => {
+    onSuccess: (r: any, v: any) => {
       refundKey.renew()
       invalidateAll()
-      setShowRefund(null); setRefundLines({}); setRefundDamaged({}); setRefundReason(''); setRefundCode(''); setErrMsg('')
+      const made = r?.data?.data ?? r?.data
+      if (v?.body?.refundMethod === 'STORE_CREDIT' && made?.id) setCreditFor({ id: made.id, number: made.transactionNumber ?? '' })
+      setShowRefund(null); setRefundLines({}); setRefundDamaged({}); setRefundReason(''); setRefundCode(''); setAsCredit(false); setErrMsg('')
     },
     onError: (e: any) => { afterPosWriteError(refundKey, e); setErrMsg(extractError(e)) },
   })
@@ -1422,7 +1429,7 @@ export function PosPage() {
                                   </button>
                                   {t.status === 'COMPLETED' && (
                                     <button
-                                      onClick={() => { setShowRefund(t); setRefundLines({}); setRefundDamaged({}); setRefundReason(''); setRefundCode(''); setErrMsg(''); setExchangeOn(false); setXTendered(''); setXRef('') }}
+                                      onClick={() => { setShowRefund(t); setRefundLines({}); setRefundDamaged({}); setRefundReason(''); setRefundCode(''); setAsCredit(false); setErrMsg(''); setExchangeOn(false); setXTendered(''); setXRef('') }}
                                       style={{ ...btnSecondary, fontSize: 12, color: 'var(--hf-warning-text)', borderColor: 'var(--hf-warning-border)' }}>
                                       <RotateCcw size={13} /> Refund
                                     </button>
@@ -1864,6 +1871,12 @@ export function PosPage() {
             <div style={{ marginBottom: 14 }}>
               <label style={lbl}>Reason *</label>
               <input value={refundReason} onChange={e => setRefundReason(e.target.value)} placeholder="e.g. Customer changed mind / item defective" style={inp} />
+              {storeCreditOffered(showRefund, cardsOn) && !(exchangeOn && exchangesOn) && (
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8, fontSize: 13 }}>
+                  <input type="checkbox" checked={asCredit} onChange={e => setAsCredit(e.target.checked)} />
+                  Give store credit instead of putting it back on the card
+                </label>
+              )}
             </div>
             {exchangeOn && exchangesOn && (() => {
               const xForm = { items: showRefund.items, qtyById: refundLines, damagedById: refundDamaged, reason: refundReason,
@@ -1922,6 +1935,7 @@ export function PosPage() {
                     reason: refundReason,
                     reasonCode: refundCode || undefined,
                     items: refundLinesBody(showRefund.items, refundLines, refundDamaged),
+                    ...(asCredit && storeCreditOffered(showRefund, cardsOn) ? { refundMethod: 'STORE_CREDIT' } : {}),
                   },
                 })}
                 >
@@ -1931,6 +1945,8 @@ export function PosPage() {
           </div>
         </div>
       )}
+
+      {creditFor && <PosStoreCreditIssue refundId={creditFor.id} refundNumber={creditFor.number} onClose={() => setCreditFor(null)} />}
 
       {/* Receipt modal */}
       {showReceipt && (

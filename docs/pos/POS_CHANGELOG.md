@@ -1018,3 +1018,11 @@ Today a refund of a sale paid partly by gift card goes only back to the card, up
 ## 0760 — Decisions note for the three blocked items
 
 - **Documentation only.** Adds `POS_DECISIONS_NEEDED_2026-12-17.md`: Q4 (clearing accounts, for F2), Q17 (point value, for L3) and the promotion rule (L5), each with a recommended default and what stays off until answered. No code, no migration, nothing to run.
+
+## 0761 — Refund a gift-card sale as store credit, on the refund screen (G12)
+
+- **Front end only; no server change.** The server has handled a STORE_CREDIT refund since 0754 and the credit issue route since 0743.
+- **Refund dialog:** a tick box "Give store credit instead of putting it back on the card" appears **only** when gift cards are on, the sale was paid by gift card (stored as VOUCHER) and it has a customer, and not while an exchange is being made. Untick (the default) and the refund is sent exactly as before, back to the card.
+- **After the refund:** a small window explains the refund is recorded as store credit. A person with the right to issue cards (POS_CARD_ISSUE) presses **Issue credit now** and sees the new code **once**; closing the window loses it from the screen and it cannot be shown again. A person without that right is told someone with it must issue the credit; nothing is issued for them.
+- **Known limits:** if the window is closed before issuing, the credit can still be issued later from the same server route, but there is **no screen for it yet**. Refunds of a VOUCHER sale that was not a gift card (another kind of voucher) would show the tick box too; the server then refuses it with its reason, which the dialog shows.
+- **Run:** POS and navigation front-end tests pass (45 files, 230 tests), `tsc` clean, including new tests for the offer rule and the issue window. `PosPage.tsx` itself has no test and was changed in seven places. **Not checked:** how it looks, and a real refund. Please try one in a test business: a card-paid sale with a customer, refunded as store credit, then the credit issued.
