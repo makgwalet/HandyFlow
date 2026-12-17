@@ -16,6 +16,7 @@ import za.co.handyflow.platform.pos.dto.PosLoyaltyDtos.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -202,5 +203,85 @@ class PosLoyaltyServiceTest {
         assertThatThrownBy(() -> service.updateSettings(tenant, new Settings(true, java.math.BigDecimal.ZERO), user)).hasMessageContaining("more than zero");
         assertThatThrownBy(() -> service.updateSettings(tenant, new Settings(true, new java.math.BigDecimal("1001")), user)).hasMessageContaining("1000");
         verify(settingsRepo, never()).save(any());
+    }
+
+    // ── Reversal (L4) ──
+
+    private final UUID refundId = UUID.randomUUID();
+
+    private PosTransaction refundOf(String total, boolean completed) {
+        PosTransaction r = mock(PosTransaction.class);
+        when(r.getId()).thenReturn(refundId); when(r.getOriginalTransactionId()).thenReturn(saleId);
+        when(r.getTotalAmount()).thenReturn(new java.math.BigDecimal(total)); when(r.isCompleted()).thenReturn(completed);
+        when(sales.findByIdAndTenantId(refundId, tenant)).thenReturn(Optional.of(r));
+        when(sales.findByOriginalTransactionIdAndTenantId(saleId, tenant)).thenReturn(List.of(r));
+        return r;
+    }
+
+    private PosTransaction originalSale(String total) {
+        PosTransaction t = mock(PosTransaction.class);
+        when(t.getId()).thenReturn(saleId); when(t.getTotalAmount()).thenReturn(new java.math.BigDecimal(total)); when(t.getTransactionNumber()).thenReturn("POS-000042");
+        when(sales.findByIdAndTenantId(saleId, tenant)).thenReturn(Optional.of(t));
+        return t;
+    }
+
+    private PosLoyaltyMember memberWithEarn(long earned, long reversedSoFar, long balance) {
+        PosLoyaltyEntry earn = mock(PosLoyaltyEntry.class);
+        when(earn.getMemberId()).thenReturn(memberId); when(earn.getPoints()).thenReturn(earned);
+        when(entries.findByKey(tenant, "EARN:" + saleId)).thenReturn(Optional.of(earn));
+        PosLoyaltyMember m = mock(PosLoyaltyMember.class);
+        when(m.getId()).thenReturn(memberId); when(m.getPointsBalance()).thenReturn(balance);
+        when(members.lockOne(tenant, memberId)).thenReturn(Optional.of(m));
+        when(entries.sumForSale(tenant, memberId, saleId, "REVERSE")).thenReturn(-reversedSoFar);
+        return m;
+    }
+
+    @Test void aHalfRefundTakesBackHalfThePointsOnceAndMovesTheBalanceWithTheEntry() {
+        originalSale("100"); refundOf("50", true); memberWithEarn(173, 0, 200);
+        when(members.moveBalance(tenant, memberId, 200, 114)).thenReturn(1);
+        ReverseResult r = service.reverseForRefund(tenant, refundId, user, "A");
+        assertThat(r.points()).isEqualTo(86);
+        verify(entries).save(argThat(e -> "REVERSE".equals(e.getEntryType()) && e.getPoints() == -86 && saleId.equals(e.getReferenceId())
+                && ("REVERSE:" + refundId).equals(e.getIdempotencyKey())));
+    }
+
+    @Test void theSameRefundCannotTakeBackTwice() {
+        originalSale("100"); refundOf("50", true); memberWithEarn(173, 0, 200);
+        when(entries.findByKey(tenant, "REVERSE:" + refundId)).thenReturn(Optional.of(mock(PosLoyaltyEntry.class)));
+        assertThat(service.reverseForRefund(tenant, refundId, user, "A").skipped()).contains("already");
+        verify(entries, never()).save(any());
+    }
+
+    @Test void aSaleThatEarnedNothingTakesNothingBack() {
+        originalSale("100"); refundOf("100", true);
+        when(entries.findByKey(tenant, "EARN:" + saleId)).thenReturn(Optional.empty());
+        assertThat(service.reverseForRefund(tenant, refundId, user, "A").skipped()).contains("earned no points");
+        verify(entries, never()).save(any());
+    }
+
+    @Test void aShortBalanceTakesWhatItCanAndSaysSo() {
+        originalSale("100"); refundOf("100", true); memberWithEarn(100, 0, 30);
+        when(members.moveBalance(tenant, memberId, 30, 0)).thenReturn(1);
+        ReverseResult r = service.reverseForRefund(tenant, refundId, user, "A");
+        assertThat(r.points()).isEqualTo(30);
+        assertThat(r.shortfall()).isEqualTo(70);
+        assertThat(r.skipped()).contains("no longer has enough");
+    }
+
+    @Test void aVoidTakesBackEverythingLeftAndOnlyForAVoidedSale() {
+        PosTransaction sale = originalSale("100");
+        when(sale.isVoided()).thenReturn(false);
+        assertThat(service.reverseForVoid(tenant, saleId, user, "A").skipped()).contains("not voided");
+        when(sale.isVoided()).thenReturn(true);
+        memberWithEarn(173, 86, 500);
+        when(members.moveBalance(tenant, memberId, 500, 413)).thenReturn(1);
+        assertThat(service.reverseForVoid(tenant, saleId, user, "A").points()).isEqualTo(87);
+        verify(entries).save(argThat(e -> ("REVERSE:VOID:" + saleId).equals(e.getIdempotencyKey())));
+    }
+
+    @Test void aRefundThatIsNotARefundOrNotFoundIsSaidPlainly() {
+        when(sales.findByIdAndTenantId(refundId, tenant)).thenReturn(Optional.empty());
+        assertThat(service.reverseForRefund(tenant, refundId, user, "A").skipped()).contains("not found");
+        verify(entries, never()).save(any());
     }
 }

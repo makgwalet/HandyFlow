@@ -141,6 +141,52 @@ public class PosLoyaltyService {
         return new EarnResult(saleId, points, null);
     }
 
+    /** Takes back points for one refund (once; the key is the refund). Called after the refund commits and never fails it. */
+    @Transactional
+    public ReverseResult reverseForRefund(TenantId tenantId, UUID refundId, UUID userId, String userName) {
+        PosTransaction refund = sales.findByIdAndTenantId(refundId, tenantId).orElse(null);
+        if (refund == null || refund.getOriginalTransactionId() == null) return new ReverseResult(refundId, 0, 0, "Refund not found");
+        UUID saleId = refund.getOriginalTransactionId();
+        PosTransaction sale = sales.findByIdAndTenantId(saleId, tenantId).orElse(null);
+        if (sale == null) return new ReverseResult(saleId, 0, 0, "Sale not found");
+        java.math.BigDecimal refunded = java.math.BigDecimal.ZERO;
+        for (PosTransaction r : sales.findByOriginalTransactionIdAndTenantId(saleId, tenantId)) {
+            if (r.isCompleted() && r.getTotalAmount() != null) refunded = refunded.add(r.getTotalAmount());
+        }
+        return reverse(tenantId, sale, PosLoyaltyRules.reverseRefundKey(refundId), refunded, refundId, "Refund of sale " + sale.getTransactionNumber(), userId, userName);
+    }
+
+    /** Takes back every point a voided sale earned (once). */
+    @Transactional
+    public ReverseResult reverseForVoid(TenantId tenantId, UUID saleId, UUID userId, String userName) {
+        PosTransaction sale = sales.findByIdAndTenantId(saleId, tenantId).orElse(null);
+        if (sale == null) return new ReverseResult(saleId, 0, 0, "Sale not found");
+        if (!sale.isVoided()) return new ReverseResult(saleId, 0, 0, "The sale is not voided");
+        return reverse(tenantId, sale, PosLoyaltyRules.reverseVoidKey(saleId), sale.getTotalAmount(), saleId, "Void of sale " + sale.getTransactionNumber(), userId, userName);
+    }
+
+    private ReverseResult reverse(TenantId tenantId, PosTransaction sale, String key, java.math.BigDecimal refundedSoFar, UUID reference, String reason, UUID userId, String userName) {
+        UUID saleId = sale.getId();
+        PosLoyaltyEntry earn = entries.findByKey(tenantId, PosLoyaltyRules.earnKey(saleId)).orElse(null);
+        if (earn == null) return new ReverseResult(saleId, 0, 0, "This sale earned no points");
+        if (entries.findByKey(tenantId, key).isPresent()) return new ReverseResult(saleId, 0, 0, "Points were already taken back for this");
+        PosLoyaltyMember m = members.lockOne(tenantId, earn.getMemberId()).orElseThrow();
+        long already = -entries.sumForSale(tenantId, m.getId(), saleId, PosLoyaltyRules.REVERSE);
+        PosLoyaltyRules.Reversal r = PosLoyaltyRules.reversal(earn.getPoints(), already, sale.getTotalAmount(), refundedSoFar, m.getPointsBalance());
+        if (r.points() == 0 && r.shortfall() == 0) return new ReverseResult(saleId, 0, 0, "No points to take back");
+        long before = m.getPointsBalance();
+        if (r.points() > 0) {
+            // The entry references the SALE (so what has been reversed for a sale can be summed); the key is what makes each refund once-only.
+            entries.save(PosLoyaltyEntry.create(tenantId, m.getId(), PosLoyaltyRules.REVERSE, -r.points(), saleId, reason, userId, userName, key));
+            if (members.moveBalance(tenantId, m.getId(), before, before - r.points()) != 1) {
+                throw new HandyFlowException("The member's points changed while this was being recorded. Try again.", HttpStatus.CONFLICT, "LOYALTY_BALANCE");
+            }
+        }
+        trail.record(tenantId, "POS_LOYALTY_REVERSED", "POS_LOYALTY_MEMBER", m.getId(), null,
+                audit("sale", sale.getTransactionNumber(), "points", Long.toString(r.points()), "shortfall", Long.toString(r.shortfall())));
+        return new ReverseResult(saleId, r.points(), r.shortfall(), r.shortfall() > 0 ? "The member no longer has enough points to take all back" : null);
+    }
+
     /** The member's latest points entries, newest first. */
     @Transactional(readOnly = true)
     public List<PointsEntryView> pointsFor(TenantId tenantId, UUID customerId) {

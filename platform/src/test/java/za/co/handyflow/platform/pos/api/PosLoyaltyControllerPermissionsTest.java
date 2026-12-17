@@ -34,7 +34,9 @@ class PosLoyaltyControllerPermissionsTest {
                 "GET /members/{customerId}", "hasAuthority('POS_READ')",
                 "POST /members/{customerId}/withdraw", "hasAuthority('POS_LOYALTY_ADMIN')",
                 "GET /members/{customerId}/points", "hasAuthority('POS_READ')",
-                "POST /earn/{saleId}", "hasAuthority('POS_LOYALTY_ADMIN')"));
+                "POST /earn/{saleId}", "hasAuthority('POS_LOYALTY_ADMIN')",
+                "POST /reverse/refund/{refundId}", "hasAuthority('POS_LOYALTY_ADMIN')",
+                "POST /reverse/void/{saleId}", "hasAuthority('POS_LOYALTY_ADMIN')"));
     }
 
     private static String path(String[] v) { return v.length == 0 ? "" : v[0]; }

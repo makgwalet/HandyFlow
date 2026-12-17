@@ -63,4 +63,33 @@ class PosLoyaltyRulesTest {
         assertThat(earnRateProblem(java.math.BigDecimal.ZERO)).contains("more than zero");
         assertThat(earnRateProblem(new java.math.BigDecimal("1000.01"))).contains("1000");
     }
+
+    @Test void pointsFollowTheMoneyAndAFullRefundTakesEverythingBack() {
+        var total = new java.math.BigDecimal("100");
+        assertThat(reversal(173, 0, total, new java.math.BigDecimal("50"), 500)).isEqualTo(new Reversal(86, 0));      // 173 x 50% = 86.5 -> 86
+        assertThat(reversal(173, 86, total, total, 500)).isEqualTo(new Reversal(87, 0));                              // the rest: 86 + 87 = 173
+        assertThat(reversal(173, 0, total, total, 500)).isEqualTo(new Reversal(173, 0));
+        assertThat(reversal(173, 0, total, new java.math.BigDecimal("150"), 500)).isEqualTo(new Reversal(173, 0));    // never more than earned
+        assertThat(reversal(173, 173, total, total, 500)).isEqualTo(new Reversal(0, 0));                              // already all back
+    }
+
+    @Test void nothingToReverseWhenNothingWasEarnedOrRefunded() {
+        var t = new java.math.BigDecimal("100");
+        assertThat(reversal(0, 0, t, t, 10)).isEqualTo(new Reversal(0, 0));
+        assertThat(reversal(50, 0, t, java.math.BigDecimal.ZERO, 10)).isEqualTo(new Reversal(0, 0));
+        assertThat(reversal(50, 0, t, null, 10)).isEqualTo(new Reversal(0, 0));
+        assertThat(reversal(50, 0, null, t, 10)).isEqualTo(new Reversal(0, 0));
+    }
+
+    @Test void aBalanceTooSmallToTakeFromIsReportedAsAShortfallNotHidden() {
+        var t = new java.math.BigDecimal("100");
+        assertThat(reversal(100, 0, t, t, 40)).isEqualTo(new Reversal(40, 60));
+        assertThat(reversal(100, 0, t, t, 0)).isEqualTo(new Reversal(0, 100));
+    }
+
+    @Test void reversalKeysAreDistinctPerRefundAndPerVoid() {
+        var a = java.util.UUID.fromString("00000000-0000-0000-0000-00000000000a");
+        assertThat(reverseRefundKey(a)).isEqualTo("REVERSE:" + a);
+        assertThat(reverseVoidKey(a)).isEqualTo("REVERSE:VOID:" + a).isNotEqualTo(reverseRefundKey(a));
+    }
 }

@@ -288,9 +288,19 @@ public class PosController {
     public ResponseEntity<ApiResponse<TransactionResponse>> voidTransaction(
             @PathVariable UUID id,
             @Valid @RequestBody VoidTransactionRequest req) {
-        return ResponseEntity.ok(ApiResponse.success("Transaction voided",
-                posService.voidTransaction(TenantContext.getTenantIdAsObject(), id, req,
-                        TenantContext.getCurrentUserId())));
+        TransactionResponse voided = posService.voidTransaction(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId());
+        takeBackPoints(id, true);
+        return ResponseEntity.ok(ApiResponse.success("Transaction voided", voided));
+    }
+
+    /** L4: loyalty points follow the money. Runs after the refund or void has committed and never fails it; a manager can catch up what it missed. */
+    private void takeBackPoints(UUID id, boolean isVoid) {
+        try {
+            if (isVoid) loyalty.reverseForVoid(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName());
+            else loyalty.reverseForRefund(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName());
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(PosController.class).warn("Loyalty points for {} {} did not complete: {}", isVoid ? "void of sale" : "refund", id, e.getMessage());
+        }
     }
 
     @PostMapping("/transactions/{id}/refund")
@@ -306,9 +316,10 @@ public class PosController {
         var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         boolean manager = auth != null && auth.getAuthorities().stream()
                 .anyMatch(a -> "POS_MANAGE".equals(a.getAuthority()) || "POS_ADMIN".equals(a.getAuthority()));
-        return ResponseEntity.status(201).body(ApiResponse.success("Refund processed",
-                posService.processRefund(TenantContext.getTenantIdAsObject(), id,
-                        TenantContext.getCurrentUserId(), staffName, req, manager, tillId)));
+        TransactionResponse refund = posService.processRefund(TenantContext.getTenantIdAsObject(), id,
+                TenantContext.getCurrentUserId(), staffName, req, manager, tillId);
+        takeBackPoints(refund.id(), false);
+        return ResponseEntity.status(201).body(ApiResponse.success("Refund processed", refund));
     }
 
     @PostMapping("/transactions/{id}/exchange")
@@ -323,9 +334,10 @@ public class PosController {
         var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         boolean manager = auth != null && auth.getAuthorities().stream()
                 .anyMatch(a -> "POS_MANAGE".equals(a.getAuthority()) || "POS_ADMIN".equals(a.getAuthority()));
-        return ResponseEntity.status(201).body(ApiResponse.success("Exchange processed",
-                posService.processExchange(TenantContext.getTenantIdAsObject(), id,
-                        TenantContext.getCurrentUserId(), staffName, req, manager, tillId)));
+        ExchangeResponse done = posService.processExchange(TenantContext.getTenantIdAsObject(), id,
+                TenantContext.getCurrentUserId(), staffName, req, manager, tillId);
+        if (done.refund() != null) takeBackPoints(done.refund().id(), false);
+        return ResponseEntity.status(201).body(ApiResponse.success("Exchange processed", done));
     }
 
     // ── Barcode lookup ────────────────────────────────────────────────────────

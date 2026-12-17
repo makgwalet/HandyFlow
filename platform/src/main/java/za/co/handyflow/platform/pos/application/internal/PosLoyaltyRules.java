@@ -71,4 +71,32 @@ final class PosLoyaltyRules {
         if (rate.compareTo(java.math.BigDecimal.valueOf(1000)) > 0) return "The earn rate cannot be more than 1000 points per rand";
         return null;
     }
+
+    // ── Reversal on refund or void (L4) ───────────────────────────────────────
+
+    static final String REVERSE = "REVERSE";
+
+    /** What to take back: {@code points} now, and any {@code shortfall} the member's balance could not cover. */
+    record Reversal(long points, long shortfall) {}
+
+    /** The key that makes one refund reverse once. */
+    static String reverseRefundKey(java.util.UUID refundId) { return REVERSE + ":" + refundId; }
+    /** The key that makes one void reverse once. */
+    static String reverseVoidKey(java.util.UUID saleId) { return REVERSE + ":VOID:" + saleId; }
+
+    /**
+     * How many points to take back so the member keeps points only for what they still keep. Points follow the money: the share of the sale refunded so far,
+     * rounded DOWN, except that a sale refunded in full (or voided) gives back every point it earned. Never more than what is still unreversed, and never
+     * more than the member's balance (the balance cannot go below zero; any gap is reported as the shortfall, not hidden).
+     */
+    static Reversal reversal(long earned, long alreadyReversed, java.math.BigDecimal saleTotal, java.math.BigDecimal refundedSoFar, long balance) {
+        long remaining = Math.max(0, earned - alreadyReversed);
+        if (earned <= 0 || remaining == 0 || saleTotal == null || refundedSoFar == null || refundedSoFar.signum() <= 0) return new Reversal(0, 0);
+        long target = saleTotal.signum() <= 0 || refundedSoFar.compareTo(saleTotal) >= 0
+                ? earned
+                : java.math.BigDecimal.valueOf(earned).multiply(refundedSoFar).divide(saleTotal, 0, java.math.RoundingMode.DOWN).longValueExact();
+        long want = Math.min(Math.max(0, target - alreadyReversed), remaining);
+        long give = Math.min(want, Math.max(0, balance));
+        return new Reversal(give, want - give);
+    }
 }

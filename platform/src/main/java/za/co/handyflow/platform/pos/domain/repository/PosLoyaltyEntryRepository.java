@@ -25,4 +25,8 @@ public interface PosLoyaltyEntryRepository extends JpaRepository<PosLoyaltyEntry
     @Query("SELECT m.id FROM PosLoyaltyMember m WHERE m.tenantId = :tenantId AND m.pointsBalance <> "
             + "(SELECT COALESCE(SUM(e.points), 0) FROM PosLoyaltyEntry e WHERE e.memberId = m.id)")
     List<UUID> membersOutOfBalance(TenantId tenantId);
+
+    /** Points of one type already booked against one sale (the sum, so reversals come back negative). */
+    @Query("SELECT COALESCE(SUM(e.points), 0) FROM PosLoyaltyEntry e WHERE e.tenantId = :tenantId AND e.memberId = :memberId AND e.referenceId = :referenceId AND e.entryType = :type")
+    long sumForSale(TenantId tenantId, UUID memberId, UUID referenceId, String type);
 }

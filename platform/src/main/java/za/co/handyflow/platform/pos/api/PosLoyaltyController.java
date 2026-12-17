@@ -82,4 +82,20 @@ public class PosLoyaltyController {
         return ResponseEntity.ok(ApiResponse.success(service.earnForSale(TenantContext.getTenantIdAsObject(), saleId,
                 TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
     }
+
+    @PostMapping("/reverse/refund/{refundId}")
+    @PreAuthorize("hasAuthority('POS_LOYALTY_ADMIN')")
+    @Operation(summary = "Take back points for one refund now (catch-up). Once per refund; says why when none are taken")
+    public ResponseEntity<ApiResponse<ReverseResult>> reverseRefund(@PathVariable UUID refundId) {
+        return ResponseEntity.ok(ApiResponse.success(service.reverseForRefund(TenantContext.getTenantIdAsObject(), refundId,
+                TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @PostMapping("/reverse/void/{saleId}")
+    @PreAuthorize("hasAuthority('POS_LOYALTY_ADMIN')")
+    @Operation(summary = "Take back all points for a voided sale now (catch-up). Once per sale")
+    public ResponseEntity<ApiResponse<ReverseResult>> reverseVoid(@PathVariable UUID saleId) {
+        return ResponseEntity.ok(ApiResponse.success(service.reverseForVoid(TenantContext.getTenantIdAsObject(), saleId,
+                TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
 }

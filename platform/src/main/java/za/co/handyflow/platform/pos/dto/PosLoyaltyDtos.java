@@ -13,6 +13,8 @@ public final class PosLoyaltyDtos {
 
     public record EarnResult(java.util.UUID saleId, long points, String skipped) {}
 
+    public record ReverseResult(java.util.UUID saleId, long points, long shortfall, String skipped) {}
+
     public record PointsEntryView(String type, long points, String reason, Instant at) {}
 
     public record WithdrawRequest(String reason) {}
