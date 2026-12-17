@@ -33,7 +33,7 @@ public class PosCardRedeemer {
     }
 
     static final String NO_EXCHANGE = "A gift card cannot be used in an exchange yet";
-    static final String PAID_BY_CARD = "This sale was paid by gift card. It cannot be exchanged yet; ask a manager.";
+    static final String PAID_BY_CARD = "This sale was paid by gift card, so it cannot be exchanged in one step. Refund it (back to the card, or as store credit), then ring up the new items and pay with the card.";
 
     private final PosCardService cards;
 

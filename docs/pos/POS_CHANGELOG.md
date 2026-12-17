@@ -1043,3 +1043,9 @@ Today a refund of a sale paid partly by gift card goes only back to the card, up
 - **Fix 2 (a compile error in tests I wrote earlier):** `PosCardControllerPermissionsTest` (16 pairs) and `PosLoyaltyControllerPermissionsTest` (11 pairs) used `Map.of(...)`, which Java limits to 10 pairs, so neither would have compiled. Both now use `Map.ofEntries`. Because these tests were never run, **the Maven run could not have got past test compilation until this patch is applied.** I scanned all test and main files for any other `Map.of` over 10 pairs and found none.
 - **Tests added:** an exchange refund is refused and no card is made; the waiting list returns the refund without a code; the permission table lists the new route; front-end tests for the panel (list and issue, empty, load refused).
 - **Run:** front-end tests pass (47 files, 240 tests), `tsc` clean. The Java files were only **syntax-checked** with javac (no errors other than missing Spring and project classes, which this workspace does not have). **The new JPQL and everything in the Java tests are unrun**; the owner's Maven is the check. Not seen on a screen.
+
+## 0764 — Say how to exchange a card-paid sale (G15)
+
+- **One sentence of server text; no logic changed.** The refusal for an exchange of a gift-card sale used to say "cannot be exchanged yet; ask a manager". It now says to refund the sale (back to the card, or as store credit), then ring up the new items and pay with the card. The words "cannot be exchanged" are kept, which is what `PosCardRedeemerTest` checks.
+- **Decision recorded, not a build:** I am not building a one-step exchange of a card-paid sale, nor a gift card as the difference payment in an exchange. See G15 in the design note for why. Tell me if you want it anyway.
+- **Run:** nothing. A string change in a Java file; the test that reads it is unrun in this workspace.

@@ -124,3 +124,5 @@ Read from the code only; nothing was run. I did not confirm how the Z-report tre
 - **G13 (built in 0762):** cancel or replace a card from the Gift cards look-up. Not built: issuing a store credit later from a screen, a card inside an exchange, re-showing a lost code.
 
 - **G14 (built in 0763):** a list of store-credit refunds that have no card yet, with an Issue button, and a guard that stops store credit being issued for an exchange refund. Not built: a card inside an exchange, re-showing a lost code.
+
+- **G15 (0764), exchange of a card-paid sale: decided not to build a one-step exchange.** The two-step way already works: refund the sale (to the card, or as store credit), then sell the new items and pay with the card. One step would need the returned value split across cards and a new card leg in the exchange settlement, with real risk to the drawer and the card ledger for little gain. The refusal message now says how. A gift card as the *difference* payment in an exchange is the same: sell separately. Reverse this only if the owner asks for a one-step exchange.
