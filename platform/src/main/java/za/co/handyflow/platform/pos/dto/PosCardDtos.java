@@ -30,4 +30,7 @@ public final class PosCardDtos {
 
     /** {@code code} is null on a repeat of the same clientKey: the code is shown only once, at the first sale. */
     public record Sold(CardView card, String code, BigDecimal change, boolean repeat) {}
+
+    /** {@code code} is null when the credit was already issued for this refund: the code is shown only the first time. */
+    public record StoreCredit(CardView card, String code, boolean repeat) {}
 }

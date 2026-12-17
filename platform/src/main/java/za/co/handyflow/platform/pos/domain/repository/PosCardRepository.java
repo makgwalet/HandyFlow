@@ -32,6 +32,10 @@ public interface PosCardRepository extends JpaRepository<PosCard, UUID> {
     @Query("SELECT c FROM PosCard c WHERE c.tenantId = :tenantId AND c.sourceSaleId = :saleId")
     Optional<PosCard> findBySourceSale(TenantId tenantId, UUID saleId);
 
+    /** The store credit a refund made, so asking again finds it instead of making a second. */
+    @Query("SELECT c FROM PosCard c WHERE c.tenantId = :tenantId AND c.sourceRefundId = :refundId")
+    Optional<PosCard> findBySourceRefund(TenantId tenantId, UUID refundId);
+
     @Query("SELECT c FROM PosCard c WHERE c.tenantId = :tenantId AND c.customerId = :customerId ORDER BY c.issuedAt DESC")
     List<PosCard> findByCustomer(TenantId tenantId, UUID customerId);
 

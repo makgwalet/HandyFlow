@@ -227,4 +227,14 @@ class PosCardRulesTest {
         assertThat(returnableProblem(CANCELLED, null, now)).isNotNull();
         assertThat(returnableProblem(EXPIRED, null, now)).isNotNull();
     }
+
+    @Test void storeCreditIsOnlyForACompletedStoreCreditRefundOfACustomer() {
+        UUID c = UUID.randomUUID();
+        assertThat(storeCreditProblem(true, true, "STORE_CREDIT", c, d("80"))).isNull();
+        assertThat(storeCreditProblem(false, true, "STORE_CREDIT", c, d("80"))).contains("refund");
+        assertThat(storeCreditProblem(true, false, "STORE_CREDIT", c, d("80"))).contains("not completed");
+        assertThat(storeCreditProblem(true, true, "CASH", c, d("80"))).contains("not given as store credit");
+        assertThat(storeCreditProblem(true, true, "STORE_CREDIT", null, d("80"))).contains("customer");
+        assertThat(storeCreditProblem(true, true, "STORE_CREDIT", c, BigDecimal.ZERO)).contains("nothing");
+    }
 }

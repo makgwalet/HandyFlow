@@ -293,4 +293,19 @@ final class PosCardRules {
         if (dueToExpire(status, expiresAt, now)) return "This card has expired and can no longer take money back";
         return null;
     }
+
+    // ── Store credit from a refund (G5) ───────────────────────────────────────
+
+    /**
+     * Null when store credit may be issued for this transaction. It must be a completed refund that was given as STORE_CREDIT, for a customer, for more than
+     * nothing. (Whether it was already issued is checked against the cards themselves.)
+     */
+    static String storeCreditProblem(boolean isRefund, boolean completed, String refundMethod, UUID customerId, BigDecimal amount) {
+        if (!isRefund) return "Store credit can only be issued for a refund";
+        if (!completed) return "That refund is not completed";
+        if (!"STORE_CREDIT".equals(refundMethod)) return "That refund was not given as store credit";
+        if (customerId == null) return "Store credit belongs to a customer; that sale had none";
+        if (amount == null || amount.signum() <= 0) return "There is nothing to give as store credit";
+        return null;
+    }
 }

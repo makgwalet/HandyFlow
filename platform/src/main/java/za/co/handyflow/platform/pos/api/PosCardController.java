@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import za.co.handyflow.platform.pos.application.internal.PosCardSaleService;
 import za.co.handyflow.platform.pos.application.internal.PosCardService;
+import za.co.handyflow.platform.pos.application.internal.PosStoreCreditService;
 import za.co.handyflow.platform.pos.dto.PosCardDtos.*;
 import za.co.handyflow.platform.shared.ApiResponse;
 import za.co.handyflow.platform.shared.TenantContext;
@@ -26,6 +27,7 @@ public class PosCardController {
 
     private final PosCardService service;
     private final PosCardSaleService saleService;
+    private final PosStoreCreditService storeCreditService;
 
     @GetMapping("/settings")
     @PreAuthorize("hasAnyAuthority('POS_READ', 'POS_ADMIN')")
@@ -83,5 +85,13 @@ public class PosCardController {
                 .anyMatch(a -> "POS_MANAGE".equals(a.getAuthority()) || "POS_ADMIN".equals(a.getAuthority()));
         return ResponseEntity.status(201).body(ApiResponse.success("Gift card sold", saleService.sell(TenantContext.getTenantIdAsObject(),
                 TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName(), tillId, manager, req)));
+    }
+
+    @PostMapping("/store-credit/{refundId}")
+    @PreAuthorize("hasAuthority('POS_CARD_ISSUE')")
+    @Operation(summary = "Issue the store credit a STORE_CREDIT refund promised. Once per refund; the code is shown only the first time")
+    public ResponseEntity<ApiResponse<StoreCredit>> storeCredit(@PathVariable UUID refundId) {
+        return ResponseEntity.status(201).body(ApiResponse.success("Store credit issued", storeCreditService.issueForRefund(
+                TenantContext.getTenantIdAsObject(), refundId, TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
     }
 }
