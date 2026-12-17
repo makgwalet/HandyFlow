@@ -16,6 +16,7 @@ import PosUntypedItems from './PosUntypedItems'
 import PosTaxClasses from './PosTaxClasses'
 import PosAccountInvoices from './PosAccountInvoices'
 import PosGiftCards from './PosGiftCards'
+import PosLoyalty from './PosLoyalty'
 import { referenceWarning } from './posCardGuard'
 import PosStockManagedNote from './PosStockManagedNote'
 import PosCustomerPicker from './PosCustomerPicker'
@@ -1503,6 +1504,7 @@ export function PosPage() {
           case 'tax-classes': return <PosTaxClasses />
           case 'account-invoices': return <PosAccountInvoices />
           case 'gift-cards': return <PosGiftCards />
+          case 'loyalty': return <PosLoyalty />
           default: return null
         }
       }}>

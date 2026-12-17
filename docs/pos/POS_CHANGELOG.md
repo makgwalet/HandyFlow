@@ -994,3 +994,13 @@ Today a refund of a sale paid partly by gift card goes only back to the card, up
 - **A fault found and fixed while testing:** after a refused approval the list reload cleared the error, so the person saw nothing. The reload now keeps the message.
 - **Not built:** paying with a card on the sale screen; giving a refund as store credit from the screen; cancelling or replacing a card from the screen; showing a card's history; a list of approved and refused changes (the route has it); loyalty screens.
 - **Run:** POS and navigation front-end tests pass (40 files, 206 tests); `tsc --noEmit` clean. **Not checked:** how it looks in a browser, or with a real login. Please open it with a `POS_ADMIN` user and a `POS_CARD_ADJUST` user.
+
+## 0758 — Loyalty screens (L7)
+
+- **Front end only, no server change.** A new **Loyalty** entry in POS & Stock (shown to `POS_LOYALTY_ADMIN`, `POS_SELL`, `POS_MANAGE` or `POS_ADMIN`; each panel is limited by the permission its route needs).
+- **A customer's membership** (`POS_SELL` or `POS_READ`): pick a CRM customer with the same box the till uses. A member shows their status, points and latest ten entries in words ("Earned on a sale", "Taken back (refund or void)"). A non-member shows "is not a member" and, to someone who can sell, an **Enrol** button that says joining needs the customer's loyalty consent recorded in CRM first; if it is missing the server's reason is shown. `POS_LOYALTY_ADMIN` can **Withdraw** an active member with a reason (history is kept).
+- **Settings** (`POS_LOYALTY_ADMIN`): on or off, and **points per rand**: blank means no earning, otherwise more than zero, at most 1000, with a dot and at most four decimals. A comma is refused. **No built-in rate.**
+- **Points report** (`POS_LOYALTY_ADMIN`, `POS_MANAGE`, `POS_ADMIN`): last 7, 30, 90 or 365 days; members, points held, earned, taken back (and the percent), spent, expired, adjusted, and **a red warning if any member's balance disagrees with their entries**.
+- **Nothing here says what a point is worth** (Q17 is open), and the page says points cannot be spent yet.
+- **Not built:** spending points (L3, needs Q17), promotions (L5), points on the sale screen or the slip, a member list screen, an enrol-from-the-sale-screen shortcut.
+- **Run:** POS and navigation front-end tests pass (42 files, 219 tests); `tsc --noEmit` clean. **Not checked:** the look in a browser, or with a real login and a real CRM customer with and without consent. Please try both once.

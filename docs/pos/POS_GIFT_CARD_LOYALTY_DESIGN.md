@@ -114,3 +114,5 @@ Read from the code only; nothing was run. I did not confirm how the Z-report tre
 - **G9 (built in 0756):** the first gift card screens: sell a card (code shown once, slip shown and printed), check a balance, what is owed with the proof and a confirmed expiry run. Not built: the card settings screen, the adjustment queue screen, paying with a card on the sale screen, a refund-to-store-credit screen, loyalty screens.
 
 - **G10 (built in 0757):** the card settings screen and the balance-change queue (ask from a looked-up card, approve or refuse). Not built: paying with a card on the sale screen, store-credit refund screen, cancel or replace a card from the screen, loyalty screens.
+
+- **L7 (built in 0758):** loyalty screens: a customer's membership (find, enrol, points history, withdraw), settings (on, earn rate), and the points report. Not built: spending points (L3), promotions (L5), and showing points on the sale screen or slip.

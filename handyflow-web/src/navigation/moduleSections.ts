@@ -1314,6 +1314,7 @@ export const POS_SECTIONS: ModuleSections = {
         { id: 'tax-classes', label: 'Takings by tax class', icon: BarChart2, permission: 'POS_MANAGE' },
         { id: 'account-invoices', label: 'Account sales to invoice', icon: FileCheck, permission: 'POS_MANAGE' },
         { id: 'gift-cards', label: 'Gift cards', icon: CreditCard, anyPermission: ['POS_CARD_ISSUE', 'POS_CARD_ADJUST', 'POS_MANAGE', 'POS_ADMIN'] },
+        { id: 'loyalty', label: 'Loyalty', icon: Users, anyPermission: ['POS_LOYALTY_ADMIN', 'POS_SELL', 'POS_MANAGE', 'POS_ADMIN'] },
       ],
     },
     {
