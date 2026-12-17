@@ -18,6 +18,7 @@ import za.co.handyflow.platform.shared.BusinessException;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -221,6 +222,33 @@ class PosLedgerServiceTest {
         when(accountingFacade.findPostedEntry(eq(tenant), anyString())).thenReturn(java.util.Optional.of(draft));
 
         assertThat(service.sessionsNeedingAttention(tenant)).hasSize(1);
+    }
+
+    @Test
+    void theSessionIsSavedAsPendingBeforeThePostIsTriedAndEndsWithTheOutcome() {
+        someSales();
+        java.util.List<String> seen = new java.util.ArrayList<>();
+        when(cashSessionRepo.save(any())).thenAnswer(inv -> { seen.add(((PosCashSession) inv.getArgument(0)).getJournalStatus()); return inv.getArgument(0); });
+
+        service.repostSessionJournal(tenant, session.getId());
+
+        assertThat(seen).containsExactly("PENDING", "POSTED");
+        assertThat(session.getJournalAttempts()).isEqualTo(1);   // pending is not an attempt
+    }
+
+    @Test
+    void anOldPendingShiftIsOnTheAttentionListAndANewOneIsNot() {
+        PosCashSession old = org.mockito.Mockito.spy(session);
+        old.markJournalPending();
+        org.mockito.Mockito.doReturn(Instant.now().minusSeconds(3600)).when(old).getClosedAt();
+        when(cashSessionRepo.findJournalPending(eq(tenant), any(), any())).thenReturn(List.of(old));
+        assertThat(service.sessionsNeedingAttention(tenant)).hasSize(1);
+
+        PosCashSession fresh = org.mockito.Mockito.spy(session);
+        fresh.markJournalPending();
+        org.mockito.Mockito.doReturn(Instant.now()).when(fresh).getClosedAt();
+        when(cashSessionRepo.findJournalPending(eq(tenant), any(), any())).thenReturn(List.of(fresh));
+        assertThat(service.sessionsNeedingAttention(tenant)).isEmpty();
     }
 
     @Test

@@ -1561,6 +1561,9 @@ public class PosService {
      */
     private void postSessionSalesJournal(TenantId tenantId, PosCashSession session) {
         PosPostingRules.Outcome outcome;
+        // P5: note the post as due before trying it, so a shift that never gets an outcome is a recorded fact.
+        session.markJournalPending();
+        cashSessionRepo.save(session);
         try {
             outcome = attemptSessionJournal(tenantId, session);
         } catch (RuntimeException e) {
@@ -2002,8 +2005,12 @@ public class PosService {
         if (failed != null) rows.addAll(failed.getContent());
         var never = cashSessionRepo.findJournalNeverAttempted(tenantId, Instant.now().minus(PosPostingRules.GRACE), PageRequest.of(0, 50));
         if (never != null) rows.addAll(never);
+        Instant now = Instant.now();
+        var pending = cashSessionRepo.findJournalPending(tenantId, now.minus(PosPostingRules.GRACE), PageRequest.of(0, 50));
+        if (pending != null) rows.addAll(pending);
         return rows.stream()
-                .filter(s -> PosPostingRules.needsAttention(s.getJournalStatus()) || PosPostingRules.neverAttempted(s.isClosed(), s.getJournalStatus()))
+                .filter(s -> PosPostingRules.needsAttention(s.getJournalStatus()) || PosPostingRules.neverAttempted(s.isClosed(), s.getJournalStatus())
+                        || PosPostingRules.stalePending(s.getJournalStatus(), s.getClosedAt(), now))
                 // A post retried from Accounting's own queue is already in the ledger: do not ask for it again.
                 .filter(s -> accountingFacade == null || !inLedger(tenantId, s))
                 .sorted(java.util.Comparator.comparing(PosCashSession::getClosedAt, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))

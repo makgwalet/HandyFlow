@@ -10,6 +10,8 @@ final class PosPostingRules {
     static final String POSTED  = "POSTED";
     static final String SKIPPED = "SKIPPED";
     static final String FAILED  = "FAILED";
+    /** Saved with the close, before the post is tried. Replaced by the outcome; one that stays is a fact worth a look. */
+    static final String PENDING = "PENDING";
 
     static final int MAX_ERROR = 500;
 
@@ -47,6 +49,11 @@ final class PosPostingRules {
 
     /** A closed session with no record of any posting attempt. Used only for sessions closed since tracking began. */
     static boolean neverAttempted(boolean closed, String status) { return closed && (status == null || status.isBlank()); }
+
+    /** A shift still PENDING after the grace period: the post was started (or due) and no outcome was ever recorded. */
+    static boolean stalePending(String status, java.time.Instant closedAt, java.time.Instant now) {
+        return PENDING.equals(status) && closedAt != null && closedAt.isBefore(now.minus(GRACE));
+    }
 
     /** Whether the session belongs on a manager's needs-attention list. */
     static boolean needsAttention(String status) { return FAILED.equals(status); }

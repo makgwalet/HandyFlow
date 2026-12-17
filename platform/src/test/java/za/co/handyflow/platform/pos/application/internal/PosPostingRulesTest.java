@@ -52,4 +52,12 @@ class PosPostingRulesTest {
         assertThat(d.apply(null, "115.00")).isFalse();
         assertThat(d.apply("115.00", null)).isFalse();
     }
+
+    @Test void aShiftStillPendingAfterTheGraceIsStaleAndANewOneIsNot() {
+        java.time.Instant now = java.time.Instant.parse("2026-12-17T10:00:00Z");
+        assertThat(PosPostingRules.stalePending("PENDING", now.minus(java.time.Duration.ofMinutes(11)), now)).isTrue();
+        assertThat(PosPostingRules.stalePending("PENDING", now.minus(java.time.Duration.ofMinutes(5)), now)).isFalse();
+        assertThat(PosPostingRules.stalePending("POSTED", now.minus(java.time.Duration.ofDays(1)), now)).isFalse();
+        assertThat(PosPostingRules.stalePending("PENDING", null, now)).isFalse();
+    }
 }

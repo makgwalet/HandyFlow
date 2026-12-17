@@ -132,6 +132,12 @@ public class PosCashSession {
         this.updatedAt        = Instant.now();
     }
 
+    /** P5: noted with the close, before the post is tried. Not an attempt, so the count does not move. */
+    public void markJournalPending() {
+        this.journalStatus = "PENDING";
+        this.journalError  = null;
+    }
+
     public void recordJournal(String status, String error) {
         this.journalStatus      = status;
         this.journalError       = error;

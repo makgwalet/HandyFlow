@@ -48,6 +48,10 @@ public interface PosCashSessionRepository extends JpaRepository<PosCashSession, 
         """)
     java.util.List<PosCashSession> findJournalNeverAttempted(TenantId tenantId, java.time.Instant cutoff, Pageable pageable);
 
+    /** Closed sessions still PENDING after {@code cutoff} (P5): a post was due and no outcome was ever recorded. */
+    @Query("SELECT s FROM PosCashSession s WHERE s.tenantId = :tenantId AND s.journalStatus = 'PENDING' AND s.closedAt < :cutoff ORDER BY s.closedAt DESC")
+    java.util.List<PosCashSession> findJournalPending(TenantId tenantId, java.time.Instant cutoff, Pageable pageable);
+
     @Query("SELECT s FROM PosCashSession s WHERE s.tenantId = :tenantId ORDER BY s.openedAt DESC")
     Page<PosCashSession> findAll(TenantId tenantId, Pageable pageable);
 

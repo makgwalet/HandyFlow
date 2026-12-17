@@ -68,3 +68,8 @@ Read from the code only; nothing was run. I did not confirm whether Accounting r
 ## Build status (0717)
 
 P1 (ask Accounting before calling a shift failed) and P2 (keep the posted journal id and total; show a later difference) are built. P5, P3, P4, P6 and P7 are not. Nothing here claims production readiness.
+
+### P5 built (0718), and what it does not yet do
+
+The shift is now saved as `PENDING` before the post is tried, and a shift still `PENDING` after 10 minutes joins the attention list. **Honest limit:** the post still runs inside the close transaction. Accounting commits its journal separately, but POS's own `PENDING` is committed together with the final outcome, so today it is replaced before anyone can see it. It becomes a visible fact only when the post is moved out of the close transaction or retried by a sweep (P4). The crash this review described (journal committed, close rolled back) is a different case: the shift stays open and a repeat close finds the existing journal by its key. P5 is therefore groundwork, not a fix that changes what a manager sees today.
+

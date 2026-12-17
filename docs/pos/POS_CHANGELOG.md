@@ -596,3 +596,11 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - New read-only Accounting call `findPostedEntry`. No new setting; nothing changes for the till.
 - **Run:** check of the pure rules (all pass); 156 POS and navigation tests pass; `tsc` clean; V1338 twice on a scratch database. **Not run (needs your Maven):** the new cases in `PosLedgerServiceTest`, `PosLedgerReconServiceTest`, `PosLedgerReconRulesTest`, `PosPostingRulesTest`; the Accounting facade call; the Spring wiring.
 - Next: P5 (record "pending" in the same transaction as the close, so a crash between close and post leaves a trace).
+
+## 0718 — "Pending" posting status (P5, groundwork)
+
+- A closed shift is now noted as `PENDING` just before its journal is tried, then replaced by the outcome (posted, failed, nothing to post, skipped). A shift still `PENDING` after 10 minutes is listed on the attention banner. Migration V1339 allows the new status (safe to run twice; a wrong status is still refused; checked on a scratch database).
+- **What this does not do yet:** the post still runs inside the close, so POS's own `PENDING` is saved together with the outcome and is not visible on its own today. It only shows up once posting is moved out of the close or retried by a sweep (P4). I have corrected the review document to say so rather than claim the crash window is closed.
+- The Ledger check shows a stuck `PENDING` shift under "never attempted". No setting; nothing changes at the till.
+- **Run:** check of the pure rule (all pass); V1339 twice on a scratch database. Front end unchanged. **Not run (needs your Maven):** the two new cases in `PosLedgerServiceTest`, the new case in `PosPostingRulesTest`, and the new repository query.
+- Next: P4 (optional automatic retry, off by default), which is what makes PENDING useful. Retry limit and spacing need your numbers (Q27).
