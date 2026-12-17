@@ -184,4 +184,25 @@ class PosCardRulesTest {
         assertThat(settingsProblem(true, 5, 15, null, null, 0)).contains("between 1 and 120");
         assertThat(settingsProblem(true, 5, 15, null, null, 121)).contains("between 1 and 120");
     }
+
+    @Test void aCardCanBePaidForInCashByCardOrByEftOnly() {
+        assertThat(saleProblem("CASH", d("100"), d("100"), null)).isNull();
+        assertThat(saleProblem("CASH", d("100"), d("99.99"), null)).contains("less than");
+        assertThat(saleProblem("CASH", d("100"), null, null)).contains("less than");
+        assertThat(saleProblem("CARD", d("100"), null, "AUTH123")).isNull();
+        assertThat(saleProblem("EFT", d("100"), null, "REF-9")).isNull();
+        assertThat(saleProblem("CARD", d("100"), null, " ")).contains("approval or reference");
+        assertThat(saleProblem("CARD", d("100"), null, "4111 1111 1111 1111")).contains("looks like a card number");
+        assertThat(saleProblem("ACCOUNT", d("100"), null, "x")).contains("cash, by card or by EFT");
+        assertThat(saleProblem("VOUCHER", d("100"), null, "x")).isNotNull();
+        assertThat(saleProblem("SPLIT", d("100"), null, "x")).isNotNull();
+        assertThat(saleProblem(null, d("100"), null, "x")).isNotNull();
+        assertThat(saleProblem("CASH", BigDecimal.ZERO, d("5"), null)).contains("more than zero");
+    }
+
+    @Test void changeIsGivenOnlyOnCash() {
+        assertThat(change("CASH", d("80"), d("100"))).isEqualByComparingTo("20");
+        assertThat(change("CASH", d("80"), d("80"))).isEqualByComparingTo("0");
+        assertThat(change("CARD", d("80"), null)).isEqualByComparingTo("0");
+    }
 }

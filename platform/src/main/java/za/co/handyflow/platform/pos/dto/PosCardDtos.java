@@ -24,4 +24,10 @@ public final class PosCardDtos {
     public record LookupRequest(String code) {}
 
     public record CancelRequest(String reason) {}
+
+    /** Sell a card. CASH needs amountTendered; CARD and EFT need a reference. clientKey makes a retry find the first sale. */
+    public record SellRequest(BigDecimal amount, String paymentMethod, BigDecimal amountTendered, String reference, UUID customerId, String clientKey) {}
+
+    /** {@code code} is null on a repeat of the same clientKey: the code is shown only once, at the first sale. */
+    public record Sold(CardView card, String code, BigDecimal change, boolean repeat) {}
 }

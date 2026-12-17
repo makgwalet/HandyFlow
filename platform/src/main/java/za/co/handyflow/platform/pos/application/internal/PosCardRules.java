@@ -240,4 +240,30 @@ final class PosCardRules {
         if (enabled && (lockFailures == null || lockMinutes == null)) return "Set how many wrong codes lock lookups, and for how long, before turning gift cards on";
         return null;
     }
+
+    // ── Selling a card (G3b) ──────────────────────────────────────────────────
+
+    static final Set<String> SALE_METHODS = Set.of("CASH", "CARD", "EFT");
+
+    /**
+     * Null when a card sale's payment is acceptable. Cash must cover the value. A card or EFT payment needs the approval or reference from the machine
+     * or bank (so the sale can be traced), and that reference must not look like a card number. Account and voucher payments cannot buy a card:
+     * stored value must not be bought with a promise or with another unchecked instrument.
+     */
+    static String saleProblem(String method, BigDecimal amount, BigDecimal tendered, String reference) {
+        if (method == null || !SALE_METHODS.contains(method)) return "A card can be paid for in cash, by card or by EFT";
+        if (amount == null || amount.signum() <= 0) return "The amount must be more than zero";
+        if ("CASH".equals(method)) {
+            if (tendered == null || tendered.compareTo(amount) < 0) return "The cash handed over is less than the card's value";
+            return null;
+        }
+        if (reference == null || reference.isBlank()) return "Enter the approval or reference from the card machine or bank";
+        if (PosSaleRules.looksLikeCardNumber(reference)) return PosSaleRules.CARD_NUMBER_MESSAGE;
+        return null;
+    }
+
+    /** Change to give back on a cash sale. */
+    static BigDecimal change(String method, BigDecimal amount, BigDecimal tendered) {
+        return "CASH".equals(method) && tendered != null ? tendered.subtract(amount).max(ZERO) : ZERO;
+    }
 }

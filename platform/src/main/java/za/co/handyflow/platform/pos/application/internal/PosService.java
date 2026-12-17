@@ -1996,6 +1996,24 @@ public class PosService {
         return mapMovement(m);
     }
 
+    /**
+     * G3b: cash taken for a gift card goes into the open drawer as a paid-in, so the cash-up expects it. It is not a sale: it is not revenue and
+     * reaches no journal. Refuses when there is no open session. Does not need the cash drops setting. Returns the session id.
+     */
+    @Transactional
+    public UUID recordCardSaleCash(TenantId tenantId, UUID userId, String userName, UUID tillId, boolean manager,
+                                   BigDecimal amount, String reason, String clientKey) {
+        if (cashMovementRepo == null) throw new BusinessException("Cash cannot be recorded here");
+        PosCashSession session = resolveOpenSession(tenantId, tillId)
+                .orElseThrow(() -> new BusinessException(noOpenSessionMessage(tenantId, tillId)));
+        requireMayUse(session, userId, manager);
+        if (cashMovementRepo.findByKey(tenantId, session.getId(), clientKey).isEmpty()) {
+            cashMovementRepo.save(PosCashMovement.create(tenantId, session.getId(), session.getTillId(), PosCashMovementRules.Type.PAID_IN.name(),
+                    amount, reason, clientKey, userId, userName));
+        }
+        return session.getId();
+    }
+
     @Transactional(readOnly = true)
     public List<CashMovementResponse> getCashMovements(TenantId tenantId, UUID sessionId) {
         cashSessionRepo.findByIdAndTenantId(sessionId, tenantId).orElseThrow(() -> new NotFoundException("Cash session not found"));

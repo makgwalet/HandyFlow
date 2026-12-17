@@ -28,6 +28,10 @@ public interface PosCardRepository extends JpaRepository<PosCard, UUID> {
     @Query("SELECT c FROM PosCard c WHERE c.tenantId = :tenantId AND c.id = :id")
     Optional<PosCard> lockOne(TenantId tenantId, UUID id);
 
+    /** The card a sale made, so a retried sale finds it instead of making a second. */
+    @Query("SELECT c FROM PosCard c WHERE c.tenantId = :tenantId AND c.sourceSaleId = :saleId")
+    Optional<PosCard> findBySourceSale(TenantId tenantId, UUID saleId);
+
     @Query("SELECT c FROM PosCard c WHERE c.tenantId = :tenantId AND c.customerId = :customerId ORDER BY c.issuedAt DESC")
     List<PosCard> findByCustomer(TenantId tenantId, UUID customerId);
 

@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import za.co.handyflow.platform.pos.application.internal.PosCardSaleService;
 import za.co.handyflow.platform.pos.application.internal.PosCardService;
 import za.co.handyflow.platform.pos.dto.PosCardDtos.*;
 import za.co.handyflow.platform.shared.ApiResponse;
@@ -15,7 +16,7 @@ import java.util.UUID;
 
 /**
  * Gift cards and store credit (G3). Looking a card up needs only POS_SELL; activating and cancelling need POS_CARD_ISSUE; the settings need POS_ADMIN.
- * There is no route that issues a card on its own: a card is made by a sale (G3b) or a refund (G5), so no money-for-nothing route exists.
+ * There is no route that issues a card on its own: a card is made by a paid sale (/sell) or, later, a refund (G5), so no money-for-nothing route exists.
  */
 @RestController
 @RequestMapping("/api/v1/pos/cards")
@@ -24,6 +25,7 @@ import java.util.UUID;
 public class PosCardController {
 
     private final PosCardService service;
+    private final PosCardSaleService saleService;
 
     @GetMapping("/settings")
     @PreAuthorize("hasAnyAuthority('POS_READ', 'POS_ADMIN')")
@@ -69,5 +71,17 @@ public class PosCardController {
     public ResponseEntity<ApiResponse<CardView>> cancel(@PathVariable UUID id, @RequestBody CancelRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Card cancelled", service.cancel(
                 TenantContext.getTenantIdAsObject(), id, req.reason(), TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
+    }
+
+    @PostMapping("/sell")
+    @PreAuthorize("hasAuthority('POS_CARD_ISSUE')")
+    @Operation(summary = "Sell a gift card for cash, card or EFT. Returns the code once. Not revenue; cash goes into the open drawer")
+    public ResponseEntity<ApiResponse<Sold>> sell(@RequestBody SellRequest req,
+            @RequestHeader(value = "X-Pos-Till", required = false) UUID tillId) {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        boolean manager = auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "POS_MANAGE".equals(a.getAuthority()) || "POS_ADMIN".equals(a.getAuthority()));
+        return ResponseEntity.status(201).body(ApiResponse.success("Gift card sold", saleService.sell(TenantContext.getTenantIdAsObject(),
+                TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName(), tillId, manager, req)));
     }
 }
