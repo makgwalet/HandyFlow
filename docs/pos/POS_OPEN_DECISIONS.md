@@ -34,3 +34,23 @@ Decisions only the owner can make. Each shows my recommendation and what it chan
 | OD-17 | **AI.** Stays paused for POS? | Yes | Phase 7 |
 
 Not decided by me and not assumed: prices, tiers, usage limits, legal or tax positions, payment-provider choice.
+
+## Waiting on you, in the order they unblock work (updated 2026-12-17)
+
+Each row is a decision only you can make. "Default" is what I have built or will build if you say nothing; I will never set prices, limits, legal or tax positions.
+
+| Unblocks | Decision | My recommendation | Without an answer |
+|---|---|---|---|
+| 2C blind count and variance approval | **OD-07** the variance amount that needs a manager, and **OD-09** who approves | A per-tenant amount you choose; manager approves; the counter cannot approve their own | Not built. No number is assumed. |
+| Promotions, price lists, quantity breaks | **OD-02** VAT-inclusive prices | Per tenant, inclusive for retail | Not built. Sales keep adding VAT on top. |
+| Gift cards and loyalty | **OD-11** | Small POS-owned engine with liability reporting | Not built. The exchange uses a VOUCHER label only as a non-cash tender. |
+| Account sales and credit | **OD-10** | Invoice and credit check through Invoicing and CRM | Account sales stay as they are; exchanges refuse them. |
+| Posting each tender and exchanges to the ledger | **OD-05** | Per shift; cost of sales after the stock switch | Session totals only; exchanges unchecked, so the setting is off. |
+| Numbered tax-invoice receipts | **OD-13** (needs tax advice) | Slip plus invoice on request | Till slips only. |
+| Card terminals | **OD-06** | Start with externally recorded card payments | None built. |
+| Hardware | **OD-14** | Browser printing, keyboard-wedge scanners first | None built. |
+| Offline selling | **OD-15** and the outbox question | Cash-only offline first | Not built. |
+| Historic non-cash sales that never reached the ledger | **OD-16** | Report first; catch-up only with accountant approval | Nothing posted. |
+| Fuel shop link, AI | **OD-12**, **OD-17** | As listed above | Not built; AI stays paused. |
+| Treated as agreed unless you object | S-2 (catalogue types PRODUCT and CONSUMABLE, and items with no type, count as stock), Tills P-1..P-5, Payments P-1..P-5, Posting-status P-1..P-4, Phase 2 P2-1..P2-4, Exchanges X-1..X-5, Purchase suggestions PS-1..PS-3, Customer link CL-1..CL-4 | As written in each design document | Built on these defaults. |
+

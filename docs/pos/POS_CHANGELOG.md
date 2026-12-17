@@ -468,3 +468,9 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - **Access:** POS_READ, as proposed in CL-2. A cashier with only POS_SELL can pick a customer but will see the panel's "could not be loaded" message. Say if you want it manager-only.
 - **Run:** `PosCustomerHistoryRules` harness (10 checks pass); 9 new front-end tests (130 POS and navigation tests pass); `tsc` clean. **Not run (needs your Maven):** the three JPQL queries, `PosCustomerHistoryServiceTest` (2), `PosCustomerHistoryRulesTest` (5), the permission-table row. Nothing opened in a browser.
 - **Known limits:** the item summary reads each row's lines separately (up to 50 small reads per page); sales made before a customer was picked are not in the history; exchanges appear as the refund and the new sale.
+
+## 0703 — Acceptance runbook and the decision list (docs only)
+
+- New `POS_ACCEPTANCE_RUNBOOK.md`: the one ordered list of what to run and look at after applying 0654 to 0702 — the Maven command, the likeliest failures, the first-run "nothing should have changed" check, each setting to switch on in turn with what to see, the stock switch, the screens, one database question, and what I could not check at all.
+- `POS_OPEN_DECISIONS.md` gains a table of the decisions still waiting on you, in the order they unblock work, with my recommendation and what happens without an answer.
+- Nothing was run; these are documents. No code, migration or setting changed.
