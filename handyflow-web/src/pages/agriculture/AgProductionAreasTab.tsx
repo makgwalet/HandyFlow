@@ -13,6 +13,7 @@ import { AG_ACCENT_TEXT, statusBadge, inp, btnPrimary, btnGhost } from "./consta
 import { agConfirm } from "./agConfirm"
 import { Field, QueryError } from "./agUi"
 import AgManage from "./AgManage"
+import AgOwnerOnly from "./AgOwnerOnly"
 import { SOIL_TYPES, withCurrent } from "./agLookups"
 
 export interface ProductionAreaResponse {
@@ -132,7 +133,9 @@ export default function AgProductionAreasTab({ farmId }: { farmId: string }) {
                   </select>
                   <AgManage area="farmSetup">
                   <button onClick={() => setEditing(a)} title="Edit" style={iconBtn}><Pencil size={13} /></button>
+                  <AgOwnerOnly>
                   <button onClick={async () => { if (await agConfirm({ title: `Delete area "${a.name}"?`, confirmLabel: "Delete", danger: true })) deleteMut.mutate(a.id) }} title="Delete" style={{ ...iconBtn, color: "var(--hf-danger-text)" }}><Trash2 size={13} /></button>
+                  </AgOwnerOnly>
                   </AgManage>
                 </div>
               </div>

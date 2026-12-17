@@ -32,4 +32,12 @@ describe("agriculture screens", () => {
       expect({ file: s.f, ungated }).toEqual({ file: s.f, ungated: [] })
     }
   })
+  it("a delete call to the server is only offered to an owner (the DELETE routes ask for AGRICULTURE_ADMIN)", () => {
+    const deleting = screens.filter(s => /apiClient\.delete\(`\/api\/v1\/agriculture\//.test(s.src))
+    expect(deleting.length).toBeGreaterThanOrEqual(5)
+    for (const s of deleting) {
+      const gated = /<AgOwnerOnly>/.test(s.src) || /usePermission\("AGRICULTURE_ADMIN"\)/.test(s.src)
+      expect({ file: s.f, gated }).toEqual({ file: s.f, gated: true })
+    }
+  })
 })

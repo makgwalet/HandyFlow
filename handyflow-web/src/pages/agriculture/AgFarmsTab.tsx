@@ -19,6 +19,7 @@ import { agConfirm } from "./agConfirm"
 import { Field, EmptyNote, QueryError } from "./agUi"
 import { formGrid, rowButtonProps } from "./agUi.logic"
 import AgManage from "./AgManage"
+import AgOwnerOnly from "./AgOwnerOnly"
 
 export interface FarmResponse {
   id: string
@@ -189,7 +190,9 @@ export default function AgFarmsTab({ onSelectFarm }: { onSelectFarm: (farm: Farm
                   ) : (
                     <button onClick={() => reactivateMut.mutate(f.id)} title="Reactivate" style={iconBtn}><RotateCcw size={13} /></button>
                   )}
+                  <AgOwnerOnly>
                   <button onClick={async () => { if (await agConfirm({ title: `Delete farm "${f.name}"?`, confirmLabel: "Delete", danger: true })) deleteMut.mutate(f.id) }} title="Delete" style={{ ...iconBtn, color: "var(--hf-danger-text)" }}><Trash2 size={13} /></button>
+                  </AgOwnerOnly>
                   </AgManage>
                   <button onClick={() => onSelectFarm(f)} title="Open" style={iconBtn}><ChevronRight size={13} /></button>
                 </div>

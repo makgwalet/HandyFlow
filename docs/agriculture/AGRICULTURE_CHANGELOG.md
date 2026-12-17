@@ -143,3 +143,11 @@ Web only. Owners (`AGRICULTURE_ADMIN`) see the 0797 templates under the farm pag
 
 - **Tests:** `AgRoleTemplates.test.tsx` (1). A break that dropped the sort failed it. The whole `src/pages/agriculture` folder passes (244); no TypeScript errors in Agriculture files.
 - **Not run:** in a browser.
+
+## 0799: delete buttons only for owners (web)
+
+Web only. The server lets only `AGRICULTURE_ADMIN` delete (farms, production areas, animals, stock items, species and, already gated, crop cycles, crop types and seasons). Five screens showed Delete to anyone who could edit, so a manager pressed it and got a refusal. Delete on the farm list, production area, animal, stock item and species screens now shows only to an owner (`AgOwnerOnly`). Editing and the other buttons are unchanged.
+
+- **Test:** `agGuards.test.ts` gains a check that every screen calling an Agriculture delete is owner-gated. Removing the gate from the species screen failed it. The folder passes (245); no TypeScript errors in Agriculture files.
+- **Not run:** in a browser.
+- **Not covered:** groups and enterprises have no delete button on the web today, though the server has a group delete route.

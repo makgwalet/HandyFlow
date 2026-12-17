@@ -31,6 +31,7 @@ import AgFeedRecordsTab from "./AgFeedRecordsTab"
 import AgEvidenceTab from "./AgEvidenceTab"
 import { buildTextPatch } from "./agPatch"
 import AgManage from "./AgManage"
+import AgOwnerOnly from "./AgOwnerOnly"
 import { breedSuggestions, ownBreeds, withOwn } from "./agLookups"
 import { useFarmSuggestions, useSpeciesNames } from "./agLookups.api"
 import AgAuditLine from "./AgAuditLine"
@@ -122,7 +123,9 @@ export default function AgAnimalDetail({ animal, onBack }: { animal: AnimalRespo
           </select>
           <AgManage area="livestock">
           <button onClick={() => setEditing(v => !v)} title="Edit" style={iconBtn}><Pencil size={13} /></button>
+          <AgOwnerOnly>
           <button onClick={async () => { if (await agConfirm({ title: `Delete animal ${a.tagNumber}?`, confirmLabel: "Delete", danger: true })) deleteMut.mutate() }} title="Delete" style={{ ...iconBtn, color: "var(--hf-danger-text)" }}><Trash2 size={13} /></button>
+          </AgOwnerOnly>
           </AgManage>
         </div>
       </div>

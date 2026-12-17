@@ -23,6 +23,7 @@ import { AG_ACCENT_TEXT, fmtMoney, statusBadge, inp, btnPrimary, btnGhost } from
 import { agConfirm } from "./agConfirm"
 import { Field, QueryError } from "./agUi"
 import AgManage from "./AgManage"
+import AgOwnerOnly from "./AgOwnerOnly"
 import AgAuditLine from "./AgAuditLine"
 import AgStockImport from "./AgStockImport"
 import { STOCK_UNITS } from "./agLookups"
@@ -195,7 +196,9 @@ export default function AgInventoryTab({ farmId }: { farmId: string }) {
                   ) : (
                     <button onClick={() => reactivateMut.mutate(it.id)} title="Reactivate" style={iconBtn}><RotateCcw size={13} /></button>
                   )}
+                  <AgOwnerOnly>
                   <button onClick={async () => { if (await agConfirm({ title: `Delete "${it.itemName}"?`, confirmLabel: "Delete", danger: true })) deleteMut.mutate(it.id) }} title="Delete" style={{ ...iconBtn, color: "var(--hf-danger-text)" }}><Trash2 size={13} /></button>
+                  </AgOwnerOnly>
                   </AgManage>
                 </div>
               </div>

@@ -21,6 +21,7 @@ import { AG_ACCENT_TEXT, statusBadge, inp, btnPrimary, btnGhost } from "./consta
 import { agConfirm } from "./agConfirm"
 import { Field, QueryError } from "./agUi"
 import AgManage from "./AgManage"
+import AgOwnerOnly from "./AgOwnerOnly"
 import { toast } from "../../store/toast.store"
 
 interface SeedResult { added: number; alreadyThere: number }
@@ -174,7 +175,9 @@ export default function AgSpeciesTab() {
                   ) : (
                     <button onClick={() => reactivateMut.mutate(s.id)} title="Reactivate" style={iconBtn}><RotateCcw size={13} /></button>
                   )}
+                  <AgOwnerOnly>
                   <button onClick={async () => { if (await agConfirm({ title: `Delete species "${s.name}"?`, confirmLabel: "Delete", danger: true })) deleteMut.mutate(s.id) }} title="Delete" style={{ ...iconBtn, color: "var(--hf-danger-text)" }}><Trash2 size={13} /></button>
+                  </AgOwnerOnly>
                   </AgManage>
                 </div>
               </div>
