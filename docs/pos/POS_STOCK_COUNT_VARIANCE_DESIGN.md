@@ -74,7 +74,7 @@ Every state change and every approve or reject is written to the audit trail wit
 - **SC1 (BUILT in 0735):** the pure rules and tests (threshold, flags, blind masking, apply-delta). No database.
 - **SC2 (BUILT in 0736, except that the adjustment reuses the existing ADJUSTMENT_UP and ADJUSTMENT_DOWN movement types, so no new `COUNT_ADJUSTMENT` type is added):** migration (tables, permissions, `controlled` flag on the stock record, a tenant setting for the threshold, default R500), entities, repositories.
 - **SC3 (BUILT in 0737):** service: create, record counts, submit, approve, reject, apply; separation of duties; audit.
-- **SC4:** routes and permission tests.
+- **SC4 (BUILT in 0738):** routes and permission tests.
 - **SC5:** screens: count list, count sheet (blind aware), review list, rejected-for-investigation list.
 - **SC6:** close the `inventory/opening` bypass; POS Stock tab links to counts when the stock source is Supply Chain.
 
@@ -91,3 +91,21 @@ Everything is off in the sense that no count exists until someone creates one; n
 ## 7. Not verified
 
 Read from the code only; nothing was run. I did not confirm how other modules' approval screens are built, so the review list in SC5 should copy an existing one rather than invent a layout. I found no accounting calls in Supply Chain but did not read every file in it.
+
+## 8. Routes (built in 0738)
+
+All under `/api/v1/supply-chain/stock-counts`. Each also needs the Supply Chain module on the plan. Reading: `SCM_READ`, `SCM_COUNT`, `SCM_VARIANCE_APPROVE` or `SCM_ADMIN`; counting: `SCM_COUNT` or `SCM_ADMIN`; approving and settings: `SCM_VARIANCE_APPROVE` or `SCM_ADMIN`.
+
+| Route | Needs | What it does |
+|---|---|---|
+| `GET /` | read | the 100 most recent counts |
+| `GET /{id}` | read | one count; a blind draft hides expected, variance, value and verdict unless the caller can approve |
+| `POST /` | count | open a count `{locationId, blind, notes, catalogueItemIds?}` |
+| `PUT /{id}/counts` | count | record `{entries:[{lineId, countedQty, reasonCode}]}` on a draft |
+| `POST /{id}/submit` | count | submit; small differences applied now, the rest wait |
+| `POST /{id}/cancel` | count | cancel a draft |
+| `GET /review` | approve | lines waiting for a manager |
+| `GET /investigate` | approve | rejected variances not counted again since |
+| `POST /lines/{lineId}/approve` | approve | `{note?}`; 409 SAME_PERSON for the counter |
+| `POST /lines/{lineId}/reject` | approve | `{note}` required |
+| `GET /policy`, `PUT /policy` | read, approve | `{varianceThreshold, repeatCounts}` |
