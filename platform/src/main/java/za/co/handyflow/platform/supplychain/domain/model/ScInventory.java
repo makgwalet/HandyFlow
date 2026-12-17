@@ -33,6 +33,8 @@ public class ScInventory {
     @Column(name = "bin_location",   length = 50) String binLocation;
     @Column(name = "expiry_tracking", nullable = false) boolean expiryTracking = false;
     @Column(name = "lot_tracking",    nullable = false) boolean lotTracking     = false;
+    /** SC2. A controlled item always needs a manager's review when a count differs, at any value. */
+    @Column(name = "controlled",      nullable = false) boolean controlled      = false;
     @Column(name = "created_at") Instant createdAt;
     @Column(name = "updated_at") Instant updatedAt;
 
@@ -48,6 +50,8 @@ public class ScInventory {
         i.updatedAt       = Instant.now();
         return i;
     }
+
+    public void setControlled(boolean controlled) { this.controlled = controlled; this.updatedAt = Instant.now(); }
 
     // ── Domain methods ────────────────────────────────────────────────────────
 

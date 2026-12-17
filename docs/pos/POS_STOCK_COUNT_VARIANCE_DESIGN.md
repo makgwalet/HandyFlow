@@ -72,7 +72,7 @@ Every state change and every approve or reject is written to the audit trail wit
 ## 5. Slices (each independently testable)
 
 - **SC1 (BUILT in 0735):** the pure rules and tests (threshold, flags, blind masking, apply-delta). No database.
-- **SC2:** migration (tables, permissions, `controlled` flag on the stock record, a tenant setting for the threshold, default R500), entities, repositories.
+- **SC2 (BUILT in 0736, except that the adjustment reuses the existing ADJUSTMENT_UP and ADJUSTMENT_DOWN movement types, so no new `COUNT_ADJUSTMENT` type is added):** migration (tables, permissions, `controlled` flag on the stock record, a tenant setting for the threshold, default R500), entities, repositories.
 - **SC3:** service: create, record counts, submit, approve, reject, apply; separation of duties; audit.
 - **SC4:** routes and permission tests.
 - **SC5:** screens: count list, count sheet (blind aware), review list, rejected-for-investigation list.
