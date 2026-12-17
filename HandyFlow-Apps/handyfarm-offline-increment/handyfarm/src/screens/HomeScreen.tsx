@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, View, Text, StyleSheet, Alert } from 'react-native';
+import { ScrollView, View, Text, StyleSheet, Alert, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -45,10 +45,10 @@ function StatChip({ stat }: { stat: FarmStat }) {
 }
 
 export function HomeScreen() {
-  const { colors, spacing, typography } = useTheme();
+  const { colors, spacing, typography, radius } = useTheme();
   const summary = placeholderHomeSummary; // TODO: replace with useHomeSummary() once API map exists
   const navigation = useNavigation<BottomTabNavigationProp<RootTabParamList>>();
-  const { pendingCount, isSyncing, syncNow, refresh } = useOfflineSync();
+  const { pendingCount, refusedCount, isSyncing, syncNow, refresh } = useOfflineSync();
 
   // The queue changes from screens deep in the Production stack (recording
   // a weight while offline), so refresh whenever Home regains focus rather
@@ -101,6 +101,20 @@ export function HomeScreen() {
           </View>
           <SyncStatusBar pendingCount={pendingCount} isSyncing={isSyncing} onPress={handleSyncPress} />
         </View>
+
+        {refusedCount > 0 && (
+          <Pressable
+            onPress={() => navigation.navigate('Production', { screen: 'NotSent' })}
+            accessibilityRole="button"
+            accessibilityLabel={`${refusedCount} records were refused and not saved. Open to review.`}
+            style={{ backgroundColor: colors.danger + '22', borderColor: colors.danger, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.lg }}
+          >
+            <Text style={[typography.bodyStrong, { color: colors.danger }]}>
+              {refusedCount === 1 ? '1 record was not saved' : `${refusedCount} records were not saved`}
+            </Text>
+            <Text style={[typography.caption, { color: colors.danger }]}>The server refused {refusedCount === 1 ? 'it' : 'them'}. Tap to see why.</Text>
+          </Pressable>
+        )}
 
         <SectionHeader>Today</SectionHeader>
         <View style={styles.statsRow}>

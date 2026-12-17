@@ -23,7 +23,7 @@ export type PendingMutationRow = {
 export interface QueueStore {
   add(row: PendingMutationRow): Promise<void>;
   list(statuses: PendingMutationRow['status'][]): Promise<PendingMutationRow[]>;
-  update(id: string, patch: Partial<Pick<PendingMutationRow, 'status' | 'attempt_count' | 'last_error'>>): Promise<void>;
+  update(id: string, patch: Partial<Pick<PendingMutationRow, 'status' | 'attempt_count' | 'last_error' | 'idempotency_key'>>): Promise<void>;
   remove(id: string): Promise<void>;
 }
 
@@ -104,6 +104,27 @@ export async function listPendingMutations(store: QueueStore = sqliteQueueStore)
 /** Writes the server refused for good. They stay until someone deals with them. */
 export async function listRefusedMutations(store: QueueStore = sqliteQueueStore): Promise<PendingMutationRow[]> {
   return store.list(['FAILED']);
+}
+
+/** Drops a refused write the person has looked at and does not want to send. Only a refused write can be discarded here, never one still waiting. */
+export async function discardRefused(id: string, store: QueueStore = sqliteQueueStore): Promise<boolean> {
+  const row = (await store.list(['FAILED'])).find((r) => r.id === id);
+  if (!row) return false;
+  await store.remove(id);
+  changed();
+  return true;
+}
+
+/**
+ * Puts a refused write back in the queue to be sent again, for when the cause has gone (a permission given back, a farm reopened).
+ * It gets a NEW key: the server remembers a refusal against the old key and would simply give the same refusal again.
+ */
+export async function retryRefused(id: string, store: QueueStore = sqliteQueueStore, newKey: string = generateId()): Promise<boolean> {
+  const row = (await store.list(['FAILED'])).find((r) => r.id === id);
+  if (!row) return false;
+  await store.update(id, { status: 'PENDING', attempt_count: 0, last_error: null, idempotency_key: newKey });
+  changed();
+  return true;
 }
 
 export async function getPendingCount(store: QueueStore = sqliteQueueStore): Promise<number> {

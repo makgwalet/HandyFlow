@@ -14,10 +14,12 @@ import { RecordPlantingScreen } from '../screens/crops/RecordPlantingScreen';
 import { RecordInputApplicationScreen } from '../screens/crops/RecordInputApplicationScreen';
 import { RecordScoutingScreen } from '../screens/crops/RecordScoutingScreen';
 import { RecordHarvestScreen } from '../screens/crops/RecordHarvestScreen';
+import { NotSentScreen } from '../screens/NotSentScreen';
 import { useTheme } from '../design-system/ThemeProvider';
 
 export type ProductionStackParamList = {
   FarmList: undefined;
+  NotSent: undefined;
   FarmHub: { farmId: string; farmName: string };
 
   // Livestock
@@ -51,6 +53,7 @@ export function ProductionStackNavigator() {
       }}
     >
       <Stack.Screen name="FarmList" component={FarmListScreen} options={{ title: 'Farms' }} />
+      <Stack.Screen name="NotSent" component={NotSentScreen} options={{ title: 'Not sent' }} />
       <Stack.Screen name="FarmHub" component={FarmHubScreen} options={{ title: 'Farm' }} />
 
       <Stack.Screen name="AnimalList" component={AnimalListScreen} options={{ title: 'Livestock' }} />

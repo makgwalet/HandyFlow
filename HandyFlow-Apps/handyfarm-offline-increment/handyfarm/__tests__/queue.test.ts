@@ -1,5 +1,5 @@
 import { ApiError } from '../src/api/client';
-import { enqueueMutation, getPendingCount, getRefusedCount, QueueStore, PendingMutationRow, syncPendingMutations, Sender } from '../src/offline/queue';
+import { discardRefused, retryRefused, enqueueMutation, getPendingCount, getRefusedCount, QueueStore, PendingMutationRow, syncPendingMutations, Sender } from '../src/offline/queue';
 
 jest.mock('expo-sqlite', () => ({}));
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn() }));
@@ -117,5 +117,46 @@ describe('syncing', () => {
     release();
     await first;
     expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a refused write', () => {
+  async function refusedOne() {
+    const store = memoryStore();
+    const refusedId = await add(store, 'refused', 'old-key');
+    const waitingId = await add(store, 'waiting', 'k2');
+    await syncPendingMutations(store, async (row) => { if (row.entity_label === 'refused') throw new ApiError('Not allowed', 403); throw new ApiError('Service unavailable', 503); });
+    return { store, refusedId, waitingId };
+  }
+
+  it('can be discarded, and only a refused one can: a write still waiting is never dropped this way', async () => {
+    const { store, refusedId, waitingId } = await refusedOne();
+    expect(store.rows.get(refusedId)!.status).toBe('FAILED');
+    expect(store.rows.get(waitingId)!.status).toBe('PENDING');
+    expect(await discardRefused(waitingId, store)).toBe(false);
+    expect(store.rows.has(waitingId)).toBe(true);
+    expect(await discardRefused(refusedId, store)).toBe(true);
+    expect(store.rows.has(refusedId)).toBe(false);
+    expect(await getRefusedCount(store)).toBe(0);
+  });
+
+  it('can be sent again, with a NEW key, because the server remembers a refusal against the old one', async () => {
+    const { store, refusedId } = await refusedOne();
+    expect(await retryRefused(refusedId, store, 'new-key')).toBe(true);
+    const row = store.rows.get(refusedId)!;
+    expect(row.status).toBe('PENDING');
+    expect(row.idempotency_key).toBe('new-key');
+    expect(row.attempt_count).toBe(0);
+    expect(row.last_error).toBeNull();
+    const seen: (string | null)[] = [];
+    await syncPendingMutations(store, async (r) => { if (r.id === refusedId) seen.push(r.idempotency_key); });
+    expect(seen).toEqual(['new-key']);
+    expect(store.rows.has(refusedId)).toBe(false);
+  });
+
+  it('cannot be sent again if it is not refused', async () => {
+    const { store, waitingId } = await refusedOne();
+    expect(await retryRefused(waitingId, store, 'x')).toBe(false);
+    expect(store.rows.get(waitingId)!.idempotency_key).toBe('k2');
   });
 });

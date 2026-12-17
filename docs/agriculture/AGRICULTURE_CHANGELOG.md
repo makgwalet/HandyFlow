@@ -155,3 +155,17 @@ Web only. The server lets only `AGRICULTURE_ADMIN` delete (farms, production are
 ## 0804: HandyFarm offline flows proposal (docs only)
 
 `AGRICULTURE-HANDYFARM-OFFLINE-FLOWS-PROPOSAL-2026-12-17.md`: what queues today (animal and group weights only), what each other write does on the server and how a late replay can be refused, three options, a recommendation (a "Not sent" screen first, then treatment and scouting), and four decisions for the owner. No code, nothing run.
+
+## 0805: HandyFarm "Not sent" screen
+
+App only (`HandyFlow-Apps/handyfarm-offline-increment/handyfarm`, still Expo 52). No server change. No new write queues offline; the same two (animal and group weights) do. This is the screen the 0804 proposal calls for first.
+
+- **Home:** when any write was refused, a red row says how many were not saved and opens the new screen.
+- **Not sent screen:** each refused write shows what it was, when it was entered and the server's reason. Two buttons:
+  - **Send again:** puts it back in the queue with a NEW key (the server remembers a refusal against the old key and would refuse again), then sends at once. If it is refused again, it says so.
+  - **Discard:** asks first ("it is gone from this phone and the farm will not have it"), then removes it.
+- **Nothing is sent or dropped without a button press.** A refused write stays until dealt with (the 0804 default; not decided by the owner yet).
+- **Safety:** discard and send-again only act on a refused write; a write still waiting can be neither.
+- **Tests:** 3 more in `queue.test.ts` (23 in all, pass). Reusing the old key on retry, and letting discard remove a waiting write, each failed them. `tsc` clean.
+- **Not run:** the screens on a device or emulator (they are written, type-checked and not rendered by any test).
+- **Not done:** treatment, scouting and the other flows; they wait for the owner's answers to the 0804 proposal.
