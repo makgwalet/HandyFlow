@@ -83,7 +83,7 @@ The balance is the sum of entries. A cached balance on the card row is updated u
 ## 5. Slices (each independently testable; off by default)
 
 - **G0 (stop-gap, small):** a setting `restrictVoucherTender` (default off). On: a VOUCHER tender is refused by the server unless it comes from an exchange. **Built in 0714.** (Showing VOUCHER sales as their own line on the Ledger check is not done.) No card engine needed.
-- **G1:** pure rules and tests for cards and the entry ledger (spendability, partial redemption, idempotency, cancel, expiry).
+- **G1:** pure rules and tests for cards and the entry ledger (spendability, partial redemption, idempotency, cancel, expiry). **Built in 0741** as `PosCardRules` (nothing wired to a table, route or screen). Also covers return-to-card limits, manual adjustment (reason, second person, never below zero), issue limits (owner's values, none by default), the code format (`GC-XXXX-XXXX-XXXX`, 60 bits, never a 13 to 19 digit run), keyed-hash storage with last four only, and lookup lock after misses (limit and period are the owner's numbers, no default).
 - **G2:** migration, entities, repositories for cards and entries, permissions.
 - **G3:** issue a card (sale line kind, excluded from revenue), activation, and the card lookup with attempt limits.
 - **G4:** redeem as a tender leg, partial, with refund-to-card.

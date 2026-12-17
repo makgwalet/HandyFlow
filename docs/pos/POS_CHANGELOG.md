@@ -807,3 +807,18 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - **Run:** check of the opening-stock rule (no history sets a quantity; history refuses an increase or a decrease; an unchanged quantity or a missing one is allowed; all pass) and the earlier SC1 harness again (still passes); 178 POS and navigation tests pass (the note's test now covers the link and the permission); `tsc` clean. **Not run (needs your Maven):** `StockCountRulesTest` additions, `ScmService.openingStock` with the new check (an existing-row path), the new repository method `existsByInventoryId`, and any existing Supply Chain test that calls `openingStock` with a mocked movement repository (a mock answers false, so those should be unaffected).
 - **Supply Chain stock counts are now complete (SC1 to SC6).** Open for you to answer: Q3, Q12, Q13, Q14 are still on their defaults (see `POS_OPEN_DECISIONS.md`).
 - Next: gift cards and loyalty (G1 onward), or offline (O1 onward), or the rest of A4.
+
+## 0741 — Gift card and store credit rules, pure (G1)
+
+- **New, not wired to anything:** `PosCardRules` (no Spring, no database, no table, route or screen). It is the rule book the later slices (G2 to G6) will call. Nothing in the app changes.
+- **Balance and retries:** a card's balance is the sum of its entries; entries are only ever added. Each step carries a key (type, sale or refund, card), so a retry is recognised and not added twice.
+- **Spending:** only an ACTIVE card that has not reached its expiry may be spent, even before an expiry entry has been written. Partial use is allowed; more than the balance is refused; the balance cannot go negative (checked over a run of 20 redemptions).
+- **Refund to card:** only what the sale took from this card, less what already went back, may return. A cancelled or expired card takes nothing back (store credit instead).
+- **Cancel and expire:** cancel needs a reason and writes an entry for exactly the remaining balance, so it is reported as cancelled, not dropped. Nothing expires without an expiry date; an expiry entry is written only when the rule is run.
+- **Adjust:** needs a reason, a second person to approve (no one-person exception), and cannot take the balance below zero.
+- **Issue:** a positive value with at most two decimals; store credit needs a customer; the single-card and daily limits are the owner's values and there are none by default.
+- **The code (a bearer secret):** `GC-XXXX-XXXX-XXXX`, 12 characters from a 32-letter alphabet without I, L, O or U (60 bits, from `SecureRandom`). Typing style does not matter (case, spaces, dashes, O read as 0). Only a keyed hash (HMAC-SHA256 with a secret the platform will supply) and the last four are kept; screens and slips show the masked form. The format never contains a 13 to 19 digit run, so the card-number guard from 0707 cannot mistake a code for a card number (checked on 5,000 generated codes).
+- **Wrong codes:** a count of misses and a lock for a period. The limit and the period are the owner's numbers; the rule has no default.
+- **Run:** a javac check of all of the above passed (including 5,000 generated codes). **Not run (needs your Maven):** `PosCardRulesTest` (written, JUnit/AssertJ, not compiled here).
+- **Open for you, defaults apply:** Q15 (no expiry unless set), Q16 (unused balances left to the accountant), Q19 (system-generated codes), the new permission names, and the lock limit and period.
+- Next: G2 (migration, entities, repositories, permissions). Cards stay out of the ledger until F2 and Q4.
