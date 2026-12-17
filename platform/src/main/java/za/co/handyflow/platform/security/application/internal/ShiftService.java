@@ -2,6 +2,7 @@
 
 package za.co.handyflow.platform.security.application.internal;
 
+import za.co.handyflow.platform.security.domain.rules.OverrideReasonRules;
 import lombok.RequiredArgsConstructor;
 import java.time.Instant;
 import lombok.extern.slf4j.Slf4j;
@@ -330,13 +331,14 @@ public class ShiftService {
     public ShiftResponse dismissNoShow(TenantId tenantId, UUID id, UUID supervisorId,
                                        ShiftSupervisorActionRequest req) {
         Shift shift = findActive(tenantId, id);
-        shift.dismissNoShow(supervisorId, req.reason());
+        String reason = OverrideReasonRules.require(req.reason(), "dismiss a no-show alert");
+        shift.dismissNoShow(supervisorId, reason);
         shiftRepository.save(shift);
 
-        writeAudit(tenantId, supervisorId, id, "NO_SHOW_DISMISSED", req.reason());
+        writeAudit(tenantId, supervisorId, id, "NO_SHOW_DISMISSED", reason);
 
         log.info("[Security] No-show dismissed shiftId={} by={} reason='{}'",
-                id, supervisorId, req.reason());
+                id, supervisorId, reason);
         return toResponse(shift);
     }
 
@@ -351,7 +353,8 @@ public class ShiftService {
     public ShiftResponse forceCloseOvertime(TenantId tenantId, UUID id, UUID supervisorId,
                                             ShiftSupervisorActionRequest req) {
         Shift shift = findActive(tenantId, id);
-        shift.closeOvertime(supervisorId, req.reason());
+        String reason = OverrideReasonRules.require(req.reason(), "force-close overtime");
+        shift.closeOvertime(supervisorId, reason);
         shiftRepository.save(shift);
 
         deviceSessionRepository.findByShiftId(id).ifPresent(session -> {
@@ -363,10 +366,10 @@ public class ShiftService {
 
         flagOpenResourceCustody(shift.getGuardId(), id, "overtime force-close");
 
-        writeAudit(tenantId, supervisorId, id, "OVERTIME_FORCE_CLOSED", req.reason());
+        writeAudit(tenantId, supervisorId, id, "OVERTIME_FORCE_CLOSED", reason);
 
         log.info("[Security] Overtime force-closed shiftId={} by={} reason='{}'",
-                id, supervisorId, req.reason());
+                id, supervisorId, reason);
         return toResponse(shift);
     }
 

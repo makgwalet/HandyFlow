@@ -1,5 +1,6 @@
 // src/pages/security/DeviceSessionsTab.tsx
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { overrideReasonHint, overrideReasonOk } from "./overrideReasonLogic"
 import { apiClient } from "../../api/client"
 import { Tablet, Clock, LogOut, AlertTriangle } from "lucide-react"
 import { useState } from "react"
@@ -150,11 +151,12 @@ export default function DeviceSessionsTab() {
             <h3 style={{ margin: "0 0 8px", fontSize: 15, fontWeight: 700 }}>Force Close Session</h3>
             <p style={{ margin: "0 0 16px", fontSize: 12, color: "var(--hf-text-muted)" }}>The guard's session will be ended immediately. This is logged in the audit trail.</p>
             {apiError && <p style={{ color: "var(--hf-danger-text)", fontSize: 12, marginBottom: 10 }}>{apiError}</p>}
-            <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Reason (required)" style={{ width: "100%", padding: "9px 12px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, boxSizing: "border-box" as const, marginBottom: 16 }} />
+            <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Reason (required, at least 10 characters)" style={{ width: "100%", padding: "9px 12px", border: "1px solid var(--hf-border)", borderRadius: 8, fontSize: 13, boxSizing: "border-box" as const, marginBottom: overrideReasonHint(reason) ? 6 : 16 }} />
+            {overrideReasonHint(reason) && <p style={{ margin: "0 0 16px", fontSize: 12, color: "var(--hf-text-muted)" }}>{overrideReasonHint(reason)}</p>}
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button onClick={() => setForceClose(null)} style={{ padding: "9px 16px", border: "1px solid var(--hf-border)", borderRadius: 8, background: "var(--hf-surface)", fontSize: 13, cursor: "pointer" }}>Cancel</button>
-              <button onClick={() => forceCloseMut.mutate({ id: forceClose, reason })} disabled={!reason.trim()}
-                style={{ padding: "9px 16px", border: "none", borderRadius: 8, background: reason.trim() ? "var(--hf-danger)" : "var(--hf-surface-sunken)", color: reason.trim() ? "var(--hf-text-on-solid)" : "var(--hf-text-faint)", fontSize: 13, fontWeight: 600, cursor: reason.trim() ? "pointer" : "not-allowed" }}>
+              <button onClick={() => forceCloseMut.mutate({ id: forceClose, reason })} disabled={!overrideReasonOk(reason)}
+                style={{ padding: "9px 16px", border: "none", borderRadius: 8, background: overrideReasonOk(reason) ? "var(--hf-danger)" : "var(--hf-surface-sunken)", color: overrideReasonOk(reason) ? "var(--hf-text-on-solid)" : "var(--hf-text-faint)", fontSize: 13, fontWeight: 600, cursor: overrideReasonOk(reason) ? "pointer" : "not-allowed" }}>
                 Force Close
               </button>
             </div>

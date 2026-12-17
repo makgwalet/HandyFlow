@@ -1,5 +1,6 @@
 // src/pages/security/ShiftsTab.tsx
 import { useState } from "react"
+import { actionNeedsOverrideReason, overrideReasonHint, overrideReasonOk } from "./overrideReasonLogic"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { getAllGuards } from "./fetchAllPages"
@@ -143,6 +144,7 @@ export default function ShiftsTab() {
   // written reason).
   const [interrupting, setInterrupting] = useState<{ shift: any; action: "dismiss-no-show" | "close-overtime" | "pull" | "cancel"; label: string } | null>(null)
   const [interruptReason, setInterruptReason] = useState("")
+  const interruptReasonOk = interrupting && actionNeedsOverrideReason(interrupting.action) ? overrideReasonOk(interruptReason) : !!interruptReason.trim()
   const interruptMut = useMutation({
     mutationFn: ({ id, action, reason }: { id: string; action: string; reason: string }) =>
       apiClient.post(`/api/v1/security/shifts/${id}/${action}`, { reason }),
@@ -527,14 +529,18 @@ export default function ShiftsTab() {
             rows={3} placeholder="Required — this action is fully audited"
             style={{ width: "100%", padding: "9px 12px", boxSizing: "border-box" as const, border: "1.5px solid var(--hf-border)", borderRadius: 8, fontSize: 14, outline: "none", resize: "vertical" as const, fontFamily: "inherit" }} />
 
+          {actionNeedsOverrideReason(interrupting.action) && overrideReasonHint(interruptReason) && (
+            <div style={{ fontSize: 12, color: "var(--hf-text-muted)", marginTop: 6 }}>{overrideReasonHint(interruptReason)}</div>
+          )}
+
           {apiError && <ErrBanner msg={apiError} />}
 
           <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 20 }}>
             <button onClick={() => { setInterrupting(null); setInterruptReason(""); setApiError("") }} style={cancelBtn}>Cancel</button>
             <button
               onClick={() => interruptMut.mutate({ id: interrupting.shift.id, action: interrupting.action, reason: interruptReason })}
-              disabled={interruptMut.isPending || !interruptReason.trim()}
-              style={{ ...submitBtn, background: interruptReason.trim() ? "var(--hf-danger)" : "var(--hf-surface-sunken)", opacity: interruptReason.trim() ? 1 : 0.6 }}>
+              disabled={interruptMut.isPending || !interruptReasonOk}
+              style={{ ...submitBtn, background: interruptReasonOk ? "var(--hf-danger)" : "var(--hf-surface-sunken)", opacity: interruptReasonOk ? 1 : 0.6 }}>
               {interruptMut.isPending ? "Saving…" : "Confirm"}
             </button>
           </div>

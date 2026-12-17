@@ -2,6 +2,7 @@
 
 package za.co.handyflow.platform.security.application.internal;
 
+import za.co.handyflow.platform.security.domain.rules.OverrideReasonRules;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -324,7 +325,7 @@ public class DeviceSessionService {
                     "Session is already closed", HttpStatus.BAD_REQUEST, "SESSION_ALREADY_CLOSED");
         }
 
-        session.forceClose(supervisorId, reason);
+        session.forceClose(supervisorId, OverrideReasonRules.require(reason, "force-close a device session"));
         sessionRepository.save(session);
 
         log.warn("[Security] Session force-closed sessionId={} by supervisor={} reason={}",

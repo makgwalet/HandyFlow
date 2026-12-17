@@ -110,3 +110,15 @@ Guard app only (`HandyFlow-Apps/handyflow-guard`). Server unchanged. Closes the 
 - **Tests:** 4 new in `sensitive.test.ts` (51 in all, pass). Leaving the number in the row, and letting one refusal stop the rest, each failed them. `tsc` is clean.
 - **Not run:** on a phone. The SQL that finds the old rows (`payload NOT LIKE ...`) is not exercised by any test, because jest replaces `expo-sqlite`; it is plain, but it is the part to check first in the device pilot. The real keystore was not used either.
 - **Still not done:** kept photos are unencrypted files in the app's private folder; the queue database itself is not encrypted.
+
+## 0810: attendance override needs a real reason (server and web)
+
+Approved by the owner on 2026-12-17 ("Require a reason"). A blank reason was already refused; one character was not, and force-closing a session accepted an empty `reason=`. Now three overrides need at least 10 characters once trimmed:
+
+- **Dismiss a no-show** (`POST /shifts/{id}/dismiss-no-show`), **force-close overtime** (`/close-overtime`) and **force-close a device session** (`/sessions/{id}/force-close`), all `SECURITY_ATTENDANCE_OVERRIDE`.
+- **Refused with 400** and the message "A reason of at least 10 characters is required to ...", before anything changes. The trimmed reason is what is stored, audited and logged.
+- **Web:** both screens keep their button off until the reason is long enough and say how far along it is.
+- **Not changed:** pulling a guard from a site (a roster action, keeps its non-blank rule); the guard app; the shift's own domain checks.
+- **Code:** pure rule `OverrideReasonRules` (minimum 10); web `overrideReasonLogic.ts` carries the same number.
+- **Tests:** 4 rule tests and 4 source-wiring tests run in the stand-in harness; skipping the check in either service, and loosening the minimum, each failed them. Web: 5 new tests; the whole `src/pages/security` folder passes (933). Loosening the shift button back to "any text" failed the web test. `tsc` shows no errors in the folder except the old `securityPdf.test.ts` one.
+- **Not run:** Maven, the endpoints on a running server, a browser. Anyone with scripts that override with short reasons ("sick", "ok") will now get a 400.
