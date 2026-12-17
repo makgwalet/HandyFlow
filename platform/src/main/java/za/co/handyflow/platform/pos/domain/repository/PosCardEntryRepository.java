@@ -30,4 +30,8 @@ public interface PosCardEntryRepository extends JpaRepository<PosCardEntry, UUID
     @Query("SELECT c.id FROM PosCard c WHERE c.tenantId = :tenantId AND c.balance <> "
             + "(SELECT COALESCE(SUM(e.amount), 0) FROM PosCardEntry e WHERE e.cardId = c.id)")
     List<UUID> cardsOutOfBalance(TenantId tenantId);
+
+    /** How many redemptions a sale made. Above zero means the sale was paid, wholly or in part, by gift card. */
+    @Query("SELECT COUNT(e) FROM PosCardEntry e WHERE e.tenantId = :tenantId AND e.entryType = 'REDEEM' AND e.referenceId = :saleId")
+    long countRedemptionsForSale(TenantId tenantId, UUID saleId);
 }

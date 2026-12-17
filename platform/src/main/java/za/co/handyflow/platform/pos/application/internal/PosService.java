@@ -140,6 +140,9 @@ public class PosService {
     /** T1: the company VAT setting. Not final for the same reason as above; null in hand-built tests, which keep the item's own rate. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.invoicing.application.InvoicingFacade invoicingFacade;
+    /** G4: gift card tender. Not final, and null in hand-built tests, where a sale without a card is unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PosCardRedeemer cardRedeemer;
 
     // FIX (VAT consolidation pass): replaces the private static final
     // BigDecimal.valueOf(15) literal that used to sit above the field
@@ -375,8 +378,12 @@ public class PosService {
 
     /** {@code checkCustomer} is false only for an exchange, which keeps the original sale's customer even if CRM has since removed them. */
     TransactionResponse processSale(TenantId tenantId, UUID userId,
-                                    String staffName, ProcessSaleRequest req,
+                                    String staffName, ProcessSaleRequest saleReq,
                                     boolean canOverridePrice, UUID tillId, boolean checkCustomer) {
+        // ── Gift card tender (G4): a sale with no card passes through unchanged. With one, the code is replaced by the masked card before anything is stored.
+        PosCardRedeemer.Prepared cardTender = cardRedeemer == null || !PosCardTender.usesCard(saleReq)
+                ? PosCardRedeemer.Prepared.none(saleReq) : cardRedeemer.prepare(tenantId, userId, saleReq, !checkCustomer);
+        final ProcessSaleRequest req = cardTender.req();
         // ── Customer link (phase 3): a chosen customer must exist in this business's CRM ──
         String customerName = req.customerName();
         boolean customerBlocked = false;
@@ -395,7 +402,7 @@ public class PosService {
         if (accountProblem != null) throw new BusinessException(accountProblem);
 
         // ── Voucher tender (G0): off unless the tenant turned it on. An exchange (checkCustomer false) builds its own voucher leg.
-        String voucherProblem = PosSaleRules.voucherProblem(req, posSettingsService.restrictVoucherTender(tenantId), !checkCustomer);
+        String voucherProblem = PosSaleRules.voucherProblem(saleReq, posSettingsService.restrictVoucherTender(tenantId), !checkCustomer);
         if (voucherProblem != null) throw new BusinessException(voucherProblem);
 
         // ── Price control (off unless the tenant turned it on; supervisors are exempt, and their overrides are recorded) ──
@@ -512,6 +519,9 @@ public class PosService {
                         + " but total is " + totalAmount + ". They must match exactly.");
             }
         }
+
+        // ── Take the gift card money (G4): inside this transaction, so a card that cannot cover it undoes the sale.
+        if (cardTender.any()) cardRedeemer.apply(tenantId, userId, staffName, txn.getId(), totalAmount, cardTender);
 
         // ── Apply stock deductions ─────────────────────────────────────────────
         stockPort.issueSale(tenantId, stockPlan, txn.getId(), txnNum, userId);
@@ -683,6 +693,7 @@ public class PosService {
         if (original.isVoided()) {
             throw new BusinessException("Cannot refund a voided transaction");
         }
+        if (cardRedeemer != null) cardRedeemer.refuseIfPaidByCard(tenantId, original.getId());
 
         List<PosTransactionItem> originalItems = transactionItemRepo.findByTransactionId(originalTxnId);
 
@@ -931,6 +942,7 @@ public class PosService {
         }
         PosTransaction original = transactionRepo.findByIdAndTenantId(originalTxnId, tenantId)
                 .orElseThrow(() -> new NotFoundException("Transaction not found"));
+        if (cardRedeemer != null) cardRedeemer.refuseIfPaidByCard(tenantId, original.getId());
         if (original.getOriginalTransactionId() != null) {
             throw new BusinessException("Only a sale can be exchanged, not a refund.");
         }
@@ -1014,6 +1026,7 @@ public class PosService {
         if (txn.isVoided()) {
             throw new BusinessException("Transaction " + txn.getTransactionNumber() + " is already voided");
         }
+        if (cardRedeemer != null) cardRedeemer.refuseIfPaidByCard(tenantId, txn.getId());
         // Phase 1A-7 (F-08): a refund cannot be voided (that would put its stock back a second time) and a
         // fully refunded sale has nothing left to void.
         PosRefundRules.voidRefusal(txn.getOriginalTransactionId() != null, txn.isRefunded())

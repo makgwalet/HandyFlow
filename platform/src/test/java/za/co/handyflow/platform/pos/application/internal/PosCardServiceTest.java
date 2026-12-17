@@ -182,4 +182,31 @@ class PosCardServiceTest {
         when(cards.findByHash(eq(tenant), anyString())).thenReturn(Optional.of(live));
         assertThat(service.lookup(tenant, user, "GC-7K2M-Q9XD-4T8B")).isNotNull();    // two fresh misses, not locked
     }
+
+    @Test void redeemingTakesTheMoneyOnceUnderTheLockAndANewCallForTheSameSaleChangesNothing() {
+        PosCard c = card("ACTIVE", "100", null);
+        UUID sale = UUID.randomUUID();
+        when(cards.moveBalance(eq(tenant), eq(c.getId()), eq(d("100")), eq(d("60")))).thenReturn(1);
+        service.redeem(tenant, c.getId(), d("40"), sale, user, "Till 1");
+        verify(entries).save(argThat(e -> "REDEEM".equals(e.getEntryType()) && e.getAmount().compareTo(d("-40")) == 0 && sale.equals(e.getReferenceId())));
+        verify(cards).moveBalance(tenant, c.getId(), d("100"), d("60"));
+        when(entries.findByKey(eq(tenant), anyString())).thenReturn(Optional.of(mock(PosCardEntry.class)));
+        service.redeem(tenant, c.getId(), d("40"), sale, user, "Till 1");
+        verify(entries, times(1)).save(any());                                       // the repeat added nothing
+    }
+
+    @Test void redeemingMoreThanTheBalanceOrFromACardThatCannotBeSpentIsRefusedAndMovesNothing() {
+        PosCard c = card("ACTIVE", "30", null);
+        assertThatThrownBy(() -> service.redeem(tenant, c.getId(), d("40"), UUID.randomUUID(), user, "A")).hasMessageContaining("less than that");
+        PosCard cancelled = card("CANCELLED", "0", null);
+        assertThatThrownBy(() -> service.redeem(tenant, cancelled.getId(), d("1"), UUID.randomUUID(), user, "A")).hasMessageContaining("cancelled");
+        verify(entries, never()).save(any());
+        verify(cards, never()).moveBalance(any(), any(), any(), any());
+    }
+
+    @Test void aBalanceThatChangedUnderTheSaleStopsTheSale() {
+        PosCard c = card("ACTIVE", "100", null);
+        when(cards.moveBalance(any(), any(), any(), any())).thenReturn(0);
+        assertThatThrownBy(() -> service.redeem(tenant, c.getId(), d("40"), UUID.randomUUID(), user, "A")).hasMessageContaining("changed");
+    }
 }

@@ -158,6 +158,12 @@ public class PosCardService {
      */
     @Transactional(readOnly = true)
     public CardView lookup(TenantId tenantId, UUID userId, String code) {
+        return view(resolveForSpend(tenantId, userId, code), Instant.now());
+    }
+
+    /** The same lookup and the same lock, returning the card itself for a sale to spend from. */
+    @Transactional(readOnly = true)
+    public PosCard resolveForSpend(TenantId tenantId, UUID userId, String code) {
         Settings st = requireOn(tenantId);
         String who = tenantId.getValue() + ":" + userId;
         Instant now = Instant.now();
@@ -169,7 +175,32 @@ public class PosCardService {
             throw new HandyFlowException(NO_MATCH, HttpStatus.NOT_FOUND, "CARD_NOT_FOUND");
         }
         misses.remove(who);
-        return view(card, now);
+        return card;
+    }
+
+    /**
+     * Takes {@code amount} from a card for a sale, under the card's row lock, once per sale and card (a repeat is ignored). Refused if the card is not
+     * spendable or holds less. The caller's transaction decides whether the sale stands; a refusal here rolls the whole sale back.
+     */
+    @Transactional
+    public void redeem(TenantId tenantId, UUID cardId, BigDecimal amount, UUID saleId, UUID userId, String userName) {
+        requireOn(tenantId);
+        PosCard c = lock(tenantId, cardId);
+        PosCardRules.Entry e = PosCardRules.redeem(amount, saleId, cardId);
+        if (entries.findByKey(tenantId, e.key()).isPresent()) return;
+        String why = PosCardRules.redeemProblem(c.getStatus(), c.getExpiresAt(), Instant.now(), c.getBalance(), amount);
+        if (why != null) throw new HandyFlowException(why, HttpStatus.CONFLICT, "CARD_REDEEM");
+        entries.save(PosCardEntry.create(tenantId, cardId, e.type(), e.amount(), saleId, null, userId, userName, null, e.key()));
+        if (cards.moveBalance(tenantId, cardId, c.getBalance(), c.getBalance().subtract(amount)) != 1) {
+            throw new HandyFlowException("The card balance changed while this sale was being made. Try again.", HttpStatus.CONFLICT, "CARD_BALANCE");
+        }
+        trail.record(tenantId, "POS_CARD_REDEEMED", "POS_CARD", cardId, null, audit("lastFour", c.getLastFour(), "amount", amount, "saleId", saleId));
+    }
+
+    /** True when the sale was paid, wholly or in part, by gift card. */
+    @Transactional(readOnly = true)
+    public boolean paidByCard(TenantId tenantId, UUID saleId) {
+        return entries.countRedemptionsForSale(tenantId, saleId) > 0;
     }
 
     @Transactional(readOnly = true)
