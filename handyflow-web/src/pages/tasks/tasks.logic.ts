@@ -109,3 +109,19 @@ export function boardStats(tasks: Task[], columns: Column[], now: Date = new Dat
  */
 export const canMarkDone = (canManage: boolean, canContribute: boolean, myId: string | undefined, assigneeId: string | null) =>
   canManage || (canContribute && !!myId && myId === assigneeId)
+
+/** Whether to offer edit and delete on a time entry: a manager on any, anyone else on the entries they logged. The server decides. */
+export const canChangeTimeLog = (canManage: boolean, myId: string | undefined, entryUserId: string | null) =>
+  canManage || (!!myId && myId === entryUserId)
+
+const ACTIVITY_LABELS: Record<string, string> = {
+  TIME_LOGGED: 'Logged time',
+  TIME_EDITED: 'Edited a time entry',
+  TIME_DELETED: 'Deleted a time entry',
+}
+/** A plain-English name for a history line's kind. An unknown kind (added by a newer server) shows as it is, in sentence case. */
+export function activityLabel(kind: string): string {
+  if (ACTIVITY_LABELS[kind]) return ACTIVITY_LABELS[kind]
+  const t = kind.toLowerCase().replace(/_/g, ' ')
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}

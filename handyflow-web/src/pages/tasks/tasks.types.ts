@@ -7,7 +7,8 @@ export type TaskCategory = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'BLOCKED' | 'D
 export interface Column { id: string; name: string; sortOrder: number; color: string | null; isDoneColumn: boolean; category?: TaskCategory }
 export interface Board  { id: string; name: string; description: string | null; color: string | null; isDefault: boolean; columns: Column[] }
 export interface TaskComment { id: string; authorId: string; authorName: string; body: string; createdAt: string }
-export interface TimeLog { id: string; userId: string; userName: string; hours: number; description: string | null; loggedDate: string }
+export interface TimeLog { id: string; userId: string | null; userName: string; hours: number; description: string | null; loggedDate: string }
+export interface TaskActivity { id: string; actorId: string | null; actorName: string; kind: string; detail: string | null; createdAt: string }
 export interface Attachment { id: string; fileName: string; contentType: string | null; sizeBytes: number; uploadedBy: string | null; uploadedByName: string; createdAt: string }
 export interface ChecklistItem { id: string; text: string; completed: boolean; sortOrder: number; createdAt: string; completedAt: string | null }
 export interface Task {

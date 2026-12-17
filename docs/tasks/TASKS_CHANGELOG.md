@@ -63,3 +63,13 @@ Server only. The web screens come next (0821).
 - Tests: `TasksActivityRulesTest`, `TasksTimeEntryWiringTest`; `TasksContributePermissionTest` now expects six routes.
   The table and the insert/select SQL were run on scratch Postgres (twice, so the rerun is safe).
 - Not built: the web screens (0821), history for other events, approval locks, deleting history (history is never edited).
+
+## 0821 — Web: edit/delete time entries and a History tab
+
+- Time tab: each log row has Edit and Delete for the person who logged it, and for anyone with `TASKS_MANAGE` on every row. Edit is inline
+  (hours, date, note; zero hours is refused); Delete asks first and says the history keeps a record. The server still decides.
+- New History tab on the task: who did what, newest first (`TaskHistory`). At this point it shows time logged, edited and deleted.
+- Files: `TimeLogRow.tsx`, `TaskHistory.tsx`; rules `canChangeTimeLog` and `activityLabel` in `tasks.logic.ts`.
+- Tests: `TimeLogRow.test.tsx`, `tasks.logic.rules.test.ts` (renamed from `tasks.canMarkDone.test.ts`). Pages/tasks folder: 17 pass;
+  type-check shows no errors in `pages/tasks` (38 older errors elsewhere, same count as before).
+- Not run: a real browser.

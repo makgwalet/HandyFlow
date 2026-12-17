@@ -12,6 +12,11 @@ import type { TaskUpdate } from './tasks.api'
 import { toast } from '../../store/toast.store'
 import { Badge, Avatar, ProgressBar, ConfirmModal } from './tasks.ui'
 import { inp, lbl, btnPrimary, btnSecondary } from './tasks.styles'
+import { usePermission } from '../../hooks/usePermission'
+import { useAuthStore } from '../../store/auth.store'
+import { canChangeTimeLog } from './tasks.logic'
+import { TimeLogRow, type TimeLogEdit } from './TimeLogRow'
+import { TaskHistory } from './TaskHistory'
 
 const metaLabel: React.CSSProperties = {
   fontSize: 10, color: 'var(--hf-text-faint)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 3,
@@ -35,7 +40,9 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
   canComplete?: boolean
 }) {
   const qc = useQueryClient()
-  const [tab, setTab] = useState<'details' | 'comments' | 'time' | 'files'>('details')
+  const canManage = usePermission('TASKS_MANAGE')
+  const myId = useAuthStore(s => s.user?.userId)
+  const [tab, setTab] = useState<'details' | 'comments' | 'time' | 'files' | 'history'>('details')
   const [editTitle, setEditTitle] = useState(false)
   const [title, setTitle] = useState(task.title)
   const [editDesc, setEditDesc] = useState(false)
@@ -85,6 +92,22 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
       qc.invalidateQueries({ queryKey: ['task-timelogs', task.id] })
       onRefresh()
     },
+  })
+
+  const refreshTime = () => {
+    qc.invalidateQueries({ queryKey: ['task-timelogs', task.id] })
+    qc.invalidateQueries({ queryKey: ['task-activity', task.id] })
+    onRefresh()
+  }
+  const editTime = useMutation({
+    mutationFn: ({ id, edit }: { id: string; edit: TimeLogEdit }) => apiClient.put(`/api/v1/tasks/${task.id}/time/${id}`, edit),
+    onSuccess: refreshTime,
+    onError: e => toast.error(errorMessage(e, 'Could not change that time entry')),
+  })
+  const deleteTime = useMutation({
+    mutationFn: (id: string) => apiClient.delete(`/api/v1/tasks/${task.id}/time/${id}`),
+    onSuccess: refreshTime,
+    onError: e => toast.error(errorMessage(e, 'Could not delete that time entry')),
   })
 
   const { data: attachments = [] } = useQuery<Attachment[]>({
@@ -249,9 +272,9 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
 
             {/* Tabs */}
             <div style={{ display: 'flex', gap: 0, marginTop: 6 }}>
-              {(['details', 'comments', 'time', 'files'] as const).map(t => (
+              {(['details', 'comments', 'time', 'files', 'history'] as const).map(t => (
                 <button key={t} onClick={() => setTab(t)} style={{ padding: '10px 18px', fontSize: 13, fontWeight: 600, cursor: 'pointer', border: 'none', background: 'none', color: tab === t ? 'var(--hf-primary-text)' : 'var(--hf-text-faint)', borderBottom: `2px solid ${tab === t ? 'var(--hf-primary)' : 'transparent'}`, marginBottom: -1, transition: 'all 0.15s' }}>
-                  {t === 'comments' ? `Comments (${task.commentCount})` : t === 'time' ? `Time (${logged}h)` : t === 'files' ? 'Files' : 'Details'}
+                  {t === 'comments' ? `Comments (${task.commentCount})` : t === 'time' ? `Time (${logged}h)` : t === 'files' ? 'Files' : t === 'history' ? 'History' : 'Details'}
                 </button>
               ))}
             </div>
@@ -510,24 +533,16 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
                   <div>
                     <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--hf-text-faint)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>Log history</div>
                     {(timeLogs as TimeLog[]).map(l => (
-                      <div key={l.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 12px', borderBottom: '1px solid var(--hf-border-subtle)', fontSize: 13 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <Avatar name={l.userName} size={24} />
-                          <div>
-                            <div style={{ fontWeight: 600, color: 'var(--hf-text)' }}>{l.userName}</div>
-                            {l.description && <div style={{ fontSize: 12, color: 'var(--hf-text-faint)' }}>{l.description}</div>}
-                          </div>
-                        </div>
-                        <div style={{ textAlign: 'right' as const }}>
-                          <div style={{ fontWeight: 700, color: 'var(--hf-primary-text)' }}>{Number(l.hours).toFixed(1)}h</div>
-                          <div style={{ fontSize: 11, color: 'var(--hf-text-faint)' }}>{fmtDate(l.loggedDate)}</div>
-                        </div>
-                      </div>
+                      <TimeLogRow key={l.id} log={l} canChange={canChangeTimeLog(canManage, myId, l.userId)}
+                        busy={editTime.isPending || deleteTime.isPending}
+                        onSave={edit => editTime.mutate({ id: l.id, edit })} onDelete={() => deleteTime.mutate(l.id)} />
                     ))}
                   </div>
                 )}
               </div>
             )}
+
+            {tab === 'history' && <TaskHistory taskId={task.id} />}
 
             {tab === 'files' && (
               <div>
