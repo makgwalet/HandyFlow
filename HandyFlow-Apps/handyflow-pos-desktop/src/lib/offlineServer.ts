@@ -55,7 +55,7 @@ export function stockHint(item: { qtyOnHand: number | null }, inCart: number, of
 export function toSyncSale(q: QueuedSale): SyncSaleBody {
   const items = Array.isArray(q.body.items) ? (q.body.items as Record<string, unknown>[]) : []
   return {
-    clientTransactionId: q.id, localNumber: q.number, soldAt: q.at, cashSessionId: null,
+    clientTransactionId: q.id, localNumber: q.number, soldAt: q.at, cashSessionId: q.shiftId ?? null,
     paymentMethod: String(q.body.paymentMethod ?? 'CASH'), amountTendered: n(q.body.amountTendered), transactionDiscountPct: null, customerId: null, hasSplit: false,
     items: items.map((i) => ({ catalogueItemId: (i.catalogueItemId as string | null) ?? null, itemName: String(i.itemName ?? ''), qty: Number(i.qty), unitPrice: Number(i.unitPrice), discountPct: Number(i.discountPct ?? 0) })),
   }

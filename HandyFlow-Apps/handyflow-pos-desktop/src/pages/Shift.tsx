@@ -4,7 +4,8 @@ import { Movements } from '../components/Movements'
 import { errorText } from '../api/client'
 import { parseAmount, rand } from '../lib/money'
 import { useSettings } from '../store/settings'
-import { queue } from '../lib/shared'
+import { kv, queue } from '../lib/shared'
+import { saveShift } from '../lib/shift'
 
 export function Shift({ online }: { online: boolean }) {
   const tillId = useSettings((s) => s.settings.tillId)
@@ -15,7 +16,7 @@ export function Shift({ online }: { online: boolean }) {
   const [moves, setMoves] = useState(false)
   useEffect(() => { if (online) void posSettings().then((x) => setMoves(x.cashMovements)).catch(() => setMoves(false)) }, [online])
 
-  const load = useCallback(async () => { try { setS(await currentSession(tillId)); setError(null) } catch (e) { setError(errorText(e)) } }, [tillId])
+  const load = useCallback(async () => { try { const c = await currentSession(tillId); saveShift(kv, c?.id ?? null); setS(c); setError(null) } catch (e) { setError(errorText(e)) } }, [tillId])
   useEffect(() => { void load() }, [load])
 
   async function act(kind: 'open' | 'close') {
@@ -23,8 +24,8 @@ export function Shift({ online }: { online: boolean }) {
     if (v == null) { setError(kind === 'open' ? 'Enter the opening float, for example 500.00' : 'Enter the cash you counted in the drawer, for example 1250.50'); return }
     setBusy(true); setError(null)
     try {
-      if (kind === 'open') setS(await openSession(tillId, v, notes.trim() || null))
-      else if (s) { await closeSession(s.id, v, notes.trim() || null); setS(null) }
+      if (kind === 'open') { const o = await openSession(tillId, v, notes.trim() || null); saveShift(kv, o.id); setS(o) }
+      else if (s) { await closeSession(s.id, v, notes.trim() || null); saveShift(kv, null); setS(null) }
       setAmount(''); setNotes('')
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }

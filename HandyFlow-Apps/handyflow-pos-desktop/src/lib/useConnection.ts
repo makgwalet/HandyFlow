@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { currentSession } from '../api/pos'
 import { isNetworkFailure } from './offline'
+import { saveShift } from './shift'
+import { kv } from './shared'
 
 /**
  * Whether the server can be reached. A browser's "online" flag only says there is a network, not that the server answers, so the till asks the
@@ -19,7 +21,7 @@ export function useConnection(tillId: string, onBack: () => void) {
   }, [])
 
   const probe = useCallback(async () => {
-    try { await currentSession(tillId); mark(true) }
+    try { const s = await currentSession(tillId); saveShift(kv, s?.id ?? null); mark(true) }
     catch (e) { if (isNetworkFailure(e)) mark(false); else mark(true) }   // an answer of any kind means the server is there
   }, [tillId, mark])
 

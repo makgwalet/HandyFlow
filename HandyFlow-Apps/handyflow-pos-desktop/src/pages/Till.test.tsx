@@ -13,6 +13,7 @@ import { useSession } from '../store/session'
 import { kv, queue } from '../lib/shared'
 import { savePrices } from '../lib/snapshot'
 import { saveServerOffline } from '../lib/offlineServer'
+import { saveShift } from '../lib/shift'
 
 const mug = { catalogueItemId: 'c1', itemName: 'Mug', sku: 'M1', barcode: '6001', sellingPrice: 115, vatRate: 15, qtyOnHand: 5 }
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>
@@ -173,5 +174,15 @@ describe('Till', () => {
     await addMug(); fireEvent.click(screen.getByRole('button', { name: 'More Mug' }))
     expect((await screen.findByText(/Stock may be short: 1 at/)).textContent).toMatch(/The sale still goes ahead/)
     expect((screen.getByRole('button', { name: /Charge/ }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('notes the shift the till knew to be open on an offline sale, outside the sale body', async () => {
+    savePrices(kv, { at: new Date().toISOString(), pricesIncludeVat: true, items: [mug], skipped: 0 }); saveShift(kv, 'sess-9')
+    setup(false, { enabled: true, deviceCode: 'TILL1', maxSaleValue: 500, maxTotalValue: 2000, maxSales: 10, maxSnapshotAgeHours: 48 })
+    await addMug()
+    fireEvent.change(screen.getByLabelText(/Cash handed over/), { target: { value: '200' } })
+    fireEvent.click(screen.getByRole('button', { name: /Charge/ }))
+    await waitFor(() => expect(queue.list()).toHaveLength(1))
+    expect(queue.list()[0].shiftId).toBe('sess-9'); expect(queue.list()[0].body).not.toHaveProperty('shiftId')
   })
 })

@@ -20,6 +20,7 @@ import { printSlip } from '../lib/printing'
 import type { SlipData } from '../lib/slip'
 import { newId } from '../lib/id'
 import { flushStorage, kv, queue } from '../lib/shared'
+import { loadShift } from '../lib/shift'
 
 const holds = new HoldStore(kv)
 const NEW_PAY: PayInput = { mode: 'SINGLE', method: 'CASH', tendered: '', ref: '', legs: [], giftCode: '', giftBalance: null }
@@ -117,7 +118,7 @@ export function Till({ online, markConnection, onQueued }: Props) {
   async function queueSale(body: Record<string, unknown>, id: string): Promise<void> {
     const at = new Date()
     const number = localSlipNumber(settings.offline.deviceCode, queue.nextCounter())
-    queue.add({ id, number, at: at.toISOString(), total: totals.total, body })
+    queue.add({ id, number, at: at.toISOString(), total: totals.total, body, shiftId: loadShift(kv) })
     onQueued()
     // The slip is only handed over once the sale is safely on the till's disk.
     try { await flushStorage() } catch (e) {

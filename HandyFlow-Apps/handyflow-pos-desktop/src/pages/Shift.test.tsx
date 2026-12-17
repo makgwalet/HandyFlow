@@ -6,6 +6,8 @@ vi.mock('../api/pos', () => ({
 }))
 import * as api from '../api/pos'
 import { Shift } from './Shift'
+import { kv } from '../lib/shared'
+import { loadShift } from '../lib/shift'
 const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>
 
 beforeEach(() => {
@@ -40,5 +42,18 @@ describe('Shift cash movements', () => {
     await waitFor(() => expect(m.addMovement).toHaveBeenCalledTimes(1))
     expect(m.addMovement.mock.calls[0][1]).toMatchObject({ type: 'DROP', amount: 1000 })
     expect(m.addMovement.mock.calls[0][1].clientKey).toBeTruthy()
+  })
+})
+
+describe('Shift memory for offline sales', () => {
+  it('remembers the open shift for the till, opens and closes keep it right', async () => {
+    m.posSettings.mockResolvedValue({ cashMovements: false })
+    render(<Shift online />)
+    await screen.findByText(/Shift S-1/)
+    expect(loadShift(kv)).toBe('sess1')
+    m.closeSession.mockResolvedValue({})
+    fireEvent.change(screen.getByLabelText(/Cash counted/), { target: { value: '500' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Close shift' }))
+    await waitFor(() => expect(loadShift(kv)).toBeNull())
   })
 })

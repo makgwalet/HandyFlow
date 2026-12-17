@@ -9,7 +9,7 @@ export interface Backend {
 }
 
 /** Keys that hold till data and move from the browser's storage to the data file. Settings stay where they are. */
-export const DATA_KEYS = ['hf-pos.queue', 'hf-pos.queue-log', 'hf-pos.slip-counter', 'hf-pos.business', 'hf-pos.held', 'hf-pos.prices', 'hf-pos.device-id', 'hf-pos.offline-server']
+export const DATA_KEYS = ['hf-pos.queue', 'hf-pos.queue-log', 'hf-pos.slip-counter', 'hf-pos.business', 'hf-pos.held', 'hf-pos.prices', 'hf-pos.device-id', 'hf-pos.offline-server', 'hf-pos.shift']
 
 function parse(text: string | null): Record<string, string> | null {
   if (text == null) return null

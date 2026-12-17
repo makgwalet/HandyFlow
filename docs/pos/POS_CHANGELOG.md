@@ -1176,3 +1176,11 @@ Today a refund of a sale paid partly by gift card goes only back to the card, up
 - **Changed wording:** earlier notes said posting a held sale was not built. It is now. Dismissing still only records a decision.
 - **Run:** the rebuild rules ran for real against Jackson (17 checks pass). Desktop tests 143 pass, `tsc`, `vite build`. **Not run (no Spring, JUnit or Mockito here):** the new `PosOfflineSyncServiceTest` cases, `PosOfflinePostRulesTest`, the controller permission table (now 10 routes); syntax-checked only. Not run against a real server.
 - **Your call:** posting needs POS_MANAGE, the same as dismissing. It puts money into a shift, so you may want POS_ADMIN. One word from you changes it.
+
+## 0780 — Desktop till sends its shift id with offline sales
+
+- The till remembers the shift it last knew to be open (from the shift screen and the 15-second connection check) and stores it on each queued offline sale as a separate field, **never inside the sale body**, so the ordinary sale route never sees it. The offline sync sends it as `cashSessionId`.
+- **Effect:** a sale made in a shift that was closed by the time it arrives (for example closed from another device) is **held for a manager** (the server's existing "shift is closed or not the open one" rule) rather than landing in a later shift. A manager can then post it (0779). This is the Q25 recommendation, which you have not answered; it follows from sending the id and is not a new server rule. A till that never knew its shift sends none and behaves as before.
+- **Not built:** the till does not stop selling offline when it believes its shift is closed.
+- **Run:** desktop tests 148 pass (mutation check: dropping the shift id fails a test), `tsc`, `vite build`. Not run against a real server.
+- **O8 (loyalty earn on sync) not built:** offline sales are cash only with no customer, so no member exists to earn. It would need a decision to allow a customer offline, and Q17 and Q4 first.

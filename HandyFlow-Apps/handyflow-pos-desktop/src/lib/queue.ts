@@ -16,6 +16,8 @@ export interface QueuedSale {
   sentAs: string | null
   /** What the server said about it, when it said something worth showing (for example that stock was short). */
   note?: string | null
+  /** The shift this till knew to be open when the sale was made, if it knew. Sent to the server's offline sync, never to the ordinary sale route. */
+  shiftId?: string | null
 }
 
 export interface LogEntry { at: string; id: string; number: string; action: 'DISCARDED'; reason: string }
