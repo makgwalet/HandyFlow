@@ -26,5 +26,6 @@ public record PosSettingsResponse(
         Integer autoRetryMaxAttempts,
         Integer autoRetryGapMinutes,
         boolean journalOnShiftDate,
-        boolean useCompanyVat
+        boolean useCompanyVat,
+        boolean pricesIncludeVat
 ) {}

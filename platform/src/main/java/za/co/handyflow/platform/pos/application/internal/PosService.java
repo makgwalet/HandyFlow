@@ -2149,12 +2149,11 @@ public class PosService {
     // was never actually wired into the entity — this uses the one that already
     // works instead of finishing the one that doesn't.
     /**
-     * T2b step 2: whether entered prices are VAT-inclusive shelf prices. There is no setting yet, so this is always false and every
-     * sale is priced exactly as before. The last T2b step adds the setting here once refunds, the exchange quote, receipts and reports
-     * are ready for it.
+     * T2b: whether entered prices are VAT-inclusive shelf prices (the business's setting; off unless switched on). A sale keeps the
+     * mode it was sold in on its lines, so changing the setting later never changes how an old sale is refunded.
      */
     private boolean pricesIncludeVat(TenantId tenantId) {
-        return false;
+        return posSettingsService != null && posSettingsService.pricesIncludeVat(tenantId);
     }
 
     /** One sold line priced in the way the business prices: exclusive (the old way) or from a VAT-inclusive shelf price. */

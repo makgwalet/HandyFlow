@@ -96,3 +96,4 @@ The arithmetic for VAT-inclusive prices is built and tested (`PosInclusiveRules`
 4. **Order for T2b:** sale and price-cart, then refund and exchange, then receipt, reports and Z-report, then the setting `pricesIncludeVat` (off by default; Q2 default: new tenants only). Each is testable alone, and the setting stays absent until the refund path is done.
 
 Nothing in this patch changes a sale, a refund or a setting.
+T2 complete as a setting (0728), off by default; needs a real-system trial before use.

@@ -49,6 +49,7 @@ public class PosSettingsService {
         s.updateAutoRetry(req.autoRetryPosting(), req.autoRetryMaxAttempts(), req.autoRetryGapMinutes());
         s.updateJournalOnShiftDate(req.journalOnShiftDate());
         s.updateUseCompanyVat(req.useCompanyVat());
+        s.updatePricesIncludeVat(req.pricesIncludeVat());
         settingsRepo.save(s);
         return toResponse(s);
     }
@@ -60,7 +61,7 @@ public class PosSettingsService {
                 s.getGlCashAccountCode(), s.getGlRevenueAccountCode(), s.getGlVatAccountCode(), s.isNetRefundsInLedger(),
                 s.isEnforceRefundLimit(), s.getMaxRefundWithoutManager(), s.getMaxDiscountPctWithoutOverride(),
                 s.isStoreReceipts(), s.isAllowNegativeStock(), s.getStockSource(), s.isMultiTill(), s.isRecordPayments(), s.isCashMovements(), s.isExchanges(), s.isRestrictVoucherTender(),
-                s.isAutoRetryPosting(), s.getAutoRetryMaxAttempts(), s.getAutoRetryGapMinutes(), s.isJournalOnShiftDate(), s.isUseCompanyVat());
+                s.isAutoRetryPosting(), s.getAutoRetryMaxAttempts(), s.getAutoRetryGapMinutes(), s.isJournalOnShiftDate(), s.isUseCompanyVat(), s.isPricesIncludeVat());
     }
 
     /** Read-only: a tenant with no settings row yet has price control off. Never creates the row. */
@@ -98,6 +99,12 @@ public class PosSettingsService {
     @Transactional(readOnly = true)
     public boolean journalOnShiftDate(TenantId tenantId) {
         return settingsRepo.findByTenantId(tenantId).map(PosSettings::isJournalOnShiftDate).orElse(false);
+    }
+
+    /** Read-only: false (prices entered without VAT, as before) for a tenant with no settings row. */
+    @Transactional(readOnly = true)
+    public boolean pricesIncludeVat(TenantId tenantId) {
+        return settingsRepo.findByTenantId(tenantId).map(PosSettings::isPricesIncludeVat).orElse(false);
     }
 
     /** Read-only: false (the item's own rate, as before) for a tenant with no settings row. */

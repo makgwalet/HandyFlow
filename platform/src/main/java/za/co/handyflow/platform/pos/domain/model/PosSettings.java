@@ -120,6 +120,10 @@ public class PosSettings {
     @Column(name = "use_company_vat", nullable = false)
     private boolean useCompanyVat = false;
 
+    /** T2b. When true a price at the till is the VAT-inclusive shelf price and the tax is the part of it. Off by default. */
+    @Column(name = "prices_include_vat", nullable = false)
+    private boolean pricesIncludeVat = false;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -189,6 +193,10 @@ public class PosSettings {
 
     public void updateUseCompanyVat(Boolean on) {
         if (on != null) { this.useCompanyVat = on; this.updatedAt = Instant.now(); }
+    }
+
+    public void updatePricesIncludeVat(Boolean on) {
+        if (on != null) { this.pricesIncludeVat = on; this.updatedAt = Instant.now(); }
     }
 
     public void updateExchanges(Boolean on) {

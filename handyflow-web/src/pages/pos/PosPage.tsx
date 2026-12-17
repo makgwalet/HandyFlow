@@ -839,8 +839,11 @@ export function PosPage() {
     ? Number(tendered) - shown.total
     : null
 
+  // With VAT-inclusive prices the browser's own sums are not valid, so charging waits for the server's totals.
+  const waitingForPrice = !!posSettings?.pricesIncludeVat && cart.length > 0 && !priced
   const canCharge =
     cart.length > 0 &&
+    !waitingForPrice &&
     !saleMut.isPending &&
     !(payment === 'CASH' && tendered !== '' && Number(tendered) < shown.total)
 

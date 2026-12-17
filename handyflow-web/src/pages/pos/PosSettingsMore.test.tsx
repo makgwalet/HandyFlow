@@ -24,3 +24,14 @@ describe("automatic posting retry setting", () => {
     expect(setForm).toHaveBeenLastCalledWith({ autoRetryPosting: true, autoRetryGapMinutes: null })
   })
 })
+
+describe("prices include VAT setting", () => {
+  it("is shown unticked by default and ticks through the form", () => {
+    const setForm = vi.fn()
+    render(<PosSettingsMore form={{}} setForm={setForm} onChanged={() => {}} />)
+    const box = screen.getByLabelText(/Prices at the till include VAT/) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    fireEvent.click(box)
+    expect(setForm).toHaveBeenLastCalledWith({ pricesIncludeVat: true })
+  })
+})

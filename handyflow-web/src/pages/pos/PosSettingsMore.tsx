@@ -19,6 +19,7 @@ export interface MoreSettings {
   autoRetryPosting?: boolean
   journalOnShiftDate?: boolean
   useCompanyVat?: boolean
+  pricesIncludeVat?: boolean
   autoRetryMaxAttempts?: number | null
   autoRetryGapMinutes?: number | null
   stockSource?: "POS" | "SUPPLYCHAIN"
@@ -64,6 +65,7 @@ export default function PosSettingsMore<T extends MoreSettings>({ form, setForm,
       {flag("cashMovements", "Let cashiers record cash drops, paid-outs and paid-ins", "Drops and paid-outs come off the cash expected at cash-up. Recorded here only; nothing is posted to the ledger.")}
       {flag("exchanges", "Let cashiers exchange items in one step", "Items come back and new ones go out as one linked pair; the customer pays any difference. A cheaper exchange is not supported yet. Check with your accountant how it should post before turning this on.")}
       {flag("restrictVoucherTender", "Do not accept voucher payments", "A voucher cannot be checked against anything yet, so a sale could be recorded as paid by voucher when it was not. Exchanges are not affected.")}
+      {flag("pricesIncludeVat", "Prices at the till include VAT", "The price on the shelf (and each item's price from the Catalogue) is taken as the full price the customer pays, and the VAT is worked out as part of it. Turn this on only if your prices are VAT-inclusive, and only for sales from now on: earlier sales and their refunds are not changed. Changing it part-way through a shift mixes both kinds in that shift's totals, so change it between shifts. Check the VAT treatment with your tax practitioner first.")}
       {flag("useCompanyVat", "Follow the company VAT setting at the till", "A business that is not VAT-registered then charges no VAT, and the standard rate follows the date set in Invoicing. The till's on-screen total is not yet updated to match, so it may differ from what the sale is charged; the receipt shows the charged amount. Check the VAT treatment with your tax practitioner first.")}
       {flag("journalOnShiftDate", "Date the ledger entry on the day the shift closed", "Otherwise it is dated the day it is posted, so a repost a week later lands in that week. Turning this on changes the dates of future entries only; check with your accountant first, especially near a period end.")}
       {flag("autoRetryPosting", "Try failed ledger posts again automatically", "Needs both numbers below, which you choose; with either empty nothing is retried. A shift that uses all its attempts stays on the attention list for a person.")}
