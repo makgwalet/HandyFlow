@@ -284,4 +284,36 @@ class PosLoyaltyServiceTest {
         assertThat(service.reverseForRefund(tenant, refundId, user, "A").skipped()).contains("not found");
         verify(entries, never()).save(any());
     }
+
+    // ── Report (L6) ──
+
+    @Test void theReportCountsPointsOnlyAndShowsDrift() {
+        on(true, new java.math.BigDecimal("2"));
+        when(entries.sumByTypeBetween(eq(tenant), eq("EARN"), any(), any())).thenReturn(900L);
+        when(entries.sumByTypeBetween(eq(tenant), eq("BONUS"), any(), any())).thenReturn(100L);
+        when(entries.sumByTypeBetween(eq(tenant), eq("REVERSE"), any(), any())).thenReturn(-250L);
+        when(entries.sumByTypeBetween(eq(tenant), eq("REDEEM"), any(), any())).thenReturn(0L);
+        when(entries.sumByTypeBetween(eq(tenant), eq("EXPIRE"), any(), any())).thenReturn(0L);
+        when(entries.sumByTypeBetween(eq(tenant), eq("ADJUST"), any(), any())).thenReturn(-10L);
+        when(members.countByStatus(tenant, "ACTIVE")).thenReturn(12L);
+        when(members.countByStatus(tenant, "WITHDRAWN")).thenReturn(2L);
+        when(members.outstandingPoints(tenant)).thenReturn(4000L);
+        UUID bad = UUID.randomUUID();
+        when(entries.membersOutOfBalance(tenant)).thenReturn(List.of(bad));
+        Report r = service.report(tenant, null);
+        assertThat(r.days()).isEqualTo(30);
+        assertThat(r.pointsEarned()).isEqualTo(1000);
+        assertThat(r.pointsReversed()).isEqualTo(250);
+        assertThat(r.reversedPercent()).isEqualTo(25L);
+        assertThat(r.pointsAdjusted()).isEqualTo(-10);
+        assertThat(r.activeMembers()).isEqualTo(12);
+        assertThat(r.pointsOutstanding()).isEqualTo(4000);
+        assertThat(r.outOfBalance()).isEqualTo(1);
+        assertThat(r.outOfBalanceMembers()).containsExactly(bad);
+    }
+
+    @Test void aSillyPeriodIsRefused() {
+        assertThatThrownBy(() -> service.report(tenant, 0)).hasMessageContaining("between 1 and 366");
+        assertThatThrownBy(() -> service.report(tenant, 1000)).hasMessageContaining("366");
+    }
 }

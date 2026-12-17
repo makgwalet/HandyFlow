@@ -29,4 +29,8 @@ public interface PosLoyaltyEntryRepository extends JpaRepository<PosLoyaltyEntry
     /** Points of one type already booked against one sale (the sum, so reversals come back negative). */
     @Query("SELECT COALESCE(SUM(e.points), 0) FROM PosLoyaltyEntry e WHERE e.tenantId = :tenantId AND e.memberId = :memberId AND e.referenceId = :referenceId AND e.entryType = :type")
     long sumForSale(TenantId tenantId, UUID memberId, UUID referenceId, String type);
+
+    /** Points of one entry type booked in a period (a reversal comes back negative). */
+    @Query("SELECT COALESCE(SUM(e.points), 0) FROM PosLoyaltyEntry e WHERE e.tenantId = :tenantId AND e.entryType = :type AND e.createdAt >= :from AND e.createdAt < :to")
+    long sumByTypeBetween(TenantId tenantId, String type, java.time.Instant from, java.time.Instant to);
 }

@@ -19,6 +19,7 @@ import za.co.handyflow.platform.pos.dto.PosLoyaltyDtos.*;
 import za.co.handyflow.platform.shared.HandyFlowException;
 import za.co.handyflow.platform.shared.TenantId;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -185,6 +186,26 @@ public class PosLoyaltyService {
         trail.record(tenantId, "POS_LOYALTY_REVERSED", "POS_LOYALTY_MEMBER", m.getId(), null,
                 audit("sale", sale.getTransactionNumber(), "points", Long.toString(r.points()), "shortfall", Long.toString(r.shortfall())));
         return new ReverseResult(saleId, r.points(), r.shortfall(), r.shortfall() > 0 ? "The member no longer has enough points to take all back" : null);
+    }
+
+    /** Points report for the last {@code days} days (30 when not given). Counts points only; never a cash value. Includes the drift check. */
+    @Transactional(readOnly = true)
+    public Report report(TenantId tenantId, Integer days) {
+        String why = PosLoyaltyRules.reportDaysProblem(days);
+        if (why != null) throw new HandyFlowException(why, HttpStatus.BAD_REQUEST, "LOYALTY_REPORT");
+        int d = PosLoyaltyRules.reportDays(days);
+        Instant to = Instant.now(), from = to.minus(java.time.Duration.ofDays(d));
+        Settings st = settings(tenantId);
+        long earned = entries.sumByTypeBetween(tenantId, PosLoyaltyRules.EARN, from, to) + entries.sumByTypeBetween(tenantId, "BONUS", from, to);
+        long reversed = -entries.sumByTypeBetween(tenantId, PosLoyaltyRules.REVERSE, from, to);
+        long redeemed = -entries.sumByTypeBetween(tenantId, "REDEEM", from, to);
+        long expired = -entries.sumByTypeBetween(tenantId, "EXPIRE", from, to);
+        long adjusted = entries.sumByTypeBetween(tenantId, "ADJUST", from, to);
+        List<UUID> drift = entries.membersOutOfBalance(tenantId);
+        return new Report(from, to, d, st.enabled(), st.earnRate(),
+                members.countByStatus(tenantId, "ACTIVE"), members.countByStatus(tenantId, "WITHDRAWN"), members.outstandingPoints(tenantId),
+                earned, reversed, PosLoyaltyRules.reversedPercent(earned, reversed), expired, adjusted, redeemed,
+                drift.size(), drift.size() > 50 ? drift.subList(0, 50) : drift);
     }
 
     /** The member's latest points entries, newest first. */

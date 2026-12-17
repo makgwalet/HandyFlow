@@ -26,4 +26,11 @@ public interface PosLoyaltyMemberRepository extends JpaRepository<PosLoyaltyMemb
     @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE PosLoyaltyMember m SET m.pointsBalance = :newBalance WHERE m.id = :id AND m.tenantId = :tenantId AND m.pointsBalance = :expected")
     int moveBalance(TenantId tenantId, UUID id, long expected, long newBalance);
+
+    @Query("SELECT COUNT(m) FROM PosLoyaltyMember m WHERE m.tenantId = :tenantId AND m.status = :status")
+    long countByStatus(TenantId tenantId, String status);
+
+    /** Points held by members who are still in the programme (a withdrawn member's points are not counted as outstanding). */
+    @Query("SELECT COALESCE(SUM(m.pointsBalance), 0) FROM PosLoyaltyMember m WHERE m.tenantId = :tenantId AND m.status = 'ACTIVE'")
+    long outstandingPoints(TenantId tenantId);
 }

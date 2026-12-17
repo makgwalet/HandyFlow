@@ -15,6 +15,12 @@ public final class PosLoyaltyDtos {
 
     public record ReverseResult(java.util.UUID saleId, long points, long shortfall, String skipped) {}
 
+    /** Points only: no cash value is implied anywhere (Q17). {@code outOfBalance} should always be zero; if not, the ids say who to look at. */
+    public record Report(Instant from, Instant to, int days, boolean enabled, java.math.BigDecimal earnRate,
+                         long activeMembers, long withdrawnMembers, long pointsOutstanding,
+                         long pointsEarned, long pointsReversed, Long reversedPercent, long pointsExpired, long pointsAdjusted, long pointsRedeemed,
+                         long outOfBalance, java.util.List<UUID> outOfBalanceMembers) {}
+
     public record PointsEntryView(String type, long points, String reason, Instant at) {}
 
     public record WithdrawRequest(String reason) {}

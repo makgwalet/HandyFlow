@@ -99,4 +99,25 @@ final class PosLoyaltyRules {
         long give = Math.min(want, Math.max(0, balance));
         return new Reversal(give, want - give);
     }
+
+    // ── Report (L6) ───────────────────────────────────────────────────────────
+
+    static final int REPORT_DEFAULT_DAYS = 30, REPORT_MAX_DAYS = 366;
+
+    /** The number of days a report looks back: 30 when not given, otherwise 1 to 366, anything else refused. Null when fine. */
+    static String reportDaysProblem(Integer days) {
+        if (days == null) return null;
+        if (days < 1 || days > REPORT_MAX_DAYS) return "Days must be between 1 and " + REPORT_MAX_DAYS;
+        return null;
+    }
+
+    static int reportDays(Integer days) { return days == null ? REPORT_DEFAULT_DAYS : days; }
+
+    /**
+     * Points taken back as a share of points earned, in whole percent, rounded down; null when nothing was earned. Only counts points, never money.
+     */
+    static Long reversedPercent(long earned, long reversed) {
+        if (earned <= 0) return null;
+        return Math.min(100L, Math.max(0L, reversed) * 100 / earned);
+    }
 }

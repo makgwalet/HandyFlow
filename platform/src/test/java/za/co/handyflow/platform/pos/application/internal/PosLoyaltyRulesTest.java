@@ -92,4 +92,22 @@ class PosLoyaltyRulesTest {
         assertThat(reverseRefundKey(a)).isEqualTo("REVERSE:" + a);
         assertThat(reverseVoidKey(a)).isEqualTo("REVERSE:VOID:" + a).isNotEqualTo(reverseRefundKey(a));
     }
+
+    @Test void theReportPeriodDefaultsToThirtyDaysAndRefusesNonsense() {
+        assertThat(reportDays(null)).isEqualTo(30);
+        assertThat(reportDays(90)).isEqualTo(90);
+        assertThat(reportDaysProblem(null)).isNull();
+        assertThat(reportDaysProblem(1)).isNull();
+        assertThat(reportDaysProblem(366)).isNull();
+        assertThat(reportDaysProblem(0)).contains("between 1 and 366");
+        assertThat(reportDaysProblem(367)).contains("366");
+    }
+
+    @Test void reversedShareIsWholePercentRoundedDownAndNullWhenNothingEarned() {
+        assertThat(reversedPercent(0, 0)).isNull();
+        assertThat(reversedPercent(200, 50)).isEqualTo(25L);
+        assertThat(reversedPercent(3, 1)).isEqualTo(33L);
+        assertThat(reversedPercent(10, 25)).isEqualTo(100L);
+        assertThat(reversedPercent(10, -5)).isZero();
+    }
 }

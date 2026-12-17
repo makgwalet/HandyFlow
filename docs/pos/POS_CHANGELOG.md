@@ -932,3 +932,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - **Not built:** redeeming points (L3), promotions (L5), the loyalty report (L6), point expiry, any screen.
 - **Run:** a javac check of the reversal rule passed, including a loop over many earn sizes proving four 25% refunds always total exactly the points earned and never more. **Not run (needs your Maven):** the new rule and service test cases, the updated permissions test, **and the existing POS controller refund, void and exchange tests** (those endpoints now call the loyalty service after they commit). `reverse` and the new repository query (`sumForSale`) have never been compiled.
 - Next: L3 needs your decision on what a point is worth (Q17). L5/L6 do not. Say which.
+
+## 0752 — Loyalty report (L6)
+
+- **No migration, read-only.** `GET /api/v1/pos/loyalty/report?days=30` (`POS_LOYALTY_ADMIN`, `POS_MANAGE` or `POS_ADMIN`; days 1 to 366, default 30) returns, in **points only, never a cash value** (Q17): active and withdrawn members; points outstanding (held by active members; a withdrawn member's points are not counted); points earned (sales plus bonus), taken back (and that as a whole percent of earned, rounded down), redeemed, expired and adjusted in the period.
+- **Drift check:** `outOfBalance` counts members whose cached balance differs from the sum of their entries, with up to 50 ids. **It should always be 0.** Anything else means the ledger and a balance disagree and needs looking at before you trust the numbers.
+- Redeemed and expired show 0 until L3 and point expiry exist.
+- **Not built:** a report screen, export, per-member or per-day breakdown, promotions (L5), redeeming (L3).
+- **Run:** a javac check of the period and percent rules passed. **Not run (needs your Maven):** the new rule and service test cases, the updated permissions test. The report service method and its three new repository queries have never been compiled.
+- Next: L5 (promotions) needs a rule from you on what a promotion is (for example bonus points on a date range or a category); L3 needs Q17. I will ask before either. Everything else listed in the design doc as "not built" for gift cards (G4c, G5b, manual adjust, till slip, screens) needs no decision.

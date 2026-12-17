@@ -98,4 +98,11 @@ public class PosLoyaltyController {
         return ResponseEntity.ok(ApiResponse.success(service.reverseForVoid(TenantContext.getTenantIdAsObject(), saleId,
                 TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName())));
     }
+
+    @GetMapping("/report")
+    @PreAuthorize("hasAnyAuthority('POS_LOYALTY_ADMIN', 'POS_MANAGE', 'POS_ADMIN')")
+    @Operation(summary = "Loyalty points report for the last N days (default 30): members, points outstanding, earned, taken back, and a balance drift check. Points only, no cash value")
+    public ResponseEntity<ApiResponse<Report>> report(@RequestParam(required = false) Integer days) {
+        return ResponseEntity.ok(ApiResponse.success(service.report(TenantContext.getTenantIdAsObject(), days)));
+    }
 }
