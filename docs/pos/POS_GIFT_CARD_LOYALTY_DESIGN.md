@@ -1,0 +1,106 @@
+# POS gift card, store credit and loyalty engine: audit and design (decision OD-11)
+
+Status: audit and design only. No code changed. Written 2026-12-17.
+Nothing here is a tax, accounting-standard or consumer-law opinion. Expiry rules, the treatment of unused balances and of points, and consent wording need the owner's accountant and legal adviser before production use.
+
+## 1. What the owner decided (2026-12-17)
+
+A **POS-owned** gift card and loyalty engine owns: card issue, activation, balances, partial redemption, expiry and cancellation; loyalty members and points; earn and redeem rules; promotional rewards; customer history; and liability reporting.
+Issuing a card is **not revenue**. Outstanding balances are a **liability**. Accounting stays the authoritative ledger. The accounting treatment of points is **configurable**, with no assumed cash value.
+Gift-card redemption, loyalty redemption and card payments recorded as authorised are **not allowed offline** (OD-15); offline sales may earn points once synced.
+
+## 2. What exists today
+
+| Question | Today | Where |
+|---|---|---|
+| Gift cards | **None.** No card, code, balance or register anywhere in the platform. | none |
+| VOUCHER tender | Accepted as a payment method label. **Nothing checks it**: no instrument, no balance, any amount, any sale, by anyone who may sell. A voucher leg is stored as a payment row and that is all. | `PosSaleRules`, `PosPaymentRules` |
+| Effect of a VOUCHER sale on cash | None. Voucher and account sales never join a shift, so the till's expected cash does not change, and the shift journal does not include them. | `PosCashUpRules.joinsSession` |
+| STORE_CREDIT refunds | The refund route accepts `STORE_CREDIT`. The refund is stored, no cash moves, and **no balance is recorded for the customer**. Only an exchange (0696) uses it, because the paired sale takes the amount immediately. | `ProcessRefundRequest`, `processExchange` |
+| Loyalty | **None.** The sale request mentions "loyalty discount" only as a comment on the transaction discount. CRM has lead scoring and consent records, not points. | `ProcessSaleRequest` |
+| Customer link | Since 0701 a sale can carry a CRM customer, and 0702 shows history. A member can therefore be a CRM customer. | `PosCustomerPicker` |
+| Ledger | One journal per closed shift: cash, revenue, VAT. No liability account, no per-tender lines. | `attemptSessionJournal` |
+
+## 3. Findings
+
+1. **VOUCHER is an unguarded way to ring a sale.** A cashier can record a sale as VOUCHER while the customer pays cash. Expected cash does not include it, so the cash-up shows no difference, and the money never appears in any report as takings against a drawer. This exists today. It is the most urgent item here and can be closed before any card engine exists (slice G0).
+2. **Store credit has no balance.** A refund given as STORE_CREDIT is a promise with no record. The business owes the customer and nothing says how much.
+3. **Voucher and card sales reach no journal.** Like account sales, the revenue of a VOUCHER-tendered sale is outside the shift journal. A real card engine must put redemptions into the journal against the liability, so it depends on the per-tender journal (F2) and on the clearing-account codes (Q4).
+4. **Issuing a card must not be booked as sales.** Today a sale's total is posted as revenue. The sale of a gift card needs its own line type that is excluded from revenue and VAT and credits a liability account. That changes how the journal and the Z-report read a sale.
+5. **A gift card code is a bearer secret.** Whoever has the code can spend it. It must be unguessable, stored so that a database copy does not reveal usable codes, masked on screens and slips, never written to logs, and protected against guessing (attempt limits).
+6. **The card-number guard (0707) must not catch gift card codes.** A code should be entered in its own field and use a format that is not a 13 to 19 digit run, so it is not confused with a card number.
+7. **Points have no cash value in the decision.** The engine needs a configurable "value of a point" that is empty by default, and a configurable accounting treatment that defaults to "none". Reports show points owed and, only when a value is set, their value.
+8. **Refunds and loyalty interact.** A refunded sale must reverse the points it earned, in proportion, and a refund of a part paid by gift card must go back to a card (or to store credit), not to cash.
+
+## 4. Design
+
+### 4.1 Gift cards and store credit (one engine)
+
+A **card** is a stored-value instrument: `GIFT_CARD` (sold or given) or `STORE_CREDIT` (issued by a refund, tied to a customer). Same balances, same redemption, same report.
+
+`pos_cards`: id, tenant, kind, **code hash** and **last four** (the full code is shown once, at issue), status (`PENDING`, `ACTIVE`, `CANCELLED`, `EXPIRED`), face value, issued by and at, source sale or refund id, customer id (optional for a gift card, required for store credit), activated at, expires at (optional), cancelled by, reason and at, failed-lookup counter and lock time.
+
+`pos_card_entries` (append-only; nothing is edited or deleted): id, card id, type (`ISSUE`, `ACTIVATE`, `REDEEM`, `RETURN_TO_CARD`, `ADJUST`, `EXPIRE`, `CANCEL`), signed amount, reference sale or refund id, reason, user, time, and a **unique idempotency key** (for example sale id plus card id plus type) so a retry cannot spend twice.
+The balance is the sum of entries. A cached balance on the card row is updated under a row lock in the same transaction as the entry, and a check compares the cache to the sum.
+
+**Rules (pure, tested without a database):**
+- A card is spendable only when ACTIVE, not expired, and not cancelled.
+- A redemption may be for any amount up to the balance (partial redemption); the rest of the sale is paid by other tender legs.
+- A redemption above the balance is refused; the balance never goes negative.
+- Cancelling needs a manager and a reason, writes a CANCEL entry for the remaining balance, and the balance becomes "cancelled" in the report, not silently dropped.
+- Expiry writes an EXPIRE entry when the rule is run, never silently; the rule and its dates are configured by the owner (Q15).
+- A refund of a sale part-paid by a card returns that part to the card (RETURN_TO_CARD) unless a manager chooses store credit.
+
+**Selling a card:** a sale line of kind `GIFT_CARD_ISSUE` with an amount. It is excluded from revenue and VAT, paid by the ordinary tenders, and creates the card (activated when the sale completes, or on a separate step if the owner wants activation controlled).
+**Redeeming:** a tender leg `GIFT_CARD` with the card code and amount, replacing the unchecked VOUCHER leg for new sales. Checked online only.
+**Store credit from a refund:** the refund creates a STORE_CREDIT card for the customer for the refunded amount. The exchange (0696) is rebuilt on this so its voucher leg is a real redemption.
+
+**Accounting:** issuing credits a gift-card liability account; redeeming debits it and the sale is recognised as revenue and VAT as normal; expiry and cancellation of unused balance follow the treatment the owner's accountant sets (Q16). POS posts these through the shift journal's per-tender lines (F2) with the account codes the owner configures (Q4). POS does not decide the accounting.
+
+### 4.2 Loyalty
+
+`pos_loyalty_members`: tenant, CRM customer id (one member per customer), status, enrolled at and by, **consent reference** (Q18), points balance cache.
+`pos_loyalty_entries` (append-only): member, type (`EARN`, `REDEEM`, `REVERSE`, `EXPIRE`, `ADJUST`, `BONUS`), signed points, reference sale or refund, reason, user, time, unique idempotency key.
+`pos_loyalty_rules`: earn rate (points per rand of qualifying spend), what qualifies (excluding gift card sales, optionally by category), redeem rule (points needed per unit of discount), minimum redemption, expiry months (optional), point value (empty by default), accounting treatment (default "none").
+`pos_promotions`: dated multipliers or bonus points, with a name and an on/off flag.
+
+**Rules:** a completed sale earns points once (idempotent per sale); a refund reverses the points of the refunded part; a redemption becomes a tender or discount of a stated amount recorded on the sale with the points spent; redemption is refused offline and by anyone without the right; points never go below zero. Offline sales earn when they sync (OD-15).
+
+### 4.3 Reports
+
+- Gift cards and store credit: outstanding balance in total, by age band, by kind; cards cancelled and expired in a period; movements for one card.
+- Loyalty: points issued, redeemed, reversed, expired, outstanding; value of outstanding points **only when a point value is set**; promotions' effect.
+- Customer history: a member's points and card movements beside their purchase history.
+
+### 4.4 Controls
+
+- Permissions: new `POS_CARD_ISSUE`, `POS_CARD_ADJUST`, `POS_LOYALTY_ADMIN` (names for the owner to confirm), each needing the seeding migration and the catalogue coverage test. Redeeming needs only `POS_SELL`.
+- Failed code lookups are counted and the card is locked for a period after a number of misses.
+- A manual balance adjustment needs approval and a reason, and is audited.
+- A daily and a single-card maximum for issue and for balance, set by the owner.
+- Every entry is audited. Codes never appear in logs or audit details.
+
+## 5. Slices (each independently testable; off by default)
+
+- **G0 (stop-gap, small):** a setting `restrictVoucherTender` (default off). On: a VOUCHER tender is refused at the till unless it comes from an exchange, and the Ledger check shows VOUCHER sales as their own line. No card engine needed.
+- **G1:** pure rules and tests for cards and the entry ledger (spendability, partial redemption, idempotency, cancel, expiry).
+- **G2:** migration, entities, repositories for cards and entries, permissions.
+- **G3:** issue a card (sale line kind, excluded from revenue), activation, and the card lookup with attempt limits.
+- **G4:** redeem as a tender leg, partial, with refund-to-card.
+- **G5:** store credit from refunds; rebuild the exchange's voucher leg on it.
+- **G6:** expiry and cancel; the liability report.
+- **L1 to L6:** members and consent; the points ledger and earn; redeem; refund reversal; promotions; the loyalty report.
+- **Depends on:** F2 (per-tender shift journal) and Q4 (clearing accounts) before cards touch the ledger; the tax model T1 and T2 for how a redemption is split into revenue and VAT.
+
+## 6. Questions
+
+- **Q15:** gift card expiry: none by default, or a default period? Default: no expiry unless the owner sets one; the setting exists, and nothing expires without a rule the owner has chosen.
+- **Q16:** how do unused expired or cancelled balances appear in the accounts? Default: left to the accountant; POS records the entry and reports it, and posts nothing for it until a treatment is configured.
+- **Q17:** value of a loyalty point? Default: none set; reports show points only.
+- **Q18:** enrolment needs a recorded consent in CRM first? Default: yes, using CRM's existing consent record.
+- **Q19:** physical pre-printed cards (batch of codes imported) or system-generated codes shown and printed at issue? Default: system-generated first.
+- **Q20:** may G0 be built next as a stop-gap for the VOUCHER gap? Default: yes.
+
+## 7. Not verified
+
+Read from the code only; nothing was run. I did not confirm how the Z-report treats VOUCHER and ACCOUNT sales, or how Accounting would want a liability account configured.

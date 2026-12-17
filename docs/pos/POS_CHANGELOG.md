@@ -551,3 +551,13 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Questions Q12 to Q14 in the document, with defaults. Q1 and Q3 from earlier still apply.
 - Nothing was run; this is read from the code. No code, migration or setting changed.
 - Next: the gift card and loyalty design (OD-11).
+
+## 0713 — Gift card, store credit and loyalty design (OD-11, docs only)
+
+- New `POS_GIFT_CARD_LOYALTY_DESIGN.md`: one stored-value engine for gift cards and store credit with an append-only entry ledger, and a loyalty engine (members, points ledger, earn and redeem rules, promotions), plus reports and controls. Slices G0 to G6 and L1 to L6, all off by default.
+- **Urgent finding, true today:** the **VOUCHER** tender is not checked against anything. A cashier can ring a sale as VOUCHER while the customer pays cash; expected cash does not change, so the cash-up shows no difference and the takings reach no journal. Slice **G0** is a small stop-gap that refuses VOUCHER unless it comes from an exchange.
+- **Store credit has no balance:** a refund given as STORE_CREDIT records no amount owed to the customer.
+- Issuing a card must not be booked as revenue; this needs the per-tender shift journal (F2) and the clearing-account codes (Q4) first.
+- Questions Q15 to Q20 in the document, with defaults. Q20 asks whether G0 should be built next.
+- Nothing was run; this is read from the code. No code, migration or setting changed.
+- Next: G0 if you agree, otherwise the offline cash-only update (OD-15).
