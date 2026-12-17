@@ -26,18 +26,18 @@ class PosLoyaltyControllerPermissionsTest {
             PreAuthorize pa = m.getAnnotation(PreAuthorize.class);
             actual.put(route, pa == null ? "(none)" : pa.value());
         }
-        assertThat(actual).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "GET /settings", "hasAnyAuthority('POS_READ', 'POS_ADMIN', 'POS_LOYALTY_ADMIN')",
-                "PUT /settings", "hasAuthority('POS_LOYALTY_ADMIN')",
-                "POST /members", "hasAuthority('POS_SELL')",
-                "GET /members", "hasAnyAuthority('POS_LOYALTY_ADMIN', 'POS_MANAGE', 'POS_ADMIN')",
-                "GET /members/{customerId}", "hasAuthority('POS_READ')",
-                "POST /members/{customerId}/withdraw", "hasAuthority('POS_LOYALTY_ADMIN')",
-                "GET /members/{customerId}/points", "hasAuthority('POS_READ')",
-                "POST /earn/{saleId}", "hasAuthority('POS_LOYALTY_ADMIN')",
-                "POST /reverse/refund/{refundId}", "hasAuthority('POS_LOYALTY_ADMIN')",
-                "POST /reverse/void/{saleId}", "hasAuthority('POS_LOYALTY_ADMIN')",
-                "GET /report", "hasAnyAuthority('POS_LOYALTY_ADMIN', 'POS_MANAGE', 'POS_ADMIN')"));
+        assertThat(actual).containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
+                Map.entry("GET /settings", "hasAnyAuthority('POS_READ', 'POS_ADMIN', 'POS_LOYALTY_ADMIN')"),
+                Map.entry("PUT /settings", "hasAuthority('POS_LOYALTY_ADMIN')"),
+                Map.entry("POST /members", "hasAuthority('POS_SELL')"),
+                Map.entry("GET /members", "hasAnyAuthority('POS_LOYALTY_ADMIN', 'POS_MANAGE', 'POS_ADMIN')"),
+                Map.entry("GET /members/{customerId}", "hasAuthority('POS_READ')"),
+                Map.entry("POST /members/{customerId}/withdraw", "hasAuthority('POS_LOYALTY_ADMIN')"),
+                Map.entry("GET /members/{customerId}/points", "hasAuthority('POS_READ')"),
+                Map.entry("POST /earn/{saleId}", "hasAuthority('POS_LOYALTY_ADMIN')"),
+                Map.entry("POST /reverse/refund/{refundId}", "hasAuthority('POS_LOYALTY_ADMIN')"),
+                Map.entry("POST /reverse/void/{saleId}", "hasAuthority('POS_LOYALTY_ADMIN')"),
+                Map.entry("GET /report", "hasAnyAuthority('POS_LOYALTY_ADMIN', 'POS_MANAGE', 'POS_ADMIN')")));
     }
 
     private static String path(String[] v) { return v.length == 0 ? "" : v[0]; }

@@ -6,6 +6,7 @@ export interface CardView {
   expiresAt: string | null; customerId: string | null; issuedAt: string | null; activatedAt: string | null; spendable: boolean; problem: string | null
 }
 export interface Sold { card: CardView; code: string | null; change: number | string; repeat: boolean; slipNumber: string | null }
+export interface CreditWaiting { refundId: string; refundNumber: string; amount: number | string; customerName: string | null; at: string | null }
 export interface SlipView { slipNumber: string; printCount: number; html: string }
 export interface LiabilityRow { kind: string; status: string; cards: number; balance: number | string }
 export interface Liability {

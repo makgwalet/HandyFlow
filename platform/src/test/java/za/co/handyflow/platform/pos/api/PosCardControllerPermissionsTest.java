@@ -27,23 +27,24 @@ class PosCardControllerPermissionsTest {
             PreAuthorize pa = m.getAnnotation(PreAuthorize.class);
             actual.put(route, pa == null ? "(none)" : pa.value());
         }
-        assertThat(actual).containsExactlyInAnyOrderEntriesOf(Map.of(
-                "GET /settings", "hasAnyAuthority('POS_READ', 'POS_ADMIN')",
-                "PUT /settings", "hasAuthority('POS_ADMIN')",
-                "POST /lookup", "hasAuthority('POS_SELL')",
-                "GET /{id}", "hasAnyAuthority('POS_CARD_ISSUE', 'POS_CARD_ADJUST', 'POS_MANAGE', 'POS_ADMIN')",
-                "POST /{id}/activate", "hasAuthority('POS_CARD_ISSUE')",
-                "POST /{id}/cancel", "hasAuthority('POS_CARD_ISSUE')",
-                "POST /sell", "hasAuthority('POS_CARD_ISSUE')",
-                "POST /store-credit/{refundId}", "hasAuthority('POS_CARD_ISSUE')",
-                "POST /expire-due", "hasAuthority('POS_CARD_ISSUE')",
-                "POST /{id}/reissue", "hasAuthority('POS_CARD_ADJUST')",
-                "GET /liability", "hasAnyAuthority('POS_CARD_ISSUE', 'POS_CARD_ADJUST', 'POS_MANAGE', 'POS_ADMIN')",
-                "POST /{id}/adjustments", "hasAuthority('POS_CARD_ADJUST')",
-                "GET /adjustments", "hasAuthority('POS_CARD_ADJUST')",
-                "POST /adjustments/{adjustmentId}/approve", "hasAuthority('POS_CARD_ADJUST')",
-                "POST /adjustments/{adjustmentId}/reject", "hasAuthority('POS_CARD_ADJUST')",
-                "GET /{id}/slip", "hasAuthority('POS_CARD_ISSUE')"));
+        assertThat(actual).containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
+                Map.entry("GET /settings", "hasAnyAuthority('POS_READ', 'POS_ADMIN')"),
+                Map.entry("PUT /settings", "hasAuthority('POS_ADMIN')"),
+                Map.entry("POST /lookup", "hasAuthority('POS_SELL')"),
+                Map.entry("GET /{id}", "hasAnyAuthority('POS_CARD_ISSUE', 'POS_CARD_ADJUST', 'POS_MANAGE', 'POS_ADMIN')"),
+                Map.entry("POST /{id}/activate", "hasAuthority('POS_CARD_ISSUE')"),
+                Map.entry("POST /{id}/cancel", "hasAuthority('POS_CARD_ISSUE')"),
+                Map.entry("POST /sell", "hasAuthority('POS_CARD_ISSUE')"),
+                Map.entry("POST /store-credit/{refundId}", "hasAuthority('POS_CARD_ISSUE')"),
+                Map.entry("GET /store-credit/waiting", "hasAuthority('POS_CARD_ISSUE')"),
+                Map.entry("POST /expire-due", "hasAuthority('POS_CARD_ISSUE')"),
+                Map.entry("POST /{id}/reissue", "hasAuthority('POS_CARD_ADJUST')"),
+                Map.entry("GET /liability", "hasAnyAuthority('POS_CARD_ISSUE', 'POS_CARD_ADJUST', 'POS_MANAGE', 'POS_ADMIN')"),
+                Map.entry("POST /{id}/adjustments", "hasAuthority('POS_CARD_ADJUST')"),
+                Map.entry("GET /adjustments", "hasAuthority('POS_CARD_ADJUST')"),
+                Map.entry("POST /adjustments/{adjustmentId}/approve", "hasAuthority('POS_CARD_ADJUST')"),
+                Map.entry("POST /adjustments/{adjustmentId}/reject", "hasAuthority('POS_CARD_ADJUST')"),
+                Map.entry("GET /{id}/slip", "hasAuthority('POS_CARD_ISSUE')")));
     }
 
     private static String path(String[] v) { return v.length == 0 ? "" : v[0]; }

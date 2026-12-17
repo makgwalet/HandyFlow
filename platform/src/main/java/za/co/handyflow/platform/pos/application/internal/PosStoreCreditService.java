@@ -1,5 +1,6 @@
 package za.co.handyflow.platform.pos.application.internal;
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
@@ -14,6 +15,7 @@ import za.co.handyflow.platform.shared.TenantId;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -40,6 +42,8 @@ public class PosStoreCreditService {
         PosCard again = cards.findBySourceRefund(tenantId, refundId).orElse(null);
         if (again != null) return new StoreCredit(PosCardService.view(again, Instant.now()), null, true);
 
+        // An exchange settles its returned items as STORE_CREDIT against the new sale; issuing a card for it would pay the customer twice.
+        if (refund.getExchangeId() != null) throw new BusinessException("That refund was part of an exchange; its value was used on the new sale");
         String why = PosCardRules.storeCreditProblem(refund.getOriginalTransactionId() != null, refund.isCompleted(), refund.getPaymentMethod(),
                 refund.getCustomerId(), refund.getTotalAmount());
         if (why != null) throw new BusinessException(why);
@@ -51,5 +55,13 @@ public class PosStoreCreditService {
         after.put("customerId", refund.getCustomerId().toString());
         trail.record(tenantId, "POS_STORE_CREDIT_ISSUED", "POS_CARD", live.id(), null, after);
         return new StoreCredit(live, issued.code(), false);
+    }
+
+    /** G14: refunds promised as store credit with no card yet (up to 100, oldest first). Read-only. */
+    @Transactional(readOnly = true)
+    public List<CreditWaiting> waiting(TenantId tenantId) {
+        return transactions.findStoreCreditsWaiting(tenantId, PageRequest.of(0, 100)).stream()
+                .map(t -> new CreditWaiting(t.getId(), t.getTransactionNumber(), t.getTotalAmount(), t.getCustomerName(), t.getCreatedAt()))
+                .toList();
     }
 }

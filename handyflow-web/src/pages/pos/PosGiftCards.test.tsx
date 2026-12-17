@@ -5,6 +5,7 @@ import { apiClient } from "../../api/client"
 import { useAuthStore } from "../../store/auth.store"
 
 vi.mock("../../api/client", () => ({ apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }))
+vi.mock("./PosCreditsWaiting", () => ({ PosCreditsWaiting: () => null }))   // has its own tests; keeps this file's GET calls to the panels it covers
 const put = apiClient.put as unknown as ReturnType<typeof vi.fn>
 const get = apiClient.get as unknown as ReturnType<typeof vi.fn>
 const post = apiClient.post as unknown as ReturnType<typeof vi.fn>

@@ -25,6 +25,21 @@ public interface PosTransactionRepository extends JpaRepository<PosTransaction, 
 
     Optional<PosTransaction> findByIdAndTenantId(UUID id, TenantId tenantId);
 
+    /** G14: completed refunds given as store credit, with a customer, not part of an exchange, that no card has been made for yet. Oldest first. */
+    @Query("""
+        SELECT t FROM PosTransaction t
+        WHERE t.tenantId = :tenantId
+        AND t.originalTransactionId IS NOT NULL
+        AND t.exchangeId IS NULL
+        AND t.status = 'COMPLETED'
+        AND t.paymentMethod = 'STORE_CREDIT'
+        AND t.customerId IS NOT NULL
+        AND t.totalAmount > 0
+        AND NOT EXISTS (SELECT 1 FROM PosCard c WHERE c.tenantId = t.tenantId AND c.sourceRefundId = t.id)
+        ORDER BY t.createdAt ASC
+        """)
+    List<PosTransaction> findStoreCreditsWaiting(TenantId tenantId, Pageable pageable);
+
     // ── A3: invoicing a sale on account. Guarded updates, so one caller wins the claim and a made invoice is never replaced. ──
 
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)

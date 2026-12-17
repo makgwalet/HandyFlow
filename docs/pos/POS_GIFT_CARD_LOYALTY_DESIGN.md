@@ -122,3 +122,5 @@ Read from the code only; nothing was run. I did not confirm how the Z-report tre
 - **G12 (built in 0761):** refund screen can give store credit for a card-paid sale, then issue the credit and show its code once. Not built: cancel or replace a card from the screen, a card inside an exchange, re-showing a lost code.
 
 - **G13 (built in 0762):** cancel or replace a card from the Gift cards look-up. Not built: issuing a store credit later from a screen, a card inside an exchange, re-showing a lost code.
+
+- **G14 (built in 0763):** a list of store-credit refunds that have no card yet, with an Issue button, and a guard that stops store credit being issued for an exchange refund. Not built: a card inside an exchange, re-showing a lost code.

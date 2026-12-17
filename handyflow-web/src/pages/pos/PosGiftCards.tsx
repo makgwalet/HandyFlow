@@ -7,6 +7,7 @@ import { getStoredTill, withTill } from "./posTill"
 import { money } from "./posSalesReport"
 import { referenceWarning } from "./posCardGuard"
 import { PosCardActions } from "./PosCardActions"
+import { PosCreditsWaiting } from "./PosCreditsWaiting"
 import {
   SALE_METHODS, adjustmentProblem, adjustmentStatusText, changeFor, liabilityTrouble, methodLabel, parseAmount, parseChange, sellProblem, settingsFromForm, statusText,
   type AdjustmentView, type CardSettings, type CardView, type Liability, type SlipView, type Sold,
@@ -285,6 +286,7 @@ export default function PosGiftCards() {
       {canSell && <Sell />}
       {(canLook || canSell) && <Lookup />}
       {canOwed && <Owed />}
+      {canSell && <PosCreditsWaiting />}
       {canAdjust && <Adjustments />}
       {canSettings && <Settings />}
       {!canSell && !canLook && !canOwed && !canAdjust && !canSettings && <p style={{ fontSize: 13 }}>You do not have access to gift cards.</p>}

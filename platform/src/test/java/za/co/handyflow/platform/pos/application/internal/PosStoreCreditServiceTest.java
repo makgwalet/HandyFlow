@@ -1,6 +1,7 @@
 package za.co.handyflow.platform.pos.application.internal;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Pageable;
 import za.co.handyflow.platform.audittrail.application.AuditTrailFacade;
 import za.co.handyflow.platform.pos.domain.model.PosCard;
 import za.co.handyflow.platform.pos.domain.model.PosTransaction;
@@ -12,6 +13,7 @@ import za.co.handyflow.platform.shared.NotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -76,5 +78,24 @@ class PosStoreCreditServiceTest {
         when(transactions.findByIdAndTenantId(refundId, tenant)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.issueForRefund(tenant, refundId, user, "A")).isInstanceOf(NotFoundException.class);
         verify(cardService, never()).issue(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test void aRefundThatWasPartOfAnExchangeIsRefusedSoTheCustomerIsNotPaidTwice() {
+        PosTransaction t = refund(UUID.randomUUID(), true, "STORE_CREDIT", customer, "80.00");
+        when(t.getExchangeId()).thenReturn(UUID.randomUUID());
+        assertThatThrownBy(() -> service.issueForRefund(tenant, refundId, user, "A"))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("exchange");
+        verify(cardService, never()).issue(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test void waitingListsRefundsWithNoCodeAndNoCardDetails() {
+        PosTransaction t = mock(PosTransaction.class);
+        when(t.getId()).thenReturn(refundId); when(t.getTransactionNumber()).thenReturn("REF-000007"); when(t.getTotalAmount()).thenReturn(d("80.00"));
+        when(t.getCustomerName()).thenReturn("Thandi");
+        when(transactions.findStoreCreditsWaiting(eq(tenant), any(Pageable.class))).thenReturn(List.of(t));
+        List<CreditWaiting> out = service.waiting(tenant);
+        assertThat(out).hasSize(1);
+        assertThat(out.get(0).refundId()).isEqualTo(refundId);
+        assertThat(out.get(0).amount()).isEqualByComparingTo("80.00");
     }
 }

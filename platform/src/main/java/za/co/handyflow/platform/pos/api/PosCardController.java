@@ -91,6 +91,13 @@ public class PosCardController {
                 TenantContext.getCurrentUserId(), TenantContext.getCurrentUserName(), tillId, manager, req)));
     }
 
+    @GetMapping("/store-credit/waiting")
+    @PreAuthorize("hasAuthority('POS_CARD_ISSUE')")
+    @Operation(summary = "Refunds given as store credit that have no card yet (up to 100, oldest first). Shows no codes")
+    public ResponseEntity<ApiResponse<java.util.List<CreditWaiting>>> creditsWaiting() {
+        return ResponseEntity.ok(ApiResponse.success("OK", storeCreditService.waiting(TenantContext.getTenantIdAsObject())));
+    }
+
     @PostMapping("/store-credit/{refundId}")
     @PreAuthorize("hasAuthority('POS_CARD_ISSUE')")
     @Operation(summary = "Issue the store credit a STORE_CREDIT refund promised. Once per refund; the code is shown only the first time")

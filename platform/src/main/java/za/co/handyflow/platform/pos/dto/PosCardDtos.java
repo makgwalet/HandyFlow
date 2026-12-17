@@ -36,6 +36,9 @@ public final class PosCardDtos {
     /** {@code code} is null when the credit was already issued for this refund: the code is shown only the first time. */
     public record StoreCredit(CardView card, String code, boolean repeat) {}
 
+    /** A refund given as store credit that has no card yet. Carries no code. */
+    public record CreditWaiting(UUID refundId, String refundNumber, BigDecimal amount, String customerName, Instant at) {}
+
     public record ExpiryResult(int cardsExpired, BigDecimal amountExpired) {}
 
     public record ReissueRequest(String reason) {}
