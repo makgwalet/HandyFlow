@@ -1775,10 +1775,13 @@ public class PosService {
             return new LedgerReconResponse.Shift(
                 s.id(), s.number(), s.bucket().name(), PostingKeys.of("pos", "session-closed", s.id()), s.journalError(), s.confirmedEntry(),
                 d == null ? null : d[0], d == null ? null : d[1], d == null ? null : PosPostingRules.differs(d[0], d[1]),
-                s.salesCount(), s.salesTotal(), s.refundsCount(), s.refundsTotal(), s.net());
+                s.salesCount(), s.salesTotal(), s.refundsCount(), s.refundsTotal(), s.net(),
+                s.tenders().stream().map(t -> new LedgerReconResponse.ShiftTender(t.tender(), t.salesCount(), t.salesTotal(),
+                        t.refundsCount(), t.refundsTotal(), t.net())).toList());
         }).toList();
         List<String> notes = List.of(
                 "For a closed shift that POS does not have as posted, the report asks Accounting whether a journal exists under the shift's key, so a post that was retried from Accounting's queue shows as in the ledger. For other shifts \"In the ledger\" means POS recorded a successful post.",
+                "Each shift lists its takings by payment method, as POS recorded them, to compare with card and bank settlements. POS cannot see settlements. A split sale appears under SPLIT, not by its parts, and a refund is listed under the payment method recorded on the refund itself.",
                 "For shifts in the ledger, the total the journal holds is compared with what the shift would post now. A difference is shown, never fixed: a posted journal is not edited, and a correction is for an accountant. Only the first 200 shifts are compared, and only shifts posted since this check was added have an amount to compare.",
                 "POS holds no invoice references for sales, so none are shown. Account sales and tax invoices are not built yet.",
                 "A shift's journal is posted once under its posting key, so POS cannot post one shift twice. A duplicate created outside POS (for example a manual journal for the same takings) is for the accountant to look for; use the posting key to find POS's own entry.",

@@ -89,4 +89,17 @@ class PosLedgerReconRulesTest {
             assertThat(l.bucket()).isEqualTo(Bucket.POSTED);
         });
     }
+
+    @Test void eachShiftListsItsTakingsByPaymentMethod() {
+        UUID a = UUID.randomUUID();
+        var res = PosLedgerReconRules.build(List.of(sale(a, "CASH", 2, "100.00"), sale(a, "CARD", 1, "50.00"), refund(a, "CARD", 1, "10.00")),
+                Map.of(a, new Shift(a, "S1", "CLOSED", "POSTED", null)));
+        var t = res.shifts().get(0).tenders();
+        assertThat(t).extracting(PosLedgerReconRules.ShiftTender::tender).containsExactly("CARD", "CASH");
+        assertThat(t.get(0).net()).isEqualByComparingTo("40.00");
+        assertThat(t.get(0).refundsTotal()).isEqualByComparingTo("10.00");
+        assertThat(t.get(1).net()).isEqualByComparingTo("100.00");
+        assertThat(t.stream().map(PosLedgerReconRules.ShiftTender::net).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add))
+                .isEqualByComparingTo(res.shifts().get(0).net());
+    }
 }

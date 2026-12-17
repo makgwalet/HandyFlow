@@ -75,3 +75,5 @@ The shift is now saved as `PENDING` before the post is tried, and a shift still 
 
 
 P4 is built (0719): optional, off by default, with the limit and spacing left for the owner to set (Q27 answered as "your numbers, no default"). With it, a `PENDING` or `FAILED` shift is retried without a person, and one that runs out of attempts stays on the attention list.
+
+P7 is built (0720): per-shift, per-payment-method totals on the Ledger check. Splits are not broken into legs.

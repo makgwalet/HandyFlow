@@ -613,3 +613,11 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Settings API gains `autoRetryPosting`, `autoRetryMaxAttempts`, `autoRetryGapMinutes`. Switch the sweep off for a whole deployment with `pos.posting-retry.enabled=false`.
 - **Run:** check of the retry rule (all pass); 158 POS and navigation tests pass; `tsc` clean; V1340 twice on a scratch database, the zero-minute check refused. **Not run (needs your Maven):** `PosRetryRulesTest`, the two new cases in `PosLedgerServiceTest`, the scheduler and its Spring wiring, and the new repository query. A retry against your real Accounting has not been exercised.
 - Next: P3 (journal dated on the shift's day, South African time) needs your Q28 answer; otherwise P7 (per-tender totals on the shift).
+
+## 0720 — Takings by payment method for each shift on the Ledger check (P7)
+
+- Each shift on the Ledger check now lists its takings by payment method (sales, refunds, net) as POS recorded them, so an accountant can lay them next to card and bank settlements. The by-method figures add up to the shift's net.
+- **What it is not:** POS cannot see settlements and does not pretend to; this is POS's side only. A split sale appears under SPLIT, not broken into its parts, and a refund is listed under the payment method recorded on the refund. Breaking splits into legs needs the payment records and is not built.
+- Read-only. No migration, no setting, no new query; the figures come from the grouped rows the check already reads.
+- **Run:** check of the grouping and its sum (all pass); 160 POS and navigation tests pass; `tsc` clean. **Not run (needs your Maven):** the new case in `PosLedgerReconRulesTest` and the service mapping.
+- Next: P3 (journal on the shift's day, needs your Q28; default off), or the per-tender shift journal F2 (needs Q4).

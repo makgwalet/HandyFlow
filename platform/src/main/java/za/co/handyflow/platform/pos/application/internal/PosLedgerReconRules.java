@@ -56,14 +56,17 @@ final class PosLedgerReconRules {
 
     record BucketLine(Bucket bucket, int shifts, long salesCount, BigDecimal salesTotal, long refundsCount, BigDecimal refundsTotal, BigDecimal net) {}
     record TenderLine(Bucket bucket, String tender, BigDecimal salesTotal, BigDecimal refundsTotal, BigDecimal net) {}
+    /** One payment method within one shift (P7): the POS side of a comparison with card and bank settlements. */
+    record ShiftTender(String tender, long salesCount, BigDecimal salesTotal, long refundsCount, BigDecimal refundsTotal, BigDecimal net) {}
     record ShiftLine(UUID id, String number, Bucket bucket, String journalError, String confirmedEntry, long salesCount, BigDecimal salesTotal,
-                     long refundsCount, BigDecimal refundsTotal, BigDecimal net) {}
+                     long refundsCount, BigDecimal refundsTotal, BigDecimal net, List<ShiftTender> tenders) {}
     record Result(List<BucketLine> buckets, List<TenderLine> tenders, List<ShiftLine> shifts, BigDecimal notInLedgerNet) {}
 
     static Result build(List<Row> rows, Map<UUID, Shift> shifts) {
         Map<Bucket, Acc> byBucket = new EnumMap<>(Bucket.class);
         Map<String, Acc> byTender = new java.util.TreeMap<>();
         Map<UUID, Acc> byShift = new java.util.LinkedHashMap<>();
+        Map<UUID, Map<String, Acc>> byShiftTender = new java.util.HashMap<>();
         Map<Bucket, java.util.Set<UUID>> shiftSets = new EnumMap<>(Bucket.class);
 
         for (Row r : rows) {
@@ -74,6 +77,8 @@ final class PosLedgerReconRules {
             byTender.computeIfAbsent(b.name() + "|" + (r.tender() == null ? "?" : r.tender()), k -> new Acc()).add(r);
             if (s != null) {
                 byShift.computeIfAbsent(s.id(), k -> new Acc()).add(r);
+                byShiftTender.computeIfAbsent(s.id(), k -> new java.util.TreeMap<>())
+                        .computeIfAbsent(r.tender() == null ? "?" : r.tender(), k -> new Acc()).add(r);
                 shiftSets.computeIfAbsent(b, k -> new java.util.HashSet<>()).add(s.id());
             }
         }
@@ -98,11 +103,21 @@ final class PosLedgerReconRules {
             Shift s = shifts.get(e.getKey());
             Acc a = e.getValue();
             sl.add(new ShiftLine(s.id(), s.number(), classify(true, s.status(), s.journalStatus()), s.journalError(), s.confirmedEntry(),
-                    a.salesCount, a.sales, a.refundsCount, a.refunds, a.net()));
+                    a.salesCount, a.sales, a.refundsCount, a.refunds, a.net(), shiftTenders(byShiftTender.get(s.id()))));
         }
         // Shifts that need action first, then by number, so the list reads from the problems down.
         sl.sort(java.util.Comparator.comparing((ShiftLine x) -> !x.bucket().notInLedger()).thenComparing(x -> x.number() == null ? "" : x.number()));
         return new Result(bl, tl, sl, notIn.setScale(2, RoundingMode.HALF_UP));
+    }
+
+    private static List<ShiftTender> shiftTenders(Map<String, Acc> m) {
+        List<ShiftTender> out = new ArrayList<>();
+        if (m == null) return out;
+        for (Map.Entry<String, Acc> e : m.entrySet()) {
+            Acc a = e.getValue();
+            out.add(new ShiftTender(e.getKey(), a.salesCount, a.sales, a.refundsCount, a.refunds, a.net()));
+        }
+        return out;
     }
 
     private static final class Acc {

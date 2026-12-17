@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { differenceText, headline, shiftNote, shiftsFor, tendersFor, type Recon } from "./posLedgerRecon"
+import { differenceText, headline, shiftTenderLines, shiftNote, shiftsFor, tendersFor, type Recon } from "./posLedgerRecon"
 
 const b = (code: string, label: string, notInLedger: boolean) =>
   ({ code, label, explanation: "", notInLedger, shifts: 1, salesCount: 1, salesTotal: 10, refundsCount: 0, refundsTotal: 0, net: 10 })
@@ -43,4 +43,14 @@ describe("differences and confirmed journals", () => {
     expect(shiftNote({ differs: true, postedTotal: 115, currentTotal: 230 })).toBe("Journal holds R115.00; the shift would post R230.00 now.")
     expect(shiftNote({ differs: null })).toBeNull()
   })
+})
+
+describe("shift tender lines", () => {
+  it("lists each payment method with sales, refunds only when there are any, and net", () => {
+    expect(shiftTenderLines({ tenders: [
+      { tender: "CASH", salesCount: 2, salesTotal: 100, refundsCount: 0, refundsTotal: 0, net: 100 },
+      { tender: "CARD", salesCount: 1, salesTotal: 50, refundsCount: 1, refundsTotal: 10, net: 40 }] }))
+      .toEqual(["CASH: sales R100.00, net R100.00", "CARD: sales R50.00, refunds R10.00, net R40.00"])
+  })
+  it("is empty without tenders", () => { expect(shiftTenderLines({})).toEqual([]) })
 })

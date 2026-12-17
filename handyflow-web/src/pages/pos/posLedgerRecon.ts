@@ -5,7 +5,9 @@ export interface ReconBucket {
   salesCount: number; salesTotal: number | string; refundsCount: number; refundsTotal: number | string; net: number | string
 }
 export interface ReconTender { bucket: string; tender: string; salesTotal: number | string; refundsTotal: number | string; net: number | string }
+export interface ReconShiftTender { tender: string; salesCount: number; salesTotal: number | string; refundsCount: number; refundsTotal: number | string; net: number | string }
 export interface ReconShift {
+  tenders?: ReconShiftTender[]
   id: string; number: string; bucket: string; postingKey: string; journalError: string | null
   confirmedEntry?: string | null; postedTotal?: number | string | null; currentTotal?: number | string | null; differs?: boolean | null
   salesCount: number; salesTotal: number | string; refundsCount: number; refundsTotal: number | string; net: number | string
@@ -45,4 +47,12 @@ export function shiftNote(s: Pick<ReconShift, "confirmedEntry" | "differs" | "po
   if (s.confirmedEntry) parts.push(`Accounting has journal ${s.confirmedEntry}.`)
   if (s.differs) parts.push(`Journal holds R${Number(s.postedTotal).toFixed(2)}; the shift would post R${Number(s.currentTotal).toFixed(2)} now.`)
   return parts.length ? parts.join(" ") : null
+}
+
+/** One line per payment method in a shift, for comparing with settlements. Empty when the shift has none. */
+export function shiftTenderLines(s: Pick<ReconShift, "tenders">): string[] {
+  return (s.tenders ?? []).map((t) => {
+    const refunds = Number(t.refundsTotal)
+    return `${t.tender}: sales R${Number(t.salesTotal).toFixed(2)}${refunds ? `, refunds R${refunds.toFixed(2)}` : ""}, net R${Number(t.net).toFixed(2)}`
+  })
 }

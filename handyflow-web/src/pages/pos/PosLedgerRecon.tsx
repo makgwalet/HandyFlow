@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { apiClient } from "../../api/client"
 import { defaultRange, money, rangeProblem } from "./posSalesReport"
-import { differenceText, headline, shiftNote, shiftsFor, tendersFor, type Recon } from "./posLedgerRecon"
+import { differenceText, headline, shiftNote, shiftTenderLines, shiftsFor, tendersFor, type Recon } from "./posLedgerRecon"
 
 function message(e: unknown): string {
   return (e as { response?: { data?: { message?: string } } } | null)?.response?.data?.message || "Could not load the report."
@@ -75,6 +75,7 @@ export default function PosLedgerRecon() {
                             <strong>{s.number}</strong> · {money(Number(s.net))} net · key <code>{s.postingKey}</code>
                             {s.journalError ? <div role="note" style={{ color: "#92400e" }}>{s.journalError}</div> : null}
                             {shiftNote(s) ? <div style={{ color: s.differs ? "#92400e" : undefined }}>{shiftNote(s)}</div> : null}
+                            {shiftTenderLines(s).map((l) => <div key={l} style={{ marginLeft: 12, opacity: 0.85 }}>{l}</div>)}
                           </div>
                         ))}
                       </td></tr>

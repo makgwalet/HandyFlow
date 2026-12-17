@@ -26,5 +26,9 @@ public record LedgerReconResponse(
      */
     public record Shift(UUID id, String number, String bucket, String postingKey, String journalError, String confirmedEntry,
                         BigDecimal postedTotal, BigDecimal currentTotal, Boolean differs,
-                        long salesCount, BigDecimal salesTotal, long refundsCount, BigDecimal refundsTotal, BigDecimal net) {}
+                        long salesCount, BigDecimal salesTotal, long refundsCount, BigDecimal refundsTotal, BigDecimal net,
+                        List<ShiftTender> tenders) {}
+
+    /** The shift's takings by payment method as POS recorded them. This is POS's side only; POS cannot see card or bank settlements. */
+    public record ShiftTender(String tender, long salesCount, BigDecimal salesTotal, long refundsCount, BigDecimal refundsTotal, BigDecimal net) {}
 }
