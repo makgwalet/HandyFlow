@@ -1204,3 +1204,14 @@ After 0814 the main sources compiled (9,627 files). The owner's next run then co
 - `PosCardSaleServiceTest` and `PosRefundVoidServiceTest` (2): `containsEntry` does not compile against a `Map<String, ?>`. The captured map is now copied into a `Map<String, Object>` first. The checks are the same.
 - `PosLedgerReconServiceTest` (1): `List.of(oneArray)` spreads the array as varargs, giving a `List<Object>`. Now `List.<Object[]>of(...)`, as the other cases in the file already were.
 - **Not yet known:** whether anything else fails once the test compile passes (the tests have not run), and Spring startup and Flyway.
+
+## 0816: stock count migration no longer fails on the old V86 tables
+
+The owner's first start-up (compile and tests now pass) applied V1317 to V1348, then stopped at **V1349** (Supply Chain stock counts): `column "count_id" does not exist` at line 73, after warnings that `sc_stock_counts` and `sc_stock_count_lines` already existed.
+
+- **Cause:** migration V86 (the original Supply Chain module) already created tables with those names in an older layout (`stock_count_id`, `count_date`, other statuses). `CREATE TABLE IF NOT EXISTS` skipped them, so the new indexes had no `count_id` to index. No code used the old tables; only the new count entities map these names. My scratch database never had V86's tables, which is why it passed here.
+- **Fix (in V1349 itself, which has not been recorded as applied anywhere that matters):** a guarded step at the top. If the old layout is present (the lines table has a `stock_count_id` column), both tables are renamed to `sc_stock_counts_v86` and `sc_stock_count_lines_v86`, then the new tables are created as before. **Nothing is dropped**, whether or not the old tables hold rows. A database without the old tables, or one already moved, is untouched.
+- **Checked:** on a scratch Postgres 16 with the V86 tables built from the real migration text, with an old row in them. The original V1349 failed with the owner's exact error; the fixed one succeeded, kept the old row under the `_v86` name, created the new tables with `count_id`, and succeeded again on a second run. It also succeeded on a database with no old tables.
+- **Also checked:** every table created in V1317 and later against every earlier migration. Only these two names clash, so no other migration has this problem.
+- **Not run:** the whole migration chain from scratch, or the app against your copy of the data. Your next start-up will show the next finding, if there is one.
+- **For you:** the two `_v86` tables can be dropped once you are sure nothing in them is wanted. Nothing reads them.

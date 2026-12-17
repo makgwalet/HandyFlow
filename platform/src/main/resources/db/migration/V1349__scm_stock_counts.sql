@@ -1,6 +1,19 @@
 -- SC2: stock counts and variance approval (decisions OD-07, OD-09). Re-runnable. Nothing uses these tables until SC3 and no existing behaviour changes.
 -- A count adjustment is written as an ordinary ADJUSTMENT_UP or ADJUSTMENT_DOWN movement (already allowed) referencing the count, so the movement check is untouched.
 
+-- Migration V86 created tables of the same names with an older, different layout (stock_count_id, count_date, other statuses), and no code has used
+-- them. A database that still has that layout keeps its tables under a "_v86" name (nothing is dropped, whether or not they hold rows), and the
+-- tables below are created fresh. A database without them, or one already moved, is not touched.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = current_schema() AND table_name = 'sc_stock_count_lines' AND column_name = 'stock_count_id')
+       AND to_regclass('sc_stock_counts_v86') IS NULL AND to_regclass('sc_stock_count_lines_v86') IS NULL THEN
+        ALTER TABLE sc_stock_count_lines RENAME TO sc_stock_count_lines_v86;
+        ALTER TABLE sc_stock_counts      RENAME TO sc_stock_counts_v86;
+    END IF;
+END $$;
+
 -- A controlled item needs a manager's review at any value. Off for every existing item.
 ALTER TABLE sc_inventory ADD COLUMN IF NOT EXISTS controlled BOOLEAN NOT NULL DEFAULT FALSE;
 
