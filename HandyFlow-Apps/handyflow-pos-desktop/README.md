@@ -1,0 +1,61 @@
+# HandyFlow POS (desktop)
+
+A till for shops and kiosks. Tauri (Windows first) + React + TypeScript. It talks to the same HandyFlow server and the same POS API as the web till; it owns no stock, accounting, invoicing, catalogue, CRM, tax or payment logic.
+
+## What it does
+
+| Area | v0.1 |
+|---|---|
+| Sign in | Email, password and business code. The access token is kept in memory only. |
+| Shift | Open with a float, close with the cash counted. Close is blocked while the till still holds unsent offline sales. |
+| Sell | Touch tiles, search, **USB barcode scanner** (types like a keyboard), quantity buttons. Cash, card and EFT. The server prices the cart. |
+| Card and EFT | Taken outside the app (card machine, bank). Only a **reference** is recorded; a reference that looks like a card number is refused. |
+| Slips | System print (any printer with a driver) or direct **ESC/POS** to a receipt printer (COM, LPT or shared printer), 80 mm or 58 mm. |
+| Cash drawer | Pulse sent with the slip of a **cash** sale, direct printing only, off until switched on. There is no "no sale" button on purpose (it would be an unaudited way into the cash). |
+| Sales | Recent sales, reprint (marked REPRINT), refund (needs POS_MANAGE or POS_REFUND, online only). |
+| Offline | **Cash only**, last downloaded prices, queued on the till and sent when back online. Off until the owner sets every limit (below). |
+
+Not in this version: account sales, gift cards, loyalty, discounts, customers, exchanges, holding a sale, stock screens. Use the web till for those.
+
+## Offline selling
+
+Decision OD-15, first release. A sale taken while the server cannot be reached is kept on the till with its own id, a till slip number (`OFF-<till code>-000001`) and the prices from the last download. When the connection returns the sales are sent oldest first.
+
+* **Off by default.** Settings → Offline selling needs a till code and **all four limits** (most per sale, most unsent value, most unsent sales, how old the prices may be). No number is chosen for you.
+* **Allowed offline:** cash, no customer, no discount, no changed price, within the limits, with prices not older than the limit.
+* **Never loses or doubles a sale.** Each sale carries `clientTransactionId` (server patch 0766, migration V1357). Sent twice, the server returns the first sale. A dropped connection mid-sale keeps the sale under the same id, so "try again" is always safe.
+* **A refused sale** (for example stock short) is marked refused with the server's reason and can be tried again, or set aside with a reason that is logged. It is never dropped silently.
+* The offline slip says "OFFLINE SALE: amounts are confirmed when it is sent".
+
+### Limits you must know about (first release)
+
+1. **The server does not yet know about offline tills.** Offline sales are sent through the normal sell route. So: the sale gets the **time it arrives**, not the time it was made; a sale for stock that has run out is **refused** rather than accepted with a stock exception; a sale arriving after its shift was closed lands in whichever shift is open. The server side of offline (devices, price download, exception list; slices O2 to O7 in `docs/pos/POS_OFFLINE_UPDATE_2026-12-17.md`) is not built.
+2. **The limits are kept on this till**, not enforced by the server. A person with access to the computer could change them. Treat the till computer as you would a cash drawer key.
+3. The totals on an offline slip are the till's own sums from the last prices. The server recalculates on arrival, so a few cents can differ.
+4. Slip numbers are per till code. Two tills with the same code would clash; give each a different code.
+5. Queued sales live in the app's browser storage. Clearing app data deletes them.
+
+## Printing
+
+* **System print:** works anywhere, shows the print dialog.
+* **Direct (ESC/POS):** set the port or share name in Settings: `COM3`, `LPT1`, or `\\localhost\ReceiptPrinter` (share a USB printer under that name). Nothing else is accepted. A drawer wired to the printer opens with the slip. Pin 2 is the usual; choose pin 5 if yours is wired that way.
+* A printing fault never loses a sale: the sale is already saved, and the screen says the slip did not print. Reprint from Sales.
+
+## Run and build
+
+```
+npm install
+npm run dev          # the till in a browser at http://localhost:1430 (system print only)
+npm test             # unit and screen tests
+npm run build        # type check and bundle
+npx tauri icon path/to/logo.png   # once: makes the icons the installer needs
+npm run tauri-dev    # the desktop app, needs Rust and the Windows WebView2 runtime
+npm run tauri-build  # the installer (NSIS and MSI), build it on Windows
+```
+
+The server must allow this app's origin. A Tauri window uses `tauri://localhost` (or `https://tauri.localhost` on Windows), so add it to the server's CORS list.
+
+## Verified and not
+
+Verified here: the logic and screens (42 tests), the type check, the web bundle, and the printer-path rules in Rust (2 tests, run standalone).
+**Not verified:** the Tauri shell has **not been compiled** (the workspace has no GTK or Windows tooling); installing it, the printer commands against a real printer and drawer, a real barcode scanner, a touch screen, sign-in and CORS against your server, and every screen's look. Please test in a test business before using it for real takings.

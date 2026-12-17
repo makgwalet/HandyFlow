@@ -1,0 +1,100 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+
+vi.mock('../api/pos', () => ({
+  downloadPrices: vi.fn(), lookupBarcode: vi.fn(), priceCart: vi.fn(), receipt: vi.fn(), sell: vi.fn(),
+}))
+import * as api from '../api/pos'
+import { Till } from './Till'
+import { useSettings } from '../store/settings'
+import { useSession } from '../store/session'
+import { kv, queue } from '../lib/shared'
+import { savePrices } from '../lib/snapshot'
+
+const mug = { catalogueItemId: 'c1', itemName: 'Mug', sku: 'M1', barcode: '6001', sellingPrice: 115, vatRate: 15, qtyOnHand: 5 }
+const m = api as unknown as Record<string, ReturnType<typeof vi.fn>>
+
+function setup(online = true, offline: Partial<ReturnType<typeof useSettings.getState>['settings']['offline']> = {}) {
+  const props = { online, markConnection: vi.fn(), onQueued: vi.fn() }
+  useSettings.getState().save({ printMode: 'none', offline: { enabled: false, maxSaleValue: null, maxTotalValue: null, maxSales: null, maxSnapshotAgeHours: null, deviceCode: '', ...offline } })
+  render(<Till {...props} />)
+  return props
+}
+
+beforeEach(() => {
+  localStorage.clear(); cleanup()
+  Object.values(m).forEach((f) => f.mockReset())
+  m.downloadPrices.mockResolvedValue({ items: [mug], pricesIncludeVat: true, skipped: 0 })
+  m.priceCart.mockResolvedValue({ subtotal: 100, discount: 0, vat: 15, total: 115 })
+  m.receipt.mockResolvedValue({ tenantName: 'Corner Shop', transactionNumber: 'POS-000042', createdAt: '2026-12-17T10:00:00Z', items: [], totalAmount: 115, paymentMethod: 'CASH' })
+  useSession.getState().signIn({ userId: 'u', email: 'a@b.c', name: 'Ann', permissions: ['POS_SELL'] }, 't')
+  for (const k of queue.list()) queue.discard(k.id, 'x')
+})
+afterEach(() => cleanup())
+
+async function addMug() { fireEvent.click(await screen.findByRole('button', { name: /Mug/ })) }
+
+describe('Till', () => {
+  it('sells for cash with the server total and the sale id, and shows the number', async () => {
+    m.sell.mockResolvedValue({ id: 's1', transactionNumber: 'POS-000042', totalAmount: 115, changeGiven: 35, createdAt: '2026-12-17T10:00:00Z' })
+    setup(); await addMug()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Charge R 115.00/ })).toBeTruthy())
+    fireEvent.change(screen.getByLabelText(/Cash handed over/), { target: { value: '150' } })
+    expect(screen.getByRole('status').textContent).toMatch(/Change R 35.00/)
+    fireEvent.click(screen.getByRole('button', { name: /Charge/ }))
+    await waitFor(() => expect(m.sell).toHaveBeenCalled())
+    const [, body, key] = m.sell.mock.calls[0]
+    expect(body).toMatchObject({ paymentMethod: 'CASH', amountTendered: 150, paymentRef: null, items: [{ catalogueItemId: 'c1', qty: 1, unitPrice: 115 }] })
+    expect(body.clientTransactionId).toBe(key)
+    await waitFor(() => expect(screen.getByText(/Sale POS-000042 done/)).toBeTruthy())
+  })
+
+  it('refuses a card number in the reference and never calls the server', async () => {
+    setup(); await addMug()
+    fireEvent.click(screen.getByRole('button', { name: 'Card' }))
+    fireEvent.change(screen.getByLabelText(/Approval or reference/), { target: { value: '4111 1111 1111 1111' } })
+    fireEvent.click(screen.getByRole('button', { name: /Charge/ }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/card number/)
+    expect(m.sell).not.toHaveBeenCalled()
+  })
+
+  it('will not charge cash that is short', async () => {
+    setup(); await addMug()
+    fireEvent.change(screen.getByLabelText(/Cash handed over/), { target: { value: '100' } })
+    fireEvent.click(screen.getByRole('button', { name: /Charge/ }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/less than the total/)
+    expect(m.sell).not.toHaveBeenCalled()
+  })
+
+  it('keeps a cash sale on the till when the connection drops, under the same sale id', async () => {
+    m.sell.mockRejectedValue({ message: 'Network Error' })
+    const props = setup(true, { enabled: true, maxSaleValue: 500, maxTotalValue: 2000, maxSales: 10, maxSnapshotAgeHours: 48, deviceCode: 'T1' })
+    await addMug()
+    fireEvent.change(screen.getByLabelText(/Cash handed over/), { target: { value: '200' } })
+    fireEvent.click(screen.getByRole('button', { name: /Charge/ }))
+    await waitFor(() => expect(props.onQueued).toHaveBeenCalled())
+    const held = queue.list()
+    expect(held).toHaveLength(1)
+    expect(held[0].number).toBe('OFF-T1-000001'); expect(held[0].id).toBe(m.sell.mock.calls[0][2]); expect(props.markConnection).toHaveBeenCalledWith(false)
+  })
+
+  it('says so, and keeps nothing, when the connection drops and offline selling is off', async () => {
+    m.sell.mockRejectedValue({ message: 'Network Error' })
+    setup(); await addMug()
+    fireEvent.change(screen.getByLabelText(/Cash handed over/), { target: { value: '200' } })
+    fireEvent.click(screen.getByRole('button', { name: /Charge/ }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/not certain the sale went through/)
+    expect(queue.list()).toHaveLength(0)
+  })
+
+  it('offers only cash while offline, and refuses a sale that offline selling does not allow', async () => {
+    savePrices(kv, { at: new Date().toISOString(), pricesIncludeVat: true, items: [mug], skipped: 0 })   // downloaded earlier, while online
+    setup(false)
+    await addMug()
+    expect((screen.getByRole('button', { name: 'Card' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText(/Cash handed over/), { target: { value: '200' } })
+    fireEvent.click(screen.getByRole('button', { name: /Charge/ }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/switched off/)
+    expect(m.sell).not.toHaveBeenCalled()
+  })
+})
