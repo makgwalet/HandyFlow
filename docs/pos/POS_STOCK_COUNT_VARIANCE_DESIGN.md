@@ -76,7 +76,7 @@ Every state change and every approve or reject is written to the audit trail wit
 - **SC3 (BUILT in 0737):** service: create, record counts, submit, approve, reject, apply; separation of duties; audit.
 - **SC4 (BUILT in 0738):** routes and permission tests.
 - **SC5 (BUILT in 0739):** screens: count list, count sheet (blind aware), review list, rejected-for-investigation list.
-- **SC6:** close the `inventory/opening` bypass; POS Stock tab links to counts when the stock source is Supply Chain.
+- **SC6 (BUILT in 0740):** close the `inventory/opening` bypass; POS Stock tab links to counts when the stock source is Supply Chain.
 
 Everything is off in the sense that no count exists until someone creates one; no existing behaviour changes before SC6.
 

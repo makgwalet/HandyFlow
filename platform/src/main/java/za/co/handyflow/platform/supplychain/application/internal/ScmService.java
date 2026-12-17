@@ -253,6 +253,9 @@ public class ScmService {
                 tid, req.locationId(), req.catalogueItemId()).orElseThrow();
 
         BigDecimal before = inv.getQtyOnHand();
+        // SC6: with any history the quantity moves only through receipts, sales, transfers or an approved count.
+        String openingProblem = StockCountRules.openingStockProblem(movementRepo.existsByInventoryId(inv.getId()), req.qty().subtract(before));
+        if (openingProblem != null) throw new HandyFlowException(openingProblem, HttpStatus.CONFLICT, "USE_STOCK_COUNT");
         inv.setReorderLevels(req.reorderPoint(), req.reorderQty());
         if (req.binLocation() != null) inv.setBinLocation(req.binLocation());
 

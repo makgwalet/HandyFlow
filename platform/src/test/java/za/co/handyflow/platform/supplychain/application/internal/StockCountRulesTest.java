@@ -137,4 +137,15 @@ class StockCountRulesTest {
         assertThat(thresholdProblem(BigDecimal.ZERO)).isNull();
         assertThat(thresholdProblem(R500)).isNull();
     }
+
+    @Test void openingStockMaySetAQuantityOnlyWhereThereIsNoHistory() {
+        assertThat(openingStockProblem(false, d("5"))).isNull();
+        assertThat(openingStockProblem(true, d("5"))).isEqualTo(OPENING_REFUSED);
+        assertThat(openingStockProblem(true, d("-5"))).isEqualTo(OPENING_REFUSED);
+    }
+
+    @Test void openingStockStillMayChangeLevelsWithTheQuantityUnchanged() {
+        assertThat(openingStockProblem(true, BigDecimal.ZERO)).isNull();
+        assertThat(openingStockProblem(true, null)).isNull();
+    }
 }

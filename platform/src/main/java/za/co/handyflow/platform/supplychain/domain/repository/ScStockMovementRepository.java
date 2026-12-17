@@ -13,6 +13,9 @@ import java.util.UUID;
 
 public interface ScStockMovementRepository extends JpaRepository<ScStockMovement, UUID> {
 
+    /** SC6: true once a stock record has any movement, so its quantity can no longer be set by the opening-stock call. */
+    boolean existsByInventoryId(UUID inventoryId);
+
     @Query("SELECT m FROM ScStockMovement m WHERE m.inventoryId = :inventoryId ORDER BY m.createdAt DESC")
     Page<ScStockMovement> findByInventoryId(@Param("inventoryId") UUID inventoryId, Pageable pageable);
 

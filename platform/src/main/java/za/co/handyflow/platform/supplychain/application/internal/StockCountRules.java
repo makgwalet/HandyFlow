@@ -135,6 +135,19 @@ public final class StockCountRules {
         return null;
     }
 
+    static final String OPENING_REFUSED =
+            "This item already has stock history, so its quantity cannot be set here. Correct it with a stock count, or add stock with a goods receipt.";
+
+    /**
+     * SC6: the opening-stock call may set a quantity only on a stock record that has never had a movement. With history, a quantity changes
+     * only through a receipt, a sale, a transfer or a count, so the count's approval rule cannot be walked around. Setting reorder levels or a bin
+     * with the quantity unchanged is always allowed. Null when the call may go ahead.
+     */
+    public static String openingStockProblem(boolean hasMovements, java.math.BigDecimal quantityChange) {
+        if (quantityChange == null || quantityChange.signum() == 0) return null;
+        return hasMovements ? OPENING_REFUSED : null;
+    }
+
     /** Whether the counter may see the expected quantity and the variance. Blind counts hide them from anyone but a reviewer until submitted. */
     public static boolean showsExpected(boolean blind, String countStatus, boolean isReviewer) {
         if (!blind) return true;
