@@ -630,3 +630,13 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - **Run:** check of the date rule, including a close at 00:30 South African time (all pass); 160 POS and navigation tests pass; `tsc` clean; V1341 twice. **Not run (needs your Maven):** the new case in `PosLedgerServiceTest`, the new case in `PosPostingRulesTest`, the settings wiring.
 - This answers Q28 with its default (off, existing tenants unchanged).
 - Next: gift cards and loyalty (G1 onward), tax model T1, or the account-sale slices; F2 still waits for Q4.
+
+## 0722 — Optional: follow the company VAT setting at the till (T1)
+
+- New setting **Follow the company VAT setting at the till**, **off by default**. Off: the VAT rate on each line is the item's own rate (or the platform 15% for a custom item), exactly as before. On: the rate comes from the company's VAT setting in Invoicing on today's date (South African day): a business that is not VAT-registered charges 0% on every line; a registered business charges the company's standard rate on standard items and 0% on zero-rated and exempt items. A custom item counts as standard until the till can choose a class (T4). A sale's stored line keeps the rate it was sold at; refunds still copy the original line.
+- POS now depends on Invoicing for this one read-only call (`vatTreatment`), added to POS's allowed module dependencies. I checked the modules Invoicing depends on and none depends on POS, but `ArchitectureVerificationTest` has not been run.
+- Migration V1342 adds `pos_settings.use_company_vat` (default false; run twice on a scratch database).
+- **Known limit, written on the setting:** the till screen still works out its own preview with a fixed 15%, so with this on the on-screen total can differ from what the server charges. The receipt shows the charged amount. T3 (the server prices the cart and the till shows it) removes that, so turn this on in production only after T3 unless you accept the difference.
+- Nothing here is a tax opinion; the tax practitioner approves the treatment first.
+- **Run:** check of the rule (all pass); 160 POS and navigation tests pass; `tsc` clean; V1342 twice. **Not run (needs your Maven):** `PosVatRulesTest`, the Spring wiring of the new Invoicing dependency, `ArchitectureVerificationTest`. There is no service-level test of the switch itself; the rule is tested, the call site is not.
+- Next: T3 (server prices the cart), then T2 (inclusive prices).

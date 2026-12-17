@@ -116,6 +116,10 @@ public class PosSettings {
     @Column(name = "journal_on_shift_date", nullable = false)
     private boolean journalOnShiftDate = false;
 
+    /** T1. When true the VAT rate on each line follows the company's VAT setting (registered or not, standard rate on the day). Off by default. */
+    @Column(name = "use_company_vat", nullable = false)
+    private boolean useCompanyVat = false;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -181,6 +185,10 @@ public class PosSettings {
 
     public void updateJournalOnShiftDate(Boolean on) {
         if (on != null) { this.journalOnShiftDate = on; this.updatedAt = Instant.now(); }
+    }
+
+    public void updateUseCompanyVat(Boolean on) {
+        if (on != null) { this.useCompanyVat = on; this.updatedAt = Instant.now(); }
     }
 
     public void updateExchanges(Boolean on) {

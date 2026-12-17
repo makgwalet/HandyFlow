@@ -24,5 +24,6 @@ public record UpdatePosSettingsRequest(
         Boolean autoRetryPosting,
         @jakarta.validation.constraints.Min(1) Integer autoRetryMaxAttempts,
         @jakarta.validation.constraints.Min(1) Integer autoRetryGapMinutes,
-        Boolean journalOnShiftDate
+        Boolean journalOnShiftDate,
+        Boolean useCompanyVat
 ) {}

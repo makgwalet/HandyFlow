@@ -137,6 +137,9 @@ public class PosService {
     // includes "accounting". Not final, so the generated constructor (and tests that call it) are unchanged.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private za.co.handyflow.platform.billing.Seams seams;
+    /** T1: the company VAT setting. Not final for the same reason as above; null in hand-built tests, which keep the item's own rate. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private za.co.handyflow.platform.invoicing.application.InvoicingFacade invoicingFacade;
 
     // FIX (VAT consolidation pass): replaces the private static final
     // BigDecimal.valueOf(15) literal that used to sit above the field
@@ -2154,6 +2157,16 @@ public class PosService {
     // was never actually wired into the entity — this uses the one that already
     // works instead of finishing the one that doesn't.
     private BigDecimal resolveVatRate(TenantId tenantId, UUID catalogueItemId) {
+        // T1 (off by default): follow the company's VAT setting from Invoicing, so a business that is not registered charges no VAT.
+        if (invoicingFacade != null && posSettingsService != null && posSettingsService.useCompanyVat(tenantId)) {
+            var treatment = invoicingFacade.vatTreatment(tenantId, LocalDate.now(ZONE_SA));
+            PosVatRules.ItemClass cls = PosVatRules.ItemClass.STANDARD;
+            if (catalogueItemId != null) {
+                cls = catalogueFacade.findItemById(tenantId, catalogueItemId)
+                        .map(i -> PosVatRules.classOf(i.vatRate(), i.vatExempt())).orElse(PosVatRules.ItemClass.STANDARD);
+            }
+            return PosVatRules.rate(treatment.registered(), treatment.ratePercent(), cls);
+        }
         if (catalogueItemId == null) return vatRateProvider.ratePercent();
         return catalogueFacade.findItemById(tenantId, catalogueItemId)
                 .map(item -> item.vatRate() != null ? item.vatRate() : vatRateProvider.ratePercent())

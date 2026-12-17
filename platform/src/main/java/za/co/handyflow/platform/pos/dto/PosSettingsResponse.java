@@ -25,5 +25,6 @@ public record PosSettingsResponse(
         boolean autoRetryPosting,
         Integer autoRetryMaxAttempts,
         Integer autoRetryGapMinutes,
-        boolean journalOnShiftDate
+        boolean journalOnShiftDate,
+        boolean useCompanyVat
 ) {}

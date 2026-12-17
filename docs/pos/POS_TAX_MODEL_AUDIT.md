@@ -80,3 +80,7 @@ T1 first (it fixes the not-registered case and is off by default), then T2, then
 ## 8. Not verified
 
 Nothing was run for this document; it is read from the code. In particular I did not confirm how a tenant's VAT setting is created at sign-up, or that the invoicing dependency passes the Modulith architecture test.
+
+## Build status
+
+T1 built (0722), off by default. The till preview still uses a fixed 15% until T3.
