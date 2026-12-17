@@ -204,3 +204,12 @@ App only (`HandyFlow-Apps/handyfarm-offline-increment/handyfarm`, Expo 52). No s
 - **Tests:** `offlineRecords.test.ts` (10): queued with the right address, body, label and key; a refusal is not queued; synced when there is signal; the warning wording. App total 33 pass; `tsc` clean. Putting scouting back to online-only, queueing a mortality write, and removing the warning each failed a test.
 - **Not run:** a phone or emulator, a real offline replay against a server, the screens rendering. The "Not sent" list shows the label with the record's id (for example "Treatment — animal ...") because the app has no animal name at that point; a friendlier label is a later change.
 - **Worth knowing:** while a treatment waits, the server's withdrawal checks (a sale, a movement) cannot see it. That is why the message says so.
+
+## 0812: HandyFarm, "Not sent" and queued records name the animal, group or crop cycle
+
+App only. A queued weight, treatment or scouting note was labelled with the record's id ("Treatment — animal 3f2a..."), so the "Not sent" screen (0805) was hard to read. The screens now pass the tag, batch or cycle name the person was looking at, and the label reads "Treatment — animal AN-001". With no name it falls back to the id, so it is never empty.
+
+- **Code:** one pure helper `queueLabel` builds every queue label; the three API calls and the hooks take an optional name; the three screens pass it.
+- **Tests:** 4 new (37 in all, pass; `tsc` clean): the labels, the id fallback, what a queued record carries, and that each screen and hook passes the name on. Another record kind added to the queue without the helper, a different kind slipped in, and the name dropped in a hook each failed a test.
+- **Already-queued records** (written by 0811 or earlier, with the id label) keep it until sent.
+- **Not run:** a phone or emulator.

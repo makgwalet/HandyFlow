@@ -30,7 +30,7 @@ export function RecordScoutingScreen({ route, navigation }: Props) {
     defaultValues: { scoutingDate: today(), observationType: 'GENERAL', description: '' },
   });
 
-  const mutation = useRecordScouting(cropCycleId);
+  const mutation = useRecordScouting(cropCycleId, cycleName);
 
   const onSubmit = handleSubmit((values) => {
     mutation.mutate({ ...values, observationType, severity }, {

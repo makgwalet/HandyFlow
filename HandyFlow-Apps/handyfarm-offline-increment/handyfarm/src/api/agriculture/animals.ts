@@ -1,4 +1,5 @@
 import { apiClient, unwrap, writeOrQueue, WriteResult } from '../client';
+import { queueLabel } from '../../offline/savedMessages';
 import { PageResponse } from '../types';
 import {
   Animal,
@@ -29,10 +30,10 @@ export function getAnimalWeightHistory(animalId: string, params?: { page?: numbe
   );
 }
 
-export function recordAnimalWeight(animalId: string, body: RecordWeightRequest): Promise<WriteResult<WeightRecord>> {
+export function recordAnimalWeight(animalId: string, body: RecordWeightRequest, name?: string): Promise<WriteResult<WeightRecord>> {
   return writeOrQueue<WeightRecord>(
     { method: 'POST', url: `/agriculture/animals/${animalId}/weight-records`, data: body },
-    `Weight — animal ${animalId}`
+    queueLabel('Weight', 'animal', animalId, name)
   );
 }
 
@@ -44,11 +45,12 @@ export function getAnimalHealthEvents(animalId: string, params?: { page?: number
 
 export function createAnimalHealthEvent(
   animalId: string,
-  body: Omit<CreateHealthEventRequest, 'animalId' | 'groupId'>
+  body: Omit<CreateHealthEventRequest, 'animalId' | 'groupId'>,
+  name?: string
 ): Promise<WriteResult<HealthEvent>> {
   return writeOrQueue<HealthEvent>(
     { method: 'POST', url: `/agriculture/animals/${animalId}/health-events`, data: { ...body, animalId } },
-    `Treatment — animal ${animalId}`
+    queueLabel('Treatment', 'animal', animalId, name)
   );
 }
 

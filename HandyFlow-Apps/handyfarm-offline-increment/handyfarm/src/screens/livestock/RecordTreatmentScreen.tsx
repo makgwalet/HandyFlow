@@ -28,7 +28,7 @@ export function RecordTreatmentScreen({ route, navigation }: Props) {
     defaultValues: { eventType: 'TREATMENT', eventDate: today(), description: '' },
   });
 
-  const mutation = useRecordHealthEvent({ animalId, groupId });
+  const mutation = useRecordHealthEvent({ animalId, groupId, name: tagOrBatch });
 
   const onSubmit = handleSubmit((values) => {
     mutation.mutate(

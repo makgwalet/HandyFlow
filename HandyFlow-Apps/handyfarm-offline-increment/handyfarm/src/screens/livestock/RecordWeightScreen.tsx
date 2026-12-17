@@ -26,7 +26,7 @@ export function RecordWeightScreen({ route, navigation }: Props) {
     defaultValues: { recordedDate: today(), weightKg: undefined, sampleSize: undefined, notes: '' },
   });
 
-  const mutation = useRecordWeight({ animalId, groupId });
+  const mutation = useRecordWeight({ animalId, groupId, name: tagOrBatch });
 
   const onSubmit = handleSubmit((values) => {
     mutation.mutate(

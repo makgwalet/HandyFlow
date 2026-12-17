@@ -71,11 +71,11 @@ export function useAnimalWeightHistory(id: string | undefined) {
 }
 
 /** Records a weight for either an animal or a group — mirrors the backend's shared RecordWeightRequest. */
-export function useRecordWeight(target: { animalId?: string; groupId?: string }) {
+export function useRecordWeight(target: { animalId?: string; groupId?: string; name?: string }) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: RecordWeightRequest) =>
-      target.animalId ? recordAnimalWeight(target.animalId, body) : recordGroupWeight(target.groupId as string, body),
+      target.animalId ? recordAnimalWeight(target.animalId, body, target.name) : recordGroupWeight(target.groupId as string, body, target.name),
     onSuccess: (result) => {
       if (result.status !== 'synced') return; // queued offline — nothing to invalidate yet, see docs/agriculture/12-OFFLINE-ARCHITECTURE.md
       if (target.animalId) {
@@ -91,13 +91,13 @@ export function useRecordWeight(target: { animalId?: string; groupId?: string })
   });
 }
 
-export function useRecordHealthEvent(target: { animalId?: string; groupId?: string }) {
+export function useRecordHealthEvent(target: { animalId?: string; groupId?: string; name?: string }) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: Omit<CreateHealthEventRequest, 'animalId' | 'groupId'>) =>
       target.animalId
-        ? createAnimalHealthEvent(target.animalId, body)
-        : createGroupHealthEvent(target.groupId as string, body),
+        ? createAnimalHealthEvent(target.animalId, body, target.name)
+        : createGroupHealthEvent(target.groupId as string, body, target.name),
     onSuccess: (result) => {
       if (result.status !== 'synced') return; // queued offline: nothing on the server to refresh yet
       if (target.animalId) queryClient.invalidateQueries({ queryKey: ['animal', target.animalId] });

@@ -19,3 +19,12 @@ export function savedOnDevice(kind: OfflineKind): { title: string; message: stri
       };
   }
 }
+
+/**
+ * What the "Not sent" list calls a queued record: the kind of record and who it is for ("Treatment — animal AN-001"). The name is the tag,
+ * batch or cycle name the person was looking at; without one it falls back to the id, so the label is never empty.
+ */
+export function queueLabel(record: 'Weight' | 'Treatment' | 'Scouting', subject: 'animal' | 'group' | 'crop cycle', id: string, name?: string): string {
+  const shown = name && name.trim() ? name.trim() : id;
+  return `${record} — ${subject} ${shown}`;
+}

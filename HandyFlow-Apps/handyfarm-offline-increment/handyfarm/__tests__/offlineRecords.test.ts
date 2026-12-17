@@ -5,7 +5,7 @@ import * as queue from '../src/offline/queue';
 import { createAnimalHealthEvent, recordAnimalWeight } from '../src/api/agriculture/animals';
 import { createGroupHealthEvent } from '../src/api/agriculture/groups';
 import { createScoutingRecord } from '../src/api/agriculture/cropCycles';
-import { savedOnDevice } from '../src/offline/savedMessages';
+import { queueLabel, savedOnDevice } from '../src/offline/savedMessages';
 
 jest.mock('expo-sqlite', () => ({}));
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn() }));
@@ -71,8 +71,10 @@ describe('what is still online-only (not decided yet)', () => {
     const queued = ['api/agriculture/animals.ts', 'api/agriculture/groups.ts', 'api/agriculture/cropCycles.ts', 'api/agriculture/farms.ts']
       .filter((f) => { try { return read(f).includes('writeOrQueue<'); } catch { return false; } });
     const labels: string[] = [];
-    for (const f of queued) for (const m of read(f).matchAll(/`([A-Za-z ]+) — (?:animal|group|crop cycle) /g)) labels.push(m[1]);
+    for (const f of queued) for (const m of read(f).matchAll(/queueLabel\('([A-Za-z]+)'/g)) labels.push(m[1]);
     expect(labels.sort()).toEqual(['Scouting', 'Treatment', 'Treatment', 'Weight', 'Weight']);
+    // and every queued write goes through the label helper, so none can slip in with its own wording
+    for (const f of queued) expect((read(f).match(/writeOrQueue</g) ?? []).length).toBe((read(f).match(/queueLabel\(/g) ?? []).length);
   });
 });
 
@@ -98,4 +100,42 @@ describe('the message when a record is kept on the phone', () => {
 it('weights still queue as before', async () => {
   offline();
   expect(await recordAnimalWeight('a1', { recordedDate: '2026-12-17', weightKg: 300 } as never)).toEqual({ status: 'queued' });
+});
+
+describe('what the Not sent list calls a queued record', () => {
+  it('names the animal, group or cycle the person was looking at', () => {
+    expect(queueLabel('Treatment', 'animal', 'a1', 'AN-001')).toBe('Treatment — animal AN-001');
+    expect(queueLabel('Weight', 'group', 'g1', ' Batch 12 ')).toBe('Weight — group Batch 12');
+    expect(queueLabel('Scouting', 'crop cycle', 'c1', 'Maize 2026')).toBe('Scouting — crop cycle Maize 2026');
+  });
+
+  it('falls back to the id, never to nothing', () => {
+    expect(queueLabel('Treatment', 'animal', 'a1')).toBe('Treatment — animal a1');
+    expect(queueLabel('Treatment', 'animal', 'a1', '  ')).toBe('Treatment — animal a1');
+  });
+
+  it('is what a queued treatment, weight and scouting note carry', async () => {
+    offline();
+    await createAnimalHealthEvent('a1', treatment, 'AN-001');
+    await recordAnimalWeight('a1', { weightKg: 1 } as never, 'AN-001');
+    await createScoutingRecord('c1', {} as never, 'Maize 2026');
+    const labels = (queue.enqueueMutation as jest.Mock).mock.calls.map((c) => c[0].entityLabel);
+    expect(labels).toEqual(['Treatment — animal AN-001', 'Weight — animal AN-001', 'Scouting — crop cycle Maize 2026']);
+  });
+});
+
+describe('the name reaches the queue from the screen', () => {
+  const read = (p: string) => readFileSync(join(__dirname, '..', 'src', p), 'utf8');
+
+  it('each screen hands the tag, batch or cycle name to its hook, and each hook to its call', () => {
+    expect(read('screens/livestock/RecordTreatmentScreen.tsx')).toContain('useRecordHealthEvent({ animalId, groupId, name: tagOrBatch })');
+    expect(read('screens/livestock/RecordWeightScreen.tsx')).toContain('useRecordWeight({ animalId, groupId, name: tagOrBatch })');
+    expect(read('screens/crops/RecordScoutingScreen.tsx')).toContain('useRecordScouting(cropCycleId, cycleName)');
+    const livestock = read('hooks/agriculture/useLivestock.ts');
+    expect(livestock).toContain('createAnimalHealthEvent(target.animalId, body, target.name)');
+    expect(livestock).toContain('createGroupHealthEvent(target.groupId as string, body, target.name)');
+    expect(livestock).toContain('recordAnimalWeight(target.animalId, body, target.name)');
+    expect(livestock).toContain('recordGroupWeight(target.groupId as string, body, target.name)');
+    expect(read('hooks/agriculture/useCrops.ts')).toContain('createScoutingRecord(cropCycleId, body, name)');
+  });
 });

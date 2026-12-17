@@ -1,5 +1,6 @@
 import { apiClient, unwrap, writeOrQueue, WriteResult } from '../client';
 import { PageResponse } from '../types';
+import { queueLabel } from '../../offline/savedMessages';
 import {
   CreateCropCycleRequest,
   CreateHarvestRecordRequest,
@@ -71,10 +72,10 @@ export function getScoutingRecords(cropCycleId: string, params?: { page?: number
   );
 }
 
-export function createScoutingRecord(cropCycleId: string, body: CreateScoutingRecordRequest): Promise<WriteResult<ScoutingRecord>> {
+export function createScoutingRecord(cropCycleId: string, body: CreateScoutingRecordRequest, name?: string): Promise<WriteResult<ScoutingRecord>> {
   return writeOrQueue<ScoutingRecord>(
     { method: 'POST', url: `/agriculture/crop-cycles/${cropCycleId}/scouting-records`, data: body },
-    `Scouting — crop cycle ${cropCycleId}`
+    queueLabel('Scouting', 'crop cycle', cropCycleId, name)
   );
 }
 

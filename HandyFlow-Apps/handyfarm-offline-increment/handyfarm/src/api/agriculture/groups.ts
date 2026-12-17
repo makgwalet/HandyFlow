@@ -1,4 +1,5 @@
 import { apiClient, unwrap, writeOrQueue, WriteResult } from '../client';
+import { queueLabel } from '../../offline/savedMessages';
 import { PageResponse } from '../types';
 import {
   AnimalGroup,
@@ -27,20 +28,21 @@ export function getGroupWeightHistory(groupId: string, params?: { page?: number;
   return unwrap<PageResponse<WeightRecord>>(apiClient.get(`/agriculture/groups/${groupId}/weight-records`, { params }));
 }
 
-export function recordGroupWeight(groupId: string, body: RecordWeightRequest): Promise<WriteResult<WeightRecord>> {
+export function recordGroupWeight(groupId: string, body: RecordWeightRequest, name?: string): Promise<WriteResult<WeightRecord>> {
   return writeOrQueue<WeightRecord>(
     { method: 'POST', url: `/agriculture/groups/${groupId}/weight-records`, data: body },
-    `Weight — group ${groupId}`
+    queueLabel('Weight', 'group', groupId, name)
   );
 }
 
 export function createGroupHealthEvent(
   groupId: string,
-  body: Omit<CreateHealthEventRequest, 'animalId' | 'groupId'>
+  body: Omit<CreateHealthEventRequest, 'animalId' | 'groupId'>,
+  name?: string
 ): Promise<WriteResult<HealthEvent>> {
   return writeOrQueue<HealthEvent>(
     { method: 'POST', url: `/agriculture/groups/${groupId}/health-events`, data: { ...body, groupId } },
-    `Treatment — group ${groupId}`
+    queueLabel('Treatment', 'group', groupId, name)
   );
 }
 
