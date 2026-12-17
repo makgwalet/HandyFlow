@@ -44,3 +44,5 @@ The owner answered every open decision on 2026-12-17. The answers are recorded i
 - **Q4:** For F2: account codes for each tender's clearing account (cash, card, EFT, account, gift card, other). Default: I use the tenant's existing cash and card codes and add settings for the rest, none chosen by me.
 
 **Update 0710:** the tax model audit and design is `POS_TAX_MODEL_AUDIT.md` (OD-02). It adds questions Q5 to Q7.
+
+**Update 0711:** the account sales and tax invoice audit is `POS_ACCOUNT_SALES_AND_TAX_INVOICE_AUDIT.md` (OD-10, OD-13). It adds questions Q8 to Q11 and records that account sales currently reach no invoice and no journal.

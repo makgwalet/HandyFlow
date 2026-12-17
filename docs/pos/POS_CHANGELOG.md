@@ -532,3 +532,13 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - New questions Q5 to Q7 in the document (non-registered display, item-level effective dates, custom-item classes). Defaults apply if you say nothing.
 - Nothing was run; this is read from the code. No code, migration or setting changed.
 - Next: the account-sales and tax-invoice audit (OD-10 and OD-13) against CRM and Invoicing.
+
+## 0711 — Account sales and tax invoice audit (OD-10, OD-13, docs only)
+
+- New `POS_ACCOUNT_SALES_AND_TAX_INVOICE_AUDIT.md`: what exists today, nine findings, and slices A0 to A6 and D1, all off by default.
+- **Most important finding:** a sale on account produces **no invoice and no ledger entry at all**. Account sales never join a shift, and the shift journal covers only shift sales, so their revenue is in no journal. This is true today for any business using the ACCOUNT method. The Ledger check (0706) counts them under "not in any shift".
+- **No home for a credit check:** CRM holds no credit limit or terms; only Fuel's own customer account has them. The decision's "check credit" needs an owner choice (Q8).
+- Invoicing can create a **draft** invoice for other modules but it is not safe to repeat (no key) and cannot be issued from outside. Fuel's claim, create, link pattern is the one to copy.
+- Questions Q8 to Q11 in the document, with defaults.
+- Nothing was run; this is read from the code. No code, migration or setting changed.
+- Next: the Supply Chain stock count and R500 variance approval design (OD-07/09).
