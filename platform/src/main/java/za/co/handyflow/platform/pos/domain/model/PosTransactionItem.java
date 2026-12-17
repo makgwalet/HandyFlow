@@ -42,6 +42,11 @@ public class PosTransactionItem {
      */
     @Column(name = "price_includes_vat", nullable = false) private boolean priceIncludesVat = false;
 
+    /** T6. STANDARD, ZERO_RATED or EXEMPT: the class the line was sold under. Null on lines sold before this existed. */
+    @Column(name = "tax_class", length = 12) private String taxClass;
+
+    public void recordTaxClass(String taxClass) { this.taxClass = taxClass; }
+
     public void recordCost(BigDecimal unitCost) { this.unitCost = unitCost; }
 
     /** Phase 2D. Refund lines only: RESELLABLE (back on the shelf) or DAMAGED (written off). Null elsewhere and on older refunds. */

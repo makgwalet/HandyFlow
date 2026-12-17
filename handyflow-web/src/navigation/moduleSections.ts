@@ -1310,6 +1310,7 @@ export const POS_SECTIONS: ModuleSections = {
         { id: 'margin', label: 'Margin', icon: BarChart2, permission: 'POS_MANAGE' },
         { id: 'ledger-check', label: 'Ledger check', icon: FileCheck, permission: 'POS_MANAGE' },
         { id: 'untyped-items', label: 'Items with no type', icon: ClipboardCheck, permission: 'POS_MANAGE' },
+        { id: 'tax-classes', label: 'Takings by tax class', icon: BarChart2, permission: 'POS_MANAGE' },
       ],
     },
     {

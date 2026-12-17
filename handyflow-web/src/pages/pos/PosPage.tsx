@@ -13,6 +13,7 @@ import PosMarginReport from './PosMarginReport'
 import PosRunningLow from './PosRunningLow'
 import PosLedgerRecon from './PosLedgerRecon'
 import PosUntypedItems from './PosUntypedItems'
+import PosTaxClasses from './PosTaxClasses'
 import { referenceWarning } from './posCardGuard'
 import PosStockManagedNote from './PosStockManagedNote'
 import PosCustomerPicker from './PosCustomerPicker'
@@ -1497,6 +1498,7 @@ export function PosPage() {
           case 'margin': return <PosMarginReport />
           case 'ledger-check': return <PosLedgerRecon />
           case 'untyped-items': return <PosUntypedItems />
+          case 'tax-classes': return <PosTaxClasses />
           default: return null
         }
       }}>

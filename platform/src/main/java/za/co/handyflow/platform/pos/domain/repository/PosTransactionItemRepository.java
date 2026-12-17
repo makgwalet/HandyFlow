@@ -36,4 +36,24 @@ public interface PosTransactionItemRepository extends JpaRepository<PosTransacti
         GROUP BY i.catalogueItemId, i.itemName
         """)
     List<Object[]> marginRefunds(TenantId tenantId, Instant from, Instant to);
+
+    // ── Takings by tax class (T6). Columns: class (null = not recorded), net, VAT, gross. ──
+
+    @Query("""
+        SELECT i.taxClass, SUM(i.lineTotal - i.vatAmount), SUM(i.vatAmount), SUM(i.lineTotal)
+        FROM PosTransactionItem i JOIN PosTransaction t ON t.id = i.transactionId
+        WHERE t.tenantId = :tenantId AND t.createdAt >= :from AND t.createdAt < :to
+        AND t.status IN ('COMPLETED', 'REFUNDED') AND t.originalTransactionId IS NULL
+        GROUP BY i.taxClass
+        """)
+    List<Object[]> taxClassSales(TenantId tenantId, Instant from, Instant to);
+
+    @Query("""
+        SELECT i.taxClass, SUM(i.lineTotal - i.vatAmount), SUM(i.vatAmount), SUM(i.lineTotal)
+        FROM PosTransactionItem i JOIN PosTransaction t ON t.id = i.transactionId
+        WHERE t.tenantId = :tenantId AND t.createdAt >= :from AND t.createdAt < :to
+        AND t.status = 'COMPLETED' AND t.originalTransactionId IS NOT NULL
+        GROUP BY i.taxClass
+        """)
+    List<Object[]> taxClassRefunds(TenantId tenantId, Instant from, Instant to);
 }

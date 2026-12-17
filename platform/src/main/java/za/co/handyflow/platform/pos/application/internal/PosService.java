@@ -469,6 +469,7 @@ public class PosService {
 
             PosTransactionItem item = buildLine(txn.getId(), tenantId, line.catalogueItemId(), itemName, sku,
                     line.qty(), line.unitPrice(), vatRate, line.discountPct(), inclusivePrices);
+            item.recordTaxClass(taxClassName(tenantId, line.catalogueItemId(), line.taxClass()));
             if (line.catalogueItemId() != null) item.recordCost(lineCosts.get(line.catalogueItemId()));
             transactionItemRepo.save(item);
             savedItems.add(item);
@@ -776,6 +777,7 @@ public class PosService {
                     orig.getVatRate(), orig.getDiscountPct());
             }
             refundItem.linkToOriginal(orig.getId());
+            refundItem.recordTaxClass(orig.getTaxClass());     // a return is in the class the sale was in
             refundItem.recordCost(orig.getUnitCost());     // a return takes back the cost the sale carried (2E)
             transactionItemRepo.save(refundItem);
             refundItems.add(refundItem);
@@ -1837,6 +1839,55 @@ public class PosService {
                 new BigDecimal(o[3].toString()), new BigDecimal(o[4].toString()), refund);
     }
 
+    /** T6: takings by tax class for a date range. Read-only; sales less returns; days in South African time; at most 366 days. */
+    @Transactional(readOnly = true)
+    public TaxClassesResponse taxClasses(TenantId tenantId, java.time.LocalDate from, java.time.LocalDate to) {
+        try {
+            PosSalesByRules.checkRange(from, to);
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(e.getMessage());
+        }
+        Instant start = from.atStartOfDay(ZONE_SA).toInstant();
+        Instant end   = to.plusDays(1).atStartOfDay(ZONE_SA).toInstant();
+        PosTaxClassRules.Result r = PosTaxClassRules.merge(
+                taxRows(transactionItemRepo.taxClassSales(tenantId, start, end)),
+                taxRows(transactionItemRepo.taxClassRefunds(tenantId, start, end)));
+        List<Object[]> tsRows = transactionRepo.taxTxnSales(tenantId, start, end);
+        List<Object[]> trRows = transactionRepo.taxTxnRefunds(tenantId, start, end);
+        Object[] ts = tsRows == null || tsRows.isEmpty() ? null : tsRows.get(0);
+        Object[] tr = trRows == null || trRows.isEmpty() ? null : trRows.get(0);
+        BigDecimal txnVat   = bd(ts, 0).subtract(bd(tr, 0));
+        BigDecimal txnTotal = bd(ts, 1).subtract(bd(tr, 1));
+        List<TaxClassesResponse.Line> lines = r.lines().stream().map(PosService::taxLine).toList();
+        List<String> notes = List.of(
+                "Sales less refunds, from the sold lines. A line sold before tax classes were recorded is under \"Not recorded\"; it is never guessed.",
+                "A sale-level discount is held on the sale, not on its lines, so the lines can show more than was charged. The difference rows show the gap between the lines and the sales themselves.",
+                "A business that is not registered for VAT shows its items under their catalogue class with no VAT charged. This is not a VAT return and not tax advice.");
+        return new TaxClassesResponse(from, to, ZONE_SA.getId(), lines, taxLine(r.total()), txnVat, txnTotal,
+                txnVat.subtract(r.total().vat()), txnTotal.subtract(r.total().gross()), notes);
+    }
+
+    private static List<PosTaxClassRules.Row> taxRows(List<Object[]> raw) {
+        List<PosTaxClassRules.Row> out = new ArrayList<>();
+        for (Object[] r : raw) out.add(new PosTaxClassRules.Row((String) r[0], (BigDecimal) r[1], (BigDecimal) r[2], (BigDecimal) r[3]));
+        return out;
+    }
+
+    private static BigDecimal bd(Object[] row, int i) {
+        return row == null || row.length <= i || row[i] == null ? BigDecimal.ZERO : (BigDecimal) row[i];
+    }
+
+    private static TaxClassesResponse.Line taxLine(PosTaxClassRules.Line l) {
+        String label = switch (l.taxClass()) {
+            case "STANDARD" -> "Standard-rated";
+            case "ZERO_RATED" -> "Zero-rated";
+            case "EXEMPT" -> "Exempt";
+            case PosTaxClassRules.NOT_RECORDED -> "Not recorded";
+            default -> "Total";
+        };
+        return new TaxClassesResponse.Line(l.taxClass(), label, l.net(), l.vat(), l.gross());
+    }
+
     /** Margin per item for a date range (phase 2E). Read-only; sales less returns; days in South African time; at most 366 days. */
     @Transactional(readOnly = true)
     public MarginResponse margin(TenantId tenantId, java.time.LocalDate from, java.time.LocalDate to) {
@@ -2185,6 +2236,20 @@ public class PosService {
                 i.getQty(), i.getUnitPrice(), i.getDiscountPct(), i.getDiscountAmount(), i.getVatRate(), i.getVatAmount(), i.getLineTotal())).toList();
         return new PriceCartResponse(lines, t.subtotal(), t.discount(), t.vat(), t.total(),
                 PosPricingRules.vatLabel(items.stream().map(PosTransactionItem::getVatRate).toList()));
+    }
+
+    /** The class a sold line is recorded under: a catalogue item's own class, or the one chosen for a custom item (standard if none). */
+    private String taxClassName(TenantId tenantId, UUID catalogueItemId, String chosenClass) {
+        if (catalogueItemId == null) {
+            try {
+                return PosVatRules.customClass(chosenClass).name();
+            } catch (IllegalArgumentException e) {
+                throw new BusinessException(e.getMessage());
+            }
+        }
+        return catalogueFacade.findItemById(tenantId, catalogueItemId)
+                .map(i -> PosVatRules.classOf(i.vatRate(), i.vatExempt()).name())
+                .orElse(null);   // an item that cannot be found is not guessed
     }
 
     /** A custom item may carry the class the cashier chose; zero-rated and exempt charge no VAT. A catalogue item's own class is never overridden. */

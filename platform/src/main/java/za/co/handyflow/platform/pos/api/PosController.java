@@ -147,6 +147,16 @@ public class PosController {
                 posService.untypedItems(TenantContext.getTenantIdAsObject(), from, to)));
     }
 
+    @GetMapping("/reports/tax-classes")
+    @PreAuthorize("hasAuthority('POS_MANAGE')")
+    @Operation(summary = "Takings split by tax class (standard, zero-rated, exempt, not recorded), sales less refunds, for a date range. Read-only; at most 366 days. Not a VAT return.")
+    public ResponseEntity<ApiResponse<TaxClassesResponse>> taxClasses(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        return ResponseEntity.ok(ApiResponse.success(
+                posService.taxClasses(TenantContext.getTenantIdAsObject(), from, to)));
+    }
+
     @GetMapping("/attention")
     @PreAuthorize("hasAuthority('POS_MANAGE')")
     @Operation(summary = "Closed cash sessions whose sales journal did not reach the ledger, newest first, so a manager can fix the cause and post again")

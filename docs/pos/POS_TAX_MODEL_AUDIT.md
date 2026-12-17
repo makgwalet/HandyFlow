@@ -97,3 +97,4 @@ The arithmetic for VAT-inclusive prices is built and tested (`PosInclusiveRules`
 
 Nothing in this patch changes a sale, a refund or a setting.
 T2 complete as a setting (0728), off by default; needs a real-system trial before use.
+T4 (0729) and T6 (0730) built. T5 (B2B price lists) still waits for the owner.

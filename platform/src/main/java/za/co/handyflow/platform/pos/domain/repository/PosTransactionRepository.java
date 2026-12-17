@@ -328,6 +328,23 @@ public interface PosTransactionRepository extends JpaRepository<PosTransaction, 
         """)
     List<Object[]> reconRefunds(TenantId tenantId, Instant from, Instant to);
 
+    /** T6: what the sales and the refunds in a period came to on the transaction itself (VAT, total), to compare with the lines. */
+    @Query("""
+        SELECT COALESCE(SUM(t.vatAmount), 0), COALESCE(SUM(t.totalAmount), 0)
+        FROM PosTransaction t
+        WHERE t.tenantId = :tenantId AND t.createdAt >= :from AND t.createdAt < :to
+        AND t.status IN ('COMPLETED', 'REFUNDED') AND t.originalTransactionId IS NULL
+        """)
+    List<Object[]> taxTxnSales(TenantId tenantId, Instant from, Instant to);
+
+    @Query("""
+        SELECT COALESCE(SUM(t.vatAmount), 0), COALESCE(SUM(t.totalAmount), 0)
+        FROM PosTransaction t
+        WHERE t.tenantId = :tenantId AND t.createdAt >= :from AND t.createdAt < :to
+        AND t.status = 'COMPLETED' AND t.originalTransactionId IS NOT NULL
+        """)
+    List<Object[]> taxTxnRefunds(TenantId tenantId, Instant from, Instant to);
+
     /** A customer's sales and refunds (voids left out), newest first. Sales have no original transaction; refunds do. */
     @Query("""
         SELECT t FROM PosTransaction t

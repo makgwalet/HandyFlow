@@ -700,3 +700,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - No migration, no setting, no change unless a request sends `taxClass`.
 - **Run:** check of the class reading and refusal (all pass). **Not run (needs your Maven):** `PosVatRulesTest` additions, the sale tests (a second constructor on `SaleLineItem` keeps every old five-argument call compiling, but JSON reading of the record with two constructors was not exercised; Jackson 2.18 should pick the full one).
 - Next: T6 (store the class on each sold line and report takings by class), or account sales.
+
+## 0730 — Takings by tax class (T6)
+
+- Every sold line now records the tax class it was sold under: a catalogue item's own class (exempt, zero-rated or standard, read the same way the Catalogue reads it), or the class chosen for a custom item (0729). A refund line copies the class of the line it returns. Lines sold before this patch have no class and show as **Not recorded**; nothing is guessed. Migration V1345 adds `pos_transaction_items.tax_class` with a check on the three values (run twice on a scratch database; a wrong value is refused).
+- New read-only report **Takings by tax class** (`GET /pos/reports/tax-classes`, POS_MANAGE; new section under Reports): standard-rated, zero-rated, exempt and not-recorded, each with net, VAT and total, sales less refunds, plus a total. It also shows the sales' own VAT and total for the same period and the gap to the lines, because a sale-level discount sits on the sale, not its lines: when there is a gap the screen says so and sends the reader to an accountant.
+- **Not a VAT return**, and not tax advice. A business that is not VAT-registered shows its items under their catalogue class with no VAT charged. Takings of the same sale in two classes are split by line, not by sale.
+- Nothing changes at the till; no setting.
+- **Run:** check of the merge (order, refunds taken off, not-recorded kept apart, empty period; all pass); 170 POS and navigation tests pass (new: the report text rules and screen); `tsc` clean; V1345 twice. **Not run (needs your Maven):** `PosTaxClassRulesTest`, the three new queries (`taxClassSales`, `taxClassRefunds`, and the two transaction-total queries, which I wrote returning a list so a single aggregate row cannot trip Spring Data), the route row in `PosControllerPermissionsTest`, and the POS sale and refund tests (the sale path now looks up the item's class).
+- Next: account sales (A0 onward), stock count (SC1 onward), or gift cards and loyalty (G1 onward).
