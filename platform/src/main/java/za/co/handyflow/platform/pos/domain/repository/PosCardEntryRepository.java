@@ -34,4 +34,12 @@ public interface PosCardEntryRepository extends JpaRepository<PosCardEntry, UUID
     /** How many redemptions a sale made. Above zero means the sale was paid, wholly or in part, by gift card. */
     @Query("SELECT COUNT(e) FROM PosCardEntry e WHERE e.tenantId = :tenantId AND e.entryType = 'REDEEM' AND e.referenceId = :saleId")
     long countRedemptionsForSale(TenantId tenantId, UUID saleId);
+
+    /** The cards a sale took money from, oldest first. */
+    @Query("SELECT e.cardId FROM PosCardEntry e WHERE e.tenantId = :tenantId AND e.entryType = 'REDEEM' AND e.referenceId = :saleId GROUP BY e.cardId ORDER BY MIN(e.createdAt)")
+    List<UUID> cardsRedeemedBy(TenantId tenantId, UUID saleId);
+
+    /** What has gone back to a card for a sale (refunds and voids both write their entries against the original sale). */
+    @Query("SELECT COALESCE(SUM(e.amount), 0) FROM PosCardEntry e WHERE e.tenantId = :tenantId AND e.cardId = :cardId AND e.entryType = 'RETURN_TO_CARD' AND e.referenceId = :saleId")
+    BigDecimal returnedForSale(TenantId tenantId, UUID cardId, UUID saleId);
 }

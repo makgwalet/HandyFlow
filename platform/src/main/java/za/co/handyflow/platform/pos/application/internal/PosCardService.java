@@ -197,6 +197,38 @@ public class PosCardService {
         trail.record(tenantId, "POS_CARD_REDEEMED", "POS_CARD", cardId, null, audit("lastFour", c.getLastFour(), "amount", amount, "saleId", saleId));
     }
 
+    /** What each card that paid for the sale can still take back, in the order they were used. */
+    @Transactional(readOnly = true)
+    List<PosCardRules.Share> returnShares(TenantId tenantId, UUID saleId) {
+        List<PosCardRules.Share> out = new ArrayList<>();
+        for (UUID cardId : entries.cardsRedeemedBy(tenantId, saleId)) {
+            BigDecimal redeemed = entries.redeemedBySale(tenantId, cardId, saleId);
+            BigDecimal back = entries.returnedForSale(tenantId, cardId, saleId);
+            out.add(new PosCardRules.Share(cardId, redeemed.subtract(back)));
+        }
+        return out;
+    }
+
+    /**
+     * Puts {@code amount} back on a card for a refund or a void of a sale it paid for. The entry refers to the original sale; {@code token} (the refund
+     * or void id) makes a repeat do nothing. Never more than the sale took from the card, and never onto a cancelled or expired card.
+     */
+    @Transactional
+    public void returnToCard(TenantId tenantId, UUID cardId, BigDecimal amount, UUID saleId, UUID token, String reason, UUID userId, String userName) {
+        requireOn(tenantId);
+        PosCard c = lock(tenantId, cardId);
+        PosCardRules.Entry e = PosCardRules.returnToCard(amount, token, cardId);
+        if (entries.findByKey(tenantId, e.key()).isPresent()) return;
+        String why = PosCardRules.returnableProblem(c.getStatus(), c.getExpiresAt(), Instant.now());
+        if (why == null) why = PosCardRules.returnProblem(c.getStatus(), entries.redeemedBySale(tenantId, cardId, saleId), entries.returnedForSale(tenantId, cardId, saleId), amount);
+        if (why != null) throw new HandyFlowException(why, HttpStatus.CONFLICT, "CARD_RETURN");
+        entries.save(PosCardEntry.create(tenantId, cardId, e.type(), e.amount(), saleId, reason, userId, userName, null, e.key()));
+        if (cards.moveBalance(tenantId, cardId, c.getBalance(), c.getBalance().add(amount)) != 1) {
+            throw new HandyFlowException("The card balance changed while this was being made. Try again.", HttpStatus.CONFLICT, "CARD_BALANCE");
+        }
+        trail.record(tenantId, "POS_CARD_RETURNED", "POS_CARD", cardId, null, audit("lastFour", c.getLastFour(), "amount", amount, "saleId", saleId, "reason", reason));
+    }
+
     /** True when the sale was paid, wholly or in part, by gift card. */
     @Transactional(readOnly = true)
     public boolean paidByCard(TenantId tenantId, UUID saleId) {

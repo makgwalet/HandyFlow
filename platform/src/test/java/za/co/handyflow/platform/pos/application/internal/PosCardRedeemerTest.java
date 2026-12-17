@@ -85,10 +85,35 @@ class PosCardRedeemerTest {
         verify(cards).redeem(tenant, c.getId(), d("40"), sale, user, "Till 1");
     }
 
-    @Test void aSaleAGiftCardPaidForCannotBeRefundedOrVoidedYet() {
+    @Test void aSaleAGiftCardPaidForCannotBeExchangedYet() {
         UUID paid = UUID.randomUUID(), plain = UUID.randomUUID();
         when(cards.paidByCard(tenant, paid)).thenReturn(true);
-        assertThatThrownBy(() -> redeemer.refuseIfPaidByCard(tenant, paid)).hasMessageContaining("paid by gift card");
+        assertThatThrownBy(() -> redeemer.refuseIfPaidByCard(tenant, paid)).hasMessageContaining("cannot be exchanged");
         redeemer.refuseIfPaidByCard(tenant, plain);                                    // an ordinary sale is not affected
+    }
+
+    private final UUID sale = UUID.randomUUID(), c1 = UUID.randomUUID(), c2 = UUID.randomUUID();
+
+    @Test void aRefundGoesBackToTheCardsInOrderUpToWhatEachPaid() {
+        when(cards.returnShares(tenant, sale)).thenReturn(List.of(new PosCardRules.Share(c1, d("30")), new PosCardRules.Share(c2, d("50"))));
+        UUID refund = UUID.randomUUID();
+        redeemer.checkRefundFitsCards(tenant, sale, d("70"));
+        redeemer.returnForRefund(tenant, sale, refund, d("70"), user, "Till 1");
+        verify(cards).returnToCard(tenant, c1, d("30"), sale, refund, "Refund", user, "Till 1");
+        verify(cards).returnToCard(tenant, c2, d("40"), sale, refund, "Refund", user, "Till 1");
+    }
+
+    @Test void aRefundBiggerThanTheCardPartIsRefusedWholeAndMovesNothing() {
+        when(cards.returnShares(tenant, sale)).thenReturn(List.of(new PosCardRules.Share(c1, d("40"))));
+        assertThatThrownBy(() -> redeemer.checkRefundFitsCards(tenant, sale, d("100")))
+                .isInstanceOf(HandyFlowException.class).hasMessageContaining("up to 40");
+        verify(cards, never()).returnToCard(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test void aVoidPutsBackEverythingNotAlreadyReturnedAndSkipsSpentShares() {
+        when(cards.returnShares(tenant, sale)).thenReturn(List.of(new PosCardRules.Share(c1, d("0")), new PosCardRules.Share(c2, d("25"))));
+        redeemer.returnForVoid(tenant, sale, user);
+        verify(cards).returnToCard(tenant, c2, d("25"), sale, sale, "Void", user, null);
+        verify(cards, times(1)).returnToCard(any(), any(), any(), any(), any(), any(), any(), any());
     }
 }

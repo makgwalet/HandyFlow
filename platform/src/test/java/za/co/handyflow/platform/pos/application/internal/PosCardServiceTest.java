@@ -209,4 +209,27 @@ class PosCardServiceTest {
         when(cards.moveBalance(any(), any(), any(), any())).thenReturn(0);
         assertThatThrownBy(() -> service.redeem(tenant, c.getId(), d("40"), UUID.randomUUID(), user, "A")).hasMessageContaining("changed");
     }
+
+    @Test void aReturnPutsMoneyBackOnceAndRefusesMoreThanTheSaleTookOrACancelledCard() {
+        PosCard c = card("ACTIVE", "60", null);
+        UUID sale = UUID.randomUUID(), refund = UUID.randomUUID();
+        when(entries.redeemedBySale(tenant, c.getId(), sale)).thenReturn(d("40"));
+        when(entries.returnedForSale(tenant, c.getId(), sale)).thenReturn(d("10"));
+        when(cards.moveBalance(eq(tenant), eq(c.getId()), eq(d("60")), eq(d("90")))).thenReturn(1);
+        service.returnToCard(tenant, c.getId(), d("30"), sale, refund, "Refund", user, "A");
+        verify(entries).save(argThat(e -> "RETURN_TO_CARD".equals(e.getEntryType()) && e.getAmount().compareTo(d("30")) == 0 && sale.equals(e.getReferenceId())));
+        assertThatThrownBy(() -> service.returnToCard(tenant, c.getId(), d("30.01"), sale, UUID.randomUUID(), "Refund", user, "A")).hasMessageContaining("Only 30");
+        PosCard dead = card("CANCELLED", "0", null);
+        assertThatThrownBy(() -> service.returnToCard(tenant, dead.getId(), d("5"), sale, UUID.randomUUID(), "Void", user, "A")).hasMessageContaining("no longer take money back");
+        PosCard lapsed = card("ACTIVE", "10", Instant.now().minusSeconds(5));
+        assertThatThrownBy(() -> service.returnToCard(tenant, lapsed.getId(), d("5"), sale, UUID.randomUUID(), "Void", user, "A")).hasMessageContaining("expired");
+    }
+
+    @Test void aRepeatedReturnForTheSameRefundAddsNothing() {
+        PosCard c = card("ACTIVE", "60", null);
+        when(entries.findByKey(eq(tenant), anyString())).thenReturn(Optional.of(mock(PosCardEntry.class)));
+        service.returnToCard(tenant, c.getId(), d("30"), UUID.randomUUID(), UUID.randomUUID(), "Refund", user, "A");
+        verify(entries, never()).save(any());
+        verify(cards, never()).moveBalance(any(), any(), any(), any());
+    }
 }

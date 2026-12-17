@@ -205,4 +205,26 @@ class PosCardRulesTest {
         assertThat(change("CASH", d("80"), d("80"))).isEqualByComparingTo("0");
         assertThat(change("CARD", d("80"), null)).isEqualByComparingTo("0");
     }
+
+    @Test void aReturnIsSpreadOverTheCardsNeverBeyondWhatEachPaid() {
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        var shares = List.of(new Share(a, d("30")), new Share(b, d("50")));
+        var r = allocateReturn(shares, d("70"));
+        assertThat(r.parts()).containsExactly(new Part(a, d("30")), new Part(b, d("40")));
+        assertThat(r.leftover()).isEqualByComparingTo("0");
+        var over = allocateReturn(shares, d("100"));
+        assertThat(over.leftover()).isEqualByComparingTo("20");
+        assertThat(over.parts().stream().map(Part::amount).reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo("80");
+        assertThat(allocateReturn(List.of(new Share(a, d("0"))), d("10")).leftover()).isEqualByComparingTo("10");
+        assertThat(allocateReturn(List.of(), d("10")).leftover()).isEqualByComparingTo("10");
+        assertThat(allocateReturn(shares, d("10")).parts()).containsExactly(new Part(a, d("10")));
+    }
+
+    @Test void moneyDoesNotGoBackOntoACancelledExpiredOrLapsedCard() {
+        assertThat(returnableProblem(ACTIVE, null, now)).isNull();
+        assertThat(returnableProblem(ACTIVE, now.plusSeconds(1), now)).isNull();
+        assertThat(returnableProblem(ACTIVE, now, now)).contains("expired");
+        assertThat(returnableProblem(CANCELLED, null, now)).isNotNull();
+        assertThat(returnableProblem(EXPIRED, null, now)).isNotNull();
+    }
 }

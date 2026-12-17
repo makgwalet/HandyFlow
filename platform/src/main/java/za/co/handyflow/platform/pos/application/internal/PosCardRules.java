@@ -266,4 +266,31 @@ final class PosCardRules {
     static BigDecimal change(String method, BigDecimal amount, BigDecimal tendered) {
         return "CASH".equals(method) && tendered != null ? tendered.subtract(amount).max(ZERO) : ZERO;
     }
+
+    // ── Giving a card sale's money back (G4b) ─────────────────────────────────
+
+    /** What one card can still take back for a sale: what the sale took from it, less what has already gone back. */
+    record Share(UUID cardId, BigDecimal remaining) {}
+    record Part(UUID cardId, BigDecimal amount) {}
+    /** How an amount is spread over the cards. {@code leftover} is what the cards cannot take (more than the sale took from them). */
+    record Allocation(List<Part> parts, BigDecimal leftover) {}
+
+    /** Spreads {@code amount} over the cards in order, each up to its remaining share. Never gives a card more than it paid. */
+    static Allocation allocateReturn(List<Share> shares, BigDecimal amount) {
+        List<Part> parts = new java.util.ArrayList<>();
+        BigDecimal left = amount;
+        for (Share s : shares) {
+            if (left.signum() <= 0) break;
+            BigDecimal give = s.remaining().max(ZERO).min(left);
+            if (give.signum() > 0) { parts.add(new Part(s.cardId(), give)); left = left.subtract(give); }
+        }
+        return new Allocation(parts, left.max(ZERO));
+    }
+
+    /** Null when money may go back on this card now. A cancelled or expired card, or one past its expiry date, takes nothing. */
+    static String returnableProblem(String status, Instant expiresAt, Instant now) {
+        if (CANCELLED.equals(status) || EXPIRED.equals(status)) return "This card can no longer take money back";
+        if (dueToExpire(status, expiresAt, now)) return "This card has expired and can no longer take money back";
+        return null;
+    }
 }
