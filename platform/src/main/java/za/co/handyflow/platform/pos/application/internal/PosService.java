@@ -385,6 +385,10 @@ public class PosService {
         // ── Input checks (always on; reject only values that cannot be a real sale) ──
         PosSaleRules.validate(req);
 
+        // ── Voucher tender (G0): off unless the tenant turned it on. An exchange (checkCustomer false) builds its own voucher leg.
+        String voucherProblem = PosSaleRules.voucherProblem(req, posSettingsService.restrictVoucherTender(tenantId), !checkCustomer);
+        if (voucherProblem != null) throw new BusinessException(voucherProblem);
+
         // ── Price control (off unless the tenant turned it on; supervisors are exempt, and their overrides are recorded) ──
         List<String> overrides = List.of();
         PosSettingsService.PriceControl pc = posSettingsService.priceControl(tenantId);

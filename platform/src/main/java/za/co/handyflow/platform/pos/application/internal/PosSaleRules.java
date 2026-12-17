@@ -64,6 +64,20 @@ final class PosSaleRules {
         if (looksLikeCardNumber(ref)) throw new BusinessException(CARD_NUMBER_MESSAGE);
     }
 
+    static final String VOUCHER_MESSAGE =
+            "Voucher payments are not accepted here because a voucher cannot be checked. Take another payment method, or ask a manager.";
+
+    /** True when the sale uses the VOUCHER tender, on its own or as a split leg. */
+    static boolean usesVoucher(ProcessSaleRequest req) {
+        if ("VOUCHER".equals(req.paymentMethod())) return true;
+        return req.splitPayments() != null && req.splitPayments().stream().anyMatch(l -> l != null && "VOUCHER".equals(l.paymentMethod()));
+    }
+
+    /** G0: null when the sale may go ahead. An exchange creates its own voucher leg and is never refused here. */
+    static String voucherProblem(ProcessSaleRequest req, boolean restrict, boolean viaExchange) {
+        return restrict && !viaExchange && usesVoucher(req) ? VOUCHER_MESSAGE : null;
+    }
+
     /** Null means "no discount". */
     static boolean isPercent(BigDecimal pct) {
         return pct == null || (pct.signum() >= 0 && pct.compareTo(HUNDRED) <= 0);

@@ -116,4 +116,23 @@ class PosSaleRulesTest {
         var ok = List.of(new za.co.handyflow.platform.pos.dto.SplitPaymentLine("CARD", TEN, null, "AUTH 884213"));
         assertThatCode(() -> PosSaleRules.validate(withRef("SPLIT", null, ok))).doesNotThrowAnyException();
     }
+
+    // ── Voucher tender (G0) ────────────────────────────────────────────────────
+
+    @Test void voucherIsAllowedWhileTheSettingIsOff() {
+        assertThat(PosSaleRules.voucherProblem(req("VOUCHER", ONE, TEN, null, null), false, false)).isNull();
+    }
+
+    @Test void voucherIsRefusedOnItsOwnOrAsASplitLegWhenOn() {
+        assertThat(PosSaleRules.voucherProblem(req("VOUCHER", ONE, TEN, null, null), true, false)).isEqualTo(PosSaleRules.VOUCHER_MESSAGE);
+        var legs = List.of(new za.co.handyflow.platform.pos.dto.SplitPaymentLine("CASH", TEN, TEN, null),
+                new za.co.handyflow.platform.pos.dto.SplitPaymentLine("VOUCHER", TEN, null, null));
+        assertThat(PosSaleRules.voucherProblem(withRef("SPLIT", null, legs), true, false)).isNotNull();
+    }
+
+    @Test void otherTendersAndExchangesAreNeverRefused() {
+        for (String m : List.of("CASH", "CARD", "EFT", "ACCOUNT")) assertThat(PosSaleRules.voucherProblem(req(m, ONE, TEN, null, null), true, false)).isNull();
+        var legs = List.of(new za.co.handyflow.platform.pos.dto.SplitPaymentLine("VOUCHER", TEN, null, null));
+        assertThat(PosSaleRules.voucherProblem(withRef("SPLIT", null, legs), true, true)).isNull();
+    }
 }

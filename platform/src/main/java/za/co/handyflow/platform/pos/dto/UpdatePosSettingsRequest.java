@@ -19,5 +19,6 @@ public record UpdatePosSettingsRequest(
         Boolean allowNegativeStock,
         Boolean recordPayments,
         Boolean cashMovements,
-        Boolean exchanges
+        Boolean exchanges,
+        Boolean restrictVoucherTender
 ) {}

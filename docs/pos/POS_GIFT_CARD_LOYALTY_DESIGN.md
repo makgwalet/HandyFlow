@@ -23,7 +23,7 @@ Gift-card redemption, loyalty redemption and card payments recorded as authorise
 
 ## 3. Findings
 
-1. **VOUCHER is an unguarded way to ring a sale.** A cashier can record a sale as VOUCHER while the customer pays cash. Expected cash does not include it, so the cash-up shows no difference, and the money never appears in any report as takings against a drawer. This exists today. It is the most urgent item here and can be closed before any card engine exists (slice G0).
+1. **VOUCHER is an unguarded way to ring a sale.** The till screen does not offer VOUCHER, but the server accepts it from any request, so anyone who can sell and can reach the API (or a changed screen) can record a sale as VOUCHER while the customer pays cash. Expected cash does not include it, so the cash-up shows no difference, and the money never appears in any report as takings against a drawer. This exists today. It is the most urgent item here and can be closed before any card engine exists (slice G0).
 2. **Store credit has no balance.** A refund given as STORE_CREDIT is a promise with no record. The business owes the customer and nothing says how much.
 3. **Voucher and card sales reach no journal.** Like account sales, the revenue of a VOUCHER-tendered sale is outside the shift journal. A real card engine must put redemptions into the journal against the liability, so it depends on the per-tender journal (F2) and on the clearing-account codes (Q4).
 4. **Issuing a card must not be booked as sales.** Today a sale's total is posted as revenue. The sale of a gift card needs its own line type that is excluded from revenue and VAT and credits a liability account. That changes how the journal and the Z-report read a sale.
@@ -82,7 +82,7 @@ The balance is the sum of entries. A cached balance on the card row is updated u
 
 ## 5. Slices (each independently testable; off by default)
 
-- **G0 (stop-gap, small):** a setting `restrictVoucherTender` (default off). On: a VOUCHER tender is refused at the till unless it comes from an exchange, and the Ledger check shows VOUCHER sales as their own line. No card engine needed.
+- **G0 (stop-gap, small):** a setting `restrictVoucherTender` (default off). On: a VOUCHER tender is refused by the server unless it comes from an exchange. **Built in 0714.** (Showing VOUCHER sales as their own line on the Ledger check is not done.) No card engine needed.
 - **G1:** pure rules and tests for cards and the entry ledger (spendability, partial redemption, idempotency, cancel, expiry).
 - **G2:** migration, entities, repositories for cards and entries, permissions.
 - **G3:** issue a card (sale line kind, excluded from revenue), activation, and the card lookup with attempt limits.

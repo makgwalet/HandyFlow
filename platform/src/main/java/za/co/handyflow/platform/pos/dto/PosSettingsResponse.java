@@ -20,5 +20,6 @@ public record PosSettingsResponse(
         boolean multiTill,
         boolean recordPayments,
         boolean cashMovements,
-        boolean exchanges
+        boolean exchanges,
+        boolean restrictVoucherTender
 ) {}

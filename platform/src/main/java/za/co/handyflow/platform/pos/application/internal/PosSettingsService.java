@@ -45,6 +45,7 @@ public class PosSettingsService {
         s.updateRecordPayments(req.recordPayments());
         s.updateCashMovements(req.cashMovements());
         s.updateExchanges(req.exchanges());
+        s.updateRestrictVoucherTender(req.restrictVoucherTender());
         settingsRepo.save(s);
         return toResponse(s);
     }
@@ -55,7 +56,7 @@ public class PosSettingsService {
                 s.isEnforcePriceControl(), s.isAccurateCashUp(),
                 s.getGlCashAccountCode(), s.getGlRevenueAccountCode(), s.getGlVatAccountCode(), s.isNetRefundsInLedger(),
                 s.isEnforceRefundLimit(), s.getMaxRefundWithoutManager(), s.getMaxDiscountPctWithoutOverride(),
-                s.isStoreReceipts(), s.isAllowNegativeStock(), s.getStockSource(), s.isMultiTill(), s.isRecordPayments(), s.isCashMovements(), s.isExchanges());
+                s.isStoreReceipts(), s.isAllowNegativeStock(), s.getStockSource(), s.isMultiTill(), s.isRecordPayments(), s.isCashMovements(), s.isExchanges(), s.isRestrictVoucherTender());
     }
 
     /** Read-only: a tenant with no settings row yet has price control off. Never creates the row. */
@@ -87,6 +88,12 @@ public class PosSettingsService {
         PosSettings s = getOrCreate(tenantId);
         s.changeMultiTill(on);
         settingsRepo.save(s);
+    }
+
+    /** Read-only: false (VOUCHER tender allowed, as before) for a tenant with no settings row. */
+    @Transactional(readOnly = true)
+    public boolean restrictVoucherTender(TenantId tenantId) {
+        return settingsRepo.findByTenantId(tenantId).map(PosSettings::isRestrictVoucherTender).orElse(false);
     }
 
     /** Read-only: false (no exchanges) for a tenant with no settings row. */

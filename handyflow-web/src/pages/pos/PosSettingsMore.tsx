@@ -15,6 +15,7 @@ export interface MoreSettings {
   recordPayments?: boolean
   cashMovements?: boolean
   exchanges?: boolean
+  restrictVoucherTender?: boolean
   stockSource?: "POS" | "SUPPLYCHAIN"
   multiTill?: boolean
 }
@@ -49,6 +50,7 @@ export default function PosSettingsMore<T extends MoreSettings>({ form, setForm,
       {flag("recordPayments", "Keep a payment record for each cash, card and EFT payment", "Starts with the next sale; earlier sales are not changed. A refund then goes back the way the sale was paid unless a manager chooses otherwise.")}
       {flag("cashMovements", "Let cashiers record cash drops, paid-outs and paid-ins", "Drops and paid-outs come off the cash expected at cash-up. Recorded here only; nothing is posted to the ledger.")}
       {flag("exchanges", "Let cashiers exchange items in one step", "Items come back and new ones go out as one linked pair; the customer pays any difference. A cheaper exchange is not supported yet. Check with your accountant how it should post before turning this on.")}
+      {flag("restrictVoucherTender", "Do not accept voucher payments", "A voucher cannot be checked against anything yet, so a sale could be recorded as paid by voucher when it was not. Exchanges are not affected.")}
       {flag("allowNegativeStock", "Allow selling below zero stock", "Applies once stock is kept in Supply Chain.")}
 
       <PosStockSourcePanel stockSource={form.stockSource ?? "POS"} onChanged={onChanged} />

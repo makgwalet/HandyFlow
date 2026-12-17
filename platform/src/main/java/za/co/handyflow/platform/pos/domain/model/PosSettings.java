@@ -96,6 +96,10 @@ public class PosSettings {
     @Column(name = "exchanges", nullable = false)
     private boolean exchanges = false;
 
+    /** G0. When true the VOUCHER tender is refused on a sale, except the voucher leg an exchange creates. Off by default. */
+    @Column(name = "restrict_voucher_tender", nullable = false)
+    private boolean restrictVoucherTender = false;
+
     @Column(name = "created_at") private Instant createdAt;
     @Column(name = "updated_at") private Instant updatedAt;
 
@@ -145,6 +149,10 @@ public class PosSettings {
     public void changeMultiTill(boolean on) {
         this.multiTill = on;
         this.updatedAt = Instant.now();
+    }
+
+    public void updateRestrictVoucherTender(Boolean on) {
+        if (on != null) { this.restrictVoucherTender = on; this.updatedAt = Instant.now(); }
     }
 
     public void updateExchanges(Boolean on) {

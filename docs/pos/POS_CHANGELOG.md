@@ -561,3 +561,11 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Questions Q15 to Q20 in the document, with defaults. Q20 asks whether G0 should be built next.
 - Nothing was run; this is read from the code. No code, migration or setting changed.
 - Next: G0 if you agree, otherwise the offline cash-only update (OD-15).
+
+## 0714 — Setting to refuse the VOUCHER tender (G0, OD-11 stop-gap)
+
+- New setting **Do not accept voucher payments** (`restrictVoucherTender`), **off by default**, in POS settings. When on, a sale paid by VOUCHER, alone or as a split leg, is refused by the server with a plain message and nothing is saved. The voucher leg an exchange builds for itself is never refused. Existing businesses see no change until a manager turns it on.
+- Migration V1337 adds `pos_settings.restrict_voucher_tender` (default false; safe to run twice, checked on a scratch database).
+- **Correction to 0713:** I wrote that a cashier can ring a sale as VOUCHER. The till screen does not offer VOUCHER; the gap is that the **server** accepts it from any request. The design document is corrected. I also said G0 would show VOUCHER sales as their own line on the Ledger check; that part is **not** built.
+- **Run:** check of the rule (all pass); 152 POS and navigation tests pass; `tsc` clean. **Not run (needs your Maven):** 3 new cases in `PosSaleRulesTest`, `PosVoucherServiceTest`, the settings wiring, and the migration on your real database.
+- Next: the offline cash-only update (OD-15).
