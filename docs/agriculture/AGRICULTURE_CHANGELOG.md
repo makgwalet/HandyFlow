@@ -151,3 +151,7 @@ Web only. The server lets only `AGRICULTURE_ADMIN` delete (farms, production are
 - **Test:** `agGuards.test.ts` gains a check that every screen calling an Agriculture delete is owner-gated. Removing the gate from the species screen failed it. The folder passes (245); no TypeScript errors in Agriculture files.
 - **Not run:** in a browser.
 - **Not covered:** groups and enterprises have no delete button on the web today, though the server has a group delete route.
+
+## 0804: HandyFarm offline flows proposal (docs only)
+
+`AGRICULTURE-HANDYFARM-OFFLINE-FLOWS-PROPOSAL-2026-12-17.md`: what queues today (animal and group weights only), what each other write does on the server and how a late replay can be refused, three options, a recommendation (a "Not sent" screen first, then treatment and scouting), and four decisions for the owner. No code, nothing run.
