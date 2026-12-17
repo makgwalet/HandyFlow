@@ -11,6 +11,7 @@ import PosSalesReport from './PosSalesReport'
 import PosReconciliation from './PosReconciliation'
 import PosMarginReport from './PosMarginReport'
 import PosRunningLow from './PosRunningLow'
+import PosStockManagedNote from './PosStockManagedNote'
 import PosCustomerPicker from './PosCustomerPicker'
 import type { CustomerPick } from './posCustomer'
 import { refundLinesBody, damagedCount } from './posRefund'
@@ -1242,9 +1243,13 @@ export function PosPage() {
                         </span>
                       )}
                     </div>
-                    <button onClick={() => { setShowStock(true); setErrMsg('') }} style={btnPrimary()}>
-                      <Plus size={14} /> Add Stock Item
-                    </button>
+                    {flags?.stockSource === 'SUPPLYCHAIN'
+                      ? <PosStockManagedNote what="stock" />
+                      : (
+                        <button onClick={() => { setShowStock(true); setErrMsg('') }} style={btnPrimary()}>
+                          <Plus size={14} /> Add Stock Item
+                        </button>
+                      )}
                   </div>
 
                   {stockLoading ? (
@@ -1398,9 +1403,13 @@ export function PosPage() {
               {tab === 'orders' && (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 14 }}>
-                    <button onClick={() => { setShowPO(true); setErrMsg('') }} style={btnPrimary()}>
-                      <Plus size={14} /> New Purchase Order
-                    </button>
+                    {flags?.stockSource === 'SUPPLYCHAIN'
+                      ? <PosStockManagedNote what="orders" />
+                      : (
+                        <button onClick={() => { setShowPO(true); setErrMsg('') }} style={btnPrimary()}>
+                          <Plus size={14} /> New Purchase Order
+                        </button>
+                      )}
                   </div>
 
                   {purchaseOrders.length === 0 ? (

@@ -474,3 +474,8 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - New `POS_ACCEPTANCE_RUNBOOK.md`: the one ordered list of what to run and look at after applying 0654 to 0702 — the Maven command, the likeliest failures, the first-run "nothing should have changed" check, each setting to switch on in turn with what to see, the stock switch, the screens, one database question, and what I could not check at all.
 - `POS_OPEN_DECISIONS.md` gains a table of the decisions still waiting on you, in the order they unblock work, with my recommendation and what happens without an answer.
 - Nothing was run; these are documents. No code, migration or setting changed.
+
+## 0704 — Stock buttons for tenants on Supply Chain stock
+
+- Once a tenant's stock source is Supply Chain, the POS Stock tab no longer shows "Add Stock Item" and the Purchase Orders tab no longer shows "New Purchase Order"; a short note points to Supply Chain instead. The server already refused both with a message, so the buttons only led to an error. Tenants on POS's own stock see no change.
+- `PosStockManagedNote.tsx` with 2 tests; all POS and navigation tests (132) pass; `tsc` clean. The two button swaps sit in `PosPage.tsx`, which has no test, and nothing was opened in a browser. No server change.
