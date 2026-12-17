@@ -82,7 +82,7 @@ class AgSupplierControllerTest {
     // ---- the usual supplier -------------------------------------------------------------------------------------------
 
     @Test
-    @WithMockUser(authorities = "AGRICULTURE_MANAGE")
+    @WithMockUser(authorities = "AGRICULTURE_INVENTORY_MANAGE")
     @DisplayName("PATCH /inventory-items/{id}/supplier sets the usual supplier, and asks for the supply chain module when one is given")
     void setsUsualSupplier() throws Exception {
         TenantRequests.asTenant(mvc, patch(BASE + "/inventory-items/" + itemId + "/supplier").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"supplierId\":\"" + supplierId + "\"}")).andExpect(status().isOk());
@@ -92,7 +92,7 @@ class AgSupplierControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "AGRICULTURE_MANAGE")
+    @WithMockUser(authorities = "AGRICULTURE_INVENTORY_MANAGE")
     @DisplayName("an empty body or a null supplier clears it, and needs no Supply Chain subscription to do so")
     void clearsUsualSupplier() throws Exception {
         TenantRequests.asTenant(mvc, patch(BASE + "/inventory-items/" + itemId + "/supplier").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"supplierId\":null}")).andExpect(status().isOk());

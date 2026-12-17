@@ -1,6 +1,6 @@
 # Agriculture: permission split and farm access (PROPOSAL, nothing built)
 
-Status: for owner approval. Same method as Security 0782: behaviour-preserving on day one, exact route table, test that pins it. Based on the route scan of 193 routes (patch 0785).
+Status: APPROVED 2026-12-17 (permission split as written, AGRICULTURE_CAPTURE added, farm access with a web panel). Part A server BUILT in patch 0788; the rest is not built. Same method as Security 0782: behaviour-preserving on day one, exact route table, test that pins it. Based on the route scan of 193 routes (patch 0785).
 
 ## Part A. Splitting the permissions
 
@@ -25,7 +25,7 @@ Day one, nothing changes for anyone: the migration gives each new permission to 
 
 Then: role templates (Farm Manager, Livestock Officer, Crop Officer, Stock Controller, Bookkeeper, Field Worker read plus capture), conflict pairs (for example cost entry and sales on the same person is flagged), API-key access updated, web buttons follow the split, and a test that pins the exact route table.
 
-Open choice A1: Field Worker capture. Field workers need to record weights, health events and scouting in the app but not edit farm set-up. The weight and health routes sit inside LIVESTOCK_MANAGE. Option 1 (recommended): add a small AGRICULTURE_CAPTURE permission for a short list of capture routes (weights, health events, scouting, movements) that LIVESTOCK_MANAGE and CROP_MANAGE also include. Option 2: no capture permission yet; field workers get LIVESTOCK_MANAGE.
+Decided A1 (add AGRICULTURE_CAPTURE, option 1; 17 routes). Original question: Field Worker capture. Field workers need to record weights, health events and scouting in the app but not edit farm set-up. The weight and health routes sit inside LIVESTOCK_MANAGE. Option 1 (recommended): add a small AGRICULTURE_CAPTURE permission for a short list of capture routes (weights, health events, scouting, movements) that LIVESTOCK_MANAGE and CROP_MANAGE also include. Option 2: no capture permission yet; field workers get LIVESTOCK_MANAGE.
 
 ## Part B. Farm access (who can see which farm)
 
@@ -39,7 +39,7 @@ Proposal:
 - Not covered in this step: scheduled jobs and notifications (they run tenant-wide today), reports across farms (shown only for the user's farms once the helper exists).
 - Test: for every route that takes a farm or a farm-owned id, a restricted user is refused; an unrestricted user is unchanged.
 
-Open choice B1: where the access list is edited. Option 1 (recommended): a small "Farm access" panel on the farm page in the web portal, owners only (AGRICULTURE_ADMIN). Option 2: later, with HR.
+Decided B1 (option 1, web panel). Original question: where the access list is edited. Option 1 (recommended): a small "Farm access" panel on the farm page in the web portal, owners only (AGRICULTURE_ADMIN). Option 2: later, with HR.
 
 ## Suggested order
 1. 0787: Part A, server (migration, 99 routes, templates, API keys, pinned test).

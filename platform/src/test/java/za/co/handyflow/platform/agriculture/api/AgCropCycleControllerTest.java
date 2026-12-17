@@ -96,7 +96,7 @@ class AgCropCycleControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "AGRICULTURE_MANAGE")
+    @WithMockUser(authorities = "AGRICULTURE_CROP_MANAGE")
     @DisplayName("PATCH /scouting-records/{id}/acknowledge-follow-up succeeds regardless of the owning crop cycle")
     void acknowledgeFollowUpSucceeds() throws Exception {
         UUID recordId = UUID.randomUUID();

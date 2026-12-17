@@ -33,7 +33,7 @@ public class AgAnimalTagController {
     private final FeatureGuard featureGuard;
 
     @PatchMapping("/animals/{id}/tag")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     @Operation(summary = "Replace a temporary tag with the permanent tag number")
     public ResponseEntity<ApiResponse<AnimalResponse>> replaceTag(@PathVariable UUID id, @Valid @RequestBody ReplaceTagRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);

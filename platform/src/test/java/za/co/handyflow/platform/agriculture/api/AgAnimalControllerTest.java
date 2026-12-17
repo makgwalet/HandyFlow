@@ -102,7 +102,7 @@ class AgAnimalControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "AGRICULTURE_MANAGE")
+    @WithMockUser(authorities = "AGRICULTURE_LIVESTOCK_MANAGE")
     @DisplayName("PATCH /health-events/{id}/acknowledge succeeds regardless of animal-vs-group linkage")
     void acknowledgeHealthEventSucceeds() throws Exception {
         UUID eventId = UUID.randomUUID();
@@ -138,7 +138,7 @@ class AgAnimalControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "AGRICULTURE_MANAGE")
+    @WithMockUser(authorities = "AGRICULTURE_LIVESTOCK_MANAGE")
     @DisplayName("PATCH /animals/{id}/breeding-stock flags the animal and checks the module")
     void setsBreedingStock() throws Exception {
         UUID id = UUID.randomUUID();
@@ -166,7 +166,7 @@ class AgAnimalControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "AGRICULTURE_MANAGE")
+    @WithMockUser(authorities = "AGRICULTURE_LIVESTOCK_MANAGE")
     @DisplayName("a body with no value is a 400: a missing flag is never read as false")
     void breedingStockMissingValueIs400() throws Exception {
         UUID id = UUID.randomUUID();

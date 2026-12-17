@@ -54,7 +54,7 @@ public class AgSalesController {
     }
 
     @PostMapping("/farms/{farmId}/sales-allocations")
-    @PreAuthorize("hasAuthority('AGRICULTURE_FINANCE') and hasAuthority('INVOICE_READ')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_SALES_MANAGE') and hasAuthority('INVOICE_READ')")
     @Operation(summary = "Allocate part or all of one invoice line to production targets on this farm",
             description = "Quantities are in the line's own unit and cannot exceed what is left on the line. Only issued invoices count. " +
                     "This records revenue attribution only: it does not mark animals sold or change a head count.")
@@ -86,7 +86,7 @@ public class AgSalesController {
     }
 
     @DeleteMapping("/sales-allocations/{id}")
-    @PreAuthorize("hasAuthority('AGRICULTURE_FINANCE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_SALES_MANAGE')")
     @Operation(summary = "Remove an allocation from revenue (it stays on record as REMOVED); the invoice itself is untouched")
     public ResponseEntity<Void> remove(@PathVariable UUID id) {
         featureGuard.requireModule("agriculture");

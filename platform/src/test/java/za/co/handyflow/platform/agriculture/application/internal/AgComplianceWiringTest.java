@@ -51,7 +51,7 @@ class AgComplianceWiringTest {
         assertEquals(4, c.split("@PreAuthorize", -1).length - 1);
         assertEquals(4, c.split("featureGuard.requireModule\\(\"agriculture\"\\)", -1).length - 1);
         int put = c.indexOf("@PutMapping(\"/farms/{farmId}/marks\")");
-        assertTrue(c.substring(put, c.indexOf("public", put)).contains("AGRICULTURE_MANAGE"));
+        assertTrue(c.substring(put, c.indexOf("public", put)).contains("AGRICULTURE_COMPLIANCE_MANAGE"));
     }
 
     @Test void theWithdrawalQueriesAreLimitedToTheTenantAndTheWindow() throws IOException {

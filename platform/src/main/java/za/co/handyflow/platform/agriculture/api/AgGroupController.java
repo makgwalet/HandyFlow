@@ -73,7 +73,7 @@ public class AgGroupController {
     }
 
     @PostMapping("/farms/{farmId}/groups")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     @Operation(summary = "Register a new batch/flock/herd group")
     public ResponseEntity<ApiResponse<GroupResponse>> createGroup(
             @PathVariable UUID farmId, @Valid @RequestBody CreateGroupRequest request) {
@@ -94,7 +94,7 @@ public class AgGroupController {
     }
 
     @PutMapping("/groups/{id}")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<GroupResponse>> updateGroup(
             @PathVariable UUID id, @Valid @RequestBody UpdateGroupRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -103,7 +103,7 @@ public class AgGroupController {
     }
 
     @PatchMapping("/groups/{id}/move")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<GroupResponse>> moveGroup(
             @PathVariable UUID id, @RequestBody MoveGroupRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -112,7 +112,7 @@ public class AgGroupController {
     }
 
     @PatchMapping("/groups/{id}/reduce-count")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     @Operation(summary = "Reduce the group's count with a reason (use a sale or mortality record for those) — auto-closes at zero, and is logged")
     public ResponseEntity<ApiResponse<GroupResponse>> reduceCount(
             @PathVariable UUID id, @Valid @RequestBody AdjustGroupCountRequest request) {
@@ -131,7 +131,7 @@ public class AgGroupController {
     }
 
     @PatchMapping("/groups/{id}/increase-count")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<GroupResponse>> increaseCount(
             @PathVariable UUID id, @Valid @RequestBody AdjustGroupCountRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -140,7 +140,7 @@ public class AgGroupController {
     }
 
     @PatchMapping("/groups/{id}/close")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<GroupResponse>> closeGroup(@PathVariable UUID id) {
         featureGuard.requireModule(SOURCE_MODULE);
         return ResponseEntity.ok(ApiResponse.success("Group closed",
@@ -148,7 +148,7 @@ public class AgGroupController {
     }
 
     @PatchMapping("/groups/{id}/reopen")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<GroupResponse>> reopenGroup(@PathVariable UUID id) {
         featureGuard.requireModule(SOURCE_MODULE);
         return ResponseEntity.ok(ApiResponse.success("Group reopened",
@@ -175,7 +175,7 @@ public class AgGroupController {
     }
 
     @PostMapping("/groups/{id}/weight-records")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_LIVESTOCK_MANAGE')")
     @Operation(summary = "Record an average/sampled weight — also updates the group's current average weight")
     public ResponseEntity<ApiResponse<WeightRecordResponse>> recordAverageWeight(
             @PathVariable UUID id, @Valid @RequestBody RecordWeightRequest request) {
@@ -196,7 +196,7 @@ public class AgGroupController {
     }
 
     @PostMapping("/groups/{id}/health-events")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<HealthEventResponse>> createHealthEventForGroup(
             @PathVariable UUID id, @Valid @RequestBody CreateHealthEventRequest request) {
         AgPathRules.requireGroup(id, request.animalId(), request.groupId());
@@ -217,7 +217,7 @@ public class AgGroupController {
     }
 
     @PostMapping("/groups/{id}/breeding-records")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<BreedingRecordResponse>> createBreedingRecordForGroup(
             @PathVariable UUID id, @Valid @RequestBody CreateBreedingRecordRequest request) {
         AgPathRules.requireGroup(id, request.animalId(), request.groupId());
@@ -238,7 +238,7 @@ public class AgGroupController {
     }
 
     @PostMapping("/groups/{id}/movement-records")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<MovementRecordResponse>> createMovementRecordForGroup(
             @PathVariable UUID id, @Valid @RequestBody CreateMovementRecordRequest request) {
         AgPathRules.requireGroup(id, request.animalId(), request.groupId());
@@ -259,7 +259,7 @@ public class AgGroupController {
     }
 
     @PostMapping("/groups/{id}/mortality-records")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_LIVESTOCK_MANAGE')")
     @Operation(summary = "Record a loss — also reduces the group's current count")
     public ResponseEntity<ApiResponse<MortalityRecordResponse>> createMortalityRecordForGroup(
             @PathVariable UUID id, @Valid @RequestBody CreateMortalityRecordRequest request) {
@@ -281,7 +281,7 @@ public class AgGroupController {
     }
 
     @PostMapping("/groups/{id}/feed-records")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<FeedRecordResponse>> createFeedRecordForGroup(
             @PathVariable UUID id, @Valid @RequestBody CreateFeedRecordRequest request) {
         AgPathRules.requireGroup(id, request.animalId(), request.groupId());
@@ -293,7 +293,7 @@ public class AgGroupController {
     // ── Evidence ─────────────────────────────────────────────────────────
 
     @PostMapping(value = "/groups/{id}/evidence", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<EvidenceResponse>> attachEvidence(
             @PathVariable UUID id,
             @RequestParam("file") MultipartFile file,
@@ -324,7 +324,7 @@ public class AgGroupController {
     }
 
     @PostMapping("/groups/evidence/{evidenceId}/detach")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<Void>> detachEvidence(@PathVariable UUID evidenceId) {
         featureGuard.requireModule(SOURCE_MODULE);
         evidenceFacade.detachScoped(TenantContext.getTenantIdAsObject(), SOURCE_MODULE, ENTITY_TYPE, evidenceId);

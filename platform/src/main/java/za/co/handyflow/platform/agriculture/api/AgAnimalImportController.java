@@ -30,7 +30,7 @@ public class AgAnimalImportController {
     private final FeatureGuard featureGuard;
 
     @PostMapping("/{farmId}/animals/import")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     @Operation(summary = "Import animals from CSV rows (500 at most). Set dryRun to check without creating anything",
             description = "Every row is checked on the server. A tag already on the farm, or repeated in the file, is skipped and reported, never overwritten. " +
                     "Rows with a problem are reported with the reason; the others are still created in one transaction.")

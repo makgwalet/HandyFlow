@@ -69,7 +69,7 @@ class AgriculturePermissionAndTenantGuardTest {
         for (Route r : routes()) {
             if (r.http().equals("GET")) continue;
             String g = r.guard() == null ? "" : r.guard();
-            boolean writes = g.contains("AGRICULTURE_MANAGE") || g.contains("AGRICULTURE_FINANCE") || g.contains("AGRICULTURE_ADMIN");
+            boolean writes = Pattern.compile("AGRICULTURE_(?!READ')").matcher(g).find();
             if (!writes) bad.add(r.key() + " " + r.http() + " " + g);
         }
         assertThat(bad).isEmpty();

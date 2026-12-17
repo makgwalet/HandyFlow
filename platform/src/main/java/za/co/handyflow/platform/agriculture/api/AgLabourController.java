@@ -55,7 +55,7 @@ public class AgLabourController {
     }
 
     @PutMapping("/finance/settings")
-    @PreAuthorize("hasAuthority('AGRICULTURE_FINANCE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_COST_MANAGE')")
     @Operation(summary = "Save the settings; they apply to labour costed from now on, past costs keep the rate they were costed at")
     public ResponseEntity<ApiResponse<FinanceSettingsResponse>> updateSettings(@Valid @RequestBody UpdateFinanceSettingsRequest request) {
         featureGuard.requireModule("agriculture");
@@ -71,7 +71,7 @@ public class AgLabourController {
     }
 
     @PostMapping("/farms/{farmId}/labour/cost")
-    @PreAuthorize("hasAuthority('AGRICULTURE_FINANCE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_COST_MANAGE')")
     @Operation(summary = "Cost the chosen work into the ledger, one LABOUR entry each against its crop cycle; all or nothing",
             description = "Each item may carry a typed-in hourly rate (before on-costs). Without one, the rate comes from the worker's HR record, which needs an HR permission.")
     public ResponseEntity<ApiResponse<List<CostEntryResponse>>> cost(@PathVariable UUID farmId, @Valid @RequestBody CostLabourRequest request) {

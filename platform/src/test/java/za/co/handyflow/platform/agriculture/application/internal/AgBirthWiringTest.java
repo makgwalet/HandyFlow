@@ -74,7 +74,7 @@ class AgBirthWiringTest {
         assertTrue(s.contains("@PatchMapping(\"/animals/{id}/tag\")"));
         assertTrue(s.contains("@GetMapping(\"/animals/{id}/tag-history\")"));
         assertEquals(2, count(s, "featureGuard.requireModule(SOURCE_MODULE)"));
-        assertTrue(before(s, "@PatchMapping", "AGRICULTURE_MANAGE") && before(s, "AGRICULTURE_MANAGE", "@GetMapping"));
+        assertTrue(before(s, "@PatchMapping", "AGRICULTURE_LIVESTOCK_MANAGE") && before(s, "AGRICULTURE_LIVESTOCK_MANAGE", "@GetMapping"));
         assertTrue(before(s, "@GetMapping", "AGRICULTURE_READ"));
     }
 

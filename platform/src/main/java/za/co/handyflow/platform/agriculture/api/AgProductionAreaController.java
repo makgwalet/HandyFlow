@@ -43,7 +43,7 @@ public class AgProductionAreaController {
     }
 
     @PostMapping("/farms/{farmId}/production-areas")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     @Operation(summary = "Add a production area to a farm")
     public ResponseEntity<ApiResponse<ProductionAreaResponse>> createArea(
             @PathVariable UUID farmId, @Valid @RequestBody CreateProductionAreaRequest request) {
@@ -64,7 +64,7 @@ public class AgProductionAreaController {
     }
 
     @PutMapping("/production-areas/{id}")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     public ResponseEntity<ApiResponse<ProductionAreaResponse>> updateArea(
             @PathVariable UUID id, @Valid @RequestBody UpdateProductionAreaRequest request) {
         featureGuard.requireModule("agriculture");
@@ -73,7 +73,7 @@ public class AgProductionAreaController {
     }
 
     @PatchMapping("/production-areas/{id}/status")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     public ResponseEntity<ApiResponse<ProductionAreaResponse>> changeStatus(
             @PathVariable UUID id, @Valid @RequestBody ChangeAreaStatusRequest request) {
         featureGuard.requireModule("agriculture");

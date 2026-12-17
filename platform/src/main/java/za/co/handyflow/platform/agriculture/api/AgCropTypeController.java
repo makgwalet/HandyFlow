@@ -53,7 +53,7 @@ public class AgCropTypeController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     @Operation(summary = "Add a crop type to the tenant's catalogue")
     public ResponseEntity<ApiResponse<CropTypeResponse>> createCropType(@Valid @RequestBody CreateCropTypeRequest request) {
         featureGuard.requireModule("agriculture");
@@ -62,7 +62,7 @@ public class AgCropTypeController {
     }
 
     @PostMapping("/defaults")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     @Operation(summary = "Add the standard crop type list; crop types the tenant already has are left alone")
     public ResponseEntity<ApiResponse<za.co.handyflow.platform.agriculture.dto.SeedDefaultsResponse>> addStandardCropTypes() {
         featureGuard.requireModule("agriculture");
@@ -71,7 +71,7 @@ public class AgCropTypeController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     public ResponseEntity<ApiResponse<CropTypeResponse>> updateCropType(
             @PathVariable UUID id, @Valid @RequestBody UpdateCropTypeRequest request) {
         featureGuard.requireModule("agriculture");
@@ -80,7 +80,7 @@ public class AgCropTypeController {
     }
 
     @PatchMapping("/{id}/deactivate")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     public ResponseEntity<ApiResponse<CropTypeResponse>> deactivateCropType(@PathVariable UUID id) {
         featureGuard.requireModule("agriculture");
         return ResponseEntity.ok(ApiResponse.success("Crop type deactivated",
@@ -88,7 +88,7 @@ public class AgCropTypeController {
     }
 
     @PatchMapping("/{id}/reactivate")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     public ResponseEntity<ApiResponse<CropTypeResponse>> reactivateCropType(@PathVariable UUID id) {
         featureGuard.requireModule("agriculture");
         return ResponseEntity.ok(ApiResponse.success("Crop type reactivated",

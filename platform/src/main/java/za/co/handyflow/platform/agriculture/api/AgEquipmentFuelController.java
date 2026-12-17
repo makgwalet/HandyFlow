@@ -49,7 +49,7 @@ public class AgEquipmentFuelController {
     }
 
     @PostMapping("/farms/{farmId}/equipment/cost")
-    @PreAuthorize("hasAuthority('AGRICULTURE_FINANCE') and hasAuthority('FLEET_READ')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_COST_MANAGE') and hasAuthority('FLEET_READ')")
     @Operation(summary = "Cost one day's use of a machine, split across the targets it worked on; the rate is snapshotted into the ledger")
     public ResponseEntity<ApiResponse<List<CostEntryResponse>>> costEquipment(@PathVariable UUID farmId, @Valid @RequestBody CostEquipmentRequest request) {
         featureGuard.requireModule("agriculture");
@@ -70,7 +70,7 @@ public class AgEquipmentFuelController {
     }
 
     @PostMapping("/farms/{farmId}/fuel/allocate")
-    @PreAuthorize("hasAuthority('AGRICULTURE_FINANCE') and hasAuthority('FUEL_MARGIN_READ')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_COST_MANAGE') and hasAuthority('FUEL_MARGIN_READ')")
     @Operation(summary = "Allocate one dispatch's whole cost across targets on the farm; the tank's cost per litre is snapshotted into the ledger")
     public ResponseEntity<ApiResponse<List<CostEntryResponse>>> allocateFuel(@PathVariable UUID farmId, @Valid @RequestBody AllocateFuelRequest request) {
         featureGuard.requireModule("agriculture");

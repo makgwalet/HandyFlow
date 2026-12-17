@@ -45,7 +45,7 @@ public class AgSupplierController {
     }
 
     @PatchMapping("/inventory-items/{id}/supplier")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_INVENTORY_MANAGE')")
     @Operation(summary = "Set an item's usual supplier (a Supply Chain supplier that is ACTIVE); null clears it")
     public ResponseEntity<ApiResponse<InventoryItemResponse>> setUsualSupplier(@PathVariable UUID id, @RequestBody SetSupplierRequest request) {
         featureGuard.requireModule("agriculture");

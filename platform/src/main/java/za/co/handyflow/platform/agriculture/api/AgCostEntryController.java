@@ -39,7 +39,7 @@ public class AgCostEntryController {
     private final FeatureGuard featureGuard;
 
     @PostMapping("/farms/{farmId}/cost-entries")
-    @PreAuthorize("hasAuthority('AGRICULTURE_FINANCE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_COST_MANAGE')")
     @Operation(summary = "Record an OTHER_DIRECT cost and allocate it across targets",
             description = "allocations' percentages must total 100; the parts add up exactly to the amount. Returns one row per target. " +
                     "Labour, equipment and fuel cannot be entered by hand.")
@@ -77,7 +77,7 @@ public class AgCostEntryController {
     }
 
     @PostMapping("/cost-entries/groups/{allocationGroupId}/reverse")
-    @PreAuthorize("hasAuthority('AGRICULTURE_FINANCE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_COST_MANAGE')")
     @Operation(summary = "Reverse a whole allocation group (a split cost is reversed as a whole)",
             description = "Rows are never edited or deleted: the originals become REVERSED and negative REVERSAL rows net them out, " +
                     "dated like the original so the correction lands in the same period. 409 if already reversed.")

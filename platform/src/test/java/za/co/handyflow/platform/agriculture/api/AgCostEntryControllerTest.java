@@ -66,7 +66,7 @@ class AgCostEntryControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "AGRICULTURE_FINANCE")
+    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "AGRICULTURE_COST_MANAGE"})
     @DisplayName("POST /cost-entries records the cost, returns 201 with one row per target and checks the module")
     void createReturns201() throws Exception {
         when(costEntryService.createManual(any(), eq(farmId), any(), any())).thenReturn(List.of(row("1250.50")));
@@ -80,7 +80,7 @@ class AgCostEntryControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "AGRICULTURE_FINANCE")
+    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "AGRICULTURE_COST_MANAGE"})
     @DisplayName("POST without allocations, or with a non-positive amount, is a 400 and never reaches the service")
     void createValidatesTheRequest() throws Exception {
         TenantRequests.asTenant(mvc, post(BASE + "/farms/" + farmId + "/cost-entries").with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -134,7 +134,7 @@ class AgCostEntryControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "AGRICULTURE_FINANCE")
+    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "AGRICULTURE_COST_MANAGE"})
     @DisplayName("POST /cost-entries/groups/{id}/reverse works with or without a reason")
     void reverse() throws Exception {
         when(costEntryService.reverseGroup(any(), eq(groupId), any(), any())).thenReturn(List.of(row("-10")));

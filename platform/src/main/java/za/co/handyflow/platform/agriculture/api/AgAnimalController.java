@@ -79,7 +79,7 @@ public class AgAnimalController {
     }
 
     @PostMapping("/farms/{farmId}/animals")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     @Operation(summary = "Register a new individually-tracked animal")
     public ResponseEntity<ApiResponse<AnimalResponse>> createAnimal(
             @PathVariable UUID farmId, @Valid @RequestBody CreateAnimalRequest request) {
@@ -100,7 +100,7 @@ public class AgAnimalController {
     }
 
     @PutMapping("/animals/{id}")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<AnimalResponse>> updateAnimal(
             @PathVariable UUID id, @Valid @RequestBody UpdateAnimalRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -109,7 +109,7 @@ public class AgAnimalController {
     }
 
     @PatchMapping("/animals/{id}/move")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<AnimalResponse>> moveAnimal(
             @PathVariable UUID id, @RequestBody MoveAnimalRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -118,7 +118,7 @@ public class AgAnimalController {
     }
 
     @PatchMapping("/animals/{id}/status")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<AnimalResponse>> changeStatus(
             @PathVariable UUID id, @Valid @RequestBody ChangeAnimalStatusRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -127,7 +127,7 @@ public class AgAnimalController {
     }
 
     @PatchMapping("/animals/{id}/breeding-stock")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<AnimalResponse>> setBreedingStock(
             @PathVariable UUID id, @Valid @RequestBody SetBreedingStockRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -155,7 +155,7 @@ public class AgAnimalController {
     }
 
     @PostMapping("/animals/{id}/weight-records")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_LIVESTOCK_MANAGE')")
     @Operation(summary = "Record a weight measurement — also updates the animal's current weight")
     public ResponseEntity<ApiResponse<WeightRecordResponse>> recordWeight(
             @PathVariable UUID id, @Valid @RequestBody RecordWeightRequest request) {
@@ -176,7 +176,7 @@ public class AgAnimalController {
     }
 
     @PostMapping("/animals/{id}/health-events")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<HealthEventResponse>> createHealthEventForAnimal(
             @PathVariable UUID id, @Valid @RequestBody CreateHealthEventRequest request) {
         AgPathRules.requireAnimal(id, request.animalId(), request.groupId());
@@ -194,7 +194,7 @@ public class AgAnimalController {
     }
 
     @PutMapping("/health-events/{eventId}")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<HealthEventResponse>> updateHealthEvent(
             @PathVariable UUID eventId, @Valid @RequestBody UpdateHealthEventRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -203,7 +203,7 @@ public class AgAnimalController {
     }
 
     @PatchMapping("/health-events/{eventId}/complete")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<HealthEventResponse>> markHealthEventCompleted(@PathVariable UUID eventId) {
         featureGuard.requireModule(SOURCE_MODULE);
         return ResponseEntity.ok(ApiResponse.success("Marked completed",
@@ -211,7 +211,7 @@ public class AgAnimalController {
     }
 
     @PatchMapping("/health-events/{eventId}/acknowledge")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     @Operation(summary = "Acknowledge a due-date reminder without recording another completed event")
     public ResponseEntity<ApiResponse<HealthEventResponse>> acknowledgeHealthEventReminder(@PathVariable UUID eventId) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -231,7 +231,7 @@ public class AgAnimalController {
     }
 
     @PostMapping("/animals/{id}/breeding-records")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<BreedingRecordResponse>> createBreedingRecordForAnimal(
             @PathVariable UUID id, @Valid @RequestBody CreateBreedingRecordRequest request) {
         AgPathRules.requireAnimal(id, request.animalId(), request.groupId());
@@ -249,7 +249,7 @@ public class AgAnimalController {
     }
 
     @PatchMapping("/breeding-records/{recordId}/confirm-pregnant")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<BreedingRecordResponse>> confirmPregnant(
             @PathVariable UUID recordId, @RequestBody ConfirmPregnantRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -258,7 +258,7 @@ public class AgAnimalController {
     }
 
     @PatchMapping("/breeding-records/{recordId}/not-pregnant")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<BreedingRecordResponse>> markNotPregnant(@PathVariable UUID recordId) {
         featureGuard.requireModule(SOURCE_MODULE);
         return ResponseEntity.ok(ApiResponse.success("Marked not pregnant",
@@ -266,7 +266,7 @@ public class AgAnimalController {
     }
 
     @PatchMapping("/breeding-records/{recordId}/record-birth")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<BreedingRecordResponse>> recordBirth(
             @PathVariable UUID recordId, @Valid @RequestBody RecordBirthRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -275,7 +275,7 @@ public class AgAnimalController {
     }
 
     @PatchMapping("/breeding-records/{recordId}/aborted")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<BreedingRecordResponse>> markAborted(@PathVariable UUID recordId) {
         featureGuard.requireModule(SOURCE_MODULE);
         return ResponseEntity.ok(ApiResponse.success("Marked aborted",
@@ -283,7 +283,7 @@ public class AgAnimalController {
     }
 
     @PatchMapping("/breeding-records/{recordId}/failed")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<BreedingRecordResponse>> markFailed(@PathVariable UUID recordId) {
         featureGuard.requireModule(SOURCE_MODULE);
         return ResponseEntity.ok(ApiResponse.success("Marked failed",
@@ -302,7 +302,7 @@ public class AgAnimalController {
     }
 
     @PostMapping("/animals/{id}/movement-records")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<MovementRecordResponse>> createMovementRecordForAnimal(
             @PathVariable UUID id, @Valid @RequestBody CreateMovementRecordRequest request) {
         AgPathRules.requireAnimal(id, request.animalId(), request.groupId());
@@ -323,7 +323,7 @@ public class AgAnimalController {
     }
 
     @PostMapping("/animals/{id}/mortality-records")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_LIVESTOCK_MANAGE')")
     @Operation(summary = "Record a death — also sets the animal's status to DECEASED")
     public ResponseEntity<ApiResponse<MortalityRecordResponse>> createMortalityRecordForAnimal(
             @PathVariable UUID id, @Valid @RequestBody CreateMortalityRecordRequest request) {
@@ -345,7 +345,7 @@ public class AgAnimalController {
     }
 
     @PostMapping("/animals/{id}/feed-records")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<FeedRecordResponse>> createFeedRecordForAnimal(
             @PathVariable UUID id, @Valid @RequestBody CreateFeedRecordRequest request) {
         AgPathRules.requireAnimal(id, request.animalId(), request.groupId());
@@ -358,7 +358,7 @@ public class AgAnimalController {
     // Generic passthrough to EvidenceFacade, mirroring TrainingSessionController.
 
     @PostMapping(value = "/animals/{id}/evidence", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_LIVESTOCK_MANAGE')")
     @Operation(summary = "Attach a photo or document as evidence against an animal")
     public ResponseEntity<ApiResponse<EvidenceResponse>> attachEvidence(
             @PathVariable UUID id,
@@ -390,7 +390,7 @@ public class AgAnimalController {
     }
 
     @PostMapping("/animals/evidence/{evidenceId}/detach")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')")
     public ResponseEntity<ApiResponse<Void>> detachEvidence(@PathVariable UUID evidenceId) {
         featureGuard.requireModule(SOURCE_MODULE);
         evidenceFacade.detachScoped(TenantContext.getTenantIdAsObject(), SOURCE_MODULE, ENTITY_TYPE, evidenceId);

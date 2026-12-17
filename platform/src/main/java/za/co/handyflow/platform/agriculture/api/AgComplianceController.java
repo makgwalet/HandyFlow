@@ -32,7 +32,7 @@ public class AgComplianceController {
     private final FeatureGuard featureGuard;
 
     @PutMapping("/farms/{farmId}/marks")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_COMPLIANCE_MANAGE')")
     @Operation(summary = "Set the farm's registered brand mark, ear mark and mark registration number")
     public ResponseEntity<ApiResponse<FarmResponse>> updateMarks(@PathVariable UUID farmId, @RequestBody UpdateFarmMarksRequest request) {
         featureGuard.requireModule("agriculture");

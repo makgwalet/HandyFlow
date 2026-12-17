@@ -45,7 +45,7 @@ public class AgInventoryItemController {
     }
 
     @PostMapping("/farms/{farmId}/inventory-items")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_INVENTORY_MANAGE')")
     @Operation(summary = "Add a stock item to a farm")
     public ResponseEntity<ApiResponse<InventoryItemResponse>> createItem(
             @PathVariable UUID farmId, @Valid @RequestBody CreateInventoryItemRequest request) {
@@ -66,7 +66,7 @@ public class AgInventoryItemController {
     }
 
     @PutMapping("/inventory-items/{id}")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_INVENTORY_MANAGE')")
     public ResponseEntity<ApiResponse<InventoryItemResponse>> updateItem(
             @PathVariable UUID id, @Valid @RequestBody UpdateInventoryItemRequest request) {
         featureGuard.requireModule("agriculture");
@@ -75,7 +75,7 @@ public class AgInventoryItemController {
     }
 
     @PostMapping("/inventory-items/{id}/receive")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_INVENTORY_MANAGE')")
     @Operation(summary = "Record stock received — increases current quantity")
     public ResponseEntity<ApiResponse<InventoryItemResponse>> receive(
             @PathVariable UUID id, @Valid @RequestBody ReceiveInventoryRequest request) {
@@ -85,7 +85,7 @@ public class AgInventoryItemController {
     }
 
     @PostMapping("/inventory-items/{id}/issue")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_INVENTORY_MANAGE')")
     @Operation(summary = "Record stock issued — decreases current quantity, fails if insufficient stock")
     public ResponseEntity<ApiResponse<InventoryItemResponse>> issue(
             @PathVariable UUID id, @Valid @RequestBody IssueInventoryRequest request) {
@@ -95,7 +95,7 @@ public class AgInventoryItemController {
     }
 
     @PostMapping("/inventory-items/{id}/adjust")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_INVENTORY_MANAGE')")
     @Operation(summary = "Set current quantity directly — e.g. after a stock count")
     public ResponseEntity<ApiResponse<InventoryItemResponse>> adjust(
             @PathVariable UUID id, @Valid @RequestBody AdjustInventoryRequest request) {
@@ -105,7 +105,7 @@ public class AgInventoryItemController {
     }
 
     @PatchMapping("/inventory-items/{id}/deactivate")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_INVENTORY_MANAGE')")
     public ResponseEntity<ApiResponse<InventoryItemResponse>> deactivateItem(@PathVariable UUID id) {
         featureGuard.requireModule("agriculture");
         return ResponseEntity.ok(ApiResponse.success("Inventory item deactivated",
@@ -113,7 +113,7 @@ public class AgInventoryItemController {
     }
 
     @PatchMapping("/inventory-items/{id}/reactivate")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_INVENTORY_MANAGE')")
     public ResponseEntity<ApiResponse<InventoryItemResponse>> reactivateItem(@PathVariable UUID id) {
         featureGuard.requireModule("agriculture");
         return ResponseEntity.ok(ApiResponse.success("Inventory item reactivated",

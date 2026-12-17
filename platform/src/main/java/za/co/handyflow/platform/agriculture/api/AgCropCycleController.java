@@ -85,7 +85,7 @@ public class AgCropCycleController {
     }
 
     @PostMapping("/farms/{farmId}/crop-cycles")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     @Operation(summary = "Start a new crop cycle (planting instance)")
     public ResponseEntity<ApiResponse<CropCycleResponse>> createCropCycle(
             @PathVariable UUID farmId, @Valid @RequestBody CreateCropCycleRequest request) {
@@ -106,7 +106,7 @@ public class AgCropCycleController {
     }
 
     @PutMapping("/crop-cycles/{id}")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     public ResponseEntity<ApiResponse<CropCycleResponse>> updateCropCycle(
             @PathVariable UUID id, @Valid @RequestBody UpdateCropCycleRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -125,7 +125,7 @@ public class AgCropCycleController {
     // ── Crop cycle state-machine transitions ────────────────────────────
 
     @PatchMapping("/crop-cycles/{id}/record-planting")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     @Operation(summary = "Record planting — PLANNED to PLANTED — optionally issuing seed from inventory")
     public ResponseEntity<ApiResponse<CropCycleResponse>> recordPlanting(
             @PathVariable UUID id, @Valid @RequestBody RecordPlantingRequest request) {
@@ -135,7 +135,7 @@ public class AgCropCycleController {
     }
 
     @PatchMapping("/crop-cycles/{id}/mark-growing")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     public ResponseEntity<ApiResponse<CropCycleResponse>> markGrowing(@PathVariable UUID id) {
         featureGuard.requireModule(SOURCE_MODULE);
         return ResponseEntity.ok(ApiResponse.success("Marked growing",
@@ -143,7 +143,7 @@ public class AgCropCycleController {
     }
 
     @PatchMapping("/crop-cycles/{id}/start-harvest")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     public ResponseEntity<ApiResponse<CropCycleResponse>> startHarvest(@PathVariable UUID id) {
         featureGuard.requireModule(SOURCE_MODULE);
         return ResponseEntity.ok(ApiResponse.success("Harvest started",
@@ -151,7 +151,7 @@ public class AgCropCycleController {
     }
 
     @PatchMapping("/crop-cycles/{id}/complete-harvest")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     public ResponseEntity<ApiResponse<CropCycleResponse>> completeHarvest(@PathVariable UUID id) {
         featureGuard.requireModule(SOURCE_MODULE);
         return ResponseEntity.ok(ApiResponse.success("Harvest completed",
@@ -159,7 +159,7 @@ public class AgCropCycleController {
     }
 
     @PatchMapping("/crop-cycles/{id}/mark-failed")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     public ResponseEntity<ApiResponse<CropCycleResponse>> markFailed(
             @PathVariable UUID id, @RequestBody(required = false) CropCycleReasonRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -169,7 +169,7 @@ public class AgCropCycleController {
     }
 
     @PatchMapping("/crop-cycles/{id}/abandon")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     public ResponseEntity<ApiResponse<CropCycleResponse>> abandon(
             @PathVariable UUID id, @RequestBody(required = false) CropCycleReasonRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -190,7 +190,7 @@ public class AgCropCycleController {
     }
 
     @PostMapping("/crop-cycles/{id}/input-applications")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_CROP_MANAGE')")
     @Operation(summary = "Record a fertiliser/pesticide/herbicide/fungicide/irrigation application")
     public ResponseEntity<ApiResponse<InputApplicationResponse>> createInputApplication(
             @PathVariable UUID id, @Valid @RequestBody CreateInputApplicationRequest request) {
@@ -211,7 +211,7 @@ public class AgCropCycleController {
     }
 
     @PostMapping("/crop-cycles/{id}/scouting-records")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_CROP_MANAGE')")
     public ResponseEntity<ApiResponse<ScoutingRecordResponse>> createScoutingRecord(
             @PathVariable UUID id, @Valid @RequestBody CreateScoutingRecordRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -228,7 +228,7 @@ public class AgCropCycleController {
     }
 
     @PutMapping("/scouting-records/{recordId}")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     public ResponseEntity<ApiResponse<ScoutingRecordResponse>> updateScoutingRecord(
             @PathVariable UUID recordId, @Valid @RequestBody UpdateScoutingRecordRequest request) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -237,7 +237,7 @@ public class AgCropCycleController {
     }
 
     @PatchMapping("/scouting-records/{recordId}/resolve")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     public ResponseEntity<ApiResponse<ScoutingRecordResponse>> resolveScoutingRecord(@PathVariable UUID recordId) {
         featureGuard.requireModule(SOURCE_MODULE);
         return ResponseEntity.ok(ApiResponse.success("Scouting record resolved",
@@ -245,7 +245,7 @@ public class AgCropCycleController {
     }
 
     @PatchMapping("/scouting-records/{recordId}/reopen")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     public ResponseEntity<ApiResponse<ScoutingRecordResponse>> reopenScoutingRecord(@PathVariable UUID recordId) {
         featureGuard.requireModule(SOURCE_MODULE);
         return ResponseEntity.ok(ApiResponse.success("Scouting record reopened",
@@ -253,7 +253,7 @@ public class AgCropCycleController {
     }
 
     @PatchMapping("/scouting-records/{recordId}/acknowledge-follow-up")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     @Operation(summary = "Acknowledge a follow-up reminder without resolving the underlying finding")
     public ResponseEntity<ApiResponse<ScoutingRecordResponse>> acknowledgeFollowUp(@PathVariable UUID recordId) {
         featureGuard.requireModule(SOURCE_MODULE);
@@ -273,7 +273,7 @@ public class AgCropCycleController {
     }
 
     @PostMapping("/crop-cycles/{id}/harvest-records")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_CROP_MANAGE')")
     @Operation(summary = "Record a yield/harvest — multiple records per cycle are expected for multi-pick crops")
     public ResponseEntity<ApiResponse<HarvestRecordResponse>> createHarvestRecord(
             @PathVariable UUID id, @Valid @RequestBody CreateHarvestRecordRequest request) {
@@ -286,7 +286,7 @@ public class AgCropCycleController {
     // Generic passthrough to EvidenceFacade, mirroring AgAnimalController.
 
     @PostMapping(value = "/crop-cycles/{id}/evidence", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('AGRICULTURE_CAPTURE', 'AGRICULTURE_CROP_MANAGE')")
     @Operation(summary = "Attach a photo or document as evidence against a crop cycle")
     public ResponseEntity<ApiResponse<EvidenceResponse>> attachEvidence(
             @PathVariable UUID id,
@@ -318,7 +318,7 @@ public class AgCropCycleController {
     }
 
     @PostMapping("/crop-cycles/evidence/{evidenceId}/detach")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     public ResponseEntity<ApiResponse<Void>> detachEvidence(@PathVariable UUID evidenceId) {
         featureGuard.requireModule(SOURCE_MODULE);
         evidenceFacade.detachScoped(TenantContext.getTenantIdAsObject(), SOURCE_MODULE, ENTITY_TYPE, evidenceId);

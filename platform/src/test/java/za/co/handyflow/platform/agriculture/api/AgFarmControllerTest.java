@@ -94,8 +94,8 @@ class AgFarmControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "AGRICULTURE_MANAGE")
-    @DisplayName("POST /farms with AGRICULTURE_MANAGE succeeds")
+    @WithMockUser(authorities = "AGRICULTURE_FARM_SETUP_MANAGE")
+    @DisplayName("POST /farms with AGRICULTURE_FARM_SETUP_MANAGE succeeds")
     void createFarmWithManageSucceeds() throws Exception {
         UUID id = UUID.randomUUID();
         when(farmService.createFarm(any(), any())).thenReturn(farmResponse(id));

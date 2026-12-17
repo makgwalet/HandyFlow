@@ -55,7 +55,7 @@ public class AgSpeciesController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     @Operation(summary = "Add a species to the tenant's catalogue")
     public ResponseEntity<ApiResponse<SpeciesResponse>> createSpecies(@Valid @RequestBody CreateSpeciesRequest request) {
         featureGuard.requireModule("agriculture");
@@ -64,7 +64,7 @@ public class AgSpeciesController {
     }
 
     @PostMapping("/defaults")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     @Operation(summary = "Add the standard species list; species the tenant already has are left alone")
     public ResponseEntity<ApiResponse<za.co.handyflow.platform.agriculture.dto.SeedDefaultsResponse>> addStandardSpecies() {
         featureGuard.requireModule("agriculture");
@@ -73,7 +73,7 @@ public class AgSpeciesController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     public ResponseEntity<ApiResponse<SpeciesResponse>> updateSpecies(
             @PathVariable UUID id, @Valid @RequestBody UpdateSpeciesRequest request) {
         featureGuard.requireModule("agriculture");
@@ -82,7 +82,7 @@ public class AgSpeciesController {
     }
 
     @PatchMapping("/{id}/deactivate")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     public ResponseEntity<ApiResponse<SpeciesResponse>> deactivateSpecies(@PathVariable UUID id) {
         featureGuard.requireModule("agriculture");
         return ResponseEntity.ok(ApiResponse.success("Species deactivated",
@@ -90,7 +90,7 @@ public class AgSpeciesController {
     }
 
     @PatchMapping("/{id}/reactivate")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     public ResponseEntity<ApiResponse<SpeciesResponse>> reactivateSpecies(@PathVariable UUID id) {
         featureGuard.requireModule("agriculture");
         return ResponseEntity.ok(ApiResponse.success("Species reactivated",

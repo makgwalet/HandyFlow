@@ -40,7 +40,7 @@ public class AgEnterpriseController {
     }
 
     @PostMapping("/farms/{farmId}/enterprises")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     @Operation(summary = "Add an enterprise (business line) to a farm")
     public ResponseEntity<ApiResponse<EnterpriseResponse>> createEnterprise(
             @PathVariable UUID farmId, @Valid @RequestBody CreateEnterpriseRequest request) {
@@ -61,7 +61,7 @@ public class AgEnterpriseController {
     }
 
     @PutMapping("/enterprises/{id}")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     public ResponseEntity<ApiResponse<EnterpriseResponse>> updateEnterprise(
             @PathVariable UUID id, @Valid @RequestBody UpdateEnterpriseRequest request) {
         featureGuard.requireModule("agriculture");
@@ -70,7 +70,7 @@ public class AgEnterpriseController {
     }
 
     @PatchMapping("/enterprises/{id}/deactivate")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     public ResponseEntity<ApiResponse<EnterpriseResponse>> deactivateEnterprise(@PathVariable UUID id) {
         featureGuard.requireModule("agriculture");
         return ResponseEntity.ok(ApiResponse.success("Enterprise deactivated",
@@ -78,7 +78,7 @@ public class AgEnterpriseController {
     }
 
     @PatchMapping("/enterprises/{id}/reactivate")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     public ResponseEntity<ApiResponse<EnterpriseResponse>> reactivateEnterprise(@PathVariable UUID id) {
         featureGuard.requireModule("agriculture");
         return ResponseEntity.ok(ApiResponse.success("Enterprise reactivated",

@@ -32,7 +32,7 @@ class AgLookupWiringTest {
             String code = src("api/" + c + ".java");
             int at = code.indexOf("@PostMapping(\"/defaults\")");
             assertTrue(at > 0, c);
-            assertTrue(code.substring(at, at + 140).contains("AGRICULTURE_MANAGE"), c);
+            assertTrue(code.substring(at, at + 140).contains("AGRICULTURE_FARM_SETUP_MANAGE"), c);
         }
     }
 }

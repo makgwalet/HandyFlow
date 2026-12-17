@@ -55,7 +55,7 @@ class AgStockImportWiringTest {
 
     @Test void theEndpointNeedsManageAndTheModule() throws IOException {
         String c = read("api/AgStockImportController.java");
-        assertTrue(c.contains("hasAuthority('AGRICULTURE_MANAGE')"));
+        assertTrue(c.contains("hasAuthority('AGRICULTURE_INVENTORY_MANAGE')"));
         assertTrue(before(c, "featureGuard.requireModule(\"agriculture\")", "importService.importItems("));
         assertTrue(c.contains("/{farmId}/inventory-items/import"));
         assertTrue(c.contains("@Valid @RequestBody"));

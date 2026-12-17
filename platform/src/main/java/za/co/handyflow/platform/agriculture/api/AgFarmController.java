@@ -95,7 +95,7 @@ public class AgFarmController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     @Operation(summary = "Register a new farm")
     public ResponseEntity<ApiResponse<FarmResponse>> createFarm(@Valid @RequestBody CreateFarmRequest request) {
         featureGuard.requireModule("agriculture");
@@ -104,7 +104,7 @@ public class AgFarmController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     public ResponseEntity<ApiResponse<FarmResponse>> updateFarm(
             @PathVariable UUID id, @Valid @RequestBody UpdateFarmRequest request) {
         featureGuard.requireModule("agriculture");
@@ -113,7 +113,7 @@ public class AgFarmController {
     }
 
     @PatchMapping("/{id}/manager")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     @Operation(summary = "Assign (or clear, with a null managerId) a farm manager — validated against HR")
     public ResponseEntity<ApiResponse<FarmResponse>> assignManager(
             @PathVariable UUID id, @RequestBody AssignManagerRequest request) {
@@ -123,7 +123,7 @@ public class AgFarmController {
     }
 
     @PatchMapping("/{id}/deactivate")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     public ResponseEntity<ApiResponse<FarmResponse>> deactivateFarm(@PathVariable UUID id) {
         featureGuard.requireModule("agriculture");
         return ResponseEntity.ok(ApiResponse.success("Farm deactivated",
@@ -131,7 +131,7 @@ public class AgFarmController {
     }
 
     @PatchMapping("/{id}/reactivate")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_FARM_SETUP_MANAGE')")
     public ResponseEntity<ApiResponse<FarmResponse>> reactivateFarm(@PathVariable UUID id) {
         featureGuard.requireModule("agriculture");
         return ResponseEntity.ok(ApiResponse.success("Farm reactivated",

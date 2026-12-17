@@ -61,7 +61,7 @@ class AgAnimalImportWiringTest {
     @Test void theEndpointNeedsManageAndTheModule() throws IOException {
         String c = read("api/AgAnimalImportController.java");
         assertTrue(c.contains("@PostMapping(\"/{farmId}/animals/import\")"));
-        assertTrue(c.contains("hasAuthority('AGRICULTURE_MANAGE')"));
+        assertTrue(c.contains("hasAuthority('AGRICULTURE_LIVESTOCK_MANAGE')"));
         assertTrue(c.contains("featureGuard.requireModule(\"agriculture\")"));
         assertTrue(c.contains("@Valid @RequestBody AnimalImportRequest request"));
         assertTrue(c.contains("TenantContext.getTenantIdAsObject()"));

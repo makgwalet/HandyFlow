@@ -76,7 +76,7 @@ class AgEquipmentFuelControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "FLEET_READ"})
+    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "AGRICULTURE_COST_MANAGE", "FLEET_READ"})
     @DisplayName("POST /equipment/cost returns 201; a body with no hours, zero hours or no targets is a 400 and never reaches the service")
     void costsEquipment() throws Exception {
         when(equipmentService.costUse(any(), eq(farmId), any(), any())).thenReturn(List.of());
@@ -128,7 +128,7 @@ class AgEquipmentFuelControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "FUEL_MARGIN_READ"})
+    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "AGRICULTURE_COST_MANAGE", "FUEL_MARGIN_READ"})
     @DisplayName("POST /fuel/allocate returns 201; a body with no dispatch or no targets is a 400")
     void allocatesFuel() throws Exception {
         when(fuelService.allocate(any(), eq(farmId), any(), any())).thenReturn(List.of());

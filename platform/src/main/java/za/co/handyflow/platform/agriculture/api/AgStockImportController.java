@@ -30,7 +30,7 @@ public class AgStockImportController {
     private final FeatureGuard featureGuard;
 
     @PostMapping("/{farmId}/inventory-items/import")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_INVENTORY_MANAGE')")
     @Operation(summary = "Import stock items from CSV rows (500 at most). Set dryRun to check without creating anything",
             description = "Every row is checked on the server. An item name already on the farm, or repeated in the file, is skipped and reported, never changed. " +
                     "An opening quantity is posted as a RECEIPT. Rows with a problem are reported with the reason; the others are created in one transaction.")

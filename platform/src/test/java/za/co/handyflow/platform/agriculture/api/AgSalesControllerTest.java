@@ -96,7 +96,7 @@ class AgSalesControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "INVOICE_READ"})
+    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "AGRICULTURE_SALES_MANAGE", "INVOICE_READ"})
     @DisplayName("POST /sales-allocations returns 201 with the allocated rows and their live revenue")
     void allocate() throws Exception {
         when(salesService.allocate(any(), eq(farmId), any(), any())).thenReturn(List.of(row()));
@@ -108,7 +108,7 @@ class AgSalesControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "INVOICE_READ"})
+    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "AGRICULTURE_SALES_MANAGE", "INVOICE_READ"})
     @DisplayName("POST without targets, without an invoice line, or with a non-positive quantity is a 400 and never reaches the service")
     void allocateValidatesTheRequest() throws Exception {
         TenantRequests.asTenant(mvc, post(BASE + "/farms/" + farmId + "/sales-allocations").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"invoiceLineId\":\"" + lineId + "\"}"))
@@ -156,7 +156,7 @@ class AgSalesControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "AGRICULTURE_FINANCE")
+    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "AGRICULTURE_SALES_MANAGE"})
     @DisplayName("DELETE /sales-allocations/{id} removes an allocation with just AGRICULTURE_FINANCE (it reads no invoice data)")
     void remove() throws Exception {
         UUID id = UUID.randomUUID();

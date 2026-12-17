@@ -74,7 +74,7 @@ class AgLabourControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "AGRICULTURE_FINANCE")
+    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "AGRICULTURE_COST_MANAGE"})
     @DisplayName("PUT /finance/settings saves them; a body missing a number is a 400 and never reaches the service")
     void updateSettings() throws Exception {
         when(settingsService.update(any(), any(), any())).thenReturn(new FinanceSettingsResponse(new BigDecimal("40.00"), new BigDecimal("2.00"), true));
@@ -148,7 +148,7 @@ class AgLabourControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "AGRICULTURE_FINANCE")
+    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "AGRICULTURE_COST_MANAGE"})
     @DisplayName("POST /labour/cost returns 201, passing the caller's HR access (false here) to the service")
     void costWithoutHrAccess() throws Exception {
         when(labourService.cost(any(), eq(farmId), any(), eq(false), any())).thenReturn(List.of());
@@ -160,7 +160,7 @@ class AgLabourControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "HR_READ"})
+    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "AGRICULTURE_COST_MANAGE", "HR_READ"})
     @DisplayName("POST /labour/cost with HR access tells the service so")
     void costWithHrAccess() throws Exception {
         when(labourService.cost(any(), eq(farmId), any(), eq(true), any())).thenReturn(List.of());
@@ -172,7 +172,7 @@ class AgLabourControllerTest {
     }
 
     @Test
-    @WithMockUser(authorities = "AGRICULTURE_FINANCE")
+    @WithMockUser(authorities = {"AGRICULTURE_FINANCE", "AGRICULTURE_COST_MANAGE"})
     @DisplayName("POST /labour/cost with no items, an item with no id, or a non-positive rate is a 400 and never reaches the service")
     void costValidatesTheRequest() throws Exception {
         TenantRequests.asTenant(mvc, post(BASE + "/farms/" + farmId + "/labour/cost").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());

@@ -43,7 +43,7 @@ public class AgSeasonController {
     }
 
     @PostMapping("/farms/{farmId}/seasons")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     @Operation(summary = "Define a new planting season for a farm")
     public ResponseEntity<ApiResponse<SeasonResponse>> createSeason(
             @PathVariable UUID farmId, @Valid @RequestBody CreateSeasonRequest request) {
@@ -64,7 +64,7 @@ public class AgSeasonController {
     }
 
     @PutMapping("/seasons/{id}")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     public ResponseEntity<ApiResponse<SeasonResponse>> updateSeason(
             @PathVariable UUID id, @Valid @RequestBody UpdateSeasonRequest request) {
         featureGuard.requireModule("agriculture");
@@ -73,7 +73,7 @@ public class AgSeasonController {
     }
 
     @PatchMapping("/seasons/{id}/activate")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     public ResponseEntity<ApiResponse<SeasonResponse>> activateSeason(@PathVariable UUID id) {
         featureGuard.requireModule("agriculture");
         return ResponseEntity.ok(ApiResponse.success("Season activated",
@@ -81,7 +81,7 @@ public class AgSeasonController {
     }
 
     @PatchMapping("/seasons/{id}/close")
-    @PreAuthorize("hasAuthority('AGRICULTURE_MANAGE')")
+    @PreAuthorize("hasAuthority('AGRICULTURE_CROP_MANAGE')")
     public ResponseEntity<ApiResponse<SeasonResponse>> closeSeason(@PathVariable UUID id) {
         featureGuard.requireModule("agriculture");
         return ResponseEntity.ok(ApiResponse.success("Season closed",
