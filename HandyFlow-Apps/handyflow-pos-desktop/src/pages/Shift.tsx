@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { closeSession, currentSession, openSession, type CashSession } from '../api/pos'
+import { closeSession, currentSession, openSession, posSettings, type CashSession } from '../api/pos'
+import { Movements } from '../components/Movements'
 import { errorText } from '../api/client'
 import { parseAmount, rand } from '../lib/money'
 import { useSettings } from '../store/settings'
@@ -11,6 +12,8 @@ export function Shift({ online }: { online: boolean }) {
   const [amount, setAmount] = useState(''); const [notes, setNotes] = useState('')
   const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false)
   const held = queue.held()
+  const [moves, setMoves] = useState(false)
+  useEffect(() => { if (online) void posSettings().then((x) => setMoves(x.cashMovements)).catch(() => setMoves(false)) }, [online])
 
   const load = useCallback(async () => { try { setS(await currentSession(tillId)); setError(null) } catch (e) { setError(errorText(e)) } }, [tillId])
   useEffect(() => { void load() }, [load])
@@ -35,7 +38,8 @@ export function Shift({ online }: { online: boolean }) {
         <>
           <p>Opened by {s.openedByName}. Float {rand(s.openingFloat)} · {s.transactionCount} sales · {rand(s.totalSales)}</p>
           {held.count > 0 && <div className="msg bad" role="alert">This till still holds {held.count} unsent offline sale{held.count === 1 ? '' : 's'}. Send them (Unsent sales) before closing, or they will miss this shift.</div>}
-          <label htmlFor="cnt">Cash counted in the drawer (R)</label>
+          {moves && <Movements sessionId={s.id} online={online} />}
+          <label htmlFor="cnt" style={{ marginTop: 16 }}>Cash counted in the drawer (R)</label>
           <input id="cnt" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
           <label htmlFor="nt">Notes (optional)</label><input id="nt" value={notes} onChange={(e) => setNotes(e.target.value)} />
           <button className="danger" style={{ marginTop: 12, width: '100%' }} disabled={busy || !online || held.count > 0} onClick={() => act('close')}>Close shift</button>

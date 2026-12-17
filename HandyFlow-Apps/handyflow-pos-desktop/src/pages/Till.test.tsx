@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 vi.mock('../api/pos', () => ({
   downloadPrices: vi.fn(), lookupBarcode: vi.fn(), priceCart: vi.fn(), receipt: vi.fn(), sell: vi.fn(),
+  posSettings: vi.fn(), cardsOn: vi.fn(), searchCustomers: vi.fn(), lookupCard: vi.fn(),
 }))
 import * as api from '../api/pos'
 import { Till } from './Till'
@@ -25,6 +26,8 @@ beforeEach(() => {
   localStorage.clear(); cleanup()
   Object.values(m).forEach((f) => f.mockReset())
   m.downloadPrices.mockResolvedValue({ items: [mug], pricesIncludeVat: true, skipped: 0 })
+  m.posSettings.mockResolvedValue({ enforcePriceControl: true, maxDiscountPctWithoutOverride: 10, cashMovements: false, pricesIncludeVat: true })
+  m.cardsOn.mockResolvedValue(true); m.searchCustomers.mockResolvedValue([])
   m.priceCart.mockResolvedValue({ subtotal: 100, discount: 0, vat: 15, total: 115 })
   m.receipt.mockResolvedValue({ tenantName: 'Corner Shop', transactionNumber: 'POS-000042', createdAt: '2026-12-17T10:00:00Z', items: [], totalAmount: 115, paymentMethod: 'CASH' })
   useSession.getState().signIn({ userId: 'u', email: 'a@b.c', name: 'Ann', permissions: ['POS_SELL'] }, 't')
@@ -96,5 +99,47 @@ describe('Till', () => {
     fireEvent.click(screen.getByRole('button', { name: /Charge/ }))
     expect((await screen.findByRole('alert')).textContent).toMatch(/switched off/)
     expect(m.sell).not.toHaveBeenCalled()
+  })
+
+  it('takes a split payment whose parts add up, and sends the legs', async () => {
+    m.sell.mockResolvedValue({ id: 's2', transactionNumber: 'POS-000043', totalAmount: 115, changeGiven: 0, createdAt: '2026-12-17T10:00:00Z' })
+    setup(); await addMug()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Charge R 115.00/ })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Split' }))
+    fireEvent.change(screen.getByLabelText('Part 1 amount'), { target: { value: '100' } })
+    fireEvent.change(screen.getByLabelText('Part 2 amount'), { target: { value: '10' } })
+    fireEvent.change(screen.getByLabelText('Part 2 reference'), { target: { value: 'AUTH77' } })
+    fireEvent.click(screen.getByRole('button', { name: /Charge/ }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/add up to 110.00, not the total 115.00/)
+    expect(m.sell).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Last part = rest' }))
+    fireEvent.click(screen.getByRole('button', { name: /Charge/ }))
+    await waitFor(() => expect(m.sell).toHaveBeenCalled())
+    expect(m.sell.mock.calls[0][1]).toMatchObject({ paymentMethod: 'SPLIT', splitPayments: [{ paymentMethod: 'CASH', amount: 100 }, { paymentMethod: 'CARD', amount: 15, paymentRef: 'AUTH77' }] })
+  })
+
+  it('will not put a sale on account without a customer', async () => {
+    setup(); await addMug()
+    fireEvent.click(screen.getByRole('button', { name: 'On account' }))
+    fireEvent.click(screen.getByRole('button', { name: /Charge/ }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Choose the customer/)
+    expect(m.sell).not.toHaveBeenCalled()
+  })
+
+  it('caps a cashier at the price-control limit', async () => {
+    setup(); await addMug()
+    await waitFor(() => expect(m.posSettings).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 0))
+    fireEvent.change(screen.getByLabelText('Discount percent on Mug'), { target: { value: '15' } })
+    expect((await screen.findByRole('alert')).textContent).toMatch(/above 10% needs a supervisor/)
+  })
+
+  it('puts a sale on hold and brings it back', async () => {
+    setup(); await addMug()
+    fireEvent.click(screen.getByRole('button', { name: 'Hold sale' }))
+    await waitFor(() => expect(screen.getByText('Scan or pick an item')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /Held sales \(1\)/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Recall' }))
+    await waitFor(() => expect(screen.getByLabelText('Quantity of Mug')).toBeTruthy())
   })
 })

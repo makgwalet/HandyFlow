@@ -75,3 +75,29 @@ export interface Receipt {
   paymentMethod: string; amountTendered?: number | null; changeGiven?: number | null
 }
 export const receipt = async (id: string) => unwrap<Receipt>(await api.get(`/api/v1/pos/transactions/${id}/receipt`))
+
+// ── Sale types ──────────────────────────────────────────────────────────────
+
+export interface PosSettings { enforcePriceControl: boolean; maxDiscountPctWithoutOverride: number | null; cashMovements: boolean; pricesIncludeVat: boolean }
+export async function posSettings(): Promise<PosSettings> {
+  const s = unwrap<Partial<PosSettings>>(await api.get('/api/v1/pos/settings'))
+  return { enforcePriceControl: !!s.enforcePriceControl, maxDiscountPctWithoutOverride: s.maxDiscountPctWithoutOverride ?? null, cashMovements: !!s.cashMovements, pricesIncludeVat: !!s.pricesIncludeVat }
+}
+
+/** Whether gift cards are switched on for this business. Anything but a clear yes is a no. */
+export async function cardsOn(): Promise<boolean> {
+  try { return !!unwrap<{ enabled?: boolean }>(await api.get('/api/v1/pos/cards/settings'))?.enabled } catch { return false }
+}
+
+export interface Customer { id: string; name: string; blocked?: boolean; email?: string | null; phone?: string | null }
+export async function searchCustomers(q: string): Promise<Customer[]> {
+  try { const r = unwrap<Customer[]>(await api.get('/api/v1/pos/customers/search', { params: { q } })); return Array.isArray(r) ? r : [] } catch { return [] }
+}
+
+export interface CardView { maskedCode: string; balance: number | string; status: string; spendable: boolean; problem: string | null }
+export const lookupCard = async (code: string) => unwrap<CardView>(await api.post('/api/v1/pos/cards/lookup', { code }))
+
+export interface Movement { id: string; type: string; amount: number; reason?: string | null; createdByName?: string | null; createdAt?: string }
+export const movements = async (sessionId: string) => unwrap<Movement[]>(await api.get(`/api/v1/pos/cash-sessions/${sessionId}/movements`))
+export const addMovement = async (sessionId: string, body: { type: string; amount: number; reason: string | null; clientKey: string }) =>
+  unwrap<Movement>(await api.post(`/api/v1/pos/cash-sessions/${sessionId}/movements`, body))

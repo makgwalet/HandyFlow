@@ -15,7 +15,9 @@ A till for shops and kiosks. Tauri (Windows first) + React + TypeScript. It talk
 | Sales | Recent sales, reprint (marked REPRINT), refund (needs POS_MANAGE or POS_REFUND, online only). |
 | Offline | **Cash only**, last downloaded prices, queued on the till and sent when back online. Off until the owner sets every limit (below). |
 
-Not in this version: account sales, gift cards, loyalty, discounts, customers, exchanges, holding a sale, stock screens. Use the web till for those.
+**Sale types (0769, online only):** link a CRM customer; sell **on account** (needs a customer, goes through Invoicing); **split** a sale over two to four parts that add up exactly (change only on a cash part); pay with a **gift card** (code is checked for balance, never stored or logged; card must cover the sale; shown only when the business has cards on); **line discounts**, capped at the owner's price-control limit unless the cashier can override; **hold and recall** up to 20 sales on the till; **cash drop, paid-out and paid-in** during a shift (shown only when the business has cash movements on). Offline still refuses a customer, a discount, a split and anything but cash.
+
+Not in this version: exchanges, loyalty screens, management screens (summary, Z-report, stock, reports), lock screen and kiosk mode, disk-based offline queue. Use the web till for those.
 
 ## Offline selling
 
@@ -57,5 +59,5 @@ The server must allow this app's origin. A Tauri window uses `tauri://localhost`
 
 ## Verified and not
 
-Verified here: the logic and screens (42 tests), the type check, the web bundle, and the printer-path rules in Rust (2 tests, run standalone).
+Verified here: the logic and screens (58 tests), the type check, the web bundle, and the printer-path rules in Rust (2 tests, run standalone).
 **Not verified:** the Tauri shell has **not been compiled** (the workspace has no GTK or Windows tooling); installing it, the printer commands against a real printer and drawer, a real barcode scanner, a touch screen, sign-in and CORS against your server, and every screen's look. Please test in a test business before using it for real takings.
