@@ -1,5 +1,5 @@
 // Gift cards: sell one, look one up, see what is owed. The code is shown once, at the sale, and kept nowhere (not in storage, not in a cache).
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { apiClient } from "../../api/client"
 import { usePermission } from "../../hooks/usePermission"
 import { newKey } from "../fleet/idempotency"
@@ -7,8 +7,8 @@ import { getStoredTill, withTill } from "./posTill"
 import { money } from "./posSalesReport"
 import { referenceWarning } from "./posCardGuard"
 import {
-  SALE_METHODS, changeFor, liabilityTrouble, methodLabel, parseAmount, sellProblem, statusText,
-  type CardView, type Liability, type SlipView, type Sold,
+  SALE_METHODS, adjustmentProblem, adjustmentStatusText, changeFor, liabilityTrouble, methodLabel, parseAmount, parseChange, sellProblem, settingsFromForm, statusText,
+  type AdjustmentView, type CardSettings, type CardView, type Liability, type SlipView, type Sold,
 } from "./posGiftCard"
 
 function message(e: unknown, fallback: string): string {
@@ -102,12 +102,15 @@ function Sell() {
 }
 
 function Lookup() {
+  const canAdjust = usePermission("POS_CARD_ADJUST")
+  const [askOpen, setAskOpen] = useState(false); const [change, setChange] = useState(""); const [why, setWhy] = useState("")
+  const [askNote, setAskNote] = useState<string | null>(null); const [askError, setAskError] = useState<string | null>(null)
   const [code, setCode] = useState(""); const [card, setCard] = useState<CardView | null>(null)
   const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false)
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!code.trim()) { setError("Enter the card's code"); return }
-    setBusy(true); setError(null); setCard(null)
+    setBusy(true); setError(null); setCard(null); setAskOpen(false); setAskNote(null); setAskError(null)
     try { const r = await apiClient.post("/api/v1/pos/cards/lookup", { code: code.trim() }); setCard((r.data?.data ?? r.data) as CardView) }
     catch (err) { setError(message(err, "That card could not be looked up.")) } finally { setBusy(false); setCode("") }   // the typed code is cleared either way
   }
@@ -123,6 +126,25 @@ function Lookup() {
           <div><strong>{card.maskedCode}</strong> · {card.kind === "STORE_CREDIT" ? "Store credit" : "Gift card"}</div>
           <div>Balance <strong>{money(Number(card.balance))}</strong> of {money(Number(card.faceValue))}</div>
           <div>{statusText(card)}{card.expiresAt && <> · expires {new Date(card.expiresAt).toLocaleDateString("en-ZA")}</>}</div>
+          {canAdjust && card.status === "ACTIVE" && !askOpen && <div style={{ marginTop: 6 }}><button type="button" onClick={() => setAskOpen(true)}>Ask to change this balance…</button></div>}
+          {askOpen && (
+            <div style={{ marginTop: 6 }}>
+              <label style={label} htmlFor="gc-adj-change">Change (R, minus to take off)</label><input id="gc-adj-change" inputMode="decimal" value={change} onChange={(e) => setChange(e.target.value)} />
+              <label style={label} htmlFor="gc-adj-reason">Why</label><input id="gc-adj-reason" value={why} maxLength={200} onChange={(e) => setWhy(e.target.value)} />{" "}
+              <button type="button" onClick={async () => {
+                const problem = adjustmentProblem(change, why)
+                if (problem) { setAskError(problem); return }
+                setAskError(null)
+                try {
+                  await apiClient.post(`/api/v1/pos/cards/${card.id}/adjustments`, { change: parseChange(change), reason: why.trim() })
+                  setAskNote("Asked. Nothing has changed: someone else must approve it under Balance changes."); setAskOpen(false); setChange(""); setWhy("")
+                } catch (err) { setAskError(message(err, "The request could not be made.")) }
+              }}>Send for approval</button>{" "}
+              <button type="button" onClick={() => setAskOpen(false)}>Cancel</button>
+              {askError && <p role="alert" style={{ color: "#b91c1c", fontSize: 12 }}>{askError}</p>}
+            </div>
+          )}
+          {askNote && <p role="status" style={{ fontSize: 12 }}>{askNote}</p>}
         </div>
       )}
     </form>
@@ -169,9 +191,88 @@ function Owed() {
   )
 }
 
+function Adjustments() {
+  const [rows, setRows] = useState<AdjustmentView[] | null>(null); const [error, setError] = useState<string | null>(null)
+  const [notes, setNotes] = useState<Record<string, string>>({}); const [busy, setBusy] = useState<string | null>(null); const [done, setDone] = useState<string | null>(null)
+  async function load(keepMessage = false) {
+    try { const r = await apiClient.get("/api/v1/pos/cards/adjustments"); setRows((r.data?.data ?? r.data) as AdjustmentView[]); if (!keepMessage) setError(null) }
+    catch (err) { setError(message(err, "Could not load the requests.")); setRows(null) }
+  }
+  useEffect(() => { void load() }, [])
+  async function decide(row: AdjustmentView, verb: "approve" | "reject") {
+    const note = (notes[row.id] ?? "").trim()
+    if (verb === "reject" && !note) { setError("Say why it is refused"); return }
+    setBusy(row.id); setError(null); setDone(null)
+    try {
+      await apiClient.post(`/api/v1/pos/cards/adjustments/${row.id}/${verb}`, { note: note || null })
+      setDone(verb === "approve" ? "Approved. The balance has changed. Tell your accountant: nothing is posted to the accounts yet." : "Refused. Nothing changed.")
+    } catch (err) { setError(message(err, "That could not be done.")) } finally { setBusy(null); await load(true) }
+  }
+  return (
+    <div style={box}>
+      <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Balance changes waiting for approval</h3>
+      <p style={{ fontSize: 12, opacity: 0.7, margin: "0 0 8px" }}>A balance is only changed when a different person from the one who asked approves it.</p>
+      {error && <p role="alert" style={{ color: "#b91c1c", fontSize: 12 }}>{error}</p>}
+      {done && <p role="status" style={{ fontSize: 12 }}>{done}</p>}
+      {rows && rows.length === 0 && <p style={{ fontSize: 13 }}>Nothing is waiting.</p>}
+      {rows && rows.map((r) => (
+        <div key={r.id} style={{ borderTop: "1px solid var(--hf-border)", padding: "8px 0", fontSize: 13 }}>
+          <div><strong>{r.maskedCode ?? "Card"}</strong> · {Number(r.change) > 0 ? "add" : "take off"} <strong>{money(Math.abs(Number(r.change)))}</strong> · {adjustmentStatusText(r.status)}</div>
+          <div style={{ fontSize: 12 }}>"{r.reason}" · asked by {r.requestedBy ?? "someone"} on {new Date(r.requestedAt).toLocaleDateString("en-ZA")}</div>
+          <input aria-label={`Note for ${r.id}`} placeholder="Note (needed to refuse)" maxLength={200} value={notes[r.id] ?? ""} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />{" "}
+          <button type="button" disabled={busy !== null} onClick={() => decide(r, "approve")}>Approve</button>{" "}
+          <button type="button" disabled={busy !== null} onClick={() => decide(r, "reject")}>Refuse</button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Settings() {
+  const [f, setF] = useState({ enabled: false, lockFailures: "", lockMinutes: "", maxSingle: "", maxDaily: "", expiryMonths: "" })
+  const [loaded, setLoaded] = useState(false); const [error, setError] = useState<string | null>(null); const [saved, setSaved] = useState(false)
+  useEffect(() => {
+    apiClient.get("/api/v1/pos/cards/settings").then((r) => {
+      const s = (r.data?.data ?? r.data) as CardSettings
+      setF({ enabled: s.enabled, lockFailures: s.lockFailures?.toString() ?? "", lockMinutes: s.lockMinutes?.toString() ?? "", maxSingle: s.maxSingle?.toString() ?? "",
+        maxDaily: s.maxDaily?.toString() ?? "", expiryMonths: s.expiryMonths?.toString() ?? "" }); setLoaded(true)
+    }).catch((err) => setError(message(err, "Could not load the settings.")))
+  }, [])
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setSaved(false)
+    const r = settingsFromForm(f)
+    if (!r.ok) { setError(r.problem); return }
+    setError(null)
+    try { await apiClient.put("/api/v1/pos/cards/settings", r.value); setSaved(true) } catch (err) { setError(message(err, "The settings could not be saved.")) }
+  }
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
+  return (
+    <form onSubmit={save} style={box}>
+      <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Gift card settings</h3>
+      <p style={{ fontSize: 12, opacity: 0.7, margin: "0 0 8px" }}>
+        There are no built-in numbers: you choose them. Leave a limit or the expiry blank for none. Cards also need the code secret set on the server before they can be turned on.
+        Keep them off in a real business until their money reaches the accounts.
+      </p>
+      <label style={{ fontSize: 13 }}><input type="checkbox" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} /> Gift cards are on</label>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
+        <div><label style={label} htmlFor="gs-lf">Wrong codes before a lock</label><input id="gs-lf" inputMode="numeric" value={f.lockFailures} onChange={set("lockFailures")} /></div>
+        <div><label style={label} htmlFor="gs-lm">Lock lasts (minutes)</label><input id="gs-lm" inputMode="numeric" value={f.lockMinutes} onChange={set("lockMinutes")} /></div>
+        <div><label style={label} htmlFor="gs-ms">Most one card may hold (R)</label><input id="gs-ms" inputMode="decimal" value={f.maxSingle} onChange={set("maxSingle")} /></div>
+        <div><label style={label} htmlFor="gs-md">Most sold in a day (R)</label><input id="gs-md" inputMode="decimal" value={f.maxDaily} onChange={set("maxDaily")} /></div>
+        <div><label style={label} htmlFor="gs-em">Cards expire after (months)</label><input id="gs-em" inputMode="numeric" value={f.expiryMonths} onChange={set("expiryMonths")} /></div>
+      </div>
+      {error && <p role="alert" style={{ color: "#b91c1c", fontSize: 12 }}>{error}</p>}
+      {saved && <p role="status" style={{ fontSize: 12 }}>Saved.</p>}
+      <button type="submit" disabled={!loaded}>Save settings</button>
+    </form>
+  )
+}
+
 export default function PosGiftCards() {
   const canSell = usePermission("POS_CARD_ISSUE")
   const canLook = usePermission("POS_SELL")
+  const canAdjust = usePermission("POS_CARD_ADJUST")
+  const canSettings = usePermission("POS_ADMIN")
   const canOwed = usePermission("POS_CARD_ISSUE") || usePermission("POS_CARD_ADJUST") || usePermission("POS_MANAGE") || usePermission("POS_ADMIN")
   return (
     <div style={{ maxWidth: 760 }}>
@@ -182,7 +283,9 @@ export default function PosGiftCards() {
       {canSell && <Sell />}
       {(canLook || canSell) && <Lookup />}
       {canOwed && <Owed />}
-      {!canSell && !canLook && !canOwed && <p style={{ fontSize: 13 }}>You do not have access to gift cards.</p>}
+      {canAdjust && <Adjustments />}
+      {canSettings && <Settings />}
+      {!canSell && !canLook && !canOwed && !canAdjust && !canSettings && <p style={{ fontSize: 13 }}>You do not have access to gift cards.</p>}
     </div>
   )
 }

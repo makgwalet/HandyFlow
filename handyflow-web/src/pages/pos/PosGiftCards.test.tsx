@@ -4,7 +4,8 @@ import PosGiftCards from "./PosGiftCards"
 import { apiClient } from "../../api/client"
 import { useAuthStore } from "../../store/auth.store"
 
-vi.mock("../../api/client", () => ({ apiClient: { get: vi.fn(), post: vi.fn() } }))
+vi.mock("../../api/client", () => ({ apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }))
+const put = apiClient.put as unknown as ReturnType<typeof vi.fn>
 const get = apiClient.get as unknown as ReturnType<typeof vi.fn>
 const post = apiClient.post as unknown as ReturnType<typeof vi.fn>
 
@@ -13,7 +14,7 @@ const card = (over = {}) => ({ id: "c1", kind: "GIFT_CARD", maskedCode: "GC-•�
   customerId: null, issuedAt: null, activatedAt: null, spendable: true, problem: null, ...over })
 
 describe("PosGiftCards", () => {
-  beforeEach(() => { get.mockReset(); post.mockReset(); as(["POS_CARD_ISSUE", "POS_SELL"]) })
+  beforeEach(() => { get.mockReset(); post.mockReset(); put.mockReset(); as(["POS_CARD_ISSUE", "POS_SELL"]) })
   afterEach(cleanup)
 
   it("shows nothing but a notice to someone with no gift card rights", () => {
@@ -112,5 +113,76 @@ describe("PosGiftCards", () => {
     expect(post).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText("Yes, expire them"))
     await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/pos/cards/expire-due"))
+  })
+
+  it("lists waiting balance changes and approves one, saying nothing is in the accounts yet", async () => {
+    as(["POS_CARD_ADJUST"])
+    const row = { id: "a1", cardId: "c1", maskedCode: "GC-••••-••••-4T8B", change: -20, reason: "Till error", status: "PENDING", requestedBy: "Ann", requestedAt: "2026-12-17T08:00:00Z",
+      decidedBy: null, decidedAt: null, decisionNote: null }
+    get.mockResolvedValueOnce({ data: { data: [row] } }).mockResolvedValue({ data: { data: [] } })
+    post.mockResolvedValue({ data: { data: { ...row, status: "APPROVED" } } })
+    render(<PosGiftCards />)
+    await waitFor(() => expect(screen.getByText(/Till error/)).toBeTruthy())
+    fireEvent.click(screen.getByText("Approve"))
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/nothing is posted to the accounts/))
+    expect(post.mock.calls[0][0]).toBe("/api/v1/pos/cards/adjustments/a1/approve")
+    await waitFor(() => expect(screen.getByText("Nothing is waiting.")).toBeTruthy())
+  })
+
+  it("will not refuse a request without a note, and shows the server's reason when the same person tries to approve", async () => {
+    as(["POS_CARD_ADJUST"])
+    const row = { id: "a1", cardId: "c1", maskedCode: null, change: 5, reason: "Gift", status: "PENDING", requestedBy: "Me", requestedAt: "2026-12-17T08:00:00Z", decidedBy: null, decidedAt: null, decisionNote: null }
+    get.mockResolvedValue({ data: { data: [row] } })
+    post.mockRejectedValue({ response: { data: { message: "Someone else must approve a balance adjustment" } } })
+    render(<PosGiftCards />)
+    await waitFor(() => expect(screen.getByText("Approve")).toBeTruthy())
+    fireEvent.click(screen.getByText("Refuse"))
+    expect(screen.getByRole("alert").textContent).toMatch(/Say why it is refused/)
+    expect(post).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText("Approve"))
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Someone else must approve/))
+  })
+
+  it("asks to change a looked-up card's balance, with nothing changing until approved", async () => {
+    as(["POS_CARD_ADJUST", "POS_SELL"])
+    get.mockResolvedValue({ data: { data: [] } })
+    post.mockResolvedValueOnce({ data: { data: card() } }).mockResolvedValue({ data: { data: {} } })
+    render(<PosGiftCards />)
+    fireEvent.change(screen.getByLabelText("Card code"), { target: { value: "GC-7K2M-Q9XD-4T8B" } })
+    fireEvent.click(screen.getByText("Look up"))
+    await waitFor(() => expect(screen.getByText("Ask to change this balance…")).toBeTruthy())
+    fireEvent.click(screen.getByText("Ask to change this balance…"))
+    fireEvent.change(screen.getByLabelText("Change (R, minus to take off)"), { target: { value: "-20" } })
+    fireEvent.click(screen.getByText("Send for approval"))
+    expect(screen.getByRole("alert").textContent).toMatch(/Say why/)
+    fireEvent.change(screen.getByLabelText("Why"), { target: { value: "Till error" } })
+    fireEvent.click(screen.getByText("Send for approval"))
+    await waitFor(() => expect(screen.getByText(/Nothing has changed/)).toBeTruthy())
+    expect(post.mock.calls[1]).toEqual(["/api/v1/pos/cards/c1/adjustments", { change: -20, reason: "Till error" }])
+  })
+
+  it("loads the settings, refuses turning cards on without lock numbers, and saves a good form", async () => {
+    as(["POS_ADMIN"])
+    get.mockResolvedValue({ data: { data: { enabled: false, lockFailures: null, lockMinutes: null, maxSingle: null, maxDaily: null, expiryMonths: null } } })
+    put.mockResolvedValue({ data: { data: {} } })
+    render(<PosGiftCards />)
+    await waitFor(() => expect((screen.getByText("Save settings") as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByLabelText("Gift cards are on"))
+    fireEvent.click(screen.getByText("Save settings"))
+    expect(screen.getByRole("alert").textContent).toMatch(/before turning gift cards on/)
+    expect(put).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText("Wrong codes before a lock"), { target: { value: "5" } })
+    fireEvent.change(screen.getByLabelText("Lock lasts (minutes)"), { target: { value: "15" } })
+    fireEvent.click(screen.getByText("Save settings"))
+    await waitFor(() => expect(screen.getByText("Saved.")).toBeTruthy())
+    expect(put.mock.calls[0]).toEqual(["/api/v1/pos/cards/settings", { enabled: true, lockFailures: 5, lockMinutes: 15, maxSingle: null, maxDaily: null, expiryMonths: null }])
+  })
+
+  it("shows the adjustment queue and settings only to those who hold the rights", () => {
+    as(["POS_CARD_ISSUE"])
+    get.mockResolvedValue({ data: { data: [] } })
+    render(<PosGiftCards />)
+    expect(screen.queryByText("Balance changes waiting for approval")).toBeNull()
+    expect(screen.queryByText("Gift card settings")).toBeNull()
   })
 })

@@ -112,3 +112,5 @@ Read from the code only; nothing was run. I did not confirm how the Z-report tre
 - **G8 (built in 0755):** a numbered till slip (GCS-000001 series) for every gift card sale, reprintable and audited. Not built: the card screens that show and print it, and a slip for store credit or a re-issue.
 
 - **G9 (built in 0756):** the first gift card screens: sell a card (code shown once, slip shown and printed), check a balance, what is owed with the proof and a confirmed expiry run. Not built: the card settings screen, the adjustment queue screen, paying with a card on the sale screen, a refund-to-store-credit screen, loyalty screens.
+
+- **G10 (built in 0757):** the card settings screen and the balance-change queue (ask from a looked-up card, approve or refuse). Not built: paying with a card on the sale screen, store-credit refund screen, cancel or replace a card from the screen, loyalty screens.

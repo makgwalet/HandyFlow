@@ -72,3 +72,53 @@ export function liabilityTrouble(l: Pick<Liability, "reconciliationDifference" |
   if (l.cardsOutOfBalance > 0) return `${l.cardsOutOfBalance} card(s) hold a balance that does not match their own entries. Do not rely on these figures; tell your accountant.`
   return null
 }
+
+export interface CardSettings { enabled: boolean; lockFailures: number | null; lockMinutes: number | null; maxSingle: number | string | null; maxDaily: number | string | null; expiryMonths: number | null }
+export interface AdjustmentView {
+  id: string; cardId: string; maskedCode: string | null; change: number | string; reason: string; status: string
+  requestedBy: string | null; requestedAt: string; decidedBy: string | null; decidedAt: string | null; decisionNote: string | null
+}
+
+/** A whole number from text, or null when blank. NaN-free: anything that is not a whole number is "bad". */
+function wholeOrNull(text: string): number | null | "bad" {
+  const t = text.trim()
+  if (t === "") return null
+  return /^\d+$/.test(t) ? Number(t) : "bad"
+}
+
+/** The settings screen's fields turned into what the server takes, or the first problem, in the server's words. Blank means "none set". */
+export function settingsFromForm(f: { enabled: boolean; lockFailures: string; lockMinutes: string; maxSingle: string; maxDaily: string; expiryMonths: string }):
+  { ok: true; value: CardSettings } | { ok: false; problem: string } {
+  const lf = wholeOrNull(f.lockFailures), lm = wholeOrNull(f.lockMinutes), em = wholeOrNull(f.expiryMonths)
+  if (lf === "bad" || (lf !== null && lf < 1)) return { ok: false, problem: "The number of wrong codes before a lock must be at least 1" }
+  if (lm === "bad" || (lm !== null && lm < 1)) return { ok: false, problem: "The lock period must be at least 1 minute" }
+  const single = f.maxSingle.trim() === "" ? null : parseAmount(f.maxSingle)
+  const daily = f.maxDaily.trim() === "" ? null : parseAmount(f.maxDaily)
+  if (f.maxSingle.trim() !== "" && single === null) return { ok: false, problem: "The most one card may hold must be more than zero, with a dot and at most two decimals" }
+  if (f.maxDaily.trim() !== "" && daily === null) return { ok: false, problem: "The daily limit must be more than zero, with a dot and at most two decimals" }
+  if (single !== null && daily !== null && single > daily) return { ok: false, problem: "The most one card may hold cannot be above the daily limit" }
+  if (em === "bad" || (em !== null && (em < 1 || em > 120))) return { ok: false, problem: "The expiry period must be between 1 and 120 months" }
+  if (f.enabled && (lf === null || lm === null)) return { ok: false, problem: "Set how many wrong codes lock lookups, and for how long, before turning gift cards on" }
+  return { ok: true, value: { enabled: f.enabled, lockFailures: lf, lockMinutes: lm, maxSingle: single, maxDaily: daily, expiryMonths: em } }
+}
+
+/** A signed money change typed by a person ("-20.00" or "20"). Not zero, at most two decimals, a dot. Null when it is not one. */
+export function parseChange(text: string | null | undefined): number | null {
+  const t = (text ?? "").replace(/\s/g, "")
+  const m = /^([+-]?)(\d+(?:\.\d{1,2})?)$/.exec(t)
+  if (!m) return null
+  const n = Number(m[2])
+  return n > 0 ? (m[1] === "-" ? -n : n) : null
+}
+
+/** The first thing wrong with a balance-change request, or null. The server checks again, and checks again at approval. */
+export function adjustmentProblem(changeText: string, reason: string): string | null {
+  if (parseChange(changeText) === null) return "The change must not be zero, with a dot and at most two decimals. Use a minus sign to take money off."
+  if (!reason.trim()) return "Say why the balance is being adjusted"
+  if (reason.trim().length > 200) return "The reason can be at most 200 characters"
+  return null
+}
+
+export function adjustmentStatusText(status: string): string {
+  return status === "PENDING" ? "Waiting for someone else to approve" : status === "APPROVED" ? "Approved" : status === "REJECTED" ? "Refused" : status
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { changeFor, liabilityTrouble, methodLabel, parseAmount, sellProblem, statusText } from "./posGiftCard"
+import { adjustmentProblem, adjustmentStatusText, changeFor, parseChange, settingsFromForm, liabilityTrouble, methodLabel, parseAmount, sellProblem, statusText } from "./posGiftCard"
 
 describe("parseAmount", () => {
   it("accepts a plain positive amount with at most two decimals", () => {
@@ -52,5 +52,45 @@ describe("liabilityTrouble", () => {
     expect(liabilityTrouble({ reconciliationDifference: "0.00", cardsOutOfBalance: 0 })).toBeNull()
     expect(liabilityTrouble({ reconciliationDifference: "0.01", cardsOutOfBalance: 0 })).toMatch(/differ by 0.01/)
     expect(liabilityTrouble({ reconciliationDifference: 0, cardsOutOfBalance: 2 })).toMatch(/2 card\(s\)/)
+  })
+})
+
+const form = (over = {}) => ({ enabled: false, lockFailures: "", lockMinutes: "", maxSingle: "", maxDaily: "", expiryMonths: "", ...over })
+
+describe("settingsFromForm", () => {
+  it("turns blanks into none and numbers into numbers", () => {
+    expect(settingsFromForm(form({ enabled: true, lockFailures: "5", lockMinutes: "15", maxSingle: "500", expiryMonths: "24" }))).toEqual({
+      ok: true, value: { enabled: true, lockFailures: 5, lockMinutes: 15, maxSingle: 500, maxDaily: null, expiryMonths: 24 } })
+    expect(settingsFromForm(form())).toMatchObject({ ok: true, value: { enabled: false, lockFailures: null, maxSingle: null } })
+  })
+  it("will not turn cards on without the lock numbers", () => {
+    expect(settingsFromForm(form({ enabled: true, lockFailures: "5" }))).toMatchObject({ ok: false, problem: expect.stringMatching(/before turning gift cards on/) })
+  })
+  it("refuses nonsense in the server's words", () => {
+    expect(settingsFromForm(form({ lockFailures: "0" }))).toMatchObject({ ok: false, problem: expect.stringMatching(/at least 1/) })
+    expect(settingsFromForm(form({ lockFailures: "2.5" }))).toMatchObject({ ok: false })
+    expect(settingsFromForm(form({ lockMinutes: "0" }))).toMatchObject({ ok: false, problem: expect.stringMatching(/1 minute/) })
+    expect(settingsFromForm(form({ maxSingle: "0" }))).toMatchObject({ ok: false, problem: expect.stringMatching(/more than zero/) })
+    expect(settingsFromForm(form({ maxDaily: "1,5" }))).toMatchObject({ ok: false })
+    expect(settingsFromForm(form({ maxSingle: "600", maxDaily: "500" }))).toMatchObject({ ok: false, problem: expect.stringMatching(/above the daily limit/) })
+    expect(settingsFromForm(form({ expiryMonths: "121" }))).toMatchObject({ ok: false, problem: expect.stringMatching(/1 and 120/) })
+    expect(settingsFromForm(form({ expiryMonths: "120" }))).toMatchObject({ ok: true })
+  })
+})
+
+describe("balance change requests", () => {
+  it("reads a signed change and refuses zero, commas and three decimals", () => {
+    expect(parseChange("20")).toBe(20); expect(parseChange("+20.5")).toBe(20.5); expect(parseChange("-20.00")).toBe(-20); expect(parseChange(" - 5 ")).toBe(-5)
+    for (const t of ["0", "-0", "0.00", "", "abc", "1,5", "1.234", "--5"]) expect(parseChange(t)).toBeNull()
+  })
+  it("needs a reason of at most 200 characters", () => {
+    expect(adjustmentProblem("-20", "Till error")).toBeNull()
+    expect(adjustmentProblem("0", "x")).toMatch(/must not be zero/)
+    expect(adjustmentProblem("5", "  ")).toMatch(/why/)
+    expect(adjustmentProblem("5", "x".repeat(201))).toMatch(/200/)
+  })
+  it("says where a request stands", () => {
+    expect(adjustmentStatusText("PENDING")).toMatch(/someone else/)
+    expect(adjustmentStatusText("REJECTED")).toBe("Refused")
   })
 })
