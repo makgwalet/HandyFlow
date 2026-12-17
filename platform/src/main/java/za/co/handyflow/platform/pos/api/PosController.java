@@ -127,6 +127,16 @@ public class PosController {
                 posService.salesBy(TenantContext.getTenantIdAsObject(), from, to, groupBy)));
     }
 
+    @GetMapping("/reports/ledger-reconciliation")
+    @PreAuthorize("hasAuthority('POS_MANAGE')")
+    @Operation(summary = "Which POS takings reached the ledger, by shift and payment method, for a date range (read-only; at most 366 days). Step 1 of the historic catch-up; it posts nothing")
+    public ResponseEntity<ApiResponse<LedgerReconResponse>> ledgerReconciliation(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        return ResponseEntity.ok(ApiResponse.success(
+                posService.ledgerReconciliation(TenantContext.getTenantIdAsObject(), from, to)));
+    }
+
     @GetMapping("/attention")
     @PreAuthorize("hasAuthority('POS_MANAGE')")
     @Operation(summary = "Closed cash sessions whose sales journal did not reach the ledger, newest first, so a manager can fix the cause and post again")

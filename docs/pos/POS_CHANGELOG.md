@@ -485,3 +485,13 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - `POS_OPEN_DECISIONS.md` now records every answer (OD-07/09, 02, 11, 10, 05, 13, 06/14, 15, 16, 12, 17, S-2 and the accepted defaults) and what is still open (Q1 to Q4).
 - New `POS_DECISIONS_IMPLEMENTATION_MAP.md`: what each decision changes, what exists, the slices, the order, and four things the answers did not foresee: the stock-count variance rule needs a new Supply Chain stock count (none exists) and so my earlier till-cash 2C is not answered; VAT-inclusive by default needs existing tenants to stay as they are until switched; the payment capability in OD-12 does not exist in this repo; and a session closed but never attempted for posting is not visible to anyone, which I propose to close first.
 - Nothing was run; these are documents. No code, migration or setting changed.
+
+## 0706 — Ledger check: which takings reached the ledger (OD-16, R1)
+
+- New read-only report `GET /pos/reports/ledger-reconciliation?from&to` (**POS_MANAGE**; at most 366 days; days in South African time). It groups sales and refunds by the shift they belong to and by how that shift's journal went: in the ledger, nothing to post, skipped (no Accounting), shift still open, **failed**, **closed but never attempted**, and **not in any shift**. Each bucket is also split by payment method, and each shift lists its posting key and, if it failed, the reason.
+- It posts nothing and changes nothing. A row pointing at a shift that cannot be read, or at another business's shift, is counted as "not in any shift", never as posted; an unknown journal status is counted as "never attempted".
+- Screen: **Ledger check** under POS (POS_MANAGE). The headline never says "all fine"; at best it says POS has no record of takings missing.
+- **What it cannot show, and says so on the screen:** POS holds no invoice references for sales; it cannot look a journal up in Accounting (no lookup is offered to POS), so "in the ledger" means POS recorded a successful post; suspected duplicates outside POS's own posting key are for the accountant; accounting periods are not known to POS, so only sale days are shown.
+- **Run:** `PosLedgerReconRules` harness (all checks pass); 7 new front-end tests (140 POS and navigation tests pass); `tsc` clean. **Not run (needs your Maven):** the two JPQL queries, `PosLedgerReconServiceTest` (4), `PosLedgerReconRulesTest` (7) and the permission-table row.
+- **Choice you can overrule:** POS_MANAGE rather than POS_READ, because it shows takings by shift and failure reasons.
+- Next: R2 (accountant-approved catch-up) comes after the per-tender journal; the next slice is C1, refusing card numbers in references.

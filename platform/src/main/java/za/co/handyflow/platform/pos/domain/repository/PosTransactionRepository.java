@@ -296,6 +296,25 @@ public interface PosTransactionRepository extends JpaRepository<PosTransaction, 
         """)
     List<Object[]> refundsByTill(TenantId tenantId, Instant from, Instant to);
 
+    /** Ledger reconciliation (OD-16 step 1): sales by shift and payment method. Voids are left out. */
+    @Query("""
+        SELECT t.cashSessionId, t.paymentMethod, COUNT(t), COALESCE(SUM(t.totalAmount), 0), COALESCE(SUM(t.vatAmount), 0)
+        FROM PosTransaction t
+        WHERE t.tenantId = :tenantId AND t.createdAt >= :from AND t.createdAt < :to
+        AND t.status IN ('COMPLETED', 'REFUNDED') AND t.originalTransactionId IS NULL
+        GROUP BY t.cashSessionId, t.paymentMethod
+        """)
+    List<Object[]> reconSales(TenantId tenantId, Instant from, Instant to);
+
+    @Query("""
+        SELECT t.cashSessionId, t.paymentMethod, COUNT(t), COALESCE(SUM(t.totalAmount), 0), COALESCE(SUM(t.vatAmount), 0)
+        FROM PosTransaction t
+        WHERE t.tenantId = :tenantId AND t.createdAt >= :from AND t.createdAt < :to
+        AND t.status = 'COMPLETED' AND t.originalTransactionId IS NOT NULL
+        GROUP BY t.cashSessionId, t.paymentMethod
+        """)
+    List<Object[]> reconRefunds(TenantId tenantId, Instant from, Instant to);
+
     /** A customer's sales and refunds (voids left out), newest first. Sales have no original transaction; refunds do. */
     @Query("""
         SELECT t FROM PosTransaction t

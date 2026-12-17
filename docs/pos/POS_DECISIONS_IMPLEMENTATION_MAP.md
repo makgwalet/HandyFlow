@@ -29,7 +29,7 @@ The owner answered every open decision on 2026-12-17. The answers are recorded i
 
 ## Order I propose
 
-1. **R1** reconciliation report (read-only, nothing depends on it).
+1. **R1** reconciliation report (read-only, nothing depends on it).  **Done in 0706** (by shift and tender; invoice references and duplicates are not available to POS, and the screen says so).
 2. **C1** card-number refusal.
 3. **F1** closed-but-never-attempted journals made visible.
 4. **S1** no-type stock items report.

@@ -1696,6 +1696,56 @@ public class PosService {
                 salesLine(PosSalesByRules.totals(groups)));
     }
 
+    /**
+     * Which POS takings reached the ledger (OD-16 step 1). Read-only: it posts nothing and changes nothing. Sales are
+     * grouped by the shift they belong to and by how that shift's journal went. Days run in South African time, at most 366.
+     */
+    @Transactional(readOnly = true)
+    public LedgerReconResponse ledgerReconciliation(TenantId tenantId, java.time.LocalDate from, java.time.LocalDate to) {
+        try {
+            PosSalesByRules.checkRange(from, to);
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(e.getMessage());
+        }
+        Instant start = from.atStartOfDay(ZONE_SA).toInstant();
+        Instant end   = to.plusDays(1).atStartOfDay(ZONE_SA).toInstant();
+        List<PosLedgerReconRules.Row> rows = new ArrayList<>();
+        for (Object[] o : transactionRepo.reconSales(tenantId, start, end))   rows.add(reconRow(o, false));
+        for (Object[] o : transactionRepo.reconRefunds(tenantId, start, end)) rows.add(reconRow(o, true));
+
+        Set<UUID> ids = rows.stream().map(PosLedgerReconRules.Row::shiftId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<UUID, PosLedgerReconRules.Shift> shifts = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (PosCashSession s : cashSessionRepo.findAllById(ids)) {
+                if (!tenantId.equals(s.getTenantId())) continue;   // never read another business's shift
+                shifts.put(s.getId(), new PosLedgerReconRules.Shift(s.getId(), s.getSessionNumber(), s.getStatus(),
+                        s.getJournalStatus(), s.getJournalError()));
+            }
+        }
+        PosLedgerReconRules.Result r = PosLedgerReconRules.build(rows, shifts);
+        List<LedgerReconResponse.Bucket> buckets = r.buckets().stream().map(b -> new LedgerReconResponse.Bucket(
+                b.bucket().name(), b.bucket().label, b.bucket().explanation, b.bucket().notInLedger(), b.shifts(),
+                b.salesCount(), b.salesTotal(), b.refundsCount(), b.refundsTotal(), b.net())).toList();
+        List<LedgerReconResponse.Tender> tenders = r.tenders().stream().map(t -> new LedgerReconResponse.Tender(
+                t.bucket().name(), t.tender(), t.salesTotal(), t.refundsTotal(), t.net())).toList();
+        boolean capped = r.shifts().size() > 500;
+        List<LedgerReconResponse.Shift> shiftLines = r.shifts().stream().limit(500).map(s -> new LedgerReconResponse.Shift(
+                s.id(), s.number(), s.bucket().name(), PostingKeys.of("pos", "session-closed", s.id()), s.journalError(),
+                s.salesCount(), s.salesTotal(), s.refundsCount(), s.refundsTotal(), s.net())).toList();
+        List<String> notes = List.of(
+                "This report reads POS's own records. It cannot see Accounting, so \"In the ledger\" means POS recorded a successful post, not that Accounting was re-checked.",
+                "POS holds no invoice references for sales, so none are shown. Account sales and tax invoices are not built yet.",
+                "A shift's journal is posted once under its posting key, so POS cannot post one shift twice. A duplicate created outside POS (for example a manual journal for the same takings) is for the accountant to look for; use the posting key to find POS's own entry.",
+                "POS does not know accounting periods. Dates here are the days the sales were made, in South African time.",
+                "Takings by payment method use the sale's own method. A split sale appears as SPLIT.");
+        return new LedgerReconResponse(from, to, ZONE_SA.getId(), buckets, tenders, shiftLines, capped, r.notInLedgerNet(), notes);
+    }
+
+    private static PosLedgerReconRules.Row reconRow(Object[] o, boolean refund) {
+        return new PosLedgerReconRules.Row((UUID) o[0], (String) o[1], ((Number) o[2]).longValue(),
+                new BigDecimal(o[3].toString()), new BigDecimal(o[4].toString()), refund);
+    }
+
     /** Margin per item for a date range (phase 2E). Read-only; sales less returns; days in South African time; at most 366 days. */
     @Transactional(readOnly = true)
     public MarginResponse margin(TenantId tenantId, java.time.LocalDate from, java.time.LocalDate to) {

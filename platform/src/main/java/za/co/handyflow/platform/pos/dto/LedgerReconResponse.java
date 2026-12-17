@@ -1,0 +1,24 @@
+package za.co.handyflow.platform.pos.dto;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * OD-16 step 1: a read-only look at which POS takings reached the ledger. Nothing here posts or changes anything.
+ * Money is grouped by the shift each sale belongs to, because POS posts one journal per closed shift.
+ */
+public record LedgerReconResponse(
+        LocalDate from, LocalDate to, String timeZone,
+        List<Bucket> buckets, List<Tender> tenders, List<Shift> shifts, boolean shiftsCapped,
+        BigDecimal notInLedgerNet, List<String> notes) {
+
+    public record Bucket(String code, String label, String explanation, boolean notInLedger, int shifts,
+                         long salesCount, BigDecimal salesTotal, long refundsCount, BigDecimal refundsTotal, BigDecimal net) {}
+
+    public record Tender(String bucket, String tender, BigDecimal salesTotal, BigDecimal refundsTotal, BigDecimal net) {}
+
+    public record Shift(UUID id, String number, String bucket, String postingKey, String journalError,
+                        long salesCount, BigDecimal salesTotal, long refundsCount, BigDecimal refundsTotal, BigDecimal net) {}
+}

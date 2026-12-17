@@ -11,6 +11,7 @@ import PosSalesReport from './PosSalesReport'
 import PosReconciliation from './PosReconciliation'
 import PosMarginReport from './PosMarginReport'
 import PosRunningLow from './PosRunningLow'
+import PosLedgerRecon from './PosLedgerRecon'
 import PosStockManagedNote from './PosStockManagedNote'
 import PosCustomerPicker from './PosCustomerPicker'
 import type { CustomerPick } from './posCustomer'
@@ -1471,6 +1472,7 @@ export function PosPage() {
           case 'reports': return <PosSalesReport />
           case 'cash-ups': return <PosReconciliation />
           case 'margin': return <PosMarginReport />
+          case 'ledger-check': return <PosLedgerRecon />
           default: return null
         }
       }}>
