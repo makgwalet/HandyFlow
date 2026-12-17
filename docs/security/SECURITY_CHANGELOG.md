@@ -61,3 +61,7 @@ Approved as written on 17 Dec 2026, with the tenant token-version bump. Design a
 - **Tests added (unrun here):** `TokenKindsTest`, `JwtServiceTest` (guard token), `PatrolRoundServiceTest` (three cases), `SecurityRouteAuthorisationTest`. **Ran for real here:** the route scanner (found 4 open routes after the change, 13 before for the same logic) and the token rule.
 - **Report:** `SECURITY-P0-VERIFICATION-2026-12-17.md` (what was checked, what was not).
 - **Not done:** permission split, offline queue encryption on the device, guard app device pilot, API keys to the platform.
+
+## 0800: API keys and webhooks proposal (docs only)
+
+`SECURITY-API-KEYS-AND-WEBHOOKS-PROPOSAL-2026-12-17.md`: what exists (keys and webhooks live in Security only; other modules have their own separate keys), three options, a recommendation (a shared platform service, but only if a customer needs API access outside Security), and four decisions for the owner. No code, no behaviour change, nothing run.
