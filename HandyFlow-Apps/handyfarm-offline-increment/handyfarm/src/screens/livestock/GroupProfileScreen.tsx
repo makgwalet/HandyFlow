@@ -5,6 +5,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTheme } from '../../design-system/ThemeProvider';
 import { useGroup, useGroupWeightHistory } from '../../hooks/agriculture/useLivestock';
 import { LoadingView, ErrorBanner } from '../../components/FormPrimitives';
+import { loadErrorMessage } from '../../api/loadError';
 import { ProductionStackParamList } from '../../navigation/ProductionStackNavigator';
 
 type Props = NativeStackScreenProps<ProductionStackParamList, 'GroupProfile'>;
@@ -19,7 +20,7 @@ export function GroupProfileScreen({ route, navigation }: Props) {
   if (group.error || !group.data) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.background, padding: spacing.lg }}>
-        <ErrorBanner message="Couldn't load this group. Check your connection and try again." />
+        <ErrorBanner message={loadErrorMessage(group.error, 'group')} />
       </SafeAreaView>
     );
   }

@@ -5,6 +5,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTheme } from '../../design-system/ThemeProvider';
 import { useCropCyclesForFarm } from '../../hooks/agriculture/useCrops';
 import { LoadingView, ErrorBanner } from '../../components/FormPrimitives';
+import { loadErrorMessage } from '../../api/loadError';
 import { ProductionStackParamList } from '../../navigation/ProductionStackNavigator';
 
 type Props = NativeStackScreenProps<ProductionStackParamList, 'CropCycleList'>;
@@ -30,7 +31,7 @@ export function CropCycleListScreen({ route, navigation }: Props) {
         <Text style={[typography.h1, { color: colors.textPrimary }]}>{farmName}</Text>
         <Text style={[typography.caption, { color: colors.textSecondary, marginBottom: spacing.lg }]}>Crop cycles</Text>
 
-        {error && <ErrorBanner message="Couldn't load crop cycles. Check your connection and try again." />}
+        {error && <ErrorBanner message={loadErrorMessage(error, 'farm\'s crop cycles')} />}
 
         {isLoading ? (
           <LoadingView />

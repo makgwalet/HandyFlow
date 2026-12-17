@@ -113,3 +113,14 @@ Web only. Shown only to a user with `AGRICULTURE_ADMIN`; nothing changes for any
 - **Ran here:** the whole `src/pages/agriculture` folder (243 pass); no TypeScript errors in Agriculture files.
 - **Not run:** the panel in a browser; a render test of the panel (the logic is tested, the screen is not).
 - **Note:** the people list uses the identity users endpoint with `size=200`, as the bookkeeping team panel does; a tenant with more than 200 users would not see everyone.
+
+## 0796: HandyFarm app, a refused farm or record
+
+App only (`HandyFlow-Apps/handyfarm-offline-increment/handyfarm`, still Expo 52). No server change.
+
+- **Message:** when a farm, animal, group or crop cycle cannot load because the server answers 404, the screen says it isn't available any more and the person's access to the farm may have changed (not "check your connection"). A 403 says they lack permission. Other failures keep the old wording. Five screens use it (animal, group and crop cycle profiles; animal and crop cycle lists).
+- **No pointless retries:** a 4xx answer is not retried (it would be refused again); 408, 429, 5xx and no reply are tried once more, as before.
+- **Queued writes:** unchanged. A write for a farm the person has lost is refused with a 4xx and so lands in the existing "refused" state (0786), never retried on its own.
+- **Tests:** `loadError.test.ts` (4). Two deliberate breaks each failed it. All 20 app tests pass; `tsc` clean.
+- **Not run:** the app on a device or emulator; the screens themselves (the message logic is tested, the five screens are not rendered).
+- **Not done:** a farm list that refreshes the moment access changes; it refreshes the next time the list loads. The farm list screen already shows the server's own error text.

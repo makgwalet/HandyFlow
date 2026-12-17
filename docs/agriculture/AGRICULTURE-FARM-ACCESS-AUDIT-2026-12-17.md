@@ -50,4 +50,4 @@ Scheduled jobs and push notifications (they run tenant-wide today and would stil
 - **0793 (built):** the three summaries (decision 2): the dashboard, trends and profitability overview sum only the farms a restricted user may use. The evidence and audit routes were already done in 0792.
 - **0794 (built):** the server endpoint owners use to set a user's farm list (`/farm-access`, `AGRICULTURE_ADMIN`).
 - **0795 (built):** an "Access" tab on the farm page, for owners only, that calls it.
-- **0796:** the HandyFarm app handling a refused farm.
+- **0796 (built):** the HandyFarm app saying the right thing when a farm or record is refused.

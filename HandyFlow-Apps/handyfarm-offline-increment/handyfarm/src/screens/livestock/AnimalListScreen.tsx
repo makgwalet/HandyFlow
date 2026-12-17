@@ -5,6 +5,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTheme } from '../../design-system/ThemeProvider';
 import { useAnimalsForFarm, useGroupsForFarm } from '../../hooks/agriculture/useLivestock';
 import { LoadingView, ErrorBanner } from '../../components/FormPrimitives';
+import { loadErrorMessage } from '../../api/loadError';
 import { ProductionStackParamList } from '../../navigation/ProductionStackNavigator';
 import { Animal, AnimalGroup } from '../../domain-types/agriculture';
 
@@ -54,7 +55,7 @@ export function AnimalListScreen({ route, navigation }: Props) {
           ))}
         </View>
 
-        {error && <ErrorBanner message="Couldn't load livestock. Check your connection and try again." />}
+        {error && <ErrorBanner message={loadErrorMessage(error, 'farm\'s livestock')} />}
 
         {isLoading ? (
           <LoadingView />

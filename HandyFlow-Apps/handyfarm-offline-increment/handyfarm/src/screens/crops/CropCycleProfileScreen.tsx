@@ -13,6 +13,7 @@ import {
   useStartHarvest,
 } from '../../hooks/agriculture/useCrops';
 import { LoadingView, ErrorBanner, PrimaryButton } from '../../components/FormPrimitives';
+import { loadErrorMessage } from '../../api/loadError';
 import { ProductionStackParamList } from '../../navigation/ProductionStackNavigator';
 import { ApiError } from '../../api/client';
 import { CropCycleStatus } from '../../domain-types/agriculture';
@@ -44,7 +45,7 @@ export function CropCycleProfileScreen({ route, navigation }: Props) {
   if (cycle.error || !cycle.data) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.background, padding: spacing.lg }}>
-        <ErrorBanner message="Couldn't load this crop cycle. Check your connection and try again." />
+        <ErrorBanner message={loadErrorMessage(cycle.error, 'crop cycle')} />
       </SafeAreaView>
     );
   }
