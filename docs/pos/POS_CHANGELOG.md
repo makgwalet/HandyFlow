@@ -672,3 +672,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - **Run:** check of the totals rule for exclusive carts (the earlier cases, unchanged, all pass) and for inclusive and mixed carts against hand-worked figures (all pass), using a stand-in for the line class. **Not run (needs your Maven):** the new cases in `PosPricingRulesTest`, and all POS sale and exchange tests after this change: they are the check that the exclusive path did not move. Please run them.
 - Still to do before the setting can exist: the margin report (it would count VAT as margin on an inclusive line), receipt wording, Z-report/reports review, and a decision on how the till and settings screen present it.
 - Next: T2b step 3, those reports and the receipt; then the setting.
+
+## 0727 — Receipts and totals read true for VAT-inclusive lines (T2b step 3; still switched off)
+
+- **Checked, no change needed:** the margin report and the sales-by reports. They use each line's total less its VAT (or its total), which is right whether or not the price held the VAT. The margin report would **not** have counted VAT as margin; I was wrong to say so in 0726.
+- **Changed, for inclusive lines only:** the sale's stored subtotal is now the shelf total less the tax in the final amount, so "subtotal minus discount plus VAT equals total" still reads true on the receipt, the Z-report and any total made from stored sale figures. A refund of an inclusive line contributes its net to the refund's subtotal the same way. The text receipt adds "Prices include VAT." when any line is inclusive.
+- Still switched off: there is no setting, so no inclusive line exists and **every sale, refund and receipt is exactly as before**.
+- **Not checked:** the refund "paid versus lines" scaling for a sale discount works on line totals and should hold for inclusive lines, but I have not exercised it; the front-end receipt dialog and printed slip are unchanged and not reviewed for inclusive wording.
+- **Run:** check of the identity (subtotal minus discount plus VAT equals total) for inclusive carts with and without a sale discount (all pass; the earlier exclusive cases unchanged and passing). **Not run (needs your Maven):** the new cases in `PosPricingRulesTest` and the POS sale, refund and receipt tests after this change.
+- Next: the setting `pricesIncludeVat` itself (off by default, Q2: new tenants only), with a till and settings note. It is the last T2b step.

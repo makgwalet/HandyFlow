@@ -780,7 +780,10 @@ public class PosService {
             transactionItemRepo.save(refundItem);
             refundItems.add(refundItem);
 
-            subtotal = subtotal.add(refundItem.getUnitPrice().multiply(refundItem.getQty()));
+            // An inclusive line's price already holds its VAT: its share of the subtotal is net of it, so subtotal + VAT = total still holds.
+            subtotal = subtotal.add(refundItem.isPriceIncludesVat()
+                    ? refundItem.getLineTotal().subtract(refundItem.getVatAmount())
+                    : refundItem.getUnitPrice().multiply(refundItem.getQty()));
             totalVat = totalVat.add(refundItem.getVatAmount());
 
             PosDispositionRules.Disposition disposition = PosDispositionRules.parse(line.disposition());
@@ -2305,7 +2308,9 @@ public class PosService {
             sb.append("<td align='right'>").append(item.getQty()).append(" x ").append(item.getUnitPrice()).append("</td>");
             sb.append("<td align='right'>R ").append(item.getLineTotal()).append("</td></tr>");
         }
-        sb.append("</table><hr/>");
+        sb.append("</table>");
+        if (items.stream().anyMatch(PosTransactionItem::isPriceIncludesVat)) sb.append("<div style='font-size:11px'>Prices include VAT.</div>");
+        sb.append("<hr/>");
         sb.append("<table width='100%'>");
         sb.append("<tr><td>Subtotal</td><td align='right'>R ").append(txn.getSubtotal()).append("</td></tr>");
         if (txn.getDiscountAmount().compareTo(BigDecimal.ZERO) > 0) {

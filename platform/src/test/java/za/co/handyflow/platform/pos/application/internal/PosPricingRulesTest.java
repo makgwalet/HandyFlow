@@ -68,7 +68,14 @@ class PosPricingRulesTest {
         var t = PosPricingRules.totals(List.of(inclusive("1", "115.00", "15", "0")), null);
         assertThat(t.total()).isEqualByComparingTo("115.00");
         assertThat(t.vat()).isEqualByComparingTo("15.00");
-        assertThat(t.subtotal()).isEqualByComparingTo("115.00");
+        assertThat(t.subtotal()).isEqualByComparingTo("100.00");   // subtotal - discount + VAT = total still reads true
+    }
+
+    @Test void theReceiptIdentityHoldsForInclusiveCartsWithAndWithoutADiscount() {
+        for (String pct : new String[]{null, "10", "7.5"}) {
+            var t = PosPricingRules.totals(List.of(inclusive("2", "49.99", "15", "5"), inclusive("1", "10.00", "15", "0")), pct == null ? null : d(pct));
+            assertThat(t.subtotal().subtract(t.discount()).add(t.vat())).isEqualByComparingTo(t.total());
+        }
     }
 
     @Test void aSaleDiscountOnInclusiveLinesTakesTheTaxPartOfWhatIsLeft() {

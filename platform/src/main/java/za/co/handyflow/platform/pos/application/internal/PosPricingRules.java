@@ -46,6 +46,11 @@ final class PosPricingRules {
                 total = p.total();
             }
         }
+        if (items.stream().anyMatch(PosTransactionItem::isPriceIncludesVat)) {
+            // T2b: with VAT inside the shelf price, "subtotal - discount + VAT = total" still has to read true on receipts and reports,
+            // so the subtotal is the shelf total less the tax in the final amount (what the till shows as "excl. VAT" after discount).
+            subtotal = subtotal.subtract(vat);
+        }
         return new Totals(subtotal, vat, discount, saleDiscount, total);
     }
 
