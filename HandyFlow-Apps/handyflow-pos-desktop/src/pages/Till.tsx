@@ -83,6 +83,7 @@ export function Till({ online, markConnection, onQueued }: Props) {
   useEffect(() => {
     const d = new ScanDetector()
     const onKey = (e: KeyboardEvent) => {
+      if (useSession.getState().locked) return
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
       const code = d.key(e.key, Date.now())

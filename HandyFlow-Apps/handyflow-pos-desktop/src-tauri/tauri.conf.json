@@ -5,18 +5,44 @@
     "devPath": "http://localhost:1430",
     "distDir": "../dist"
   },
-  "package": { "productName": "HandyFlow POS", "version": "0.1.0" },
+  "package": {
+    "productName": "HandyFlow POS",
+    "version": "0.1.0"
+  },
   "tauri": {
-    "allowlist": { "all": false, "shell": { "all": false, "open": true } },
+    "allowlist": {
+      "all": false,
+      "shell": {
+        "all": false,
+        "open": true
+      },
+      "window": {
+        "all": false,
+        "setFullscreen": true
+      }
+    },
     "bundle": {
       "active": true,
-      "targets": ["nsis", "msi"],
+      "targets": [
+        "nsis",
+        "msi"
+      ],
       "identifier": "za.co.handyflow.pos",
       "icon": []
     },
-    "security": { "csp": null },
+    "security": {
+      "csp": null
+    },
     "windows": [
-      { "title": "HandyFlow POS", "width": 1280, "height": 800, "minWidth": 1024, "minHeight": 640, "resizable": true, "fullscreen": false }
+      {
+        "title": "HandyFlow POS",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 1024,
+        "minHeight": 640,
+        "resizable": true,
+        "fullscreen": false
+      }
     ]
   }
 }

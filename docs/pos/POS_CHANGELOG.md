@@ -1095,3 +1095,11 @@ Today a refund of a sale paid partly by gift card goes only back to the card, up
 - **Read only.** It uses existing routes (`/pos/summary`, `/pos/cash-sessions`, `/pos/cash-sessions/{id}/z-report`, `/pos/stock`, `/pos/stock/low`, `/pos/reports/sales-by`); the server still decides what each user may see. No server change.
 - **Limits:** online only; the Z-report is on screen, not printed; the stock list loads up to 500 rows.
 - **Run:** 67 front-end tests pass (new: range and stock helpers, and the five Manage screens including the offline and backwards-range cases); `tsc` clean; bundle builds. Not checked against your server or on a touch screen.
+
+## 0771 — POS desktop app: unattended behaviour (stage C)
+
+- **Added:** lock screen (button and idle timer), same-account unlock with the password re-entered and a 30-second hold after five wrong tries, a "someone else is taking over" path that clears the sale on screen but keeps unsent offline sales and held sales, kiosk setting (full screen, right-click menu off), and an "Unattended use" settings section (POS_ADMIN only).
+- **Controls:** while locked, the bar and screen are inert and barcode scans are ignored (a test fails if that guard is removed). The password is sent once and not kept; the lock keeps the sign-in, and unlocking swaps in a fresh token. A different account cannot unlock someone else's till.
+- **Not done, on purpose:** the updater, because it needs the owner's signing key and download address; none were invented. Kiosk is not a Windows lock-down (README says what to add).
+- **Server:** no change.
+- **Run:** 79 front-end tests pass (new: lock rules, lock screen, idle timer with fake clock, scan ignored while locked); `tsc` clean; bundle builds. **Not checked:** the full-screen call and its `window.setFullscreen` permission in `tauri.conf.json` (the shell is still uncompiled), and the lock on a real touch screen.

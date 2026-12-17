@@ -16,11 +16,15 @@ export interface TillSettings {
   drawerOnCash: boolean
   drawerPin: 0 | 1
   offline: OfflineSettings
+  /** Lock the screen after this many idle minutes. 0 = never. */
+  lockAfterMinutes: number
+  /** Full screen, no right-click menu. */
+  kiosk: boolean
 }
 
 export const DEFAULT_SETTINGS: TillSettings = {
   serverUrl: 'http://localhost:8080', tenantSlug: '', tillId: '', printMode: 'system', printerTarget: '', paper: 80,
-  drawerOnCash: false, drawerPin: 0, offline: OFFLINE_OFF,
+  drawerOnCash: false, drawerPin: 0, offline: OFFLINE_OFF, lockAfterMinutes: 10, kiosk: false,
 }
 
 const KEY = 'hf-pos.settings'

@@ -142,4 +142,13 @@ describe('Till', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Recall' }))
     await waitFor(() => expect(screen.getByLabelText('Quantity of Mug')).toBeTruthy())
   })
+
+  it('ignores a barcode scan while the till is locked', async () => {
+    setup(); await waitFor(() => expect(screen.getByText('Mug')).toBeTruthy())
+    useSession.setState({ locked: true })
+    for (const ch of '6001234567890') fireEvent.keyDown(window, { key: ch })
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(m.lookupBarcode).not.toHaveBeenCalled()
+    useSession.setState({ locked: false })
+  })
 })

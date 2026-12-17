@@ -19,7 +19,14 @@ A till for shops and kiosks. Tauri (Windows first) + React + TypeScript. It talk
 
 **Manage tab (0770, read only, online only, needs POS_READ):** today and this month's sales, Z-report for any recent shift (sales, VAT, discounts, refunds, cash expected, counted and difference, by payment method, top items), stock list with find and low-stock-only, and sales by till or cashier for a date range. Nothing on it changes a record; counts, adjustments and receiving stay in the web back office. The Z-report is shown on screen only; it is not printed from the till yet.
 
-Not in this version: exchanges, loyalty screens, lock screen and kiosk mode, disk-based offline queue. Use the web till for those.
+**Unattended use (0771):**
+- **Lock:** a Lock button in the bar, and an automatic lock after idle minutes (default 10, 0 = never, at most 240). The screen is covered and input stopped (scanner included), but the sale on screen is kept. Unlocking asks for the password again and the **same account** must answer. After five wrong tries the till waits 30 seconds. The password is not kept.
+- **Someone else takes over:** on the lock screen, with a warning first. The sale on screen is cleared; unsent offline sales and held sales stay on the till. The shift stays open, so sales after the switch carry the new cashier's name.
+- **Kiosk:** full screen and no right-click menu. This is not a Windows kiosk lock-down: Alt+F4, Alt+Tab and the Windows key still work. For a locked-down till use Windows assigned access (or a kiosk account) on top of this.
+- Lock and kiosk settings can be changed only by POS_ADMIN.
+- **Updates are not switched on.** The Tauri updater needs a signing key and a download address that only the owner has, so none is configured. Until then, install a new version over the old one.
+
+Not in this version: exchanges, loyalty screens, disk-based offline queue. Use the web till for those.
 
 ## Offline selling
 
@@ -61,5 +68,5 @@ The server must allow this app's origin. A Tauri window uses `tauri://localhost`
 
 ## Verified and not
 
-Verified here: the logic and screens (67 tests), the type check, the web bundle, and the printer-path rules in Rust (2 tests, run standalone).
-**Not verified:** the Tauri shell has **not been compiled** (the workspace has no GTK or Windows tooling); installing it, the printer commands against a real printer and drawer, a real barcode scanner, a touch screen, sign-in and CORS against your server, and every screen's look. Please test in a test business before using it for real takings.
+Verified here: the logic and screens (79 tests), the type check, the web bundle, and the printer-path rules in Rust (2 tests, run standalone).
+**Not verified:** the full-screen window call and its permission in `tauri.conf.json` (the shell has **not been compiled**) (the workspace has no GTK or Windows tooling); installing it, the printer commands against a real printer and drawer, a real barcode scanner, a touch screen, sign-in and CORS against your server, and every screen's look. Please test in a test business before using it for real takings.

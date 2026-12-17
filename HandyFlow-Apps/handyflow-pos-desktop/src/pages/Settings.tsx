@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSettings, type TillSettings } from '../store/settings'
 import { offlineSetupProblem } from '../lib/offline'
+import { lockMinutesProblem } from '../lib/lock'
 import { parseAmount } from '../lib/money'
 import { useSession } from '../store/session'
 
@@ -17,6 +18,7 @@ export function Settings() {
     save({ offline: { enabled, deviceCode: deviceCode.trim(), maxSaleValue: num(o.maxSale), maxTotalValue: num(o.maxTotal), maxSales: num(o.maxSales) != null ? Math.floor(num(o.maxSales) as number) : null, maxSnapshotAgeHours: num(o.age) } })
     setSaved(true)
   }
+  const [lockError, setLockError] = useState<string | null>(null)
   const problem = offlineSetupProblem(s.offline)
 
   return (
@@ -49,6 +51,19 @@ export function Settings() {
         <label htmlFor="ma">How old the prices may be (hours)</label><input id="ma" inputMode="decimal" value={o.age} onChange={(e) => setO({ ...o, age: e.target.value })} />
         <label><input type="checkbox" style={{ width: 'auto', minHeight: 0 }} checked={s.offline.enabled} onChange={(e) => saveOffline(e.target.checked, s.offline.deviceCode)} /> Allow offline selling on this till</label>
         <button style={{ marginTop: 8 }} onClick={() => saveOffline(s.offline.enabled, s.offline.deviceCode)}>Save limits</button>
+      </fieldset>
+      <h3>Unattended use</h3>
+      <p>For a till that is left standing. {admin ? '' : 'Only an administrator can change these.'}</p>
+      <fieldset disabled={!admin} style={{ border: 0, padding: 0 }}>
+        <label htmlFor="lm">Lock the screen after this many idle minutes (0 = never)</label>
+        <input id="lm" inputMode="numeric" defaultValue={s.lockAfterMinutes} onBlur={(e) => {
+          const n = Number(e.target.value.trim())
+          const why = lockMinutesProblem(n)
+          if (why) { setLockError(why); return }
+          setLockError(null); save({ lockAfterMinutes: n })
+        }} />
+        {lockError && <div className="msg bad" role="alert">{lockError}</div>}
+        <label><input type="checkbox" style={{ width: 'auto', minHeight: 0 }} checked={s.kiosk} onChange={(e) => save({ kiosk: e.target.checked })} /> Kiosk: full screen, right-click menu off</label>
       </fieldset>
       {saved && <div className="msg ok" role="status">Saved.</div>}
     </div>
