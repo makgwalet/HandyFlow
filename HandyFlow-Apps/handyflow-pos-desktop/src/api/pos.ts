@@ -101,3 +101,34 @@ export interface Movement { id: string; type: string; amount: number; reason?: s
 export const movements = async (sessionId: string) => unwrap<Movement[]>(await api.get(`/api/v1/pos/cash-sessions/${sessionId}/movements`))
 export const addMovement = async (sessionId: string, body: { type: string; amount: number; reason: string | null; clientKey: string }) =>
   unwrap<Movement>(await api.post(`/api/v1/pos/cash-sessions/${sessionId}/movements`, body))
+
+// ── Management ──────────────────────────────────────────────────────────────
+
+export interface Summary { salesToday: number; salesThisMonth: number; transactionsToday: number; transactionsThisMonth: number; totalStockItems: number; lowStockItems: number; pendingOrders: number }
+export const summary = async () => unwrap<Summary>(await api.get('/api/v1/pos/summary'))
+
+export interface ShiftRow { id: string; sessionNumber: string; status: string; openedByName?: string; openedAt: string; closedAt?: string | null; totalSales?: number; tillName?: string | null }
+export async function recentShifts(): Promise<ShiftRow[]> {
+  const p = unwrap<{ content?: ShiftRow[] } | ShiftRow[]>(await api.get('/api/v1/pos/cash-sessions', { params: { size: 20, sort: 'openedAt,desc' } }))
+  return Array.isArray(p) ? p : p?.content ?? []
+}
+
+export interface ZReport {
+  sessionNumber: string; reportDate?: string; openedByName?: string; closedByName?: string | null; openedAt?: string; closedAt?: string | null
+  grossSales: number; totalVat: number; totalDiscount: number; netSales: number; transactionCount: number; refundCount: number; totalRefunds: number
+  openingFloat: number; expectedCash: number | null; closingFloat: number | null; cashVariance: number | null
+  byPaymentMethod: { paymentMethod: string; count: number; totalAmount: number }[]
+  topItems: { itemName: string; qtySold: number; totalRevenue: number }[]
+}
+export const zReport = async (sessionId: string) => unwrap<ZReport>(await api.get(`/api/v1/pos/cash-sessions/${sessionId}/z-report`))
+
+export async function stockList(low: boolean): Promise<import('../lib/manage').StockRow[]> {
+  if (low) return unwrap<import('../lib/manage').StockRow[]>(await api.get('/api/v1/pos/stock/low'))
+  const p = unwrap<{ content?: import('../lib/manage').StockRow[] } | import('../lib/manage').StockRow[]>(await api.get('/api/v1/pos/stock', { params: { size: 500 } }))
+  return Array.isArray(p) ? p : p?.content ?? []
+}
+
+export interface SalesLine { key: string; label: string; salesCount: number; salesTotal: number; refundCount: number; refundTotal: number; netTotal: number; netVat: number }
+export interface SalesBy { groupBy: string; from: string; to: string; groups: SalesLine[]; totals: SalesLine }
+export const salesBy = async (from: string, to: string, groupBy: 'TILL' | 'CASHIER') =>
+  unwrap<SalesBy>(await api.get('/api/v1/pos/reports/sales-by', { params: { from, to, groupBy } }))

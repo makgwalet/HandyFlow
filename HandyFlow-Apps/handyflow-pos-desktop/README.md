@@ -17,7 +17,9 @@ A till for shops and kiosks. Tauri (Windows first) + React + TypeScript. It talk
 
 **Sale types (0769, online only):** link a CRM customer; sell **on account** (needs a customer, goes through Invoicing); **split** a sale over two to four parts that add up exactly (change only on a cash part); pay with a **gift card** (code is checked for balance, never stored or logged; card must cover the sale; shown only when the business has cards on); **line discounts**, capped at the owner's price-control limit unless the cashier can override; **hold and recall** up to 20 sales on the till; **cash drop, paid-out and paid-in** during a shift (shown only when the business has cash movements on). Offline still refuses a customer, a discount, a split and anything but cash.
 
-Not in this version: exchanges, loyalty screens, management screens (summary, Z-report, stock, reports), lock screen and kiosk mode, disk-based offline queue. Use the web till for those.
+**Manage tab (0770, read only, online only, needs POS_READ):** today and this month's sales, Z-report for any recent shift (sales, VAT, discounts, refunds, cash expected, counted and difference, by payment method, top items), stock list with find and low-stock-only, and sales by till or cashier for a date range. Nothing on it changes a record; counts, adjustments and receiving stay in the web back office. The Z-report is shown on screen only; it is not printed from the till yet.
+
+Not in this version: exchanges, loyalty screens, lock screen and kiosk mode, disk-based offline queue. Use the web till for those.
 
 ## Offline selling
 
@@ -59,5 +61,5 @@ The server must allow this app's origin. A Tauri window uses `tauri://localhost`
 
 ## Verified and not
 
-Verified here: the logic and screens (58 tests), the type check, the web bundle, and the printer-path rules in Rust (2 tests, run standalone).
+Verified here: the logic and screens (67 tests), the type check, the web bundle, and the printer-path rules in Rust (2 tests, run standalone).
 **Not verified:** the Tauri shell has **not been compiled** (the workspace has no GTK or Windows tooling); installing it, the printer commands against a real printer and drawer, a real barcode scanner, a touch screen, sign-in and CORS against your server, and every screen's look. Please test in a test business before using it for real takings.

@@ -1088,3 +1088,10 @@ Today a refund of a sale paid partly by gift card goes only back to the card, up
 - **Server:** no change. Uses existing routes (`/pos/sell` with `splitPayments` and `customerId`, `/pos/customers/search`, `/pos/cards/lookup`, `/pos/cards/settings`, `/pos/settings`, `/pos/cash-sessions/{id}/movements`).
 - **Run:** 58 front-end tests pass (new: payment building for every mode, discount cap, hold store, movement rules, and till screens for split, account without customer, discount cap, hold and recall, and the cash movements section); `tsc` clean; the web bundle builds. **Not checked:** the screens' look on a real touch screen, and any of it against your server. Gift cards stay off in a real business until Q4 and F2 are done.
 - **Still to come:** management screens (B), lock and kiosk (C), disk-based offline queue and device id (D), server offline slices O2 to O4 and O7 (E). Exchanges are not planned for the desktop till.
+
+## 0770 — POS desktop app: management screens (stage B)
+
+- **Added:** a **Manage** tab in `handyflow-pos-desktop`, shown to users with POS_READ: today and month sales, Z-report for any of the last 20 shifts, stock list (find by name, SKU or barcode; low stock only, most short first), and sales by till or cashier for a date range (default last 7 days, at most 366, checked on the till before asking).
+- **Read only.** It uses existing routes (`/pos/summary`, `/pos/cash-sessions`, `/pos/cash-sessions/{id}/z-report`, `/pos/stock`, `/pos/stock/low`, `/pos/reports/sales-by`); the server still decides what each user may see. No server change.
+- **Limits:** online only; the Z-report is on screen, not printed; the stock list loads up to 500 rows.
+- **Run:** 67 front-end tests pass (new: range and stock helpers, and the five Manage screens including the offline and backwards-range cases); `tsc` clean; bundle builds. Not checked against your server or on a touch screen.

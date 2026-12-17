@@ -6,12 +6,13 @@ import { Till } from './pages/Till'
 import { Sales } from './pages/Sales'
 import { Queue } from './pages/Queue'
 import { Settings } from './pages/Settings'
+import { Manage } from './pages/Manage'
 import { useSettings } from './store/settings'
 import { useConnection } from './lib/useConnection'
 import { queue } from './lib/shared'
 import { sell } from './api/pos'
 
-type Tab = 'till' | 'sales' | 'queue' | 'shift' | 'settings'
+type Tab = 'till' | 'sales' | 'queue' | 'shift' | 'manage' | 'settings'
 
 export function App() {
   const user = useSession((s) => s.user)
@@ -39,7 +40,7 @@ export function App() {
 
   if (!user || expired) return <Login expired={expired && !!user} held={held.count} onDone={() => { setExpired(false); setHeld(queue.held()); void sendQueued() }} />
 
-  const tabs: [Tab, string][] = [['till', 'Till'], ['sales', 'Sales'], ['queue', `Unsent sales${held.count ? ` (${held.count})` : ''}`], ['shift', 'Shift'], ['settings', 'Settings']]
+  const tabs: [Tab, string][] = [['till', 'Till'], ['sales', 'Sales'], ['queue', `Unsent sales${held.count ? ` (${held.count})` : ''}`], ['shift', 'Shift'], ...(can('POS_READ') ? [['manage', 'Manage'] as [Tab, string]] : []), ['settings', 'Settings']]
   return (
     <div className="shell">
       <div className="bar">
@@ -57,6 +58,7 @@ export function App() {
         {tab === 'sales' && <Sales online={conn.online} />}
         {tab === 'queue' && <Queue online={conn.online} sendNow={async () => { await sendQueued(); setHeld(queue.held()) }} onChange={() => setHeld(queue.held())} />}
         {tab === 'shift' && <Shift online={conn.online} />}
+        {tab === 'manage' && (can('POS_READ') ? <Manage online={conn.online} /> : <p>You do not have the right to see reports.</p>)}
         {tab === 'settings' && <Settings />}
       </div>
     </div>
