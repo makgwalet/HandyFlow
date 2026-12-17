@@ -34,11 +34,38 @@ final class PosPricingRules {
             // Phase 1A-6 (F-07): share the sale discount across the lines by value and take VAT on what is left.
             List<BigDecimal> nets = items.stream().map(i -> i.getUnitPrice().multiply(i.getQty()).subtract(i.getDiscountAmount())).toList();
             List<BigDecimal> rates = items.stream().map(PosTransactionItem::getVatRate).toList();
-            PosRefundRules.Priced p = PosRefundRules.priceWithSaleDiscount(nets, rates, saleDiscount);
-            vat = p.vat();
-            total = p.total();
+            if (items.stream().anyMatch(PosTransactionItem::isPriceIncludesVat)) {
+                // T2b: an inclusive line's share of the sale discount comes off its shelf price and its VAT is the tax part of what is left.
+                List<Boolean> inclusive = items.stream().map(PosTransactionItem::isPriceIncludesVat).toList();
+                PosRefundRules.Priced p = priceMixed(nets, rates, inclusive, saleDiscount);
+                vat = p.vat();
+                total = p.total();
+            } else {
+                PosRefundRules.Priced p = PosRefundRules.priceWithSaleDiscount(nets, rates, saleDiscount);
+                vat = p.vat();
+                total = p.total();
+            }
         }
         return new Totals(subtotal, vat, discount, saleDiscount, total);
+    }
+
+    /** Like the exclusive rule, but a line marked inclusive keeps its VAT inside what it costs. For lines of one kind only the first branch matters. */
+    static PosRefundRules.Priced priceMixed(List<BigDecimal> values, List<BigDecimal> ratesPct, List<Boolean> inclusive, BigDecimal saleDiscount) {
+        List<BigDecimal> shares = PosRefundRules.allocate(values, saleDiscount);
+        BigDecimal vat = BigDecimal.ZERO, total = BigDecimal.ZERO;
+        for (int i = 0; i < values.size(); i++) {
+            BigDecimal after = values.get(i).subtract(shares.get(i)).max(BigDecimal.ZERO);
+            if (Boolean.TRUE.equals(inclusive.get(i))) {
+                PosInclusiveRules.Split s = PosInclusiveRules.split(after, ratesPct.get(i));
+                vat = vat.add(s.vat());
+                total = total.add(s.gross());
+            } else {
+                BigDecimal lineVat = after.multiply(ratesPct.get(i)).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+                vat = vat.add(lineVat);
+                total = total.add(after).add(lineVat);
+            }
+        }
+        return new PosRefundRules.Priced(vat, total);
     }
 
     /** "VAT (15%)" when every line carries the same rate, otherwise just "VAT". */

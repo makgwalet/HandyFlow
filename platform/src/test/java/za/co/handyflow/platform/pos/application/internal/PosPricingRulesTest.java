@@ -57,4 +57,29 @@ class PosPricingRulesTest {
         assertThat(PosPricingRules.lineProblem(d("1"), d("1"), d("101"))).contains("Discount");
         assertThat(PosPricingRules.lineProblem(d("1"), d("0"), d("100"))).isNull();
     }
+
+    private static PosTransactionItem inclusive(String qty, String shelf, String rate, String discPct) {
+        var l = PosInclusiveRules.line(d(shelf), d(qty), d(discPct), d(rate));
+        return PosTransactionItem.createInclusive(null, java.util.UUID.randomUUID(), null, "x", null, d(qty), d(shelf), d(rate), d(discPct),
+                l.discountAmount(), l.vat(), l.gross());
+    }
+
+    @Test void anInclusiveLineChargesTheShelfPriceAndCarriesTheTaxInsideIt() {
+        var t = PosPricingRules.totals(List.of(inclusive("1", "115.00", "15", "0")), null);
+        assertThat(t.total()).isEqualByComparingTo("115.00");
+        assertThat(t.vat()).isEqualByComparingTo("15.00");
+        assertThat(t.subtotal()).isEqualByComparingTo("115.00");
+    }
+
+    @Test void aSaleDiscountOnInclusiveLinesTakesTheTaxPartOfWhatIsLeft() {
+        var t = PosPricingRules.totals(List.of(inclusive("1", "115.00", "15", "0")), d("10"));
+        assertThat(t.saleDiscount()).isEqualByComparingTo("11.50");
+        assertThat(t.total()).isEqualByComparingTo("103.50");
+        assertThat(t.vat()).isEqualByComparingTo("13.50");
+    }
+
+    @Test void inclusiveAndExclusiveLinesInOneCartEachKeepTheirOwnMethod() {
+        var t = PosPricingRules.totals(List.of(inclusive("1", "115.00", "15", "0"), line("1", "100.00", "15", "0")), d("10"));
+        assertThat(t.total()).isEqualByComparingTo("207.00");   // (115 + 100) less 21.50 share, the exclusive one then taxed on top
+    }
 }

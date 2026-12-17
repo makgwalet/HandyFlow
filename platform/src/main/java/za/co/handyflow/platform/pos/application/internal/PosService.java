@@ -461,16 +461,14 @@ public class PosService {
             log.warn("[POS] Could not read item costs for sale margin: {}", e.getMessage());
         }
 
+        boolean inclusivePrices = pricesIncludeVat(tenantId);
         for (ProcessSaleRequest.SaleLineItem line : req.items()) {
             BigDecimal vatRate = resolveVatRate(tenantId, line.catalogueItemId());
             String itemName    = resolveItemName(tenantId, line.catalogueItemId(), line.itemName());
             String sku         = resolveItemSku(tenantId, line.catalogueItemId());
 
-            PosTransactionItem item = PosTransactionItem.create(
-                    txn.getId(), tenantId.getValue(),
-                    line.catalogueItemId(), itemName, sku,
-                    line.qty(), line.unitPrice(),
-                    vatRate, line.discountPct());
+            PosTransactionItem item = buildLine(txn.getId(), tenantId, line.catalogueItemId(), itemName, sku,
+                    line.qty(), line.unitPrice(), vatRate, line.discountPct(), inclusivePrices);
             if (line.catalogueItemId() != null) item.recordCost(lineCosts.get(line.catalogueItemId()));
             transactionItemRepo.save(item);
             savedItems.add(item);
@@ -935,8 +933,9 @@ public class PosService {
             if (line.qty() == null || line.unitPrice() == null) {
                 throw new BusinessException("Every new item needs a quantity and a price.");
             }
-            newTotal = newTotal.add(PosTransactionItem.create(null, tenantId.getValue(), line.catalogueItemId(), "quote", null,
-                    line.qty(), line.unitPrice(), resolveVatRate(tenantId, line.catalogueItemId()), line.discountPct()).getLineTotal());
+            newTotal = newTotal.add(buildLine(null, tenantId, line.catalogueItemId(), "quote", null,
+                    line.qty(), line.unitPrice(), resolveVatRate(tenantId, line.catalogueItemId()), line.discountPct(),
+                    pricesIncludeVat(tenantId)).getLineTotal());
         }
 
         // 2. The refund (store credit, no cash moves).
@@ -2146,6 +2145,27 @@ public class PosService {
     // catalogue_items looks like an unfinished, redundant second mechanism that
     // was never actually wired into the entity — this uses the one that already
     // works instead of finishing the one that doesn't.
+    /**
+     * T2b step 2: whether entered prices are VAT-inclusive shelf prices. There is no setting yet, so this is always false and every
+     * sale is priced exactly as before. The last T2b step adds the setting here once refunds, the exchange quote, receipts and reports
+     * are ready for it.
+     */
+    private boolean pricesIncludeVat(TenantId tenantId) {
+        return false;
+    }
+
+    /** One sold line priced in the way the business prices: exclusive (the old way) or from a VAT-inclusive shelf price. */
+    private static PosTransactionItem buildLine(UUID transactionId, TenantId tenantId, UUID catalogueItemId, String itemName, String sku,
+                                                BigDecimal qty, BigDecimal unitPrice, BigDecimal vatRate, BigDecimal discountPct,
+                                                boolean inclusive) {
+        if (!inclusive) {
+            return PosTransactionItem.create(transactionId, tenantId.getValue(), catalogueItemId, itemName, sku, qty, unitPrice, vatRate, discountPct);
+        }
+        PosInclusiveRules.Line l = PosInclusiveRules.line(unitPrice, qty, discountPct, vatRate);
+        return PosTransactionItem.createInclusive(transactionId, tenantId.getValue(), catalogueItemId, itemName, sku,
+                qty, unitPrice, vatRate, discountPct, l.discountAmount(), l.vat(), l.gross());
+    }
+
     /** T3: prices a cart exactly as a sale would, and saves nothing. Read-only. */
     @Transactional(readOnly = true)
     public PriceCartResponse priceCart(TenantId tenantId, PriceCartRequest req) {
@@ -2153,9 +2173,10 @@ public class PosService {
         for (ProcessSaleRequest.SaleLineItem line : req.items()) {
             String problem = PosPricingRules.lineProblem(line.qty(), line.unitPrice(), line.discountPct());
             if (problem != null) throw new BusinessException(problem);
-            items.add(PosTransactionItem.create(null, tenantId.getValue(), line.catalogueItemId(),
+            items.add(buildLine(null, tenantId, line.catalogueItemId(),
                     resolveItemName(tenantId, line.catalogueItemId(), line.itemName()), null,
-                    line.qty(), line.unitPrice(), resolveVatRate(tenantId, line.catalogueItemId()), line.discountPct()));
+                    line.qty(), line.unitPrice(), resolveVatRate(tenantId, line.catalogueItemId()), line.discountPct(),
+                    pricesIncludeVat(tenantId)));
         }
         PosPricingRules.Totals t = PosPricingRules.totals(items, req.transactionDiscountPct());
         List<PriceCartResponse.Line> lines = items.stream().map(i -> new PriceCartResponse.Line(i.getCatalogueItemId(), i.getItemName(),

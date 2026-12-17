@@ -664,3 +664,11 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - **Run:** check of the refund rules against hand-worked figures, including 430 line prices each refunded in seven parts that add back exactly (all pass); V1343 twice. **Not run (needs your Maven):** `PosInclusiveRulesTest`, and the new refund branch (the flag is never true yet, so existing refund tests exercise only the old branch and must still pass; they are the check that I did not disturb it).
 - Not yet handled for inclusive lines (later steps): the sale discount shared across refund lines (`linesSum` scaling), the exchange quote, the receipt wording, reports.
 - Next: T2b step 2, the sale and price-cart working in inclusive mode behind the not-yet-existing setting, then the setting itself last.
+
+## 0726 — Sale, price-cart and exchange quote can price VAT-inclusive lines (T2b step 2; still switched off)
+
+- One private place now builds a sold line: the old exclusive way, or from a VAT-inclusive shelf price. The sale, the price-cart call and the exchange quote all use it, so they agree. The totals rule handles inclusive lines, including a sale discount (shared over the shelf prices; VAT is the tax part of what is left) and a cart mixing both kinds.
+- **There is still no setting.** The switch (`pricesIncludeVat`) always answers false, so **every sale is priced exactly as before**. The exclusive branch calls the same constructor with the same arguments as before.
+- **Run:** check of the totals rule for exclusive carts (the earlier cases, unchanged, all pass) and for inclusive and mixed carts against hand-worked figures (all pass), using a stand-in for the line class. **Not run (needs your Maven):** the new cases in `PosPricingRulesTest`, and all POS sale and exchange tests after this change: they are the check that the exclusive path did not move. Please run them.
+- Still to do before the setting can exist: the margin report (it would count VAT as margin on an inclusive line), receipt wording, Z-report/reports review, and a decision on how the till and settings screen present it.
+- Next: T2b step 3, those reports and the receipt; then the setting.
