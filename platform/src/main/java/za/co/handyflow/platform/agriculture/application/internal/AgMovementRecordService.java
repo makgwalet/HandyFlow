@@ -15,6 +15,7 @@ import za.co.handyflow.platform.agriculture.domain.model.AgMovementRecord;
 import za.co.handyflow.platform.agriculture.domain.model.AgProductionArea;
 import za.co.handyflow.platform.agriculture.domain.repository.AgFarmRepository;
 import za.co.handyflow.platform.agriculture.domain.repository.AgProductionAreaRepository;
+import za.co.handyflow.platform.agriculture.domain.rules.AgFarmAccessRules;
 import za.co.handyflow.platform.agriculture.domain.rules.AgLifecycleRules;
 import za.co.handyflow.platform.agriculture.domain.rules.AgMovementRules;
 import za.co.handyflow.platform.agriculture.domain.repository.AgAnimalRepository;
@@ -48,6 +49,7 @@ public class AgMovementRecordService {
     private final AgFarmRepository farmRepository;
     private final AgGroupCountLogService countLog;
     private final AgWithdrawalService withdrawal;
+    private final AgFarmAccessService farmAccess;
 
     @Transactional(readOnly = true)
     public Page<MovementRecordResponse> getHistoryForAnimal(TenantId tenantId, UUID animalId, Pageable pageable) {
@@ -99,6 +101,8 @@ public class AgMovementRecordService {
                 AgLifecycleRules.requireDifferentFarm(target.farmId(), toFarm);
                 farmRepository.findActiveById(tenantId, toFarm)
                         .orElseThrow(() -> new ResourceNotFoundException("Farm", toFarm.toString()));
+                // a user limited to certain farms cannot send stock to a farm outside that list (answered as a missing farm, as elsewhere)
+                if (!AgFarmAccessRules.canUse(farmAccess.currentScope(), toFarm)) throw new ResourceNotFoundException("Farm", toFarm.toString());
                 if (toArea != null) {
                     AgProductionArea area = areaRepository.findActiveById(tenantId, toArea)
                             .orElseThrow(() -> new ResourceNotFoundException("ProductionArea", toArea.toString()));

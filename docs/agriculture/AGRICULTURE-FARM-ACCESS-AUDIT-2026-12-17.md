@@ -34,6 +34,19 @@ Part B of `AGRICULTURE-PERMISSION-AND-FARM-SCOPE-PROPOSAL-2026-12-17.md` (approv
 - **A user's restriction is stored, not guessed:** one row says "restricted", and the farms they may use are listed separately, so "restricted to none" is possible and an empty list never silently means "all".
 - Tenant isolation is unchanged and still applies first.
 
+## Ids in request bodies (checked in 0806)
+
+The guard reads the URL only, so a farm or record named only in a request body is the service's job. Checked by reading each one:
+
+- **Create animal, group, crop cycle:** the controller refuses a body `farmId` that differs from the URL's, so the URL check covers it.
+- **Production area, enterprise, season, parents' area (create and move):** checked to be on the same farm (`checkPlacement`, `requireUsableArea`).
+- **Feed and seed stock:** the stock item must be on the target's farm (`requireStockItem`; seed is checked in `issueSeed`).
+- **Costs and sales targets:** `AgTargetOwnership.requireOnFarm`.
+- **Labour work items:** must belong to a crop cycle of the URL's farm.
+- **Farm transfer (`toFarmId`): was NOT checked.** A user limited to certain farms could send an animal or group into a farm outside their list. Fixed in 0806: it answers as a missing farm, like every other farm outside the list. Unrestricted users are unchanged.
+- **Left as is, on purpose:** a sire or dam (and a breeding sire) may be another farm's animal; this only links a parent and reveals nothing. Say if you want it limited to the same farm.
+- **Not looked at:** fuel dispatch and equipment ids belong to the Fuel and Fleet modules; they are tenant-checked there, not farm-checked.
+
 ## Not covered
 Scheduled jobs and push notifications (they run tenant-wide today and would still tell a restricted user about another farm's overdue event, if they are sent to that user), exports and imports across farms, the HandyFarm app's farm list (it will simply receive fewer farms), and per-user scope inside a farm (production units).
 

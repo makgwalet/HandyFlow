@@ -169,3 +169,12 @@ App only (`HandyFlow-Apps/handyfarm-offline-increment/handyfarm`, still Expo 52)
 - **Tests:** 3 more in `queue.test.ts` (23 in all, pass). Reusing the old key on retry, and letting discard remove a waiting write, each failed them. `tsc` clean.
 - **Not run:** the screens on a device or emulator (they are written, type-checked and not rendered by any test).
 - **Not done:** treatment, scouting and the other flows; they wait for the owner's answers to the 0804 proposal.
+
+## 0806: farm access, ids in request bodies
+
+The farm-access guard reads the URL, so I checked every id a request body can carry (list in `AGRICULTURE-FARM-ACCESS-AUDIT-2026-12-17.md`). All but one were already tied to the URL's farm.
+
+- **Fixed:** a farm transfer (`toFarmId`) by a user limited to certain farms now answers "farm not found" when the destination is outside their list, before anything moves. Unrestricted users (everyone until an owner sets a list) are unchanged.
+- **Left on purpose:** a sire or dam from another farm. Ask if you want it limited.
+- **Tests:** `AgFarmAccessBodyIdsWiringTest` (2, source-wiring style). Deleting the check, and moving it after the move, each failed it. The coverage, rules, guard and split tests still pass.
+- **Not run:** Maven, the service in a running server, a real restricted-user transfer. Not looked at: Fuel and Fleet ids.
