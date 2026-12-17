@@ -1,5 +1,5 @@
 import { ApiError } from "@/api/client";
-import { flush, MAX_ATTEMPTS, sortForSending, type OutboxItem, type OutboxStore } from "@/offline/outbox";
+import { flush, MAX_ATTEMPTS, PermanentFailure, RETRY_WINDOW_MS, sortForSending, type OutboxItem, type OutboxStore } from "@/offline/outbox";
 import { acknowledgeItem, gateArrivalItem, gateExitItem, gatePhotoItem, duressItem, evidenceItem, incidentItem, scanItem, type Context } from "@/offline/payloads";
 
 function memoryStore(): OutboxStore & { all: Map<string, OutboxItem> } {
@@ -109,6 +109,64 @@ describe("flush", () => {
     expect(store.all.get(item.id)).toMatchObject({ status: "PENDING", attempts: 1 });
     for (let i = 1; i < MAX_ATTEMPTS; i++) await flush(store, send, "g1");
     expect(store.all.get(item.id)).toMatchObject({ status: "FAILED", attempts: MAX_ATTEMPTS });
+  });
+
+  it("keeps a server outage from parking anything inside the retry window, however many times it is tried", async () => {
+    const store = memoryStore();
+    const item = scanItem({ qrCode: "a", shiftId: null, position: null, deviceId: "d" }, ctx("g1", "2026-11-12T10:00:00.000Z"));
+    await store.add(item);
+    const send = jest.fn().mockRejectedValue(new ApiError("Service unavailable", 503));
+    const soon = () => Date.parse("2026-11-12T10:30:00.000Z");
+    for (let i = 0; i < MAX_ATTEMPTS * 3; i++) await flush(store, send, "g1", { now: soon });
+    expect(store.all.get(item.id)).toMatchObject({ status: "PENDING", attempts: MAX_ATTEMPTS * 3 });
+    const later = () => Date.parse("2026-11-12T10:00:00.000Z") + RETRY_WINDOW_MS;
+    await flush(store, send, "g1", { now: later });
+    expect(store.all.get(item.id)).toMatchObject({ status: "FAILED" });
+  });
+
+  it("does not let one item that fails on the phone stop the ones behind it, and counts its attempts", async () => {
+    const store = memoryStore();
+    const odd = scanItem({ qrCode: "odd", shiftId: null, position: null, deviceId: "d" }, ctx("g1", "2026-11-12T10:00:00.000Z"));
+    const fine = scanItem({ qrCode: "fine", shiftId: null, position: null, deviceId: "d" }, ctx("g1", "2026-11-12T10:01:00.000Z"));
+    await store.add(odd);
+    await store.add(fine);
+    const send = jest.fn(async (i: OutboxItem) => { if (i.id === odd.id) throw new TypeError("unreadable reply"); });
+    const r = await flush(store, send, "g1");
+    expect(r).toEqual({ sent: 1, failed: 0, stopped: false });
+    expect(store.all.get(odd.id)).toMatchObject({ status: "PENDING", attempts: 1, lastError: "unreadable reply" });
+    expect(store.all.has(fine.id)).toBe(false);
+  });
+
+  it("parks at once an item the sender says can never be sent, and carries on", async () => {
+    const store = memoryStore();
+    const gone = scanItem({ qrCode: "gone", shiftId: null, position: null, deviceId: "d" }, ctx("g1", "2026-11-12T10:00:00.000Z"));
+    const fine = scanItem({ qrCode: "fine", shiftId: null, position: null, deviceId: "d" }, ctx("g1", "2026-11-12T10:01:00.000Z"));
+    await store.add(gone);
+    await store.add(fine);
+    const send = jest.fn(async (i: OutboxItem) => { if (i.id === gone.id) throw new PermanentFailure("The photo is no longer on this phone"); });
+    const r = await flush(store, send, "g1");
+    expect(r).toEqual({ sent: 1, failed: 1, stopped: false });
+    expect(store.all.get(gone.id)).toMatchObject({ status: "FAILED", lastError: "The photo is no longer on this phone" });
+  });
+
+  it("sends a second guard's items after the first guard's run, instead of handing back the first guard's result", async () => {
+    const store = memoryStore();
+    const a = scanItem({ qrCode: "a", shiftId: null, position: null, deviceId: "d" }, ctx("g1"));
+    const b = scanItem({ qrCode: "b", shiftId: null, position: null, deviceId: "d" }, ctx("g2"));
+    await store.add(a);
+    await store.add(b);
+    let release: () => void = () => undefined;
+    const sent: string[] = [];
+    const send = jest.fn((i: OutboxItem) => new Promise<void>((res) => { release = () => { sent.push(i.id); res(); }; }));
+    const first = flush(store, send, "g1");
+    const second = flush(store, send, "g2");
+    await new Promise((r) => setTimeout(r, 0));
+    release();
+    await new Promise((r) => setTimeout(r, 0));
+    release();
+    await Promise.all([first, second]);
+    expect(sent.sort()).toEqual([a.id, b.id].sort());
+    expect(store.all.size).toBe(0);
   });
 
   it("only sends the signed-in guard's own items on a shared device", async () => {

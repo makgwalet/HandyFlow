@@ -1,5 +1,19 @@
 # Security module changelog (patches)
 
+## 0784: guard app queue durability and ID numbers off the database
+
+Guard app only (`HandyFlow-Apps/handyflow-guard`). Server unchanged. Found by reading the queue code and its tests; each fix has a test.
+
+1. **A visitor's ID number is no longer written to the queue database.** The queue is a plain SQLite file. For a queued gate arrival the number now waits in the phone's keystore (this device only, when unlocked) under the item's id, a flag stays in the row, the number is put back into the request when it is sent and deleted once the server has it or the item is dismissed. If the keystore refuses, nothing is queued (no fallback to the database). If the keystore has lost the number, the visitor is still logged without an ID and `idScanConfidence` is cleared. The visitor's name, company and number plate are still in the queue row.
+2. **A server outage no longer fails queued work.** Eight failed tries (about four minutes at one try every 30 s) used to park an item as FAILED, and dismissing a failed item deletes it. An item is now parked only after eight tries **and** 24 hours. A refusal for good (400, 403, 404) is still parked at once.
+3. **One bad item no longer blocks the rest.** An error that is not an API error (a reply the app could not read, a file error) used to abort the whole run every time; it is now counted as a failed try and the run carries on.
+4. **A photo whose file is gone is parked at once** with "The photo is no longer on this phone" instead of looking like a lost signal and holding up the queue for ever.
+5. **Dismissing a failed item deletes its kept photo and any kept ID number** (an ID photo used to stay on the phone for good).
+6. **A shift change on a shared phone:** if one guard's send is running when the next guard signs in, the second guard's items are now sent after it, instead of being handed the first guard's result.
+
+- **Tests:** 47 (was 32); `sensitive.test.ts` and `send.test.ts` are new. **Ran for real here:** the guard app's `jest` suite (real `jest-expo`) and `tsc --noEmit`, both clean. Three deliberate breaks (one bad item aborting the run, no 24-hour window, ID number left in the row) each failed the right tests.
+- **Not done / not checked:** the app on a phone (no device pilot yet); the real `expo-secure-store` and `expo-sqlite` (jest mocks them); items already queued before this version keep their ID number in the database until sent; kept photos are unencrypted files in the app's private folder; the SQLite file has no schema version; a queued item's visitor name is still in plain text.
+
 ## 0783: web screens follow the permission split
 
 Web only. The server is unchanged. Each button that asked for `SECURITY_MANAGE` or `SECURITY_ADMIN` now asks for the permission the route behind it asks for since 0782, so a role narrowed to, say, Rostering officer sees the buttons it can use and none it cannot.

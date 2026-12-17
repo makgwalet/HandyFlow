@@ -6,6 +6,8 @@ import { useAuth } from "@/auth/AuthContext";
 import type { Context } from "./payloads";
 import { flush, type OutboxItem, type OutboxStore } from "./outbox";
 import { openSqliteOutbox } from "./sqliteStore";
+import { forgetSecrets, protectItem, releaseLocalData } from "./sensitive";
+import { removePhoto } from "@/photos";
 
 interface OutboxValue {
   ready: boolean;
@@ -82,7 +84,13 @@ export function OutboxProvider({ children }: { children: React.ReactNode }) {
     async (item: OutboxItem) => {
       const store = storeRef.current;
       if (!store) throw new Error("The phone's queue is not ready yet. Try again in a moment.");
-      await store.add(item);
+      const safe = await protectItem(item); // an ID number goes to the keystore, never into the database
+      try {
+        await store.add(safe);
+      } catch (e) {
+        await forgetSecrets(item.id);
+        throw e;
+      }
       await refresh();
       void syncNow(); // do not make the guard wait for the network
     },
@@ -91,10 +99,12 @@ export function OutboxProvider({ children }: { children: React.ReactNode }) {
 
   const dismissFailed = useCallback(
     async (id: string) => {
+      const item = failed.find((f) => f.id === id);
       await storeRef.current?.remove(id);
+      if (item) await releaseLocalData(item, { removePhoto }); // the kept photo and any kept ID number go with it
       await refresh();
     },
-    [refresh],
+    [refresh, failed],
   );
 
   const context = useCallback(

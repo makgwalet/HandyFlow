@@ -31,3 +31,12 @@ export async function removePhoto(uri: string): Promise<void> {
     // Nothing useful to do: the upload either already worked or the file is gone.
   }
 }
+
+/** True when the kept photo is still on the phone. */
+export async function photoExists(uri: string): Promise<boolean> {
+  try {
+    return (await FileSystem.getInfoAsync(uri)).exists;
+  } catch {
+    return false;
+  }
+}

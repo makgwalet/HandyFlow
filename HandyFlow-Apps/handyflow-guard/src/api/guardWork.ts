@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { api } from "./client";
 import type { OutboxItem } from "@/offline/outbox";
-import { removePhoto } from "@/photos";
+import { photoExists, removePhoto } from "@/photos";
+import { PermanentFailure } from "@/offline/outbox";
+import { forgetSecrets, revealPayload } from "@/offline/sensitive";
 
 export const shiftSchema = z.object({
   id: z.string(),
@@ -90,7 +92,8 @@ export async function sendOutboxItem(item: OutboxItem): Promise<void> {
     return;
   }
   if (item.kind === "GATE_ARRIVAL") {
-    await api<unknown>("/api/v1/guard/gate/entries", { method: "POST", body: item.payload });
+    await api<unknown>("/api/v1/guard/gate/entries", { method: "POST", body: await revealPayload(item) });
+    await forgetSecrets(item.id);
     return;
   }
   if (item.kind === "GATE_EXIT") {
@@ -100,6 +103,7 @@ export async function sendOutboxItem(item: OutboxItem): Promise<void> {
   }
   if (item.kind === "GATE_PHOTO") {
     const p = item.payload as GateRef & { docType: string; localUri: string };
+    await requirePhoto(p.localUri);
     const form = new FormData();
     form.append("file", { uri: p.localUri, name: `${item.id}.jpg`, type: "image/jpeg" } as unknown as Blob);
     form.append("docType", p.docType);
@@ -123,9 +127,15 @@ export async function sendOutboxItem(item: OutboxItem): Promise<void> {
   await api<unknown>(path, { method: "POST", body: item.payload });
 }
 
+/** A photo whose file is gone can never be uploaded; without this check the failed read looks like a lost signal and blocks the queue. */
+async function requirePhoto(uri: string): Promise<void> {
+  if (!(await photoExists(uri))) throw new PermanentFailure("The photo is no longer on this phone, so it could not be sent.");
+}
+
 /** Uploads one queued photo, then deletes the phone's copy. A failed upload keeps the file for the retry. */
 async function sendPhoto(item: OutboxItem): Promise<void> {
   const p = item.payload as { incidentRef: string; localUri: string; label: string | null };
+  await requirePhoto(p.localUri);
   const form = new FormData();
   form.append("file", { uri: p.localUri, name: `${item.id}.jpg`, type: "image/jpeg" } as unknown as Blob);
   form.append("photoRef", item.id);
