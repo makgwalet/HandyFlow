@@ -6,6 +6,7 @@ import { newKey } from "../fleet/idempotency"
 import { getStoredTill, withTill } from "./posTill"
 import { money } from "./posSalesReport"
 import { referenceWarning } from "./posCardGuard"
+import { PosCardActions } from "./PosCardActions"
 import {
   SALE_METHODS, adjustmentProblem, adjustmentStatusText, changeFor, liabilityTrouble, methodLabel, parseAmount, parseChange, sellProblem, settingsFromForm, statusText,
   type AdjustmentView, type CardSettings, type CardView, type Liability, type SlipView, type Sold,
@@ -145,6 +146,7 @@ function Lookup() {
             </div>
           )}
           {askNote && <p role="status" style={{ fontSize: 12 }}>{askNote}</p>}
+          <PosCardActions card={card} onChanged={setCard} />
         </div>
       )}
     </form>

@@ -104,3 +104,21 @@ describe("cardTenderProblem", () => {
     expect(cardTenderProblem("GC-AAAA-AAAA-AAAA", 50, 49.99)).toMatch(/holds R 49.99, less than the total R 50.00/)
   })
 })
+
+import { cancelProblem, replaceProblem } from "./posGiftCard"
+describe("cancelProblem / replaceProblem", () => {
+  it("cancel needs a live card and a reason", () => {
+    expect(cancelProblem("ACTIVE", "")).toMatch(/Say why/)
+    expect(cancelProblem("CANCELLED", "x")).toMatch(/already cancelled/)
+    expect(cancelProblem("EXPIRED", "x")).toMatch(/expired/)
+    expect(cancelProblem("ACTIVE", "lost")).toBeNull()
+  })
+  it("replace needs an active, unexpired card with a balance and a reason", () => {
+    const ok = { status: "ACTIVE", balance: 50, expiresAt: null }
+    expect(replaceProblem(ok, "lost")).toBeNull()
+    expect(replaceProblem(ok, " ")).toMatch(/Say why/)
+    expect(replaceProblem({ ...ok, status: "INACTIVE" }, "x")).toMatch(/active/)
+    expect(replaceProblem({ ...ok, balance: "0" }, "x")).toMatch(/nothing left/)
+    expect(replaceProblem({ ...ok, expiresAt: "2020-01-01T00:00:00Z" }, "x")).toMatch(/expired/)
+  })
+})

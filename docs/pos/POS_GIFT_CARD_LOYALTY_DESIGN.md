@@ -120,3 +120,5 @@ Read from the code only; nothing was run. I did not confirm how the Z-report tre
 - **G11 (built in 0759):** paying a whole sale with one gift card on the sale screen (a GIFT CARD button shown only when cards are on, a balance check, the code sent only inside the sale). Not built: part payment by card on the screen (the server already supports split legs), a gift card inside an exchange, and a store-credit refund screen.
 
 - **G12 (built in 0761):** refund screen can give store credit for a card-paid sale, then issue the credit and show its code once. Not built: cancel or replace a card from the screen, a card inside an exchange, re-showing a lost code.
+
+- **G13 (built in 0762):** cancel or replace a card from the Gift cards look-up. Not built: issuing a store credit later from a screen, a card inside an exchange, re-showing a lost code.

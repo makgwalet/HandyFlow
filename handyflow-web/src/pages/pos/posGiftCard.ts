@@ -134,3 +134,20 @@ export function cardTenderProblem(code: string, total: number, balance: number |
   }
   return null
 }
+
+/** Why a card cannot be cancelled from the screen (mirrors the server; the server still decides). */
+export function cancelProblem(status: string, reason: string): string | null {
+  if (status === "CANCELLED") return "This card is already cancelled"
+  if (status === "EXPIRED") return "This card has already expired"
+  if (!reason.trim()) return "Say why the card is being cancelled"
+  return null
+}
+
+/** Why a card cannot be replaced: only an active card with something left, not past its expiry. */
+export function replaceProblem(card: { status: string; balance: number | string; expiresAt: string | null }, reason: string, now: Date = new Date()): string | null {
+  if (card.status !== "ACTIVE") return "Only an active card can be replaced"
+  if (card.expiresAt && now.getTime() >= new Date(card.expiresAt).getTime()) return "This card has expired and cannot be replaced"
+  if (!(Number(card.balance) > 0)) return "There is nothing left on this card to move"
+  if (!reason.trim()) return "Say why the card is being replaced"
+  return null
+}
