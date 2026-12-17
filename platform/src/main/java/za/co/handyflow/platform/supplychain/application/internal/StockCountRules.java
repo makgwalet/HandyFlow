@@ -38,6 +38,9 @@ public final class StockCountRules {
     public static final Set<String> REASON_CODES =
             Set.of("MISCOUNT", "DAMAGED", "EXPIRED", "RECEIVING_ERROR", SUSPECTED_THEFT, SUSPECTED_FRAUD, "OTHER");
 
+    /** Recorded when a blind counter gave no reason: "no specific reason given". */
+    public static final String OTHER = "OTHER";
+
     public static boolean isReason(String code) { return code != null && REASON_CODES.contains(code); }
 
     /** Null when the threshold is usable: a number, never below zero. */

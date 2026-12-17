@@ -22,7 +22,7 @@ public final class StockCountDtos {
 
     public record PolicyView(BigDecimal varianceThreshold, int repeatCounts) {}
 
-    public record LineView(UUID id, UUID inventoryId, UUID catalogueItemId, BigDecimal expectedQty, BigDecimal countedQty, BigDecimal varianceQty,
+    public record LineView(UUID id, UUID countId, UUID inventoryId, UUID catalogueItemId, BigDecimal expectedQty, BigDecimal countedQty, BigDecimal varianceQty,
                            BigDecimal unitCost, BigDecimal varianceAmount, String reasonCode, String status, String reviewReasons,
                            String reviewedByName, Instant reviewedAt, String reviewNote, boolean applied) {}
 

@@ -736,6 +736,7 @@ export const SUPPLY_CHAIN_SECTIONS: ModuleSections = {
       sections: [
         { id: 'inventory', label: 'Inventory', icon: Package },
         { id: 'replenishment', label: 'Replenishment', icon: PackageSearch, anyPermission: ['SCM_READ', 'SCM_REQUISITION_CREATE', 'SCM_ADMIN'] },
+        { id: 'stock-counts', label: 'Stock counts', icon: ClipboardCheck, anyPermission: ['SCM_READ', 'SCM_COUNT', 'SCM_VARIANCE_APPROVE', 'SCM_ADMIN'] },
         { id: 'quality', label: 'Quality & quarantine', icon: ShieldAlert, anyPermission: ['SCM_READ', 'SCM_QUALITY_MANAGE', 'SCM_ADMIN'] },
         { id: 'returns', label: 'Returns & claims', icon: Undo2, anyPermission: ['SCM_READ', 'SCM_RETURN_MANAGE', 'SCM_RETURN_APPROVE', 'SCM_ADMIN'] },
       ],

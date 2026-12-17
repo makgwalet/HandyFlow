@@ -110,11 +110,15 @@ public class StockCountService {
             if (e.countedQty() == null) throw bad("Enter a counted quantity for every line you record");
             BigDecimal variance;
             try { variance = StockCountRules.variance(e.countedQty(), l.getExpectedQty()); } catch (IllegalArgumentException ex) { throw bad(ex.getMessage()); }
-            String reasonProblem = StockCountRules.reasonProblem(variance, e.reasonCode());
+            // A blind counter must not learn which items differ, and "give a reason" would tell them. So on a blind count a missing reason is
+            // recorded as OTHER (no specific reason given) instead of being asked for.
+            String reason = e.reasonCode();
+            if (c.isBlind() && variance.signum() != 0 && (reason == null || reason.isBlank())) reason = StockCountRules.OTHER;
+            String reasonProblem = StockCountRules.reasonProblem(variance, reason);
             if (reasonProblem != null) throw bad(reasonProblem);
             ScInventory inv = inventory.findByTenantIdAndId(tid, l.getInventoryId()).orElseThrow(() -> notFound("Stock record"));
-            var d = decide(l.getUnitCost(), variance, e.reasonCode(), inv.isControlled(), tid, l, countId, policy);
-            l.record(e.countedQty(), variance, StockCountRules.amount(variance, l.getUnitCost()), variance.signum() == 0 ? null : e.reasonCode(),
+            var d = decide(l.getUnitCost(), variance, reason, inv.isControlled(), tid, l, countId, policy);
+            l.record(e.countedQty(), variance, StockCountRules.amount(variance, l.getUnitCost()), variance.signum() == 0 ? null : reason,
                     d.lineStatus(), String.join(",", d.reasons()), userId);
             lines.save(l);
         }
@@ -287,8 +291,8 @@ public class StockCountService {
 
     /** When {@code show} is false the server leaves out everything that would reveal the expected quantity: the expected figure, the variance, the value and the verdict. */
     static LineView lineView(ScStockCountLine l, boolean show) {
-        if (!show) return new LineView(l.getId(), l.getInventoryId(), l.getCatalogueItemId(), null, l.getCountedQty(), null, null, null, null, null, null, null, null, null, l.getMovementId() != null);
-        return new LineView(l.getId(), l.getInventoryId(), l.getCatalogueItemId(), l.getExpectedQty(), l.getCountedQty(), l.getVarianceQty(),
+        if (!show) return new LineView(l.getId(), l.getCountId(), l.getInventoryId(), l.getCatalogueItemId(), null, l.getCountedQty(), null, null, null, null, null, null, null, null, null, l.getMovementId() != null);
+        return new LineView(l.getId(), l.getCountId(), l.getInventoryId(), l.getCatalogueItemId(), l.getExpectedQty(), l.getCountedQty(), l.getVarianceQty(),
                 l.getUnitCost(), l.getVarianceAmount(), l.getReasonCode(), l.getStatus(), l.getReviewReasons(), l.getReviewedByName(),
                 l.getReviewedAt(), l.getReviewNote(), l.getMovementId() != null);
     }

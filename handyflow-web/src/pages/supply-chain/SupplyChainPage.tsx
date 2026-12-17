@@ -17,6 +17,7 @@ import { PolicyTab }          from "./PolicyTab"
 import { ContractsTab }       from "./ContractsTab"
 import { ReturnsTab }         from "./ReturnsTab"
 import { QualityTab }         from "./QualityTab"
+import { StockCountsTab }     from "./StockCountsTab"
 import { ReplenishmentTab }   from "./ReplenishmentTab"
 import { SectionedModulePage } from "../../components/shell/SectionedModulePage"
 import { SUPPLY_CHAIN_SECTIONS } from "../../navigation/moduleSections"
@@ -38,6 +39,7 @@ export function SupplyChainPage() {
           case "contracts":       return <ContractsTab />
           case "returns":         return <ReturnsTab />
           case "quality":         return <QualityTab />
+          case "stock-counts":    return <StockCountsTab />
           case "replenishment":   return <ReplenishmentTab />
           case "access":          return <AccessTab />
           case "policy":          return <PolicyTab />

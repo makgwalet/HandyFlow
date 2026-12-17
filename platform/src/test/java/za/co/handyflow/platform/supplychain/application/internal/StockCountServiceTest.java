@@ -191,4 +191,19 @@ class StockCountServiceTest {
         assertThatThrownBy(() -> service.updatePolicy(tenant, manager, "Pat", new UpdatePolicy(new BigDecimal("-1"), null))).isInstanceOf(HandyFlowException.class);
         verify(policies, never()).save(any());
     }
+
+    @Test void aBlindCounterIsNeverToldAReasonIsNeededSoAMissingOneIsRecordedAsOther() {
+        var blind = ScStockCount.open(tid, "CNT-000003", count.getLocationId(), true, null, counter, "Sam");
+        when(counts.lockByIdAndTenantId(blind.getId(), tid)).thenReturn(Optional.of(blind));
+        var l = ScStockCountLine.open(tid, blind.getId(), inv.getId(), inv.getCatalogueItemId(), new BigDecimal("10"), new BigDecimal("20.00"));
+        when(lines.findForCount(blind.getId(), tid)).thenReturn(List.of(l));
+        service.recordCounts(tenant, counter, blind.getId(), new RecordCounts(List.of(new CountEntry(l.getId(), new BigDecimal("8"), null))));
+        assertThat(l.getReasonCode()).isEqualTo("OTHER");
+    }
+
+    @Test void aSightedCounterIsStillAskedForAReason() {
+        var l = line("10", "20.00", null, null);
+        assertThatThrownBy(() -> service.recordCounts(tenant, counter, count.getId(), new RecordCounts(List.of(new CountEntry(l.getId(), new BigDecimal("8"), null)))))
+                .isInstanceOf(HandyFlowException.class).hasMessageContaining("reason");
+    }
 }

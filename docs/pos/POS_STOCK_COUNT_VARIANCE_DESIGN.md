@@ -75,7 +75,7 @@ Every state change and every approve or reject is written to the audit trail wit
 - **SC2 (BUILT in 0736, except that the adjustment reuses the existing ADJUSTMENT_UP and ADJUSTMENT_DOWN movement types, so no new `COUNT_ADJUSTMENT` type is added):** migration (tables, permissions, `controlled` flag on the stock record, a tenant setting for the threshold, default R500), entities, repositories.
 - **SC3 (BUILT in 0737):** service: create, record counts, submit, approve, reject, apply; separation of duties; audit.
 - **SC4 (BUILT in 0738):** routes and permission tests.
-- **SC5:** screens: count list, count sheet (blind aware), review list, rejected-for-investigation list.
+- **SC5 (BUILT in 0739):** screens: count list, count sheet (blind aware), review list, rejected-for-investigation list.
 - **SC6:** close the `inventory/opening` bypass; POS Stock tab links to counts when the stock source is Supply Chain.
 
 Everything is off in the sense that no count exists until someone creates one; no existing behaviour changes before SC6.
