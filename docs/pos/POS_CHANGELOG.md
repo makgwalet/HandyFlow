@@ -523,3 +523,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - **Fix to my own earlier work:** the 0706 test `PosLedgerReconServiceTest` was missing two imports (`BusinessException`, `LedgerReconResponse`) and would not have compiled. Fixed here.
 - **Run:** rules harness (all checks pass); 7 new front-end tests (152 POS and navigation tests pass); `tsc` clean. **Not run (needs your Maven):** the new JPQL query, `PosUntypedItemsServiceTest` (4), `PosUntypedItemsRulesTest` (3), the permission-table row, and the 0706 test I corrected.
 - Next: the audits and designs, one at a time, starting with the tax model (OD-02), which belongs in Catalogue and Accounting rather than POS.
+
+## 0710 — Tax model audit and design (OD-02, docs only)
+
+- New `POS_TAX_MODEL_AUDIT.md`: what Catalogue, Invoicing and POS each do about VAT today, eight findings, and six slices (T1 to T6), all off by default.
+- **Main finding:** POS ignores the company's VAT setting. Invoicing keeps registered or not, the standard rate and its effective dates, and every other document follows it; POS uses the item's own stored rate or a fixed 15%, and adds VAT on top of the price. A business that is not VAT-registered would still have VAT added at the till. The till also repeats the sums in the browser with a hard-coded 15% label.
+- Storage already keeps price and tax apart, so inclusive retail pricing needs a change to how a line is worked out, not a migration of existing rows.
+- New questions Q5 to Q7 in the document (non-registered display, item-level effective dates, custom-item classes). Defaults apply if you say nothing.
+- Nothing was run; this is read from the code. No code, migration or setting changed.
+- Next: the account-sales and tax-invoice audit (OD-10 and OD-13) against CRM and Invoicing.

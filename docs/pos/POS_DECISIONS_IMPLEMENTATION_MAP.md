@@ -42,3 +42,5 @@ The owner answered every open decision on 2026-12-17. The answers are recorded i
 - **Q2:** VAT-inclusive for new tenants, existing tenants unchanged until switched. Default: yes.
 - **Q3:** Build the stock count in Supply Chain with permission `SCM_VARIANCE_APPROVE` (repo naming) instead of `SUPPLY_CHAIN_VARIANCE_APPROVE`. Default: yes.
 - **Q4:** For F2: account codes for each tender's clearing account (cash, card, EFT, account, gift card, other). Default: I use the tenant's existing cash and card codes and add settings for the rest, none chosen by me.
+
+**Update 0710:** the tax model audit and design is `POS_TAX_MODEL_AUDIT.md` (OD-02). It adds questions Q5 to Q7.
