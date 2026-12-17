@@ -80,4 +80,40 @@ class PosSaleRulesTest {
         assertThat(PosSaleRules.transactionDiscountViolation(new BigDecimal("6"), limit)).isPresent();
         assertThat(PosSaleRules.transactionDiscountViolation(null, BigDecimal.ZERO)).isEmpty();
     }
+
+    // ── Card numbers are never captured (OD-06/14) ─────────────────────────────
+
+    private static ProcessSaleRequest withRef(String method, String ref, List<za.co.handyflow.platform.pos.dto.SplitPaymentLine> split) {
+        return new ProcessSaleRequest(null, null,
+                List.of(new ProcessSaleRequest.SaleLineItem(null, "Mug", ONE, TEN, null)),
+                method, null, ref, split, null, null, null);
+    }
+
+    @Test void aCardNumberIsRefusedInAnyCommonShape() {
+        for (String ref : List.of("4111111111111111", "4111 1111 1111 1111", "4111-1111-1111-1111", "378282246310005",
+                "auth 4111 1111 1111 1111 ok", "4111111111111", "4111111111111111111")) {
+            assertThatThrownBy(() -> PosSaleRules.validate(withRef("CARD", ref, null)))
+                    .as(ref).isInstanceOf(BusinessException.class).hasMessageContaining("card number");
+        }
+    }
+
+    @Test void theMessageNeverRepeatsTheNumber() {
+        assertThatThrownBy(() -> PosSaleRules.validate(withRef("CARD", "4111 1111 1111 1111", null)))
+                .hasMessageNotContaining("4111");
+    }
+
+    @Test void normalReferencesAreAccepted() {
+        for (String ref : List.of(null, "", "A1B2C3", "123456", "AUTH 884213", "EFT-20261217-001", "4111 1111 1111",
+                "12345678901234567890", "FNB 2026 12 17 0099")) {
+            assertThatCode(() -> PosSaleRules.validate(withRef("EFT", ref, null))).as(String.valueOf(ref)).doesNotThrowAnyException();
+        }
+    }
+
+    @Test void aSplitLegIsCheckedToo() {
+        var legs = List.of(new za.co.handyflow.platform.pos.dto.SplitPaymentLine("CASH", TEN, TEN, null),
+                new za.co.handyflow.platform.pos.dto.SplitPaymentLine("CARD", TEN, null, "4111111111111111"));
+        assertThatThrownBy(() -> PosSaleRules.validate(withRef("SPLIT", null, legs))).isInstanceOf(BusinessException.class);
+        var ok = List.of(new za.co.handyflow.platform.pos.dto.SplitPaymentLine("CARD", TEN, null, "AUTH 884213"));
+        assertThatCode(() -> PosSaleRules.validate(withRef("SPLIT", null, ok))).doesNotThrowAnyException();
+    }
 }

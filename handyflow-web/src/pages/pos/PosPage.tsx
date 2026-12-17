@@ -12,6 +12,7 @@ import PosReconciliation from './PosReconciliation'
 import PosMarginReport from './PosMarginReport'
 import PosRunningLow from './PosRunningLow'
 import PosLedgerRecon from './PosLedgerRecon'
+import { referenceWarning } from './posCardGuard'
 import PosStockManagedNote from './PosStockManagedNote'
 import PosCustomerPicker from './PosCustomerPicker'
 import type { CustomerPick } from './posCustomer'
@@ -1190,6 +1191,9 @@ export function PosPage() {
                           style={{ ...inp, fontSize: 12 }}
                         />
                       )}
+                      {referenceWarning(paymentRef) && (
+                        <div role="alert" style={{ fontSize: 12, color: '#b91c1c' }}>{referenceWarning(paymentRef)}</div>
+                      )}
                       {change !== null && change >= 0 && (
                         <div style={{ padding: '8px 12px', background: 'var(--hf-success-soft-strong)', borderRadius: 8, fontSize: 14, fontWeight: 700, color: 'var(--hf-success-text-strong)', textAlign: 'center' }}>
                           Change: {fmtR(change)}
@@ -1838,7 +1842,7 @@ export function PosPage() {
                         </select>
                         {xMethod === 'CASH'
                           ? <input type="number" min="0" placeholder="Cash handed over" value={xTendered} onChange={e => setXTendered(e.target.value)} style={inp} />
-                          : <input placeholder="Reference (optional)" value={xRef} onChange={e => setXRef(e.target.value)} style={inp} />}
+                          : <><input placeholder="Reference (optional)" value={xRef} onChange={e => setXRef(e.target.value)} style={inp} />{referenceWarning(xRef) && <div role="alert" style={{ fontSize: 12, color: '#b91c1c' }}>{referenceWarning(xRef)}</div>}</>}
                       </div>
                     </div>
                   )}

@@ -495,3 +495,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - **Run:** `PosLedgerReconRules` harness (all checks pass); 7 new front-end tests (140 POS and navigation tests pass); `tsc` clean. **Not run (needs your Maven):** the two JPQL queries, `PosLedgerReconServiceTest` (4), `PosLedgerReconRulesTest` (7) and the permission-table row.
 - **Choice you can overrule:** POS_MANAGE rather than POS_READ, because it shows takings by shift and failure reasons.
 - Next: R2 (accountant-approved catch-up) comes after the per-tender journal; the next slice is C1, refusing card numbers in references.
+
+## 0707 — Card numbers are refused in payment references (C1, OD-06/14)
+
+- A sale whose payment reference, or any split leg's reference, holds a run of 13 to 19 digits (single spaces or dashes allowed between them) is refused with "That reference looks like a card number…". This also covers exchanges, which sell through the same check. The message never repeats the number.
+- The till shows the same warning under the reference box as the cashier types, in the sale and in the exchange form. The server check is the one that counts.
+- It tests the shape only. It does not check a card scheme or the check digit, so a mistyped card number is refused too, and a bank reference of 13 to 19 digits is refused as well. Longer or shorter digit strings are accepted. Say if you would rather keep long EFT references and refuse only numbers that pass the card check digit.
+- Sales already stored are not scanned or changed. Notes are not checked.
+- **Run:** harness (all checks pass); 3 new front-end tests (143 POS and navigation tests pass); `tsc` clean. **Not run (needs your Maven):** 4 new cases in `PosSaleRulesTest`.
+- Next: F1, making shifts that were closed but never posted visible and retryable.

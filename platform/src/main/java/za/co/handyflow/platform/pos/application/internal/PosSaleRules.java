@@ -40,6 +40,28 @@ final class PosSaleRules {
         if (!isPercent(req.transactionDiscountPct())) {
             throw new BusinessException("Transaction discount must be between 0 and 100 percent");
         }
+        // Full card numbers are never captured or stored (decision OD-06/14).
+        checkReference(req.paymentRef());
+        if (req.splitPayments() != null) {
+            for (var leg : req.splitPayments()) checkReference(leg.paymentRef());
+        }
+    }
+
+    /** A run of 13 to 19 digits, with single spaces or dashes between them, is the length of a card number. */
+    private static final java.util.regex.Pattern CARD_LIKE =
+            java.util.regex.Pattern.compile("(?<!\\d)(?:\\d[ -]?){12,18}\\d(?!\\d)");
+
+    static final String CARD_NUMBER_MESSAGE =
+            "That reference looks like a card number. Never type a card number here. Use the approval or authorisation code from the card machine slip instead.";
+
+    /** True when the text holds something shaped like a card number. Nothing is checked against a card scheme. */
+    static boolean looksLikeCardNumber(String text) {
+        return text != null && CARD_LIKE.matcher(text).find();
+    }
+
+    /** Refuses a payment reference that looks like a card number. The message never repeats the number. */
+    static void checkReference(String ref) {
+        if (looksLikeCardNumber(ref)) throw new BusinessException(CARD_NUMBER_MESSAGE);
     }
 
     /** Null means "no discount". */
