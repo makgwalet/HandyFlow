@@ -25,4 +25,11 @@ class PosPostingRulesTest {
         assertThat(PosPostingRules.needsAttention("FAILED")).isTrue();
         for (String s : new String[]{"POSTED", "NOT_DUE", "SKIPPED", null}) assertThat(PosPostingRules.needsAttention(s)).isFalse();
     }
+
+    @Test void aClosedSessionWithNoRecordIsNeverAttemptedAndAnythingElseIsNot() {
+        assertThat(PosPostingRules.neverAttempted(true, null)).isTrue();
+        assertThat(PosPostingRules.neverAttempted(true, " ")).isTrue();
+        assertThat(PosPostingRules.neverAttempted(false, null)).isFalse();      // still open
+        for (String s : new String[]{"POSTED", "NOT_DUE", "SKIPPED", "FAILED"}) assertThat(PosPostingRules.neverAttempted(true, s)).isFalse();
+    }
 }

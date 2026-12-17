@@ -131,7 +131,7 @@ With several tills on, `GET /pos/cash-sessions/current`, `POST /pos/cash-session
 
 `CashSessionResponse` also carries `journalStatus` (NOT_DUE, POSTED, SKIPPED, FAILED, or null for sessions closed before 0681) and `journalError` (0681).
 
-`GET /pos/attention` (POS_MANAGE, 0682): list of `CashSessionResponse` for closed sessions whose journal failed; newest 50.
+`GET /pos/attention` (POS_MANAGE, 0682, widened in 0708): list of `CashSessionResponse` for closed sessions whose journal failed, and closed sessions with no posting record (`journalStatus` null) closed since the business's first recorded attempt and more than 10 minutes ago; newest 50.
 
 `GET /pos/reports/sales-by?from=YYYY-MM-DD&to=YYYY-MM-DD&groupBy=TILL|CASHIER` (POS_READ, 0685): `{groupBy, from, to, timeZone, groups[], totals}`; each line has `key, label, salesCount, salesTotal, refundCount, refundTotal, netTotal, netVat`. At most 366 days and 500 groups.
 

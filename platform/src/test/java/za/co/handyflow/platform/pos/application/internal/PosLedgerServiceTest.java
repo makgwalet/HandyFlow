@@ -266,6 +266,46 @@ class PosLedgerServiceTest {
     }
 
     @Test
+    void aClosedSessionWithNoPostingRecordIsOnTheListAndAnOpenOneIsNot() {
+        PosCashSession never = PosCashSession.open(tenant, "SES00020", UUID.randomUUID(), "Ann", BigDecimal.ZERO, null);
+        never.close(UUID.randomUUID(), "Ann", BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 1, null);
+        PosCashSession open = PosCashSession.open(tenant, "SES00021", UUID.randomUUID(), "Bo", BigDecimal.ZERO, null);
+        when(cashSessionRepo.findJournalFailed(eq(tenant), any())).thenReturn(org.springframework.data.domain.Page.empty());
+        // the query already filters; the service must also never let an open session through
+        when(cashSessionRepo.findJournalNeverAttempted(eq(tenant), any(), any())).thenReturn(List.of(never, open));
+
+        var list = service.sessionsNeedingAttention(tenant);
+
+        assertThat(list).hasSize(1);
+        assertThat(list.get(0).sessionNumber()).isEqualTo("SES00020");
+        assertThat(list.get(0).journalStatus()).isNull();
+    }
+
+    @Test
+    void failedAndNeverAttemptedAreListedTogetherNewestFirst() {
+        PosCashSession never = PosCashSession.open(tenant, "SES00030", UUID.randomUUID(), "Ann", BigDecimal.ZERO, null);
+        never.close(UUID.randomUUID(), "Ann", BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 1, null);
+        session.recordJournal("FAILED", "account 4000 is not in the chart of accounts");
+        when(cashSessionRepo.findJournalFailed(eq(tenant), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(session)));
+        when(cashSessionRepo.findJournalNeverAttempted(eq(tenant), any(), any())).thenReturn(List.of(never));
+
+        var list = service.sessionsNeedingAttention(tenant);
+
+        assertThat(list).extracting(za.co.handyflow.platform.pos.dto.CashSessionResponse::sessionNumber).containsExactlyInAnyOrder("SES00009", "SES00030");
+    }
+
+    @Test
+    void theNeverAttemptedQueryLeavesOutTheLastFewMinutes() {
+        when(cashSessionRepo.findJournalFailed(eq(tenant), any())).thenReturn(org.springframework.data.domain.Page.empty());
+        when(cashSessionRepo.findJournalNeverAttempted(eq(tenant), any(), any())).thenReturn(List.of());
+        java.time.Instant before = java.time.Instant.now();
+        service.sessionsNeedingAttention(tenant);
+        var cutoff = org.mockito.ArgumentCaptor.forClass(java.time.Instant.class);
+        org.mockito.Mockito.verify(cashSessionRepo).findJournalNeverAttempted(eq(tenant), cutoff.capture(), any());
+        assertThat(cutoff.getValue()).isBefore(before.minus(java.time.Duration.ofMinutes(9)));
+    }
+
+    @Test
     void anEmptyAttentionListIsEmptyNotNull() {
         when(cashSessionRepo.findJournalFailed(eq(tenant), any())).thenReturn(org.springframework.data.domain.Page.empty());
         assertThat(service.sessionsNeedingAttention(tenant)).isEmpty();

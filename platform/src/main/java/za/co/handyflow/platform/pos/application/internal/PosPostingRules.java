@@ -30,6 +30,12 @@ final class PosPostingRules {
         return new Outcome(FAILED, r.length() > MAX_ERROR ? r.substring(0, MAX_ERROR) : r);
     }
 
+    /** A session closed this long ago with no posting record is reported; a newer one may still be posting. */
+    static final java.time.Duration GRACE = java.time.Duration.ofMinutes(10);
+
+    /** A closed session with no record of any posting attempt. Used only for sessions closed since tracking began. */
+    static boolean neverAttempted(boolean closed, String status) { return closed && (status == null || status.isBlank()); }
+
     /** Whether the session belongs on a manager's needs-attention list. */
     static boolean needsAttention(String status) { return FAILED.equals(status); }
 }

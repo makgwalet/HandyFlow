@@ -31,7 +31,7 @@ The owner answered every open decision on 2026-12-17. The answers are recorded i
 
 1. **R1** reconciliation report (read-only, nothing depends on it).  **Done in 0706** (by shift and tender; invoice references and duplicates are not available to POS, and the screen says so).
 2. **C1** card-number refusal. **Done in 0707** (the provider-interface note, C2, is not written).
-3. **F1** closed-but-never-attempted journals made visible.
+3. **F1** closed-but-never-attempted journals made visible. **Done in 0708.**
 4. **S1** no-type stock items report.
 5. Audits and designs, one at a time: Catalogue and Accounting tax (OD-02), CRM and Invoicing (OD-10 and OD-13), Supply Chain stock count (V1), gift card and loyalty (OD-11), offline (OD-15).
 6. **F2** per-tender shift journal, once you give me the clearing-account codes (Q4).

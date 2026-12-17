@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 
-export interface AttentionSession { id: string; sessionNumber: string; closedAt?: string | null; journalError?: string | null }
+export interface AttentionSession { id: string; sessionNumber: string; closedAt?: string | null; journalError?: string | null; journalStatus?: string | null }
 
 export function attentionText(n: number): string {
   if (n <= 0) return ""
@@ -55,6 +55,7 @@ export default function PosAttentionBanner() {
               <span>
                 <strong>{s.sessionNumber}</strong>
                 {s.journalError ? <span style={{ display: "block", fontSize: 12 }}>{s.journalError}</span> : null}
+                {!s.journalStatus && !s.journalError ? <span style={{ display: "block", fontSize: 12 }}>No record that this session was ever posted.</span> : null}
               </span>
               <button type="button" disabled={busyId !== null} onClick={() => again(s)}>
                 {busyId === s.id ? "Posting…" : "Post again"}

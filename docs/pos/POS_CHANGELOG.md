@@ -504,3 +504,12 @@ Checked: V1332 run twice on scratch Postgres; old rows stay NULL, an unknown sta
 - Sales already stored are not scanned or changed. Notes are not checked.
 - **Run:** harness (all checks pass); 3 new front-end tests (143 POS and navigation tests pass); `tsc` clean. **Not run (needs your Maven):** 4 new cases in `PosSaleRulesTest`.
 - Next: F1, making shifts that were closed but never posted visible and retryable.
+
+## 0708 — Closed shifts with no posting record now reach the needs-attention list (F1)
+
+- `GET /pos/attention` used to list only shifts whose journal **failed**. It now also lists closed shifts that have **no record of any posting attempt** (for example the app stopped between closing and posting). The banner shows them with "No record that this session was ever posted." and the same **Post again** button, which was already safe to repeat: one journal per shift.
+- **Not flooded with history:** only shifts closed since this business's first recorded attempt are included, because older ones predate posting status and nothing is guessed for them. A business with no recorded attempt yet sees none. Shifts closed in the last 10 minutes are left out so one being posted right now is not reported.
+- No migration, no setting, no new route or permission; the list is still capped at 50, newest first.
+- **Run:** harness for the new rule; 2 new front-end tests (145 POS and navigation tests pass); `tsc` clean. **Not run (needs your Maven):** the new JPQL query (the "first recorded attempt" sub-select is the part most likely to need a fix), 3 new cases in `PosLedgerServiceTest` and 1 in `PosPostingRulesTest`.
+- **Known limit:** a legacy shift that was never posted and closed before posting status existed is still not listed here; the Ledger check (0706) shows takings by shift for any date range and the owner can judge those.
+- Next: S1, a report of catalogue items with no type that POS treats as stock.

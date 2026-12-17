@@ -35,6 +35,19 @@ public interface PosCashSessionRepository extends JpaRepository<PosCashSession, 
     @Query("SELECT s FROM PosCashSession s WHERE s.tenantId = :tenantId AND s.journalStatus = 'FAILED' ORDER BY s.closedAt DESC")
     Page<PosCashSession> findJournalFailed(TenantId tenantId, Pageable pageable);
 
+    /**
+     * Closed sessions with no record of a posting attempt (F1), newest first. Only sessions closed since the business's
+     * first recorded attempt are listed: older ones predate posting status, and nothing is guessed for them. A session
+     * closed after {@code cutoff} is left out so one that is being posted right now is not reported.
+     */
+    @Query("""
+        SELECT s FROM PosCashSession s
+        WHERE s.tenantId = :tenantId AND s.status = 'CLOSED' AND s.journalStatus IS NULL AND s.closedAt < :cutoff
+        AND s.closedAt >= (SELECT MIN(x.closedAt) FROM PosCashSession x WHERE x.tenantId = :tenantId AND x.journalStatus IS NOT NULL)
+        ORDER BY s.closedAt DESC
+        """)
+    java.util.List<PosCashSession> findJournalNeverAttempted(TenantId tenantId, java.time.Instant cutoff, Pageable pageable);
+
     @Query("SELECT s FROM PosCashSession s WHERE s.tenantId = :tenantId ORDER BY s.openedAt DESC")
     Page<PosCashSession> findAll(TenantId tenantId, Pageable pageable);
 

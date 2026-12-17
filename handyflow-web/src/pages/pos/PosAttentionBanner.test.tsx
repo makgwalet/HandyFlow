@@ -53,6 +53,20 @@ describe("PosAttentionBanner", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
   })
 
+  it("says plainly when a session has no posting record at all", async () => {
+    get.mockResolvedValue({ data: { data: [{ id: "s2", sessionNumber: "SES00031", journalStatus: null, journalError: null }] } })
+    show()
+    fireEvent.click(await screen.findByText("Review"))
+    expect(screen.getByText("No record that this session was ever posted.")).toBeTruthy()
+  })
+
+  it("does not add that note when the session failed with a reason", async () => {
+    get.mockResolvedValue({ data: { data: [{ id: "s1", sessionNumber: "SES00009", journalStatus: "FAILED", journalError: "no account" }] } })
+    show()
+    fireEvent.click(await screen.findByText("Review"))
+    expect(screen.queryByText("No record that this session was ever posted.")).toBeNull()
+  })
+
   it("shows the server's message when posting again fails", async () => {
     get.mockResolvedValue({ data: { data: [{ id: "s1", sessionNumber: "SES00009" }] } })
     post.mockRejectedValue({ response: { data: { message: "Only a closed session can be posted" } } })

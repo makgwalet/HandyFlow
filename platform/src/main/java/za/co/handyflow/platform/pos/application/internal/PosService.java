@@ -1900,11 +1900,23 @@ public class PosService {
                 kept, tenders, without, mismatch, s.getJournalStatus(), s.getJournalError(), findings);
     }
 
-    /** What needs a manager's attention: closed sessions whose sales journal failed. Newest 50; read-only. */
+    /**
+     * What needs a manager's attention: closed sessions whose sales journal failed, and closed sessions with no record
+     * of a posting attempt (for example the app stopped between closing and posting). Newest 50; read-only. The
+     * second kind covers only sessions closed since this business's first recorded attempt, and not the last few
+     * minutes. "Post again" is safe for both: one journal per session.
+     */
     @Transactional(readOnly = true)
     public List<CashSessionResponse> sessionsNeedingAttention(TenantId tenantId) {
-        return cashSessionRepo.findJournalFailed(tenantId, PageRequest.of(0, 50)).getContent().stream()
-                .filter(s -> PosPostingRules.needsAttention(s.getJournalStatus()))
+        List<PosCashSession> rows = new ArrayList<>();
+        var failed = cashSessionRepo.findJournalFailed(tenantId, PageRequest.of(0, 50));
+        if (failed != null) rows.addAll(failed.getContent());
+        var never = cashSessionRepo.findJournalNeverAttempted(tenantId, Instant.now().minus(PosPostingRules.GRACE), PageRequest.of(0, 50));
+        if (never != null) rows.addAll(never);
+        return rows.stream()
+                .filter(s -> PosPostingRules.needsAttention(s.getJournalStatus()) || PosPostingRules.neverAttempted(s.isClosed(), s.getJournalStatus()))
+                .sorted(java.util.Comparator.comparing(PosCashSession::getClosedAt, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
+                .limit(50)
                 .map(this::mapSession).collect(Collectors.toList());
     }
 
