@@ -24,9 +24,11 @@ import AgCostReportsTab from "./AgCostReportsTab"
 import AgRegistersTab from "./AgRegistersTab"
 import AgCalendarTab from "./AgCalendarTab"
 import AgFarmSetup from "./AgFarmSetup"
+import AgFarmAccessPanel from "./AgFarmAccessPanel"
+import { usePermissions } from "../../hooks/usePermission"
 import type { FarmLink } from "./agDeepLink.logic"
 
-type Tab = "calendar" | "areas" | "enterprises" | "animals" | "groups" | "inventory" | "crops" | "seasons" | "costs" | "registers"
+type Tab = "access" | "calendar" | "areas" | "enterprises" | "animals" | "groups" | "inventory" | "crops" | "seasons" | "costs" | "registers"
 const TABS: { key: Tab; label: string }[] = [
   { key: "animals", label: "Animals" }, { key: "groups", label: "Groups" }, { key: "calendar", label: "Calendar" },
   { key: "areas", label: "Production Areas" }, { key: "enterprises", label: "Enterprises" }, { key: "inventory", label: "Inventory" },
@@ -36,6 +38,7 @@ const TABS: { key: Tab; label: string }[] = [
 /** `link` opens the farm on a tab, or straight on an animal or group (a notification's link). It is only where the page starts. */
 export default function AgFarmDetail({ farm, onBack, link }: { farm: FarmResponse; onBack: () => void; link?: FarmLink | null }) {
   const [tab, setTab] = useState<Tab>(link?.tab ?? "animals")
+  const isOwner = usePermissions(["AGRICULTURE_ADMIN"], "any")
   const [selectedAnimal, setSelectedAnimal] = useState<AnimalResponse | null>(null)
   const [selectedGroup, setSelectedGroup] = useState<GroupResponse | null>(null)
   // the animal or group a link named, until the person goes back. If it no longer exists the farm simply opens.
@@ -71,7 +74,7 @@ export default function AgFarmDetail({ farm, onBack, link }: { farm: FarmRespons
 
       <AgFarmSetup farmId={farm.id} activeTab={tab} onOpenTab={setTab} />
 
-      <AgTabs label="Farm sections" tabs={TABS} active={tab} onChange={setTab} spacing={20} />
+      <AgTabs label="Farm sections" tabs={isOwner ? [...TABS, { key: "access" as Tab, label: "Access" }] : TABS} active={tab} onChange={setTab} spacing={20} />
 
       {tab === "animals" && <AgAnimalsTab farmId={farm.id} onSelectAnimal={setSelectedAnimal} />}
       {tab === "groups" && <AgGroupsTab farmId={farm.id} onSelectGroup={setSelectedGroup} />}
@@ -83,6 +86,7 @@ export default function AgFarmDetail({ farm, onBack, link }: { farm: FarmRespons
       {tab === "seasons" && <AgSeasonsTab farmId={farm.id} />}
       {tab === "costs" && <AgCostReportsTab farmId={farm.id} />}
       {tab === "registers" && <AgRegistersTab farm={farm} />}
+      {tab === "access" && isOwner && <AgFarmAccessPanel />}
     </div>
   )
 }

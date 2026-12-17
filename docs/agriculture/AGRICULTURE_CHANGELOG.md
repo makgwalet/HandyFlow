@@ -102,3 +102,14 @@ Behaviour-preserving: nothing calls it yet (the web panel is 0795), and a user w
 - **Tests:** route-rules test, guard test, controller test (3, Mockito and Spring, unrun here).
 - **Ran here:** the rules, coverage, audit, permission and split tests through the stand-in harness (31 pass); removing the new route from the rules failed two tests. New Java syntax-checked.
 - **Not run:** Maven; the controller and guard tests.
+
+## 0795: farm access panel (web)
+
+Web only. Shown only to a user with `AGRICULTURE_ADMIN`; nothing changes for anyone else, and a person with no list set still uses every farm.
+
+- **"Access" tab on the farm page** (`AgFarmAccessPanel`): choose a person (from the tenant's users), then "Every farm" or "Only these farms" with a tick per active farm, and Save. It reads and writes the 0794 endpoint. An empty tick list says plainly that the person will see no farms. A failed save says nothing was changed.
+- **`agFarmAccess.logic.ts` (pure):** toggling, what is sent (farms no longer active are dropped), whether anything changed, and the one-line description.
+- **Tests:** `agFarmAccess.logic.test.ts` (6). Two deliberate breaks (toggle never removes; "restricted with no list" described as every farm) each failed it.
+- **Ran here:** the whole `src/pages/agriculture` folder (243 pass); no TypeScript errors in Agriculture files.
+- **Not run:** the panel in a browser; a render test of the panel (the logic is tested, the screen is not).
+- **Note:** the people list uses the identity users endpoint with `size=200`, as the bookkeeping team panel does; a tenant with more than 200 users would not see everyone.
