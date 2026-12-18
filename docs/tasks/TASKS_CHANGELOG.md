@@ -112,3 +112,16 @@ members-only board with the team as its members.
   list filter removed, administrators locked out, empty member list allowed) were each caught.
 - Not run: Maven/Spring tests; nothing has exercised these paths through a real request.
 - Not built: the web screens (next patch), per-board roles (only members and administrators), guest access, a notice to members when they are added.
+
+## 0825 — Web: members-only boards
+
+- Board settings gets an **Access** tab (administrators): "Everyone who can use Tasks" or "Only chosen people" with a member checklist.
+  Saving a members-only board with nobody chosen is blocked in the screen (the server blocks it too). People already on the board
+  stay listed even if they have since been suspended, so they can be removed.
+- The same tab shows the **access log**: changes to who can see the board, and administrators opening it as non-members.
+- Board cards show "Members only" with a lock.
+- Files: `BoardAccessPanel.tsx`; hooks `useBoardAccess`, `useBoardAccessLog`, `useSaveBoardAccess`; rules `accessProblem`, `toggleId`,
+  `boardAuditLabel` in `tasks.logic.ts`.
+- Tests: `BoardAccessPanel.test.tsx`, additions to `tasks.logic.rules.test.ts`. Pages/tasks folder: 27 pass; three mutations caught;
+  type-check shows no errors in `pages/tasks` (38 older errors elsewhere, same count as before).
+- Not run: a real browser.

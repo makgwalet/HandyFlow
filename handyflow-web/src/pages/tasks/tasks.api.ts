@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../api/client'
 import { toast, errorMessage } from '../../store/toast.store'
 import { applyMove } from './tasks.logic'
-import type { Board, Column, Summary, Task, TaskCategory, UserOption } from './tasks.types'
+import type { Board, BoardAccess, BoardAuditLine, Column, Summary, Task, TaskCategory, UserOption } from './tasks.types'
 
 export const tasksKeys = {
   boards:  ['tasks', 'boards'] as const,
@@ -232,4 +232,33 @@ export async function downloadBoardExport(boardId: string, kind: 'pdf' | 'timesh
   } catch (e) {
     toast.error(errorMessage(e, "Couldn't export the board."))
   }
+}
+
+// -- Board access (who can see a board) -------------------------------------
+
+export function useBoardAccess(boardId: string) {
+  return useQuery<BoardAccess>({
+    queryKey: ['tasks', 'board-access', boardId],
+    queryFn: async () => (await apiClient.get(`/api/v1/tasks/boards/${boardId}/access`)).data as BoardAccess,
+  })
+}
+
+export function useBoardAccessLog(boardId: string) {
+  return useQuery<BoardAuditLine[]>({
+    queryKey: ['tasks', 'board-access-log', boardId],
+    queryFn: async () => ((await apiClient.get(`/api/v1/tasks/boards/${boardId}/access-log`)).data ?? []) as BoardAuditLine[],
+  })
+}
+
+export function useSaveBoardAccess(boardId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (b: { visibility: 'COMPANY' | 'MEMBERS'; memberIds: string[] }) => apiClient.put(`/api/v1/tasks/boards/${boardId}/access`, b),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tasks', 'board-access', boardId] })
+      qc.invalidateQueries({ queryKey: ['tasks', 'board-access-log', boardId] })
+      qc.invalidateQueries({ queryKey: tasksKeys.boards })
+    },
+    onError: e => toast.error(errorMessage(e, "Couldn't save who can see this board.")),
+  })
 }

@@ -1,5 +1,5 @@
 // src/pages/tasks/BoardList.tsx
-import { Plus, Loader2, AlertCircle } from 'lucide-react'
+import { Plus, Loader2, AlertCircle, Lock } from 'lucide-react'
 import type { Board, Summary, Task } from './tasks.types'
 import { MyTasksList } from './MyTasksList'
 import { btnPrimary, btnSecondary } from './tasks.styles'
@@ -48,7 +48,7 @@ export function BoardList({ boards, loading, error, onRetry, summary, myTasks, c
                 borderRadius: 12, padding: '16px 18px', boxShadow: 'var(--hf-shadow-sm)' }}>
               <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--hf-text)' }}>{b.name}</div>
               <div style={{ fontSize: 13, color: 'var(--hf-text-muted)', marginTop: 4, minHeight: 18 }}>{b.description}</div>
-              <div style={{ fontSize: 12, color: 'var(--hf-text-faint)', marginTop: 10 }}>{b.columns.length} lists{b.isDefault ? ' · default' : ''}</div>
+              <div style={{ fontSize: 12, color: 'var(--hf-text-faint)', marginTop: 10 }}>{b.columns.length} lists{b.isDefault ? ' · default' : ''}{b.visibility === 'MEMBERS' && <span title="Only chosen people can see this board" style={{ marginLeft: 8, display: 'inline-flex', alignItems: 'center', gap: 3 }}><Lock size={11} />Members only</span>}</div>
             </button>
           ))}
         </div>

@@ -35,3 +35,22 @@ describe('activityLabel', () => {
   })
   it('shows an unknown kind readably', () => { expect(activityLabel('SOMETHING_NEW')).toBe('Something new') })
 })
+
+import { accessProblem, toggleId, boardAuditLabel } from './tasks.logic'
+
+describe('board access rules', () => {
+  it('a company board can be saved with nobody listed', () => { expect(accessProblem('COMPANY', [])).toBeNull() })
+  it('a members-only board needs a member', () => {
+    expect(accessProblem('MEMBERS', [])).toMatch(/at least one person/)
+    expect(accessProblem('MEMBERS', ['u1'])).toBeNull()
+  })
+  it('toggleId adds and removes, keeping order', () => {
+    expect(toggleId(['a', 'b'], 'c')).toEqual(['a', 'b', 'c'])
+    expect(toggleId(['a', 'b', 'c'], 'b')).toEqual(['a', 'c'])
+  })
+  it('names the log kinds', () => {
+    expect(boardAuditLabel('ADMIN_OPENED')).toBe('Opened as an administrator')
+    expect(boardAuditLabel('ACCESS_CHANGED')).toBe('Changed who can see the board')
+    expect(boardAuditLabel('SOMETHING_NEW')).toBe('Something new')
+  })
+})

@@ -7,6 +7,7 @@ import { ConfirmModal } from './tasks.ui'
 import { inp, lbl, btnPrimary, btnSecondary } from './tasks.styles'
 import { useArchiveBoard, useColumnMutations, useUpdateBoard, type ColumnInput } from './tasks.api'
 import { toast } from '../../store/toast.store'
+import { BoardAccessPanel } from './BoardAccessPanel'
 
 const toInput = (c: Column, patch: Partial<ColumnInput> = {}): ColumnInput => {
   const category = categoryOf(c)
@@ -42,7 +43,7 @@ function ListRow({ column, first, last, onSave, onMove, onDelete, busy }: {
 }
 
 export function BoardSettingsModal({ board, columns, initialTab = 'general', onClose, onArchived }: {
-  board: Board; columns: Column[]; initialTab?: 'general' | 'lists'; onClose: () => void; onArchived: () => void
+  board: Board; columns: Column[]; initialTab?: 'general' | 'lists' | 'access'; onClose: () => void; onArchived: () => void
 }) {
   const [tab, setTab] = useState(initialTab)
   const [name, setName] = useState(board.name)
@@ -73,7 +74,7 @@ export function BoardSettingsModal({ board, columns, initialTab = 'general', onC
       setNewName(''); toast.success('List added')
     } catch { /* toasted */ }
   }
-  const tabBtn = (id: 'general' | 'lists', label: string) => (
+  const tabBtn = (id: 'general' | 'lists' | 'access', label: string) => (
     <button type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
       style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '10px 4px', marginRight: 18, fontSize: 14, fontWeight: 600,
         color: tab === id ? 'var(--hf-primary-text)' : 'var(--hf-text-muted)', borderBottom: `2px solid ${tab === id ? 'var(--hf-primary)' : 'transparent'}` }}>{label}</button>
@@ -85,7 +86,7 @@ export function BoardSettingsModal({ board, columns, initialTab = 'general', onC
           <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--hf-text)', flex: 1 }}>Board settings</h2>
           <button type="button" onClick={onClose} aria-label="Close" style={{ display: 'flex', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--hf-text-muted)' }}><X size={18} /></button>
         </div>
-        <div role="tablist" style={{ padding: '0 22px', borderBottom: '1px solid var(--hf-border)' }}>{tabBtn('general', 'General')}{tabBtn('lists', 'Lists')}</div>
+        <div role="tablist" style={{ padding: '0 22px', borderBottom: '1px solid var(--hf-border)' }}>{tabBtn('general', 'General')}{tabBtn('lists', 'Lists')}{tabBtn('access', 'Access')}</div>
         <div style={{ padding: 22, overflowY: 'auto' }}>
           {tab === 'general' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -102,6 +103,8 @@ export function BoardSettingsModal({ board, columns, initialTab = 'general', onC
                   onClick={() => update.mutate({ name: name.trim(), description: description.trim() || undefined, color }, { onSuccess: () => toast.success('Board saved') })}>Save changes</button>
               </div>
             </div>
+          ) : tab === 'access' ? (
+            <BoardAccessPanel boardId={board.id} />
           ) : (
             <div>
               <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--hf-text-muted)', lineHeight: 1.5 }}>

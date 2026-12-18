@@ -134,3 +134,19 @@ export function activityLabel(kind: string): string {
   const t = kind.toLowerCase().replace(/_/g, ' ')
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
+
+/** Why a board's access can't be saved yet, or null when it can. A members-only board needs at least one member. */
+export function accessProblem(visibility: 'COMPANY' | 'MEMBERS', memberIds: string[]): string | null {
+  return visibility === 'MEMBERS' && memberIds.length === 0 ? 'Choose at least one person, or the board will be visible to administrators only.' : null
+}
+
+/** Toggles a person in or out of a list of ids, keeping the order. */
+export const toggleId = (ids: string[], id: string): string[] => (ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])
+
+/** Words for the board access log. */
+export function boardAuditLabel(kind: string): string {
+  if (kind === 'ADMIN_OPENED') return 'Opened as an administrator'
+  if (kind === 'ACCESS_CHANGED') return 'Changed who can see the board'
+  const t = kind.toLowerCase().replace(/_/g, ' ')
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}

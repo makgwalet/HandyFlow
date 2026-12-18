@@ -5,7 +5,7 @@ export type TaskCategory = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'BLOCKED' | 'D
 
 /** `category` is optional so the UI still works against a backend that predates V304 (see categoryOf). */
 export interface Column { id: string; name: string; sortOrder: number; color: string | null; isDoneColumn: boolean; category?: TaskCategory }
-export interface Board  { id: string; name: string; description: string | null; color: string | null; isDefault: boolean; columns: Column[] }
+export interface Board  { id: string; name: string; description: string | null; color: string | null; isDefault: boolean; visibility?: 'COMPANY' | 'MEMBERS'; columns: Column[] }
 export interface TaskComment { id: string; authorId: string; authorName: string; body: string; createdAt: string }
 export interface TimeLog { id: string; userId: string | null; userName: string; hours: number; description: string | null; loggedDate: string }
 export interface TaskActivity { id: string; actorId: string | null; actorName: string; kind: string; detail: string | null; createdAt: string }
@@ -27,6 +27,8 @@ export interface Summary {
   totalTasks: number; todoCount: number; inProgressCount: number
   inReviewCount: number; doneCount: number; overdueCount: number; myTasksCount: number
 }
+export interface BoardAccess { visibility: 'COMPANY' | 'MEMBERS'; members: UserOption[] }
+export interface BoardAuditLine { id: string; userId: string | null; userName: string; kind: string; detail: string | null; createdAt: string }
 export interface UserOption { id: string; name: string }
 
 export type TasksView = 'board' | 'calendar' | 'timeline'
