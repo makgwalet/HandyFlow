@@ -110,6 +110,30 @@ public class TasksController {
                 tasksService.bulkChange(TenantContext.getTenantIdAsObject(), req, TenantContext.getCurrentUserId())));
     }
 
+    @GetMapping("/boards/{id}/filters")
+    @PreAuthorize("hasAuthority('TASKS_READ')")
+    @Operation(summary = "Your saved filters for a board")
+    public ResponseEntity<ApiResponse<List<SavedFilterResponse>>> getSavedFilters(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(
+                tasksService.getSavedFilters(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
+    }
+
+    @PostMapping("/boards/{id}/filters")
+    @PreAuthorize("hasAuthority('TASKS_READ')")
+    @Operation(summary = "Save the current filters under a name, for you only")
+    public ResponseEntity<ApiResponse<SavedFilterResponse>> saveFilter(@PathVariable UUID id, @Valid @RequestBody SaveFilterRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("View saved",
+                tasksService.saveFilter(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), req)));
+    }
+
+    @DeleteMapping("/boards/{id}/filters/{filterId}")
+    @PreAuthorize("hasAuthority('TASKS_READ')")
+    @Operation(summary = "Delete one of your saved filters")
+    public ResponseEntity<ApiResponse<Void>> deleteSavedFilter(@PathVariable UUID id, @PathVariable UUID filterId) {
+        tasksService.deleteSavedFilter(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId(), filterId);
+        return ResponseEntity.ok(ApiResponse.success("View deleted", null));
+    }
+
     @GetMapping("/tags")
     @PreAuthorize("hasAuthority('TASKS_READ')")
     @Operation(summary = "Tags already used on tasks, for suggestions")

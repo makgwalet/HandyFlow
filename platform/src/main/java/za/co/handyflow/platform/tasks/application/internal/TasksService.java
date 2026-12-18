@@ -10,6 +10,7 @@ import za.co.handyflow.platform.tasks.domain.rules.TasksCsv;
 import za.co.handyflow.platform.tasks.domain.rules.TasksDigestRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksLinkRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksNotifyRules;
+import za.co.handyflow.platform.tasks.domain.rules.TasksSavedFilterRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksTagRules;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -1093,6 +1094,51 @@ public class TasksService {
         findTask(tenantId, taskId);
         jdbc.update("DELETE FROM task_watchers WHERE task_id = ? AND user_id = ?", taskId, userId);
         return getWatchers(tenantId, taskId, userId);
+    }
+
+    // ── Saved filters ───────────────────────────────────────────────────────
+
+    /** The filters this person saved for a board. Only their own; you must be able to open the board. */
+    @Transactional(readOnly = true)
+    public List<SavedFilterResponse> getSavedFilters(TenantId tenantId, UUID boardId, UUID userId) {
+        findBoard(tenantId, boardId);
+        return jdbc.query("SELECT id, name, filters FROM task_saved_filters WHERE tenant_id = ? AND board_id = ? AND user_id = ? ORDER BY lower(name)",
+                (rs, n) -> new SavedFilterResponse(UUID.fromString(rs.getString("id")), rs.getString("name"), rs.getString("filters")),
+                tenantId.getValue(), boardId, userId);
+    }
+
+    /** Saves a named set of filters for this person. Saving under a name they already used replaces that one. */
+    @Transactional
+    public SavedFilterResponse saveFilter(TenantId tenantId, UUID boardId, UUID userId, SaveFilterRequest req) {
+        findBoard(tenantId, boardId);
+        String name;
+        String filters;
+        try {
+            name = TasksSavedFilterRules.cleanName(req.name());
+            filters = TasksSavedFilterRules.checkFilters(req.filters());
+        } catch (IllegalArgumentException e) {
+            throw new HandyFlowException(e.getMessage(), HttpStatus.BAD_REQUEST, "INVALID_FILTER");
+        }
+        Integer existing = jdbc.queryForObject("SELECT COUNT(*) FROM task_saved_filters WHERE tenant_id = ? AND board_id = ? AND user_id = ? AND lower(name) = lower(?)",
+                Integer.class, tenantId.getValue(), boardId, userId, name);
+        Integer total = jdbc.queryForObject("SELECT COUNT(*) FROM task_saved_filters WHERE tenant_id = ? AND board_id = ? AND user_id = ?",
+                Integer.class, tenantId.getValue(), boardId, userId);
+        if ((existing == null || existing == 0) && total != null && total >= TasksSavedFilterRules.MAX_PER_BOARD) {
+            throw new HandyFlowException("You can save at most " + TasksSavedFilterRules.MAX_PER_BOARD + " views per board. Delete one first.",
+                    HttpStatus.BAD_REQUEST, "TOO_MANY_FILTERS");
+        }
+        UUID id = jdbc.queryForObject("INSERT INTO task_saved_filters (tenant_id, board_id, user_id, name, filters) VALUES (?, ?, ?, ?, ?) " +
+                        "ON CONFLICT (board_id, user_id, (lower(name))) DO UPDATE SET filters = EXCLUDED.filters, name = EXCLUDED.name RETURNING id",
+                UUID.class, tenantId.getValue(), boardId, userId, name, filters);
+        return new SavedFilterResponse(id, name, filters);
+    }
+
+    /** Removes one of this person's saved filters. Someone else's id changes nothing. */
+    @Transactional
+    public void deleteSavedFilter(TenantId tenantId, UUID boardId, UUID userId, UUID filterId) {
+        findBoard(tenantId, boardId);
+        jdbc.update("DELETE FROM task_saved_filters WHERE id = ? AND tenant_id = ? AND board_id = ? AND user_id = ?",
+                filterId, tenantId.getValue(), boardId, userId);
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

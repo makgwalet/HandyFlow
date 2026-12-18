@@ -211,3 +211,17 @@ members-only board with the team as its members.
   while selecting (web).
 - Not run: Maven/Spring tests, a real browser. The save of many tasks in one request relies on one transaction around the loop; I checked this by reading, not by running.
 - Not built: select-all, shift-click ranges, selecting across boards, bulk delete, saved filters.
+
+## 0832 — Saved views (saved filters)
+
+- **Migration `V1370`:** new table `task_saved_filters` (one row per saved view; private to the person who saved it; names unique per person and board ignoring letter case;
+  removed with the board). Nothing changes for anyone until they save a view. Run twice on scratch Postgres, with the same-name replace and a second person's own copy checked.
+- **API (TASKS_READ, because a view is the person's own setting):** `GET /boards/{id}/filters`, `POST /boards/{id}/filters` (name and filters; saving a name already used replaces it,
+  at most 20 views per person per board), `DELETE /boards/{id}/filters/{filterId}`. Only your own rows are listed or deleted, and the board must be one you can open (a members-only board
+  you are not in is "not found"). The server stores the filters as small JSON text (up to 2000 characters, must be an object) and does not interpret it.
+- **Web:** a "Saved views" drop-down on the board toolbar (applies a view), a delete button when the applied view matches, and "Save view" when filters are set and no saved view matches.
+  Search, priority, assignee, overdue and tag are saved; anything the page does not know is ignored when reading a view back.
+- Tests: `TasksSavedFilterRulesTest` (3), `TasksSavedFilterWiringTest` (4), `SavedViews.test.tsx` (6). Mutations caught: other-person scope removed from delete and from list,
+  replace-on-same-name removed, JSON shape check removed (server); wrong-type tolerance removed, tag dropped on save, save offered for an already-saved view (web).
+- Not run: Maven/Spring tests, a real browser.
+- Not built: sharing a view with others, a default view per person, views for My tasks, selected view remembered in the page address.

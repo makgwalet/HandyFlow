@@ -1,6 +1,7 @@
 // src/pages/tasks/BoardToolbar.tsx
 import { ChevronLeft, Plus, Search, Settings, Download, LayoutGrid, CalendarDays, GanttChart, X, AlertTriangle, CheckSquare } from 'lucide-react'
 import type { Board, TasksView, UserOption } from './tasks.types'
+import { SavedViews } from './SavedViews'
 import { NO_FILTERS, UNASSIGNED, countActiveFilters, type TaskFilters } from './tasks.logic'
 import { inp, btnPrimary, btnSecondary } from './tasks.styles'
 import { MenuButton } from './MenuButton'
@@ -86,6 +87,7 @@ export function BoardToolbar(p: Props) {
             {p.tags.map(g => <option key={g} value={g}>{g}</option>)}
           </select>
         )}
+        <SavedViews boardId={p.board.id} filters={p.filters} onFilters={p.onFilters} />
         <button type="button" aria-pressed={p.filters.overdue} onClick={() => set({ overdue: !p.filters.overdue })}
           style={{ ...btnSecondary, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px',
             ...(p.filters.overdue ? { background: 'var(--hf-danger-soft)', color: 'var(--hf-danger-text)', borderColor: 'var(--hf-danger-border)' } : {}) }}>

@@ -305,3 +305,31 @@ export function useBulkChange(boardId: string | null) {
     onError: e => toast.error(errorMessage(e, "Couldn't change those tasks.")),
   })
 }
+
+export interface SavedFilter { id: string; name: string; filters: string }
+
+export function useSavedFilters(boardId: string | null) {
+  return useQuery<SavedFilter[]>({
+    queryKey: ['tasks', 'saved-filters', boardId],
+    enabled: !!boardId,
+    queryFn: async () => ((await apiClient.get(`/api/v1/tasks/boards/${boardId}/filters`)).data ?? []) as SavedFilter[],
+  })
+}
+
+export function useSaveFilter(boardId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (b: { name: string; filters: string }) => (await apiClient.post(`/api/v1/tasks/boards/${boardId}/filters`, b)).data as SavedFilter,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks', 'saved-filters', boardId] }),
+    onError: e => toast.error(errorMessage(e, "Couldn't save this view.")),
+  })
+}
+
+export function useDeleteSavedFilter(boardId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => apiClient.delete(`/api/v1/tasks/boards/${boardId}/filters/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks', 'saved-filters', boardId] }),
+    onError: e => toast.error(errorMessage(e, "Couldn't delete this view.")),
+  })
+}

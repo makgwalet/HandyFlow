@@ -232,3 +232,27 @@ export function bulkMessage(r: { changed: number; failed: { reason: string }[] }
   const why = [...new Set(r.failed.map(f => f.reason))].slice(0, 2).join('; ')
   return `${ok}, ${r.failed.length} not changed (${why})`
 }
+
+// -- Saved views --------------------------------------------------------------
+
+/** The filters as saved text: only what is set, so a saved view stays small and new filters later do not disturb old ones. */
+export function serialiseFilters(f: TaskFilters): string {
+  const out: Record<string, unknown> = {}
+  if (f.q.trim()) out.q = f.q.trim()
+  if (f.priority !== 'ALL') out.priority = f.priority
+  if (f.assignee !== 'ALL') out.assignee = f.assignee
+  if (f.overdue) out.overdue = true
+  if (f.tag) out.tag = f.tag
+  return JSON.stringify(out)
+}
+
+/** Reads saved text back into filters. Anything unreadable or of the wrong type is ignored, never an error. */
+export function parseFilters(text: string): TaskFilters {
+  let raw: Record<string, unknown> = {}
+  try { const v = JSON.parse(text); if (v && typeof v === 'object' && !Array.isArray(v)) raw = v as Record<string, unknown> } catch { /* use no filters */ }
+  const str = (k: string, d: string) => (typeof raw[k] === 'string' && raw[k] ? (raw[k] as string) : d)
+  return { q: str('q', ''), priority: str('priority', 'ALL'), assignee: str('assignee', 'ALL'), overdue: raw.overdue === true, tag: str('tag', '') }
+}
+
+/** True when two sets of filters mean the same thing. */
+export const sameFilters = (a: TaskFilters, b: TaskFilters) => serialiseFilters(a) === serialiseFilters(b)
