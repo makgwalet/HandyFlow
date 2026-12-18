@@ -82,12 +82,14 @@ export interface TaskUpdate {
   clearAssignee?: boolean; clearDueDate?: boolean; clearDescription?: boolean
   clearEstimatedHours?: boolean; clearLink?: boolean
   tags?: string[]   // sending a list replaces the tags; an empty list removes them all
+  recurrenceUnit?: string; recurrenceEvery?: number; clearRecurrence?: boolean
 }
 
 export interface NewTask {
   title: string; description?: string; priority?: string; columnId?: string; assigneeId?: string
   dueDate?: string; estimatedHours?: number; linkedEntityType?: string; linkedEntityId?: string
   tags?: string[]
+  recurrenceUnit?: string | null; recurrenceEvery?: number | null
 }
 
 function useInvalidate(boardId: string | null) {

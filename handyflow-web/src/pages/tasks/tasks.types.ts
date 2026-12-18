@@ -26,6 +26,7 @@ export interface Task {
   commentCount: number; checklistTotal: number; checklistCompleted: number; comments: TaskComment[]
   createdAt: string; updatedAt: string; completedAt: string | null
   tags?: string[]
+  recurrenceUnit?: 'DAY' | 'WEEK' | 'MONTH' | null; recurrenceEvery?: number | null
 }
 export interface Summary {
   totalTasks: number; todoCount: number; inProgressCount: number

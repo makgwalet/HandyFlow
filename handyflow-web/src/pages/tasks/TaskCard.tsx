@@ -1,10 +1,10 @@
 // src/pages/tasks/TaskCard.tsx
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { CheckSquare, MessageSquare, Link2, Calendar, MoreHorizontal, User } from 'lucide-react'
+import { CheckSquare, MessageSquare, Link2, Calendar, MoreHorizontal, User, Repeat } from 'lucide-react'
 import type { Column, Task } from './tasks.types'
 import { PRIORITY, categoryOf, fmtDate } from './tasks.constants'
-import { isTaskOverdue } from './tasks.logic'
+import { isTaskOverdue, repeatLabel } from './tasks.logic'
 import { Avatar } from './tasks.ui'
 import { MenuButton, type MenuItem } from './MenuButton'
 
@@ -85,6 +85,7 @@ export function TaskCardView({ task, columns, canManage, onOpen, onMoveTo, onCom
             <span style={meta} title="Checklist"><CheckSquare size={14} />{task.checklistCompleted}/{task.checklistTotal}</span>
           )}
           {task.commentCount > 0 && <span style={meta} title="Comments"><MessageSquare size={14} />{task.commentCount}</span>}
+          {task.recurrenceUnit && <span style={meta} title={`Repeats ${repeatLabel(task.recurrenceUnit, task.recurrenceEvery)}`}><Repeat size={14} /></span>}
           {task.linkedEntityType && (
             <span style={meta} title={`Linked to ${task.linkedEntityType.replace('_', ' ').toLowerCase()}`}><Link2 size={14} /></span>
           )}

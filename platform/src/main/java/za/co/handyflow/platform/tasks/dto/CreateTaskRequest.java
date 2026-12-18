@@ -25,11 +25,19 @@ public record CreateTaskRequest(
         @DecimalMin("0") @DecimalMax("9999.99") BigDecimal estimatedHours,
         @Size(max = 30) String linkedEntityType,
         UUID                linkedEntityId,
-        @Size(max = 20) List<@Size(max = 100) String> tags     // optional; cleaned and limited by the service
+        @Size(max = 20) List<@Size(max = 100) String> tags,    // optional; cleaned and limited by the service
+        @Size(max = 10) String recurrenceUnit,                 // optional: DAY, WEEK or MONTH, with recurrenceEvery; needs a due date
+        Integer recurrenceEvery
 ) {
+    /** The shape before repeating tasks existed (does not repeat). */
+    public CreateTaskRequest(String title, String description, String priority, UUID columnId, UUID assigneeId, String assigneeName,
+                             LocalDate dueDate, BigDecimal estimatedHours, String linkedEntityType, UUID linkedEntityId, List<String> tags) {
+        this(title, description, priority, columnId, assigneeId, assigneeName, dueDate, estimatedHours, linkedEntityType, linkedEntityId, tags, null, null);
+    }
+
     /** The shape before tags existed, kept so older callers compile and behave as before (no tags). */
     public CreateTaskRequest(String title, String description, String priority, UUID columnId, UUID assigneeId, String assigneeName,
                              LocalDate dueDate, BigDecimal estimatedHours, String linkedEntityType, UUID linkedEntityId) {
-        this(title, description, priority, columnId, assigneeId, assigneeName, dueDate, estimatedHours, linkedEntityType, linkedEntityId, null);
+        this(title, description, priority, columnId, assigneeId, assigneeName, dueDate, estimatedHours, linkedEntityType, linkedEntityId, null, null, null);
     }
 }

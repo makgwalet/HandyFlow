@@ -19,6 +19,7 @@ public final class TasksActivityRules {
     public static final String PRIORITY_CHANGED = "PRIORITY_CHANGED";
     public static final String LINK_CHANGED = "LINK_CHANGED";
     public static final String COMMENT_ADDED = "COMMENT_ADDED";
+    public static final String NEXT_COPY_CREATED = "NEXT_COPY_CREATED";
     private static final int NOTE_MAX = 80;
     private static final int DETAIL_MAX = 600;
 
@@ -53,6 +54,9 @@ public final class TasksActivityRules {
     public static String created(String title) { return clip(title == null ? "" : title); }
 
     public static String moved(String from, String to) { return clip((from == null ? "?" : from) + " to " + (to == null ? "?" : to)); }
+
+    /** The history line on a finished repeating task: when its next copy is due. */
+    public static String nextCopy(LocalDate due) { return clip("due " + due); }
 
     public static String assigned(String name) { return clip(name == null ? "someone" : name); }
 

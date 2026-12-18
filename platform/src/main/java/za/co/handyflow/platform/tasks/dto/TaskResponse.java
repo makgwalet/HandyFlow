@@ -29,5 +29,7 @@ public record TaskResponse(
         Instant    createdAt,
         Instant    updatedAt,
         Instant    completedAt,
-        List<String> tags
+        List<String> tags,
+        String     recurrenceUnit,
+        Integer    recurrenceEvery
 ) {}

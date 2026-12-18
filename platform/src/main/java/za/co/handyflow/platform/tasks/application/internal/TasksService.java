@@ -10,6 +10,7 @@ import za.co.handyflow.platform.tasks.domain.rules.TasksCsv;
 import za.co.handyflow.platform.tasks.domain.rules.TasksDigestRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksLinkRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksNotifyRules;
+import za.co.handyflow.platform.tasks.domain.rules.TasksRecurrenceRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksSavedFilterRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksTagRules;
 import lombok.RequiredArgsConstructor;
@@ -442,6 +443,7 @@ public class TasksService {
         }
         requireLinkedRecord(tenantId, req.linkedEntityType(), req.linkedEntityId());
         List<String> tags = cleanTags(req.tags());
+        requireRecurrenceOk(req.recurrenceUnit(), req.recurrenceEvery(), req.dueDate());
 
         // A client-supplied column must belong to THIS board and tenant.
         TaskColumn column;
@@ -464,6 +466,7 @@ public class TasksService {
         task.applyCategory(column.getCategory());   // status follows the column it is created in
         taskRepo.save(task);
         if (!tags.isEmpty()) writeTags(tenantId, task.getId(), tags);
+        if (req.recurrenceUnit() != null) writeRecurrence(tenantId, task.getId(), req.recurrenceUnit(), req.recurrenceEvery());
         log.info("Created task={} board={} column={}", task.getId(), boardId, columnId);
         recordActivityBy(tenantId, task.getId(), createdBy, TasksActivityRules.TASK_CREATED, TasksActivityRules.created(task.getTitle()));
         if (task.getAssigneeId() != null) {
@@ -481,6 +484,12 @@ public class TasksService {
         validateLinkType(req.linkedEntityType());
         if (!req.clearLink()) requireLinkedRecord(tenantId, req.linkedEntityType(), req.linkedEntityId());
         List<String> tags = req.tags() == null ? null : cleanTags(req.tags());
+        // What the task will repeat as, and its due date, once this change is applied.
+        TaskRecurrence existing = recurrenceOf(taskId);
+        String newUnit = req.clearRecurrence() ? null : req.recurrenceUnit() != null ? req.recurrenceUnit() : existing == null ? null : existing.unit();
+        Integer newEvery = req.clearRecurrence() ? null : req.recurrenceUnit() != null ? req.recurrenceEvery() : existing == null ? null : existing.every();
+        java.time.LocalDate newDue = req.clearDueDate() ? null : req.dueDate() != null ? req.dueDate() : task.getDueDate();
+        requireRecurrenceOk(newUnit, newEvery, newDue);
         UUID previousAssignee = task.getAssigneeId();
         java.time.LocalDate previousDue = task.getDueDate();
         String previousPriority = task.getPriority();
@@ -492,6 +501,11 @@ public class TasksService {
                 req.clearEstimatedHours(), req.clearLink());
         taskRepo.save(task);
         if (tags != null) writeTags(tenantId, task.getId(), tags);
+        // Only a real change to how it repeats lets the next completion make a copy again; saving the same setting does not.
+        if (!java.util.Objects.equals(existing == null ? null : existing.unit(), newUnit)
+                || !java.util.Objects.equals(existing == null ? null : existing.every(), newEvery)) {
+            writeRecurrence(tenantId, task.getId(), newUnit, newEvery);
+        }
         recordUpdateActivity(tenantId, task, updatedBy, previousAssignee, previousDue, previousPriority, previousLinkType);
         boolean reassigned = task.getAssigneeId() != null && !task.getAssigneeId().equals(previousAssignee);
         if (reassigned) {
@@ -511,6 +525,7 @@ public class TasksService {
         UUID fromColumnId = task.getColumnId();
         // The target column must belong to the task's own board (and so to this tenant).
         TaskColumn col = findColumn(tenantId, task.getBoardId(), req.columnId());
+        boolean wasDone = task.getCompletedAt() != null;
         task.moveToColumn(col.getId(), col.getCategory());   // status follows the column, in the entity
         if (!col.getId().equals(fromColumnId)) {
             recordActivityBy(tenantId, taskId, actorId, TasksActivityRules.TASK_MOVED,
@@ -526,6 +541,7 @@ public class TasksService {
         siblings.add(index, task);
         for (int i = 0; i < siblings.size(); i++) siblings.get(i).reposition(i);
         taskRepo.saveAll(siblings);
+        if (!wasDone && task.getCompletedAt() != null) createNextCopy(tenantId, task, actorId);
         return toTaskResponse(task, false);
     }
 
@@ -544,6 +560,7 @@ public class TasksService {
         task.complete();
         taskRepo.save(task);
         recordActivityBy(tenantId, taskId, userId, TasksActivityRules.TASK_COMPLETED, null);
+        createNextCopy(tenantId, task, userId);
         return toTaskResponse(task, false);
     }
 
@@ -1322,8 +1339,9 @@ public class TasksService {
         Map<UUID, BigDecimal> loggedHours = timeLogRepo.sumHoursByTaskIds(ids);
         Map<UUID, TaskChecklistItemRepository.ChecklistProgress> progress = checklistRepo.countProgressByTaskIds(ids);
         Map<UUID, List<String>> tagsByTask = tagsByTaskIds(ids);
+        Map<UUID, TaskRecurrence> repeats = recurrenceByTaskIds(ids);
         return tasks.stream()
-                .map(t -> toTaskResponseBatched(t, columnNames, userNames, commentCounts, loggedHours, progress, tagsByTask))
+                .map(t -> toTaskResponseBatched(t, columnNames, userNames, commentCounts, loggedHours, progress, tagsByTask, repeats))
                 .toList();
     }
 
@@ -1337,7 +1355,8 @@ public class TasksService {
                                                Map<UUID, Integer> commentCounts,
                                                Map<UUID, BigDecimal> loggedHoursMap,
                                                Map<UUID, TaskChecklistItemRepository.ChecklistProgress> checklistProgressMap,
-                                               Map<UUID, List<String>> tagsByTask) {
+                                               Map<UUID, List<String>> tagsByTask,
+                                               Map<UUID, TaskRecurrence> repeats) {
         String     columnName   = columnNames.getOrDefault(t.getColumnId(), null);
         String     assigneeName = t.getAssigneeId() == null ? null : userNames.getOrDefault(t.getAssigneeId(), "Team Member");
         BigDecimal logged       = loggedHoursMap.getOrDefault(t.getId(), BigDecimal.ZERO);
@@ -1352,7 +1371,9 @@ public class TasksService {
                 t.getLinkedEntityType(), t.getLinkedEntityId(),
                 commentCount, checklist.total(), checklist.completed(),
                 List.of(), t.getCreatedAt(), t.getUpdatedAt(), t.getCompletedAt(),
-                tagsByTask.getOrDefault(t.getId(), List.of()));
+                tagsByTask.getOrDefault(t.getId(), List.of()),
+                repeats.containsKey(t.getId()) ? repeats.get(t.getId()).unit() : null,
+                repeats.containsKey(t.getId()) ? repeats.get(t.getId()).every() : null);
     }
 
     /**
@@ -1382,7 +1403,9 @@ public class TasksService {
                 t.getLinkedEntityType(), t.getLinkedEntityId(),
                 commentCount, checklist.total(), checklist.completed(),
                 comments, t.getCreatedAt(), t.getUpdatedAt(), t.getCompletedAt(),
-                tagsByTaskIds(List.of(t.getId())).getOrDefault(t.getId(), List.of()));
+                tagsByTaskIds(List.of(t.getId())).getOrDefault(t.getId(), List.of()),
+                recurrenceOf(t.getId()) == null ? null : recurrenceOf(t.getId()).unit(),
+                recurrenceOf(t.getId()) == null ? null : recurrenceOf(t.getId()).every());
     }
 
     // ── Changing several tasks at once ──────────────────────────────────────
@@ -1421,6 +1444,78 @@ public class TasksService {
             }
         }
         return new BulkTaskResponse(changed, failed);
+    }
+
+    // ── Repeating tasks ─────────────────────────────────────────────────────
+
+    /** How a task repeats, and whether its next copy has already been made. */
+    private record TaskRecurrence(String unit, Integer every, boolean spawned) {}
+
+    private TaskRecurrence recurrenceOf(UUID taskId) {
+        List<TaskRecurrence> rows = jdbc.query(
+                "SELECT recurrence_unit, recurrence_every, recurrence_spawned_at FROM tasks WHERE id = ? AND recurrence_unit IS NOT NULL",
+                (rs, n) -> new TaskRecurrence(rs.getString("recurrence_unit"), (Integer) rs.getObject("recurrence_every"),
+                        rs.getTimestamp("recurrence_spawned_at") != null), taskId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private Map<UUID, TaskRecurrence> recurrenceByTaskIds(List<UUID> ids) {
+        Map<UUID, TaskRecurrence> out = new HashMap<>();
+        if (ids.isEmpty()) return out;
+        String marks = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
+        jdbc.query("SELECT id, recurrence_unit, recurrence_every, recurrence_spawned_at FROM tasks WHERE recurrence_unit IS NOT NULL AND id IN (" + marks + ")",
+                rs -> {
+                    out.put(UUID.fromString(rs.getString("id")), new TaskRecurrence(rs.getString("recurrence_unit"),
+                            (Integer) rs.getObject("recurrence_every"), rs.getTimestamp("recurrence_spawned_at") != null));
+                },
+                ids.toArray());
+        return out;
+    }
+
+    private void requireRecurrenceOk(String unit, Integer every, java.time.LocalDate dueDate) {
+        String problem = TasksRecurrenceRules.problem(unit, every);
+        if (problem == null && unit != null && dueDate == null) problem = "A repeating task needs a due date";
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "INVALID_RECURRENCE");
+    }
+
+    /** Sets how the task repeats (null unit makes it stop). A changed setting lets the next completion make a copy again. */
+    private void writeRecurrence(TenantId tenantId, UUID taskId, String unit, Integer every) {
+        taskRepo.flush();
+        jdbc.update("UPDATE tasks SET recurrence_unit = ?, recurrence_every = ?, recurrence_spawned_at = NULL WHERE id = ? AND tenant_id = ?",
+                unit, every, taskId, tenantId.getValue());
+    }
+
+    /**
+     * When a repeating task is completed, makes its next copy: same title, notes, priority, estimate, owner, link, tags and repeat setting,
+     * due on the next date in the series, in the board's first list, with the checklist back to unticked (items keep their text and owner,
+     * not their dates). Comments, time and files are not copied. Only once per task: re-opening and completing it again makes no second copy.
+     */
+    private void createNextCopy(TenantId tenantId, Task done, UUID actorId) {
+        TaskRecurrence rec = recurrenceOf(done.getId());
+        if (rec == null || rec.spawned()) return;
+        java.time.LocalDate nextDue = TasksRecurrenceRules.nextDue(done.getDueDate(), rec.unit(), rec.every(), Task.today());
+        if (nextDue == null) return;
+        TaskColumn column = columnRepo.findFirstByBoardIdOrderBySortOrderAsc(done.getBoardId()).orElse(null);
+        if (column == null) return;
+        int sortOrder = taskRepo.findByColumnIdAndDeletedAtIsNullOrderBySortOrderAsc(column.getId()).stream()
+                .mapToInt(Task::getSortOrder).max().orElse(-1) + 1;
+        Task next = Task.create(tenantId, done.getBoardId(), column.getId(), done.getTitle(), done.getDescription(), done.getPriority(),
+                done.getAssigneeId(), nextDue, done.getEstimatedHours(), sortOrder,
+                done.getLinkedEntityType(), done.getLinkedEntityId(), done.getCreatedBy());
+        next.applyCategory(column.getCategory());
+        taskRepo.save(next);
+        List<String> tags = tagsByTaskIds(List.of(done.getId())).getOrDefault(done.getId(), List.of());
+        if (!tags.isEmpty()) writeTags(tenantId, next.getId(), tags);
+        writeRecurrence(tenantId, next.getId(), rec.unit(), rec.every());
+        int n = 0;
+        for (TaskChecklistItem i : checklistRepo.findByTaskIdOrderBySortOrderAsc(done.getId())) {
+            TaskChecklistItem copy = TaskChecklistItem.create(next.getId(), tenantId.getValue(), i.getText(), n++);
+            copy.setOwner(i.getAssigneeId(), null, false, false);
+            checklistRepo.save(copy);
+        }
+        jdbc.update("UPDATE tasks SET recurrence_spawned_at = NOW() WHERE id = ? AND tenant_id = ?", done.getId(), tenantId.getValue());
+        recordActivityBy(tenantId, next.getId(), actorId, TasksActivityRules.TASK_CREATED, TasksActivityRules.created(next.getTitle()));
+        recordActivityBy(tenantId, done.getId(), actorId, TasksActivityRules.NEXT_COPY_CREATED, TasksActivityRules.nextCopy(nextDue));
     }
 
     // ── Tags ────────────────────────────────────────────────────────────────

@@ -225,3 +225,27 @@ members-only board with the team as its members.
   replace-on-same-name removed, JSON shape check removed (server); wrong-type tolerance removed, tag dropped on save, save offered for an already-saved view (web).
 - Not run: Maven/Spring tests, a real browser.
 - Not built: sharing a view with others, a default view per person, views for My tasks, selected view remembered in the page address.
+
+## 0833 — Repeating tasks
+
+Your decisions: the next copy is made **when the task is finished**; it can repeat **every N days, weeks or months**; the copy carries the title, notes, priority, owner and
+tags, with the **checklist back to unticked**.
+
+- **Migration `V1371`:** three optional columns on `tasks` (`recurrence_unit`, `recurrence_every`, `recurrence_spawned_at`) and a check that the unit is DAY, WEEK or MONTH and the count 1 to 99
+  (added as NOT VALID, so nothing existing is rechecked). Every existing task is left as not repeating. Run twice on scratch Postgres; bad values were rejected.
+- **How it works:** set "Repeats every N days/weeks/months" when creating a task or in its details. It needs a due date (a repeating task cannot have its date cleared).
+  When the task is finished, by Mark done, by moving it to a done list, or by a bulk move, one new task is created in the board's first list.
+  - **Due date of the copy:** the first date in the series, counted from the task's own due date, that is **after today**. Finishing a weekly task three weeks late gives a copy due next week,
+    not three overdue copies. A month end stays a month end (31 January, 28 February, 31 March).
+  - **Carried over:** title, description, priority, estimate, assignee, linked record, tags, the repeat setting, and the checklist items (unticked, with their owners but no dates).
+  - **Not carried over:** comments, time entries, files, watchers.
+  - **Once only:** the finished task is marked, so re-opening it and finishing it again makes no second copy. Changing how it repeats (not just saving the same setting) allows one more.
+  - History: the new task shows "Created the task"; the finished one shows "Made the next copy of this repeating task" with the due date. The assignee is **not** sent a notice
+    for the copy (the usual due-soon alerts apply once it is near); this was left out on purpose to avoid a message wording that names nobody.
+- **API:** `recurrenceUnit` and `recurrenceEvery` on create and update, `clearRecurrence` on update, and both on the task response. Old callers that send none behave as before.
+  Bad settings are a 400 `INVALID_RECURRENCE`.
+- **Web:** a "Repeats" field when creating a task and in the details, a repeat icon on cards, the new history label.
+- Tests: `TasksRecurrenceRulesTest` (7), `TasksRecurrenceWiringTest` (6), `RepeatEditor.test.tsx` (6). Mutations caught: spawned guard removed, "after today" rule loosened, due-date
+  requirement removed, move-to-done hook removed, month-end clamp changed (server); due-date check removed, 99 limit removed, default count removed (web).
+- Not run: Maven/Spring tests, a real browser. The copy is made inside the same transaction as finishing the task, checked by reading, not by running.
+- Not built: repeat on a fixed schedule whether or not it was finished, weekdays-only or yearly, an end date or count, editing a series as a whole, stopping a series from the copy.

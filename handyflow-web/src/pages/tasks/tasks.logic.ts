@@ -130,6 +130,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
   PRIORITY_CHANGED: 'Changed the priority',
   LINK_CHANGED: 'Changed the linked record',
   COMMENT_ADDED: 'Commented',
+  NEXT_COPY_CREATED: 'Made the next copy of this repeating task',
 }
 /** A plain-English name for a history line's kind. An unknown kind (added by a newer server) shows as it is, in sentence case. */
 export function activityLabel(kind: string): string {
@@ -256,3 +257,23 @@ export function parseFilters(text: string): TaskFilters {
 
 /** True when two sets of filters mean the same thing. */
 export const sameFilters = (a: TaskFilters, b: TaskFilters) => serialiseFilters(a) === serialiseFilters(b)
+
+// -- Repeating tasks ------------------------------------------------------------
+
+export const REPEAT_UNITS = [{ id: 'DAY', label: 'days' }, { id: 'WEEK', label: 'weeks' }, { id: 'MONTH', label: 'months' }] as const
+
+/** "every week", "every 3 months", or '' when the task does not repeat. */
+export function repeatLabel(unit?: string | null, every?: number | null): string {
+  if (!unit || !every) return ''
+  const u = unit.toLowerCase()
+  return every === 1 ? `every ${u}` : `every ${every} ${u}s`
+}
+
+/** What is wrong with a repeat setting, or null. A repeating task needs a due date and a whole number of 1 to 99. */
+export function repeatProblem(unit: string, every: string, dueDate: string | null | undefined): string | null {
+  if (!unit) return null
+  const n = Number(every)
+  if (!Number.isInteger(n) || n < 1 || n > 99) return 'Repeat every 1 to 99'
+  if (!dueDate) return 'A repeating task needs a due date'
+  return null
+}

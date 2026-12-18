@@ -10,6 +10,8 @@ import type { Column, UserOption } from './tasks.types'
 import { PRIORITY, ENTITY_TYPES } from './tasks.constants'
 import { inp, lbl, btnSecondary, btnPrimary } from './tasks.styles'
 import { TagEditor } from './TagEditor'
+import { RepeatEditor } from './RepeatEditor'
+import { repeatProblem } from './tasks.logic'
 import { useTagOptions } from './tasks.api'
 
 export function CreateTaskModal({ columns, boardId, defaultColumnId, users, onClose, onSaved }: {
@@ -23,6 +25,9 @@ export function CreateTaskModal({ columns, boardId, defaultColumnId, users, onCl
   })
   const [error, setError] = useState('')
   const [tags, setTags] = useState<string[]>([])
+  const [repeatUnit, setRepeatUnit] = useState('')
+  const [repeatEvery, setRepeatEvery] = useState('1')
+  const repeatIssue = repeatProblem(repeatUnit, repeatEvery, form.dueDate)
   const tagOptions = useTagOptions()
   const f = (k: keyof typeof form, v: string) => setForm(p => ({ ...p, [k]: v }))
 
@@ -35,6 +40,7 @@ export function CreateTaskModal({ columns, boardId, defaultColumnId, users, onCl
       linkedEntityType: form.linkedEntityType || null,
       linkedEntityId: form.linkedEntityId || null,
       tags,
+      recurrenceUnit: repeatUnit || null, recurrenceEvery: repeatUnit ? Number(repeatEvery) : null,
     }),
     onSuccess: () => { onSaved(); onClose() },
     onError: e => setError(errorMessage(e, 'Failed to create task')),
@@ -89,6 +95,11 @@ export function CreateTaskModal({ columns, boardId, defaultColumnId, users, onCl
           </div>
 
           <div>
+            <label style={lbl}>Repeats</label>
+            <RepeatEditor unit={repeatUnit} every={repeatEvery} dueDate={form.dueDate} onChange={(u, e) => { setRepeatUnit(u); setRepeatEvery(e) }} />
+          </div>
+
+          <div>
             <label style={lbl}>Tags</label>
             <TagEditor value={tags} onChange={setTags} suggestions={tagOptions.data ?? []} />
           </div>
@@ -120,7 +131,7 @@ export function CreateTaskModal({ columns, boardId, defaultColumnId, users, onCl
         </div>
         <div style={{ padding: '0 24px 22px', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
           <button onClick={onClose} style={btnSecondary}>Cancel</button>
-          <button onClick={() => create.mutate()} disabled={!form.title.trim() || create.isPending}
+          <button onClick={() => create.mutate()} disabled={!form.title.trim() || create.isPending || !!repeatIssue}
             style={{ ...btnPrimary, opacity: !form.title.trim() ? 0.5 : 1 }}>
             {create.isPending ? <><Loader2 size={13} /> Creating...</> : <><Plus size={13} /> Create Task</>}
           </button>

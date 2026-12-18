@@ -1,6 +1,6 @@
 # Tasks module: status of the 2026-12-17 review (TSK-01 to TSK-12)
 
-State after patch 0832. "Built" means written and checked as described in `TASKS_CHANGELOG.md`; none of it has run under Maven or in a browser yet.
+State after patch 0833. "Built" means written and checked as described in `TASKS_CHANGELOG.md`; none of it has run under Maven or in a browser yet.
 
 | Finding | Subject | State | Patch |
 |---|---|---|---|
@@ -17,13 +17,15 @@ State after patch 0832. "Built" means written and checked as described in `TASKS
 | TSK-11 | Plan limits not enforced (`ENTITLEMENT_ENFORCE=false`) | **Not built**, no limits invented. | - |
 | TSK-12 | `tags` column unused | Built: tags on tasks (up to 10, 30 characters each), shown on cards, filterable on the board. | 0829 |
 
+Repeating tasks (0833): every N days, weeks or months; the next copy is made when the task is finished.
+
 Saved views (0832): save a set of board filters under a name, for yourself only.
 
 Bulk change (0831): select cards on a board and assign, set priority or due date, move or tag them together.
 
 Subtasks: checklist items can be given an owner and due date (0830); full subtasks as their own cards are not built.
 
-Not built from the larger plan: projects and portfolios, full subtasks and dependencies, recurrence, rules and automation, templates, workload view, timesheet approval, guest access, the "My work" page across modules, bulk change and saved filters, the HTML-engine PDF.
+Not built from the larger plan: projects and portfolios, full subtasks and dependencies, rules and automation, templates, workload view, timesheet approval, guest access, the "My work" page across modules, bulk change and saved filters, the HTML-engine PDF.
 
 Members-only boards: set under board settings, Access tab (needs `TASKS_ADMIN`). Existing boards were not changed.
 

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import type { Column, TimeLog, Attachment, ChecklistItem, Task, UserOption } from './tasks.types'
 import { TagEditor } from './TagEditor'
+import { RepeatEditor } from './RepeatEditor'
 import { ChecklistItemRow } from './ChecklistItemRow'
 import { useTagOptions } from './tasks.api'
 import { STATUS_COLOR, fmtDate, fmtDateFull, isOverdueDate, fmtFileSize, todayISO } from './tasks.constants'
@@ -17,7 +18,7 @@ import { Badge, Avatar, ProgressBar, ConfirmModal } from './tasks.ui'
 import { inp, lbl, btnPrimary, btnSecondary } from './tasks.styles'
 import { usePermission } from '../../hooks/usePermission'
 import { useAuthStore } from '../../store/auth.store'
-import { canChangeTimeLog, canTickItem, insertMention, mentionIdsIn } from './tasks.logic'
+import { canChangeTimeLog, canTickItem, insertMention, mentionIdsIn, repeatProblem } from './tasks.logic'
 import { TaskWatchButton } from './TaskWatchButton'
 import { TimeLogRow, type TimeLogEdit } from './TimeLogRow'
 import { TaskHistory } from './TaskHistory'
@@ -165,6 +166,8 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
   }
 
   const [newChecklistText, setNewChecklistText] = useState('')
+  const [repeatUnit, setRepeatUnit] = useState(task.recurrenceUnit ?? '')
+  const [repeatEvery, setRepeatEvery] = useState(String(task.recurrenceEvery ?? 1))
   const [newItemOwner, setNewItemOwner] = useState('')
   const [newItemDue, setNewItemDue] = useState('')
 
@@ -436,6 +439,19 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
                       <select value={task.columnId} disabled={readOnly} onChange={e => onMove(e.target.value)} style={metaInput}>
                         {columns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                       </select>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                    <div style={{ color: 'var(--hf-text-faint)', marginTop: 4, flexShrink: 0 }}><Calendar size={13} /></div>
+                    <div style={{ flex: 1 }}>
+                      <div style={metaLabel}>Repeats</div>
+                      <RepeatEditor unit={repeatUnit} every={repeatEvery} dueDate={task.dueDate} disabled={readOnly}
+                        onChange={(u, e) => {
+                          setRepeatUnit(u); setRepeatEvery(e)
+                          // Saved as soon as it is complete and valid; an incomplete entry only shows what is missing.
+                          if (!u) { if (task.recurrenceUnit) onUpdate({ clearRecurrence: true }) }
+                          else if (!repeatProblem(u, e, task.dueDate)) onUpdate({ recurrenceUnit: u, recurrenceEvery: Number(e) })
+                        }} />
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>

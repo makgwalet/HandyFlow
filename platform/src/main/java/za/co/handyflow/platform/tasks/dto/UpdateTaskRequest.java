@@ -30,13 +30,24 @@ public record UpdateTaskRequest(
         boolean             clearDescription,
         boolean             clearEstimatedHours,
         boolean             clearLink,
-        @Size(max = 20) List<@Size(max = 100) String> tags   // null leaves tags as they are; an empty list removes them all
+        @Size(max = 20) List<@Size(max = 100) String> tags,  // null leaves tags as they are; an empty list removes them all
+        @Size(max = 10) String recurrenceUnit,               // with recurrenceEvery sets how the task repeats; needs a due date
+        Integer recurrenceEvery,
+        boolean clearRecurrence                              // makes the task stop repeating
 ) {
+    /** The shape before repeating tasks existed (repeat setting unchanged). */
+    public UpdateTaskRequest(String title, String description, String priority, UUID assigneeId, String assigneeName, LocalDate dueDate,
+                             BigDecimal estimatedHours, String linkedEntityType, UUID linkedEntityId, boolean clearAssignee,
+                             boolean clearDueDate, boolean clearDescription, boolean clearEstimatedHours, boolean clearLink, List<String> tags) {
+        this(title, description, priority, assigneeId, assigneeName, dueDate, estimatedHours, linkedEntityType, linkedEntityId,
+                clearAssignee, clearDueDate, clearDescription, clearEstimatedHours, clearLink, tags, null, null, false);
+    }
+
     /** The shape before tags existed (tags left unchanged). */
     public UpdateTaskRequest(String title, String description, String priority, UUID assigneeId, String assigneeName, LocalDate dueDate,
                              BigDecimal estimatedHours, String linkedEntityType, UUID linkedEntityId, boolean clearAssignee,
                              boolean clearDueDate, boolean clearDescription, boolean clearEstimatedHours, boolean clearLink) {
         this(title, description, priority, assigneeId, assigneeName, dueDate, estimatedHours, linkedEntityType, linkedEntityId,
-                clearAssignee, clearDueDate, clearDescription, clearEstimatedHours, clearLink, null);
+                clearAssignee, clearDueDate, clearDescription, clearEstimatedHours, clearLink, null, null, null, false);
     }
 }
