@@ -1,0 +1,52 @@
+# Insurance Brokerage module: current-state audit (Phase 0)
+
+Audit date 2026-12-18, against the plan "HandyFlow Insurance Brokerage: Deep Product, Architecture and Commercial Plan". Everything below was read in the code at
+`platform/.../insurancebrokerage` (4 controllers, 5 services, 4 entities, 1 migration V268 plus the permission and catalogue rows in V269 and V586) and
+`handyflow-web/src/pages/insurance-brokerage` (4 tabs, about 500 lines). Nothing was run: no Maven, no browser. No change has been made to the module yet.
+
+## What exists today
+
+Clients (individual or commercial), insurers (name and one contact), policies (QUOTE, BOUND, ACTIVE, LAPSED, CANCELLED, EXPIRED, RENEWED; renewal creates a new
+policy row), one commission invoice per activated policy term with a revenue journal, a daily expiry sweep, and four screens (Policies, Clients, Insurers, Commission).
+Access is `INSURANCEBROKERAGE_READ`, `_MANAGE`, `_ADMIN` plus the module switch. **The module has no tests.**
+
+## Findings (each verified in the code)
+
+| Id | Finding | Where | Risk |
+|---|---|---|---|
+| BRK-01 | The commission invoice is raised **to the policyholder (client)** for commission that, for most brokerages, the **insurer** pays. There is no expected commission, no insurer statement and no insurer-side receivable. Whether this is right depends on how the brokerage is paid. | `InsBrokCommissionInvoiceService.issueForPolicy` | Revenue model. Decision needed. |
+| BRK-02 | VAT on commission is hard-coded to zero, with a comment saying the treatment is unconfirmed. | same, `vatAmount = BigDecimal.ZERO` | Accounting and tax. Decision needed; I make no tax claims. |
+| BRK-03 | Recording a payment never clears the receivable in the ledger: the journal on issue is Dr Receivable, Cr Revenue, and **nothing posts when it is paid**, so the receivable only grows. The screen says so. The server also accepts a payment larger than the balance (only the screen checks), keeps one running total with no payment history, and a repeated request records the money twice. | `recordPayment`, `InsBrokCommissionInvoice.recordPayment`, `CommissionTab` | Ledger correctness. |
+| BRK-04 | Cancelling, lapsing or expiring a policy leaves its commission invoice and revenue untouched. No credit note, reversal or clawback exists. | `InsBrokPolicy.cancel/markLapsed/markExpired` | Revenue overstated. |
+| BRK-05 | A policy can be edited after activation, including premium and commission rate. The issued invoice is not touched and nothing records the change. | `InsBrokPolicy.update` (only blocks terminal states) | Policy and invoice disagree silently. |
+| BRK-06 | Activating a policy with no premium creates a zero-value invoice and posts a zero journal. | `issueForPolicy` | Noise in the ledger. |
+| BRK-07 | Creating a quote does not check that the client and insurer belong to this company or are active. | `InsBrokPolicyService.createQuote` | Data integrity and cross-company reference. |
+| BRK-08 | Almost no input checks: commission rate not limited to 0 to 100, premium and sum insured can be negative, start can be after expiry, line of business, client type and premium frequency are free text, email and phone unchecked, no length limits that match the columns. | the request records | Bad data in the book and in revenue. |
+| BRK-09 | The "renewal chain" returns only the policy and its direct renewal, not the whole history. | `InsBrokPolicyRepository.findRenewalChain` | Misleading screen. |
+| BRK-10 | The expiry sweep re-sends a reminder **every day** for the last 30 days, to company administrators only (no adviser or owner), naming the client by internal id, not by name. It also marks a policy EXPIRED the day after expiry, even if a renewal is in progress. | `InsBrokNotificationScheduler` | Noise, and the wrong people are told. |
+| BRK-11 | Commission invoice numbers restart at IB-CI-00001 **for every client**, so two clients can hold the same invoice number, and the journal reference is that number. | `InsBrokNumberGenerator` | Duplicate references in the ledger. |
+| BRK-12 | Permissions are coarse. ADMIN can do nothing MANAGE cannot. Everyone with READ sees every client, client identity or registration number, every policy and all commission. No adviser, branch or team scope. | all four controllers | Privacy and separation of duties. |
+| BRK-13 | No history: nothing records who changed a client, policy or invoice, or when. | whole module | Audit. |
+| BRK-14 | No tests exist for any of the module. | `src/test` | Everything above is unprotected. |
+| BRK-15 | The commission screen colours "PARTIALLY_PAID" but the server's status is "PARTIAL", so partly paid invoices show with no colour. | `CommissionTab`, `InsBrokCommissionInvoice` | Cosmetic. |
+
+## Not built (from the plan), in the plan's priority order
+
+Commission agreements, expected commission, insurer statements, reconciliation, splits and clawbacks, client fees (plan 4.10 and 4.11); granular permissions and scopes (6);
+Client 360, relationships and groups (4.1); leads and pipeline (4.2); onboarding, FICA and risk workflow (4.3); FSP and representative governance with CPD (4.4); needs analysis and
+advice records (4.5); insurer product catalogue and quote comparison (4.6); endorsements and policy servicing (4.7); renewal intelligence (4.8); claims assistance (4.9);
+complaints (4.12); client portal; enterprise branches and reporting; integrations. None of these exist in code today.
+
+## What I will not do without your decision
+
+- Change how commission is invoiced or who it is invoiced to (BRK-01).
+- Change VAT treatment (BRK-02). I can add a configurable setting, but the treatment itself has to come from the brokerage's own tax adviser.
+- Claim FAIS, FICA or POPIA compliance. Compliance features would record and enforce your own controls; they would not certify anything.
+- Add AI to advice or placement.
+
+## Proposed order
+
+1. Round one, behaviour-preserving safe fixes: tests (BRK-14), checks on input and on client and insurer ownership (BRK-07, BRK-08), a server-side payment guard and a record of each payment (BRK-03, partly), the renewal chain (BRK-09), the status colour (BRK-15). No change to who is invoiced or to VAT.
+2. Decisions, then the commission correctness work (BRK-01 to BRK-06, BRK-11).
+3. Granular permissions with scopes (BRK-12), and a history of changes (BRK-13).
+4. Then the plan's Phase 1 onward: Client 360, onboarding, FSP governance.
