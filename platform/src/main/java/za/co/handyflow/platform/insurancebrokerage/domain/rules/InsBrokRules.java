@@ -1,0 +1,93 @@
+package za.co.handyflow.platform.insurancebrokerage.domain.rules;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Pure checks for the Insurance Brokerage module (audit findings BRK-03, BRK-08, BRK-09). These are the same rules the web screens
+ * already apply, now also enforced on the server. Nothing here decides who is invoiced or how VAT works.
+ */
+public final class InsBrokRules {
+
+    /** The union of the values the schema comment and the web screens use; add a value here when a new line of business is offered. */
+    public static final List<String> LINES = List.of("MOTOR", "PROPERTY", "HOME", "EQUIPMENT", "COMMERCIAL_ASSET", "LIABILITY", "OTHER");
+    public static final List<String> FREQUENCIES = List.of("MONTHLY", "QUARTERLY", "ANNUAL");
+    public static final List<String> CLIENT_TYPES = List.of("INDIVIDUAL", "COMMERCIAL");
+    public static final int MAX_CHAIN = 50;
+
+    private InsBrokRules() {}
+
+    /** Returns the first thing wrong with a policy's details, or null when they are fine. */
+    public static String policyProblem(String line, String frequency, BigDecimal sumInsured, BigDecimal premium,
+                                       BigDecimal excess, BigDecimal ratePct, LocalDate start, LocalDate expiry) {
+        if (line == null || !LINES.contains(line)) return "Choose a valid type of cover";
+        if (frequency != null && !FREQUENCIES.contains(frequency)) return "Choose a valid premium frequency";
+        if (negative(sumInsured)) return "The sum insured must be 0 or more";
+        if (negative(premium)) return "The premium must be 0 or more";
+        if (negative(excess)) return "The excess must be 0 or more";
+        if (ratePct != null && (ratePct.signum() < 0 || ratePct.compareTo(new BigDecimal("100")) > 0)) {
+            return "Commission must be between 0 and 100%";
+        }
+        if (start != null && expiry != null && !expiry.isAfter(start)) return "The end date must be after the start date";
+        return null;
+    }
+
+    public static void requirePolicy(String line, String frequency, BigDecimal sumInsured, BigDecimal premium,
+                                     BigDecimal excess, BigDecimal ratePct, LocalDate start, LocalDate expiry) {
+        String p = policyProblem(line, frequency, sumInsured, premium, excess, ratePct, start, expiry);
+        if (p != null) throw new IllegalArgumentException(p);
+    }
+
+    /** A renewal's own figures: premium and sum insured not negative, and a real term. */
+    public static void requireRenewal(BigDecimal sumInsured, BigDecimal premium, LocalDate start, LocalDate expiry) {
+        if (negative(sumInsured)) throw new IllegalArgumentException("The sum insured must be 0 or more");
+        if (negative(premium)) throw new IllegalArgumentException("The premium must be 0 or more");
+        if (start != null && expiry != null && !expiry.isAfter(start)) {
+            throw new IllegalArgumentException("The end date must be after the start date");
+        }
+    }
+
+    public static void requireClient(String clientType, BigDecimal defaultRatePct) {
+        if (clientType == null || !CLIENT_TYPES.contains(clientType)) {
+            throw new IllegalArgumentException("Choose whether the client is an individual or a business");
+        }
+        if (defaultRatePct != null && (defaultRatePct.signum() < 0 || defaultRatePct.compareTo(new BigDecimal("100")) > 0)) {
+            throw new IllegalArgumentException("Commission must be between 0 and 100%");
+        }
+    }
+
+    /** A payment must be positive and no more than what is still owing. */
+    public static String paymentProblem(BigDecimal balance, BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) return "The payment must be more than zero";
+        if (balance == null || balance.signum() <= 0) return "This invoice has nothing left to pay";
+        if (amount.compareTo(balance) > 0) return "The payment is more than the balance owing";
+        return null;
+    }
+
+    public static void requirePayment(BigDecimal balance, BigDecimal amount) {
+        String p = paymentProblem(balance, amount);
+        if (p != null) throw new IllegalArgumentException(p);
+    }
+
+    /**
+     * The id at the start of a renewal chain, given each policy's "renewal of" id. Stops at a loop or after MAX_CHAIN steps,
+     * so bad data cannot hang the request.
+     */
+    public static UUID chainRoot(UUID start, java.util.function.Function<UUID, UUID> renewalOf) {
+        UUID current = start;
+        java.util.Set<UUID> seen = new java.util.HashSet<>();
+        for (int i = 0; i < MAX_CHAIN; i++) {
+            if (!seen.add(current)) break;
+            UUID previous = renewalOf.apply(current);
+            if (previous == null) break;
+            current = previous;
+        }
+        return current;
+    }
+
+    private static boolean negative(BigDecimal v) {
+        return v != null && v.signum() < 0;
+    }
+}

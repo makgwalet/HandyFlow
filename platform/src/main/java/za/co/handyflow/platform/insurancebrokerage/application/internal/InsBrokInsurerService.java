@@ -64,7 +64,8 @@ public class InsBrokInsurerService {
         return repository.save(insurer);
     }
 
-    private InsBrokInsurer findActive(TenantId tenantId, UUID id) {
+    /** Package-private: read by InsBrokPolicyService to check a quote's insurer belongs to this company. */
+    InsBrokInsurer findActive(TenantId tenantId, UUID id) {
         return repository.findActiveById(tenantId.getValue(), id)
                 .orElseThrow(() -> new ResourceNotFoundException("InsBrokInsurer", id.toString()));
     }

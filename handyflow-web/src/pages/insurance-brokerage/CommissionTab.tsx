@@ -10,9 +10,9 @@ import { Btn, Dialog, Empty, ErrorLine, Pill, SectionTitle, Stat, card, day, mut
 import { paymentProblem } from "../insurance/insurance.logic"
 import { Input, Pager, money } from "../insurance/parts"
 import { BASE, pageOf, useLookups } from "./lookups"
+import { COMMISSION_TONE as TONE } from "./commission.logic"
 
 interface Inv { id: string; clientId: string; policyId: string; invoiceNumber: string; description: string | null; invoiceDate: string; dueDate: string | null; subtotal: number; vatAmount: number; total: number; amountPaid: number; balance: number; status: string; paidAt: string | null }
-const TONE: Record<string, "neutral" | "info" | "success" | "warning" | "danger"> = { PAID: "success", PARTIALLY_PAID: "warning", OVERDUE: "danger", SENT: "info", DRAFT: "neutral", ISSUED: "info" }
 const WORDS = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^./, c => c.toUpperCase())
 const overdue = (i: Inv) => i.balance > 0 && !!i.dueDate && i.dueDate < new Date().toISOString().slice(0, 10)
 

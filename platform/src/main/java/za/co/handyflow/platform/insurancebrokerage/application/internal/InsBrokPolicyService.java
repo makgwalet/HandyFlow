@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.insurancebrokerage.domain.model.InsBrokPolicy;
 import za.co.handyflow.platform.insurancebrokerage.domain.repository.InsBrokPolicyRepository;
+import za.co.handyflow.platform.insurancebrokerage.domain.rules.InsBrokRules;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -35,6 +36,8 @@ public class InsBrokPolicyService {
     private final InsBrokPolicyRepository repository;
     private final InsBrokCommissionInvoiceService commissionInvoiceService;
     private final InsBrokNumberGenerator numberGenerator;
+    private final InsBrokClientService clientService;
+    private final InsBrokInsurerService insurerService;
 
     @Transactional(readOnly = true)
     public InsBrokPolicy get(TenantId tenantId, UUID id) {
@@ -54,7 +57,21 @@ public class InsBrokPolicyService {
 
     @Transactional(readOnly = true)
     public List<InsBrokPolicy> renewalChain(TenantId tenantId, UUID policyId) {
-        return repository.findRenewalChain(tenantId.getValue(), policyId);
+        // The whole history, oldest term first: walk back to the first term, then read forward (BRK-09).
+        findActive(tenantId, policyId);
+        UUID root = InsBrokRules.chainRoot(policyId, id -> repository.findByTenantAndId(tenantId.getValue(), id)
+                .map(InsBrokPolicy::getRenewalOfPolicyId).orElse(null));
+        List<InsBrokPolicy> chain = new java.util.ArrayList<>();
+        UUID next = root;
+        for (int i = 0; i < InsBrokRules.MAX_CHAIN && next != null; i++) {
+            InsBrokPolicy p = repository.findByTenantAndId(tenantId.getValue(), next).orElse(null);
+            if (p == null) break;
+            chain.add(p);
+            List<InsBrokPolicy> later = repository.findRenewalChain(tenantId.getValue(), p.getId());
+            final UUID current = p.getId();
+            next = later.stream().filter(l -> current.equals(l.getRenewalOfPolicyId())).map(InsBrokPolicy::getId).findFirst().orElse(null);
+        }
+        return chain;
     }
 
     @Transactional
@@ -63,6 +80,9 @@ public class InsBrokPolicyService {
                                       BigDecimal sumInsured, BigDecimal premiumAmount, String premiumFrequency,
                                       BigDecimal excessAmount, BigDecimal commissionRatePct, LocalDate startDate,
                                       LocalDate expiryDate, String notes) {
+        InsBrokRules.requirePolicy(lineOfBusiness, premiumFrequency, sumInsured, premiumAmount, excessAmount,
+                commissionRatePct, startDate, expiryDate);
+        requireOwnClientAndInsurer(tenantId, clientId, insurerId);
         InsBrokPolicy policy = InsBrokPolicy.createQuote(tenantId.getValue(), clientId, insurerId,
                 quoteReference != null ? quoteReference : numberGenerator.nextPolicyReference(tenantId),
                 lineOfBusiness, assetType, assetReference, sumInsured, premiumAmount, premiumFrequency, excessAmount,
@@ -75,7 +95,10 @@ public class InsBrokPolicyService {
                                  String assetReference, BigDecimal sumInsured, BigDecimal premiumAmount,
                                  String premiumFrequency, BigDecimal excessAmount, BigDecimal commissionRatePct,
                                  LocalDate startDate, LocalDate expiryDate, String notes) {
+        InsBrokRules.requirePolicy(lineOfBusiness, premiumFrequency, sumInsured, premiumAmount, excessAmount,
+                commissionRatePct, startDate, expiryDate);
         InsBrokPolicy policy = findActive(tenantId, id);
+        if (!insurerId.equals(policy.getInsurerId())) insurerService.findActive(tenantId, insurerId);
         policy.update(insurerId, lineOfBusiness, assetType, assetReference, sumInsured, premiumAmount,
                 premiumFrequency, excessAmount, commissionRatePct, startDate, expiryDate, notes);
         return repository.save(policy);
@@ -129,6 +152,7 @@ public class InsBrokPolicyService {
     @Transactional
     public InsBrokPolicy renew(TenantId tenantId, UUID id, String policyNumber, BigDecimal sumInsured,
                                 BigDecimal premiumAmount, LocalDate startDate, LocalDate expiryDate) {
+        InsBrokRules.requireRenewal(sumInsured, premiumAmount, startDate, expiryDate);
         InsBrokPolicy current = findActive(tenantId, id);
         if (!List.of("ACTIVE", "LAPSED").contains(current.getStatus())) {
             throw new IllegalStateException("Only an ACTIVE or LAPSED policy can be renewed (current status: "
@@ -148,6 +172,16 @@ public class InsBrokPolicyService {
         log.info("[InsuranceBrokerage] Policy {} renewed as {} tenant={} client={}",
                 current.getId(), renewal.getId(), tenantId.getValue(), current.getClientId());
         return renewal;
+    }
+
+    /** A new quote's client and insurer must belong to this company, and be switched on (BRK-07). */
+    private void requireOwnClientAndInsurer(TenantId tenantId, UUID clientId, UUID insurerId) {
+        if (!clientService.findActive(tenantId, clientId).isActive()) {
+            throw new IllegalArgumentException("This client is switched off. Switch it on before adding a quote.");
+        }
+        if (!insurerService.findActive(tenantId, insurerId).isActive()) {
+            throw new IllegalArgumentException("This insurer is switched off. Switch it on before adding a quote.");
+        }
     }
 
     private InsBrokPolicy findActive(TenantId tenantId, UUID id) {

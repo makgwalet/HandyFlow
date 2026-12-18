@@ -1,0 +1,106 @@
+package za.co.handyflow.platform.insurancebrokerage.domain.rules;
+
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class InsBrokRulesTest {
+
+    private static final LocalDate D1 = LocalDate.of(2026, 1, 1), D2 = LocalDate.of(2027, 1, 1);
+
+    private static String policy(String line, String freq, String sum, String prem, String excess, String rate, LocalDate s, LocalDate e) {
+        return InsBrokRules.policyProblem(line, freq, d(sum), d(prem), d(excess), d(rate), s, e);
+    }
+
+    private static BigDecimal d(String v) { return v == null ? null : new BigDecimal(v); }
+
+    @Test
+    void aSensiblePolicyPasses() {
+        assertThat(policy("MOTOR", "MONTHLY", "100000", "950.50", "2500", "12.5", D1, D2)).isNull();
+        assertThat(policy("OTHER", null, null, null, null, null, null, null)).isNull();
+    }
+
+    @Test
+    void aUnknownCoverOrFrequencyIsRefused() {
+        assertThat(policy("WIDGETS", null, null, null, null, null, D1, D2)).isNotNull();
+        assertThat(policy(null, null, null, null, null, null, D1, D2)).isNotNull();
+        assertThat(policy("MOTOR", "WEEKLY", null, null, null, null, D1, D2)).isNotNull();
+    }
+
+    @Test
+    void negativeMoneyIsRefused() {
+        assertThat(policy("MOTOR", null, "-1", null, null, null, null, null)).isNotNull();
+        assertThat(policy("MOTOR", null, null, "-0.01", null, null, null, null)).isNotNull();
+        assertThat(policy("MOTOR", null, null, null, "-5", null, null, null)).isNotNull();
+    }
+
+    @Test
+    void commissionRateStaysBetweenZeroAndAHundred() {
+        assertThat(policy("MOTOR", null, null, null, null, "0", null, null)).isNull();
+        assertThat(policy("MOTOR", null, null, null, null, "100", null, null)).isNull();
+        assertThat(policy("MOTOR", null, null, null, null, "100.01", null, null)).isNotNull();
+        assertThat(policy("MOTOR", null, null, null, null, "-0.5", null, null)).isNotNull();
+    }
+
+    @Test
+    void theEndMustBeAfterTheStart() {
+        assertThat(policy("MOTOR", null, null, null, null, null, D2, D1)).isNotNull();
+        assertThat(policy("MOTOR", null, null, null, null, null, D1, D1)).isNotNull();
+        assertThat(policy("MOTOR", null, null, null, null, null, D1, null)).isNull();
+    }
+
+    @Test
+    void requirePolicyThrowsABadRequestStyleError() {
+        assertThrows(IllegalArgumentException.class,
+                () -> InsBrokRules.requirePolicy("MOTOR", null, d("-1"), null, null, null, null, null));
+    }
+
+    @Test
+    void renewalFiguresAreChecked() {
+        InsBrokRules.requireRenewal(d("0"), d("100"), D1, D2);
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireRenewal(null, d("-1"), D1, D2));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireRenewal(d("-1"), d("1"), D1, D2));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireRenewal(null, d("1"), D2, D1));
+    }
+
+    @Test
+    void clientTypeAndDefaultRateAreChecked() {
+        InsBrokRules.requireClient("INDIVIDUAL", d("10"));
+        InsBrokRules.requireClient("COMMERCIAL", null);
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireClient("TRUST", null));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireClient(null, null));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireClient("INDIVIDUAL", d("101")));
+    }
+
+    @Test
+    void aPaymentCannotExceedTheBalance() {
+        assertThat(InsBrokRules.paymentProblem(d("500"), d("500"))).isNull();
+        assertThat(InsBrokRules.paymentProblem(d("500"), d("0.01"))).isNull();
+        assertThat(InsBrokRules.paymentProblem(d("500"), d("500.01"))).isNotNull();
+        assertThat(InsBrokRules.paymentProblem(d("500"), d("0"))).isNotNull();
+        assertThat(InsBrokRules.paymentProblem(d("500"), null)).isNotNull();
+        assertThat(InsBrokRules.paymentProblem(d("0"), d("1"))).isNotNull();
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requirePayment(d("10"), d("11")));
+    }
+
+    @Test
+    void theChainRootIsTheFirstTerm() {
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID(), c = UUID.randomUUID();
+        Map<UUID, UUID> renewalOf = Map.of(c, b, b, a);
+        assertThat(InsBrokRules.chainRoot(c, renewalOf::get)).isEqualTo(a);
+        assertThat(InsBrokRules.chainRoot(a, renewalOf::get)).isEqualTo(a);
+    }
+
+    @Test
+    void aLoopInTheChainDoesNotHang() {
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        Map<UUID, UUID> loop = Map.of(a, b, b, a);
+        assertThat(InsBrokRules.chainRoot(a, loop::get)).isNotNull();
+    }
+}

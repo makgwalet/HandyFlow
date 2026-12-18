@@ -15,6 +15,7 @@ import za.co.handyflow.platform.insurancebrokerage.domain.model.InsBrokClient;
 import za.co.handyflow.platform.insurancebrokerage.domain.model.InsBrokCommissionInvoice;
 import za.co.handyflow.platform.insurancebrokerage.domain.model.InsBrokPolicy;
 import za.co.handyflow.platform.insurancebrokerage.domain.repository.InsBrokCommissionInvoiceRepository;
+import za.co.handyflow.platform.insurancebrokerage.domain.rules.InsBrokRules;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -56,6 +57,7 @@ public class InsBrokCommissionInvoiceService {
     private final InsBrokClientService clientService;
     private final InsBrokNumberGenerator numberGenerator;
     private final AccountingFacade accountingFacade;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
     // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
@@ -122,9 +124,29 @@ public class InsBrokCommissionInvoiceService {
 
     @Transactional
     public InsBrokCommissionInvoice recordPayment(TenantId tenantId, UUID id, BigDecimal amount) {
+        return recordPayment(tenantId, id, amount, null);
+    }
+
+    /** Records a payment, refusing one that is more than the balance, and keeps a row for it (BRK-03). */
+    @Transactional
+    public InsBrokCommissionInvoice recordPayment(TenantId tenantId, UUID id, BigDecimal amount, UUID recordedBy) {
         InsBrokCommissionInvoice invoice = findActive(tenantId, id);
+        InsBrokRules.requirePayment(invoice.balance(), amount);
         invoice.recordPayment(amount);
-        return repository.save(invoice);
+        invoice = repository.save(invoice);
+        repository.flush();
+        jdbc.update("INSERT INTO insbrok_commission_payments (id, tenant_id, invoice_id, amount, recorded_by) VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID(), tenantId.getValue(), invoice.getId(), amount, recordedBy);
+        return invoice;
+    }
+
+    /** The payments recorded on this invoice, oldest first. Invoices paid before this was kept show none. */
+    @Transactional(readOnly = true)
+    public List<java.util.Map<String, Object>> payments(TenantId tenantId, UUID id) {
+        findActive(tenantId, id);
+        return jdbc.queryForList("SELECT id, amount, recorded_by AS \"recordedBy\", recorded_at AS \"recordedAt\" "
+                + "FROM insbrok_commission_payments WHERE tenant_id = ? AND invoice_id = ? ORDER BY recorded_at, id",
+                tenantId.getValue(), id);
     }
 
     private BigDecimal resolveCommissionRate(InsBrokPolicy policy, InsBrokClient client) {

@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import za.co.handyflow.platform.insurancebrokerage.domain.model.InsBrokClient;
 import za.co.handyflow.platform.insurancebrokerage.domain.repository.InsBrokClientRepository;
+import za.co.handyflow.platform.insurancebrokerage.domain.rules.InsBrokRules;
 import za.co.handyflow.platform.shared.ResourceNotFoundException;
 import za.co.handyflow.platform.shared.TenantId;
 
@@ -40,6 +41,7 @@ public class InsBrokClientService {
                                  String registrationOrIdNumber, String contactName, String contactEmail,
                                  String contactPhone, String address, BigDecimal defaultCommissionRatePct,
                                  String notes) {
+        InsBrokRules.requireClient(clientType, defaultCommissionRatePct);
         InsBrokClient client = InsBrokClient.create(tenantId.getValue(), clientName, clientType,
                 registrationOrIdNumber, contactName, contactEmail, contactPhone, address,
                 defaultCommissionRatePct, notes);
@@ -51,6 +53,7 @@ public class InsBrokClientService {
                                  String registrationOrIdNumber, String contactName, String contactEmail,
                                  String contactPhone, String address, BigDecimal defaultCommissionRatePct,
                                  String notes) {
+        InsBrokRules.requireClient(clientType, defaultCommissionRatePct);
         InsBrokClient client = findActive(tenantId, id);
         client.update(clientName, clientType, registrationOrIdNumber, contactName, contactEmail, contactPhone,
                 address, defaultCommissionRatePct, notes);

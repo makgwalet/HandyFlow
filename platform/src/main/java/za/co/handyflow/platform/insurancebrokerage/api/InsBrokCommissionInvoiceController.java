@@ -68,7 +68,16 @@ public class InsBrokCommissionInvoiceController {
             @Valid @RequestBody RecordCommissionInvoicePaymentRequest req) {
         featureGuard.requireModule("insurancebrokerage");
         return ResponseEntity.ok(ApiResponse.success("Payment recorded", toResponse(
-                invoiceService.recordPayment(TenantContext.getTenantIdAsObject(), id, req.amount()))));
+                invoiceService.recordPayment(TenantContext.getTenantIdAsObject(), id, req.amount(),
+                        TenantContext.getCurrentUserId()))));
+    }
+
+    @GetMapping("/commission-invoices/{id}/payments")
+    @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_READ','INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
+    @Operation(summary = "Lists the payments recorded on a commission invoice")
+    public ResponseEntity<ApiResponse<java.util.List<java.util.Map<String, Object>>>> payments(@PathVariable UUID id) {
+        featureGuard.requireModule("insurancebrokerage");
+        return ResponseEntity.ok(ApiResponse.success(invoiceService.payments(TenantContext.getTenantIdAsObject(), id)));
     }
 
     private InsBrokCommissionInvoiceResponse toResponse(InsBrokCommissionInvoice i) {
