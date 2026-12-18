@@ -1,10 +1,10 @@
 # Tasks module: status of the 2026-12-17 review (TSK-01 to TSK-12)
 
-State after patch 0822. "Built" means written and checked as described in `TASKS_CHANGELOG.md`; none of it has run under Maven or in a browser yet.
+State after patch 0825. "Built" means written and checked as described in `TASKS_CHANGELOG.md`; none of it has run under Maven or in a browser yet.
 
 | Finding | Subject | State | Patch |
 |---|---|---|---|
-| TSK-01 | Private boards, board members | **Not built.** Decision recorded: existing and new boards stay company-wide by default. | - |
+| TSK-01 | Private boards, board members | Built as two visibilities, company-wide (default) and members-only. Administrators can always open a members-only board and it is logged. Not built: per-board roles, a separate "team" level, guests, a notice to people when they are added. | 0824-0825 |
 | TSK-02 | Timesheet CSV formula injection | Built | 0817 |
 | TSK-03 | Read-only people cannot comment, tick, complete or log time | Built: `TASKS_CONTRIBUTE` (V1364) | 0818 |
 | TSK-04 | Comments notify only the assignee | Partly built: assignee and creator are told. Watchers and @mentions not built. | 0822 |
@@ -18,5 +18,7 @@ State after patch 0822. "Built" means written and checked as described in `TASKS
 | TSK-12 | Unused `tags` column | **Not built.** | - |
 
 Not built from the larger plan: projects and portfolios, subtasks and dependencies, recurrence, rules and automation, templates, workload view, timesheet approval, guest access, the "My work" page across modules, bulk change and saved filters, the HTML-engine PDF.
+
+Members-only boards: set under board settings, Access tab (needs `TASKS_ADMIN`). Existing boards were not changed.
 
 Permissions now: `TASKS_READ`, `TASKS_CONTRIBUTE` (new), `TASKS_MANAGE`, `TASKS_ADMIN`.
