@@ -5,6 +5,7 @@ import za.co.handyflow.platform.tasks.domain.rules.TasksAccessRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksBoardAccessRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksActivityRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksCsv;
+import za.co.handyflow.platform.tasks.domain.rules.TasksDigestRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksLinkRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksNotifyRules;
 import lombok.RequiredArgsConstructor;
@@ -941,6 +942,55 @@ public class TasksService {
                 .sourceEntityId(task.getId().toString())
                 .recipient(recipient)
                 .build());
+    }
+
+    // ── Company settings and the daily digest ───────────────────────────────
+
+    @Transactional(readOnly = true)
+    public TaskSettingsResponse getSettings(TenantId tenantId) {
+        List<Boolean> rows = jdbc.query("SELECT daily_digest FROM task_settings WHERE tenant_id = ?",
+                (rs, n) -> rs.getBoolean("daily_digest"), tenantId.getValue());
+        return new TaskSettingsResponse(!rows.isEmpty() && rows.get(0));
+    }
+
+    @Transactional
+    public TaskSettingsResponse updateSettings(TenantId tenantId, UpdateTaskSettingsRequest req, UUID actorId) {
+        boolean on = Boolean.TRUE.equals(req.dailyDigest());
+        jdbc.update("INSERT INTO task_settings (tenant_id, daily_digest, updated_at, updated_by) VALUES (?, ?, NOW(), ?) " +
+                        "ON CONFLICT (tenant_id) DO UPDATE SET daily_digest = EXCLUDED.daily_digest, updated_at = NOW(), updated_by = EXCLUDED.updated_by",
+                tenantId.getValue(), on, actorId);
+        return new TaskSettingsResponse(on);
+    }
+
+    /** Companies that have turned the daily digest on. Their tasks are left out of the one-message-per-task sweeps. */
+    @Transactional(readOnly = true)
+    public Set<UUID> digestTenantIds() {
+        return new java.util.HashSet<>(jdbc.query("SELECT tenant_id FROM task_settings WHERE daily_digest = true",
+                (rs, n) -> UUID.fromString(rs.getString("tenant_id"))));
+    }
+
+    /**
+     * Each assignee's open tasks that are due within the digest window or overdue, in one company. A task on a members-only board is
+     * listed only for a member, so a title never reaches someone who cannot open the board.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, List<TasksDigestRules.Item>> digestItems(UUID tenantId, LocalDate today) {
+        Map<UUID, List<TasksDigestRules.Item>> out = new java.util.LinkedHashMap<>();
+        jdbc.query("SELECT t.assignee_id, t.id, t.board_id, t.title, t.due_date FROM tasks t " +
+                        "JOIN task_boards b ON b.id = t.board_id AND b.archived = false " +
+                        "WHERE t.tenant_id = ? AND t.deleted_at IS NULL AND t.assignee_id IS NOT NULL AND t.due_date IS NOT NULL " +
+                        "AND t.due_date <= ? AND t.status NOT IN ('DONE','CANCELLED') " +
+                        "AND (b.visibility = 'COMPANY' OR EXISTS (SELECT 1 FROM task_board_members m " +
+                        "WHERE m.board_id = b.id AND m.user_id = t.assignee_id)) " +
+                        "ORDER BY t.due_date, t.title",
+                rs -> {
+                    UUID assignee = UUID.fromString(rs.getString("assignee_id"));
+                    out.computeIfAbsent(assignee, k -> new ArrayList<>()).add(new TasksDigestRules.Item(
+                            UUID.fromString(rs.getString("id")), UUID.fromString(rs.getString("board_id")),
+                            rs.getString("title"), rs.getDate("due_date").toLocalDate()));
+                },
+                tenantId, today.plusDays(TasksDigestRules.LOOK_AHEAD_DAYS));
+        return out;
     }
 
     /** Of these ids, the ones that are active users of this company (people picked for a mention). */

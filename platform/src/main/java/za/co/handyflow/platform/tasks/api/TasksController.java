@@ -102,6 +102,21 @@ public class TasksController {
                 tasksService.updateBoard(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
+    @GetMapping("/settings")
+    @PreAuthorize("hasAuthority('TASKS_READ')")
+    @Operation(summary = "Company Tasks settings, including the daily digest switch")
+    public ResponseEntity<ApiResponse<TaskSettingsResponse>> getSettings() {
+        return ResponseEntity.ok(ApiResponse.success(tasksService.getSettings(TenantContext.getTenantIdAsObject())));
+    }
+
+    @PutMapping("/settings")
+    @PreAuthorize("hasAuthority('TASKS_ADMIN')")
+    @Operation(summary = "Turn the daily digest on or off for the company")
+    public ResponseEntity<ApiResponse<TaskSettingsResponse>> updateSettings(@Valid @RequestBody UpdateTaskSettingsRequest req) {
+        return ResponseEntity.ok(ApiResponse.success("Settings updated",
+                tasksService.updateSettings(TenantContext.getTenantIdAsObject(), req, TenantContext.getCurrentUserId())));
+    }
+
     @GetMapping("/boards/{id}/access")
     @PreAuthorize("hasAuthority('TASKS_READ')")
     @Operation(summary = "Who can see a board: company-wide or named members")

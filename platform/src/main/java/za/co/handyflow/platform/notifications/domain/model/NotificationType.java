@@ -504,6 +504,7 @@ public enum NotificationType {
     TASK_COMMENT_ADDED(INFO, Set.of(IN_APP)),
     TASK_DUE_SOON(INFO, Set.of(IN_APP, EMAIL)),
     TASK_OVERDUE(WARNING, Set.of(IN_APP, EMAIL)),
+    TASK_DIGEST(INFO, Set.of(IN_APP, EMAIL)),
 
     // ── Business Compliance & Tender (compliancetender module, Phase 1) ─────
     // Same tier split as FACILITY_COMPLIANCE_EXPIRING/EXPIRED and

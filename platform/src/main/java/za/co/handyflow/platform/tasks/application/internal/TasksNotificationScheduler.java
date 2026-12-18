@@ -11,9 +11,13 @@ import za.co.handyflow.platform.notifications.domain.model.NotificationType;
 import za.co.handyflow.platform.shared.TenantId;
 import za.co.handyflow.platform.tasks.domain.model.Task;
 import za.co.handyflow.platform.tasks.domain.repository.TaskRepository;
+import za.co.handyflow.platform.tasks.domain.rules.TasksDigestRules;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * The two time-driven task notifications the gap analysis flagged as
@@ -54,11 +58,14 @@ public class TasksNotificationScheduler {
     public void checkDueSoon() {
         int sent = 0;
         int failed = 0;
+        Set<UUID> digestTenants = tasksService.digestTenantIds();
         for (int leadDays : DUE_SOON_ALERT_DAYS) {
             LocalDate target = Task.today().plusDays(leadDays);
             List<Task> due = taskRepo.findDueOnDateAcrossTenants(target);
             for (Task task : due) {
                 try {
+                    // Companies on the daily digest hear about due-soon tasks there instead.
+                    if (digestTenants.contains(task.getTenantId().getValue())) continue;
                     if (notifyDueSoon(task, leadDays)) sent++;
                 } catch (Exception e) {
                     failed++;
@@ -95,9 +102,13 @@ public class TasksNotificationScheduler {
         List<Task> overdue = taskRepo.findOverdueNeedingAlertAcrossTenants(today);
         int sent = 0;
         int failed = 0;
+        Set<UUID> digestTenants = tasksService.digestTenantIds();
 
         for (Task task : overdue) {
             try {
+                // Companies on the daily digest hear about overdue tasks there. The task is left unmarked, so turning the digest
+                // off again brings the one-message-per-task alert back.
+                if (digestTenants.contains(task.getTenantId().getValue())) continue;
                 // Mark first, as Trip.markLongRunningAlertSent() does in Fleet: the idempotency guard is
                 // set whether or not a recipient can be resolved, so a task with no resolvable recipient
                 // is not re-checked (and re-logged as a failure) every single day.
@@ -126,5 +137,49 @@ public class TasksNotificationScheduler {
             }
         }
         log.info("Task overdue sweep complete: flagged={} notifications sent={} failed={}", overdue.size(), sent, failed);
+    }
+
+    //  Daily digest: 08:00 SAST, only for companies that turned it on
+
+    @Scheduled(cron = "0 0 8 * * *", zone = "Africa/Johannesburg")
+    public void sendDailyDigests() {
+        LocalDate today = Task.today();
+        int sent = 0;
+        int failed = 0;
+        for (UUID tenant : tasksService.digestTenantIds()) {
+            try {
+                for (Map.Entry<UUID, List<TasksDigestRules.Item>> e : tasksService.digestItems(tenant, today).entrySet()) {
+                    try {
+                        if (sendDigest(tenant, e.getKey(), e.getValue(), today)) sent++;
+                    } catch (Exception ex) {
+                        failed++;
+                        log.warn("Task digest failed for tenant={} user={}: {}", tenant, e.getKey(), ex.toString());
+                    }
+                }
+            } catch (Exception ex) {
+                failed++;
+                log.warn("Task digest failed for tenant={}: {}", tenant, ex.toString());
+            }
+        }
+        log.info("Task digest sweep complete: digests sent={} failed={}", sent, failed);
+    }
+
+    private boolean sendDigest(UUID tenant, UUID userId, List<TasksDigestRules.Item> items, LocalDate today) {
+        TasksDigestRules.Digest digest = TasksDigestRules.build(items, today);
+        if (digest == null) return false;
+        TenantId tenantId = TenantId.of(tenant);
+        Recipient recipient = tasksService.resolveRecipient(tenantId, userId);
+        if (recipient == null) return false;
+        notificationService.send(NotificationRequest.builder()
+                .tenantId(tenantId)
+                .type(NotificationType.TASK_DIGEST)
+                .title(digest.title())
+                .message(digest.message())
+                .actionUrl("/tasks")
+                .sourceModule("tasks")
+                .sourceEntityId(userId + ":" + today)
+                .recipient(recipient)
+                .build());
+        return true;
     }
 }

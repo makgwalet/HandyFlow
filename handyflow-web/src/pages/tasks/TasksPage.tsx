@@ -29,6 +29,7 @@ import { TaskDetailModal } from './TaskDetailModal'
 import { CreateTaskModal } from './CreateTaskModal'
 import { CreateBoardModal } from './CreateBoardModal'
 import { BoardSettingsModal } from './BoardSettingsModal'
+import { DigestSetting } from './DigestSetting'
 
 const VIEWS: TasksView[] = ['board', 'calendar', 'timeline']
 
@@ -109,12 +110,13 @@ export function TasksPage() {
       render={id => {
         switch (id) {
           case 'boards': return (
-            !board ? (
+            !board ? (<>
+              {canAdmin && <DigestSetting />}
               <BoardList boards={boardsQ.data} loading={boardsQ.isLoading} error={boardsQ.isError} onRetry={() => boardsQ.refetch()}
                 summary={summaryQ.data} myTasks={myQ.data ?? []} canAdmin={canAdmin}
                 onOpenBoard={id => setUrl({ board: id }, true)} onOpenTask={t => setUrl({ board: t.boardId, task: t.id }, true)} onNewBoard={() => setShowNewBoard(true)}
             onViewAllMine={() => navigate(`${TASKS_SECTIONS.basePath}/my-tasks`)} />
-            ) : (
+            </>) : (
               <>
                 <BoardToolbar board={board} taskCount={stats.total} view={view} onView={v => setUrl({ view: v === 'board' ? null : v })}
                   filters={filters} onFilters={setFilters} users={usersQ.data ?? []} canManage={canManage} canAdmin={canAdmin}

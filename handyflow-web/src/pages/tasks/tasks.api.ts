@@ -262,3 +262,20 @@ export function useSaveBoardAccess(boardId: string) {
     onError: e => toast.error(errorMessage(e, "Couldn't save who can see this board.")),
   })
 }
+
+export function useTaskSettings(enabled = true) {
+  return useQuery<{ dailyDigest: boolean }>({
+    queryKey: ['tasks', 'settings'],
+    enabled,
+    queryFn: async () => (await apiClient.get('/api/v1/tasks/settings')).data as { dailyDigest: boolean },
+  })
+}
+
+export function useSaveTaskSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (b: { dailyDigest: boolean }) => apiClient.put('/api/v1/tasks/settings', b),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks', 'settings'] }),
+    onError: e => toast.error(errorMessage(e, "Couldn't save the Tasks setting.")),
+  })
+}

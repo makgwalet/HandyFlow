@@ -144,3 +144,19 @@ members-only board with the team as its members.
   (server); mention text check removed, wrong follow call (web). `V1367` and the follow/unfollow SQL were run on scratch Postgres.
 - Not run: Maven/Spring tests, a real browser.
 - Not built: notifying watchers of other events; mentioning with a typed "@" autocomplete (it is a picker).
+
+## 0828 — Daily overdue digest (TSK-09)
+
+- **Off by default.** New table `task_settings` (`V1368`), one row per company, `daily_digest` false until an administrator ticks the box on the Tasks boards screen
+  (`GET /api/v1/tasks/settings` for anyone who can read Tasks, `PUT` for TASKS_ADMIN).
+- **When on:** at 08:00 (Africa/Johannesburg) each person with open tasks that are overdue or due in the next 3 days gets one message
+  (in-app and email, new type `TASK_DIGEST`) with counts and up to 10 tasks, most overdue first, then "and N more". Nobody with nothing due gets one.
+- **Per-task alerts for that company stop** (due-in-3/1-days and overdue) because the digest covers them. The overdue alerts are not marked as sent,
+  so switching the digest off brings them back. Other companies are untouched.
+- **Members-only boards:** a task is listed only for an assignee who is a member of its board.
+- Assigned/comment notices, other modules and companies that never switch it on are unchanged.
+- Tests: `TasksDigestRulesTest` (5), `TasksDigestWiringTest` (5), `DigestSetting.test.tsx` (3). Mutations caught: per-task skip removed, board-visibility
+  clause removed, window filter removed, empty-digest guard removed (server); inverted tick, load guard removed (web). The migration (twice) and the
+  digest query were run on scratch Postgres with an open board, a members-only board, a non-member, a done task, a later task and another company.
+- Not run: Maven/Spring tests, a real browser, a real send of the email.
+- Not built: a per-person opt-out, a choice of send time, a weekly version.

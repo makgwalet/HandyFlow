@@ -1,6 +1,6 @@
 # Tasks module: status of the 2026-12-17 review (TSK-01 to TSK-12)
 
-State after patch 0827. "Built" means written and checked as described in `TASKS_CHANGELOG.md`; none of it has run under Maven or in a browser yet.
+State after patch 0828. "Built" means written and checked as described in `TASKS_CHANGELOG.md`; none of it has run under Maven or in a browser yet.
 
 | Finding | Subject | State | Patch |
 |---|---|---|---|
@@ -12,7 +12,7 @@ State after patch 0827. "Built" means written and checked as described in `TASKS
 | TSK-06 | Time entries cannot be edited or deleted | Built (author or manager; history keeps a record). No approval lock yet. | 0820-0821 |
 | TSK-07 | Linked record not checked | Built | 0819 |
 | TSK-08 | N+1 lookups | Built for the lists and board view. The single-task view still uses a few queries per task, on purpose. | 0819 |
-| TSK-09 | Overdue mailed once then silence | **Not built.** Needs a decision: a daily digest means more email. | - |
+| TSK-09 | Overdue mailed once then silence | Built, off by default: a company can switch on one 08:00 summary per person of overdue and soon-due tasks, replacing the per-task alerts for that company. | 0828 |
 | TSK-10 | Assignee list reads users directly | Built as "active users only". Not built: limit to people who can open Tasks. | 0819 |
 | TSK-11 | Plan limits not enforced (`ENTITLEMENT_ENFORCE=false`) | **Not built**, no limits invented. | - |
 | TSK-12 | Unused `tags` column | **Not built.** | - |
