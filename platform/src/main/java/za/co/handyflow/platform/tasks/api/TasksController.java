@@ -504,4 +504,30 @@ public class TasksController {
     public ResponseEntity<ApiResponse<List<TaskActivityResponse>>> getActivity(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(tasksService.getActivity(TenantContext.getTenantIdAsObject(), id)));
     }
+
+    // ── Watchers ──────────────────────────────────────────────────────────────
+
+    @GetMapping("/{id}/watchers")
+    @PreAuthorize("hasAuthority('TASKS_READ')")
+    @Operation(summary = "Who follows a task, and whether you do")
+    public ResponseEntity<ApiResponse<TaskWatchersResponse>> getWatchers(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(
+                tasksService.getWatchers(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
+    }
+
+    @PostMapping("/{id}/watch")
+    @PreAuthorize("hasAuthority('TASKS_READ')")
+    @Operation(summary = "Follow a task: you are told about its comments")
+    public ResponseEntity<ApiResponse<TaskWatchersResponse>> watch(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(
+                tasksService.watch(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
+    }
+
+    @DeleteMapping("/{id}/watch")
+    @PreAuthorize("hasAuthority('TASKS_READ')")
+    @Operation(summary = "Stop following a task")
+    public ResponseEntity<ApiResponse<TaskWatchersResponse>> unwatch(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.success(
+                tasksService.unwatch(TenantContext.getTenantIdAsObject(), id, TenantContext.getCurrentUserId())));
+    }
 }

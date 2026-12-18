@@ -125,3 +125,22 @@ members-only board with the team as its members.
 - Tests: `BoardAccessPanel.test.tsx`, additions to `tasks.logic.rules.test.ts`. Pages/tasks folder: 27 pass; three mutations caught;
   type-check shows no errors in `pages/tasks` (38 older errors elsewhere, same count as before).
 - Not run: a real browser.
+
+## 0827 — Watchers and @mentions (TSK-04)
+
+- **Follow a task:** new table `task_watchers` (`V1367`). `POST /{id}/watch`, `DELETE /{id}/watch` and `GET /{id}/watchers` (all TASKS_READ).
+  You follow as yourself only, and only a task you can see; following twice does nothing. Nobody is added automatically.
+- **Mentions:** a comment can carry `mentionIds` (people picked from a list, up to 20). Anyone who is not an active user of the company is ignored.
+  The comment text is stored as typed ("@Name").
+- **Who is told about a comment:** people mentioned (told they were mentioned), then the assignee, the creator and the watchers (told of the comment).
+  Never the commenter, nobody twice (a mentioned person gets only the mention), and **nobody who cannot see the task's board**, so a members-only
+  board's task title never reaches someone outside it. This also means an assignee or creator who is not a member of a members-only board is no
+  longer told about comments on it.
+- **Web:** a Follow / Stop following button with the list of followers on the Comments tab, and an "@ Mention…" picker under the comment box
+  (only people still named in the text when you send are told).
+- Only comments notify watchers. Other events (moved, completed, due date) do not.
+- Tests: additions to `TasksNotifyRulesTest`, `TasksWatchersWiringTest`, updated `TasksTimeEntryWiringTest`, `TaskWatchButton.test.tsx`,
+  mention tests. Mutations caught: visibility filter removed, duplicate guard removed, board check removed, idempotent insert removed
+  (server); mention text check removed, wrong follow call (web). `V1367` and the follow/unfollow SQL were run on scratch Postgres.
+- Not run: Maven/Spring tests, a real browser.
+- Not built: notifying watchers of other events; mentioning with a typed "@" autocomplete (it is a picker).

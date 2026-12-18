@@ -89,8 +89,11 @@ class TasksTimeEntryWiringTest {
         assertTrue(c.contains("moveTask(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId())"));
     }
 
-    @Test void aCommentTellsTheAssigneeAndTheCreator() throws IOException {
+    @Test void aCommentTellsMentionedPeopleThenAssigneeCreatorAndWatchers() throws IOException {
         String m = method(service(), "private void notifyComment");
-        assertTrue(m.contains("TasksNotifyRules.commentRecipients(task.getAssigneeId(), task.getCreatedBy(), authorId)"));
+        assertTrue(m.contains("TasksNotifyRules.commentAudience(") && m.contains("task_watchers"));
+        assertTrue(m.contains("activeUsersAmong(tenantId, mentionIds)"), "mentions are limited to active users of the company");
+        assertTrue(m.contains("usersWhoMaySee(task.getBoardId(), candidates)"), "nobody outside a members-only board is told");
+        assertTrue(m.contains("seen::contains"));
     }
 }

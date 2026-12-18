@@ -14,7 +14,8 @@ import { Badge, Avatar, ProgressBar, ConfirmModal } from './tasks.ui'
 import { inp, lbl, btnPrimary, btnSecondary } from './tasks.styles'
 import { usePermission } from '../../hooks/usePermission'
 import { useAuthStore } from '../../store/auth.store'
-import { canChangeTimeLog } from './tasks.logic'
+import { canChangeTimeLog, insertMention, mentionIdsIn } from './tasks.logic'
+import { TaskWatchButton } from './TaskWatchButton'
 import { TimeLogRow, type TimeLogEdit } from './TimeLogRow'
 import { TaskHistory } from './TaskHistory'
 
@@ -48,6 +49,7 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
   const [editDesc, setEditDesc] = useState(false)
   const [desc, setDesc] = useState(task.description || '')
   const [comment, setComment] = useState('')
+  const [picked, setPicked] = useState<UserOption[]>([])
   const [hours, setHours] = useState('')
   const [hoursDesc, setHoursDesc] = useState('')
   const [hoursDate, setHoursDate] = useState(todayISO())
@@ -79,8 +81,8 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
   })
 
   const addComment = useMutation({
-    mutationFn: () => apiClient.post(`/api/v1/tasks/${task.id}/comments`, { body: comment }),
-    onSuccess: () => { setComment(''); onRefresh() },
+    mutationFn: () => apiClient.post(`/api/v1/tasks/${task.id}/comments`, { body: comment, mentionIds: mentionIdsIn(comment, picked) }),
+    onSuccess: () => { setComment(''); setPicked([]); onRefresh() },
   })
 
   const logTime = useMutation({
@@ -458,6 +460,7 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
 
             {tab === 'comments' && (
               <div>
+                <TaskWatchButton taskId={task.id} />
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 20, maxHeight: 340, overflowY: 'auto' }}>
                   {task.comments.length === 0 ? (
                     <div style={{ textAlign: 'center', padding: '32px 0', color: 'var(--hf-text-disabled)' }}>
@@ -483,7 +486,12 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
                     rows={3} placeholder="Add a comment... (Ctrl+Enter to submit)"
                     style={{ ...inp, flex: 1, resize: 'none' as const, fontSize: 13 }} />
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 8 }}>
+                  <select aria-label="Mention someone" value="" style={{ ...inp, width: 'auto', fontSize: 12, padding: '6px 8px' }}
+                    onChange={e => { const u = users.find(x => x.id === e.target.value); if (u) { setComment(insertMention(comment, u.name)); setPicked(p => p.some(x => x.id === u.id) ? p : [...p, u]) } }}>
+                    <option value="">@ Mention…</option>
+                    {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  </select>
                   <button onClick={() => addComment.mutate()} disabled={!comment.trim() || addComment.isPending}
                     style={{ ...btnPrimary, opacity: !comment.trim() ? 0.5 : 1 }}>
                     {addComment.isPending ? <Loader2 size={13} /> : <><MessageSquare size={13} /> Comment</>}

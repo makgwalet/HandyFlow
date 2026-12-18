@@ -558,7 +558,7 @@ public class TasksService {
         Task task = findTask(tenantId, taskId);
         commentRepo.save(TaskComment.create(taskId, tenantId.getValue(), authorId, authorName, req.body()));
         recordActivity(tenantId, taskId, authorId, authorName, TasksActivityRules.COMMENT_ADDED, null);
-        notifyComment(tenantId, task, authorId, authorName);
+        notifyComment(tenantId, task, authorId, authorName, req.mentionIds());
         return toTaskResponse(task, true);
     }
 
@@ -903,22 +903,98 @@ public class TasksService {
                 .build());
     }
 
-    /** Fires TASK_COMMENT_ADDED to the assignee and to the person who created the task, never to the commenter. */
-    private void notifyComment(TenantId tenantId, Task task, UUID authorId, String authorName) {
-        for (UUID userId : TasksNotifyRules.commentRecipients(task.getAssigneeId(), task.getCreatedBy(), authorId)) {
-            Recipient recipient = resolveRecipient(tenantId, userId);
-            if (recipient == null) continue;
-            notificationService.send(NotificationRequest.builder()
-                    .tenantId(tenantId)
-                    .type(NotificationType.TASK_COMMENT_ADDED)
-                    .title(authorName + " commented on: " + task.getTitle())
-                    .message(authorName + " commented on \"" + task.getTitle() + "\".")
-                    .actionUrl("/tasks?board=" + task.getBoardId() + "&task=" + task.getId())
-                    .sourceModule("tasks")
-                    .sourceEntityId(task.getId().toString())
-                    .recipient(recipient)
-                    .build());
+    /**
+     * Tells people about a comment: anyone it mentions, then the assignee, the creator and the watchers. Never the commenter, never
+     * twice, and never someone who cannot see the task's board.
+     */
+    private void notifyComment(TenantId tenantId, Task task, UUID authorId, String authorName, List<UUID> mentionIds) {
+        List<UUID> watchers = jdbc.query("SELECT user_id FROM task_watchers WHERE task_id = ?",
+                (rs, n) -> UUID.fromString(rs.getString("user_id")), task.getId());
+        List<UUID> mentioned = activeUsersAmong(tenantId, mentionIds);
+        Set<UUID> candidates = new java.util.LinkedHashSet<>(mentioned);
+        candidates.addAll(watchers);
+        if (task.getAssigneeId() != null) candidates.add(task.getAssigneeId());
+        if (task.getCreatedBy() != null) candidates.add(task.getCreatedBy());
+        Set<UUID> seen = usersWhoMaySee(task.getBoardId(), candidates);
+        TasksNotifyRules.CommentAudience audience = TasksNotifyRules.commentAudience(
+                task.getAssigneeId(), task.getCreatedBy(), authorId, watchers, mentioned, seen::contains);
+        for (UUID userId : audience.mentioned()) {
+            sendCommentNotice(tenantId, task, userId, authorName + " mentioned you on: " + task.getTitle(),
+                    authorName + " mentioned you in a comment on \"" + task.getTitle() + "\".");
         }
+        for (UUID userId : audience.others()) {
+            sendCommentNotice(tenantId, task, userId, authorName + " commented on: " + task.getTitle(),
+                    authorName + " commented on \"" + task.getTitle() + "\".");
+        }
+    }
+
+    private void sendCommentNotice(TenantId tenantId, Task task, UUID userId, String title, String message) {
+        Recipient recipient = resolveRecipient(tenantId, userId);
+        if (recipient == null) return;
+        notificationService.send(NotificationRequest.builder()
+                .tenantId(tenantId)
+                .type(NotificationType.TASK_COMMENT_ADDED)
+                .title(title)
+                .message(message)
+                .actionUrl("/tasks?board=" + task.getBoardId() + "&task=" + task.getId())
+                .sourceModule("tasks")
+                .sourceEntityId(task.getId().toString())
+                .recipient(recipient)
+                .build());
+    }
+
+    /** Of these ids, the ones that are active users of this company (people picked for a mention). */
+    private List<UUID> activeUsersAmong(TenantId tenantId, List<UUID> ids) {
+        if (ids == null || ids.isEmpty()) return List.of();
+        List<UUID> distinct = ids.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (distinct.isEmpty()) return List.of();
+        String marks = String.join(",", java.util.Collections.nCopies(distinct.size(), "?"));
+        List<Object> args = new ArrayList<>();
+        args.add(tenantId.getValue());
+        args.addAll(distinct);
+        Set<UUID> ok = new java.util.HashSet<>();
+        jdbc.query("SELECT id FROM users WHERE tenant_id = ? AND status = 'ACTIVE' AND id IN (" + marks + ")",
+                rs -> { ok.add(UUID.fromString(rs.getString("id"))); }, args.toArray());
+        return distinct.stream().filter(ok::contains).toList();
+    }
+
+    /** Of these people, the ones who may see the board: all of them on a company board, only its members on a members-only board. */
+    private Set<UUID> usersWhoMaySee(UUID boardId, Set<UUID> candidates) {
+        if (candidates.isEmpty() || !TasksBoardAccessRules.isMembersOnly(boardVisibility(boardId))) return candidates;
+        Set<UUID> members = new java.util.HashSet<>();
+        jdbc.query("SELECT user_id FROM task_board_members WHERE board_id = ?", rs -> { members.add(UUID.fromString(rs.getString("user_id"))); }, boardId);
+        Set<UUID> out = new java.util.HashSet<>(candidates);
+        out.retainAll(members);
+        return out;
+    }
+
+    // ── Watchers ──────────────────────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public TaskWatchersResponse getWatchers(TenantId tenantId, UUID taskId, UUID userId) {
+        findTask(tenantId, taskId);
+        List<UserOptionResponse> watchers = jdbc.query(
+                "SELECT u.id, u.first_name || ' ' || u.last_name AS name FROM task_watchers w JOIN users u ON u.id = w.user_id " +
+                        "WHERE w.task_id = ? ORDER BY u.first_name, u.last_name",
+                (rs, n) -> new UserOptionResponse(UUID.fromString(rs.getString("id")), rs.getString("name")), taskId);
+        boolean watching = userId != null && watchers.stream().anyMatch(w -> w.id().equals(userId));
+        return new TaskWatchersResponse(watching, watchers);
+    }
+
+    /** Follow a task as yourself. Following twice does nothing. You must be able to see the task. */
+    @Transactional
+    public TaskWatchersResponse watch(TenantId tenantId, UUID taskId, UUID userId) {
+        findTask(tenantId, taskId);
+        jdbc.update("INSERT INTO task_watchers (task_id, user_id, tenant_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                taskId, userId, tenantId.getValue());
+        return getWatchers(tenantId, taskId, userId);
+    }
+
+    @Transactional
+    public TaskWatchersResponse unwatch(TenantId tenantId, UUID taskId, UUID userId) {
+        findTask(tenantId, taskId);
+        jdbc.update("DELETE FROM task_watchers WHERE task_id = ? AND user_id = ?", taskId, userId);
+        return getWatchers(tenantId, taskId, userId);
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

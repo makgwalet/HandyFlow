@@ -150,3 +150,16 @@ export function boardAuditLabel(kind: string): string {
   const t = kind.toLowerCase().replace(/_/g, ' ')
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
+
+/** Puts "@Name " on the end of a comment, on a new word. */
+export function insertMention(text: string, name: string): string {
+  const sep = text.length === 0 || /\s$/.test(text) ? '' : ' '
+  return `${text}${sep}@${name} `
+}
+
+/** The ids of the picked people whose "@Name" is still in the text (someone who was picked and then deleted from the comment is not told). */
+export function mentionIdsIn(text: string, picked: { id: string; name: string }[]): string[] {
+  const ids: string[] = []
+  for (const p of picked) if (text.includes(`@${p.name}`) && !ids.includes(p.id)) ids.push(p.id)
+  return ids
+}

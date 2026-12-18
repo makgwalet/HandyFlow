@@ -54,3 +54,19 @@ describe('board access rules', () => {
     expect(boardAuditLabel('SOMETHING_NEW')).toBe('Something new')
   })
 })
+
+import { insertMention, mentionIdsIn } from './tasks.logic'
+
+describe('mentions', () => {
+  it('adds @Name on a new word with a trailing space', () => {
+    expect(insertMention('', 'Sam Dube')).toBe('@Sam Dube ')
+    expect(insertMention('Please check', 'Sam Dube')).toBe('Please check @Sam Dube ')
+    expect(insertMention('Please check ', 'Sam Dube')).toBe('Please check @Sam Dube ')
+  })
+  const sam = { id: 'u1', name: 'Sam Dube' }, lee = { id: 'u2', name: 'Lerato Nkosi' }
+  it('sends only the people still mentioned in the text', () => {
+    expect(mentionIdsIn('Hi @Sam Dube please look', [sam, lee])).toEqual(['u1'])
+    expect(mentionIdsIn('no one here', [sam, lee])).toEqual([])
+  })
+  it('lists a person once', () => { expect(mentionIdsIn('@Sam Dube and @Sam Dube', [sam, sam])).toEqual(['u1']) })
+})
