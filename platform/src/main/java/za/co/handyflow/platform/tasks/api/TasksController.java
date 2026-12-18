@@ -102,6 +102,13 @@ public class TasksController {
                 tasksService.updateBoard(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
+    @GetMapping("/tags")
+    @PreAuthorize("hasAuthority('TASKS_READ')")
+    @Operation(summary = "Tags already used on tasks, for suggestions")
+    public ResponseEntity<ApiResponse<java.util.List<String>>> getTagOptions() {
+        return ResponseEntity.ok(ApiResponse.success(tasksService.getTagOptions(TenantContext.getTenantIdAsObject())));
+    }
+
     @GetMapping("/settings")
     @PreAuthorize("hasAuthority('TASKS_READ')")
     @Operation(summary = "Company Tasks settings, including the daily digest switch")

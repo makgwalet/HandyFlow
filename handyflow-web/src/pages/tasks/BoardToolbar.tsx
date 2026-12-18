@@ -13,6 +13,7 @@ interface Props {
   filters: TaskFilters
   onFilters: (f: TaskFilters) => void
   users: UserOption[]
+  tags: string[]
   canManage: boolean
   canAdmin: boolean
   onBack: () => void
@@ -73,6 +74,12 @@ export function BoardToolbar(p: Props) {
           <option value={UNASSIGNED}>Unassigned</option>
           {p.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
+        {p.tags.length > 0 && (
+          <select value={p.filters.tag} onChange={e => set({ tag: e.target.value })} aria-label="Filter by tag" style={field}>
+            <option value="">All tags</option>
+            {p.tags.map(g => <option key={g} value={g}>{g}</option>)}
+          </select>
+        )}
         <button type="button" aria-pressed={p.filters.overdue} onClick={() => set({ overdue: !p.filters.overdue })}
           style={{ ...btnSecondary, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px',
             ...(p.filters.overdue ? { background: 'var(--hf-danger-soft)', color: 'var(--hf-danger-text)', borderColor: 'var(--hf-danger-border)' } : {}) }}>

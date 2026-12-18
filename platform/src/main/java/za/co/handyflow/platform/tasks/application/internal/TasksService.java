@@ -8,6 +8,7 @@ import za.co.handyflow.platform.tasks.domain.rules.TasksCsv;
 import za.co.handyflow.platform.tasks.domain.rules.TasksDigestRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksLinkRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksNotifyRules;
+import za.co.handyflow.platform.tasks.domain.rules.TasksTagRules;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -437,6 +438,7 @@ public class TasksService {
                     HttpStatus.BAD_REQUEST, "INVALID_LINK");
         }
         requireLinkedRecord(tenantId, req.linkedEntityType(), req.linkedEntityId());
+        List<String> tags = cleanTags(req.tags());
 
         // A client-supplied column must belong to THIS board and tenant.
         TaskColumn column;
@@ -458,6 +460,7 @@ public class TasksService {
                 req.linkedEntityType(), req.linkedEntityId(), createdBy);
         task.applyCategory(column.getCategory());   // status follows the column it is created in
         taskRepo.save(task);
+        if (!tags.isEmpty()) writeTags(tenantId, task.getId(), tags);
         log.info("Created task={} board={} column={}", task.getId(), boardId, columnId);
         recordActivityBy(tenantId, task.getId(), createdBy, TasksActivityRules.TASK_CREATED, TasksActivityRules.created(task.getTitle()));
         if (task.getAssigneeId() != null) {
@@ -474,6 +477,7 @@ public class TasksService {
         validateAssignee(tenantId, req.assigneeId());
         validateLinkType(req.linkedEntityType());
         if (!req.clearLink()) requireLinkedRecord(tenantId, req.linkedEntityType(), req.linkedEntityId());
+        List<String> tags = req.tags() == null ? null : cleanTags(req.tags());
         UUID previousAssignee = task.getAssigneeId();
         java.time.LocalDate previousDue = task.getDueDate();
         String previousPriority = task.getPriority();
@@ -484,6 +488,7 @@ public class TasksService {
                 req.clearAssignee(), req.clearDueDate(), req.clearDescription(),
                 req.clearEstimatedHours(), req.clearLink());
         taskRepo.save(task);
+        if (tags != null) writeTags(tenantId, task.getId(), tags);
         recordUpdateActivity(tenantId, task, updatedBy, previousAssignee, previousDue, previousPriority, previousLinkType);
         boolean reassigned = task.getAssigneeId() != null && !task.getAssigneeId().equals(previousAssignee);
         if (reassigned) {
@@ -1227,8 +1232,9 @@ public class TasksService {
         Map<UUID, Integer> commentCounts = commentRepo.countByTaskIds(ids);
         Map<UUID, BigDecimal> loggedHours = timeLogRepo.sumHoursByTaskIds(ids);
         Map<UUID, TaskChecklistItemRepository.ChecklistProgress> progress = checklistRepo.countProgressByTaskIds(ids);
+        Map<UUID, List<String>> tagsByTask = tagsByTaskIds(ids);
         return tasks.stream()
-                .map(t -> toTaskResponseBatched(t, columnNames, userNames, commentCounts, loggedHours, progress))
+                .map(t -> toTaskResponseBatched(t, columnNames, userNames, commentCounts, loggedHours, progress, tagsByTask))
                 .toList();
     }
 
@@ -1241,7 +1247,8 @@ public class TasksService {
                                                Map<UUID, String> userNames,
                                                Map<UUID, Integer> commentCounts,
                                                Map<UUID, BigDecimal> loggedHoursMap,
-                                               Map<UUID, TaskChecklistItemRepository.ChecklistProgress> checklistProgressMap) {
+                                               Map<UUID, TaskChecklistItemRepository.ChecklistProgress> checklistProgressMap,
+                                               Map<UUID, List<String>> tagsByTask) {
         String     columnName   = columnNames.getOrDefault(t.getColumnId(), null);
         String     assigneeName = t.getAssigneeId() == null ? null : userNames.getOrDefault(t.getAssigneeId(), "Team Member");
         BigDecimal logged       = loggedHoursMap.getOrDefault(t.getId(), BigDecimal.ZERO);
@@ -1255,7 +1262,8 @@ public class TasksService {
                 t.getEstimatedHours(), logged, t.getSortOrder(),
                 t.getLinkedEntityType(), t.getLinkedEntityId(),
                 commentCount, checklist.total(), checklist.completed(),
-                List.of(), t.getCreatedAt(), t.getUpdatedAt(), t.getCompletedAt());
+                List.of(), t.getCreatedAt(), t.getUpdatedAt(), t.getCompletedAt(),
+                tagsByTask.getOrDefault(t.getId(), List.of()));
     }
 
     /**
@@ -1284,7 +1292,59 @@ public class TasksService {
                 t.getEstimatedHours(), logged, t.getSortOrder(),
                 t.getLinkedEntityType(), t.getLinkedEntityId(),
                 commentCount, checklist.total(), checklist.completed(),
-                comments, t.getCreatedAt(), t.getUpdatedAt(), t.getCompletedAt());
+                comments, t.getCreatedAt(), t.getUpdatedAt(), t.getCompletedAt(),
+                tagsByTaskIds(List.of(t.getId())).getOrDefault(t.getId(), List.of()));
+    }
+
+    // ── Tags ────────────────────────────────────────────────────────────────
+
+    private List<String> cleanTags(List<String> raw) {
+        try {
+            return TasksTagRules.normalise(raw);
+        } catch (IllegalArgumentException e) {
+            throw new HandyFlowException(e.getMessage(), HttpStatus.BAD_REQUEST, "INVALID_TAGS");
+        }
+    }
+
+    /** Replaces a task's tags. The task row is flushed first, so a task created in this same call is there to update. */
+    private void writeTags(TenantId tenantId, UUID taskId, List<String> tags) {
+        taskRepo.flush();
+        jdbc.update(con -> {
+            var ps = con.prepareStatement("UPDATE tasks SET tags = ? WHERE id = ? AND tenant_id = ?");
+            ps.setArray(1, con.createArrayOf("text", tags.toArray()));
+            ps.setObject(2, taskId);
+            ps.setObject(3, tenantId.getValue());
+            return ps;
+        });
+    }
+
+    private Map<UUID, List<String>> tagsByTaskIds(List<UUID> ids) {
+        Map<UUID, List<String>> out = new HashMap<>();
+        if (ids.isEmpty()) return out;
+        String marks = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
+        jdbc.query("SELECT id, tags FROM tasks WHERE tags IS NOT NULL AND id IN (" + marks + ")",
+                rs -> {
+                    java.sql.Array a = rs.getArray("tags");
+                    if (a == null) return;
+                    String[] vals = (String[]) a.getArray();
+                    if (vals.length > 0) out.put(UUID.fromString(rs.getString("id")), List.of(vals));
+                },
+                ids.toArray());
+        return out;
+    }
+
+    /** Every tag already in use in the company, for suggestions. Tags that only appear on boards the viewer cannot open are left out. */
+    @Transactional(readOnly = true)
+    public List<String> getTagOptions(TenantId tenantId) {
+        Set<UUID> hidden = hiddenBoardIds(tenantId);
+        java.util.TreeSet<String> out = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        jdbc.query("SELECT DISTINCT t.board_id, x.tag FROM tasks t, unnest(t.tags) AS x(tag) " +
+                        "WHERE t.tenant_id = ? AND t.deleted_at IS NULL AND t.tags IS NOT NULL",
+                rs -> {
+                    if (!hidden.contains(UUID.fromString(rs.getString("board_id")))) out.add(rs.getString("tag"));
+                },
+                tenantId.getValue());
+        return new ArrayList<>(out);
     }
 
     private String fetchColumnName(UUID columnId) {

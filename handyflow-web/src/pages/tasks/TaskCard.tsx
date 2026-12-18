@@ -60,6 +60,16 @@ export function TaskCardView({ task, columns, canManage, onOpen, onMoveTo, onCom
         </span>
       </div>
 
+      {(task.tags ?? []).length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }} aria-label="Tags">
+          {(task.tags ?? []).slice(0, 3).map(t => (
+            <span key={t} style={{ fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 99, background: 'var(--hf-surface-muted)',
+              border: '1px solid var(--hf-border)', color: 'var(--hf-text-muted)', maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t}</span>
+          ))}
+          {(task.tags ?? []).length > 3 && <span style={{ fontSize: 11, color: 'var(--hf-text-faint)' }}>+{(task.tags ?? []).length - 3}</span>}
+        </div>
+      )}
+
       <div style={{ height: 1, background: 'var(--hf-border-subtle)', margin: '12px 0 8px' }} />
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 28 }}>

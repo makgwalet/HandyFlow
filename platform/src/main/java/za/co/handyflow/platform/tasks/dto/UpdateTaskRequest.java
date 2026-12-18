@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -28,5 +29,14 @@ public record UpdateTaskRequest(
         boolean             clearDueDate,
         boolean             clearDescription,
         boolean             clearEstimatedHours,
-        boolean             clearLink
-) {}
+        boolean             clearLink,
+        @Size(max = 20) List<@Size(max = 100) String> tags   // null leaves tags as they are; an empty list removes them all
+) {
+    /** The shape before tags existed (tags left unchanged). */
+    public UpdateTaskRequest(String title, String description, String priority, UUID assigneeId, String assigneeName, LocalDate dueDate,
+                             BigDecimal estimatedHours, String linkedEntityType, UUID linkedEntityId, boolean clearAssignee,
+                             boolean clearDueDate, boolean clearDescription, boolean clearEstimatedHours, boolean clearLink) {
+        this(title, description, priority, assigneeId, assigneeName, dueDate, estimatedHours, linkedEntityType, linkedEntityId,
+                clearAssignee, clearDueDate, clearDescription, clearEstimatedHours, clearLink, null);
+    }
+}

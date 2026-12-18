@@ -28,5 +28,6 @@ public record TaskResponse(
         List<TaskCommentResponse> comments,
         Instant    createdAt,
         Instant    updatedAt,
-        Instant    completedAt
+        Instant    completedAt,
+        List<String> tags
 ) {}

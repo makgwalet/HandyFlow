@@ -22,6 +22,7 @@ export interface Task {
   linkedEntityType: string | null; linkedEntityId: string | null
   commentCount: number; checklistTotal: number; checklistCompleted: number; comments: TaskComment[]
   createdAt: string; updatedAt: string; completedAt: string | null
+  tags?: string[]
 }
 export interface Summary {
   totalTasks: number; todoCount: number; inProgressCount: number

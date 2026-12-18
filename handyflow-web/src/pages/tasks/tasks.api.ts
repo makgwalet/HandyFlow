@@ -81,11 +81,13 @@ export interface TaskUpdate {
   dueDate?: string; estimatedHours?: number; linkedEntityType?: string; linkedEntityId?: string
   clearAssignee?: boolean; clearDueDate?: boolean; clearDescription?: boolean
   clearEstimatedHours?: boolean; clearLink?: boolean
+  tags?: string[]   // sending a list replaces the tags; an empty list removes them all
 }
 
 export interface NewTask {
   title: string; description?: string; priority?: string; columnId?: string; assigneeId?: string
   dueDate?: string; estimatedHours?: number; linkedEntityType?: string; linkedEntityId?: string
+  tags?: string[]
 }
 
 function useInvalidate(boardId: string | null) {
@@ -277,5 +279,13 @@ export function useSaveTaskSettings() {
     mutationFn: (b: { dailyDigest: boolean }) => apiClient.put('/api/v1/tasks/settings', b),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks', 'settings'] }),
     onError: e => toast.error(errorMessage(e, "Couldn't save the Tasks setting.")),
+  })
+}
+
+export function useTagOptions() {
+  return useQuery<string[]>({
+    queryKey: ['tasks', 'tags'],
+    queryFn: async () => ((await apiClient.get('/api/v1/tasks/tags')).data ?? []) as string[],
+    staleTime: 60_000,
   })
 }

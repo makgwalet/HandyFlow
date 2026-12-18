@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 // The limits below mirror the database (tasks.title VARCHAR(500), priority CHECK,
@@ -23,5 +24,12 @@ public record CreateTaskRequest(
         LocalDate           dueDate,
         @DecimalMin("0") @DecimalMax("9999.99") BigDecimal estimatedHours,
         @Size(max = 30) String linkedEntityType,
-        UUID                linkedEntityId
-) {}
+        UUID                linkedEntityId,
+        @Size(max = 20) List<@Size(max = 100) String> tags     // optional; cleaned and limited by the service
+) {
+    /** The shape before tags existed, kept so older callers compile and behave as before (no tags). */
+    public CreateTaskRequest(String title, String description, String priority, UUID columnId, UUID assigneeId, String assigneeName,
+                             LocalDate dueDate, BigDecimal estimatedHours, String linkedEntityType, UUID linkedEntityId) {
+        this(title, description, priority, columnId, assigneeId, assigneeName, dueDate, estimatedHours, linkedEntityType, linkedEntityId, null);
+    }
+}

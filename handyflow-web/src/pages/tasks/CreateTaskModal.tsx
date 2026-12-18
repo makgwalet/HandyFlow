@@ -9,6 +9,8 @@ import {
 import type { Column, UserOption } from './tasks.types'
 import { PRIORITY, ENTITY_TYPES } from './tasks.constants'
 import { inp, lbl, btnSecondary, btnPrimary } from './tasks.styles'
+import { TagEditor } from './TagEditor'
+import { useTagOptions } from './tasks.api'
 
 export function CreateTaskModal({ columns, boardId, defaultColumnId, users, onClose, onSaved }: {
   columns: Column[]; boardId: string; defaultColumnId: string | null; users: UserOption[]
@@ -20,6 +22,8 @@ export function CreateTaskModal({ columns, boardId, defaultColumnId, users, onCl
     linkedEntityType: '', linkedEntityId: '',
   })
   const [error, setError] = useState('')
+  const [tags, setTags] = useState<string[]>([])
+  const tagOptions = useTagOptions()
   const f = (k: keyof typeof form, v: string) => setForm(p => ({ ...p, [k]: v }))
 
   const create = useMutation({
@@ -30,6 +34,7 @@ export function CreateTaskModal({ columns, boardId, defaultColumnId, users, onCl
       columnId: form.columnId || null,
       linkedEntityType: form.linkedEntityType || null,
       linkedEntityId: form.linkedEntityId || null,
+      tags,
     }),
     onSuccess: () => { onSaved(); onClose() },
     onError: e => setError(errorMessage(e, 'Failed to create task')),
@@ -81,6 +86,11 @@ export function CreateTaskModal({ columns, boardId, defaultColumnId, users, onCl
           <div>
             <label style={lbl}>Description</label>
             <textarea value={form.description} onChange={e => f('description', e.target.value)} rows={3} placeholder="Additional details..." style={{ ...inp, resize: 'none' as const, fontFamily: 'inherit' }} />
+          </div>
+
+          <div>
+            <label style={lbl}>Tags</label>
+            <TagEditor value={tags} onChange={setTags} suggestions={tagOptions.data ?? []} />
           </div>
 
           {/* Cross-module link */}

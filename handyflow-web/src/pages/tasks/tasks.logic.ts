@@ -7,13 +7,14 @@ import { categoryOf, isOverdueDate } from './tasks.constants'
 
 // -- Filters -----------------------------------------------------------------
 
-export interface TaskFilters { q: string; priority: string; assignee: string; overdue: boolean }
-export const NO_FILTERS: TaskFilters = { q: '', priority: 'ALL', assignee: 'ALL', overdue: false }
+export interface TaskFilters { q: string; priority: string; assignee: string; overdue: boolean; tag: string }
+/** tag '' means every tag. */
+export const NO_FILTERS: TaskFilters = { q: '', priority: 'ALL', assignee: 'ALL', overdue: false, tag: '' }
 /** The assignee filter value that means "tasks with nobody assigned". */
 export const UNASSIGNED = 'NONE'
 
 export const countActiveFilters = (f: TaskFilters) =>
-  [f.q.trim() !== '', f.priority !== 'ALL', f.assignee !== 'ALL', f.overdue].filter(Boolean).length
+  [f.q.trim() !== '', f.priority !== 'ALL', f.assignee !== 'ALL', f.overdue, f.tag !== ''].filter(Boolean).length
 
 /** Overdue = due before today (business day) and still open. Mirrors Task.isOverdue() on the server. */
 export const isTaskOverdue = (t: Pick<Task, 'dueDate' | 'status'>, now: Date = new Date()) =>
@@ -24,7 +25,9 @@ export function filterTasks(tasks: Task[], f: TaskFilters, now: Date = new Date(
   return tasks.filter(t => {
     if (q && !(t.title.toLowerCase().includes(q)
             || t.description?.toLowerCase().includes(q)
-            || t.assigneeName?.toLowerCase().includes(q))) return false
+            || t.assigneeName?.toLowerCase().includes(q)
+            || (t.tags ?? []).some(g => g.toLowerCase().includes(q)))) return false
+    if (f.tag && !(t.tags ?? []).some(g => g.toLowerCase() === f.tag.toLowerCase())) return false
     if (f.priority !== 'ALL' && t.priority !== f.priority) return false
     // by id, not by display name: two people can share a name
     if (f.assignee === UNASSIGNED) { if (t.assigneeId) return false }
@@ -162,4 +165,24 @@ export function mentionIdsIn(text: string, picked: { id: string; name: string }[
   const ids: string[] = []
   for (const p of picked) if (text.includes(`@${p.name}`) && !ids.includes(p.id)) ids.push(p.id)
   return ids
+}
+
+// -- Tags --------------------------------------------------------------------
+
+export const MAX_TAGS = 10
+export const MAX_TAG_LENGTH = 30
+
+/** Adds a typed tag to a list: trimmed, spaces squeezed, ignored when blank, too long, a repeat in any letter case, or the list is full. */
+export function addTag(tags: string[], typed: string): string[] {
+  const t = typed.trim().replace(/\s+/g, ' ')
+  if (!t || t.length > MAX_TAG_LENGTH || tags.length >= MAX_TAGS) return tags
+  if (tags.some(x => x.toLowerCase() === t.toLowerCase())) return tags
+  return [...tags, t]
+}
+
+/** Every tag used on these tasks, once each, in alphabetical order. */
+export function tagsOnTasks(tasks: Task[]): string[] {
+  const seen = new Map<string, string>()
+  for (const t of tasks) for (const g of t.tags ?? []) if (!seen.has(g.toLowerCase())) seen.set(g.toLowerCase(), g)
+  return [...seen.values()].sort((a, b) => a.localeCompare(b))
 }

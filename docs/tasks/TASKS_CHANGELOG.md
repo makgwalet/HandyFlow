@@ -160,3 +160,19 @@ members-only board with the team as its members.
   digest query were run on scratch Postgres with an open board, a members-only board, a non-member, a done task, a later task and another company.
 - Not run: Maven/Spring tests, a real browser, a real send of the email.
 - Not built: a per-person opt-out, a choice of send time, a weekly version.
+
+## 0829 — Tags on tasks (TSK-12)
+
+- The `tags` column that was never used now works. No migration: it is the existing `tasks.tags` text array, read and written directly, so existing tasks simply have no tags.
+- **Rules:** up to 10 tags per task, up to 30 characters each. Spaces are trimmed and squeezed, blanks dropped, and the same tag in any letter case is kept once
+  (first spelling wins). Too long, too many or control characters give a 400 `INVALID_TAGS` with a readable message.
+- **API:** `CreateTaskRequest` and `UpdateTaskRequest` take an optional `tags` list. On update, leaving it out changes nothing; an empty list removes all tags. Older
+  callers that never send tags behave exactly as before. `TaskResponse` gains a trailing `tags`. New `GET /api/v1/tasks/tags` (TASKS_READ) lists tags in use for
+  suggestions, leaving out tags that appear only on members-only boards the viewer cannot open. Editing tags needs TASKS_MANAGE, like other task details.
+- **Web:** a Tags field when creating a task and in the task details (type, press Enter or comma, cross to remove, suggestions from tags already used),
+  up to three tag chips on each card, a "Filter by tag" drop-down on the board when any task has tags (kept in the page address), and the board search also matches tags.
+- Tests: `TasksTagRulesTest` (6), `TasksTagsWiringTest` (7), `TagEditor.test.tsx` (8). Mutations caught: tag cleaning removed from rule, company check removed from the write,
+  hidden-board filter removed, update-without-tags guard removed (server); tag filter removed, repeat check removed, remove button broken (web). The tag SQL
+  (write, read, list, other-company write hitting nothing) was run on scratch Postgres.
+- Not run: Maven/Spring tests, a real browser.
+- Not built: tag colours, renaming a tag across tasks, tags on the "My tasks" list filter, plan limits on tags.

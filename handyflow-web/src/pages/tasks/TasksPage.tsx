@@ -13,7 +13,7 @@ import { TASKS_SECTIONS } from '../../navigation/moduleSections'
 import { toast } from '../../store/toast.store'
 import { useAuthStore } from '../../store/auth.store'
 import type { Task, TasksView } from './tasks.types'
-import { boardStats, canMarkDone, filterTasks, type TaskFilters } from './tasks.logic'
+import { boardStats, canMarkDone, filterTasks, tagsOnTasks, type TaskFilters } from './tasks.logic'
 import {
   downloadBoardExport, tasksKeys, useAssignableUsers, useBoardTasks, useBoards, useCompleteTask, useCreateTask,
   useDeleteTask, useMoveTask, useMyTasks, useSummary, useUpdateTask,
@@ -49,7 +49,7 @@ export function TasksPage() {
   const taskId = params.get('task')
   const view: TasksView = VIEWS.includes(params.get('view') as TasksView) ? (params.get('view') as TasksView) : 'board'
   const filters: TaskFilters = {
-    q: params.get('q') ?? '', priority: params.get('p') ?? 'ALL', assignee: params.get('a') ?? 'ALL', overdue: params.get('od') === '1',
+    q: params.get('q') ?? '', priority: params.get('p') ?? 'ALL', assignee: params.get('a') ?? 'ALL', overdue: params.get('od') === '1', tag: params.get('tag') ?? '',
   }
 
   // URL helper: replace keeps the back button useful (only opening a board or a task pushes history)
@@ -59,7 +59,7 @@ export function TasksPage() {
     setParams(next, { replace: !push })
   }
   const setFilters = (f: TaskFilters) => setUrl({
-    q: f.q || null, p: f.priority === 'ALL' ? null : f.priority, a: f.assignee === 'ALL' ? null : f.assignee, od: f.overdue ? '1' : null,
+    q: f.q || null, p: f.priority === 'ALL' ? null : f.priority, a: f.assignee === 'ALL' ? null : f.assignee, od: f.overdue ? '1' : null, tag: f.tag || null,
   })
 
   const boardsQ = useBoards()
@@ -119,7 +119,7 @@ export function TasksPage() {
             </>) : (
               <>
                 <BoardToolbar board={board} taskCount={stats.total} view={view} onView={v => setUrl({ view: v === 'board' ? null : v })}
-                  filters={filters} onFilters={setFilters} users={usersQ.data ?? []} canManage={canManage} canAdmin={canAdmin}
+                  filters={filters} onFilters={setFilters} users={usersQ.data ?? []} tags={tagsOnTasks(allTasks)} canManage={canManage} canAdmin={canAdmin}
                   onBack={() => setParams(new URLSearchParams(), { replace: false })} onNewTask={() => setShowCreate({})}
                   onAddList={() => setSettings('lists')} onSettings={() => setSettings('general')}
                   onExport={kind => downloadBoardExport(board.id, kind, board.name)} />

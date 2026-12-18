@@ -7,6 +7,8 @@ import {
   Plus, X, Clock, Trash2, Check, MessageSquare, Timer, User, Calendar, Flag, Loader2, Edit3, AlertTriangle, Link2, Hash, CheckCircle2, Paperclip, Download, FileText,
 } from 'lucide-react'
 import type { Column, TimeLog, Attachment, ChecklistItem, Task, UserOption } from './tasks.types'
+import { TagEditor } from './TagEditor'
+import { useTagOptions } from './tasks.api'
 import { STATUS_COLOR, fmtDate, fmtDateFull, isOverdueDate, fmtFileSize, todayISO } from './tasks.constants'
 import type { TaskUpdate } from './tasks.api'
 import { toast } from '../../store/toast.store'
@@ -41,6 +43,7 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
   canComplete?: boolean
 }) {
   const qc = useQueryClient()
+  const tagOptions = useTagOptions()
   const canManage = usePermission('TASKS_MANAGE')
   const myId = useAuthStore(s => s.user?.userId)
   const [tab, setTab] = useState<'details' | 'comments' | 'time' | 'files' | 'history'>('details')
@@ -426,6 +429,13 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
                       <select value={task.columnId} disabled={readOnly} onChange={e => onMove(e.target.value)} style={metaInput}>
                         {columns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                       </select>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                    <div style={{ color: 'var(--hf-text-faint)', marginTop: 4, flexShrink: 0 }}><Hash size={13} /></div>
+                    <div style={{ flex: 1 }}>
+                      <div style={metaLabel}>Tags</div>
+                      <TagEditor value={task.tags ?? []} disabled={readOnly} suggestions={tagOptions.data ?? []} onChange={tags => onUpdate({ tags })} />
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>

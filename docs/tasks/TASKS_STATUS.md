@@ -1,6 +1,6 @@
 # Tasks module: status of the 2026-12-17 review (TSK-01 to TSK-12)
 
-State after patch 0828. "Built" means written and checked as described in `TASKS_CHANGELOG.md`; none of it has run under Maven or in a browser yet.
+State after patch 0829. "Built" means written and checked as described in `TASKS_CHANGELOG.md`; none of it has run under Maven or in a browser yet.
 
 | Finding | Subject | State | Patch |
 |---|---|---|---|
@@ -15,7 +15,7 @@ State after patch 0828. "Built" means written and checked as described in `TASKS
 | TSK-09 | Overdue mailed once then silence | Built, off by default: a company can switch on one 08:00 summary per person of overdue and soon-due tasks, replacing the per-task alerts for that company. | 0828 |
 | TSK-10 | Assignee list reads users directly | Built as "active users only". Not built: limit to people who can open Tasks. | 0819 |
 | TSK-11 | Plan limits not enforced (`ENTITLEMENT_ENFORCE=false`) | **Not built**, no limits invented. | - |
-| TSK-12 | Unused `tags` column | **Not built.** | - |
+| TSK-12 | `tags` column unused | Built: tags on tasks (up to 10, 30 characters each), shown on cards, filterable on the board. | 0829 |
 
 Not built from the larger plan: projects and portfolios, subtasks and dependencies, recurrence, rules and automation, templates, workload view, timesheet approval, guest access, the "My work" page across modules, bulk change and saved filters, the HTML-engine PDF.
 
