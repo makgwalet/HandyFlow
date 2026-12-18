@@ -186,3 +186,15 @@ export function tagsOnTasks(tasks: Task[]): string[] {
   for (const t of tasks) for (const g of t.tags ?? []) if (!seen.has(g.toLowerCase())) seen.set(g.toLowerCase(), g)
   return [...seen.values()].sort((a, b) => a.localeCompare(b))
 }
+
+// -- Checklist items with an owner ------------------------------------------
+
+/** You may tick an item when you may change the task's progress, or the item was given to you. */
+export const canTickItem = (canChangeTask: boolean, myId: string | undefined, item: Pick<{ assigneeId?: string | null }, 'assigneeId'>) =>
+  canChangeTask || (!!myId && item.assigneeId === myId)
+
+/** The change to send when an item's owner or date is edited: an empty value clears it, because null would mean "no change". */
+export function itemOwnerPatch(field: 'owner' | 'due', value: string): Record<string, unknown> {
+  if (field === 'owner') return value ? { assigneeId: value } : { clearAssignee: true }
+  return value ? { dueDate: value } : { clearDueDate: true }
+}

@@ -10,7 +10,10 @@ export interface TaskComment { id: string; authorId: string; authorName: string;
 export interface TimeLog { id: string; userId: string | null; userName: string; hours: number; description: string | null; loggedDate: string }
 export interface TaskActivity { id: string; actorId: string | null; actorName: string; kind: string; detail: string | null; createdAt: string }
 export interface Attachment { id: string; fileName: string; contentType: string | null; sizeBytes: number; uploadedBy: string | null; uploadedByName: string; createdAt: string }
-export interface ChecklistItem { id: string; text: string; completed: boolean; sortOrder: number; createdAt: string; completedAt: string | null }
+export interface ChecklistItem {
+  id: string; text: string; completed: boolean; sortOrder: number; createdAt: string; completedAt: string | null
+  assigneeId?: string | null; assigneeName?: string | null; dueDate?: string | null; overdue?: boolean
+}
 export interface Task {
   id: string; boardId: string; columnId: string; columnName: string | null
   title: string; description: string | null

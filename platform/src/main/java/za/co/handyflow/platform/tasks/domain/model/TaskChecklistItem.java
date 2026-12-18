@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 // ── TaskChecklistItem ────────────────────────────────────────────────────────
@@ -28,6 +29,8 @@ public class TaskChecklistItem {
     @Column(name = "sort_order")                   private int     sortOrder = 0;
     @Column(name = "created_at")                   private Instant createdAt;
     @Column(name = "completed_at")                 private Instant completedAt;
+    @Column(name = "assignee_id")                  private UUID    assigneeId;
+    @Column(name = "due_date")                     private LocalDate dueDate;
 
     public static TaskChecklistItem create(UUID taskId, UUID tenantId, String text, int sortOrder) {
         TaskChecklistItem i = new TaskChecklistItem();
@@ -42,6 +45,12 @@ public class TaskChecklistItem {
     public void setCompleted(boolean completed) {
         this.completed   = completed;
         this.completedAt = completed ? Instant.now() : null;
+    }
+
+    /** Sets who owns this item and when it is due. A null leaves the value as it is; the clear flags remove it. */
+    public void setOwner(UUID assigneeId, LocalDate dueDate, boolean clearAssignee, boolean clearDueDate) {
+        if (clearAssignee) this.assigneeId = null; else if (assigneeId != null) this.assigneeId = assigneeId;
+        if (clearDueDate) this.dueDate = null; else if (dueDate != null) this.dueDate = dueDate;
     }
 
     public void updateText(String text) {

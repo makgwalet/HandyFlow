@@ -428,7 +428,7 @@ public class TasksController {
             @PathVariable UUID id,
             @Valid @RequestBody AddChecklistItemRequest req) {
         return ResponseEntity.status(201).body(ApiResponse.success("Checklist item added",
-                tasksService.addChecklistItem(TenantContext.getTenantIdAsObject(), id, req.text())));
+                tasksService.addChecklistItem(TenantContext.getTenantIdAsObject(), id, req, TenantContext.getCurrentUserId())));
     }
 
     @GetMapping("/{id}/checklist-items")
@@ -453,13 +453,13 @@ public class TasksController {
 
     @PutMapping("/{id}/checklist-items/{itemId}")
     @PreAuthorize("hasAuthority('TASKS_MANAGE')")
-    @Operation(summary = "Rename a checklist item")
+    @Operation(summary = "Change a checklist item: text, owner and due date")
     public ResponseEntity<ApiResponse<TaskChecklistItemResponse>> updateChecklistItem(
             @PathVariable UUID id,
             @PathVariable UUID itemId,
             @Valid @RequestBody UpdateChecklistItemRequest req) {
         return ResponseEntity.ok(ApiResponse.success("Checklist item updated",
-                tasksService.updateChecklistItemText(TenantContext.getTenantIdAsObject(), id, itemId, req.text())));
+                tasksService.updateChecklistItem(TenantContext.getTenantIdAsObject(), id, itemId, req, TenantContext.getCurrentUserId())));
     }
 
     @DeleteMapping("/{id}/checklist-items/{itemId}")

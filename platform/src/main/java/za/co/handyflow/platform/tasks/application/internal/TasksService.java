@@ -4,6 +4,7 @@ import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.tasks.domain.rules.TasksAccessRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksBoardAccessRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksActivityRules;
+import za.co.handyflow.platform.tasks.domain.rules.TasksChecklistRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksCsv;
 import za.co.handyflow.platform.tasks.domain.rules.TasksDigestRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksLinkRules;
@@ -671,13 +672,22 @@ public class TasksService {
 
     @Transactional
     public TaskChecklistItemResponse addChecklistItem(TenantId tenantId, UUID taskId, String text) {
-        findTask(tenantId, taskId);
+        return addChecklistItem(tenantId, taskId, new AddChecklistItemRequest(text), null);
+    }
+
+    @Transactional
+    public TaskChecklistItemResponse addChecklistItem(TenantId tenantId, UUID taskId, AddChecklistItemRequest req, UUID actorId) {
+        Task task = findTask(tenantId, taskId);
+        String text = req.text();
         if (text == null || text.isBlank()) {
             throw new HandyFlowException("Checklist item text is required", HttpStatus.BAD_REQUEST, "TEXT_REQUIRED");
         }
+        validateAssignee(tenantId, req.assigneeId());
         int sortOrder = checklistRepo.findByTaskIdOrderBySortOrderAsc(taskId).size();
         TaskChecklistItem item = TaskChecklistItem.create(taskId, tenantId.getValue(), text, sortOrder);
+        item.setOwner(req.assigneeId(), req.dueDate(), false, false);
         checklistRepo.save(item);
+        notifyItemAssignment(tenantId, task, item, actorId);
         return toChecklistItemResponse(item);
     }
 
@@ -698,9 +708,12 @@ public class TasksService {
     public TaskChecklistItemResponse toggleChecklistItem(TenantId tenantId, UUID taskId, UUID itemId, boolean completed,
                                                          boolean canManage, UUID userId) {
         Task task = findTask(tenantId, taskId);
-        requireMayChangeProgress(task, canManage, userId);
         TaskChecklistItem item = checklistRepo.findByIdAndTaskId(itemId, taskId)
                 .orElseThrow(() -> new ResourceNotFoundException("Checklist item", itemId.toString()));
+        if (!TasksAccessRules.mayTickItem(canManage, userId, task.getAssigneeId(), task.getCreatedBy(), item.getAssigneeId())) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "You can only do this on tasks or checklist items assigned to you, or tasks created by you");
+        }
         item.setCompleted(completed);
         checklistRepo.save(item);
         return toChecklistItemResponse(item);
@@ -708,12 +721,39 @@ public class TasksService {
 
     @Transactional
     public TaskChecklistItemResponse updateChecklistItemText(TenantId tenantId, UUID taskId, UUID itemId, String text) {
-        findTask(tenantId, taskId);
+        return updateChecklistItem(tenantId, taskId, itemId, new UpdateChecklistItemRequest(text), null);
+    }
+
+    @Transactional
+    public TaskChecklistItemResponse updateChecklistItem(TenantId tenantId, UUID taskId, UUID itemId, UpdateChecklistItemRequest req, UUID actorId) {
+        Task task = findTask(tenantId, taskId);
         TaskChecklistItem item = checklistRepo.findByIdAndTaskId(itemId, taskId)
                 .orElseThrow(() -> new ResourceNotFoundException("Checklist item", itemId.toString()));
-        item.updateText(text);
+        validateAssignee(tenantId, req.assigneeId());
+        UUID before = item.getAssigneeId();
+        item.updateText(req.text());
+        item.setOwner(req.assigneeId(), req.dueDate(), req.clearAssignee(), req.clearDueDate());
         checklistRepo.save(item);
+        if (item.getAssigneeId() != null && !item.getAssigneeId().equals(before)) notifyItemAssignment(tenantId, task, item, actorId);
         return toChecklistItemResponse(item);
+    }
+
+    /** Tells the person a checklist item was given to. Skipped when there is no owner or they gave it to themselves. */
+    private void notifyItemAssignment(TenantId tenantId, Task task, TaskChecklistItem item, UUID actorId) {
+        if (item.getAssigneeId() == null || item.getAssigneeId().equals(actorId)) return;
+        Recipient recipient = resolveRecipient(tenantId, item.getAssigneeId());
+        if (recipient == null) return;
+        notificationService.send(NotificationRequest.builder()
+                .tenantId(tenantId)
+                .type(NotificationType.TASK_ASSIGNED)
+                .title("Checklist item assigned to you: " + item.getText())
+                .message((actorId == null ? "Someone" : resolveUserName(actorId)) + " gave you \"" + item.getText() + "\" on the task \""
+                        + task.getTitle() + "\"" + (item.getDueDate() != null ? " — due " + item.getDueDate() : "") + ".")
+                .actionUrl("/tasks?board=" + task.getBoardId() + "&task=" + task.getId())
+                .sourceModule("tasks")
+                .sourceEntityId(task.getId().toString())
+                .recipient(recipient)
+                .build());
     }
 
     @Transactional
@@ -726,7 +766,9 @@ public class TasksService {
 
     private TaskChecklistItemResponse toChecklistItemResponse(TaskChecklistItem i) {
         return new TaskChecklistItemResponse(i.getId(), i.getText(), i.isCompleted(), i.getSortOrder(),
-                i.getCreatedAt(), i.getCompletedAt());
+                i.getCreatedAt(), i.getCompletedAt(), i.getAssigneeId(),
+                i.getAssigneeId() == null ? null : resolveUserName(i.getAssigneeId()),
+                i.getDueDate(), TasksChecklistRules.isOverdue(i.getDueDate(), i.isCompleted(), Task.today()));
     }
 
     // ── Time logging ──────────────────────────────────────────────────────────

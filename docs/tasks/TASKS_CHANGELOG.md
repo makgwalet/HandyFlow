@@ -176,3 +176,23 @@ members-only board with the team as its members.
   (write, read, list, other-company write hitting nothing) was run on scratch Postgres.
 - Not run: Maven/Spring tests, a real browser.
 - Not built: tag colours, renaming a tag across tasks, tags on the "My tasks" list filter, plan limits on tags.
+
+## 0830 — Checklist items with an owner and due date ("light subtasks")
+
+- **What this is:** a checklist item can now be given to a person and a due date, so one task can be split into small jobs for different people. It is **not**
+  a second tier of full tasks: items do not appear on the board, have no columns, comments or time, and the code's earlier decision to keep checklists flat stands.
+  A full subtask (its own card) is still not built.
+- **Migration `V1369`:** two optional columns on `task_checklist_items` (`assignee_id`, `due_date`). Every existing item keeps no owner and no date. Run twice on scratch Postgres.
+- **API:** add and change accept an optional owner (must be a user of the company) and date; on change, leaving a field out keeps it, and `clearAssignee` / `clearDueDate` remove it.
+  Responses gain the owner's name, the date and an `overdue` flag (due before today and not ticked). Old callers that send only text behave as before. Adding and changing
+  still need TASKS_MANAGE.
+- **Ticking:** the person an item is given to can tick it even when the task is not theirs (they still need TASKS_CONTRIBUTE or TASKS_MANAGE to reach the route). Everyone else
+  follows the earlier rule (task assignee, task creator, or a manager).
+- **Notices:** giving an item to someone tells them (the existing "assigned to you" notice), unless they gave it to themselves. Items are **not** included in the due-soon,
+  overdue or daily-digest messages, and not in "My tasks".
+- **Web:** each item shows its owner and date (editable by people who can edit the task, read-only otherwise); the add row has an owner and a date picker; the tick box is
+  switched off for people who may not tick it.
+- Tests: `TasksChecklistRulesTest` (4), `TasksChecklistWiringTest` (6), `ChecklistItemRow.test.tsx` (5). Mutations caught: owner check removed on add, item-owner tick removed,
+  overdue ignoring ticks, self-notice skip removed (server); item-owner tick removed, bare null instead of clear flag, tick box left on (web).
+- Not run: Maven/Spring tests, a real browser.
+- Not built: full subtasks as cards, items in My tasks or alerts, reordering items.

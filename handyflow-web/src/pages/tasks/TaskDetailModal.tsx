@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import type { Column, TimeLog, Attachment, ChecklistItem, Task, UserOption } from './tasks.types'
 import { TagEditor } from './TagEditor'
+import { ChecklistItemRow } from './ChecklistItemRow'
 import { useTagOptions } from './tasks.api'
 import { STATUS_COLOR, fmtDate, fmtDateFull, isOverdueDate, fmtFileSize, todayISO } from './tasks.constants'
 import type { TaskUpdate } from './tasks.api'
@@ -16,7 +17,7 @@ import { Badge, Avatar, ProgressBar, ConfirmModal } from './tasks.ui'
 import { inp, lbl, btnPrimary, btnSecondary } from './tasks.styles'
 import { usePermission } from '../../hooks/usePermission'
 import { useAuthStore } from '../../store/auth.store'
-import { canChangeTimeLog, insertMention, mentionIdsIn } from './tasks.logic'
+import { canChangeTimeLog, canTickItem, insertMention, mentionIdsIn } from './tasks.logic'
 import { TaskWatchButton } from './TaskWatchButton'
 import { TimeLogRow, type TimeLogEdit } from './TimeLogRow'
 import { TaskHistory } from './TaskHistory'
@@ -164,6 +165,8 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
   }
 
   const [newChecklistText, setNewChecklistText] = useState('')
+  const [newItemOwner, setNewItemOwner] = useState('')
+  const [newItemDue, setNewItemDue] = useState('')
 
   const { data: checklistItems = [] } = useQuery<ChecklistItem[]>({
     queryKey: ['task-checklist', task.id],
@@ -174,9 +177,10 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
   })
 
   const addChecklistItem = useMutation({
-    mutationFn: (text: string) => apiClient.post(`/api/v1/tasks/${task.id}/checklist-items`, { text }),
+    mutationFn: (text: string) => apiClient.post(`/api/v1/tasks/${task.id}/checklist-items`,
+      { text, assigneeId: newItemOwner || null, dueDate: newItemDue || null }),
     onSuccess: () => {
-      setNewChecklistText('')
+      setNewChecklistText(''); setNewItemOwner(''); setNewItemDue('')
       qc.invalidateQueries({ queryKey: ['task-checklist', task.id] })
       onRefresh()
     },
@@ -189,6 +193,13 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
       qc.invalidateQueries({ queryKey: ['task-checklist', task.id] })
       onRefresh()
     },
+  })
+
+  const updateChecklistItem = useMutation({
+    mutationFn: ({ itemId, patch }: { itemId: string; patch: Record<string, unknown> }) =>
+      apiClient.put(`/api/v1/tasks/${task.id}/checklist-items/${itemId}`, patch),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['task-checklist', task.id] }),
+    onError: e => toast.error(errorMessage(e, "Couldn't change that checklist item.")),
   })
 
   const deleteChecklistItem = useMutation({
@@ -329,26 +340,22 @@ export function TaskDetailModal({ task, columns, users, onClose, onUpdate, onDel
                     )}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 8 }}>
                       {checklistItems.map(item => (
-                        <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 6px', borderRadius: 7 }}
-                          onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = 'var(--hf-surface-muted)'}
-                          onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = 'transparent'}>
-                          <input type="checkbox" checked={item.completed}
-                            onChange={e => toggleChecklistItem.mutate({ itemId: item.id, completed: e.target.checked })}
-                            style={{ width: 15, height: 15, cursor: 'pointer', accentColor: 'var(--hf-primary)', flexShrink: 0 }} />
-                          <span style={{ flex: 1, fontSize: 13, color: item.completed ? 'var(--hf-text-faint)' : 'var(--hf-text-secondary)', textDecoration: item.completed ? 'line-through' : 'none' }}>
-                            {item.text}
-                          </span>
-                          <button onClick={() => deleteChecklistItem.mutate(item.id)}
-                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--hf-text-disabled)', padding: 2, display: 'flex', flexShrink: 0 }}>
-                            <X size={13} />
-                          </button>
-                        </div>
+                        <ChecklistItemRow key={item.id} item={item} users={users} canEdit={!readOnly}
+                          canTick={canTickItem(canComplete ?? !readOnly, myId, item)}
+                          onToggle={completed => toggleChecklistItem.mutate({ itemId: item.id, completed })}
+                          onDelete={() => deleteChecklistItem.mutate(item.id)}
+                          onChange={patch => updateChecklistItem.mutate({ itemId: item.id, patch })} />
                       ))}
                     </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       <input value={newChecklistText} onChange={e => setNewChecklistText(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter' && newChecklistText.trim()) addChecklistItem.mutate(newChecklistText.trim()) }}
-                        placeholder="Add checklist item..." style={{ ...inp, flex: 1, fontSize: 13 }} />
+                        placeholder="Add checklist item..." style={{ ...inp, flex: 1, minWidth: 160, fontSize: 13 }} />
+                      <select value={newItemOwner} onChange={e => setNewItemOwner(e.target.value)} aria-label="Owner of the new item" style={{ ...inp, width: 'auto', fontSize: 12 }}>
+                        <option value="">No owner</option>
+                        {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                      </select>
+                      <input type="date" value={newItemDue} onChange={e => setNewItemDue(e.target.value)} aria-label="Due date of the new item" style={{ ...inp, width: 'auto', fontSize: 12 }} />
                       <button onClick={() => newChecklistText.trim() && addChecklistItem.mutate(newChecklistText.trim())}
                         disabled={!newChecklistText.trim() || addChecklistItem.isPending}
                         style={{ ...btnSecondary, padding: '7px 12px', fontSize: 12, opacity: !newChecklistText.trim() ? 0.5 : 1 }}>
