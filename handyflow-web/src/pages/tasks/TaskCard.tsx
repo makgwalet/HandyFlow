@@ -15,12 +15,14 @@ export interface TaskCardProps {
   onOpen: (task: Task) => void
   onMoveTo: (task: Task, columnId: string) => void
   onComplete: (task: Task) => void
+  /** Set while tasks are being selected for a bulk change: the chosen ids. Cards then show a tick box and cannot be dragged. */
+  selectedIds?: ReadonlySet<string>
 }
 
 const meta: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--hf-text-muted)' }
 
 /** The card itself: used inside a column and, as a copy, in the drag overlay. */
-export function TaskCardView({ task, columns, canManage, onOpen, onMoveTo, onComplete, lifted = false, menu = true }:
+export function TaskCardView({ task, columns, canManage, onOpen, onMoveTo, onComplete, selectedIds, lifted = false, menu = true }:
   TaskCardProps & { lifted?: boolean; menu?: boolean }) {
   const column = columns.find(c => c.id === task.columnId)
   const done = categoryOf(column) === 'DONE'
@@ -42,7 +44,12 @@ export function TaskCardView({ task, columns, canManage, onOpen, onMoveTo, onCom
       background: 'var(--hf-surface)', border: '1px solid var(--hf-border-subtle)', borderRadius: 12, padding: '14px 14px 10px',
       boxShadow: lifted ? 'var(--hf-shadow-md)' : 'var(--hf-shadow-sm)', cursor: canManage ? 'grab' : 'pointer',
       transform: lifted ? 'rotate(1.5deg)' : undefined,
+      ...(selectedIds?.has(task.id) ? { outline: '2px solid var(--hf-primary)' } : {}),
     }}>
+      {selectedIds && (
+        <input type="checkbox" readOnly checked={selectedIds.has(task.id)} aria-label={`Select ${task.title}`} tabIndex={-1}
+          style={{ float: 'right', marginLeft: 8, width: 16, height: 16, accentColor: 'var(--hf-primary)' }} />
+      )}
       <div style={{
         fontSize: 14, fontWeight: 600, lineHeight: 1.4, overflowWrap: 'anywhere', color: done ? 'var(--hf-text-faint)' : 'var(--hf-text)',
         textDecoration: done ? 'line-through' : 'none', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden',
@@ -89,7 +96,7 @@ export function TaskCardView({ task, columns, canManage, onOpen, onMoveTo, onCom
             </span>
           )}
         </div>
-        {menu && <MenuButton label={`Actions for ${task.title}`} icon={<MoreHorizontal size={16} />} items={items} />}
+        {menu && !selectedIds && <MenuButton label={`Actions for ${task.title}`} icon={<MoreHorizontal size={16} />} items={items} />}
       </div>
     </div>
   )
@@ -99,7 +106,7 @@ export function TaskCardView({ task, columns, canManage, onOpen, onMoveTo, onCom
 export function SortableTaskCard(props: TaskCardProps) {
   const { task, canManage, onOpen } = props
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: task.id, disabled: !canManage, data: { type: 'task', columnId: task.columnId },
+    id: task.id, disabled: !canManage || !!props.selectedIds, data: { type: 'task', columnId: task.columnId },
   })
   return (
     <div ref={setNodeRef} {...attributes} {...listeners}

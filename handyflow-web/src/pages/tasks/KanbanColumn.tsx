@@ -18,7 +18,7 @@ interface Props extends Omit<TaskCardProps, 'task'> {
   onEditLists: () => void
 }
 
-export function KanbanColumn({ column, columns, tasks, canManage, canAdmin, onOpen, onMoveTo, onComplete, onQuickAdd, onEditLists }: Props) {
+export function KanbanColumn({ column, columns, tasks, canManage, canAdmin, onOpen, onMoveTo, onComplete, selectedIds, onQuickAdd, onEditLists }: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: column.id, data: { type: 'column' } })
   const [adding, setAdding] = useState(false)
   const [title, setTitle] = useState('')
@@ -74,7 +74,7 @@ export function KanbanColumn({ column, columns, tasks, canManage, canAdmin, onOp
 
         <SortableContext items={tasks.map(t => t.id)} strategy={verticalListSortingStrategy}>
           {tasks.map(t => (
-            <SortableTaskCard key={t.id} task={t} columns={columns} canManage={canManage} onOpen={onOpen} onMoveTo={onMoveTo} onComplete={onComplete} />
+            <SortableTaskCard key={t.id} task={t} columns={columns} canManage={canManage} onOpen={onOpen} onMoveTo={onMoveTo} onComplete={onComplete} selectedIds={selectedIds} />
           ))}
         </SortableContext>
 

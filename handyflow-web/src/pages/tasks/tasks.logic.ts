@@ -198,3 +198,37 @@ export function itemOwnerPatch(field: 'owner' | 'due', value: string): Record<st
   if (field === 'owner') return value ? { assigneeId: value } : { clearAssignee: true }
   return value ? { dueDate: value } : { clearDueDate: true }
 }
+
+// -- Changing several tasks ---------------------------------------------------
+
+export type BulkAction = 'ASSIGN' | 'PRIORITY' | 'DUE_DATE' | 'MOVE' | 'ADD_TAG'
+
+/** What the person still has to fill in before Apply works, or null when it can be sent. */
+export function bulkProblem(action: BulkAction | '', value: string, count: number): string | null {
+  if (count === 0) return 'Choose at least one task'
+  if (!action) return 'Choose what to change'
+  if (action === 'PRIORITY' && !value) return 'Choose a priority'
+  if (action === 'MOVE' && !value) return 'Choose a list'
+  if (action === 'ADD_TAG' && !value.trim()) return 'Type a tag'
+  return null
+}
+
+/** The request body for the chosen change. An empty owner or date means "remove it". */
+export function bulkBody(ids: string[], action: BulkAction, value: string) {
+  const base = { taskIds: ids, action }
+  switch (action) {
+    case 'ASSIGN':   return { ...base, assigneeId: value || null }
+    case 'PRIORITY': return { ...base, priority: value }
+    case 'DUE_DATE': return { ...base, dueDate: value || null }
+    case 'MOVE':     return { ...base, columnId: value }
+    default:         return { ...base, tag: value.trim() }
+  }
+}
+
+/** One sentence for the result: how many changed and how many did not. */
+export function bulkMessage(r: { changed: number; failed: { reason: string }[] }): string {
+  const ok = `${r.changed} ${r.changed === 1 ? 'task' : 'tasks'} changed`
+  if (r.failed.length === 0) return ok
+  const why = [...new Set(r.failed.map(f => f.reason))].slice(0, 2).join('; ')
+  return `${ok}, ${r.failed.length} not changed (${why})`
+}

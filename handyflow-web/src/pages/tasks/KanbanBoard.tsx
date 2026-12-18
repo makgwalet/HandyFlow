@@ -22,6 +22,8 @@ interface Props {
   onComplete: (task: Task) => void
   onQuickAdd: (columnId: string, title: string) => Promise<unknown>
   onEditLists: () => void
+  /** Set while selecting tasks for a bulk change. */
+  selectedIds?: ReadonlySet<string>
 }
 
 type Items = Record<string, string[]>
@@ -32,7 +34,7 @@ const collisionDetection: CollisionDetection = args => {
   return hits.length > 0 ? hits : closestCorners(args)
 }
 
-export function KanbanBoard({ columns, tasks, canManage, canAdmin, onOpen, onMove, onComplete, onQuickAdd, onEditLists }: Props) {
+export function KanbanBoard({ columns, tasks, canManage, canAdmin, onOpen, onMove, onComplete, onQuickAdd, onEditLists, selectedIds }: Props) {
   const grouped = useMemo(() => groupByColumn(tasks, columns), [tasks, columns])
   const baseItems: Items = useMemo(
     () => Object.fromEntries(Object.entries(grouped).map(([id, list]) => [id, list.map(t => t.id)])), [grouped])
@@ -121,7 +123,7 @@ export function KanbanBoard({ columns, tasks, canManage, canAdmin, onOpen, onMov
           <KanbanColumn key={col.id} column={col} columns={columns} canManage={canManage} canAdmin={canAdmin}
             tasks={(items[col.id] ?? []).map(id => taskById.get(id)).filter((t): t is Task => !!t)}
             onOpen={onOpen} onMoveTo={(t, columnId) => onMove(t.id, columnId, (baseItems[columnId] ?? []).length)}
-            onComplete={onComplete} onQuickAdd={onQuickAdd} onEditLists={onEditLists} />
+            onComplete={onComplete} onQuickAdd={onQuickAdd} onEditLists={onEditLists} selectedIds={selectedIds} />
         ))}
       </div>
       <DragOverlay dropAnimation={{ duration: 180, easing: 'ease' }}>

@@ -13,10 +13,10 @@ import { TASKS_SECTIONS } from '../../navigation/moduleSections'
 import { toast } from '../../store/toast.store'
 import { useAuthStore } from '../../store/auth.store'
 import type { Task, TasksView } from './tasks.types'
-import { boardStats, canMarkDone, filterTasks, tagsOnTasks, type TaskFilters } from './tasks.logic'
+import { boardStats, bulkMessage, canMarkDone, filterTasks, tagsOnTasks, toggleId, type TaskFilters } from './tasks.logic'
 import {
   downloadBoardExport, tasksKeys, useAssignableUsers, useBoardTasks, useBoards, useCompleteTask, useCreateTask,
-  useDeleteTask, useMoveTask, useMyTasks, useSummary, useUpdateTask,
+  useBulkChange, useDeleteTask, useMoveTask, useMyTasks, useSummary, useUpdateTask,
 } from './tasks.api'
 import { BoardList } from './BoardList'
 import { MyTasksList } from './MyTasksList'
@@ -30,6 +30,7 @@ import { CreateTaskModal } from './CreateTaskModal'
 import { CreateBoardModal } from './CreateBoardModal'
 import { BoardSettingsModal } from './BoardSettingsModal'
 import { DigestSetting } from './DigestSetting'
+import { BulkBar } from './BulkBar'
 
 const VIEWS: TasksView[] = ['board', 'calendar', 'timeline']
 
@@ -84,6 +85,9 @@ export function TasksPage() {
 
   const [showCreate, setShowCreate] = useState<{ columnId?: string } | null>(null)
   const [showNewBoard, setShowNewBoard] = useState(false)
+  // Selecting tasks for a change-several-at-once. Null means not selecting.
+  const [picked, setPicked] = useState<string[] | null>(null)
+  const bulk = useBulkChange(boardId)
   const [settings, setSettings] = useState<'general' | 'lists' | null>(null)
 
   // a link to a board that no longer exists (archived, or another tenant's) should not leave a blank page
@@ -120,7 +124,7 @@ export function TasksPage() {
               <>
                 <BoardToolbar board={board} taskCount={stats.total} view={view} onView={v => setUrl({ view: v === 'board' ? null : v })}
                   filters={filters} onFilters={setFilters} users={usersQ.data ?? []} tags={tagsOnTasks(allTasks)} canManage={canManage} canAdmin={canAdmin}
-                  onBack={() => setParams(new URLSearchParams(), { replace: false })} onNewTask={() => setShowCreate({})}
+                  onBack={() => setParams(new URLSearchParams(), { replace: false })} onNewTask={() => setShowCreate({})} selecting={picked !== null} onSelecting={() => setPicked(picked === null ? [] : null)}
                   onAddList={() => setSettings('lists')} onSettings={() => setSettings('general')}
                   onExport={kind => downloadBoardExport(board.id, kind, board.name)} />
 
@@ -140,8 +144,19 @@ export function TasksPage() {
 
                 {view === 'board' && (
                   <KanbanBoard columns={columns} tasks={visible} canManage={canManage} canAdmin={canAdmin}
-                    onOpen={t => setUrl({ task: t.id }, true)} onMove={moveTo} onComplete={t => complete.mutate(t.id)}
+                    onOpen={t => (picked ? setPicked(toggleId(picked, t.id)) : setUrl({ task: t.id }, true))} selectedIds={picked ? new Set(picked) : undefined} onMove={moveTo} onComplete={t => complete.mutate(t.id)}
                     onQuickAdd={(columnId, title) => create.mutateAsync({ title, columnId })} onEditLists={() => setSettings('lists')} />
+                )}
+                {picked !== null && view === 'board' && (
+                  <BulkBar ids={picked.filter(id => visible.some(t => t.id === id))} columns={columns} users={usersQ.data ?? []} busy={bulk.isPending}
+                    onClear={() => setPicked(null)}
+                    onApply={body => bulk.mutate(body, {
+                      onSuccess: r => {
+                        const bad = new Set(r.failed.map(f => f.taskId))
+                        ;(r.failed.length ? toast.error : toast.success)(bulkMessage(r))
+                        setPicked(picked.filter(id => bad.has(id)))
+                      },
+                    })} />
                 )}
                 {view === 'calendar' && <CalendarView tasks={visible} onTaskClick={t => setUrl({ task: t.id }, true)} />}
                 {view === 'timeline' && <TimelineView tasks={visible} onTaskClick={t => setUrl({ task: t.id }, true)} />}

@@ -1,6 +1,6 @@
 # Tasks module: status of the 2026-12-17 review (TSK-01 to TSK-12)
 
-State after patch 0830. "Built" means written and checked as described in `TASKS_CHANGELOG.md`; none of it has run under Maven or in a browser yet.
+State after patch 0831. "Built" means written and checked as described in `TASKS_CHANGELOG.md`; none of it has run under Maven or in a browser yet.
 
 | Finding | Subject | State | Patch |
 |---|---|---|---|
@@ -16,6 +16,8 @@ State after patch 0830. "Built" means written and checked as described in `TASKS
 | TSK-10 | Assignee list reads users directly | Built as "active users only". Not built: limit to people who can open Tasks. | 0819 |
 | TSK-11 | Plan limits not enforced (`ENTITLEMENT_ENFORCE=false`) | **Not built**, no limits invented. | - |
 | TSK-12 | `tags` column unused | Built: tags on tasks (up to 10, 30 characters each), shown on cards, filterable on the board. | 0829 |
+
+Bulk change (0831): select cards on a board and assign, set priority or due date, move or tag them together.
 
 Subtasks: checklist items can be given an owner and due date (0830); full subtasks as their own cards are not built.
 

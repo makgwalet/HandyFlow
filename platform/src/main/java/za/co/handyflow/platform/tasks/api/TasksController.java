@@ -102,6 +102,14 @@ public class TasksController {
                 tasksService.updateBoard(TenantContext.getTenantIdAsObject(), id, req)));
     }
 
+    @PostMapping("/bulk")
+    @PreAuthorize("hasAuthority('TASKS_MANAGE')")
+    @Operation(summary = "Change several tasks at once: assign, priority, due date, move or add a tag")
+    public ResponseEntity<ApiResponse<BulkTaskResponse>> bulkChange(@Valid @RequestBody BulkTaskRequest req) {
+        return ResponseEntity.ok(ApiResponse.success(
+                tasksService.bulkChange(TenantContext.getTenantIdAsObject(), req, TenantContext.getCurrentUserId())));
+    }
+
     @GetMapping("/tags")
     @PreAuthorize("hasAuthority('TASKS_READ')")
     @Operation(summary = "Tags already used on tasks, for suggestions")

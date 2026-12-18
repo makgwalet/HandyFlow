@@ -196,3 +196,18 @@ members-only board with the team as its members.
   overdue ignoring ticks, self-notice skip removed (server); item-owner tick removed, bare null instead of clear flag, tick box left on (web).
 - Not run: Maven/Spring tests, a real browser.
 - Not built: full subtasks as cards, items in My tasks or alerts, reordering items.
+
+## 0831 — Change several tasks at once
+
+- **Server:** new `POST /api/v1/tasks/bulk` (TASKS_MANAGE). One change for up to 100 tasks: assign (or unassign), set priority, set or clear due date, move to a list
+  (placed at the end), or add a tag (kept alongside the tags already there). Each task is changed by running the ordinary single-task update or move, so every
+  check, history line and notice is exactly what it would be one at a time (members-only boards, valid assignee, list on the same board, tag limits, assignment notices).
+  A task that cannot be changed is reported with a reason and the rest carry on; unexpected errors show only "Could not change this task". Bad requests are a 400 `INVALID_BULK`.
+  No migration. Deleting in bulk is deliberately not offered.
+- **Web:** a "Select" button on the board toolbar (managers). In select mode clicking a card ticks it, cards cannot be dragged and their menu is hidden. A bar at the
+  bottom picks the change and its value, then Apply; the result is shown as one message and any tasks that failed stay selected.
+- Tests: `TasksBulkRulesTest` (8), `TasksBulkWiringTest` (5), `BulkBar.test.tsx` (6), `TaskCardSelect.test.tsx` (2). Mutations caught: unassign flag dropped, size limit
+  removed, tag merge removed, not-found handling removed, duplicate ids not removed (server); empty owner not turned into "unassign", Apply left on, drag left on
+  while selecting (web).
+- Not run: Maven/Spring tests, a real browser. The save of many tasks in one request relies on one transaction around the loop; I checked this by reading, not by running.
+- Not built: select-all, shift-click ranges, selecting across boards, bulk delete, saved filters.

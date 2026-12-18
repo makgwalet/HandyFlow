@@ -289,3 +289,19 @@ export function useTagOptions() {
     staleTime: 60_000,
   })
 }
+
+export interface BulkRequest {
+  taskIds: string[]; action: 'ASSIGN' | 'PRIORITY' | 'DUE_DATE' | 'MOVE' | 'ADD_TAG'
+  assigneeId?: string | null; priority?: string; dueDate?: string | null; columnId?: string; tag?: string
+}
+export interface BulkResult { changed: number; failed: { taskId: string; reason: string }[] }
+
+export function useBulkChange(boardId: string | null) {
+  const invalidate = useInvalidate(boardId)
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (b: BulkRequest) => (await apiClient.post('/api/v1/tasks/bulk', b)).data as BulkResult,
+    onSuccess: () => { invalidate(); qc.invalidateQueries({ queryKey: ['tasks', 'tags'] }) },
+    onError: e => toast.error(errorMessage(e, "Couldn't change those tasks.")),
+  })
+}

@@ -1,5 +1,5 @@
 // src/pages/tasks/BoardToolbar.tsx
-import { ChevronLeft, Plus, Search, Settings, Download, LayoutGrid, CalendarDays, GanttChart, X, AlertTriangle } from 'lucide-react'
+import { ChevronLeft, Plus, Search, Settings, Download, LayoutGrid, CalendarDays, GanttChart, X, AlertTriangle, CheckSquare } from 'lucide-react'
 import type { Board, TasksView, UserOption } from './tasks.types'
 import { NO_FILTERS, UNASSIGNED, countActiveFilters, type TaskFilters } from './tasks.logic'
 import { inp, btnPrimary, btnSecondary } from './tasks.styles'
@@ -18,6 +18,8 @@ interface Props {
   canAdmin: boolean
   onBack: () => void
   onNewTask: () => void
+  selecting: boolean
+  onSelecting: () => void
   onAddList: () => void
   onSettings: () => void
   onExport: (kind: 'pdf' | 'timesheet') => void
@@ -48,6 +50,10 @@ export function BoardToolbar(p: Props) {
           items={[{ label: 'Status report (PDF)', onSelect: () => p.onExport('pdf') }, { label: 'Timesheet (CSV)', onSelect: () => p.onExport('timesheet') }]} />
         {p.canAdmin && <button type="button" onClick={p.onSettings} aria-label="Board settings" style={{ ...btnSecondary, display: 'inline-flex', padding: '8px 10px' }}><Settings size={15} /></button>}
         {p.canAdmin && <button type="button" onClick={p.onAddList} style={btnSecondary}>Add list</button>}
+        {p.canManage && p.view === 'board' && (
+          <button type="button" aria-pressed={p.selecting} onClick={p.onSelecting} style={{ ...btnSecondary, display: 'inline-flex', alignItems: 'center', gap: 6,
+            ...(p.selecting ? { borderColor: 'var(--hf-primary)', color: 'var(--hf-primary-text)' } : {}) }}><CheckSquare size={14} />Select</button>
+        )}
         {p.canManage && <button type="button" onClick={p.onNewTask} style={btnPrimary}><Plus size={15} />New task</button>}
       </div>
 

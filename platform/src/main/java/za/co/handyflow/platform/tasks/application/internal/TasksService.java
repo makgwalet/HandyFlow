@@ -4,6 +4,7 @@ import za.co.handyflow.platform.shared.TenantContext;
 import za.co.handyflow.platform.tasks.domain.rules.TasksAccessRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksBoardAccessRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksActivityRules;
+import za.co.handyflow.platform.tasks.domain.rules.TasksBulkRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksChecklistRules;
 import za.co.handyflow.platform.tasks.domain.rules.TasksCsv;
 import za.co.handyflow.platform.tasks.domain.rules.TasksDigestRules;
@@ -1336,6 +1337,44 @@ public class TasksService {
                 commentCount, checklist.total(), checklist.completed(),
                 comments, t.getCreatedAt(), t.getUpdatedAt(), t.getCompletedAt(),
                 tagsByTaskIds(List.of(t.getId())).getOrDefault(t.getId(), List.of()));
+    }
+
+    // ── Changing several tasks at once ──────────────────────────────────────
+
+    /**
+     * Applies one change to up to 100 tasks by running the ordinary single-task update or move on each, so every check, history line and
+     * notice is the same as changing them one at a time. A task that cannot be changed (not found, on a board the person cannot open,
+     * not valid for this change) is reported and the rest carry on.
+     */
+    @Transactional
+    public BulkTaskResponse bulkChange(TenantId tenantId, BulkTaskRequest req, UUID actorId) {
+        String problem = TasksBulkRules.problem(req);
+        if (problem != null) throw new HandyFlowException(problem, HttpStatus.BAD_REQUEST, "INVALID_BULK");
+        List<BulkTaskResponse.Failure> failed = new ArrayList<>();
+        int changed = 0;
+        for (UUID taskId : TasksBulkRules.distinctIds(req.taskIds())) {
+            try {
+                switch (req.action()) {
+                    case TasksBulkRules.MOVE -> moveTask(tenantId, taskId, new MoveTaskRequest(req.columnId(), Integer.MAX_VALUE), actorId);
+                    case TasksBulkRules.ADD_TAG -> {
+                        List<String> merged = new ArrayList<>(tagsByTaskIds(List.of(taskId)).getOrDefault(taskId, List.of()));
+                        merged.add(req.tag());
+                        updateTask(tenantId, taskId, new UpdateTaskRequest(null, null, null, null, null, null, null, null, null,
+                                false, false, false, false, false, merged), actorId);
+                    }
+                    default -> updateTask(tenantId, taskId, TasksBulkRules.toUpdate(req), actorId);
+                }
+                changed++;
+            } catch (HandyFlowException e) {
+                failed.add(new BulkTaskResponse.Failure(taskId, e.getMessage()));
+            } catch (ResourceNotFoundException e) {
+                failed.add(new BulkTaskResponse.Failure(taskId, "Task not found"));
+            } catch (RuntimeException e) {
+                log.warn("Bulk change failed for task={}: {}", taskId, e.toString());
+                failed.add(new BulkTaskResponse.Failure(taskId, "Could not change this task"));
+            }
+        }
+        return new BulkTaskResponse(changed, failed);
     }
 
     // ── Tags ────────────────────────────────────────────────────────────────
