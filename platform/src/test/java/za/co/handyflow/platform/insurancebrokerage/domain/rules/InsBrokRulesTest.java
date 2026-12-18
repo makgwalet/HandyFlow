@@ -103,4 +103,27 @@ class InsBrokRulesTest {
         Map<UUID, UUID> loop = Map.of(a, b, b, a);
         assertThat(InsBrokRules.chainRoot(a, loop::get)).isNotNull();
     }
+
+    @Test
+    void noVatRateMeansNoVat() {
+        assertThat(InsBrokRules.vat(d("1000"), null).compareTo(new BigDecimal("0"))).isEqualTo(0);
+        assertThat(InsBrokRules.vat(d("1000"), d("0")).compareTo(new BigDecimal("0"))).isEqualTo(0);
+        assertThat(InsBrokRules.vat(null, d("15")).compareTo(new BigDecimal("0"))).isEqualTo(0);
+    }
+
+    @Test
+    void vatIsRoundedToTheCent() {
+        assertThat(InsBrokRules.vat(d("100"), d("15")).compareTo(new BigDecimal("15.00"))).isEqualTo(0);
+        assertThat(InsBrokRules.vat(d("33.33"), d("15")).compareTo(new BigDecimal("5.00"))).isEqualTo(0);
+        assertThat(InsBrokRules.vat(d("0.10"), d("15")).compareTo(new BigDecimal("0.02"))).isEqualTo(0);
+    }
+
+    @Test
+    void theVatRateIsKeptBetweenZeroAndAHundred() {
+        InsBrokRules.requireVatRate(d("0"));
+        InsBrokRules.requireVatRate(d("100"));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireVatRate(null));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireVatRate(d("-1")));
+        assertThrows(IllegalArgumentException.class, () -> InsBrokRules.requireVatRate(d("100.5")));
+    }
 }

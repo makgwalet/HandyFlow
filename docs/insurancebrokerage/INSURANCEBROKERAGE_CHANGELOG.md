@@ -1,5 +1,15 @@
 # Insurance Brokerage changelog
 
+## 0836 — VAT rate setting (V1373)
+
+Your decision: VAT on commission is a per-company setting that is off (0) until set. The treatment itself is for the brokerage's own tax adviser to confirm; this patch makes no tax claim.
+
+- New table `insbrok_settings` (one row per company; no row means 0).
+- `GET /api/v1/insurance-brokerage/settings` (any brokerage role) and `PUT` (admin only).
+- New commission invoices take their VAT from the setting (rate times the commission, to the cent). With the setting at 0, which is the default, invoices are exactly as before. Invoices already raised are not changed. When VAT is above 0 the ledger journal also credits VAT Output (account 2100), and if that account is missing the revenue is not posted and a warning is logged, as before.
+- Web: an admin-only card on the Commission screen.
+- Tests: 14 rule and 14 wiring tests (3 and 4 new), 5 web tests. Not run: Maven, a browser.
+
 ## 0835 — Safe fixes, round one (V1372)
 
 No change to who is invoiced, how commission is worked out, or VAT.

@@ -87,6 +87,18 @@ public final class InsBrokRules {
         return current;
     }
 
+    public static void requireVatRate(BigDecimal ratePct) {
+        if (ratePct == null || ratePct.signum() < 0 || ratePct.compareTo(new BigDecimal("100")) > 0) {
+            throw new IllegalArgumentException("The VAT rate must be between 0 and 100%");
+        }
+    }
+
+    /** VAT on an amount at a percentage, to the cent. No rate (or zero) means no VAT. */
+    public static BigDecimal vat(BigDecimal amount, BigDecimal ratePct) {
+        if (amount == null || ratePct == null || ratePct.signum() <= 0) return BigDecimal.ZERO.setScale(2);
+        return amount.multiply(ratePct).divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
+    }
+
     private static boolean negative(BigDecimal v) {
         return v != null && v.signum() < 0;
     }

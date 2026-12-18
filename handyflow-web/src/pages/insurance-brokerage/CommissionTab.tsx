@@ -11,6 +11,7 @@ import { paymentProblem } from "../insurance/insurance.logic"
 import { Input, Pager, money } from "../insurance/parts"
 import { BASE, pageOf, useLookups } from "./lookups"
 import { COMMISSION_TONE as TONE } from "./commission.logic"
+import VatSetting from "./VatSetting"
 
 interface Inv { id: string; clientId: string; policyId: string; invoiceNumber: string; description: string | null; invoiceDate: string; dueDate: string | null; subtotal: number; vatAmount: number; total: number; amountPaid: number; balance: number; status: string; paidAt: string | null }
 const WORDS = (s: string) => s.replace(/_/g, " ").toLowerCase().replace(/^./, c => c.toUpperCase())
@@ -28,6 +29,7 @@ export default function CommissionTab() {
   return (
     <div>
       <SectionTitle>Commission</SectionTitle>
+      <VatSetting />
       {rows.length > 0 && (
         <div style={{ ...card, display: "flex", gap: 28, flexWrap: "wrap", marginBottom: 12 }}>
           <Stat label={data && data.totalPages > 1 ? "Owing on this page" : "Owing"} value={money(owing)} tone={owing > 0 ? "warn" : "good"} />

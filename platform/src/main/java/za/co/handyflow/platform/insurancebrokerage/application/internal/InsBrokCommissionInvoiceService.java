@@ -58,6 +58,7 @@ public class InsBrokCommissionInvoiceService {
     private final InsBrokNumberGenerator numberGenerator;
     private final AccountingFacade accountingFacade;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final InsBrokSettingsService settingsService;
 
     // Module seam step 2 (SEAM-02): skip ledger postings for a tenant without Accounting once handyflow.seams.skip
     // includes "accounting". Not final, so the constructor (and tests that call it) are unchanged.
@@ -106,7 +107,8 @@ public class InsBrokCommissionInvoiceService {
         String description = "Commission on policy " + (policy.getPolicyNumber() != null ? policy.getPolicyNumber()
                 : policy.getId()) + " (" + ratePct + "% of premium R" + premium + ")";
         LocalDate invoiceDate = LocalDate.now();
-        BigDecimal vatAmount = BigDecimal.ZERO; // VAT-on-commission treatment not confirmed — same flagged gap CollAgency's own commission invoice carries
+        // VAT comes from the company's own setting (0 until an admin sets it); the treatment is for the brokerage's tax adviser to confirm.
+        BigDecimal vatAmount = InsBrokRules.vat(commission, settingsService.vatRatePct(tenantId));
 
         InsBrokCommissionInvoice invoice = InsBrokCommissionInvoice.create(tenantId.getValue(), client.getId(),
                 policy.getId(), invoiceNumber, description, invoiceDate, invoiceDate.plusDays(30), commission,

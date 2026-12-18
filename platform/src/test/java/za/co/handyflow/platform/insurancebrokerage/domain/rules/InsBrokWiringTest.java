@@ -92,4 +92,31 @@ class InsBrokWiringTest {
         String s = Files.readString(Path.of("src/main/resources/db/migration/V1372__insbrok_commission_payments.sql"));
         assertThat(s).contains("tenant_id").contains("CHECK (amount > 0)").contains("IF NOT EXISTS");
     }
+
+    @Test
+    void theInvoiceTakesItsVatFromTheCompanySetting() throws IOException {
+        String m = method("application/internal/InsBrokCommissionInvoiceService.java", "public InsBrokCommissionInvoice issueForPolicy(");
+        assertThat(m).contains("InsBrokRules.vat(commission, settingsService.vatRatePct(tenantId))");
+        assertThat(m).doesNotContain("vatAmount = BigDecimal.ZERO");
+    }
+
+    @Test
+    void theSettingIsPerCompanyAndCheckedBeforeSaving() throws IOException {
+        String s = src("application/internal/InsBrokSettingsService.java");
+        assertThat(s).contains("WHERE tenant_id = ?").contains("InsBrokRules.requireVatRate(").contains("ON CONFLICT (tenant_id)");
+        assertThat(s).contains("return rows.isEmpty() ? BigDecimal.ZERO");
+    }
+
+    @Test
+    void onlyAnAdminMayChangeTheSetting() throws IOException {
+        String c = src("api/InsBrokSettingsController.java");
+        int put = c.indexOf("@PutMapping");
+        assertThat(c.substring(put, put + 120)).contains("hasAuthority('INSURANCEBROKERAGE_ADMIN')");
+    }
+
+    @Test
+    void theSettingsMigrationDefaultsToZero() throws IOException {
+        String s = Files.readString(Path.of("src/main/resources/db/migration/V1373__insbrok_settings.sql"));
+        assertThat(s).contains("DEFAULT 0").contains("tenant_id").contains("IF NOT EXISTS");
+    }
 }

@@ -12,3 +12,11 @@ describe("commission status colours", () => {
     for (const s of ["DRAFT", "SENT", "PARTIAL", "PAID"]) expect(COMMISSION_TONE[s]).toBeDefined()
   })
 })
+
+import { vatRateProblem } from "./commission.logic"
+describe("vat rate entry", () => {
+  it("accepts 0 and a normal rate", () => { expect(vatRateProblem("0")).toBeNull(); expect(vatRateProblem(" 15 ")).toBeNull(); expect(vatRateProblem("100")).toBeNull() })
+  it("refuses empty, negative, too big and words", () => {
+    for (const bad of ["", "  ", "-1", "100.1", "abc"]) expect(vatRateProblem(bad)).not.toBeNull()
+  })
+})
