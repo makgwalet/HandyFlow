@@ -1,4 +1,4 @@
-# Verification checklist for patches 0654 to 0847
+# Verification checklist for patches 0654 to 0848
 
 What has been checked here and what has **not**. Most of the server Java from patch 0717 onward has never been compiled or run: the workspace that wrote it has no Spring, Lombok, JUnit or Mockito jars. It was syntax-checked and its pure rules were run in a stand-in harness. Passing the steps below is what turns "written" into "verified". Nothing here says the system is ready for production; that is your call after the steps, and after the device runs.
 
@@ -27,7 +27,7 @@ Tests written without being run (most likely to need small fixes): the Mockito a
 
 ## 3. Start the server so the database changes apply
 
-Start the app against a scratch copy of the database first. Flyway applies the new migrations in order: **V1317 to V1383** (POS cards, Security split V1361, Agriculture split V1362, farm access V1363, Tasks permission V1364, Tasks history table V1365, Tasks board visibility V1366, Tasks followers V1367, Tasks settings V1368, Tasks checklist owner V1369, Tasks saved views V1370, Tasks repeating V1371, and the ones between). Watch for any migration error and paste it. The migrations were run here on a scratch Postgres 16, but not on a copy of your data.
+Start the app against a scratch copy of the database first. Flyway applies the new migrations in order: **V1317 to V1384** (POS cards, Security split V1361, Agriculture split V1362, farm access V1363, Tasks permission V1364, Tasks history table V1365, Tasks board visibility V1366, Tasks followers V1367, Tasks settings V1368, Tasks checklist owner V1369, Tasks saved views V1370, Tasks repeating V1371, and the ones between). Watch for any migration error and paste it. The migrations were run here on a scratch Postgres 16, but not on a copy of your data.
 
 ## 4. Settings you must set
 

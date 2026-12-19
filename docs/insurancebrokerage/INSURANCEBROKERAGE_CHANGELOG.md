@@ -1,5 +1,15 @@
 # Insurance Brokerage changelog
 
+## 0848 — Client stages, segments and contact notes (V1384)
+
+- Admins name the stages a client moves through and the segments clients are grouped by (button "Stages and segments" on the Clients tab). Nothing is pre-filled. Retiring a name stops it being offered; clients that carry it keep it.
+- Each client has one stage (managers set or clear it) and any number of segments.
+- Contact notes: date, how (call, email, WhatsApp, SMS, meeting, other), a short note and an optional follow-up date. Staff type them; nothing is read from any mailbox and no message bodies are stored. A note is only ever added, never edited; only its follow-up can be marked done. Notes cannot be dated in the future, must be at least 3 characters, and are refused if they contain 13 digits in a row (the shape of an identity number).
+- The change history records the channel and the stage or segment name, never the note text.
+- Stages, segments and notes never block or change a policy or invoice. Existing adviser access applies to them.
+- Web: a stage and segment line and a notes list with a follow-up badge on the client screen.
+- Checks: 48 rule and 66 wiring tests, 10 breakages caught; web 62 tests, 8 breakages caught; V1384 run twice on a scratch database and the profile queries checked; tsc 38 (unchanged). Maven and Spring were not run here.
+
 ## 0847 — Client onboarding checklist (V1383)
 
 A record of what staff asked each client for and what they received. Nothing is pre-filled and nothing is blocked: it is not a statement that any legal requirement is met.

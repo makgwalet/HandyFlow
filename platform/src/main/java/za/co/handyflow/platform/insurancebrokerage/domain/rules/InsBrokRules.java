@@ -386,4 +386,43 @@ public final class InsBrokRules {
     private static boolean negative(BigDecimal v) {
         return v != null && v.signum() < 0;
     }
+
+    // ---- client stages, segments and the contact log ----
+
+    public static final java.util.Set<String> LABEL_KINDS = java.util.Set.of("STAGE", "SEGMENT");
+    public static final java.util.Set<String> COMM_CHANNELS = java.util.Set.of("CALL", "EMAIL", "WHATSAPP", "SMS", "MEETING", "OTHER");
+
+    public static void requireLabel(String kind, String name) {
+        if (kind == null || !LABEL_KINDS.contains(kind)) throw new IllegalArgumentException("Choose whether this is a stage or a segment");
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("Enter a name");
+        if (name.trim().length() > 60) throw new IllegalArgumentException("The name is too long");
+    }
+
+    /** True when the text holds a run of 13 digits (spaces and dashes ignored), which is how a South African identity number looks. */
+    public static boolean looksLikeIdNumber(String text) {
+        if (text == null) return false;
+        int run = 0;
+        for (char c : text.toCharArray()) {
+            if (c >= '0' && c <= '9') { run++; if (run >= 13) return true; }
+            else if (c != ' ' && c != '-') run = 0;
+        }
+        return false;
+    }
+
+    /** The problem with a contact note, or null. The note must say something, must not be dated in the future and must not hold an identity number. */
+    public static String commProblem(java.time.LocalDate occurredOn, String channel, String summary, java.time.LocalDate followUpOn, java.time.LocalDate today) {
+        if (occurredOn == null) return "Enter the date of the contact";
+        if (occurredOn.isAfter(today)) return "The date of the contact cannot be in the future";
+        if (channel == null || !COMM_CHANNELS.contains(channel)) return "Choose how you were in touch";
+        if (summary == null || summary.trim().length() < 3) return "Write a short note about what was discussed";
+        if (summary.trim().length() > 1000) return "The note is too long";
+        if (looksLikeIdNumber(summary)) return "Do not put identity numbers in a note";
+        if (followUpOn != null && followUpOn.isBefore(occurredOn)) return "The follow-up date cannot be before the contact";
+        return null;
+    }
+
+    public static void requireComm(java.time.LocalDate occurredOn, String channel, String summary, java.time.LocalDate followUpOn, java.time.LocalDate today) {
+        String problem = commProblem(occurredOn, channel, summary, followUpOn, today);
+        if (problem != null) throw new IllegalArgumentException(problem);
+    }
 }

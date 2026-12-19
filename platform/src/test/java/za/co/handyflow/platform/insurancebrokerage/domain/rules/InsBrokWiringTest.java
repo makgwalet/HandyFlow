@@ -582,4 +582,51 @@ class InsBrokWiringTest {
         assertThat(method(f, "public UUID addItem(")).contains("\"ONBOARDING_ITEM_ADDED\"").contains("Start onboarding first");
         assertThat(method(f, "public void retireTemplate(")).contains("ITEM_RETIRED");
     }
+
+    @Test
+    void stagesSegmentsAndNotesNeverPrefillAndNotesAreOnlyAdded() throws IOException {
+        String mig = Files.readString(Path.of("src/main/resources/db/migration/V1384__insbrok_client_labels_and_comms.sql"));
+        assertThat(mig.toUpperCase().contains("INSERT INTO")).isFalse();
+        String f = "application/internal/InsBrokClientProfileService.java";
+        String s = src(f);
+        assertThat(s.contains("UPDATE insbrok_client_comms SET summary")).isFalse();
+        assertThat(s.contains("DELETE FROM insbrok_client_comms")).isFalse();
+        assertThat(method(f, "public void followUpDone(")).contains("SET follow_up_done = TRUE").contains("access.requireClient(");
+        assertThat(method(f, "public UUID addComm(")).contains("InsBrokRules.requireComm(").contains("access.requireClient(");
+    }
+
+    @Test
+    void theHistoryKeepsTheChannelButNeverTheNoteText() throws IOException {
+        String f = "application/internal/InsBrokClientProfileService.java";
+        String m = method(f, "public UUID addComm(");
+        assertThat(m).contains("\"CONTACT_NOTED\"");
+        int h = m.indexOf("history.record(");
+        assertThat(h > 0).isTrue();
+        assertThat(m.substring(h).contains("summary")).isFalse();
+    }
+
+    @Test
+    void everyClientLevelStepFollowsClientAccessAndSetupIsAdminOnly() throws IOException {
+        String f = "application/internal/InsBrokClientProfileService.java";
+        for (String sig : new String[]{"public Map<String, Object> profile(", "public void setStage(", "public void addSegment(", "public void removeSegment(", "public List<Map<String, Object>> comms(", "public UUID addComm("}) {
+            assertThat(method(f, sig)).contains("access.requireClient(");
+        }
+        assertThat(method(f, "public void setStage(")).contains("requireActiveLabel(tenantId, labelId, \"STAGE\")");
+        assertThat(method(f, "public void addSegment(")).contains("requireActiveLabel(tenantId, labelId, \"SEGMENT\")");
+        String ctl = src("api/InsBrokClientProfileController.java");
+        for (String r : new String[]{"@PostMapping(\"/client-labels\")", "@PostMapping(\"/client-labels/{id}/retire\")"}) {
+            int i = ctl.indexOf(r);
+            assertThat(i > 0).isTrue();
+            assertThat(ctl.substring(i, i + 120)).contains("INSURANCEBROKERAGE_ADMIN").doesNotContain("MANAGE");
+        }
+        assertThat(count(ctl, "featureGuard.requireModule(\"insurancebrokerage\")")).isEqualTo(count(ctl, "@Operation("));
+    }
+
+    @Test
+    void stagesAndNotesNeverBlockAPolicyOrAnInvoice() throws IOException {
+        for (String f : new String[]{"application/internal/InsBrokPolicyService.java", "application/internal/InsBrokClientService.java", "application/internal/InsBrokCommissionInvoiceService.java"}) {
+            assertThat(src(f).contains("stage_label_id")).isFalse();
+            assertThat(src(f).contains("insbrok_client_comms")).isFalse();
+        }
+    }
 }

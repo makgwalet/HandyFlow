@@ -430,4 +430,45 @@ class InsBrokRulesTest {
             assertThat(refused).isTrue();
         }
     }
+
+    @Test
+    void labelsNeedAKindAndAName() {
+        InsBrokRules.requireLabel("STAGE", "Prospect");
+        InsBrokRules.requireLabel("SEGMENT", "Fleet");
+        for (String[] bad : new String[][]{{"OTHER", "x"}, {null, "x"}, {"STAGE", " "}, {"STAGE", null}, {"STAGE", "n".repeat(61)}}) {
+            try { InsBrokRules.requireLabel(bad[0], bad[1]); throw new AssertionError("accepted " + bad[0] + "/" + bad[1]); }
+            catch (IllegalArgumentException expected) { /* refused */ }
+        }
+        InsBrokRules.requireLabel("STAGE", "n".repeat(60));
+    }
+
+    @Test
+    void anIdentityNumberShapeIsSpottedWhateverTheSpacing() {
+        assertThat(InsBrokRules.looksLikeIdNumber("id 8001015009087 given")).isTrue();
+        assertThat(InsBrokRules.looksLikeIdNumber("800101 5009 087")).isTrue();
+        assertThat(InsBrokRules.looksLikeIdNumber("800101-5009-087")).isTrue();
+        assertThat(InsBrokRules.looksLikeIdNumber("policy 123456789012 renewed")).isFalse();
+        assertThat(InsBrokRules.looksLikeIdNumber("1234567 then words 123456")).isFalse();
+        assertThat(InsBrokRules.looksLikeIdNumber(null)).isFalse();
+    }
+
+    @Test
+    void aContactNoteIsCheckedBeforeItIsKept() {
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 19);
+        java.time.LocalDate d = today.minusDays(1);
+        assertThat(InsBrokRules.commProblem(d, "CALL", "Asked about the renewal", null, today)).isNull();
+        assertThat(InsBrokRules.commProblem(today, "EMAIL", "Sent the quote", today, today)).isNull();
+        assertThat(InsBrokRules.commProblem(null, "CALL", "Asked about it", null, today)).isEqualTo("Enter the date of the contact");
+        assertThat(InsBrokRules.commProblem(today.plusDays(1), "CALL", "Asked about it", null, today)).isEqualTo("The date of the contact cannot be in the future");
+        assertThat(InsBrokRules.commProblem(d, "FAX", "Asked about it", null, today)).isEqualTo("Choose how you were in touch");
+        assertThat(InsBrokRules.commProblem(d, null, "Asked about it", null, today)).isEqualTo("Choose how you were in touch");
+        assertThat(InsBrokRules.commProblem(d, "CALL", "ok", null, today)).isEqualTo("Write a short note about what was discussed");
+        assertThat(InsBrokRules.commProblem(d, "CALL", "x".repeat(1001), null, today)).isEqualTo("The note is too long");
+        assertThat(InsBrokRules.commProblem(d, "CALL", "x".repeat(1000), null, today)).isNull();
+        assertThat(InsBrokRules.commProblem(d, "CALL", "ID is 8001015009087", null, today)).isEqualTo("Do not put identity numbers in a note");
+        assertThat(InsBrokRules.commProblem(d, "CALL", "Asked about it", d.minusDays(1), today)).isEqualTo("The follow-up date cannot be before the contact");
+        InsBrokRules.requireComm(d, "CALL", "Asked about it", null, today);
+        try { InsBrokRules.requireComm(d, "CALL", "no", null, today); throw new AssertionError("accepted"); }
+        catch (IllegalArgumentException expected) { /* refused */ }
+    }
 }
