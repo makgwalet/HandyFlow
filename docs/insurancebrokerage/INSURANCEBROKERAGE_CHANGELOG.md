@@ -1,5 +1,14 @@
 # Insurance Brokerage changelog
 
+## 0864 — Smaller gaps: leads and history follow branch access, history buttons, more cover types
+
+No migration. Owner-approved behaviour changes are the first two items, and they only matter when adviser or branch access is switched on.
+
+- **Leads follow branch access.** A lead belongs to its owner, so branch access now means the lead's owner is in the person's branch, in addition to the existing adviser rule (the owner is the person). A lead with no owner is hidden from a limited person. Admins and see-all holders are unaffected.
+- **Change history follows adviser and branch access.** For a limited person: the history of a client, policy, commission invoice or lead is shown only when they can see that client or lead (otherwise "not found"); the all-changes list shows only those four kinds, for records they can see. Setup and other history (insurers, products, settings, representatives and so on) is for admins and see-all holders, and asking for it by record gives an access refusal. Nothing changes for people who are not limited.
+- **History buttons** on the client and insurer lists.
+- **Home and Commercial asset** added to the cover lists on the policy, client and agreement screens. These codes were already accepted by the server and the quote screens.
+
 ## 0863 — Income report (no migration)
 
 - New "Income" section: sums of what has been recorded over a date range you choose (default: 1 January to today), grouped by insurer, client or adviser, with a total line.

@@ -70,10 +70,35 @@ public class InsBrokAccessService {
         return new ClientScope(adviser, branch);
     }
 
-    /** The adviser the lists must be limited to, or null when adviser access does not apply. Leads are owned by a person, so they use this alone. */
+    /**
+     * Adds the limits on a lead table (the given alias) to a query, with their values appended to args in order. A lead belongs to its owner, so
+     * adviser access means the lead's owner is the person, and branch access means the lead's owner is in the person's branch. A lead with no
+     * owner is outside any limit. Returns text that starts and ends with a space, or an empty string when the person is not limited.
+     */
     @Transactional(readOnly = true)
-    public UUID restrictedTo(TenantId tenantId) {
-        return scope(tenantId).adviserId();
+    public String leadScope(TenantId tenantId, String alias, List<Object> args) {
+        ClientScope s = scope(tenantId);
+        StringBuilder sql = new StringBuilder();
+        if (s.adviserId() != null) { sql.append(" AND ").append(alias).append(".owner_user_id = ? "); args.add(s.adviserId()); }
+        if (s.branchId() != null) {
+            sql.append(" AND EXISTS (SELECT 1 FROM insbrok_user_branches ub WHERE ub.tenant_id = ").append(alias).append(".tenant_id AND ub.user_id = ")
+                    .append(alias).append(".owner_user_id AND ub.branch_label_id = ?) ");
+            args.add(s.branchId());
+        }
+        return sql.toString();
+    }
+
+    /** Throws "not found" when the person may not see a lead with this owner. */
+    @Transactional(readOnly = true)
+    public void requireLeadOwner(TenantId tenantId, UUID ownerUserId, UUID leadId) {
+        ClientScope s = scope(tenantId);
+        if (!s.limited()) return;
+        UUID ownerBranch = null;
+        if (s.useBranch() && ownerUserId != null) {
+            List<UUID> b = jdbc.queryForList("SELECT branch_label_id FROM insbrok_user_branches WHERE tenant_id = ? AND user_id = ?", UUID.class, tenantId.getValue(), ownerUserId);
+            ownerBranch = b.isEmpty() ? null : b.get(0);
+        }
+        if (!InsBrokRules.withinScope(s.adviserId(), s.branchId(), ownerUserId, ownerBranch)) throw new ResourceNotFoundException("InsBrokLead", String.valueOf(leadId));
     }
 
     /**

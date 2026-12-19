@@ -689,9 +689,9 @@ class InsBrokWiringTest {
     @Test
     void leadsFollowTheOwnerScopeAndTheHistoryKeepsNoPersonalText() throws IOException {
         String f = "application/internal/InsBrokLeadService.java";
-        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("access.restrictedTo(tenantId)").contains("l.owner_user_id = ?");
+        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("access.leadScope(tenantId, \"l\", args)").doesNotContain("restrictedTo(");
         String r = method(f, "private Map<String, Object> require(");
-        assertThat(r).contains("access.restrictedTo(tenantId)").contains("if (adviser != null && !adviser.equals(rows.get(0).get(\"owner_user_id\"))) throw new ResourceNotFoundException");
+        assertThat(r).contains("access.requireLeadOwner(tenantId, (UUID) rows.get(0).get(\"owner_user_id\"), id)").doesNotContain("restrictedTo(");
         for (String sig : new String[]{"public void update(", "public void setStage(", "public void markLost(", "public UUID markWon("}) {
             assertThat(method(f, sig)).contains("require(tenantId, id)").contains("InsBrokRules.requireOpenLead(");
         }
@@ -1154,5 +1154,27 @@ class InsBrokWiringTest {
         assertThat(ctl).contains("hasAnyAuthority('INSURANCEBROKERAGE_ADMIN','INSURANCEBROKERAGE_VIEW_ALL')").contains("featureGuard.requireModule(\"insurancebrokerage\")");
         assertThat(ctl.contains("INSURANCEBROKERAGE_READ") || ctl.contains("INSURANCEBROKERAGE_MANAGE")).isFalse();
         assertThat(method("application/internal/InsBrokAccessService.java", "public static void requireSeesEverything(")).contains("if (!seesEverything()) throw new org.springframework.security.access.AccessDeniedException(what)");
+    }
+
+    @Test
+    void leadsAndHistoryAreLimitedByAdviserAndBranch() throws IOException {
+        String a = "application/internal/InsBrokAccessService.java";
+        String ls = method(a, "public String leadScope(");
+        assertThat(ls).contains("owner_user_id = ?").contains("insbrok_user_branches ub").contains("ub.branch_label_id = ?");
+        assertThat(count(ls, "args.add(")).isEqualTo(2);
+        String ro = method(a, "public void requireLeadOwner(");
+        assertThat(ro).contains("InsBrokRules.withinScope(").contains("ResourceNotFoundException(\"InsBrokLead\"").contains("if (!s.limited()) return;")
+                .contains("ownerBranch = b.isEmpty() ? null : b.get(0);").contains("FROM insbrok_user_branches WHERE tenant_id = ? AND user_id = ?");
+        assertThat(src(a).contains("restrictedTo(")).isFalse();
+        String h = "application/internal/InsBrokHistoryService.java";
+        String l = method(h, "public List<Map<String, Object>> list(");
+        assertThat(l).contains("access.scope(tenantId).limited()").contains("if (limited) requireVisible(tenantId, entityType, entityId);")
+                .contains("h.entity_type = 'CLIENT' AND h.entity_id IN (").contains("h.entity_type = 'POLICY' AND h.entity_id IN (")
+                .contains("h.entity_type = 'COMMISSION_INVOICE' AND h.entity_id IN (").contains("h.entity_type = 'LEAD' AND h.entity_id IN (");
+        assertThat(count(l, "scopedArgs(tenantId, inner, ")).isEqualTo(4);
+        String v = method(h, "private void requireVisible(");
+        assertThat(v).contains("access.requireClient(tenantId, entityId)").contains("access.requireLeadOwner(").contains("AccessDeniedException");
+        assertThat(count(v, "access.requireClient(")).isEqualTo(3);
+        assertThat(v).contains("FROM insbrok_policies WHERE tenant_id = ? AND id = ?").contains("FROM insbrok_commission_invoices WHERE tenant_id = ? AND id = ?");
     }
 }

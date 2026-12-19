@@ -6,14 +6,16 @@ import { errorText } from "../../api/projectDocs"
 import { usePermissions } from "../../hooks/usePermission"
 import { toast } from "../../store/toast.store"
 import { Btn, Dialog, Empty, ErrorLine, Pill, SectionTitle, card, day, fail, muted, th, td } from "../projects/tabs/pmKit"
-import { ASSET_TYPES, LINES, clientProblem, clientRequest, emptyClient, labelOf, type ClientForm } from "../insurance/insurance.logic"
+import { ASSET_TYPES, clientProblem, clientRequest, emptyClient, labelOf, type ClientForm } from "../insurance/insurance.logic"
 import { ExpiryNote, Input, Pager, Pick, Row, StatusPill, money } from "../insurance/parts"
 import { BASE, pageOf, useLookups, type BClient } from "./lookups"
 import { adviserLabel, type Person } from "./adviser.logic"
+import { LINES } from "./quotes.logic"
 import { GroupsPanel, PeoplePanel } from "./ClientRelations"
 import { ChecklistSetup, OnboardingPanel } from "./OnboardingPanel"
 import { ClientProfilePanel, LabelSetup } from "./ClientProfilePanel"
 import { BranchPanel } from "./BranchPanel"
+import HistoryDialog from "./HistoryDialog"
 
 const TYPES = [["COMMERCIAL", "Business"], ["INDIVIDUAL", "Individual"]] as const
 
@@ -26,7 +28,7 @@ export default function ClientsTab() {
     return (Array.isArray(rows) ? rows : []).map(u => ({ id: u.id, name: `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() + (u.email ? ` · ${u.email}` : "") }))
   } })
   const [adviserFor, setAdviserFor] = useState<BClient | null>(null), [setup, setSetup] = useState(false), [labelSetup, setLabelSetup] = useState(false), [branchSetup, setBranchSetup] = useState(false)
-  const [page, setPage] = useState(0), [editing, setEditing] = useState<BClient | "new" | null>(null), [open, setOpen] = useState<BClient | null>(null)
+  const [page, setPage] = useState(0), [editing, setEditing] = useState<BClient | "new" | null>(null), [open, setOpen] = useState<BClient | null>(null), [historyFor, setHistoryFor] = useState<BClient | null>(null)
   const { data, isLoading, isError } = useQuery({ queryKey: ["ib-clients", page], queryFn: async () => pageOf<BClient>(await apiClient.get(`${BASE}/clients`, { params: { page, size: 24 } })) })
   const refresh = () => { qc.invalidateQueries({ queryKey: ["ib-clients"] }); qc.invalidateQueries({ queryKey: ["ib-clients-all"] }) }
   const toggle = useMutation({
@@ -50,12 +52,14 @@ export default function ClientsTab() {
                 <td style={td}><Pill tone={c.active ? "success" : "neutral"}>{c.active ? "Active" : "Inactive"}</Pill></td>
                 <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }} onClick={e => e.stopPropagation()}>{canWrite && <>
                   <Btn small onClick={() => setEditing(c)}>Edit</Btn>{" "}
+                  <Btn small onClick={() => setHistoryFor(c)}>History</Btn>{" "}
                   {isAdmin && <><Btn small onClick={() => setAdviserFor(c)}>Adviser</Btn>{" "}</>}
                   <Btn small disabled={toggle.isPending} onClick={() => toggle.mutate(c)}>{c.active ? "Deactivate" : "Reactivate"}</Btn></>}</td>
               </tr>))}</tbody>
           </table>)}
       </div>
       <Pager page={page} pages={data?.totalPages ?? 0} onPage={setPage} />
+      {historyFor && <HistoryDialog entityType="CLIENT" entityId={historyFor.id} onClose={() => setHistoryFor(null)} />}
       {adviserFor && <AdviserDialog client={adviserFor} people={people.data ?? []} loadFailed={people.isError} onClose={() => setAdviserFor(null)} onSaved={refresh} />}
       {labelSetup && <LabelSetup onClose={() => setLabelSetup(false)} />}
       {branchSetup && <BranchPanel people={people.data ?? []} loadFailed={people.isError} onClose={() => setBranchSetup(false)} />}

@@ -8,12 +8,13 @@ import { usePermissions } from "../../hooks/usePermission"
 import { toast } from "../../store/toast.store"
 import { Btn, Dialog, Empty, ErrorLine, SectionTitle, ReasonDialog, card, day, fail, inp, muted, th, td } from "../projects/tabs/pmKit"
 import {
-  ASSET_TYPES, EXPIRY_WINDOW, FREQUENCIES, LINES, STATUS_LABEL, actionsFor, brokerPolicyProblem, brokerPolicyRequest, daysToExpiry, emptyBrokerPolicy, labelOf, type BrokerPolicyForm,
+  ASSET_TYPES, EXPIRY_WINDOW, FREQUENCIES, STATUS_LABEL, actionsFor, brokerPolicyProblem, brokerPolicyRequest, daysToExpiry, emptyBrokerPolicy, labelOf, type BrokerPolicyForm,
 } from "../insurance/insurance.logic"
 import { ExpiryNote, Input, Pager, Pick, RenewDialog, RenewalHistory, Row, StatusPill, money } from "../insurance/parts"
 import { BASE, pageOf, useLookups } from "./lookups"
 import { activationMessage } from "./commission.logic"
 import HistoryDialog from "./HistoryDialog"
+import { LINES } from "./quotes.logic"
 
 interface Policy {
   id: string; clientId: string; insurerId: string; policyNumber: string | null; quoteReference: string | null; lineOfBusiness: string; assetType: string | null; assetReference: string | null

@@ -1,5 +1,6 @@
 // The insurers this brokerage places business with.
 import { useState } from "react"
+import HistoryDialog from "./HistoryDialog"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "../../api/client"
 import { errorText } from "../../api/projectDocs"
@@ -13,7 +14,7 @@ import { BASE, pageOf, type BInsurer } from "./lookups"
 export default function InsurersTab() {
   const qc = useQueryClient()
   const canWrite = usePermissions(["INSURANCEBROKERAGE_MANAGE", "INSURANCEBROKERAGE_ADMIN"])
-  const [page, setPage] = useState(0), [editing, setEditing] = useState<BInsurer | "new" | null>(null)
+  const [page, setPage] = useState(0), [editing, setEditing] = useState<BInsurer | "new" | null>(null), [historyFor, setHistoryFor] = useState<BInsurer | null>(null)
   const { data, isLoading, isError } = useQuery({ queryKey: ["ib-insurers", page], queryFn: async () => pageOf<BInsurer>(await apiClient.get(`${BASE}/insurers`, { params: { page, size: 24 } })) })
   const refresh = () => { qc.invalidateQueries({ queryKey: ["ib-insurers"] }); qc.invalidateQueries({ queryKey: ["ib-insurers-all"] }) }
   const toggle = useMutation({
@@ -35,11 +36,13 @@ export default function InsurersTab() {
                 <td style={td}><Pill tone={i.active ? "success" : "neutral"}>{i.active ? "Active" : "Inactive"}</Pill></td>
                 <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{canWrite && <>
                   <Btn small onClick={() => setEditing(i)}>Edit</Btn>{" "}
+                  <Btn small onClick={() => setHistoryFor(i)}>History</Btn>{" "}
                   <Btn small disabled={toggle.isPending} onClick={() => toggle.mutate(i)}>{i.active ? "Deactivate" : "Reactivate"}</Btn></>}</td>
               </tr>))}</tbody>
           </table>)}
       </div>
       <Pager page={page} pages={data?.totalPages ?? 0} onPage={setPage} />
+      {historyFor && <HistoryDialog entityType="INSURER" entityId={historyFor.id} onClose={() => setHistoryFor(null)} />}
       {editing && <InsurerDialog insurer={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={refresh} />}
     </div>
   )

@@ -18,7 +18,7 @@ import java.util.UUID;
 /**
  * Leads and a simple pipeline. The company names its own pipeline stages. A lead is open, won or lost; a lost lead keeps its reason and a
  * won lead is linked to the client made from it. Winning creates a client from the lead's name and contact details only: no policy, no
- * invoice and no identity number. Adviser access applies to the lead's owner. The history keeps the stage name and the outcome, never the
+ * invoice and no identity number. Adviser and branch access apply through the lead's owner. The history keeps the stage name and the outcome, never the
  * notes or the lost reason.
  */
 @Service
@@ -32,7 +32,6 @@ public class InsBrokLeadService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(TenantId tenantId, String status) {
-        UUID adviser = access.restrictedTo(tenantId);
         List<Object> args = new ArrayList<>();
         args.add(tenantId.getValue());
         String sql = "SELECT l.id, l.name, l.lead_type AS \"leadType\", l.contact_name AS \"contactName\", l.contact_email AS \"email\", l.contact_phone AS \"phone\", "
@@ -40,7 +39,7 @@ public class InsBrokLeadService {
                 + "l.converted_client_id AS \"convertedClientId\", l.created_at AS \"createdAt\", s.id AS \"stageId\", s.name AS \"stageName\" "
                 + "FROM insbrok_leads l LEFT JOIN insbrok_client_labels s ON s.id = l.stage_label_id AND s.tenant_id = l.tenant_id WHERE l.tenant_id = ? ";
         if (status != null && !status.isBlank()) { sql += "AND l.status = ? "; args.add(status); }
-        if (adviser != null) { sql += "AND l.owner_user_id = ? "; args.add(adviser); }
+        sql += access.leadScope(tenantId, "l", args);
         sql += "ORDER BY l.created_at DESC LIMIT 500";
         return jdbc.queryForList(sql, args.toArray());
     }
@@ -106,8 +105,7 @@ public class InsBrokLeadService {
     private Map<String, Object> require(TenantId tenantId, UUID id) {
         List<Map<String, Object>> rows = jdbc.queryForList("SELECT name, lead_type, contact_name, contact_email, contact_phone, status, owner_user_id FROM insbrok_leads WHERE tenant_id = ? AND id = ?", tenantId.getValue(), id);
         if (rows.isEmpty()) throw new ResourceNotFoundException("InsBrokLead", id.toString());
-        UUID adviser = access.restrictedTo(tenantId);
-        if (adviser != null && !adviser.equals(rows.get(0).get("owner_user_id"))) throw new ResourceNotFoundException("InsBrokLead", id.toString());
+        access.requireLeadOwner(tenantId, (UUID) rows.get(0).get("owner_user_id"), id);
         return rows.get(0);
     }
 
