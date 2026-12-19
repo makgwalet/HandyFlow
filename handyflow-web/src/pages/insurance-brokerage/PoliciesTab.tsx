@@ -12,6 +12,7 @@ import {
 } from "../insurance/insurance.logic"
 import { ExpiryNote, Input, Pager, Pick, RenewDialog, RenewalHistory, Row, StatusPill, money } from "../insurance/parts"
 import { BASE, pageOf, useLookups } from "./lookups"
+import { activationMessage } from "./commission.logic"
 import HistoryDialog from "./HistoryDialog"
 
 interface Policy {
@@ -91,7 +92,7 @@ function Detail({ policy: p, canWrite, lookups, onClose, onEdit, onOpen }:
   })
   const activate = useMutation({
     mutationFn: async () => (await apiClient.post(`${P}/${p.id}/activate`)).data,
-    onSuccess: () => { toast.success("Policy activated — commission invoice raised"); refresh(); setDialog(null) },
+    onSuccess: () => { toast.success(activationMessage("activated", p.premiumAmount)); refresh(); setDialog(null) },
     onError: e => { void fail(e, "Could not activate the policy") },
   })
   return (
@@ -135,7 +136,7 @@ function Detail({ policy: p, canWrite, lookups, onClose, onEdit, onOpen }:
           onSubmit={async reason => { await apiClient.post(`${P}/${p.id}/cancel`, { reason }); toast.success("Policy cancelled"); refresh() }} onClose={() => setDialog(null)} />)}
       {dialog === "renew" && (
         <RenewDialog policy={p} onClose={() => setDialog(null)}
-          onSubmit={async req => { const r = await apiClient.post(`${P}/${p.id}/renew`, req); toast.success("Policy renewed — new commission invoice raised"); refresh(); const id = (r.data?.data ?? r.data)?.id; if (id) onOpen(id) }} />)}
+          onSubmit={async req => { const r = await apiClient.post(`${P}/${p.id}/renew`, req); const created = (r.data?.data ?? r.data); toast.success(activationMessage("renewed", created?.premiumAmount)); refresh(); const id = created?.id; if (id) onOpen(id) }} />)}
     </Dialog>
   )
 }

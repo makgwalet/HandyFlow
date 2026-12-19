@@ -204,6 +204,11 @@ public class InsBrokPolicyService {
      * this company has turned that off (it is on by default, as it always was).
      */
     private void issueCommission(TenantId tenantId, InsBrokPolicy policy) {
+        if (!InsBrokRules.hasPremium(policy.getPremiumAmount())) {
+            // Nothing to take commission on: no expected commission, no invoice and no ledger entry. The policy still activates.
+            history.record(tenantId, "POLICY", policy.getId(), "NO_INVOICE", "No commission invoice raised: the premium is zero or not entered");
+            return;
+        }
         expectedCommissionService.recordForPolicy(tenantId, policy);
         if (settingsService.clientInvoiceOnActivation(tenantId)) {
             commissionInvoiceService.issueForPolicy(tenantId, policy);

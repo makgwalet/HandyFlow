@@ -243,6 +243,17 @@ public final class InsBrokRules {
         return lastStage == null || stage < lastStage ? stage : null;
     }
 
+    /** True when a premium is entered and above zero. Without one there is nothing to take commission on. */
+    public static boolean hasPremium(BigDecimal premium) {
+        return premium != null && premium.signum() > 0;
+    }
+
+    /** The message when a payment looks like the same one entered twice within a couple of minutes. */
+    public static final String DUPLICATE_PAYMENT = "The same amount was recorded on this invoice a moment ago. If this really is a second payment, wait two minutes or change the amount.";
+
+    /** Minutes within which the same amount on the same invoice is treated as a repeat click. */
+    public static final int DUPLICATE_WINDOW_MINUTES = 2;
+
     // ---- change history ----
 
     /**

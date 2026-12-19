@@ -8,9 +8,9 @@ import { usePermissions } from "../../hooks/usePermission"
 import { toast } from "../../store/toast.store"
 import { Btn, Dialog, Empty, ErrorLine, Pill, SectionTitle, Stat, card, day, muted, th, td } from "../projects/tabs/pmKit"
 import { paymentProblem } from "../insurance/insurance.logic"
-import { Input, Pager, money } from "../insurance/parts"
+import { Input, Pager, Pick, money } from "../insurance/parts"
 import { BASE, pageOf, useLookups } from "./lookups"
-import { COMMISSION_TONE as TONE } from "./commission.logic"
+import { COMMISSION_TONE as TONE, bankAccountLabel } from "./commission.logic"
 import VatSetting from "./VatSetting"
 import AgreementsPanel from "./AgreementsPanel"
 import StatementsPanel from "./StatementsPanel"
@@ -65,18 +65,21 @@ export default function CommissionTab() {
 }
 
 function PayDialog({ invoice: i, onClose, onDone }: { invoice: Inv; onClose: () => void; onDone: () => void }) {
-  const [amount, setAmount] = useState(String(i.balance)), [err, setErr] = useState("")
+  const [amount, setAmount] = useState(String(i.balance)), [err, setErr] = useState(""), [bank, setBank] = useState("")
+  const banks = useQuery({ queryKey: ["ib-banks"], queryFn: async () => (await apiClient.get(`${BASE}/commission-invoice-bank-accounts`)).data as { id: string; name: string; linked: boolean }[] })
   const problem = paymentProblem(i.balance, amount)
   const pay = useMutation({
-    mutationFn: () => apiClient.post(`${BASE}/commission-invoices/${i.id}/payments`, { amount: Number(amount) }),
-    onSuccess: () => { toast.success("Payment recorded"); onDone(); onClose() },
+    mutationFn: () => apiClient.post(`${BASE}/commission-invoices/${i.id}/payments`, { amount: Number(amount), bankAccountId: bank || null }),
+    onSuccess: () => { toast.success(bank ? "Payment recorded and posted to the ledger" : "Payment recorded"); onDone(); onClose() },
     onError: async e => setErr(await errorText(e, "Could not record the payment")),
   })
   return (
     <Dialog title={`Payment on ${i.invoiceNumber}`} onClose={onClose}
       footer={<><Btn onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={!!problem || pay.isPending} onClick={() => { setErr(""); pay.mutate() }}>{pay.isPending ? "Saving…" : "Record payment"}</Btn></>}>
-      <div style={{ ...muted, marginBottom: 12, lineHeight: 1.5 }}>Balance owing: <b>{money(i.balance)}</b>. This only records that the invoice has been settled; it does not post anything to the ledger.</div>
+      <div style={{ ...muted, marginBottom: 12, lineHeight: 1.5 }}>Balance owing: <b>{money(i.balance)}</b>. Choose the bank account it was paid into to post it to the ledger. Without one, it is only recorded on the invoice.</div>
       <Input label="Amount received (R)" type="number" min="0" step="0.01" value={amount} onChange={setAmount} autoFocus />
+      {banks.isError ? <div style={muted}>Could not load the bank accounts. You can still record the payment without one.</div>
+        : <Pick label="Paid into (optional)" value={bank} onChange={setBank} blank="No bank account (do not post)" options={(banks.data ?? []).map(b => [b.id, bankAccountLabel(b)] as const)} />}
       {problem && <div style={muted}>{problem}</div>}
       {err && <ErrorLine text={err} />}
     </Dialog>

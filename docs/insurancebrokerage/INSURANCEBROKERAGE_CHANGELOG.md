@@ -1,5 +1,17 @@
 # Insurance Brokerage changelog
 
+## 0845 — Payments to the ledger, repeat guard, zero-premium rule (V1381)
+
+Owner decisions (2026-12-19): post a payment to the ledger only when a bank account is chosen; refuse the same amount on the same invoice within 2 minutes; a zero-premium policy activates but raises no invoice and no ledger entry.
+
+- **Payment form:** new optional "Paid into" bank account. With one, the payment is posted once to the ledger (money in the bank, Accounts Receivable cleared), keyed on the payment so a retry cannot post twice. A failed posting is queued in Accounting for a person, not lost. A bank account that is not linked to the ledger is refused before anything is recorded. Without one, nothing posts, as before.
+- **Repeat guard:** the same amount on the same invoice within 2 minutes is refused with a message.
+- **Zero premium:** activating or renewing a policy with no premium (blank or 0) creates no commission invoice, no expected commission and no ledger entry. The policy still activates, a "no invoice" line goes in its history, and the screen message says so.
+- V1381 adds `bank_account_id` to payments. Payments recorded before this are not posted and nothing is back-filled.
+- Not done: reversing revenue when a policy is cancelled (kept as flag-only, owner decision 2026-12-19); a way to post earlier payments after the fact.
+- Tests: 1 rule test and 2 wiring tests added (36 rule, 53 wiring); 10 server breakages caught; web 3 added (30), 2 web breakages caught. The 2-minute SQL and V1381 run on a scratch Postgres.
+- Not run: Maven or Spring tests, a real ledger posting, a browser.
+
 ## 0844 — Quieter, better-aimed expiry reminders (V1380)
 
 Owner decisions (2026-12-19): admins plus the client's adviser; reminders at 30, 14 and 7 days; show the client's name; keep marking EXPIRED the day after the end date.

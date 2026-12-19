@@ -63,13 +63,21 @@ public class InsBrokCommissionInvoiceController {
 
     @PostMapping("/commission-invoices/{id}/payments")
     @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
-    @Operation(summary = "Records that this commission invoice has been settled — internal tracking only, does NOT post a second GL journal (see InsBrokCommissionInvoice's own Javadoc)")
+    @Operation(summary = "Records a payment on this commission invoice and, when a bank account is given, posts it to the ledger once")
     public ResponseEntity<ApiResponse<InsBrokCommissionInvoiceResponse>> recordPayment(@PathVariable UUID id,
             @Valid @RequestBody RecordCommissionInvoicePaymentRequest req) {
         featureGuard.requireModule("insurancebrokerage");
         return ResponseEntity.ok(ApiResponse.success("Payment recorded", toResponse(
                 invoiceService.recordPayment(TenantContext.getTenantIdAsObject(), id, req.amount(),
-                        TenantContext.getCurrentUserId()))));
+                        TenantContext.getCurrentUserId(), req.bankAccountId()))));
+    }
+
+    @GetMapping("/commission-invoice-bank-accounts")
+    @PreAuthorize("hasAnyAuthority('INSURANCEBROKERAGE_MANAGE','INSURANCEBROKERAGE_ADMIN')")
+    @Operation(summary = "Bank accounts a commission payment can be paid into")
+    public ResponseEntity<ApiResponse<java.util.List<java.util.Map<String, Object>>>> bankAccounts() {
+        featureGuard.requireModule("insurancebrokerage");
+        return ResponseEntity.ok(ApiResponse.success(invoiceService.bankAccounts(TenantContext.getTenantIdAsObject())));
     }
 
     @GetMapping("/commission-invoices/{id}/payments")

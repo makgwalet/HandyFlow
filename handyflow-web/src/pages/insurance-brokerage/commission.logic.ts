@@ -22,3 +22,14 @@ export function agreementProblem(a: { insurerId: string; ratePct: string; from: 
   if (a.to && a.to < a.from) return "The end date cannot be before the start date"
   return null
 }
+
+/** What to tell staff after a policy is activated or renewed. With no premium there is nothing to take commission on, so no invoice is raised. */
+export function activationMessage(verb: "activated" | "renewed", premium: number | null | undefined): string {
+  const word = verb === "activated" ? "Policy activated" : "Policy renewed"
+  return premium != null && premium > 0 ? `${word} — commission invoice raised` : `${word} — no commission invoice was raised because the premium is zero`
+}
+
+/** The picker label for a bank account, flagging one that is not linked to the ledger yet. */
+export function bankAccountLabel(a: { name: string; linked: boolean }): string {
+  return a.linked ? a.name : `${a.name} (not linked to the ledger)`
+}

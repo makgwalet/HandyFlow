@@ -67,7 +67,7 @@ class InsBrokWiringTest {
     @Test
     void aPaymentIsGuardedAndKept() throws IOException {
         String m = method("application/internal/InsBrokCommissionInvoiceService.java",
-                "public InsBrokCommissionInvoice recordPayment(TenantId tenantId, UUID id, BigDecimal amount, UUID recordedBy)");
+                "public InsBrokCommissionInvoice recordPayment(TenantId tenantId, UUID id, BigDecimal amount, UUID recordedBy, UUID bankAccountId)");
         assertThat(m).contains("InsBrokRules.requirePayment(");
         assertThat(m).contains("INSERT INTO insbrok_commission_payments");
         assertThat(m).contains("tenant_id");
@@ -306,7 +306,7 @@ class InsBrokWiringTest {
 
     @Test
     void moneyAndSettingsAndCommissionRecordsAreRecorded() throws IOException {
-        assertThat(method("application/internal/InsBrokCommissionInvoiceService.java", "public InsBrokCommissionInvoice recordPayment(TenantId tenantId, UUID id, BigDecimal amount, UUID recordedBy)")).contains("history.record(");
+        assertThat(method("application/internal/InsBrokCommissionInvoiceService.java", "public InsBrokCommissionInvoice recordPayment(TenantId tenantId, UUID id, BigDecimal amount, UUID recordedBy, UUID bankAccountId)")).contains("history.record(");
         assertThat(method("application/internal/InsBrokCommissionInvoiceService.java", "public InsBrokCommissionInvoice issueForPolicy(")).contains("history.record(");
         assertThat(method("application/internal/InsBrokSettingsService.java", "public void update(")).contains("history.record(");
         assertThat(src("application/internal/InsBrokCommissionAgreementService.java").split("history.record\\(", -1).length - 1).isEqualTo(2);
@@ -445,5 +445,31 @@ class InsBrokWiringTest {
         assertThat(s.contains("DROP ")).isFalse();
         assertThat(src("domain/model/InsBrokPolicy.java")).contains("this.expiryReminderStage = null");
         assertThat(src("domain/repository/InsBrokPolicyRepository.java")).contains("p.expiryReminderStage > 7");
+    }
+
+    @Test
+    void aPaymentWithABankAccountIsPostedOnceAndARepeatIsRefused() throws IOException {
+        String f = "application/internal/InsBrokCommissionInvoiceService.java";
+        String m = method(f, "public InsBrokCommissionInvoice recordPayment(TenantId tenantId, UUID id, BigDecimal amount, UUID recordedBy, UUID bankAccountId)");
+        assertThat(m).contains("InsBrokRules.DUPLICATE_WINDOW_MINUTES").contains("InsBrokRules.DUPLICATE_PAYMENT").contains("amount = ?");
+        assertThat(m).contains("resolveBankAccountGL(").contains(".orElseThrow(").contains("if (bankGl != null) postPaymentJournal(");
+        assertThat(m.indexOf("DUPLICATE_PAYMENT") < m.indexOf("invoice.recordPayment(amount)")).isTrue();
+        assertThat(m.indexOf("resolveBankAccountGL(") < m.indexOf("invoice.recordPayment(amount)")).isTrue();
+        String j = method(f, "private void postPaymentJournal(");
+        assertThat(j).contains("PostingKeys.of(\"insurancebrokerage\", \"commission-payment\", paymentId)").contains("postOnceOrRecord(")
+                .contains("recordUnexpectedPostingFailure(").contains("AR_ACCOUNT_CODE");
+        assertThat(j).contains("bankGl, memo, amount, null").contains("arAccountId, memo, null, amount");
+        assertThat(src("dto/RecordCommissionInvoicePaymentRequest.java")).contains("UUID bankAccountId");
+        assertThat(src("api/InsBrokCommissionInvoiceController.java")).contains("req.bankAccountId()").contains("/commission-invoice-bank-accounts");
+        String mig = Files.readString(Path.of("src/main/resources/db/migration/V1381__insbrok_payment_bank_account.sql"));
+        assertThat(mig).contains("bank_account_id UUID");
+        assertThat(mig.contains("DROP ")).isFalse();
+    }
+
+    @Test
+    void aZeroPremiumPolicyActivatesWithoutAnInvoiceOrExpectedCommission() throws IOException {
+        String m = method("application/internal/InsBrokPolicyService.java", "private void issueCommission(");
+        assertThat(m).contains("!InsBrokRules.hasPremium(policy.getPremiumAmount())").contains("NO_INVOICE").contains("return;");
+        assertThat(m.indexOf("return;") < m.indexOf("expectedCommissionService.recordForPolicy(")).isTrue();
     }
 }

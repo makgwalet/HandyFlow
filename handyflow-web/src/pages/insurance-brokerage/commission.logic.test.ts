@@ -37,3 +37,16 @@ describe("agreement entry", () => {
   })
   it("refuses an end before the start", () => { expect(agreementProblem({ ...ok, to: "2025-12-31" })).not.toBeNull(); expect(agreementProblem({ ...ok, to: "2026-01-01" })).toBeNull() })
 })
+
+import { activationMessage, bankAccountLabel } from "./commission.logic"
+describe("activation and bank wording", () => {
+  it("says an invoice was raised when there is a premium", () => expect(activationMessage("activated", 1200)).toBe("Policy activated — commission invoice raised"))
+  it("says no invoice was raised with no premium", () => {
+    expect(activationMessage("activated", 0)).toContain("no commission invoice was raised")
+    expect(activationMessage("renewed", null)).toBe("Policy renewed — no commission invoice was raised because the premium is zero")
+  })
+  it("flags a bank account not linked to the ledger", () => {
+    expect(bankAccountLabel({ name: "FNB", linked: true })).toBe("FNB")
+    expect(bankAccountLabel({ name: "FNB", linked: false })).toBe("FNB (not linked to the ledger)")
+  })
+})

@@ -132,21 +132,77 @@ public class InsBrokCommissionInvoiceService {
 
     @Transactional
     public InsBrokCommissionInvoice recordPayment(TenantId tenantId, UUID id, BigDecimal amount) {
-        return recordPayment(tenantId, id, amount, null);
+        return recordPayment(tenantId, id, amount, null, null);
     }
 
-    /** Records a payment, refusing one that is more than the balance, and keeps a row for it (BRK-03). */
     @Transactional
     public InsBrokCommissionInvoice recordPayment(TenantId tenantId, UUID id, BigDecimal amount, UUID recordedBy) {
+        return recordPayment(tenantId, id, amount, recordedBy, null);
+    }
+
+    /**
+     * Records a payment, refusing one that is more than the balance or that repeats the same amount on this invoice within a couple of
+     * minutes, and keeps a row for it (BRK-03). With a bank account the payment is also posted to the ledger once.
+     */
+    @Transactional
+    public InsBrokCommissionInvoice recordPayment(TenantId tenantId, UUID id, BigDecimal amount, UUID recordedBy, UUID bankAccountId) {
         InsBrokCommissionInvoice invoice = findActive(tenantId, id);
         InsBrokRules.requirePayment(invoice.balance(), amount);
+        Integer repeats = jdbc.queryForObject("SELECT count(*) FROM insbrok_commission_payments WHERE tenant_id = ? AND invoice_id = ? "
+                + "AND amount = ? AND recorded_at > now() - make_interval(mins => ?)", Integer.class,
+                tenantId.getValue(), invoice.getId(), amount, InsBrokRules.DUPLICATE_WINDOW_MINUTES);
+        if (repeats != null && repeats > 0) throw new IllegalStateException(InsBrokRules.DUPLICATE_PAYMENT);
+        UUID bankGl = null;
+        if (bankAccountId != null) {
+            bankGl = accountingFacade.resolveBankAccountGL(tenantId, bankAccountId).orElseThrow(() -> new IllegalArgumentException(
+                    "That bank account is not linked to the ledger. Link it first, or record the payment without a bank account."));
+        }
         invoice.recordPayment(amount);
         invoice = repository.save(invoice);
         repository.flush();
-        history.record(tenantId, "COMMISSION_INVOICE", invoice.getId(), "PAYMENT_RECORDED", "Payment of R" + amount + " recorded");
-        jdbc.update("INSERT INTO insbrok_commission_payments (id, tenant_id, invoice_id, amount, recorded_by) VALUES (?, ?, ?, ?, ?)",
-                UUID.randomUUID(), tenantId.getValue(), invoice.getId(), amount, recordedBy);
+        history.record(tenantId, "COMMISSION_INVOICE", invoice.getId(), "PAYMENT_RECORDED", "Payment of R" + amount + " recorded"
+                + (bankGl != null ? " and posted to the ledger" : ""));
+        UUID paymentId = UUID.randomUUID();
+        jdbc.update("INSERT INTO insbrok_commission_payments (id, tenant_id, invoice_id, amount, recorded_by, bank_account_id) VALUES (?, ?, ?, ?, ?, ?)",
+                paymentId, tenantId.getValue(), invoice.getId(), amount, recordedBy, bankAccountId);
+        if (bankGl != null) postPaymentJournal(tenantId, invoice, paymentId, amount, bankGl);
         return invoice;
+    }
+
+    /** Money in the bank, receivable cleared. Posted once per payment; a failure is queued in Accounting for a person, never lost. */
+    private void postPaymentJournal(TenantId tenantId, InsBrokCommissionInvoice invoice, UUID paymentId, BigDecimal amount, UUID bankGl) {
+        if (seams != null && seams.skip(tenantId, "accounting", "insurancebrokerage:commission-payment")) return;
+        String key = PostingKeys.of("insurancebrokerage", "commission-payment", paymentId);
+        String summary = "Commission payment R" + amount + " on " + invoice.getInvoiceNumber();
+        try {
+            UUID arAccountId = findAccountId(accountingFacade.getAccounts(tenantId), AR_ACCOUNT_CODE);
+            if (arAccountId == null) {
+                accountingFacade.recordPostingFailure(tenantId, key, summary,
+                        "The chart of accounts has no Accounts Receivable (" + AR_ACCOUNT_CODE + ") account. Post it by hand, then dismiss this.");
+                return;
+            }
+            String memo = "Payment received — " + invoice.getInvoiceNumber();
+            accountingFacade.postOnceOrRecord(tenantId, key, new CreateJournalEntryRequest(LocalDate.now(), summary, invoice.getInvoiceNumber(), "PAYMENT",
+                    List.of(new CreateJournalEntryRequest.JournalLineRequest(bankGl, memo, amount, null),
+                            new CreateJournalEntryRequest.JournalLineRequest(arAccountId, memo, null, amount))));
+        } catch (Exception e) {
+            accountingFacade.recordUnexpectedPostingFailure(tenantId, key, summary, e);
+            log.error("[InsuranceBrokerage] Failed to post payment journal invoice={} tenant={}: {}", invoice.getInvoiceNumber(), tenantId.getValue(), e.getMessage(), e);
+        }
+    }
+
+    /** The company's active bank accounts for the payment picker. */
+    @Transactional(readOnly = true)
+    public List<java.util.Map<String, Object>> bankAccounts(TenantId tenantId) {
+        List<java.util.Map<String, Object>> out = new ArrayList<>();
+        for (var b : accountingFacade.getBankAccounts(tenantId)) {
+            java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("id", b.id());
+            m.put("name", (b.bankName() == null ? "" : b.bankName() + " · ") + b.accountName());
+            m.put("linked", b.accountId() != null);
+            out.add(m);
+        }
+        return out;
     }
 
     /** The payments recorded on this invoice, oldest first. Invoices paid before this was kept show none. */
