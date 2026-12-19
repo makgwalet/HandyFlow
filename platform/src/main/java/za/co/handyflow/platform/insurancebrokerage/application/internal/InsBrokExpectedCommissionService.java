@@ -27,10 +27,14 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class InsBrokExpectedCommissionService {
 
+    /** Limits a query on expected commission (alias e) to the clients one adviser looks after; takes the company id and the adviser. */
+    private static final String CLIENT_SCOPE_POLICY = "AND p.client_id IN (SELECT c.id FROM insbrok_clients c WHERE c.tenant_id = ? AND c.adviser_user_id = ?) ";
+
     private final JdbcTemplate jdbc;
     private final InsBrokCommissionAgreementService agreementService;
     private final InsBrokClientService clientService;
     private final InsBrokHistoryService history;
+    private final InsBrokAccessService access;
 
     /** Records the expectation for an activated policy term once. If no rate can be found, nothing is recorded and that is logged. */
     @Transactional
@@ -62,6 +66,7 @@ public class InsBrokExpectedCommissionService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(TenantId tenantId, UUID insurerId) {
+        UUID adviser = access.restrictedTo(tenantId);
         String sql = "SELECT e.id, e.policy_id AS \"policyId\", p.policy_number AS \"policyNumber\", e.insurer_id AS \"insurerId\", "
                 + "i.name AS \"insurerName\", e.term_start AS \"termStart\", e.term_end AS \"termEnd\", e.premium, "
                 + "e.rate_pct AS \"ratePct\", e.rate_source AS \"rateSource\", e.amount, e.status, p.status AS \"policyStatus\", "
@@ -69,13 +74,18 @@ public class InsBrokExpectedCommissionService {
                 + "COALESCE((SELECT SUM(c.amount) FROM insbrok_clawbacks c WHERE c.tenant_id = e.tenant_id AND c.expected_id = e.id AND c.status = 'ACTIVE'), 0) AS \"clawedBack\" "
                 + "FROM insbrok_expected_commissions e JOIN insbrok_policies p ON p.id = e.policy_id AND p.tenant_id = e.tenant_id "
                 + "JOIN insbrok_insurers i ON i.id = e.insurer_id AND i.tenant_id = e.tenant_id WHERE e.tenant_id = ? "
-                + (insurerId == null ? "" : "AND e.insurer_id = ? ") + "ORDER BY e.created_at DESC LIMIT 500";
-        return insurerId == null ? jdbc.queryForList(sql, tenantId.getValue()) : jdbc.queryForList(sql, tenantId.getValue(), insurerId);
+                + (insurerId == null ? "" : "AND e.insurer_id = ? ") + (adviser == null ? "" : CLIENT_SCOPE_POLICY)
+                + "ORDER BY e.created_at DESC LIMIT 500";
+        List<Object> args = new java.util.ArrayList<>(List.of(tenantId.getValue()));
+        if (insurerId != null) args.add(insurerId);
+        if (adviser != null) { args.add(tenantId.getValue()); args.add(adviser); }
+        return jdbc.queryForList(sql, args.toArray());
     }
 
     /** Records commission the insurer takes back. Only for an open expected commission; the total cannot exceed what was expected. */
     @Transactional
     public UUID addClawback(TenantId tenantId, UUID expectedId, java.math.BigDecimal amount, String reason, UUID userId) {
+        requireVisible(tenantId, expectedId);
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT amount, status FROM insbrok_expected_commissions WHERE tenant_id = ? AND id = ?", tenantId.getValue(), expectedId);
         if (rows.isEmpty()) throw new za.co.handyflow.platform.shared.ResourceNotFoundException("InsBrokExpectedCommission", expectedId.toString());
@@ -94,6 +104,9 @@ public class InsBrokExpectedCommissionService {
     /** A clawback entered by mistake is withdrawn, not deleted, so the record shows it. */
     @Transactional
     public void withdrawClawback(TenantId tenantId, UUID clawbackId, UUID userId) {
+        List<UUID> owner = jdbc.queryForList("SELECT expected_id FROM insbrok_clawbacks WHERE tenant_id = ? AND id = ?", UUID.class,
+                tenantId.getValue(), clawbackId);
+        if (!owner.isEmpty()) requireVisible(tenantId, owner.get(0));
         int n = jdbc.update("UPDATE insbrok_clawbacks SET status = 'WITHDRAWN', withdrawn_by = ?, withdrawn_at = now() "
                 + "WHERE tenant_id = ? AND id = ? AND status = 'ACTIVE'", userId, tenantId.getValue(), clawbackId);
         if (n == 0) throw new za.co.handyflow.platform.shared.ResourceNotFoundException("InsBrokClawback", clawbackId.toString());
@@ -102,6 +115,7 @@ public class InsBrokExpectedCommissionService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> clawbacks(TenantId tenantId, UUID expectedId) {
+        requireVisible(tenantId, expectedId);
         return jdbc.queryForList("SELECT id, amount, reason, status, created_at AS \"createdAt\" FROM insbrok_clawbacks "
                 + "WHERE tenant_id = ? AND expected_id = ? ORDER BY created_at, id", tenantId.getValue(), expectedId);
     }
@@ -109,8 +123,20 @@ public class InsBrokExpectedCommissionService {
     /** Ids of commission invoices whose policy has since been cancelled or has lapsed, so staff can review them. */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> invoicesToReview(TenantId tenantId) {
-        return jdbc.queryForList("SELECT i.id AS \"invoiceId\", p.status AS \"policyStatus\" FROM insbrok_commission_invoices i "
+        UUID adviser = access.restrictedTo(tenantId);
+        String sql = "SELECT i.id AS \"invoiceId\", p.status AS \"policyStatus\" FROM insbrok_commission_invoices i "
                 + "JOIN insbrok_policies p ON p.id = i.policy_id AND p.tenant_id = i.tenant_id "
-                + "WHERE i.tenant_id = ? AND p.status IN ('CANCELLED', 'LAPSED') LIMIT 500", tenantId.getValue());
+                + "WHERE i.tenant_id = ? AND p.status IN ('CANCELLED', 'LAPSED') "
+                + (adviser == null ? "" : "AND i.client_id IN (SELECT c.id FROM insbrok_clients c WHERE c.tenant_id = ? AND c.adviser_user_id = ?) ")
+                + "LIMIT 500";
+        return adviser == null ? jdbc.queryForList(sql, tenantId.getValue())
+                : jdbc.queryForList(sql, tenantId.getValue(), tenantId.getValue(), adviser);
+    }
+
+    /** "Not found" when the expected commission belongs to a client the person may not see. */
+    private void requireVisible(TenantId tenantId, UUID expectedId) {
+        List<UUID> clients = jdbc.queryForList("SELECT p.client_id FROM insbrok_expected_commissions e JOIN insbrok_policies p "
+                + "ON p.id = e.policy_id AND p.tenant_id = e.tenant_id WHERE e.tenant_id = ? AND e.id = ?", UUID.class, tenantId.getValue(), expectedId);
+        if (!clients.isEmpty()) access.requireClient(tenantId, clients.get(0));
     }
 }

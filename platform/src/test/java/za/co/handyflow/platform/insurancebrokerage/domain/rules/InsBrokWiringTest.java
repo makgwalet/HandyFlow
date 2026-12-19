@@ -397,4 +397,30 @@ class InsBrokWiringTest {
         assertThat(m).contains("adviser_scope_on").contains("\"adviser access\"");
         assertThat(src("dto/InsBrokSettingsRequest.java")).contains("Boolean adviserScopeOn");
     }
+
+    @Test
+    void expectedCommissionAndClawbacksFollowTheClientAccess() throws IOException {
+        String f = "application/internal/InsBrokExpectedCommissionService.java";
+        assertThat(method(f, "public List<Map<String, Object>> list(")).contains("restrictedTo(").contains("CLIENT_SCOPE_POLICY");
+        assertThat(src(f)).contains("c.adviser_user_id = ?");
+        for (String m : new String[]{"public UUID addClawback(", "public List<Map<String, Object>> clawbacks("}) {
+            assertThat(method(f, m)).contains("requireVisible(");
+        }
+        assertThat(method(f, "public void withdrawClawback(")).contains("requireVisible(");
+        assertThat(method(f, "private void requireVisible(")).contains("access.requireClient(");
+        String review = method(f, "public List<Map<String, Object>> invoicesToReview(");
+        assertThat(review).contains("restrictedTo(").contains("i.client_id IN").contains("c.adviser_user_id = ?");
+    }
+
+    @Test
+    void statementsAreForAdminsOnlyWhileAdviserAccessIsOn() throws IOException {
+        String f = "application/internal/InsBrokStatementService.java";
+        for (String m : new String[]{"public List<Map<String, Object>> list(", "public UUID create(", "public Map<String, Object> detail(",
+                "public List<Map<String, Object>> openExpected(", "public UUID addLine(", "public void deleteLine(", "public void match(",
+                "public void unmatch(", "public void close("}) {
+            assertThat(method(f, m)).contains("access.requireUnrestricted(tenantId)");
+        }
+        String a = method("application/internal/InsBrokAccessService.java", "public void requireUnrestricted(");
+        assertThat(a).contains("restrictedTo(tenantId) != null").contains("AccessDeniedException");
+    }
 }

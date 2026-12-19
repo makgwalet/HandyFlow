@@ -29,9 +29,11 @@ public class InsBrokStatementService {
     private final JdbcTemplate jdbc;
     private final InsBrokInsurerService insurerService;
     private final InsBrokHistoryService history;
+    private final InsBrokAccessService access;
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(TenantId tenantId, UUID insurerId) {
+        access.requireUnrestricted(tenantId);
         String sql = "SELECT s.id, s.insurer_id AS \"insurerId\", i.name AS \"insurerName\", s.reference, s.statement_date AS \"statementDate\", "
                 + "s.status, COUNT(l.id) AS \"lines\", COUNT(l.id) FILTER (WHERE l.expected_id IS NULL) AS \"unmatched\", "
                 + "COALESCE(SUM(l.amount), 0) AS total "
@@ -44,6 +46,7 @@ public class InsBrokStatementService {
 
     @Transactional
     public UUID create(TenantId tenantId, UUID insurerId, String reference, LocalDate date, LocalDate from, LocalDate to, UUID userId) {
+        access.requireUnrestricted(tenantId);
         InsBrokRules.requireStatement(reference, date, from, to);
         insurerService.findActive(tenantId, insurerId);
         UUID id = UUID.randomUUID();
@@ -61,6 +64,7 @@ public class InsBrokStatementService {
     /** The statement with its lines. Each unmatched line carries a suggested expected commission when there is one clear answer. */
     @Transactional(readOnly = true)
     public Map<String, Object> detail(TenantId tenantId, UUID id) {
+        access.requireUnrestricted(tenantId);
         Map<String, Object> header = header(tenantId, id);
         UUID insurerId = (UUID) header.get("insurerId");
         List<Map<String, Object>> lines = jdbc.queryForList(
@@ -85,6 +89,7 @@ public class InsBrokStatementService {
     /** Expected commission that is still open for this insurer, with what is outstanding on each. */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> openExpected(TenantId tenantId, UUID insurerId) {
+        access.requireUnrestricted(tenantId);
         return jdbc.queryForList("SELECT e.id, p.policy_number AS \"policyNumber\", e.amount, "
                 + "e.amount - COALESCE((SELECT SUM(l.amount) FROM insbrok_statement_lines l WHERE l.tenant_id = e.tenant_id AND l.expected_id = e.id), 0) "
                 + "- COALESCE((SELECT SUM(c.amount) FROM insbrok_clawbacks c WHERE c.tenant_id = e.tenant_id AND c.expected_id = e.id AND c.status = 'ACTIVE'), 0) AS outstanding "
@@ -95,6 +100,7 @@ public class InsBrokStatementService {
 
     @Transactional
     public UUID addLine(TenantId tenantId, UUID statementId, String policyNumber, String description, BigDecimal amount) {
+        access.requireUnrestricted(tenantId);
         InsBrokRules.requireStatementLine(policyNumber, description, amount);
         requireOpen(tenantId, statementId);
         UUID id = UUID.randomUUID();
@@ -105,6 +111,7 @@ public class InsBrokStatementService {
 
     @Transactional
     public void deleteLine(TenantId tenantId, UUID statementId, UUID lineId) {
+        access.requireUnrestricted(tenantId);
         requireOpen(tenantId, statementId);
         int n = jdbc.update("DELETE FROM insbrok_statement_lines WHERE tenant_id = ? AND statement_id = ? AND id = ?",
                 tenantId.getValue(), statementId, lineId);
@@ -114,6 +121,7 @@ public class InsBrokStatementService {
     /** A person confirms a match. The expected commission must be this insurer's and not void. */
     @Transactional
     public void match(TenantId tenantId, UUID statementId, UUID lineId, UUID expectedId, UUID userId) {
+        access.requireUnrestricted(tenantId);
         UUID insurerId = requireOpen(tenantId, statementId);
         List<UUID> ok = jdbc.query("SELECT id FROM insbrok_expected_commissions WHERE tenant_id = ? AND id = ? AND insurer_id = ? AND status = 'EXPECTED'",
                 (rs, n) -> rs.getObject(1, UUID.class), tenantId.getValue(), expectedId, insurerId);
@@ -125,6 +133,7 @@ public class InsBrokStatementService {
 
     @Transactional
     public void unmatch(TenantId tenantId, UUID statementId, UUID lineId) {
+        access.requireUnrestricted(tenantId);
         requireOpen(tenantId, statementId);
         int n = jdbc.update("UPDATE insbrok_statement_lines SET expected_id = NULL, matched_by = NULL, matched_at = NULL "
                 + "WHERE tenant_id = ? AND statement_id = ? AND id = ?", tenantId.getValue(), statementId, lineId);
@@ -134,6 +143,7 @@ public class InsBrokStatementService {
     /** Closing locks the statement. Lines left unmatched stay on record as unmatched. */
     @Transactional
     public void close(TenantId tenantId, UUID statementId) {
+        access.requireUnrestricted(tenantId);
         requireOpen(tenantId, statementId);
         jdbc.update("UPDATE insbrok_statements SET status = 'CLOSED', closed_at = now() WHERE tenant_id = ? AND id = ?",
                 tenantId.getValue(), statementId);

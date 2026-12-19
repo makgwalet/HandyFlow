@@ -51,6 +51,15 @@ public class InsBrokAccessService {
         }
     }
 
+    /** Insurer statements and matching cover every client, so while adviser access is on they are for admins only. */
+    @Transactional(readOnly = true)
+    public void requireUnrestricted(TenantId tenantId) {
+        if (restrictedTo(tenantId) != null) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Insurer statements are for admins while adviser access is switched on.");
+        }
+    }
+
     /** The signed-in person, or null when there is none (a scheduled job or a support session). */
     public static UUID currentUser() {
         try {

@@ -1,5 +1,15 @@
 # Insurance Brokerage changelog
 
+## 0843 — Adviser access reaches commission records
+
+Finishes the reach of the adviser switch from 0842. No migration. Nothing changes while the switch is off.
+
+- With the switch on, expected commission, its clawbacks and the "invoices to review" list show only the clients the person looks after. A clawback on someone else's client answers "not found".
+- **Insurer statements become admin-only while the switch is on**, because a statement and its matching cover every client. A non-admin who opens them gets a refusal. Turn the switch off to give them back.
+- Still not limited: the change history (already manage/admin only) and insurer and agreement settings.
+- Tests: 2 wiring tests added (49 in all); 6 breakages caught. The new queries were run on a scratch Postgres with two advisers.
+- Not run: Maven or Spring tests, a real browser.
+
 ## 0842 — Adviser on each client, optional adviser access (V1379)
 
 Owner decision (2026-12-19): an owner on each client, with an optional per-company switch.
